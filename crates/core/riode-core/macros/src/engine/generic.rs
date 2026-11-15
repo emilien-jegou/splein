@@ -1,21 +1,11 @@
-// Responsibility: Uniform lowering for every lowercase tag: `tag::build()` plus
-// attribute setters and `.child(...)` calls. The macro knows no tag names —
-// resolution happens at the call site, so built-ins and third-party elements
-// travel the same path.
-//
-// One attribute-driven behavior lives here: a `src` (or `source`/`graphic`)
-// whose value is a string literal expands to the `bake_src!` bridge macro
-// (resolved through the facade), so build-time asset baking lives entirely in
-// the elements crate. Keyed on the attribute, not the tag, so an overridden
-// `img` or a third party's `video` gets the same treatment for free.
+// Responsibility: Uniform lowering for every lowercase tag: `tag::build()` plus attribute setters and child wiring.
 
-use super::ast::{element_expr, node_name_string, EngineContext};
-use super::children::is_control_child;
+use super::ast::{node_name_string, EngineContext};
+use super::children::children_segments_vec;
 use crate::primitives::attr::{attr_method, attr_value, strip_braces};
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use rstml::node::{KeyedAttributeValue, Node, NodeAttribute};
-use syn::spanned::Spanned;
 
 fn extract_literal_str(attr: &rstml::node::KeyedAttribute) -> Option<String> {
     use crate::primitives::attr::attr_expr;
@@ -27,10 +17,8 @@ fn extract_literal_str(attr: &rstml::node::KeyedAttribute) -> Option<String> {
 
 pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
     let tag = node_name_string(cx.el.name());
-    let tag_ident = format_ident!("{}", tag, span = cx.el.name().span());
+    let tag_ident = format_ident!("{}", tag);
 
-    // Pre-scan: does any attribute carry a string-literal source? If so the
-    // whole element gets the bake_src! bridge; sizing is the element's job.
     let mut src_lit: Option<String> = None;
     for a in cx.el.attributes() {
         if let NodeAttribute::Attribute(attr) = a {
@@ -49,10 +37,11 @@ pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
         if let NodeAttribute::Attribute(attr) = a {
             let key = node_name_string(&attr.key);
             let method = format_ident!("{}", attr_method(&key));
-            let val = if matches!(key.as_str(), "src" | "source" | "graphic")
-                && matches!(attr.possible_value, KeyedAttributeValue::None)
-            {
-                quote! { true }
+            let val = if matches!(attr.possible_value, KeyedAttributeValue::None) {
+                match key.as_str() {
+                    "col" | "row" => quote! {},
+                    _ => quote! { true },
+                }
             } else if let Some(s) = &src_lit {
                 if matches!(key.as_str(), "src" | "source" | "graphic") {
                     quote! { ::riode::bake_src!(#s) }
@@ -62,38 +51,34 @@ pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
             } else {
                 attr_value(&key, attr)
             };
-            out = quote! { #out.#method(#val) };
+            if matches!(attr.possible_value, KeyedAttributeValue::None) && matches!(key.as_str(), "col" | "row") {
+                out = quote! { #out.#method() };
+            } else {
+                out = quote! { #out.#method(#val) };
+            }
         }
     }
 
-    for child in &cx.el.children {
-        if is_control_child(child) {
-            return Err(syn::Error::new_spanned(
-                child,
-                format!("view!: control nodes cannot be children of `<{tag}>`"),
-            ));
+    if !cx.el.children.is_empty() {
+        let has_control = cx.el.children.iter().any(|c| super::children::is_control_child(c));
+        let all_text = cx.el.children.iter().all(|c| matches!(c, Node::Text(_) | Node::Block(_)));
+
+        if all_text && !has_control {
+            for child in &cx.el.children {
+                let val = match child {
+                    Node::Text(t) => { let s = t.value_string(); quote! { #s } }
+                    Node::Block(b) => match b {
+                        rstml::node::NodeBlock::ValidBlock(blk) => strip_braces(blk),
+                        other => quote! { #other },
+                    },
+                    _ => unreachable!(),
+                };
+                out = quote! { #out.child(#val) };
+            }
+        } else {
+            let kids = children_segments_vec(&cx.el.children, cx.flow)?;
+            out = quote! { #out.child_segments(#kids) };
         }
-        let val = match child {
-            Node::Text(t) => {
-                let s = t.value_string();
-                quote! { #s }
-            }
-            Node::Block(b) => match b {
-                rstml::node::NodeBlock::ValidBlock(blk) => strip_braces(blk),
-                other => quote! { #other },
-            },
-            Node::Element(el) => {
-                let inner = element_expr(el, cx.flow)?;
-                cx.flow.splice(inner)?
-            }
-            _ => {
-                return Err(syn::Error::new_spanned(
-                    child,
-                    format!("view!: unsupported child of `<{tag}>`"),
-                ))
-            }
-        };
-        out = quote! { #out.child(#val) };
     }
 
     Ok(out)

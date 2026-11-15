@@ -1,0 +1,79 @@
+// Responsibility: Child segment representation, flat segment concatenation, and collection iterators.
+
+use crate::dsl::element::Element;
+use std::rc::Rc;
+
+#[derive(Clone)]
+pub enum ChildSegment {
+    Static(Vec<Element>),
+    Dynamic(Rc<dyn Fn() -> Vec<Element>>),
+}
+
+impl ChildSegment {
+    pub fn keyed_index<S, R, F>(items: R, row: F) -> Self
+    where
+        R: IntoItems<S> + 'static,
+        S: 'static,
+        F: Fn(usize, S) -> Vec<ChildSegment> + 'static,
+    {
+        Self::Dynamic(Rc::new(move || {
+            let segments: Vec<ChildSegment> = items
+                .into_items()
+                .enumerate()
+                .flat_map(|(i, s)| match crate::reactive::Cx::current() {
+                    Some(cx) => cx.enter_keyed(format!("index-{i}"), || row(i, s)),
+                    None => row(i, s),
+                })
+                .collect();
+            flatten_segments(&segments)
+        }))
+    }
+}
+
+pub fn flatten_segments(segments: &[ChildSegment]) -> Vec<Element> {
+    let mut out = Vec::new();
+    for seg in segments {
+        match seg {
+            ChildSegment::Static(els) => out.extend(els.clone()),
+            ChildSegment::Dynamic(f) => out.extend(f()),
+        }
+    }
+    out
+}
+
+pub trait IntoItems<T> {
+    type Iter: Iterator<Item = T>;
+    fn into_items(&self) -> Self::Iter;
+}
+
+impl<Idx: Clone> IntoItems<Idx> for std::ops::Range<Idx>
+where std::ops::Range<Idx>: Iterator<Item = Idx> + Clone {
+    type Iter = std::ops::Range<Idx>;
+    fn into_items(&self) -> Self::Iter { self.clone() }
+}
+
+impl<Idx: Clone> IntoItems<Idx> for std::ops::RangeInclusive<Idx>
+where std::ops::RangeInclusive<Idx>: Iterator<Item = Idx> + Clone {
+    type Iter = std::ops::RangeInclusive<Idx>;
+    fn into_items(&self) -> Self::Iter { self.clone() }
+}
+
+impl<T: Clone> IntoItems<T> for Vec<T> {
+    type Iter = std::vec::IntoIter<T>;
+    fn into_items(&self) -> Self::Iter { self.clone().into_iter() }
+}
+
+impl<T: Clone, const N: usize> IntoItems<T> for [T; N] {
+    type Iter = std::array::IntoIter<T, N>;
+    fn into_items(&self) -> Self::Iter { self.clone().into_iter() }
+}
+
+impl<T: Clone + 'static> IntoItems<T> for crate::reactive::Signal<Vec<T>> {
+    type Iter = std::vec::IntoIter<T>;
+    fn into_items(&self) -> Self::Iter { self.get().into_iter() }
+}
+
+impl<T: Clone + 'static> IntoItems<T> for crate::reactive::Computed<Vec<T>> {
+    type Iter = std::vec::IntoIter<T>;
+    fn into_items(&self) -> Self::Iter { self.get().into_iter() }
+}

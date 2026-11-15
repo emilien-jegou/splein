@@ -246,7 +246,7 @@ impl FrameScheduler {
                         let outcome =
                             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                                 crate::reactive::Cx::new(Rc::clone(&runtime))
-                                    .enter(|| crate::dsl::group::flatten_segments(&segments))
+                                    .enter(|| crate::dsl::children::flatten_segments(&segments))
                             }));
                         match outcome {
                             Ok(spec) => {

@@ -9,7 +9,6 @@ use rstml::node::{Infallible, Node, NodeAttribute, NodeElement, NodeName};
 pub type Element = NodeElement<Infallible>;
 pub type ViewNode = Node<Infallible>;
 
-/// Per-element expansion inputs: the element and the enclosing control-flow tables.
 pub struct EngineContext<'a> {
     pub el: &'a Element,
     pub flow: &'a FlowTables,
@@ -31,13 +30,6 @@ pub fn node_name_string(name: &NodeName) -> String {
 pub fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<TokenStream2> {
     let tag = node_name_string(el.name());
     let cx = EngineContext { el, flow };
-
-    match tag.as_str() {
-        // `g` is the only privileged tag: flow splicing needs child segments.
-        // Built-ins are lowercase only — PascalCase is the component namespace.
-        "g" => return crate::primitives::group::expand(cx),
-        _ => {}
-    }
 
     if tag.chars().next().is_some_and(|c| c.is_lowercase()) {
         return super::generic::expand(cx);

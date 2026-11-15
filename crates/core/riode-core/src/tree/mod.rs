@@ -87,6 +87,7 @@ pub mod id;
 pub mod invalidation;
 pub mod kind;
 pub mod node;
+pub mod pose;
 pub mod registry;
 pub mod router;
 pub mod state;

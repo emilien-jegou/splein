@@ -15,7 +15,7 @@ pub fn Page() -> impl IntoElement {
 pub fn build_ui() -> GroupElement {
     view! {
         <g
-            direction="vertical"
+            col
             width="fill"
             height="fill"
             material={Fill::solid(Color::WHITE)}
@@ -23,7 +23,7 @@ pub fn build_ui() -> GroupElement {
             distribution="center"
         >
             <g
-                direction="vertical"
+                col
                 width={500.0}
                 height="fill"
                 margin={Margin::y(41.0)}
@@ -32,7 +32,7 @@ pub fn build_ui() -> GroupElement {
                 distribution="center"
             >
                 <g
-                    direction="horizontal"
+                    col
                     width={460.0}
                     height={204.0}
                     material={Fill::solid(0x336133)}
@@ -41,7 +41,7 @@ pub fn build_ui() -> GroupElement {
                     distribution="center"
                 >
                     <g
-                        direction="vertical"
+                        col
                         width={127.0}
                         height={96.0}
                         shape={Shape::squircle(999.0)}
@@ -66,7 +66,7 @@ pub fn build_ui() -> GroupElement {
                         >"bottom-right"</text>
                     </g>
                     <g
-                        direction="vertical"
+                        col
                         width={140.0}
                         height={144.0}
                         material={Fill::solid(0xFF00FF)}

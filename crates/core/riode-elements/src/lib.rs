@@ -1,9 +1,14 @@
-// Responsibility: Built-in UI leaf elements (text, img, svg) for the Riode engine.
-
 pub mod config;
+pub mod gesture;
+pub mod grid;
+pub mod group;
 pub mod image;
 pub mod svg;
 pub mod text;
 
-// Direct re-export: Lowering <img /> to img::build() without a fake trampoline module
-pub use crate::image as img;
+pub use gesture::{use_gesture, Drag};
+pub use grid::AutoGrid;
+pub use group::{group, GroupElement};
+pub use group as g;
+pub use image as img;
+pub use text::text;

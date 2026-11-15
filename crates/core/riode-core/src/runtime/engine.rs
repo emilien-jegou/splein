@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::dsl::element::Element;
-use crate::dsl::reconcile_group::replace_child;
+use crate::dsl::reconciler::replace_child;
 use crate::dsl::reconciler::reconcile;
 use crate::dsl::IntoElement;
 use crate::foundation::{Color, DamageRegion, DamageRing, Key, Point, ResolvedRect, Transform};
@@ -125,9 +125,9 @@ impl Engine {
         )
     }
 
-    /// Builds a headless engine preloaded with fallback typography fonts.
     pub fn headless(width: u32, height: u32) -> Self {
-        let mut e = Self::new(crate::dsl::group().into_element(), width, height);
+        let mut e = Self::new(Element::empty(), width, height);
+        // TODO: LEAKY ABSTRACTION
         e.load_font(include_bytes!("../../assets/inter-var.ttf"));
         e
     }

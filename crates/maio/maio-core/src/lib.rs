@@ -2,8 +2,6 @@
 
 //! Core types and content-addressing logic for the maio asset engine.
 
-#![warn(missing_docs)]
-
 pub mod task;
 
 pub use task::{AssetSource, AssetTask, TaskError, TaskSpec};

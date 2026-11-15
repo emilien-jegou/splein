@@ -32,7 +32,6 @@ impl Margin {
             left: x,
         }
     }
-
     pub const fn top(val: f32) -> Self {
         Self {
             top: val,
@@ -65,11 +64,9 @@ impl Margin {
             left: val,
         }
     }
-
     pub const fn xy(x: f32, y: f32) -> Self {
         Self::symmetric(y, x)
     }
-
     pub const fn x(val: f32) -> Self {
         Self {
             top: 0.0,
@@ -86,7 +83,6 @@ impl Margin {
             left: 0.0,
         }
     }
-
     pub const fn sides(top: f32, right: f32, bottom: f32, left: f32) -> Self {
         Self {
             top,
@@ -99,9 +95,21 @@ impl Margin {
     pub const fn merged(self, over: Self) -> Self {
         Self {
             top: if over.top != 0.0 { over.top } else { self.top },
-            right: if over.right != 0.0 { over.right } else { self.right },
-            bottom: if over.bottom != 0.0 { over.bottom } else { self.bottom },
-            left: if over.left != 0.0 { over.left } else { self.left },
+            right: if over.right != 0.0 {
+                over.right
+            } else {
+                self.right
+            },
+            bottom: if over.bottom != 0.0 {
+                over.bottom
+            } else {
+                self.bottom
+            },
+            left: if over.left != 0.0 {
+                over.left
+            } else {
+                self.left
+            },
         }
     }
 
@@ -145,7 +153,6 @@ impl Padding {
             left: x,
         }
     }
-
     pub const fn top(val: f32) -> Self {
         Self {
             top: val,
@@ -178,11 +185,9 @@ impl Padding {
             left: val,
         }
     }
-
     pub const fn xy(x: f32, y: f32) -> Self {
         Self::symmetric(y, x)
     }
-
     pub const fn x(val: f32) -> Self {
         Self {
             top: 0.0,
@@ -199,7 +204,6 @@ impl Padding {
             left: 0.0,
         }
     }
-
     pub const fn sides(top: f32, right: f32, bottom: f32, left: f32) -> Self {
         Self {
             top,
@@ -212,9 +216,21 @@ impl Padding {
     pub const fn merged(self, over: Self) -> Self {
         Self {
             top: if over.top != 0.0 { over.top } else { self.top },
-            right: if over.right != 0.0 { over.right } else { self.right },
-            bottom: if over.bottom != 0.0 { over.bottom } else { self.bottom },
-            left: if over.left != 0.0 { over.left } else { self.left },
+            right: if over.right != 0.0 {
+                over.right
+            } else {
+                self.right
+            },
+            bottom: if over.bottom != 0.0 {
+                over.bottom
+            } else {
+                self.bottom
+            },
+            left: if over.left != 0.0 {
+                over.left
+            } else {
+                self.left
+            },
         }
     }
 
@@ -242,13 +258,11 @@ impl From<f32> for Padding {
         Self::all(val)
     }
 }
-
 impl From<i32> for Padding {
     fn from(val: i32) -> Self {
         Self::all(val as f32)
     }
 }
-
 impl From<u32> for Padding {
     fn from(val: u32) -> Self {
         Self::all(val as f32)
@@ -281,11 +295,16 @@ impl Gap {
     }
 
     pub fn with_main(self, main: f32) -> Self {
-        Gap::Split { main, cross: self.cross_px() }
+        Gap::Split {
+            main,
+            cross: self.cross_px(),
+        }
     }
-
     pub fn with_cross(self, cross: f32) -> Self {
-        Gap::Split { main: self.main_px(), cross }
+        Gap::Split {
+            main: self.main_px(),
+            cross,
+        }
     }
 }
 
@@ -294,10 +313,19 @@ impl Default for Gap {
         Self::Fixed(0.0)
     }
 }
-
 impl From<f32> for Gap {
     fn from(val: f32) -> Self {
         Self::Fixed(val)
+    }
+}
+impl From<u32> for Gap {
+    fn from(v: u32) -> Self {
+        Gap::Fixed(v as f32)
+    }
+}
+impl From<i32> for Gap {
+    fn from(v: i32) -> Self {
+        Gap::Fixed(v as f32)
     }
 }
 
@@ -338,81 +366,23 @@ impl From<&str> for Margin {
     }
 }
 
-impl From<String> for Margin {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
-
-impl From<&str> for Padding {
-    fn from(s: &str) -> Self {
-        let s = s.trim();
-        if s.ends_with("px") {
-            let t = s.trim_end_matches("px").trim();
-            if let Ok(v) = t.parse::<f32>() {
-                return Padding::all(v);
-            }
-        }
-        if let Ok(v) = s.parse::<f32>() {
-            return Padding::all(v);
-        }
-        Padding::ZERO
-    }
-}
-
-impl From<String> for Padding {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
-
-impl From<&str> for crate::foundation::sizing::Size {
-    fn from(s: &str) -> Self {
-        let s = s.trim();
-        if s == "fill" || s == "full" {
-            return crate::foundation::sizing::Size::Fill;
-        }
-        if s == "auto" || s == "hug" || s == "fit" {
-            return crate::foundation::sizing::Size::Fit;
-        }
-        if let Some(pct) = s.strip_suffix('%') {
-            if let Ok(v) = pct.trim().parse::<f32>() {
-                return crate::foundation::sizing::Size::Percent(v / 100.0);
-            }
-        }
-        if s.ends_with("px") {
-            let t = s.trim_end_matches("px").trim();
-            if let Ok(v) = t.parse::<f32>() {
-                return crate::foundation::sizing::Size::Fixed(v);
-            }
-        }
-        if let Ok(v) = s.parse::<f32>() {
-            return crate::foundation::sizing::Size::Fixed(v);
-        }
-        crate::foundation::sizing::Size::Fit
-    }
-}
-
-impl From<String> for crate::foundation::sizing::Size {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
-
-impl From<u32> for Gap {
-    fn from(v: u32) -> Self {
-        Gap::Fixed(v as f32)
-    }
-}
-
-impl From<i32> for Gap {
-    fn from(v: i32) -> Self {
-        Gap::Fixed(v as f32)
-    }
-}
-
 impl From<f32> for Margin {
     fn from(v: f32) -> Self {
         Margin::all(v)
+    }
+}
+impl From<i32> for Margin {
+    fn from(v: i32) -> Self {
+        Margin::all(v as f32)
+    }
+}
+impl From<u32> for Margin {
+    fn from(v: u32) -> Self {
+        Margin::all(v as f32)
+    }
+}
+impl From<String> for Margin {
+    fn from(s: String) -> Self {
+        Self::from(s.as_str())
     }
 }

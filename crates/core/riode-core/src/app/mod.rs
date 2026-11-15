@@ -21,7 +21,7 @@ use winit::event_loop::EventLoopBuilder;
 use winit::window::WindowBuilder;
 
 #[cfg(feature = "desktop")]
-use crate::dsl::component::IntoElement;
+use crate::dsl::element::IntoElement;
 #[cfg(feature = "desktop")]
 use crate::hot_reload::SharedFactory;
 use crate::reactive::ReactiveRuntime;

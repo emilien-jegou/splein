@@ -1,129 +1,93 @@
-// Single responsibility: Ephemeral element sum type and recursive child list conversions.
+// Responsibility: Polymorphic element contract, erased UI node handle, and child list conversion.
 
-pub use crate::dsl::component::IntoElement;
-pub use crate::dsl::leaf::LeafProps;
-pub use crate::dsl::leaf_def::LeafDef;
-use crate::dsl::group::GroupElement;
+use crate::dsl::core_props::{CoreProps, HasCoreProps};
 use crate::foundation::Key;
+use crate::reactive::ReactiveRuntime;
+use crate::tree::{LayoutNode, NodeId, SubscriberRouter, TreeArena};
+use std::cell::RefCell;
+use std::rc::Rc;
 
-#[derive(Clone)]
-pub enum Element {
-    Group(GroupElement),
-    Leaf(LeafDef),
+pub trait ElementNode {
+    fn key(&self) -> Option<Key>;
+    fn core_props(&self) -> &CoreProps;
+    fn reconcile(
+        &self,
+        runtime: &Rc<RefCell<ReactiveRuntime>>,
+        arena: &mut TreeArena,
+        router: &mut SubscriberRouter,
+        existing: Option<NodeId>,
+    ) -> NodeId;
 }
 
-impl Element {
-    /// The leaf layout/positioning block for non-group elements, if any.
-    pub fn leaf_props_mut(&mut self) -> Option<&mut LeafProps> {
-        match self {
-            Self::Group(_) => None,
-            Self::Leaf(def) => Some(&mut def.props),
-        }
-    }
+/// Anything that renders into an `Element`.
+pub trait IntoElement {
+    fn into_element(self) -> Element;
+}
 
-    pub fn key(&self) -> Option<Key> {
-        match self {
-            Self::Group(g) => g.key.clone(),
-            Self::Leaf(def) => def.props.key.clone(),
-        }
-    }
-
-    pub fn with_key(mut self, key: impl Into<Key>) -> Self {
-        let key = Some(key.into());
-        match &mut self {
-            Self::Group(g) => g.key = key,
-            Self::Leaf(def) => def.props.key = key,
-        }
+impl IntoElement for Element {
+    #[inline(always)]
+    fn into_element(self) -> Element {
         self
+    }
+}
+
+#[derive(Clone)]
+pub struct Element(pub Rc<dyn ElementNode>);
+
+impl Element {
+    #[inline(always)]
+    pub fn new<E: ElementNode + 'static>(node: E) -> Self { Self(Rc::new(node)) }
+    #[inline(always)]
+    pub fn empty() -> Self { Self::new(EmptyElement) }
+    #[inline(always)]
+    pub fn key(&self) -> Option<Key> { self.0.key() }
+
+    #[inline(always)]
+    pub fn reconcile(
+        &self,
+        runtime: &Rc<RefCell<ReactiveRuntime>>,
+        arena: &mut TreeArena,
+        router: &mut SubscriberRouter,
+        existing: Option<NodeId>,
+    ) -> NodeId {
+        self.0.reconcile(runtime, arena, router, existing)
+    }
+
+    pub fn with_key(self, key: impl Into<Key>) -> Self {
+        Self::new(KeyedElement { key: key.into(), inner: self.0 })
     }
 
     pub fn summarize(&self) -> String {
-        let mut out = String::new();
-        Self::summarize_into(self, 0, &mut out);
-        out
-    }
-
-    fn summarize_into(el: &Element, depth: usize, out: &mut String) {
-        const MAX_DEPTH: usize = 6;
-        const MAX_CHILDREN: usize = 8;
-        for _ in 0..depth {
-            out.push_str("  ");
-        }
-        match el {
-            Element::Group(g) => {
-                out.push_str(&format!(
-                    "Group key={:?} material={} w={} h={}\n",
-                    g.key,
-                    prop_summary(&g.material),
-                    prop_summary(&g.width),
-                    prop_summary(&g.height),
-                ));
-                if depth >= MAX_DEPTH {
-                    for _ in 0..=depth { out.push_str("  "); }
-                    out.push_str("…\n");
-                    return;
-                }
-                let mut shown = 0;
-                let mut total = 0;
-                for seg in &g.child_segments {
-                    match seg {
-                        crate::dsl::group::ChildSegment::Static(els) => {
-                            for child in els {
-                                total += 1;
-                                if shown < MAX_CHILDREN {
-                                    shown += 1;
-                                    Self::summarize_into(child, depth + 1, out);
-                                }
-                            }
-                        }
-                        crate::dsl::group::ChildSegment::Dynamic(_) => {
-                            for _ in 0..=depth { out.push_str("  "); }
-                            out.push_str("<dynamic children>\n");
-                        }
-                    }
-                }
-                if total > shown {
-                    for _ in 0..=depth { out.push_str("  "); }
-                    out.push_str(&format!("…({} more)\n", total - shown));
-                }
-            }
-            Element::Leaf(def) => {
-                out.push_str(&format!("Leaf key={:?} dynamic={}\n", def.props.key, def.dynamic));
-            }
-        }
+        format!("Element key={:?}", self.key())
     }
 }
 
-fn prop_summary<T: std::fmt::Debug>(prop: &Option<crate::reactive::prop::Prop<T>>) -> String {
-    match prop {
-        None => "-".to_string(),
-        Some(crate::reactive::prop::Prop::Static(v)) => format!("{v:?}"),
-        Some(crate::reactive::prop::Prop::Dynamic(_)) => "<dyn>".to_string(),
-        Some(crate::reactive::prop::Prop::Context(_)) => "<ctx>".to_string(),
+impl HasCoreProps for Element {
+    #[inline(always)]
+    fn core_props(&self) -> &CoreProps { self.0.core_props() }
+    #[inline(always)]
+    fn core_props_mut(&mut self) -> &mut CoreProps {
+        panic!("riode: core_props_mut cannot be called on erased Element; configure builders before into_element");
     }
-}
-
-impl From<GroupElement> for Element {
-    fn from(def: GroupElement) -> Self { Element::Group(def) }
-}
-impl From<LeafDef> for Element {
-    fn from(def: LeafDef) -> Self { Element::Leaf(def) }
 }
 
 pub trait IntoChildList {
     fn into_child_list(self) -> Vec<Element>;
 }
 
-impl<T: IntoElement> IntoChildList for Vec<T> {
+impl IntoChildList for Element {
+    #[inline(always)]
     fn into_child_list(self) -> Vec<Element> {
-        self.into_iter().map(|item| item.into_element()).collect()
+        vec![self]
     }
 }
 
+impl<T: IntoElement> IntoChildList for Vec<T> {
+    fn into_child_list(self) -> Vec<Element> { self.into_iter().map(|item| item.into_element()).collect() }
+}
+
 impl<T: IntoElement, const N: usize> IntoChildList for [T; N] {
-    fn into_child_list(self) -> Vec<Element> {
-        self.into_iter().map(|item| item.into_element()).collect()
-    }
+    fn into_child_list(self) -> Vec<Element> { self.into_iter().map(|item| item.into_element()).collect() }
 }
 
 macro_rules! impl_into_child_list_tuple {
@@ -149,3 +113,23 @@ impl_into_child_list_tuple!(A, B, C, D, E, F, G, H, I);
 impl_into_child_list_tuple!(A, B, C, D, E, F, G, H, I, J);
 impl_into_child_list_tuple!(A, B, C, D, E, F, G, H, I, J, K);
 impl_into_child_list_tuple!(A, B, C, D, E, F, G, H, I, J, K, L);
+
+struct EmptyElement;
+impl ElementNode for EmptyElement {
+    fn key(&self) -> Option<Key> { None }
+    fn core_props(&self) -> &CoreProps { &CoreProps::ZERO }
+    fn reconcile(&self, _rt: &Rc<RefCell<ReactiveRuntime>>, arena: &mut TreeArena, _r: &mut SubscriberRouter, existing: Option<NodeId>) -> NodeId {
+        existing.unwrap_or_else(|| arena.insert(LayoutNode::default()))
+    }
+}
+
+struct KeyedElement { key: Key, inner: Rc<dyn ElementNode> }
+impl ElementNode for KeyedElement {
+    fn key(&self) -> Option<Key> { Some(self.key.clone()) }
+    fn core_props(&self) -> &CoreProps { self.inner.core_props() }
+    fn reconcile(&self, rt: &Rc<RefCell<ReactiveRuntime>>, arena: &mut TreeArena, r: &mut SubscriberRouter, existing: Option<NodeId>) -> NodeId {
+        let id = self.inner.reconcile(rt, arena, r, existing);
+        arena.bind_key(Some(self.key.clone()), id);
+        id
+    }
+}

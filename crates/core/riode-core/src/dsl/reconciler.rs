@@ -1,15 +1,22 @@
-// Single responsibility: Element reconciliation dispatch and reactive property resolution.
+// Single responsibility: Element reconciliation dispatch and reactive property evaluation.
 
 use crate::dsl::element::Element;
-use crate::dsl::reconcile_group::reconcile_group;
-use crate::dsl::reconcile_leaf::reconcile_leaf;
 use crate::reactive::prop::Prop;
 use crate::reactive::{Observer, ReactiveRuntime, SubscriberId};
-use crate::tree::NodeId;
-use crate::tree::SubscriberRouter;
-use crate::tree::TreeArena;
+use crate::tree::{DirtyFlags, NodeId, SubscriberRouter, TreeArena};
 use std::cell::RefCell;
 use std::rc::Rc;
+
+/// Self-contained reconciliation contract implemented by declarative elements.
+pub trait Reconcile {
+    fn reconcile(
+        self,
+        runtime: &Rc<RefCell<ReactiveRuntime>>,
+        arena: &mut TreeArena,
+        router: &mut SubscriberRouter,
+        existing: Option<NodeId>,
+    ) -> NodeId;
+}
 
 #[tracing::instrument(skip_all)]
 pub fn reconcile(
@@ -19,10 +26,40 @@ pub fn reconcile(
     existing: Option<NodeId>,
     element: Element,
 ) -> NodeId {
-    match element {
-        Element::Group(def) => reconcile_group(runtime, arena, router, existing, def),
-        Element::Leaf(def) => reconcile_leaf(runtime, arena, router, existing, def),
-    }
+    element.reconcile(runtime, arena, router, existing)
+}
+
+/// Replaces a single child slot of `parent` with a freshly built element.
+///
+/// The surgical primitive behind component-scoped reloads: only the named slot is
+/// re-reconciled, so siblings keep their `NodeId`s, layout caches, and state.
+pub fn replace_child(
+    runtime: &Rc<RefCell<ReactiveRuntime>>,
+    arena: &mut TreeArena,
+    router: &mut SubscriberRouter,
+    parent: NodeId,
+    slot: usize,
+    element: Element,
+) -> NodeId {
+    let key = element.key();
+    let mut children: Vec<NodeId> = arena.children(parent).into_iter().collect();
+    let child = if slot < children.len() {
+        let old = children[slot];
+        let id = reconcile(runtime, arena, router, Some(old), element);
+        if id != old {
+            children[slot] = id;
+            arena.set_children(parent, children);
+        }
+        id
+    } else {
+        let id = reconcile(runtime, arena, router, None, element);
+        children.push(id);
+        arena.set_children(parent, children);
+        id
+    };
+    arena.bind_key(key, child);
+    arena.mark_dirty(parent, DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
+    child
 }
 
 #[inline(always)]

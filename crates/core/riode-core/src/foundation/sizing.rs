@@ -63,6 +63,29 @@ impl From<i32> for Size {
     }
 }
 
+impl From<&str> for Size {
+    fn from(s: &str) -> Self {
+        match s.trim() {
+            "fill" | "stretch" => Self::Fill,
+            "fit" => Self::Fit,
+            "fold" => Self::Fold,
+            other => match other.strip_suffix('%').and_then(|n| n.parse::<f32>().ok()) {
+                Some(pct) => Self::Percent(pct / 100.0),
+                None => match other.parse::<f32>() {
+                    Ok(px) => Self::Fixed(px),
+                    Err(_) => Self::Fit,
+                },
+            },
+        }
+    }
+}
+
+impl From<String> for Size {
+    fn from(s: String) -> Self {
+        Self::from(s.as_str())
+    }
+}
+
 /// Width-to-height ratio (`width / height`) for aspect-ratio sizing.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct AspectRatio(pub f32);

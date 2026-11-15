@@ -11,7 +11,6 @@ use syn::{parse_macro_input, ItemFn};
 mod engine;
 mod primitives {
     pub mod attr;
-    pub mod group;
 }
 
 /// RSX over the builder DSL: `<g w="fill">…</g>`.

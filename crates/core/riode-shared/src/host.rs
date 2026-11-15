@@ -4,7 +4,6 @@ use riode::hot_reload::builder::cargo::CargoRunner;
 use riode::hot_reload::builder::BuildRunner;
 use riode::hot_reload::contract::LoadedUiContract;
 use riode::hot_reload::{ComponentReloadExtension, DylibReloader, HotWindowInfo};
-use riode::internal::group;
 use riode::prelude::*;
 use std::ffi::{c_char, CStr};
 use std::path::PathBuf;

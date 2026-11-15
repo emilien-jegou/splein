@@ -1,25 +1,23 @@
-// Single responsibility: The single erased leaf element builder shared by built-ins and third parties.
+// Responsibility: Erased leaf element definition, constructors, dirty tracking, and reconciliation.
 
-use crate::dsl::component::IntoElement;
-use crate::dsl::element::Element;
+use crate::dsl::cleanup::clean_orphaned_children;
+use crate::dsl::element::IntoElement;
+use crate::dsl::core_props::{CoreProps, HasCoreProps};
+use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::leaf::{LeafBuilder, LeafProps};
-use crate::tree::binding::DynamicBindings;
-use crate::tree::Primitive;
+use crate::foundation::Size;
+use crate::reactive::{Observer, ReactiveRuntime};
+use crate::tree::binding::{DynamicBindings, NodeBindings};
+use crate::tree::kind::LeafChange;
+use crate::tree::{DirtyFlags, LayoutNode, NodeId, NodeKind, Primitive, SubscriberRouter, TreeArena};
+use std::cell::RefCell;
 use std::rc::Rc;
 
-/// The erased leaf element: a primitive instance, its outer layout properties,
-/// and the reactive bindings its content resolves through. `text`, `img`, `svg`
-/// and a third party's `video` all lower to this one shape — the engine has no
-/// other leaf path.
 #[derive(Clone)]
 pub struct LeafDef {
     pub props: LeafProps,
     pub primitive: Rc<dyn Primitive>,
-    /// Reactive bindings the scheduler evaluates between frames (text content,
-    /// sizes, …). Empty for static leaves.
     pub bindings: DynamicBindings,
-    /// Whether the content reacts to signals: gates the measure subscription
-    /// that drives per-frame content updates.
     pub dynamic: bool,
 }
 
@@ -43,34 +41,94 @@ impl LeafDef {
     }
 }
 
+impl HasCoreProps for LeafDef {
+    #[inline(always)]
+    fn core_props(&self) -> &CoreProps { &self.props.core }
+    #[inline(always)]
+    fn core_props_mut(&mut self) -> &mut CoreProps { &mut self.props.core }
+}
+
 impl LeafBuilder for LeafDef {
-    fn leaf(&mut self) -> &mut LeafProps {
-        &mut self.props
+    fn leaf(&mut self) -> &mut LeafProps { &mut self.props }
+}
+
+impl ElementNode for LeafDef {
+    fn key(&self) -> Option<crate::foundation::Key> { self.props.key.clone() }
+    fn core_props(&self) -> &CoreProps { &self.props.core }
+    fn reconcile(&self, runtime: &Rc<RefCell<ReactiveRuntime>>, arena: &mut TreeArena, router: &mut SubscriberRouter, existing: Option<NodeId>) -> NodeId {
+        let id = existing.unwrap_or_else(|| arena.insert(LayoutNode::default()));
+        clean_orphaned_children(runtime, arena, router, id);
+        let _eval_node = crate::reactive::context::enter_node(id, arena);
+
+        let m_sub = self.dynamic.then(|| router.measure_sub(id, &mut runtime.borrow_mut()));
+        let bindings = NodeBindings::from_store(self.bindings.clone());
+        arena.get_mut(id).state.core.bindings = bindings.clone();
+
+        let fresh = Rc::clone(&self.primitive);
+        if let Some(sub) = m_sub { runtime.borrow_mut().push_observer(Observer::Subscriber(sub)); }
+        fresh.update_bindings(&bindings);
+        if m_sub.is_some() { runtime.borrow_mut().pop_observer(); }
+
+        let old = arena.get(id).kind.primitive_rc();
+        let change: LeafChange = match old.as_ref() {
+            Some(prev) => prev.reconcile(&*fresh).unwrap_or(LeafChange {
+                dirty: DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
+                clear_selection: true,
+            }),
+            None => LeafChange {
+                dirty: DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
+                clear_selection: true,
+            },
+        };
+
+        if change.clear_selection { arena.get_mut(id).state.text.text_selection = None; }
+        apply_leaf_style(arena, id, &self.props, change.dirty);
+        arena.get_mut(id).kind = NodeKind::Leaf(fresh);
+        id
     }
 }
 
 impl IntoElement for LeafDef {
-    fn into_element(self) -> Element {
-        Element::Leaf(self)
+    fn into_element(self) -> Element { Element::new(self) }
+}
+
+fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra: DirtyFlags) {
+    let node = arena.get(id);
+    let changed = node.style.width != props.width.unwrap_or(Size::Fit)
+        || node.style.height != props.height.unwrap_or(Size::Fit)
+        || node.style.aspect_ratio != props.aspect_ratio
+        || node.style.padding != props.padding
+        || node.style.anchor != props.anchor
+        || node.style.is_absolute != props.is_absolute
+        || node.style.is_overlay != props.is_overlay
+        || node.style.has_layer != props.has_layer
+        || node.style.margin != props.core.margin
+        || node.style.z_index != props.core.z;
+
+    let node_mut = arena.get_mut(id);
+    node_mut.style.width = props.width.unwrap_or(Size::Fit);
+    node_mut.style.height = props.height.unwrap_or(Size::Fit);
+    node_mut.style.aspect_ratio = props.aspect_ratio;
+    node_mut.style.padding = props.padding;
+    node_mut.style.anchor = props.anchor;
+    node_mut.style.is_absolute = props.is_absolute;
+    node_mut.style.is_overlay = props.is_overlay;
+    node_mut.style.has_layer = props.has_layer;
+    props.core.apply_to_node(node_mut);
+
+    if changed || extra != DirtyFlags::NONE {
+        arena.mark_dirty(id, DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT | extra);
     }
 }
 
-/// The default-styled text leaf a bare string lowers to — `impl IntoElement
-/// for &str/String/Signal<String>/…` lives in core by the orphan rule, but its
-/// builder (`text`) lives in the elements crate, so core constructs the leaf
-/// directly. Same defaults as `text::build()`: 14px, white, wrap.
 pub fn plain_text<P: crate::reactive::prop::IntoProp<String>>(content: P) -> Element {
     use crate::reactive::prop::Prop;
     use crate::text::leaf::TextLeaf;
     use crate::text::TextConfig;
-
     let content = content.into_prop();
     let dynamic = content.is_dynamic();
-    let resolved = match &content {
-        Prop::Static(s) => s.clone(),
-        _ => String::new(),
-    };
-    Element::Leaf(LeafDef {
+    let resolved = match &content { Prop::Static(s) => s.clone(), _ => String::new() };
+    Element::new(LeafDef {
         props: LeafProps::default(),
         primitive: Rc::new(TextLeaf::new(TextConfig { content: resolved, ..TextConfig::default() })),
         bindings: DynamicBindings { text: content.dynamic_closure(), ..Default::default() },

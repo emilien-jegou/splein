@@ -1,62 +1,39 @@
-// Single responsibility: Shared layout/positioning property block and fluent builder for leaf elements.
+// Responsibility: Shared layout and positioning property block for leaf elements.
 
-use crate::foundation::{Anchor, AspectRatio, Key, Margin, Padding, Size};
+use crate::dsl::core_props::{CoreProps, HasCoreProps};
+use crate::foundation::{Anchor, AspectRatio, Key, Padding, Size};
 use crate::reactive::prop::{IntoProp, Prop};
 
-/// The outer layout properties every leaf element shares: sizing, spacing,
-/// anchoring and z-ordering. Built-ins and third-party primitives carry the
-/// same block, so the reconciler treats all leaves uniformly.
-#[derive(Clone)]
+/// The outer layout properties every leaf element shares.
+#[derive(Clone, Default)]
 pub struct LeafProps {
     pub key: Option<Key>,
+    pub core: CoreProps,
     pub width: Option<Size>,
     pub height: Option<Size>,
     pub aspect_ratio: Option<f32>,
     pub x: Option<f32>,
     pub y: Option<f32>,
-    pub margin: Margin,
     pub padding: Padding,
     pub anchor: Option<Anchor>,
     pub is_absolute: bool,
-    pub z_index: i32,
     pub is_overlay: bool,
     pub has_layer: bool,
 }
 
-impl Default for LeafProps {
-    fn default() -> Self {
-        Self {
-            key: None,
-            width: None,
-            height: None,
-            aspect_ratio: None,
-            x: None,
-            y: None,
-            margin: Margin::ZERO,
-            padding: Padding::ZERO,
-            anchor: None,
-            is_absolute: false,
-            z_index: 0,
-            is_overlay: false,
-            has_layer: false,
-        }
+impl HasCoreProps for LeafProps {
+    #[inline(always)]
+    fn core_props(&self) -> &CoreProps {
+        &self.core
+    }
+    #[inline(always)]
+    fn core_props_mut(&mut self) -> &mut CoreProps {
+        &mut self.core
     }
 }
 
-impl LeafProps {
-    /// Effective z-index: explicit value wins, else absolute layers sit above flow.
-    pub fn effective_z(&self) -> i32 {
-        if self.z_index != 0 { self.z_index } else if self.is_absolute { 1 } else { 0 }
-    }
-}
-
-/// Fluent leaf property setters, shared verbatim by `text`, `img`/`svg` and
-/// custom primitives. Each leaf builder implements `leaf()` once; every setter
-/// is defined here, so no per-type hand-written copy exists.
-///
-/// On `TextElement` the inherent `size(s)` (font size) intentionally shadows
-/// the trait's two-argument `size(w, h)`; text is not size-specified that way.
-pub trait LeafBuilder: Sized {
+/// Fluent leaf property setters shared by leaf element builders.
+pub trait LeafBuilder: HasCoreProps + Sized {
     fn leaf(&mut self) -> &mut LeafProps;
 
     fn key<K: Into<Key>>(mut self, k: K) -> Self {
@@ -121,15 +98,8 @@ pub trait LeafBuilder: Sized {
         self
     }
 
-    fn margin(mut self, m: impl Into<Margin>) -> Self {
-        let p = self.leaf();
-        p.margin = p.margin.merged(m.into());
-        self
-    }
-
     fn padding(mut self, pd: impl Into<Padding>) -> Self {
-        let p = self.leaf();
-        p.padding = p.padding.merged(pd.into());
+        self.leaf().padding = self.leaf().padding.merged(pd.into());
         self
     }
 
@@ -137,11 +107,6 @@ pub trait LeafBuilder: Sized {
         let p = self.leaf();
         p.anchor = Some(a.into());
         p.is_absolute = true;
-        self
-    }
-
-    fn z_index(mut self, z: i32) -> Self {
-        self.leaf().z_index = z;
         self
     }
 

@@ -1,4 +1,4 @@
-// Single responsibility: Retained arena node aggregating style, geometry, and runtime state.
+// Responsibility: Retained arena node aggregating style, geometry, and runtime state.
 
 use crate::foundation::{Geo, Key, Point, ResolvedRect, Size, Transform};
 use crate::scene::RectSettle;
@@ -55,44 +55,30 @@ impl LayoutNode {
     }
 
     #[inline(always)]
-    pub fn is_group(&self) -> bool {
-        self.kind.is_group()
-    }
+    pub fn is_group(&self) -> bool { self.kind.is_group() }
 
     #[inline(always)]
-    pub fn is_selectable_text(&self) -> bool {
-        self.kind.is_selectable()
-    }
+    pub fn is_selectable_text(&self) -> bool { self.kind.is_selectable() }
 
     #[inline(always)]
-    pub fn text_content(&self) -> Option<String> {
-        self.kind.text_content()
-    }
-
-    #[inline(always)]
-    pub fn is_text_empty(&self) -> bool {
-        self.text_content().is_none_or(|s| s.is_empty())
-    }
-
-    #[inline(always)]
-    pub fn text_len(&self) -> usize {
-        self.text_content().map_or(0, |s| s.len())
-    }
-
-    #[inline]
     pub fn is_layout_boundary(&self) -> bool {
-        !self.style.is_absolute
-            && matches!(self.style.width, Size::Fixed(_))
-            && matches!(self.style.height, Size::Fixed(_))
+        !self.style.is_absolute && matches!(self.style.width, Size::Fixed(_)) && matches!(self.style.height, Size::Fixed(_))
     }
+
+    #[inline(always)]
+    pub fn text_content(&self) -> Option<String> { self.kind.text_content() }
+
+    #[inline(always)]
+    pub fn is_text_empty(&self) -> bool { self.text_content().is_none_or(|s| s.is_empty()) }
+
+    #[inline(always)]
+    pub fn text_len(&self) -> usize { self.text_content().map_or(0, |s| s.len()) }
 
     #[inline(always)]
     pub fn effective_transform(&self) -> Transform {
         let combined = self.transform;
         let linear = Transform { tx: 0.0, ty: 0.0, ..combined };
-        if linear == Transform::IDENTITY {
-            return combined;
-        }
+        if linear == Transform::IDENTITY { return combined; }
         let (cx, cy) = (self.resolved_rect.width * 0.5, self.resolved_rect.height * 0.5);
         Transform {
             tx: combined.tx + cx - (combined.a * cx + combined.c * cy),
@@ -101,28 +87,30 @@ impl LayoutNode {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn creates_stacking_context(&self) -> bool {
-        self.style.z_index != 0
-            || self.style.is_overlay
-            || self.effective_transform() != Transform::IDENTITY
-            || self.style.paint.material.is_some()
+        self.style.z_index != 0 || self.style.is_overlay
     }
 
     #[inline]
     pub fn paint_layer(&self) -> PaintLayer {
-        let z = if self.style.is_overlay {
-            self.style.z_index.max(OVERLAY_Z_FLOOR)
-        } else {
-            self.style.z_index
-        };
+        let z = if self.style.is_overlay { self.style.z_index.max(OVERLAY_Z_FLOOR) } else { self.style.z_index };
         if z < 0 { PaintLayer::Below(z) } else { PaintLayer::Above(z) }
     }
 
     pub const AA_PAD: f32 = 1.0;
 
-    fn project(tx: &Transform, x: f32, y: f32, w: f32, h: f32) -> ResolvedRect {
-        Self::project_aa(tx, x, y, w, h, Self::AA_PAD)
+    pub fn compute_visual_bounds(&self, tx: &Transform, active_clip: Option<ResolvedRect>) -> ResolvedRect {
+        let (w, h) = (self.resolved_rect.width, self.resolved_rect.height);
+        let corners = [Point::new(0.0, 0.0), Point::new(w, 0.0), Point::new(0.0, h), Point::new(w, h)];
+        let (mut min_x, mut min_y, mut max_x, mut max_y) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for corner in corners {
+            let p = tx.transform_point(corner);
+            min_x = min_x.min(p.x); min_y = min_y.min(p.y);
+            max_x = max_x.max(p.x); max_y = max_y.max(p.y);
+        }
+        let bounds = ResolvedRect::new(min_x - Self::AA_PAD, min_y - Self::AA_PAD, (max_x - min_x) + 2.0 * Self::AA_PAD, (max_y - min_y) + 2.0 * Self::AA_PAD);
+        if let Some(clip) = active_clip { bounds.intersect(&clip) } else { bounds }
     }
 
     fn project_aa(tx: &Transform, x: f32, y: f32, w: f32, h: f32, pad: f32) -> ResolvedRect {
@@ -144,38 +132,23 @@ impl LayoutNode {
         ResolvedRect::new(min_x - pad, min_y - pad, (max_x - min_x) + 2.0 * pad, (max_y - min_y) + 2.0 * pad)
     }
 
-    pub fn compute_flow_bounds(&self, tx: &Transform, active_clip: Option<ResolvedRect>) -> ResolvedRect {
-        self.compute_visual_bounds(tx, active_clip)
-    }
-
     pub fn compute_layout_bounds(&self, tx: &Transform) -> ResolvedRect {
         let (w, h) = (self.resolved_rect.width, self.resolved_rect.height);
         Self::project_aa(tx, 0.0, 0.0, w, h, 0.0)
     }
 
     pub fn geo(&self) -> Geo {
-        let (w, h) = (self.resolved_rect.width, self.resolved_rect.height);
-        Geo::new(w, h, [0.0; 4], 0.0)
-    }
-
-    pub fn compute_visual_bounds(&self, tx: &Transform, active_clip: Option<ResolvedRect>) -> ResolvedRect {
-        let (w, h) = (self.resolved_rect.width, self.resolved_rect.height);
-        let bounds = Self::project(tx, 0.0, 0.0, w, h);
-        if let Some(clip) = active_clip { bounds.intersect(&clip) } else { bounds }
+        Geo::new(self.resolved_rect.width, self.resolved_rect.height, [0.0; 4], 0.0)
     }
 }
 
 impl Deref for LayoutNode {
     type Target = NodeStyle;
     #[inline(always)]
-    fn deref(&self) -> &Self::Target {
-        &self.style
-    }
+    fn deref(&self) -> &Self::Target { &self.style }
 }
 
 impl DerefMut for LayoutNode {
     #[inline(always)]
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.style
-    }
+    fn deref_mut(&mut self) -> &mut Self::Target { &mut self.style }
 }

@@ -167,13 +167,13 @@ pub fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> {
         pub struct #public_props #ty_g #where_c {
             #(#struct_fields,)*
             pub key: ::std::option::Option<::riode::foundation::Key>,
-            pub surface: ::riode::foundation::SurfaceProps,
+            pub surface: ::riode::dsl::SurfaceProps,
         }
 
         pub struct #builder_name #ty_g #where_c {
             #(#builder_fields,)*
             key: ::std::option::Option<::riode::foundation::Key>,
-            surface: ::riode::foundation::SurfaceProps,
+            surface: ::riode::dsl::SurfaceProps,
         }
 
         impl #impl_g #public_props #ty_g #where_c {
@@ -181,7 +181,7 @@ pub fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> {
                 #builder_name {
                     #(#builder_inits,)*
                     key: None,
-                    surface: ::riode::foundation::SurfaceProps::new(),
+                    surface: ::riode::dsl::SurfaceProps::new(),
                 }
             }
         }

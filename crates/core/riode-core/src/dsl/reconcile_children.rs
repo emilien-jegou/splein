@@ -1,17 +1,15 @@
-// Single responsibility: Child reconciliation applying pure diff operations to the arena.
+// Responsibility: Child reconciliation applying pure diff operations to the arena.
 
 use crate::dsl::cleanup::purge_node;
 use crate::dsl::diff::{diff_children, ChildOp};
 use crate::dsl::element::Element;
-use crate::dsl::reconciler::reconcile;
 use crate::reactive::ReactiveRuntime;
 use crate::tree::SubscriberRouter;
 use crate::tree::TreeArena;
-use crate::tree::{DirtyFlags, NodeId};
+use crate::tree::{DirtyFlags, LayoutNode, NodeId};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// Reconciles child element lists using pure diffing and applies changes to the arena.
 pub fn reconcile_children(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
     arena: &mut TreeArena,
@@ -69,7 +67,6 @@ pub fn reconcile_children(
     }
 }
 
-/// Reconciles one child, guarding against panics during evaluation (e.g. unprovided context).
 fn reconcile_guarded(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
     arena: &mut TreeArena,
@@ -79,23 +76,17 @@ fn reconcile_guarded(
 ) -> NodeId {
     let depth = runtime.borrow().observer_depth();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        reconcile(runtime, arena, router, existing, elem)
+        elem.reconcile(runtime, arena, router, existing)
     }));
     match result {
         Ok(id) => id,
         Err(payload) => {
             runtime.borrow_mut().truncate_observer_stack(depth);
             tracing::error!(
-                "riode: child reconcile failed ({}); mounting empty placeholder",
+                "riode: child reconcile failed ({}); mounting blank node",
                 crate::dsl::component::panic_message(&payload)
             );
-            reconcile(
-                runtime,
-                arena,
-                router,
-                existing,
-                crate::dsl::element::Element::Group(crate::dsl::group()),
-            )
+            existing.unwrap_or_else(|| arena.insert(LayoutNode::default()))
         }
     }
 }
