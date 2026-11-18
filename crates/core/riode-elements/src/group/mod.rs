@@ -16,6 +16,7 @@ use riode_core::foundation::*;
 use riode_core::input::{HandlerSet, HitTest};
 use riode_core::reactive::prop::{IntoProp, Prop};
 use riode_core::tree::binding::DynamicBindings;
+use riode_core::tree::pose::PoseBindings;
 use std::rc::Rc;
 
 #[derive(Clone, Default)]
@@ -294,6 +295,15 @@ impl GroupElement {
 
         let dyn_scroll_x = self.scroll_offset_x.as_ref().and_then(|p| p.dynamic_closure());
         let dyn_scroll_y = self.scroll_offset_y.as_ref().and_then(|p| p.dynamic_closure());
+        // Pose position (x/y) is its own translation family — it lands in
+        // `update_transform` behind the declared base, never in layout.
+        let pose = PoseBindings {
+            x: self.x.as_ref().and_then(|p| p.dynamic_closure()),
+            y: self.y.as_ref().and_then(|p| p.dynamic_closure()),
+            scale: None,
+            rotation: None,
+        };
+        let pose = if pose.is_bound() { Some(pose) } else { None };
 
         let bindings = DynamicBindings {
             width: dyn_w,
@@ -303,7 +313,7 @@ impl GroupElement {
             paint: dyn_paint,
             presence: dyn_presence,
             z_index: dyn_z,
-            pose: None,
+            pose,
             scroll_offset_x: dyn_scroll_x,
             scroll_offset_y: dyn_scroll_y,
             children: if has_dyn_kids { Some(self.child_segments.clone()) } else { None },

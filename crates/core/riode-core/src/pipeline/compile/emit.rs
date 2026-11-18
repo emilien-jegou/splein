@@ -29,22 +29,11 @@ pub fn enter_node_frame(
     let painted = paint.unwrap_or(node.resolved_rect);
     let local_rect = ResolvedRect::new(0.0, 0.0, painted.width, painted.height);
     chunk.push(SceneCommand::PushOffset(Point::new(x, y)));
-    if layer.needs_layer {
-        chunk.push(SceneCommand::BeginLayer {
-            id: layer_id,
-            rect: layer.rect,
-            paint: layer.paint.clone(),
-        });
-    } else if layer.direct_paint {
-        // Same stream position BeginLayer occupied: the stack here carries
-        // the ancestor offsets but not the node's own transform/clip, which
-        // is exactly the stamp box the layer path drew. Children follow in
-        // the same destination — identical paint order, no offscreen.
-        chunk.push(SceneCommand::DrawMaterial {
-            rect: layer.rect,
-            paint: layer.paint.clone(),
-        });
-    }
+    // The node's own transform goes in BEFORE its paint: a pose/scroll
+    // transform must carry the node's surface (thumb background, layer
+    // region) as well as its children. Painting first stranded the surface
+    // at the untransformed position forever (the scrollbar thumb was a
+    // static bar: its y pose landed after its own stamp).
     let transform = node.effective_transform();
     if transform != Transform::IDENTITY {
         if hoist_root_transform {
@@ -52,6 +41,21 @@ pub fn enter_node_frame(
         } else {
             chunk.push(SceneCommand::PushTransform(transform));
         }
+    }
+    if layer.needs_layer {
+        chunk.push(SceneCommand::BeginLayer {
+            id: layer_id,
+            rect: layer.rect,
+            paint: layer.paint.clone(),
+        });
+    } else if layer.direct_paint {
+        // After the offset and the pose: the stamp box is the node's own
+        // surface; children follow in the same destination — identical
+        // paint order, no offscreen.
+        chunk.push(SceneCommand::DrawMaterial {
+            rect: layer.rect,
+            paint: layer.paint.clone(),
+        });
     }
     if node.style.clip {
         chunk.push(SceneCommand::PushClip { rect: local_rect });
@@ -69,11 +73,12 @@ pub fn exit_node_frame(
     if node.style.clip {
         chunk.push(SceneCommand::PopClip);
     }
-    if node.effective_transform() != Transform::IDENTITY && !hoist_root_transform {
-        chunk.push(SceneCommand::PopTransform);
-    }
     if layer.needs_layer {
         chunk.push(SceneCommand::EndLayer { id: layer_id });
+    }
+    // Mirror of enter: transform unwound after the paint it now precedes.
+    if node.effective_transform() != Transform::IDENTITY && !hoist_root_transform {
+        chunk.push(SceneCommand::PopTransform);
     }
     chunk.push(SceneCommand::PopOffset);
 }

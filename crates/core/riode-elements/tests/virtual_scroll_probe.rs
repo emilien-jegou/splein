@@ -1,0 +1,195 @@
+// Diagnostic probe #2 — the VirtualScrollView (100k rows, 36px, 3.6M extent),
+// driven through the REAL chain: ScrollHandle.scroll_by (the demo's wiring).
+//
+// Reports, per stop: which rows' content exists in the compiled scene
+// (row = round((draw_y + offset)/36)), and every material stamp near the
+// track's right side with h≈thumb (the thumb) so its travel across the full
+// offset range can be judged. Scene-level instrument — not pixels.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use riode_core::dsl::element::Element;
+use riode_core::dsl::IntoElement;
+use riode_core::foundation::{Color, Material, Point, Size};
+use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
+use riode_core::runtime::Engine;
+use riode_core::scene::{PlacedGlyphs, PlacedMaterial, SceneSink, chunk_base};
+use riode_elements::group::{group, GroupShorthands};
+use riode_elements::scroll::{use_scroll, RowFn, ScrollHandle, VirtualScrollViewProps};
+use riode_elements::text::text;
+
+const LEN: usize = 100_000;
+const ROW_H: f32 = 36.0;
+const VIEW_H: f32 = 110.0;
+
+struct Probe {
+    mats: Vec<(f32, f32)>,  // (top y, height) of every material stamp
+    glyphs: Vec<f32>,       // baseline y of every glyph run
+}
+
+impl SceneSink for Probe {
+    fn push_clip(&mut self, _c: &riode_core::scene::PlacedClip) {}
+    fn pop_clip(&mut self) {}
+    fn material(&mut self, m: &PlacedMaterial) {
+        let p = m.transform.transform_point(Point::new(m.rect.x, m.rect.y));
+        self.mats.push((p.y, m.rect.height));
+    }
+    fn glyphs(&mut self, g: &PlacedGlyphs) {
+        let p = g.transform.transform_point(g.origin);
+        self.glyphs.push(p.y);
+    }
+}
+
+#[test]
+fn virtual_scroll_rows_and_thumb() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let handle_out: Rc<RefCell<Option<ScrollHandle>>> = Rc::new(RefCell::new(None));
+    let handle_slot = Rc::clone(&handle_out);
+
+    let root = cx.enter_keyed("root", || {
+        let rows = |i: usize| -> Element {
+            let bg = riode_shader::Fill::solid(if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC });
+            group()
+                .width(Size::Fill)
+                .height(ROW_H)
+                .material(Material::from(bg))
+                .child(text(format!("vrow {i:05} — pack my box")).size(14.0).color(Color::hex(0x0A0A0A)).into_element())
+                .into_element()
+        };
+        let handle = use_scroll(0.0);
+        handle_slot.replace(Some(handle.clone()));
+        let vsc = VirtualScrollViewProps::builder()
+            .width(Size::Fill)
+            .height(Size::Fill)
+            .len(LEN)
+            .row_height(ROW_H)
+            .row(RowFn::from(rows))
+            .handle(handle)
+            .thumb_fill(riode_shader::Fill::solid(Color::hex_alpha(0x0A0A0A, 0.9)))
+            .build();
+        group()
+            .col()
+            .width(Size::Fill)
+            .height(Size::Fill)
+            .child(
+                group()
+                    .row()
+                    .width(Size::Fill)
+                    .height(VIEW_H)
+                    .clip(true)
+                    .child(vsc)
+                    .into_element(),
+            )
+            .into_element()
+    });
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 960, 540);
+    runtime.borrow_mut().end_build_window(true);
+
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    let handle = handle_out
+        .borrow()
+        .clone()
+        .expect("handle captured from inside the component");
+
+    let max = LEN as f32 * ROW_H - VIEW_H; // 3,599,890
+    let track = (VIEW_H - 2.0 * 8.0 - 24.0).max(0.0); // lane minus thumb (EDGE=8 est.)
+    for s in [0.0f32, 360.0, 3600.0, 36_000.0, 360_000.0, 1_800_000.0, 3_500_000.0, max] {
+        // Jump straight to the offset (thumb-handles do this: grab far / drag).
+        let target = s;
+        let delta = target - handle.offset.get();
+        handle.scroll_by(delta);
+        // Frame 1: tracker sees the new offset post-layout; frame 2: drain
+        // reconciles the rebuilt window in and compile emits it.
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        let mut probe = Probe { mats: vec![], glyphs: vec![] };
+        for chunk in &engine.scene().chunks {
+            riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
+        }
+        let to_row = |y: f32| ((y + target) / ROW_H).round() as i64;
+        let band = |y: f32| y > -ROW_H && y < VIEW_H + ROW_H;
+        let band_rows = |ys: &[f32]| -> Vec<usize> {
+            let mut set = std::collections::BTreeSet::new();
+            for &y in ys {
+                if band(y) {
+                    set.insert(to_row(y).max(0) as usize);
+                }
+            }
+            set.into_iter().collect()
+        };
+        let thumbs: Vec<(f32, f32)> = probe
+            .mats
+            .iter()
+            .copied()
+            .filter(|(y, h)| *h < 30.0 && *h > 4.0 && *y > -40.0 && *y < VIEW_H + 40.0)
+            .collect();
+        println!(
+            "s={s:>9.0}: chunks={} bg={} glyphs={} | offset={:.1} max={} thumbs={thumbs:?}",
+            engine.scene().chunks.len(),
+            band_rows(&probe.mats.iter().map(|(y, _)| *y).collect::<Vec<_>>()).len(),
+            band_rows(&probe.glyphs).len(),
+            handle.offset.get(),
+            handle.max.get(),
+        );
+        assert!(
+            handle.offset.get() == target,
+            "the offset did not land: {} ≠ {target}",
+            handle.offset.get()
+        );
+        assert!(
+            band_rows(&probe.glyphs).len() >= 2,
+            "s={target}: fewer than 2 glyph rows in the viewport band"
+        );
+        if target == max {
+            println!("   per-chunk after max:");
+            for (ci, chunk) in engine.scene().chunks.iter().enumerate() {
+                let draws = chunk.commands.iter().filter(|c| c.is_drawing()).count();
+                if draws > 0 && !(30.0..36.5).contains(&{
+                    riode_core::scene::chunk_base(chunk)
+                        .transform_point(Point::ZERO)
+                        .y
+                        .rem_euclid(ROW_H)
+                }) {
+                    println!(
+                        "   NONGRID chunk[{ci}] origin=({:.1},{:.1}) place_ty={:.1} fresh={} complete={} draws={}",
+                        chunk.abs_origin.x,
+                        chunk.abs_origin.y,
+                        chunk.placement.ty,
+                        chunk.fresh,
+                        chunk.content_complete,
+                        draws,
+                    );
+                }
+            }
+        }
+    }
+
+    // Link audit: after the max-scroll step, which nodes carry pose
+    // bindings, what did their transform become, and are they dirty?
+    engine.with_arena(|arena, root| {
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            let node = arena.get(id);
+            let pose = node.state.core.bindings.store().and_then(|b| b.pose.clone());
+            let pose_bound = pose.as_ref().is_some_and(|p| p.is_bound());
+            let ty = node.transform.ty;
+            if pose_bound || ty != 0.0 {
+                let y_eval = pose.as_ref().and_then(|p| p.y.as_ref().map(|f| f()));
+                println!(
+                    "   node {:?} ty={ty:.2} pose_bound={pose_bound} pose_y_eval={y_eval:?} dirty={:?}",
+                    node.key.as_ref().map(|k| k.0.clone()),
+                    node.state.core.dirty
+                );
+            }
+            for child in arena.children(id) {
+                stack.push(child);
+            }
+        }
+    });
+}
