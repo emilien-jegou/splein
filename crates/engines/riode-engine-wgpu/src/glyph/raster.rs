@@ -301,7 +301,9 @@ impl GlyphRasterizer {
             let mut context = scaler
                 .builder(sfont)
                 .size(size * size_mul)
-                .hint(size <= SMALL_TEXT_HINT_CUTOFF_PX)
+                // The original compared the SCALED (physical) size against
+                // the cutoff; keep that exactly.
+                .hint(size * size_mul <= SMALL_TEXT_HINT_CUTOFF_PX)
                 .normalized_coords(font.coords.iter().copied())
                 .build();
             let outline = if context.has_outlines() {

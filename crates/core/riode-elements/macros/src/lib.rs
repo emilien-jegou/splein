@@ -1,5 +1,5 @@
 // Single responsibility: Build-time asset baking macros for the element crate —
-// the compile-time half of the `img`/`svg`/`text` elements.
+// the compile-time half of the `img`/`svg` elements.
 //
 // Everything here is host-side: files are read, rasterized and shaped during
 // macro expansion, and the macros emit plain byte blobs that ride the runtime's
@@ -14,15 +14,6 @@
 use proc_macro::TokenStream;
 
 mod preshape;
-
-/// Build-time text shaping: `pre_shaped!(font = "f.ttf", text = "...", size = 16.0)`.
-#[proc_macro]
-pub fn pre_shaped(tokens: TokenStream) -> TokenStream {
-    match preshape::pre_shaped_impl(tokens) {
-        Ok(t) => t.into(),
-        Err(e) => e.to_compile_error().into(),
-    }
-}
 
 /// Build-time SVG rasterization: `include_svg!("icon.svg", 64, 64)`.
 #[proc_macro]

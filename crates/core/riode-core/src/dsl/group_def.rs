@@ -88,7 +88,24 @@ impl Reconcile for GroupDef {
         }
 
         arena.mark_dirty(id, DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT);
-        let children = flatten_segments(&self.child_segments);
+        // Deferred children segments flatten HERE, at reconcile time — outside
+        // any component body. Components invoked by their builders (e.g. a
+        // scroll view's row slots) need the ambient hook-scope stack restored,
+        // exactly as the observer-driven re-merge in the scheduler and the
+        // pre-elements-refactor `reconcile_group.rs` did. Static-only segment
+        // lists hold already-built elements (no hook calls), so they skip
+        // the push. The scope is anonymous/unstable; row builders that need
+        // stable hook identities press `enter_keyed` themselves.
+        let has_dynamics = self
+            .child_segments
+            .iter()
+            .any(|s| matches!(s, ChildSegment::Dynamic(_)));
+        let children = if has_dynamics {
+            crate::reactive::Cx::new(Rc::clone(runtime))
+                .enter(|| flatten_segments(&self.child_segments))
+        } else {
+            flatten_segments(&self.child_segments)
+        };
         reconcile_children(runtime, arena, router, id, children);
         id
     }

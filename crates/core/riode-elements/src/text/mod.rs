@@ -218,3 +218,31 @@ impl TextElement {
 impl IntoElement for TextElement {
     fn into_element(self) -> Element { Element::new(self.into_leaf()) }
 }
+
+#[cfg(all(test, feature = "text-runtime"))]
+mod run_tests {
+    use super::*;
+    use riode_core::foundation::Constraints;
+
+    /// The full run-construction path: a loaded font must reach the scene
+    /// IR with resolvable per-glyph font indices — this is what the engines'
+    /// rasterizers consume.
+    #[test]
+    fn glyph_run_carries_resolvable_fonts() {
+        let ctx = TextContext::new();
+        ctx.load_font(include_bytes!("../../assets/inter-var.ttf"));
+        let cfg = TextConfig {
+            content: "Hello, shapes!".to_string(),
+            size: 16.0,
+            ..TextConfig::default()
+        };
+        let layout = ctx.shape_config(&cfg, Constraints::loose(400.0, f32::INFINITY), false);
+        assert!(!layout.lines.is_empty(), "shaping produced no lines");
+        assert!(!layout.run.fonts.is_empty(), "glyph run carries no fonts");
+        for line in &layout.run.lines {
+            for g in &line.glyphs {
+                assert!((g.font as usize) < layout.run.fonts.len(), "glyph font index {} out of range ({} fonts)", g.font, layout.run.fonts.len());
+            }
+        }
+    }
+}

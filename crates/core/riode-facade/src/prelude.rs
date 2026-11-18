@@ -1,6 +1,10 @@
 // Responsibility: Application-facing prelude re-exporting core engine runtime and all element widgets.
 
 pub use riode_core::prelude::*;
+// The facade's App, not core's: the engine core is font-agnostic, so the
+// font bootstrap lives HERE (see lib.rs). Explicit re-export beats the
+// glob's core App for every `use riode::prelude::*` caller.
+pub use crate::App;
 pub use riode_elements::group::{GroupHandlers, GroupShorthands};
 pub use riode_elements::{g, group, img, svg, text};
 pub use riode_elements::{group::GroupElement, image::ImageElement, text::TextElement};
@@ -8,4 +12,4 @@ pub use riode_elements::scroll::{
     use_scroll, OnScroll, RowFn, ScrollHandle, ScrollView, ScrollViewProps, Scrollbar,
     VirtualScrollView, VirtualScrollViewProps,
 };
-pub use riode_elements_macros::{include_image, include_svg, pre_shaped};
+pub use riode_elements_macros::{include_image, include_svg};
