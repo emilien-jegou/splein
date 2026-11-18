@@ -12,7 +12,7 @@ use std::sync::Arc;
 use crate::clip::ClipStack;
 use crate::image::ImageGpu;
 use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
-use crate::text::GlyphAtlas;
+use crate::text::{AtlasEntry, GlyphAtlas};
 
 /// One draw op over the base, glyph, image, or layer-composite vertex buffers.
 #[derive(Clone)]
@@ -352,26 +352,27 @@ impl Batch {
                 };
 
                 let phase = (qx as u8) | ((qy as u8) << 2);
-                let rastered =
-                    text_ctx.raster_glyph_exact_scaled(g.cache_key, qx, qy, self.scale, |bmp| {
-                        bmp.and_then(|b| {
-                            if b.width == 0 || b.height == 0 {
-                                return None;
-                            }
-                            let entry = atlas.get(g.cache_key, phase, sq16).or_else(|| {
-                                atlas.insert_from_coverage(
-                                    queue,
-                                    g.cache_key,
-                                    phase,
-                                    sq16,
-                                    b.width,
-                                    b.height,
-                                    b.data,
-                                )
-                            })?;
-                            Some((entry, b.left, b.top))
-                        })
-                    });
+                let mut rastered: Option<(AtlasEntry, i32, i32)> = None;
+                text_ctx.raster_glyph_exact_scaled(g.cache_key, qx, qy, self.scale, &mut |bmp: Option<riode::text::GlyphBitmap>| {
+                    let Some(out) = bmp.and_then(|b| {
+                        if b.width == 0 || b.height == 0 {
+                            return None;
+                        }
+                        let entry = atlas.get(g.cache_key, phase, sq16).or_else(|| {
+                            atlas.insert_from_coverage(
+                                queue,
+                                g.cache_key,
+                                phase,
+                                sq16,
+                                b.width,
+                                b.height,
+                                b.data,
+                            )
+                        })?;
+                        Some((entry, b.left, b.top))
+                    }) else { return };
+                    rastered = Some(out);
+                });
                 let Some((e, bl, bt)) = rastered else {
                     continue;
                 };

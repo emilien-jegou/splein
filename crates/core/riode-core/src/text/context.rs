@@ -29,6 +29,27 @@ impl TextRuntime for TextContext {
     fn load_font(&self, bytes: &[u8]) {
         TextContext::load_font(self, bytes)
     }
+
+    fn raster_glyph_exact(
+        &self,
+        key: GlyphKey,
+        qx: u8,
+        qy: u8,
+        f: &mut dyn FnMut(Option<GlyphBitmap<'_>>),
+    ) {
+        TextContext::raster_glyph_exact(self, key, qx, qy, |bmp| f(bmp));
+    }
+
+    fn raster_glyph_exact_scaled(
+        &self,
+        key: GlyphKey,
+        qx: u8,
+        qy: u8,
+        scale: f32,
+        f: &mut dyn FnMut(Option<GlyphBitmap<'_>>),
+    ) {
+        TextContext::raster_glyph_exact_scaled(self, key, qx, qy, scale, |bmp| f(bmp));
+    }
 }
 
 /// Size at or below which outlines rasterize hinted: grid-fit stems carry
