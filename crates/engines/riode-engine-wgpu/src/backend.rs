@@ -2,7 +2,7 @@
 
 use riode::app::runner::backend::{Backend, Present, PresentReport};
 use riode::render::BackendError;
-use riode::text::TextContext;
+use riode::text::TextRuntime;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tracing::instrument;
@@ -21,7 +21,7 @@ impl WgpuBackend {
         window: Arc<winit::window::Window>,
         width: u32,
         height: u32,
-        text_ctx: TextContext,
+        text_ctx: Arc<dyn TextRuntime>,
     ) -> Result<Self, BackendError> {
         let gpu = pollster::block_on(WgpuContext::init(Arc::clone(&window), width, height))
             .map_err(BackendError::init)?;

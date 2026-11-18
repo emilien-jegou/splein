@@ -3,7 +3,7 @@
 // 4x less memory than MSDF (1 byte/px vs 4), enabling more subpixel variants.
 
 use riode::text::glyph::GlyphKey;
-use riode::text::TextContext;
+use riode::text::TextRuntime;
 use rustc_hash::FxHashMap;
 
 /// UV rect in atlas (0..1), inset to the inner bitmap (gutter excluded).
@@ -73,7 +73,7 @@ pub struct GlyphAtlas {
 }
 
 impl GlyphAtlas {
-    pub fn new(device: &wgpu::Device, _text_ctx: &TextContext) -> Self {
+    pub fn new(device: &wgpu::Device, _text_ctx: &dyn TextRuntime) -> Self {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("riode-wgpu-coverage-glyph-atlas"),
             size: wgpu::Extent3d {

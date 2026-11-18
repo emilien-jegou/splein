@@ -9,7 +9,8 @@ pub mod scene_pass;
 use riode::foundation::{Color, DamageRegion, ResolvedRect};
 use riode::render::BackendError;
 use riode::scene::scene::Scene;
-use riode::text::TextContext;
+use riode::text::TextRuntime;
+use std::sync::Arc;
 use tracing::instrument;
 
 use crate::cache::ChunkCache;
@@ -48,7 +49,7 @@ pub struct WgpuRenderer {
     pub pipes: Pipelines,
     pub batch: Batch,
     pub atlas: GlyphAtlas,
-    pub text_ctx: TextContext,
+    pub text_ctx: Arc<dyn TextRuntime>,
     pub buffers: StagingBuffers,
     pub glyph_bg_linear: wgpu::BindGroup,
     pub glyph_bg_nearest: wgpu::BindGroup,
@@ -62,10 +63,10 @@ pub struct WgpuRenderer {
 }
 
 impl WgpuRenderer {
-    pub fn new(gpu: WgpuContext, text_ctx: TextContext) -> Self {
+    pub fn new(gpu: WgpuContext, text_ctx: Arc<dyn TextRuntime>) -> Self {
         let pipes = create_pipelines(&gpu.device, wgpu::TextureFormat::Rgba8UnormSrgb, gpu.config.format);
         let buffers = StagingBuffers::new(&gpu.device, &pipes.ortho_layout, gpu.config.width, gpu.config.height);
-        let atlas = GlyphAtlas::new(&gpu.device, &text_ctx);
+        let atlas = GlyphAtlas::new(&gpu.device, text_ctx.as_ref());
 
         let glyph_bg_linear = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("riode-wgpu-glyph-bg-linear"),
@@ -189,7 +190,7 @@ impl WgpuRenderer {
             self.batch.emit_chunk(
                 &riode::scene::chunk_base(chunk),
                 &chunk.commands,
-                &self.text_ctx,
+                self.text_ctx.as_ref(),
                 &mut self.atlas,
                 &self.gpu.queue,
                 &self.gpu.device,

@@ -6,7 +6,7 @@ use riode::scene::{
     quantize_quarter, quantize_y, PlacedClip, PlacedImage, PlacedLayer, PlacedText,
     SceneSink,
 };
-use riode::text::{quantize_raster_scale, TextContext};
+use riode::text::{quantize_raster_scale, TextRuntime};
 use std::sync::Arc;
 
 use crate::clip::ClipStack;
@@ -302,7 +302,7 @@ impl Batch {
         origin: &Point,
         layout: &Arc<riode::text::layout::TextLayout>,
         color: Color,
-        text_ctx: &TextContext,
+        text_ctx: &dyn TextRuntime,
         atlas: &mut GlyphAtlas,
         queue: &wgpu::Queue,
         t: Transform,
@@ -407,7 +407,7 @@ impl Batch {
         &mut self,
         base: &Transform,
         commands: &[SceneCommand],
-        text_ctx: &TextContext,
+        text_ctx: &dyn TextRuntime,
         atlas: &mut GlyphAtlas,
         queue: &wgpu::Queue,
         device: &wgpu::Device,
@@ -427,7 +427,7 @@ impl Batch {
 
 pub struct WgpuSink<'a> {
     pub batch: &'a mut Batch,
-    pub text_ctx: &'a TextContext,
+    pub text_ctx: &'a dyn TextRuntime,
     pub atlas: &'a mut GlyphAtlas,
     pub queue: &'a wgpu::Queue,
     pub device: &'a wgpu::Device,

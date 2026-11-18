@@ -79,8 +79,6 @@
 
 use std::sync::{Arc, OnceLock};
 
-use crate::text::shaper::TextRuntime;
-
 static SHARED_TEXT: OnceLock<Arc<dyn TextRuntime>> = OnceLock::new();
 
 /// Installs the process-wide [`TextRuntime`]. Idempotent; the first installer wins.
@@ -136,5 +134,5 @@ pub use selection::{
     snap_to_boundary, word_bounds, word_edge, SelectionGranularity, TextSelection, CARET_WIDTH,
 };
 pub use settle::TextPlacement;
-pub use shaper::TextShaper;
+pub use shaper::{TextRuntime, TextShaper};
 pub use wrap::TextWrap;

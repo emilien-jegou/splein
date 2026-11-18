@@ -20,6 +20,7 @@ use crate::runtime::scheduler::FrameScheduler;
 use crate::runtime::FrameReport;
 use crate::scene::{LayerId, Scene};
 use crate::text::{TextContext, TextSelection};
+use std::sync::Arc;
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId, SubscriberRouter};
 
@@ -148,8 +149,8 @@ impl Engine {
     }
 
     /// Returns a clone handle to the active typography layout context.
-    pub fn text_context(&self) -> TextContext {
-        self.scheduler.text_ctx.clone()
+    pub fn text_context(&self) -> Arc<dyn crate::text::TextRuntime> {
+        Arc::new(self.scheduler.text_ctx.clone())
     }
 
     /// Current logical resolution dimensions in pixels.

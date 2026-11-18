@@ -48,7 +48,7 @@ pub fn present_one(
     for ext in extensions.iter_mut() {
         ext.render_overlay(
             &mut OverlayPainter::new(engine.scene_mut()),
-            &text_ctx,
+            text_ctx.as_ref(),
             &caps,
             &diag,
         );
