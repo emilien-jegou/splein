@@ -16,7 +16,6 @@ use crate::layout::allocate_main::{allocate_main_axis, MainAxisItems};
 use crate::layout::engine::layout_node_with_text;
 use crate::layout::measure::{compute_child_desired, compute_child_desired_for_height};
 use crate::layout::report::LayoutResult;
-use crate::text::TextContext;
 use crate::tree::{DirtyFlags, NodeId, TreeArena};
 use crate::foundation::Constraints;
 
@@ -128,7 +127,6 @@ pub(crate) fn layout_wrapped_horizontal(
     dist: Distribution,
     gap_main: f32,
     gap_cross: f32,
-    text_ctx: &TextContext,
     result: &mut LayoutResult,
     node_abs: Point,
 ) -> f32 {
@@ -171,7 +169,6 @@ pub(crate) fn layout_wrapped_horizontal(
                     Constraints::tight_width(assigned_w),
                     None,
                     None,
-                    text_ctx,
                 )
                 .height
             } else {
@@ -232,7 +229,6 @@ pub(crate) fn layout_wrapped_horizontal(
                 arena,
                 child,
                 Constraints::tight(rect.width, rect.height),
-                text_ctx,
                 result,
                 node_abs,
             );
@@ -269,7 +265,6 @@ pub(crate) fn layout_wrapped_vertical(
     dist: Distribution,
     gap_main: f32,
     gap_cross: f32,
-    text_ctx: &TextContext,
     result: &mut LayoutResult,
     node_abs: Point,
 ) -> f32 {
@@ -309,7 +304,6 @@ pub(crate) fn layout_wrapped_vertical(
                     Constraints::loose(content_w, content_h),
                     Some(content_w),
                     Some(content_h),
-                    text_ctx,
                 )
                 .width
             } else {
@@ -371,7 +365,6 @@ pub(crate) fn layout_wrapped_vertical(
                 arena,
                 child,
                 Constraints::tight(rect.width, rect.height),
-                text_ctx,
                 result,
                 node_abs,
             );

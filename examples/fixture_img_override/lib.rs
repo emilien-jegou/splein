@@ -33,7 +33,7 @@ impl Primitive for FitImage {
         IntrinsicSize { width: iw, height: ih }
     }
 
-    fn min_content(&self, _style: &NodeStyle, _axis: riode::foundation::Direction, _text: &riode::text::TextContext) -> f32 {
+    fn min_content(&self, _style: &NodeStyle, _axis: riode::foundation::Direction) -> f32 {
         self.image.width as f32
     }
 

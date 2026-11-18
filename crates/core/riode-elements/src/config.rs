@@ -78,7 +78,7 @@ impl Primitive for ImageConfig {
         self.measure(ctx.constraints)
     }
 
-    fn min_content(&self, _style: &NodeStyle, axis: Direction, _text: &riode_core::text::TextContext) -> f32 {
+    fn min_content(&self, _style: &NodeStyle, axis: Direction) -> f32 {
         ImageConfig::min_content(self, axis)
     }
 

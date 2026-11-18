@@ -3,7 +3,6 @@
 use smallvec::SmallVec;
 
 use crate::foundation::{Direction, FlowWrap};
-use crate::text::TextContext;
 use crate::tree::cache::LayoutCache;
 use crate::tree::TreeArena;
 use crate::tree::NodeId;
@@ -12,13 +11,12 @@ pub fn compute_min_size(
     arena: &mut TreeArena,
     id: NodeId,
     axis: Direction,
-    text_ctx: &TextContext,
 ) -> f32 {
     if let Some(cached) = cached_min_size(&arena.get(id).state.core.cache, axis) {
         return cached;
     }
 
-    let measured = measure_min_size(arena, id, axis, text_ctx).max(0.0);
+    let measured = measure_min_size(arena, id, axis).max(0.0);
     match axis {
         Direction::Horizontal => arena.get_mut(id).state.core.cache.min_inline = Some(measured),
         Direction::Vertical => arena.get_mut(id).state.core.cache.min_block = Some(measured),
@@ -37,7 +35,6 @@ fn measure_min_size(
     arena: &mut TreeArena,
     id: NodeId,
     axis: Direction,
-    text_ctx: &TextContext,
 ) -> f32 {
     if arena.get(id).style.clip {
         return 0.0;
@@ -46,7 +43,7 @@ fn measure_min_size(
     // Encapsulated polymorphic dispatch: no leaking of leaf variants
     let min = arena.get(id).kind.primitive().and_then(|p| {
         let style = arena.get(id).style.clone();
-        Some(p.min_content(&style, axis, text_ctx))
+        Some(p.min_content(&style, axis))
     });
     if let Some(floor) = min {
         let pad = arena.get(id).style.padding;
@@ -57,14 +54,13 @@ fn measure_min_size(
             };
     }
 
-    min_group_size(arena, id, axis, text_ctx)
+    min_group_size(arena, id, axis)
 }
 
 fn min_group_size(
     arena: &mut TreeArena,
     id: NodeId,
     axis: Direction,
-    text_ctx: &TextContext,
 ) -> f32 {
     let (own_dir, gap, wrapping) = {
         let layout = arena.get(id).style.layout;
@@ -88,7 +84,7 @@ fn min_group_size(
     let mut sum = 0.0_f32;
     let mut widest = 0.0_f32;
     for child in &flow {
-        let child_min = compute_min_size(arena, *child, axis, text_ctx);
+        let child_min = compute_min_size(arena, *child, axis);
         let margins = match axis {
             Direction::Horizontal => arena.get(*child).style.margin.horizontal(),
             Direction::Vertical => arena.get(*child).style.margin.vertical(),

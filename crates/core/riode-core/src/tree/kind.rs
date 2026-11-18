@@ -14,12 +14,12 @@ use crate::tree::state::NodeState;
 use crate::tree::style::NodeStyle;
 
 
-/// Inputs to the measure phase: the offered constraints, which dimension the
-/// intrinsic is probing, and the shared text shaping context.
-pub struct MeasureCtx<'a> {
+/// Inputs to the measure phase: the offered constraints and which dimension
+/// the intrinsic is probing. (Text leaves reach shaping through the process
+/// global `crate::text::shared_text`, not through measurements.)
+pub struct MeasureCtx {
     pub constraints: Constraints,
     pub for_height: bool,
-    pub text: &'a TextContext,
 }
 
 /// What a same-type re-reconcile absorbed into a retained leaf.
@@ -52,11 +52,11 @@ pub trait Primitive {
 
     /// Measure phase: minimum content size along one axis, mirroring CSS
     /// flexbox's automatic minimum size. Defaults to the unconstrained measure.
-    fn min_content(&self, style: &NodeStyle, axis: Direction, text: &TextContext) -> f32 {
+    fn min_content(&self, style: &NodeStyle, axis: Direction) -> f32 {
         let size = self.measure(
             style,
             &mut NodeState::default(),
-            &MeasureCtx { constraints: Constraints::UNCONSTRAINED, for_height: false, text },
+            &MeasureCtx { constraints: Constraints::UNCONSTRAINED, for_height: false },
         );
         if axis == Direction::Horizontal { size.width } else { size.height }
     }
@@ -64,14 +64,8 @@ pub trait Primitive {
     /// Layout phase: re-shape at the exact inline size the parent assigned.
     /// Only leaves whose content re-flows to width (text) do anything; the
     /// default is a no-op.
-    fn refit_to_width(
-        &self,
-        style: &NodeStyle,
-        state: &mut NodeState,
-        width: f32,
-        text: &TextContext,
-    ) {
-        let _ = (style, state, width, text);
+    fn refit_to_width(&self, style: &NodeStyle, state: &mut NodeState, width: f32) {
+        let _ = (style, state, width);
     }
 
     /// Paint phase: emit display list commands for this leaf's content box.

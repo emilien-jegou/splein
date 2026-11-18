@@ -13,18 +13,15 @@ use crate::layout::measure::{
 use crate::layout::min_size::compute_min_size;
 use crate::layout::report::LayoutResult;
 use crate::layout::wrap::{layout_wrapped_horizontal, layout_wrapped_vertical};
-use crate::text::TextContext;
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId};
 
 pub fn layout_node(arena: &mut TreeArena, node_id: NodeId, constraints: Constraints) {
-    let text_ctx = TextContext::new();
     let mut result = LayoutResult::default();
     layout_node_with_text(
         arena,
         node_id,
         constraints,
-        &text_ctx,
         &mut result,
         Point::ZERO,
     );
@@ -62,7 +59,6 @@ pub fn layout_node_with_text(
     arena: &mut TreeArena,
     node_id: NodeId,
     constraints: Constraints,
-    text_ctx: &TextContext,
     result: &mut LayoutResult,
     parent_abs: Point,
 ) {
@@ -103,7 +99,7 @@ pub fn layout_node_with_text(
         }
     }
 
-    perform_node_layout(arena, node_id, constraints, text_ctx, result, parent_abs);
+    perform_node_layout(arena, node_id, constraints, result, parent_abs);
 }
 
 // Uninstrumented hot inner function (runs 1000+ times per frame)
@@ -111,13 +107,12 @@ fn perform_node_layout(
     arena: &mut TreeArena,
     node_id: NodeId,
     constraints: Constraints,
-    text_ctx: &TextContext,
     result: &mut LayoutResult,
     parent_abs: Point,
 ) {
-    let (w, h) = resolve_node_bounds(arena, node_id, constraints, text_ctx);
+    let (w, h) = resolve_node_bounds(arena, node_id, constraints);
     // A run must not paint wider than the inline size its parent actually assigned to it.
-    fit_text_run_to_width(arena, node_id, w, text_ctx);
+    fit_text_run_to_width(arena, node_id, w);
 
     // Padding insets the content box children lay out in; the node's own box
     // keeps the full size (paint covers it all).
@@ -191,7 +186,7 @@ fn perform_node_layout(
                     // Fold reports min-content here for the same reason: it
                     // must never widen the parent, only fold at its box.
                     let probe = Constraints::loose(content_w, f32::INFINITY);
-                    compute_intrinsic_with_constraints(arena, child, probe, text_ctx, false).width
+                    compute_intrinsic_with_constraints(arena, child, probe, false).width
                 } else {
                     0.0
                 };
@@ -207,9 +202,8 @@ fn perform_node_layout(
                     Constraints::tight_width(content),
                     Some(content_w),
                     Some(content_h),
-                    text_ctx,
                 );
-                let block_floor = compute_min_size(arena, child, Direction::Vertical, text_ctx)
+                let block_floor = compute_min_size(arena, child, Direction::Vertical)
                     + arena.get(child).style.margin.vertical();
                 let n = arena.get(child);
                 desired_main.push(d.height + n.style.margin.vertical());
@@ -231,7 +225,6 @@ fn perform_node_layout(
                     Constraints::loose(content_w, content_h),
                     Some(content_w),
                     Some(content_h),
-                    text_ctx,
                 );
                 let is_fold = arena.get(child).style.width.is_fold();
                 let margin_h = arena.get(child).style.margin.horizontal();
@@ -244,7 +237,7 @@ fn perform_node_layout(
                 let inline_floor = if is_fold {
                     margin_h
                 } else {
-                    compute_min_size(arena, child, Direction::Horizontal, text_ctx) + margin_h
+                    compute_min_size(arena, child, Direction::Horizontal) + margin_h
                 };
                 let n = arena.get(child);
                 desired_main.push(d.width + n.style.margin.horizontal());
@@ -283,7 +276,6 @@ fn perform_node_layout(
             dist,
             gap_main,
             gap_cross,
-            text_ctx,
             result,
             node_abs,
         );
@@ -303,7 +295,6 @@ fn perform_node_layout(
             dist,
             gap_main,
             gap_cross,
-            text_ctx,
             result,
             node_abs,
         );
@@ -335,7 +326,6 @@ fn perform_node_layout(
                     Constraints::tight_width(assigned_w),
                     None,
                     None,
-                    text_ctx,
                 )
                 .height
             } else {
@@ -396,7 +386,6 @@ fn perform_node_layout(
             arena,
             child,
             Constraints::tight(rect.width, rect.height),
-            text_ctx,
             result,
             node_abs,
         );
@@ -421,7 +410,6 @@ fn perform_node_layout(
             arena,
             child,
             Constraints::tight(cw, ch),
-            text_ctx,
             result,
             node_abs,
         );
@@ -434,7 +422,6 @@ fn perform_node_layout(
             Constraints::loose(content_w, content_h),
             Some(content_w),
             Some(content_h),
-            text_ctx,
         );
         let slot = resolve_absolute_child(arena.get(child), content_w, content_h, d.width, d.height);
         // Absolute children anchor to the padding box: the slot resolves in
@@ -450,7 +437,6 @@ fn perform_node_layout(
             arena,
             child,
             Constraints::tight(rect.width, rect.height),
-            text_ctx,
             result,
             node_abs,
         );
@@ -494,7 +480,6 @@ fn resolve_node_bounds(
     arena: &mut TreeArena,
     node_id: NodeId,
     constraints: Constraints,
-    text_ctx: &TextContext,
 ) -> (f32, f32) {
     let node = arena.get(node_id);
     let (w_size, h_size) = (node.style.width, node.style.height);
@@ -515,7 +500,7 @@ fn resolve_node_bounds(
         // Retained for the height fast path below.
         let mut width_intrinsic: Option<crate::foundation::IntrinsicSize> = None;
         if w_size.is_fit() {
-            let intrinsic = compute_intrinsic(arena, node_id, constraints, text_ctx, false);
+            let intrinsic = compute_intrinsic(arena, node_id, constraints, false);
             w = intrinsic.width.min(constraints.max_width);
             width_intrinsic = Some(intrinsic);
         }
@@ -538,7 +523,7 @@ fn resolve_node_bounds(
                         max_height: constraints.max_height,
                     };
                     let wrapped =
-                        compute_intrinsic(arena, node_id, height_constraints, text_ctx, true);
+                        compute_intrinsic(arena, node_id, height_constraints, true);
                     h = wrapped.height.min(constraints.max_height);
                 }
             }

@@ -419,7 +419,6 @@ impl FrameScheduler {
                 &mut self.arena,
                 self.root,
                 window_constraints,
-                &self.text_ctx,
                 layout_result,
                 Point::ZERO,
             );
@@ -436,7 +435,6 @@ impl FrameScheduler {
                 &mut self.arena,
                 self.root,
                 window_constraints,
-                &self.text_ctx,
                 layout_result,
                 Point::ZERO,
             );
@@ -470,7 +468,6 @@ impl FrameScheduler {
                     &mut self.arena,
                     boundary,
                     constraints,
-                    &self.text_ctx,
                     layout_result,
                     parent_abs,
                 );
@@ -479,7 +476,6 @@ impl FrameScheduler {
                     &mut self.arena,
                     self.root,
                     window_constraints,
-                    &self.text_ctx,
                     layout_result,
                     Point::ZERO,
                 );

@@ -3,7 +3,6 @@
 use crate::foundation::{Constraints, Direction, FlowWrap, IntrinsicSize};
 use crate::layout::measure::{compute_child_desired, compute_child_desired_for_height};
 use crate::layout::wrap::plan_lines;
-use crate::text::TextContext;
 use crate::tree::NodeId;
 use crate::tree::TreeArena;
 
@@ -15,7 +14,6 @@ pub fn measure_group_intrinsic(
     arena: &mut TreeArena,
     group_id: NodeId,
     constraints: Constraints,
-    text_ctx: &TextContext,
     for_height: bool,
 ) -> IntrinsicSize {
     let node = arena.get(group_id);
@@ -63,9 +61,9 @@ pub fn measure_group_intrinsic(
     let mut crosses: Vec<f32> = Vec::with_capacity(children.len());
     for &child in &children {
         let child_desired = if for_height {
-            compute_child_desired_for_height(arena, child, constraints, ref_w, ref_h, text_ctx)
+            compute_child_desired_for_height(arena, child, constraints, ref_w, ref_h)
         } else {
-            compute_child_desired(arena, child, constraints, ref_w, ref_h, text_ctx)
+            compute_child_desired(arena, child, constraints, ref_w, ref_h)
         };
         let child_node = arena.get(child);
         let (main_d, cross_d) = match dir {

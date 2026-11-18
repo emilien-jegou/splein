@@ -172,7 +172,7 @@ impl Primitive for TextLeaf {
         size
     }
 
-    fn min_content(&self, _style: &NodeStyle, axis: Direction, _text: &TextContext) -> f32 {
+    fn min_content(&self, _style: &NodeStyle, axis: Direction) -> f32 {
         let text = crate::text::shared_text();
         let config = self.config.borrow();
         match axis {
@@ -183,7 +183,7 @@ impl Primitive for TextLeaf {
         }
     }
 
-    fn refit_to_width(&self, style: &NodeStyle, state: &mut NodeState, width: f32, _text: &TextContext) {
+    fn refit_to_width(&self, style: &NodeStyle, state: &mut NodeState, width: f32) {
         let text = crate::text::shared_text();
         let config = self.config.borrow();
         let force = style.width.is_fold();
