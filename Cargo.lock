@@ -385,6 +385,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bounce"
+version = "0.2.0"
+dependencies = [
+ "riode",
+ "riode-engine-wgpu",
+ "riode-shader",
+]
+
+[[package]]
 name = "built"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
