@@ -18,7 +18,8 @@ use crate::text::overflow::{truncate_to_lines, TextOverflow};
 #[cfg(feature = "text-runtime")]
 use crate::text::shape::shape_text;
 #[cfg(feature = "text-runtime")]
-use crate::text::shaper::{TextShapeParams, TextShaper};
+use crate::text::config::TextShapeParams;
+use crate::text::shaper::TextShaper;
 
 /// Raster identity for one shaped glyph behind an opaque [`GlyphKey`].
 ///
@@ -385,7 +386,7 @@ impl ParleyEngine {
     pub(crate) fn shape_with(
         &self,
         _fcx: &mut (),
-        _params: crate::text::shaper::TextShapeParams,
+        _params: crate::text::config::TextShapeParams,
     ) -> TextLayout {
         TextLayout::new(Vec::new(), crate::foundation::IntrinsicSize::default())
     }
@@ -400,7 +401,7 @@ impl Default for ParleyEngine {
 
 #[cfg(not(feature = "text-runtime"))]
 impl crate::text::shaper::TextShaper for ParleyEngine {
-    fn shape(&self, _params: crate::text::shaper::TextShapeParams) -> TextLayout {
+    fn shape(&self, _params: crate::text::config::TextShapeParams) -> TextLayout {
         TextLayout::new(Vec::new(), crate::foundation::IntrinsicSize::default())
     }
 }

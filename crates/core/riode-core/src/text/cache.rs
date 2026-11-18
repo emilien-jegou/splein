@@ -4,7 +4,7 @@ use crate::text::align::TextAlign;
 use crate::text::fonts::{FontId, FontStyle};
 use crate::text::layout::TextLayout;
 use crate::text::overflow::TextOverflow;
-use crate::text::shaper::TextShapeParams;
+use crate::text::config::TextShapeParams;
 use crate::text::wrap::TextWrap;
 use rustc_hash::FxHashMap;
 use std::sync::{Arc, Mutex};

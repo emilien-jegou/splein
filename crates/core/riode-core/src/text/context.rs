@@ -11,7 +11,7 @@ use crate::text::glyph::GlyphKey;
 use crate::text::glyph_cache::{CachedBitmap, GlyphBitmapCache, GlyphCacheBudget, GlyphCacheStats};
 use crate::text::layout::TextLayout;
 use crate::text::min_content;
-use crate::text::shaper::TextShapeParams;
+use crate::text::config::TextShapeParams;
 use crate::text::shaper::TextShaper;
 #[cfg(feature = "text-runtime")]
 use rustc_hash::FxHasher;

@@ -88,7 +88,7 @@ pub mod wrap;
 
 pub use align::TextAlign;
 pub use cache::ShapedTextCache;
-pub use config::{LineHeight, TextConfig};
+pub use config::{LineHeight, TextConfig, TextShapeParams};
 pub use context::{
     baseline_snap_y, quantize_raster_scale, toggle_baseline_snap_y, GlyphBitmap, TextContext,
     BASELINE_SNAP_Y, SMALL_TEXT_HINT_CUTOFF_PX,
@@ -107,5 +107,5 @@ pub use selection::{
     snap_to_boundary, word_bounds, word_edge, SelectionGranularity, TextSelection, CARET_WIDTH,
 };
 pub use settle::TextPlacement;
-pub use shaper::{TextShapeParams, TextShaper};
+pub use shaper::TextShaper;
 pub use wrap::TextWrap;

@@ -9,7 +9,7 @@ use crate::text::engine::ParleyEngine;
 use crate::text::fonts::FontStyle;
 use crate::text::layout::TextLayout;
 use crate::text::wrap::TextWrap;
-use crate::text::shaper::TextShapeParams;
+use crate::text::config::TextShapeParams;
 #[cfg(feature = "text-runtime")]
 use crate::text::runs::extract_lines;
 #[cfg(feature = "text-runtime")]
@@ -341,7 +341,7 @@ pub(crate) fn shape_text(
     _engine: &crate::text::engine::ParleyEngine,
     _fcx: &mut (),
     _text: &str,
-    _params: &crate::text::shaper::TextShapeParams,
+    _params: &crate::text::config::TextShapeParams,
 ) -> crate::text::layout::TextLayout {
     crate::text::layout::TextLayout::new(
         Vec::new(),
