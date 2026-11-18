@@ -76,7 +76,7 @@ pub extern "Rust" fn devkit_run(
     App::config()
         .title(title)
         .size(info.width.max(1), info.height.max(1))
-        .font("Inter", include_bytes!("../../riode-core/assets/inter-var.ttf"))
+        .font("Inter", riode::text::DEFAULT_FONT)
         .background(Color::hex(info.background))
         .backend_factory(crate::wgpu::create_backend)
         .extension(ext)

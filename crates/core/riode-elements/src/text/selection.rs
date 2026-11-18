@@ -444,72 +444,10 @@ pub fn selection_rects(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use riode_core::foundation::Constraints;
-    use crate::text::TextContext;
 
-    fn context() -> TextContext {
-        let ctx = TextContext::new();
-        ctx.load_font(include_bytes!("../../assets/inter-var.ttf"));
-        ctx
-    }
 
-    fn shape(content: &str, width: f32) -> (TextContext, std::sync::Arc<TextLayout>) {
-        let ctx = context();
-        let cfg = crate::text::TextConfig {
-            content: content.to_string(),
-            size: 16.0,
-            ..crate::text::TextConfig::default()
-        };
-        let layout = ctx.shape_config(&cfg, Constraints::loose(width, f32::INFINITY));
-        (ctx, layout)
-    }
 
-    #[test]
-    fn caret_starts_and_ends_at_edges() {
-        let (_ctx, layout) = shape("hello", 400.0);
-        assert_eq!(layout.lines.len(), 1);
-        let start = caret_at_point(&layout, "hello", Point::new(-100.0, 5.0));
-        assert_eq!(start, 0);
-        let end = caret_at_point(&layout, "hello", Point::new(10000.0, 5.0));
-        assert_eq!(end, 5);
-    }
 
-    #[test]
-    fn caret_monotonic_across_line() {
-        let (_ctx, layout) = shape("hello world", 400.0);
-        let mut last = 0;
-        let mut x = 0.0;
-        while x < 400.0 {
-            let c = caret_at_point(&layout, "hello world", Point::new(x, 5.0));
-            assert!(c >= last, "caret moved backwards at x={x}");
-            last = c;
-            x += 2.0;
-        }
-        assert_eq!(last, "hello world".len());
-    }
-
-    #[test]
-    fn caret_picks_line_by_y() {
-        let content = "Aurora wraps this paragraph to the box width and keeps rhythm";
-        let (_ctx, layout) = shape(content, 160.0);
-        assert!(layout.lines.len() > 1);
-        let h = layout.lines[0].height;
-        let ranges = line_byte_ranges(&layout, content);
-        let first = caret_at_point(&layout, content, Point::new(4.0, h * 0.5));
-        let second = caret_at_point(&layout, content, Point::new(4.0, h * 1.5));
-        assert_eq!(first, ranges[0].0);
-        assert_eq!(second, ranges[1].0);
-        // Below the last line clamps to the last line, then maps x normally:
-        // far right lands at the content end, an interior x inside it.
-        let below_end = caret_at_point(&layout, content, Point::new(10000.0, h * 50.0));
-        assert_eq!(below_end, content.len());
-        let below_inside = caret_at_point(&layout, content, Point::new(4.0, h * 50.0));
-        let last_range = ranges[ranges.len() - 1];
-        assert!(
-            below_inside >= last_range.0 && below_inside <= last_range.1,
-            "below-line click stays on the last line"
-        );
-    }
 
     #[test]
     fn word_bounds_select_words_and_runs() {
@@ -551,6 +489,78 @@ mod tests {
         assert_eq!(word_edge(content, content.len(), 1), content.len());
     }
 
+
+}
+
+// Shaping-dependent tests: the stub engine (no `text-runtime`) produces
+// empty layouts, so anything needing real shaping gates on the feature.
+#[cfg(all(test, feature = "text-runtime"))]
+mod shaping_tests {
+    use super::*;
+    use riode_core::foundation::Constraints;
+    use crate::text::TextContext;
+
+    fn context() -> TextContext {
+        let ctx = TextContext::new();
+        ctx.load_font(include_bytes!("../../assets/inter-var.ttf"));
+        ctx
+    }
+
+    fn shape(content: &str, width: f32) -> (TextContext, std::sync::Arc<TextLayout>) {
+        let ctx = context();
+        let cfg = crate::text::TextConfig {
+            content: content.to_string(),
+            size: 16.0,
+            ..crate::text::TextConfig::default()
+        };
+        let layout = ctx.shape_config(&cfg, Constraints::loose(width, f32::INFINITY), false);
+        (ctx, layout)
+    }
+
+    #[test]
+    fn caret_starts_and_ends_at_edges() {
+        let (_ctx, layout) = shape("hello", 400.0);
+        assert_eq!(layout.lines.len(), 1);
+        let start = caret_at_point(&layout, "hello", Point::new(-100.0, 5.0));
+        assert_eq!(start, 0);
+        let end = caret_at_point(&layout, "hello", Point::new(10000.0, 5.0));
+        assert_eq!(end, 5);
+    }
+    #[test]
+    fn caret_monotonic_across_line() {
+        let (_ctx, layout) = shape("hello world", 400.0);
+        let mut last = 0;
+        let mut x = 0.0;
+        while x < 400.0 {
+            let c = caret_at_point(&layout, "hello world", Point::new(x, 5.0));
+            assert!(c >= last, "caret moved backwards at x={x}");
+            last = c;
+            x += 2.0;
+        }
+        assert_eq!(last, "hello world".len());
+    }
+    #[test]
+    fn caret_picks_line_by_y() {
+        let content = "Aurora wraps this paragraph to the box width and keeps rhythm";
+        let (_ctx, layout) = shape(content, 160.0);
+        assert!(layout.lines.len() > 1);
+        let h = layout.lines[0].height;
+        let ranges = line_byte_ranges(&layout, content);
+        let first = caret_at_point(&layout, content, Point::new(4.0, h * 0.5));
+        let second = caret_at_point(&layout, content, Point::new(4.0, h * 1.5));
+        assert_eq!(first, ranges[0].0);
+        assert_eq!(second, ranges[1].0);
+        // Below the last line clamps to the last line, then maps x normally:
+        // far right lands at the content end, an interior x inside it.
+        let below_end = caret_at_point(&layout, content, Point::new(10000.0, h * 50.0));
+        assert_eq!(below_end, content.len());
+        let below_inside = caret_at_point(&layout, content, Point::new(4.0, h * 50.0));
+        let last_range = ranges[ranges.len() - 1];
+        assert!(
+            below_inside >= last_range.0 && below_inside <= last_range.1,
+            "below-line click stays on the last line"
+        );
+    }
     #[test]
     fn caret_rect_tracks_offset() {
         let content = "Aurora wraps this paragraph to the box width and keeps rhythm";
@@ -574,7 +584,6 @@ mod tests {
         let (r0i, _) = caret_line_col(&layout, content, back).expect("line");
         assert_eq!(r0i, 0);
     }
-
     #[test]
     fn selection_rects_span_lines() {
         let content = "Aurora wraps this paragraph to the box width and keeps rhythm";

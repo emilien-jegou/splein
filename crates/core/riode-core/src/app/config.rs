@@ -54,6 +54,12 @@ impl AppConfig {
         self
     }
 
+    /// The collected font bytes, for hosts that must hand them to the
+    /// shaping stack themselves (the engine core is font-agnostic).
+    pub fn fonts(&self) -> &[Vec<u8>] {
+        &self.fonts
+    }
+
     pub fn size(mut self, w: u32, h: u32) -> Self {
         self.width = w.max(1);
         self.height = h.max(1);

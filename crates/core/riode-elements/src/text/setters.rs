@@ -47,7 +47,7 @@ impl TextElement {
     }
 
     pub fn lh(mut self, height: impl riode_core::dsl::prop::Px) -> Self {
-        self.line_height = riode_core::text::LineHeight::Multiple(height.px() / self.size);
+        self.line_height = crate::text::LineHeight::Multiple(height.px() / self.size);
         self
     }
 
@@ -55,7 +55,7 @@ impl TextElement {
         self.lh(height)
     }
 
-    pub fn align(mut self, a: impl Into<riode_core::text::TextAlign>) -> Self {
+    pub fn align(mut self, a: impl Into<crate::text::TextAlign>) -> Self {
         self.align = a.into();
         self
     }
@@ -65,17 +65,17 @@ impl TextElement {
         self
     }
 
-    pub fn wrap(mut self, wrap: impl Into<riode_core::text::TextWrap>) -> Self {
+    pub fn wrap(mut self, wrap: impl Into<crate::text::TextWrap>) -> Self {
         self.wrap = wrap.into();
         self
     }
 
-    pub fn overflow(mut self, overflow: impl Into<riode_core::text::TextOverflow>) -> Self {
+    pub fn overflow(mut self, overflow: impl Into<crate::text::TextOverflow>) -> Self {
         self.overflow = overflow.into();
         self
     }
 
-    pub fn decoration(mut self, decoration: impl Into<riode_core::text::TextDecoration>) -> Self {
+    pub fn decoration(mut self, decoration: impl Into<crate::text::TextDecoration>) -> Self {
         self.decoration = decoration.into();
         self
     }

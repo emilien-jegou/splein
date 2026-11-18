@@ -21,7 +21,6 @@ use riode_core::tree::binding::DynamicBindings;
 use std::rc::Rc;
 
 use crate::text::leaf::TextLeaf;
-use crate::text::{FontId, FontStyle, FontVariation, LineHeight, TextAlign, TextConfig, TextDecoration, TextOverflow, TextWrap};
 
 // ── Public surface (long-form module map) ────────────────────────────────
 
@@ -61,6 +60,10 @@ pub use selection::{
 pub use settle::TextPlacement;
 pub use wrap::TextWrap;
 
+/// The embedded default typeface (Inter variable), so applications render
+/// type out-of-the-box when they configure no fonts of their own.
+pub const DEFAULT_FONT: &[u8] = include_bytes!("../../assets/inter-var.ttf");
+
 // ── The retained shaping service ─────────────────────────────────────────
 //
 // Leaves must shape at measure time, and leaves are constructed in user code
@@ -73,7 +76,7 @@ static SHARED_TEXT: OnceLock<Arc<TextContext>> = OnceLock::new();
 
 /// The retained shaping context, self-initializing on first use.
 pub fn shared_text() -> Arc<TextContext> {
-    SHARED_TEXT.get_or_init(|| TextContext::new()).clone()
+    SHARED_TEXT.get_or_init(|| Arc::new(TextContext::new())).clone()
 }
 
 /// Loads font bytes into the retained shaping context (and thereby into

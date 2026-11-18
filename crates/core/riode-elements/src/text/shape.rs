@@ -191,7 +191,7 @@ fn shape_at_width(
     // for identical cache keys (size + family are both keyed), so cached
     // layouts stay consistent.
     let mut parley_variations: Vec<parley::FontVariation> =
-        params.variations.iter().map(|v| v.to_parley()).collect();
+        params.variations.iter().map(|v| parley::FontVariation::new(parley::setting::Tag::from_bytes(v.tag), v.value)).collect();
     let caller_opsz = params
         .variations
         .iter()
@@ -200,7 +200,7 @@ fn shape_at_width(
         if let Some((min, max)) = engine.family_opsz_range(fcx, family_name.as_deref()) {
             let opsz = safe_size.clamp(min, max);
             if let Some(v) = crate::text::fonts::FontVariation::named("opsz", opsz) {
-                parley_variations.push(v.to_parley());
+                parley_variations.push(parley::FontVariation::new(parley::setting::Tag::from_bytes(v.tag), v.value));
             }
         }
     }
