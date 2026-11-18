@@ -74,12 +74,30 @@ impl GroupDef {
         // dynamic paint) froze at its initial value forever. Restored to the
         // leaf's own dance (`leaf_def.rs`) + the scheduler's drain contract.
         let store = &self.bindings;
+        // Domain split (mirrors the pre-refactor `reconcile_group.rs`):
+        // - MEASURE|LAYOUT: width/height/presence — anything that resizes or
+        //   presence-toggles the box — plus dynamic child segments (their
+        //   re-merge runs in the drain's layout arm);
+        // - PAINT: the whole transform family (transform, z, pose x/y/scale/
+        //   rotate) plus the paint chain — these move the transform, never
+        //   the box, so they must drain under the arm that recomposes
+        //   `update_transform`;
+        // - SCROLL: the scroll offsets (paint-class, separate so the damage
+        //   plan can apply the scroll rule).
+        // Getting a domain wrong freezes it: a transform bound under
+        // `measure_sub` drains as MEASURE|LAYOUT, which never recomposes the
+        // transform (the X+Y drift row froze exactly this way).
+        let pose_bound = store.pose.as_ref().is_some_and(|p| p.is_bound());
+        // The binding slots only hold dynamic closures (static props resolve
+        // at build time and leave the slot None), so slot presence == dynamic.
         let has_dyn_measure = store.width.is_some()
             || store.height.is_some()
+            || store.presence.is_some()
+            || self.child_segments.iter().any(|s| matches!(s, ChildSegment::Dynamic(_)));
+        let has_dyn_paint = store.paint.is_some()
             || store.transform.is_some()
             || store.z_index.is_some()
-            || store.pose.as_ref().is_some_and(|p| p.is_bound());
-        let has_dyn_paint = store.paint.is_some();
+            || pose_bound;
         let has_dyn_scroll =
             store.scroll_offset_x.is_some() || store.scroll_offset_y.is_some();
 
@@ -337,6 +355,67 @@ mod tests {
                 }
                 None
             })
+        }
+
+        /// A second probe: the transform family bound dynamically (the
+        /// X+Y-drift-row class — a `Computed<Transform>` on `transform`).
+        /// Must register in the PAINT domain: the drain recomposes the
+        /// transform only under PAINT|SCROLL flags.
+        #[component]
+        fn ProbeTransformPage() -> impl IntoElement {
+            let clock = use_frame_clock();
+            let dy = Prop::Dynamic(Rc::new(move || {
+                let secs = clock.get();
+                let phase = ((secs % 2.0) / 2.0) as f32;
+                let tri = if phase < 0.5 { phase * 2.0 } else { 2.0 - phase * 2.0 };
+                Transform::from_translation(0.0, tri * 120.0)
+            }));
+            Element::new(GroupDef {
+                key: Some(Key::from("mover")),
+                core: Default::default(),
+                width: None,
+                height: None,
+                transform: Transform::IDENTITY,
+                paint: Default::default(),
+                layout: Default::default(),
+                padding: Default::default(),
+                clip: false,
+                is_absolute: true,
+                is_overlay: false,
+                has_layer: false,
+                anchor: None,
+                aspect_ratio: None,
+                presence: LayoutPresence::Present,
+                hit_test: Default::default(),
+                handlers: Default::default(),
+                element_ref: None,
+                bindings: DynamicBindings {
+                    transform: dy.dynamic_closure(),
+                    ..Default::default()
+                },
+                child_segments: Vec::new(),
+            })
+        }
+
+        #[test]
+        fn transform_binding_advances_bound_properties() {
+            let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+            runtime.borrow_mut().begin_build_window();
+            let cx = Cx::new(Rc::clone(&runtime));
+            let root = cx.enter_keyed("root", || ProbeTransformPage().into_element());
+            let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 400);
+            runtime.borrow_mut().end_build_window(true);
+
+            engine.advance(1.0 / 60.0);
+            engine.frame();
+            let y1 = mover_offset(&engine).expect("mover mounted");
+
+            for _ in 0..30 {
+                engine.advance(1.0 / 60.0);
+                engine.frame();
+            }
+            let y2 = mover_offset(&engine).expect("mover still mounted");
+            assert!((y2 - y1).abs() > 1.0, "transform-bound offset did not move: {y1} -> {y2}");
         }
 
         #[test]
