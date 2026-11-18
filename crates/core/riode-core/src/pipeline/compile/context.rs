@@ -4,7 +4,6 @@ use crate::foundation::{DamageRegion, ResolvedRect, Transform};
 use crate::pipeline::compile::hierarchy::compile_node_hierarchy;
 use crate::pipeline::compile::stacking::StackingContext;
 use crate::scene::Scene;
-use crate::text::TextContext;
 use crate::tree::DirtyFlags;
 use crate::tree::TreeArena;
 
@@ -13,7 +12,6 @@ pub fn compile_stacking_context(
     arena: &mut TreeArena,
     ctx: &StackingContext,
     scene: &mut Scene,
-    text_ctx: &TextContext,
     damage: &DamageRegion,
     viewport: ResolvedRect,
     new_commands: &mut usize,
@@ -91,7 +89,6 @@ pub fn compile_stacking_context(
             arena,
             neg,
             scene,
-            text_ctx,
             damage,
             viewport,
             new_commands,
@@ -121,7 +118,6 @@ pub fn compile_stacking_context(
                 arena,
                 ctx.node_id,
                 &mut chunk,
-                text_ctx,
                 viewport,
                 Transform::from_translation(ctx.abs_origin.x, ctx.abs_origin.y),
                 true,
@@ -151,7 +147,6 @@ pub fn compile_stacking_context(
             arena,
             pos,
             scene,
-            text_ctx,
             damage,
             viewport,
             new_commands,

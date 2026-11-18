@@ -199,7 +199,7 @@ impl Primitive for TextLeaf {
         let config = self.config.borrow();
         // Layout to paint with: the cached run, or a fallback shaped at the used width.
         let layout = config.resolve_paint_layout(
-            ctx.text(),
+            crate::text::shared_text().as_ref(),
             state.text.cached_text_layout.clone(),
             style.width.is_fit(),
             (bounds.width - style.padding.horizontal()).max(0.0),

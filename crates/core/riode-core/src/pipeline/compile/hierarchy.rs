@@ -5,7 +5,6 @@ use crate::pipeline::compile::emit::{
     emit_node_content, enter_node_frame, exit_node_frame, NodeLayer,
 };
 use crate::scene::{LayerId, SceneChunk};
-use crate::text::TextContext;
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId};
 
@@ -14,7 +13,6 @@ pub fn compile_node_hierarchy(
     arena: &mut TreeArena,
     id: NodeId,
     chunk: &mut SceneChunk,
-    text_ctx: &TextContext,
     viewport: ResolvedRect,
     parent_tx: Transform,
     is_stacking_root: bool,
@@ -107,7 +105,6 @@ pub fn compile_node_hierarchy(
         emit_node_content(
             node_mut,
             chunk,
-            text_ctx,
             LayerId::from_packed(id.packed()),
             caret_visible,
             abs_origin.y,
@@ -132,7 +129,6 @@ pub fn compile_node_hierarchy(
                 arena,
                 child_id,
                 chunk,
-                text_ctx,
                 viewport,
                 own_tx,
                 false,

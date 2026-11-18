@@ -8,7 +8,6 @@ pub mod stacking;
 use crate::foundation::{DamageRegion, Point, ResolvedRect};
 use crate::scene::chunk::InheritedClips;
 use crate::scene::Scene;
-use crate::text::TextContext;
 use crate::tree::NodeId;
 use crate::tree::TreeArena;
 use context::compile_stacking_context;
@@ -37,7 +36,6 @@ impl CompileResult {
         arena: &mut TreeArena,
         root: NodeId,
         scene: &mut Scene,
-        text_ctx: &TextContext,
         damage: &DamageRegion,
         viewport: ResolvedRect,
         caret_visible: bool,
@@ -47,7 +45,6 @@ impl CompileResult {
                 arena,
                 root,
                 scene,
-                text_ctx,
                 damage,
                 viewport,
                 caret_visible,
@@ -67,7 +64,6 @@ pub fn compile_scene_instrumented(
     arena: &mut TreeArena,
     root: NodeId,
     scene: &mut Scene,
-    text_ctx: &TextContext,
     damage: &DamageRegion,
     viewport: ResolvedRect,
     caret_visible: bool,
@@ -95,7 +91,6 @@ pub fn compile_scene_instrumented(
         arena,
         &root_stack,
         scene,
-        text_ctx,
         damage,
         viewport,
         &mut new_commands,

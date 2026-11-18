@@ -5,7 +5,6 @@ use crate::scene::chunk::SceneChunk;
 use crate::scene::command::{LayerId, SceneCommand};
 use crate::scene::image::ImageSource;
 use crate::text::layout::TextLayout;
-use crate::text::TextContext;
 use std::sync::Arc;
 
 /// Context provided to primitives to record display list commands directly into a chunk.
@@ -16,7 +15,6 @@ use std::sync::Arc;
 /// the compile pass knowing anything about text.
 pub struct PaintContext<'a> {
     chunk: &'a mut SceneChunk,
-    text: Option<&'a TextContext>,
     layer_id: LayerId,
     caret_visible: bool,
     abs_origin_y: f32,
@@ -28,7 +26,6 @@ impl<'a> PaintContext<'a> {
     pub fn new(chunk: &'a mut SceneChunk) -> Self {
         Self {
             chunk,
-            text: None,
             layer_id: LayerId::from_packed(0),
             caret_visible: false,
             abs_origin_y: 0.0,
@@ -40,14 +37,12 @@ impl<'a> PaintContext<'a> {
     #[inline(always)]
     pub fn for_frame(
         chunk: &'a mut SceneChunk,
-        text: &'a TextContext,
         layer_id: LayerId,
         caret_visible: bool,
         abs_origin_y: f32,
     ) -> Self {
         Self {
             chunk,
-            text: Some(text),
             layer_id,
             caret_visible,
             abs_origin_y,
@@ -71,12 +66,6 @@ impl<'a> PaintContext<'a> {
     #[inline(always)]
     pub fn and_text_settled(&mut self, settled: bool) {
         self.chunk.text_settled = self.chunk.text_settled && settled;
-    }
-
-    /// The shared text shaping context, when the frame provides one.
-    #[inline(always)]
-    pub fn text(&self) -> &'a TextContext {
-        self.text.expect("paint context has no text context; only frame-scoped paints shape text")
     }
 
     /// The display layer identity this node paints into.

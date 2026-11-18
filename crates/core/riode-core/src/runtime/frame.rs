@@ -194,7 +194,6 @@ pub fn run_frame_passes(
             &mut scheduler.arena,
             root,
             scene,
-            &scheduler.text_ctx,
             frame_damage,
             viewport,
             caret_visible,

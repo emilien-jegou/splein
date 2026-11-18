@@ -2,7 +2,6 @@
 
 use crate::foundation::{LayerPaint, Point, ResolvedRect, Transform};
 use crate::scene::{LayerId, PaintContext, SceneChunk, SceneCommand};
-use crate::text::TextContext;
 use crate::tree::LayoutNode;
 
 #[derive(Clone, Debug)]
@@ -69,7 +68,7 @@ pub fn exit_node_frame(
 pub fn emit_node_content(
     node: &mut LayoutNode,
     chunk: &mut SceneChunk,
-    text_ctx: &TextContext,
+    
     layer_id: LayerId,
     caret_visible: bool,
     abs_origin_y: f32,
@@ -81,7 +80,7 @@ pub fn emit_node_content(
         return;
     }
     let bounds = ResolvedRect::new(0.0, 0.0, node.resolved_rect.width, node.resolved_rect.height);
-    let mut ctx = PaintContext::for_frame(chunk, text_ctx, layer_id, caret_visible, abs_origin_y);
+    let mut ctx = PaintContext::for_frame(chunk, layer_id, caret_visible, abs_origin_y);
     let kind = &node.kind;
     let style = node.style.clone();
     let state = &mut node.state;
