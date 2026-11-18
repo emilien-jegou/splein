@@ -1,13 +1,11 @@
 // Responsibility: Retained arena node aggregating style, geometry, and runtime state.
 
-use crate::foundation::{Geo, Key, Point, ResolvedRect, Size, Transform};
+use crate::foundation::{Geo, Key, Point, ResolvedRect, Size, Transform, ZIndex};
 use crate::scene::RectSettle;
 use crate::tree::kind::NodeKind;
 use crate::tree::state::NodeState;
 use crate::tree::style::NodeStyle;
 use std::ops::{Deref, DerefMut};
-
-pub const OVERLAY_Z_FLOOR: i32 = 100;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum PaintLayer {
@@ -89,12 +87,16 @@ impl LayoutNode {
 
     #[inline(always)]
     pub fn creates_stacking_context(&self) -> bool {
-        self.style.z_index != 0 || self.style.is_overlay
+        !self.style.z_index.is_auto() || self.style.is_overlay
     }
 
     #[inline]
     pub fn paint_layer(&self) -> PaintLayer {
-        let z = if self.style.is_overlay { self.style.z_index.max(OVERLAY_Z_FLOOR) } else { self.style.z_index };
+        let z = if self.style.is_overlay {
+            self.style.z_index.level().max(ZIndex::OVERLAY.level())
+        } else {
+            self.style.z_index.level()
+        };
         if z < 0 { PaintLayer::Below(z) } else { PaintLayer::Above(z) }
     }
 

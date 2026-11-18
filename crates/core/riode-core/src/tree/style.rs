@@ -1,6 +1,6 @@
 // Single responsibility: Immutable styling intent and layout constraints for retained nodes.
 
-use crate::foundation::{Anchor, LayoutConfig, LayerPaint, Margin, Padding, Size};
+use crate::foundation::{Anchor, LayoutConfig, LayerPaint, Margin, Padding, Size, ZIndex};
 use crate::input::HitTest;
 
 /// Declared styling specification and layout constraints on a tree node.
@@ -34,7 +34,9 @@ pub struct NodeStyle {
     pub anchor: Option<Anchor>,
     /// The four paint chains as one value — see [`LayerPaint`].
     pub paint: LayerPaint,
-    pub z_index: i32,
+    /// Stacking depth as declared: `ZIndex::AUTO` (zero) paints in document
+    /// tree order; a declared level opts out into a stacking context.
+    pub z_index: ZIndex,
     pub is_overlay: bool,
     pub has_layer: bool,
     /// Width-to-height ratio (`width / height`). When set and exactly one axis
@@ -61,7 +63,7 @@ impl Default for NodeStyle {
             isolate_children: false,
             anchor: None,
             paint: LayerPaint::default(),
-            z_index: 0,
+            z_index: ZIndex::AUTO,
             is_overlay: false,
             has_layer: false,
             aspect_ratio: None,

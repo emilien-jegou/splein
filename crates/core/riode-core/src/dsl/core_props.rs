@@ -1,6 +1,6 @@
 // Responsibility: Canonical storage and blanket fluent modifiers for universal engine element primitives.
 
-use crate::foundation::Margin;
+use crate::foundation::{Margin, ZIndex};
 use crate::tree::LayoutNode;
 
 /// Universal layout and depth attributes common to every element in the engine.
@@ -19,7 +19,7 @@ impl CoreProps {
     #[inline(always)]
     pub fn apply_to_node(&self, node: &mut LayoutNode) {
         node.style.margin = self.margin;
-        node.style.z_index = self.z;
+        node.style.z_index = ZIndex::from(self.z);
     }
 }
 

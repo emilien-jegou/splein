@@ -103,16 +103,14 @@ impl NodeBindings {
         false
     }
 
-    pub fn update_z(&self, z: &mut i32, is_absolute: bool) -> bool {
+    /// Commits the declared z level. There is no resolution step: the value
+    /// the binding produced *is* the level, defaulting to `ZIndex::AUTO`.
+    pub fn update_z(&self, z: &mut crate::foundation::ZIndex) -> bool {
         let b = match &self.inner { Some(b) => b, None => return false };
         if let Some(f) = &b.z_index {
-            let fresh = resolve_z_index(Some(f()), is_absolute);
+            let fresh = crate::foundation::ZIndex::from(f());
             if *z != fresh { *z = fresh; return true; }
         }
         false
     }
-}
-
-pub fn resolve_z_index(declared: Option<i32>, _is_absolute: bool) -> i32 {
-    declared.unwrap_or(0)
 }

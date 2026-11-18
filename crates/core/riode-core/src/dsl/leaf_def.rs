@@ -5,7 +5,7 @@ use crate::dsl::element::IntoElement;
 use crate::dsl::core_props::{CoreProps, HasCoreProps};
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::leaf::{LeafBuilder, LeafProps};
-use crate::foundation::Size;
+use crate::foundation::{Size, ZIndex};
 use crate::reactive::{Observer, ReactiveRuntime};
 use crate::tree::binding::{DynamicBindings, NodeBindings};
 use crate::tree::kind::LeafChange;
@@ -103,7 +103,7 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
         || node.style.is_overlay != props.is_overlay
         || node.style.has_layer != props.has_layer
         || node.style.margin != props.core.margin
-        || node.style.z_index != props.core.z;
+        || node.style.z_index != ZIndex::from(props.core.z);
 
     let node_mut = arena.get_mut(id);
     node_mut.style.width = props.width.unwrap_or(Size::Fit);

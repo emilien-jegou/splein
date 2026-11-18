@@ -279,7 +279,7 @@ impl FrameScheduler {
                     bindings.update_transform(n.state.core.declared_transform, &mut n.transform);
                 let paint_changed = bindings.update_paint(&mut n.style.paint);
                 // Stacking rides the paint path: it reorders paint without touching layout.
-                let z_changed = bindings.update_z(&mut n.style.z_index, n.style.is_absolute);
+                let z_changed = bindings.update_z(&mut n.style.z_index);
                 if tx_changed || paint_changed || z_changed {
                     effective.insert(flags & (DirtyFlags::PAINT | DirtyFlags::SCROLL));
                 }

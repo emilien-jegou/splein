@@ -73,7 +73,7 @@ pub fn compile_scene_instrumented(
     caret_visible: bool,
 ) -> (usize, usize, usize, Vec<ResolvedRect>) {
     scene.clear();
-    let root_z = arena.get(root).style.z_index;
+    let root_z = arena.get(root).style.z_index.level();
     let mut root_stack = StackingContext::new(root, root_z, Point::ZERO);
     let mut stacking_contexts: usize = 1;
     let mut context_bounds: Vec<ResolvedRect> = Vec::new();

@@ -25,6 +25,7 @@ pub mod sizing;
 pub mod snapshot;
 pub mod spacing;
 pub mod transform;
+pub mod z_index;
 
 
 pub use alignment::*;
@@ -47,3 +48,4 @@ pub use sizing::*;
 pub use snapshot::*;
 pub use spacing::*;
 pub use transform::*;
+pub use z_index::*;

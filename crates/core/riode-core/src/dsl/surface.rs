@@ -3,7 +3,7 @@
 use crate::dsl::core_props::CoreProps;
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::reconciler::evaluate_prop;
-use crate::foundation::{Anchor, Key, Margin, Size, Transform, LayoutPresence};
+use crate::foundation::{Anchor, Key, Margin, Size, Transform, LayoutPresence, ZIndex};
 use crate::reactive::prop::Prop;
 use crate::reactive::ReactiveRuntime;
 use crate::tree::binding::NodeBindings;
@@ -142,7 +142,7 @@ impl ElementNode for SurfaceElement {
             node.style.margin = node.style.margin.merged(m);
         }
         if let Some(z) = evaluate_prop(&p.z_index, p_sub, runtime) {
-            node.style.z_index = z;
+            node.style.z_index = ZIndex::from(z);
         }
         if p.is_absolute {
             node.style.is_absolute = true;
