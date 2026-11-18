@@ -80,7 +80,16 @@ pub fn build_stacking_tree(
         let painted = child.resolved_rect;
         let child_tx = parent_tx.multiply(&Transform::from_translation(painted.x, painted.y));
 
-        if child.creates_stacking_context() || isolate {
+        // Chunk-root candidates beyond z/overlay: a child that clips, hangs
+        // absolute, or sits under an isolating parent paints in a *window of
+        // its own*; compiling it into the enclosing chunk would interleave
+        // its pixels with whatever else that chunk holds — a later-sibling
+        // scrollbar thumb compiled inline into the root chunk painted UNDER
+        // the row chunks the isolating content group had already spawned
+        // (the thumb-behind-rows regression). A subtree root per sibling
+        // keeps painter's order exactly: tree order, stable sort below.
+        let own_window = child.style.clip || child.style.is_absolute;
+        if child.creates_stacking_context() || isolate || own_window {
             *count += 1;
             // The chunk origin is the child's rendered box origin, before its own transform.
             let child_origin = child_tx.transform_point(Point::ZERO);

@@ -74,16 +74,12 @@ fn build_page(offset: &Signal<f32>) -> Element {
         .into_element()
 }
 
-/// Rows visible in the compiled scene at the current scroll offset:
-/// (background-stamped rows, glyph-bearing rows) as row indices whose
-/// device-space draw is inside-or-near the viewport band [0, VIEW_H].
 /// True lowering: walks the chunk stream the way the engine does, applying
 /// Push/Pull transform state, and reports each draw's device-space Y.
 struct CollectingSink {
     bg: std::collections::BTreeMap<usize, f32>,
     glyphs: std::collections::BTreeMap<usize, f32>,
     scroll: f32,
-    log: Vec<String>,
 }
 
 impl riode_core::scene::SceneSink for CollectingSink {
@@ -91,12 +87,10 @@ impl riode_core::scene::SceneSink for CollectingSink {
     fn pop_clip(&mut self) {}
     fn material(&mut self, m: &riode_core::scene::PlacedMaterial) {
         let y = m.transform.transform_point(Point::new(m.rect.x, m.rect.y)).y;
-        self.log.push(format!("MAT y={y:.2}"));
         self.bg.insert(((y + self.scroll) / ROW_H).round().max(0.0) as usize, y);
     }
     fn glyphs(&mut self, g: &riode_core::scene::PlacedGlyphs) {
         let y = g.transform.transform_point(g.origin).y;
-        self.log.push(format!("GLY y={y:.2}"));
         self.glyphs.insert(((y + self.scroll) / ROW_H).round().max(0.0) as usize, y);
     }
 }
@@ -106,24 +100,9 @@ fn rows_present(engine: &Engine, scroll: f32) -> (BTreeSet<usize>, BTreeSet<usiz
         bg: Default::default(),
         glyphs: Default::default(),
         scroll,
-        log: Vec::new(),
     };
-    for (ci, chunk) in engine.scene().chunks.iter().enumerate() {
-        if ci > 3 {
-            continue; // window: thumb chunks etc. after the content
-        }
-        println!(
-            "chunk[{ci}] origin=({:.1},{:.1}) place_ty={:.1} settled={} complete={}",
-            chunk.abs_origin.x,
-            chunk.abs_origin.y,
-            chunk.placement.ty,
-            chunk.settled,
-            chunk.content_complete,
-        );
+    for chunk in engine.scene().chunks.iter() {
         riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut sink);
-    }
-    for line in &sink.log {
-        println!("  {line}");
     }
     let band = |y: f32| y > -ROW_H && y < VIEW_H + ROW_H;
     (
@@ -190,3 +169,4 @@ fn scroll_rows_stay_in_scene() {
         failures.join("\n")
     );
 }
+

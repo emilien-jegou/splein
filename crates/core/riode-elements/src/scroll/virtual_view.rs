@@ -18,6 +18,24 @@ use std::rc::Rc;
 
 const WINDOW_HYSTERESIS: usize = 4;
 
+/// Advances the window tracker once per tick. Runs during the react pass —
+/// before the drain — so a row window rebuilt here reconciles in the very
+/// same frame. `is_active` stays false: the tracker never forces redraws on
+/// its own; it only reacts when frames already exist (input, gestures,
+/// tickers). `advance` always keeps the registration alive.
+struct TrackerTicker(Rc<WindowTracker>);
+
+impl riode_core::reactive::ticker::Ticker for TrackerTicker {
+    fn advance(&mut self, _dt: f32) -> bool {
+        self.0.resolve();
+        true
+    }
+
+    fn is_active(&self) -> bool {
+        false
+    }
+}
+
 struct WindowTracker {
     direction: Direction,
     offset: Signal<f32>,
@@ -194,10 +212,15 @@ pub fn VirtualScrollView(
         if scope.is_stable() {
             remember_value(&scope, slot, &tracker);
         }
-        scope
-            .runtime()
-            .borrow_mut()
-            .register_post_layout(move |_dt| tracker.resolve());
+        // Resolve on the clock path, not post-layout: tick runs before this
+        // frame's drain, so an offset written since the last frame (input,
+        // gesture, interval) rebuilds the row window IN the same frame. The
+        // old post-layout registration set the window after layout, and the
+        // segment drain only picked it up a frame later — one frame of
+        // empty viewport per fast scroll/fling step, and at thumb-drag
+        // speeds (huge px-per-event) that lag reads as rows appearing and
+        // instantly vanishing.
+        offset_sig.attach(Box::new(TrackerTicker(Rc::clone(&tracker))));
     }
 
     let total_extent = len as f32 * row_size;

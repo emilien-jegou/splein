@@ -12,10 +12,10 @@ use std::rc::Rc;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Color, Material, Point, Size};
-use riode_core::reactive::{Cx, ReactiveRuntime, use_signal};
+use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::{PlacedGlyphs, PlacedMaterial, SceneSink, chunk_base};
-use riode_elements::group::{group, GroupShorthands};
+use riode_elements::group::group;
 use riode_elements::scroll::{use_scroll, RowFn, ScrollHandle, VirtualScrollViewProps};
 use riode_elements::text::text;
 
@@ -96,7 +96,7 @@ fn virtual_scroll_rows_and_thumb() {
         .expect("handle captured from inside the component");
 
     let max = LEN as f32 * ROW_H - VIEW_H; // 3,599,890
-    let track = (VIEW_H - 2.0 * 8.0 - 24.0).max(0.0); // lane minus thumb (EDGE=8 est.)
+
     for s in [0.0f32, 360.0, 3600.0, 36_000.0, 360_000.0, 1_800_000.0, 3_500_000.0, max] {
         // Jump straight to the offset (thumb-handles do this: grab far / drag).
         let target = s;
@@ -129,6 +129,17 @@ fn virtual_scroll_rows_and_thumb() {
             .copied()
             .filter(|(y, h)| *h < 30.0 && *h > 4.0 && *y > -40.0 && *y < VIEW_H + 40.0)
             .collect();
+        for (ci, chunk) in engine.scene().chunks.iter().enumerate() {
+            let mut pk = Probe { mats: vec![], glyphs: vec![] };
+            riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut pk);
+            let thumb_here = pk.mats.iter().any(|(_, h)| *h < 30.0 && *h > 4.0);
+            if thumb_here {
+                println!(
+                    "   >> THUMB chunk[{ci}/{len}]",
+                    len = engine.scene().chunks.len()
+                );
+            }
+        }
         println!(
             "s={s:>9.0}: chunks={} bg={} glyphs={} | offset={:.1} max={} thumbs={thumbs:?}",
             engine.scene().chunks.len(),
@@ -192,4 +203,162 @@ fn virtual_scroll_rows_and_thumb() {
             }
         }
     });
+}
+
+#[test]
+fn virtual_scroll_sweep_stability() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let handle_out: Rc<RefCell<Option<ScrollHandle>>> = Rc::new(RefCell::new(None));
+    let handle_slot = Rc::clone(&handle_out);
+
+    let root = cx.enter_keyed("root", || {
+        let rows = |i: usize| -> Element {
+            let bg = riode_shader::Fill::solid(if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC });
+            group()
+                .width(Size::Fill)
+                .height(ROW_H)
+                .material(Material::from(bg))
+                .child(text(format!("vrow {i:05} — pack my box")).size(14.0).color(Color::hex(0x0A0A0A)).into_element())
+                .into_element()
+        };
+        let handle = use_scroll(0.0);
+        handle_slot.replace(Some(handle.clone()));
+        let vsc = VirtualScrollViewProps::builder()
+            .width(Size::Fill)
+            .height(Size::Fill)
+            .len(LEN)
+            .row_height(ROW_H)
+            .row(RowFn::from(rows))
+            .handle(handle)
+            .thumb_fill(riode_shader::Fill::solid(Color::hex_alpha(0x0A0A0A, 0.9)))
+            .build();
+        group()
+            .col()
+            .width(Size::Fill)
+            .height(Size::Fill)
+            .child(
+                group()
+                    .row()
+                    .width(Size::Fill)
+                    .height(VIEW_H)
+                    .clip(true)
+                    .child(vsc)
+                    .into_element(),
+            )
+            .into_element()
+    });
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 960, 540);
+    runtime.borrow_mut().end_build_window(true);
+
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    let handle = handle_out.borrow().clone().unwrap();
+
+    // Smooth wheel-like sweep: +12px per frame for 30 frames.
+    for step in 0..30 {
+        handle.scroll_by(12.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        let mut probe = Probe { mats: vec![], glyphs: vec![] };
+        for chunk in &engine.scene().chunks {
+            riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
+        }
+        let offset = handle.offset.get();
+        let rows: Vec<(usize, f32)> = probe
+            .glyphs
+            .iter()
+            .filter(|&&y| y > -ROW_H && y < VIEW_H + ROW_H)
+            .map(|&y| (((y + offset) / ROW_H).round() as i64).max(0) as usize)
+            .map(|r| (r, 0.0))
+            .collect();
+        let fresh = engine.scene().chunks.iter().filter(|c| c.fresh).count();
+        println!(
+            "step={step:>2} offset={offset:>6.0} chunks={} fresh={} glyph_rows={:?}",
+            engine.scene().chunks.len(),
+            fresh,
+            rows.iter().map(|(r, _)| *r).collect::<Vec<_>>(),
+        );
+    }
+}
+
+#[test]
+fn virtual_scroll_thumb_drag_lands_every_frame() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let handle_out: Rc<RefCell<Option<ScrollHandle>>> = Rc::new(RefCell::new(None));
+    let handle_slot = Rc::clone(&handle_out);
+
+    let root = cx.enter_keyed("root", || {
+        let rows = |i: usize| -> Element {
+            let bg = riode_shader::Fill::solid(if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC });
+            group()
+                .width(Size::Fill)
+                .height(ROW_H)
+                .material(Material::from(bg))
+                .child(text(format!("vrow {i:05} — pack my box")).size(14.0).color(Color::hex(0x0A0A0A)).into_element())
+                .into_element()
+        };
+        let handle = use_scroll(0.0);
+        handle_slot.replace(Some(handle.clone()));
+        let vsc = VirtualScrollViewProps::builder()
+            .width(Size::Fill)
+            .height(Size::Fill)
+            .len(LEN)
+            .row_height(ROW_H)
+            .row(RowFn::from(rows))
+            .handle(handle)
+            .thumb_fill(riode_shader::Fill::solid(Color::hex_alpha(0x0A0A0A, 0.9)))
+            .build();
+        group()
+            .col()
+            .width(Size::Fill)
+            .height(Size::Fill)
+            .child(
+                group()
+                    .row()
+                    .width(Size::Fill)
+                    .height(VIEW_H)
+                    .clip(true)
+                    .child(vsc)
+                    .into_element(),
+            )
+            .into_element()
+    });
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 960, 540);
+    runtime.borrow_mut().end_build_window(true);
+
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    let handle = handle_out.borrow().clone().unwrap();
+
+    // A thumb drag mapping: one pointer event per frame, huge px per event.
+    // The rebuilt window must be emitted in the SAME frame — the viewport
+    // band may never be empty.
+    for step in 0..10 {
+        handle.scroll_by(150_000.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        let mut probe = Probe { mats: vec![], glyphs: vec![] };
+        for chunk in &engine.scene().chunks {
+            riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
+        }
+        let offset = handle.offset.get();
+        let rows: Vec<usize> = probe
+            .glyphs
+            .iter()
+            .filter(|&&y| y > -ROW_H && y < VIEW_H + ROW_H)
+            .map(|&y| (((y + offset) / ROW_H).round() as i64).max(0) as usize)
+            .collect();
+       println!(
+            "drag step={step:>2} offset={offset:>9.0} glyph_rows={rows:?}"
+        );
+        assert!(
+            rows.len() >= 2,
+            "step {step} at offset {offset}: viewport band nearly empty ({rows:?}) — \
+             the window rebuild lagged behind the offset write"
+        );
+    }
 }
