@@ -3,6 +3,7 @@
 // pixel production from `GlyphRun` data; the shaping stack lives upstream
 // in `riode-elements`.
 pub mod analytic;
+pub mod atlas;
 pub mod glyph_cache;
 pub mod raster;
 

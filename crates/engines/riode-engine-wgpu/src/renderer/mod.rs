@@ -9,7 +9,7 @@ pub mod scene_pass;
 use riode::foundation::{Color, DamageRegion, ResolvedRect};
 use riode::render::BackendError;
 use riode::scene::scene::Scene;
-use riode::text::TextRuntime;
+use crate::glyph::raster::GlyphRasterizer;
 use std::sync::Arc;
 use tracing::instrument;
 
@@ -23,7 +23,7 @@ use crate::renderer::buffers::StagingBuffers;
 use crate::renderer::layers::LayerPool;
 use crate::renderer::readback::ReadbackBuffer;
 use crate::renderer::scene_pass::ScenePassExecutor;
-use crate::text::GlyphAtlas;
+use crate::glyph::atlas::GlyphAtlas;
 
 fn to_wgpu(c: Color) -> wgpu::Color {
     wgpu::Color {
@@ -49,7 +49,7 @@ pub struct WgpuRenderer {
     pub pipes: Pipelines,
     pub batch: Batch,
     pub atlas: GlyphAtlas,
-    pub text_ctx: Arc<dyn TextRuntime>,
+    pub raster: GlyphRasterizer,
     pub buffers: StagingBuffers,
     pub glyph_bg_linear: wgpu::BindGroup,
     pub glyph_bg_nearest: wgpu::BindGroup,
@@ -63,10 +63,10 @@ pub struct WgpuRenderer {
 }
 
 impl WgpuRenderer {
-    pub fn new(gpu: WgpuContext, text_ctx: Arc<dyn TextRuntime>) -> Self {
+    pub fn new(gpu: WgpuContext) -> Self {
         let pipes = create_pipelines(&gpu.device, wgpu::TextureFormat::Rgba8UnormSrgb, gpu.config.format);
         let buffers = StagingBuffers::new(&gpu.device, &pipes.ortho_layout, gpu.config.width, gpu.config.height);
-        let atlas = GlyphAtlas::new(&gpu.device, text_ctx.as_ref());
+        let atlas = GlyphAtlas::new(&gpu.device);
 
         let glyph_bg_linear = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("riode-wgpu-glyph-bg-linear"),
@@ -90,7 +90,7 @@ impl WgpuRenderer {
             pipes,
             batch: Batch::new(),
             atlas,
-            text_ctx,
+            raster: GlyphRasterizer::new(),
             glyph_bg_linear,
             glyph_bg_nearest,
             images: ImageCache::new(&gpu.device),
@@ -190,7 +190,7 @@ impl WgpuRenderer {
             self.batch.emit_chunk(
                 &riode::scene::chunk_base(chunk),
                 &chunk.commands,
-                self.text_ctx.as_ref(),
+                &self.raster,
                 &mut self.atlas,
                 &self.gpu.queue,
                 &self.gpu.device,

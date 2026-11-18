@@ -43,10 +43,12 @@ pub fn chunk_key(chunk: &SceneChunk, scale_q16: u16) -> u64 {
         .hash(&mut h);
     transform_bits(&chunk.placement).hash(&mut h);
     scale_q16.hash(&mut h);
-    // Text placement policy (baseline Y-snap) changes emitted glyph verts
-    // for identical commands: without this bit, toggling snap replays
-    // stale verts from the other mode.
-    riode::text::baseline_snap_y().hash(&mut h);
+    // NOTE: the old key mixed the baseline Y-snap flag in here. Under the
+    // split, that policy lives in the shaping stack and reaches the renderer
+    // THROUGH the commanded offsets — which the content hash above already
+    // covers — so a toggle produces a new content hash and a new key without
+    // this bit. No path exists where commands are identical but correct
+    // verts differ.
     chunk.inherited_clips.len().hash(&mut h);
     for clip in chunk.inherited_clips.iter() {
         rect_key(&clip.rect, &mut h);

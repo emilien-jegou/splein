@@ -3,16 +3,17 @@
 use riode::foundation::{Color, LayerPaint, Point, ResolvedRect, Transform};
 use riode::scene::command::SceneCommand;
 use riode::scene::{
-    quantize_quarter, quantize_y, PlacedClip, PlacedImage, PlacedLayer, PlacedText,
+    quantize_quarter, PlacedClip, PlacedImage, PlacedLayer, PlacedGlyphs,
     SceneSink,
 };
-use riode::text::{quantize_raster_scale, TextRuntime};
+use crate::glyph::raster::GlyphRasterizer;
+use crate::glyph::{quantize_raster_scale, quantize_y, GlyphBitmap, GlyphKey};
 use std::sync::Arc;
 
 use crate::clip::ClipStack;
 use crate::image::ImageGpu;
 use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
-use crate::text::{AtlasEntry, GlyphAtlas};
+use crate::glyph::atlas::{AtlasEntry, GlyphAtlas};
 
 /// One draw op over the base, glyph, image, or layer-composite vertex buffers.
 #[derive(Clone)]
@@ -300,9 +301,9 @@ impl Batch {
     fn emit_text(
         &mut self,
         origin: &Point,
-        layout: &Arc<riode::text::layout::TextLayout>,
+        run: &Arc<riode::scene::GlyphRun>,
         color: Color,
-        text_ctx: &dyn TextRuntime,
+        raster: &GlyphRasterizer,
         atlas: &mut GlyphAtlas,
         queue: &wgpu::Queue,
         t: Transform,
@@ -318,8 +319,8 @@ impl Batch {
         let sq16 = (q * 16.0).round() as u16;
 
         // Screen-space motion inference:
-        // Hash the run identity (layout pointer + local origin)
-        let run_id = (Arc::as_ptr(layout) as u64)
+        // Hash the run identity (run pointer + local origin)
+        let run_id = (Arc::as_ptr(run) as u64)
             ^ ((origin.x.to_bits() as u64) << 32)
             ^ (origin.y.to_bits() as u64);
 
@@ -334,10 +335,11 @@ impl Batch {
         };
         self.text_motion.insert(run_id, (screen_origin_y, current_frame));
 
-        for line in layout.lines.iter() {
+        for line in run.lines.iter() {
             for g in line.glyphs.iter() {
-                let pen_x = origin.x + g.point.x + line.align_offset;
-                let pen_y = origin.y + g.point.y;
+                let Some(font) = run.fonts.get(g.font as usize) else { continue };
+                let pen_x = origin.x + g.x + line.align_offset;
+                let pen_y = origin.y + g.y;
                 let placed = t.transform_point(Point::new(pen_x, pen_y));
                 let (bx, qx) = quantize_quarter(placed.x);
                 let fx = placed.x - bx as f32;
@@ -352,16 +354,17 @@ impl Batch {
                 };
 
                 let phase = (qx as u8) | ((qy as u8) << 2);
+                let atlas_key = GlyphRasterizer::atlas_key(font, g.id, line.font_size);
                 let mut rastered: Option<(AtlasEntry, i32, i32)> = None;
-                text_ctx.raster_glyph_exact_scaled(g.cache_key, qx, qy, self.scale, &mut |bmp: Option<riode::text::GlyphBitmap>| {
+                raster.raster_exact_scaled(font, g.id, line.font_size, qx, qy, self.scale, &mut |bmp: Option<crate::glyph::GlyphBitmap>| {
                     let Some(out) = bmp.and_then(|b| {
                         if b.width == 0 || b.height == 0 {
                             return None;
                         }
-                        let entry = atlas.get(g.cache_key, phase, sq16).or_else(|| {
+                        let entry = atlas.get(atlas_key, phase, sq16).or_else(|| {
                             atlas.insert_from_coverage(
                                 queue,
-                                g.cache_key,
+                                atlas_key,
                                 phase,
                                 sq16,
                                 b.width,
@@ -407,7 +410,7 @@ impl Batch {
         &mut self,
         base: &Transform,
         commands: &[SceneCommand],
-        text_ctx: &dyn TextRuntime,
+        raster: &GlyphRasterizer,
         atlas: &mut GlyphAtlas,
         queue: &wgpu::Queue,
         device: &wgpu::Device,
@@ -415,7 +418,7 @@ impl Batch {
     ) {
         let mut sink = WgpuSink {
             batch: self,
-            text_ctx,
+            raster,
             atlas,
             queue,
             device,
@@ -427,7 +430,7 @@ impl Batch {
 
 pub struct WgpuSink<'a> {
     pub batch: &'a mut Batch,
-    pub text_ctx: &'a dyn TextRuntime,
+    pub raster: &'a GlyphRasterizer,
     pub atlas: &'a mut GlyphAtlas,
     pub queue: &'a wgpu::Queue,
     pub device: &'a wgpu::Device,
@@ -540,7 +543,7 @@ impl SceneSink for WgpuSink<'_> {
         }
     }
 
-    fn text(&mut self, t: &PlacedText) {
+    fn glyphs(&mut self, t: &PlacedGlyphs) {
         // `emit_text` pushes one glyph run per glyph (merged while scissor and
         // chunk are unchanged). Pushing the placement's total again here would
         // extend the last op to 2× its vertex range, making it draw the NEXT
@@ -548,9 +551,9 @@ impl SceneSink for WgpuSink<'_> {
         let tx = self.batch.device_tx(&t.transform);
         self.batch.emit_text(
             &t.origin,
-            t.layout,
+            t.run,
             t.color,
-            self.text_ctx,
+            self.raster,
             self.atlas,
             self.queue,
             tx,

@@ -20,9 +20,9 @@ use std::sync::{Arc, Mutex};
 use rustc_hash::FxHasher;
 use swash::scale::{Render, ScaleContext, Source, StrikeWith};
 
-use riode_core::scene::glyph::FontRef;
+use riode::scene::glyph::FontRef;
 
-pub use riode_core::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
+pub use riode::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
 
 use crate::glyph::analytic;
 use crate::glyph::glyph_cache::{CachedBitmap, GlyphBitmapCache, GlyphCacheBudget, GlyphCacheStats};
@@ -100,6 +100,14 @@ impl GlyphRasterizer {
         self.bitmaps.stats()
     }
 
+    /// The atlas slot base for a glyph: (font identity, glyph id, size
+    /// quantum, coords) — the same discriminator the raster cache uses,
+    /// before the subpixel phase. Engines key their atlases on this plus
+    /// the phase and quantized scale.
+    pub fn atlas_key(font: &FontRef, glyph_id: u32, size: f32) -> GlyphKey {
+        GlyphKey(Self::base_key(font, glyph_id, raster_size_bits(size)))
+    }
+
     /// Rasterizes one glyph with the analytic exact-coverage path at a
     /// subpixel position and device scale, invoking the consumer closure
     /// with bitmap data (metrics in scaled px; divide by
@@ -146,7 +154,7 @@ impl GlyphRasterizer {
     ) -> R {
         let base = Self::base_key(font, glyph_id, size_bits);
         let (cache_key, phase) = if size_mul == 1.0 {
-            (base, fallback_phase)
+            (GlyphKey(base), fallback_phase)
         } else {
             let mut h = FxHasher::default();
             base.hash(&mut h);
@@ -294,7 +302,7 @@ impl GlyphRasterizer {
                 .builder(sfont)
                 .size(size * size_mul)
                 .hint(size <= SMALL_TEXT_HINT_CUTOFF_PX)
-                .normalized_coords(&font.coords)
+                .normalized_coords(font.coords.iter().copied())
                 .build();
             let outline = if context.has_outlines() {
                 context.scale_outline(glyph_id as u16)
@@ -438,7 +446,7 @@ impl GlyphRasterizer {
             .builder(sfont)
             .size(size)
             .hint(size <= SMALL_TEXT_HINT_CUTOFF_PX)
-            .normalized_coords(&font.coords)
+            .normalized_coords(font.coords.iter().copied())
             .build();
         let mut render = Render::new(sources);
         render.format(swash::zeno::Format::Alpha);
@@ -462,7 +470,7 @@ impl GlyphRasterizer {
     }
 
     /// Base discriminator: font identity + glyph + size quantum + coords.
-    fn base_key(font: &FontRef, glyph_id: u32, size_bits: u32) -> u64 {
+    pub fn base_key(font: &FontRef, glyph_id: u32, size_bits: u32) -> u64 {
         let mut h = FxHasher::default();
         (Arc::as_ptr(&font.data.bytes) as usize).hash(&mut h);
         font.data.index.hash(&mut h);

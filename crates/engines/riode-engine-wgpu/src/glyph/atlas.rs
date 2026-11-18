@@ -2,8 +2,7 @@
 // Exact coverage bitmap from the analytic rasterizer -- no distance transform approximation.
 // 4x less memory than MSDF (1 byte/px vs 4), enabling more subpixel variants.
 
-use riode::text::glyph::GlyphKey;
-use riode::text::TextRuntime;
+use crate::glyph::raster::GlyphKey;
 use rustc_hash::FxHashMap;
 
 /// UV rect in atlas (0..1), inset to the inner bitmap (gutter excluded).
@@ -73,7 +72,7 @@ pub struct GlyphAtlas {
 }
 
 impl GlyphAtlas {
-    pub fn new(device: &wgpu::Device, _text_ctx: &dyn TextRuntime) -> Self {
+    pub fn new(device: &wgpu::Device) -> Self {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("riode-wgpu-coverage-glyph-atlas"),
             size: wgpu::Extent3d {
