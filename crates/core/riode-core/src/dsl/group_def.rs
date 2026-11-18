@@ -121,62 +121,37 @@ impl Reconcile for GroupDef {
         arena.mark_dirty(id, DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT);
 
         // ── First evaluation of the dynamic props ───────────────────────
-        // Each domain evals once under its subscriber's observer (so signal
-        // reads attach to the sub that later writes route through), and
-        // commits like `apply_node_binding` does. Without the observer the
-        // reads escape untracked; without the eval the node never produces
-        // a router entry and never drains.
-        let mut reactive_dirty = DirtyFlags::NONE;
+        // Each domain evals once under its subscriber's observer, so the
+        // signal reads attach to the sub that later writes route through,
+        // and the FIRST composed values commit like `apply_node_binding`
+        // would. The returned change flags are not acted on: this reconcile
+        // already marked MEASURE|LAYOUT|PAINT above, which is a superset.
+        // Without this eval the reads escape untracked and the node never
+        // drains — every group-attached dynamic prop would freeze.
         if has_dyn_measure {
-            if let Some(sub) = m_sub {
-                runtime.borrow_mut().push_observer(Observer::Subscriber(sub));
+            let mut n = arena.get_mut(id);
+            if let Some(sub) = m_sub {                runtime.borrow_mut().push_observer(Observer::Subscriber(sub));
             }
-            let layout_changed = {
-                let n = arena.get_mut(id);
-                n.state
-                    .core
-                    .bindings
-                    .update_layout(&mut n.style.width, &mut n.style.height)
-            };
-            let presence_changed = {
-                let n = arena.get_mut(id);
-                n.state
-                    .core
-                    .bindings
-                    .update_presence(&mut n.state.core.presence)
-            };
+            let b = n.state.core.bindings.clone();
+            let _ = b.update_layout(&mut n.style.width, &mut n.style.height);
+            let _ = b.update_presence(&mut n.state.core.presence);
             if m_sub.is_some() {
                 runtime.borrow_mut().pop_observer();
             }
-            if layout_changed {
-                reactive_dirty.insert(DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
-            }
-            if presence_changed {
-                reactive_dirty.insert(DirtyFlags::LAYOUT);
-            }
         }
         if has_dyn_paint || has_dyn_scroll {
-            if let Some(sub) = p_sub.or(s_sub) {
+            let paint_sub = p_sub.or(s_sub);
+            let mut n = arena.get_mut(id);
+            if let Some(sub) = paint_sub {
                 runtime.borrow_mut().push_observer(Observer::Subscriber(sub));
             }
-            let (tx_changed, paint_changed, z_changed) = {
-                let mut n = arena.get_mut(id);
-                let b = n.state.core.bindings.clone();
-                (
-                    b.update_transform(n.state.core.declared_transform, &mut n.transform),
-                    b.update_paint(&mut n.style.paint),
-                    b.update_z(&mut n.style.z_index),
-                )
-            };
-            if p_sub.or(s_sub).is_some() {
+            let b = n.state.core.bindings.clone();
+            let _ = b.update_transform(n.state.core.declared_transform, &mut n.transform);
+            let _ = b.update_paint(&mut n.style.paint);
+            let _ = b.update_z(&mut n.style.z_index);
+            if paint_sub.is_some() {
                 runtime.borrow_mut().pop_observer();
             }
-            if tx_changed || paint_changed || z_changed {
-                reactive_dirty.insert(DirtyFlags::PAINT);
-            }
-        }
-        if reactive_dirty != DirtyFlags::NONE {
-            arena.mark_dirty(id, reactive_dirty);
         }
 
         // ── Children ─────────────────────────────────────────────────────
@@ -228,4 +203,71 @@ impl ElementNode for GroupDef {
 impl IntoElement for GroupDef {
     #[inline(always)]
     fn into_element(self) -> Element { Element::new(self) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reactive::{ReactiveRuntime, Signal};
+    use std::cell::RefCell;
+
+    /// Re-reconciling the same group must not duplicate router entries: every
+    /// reconcile re-registers, and `measure_sub`/`scroll_sub` must return the
+    /// same subscriber. Growth here would make every re-rendered group leak
+    /// a subscriber and double-fire every later write.
+    #[test]
+    fn re_reconcile_does_not_multiply_subscribers() {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let mut arena = TreeArena::new();
+        let mut router = SubscriberRouter::new();
+
+        // Build the def through the DSL the app uses: an element whose
+        // reconcile is the one under test. `GroupDef` is core's element
+        // node; construct one directly (core has no `group()` shorthand —
+        // that lives in elements above).
+        let offset = Signal::new(Rc::clone(&runtime), 4.0f32);
+        let build_def = || {
+            let dy = crate::reactive::prop::Prop::Dynamic(std::rc::Rc::new({
+                let offset = offset.clone();
+                move || offset.get()
+            }));
+            GroupDef {
+                key: None,
+                core: Default::default(),
+                width: None,
+                height: None,
+                transform: crate::foundation::Transform::IDENTITY,
+                paint: Default::default(),
+                layout: Default::default(),
+                padding: Default::default(),
+                clip: false,
+                is_absolute: true,
+                is_overlay: false,
+                has_layer: false,
+                anchor: None,
+                aspect_ratio: None,
+                presence: crate::foundation::LayoutPresence::Present,
+                hit_test: Default::default(),
+                handlers: Default::default(),
+                element_ref: None,
+                bindings: DynamicBindings {
+                    scroll_offset_y: dy.dynamic_closure(),
+                    ..Default::default()
+                },
+                child_segments: Vec::new(),
+            }
+        };
+
+        let id = build_def().reconcile(&runtime, &mut arena, &mut router, None);
+        let subs_after_first = router.subscribers_of(id).len();
+
+        build_def().reconcile(&runtime, &mut arena, &mut router, Some(id));
+        let subs_after_second = router.subscribers_of(id).len();
+
+        runtime.borrow_mut().end_build_window(true);
+
+        assert_eq!(subs_after_first, subs_after_second, "re-reconcile multiplied subscribers");
+        assert!(subs_after_first >= 1, "no subscriber registered at all");
+    }
 }

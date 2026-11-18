@@ -86,6 +86,11 @@ impl SubscriberRouter {
         self.subscriber_to_node.get(&sub).copied()
     }
 
+    /// All subscribers currently bound to a node (diagnostics + tests).
+    pub fn subscribers_of(&self, node: NodeId) -> SmallVec<[SubscriberId; 2]> {
+        self.node_to_subscribers.get(&node).cloned().unwrap_or_default()
+    }
+
     /// Unbinds and purges all subscribers associated with a node.
     pub fn unbind_node(&mut self, node: NodeId) -> Vec<SubscriberId> {
         self.node_measure_subs.remove(&node);
