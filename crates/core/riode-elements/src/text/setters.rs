@@ -1,7 +1,7 @@
 // Responsibility: Inherent fluent typography and layout modifier methods on TextElement.
 
 use super::TextElement;
-use riode_core::foundation::{Color, Margin};
+use riode_core::foundation::{BlendMode, Color, Margin, Material};
 
 impl TextElement {
     #[inline(always)]
@@ -82,6 +82,18 @@ impl TextElement {
 
     pub fn max_lines(mut self, lines: impl Into<Option<u32>>) -> Self {
         self.max_lines = lines.into();
+        self
+    }
+
+    /// Fill material painted behind selected glyph ranges (needs `selectable`).
+    pub fn selection_fill(mut self, fill: impl Into<Material>) -> Self {
+        self.selection_fill = Some(fill.into());
+        self
+    }
+
+    /// Composite blend mode applied when this text is painted into its parent layer.
+    pub fn blend(mut self, mode: impl Into<BlendMode>) -> Self {
+        self.blend = mode.into();
         self
     }
 }

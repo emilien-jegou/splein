@@ -1,8 +1,19 @@
+// Lets `#[component]`'s expansion resolve: the macro emits absolute `::riode::` paths, valid
+// only if this crate answers to the name `riode` from inside itself (same trick as riode-core).
+extern crate self as riode;
+
+pub use riode_core::dsl;
+pub use riode_core::foundation;
+pub use riode_core::internal;
+pub use riode_core::prelude;
+pub use riode_core::reactive;
+
 pub mod config;
 pub mod gesture;
 pub mod grid;
 pub mod group;
 pub mod image;
+pub mod scroll;
 pub mod svg;
 pub mod text;
 

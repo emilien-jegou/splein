@@ -39,6 +39,12 @@ pub struct GroupElement {
     pub aspect_ratio: Option<f32>,
     pub z_index: Option<Prop<i32>>,
     pub presence: Option<Prop<LayoutPresence>>,
+    pub x: Option<Prop<f32>>,
+    pub y: Option<Prop<f32>>,
+    pub scroll: Option<crate::scroll::ScrollAxis>,
+    pub scrollable: bool,
+    pub overscroll: f32,
+    pub isolate_children: bool,
     pub scroll_offset_x: Option<Prop<f32>>,
     pub scroll_offset_y: Option<Prop<f32>>,
     pub element_ref: Option<ElementRef>,
@@ -128,6 +134,71 @@ impl GroupElement {
         self.scroll_offset_y = Some(p.into_prop());
         self
     }
+    pub fn scroll(mut self, axis: crate::scroll::ScrollAxis) -> Self {
+        self.scroll = Some(axis);
+        self
+    }
+    pub fn scrollable(mut self, s: bool) -> Self {
+        self.scrollable = s;
+        self
+    }
+    pub fn overscroll(mut self, px: f32) -> Self {
+        self.overscroll = px.max(0.0);
+        self
+    }
+    pub fn isolate_children(mut self, on: bool) -> Self {
+        self.isolate_children = on;
+        self
+    }
+    pub fn x<P: IntoProp<f32>>(mut self, v: P) -> Self {
+        self.x = Some(v.into_prop());
+        self
+    }
+    pub fn y<P: IntoProp<f32>>(mut self, v: P) -> Self {
+        self.y = Some(v.into_prop());
+        self
+    }
+    pub fn direction(mut self, d: impl Into<Direction>) -> Self {
+        self.layout.direction = d.into();
+        self
+    }
+    pub fn alignment(mut self, a: impl Into<Alignment>) -> Self {
+        self.layout.alignment = a.into();
+        self
+    }
+    pub fn distribution(mut self, d: impl Into<Distribution>) -> Self {
+        self.layout.distribution = d.into();
+        self
+    }
+    pub fn flow_wrap(mut self, w: impl Into<FlowWrap>) -> Self {
+        self.layout.flow_wrap = w.into();
+        self
+    }
+    pub fn layout_presence<P: IntoProp<LayoutPresence>>(mut self, p: P) -> Self {
+        self.presence = Some(p.into_prop());
+        self
+    }
+    pub fn visible<P: IntoProp<bool>>(mut self, v: P) -> Self {
+        let to_presence = |on: bool| {
+            if on {
+                LayoutPresence::Present
+            } else {
+                LayoutPresence::Absent
+            }
+        };
+        self.presence = Some(match v.into_prop() {
+            Prop::Static(on) => Prop::Static(to_presence(on)),
+            Prop::Dynamic(f) => Prop::Dynamic(Rc::new(move || to_presence(f()))),
+            Prop::Context(m) => Prop::Context(m.map(to_presence)),
+        });
+        self
+    }
+    pub fn material_opt(mut self, e: Option<Material>) -> Self {
+        if let Some(m) = e {
+            self.material = Some(m.into_prop());
+        }
+        self
+    }
     pub fn bind_ref(mut self, handle: ElementRef) -> Self {
         self.element_ref = Some(handle);
         self
@@ -150,6 +221,11 @@ impl GroupElement {
     }
     pub fn child<C: IntoChildList>(self, c: C) -> Self {
         self.children(c)
+    }
+    pub fn children_of(mut self, build: impl Fn() -> Vec<Element> + 'static) -> Self {
+        self.child_segments
+            .push(ChildSegment::Dynamic(Rc::new(build)));
+        self
     }
 
     pub fn has_dynamic_segments(&self) -> bool {

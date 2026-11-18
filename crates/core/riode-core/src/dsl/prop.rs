@@ -122,3 +122,7 @@ impl IntoProp<Material> for Material {
 impl IntoProp<Overlay> for Overlay {
     fn into_prop(self) -> Prop<Overlay> { Prop::Static(self) }
 }
+
+impl IntoProp<Effect> for Effect {
+    fn into_prop(self) -> Prop<Effect> { Prop::Static(self) }
+}

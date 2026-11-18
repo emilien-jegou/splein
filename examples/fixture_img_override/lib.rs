@@ -5,6 +5,7 @@
 // registration: plain name resolution at the call site.
 
 use riode::dsl::{Element, IntoElement, LeafBuilder, LeafDef, LeafProps};
+use riode::dsl::core_props::{CoreProps, HasCoreProps};
 use riode::foundation::{Constraints, IntrinsicSize, ResolvedRect};
 use riode::prelude::Primitive;
 use riode::scene::PaintContext;
@@ -73,6 +74,11 @@ impl LeafBuilder for ImgElement {
     }
 }
 
+impl HasCoreProps for ImgElement {
+    fn core_props(&self) -> &CoreProps { &self.props.core }
+    fn core_props_mut(&mut self) -> &mut CoreProps { &mut self.props.core }
+}
+
 impl ImgElement {
     pub fn src(mut self, image: ImageSource) -> Self {
         let (w, h) = (image.width as f32, image.height as f32);
@@ -92,7 +98,7 @@ impl ImgElement {
 
 impl IntoElement for ImgElement {
     fn into_element(self) -> Element {
-        Element::Leaf(self.into_leaf())
+        Element::new(self.into_leaf())
     }
 }
 

@@ -1,7 +1,9 @@
 // Responsibility: Demo-effects application entry point with self-hosted live reload.
 
+use riode::prelude::*;
+
 fn main() {
-    riode::App::config()
+    App::config()
         .title("Aurora — Effects & Blending Showcase")
         .size(960, 680)
         .background(0x111116)

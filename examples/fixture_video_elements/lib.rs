@@ -13,6 +13,7 @@
 
 pub mod video {
     use riode::dsl::{Element, IntoElement, LeafBuilder, LeafDef, LeafProps};
+    use riode::dsl::core_props::{CoreProps, HasCoreProps};
     use riode::foundation::{Constraints, IntrinsicSize, ResolvedRect};
     use riode::prelude::Primitive;
     use riode::scene::PaintContext;
@@ -84,6 +85,11 @@ pub mod video {
         }
     }
 
+    impl HasCoreProps for VideoElement {
+        fn core_props(&self) -> &CoreProps { &self.props.core }
+        fn core_props_mut(&mut self) -> &mut CoreProps { &mut self.props.core }
+    }
+
     impl VideoElement {
         /// Sets the pixels to play. The source of `<video src=…>`.
         pub fn src(mut self, frame: ImageSource) -> Self {
@@ -104,7 +110,7 @@ pub mod video {
 
     impl IntoElement for VideoElement {
         fn into_element(self) -> Element {
-            Element::Leaf(self.into_leaf())
+            Element::new(self.into_leaf())
         }
     }
 

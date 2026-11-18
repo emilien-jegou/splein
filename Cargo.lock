@@ -2997,6 +2997,7 @@ dependencies = [
  "maio-core",
  "postcard",
  "riode-core",
+ "riode-macros",
  "serde",
  "tracing",
 ]

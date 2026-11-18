@@ -67,6 +67,75 @@ impl GroupElement {
         self.handlers.key = Some(Rc::new(move |e| { f(e); Propagation::Bubble }));
         self
     }
+
+    pub fn on_click_handled(mut self, f: impl Fn(&ClickInfo) -> Propagation + 'static) -> Self {
+        self.handlers.click = Some(Rc::new(f));
+        self
+    }
+    pub fn on_pointer_down_handled(
+        mut self,
+        f: impl Fn(&PointerEvent) -> Propagation + 'static,
+    ) -> Self {
+        self.handlers.pointer_down = Some(Rc::new(f));
+        self
+    }
+    pub fn on_pointer_up_handled(
+        mut self,
+        f: impl Fn(&PointerEvent) -> Propagation + 'static,
+    ) -> Self {
+        self.handlers.pointer_up = Some(Rc::new(f));
+        self
+    }
+    pub fn on_pointer_move_handled(
+        mut self,
+        f: impl Fn(&PointerEvent) -> Propagation + 'static,
+    ) -> Self {
+        self.handlers.pointer_move = Some(Rc::new(f));
+        self
+    }
+    pub fn on_pointer_enter_handled(
+        mut self,
+        f: impl Fn(&HoverInfo) -> Propagation + 'static,
+    ) -> Self {
+        self.handlers.pointer_enter = Some(Rc::new(f));
+        self
+    }
+    pub fn on_pointer_leave_handled(
+        mut self,
+        f: impl Fn(&HoverInfo) -> Propagation + 'static,
+    ) -> Self {
+        self.handlers.pointer_leave = Some(Rc::new(f));
+        self
+    }
+    pub fn on_drag_start_handled(
+        mut self,
+        f: impl Fn(&DragInfo) -> Propagation + 'static,
+    ) -> Self {
+        self.handlers.drag_start = Some(Rc::new(f));
+        self
+    }
+    pub fn on_drag_step_handled(
+        mut self,
+        f: impl Fn(&DragInfo) -> Propagation + 'static,
+    ) -> Self {
+        self.handlers.drag_step = Some(Rc::new(f));
+        self
+    }
+    pub fn on_drag_end_handled(
+        mut self,
+        f: impl Fn(&DragInfo) -> Propagation + 'static,
+    ) -> Self {
+        self.handlers.drag_end = Some(Rc::new(f));
+        self
+    }
+    pub fn on_wheel_handled(mut self, f: impl Fn(&WheelInfo) -> Propagation + 'static) -> Self {
+        self.handlers.wheel = Some(Rc::new(f));
+        self
+    }
+    pub fn on_key_handled(mut self, f: impl Fn(&KeyEvent) -> Propagation + 'static) -> Self {
+        self.handlers.key = Some(Rc::new(f));
+        self
+    }
 }
 
 impl GroupHandlers for GroupElement {

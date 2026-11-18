@@ -64,7 +64,9 @@ pub fn attr_value(key: &str, attr: &KeyedAttribute) -> TokenStream2 {
             attr_value_tokens(attr)
         }
         "effect" => {
-            if let Some(list) = bracket_list(attr, &quote!(::riode::prelude::Effect), &quote!(::riode::prelude::EffectStage)) {
+            // foundation::Effect, not prelude::Effect: the prelude also exports the
+            // reactive Effect observer, which shadows it there and has no `from_boxes`.
+            if let Some(list) = bracket_list(attr, &quote!(::riode::foundation::Effect), &quote!(::riode::foundation::EffectStage)) {
                 return list;
             }
             attr_value_tokens(attr)
