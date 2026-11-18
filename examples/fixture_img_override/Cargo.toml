@@ -5,13 +5,16 @@ edition = "2021"
 publish = false
 
 [lib]
+test = false
+doctest = false
 path = "lib.rs"
 
 [[bin]]
+test = false
 name = "fixture_img_override"
 path = "main.rs"
 
 [dependencies]
-riode = { path = "../../crates/core/riode-facade", version = "0.2.0" }
+riode = { package = "riode-shared", path = "../../crates/core/riode-shared", version = "0.2.0" }
 riode-shader = { path = "../../crates/core/riode-shader", version = "0.2.0" }
 riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0" }

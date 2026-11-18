@@ -7,7 +7,6 @@ use crate::dsl::core_props::{CoreProps, HasCoreProps};
 use crate::dsl::element::{Element, ElementNode, IntoElement};
 use crate::dsl::element_ref::ElementRef;
 use crate::dsl::reconcile_children::reconcile_children;
-use crate::dsl::reconciler::Reconcile;
 use crate::foundation::*;
 use crate::input::handlers::NodeHandlers;
 use crate::input::{HandlerSet, HitTest};
@@ -49,9 +48,13 @@ impl HasCoreProps for GroupDef {
     fn core_props_mut(&mut self) -> &mut CoreProps { &mut self.core }
 }
 
-impl Reconcile for GroupDef {
-    fn reconcile(
-        self,
+impl GroupDef {
+    /// Reconciles this group definition into (or over) an arena node.
+    /// Takes `&self`: elements are shared behind `Element`, the arena owns
+    /// the state, and a by-value take here forced a full deep clone of the
+    /// definition (bindings, segments, handlers) on EVERY re-render.
+    pub fn reconcile(
+        &self,
         runtime: &Rc<RefCell<ReactiveRuntime>>,
         arena: &mut TreeArena,
         router: &mut SubscriberRouter,
@@ -89,7 +92,7 @@ impl Reconcile for GroupDef {
         let any_sub = m_sub.or(p_sub).or(s_sub);
 
         let bindings = NodeBindings::from_store(self.bindings.clone());
-        let handlers = NodeHandlers::from_store(self.handlers);
+        let handlers = NodeHandlers::from_store(self.handlers.clone());
         let node = arena.get_mut(id);
         node.state.core.bindings = bindings;
         node.state.input.handlers = handlers;
@@ -111,7 +114,7 @@ impl Reconcile for GroupDef {
         node.style.is_overlay = self.is_overlay;
         node.style.has_layer = self.has_layer;
         node.style.hit_test = self.hit_test;
-        node.style.paint = self.paint;
+        node.style.paint = self.paint.clone();
         self.core.apply_to_node(node);
 
         if let Some(ref handle) = self.element_ref {
@@ -196,7 +199,7 @@ impl ElementNode for GroupDef {
         router: &mut SubscriberRouter,
         existing: Option<NodeId>,
     ) -> NodeId {
-        self.clone().reconcile(runtime, arena, router, existing)
+        self.reconcile(runtime, arena, router, existing)
     }
 }
 
@@ -269,5 +272,106 @@ mod tests {
 
         assert_eq!(subs_after_first, subs_after_second, "re-reconcile multiplied subscribers");
         assert!(subs_after_first >= 1, "no subscriber registered at all");
+    }
+
+    // Offline probe of the reactive engine: no window, frame-by-frame
+    // stepping. Not a visual verdict — it validates that clock ticks
+    // propagate to group-bound properties at all (the regression this
+    // module caught: groups never registered subscribers, so every
+    // group-attached dynamic prop froze at its initial value).
+    mod reactive_probe {
+        use super::*;
+        use crate::prelude::*;
+        use crate::reactive::prop::Prop;
+
+        /// The element under test: a group whose vertical offset is bound to
+        /// the frame clock through a dynamic prop — the exact wiring the
+        /// demos use for drift/auto-scroll motion. The mover is the group
+        /// itself; the probe reads its composed `transform.ty`.
+        #[component]
+        fn ProbePage() -> impl IntoElement {
+            let clock = use_frame_clock();
+            let dy = Prop::Dynamic(Rc::new(move || {
+                let secs = clock.get();
+                let phase = ((secs % 2.0) / 2.0) as f32;
+                let tri = if phase < 0.5 { phase * 2.0 } else { 2.0 - phase * 2.0 };
+                tri * 120.0
+            }));
+            Element::new(GroupDef {
+                key: Some(Key::from("mover")),
+                core: Default::default(),
+                width: None,
+                height: None,
+                transform: crate::foundation::Transform::IDENTITY,
+                paint: Default::default(),
+                layout: Default::default(),
+                padding: Default::default(),
+                clip: false,
+                is_absolute: true,
+                is_overlay: false,
+                has_layer: false,
+                anchor: None,
+                aspect_ratio: None,
+                presence: crate::foundation::LayoutPresence::Present,
+                hit_test: Default::default(),
+                handlers: Default::default(),
+                element_ref: None,
+                bindings: DynamicBindings {
+                    scroll_offset_y: dy.dynamic_closure(),
+                    ..Default::default()
+                },
+                child_segments: Vec::new(),
+            })
+        }
+
+        fn mover_offset(engine: &crate::runtime::Engine) -> Option<f32> {
+            engine.with_arena(|arena, root| {
+                let mut stack = vec![root];
+                while let Some(id) = stack.pop() {
+                    if arena.get(id).key.as_ref().is_some_and(|k| k.0 == "mover") {
+                        return Some(arena.get(id).transform.ty);
+                    }
+                    for child in arena.children(id) {
+                        stack.push(child);
+                    }
+                }
+                None
+            })
+        }
+
+        #[test]
+        fn frame_clock_advances_bound_properties() {
+            let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+            runtime.borrow_mut().begin_build_window();
+            let cx = Cx::new(Rc::clone(&runtime));
+            let root = cx.enter_keyed("root", || ProbePage().into_element());
+            let mut engine = crate::runtime::Engine::with_runtime(Rc::clone(&runtime), root, 300, 400);
+            runtime.borrow_mut().end_build_window(true);
+
+            // Link 1: the frame clock's ticker actually registered.
+            let t0 = runtime.borrow().ticker_count();
+            assert!(t0 >= 1, "no tickers registered after root build ({t0})");
+
+            engine.advance(1.0 / 60.0);
+            engine.frame();
+            let y1 = mover_offset(&engine).expect("mover mounted");
+
+            for _ in 0..30 {
+                engine.advance(1.0 / 60.0);
+                engine.frame();
+            }
+
+            // Link 2: the reactive tick ran (frame_seconds advances per tick call).
+            let secs = runtime.borrow().frame_seconds();
+            assert!(secs > 0.3, "reactive::tick never ran: frame_seconds={secs}");
+
+            // Link 3: the tickers survived (not retired mid-run).
+            let t1 = runtime.borrow().ticker_count();
+            assert!(t1 >= 1, "tickers vanished during the run: {t0} -> {t1}");
+
+            // Link 4: the bound property followed.
+            let y2 = mover_offset(&engine).expect("mover still mounted");
+            assert!((y2 - y1).abs() > 1.0, "bound offset did not move: {y1} -> {y2}");
+        }
     }
 }

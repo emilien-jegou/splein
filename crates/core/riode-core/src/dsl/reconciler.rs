@@ -8,15 +8,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// Self-contained reconciliation contract implemented by declarative elements.
-pub trait Reconcile {
-    fn reconcile(
-        self,
-        runtime: &Rc<RefCell<ReactiveRuntime>>,
-        arena: &mut TreeArena,
-        router: &mut SubscriberRouter,
-        existing: Option<NodeId>,
-    ) -> NodeId;
-}
 
 #[tracing::instrument(skip_all)]
 pub fn reconcile(

@@ -5,14 +5,17 @@ edition = "2021"
 publish = false
 
 [lib]
+test = false
+doctest = false
 crate-type = ["cdylib", "rlib"]
 path = "lib.rs"
 
 [[bin]]
+test = false
 name = "test_fig_gen"
 path = "main.rs"
 
 [dependencies]
-riode = { path = "../../crates/core/riode-facade", version = "0.2.0" }
+riode = { package = "riode-shared", path = "../../crates/core/riode-shared", version = "0.2.0" }
 riode-shader = { path = "../../crates/core/riode-shader" }
 riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0" }
