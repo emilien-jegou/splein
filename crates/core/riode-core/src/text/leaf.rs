@@ -6,6 +6,7 @@
 // shaping cache they rely on.
 
 use std::cell::RefCell;
+use crate::text::shaper::TextRuntime;
 use std::sync::Arc;
 
 use crate::foundation::{Constraints, Direction, IntrinsicSize, LayerPaint, Point, ResolvedRect, Size};
@@ -25,8 +26,8 @@ use crate::tree::style::NodeStyle;
 /// config plus a shaping context, shared by the leaf's measure/refit paths.
 impl TextConfig {
     /// Shapes this run under constraints, returning its intrinsic size and layout.
-    pub fn measure(&self, ctx: &TextContext, constraints: Constraints) -> (IntrinsicSize, Arc<TextLayout>) {
-        let layout = ctx.shape_config(self, constraints);
+    pub fn measure(&self, rt: &dyn TextRuntime, constraints: Constraints) -> (IntrinsicSize, Arc<TextLayout>) {
+        let layout = rt.shape_config(self, constraints);
         (layout.total_size, layout)
     }
 
@@ -39,14 +40,14 @@ impl TextConfig {
     }
 
     /// Re-shapes this run at an exact inline width.
-    pub fn refit(&self, ctx: &TextContext, width: f32) -> Arc<TextLayout> {
-        ctx.shape_config(self, Constraints::tight_width(width))
+    pub fn refit(&self, rt: &dyn TextRuntime, width: f32) -> Arc<TextLayout> {
+        rt.shape_config(self, Constraints::tight_width(width))
     }
 
     /// Layout to paint with: the cached run, or a fallback shaped at the used width.
     pub fn resolve_paint_layout(
         &self,
-        ctx: &TextContext,
+        rt: &dyn TextRuntime,
         cached: Option<Arc<TextLayout>>,
         fit_width: bool,
         resolved_width: f32,
@@ -57,7 +58,7 @@ impl TextConfig {
             } else {
                 resolved_width.max(1.0)
             };
-            ctx.shape_config(self, Constraints::loose(max_w, f32::INFINITY))
+            rt.shape_config(self, Constraints::loose(max_w, f32::INFINITY))
         })
     }
 }
@@ -83,7 +84,7 @@ impl TextLeaf {
     fn wrap_width(
         config: &TextConfig,
         style_width: Size,
-        ctx: &TextContext,
+        rt: &dyn TextRuntime,
         constraints: Constraints,
         for_height: bool,
     ) -> f32 {
@@ -113,14 +114,14 @@ impl TextLeaf {
                 // both probes, and the fold itself happens at the assigned
                 // box (forced refit). Unbounded offers degrade to Fit only
                 // downstream, where min(max-content, infinity) is max-content.
-                ctx.min_inline_width(config).max(0.0)
+                rt.min_inline_width(config).max(0.0)
             }
             Size::Fit => {
                 if !available.is_finite() {
                     return f32::INFINITY;
                 }
-                let min = ctx.min_inline_width(config);
-                let max = ctx.max_inline_width(config);
+                let min = rt.min_inline_width(config);
+                let max = rt.max_inline_width(config);
                 min.max(0.0).max(max.min(available.max(0.0)))
             }
             Size::Fill => {
@@ -150,11 +151,12 @@ impl TextLeaf {
 
 impl Primitive for TextLeaf {
     fn measure(&self, style: &NodeStyle, state: &mut NodeState, ctx: &MeasureCtx) -> IntrinsicSize {
+        let text = crate::text::shared_text();
         let config = self.config.borrow();
         let wrap_w = Self::wrap_width(
             &config,
             style.width,
-            ctx.text,
+            text.as_ref(),
             ctx.constraints,
             ctx.for_height,
         );
@@ -164,13 +166,14 @@ impl Primitive for TextLeaf {
             min_height: 0.0,
             max_height: f32::INFINITY,
         };
-        let layout = ctx.text.shape_config(&config, effective);
+        let layout = text.shape_config(&config, effective);
         let size = layout.total_size;
         state.text.cached_text_layout = Some(layout);
         size
     }
 
-    fn min_content(&self, _style: &NodeStyle, axis: Direction, text: &TextContext) -> f32 {
+    fn min_content(&self, _style: &NodeStyle, axis: Direction, _text: &TextContext) -> f32 {
+        let text = crate::text::shared_text();
         let config = self.config.borrow();
         match axis {
             Direction::Horizontal => text.min_inline_width(&config),
@@ -180,14 +183,15 @@ impl Primitive for TextLeaf {
         }
     }
 
-    fn refit_to_width(&self, style: &NodeStyle, state: &mut NodeState, width: f32, text: &TextContext) {
+    fn refit_to_width(&self, style: &NodeStyle, state: &mut NodeState, width: f32, _text: &TextContext) {
+        let text = crate::text::shared_text();
         let config = self.config.borrow();
         let force = style.width.is_fold();
         let cached = state.text.cached_text_layout.as_deref();
         if !force && !TextConfig::needs_refit(cached, width) {
             return;
         }
-        let layout = config.refit(text, width);
+        let layout = config.refit(text.as_ref(), width);
         state.text.cached_text_layout = Some(layout);
     }
 

@@ -12,14 +12,24 @@ use crate::text::glyph_cache::{CachedBitmap, GlyphBitmapCache, GlyphCacheBudget,
 use crate::text::layout::TextLayout;
 use crate::text::min_content;
 use crate::text::config::TextShapeParams;
-use crate::text::shaper::TextShaper;
+use crate::text::shaper::{TextRuntime, TextShaper};
 #[cfg(feature = "text-runtime")]
 use rustc_hash::FxHasher;
 #[cfg(feature = "text-runtime")]
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, Mutex};
 #[cfg(feature = "text-runtime")]
 use swash::scale::{Render, ScaleContext, Source, StrikeWith};
+use std::sync::{Arc, Mutex};
+
+impl TextRuntime for TextContext {
+    fn shape_config(&self, config: &TextConfig, constraints: Constraints) -> Arc<TextLayout> {
+        TextContext::shape_config(self, config, constraints)
+    }
+
+    fn load_font(&self, bytes: &[u8]) {
+        TextContext::load_font(self, bytes)
+    }
+}
 
 /// Size at or below which outlines rasterize hinted: grid-fit stems carry
 /// small UI text, while display type above it stays linear and smooth.
@@ -123,7 +133,7 @@ impl TextContext {
     pub fn with_glyph_budget(budget: GlyphCacheBudget) -> Self {
         let engine = ParleyEngine::new();
         let font_blobs = Arc::clone(&engine.font_blobs);
-        Self {
+        let ctx = Self {
             engine,
             #[cfg(feature = "text-runtime")]
             scaler: Arc::new(Mutex::new(ScaleContext::new())),
@@ -131,7 +141,12 @@ impl TextContext {
             bitmaps: GlyphBitmapCache::with_budget(budget),
             font_blobs,
             resize_hint: Arc::new(std::sync::atomic::AtomicU8::new(0)),
-        }
+        };
+        // Self-install as the process-wide runtime on first construction: every
+        // later clone shares the same Arc'd interior (caches, font db), so the
+        // engine's instance and the text service are one. First one wins.
+        crate::text::set_shared_text(Arc::new(ctx.clone()));
+        ctx
     }
 
     /// Marks a live resize in progress (called by `Engine::resize` when the

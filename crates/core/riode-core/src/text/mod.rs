@@ -6,6 +6,19 @@
 //! the selection queries the input layer drives. Layout treats text as opaque sizing
 //! behavior behind [`leaf`] methods; it never inspects glyphs itself.
 //!
+//! # The service boundary
+//!
+//! [`TextRuntime`] is the contract the engine core holds; the concrete shaper
+//! (Parley stack) implements it and installs itself via [`set_shared_text`].
+//! Core reads the instance back with [`shared_text`] on every text measure —
+//! the interpreter never learns whose shaper it is running.
+
+//! Text is the only leaf the layout engine cannot measure by itself: a paragraph's size
+//! depends on fonts, shaping, wrapping, and alignment. This module owns that entire
+//! pipeline — font database → shaper (Parley) → line runs → glyph raster cache — plus
+//! the selection queries the input layer drives. Layout treats text as opaque sizing
+//! behavior behind [`leaf`] methods; it never inspects glyphs itself.
+//!
 //! # The pipeline
 //!
 //! [`TextContext`] (font DB + shaping dispatcher + glyph rasterizer) shapes a
@@ -63,6 +76,22 @@
 //!   allocation → cache miss. Retained layouts (not reshaped clones) keep hit rates up.
 //! - `TextLayout` is immutable and shareable. If you want to mutate text, mutate the
 //!   `TextConfig` and reshape — never the layout.
+
+use std::sync::{Arc, OnceLock};
+
+use crate::text::shaper::TextRuntime;
+
+static SHARED_TEXT: OnceLock<Arc<dyn TextRuntime>> = OnceLock::new();
+
+/// Installs the process-wide [`TextRuntime`]. Idempotent; the first installer wins.
+pub fn set_shared_text(rt: Arc<dyn TextRuntime>) {
+    let _ = SHARED_TEXT.set(rt);
+}
+
+/// The process-wide [`TextRuntime`], installed at app bootstrap.
+pub fn shared_text() -> Arc<dyn TextRuntime> {
+    SHARED_TEXT.get().cloned().expect("no text runtime installed; call set_shared_text before any text measure")
+}
 
 pub mod align;
 pub mod analytic;
