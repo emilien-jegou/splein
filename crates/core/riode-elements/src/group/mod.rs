@@ -322,6 +322,8 @@ impl GroupElement {
             is_absolute: self.is_absolute,
             is_overlay: self.is_overlay,
             has_layer: self.has_layer,
+            scrollable: self.scrollable,
+            isolate_children: self.isolate_children,
             anchor: self.anchor,
             aspect_ratio: self.aspect_ratio,
             presence: presence_val,

@@ -111,11 +111,17 @@ pub fn build_stacking_tree(
                 current_ctx.positive_z.push(Box::new(child_ctx));
             }
         } else {
+            // The child's own effective transform rides WITH the flow
+            // descent: scroll offsets and pose translations live there, and
+            // every chunk spawned below (isolated rows are context children
+            // of the transformed carrier) derives its origin and cull frame
+            // from this chain. Without it, scrolled content culls and
+            // rebases at untransformed positions.
             build_stacking_tree(
                 arena,
                 child_id,
                 current_ctx,
-                child_tx,
+                child_tx.multiply(&child.effective_transform()),
                 &child_inherited,
                 count,
                 context_bounds,

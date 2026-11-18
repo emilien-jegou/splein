@@ -31,6 +31,11 @@ pub struct GroupDef {
     pub is_absolute: bool,
     pub is_overlay: bool,
     pub has_layer: bool,
+    /// Viewport semantics: this group is a scroll viewport (damage's
+    /// ancestor-clip threading + the blit shift rule key on it).
+    pub scrollable: bool,
+    /// Children compile as their own chunks (the virtual-list split).
+    pub isolate_children: bool,
     pub anchor: Option<Anchor>,
     pub aspect_ratio: Option<f32>,
     pub presence: LayoutPresence,
@@ -131,6 +136,8 @@ impl GroupDef {
         node.style.anchor = self.anchor;
         node.style.is_overlay = self.is_overlay;
         node.style.has_layer = self.has_layer;
+        node.style.scrollable = self.scrollable;
+        node.style.isolate_children = self.isolate_children;
         node.style.hit_test = self.hit_test;
         node.style.paint = self.paint.clone();
         self.core.apply_to_node(node);
@@ -266,6 +273,8 @@ mod tests {
                 is_absolute: true,
                 is_overlay: false,
                 has_layer: false,
+                scrollable: false,
+                isolate_children: false,
                 anchor: None,
                 aspect_ratio: None,
                 presence: crate::foundation::LayoutPresence::Present,
@@ -328,6 +337,8 @@ mod tests {
                 is_absolute: true,
                 is_overlay: false,
                 has_layer: false,
+                scrollable: false,
+                isolate_children: false,
                 anchor: None,
                 aspect_ratio: None,
                 presence: crate::foundation::LayoutPresence::Present,
@@ -383,6 +394,8 @@ mod tests {
                 is_absolute: true,
                 is_overlay: false,
                 has_layer: false,
+                scrollable: false,
+                isolate_children: false,
                 anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,

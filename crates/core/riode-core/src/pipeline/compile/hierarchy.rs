@@ -33,7 +33,15 @@ pub fn compile_node_hierarchy(
     let own_tx = if is_stacking_root {
         parent_tx.multiply(&node.effective_transform())
     } else {
-        parent_tx.multiply(&Transform::from_translation(painted.x, painted.y))
+        // The node's own effective transform RIDEs here, not just in the
+        // draw-time PushTransform: scroll offsets and pose translations
+        // live in `effective_transform`, and the cull (visual_screen) plus
+        // the abs chain below must see the SAME frame the renderer draws
+        // with — otherwise culled-at-untransformed-position content is
+        // permanently missing (the scroll row that stops after row N).
+        parent_tx
+            .multiply(&Transform::from_translation(painted.x, painted.y))
+            .multiply(&node.effective_transform())
     };
     let visual_screen = node.compute_visual_bounds(&own_tx, None);
     // A culled node keeps its flags (the early return skips the clear at the
