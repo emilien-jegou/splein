@@ -63,6 +63,26 @@ impl DamagePlan {
                 );
             }
             expand_nested_shifts(&mut plan);
+            // Same line contract as the layout path below: per-frame damage
+            // ground truth. The paint-only fast path was silent, so a
+            // session's log could not show what the fast path charged.
+            tracing::debug!(
+                "riode: damage plan paint-only dirty_nodes={} rects={:?} shifts={:?}",
+                dirty_nodes.len(),
+                plan.region
+                    .rects()
+                    .iter()
+                    .map(|r| format!("({:.0},{:.0} {:.0}x{:.0})", r.x, r.y, r.width, r.height))
+                    .collect::<Vec<_>>(),
+                plan.region
+                    .scroll_shifts()
+                    .iter()
+                    .map(|s| format!(
+                        "(clip {:.0},{:.0} {:.0}x{:.0} d {:.1},{:.1})",
+                        s.clip.x, s.clip.y, s.clip.width, s.clip.height, s.delta.x, s.delta.y
+                    ))
+                    .collect::<Vec<_>>(),
+            );
             return plan;
         }
 
