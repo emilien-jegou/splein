@@ -171,6 +171,12 @@ impl<'a> ScenePassExecutor<'a> {
                         }
                     }
                 }
+                Op::MaterialDirect { region, paint, scissor } => {
+                    let p = pass.as_mut().unwrap();
+                    if apply_scissor(p, scissor, self.sw, self.sh) {
+                        runner.draw_material(self.materials, p, region, paint);
+                    }
+                }
             }
         }
         self.layers.stale_root_layers = root_layer_regions;

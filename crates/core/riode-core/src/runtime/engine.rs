@@ -574,13 +574,15 @@ impl Engine {
             // stale commands; `damage=0` means the backend was never asked.
             tracing::info!(
                 "riode: hot-reload frame [{}] laid_out={} dirtied={} damage={} \
-                 new_cmds={} cached_chunks={} in {:.1}ms{}",
+                 new_cmds={} cached_chunks={} layers={} mat_draws={} in {:.1}ms{}",
                 report.reloaded.join(","),
                 report.laid_out,
                 report.nodes_dirtied,
                 report.damage_rects,
                 diag.compile.commands_emitted,
                 diag.compile.cached_chunks,
+                diag.compile.layers_opened,
+                diag.compile.material_draws,
                 report.duration.as_secs_f64() * 1000.0,
                 report
                     .error

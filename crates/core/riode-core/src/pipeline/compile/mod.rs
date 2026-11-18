@@ -1,6 +1,7 @@
 // Single responsibility: Compiles display list commands, tracking newly emitted vs cached work.
 
 pub mod context;
+pub mod counters;
 pub mod emit;
 pub mod hierarchy;
 pub mod stacking;
@@ -11,6 +12,7 @@ use crate::scene::Scene;
 use crate::tree::NodeId;
 use crate::tree::TreeArena;
 use context::compile_stacking_context;
+use counters::CompileCounters;
 use stacking::{build_stacking_tree, StackingContext};
 
 /// Result of display list compilation detailing new work vs cached work.
@@ -24,6 +26,11 @@ pub struct CompileResult {
     pub stacking_contexts_count: usize,
     /// Bounding rectangles of all stacking contexts.
     pub context_bounds: Vec<ResolvedRect>,
+    /// Offscreen layers opened this frame (isolation only — plain material
+    /// chains stamp direct and appear in `material_draws` instead).
+    pub layers_opened: usize,
+    /// Direct `DrawMaterial` stamps emitted this frame.
+    pub material_draws: usize,
 }
 
 impl CompileResult {
@@ -41,7 +48,7 @@ impl CompileResult {
         viewport: ResolvedRect,
         resize_window: bool,
     ) -> Self {
-        let (stacking_contexts_count, new_commands_emitted, cached_chunks_reused, context_bounds) =
+        let (stacking_contexts_count, new_commands_emitted, cached_chunks_reused, context_bounds, counters) =
             compile_scene_instrumented(
                 arena,
                 root,
@@ -56,6 +63,8 @@ impl CompileResult {
             cached_chunks_reused,
             stacking_contexts_count,
             context_bounds,
+            layers_opened: counters.layers_opened,
+            material_draws: counters.material_draws,
         }
     }
 }
@@ -68,12 +77,13 @@ pub fn compile_scene_instrumented(
     damage: &DamageRegion,
     viewport: ResolvedRect,
     resize_window: bool,
-) -> (usize, usize, usize, Vec<ResolvedRect>) {
+) -> (usize, usize, usize, Vec<ResolvedRect>, CompileCounters) {
     scene.clear();
     let root_z = arena.get(root).style.z_index.level();
     let mut root_stack = StackingContext::new(root, root_z, Point::ZERO);
     let mut stacking_contexts: usize = 1;
     let mut context_bounds: Vec<ResolvedRect> = Vec::new();
+    let mut counters = CompileCounters::default();
 
     let root_tx = arena.get(root).effective_transform();
     let root_clips = InheritedClips::new();
@@ -97,11 +107,13 @@ pub fn compile_scene_instrumented(
         &mut new_commands,
         &mut cached_chunks,
         resize_window,
+        &mut counters,
     );
     (
         stacking_contexts,
         new_commands,
         cached_chunks,
         context_bounds,
+        counters,
     )
 }

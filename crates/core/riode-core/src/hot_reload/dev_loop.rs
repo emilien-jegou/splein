@@ -5,7 +5,7 @@ use super::depinfo::parse_depinfo;
 use super::dylib::DylibReloader;
 use super::freshness::{decide_freshness, max_mtime_under, FreshDecision};
 use super::noise::is_temp_noise;
-use super::watcher::FileWatcher;
+use super::watcher::{is_build_trigger, FileWatcher};
 use std::path::PathBuf;
 use std::process::Child;
 use std::time::{Duration, Instant, SystemTime};
@@ -70,7 +70,14 @@ impl DevLoop {
     pub fn take_build_error(&mut self) -> Option<(String, Vec<String>)> { self.build_error.take() }
 
     pub fn poll(&mut self) -> PollOutcome {
-        let changed: Vec<_> = self.watcher.poll_changed().into_iter().filter(|p| !is_temp_noise(p)).collect();
+        let sources = self.source_files.clone();
+        let changed: Vec<_> = self
+            .watcher
+            .poll_changed()
+            .into_iter()
+            .filter(|p| !is_temp_noise(p))
+            .filter(|p| is_build_trigger(p, &sources))
+            .collect();
         let watcher_hit = !changed.is_empty();
 
         if self.build_child.is_some() {
@@ -120,12 +127,25 @@ impl DevLoop {
                     self.build_error = Some((format!("build failed for {}", self.runner.target_id()), log));
                     return PollOutcome::Settled;
                 }
-                if self.dirty_during_build {
+                // Load + refresh the source set BEFORE honoring the dirty
+                // flag: with no depinfo yet, poll-time "changes" during a
+                // first build are indistinguishable from the build's own
+                // outputs and must not loop. The refreshed set makes the
+                // next dirty verdict authoritative.
+                let loaded = self.loader.refresh();
+                if loaded {
+                    self.refresh_source_set();
+                }
+                if self.dirty_during_build && !self.source_files.is_empty() {
                     self.dirty_during_build = false;
                     self.spawn_build("sources changed during build");
                     return PollOutcome::Building;
                 }
-                if self.loader.refresh() { PollOutcome::LibraryReady } else { PollOutcome::Settled }
+                if loaded {
+                    PollOutcome::LibraryReady
+                } else {
+                    PollOutcome::Settled
+                }
             }
             Ok(None) => PollOutcome::Building,
             Err(_) => {

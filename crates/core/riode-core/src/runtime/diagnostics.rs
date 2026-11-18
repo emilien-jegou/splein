@@ -62,6 +62,11 @@ pub struct CompileDiagnostics {
     pub stacking_contexts: usize,
     pub commands_emitted: usize,
     pub context_bounds: Vec<ResolvedRect>,
+    /// Offscreen layers opened this frame — isolation-bearing chains only
+    /// (each one costs a pass boundary + full-surface clear on the wgpu path).
+    pub layers_opened: usize,
+    /// Direct material stamps this frame (no offscreen involved).
+    pub material_draws: usize,
 }
 
 /// Cache-pressure gauge: per-frame snapshot of the engine caches.

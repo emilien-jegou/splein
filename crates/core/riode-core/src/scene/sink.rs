@@ -67,6 +67,20 @@ pub struct PlacedImage<'a> {
     pub transform: Transform,
 }
 
+/// A material chain stamped as one direct draw, fully placed.
+///
+/// Emitted when the chain needs no isolation (`LayerPaint::requires_isolation`
+/// false): the engine composites the composed program straight into its
+/// current destination. The paint rides along so the engine can reuse its
+/// composed-shader path unchanged — the same bundle an isolated layer's
+/// `begin_layer` would carry.
+#[derive(Clone, Debug)]
+pub struct PlacedMaterial<'a> {
+    pub rect: ResolvedRect,
+    pub transform: Transform,
+    pub paint: &'a LayerPaint,
+}
+
 /// An isolated layer carrying its paint bundle, fully placed.
 ///
 /// The paint rides along as the contract for the shader rewrite: the
@@ -94,16 +108,19 @@ fn warn_ignored(what: &'static str, flag: &AtomicBool, counter: &AtomicU64) {
 pub struct SinkDiagnostics {
     pub ignored_glyph_runs: u64,
     pub ignored_image: u64,
+    pub ignored_material: u64,
 }
 
 static IGNORED_GLYPH_RUNS: AtomicU64 = AtomicU64::new(0);
 static IGNORED_IMAGE: AtomicU64 = AtomicU64::new(0);
+static IGNORED_MATERIAL: AtomicU64 = AtomicU64::new(0);
 
 /// Snapshot of the cumulative ignored-primitive counters.
 pub fn sink_ignored_counts() -> SinkDiagnostics {
     SinkDiagnostics {
         ignored_glyph_runs: IGNORED_GLYPH_RUNS.load(Ordering::Relaxed),
         ignored_image: IGNORED_IMAGE.load(Ordering::Relaxed),
+        ignored_material: IGNORED_MATERIAL.load(Ordering::Relaxed),
     }
 }
 
@@ -125,6 +142,11 @@ pub trait SceneSink {
     fn image(&mut self, _i: &PlacedImage) {
         static WARNED: AtomicBool = AtomicBool::new(false);
         warn_ignored("image", &WARNED, &IGNORED_IMAGE);
+    }
+    /// Stamps a placed material chain as one direct draw.
+    fn material(&mut self, _m: &PlacedMaterial) {
+        static WARNED: AtomicBool = AtomicBool::new(false);
+        warn_ignored("material", &WARNED, &IGNORED_MATERIAL);
     }
     /// Opens an isolated layer. The default treats it as a plain clip, so
     /// engines that don't implement layers degrade to clip semantics
@@ -205,6 +227,13 @@ pub fn lower_chunk(
                 image,
                 transform: stack.transform(),
             }),
+            SceneCommand::DrawMaterial { rect, paint } => {
+                sink.material(&PlacedMaterial {
+                    rect: *rect,
+                    paint,
+                    transform: stack.transform(),
+                });
+            }
         }
     }
     stack.restore(checkpoint);

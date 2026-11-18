@@ -1,6 +1,7 @@
 // Single responsibility: Stacking context traversal and cached chunk culling against damage.
 
 use crate::foundation::{DamageRegion, ResolvedRect, Transform};
+use crate::pipeline::compile::counters::CompileCounters;
 use crate::pipeline::compile::hierarchy::compile_node_hierarchy;
 use crate::pipeline::compile::stacking::StackingContext;
 use crate::scene::Scene;
@@ -17,6 +18,7 @@ pub fn compile_stacking_context(
     new_commands: &mut usize,
     cached_chunks: &mut usize,
     resize_window: bool,
+    counters: &mut CompileCounters,
 ) {
     let node_state = &arena.get(ctx.node_id).state;
     let is_clean = !node_state.core.dirty.contains(DirtyFlags::SUBTREE_DIRTY);
@@ -94,6 +96,7 @@ pub fn compile_stacking_context(
             new_commands,
             cached_chunks,
             resize_window,
+            counters,
         );
     }
 
@@ -122,6 +125,7 @@ pub fn compile_stacking_context(
                 Transform::from_translation(ctx.abs_origin.x, ctx.abs_origin.y),
                 true,
                 resize_window,
+                counters,
             );
 
             // Rebase to chunk-local: the root offset becomes (0,0), placement travels
@@ -152,6 +156,7 @@ pub fn compile_stacking_context(
             new_commands,
             cached_chunks,
             resize_window,
+            counters,
         );
     }
 }

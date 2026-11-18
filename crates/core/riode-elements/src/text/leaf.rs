@@ -13,7 +13,7 @@ use riode_core::foundation::{Constraints, Direction, IntrinsicSize, LayerPaint, 
 use riode_core::input::keyboard::{KeyCode, KeyEvent};
 use riode_core::input::selection::{ContentSpan, SelectionGranularity};
 use riode_core::scene::context::PaintContext;
-use riode_core::scene::{LayerId, SceneCommand};
+use riode_core::scene::SceneCommand;
 use crate::text::config::TextConfig;
 use crate::text::layout::TextLayout;
 use crate::text::selection::{
@@ -278,7 +278,6 @@ impl Primitive for TextLeaf {
             &config,
             &layout,
             ctx,
-            ctx.layer_id(),
             slot.borrow().selection,
         );
         if adj != 0.0 {
@@ -473,37 +472,31 @@ impl Primitive for TextLeaf {
 impl TextLeaf {
     /// Emits a shaped run: selection highlight bands, then glyphs.
     ///
-    /// Core contributes geometry only — one `BeginLayer`/`EndLayer` pair per
+    /// Core contributes geometry only — one `DrawMaterial` stamp per
     /// overlapped line, carrying whatever material stages the caller authored
-    /// on `selection_fill` (concrete fill stages live in `riode-shader`). No
-    /// fill stage exists in core; without a fill the bands are simply not
-    /// emitted. Decorations and the caret remain purged.
+    /// on `selection_fill` (concrete fill stages live in `riode-shader`). The
+    /// bands are plain normal-blend chains: no backdrop, no overlay, so they
+    /// stamp directly into the current pass behind the glyphs. Decorations
+    /// and the caret remain purged.
     fn emit(
         config: &TextConfig,
         layout: &Arc<TextLayout>,
         chunk_ctx: &mut PaintContext,
-        layer_id: LayerId,
         selection: Option<ContentSpan>,
     ) {
         if let (Some(sel), Some(fill)) = (selection, config.selection_fill.as_ref()) {
             // One band per line, behind the glyphs: emitted in stream order
-            // before `DrawGlyphs`, each its own material layer so the engine's
-            // standard fill-then-composite paints it.
+            // before `DrawGlyphs`, each stamped directly — the engine's
+            // material path composites it in place.
             let text_sel = crate::text::selection::TextSelection { anchor: sel.anchor, focus: sel.focus };
-            for (i, band) in selection_rects(layout, &config.content, &text_sel)
-                .into_iter()
-                .enumerate()
-            {
-                let id = LayerId::from_packed(layer_id.0.wrapping_sub(i as u64 + 1));
-                chunk_ctx.command(SceneCommand::BeginLayer {
-                    id,
+            for band in selection_rects(layout, &config.content, &text_sel) {
+                chunk_ctx.command(SceneCommand::DrawMaterial {
                     rect: band,
                     paint: LayerPaint {
                         material: Some(fill.clone()),
                         ..LayerPaint::default()
                     },
                 });
-                chunk_ctx.command(SceneCommand::EndLayer { id });
             }
         }
         chunk_ctx.command(SceneCommand::DrawGlyphs {

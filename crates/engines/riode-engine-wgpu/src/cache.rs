@@ -287,6 +287,11 @@ impl ChunkCache {
                 region,
                 paint,
             },
+            // Material stamps carry a generated quad (no buffer range) and
+            // a self-contained paint bundle: nothing to rebase.
+            Op::MaterialDirect { region, paint, scissor } => {
+                Op::MaterialDirect { region, paint, scissor }
+            }
         }
     }
 }

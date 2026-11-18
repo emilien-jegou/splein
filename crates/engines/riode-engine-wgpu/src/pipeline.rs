@@ -114,9 +114,8 @@ impl ImageVertex {
 
 
 pub struct Pipelines {
-    pub rect_pipeline: wgpu::RenderPipeline,
-    /// Same shaders/geometry as rect_pipeline but blending disabled:
-    /// damage-base quads replace stale pixels instead of blending over.
+    /// Damage-base quads, blending disabled: they replace stale pixels
+    /// instead of blending over.
     pub rect_replace_pipeline: wgpu::RenderPipeline,
     pub ortho_layout: wgpu::BindGroupLayout,
     pub blit_layout: wgpu::BindGroupLayout,
@@ -194,32 +193,6 @@ pub fn create_pipelines(
         bind_group_layouts: &[&ortho_layout],
         push_constant_ranges: &[],
     });
-    let rect_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("riode-wgpu-rect-pipeline"),
-        layout: Some(&rect_pipe_layout),
-        vertex: wgpu::VertexState {
-            module: &rect_shader,
-            entry_point: "vs_main",
-            compilation_options: Default::default(),
-            buffers: &[RectVertex::layout()],
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &rect_shader,
-            entry_point: "fs_main",
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: target_format,
-                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
-        multiview: None,
-    });
-
-    // Replace pipeline: identical geometry/shaders, blending disabled.
     let rect_replace_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("riode-wgpu-rect-replace-pipeline"),
         layout: Some(&rect_pipe_layout),
@@ -443,7 +416,6 @@ pub fn create_pipelines(
     });
 
     Pipelines {
-        rect_pipeline,
         rect_replace_pipeline,
         ortho_layout,
         blit_layout,

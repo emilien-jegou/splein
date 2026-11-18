@@ -3,7 +3,7 @@
 use riode::foundation::{Color, LayerPaint, Point, ResolvedRect, Transform};
 use riode::scene::command::SceneCommand;
 use riode::scene::{
-    quantize_quarter, PlacedClip, PlacedImage, PlacedLayer, PlacedGlyphs,
+    quantize_quarter, PlacedClip, PlacedImage, PlacedLayer, PlacedGlyphs, PlacedMaterial,
     SceneSink,
 };
 use crate::glyph::raster::GlyphRasterizer;
@@ -29,6 +29,14 @@ pub enum Op {
         count: u32,
         scissor: Option<ResolvedRect>,
         bind: u32,
+    },
+    /// A non-isolated material chain stamped as one composed-shader draw
+    /// straight into the current pass. The layer pair (`BeginLayer`/
+    /// `EndLayer`) is reserved for chains whose semantics demand isolation.
+    MaterialDirect {
+        region: ResolvedRect,
+        paint: LayerPaint,
+        scissor: Option<ResolvedRect>,
     },
     Glyphs {
         start: u32,
@@ -541,6 +549,27 @@ impl SceneSink for WgpuSink<'_> {
             let t = self.batch.device_tx(&i.transform);
             self.batch.emit_image_quad(&i.rect, gpu, t, 1.0);
         }
+    }
+
+    fn material(&mut self, m: &PlacedMaterial) {
+        let t = self.batch.device_tx(&m.transform);
+        let region = transform_region(t, &m.rect);
+        // Degenerate region: nothing to stamp (mirrors the empty-layer rule).
+        if region.width <= 0.0 || region.height <= 0.0 {
+            return;
+        }
+        // Pixel-identical to the layer pair it replaces: the old path drew
+        // the stamp scissored to the region, composited scissored to the
+        // ancestor clip — the visible result is the intersection.
+        let scissor = match self.batch.clip.current() {
+            Some(clip) => Some(clip.intersect(&region)),
+            None => Some(region),
+        };
+        self.batch.ops.push(Op::MaterialDirect {
+            region,
+            paint: m.paint.clone(),
+            scissor,
+        });
     }
 
     fn glyphs(&mut self, t: &PlacedGlyphs) {

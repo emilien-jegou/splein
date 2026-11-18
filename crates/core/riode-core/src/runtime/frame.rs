@@ -187,6 +187,8 @@ pub fn run_frame_passes(
             cached_chunks_reused: scene.chunks.len(),
             stacking_contexts_count: 0,
             context_bounds: Vec::new(),
+            layers_opened: 0,
+            material_draws: 0,
         }
     } else {
         let _span = tracing::info_span!("Pass::Compile").entered();
@@ -240,6 +242,8 @@ pub fn run_frame_passes(
             stacking_contexts: comp.stacking_contexts_count,
             commands_emitted: comp.new_commands_emitted,
             context_bounds: comp.context_bounds,
+            layers_opened: comp.layers_opened,
+            material_draws: comp.material_draws,
         },
         sink: crate::scene::sink_ignored_counts(),
     };

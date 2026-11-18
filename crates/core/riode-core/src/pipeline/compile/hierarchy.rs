@@ -1,6 +1,7 @@
 // Single responsibility: Node tree visual bounds evaluation, framing, and command emission.
 
 use crate::foundation::{Point, ResolvedRect, Transform};
+use crate::pipeline::compile::counters::CompileCounters;
 use crate::pipeline::compile::emit::{
     emit_node_content, enter_node_frame, exit_node_frame, NodeLayer,
 };
@@ -17,15 +18,15 @@ pub fn compile_node_hierarchy(
     parent_tx: Transform,
     is_stacking_root: bool,
     resize_window: bool,
+    counters: &mut CompileCounters,
 ) {
     let node = arena.get(id);
     // A stacking context root offsets its chunk from the inherited origin; flow nodes nest locally.
     // Every node is placed by its render box, so a node whose box is mid-flight lands
     // where it is being drawn rather than where layout eventually wants it.
     let painted = node.resolved_rect;
-    // Materials are a single-card phenomenon in M2: a node carrying a
-    // `material` chain opens its own offscreen layer and one card. The
-    // group optics folding) is deleted as replaced — multi-card union
+    // The paint bundle travels as one value; the isolation decision lives in
+    // `LayerPaint::requires_isolation` plus the author's `has_layer`.
     let paint = node.style.paint.clone();
     let node_has_layer = node.style.has_layer;
 
@@ -70,20 +71,35 @@ pub fn compile_node_hierarchy(
     } else {
         (painted.x, painted.y)
     };
+    // offsets through the ancestor chain, so a transition moving an
+    // ancestor reads as motion here. (Pure canvas-scroll shifts applied by
+    // engines below compile are invisible to this — accepted: scroll keeps
+    // subpixel placement.)
     // Absolute layout-space Y of the node's content origin: accumulated
     // offsets through the ancestor chain, so a transition moving an
     // ancestor reads as motion here. (Pure canvas-scroll shifts applied by
     // engines below compile are invisible to this — accepted: scroll keeps
     // subpixel placement.)
     let abs_origin = own_tx.transform_point(Point::ZERO);
-    // The layer decision is now two facts: an explicit `has_layer`, or a
-    // paint chain (the card needs an offscreen to sample its backdrop
-    // into). Nothing else opens a layer any more.
-    let needs_layer = node_has_layer || paint.opens_layer();
+    // The layer decision is two facts: an author-declared isolation
+    // (`has_layer`), or a paint chain whose own semantics demand offscreen
+    // sampling (backdrop readers, overlays, effects —
+    // `LayerPaint::requires_isolation`). Presence alone no longer opens a
+    // layer: a plain chain stamps as one `DrawMaterial` op into the parent
+    // pass, which for normal blends is pixel-equal to the layer round trip
+    // at a fraction of the cost.
+    let needs_layer = node_has_layer || paint.requires_isolation();
+    let direct_paint = !needs_layer && !paint.is_empty();
+    if needs_layer {
+        counters.layers_opened += 1;
+    } else if direct_paint {
+        counters.material_draws += 1;
+    }
 
     let content_rect = ResolvedRect::new(0.0, 0.0, painted.width, painted.height);
     let layer = NodeLayer {
         needs_layer,
+        direct_paint,
         rect: content_rect,
         paint,
     };
@@ -105,7 +121,6 @@ pub fn compile_node_hierarchy(
         emit_node_content(
             node_mut,
             chunk,
-            LayerId::from_packed(id.packed()),
             resize_window,
             abs_origin.y,
             Some(paint),
@@ -133,6 +148,7 @@ pub fn compile_node_hierarchy(
                 own_tx,
                 false,
                 resize_window,
+                counters,
             );
         }
     }

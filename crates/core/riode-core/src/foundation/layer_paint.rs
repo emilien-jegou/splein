@@ -24,14 +24,39 @@ pub struct LayerPaint {
 }
 
 impl LayerPaint {
-    /// Whether any chain is present. A present chain opens the node's
-    /// offscreen layer, so this is the layer decision itself.
+    /// Whether any chain carries paint at all.
     #[inline(always)]
-    pub fn opens_layer(&self) -> bool {
-        self.shape.is_some()
-            || self.material.is_some()
+    pub fn is_empty(&self) -> bool {
+        self.shape.as_ref().is_none_or(|s| s.is_empty())
+            && self.material.as_ref().is_none_or(|m| m.is_empty())
+            && self.overlay.as_ref().is_none_or(|o| o.is_empty())
+            && self.effect.as_ref().is_none_or(|e| e.is_empty())
+    }
+
+    /// Whether the bundle's own semantics demand offscreen isolation.
+    ///
+    /// Presence alone is not isolation. A plain chain — shapes, fills, whole
+    /// premultiplied stage compositions — produces pixels equivalent to a
+    /// layer stamped over transparent and composited back, so it paints
+    /// directly into its parent pass (`DrawMaterial`). Isolation is forced
+    /// only when the bundle reads beyond itself: the backdrop (`Effect`,
+    /// non-separable blend modes), an overlay pass drawn above the node's
+    /// children, or an author-declared isolation (`NodeStyle::has_layer`,
+    /// checked by the compiler alongside this predicate).
+    ///
+    /// This is the semantic half of the layer decision. The engine keeps the
+    /// strategic half (offscreen texture vs direct draw); neither side leans
+    /// on the other's vocabulary.
+    #[inline(always)]
+    pub fn requires_isolation(&self) -> bool {
+        self.effect.as_ref().is_some_and(|e| !e.is_empty())
             || self.overlay.is_some()
-            || self.effect.is_some()
+            || self.shape.as_ref().is_some_and(|s| {
+                !s.is_empty() && s.stages.iter().any(|st| st.requires_backdrop())
+            })
+            || self.material.as_ref().is_some_and(|m| {
+                !m.is_empty() && m.stages().iter().any(|st| st.requires_backdrop())
+            })
     }
 
     /// Identity of all four chains, for cross-frame cache keys.

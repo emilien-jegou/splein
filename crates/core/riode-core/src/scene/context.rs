@@ -2,7 +2,7 @@
 
 use crate::foundation::{Color, Point, ResolvedRect, Transform};
 use crate::scene::chunk::SceneChunk;
-use crate::scene::command::{LayerId, SceneCommand};
+use crate::scene::command::SceneCommand;
 use crate::scene::glyph::GlyphRun;
 use crate::scene::image::ImageSource;
 use std::sync::Arc;
@@ -15,7 +15,6 @@ use std::sync::Arc;
 /// knowing what the content is.
 pub struct PaintContext<'a> {
     chunk: &'a mut SceneChunk,
-    layer_id: LayerId,
     resize_window: bool,
     abs_origin_y: f32,
 }
@@ -26,7 +25,6 @@ impl<'a> PaintContext<'a> {
     pub fn new(chunk: &'a mut SceneChunk) -> Self {
         Self {
             chunk,
-            layer_id: LayerId::from_packed(0),
             resize_window: false,
             abs_origin_y: 0.0,
         }
@@ -37,13 +35,11 @@ impl<'a> PaintContext<'a> {
     #[inline(always)]
     pub fn for_frame(
         chunk: &'a mut SceneChunk,
-        layer_id: LayerId,
         resize_window: bool,
         abs_origin_y: f32,
     ) -> Self {
         Self {
             chunk,
-            layer_id,
             resize_window,
             abs_origin_y,
         }
@@ -66,12 +62,6 @@ impl<'a> PaintContext<'a> {
     #[inline(always)]
     pub fn and_settled(&mut self, settled: bool) {
         self.chunk.settled = self.chunk.settled && settled;
-    }
-
-    /// The display layer identity this node paints into.
-    #[inline(always)]
-    pub fn layer_id(&self) -> LayerId {
-        self.layer_id
     }
 
     /// Whether the viewport resized within the last few frames: reshapes

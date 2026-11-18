@@ -77,7 +77,7 @@ pub use image::ImageSource;
 pub use scene::Scene;
 pub use sink::{
     chunk_base, lower_chunk, sink_ignored_counts, PlacedClip, PlacedGlyphs, PlacedImage,
-    PlacedLayer, SceneSink, SinkDiagnostics, GlyphRaster,
+    PlacedLayer, PlacedMaterial, SceneSink, SinkDiagnostics, GlyphRaster,
 };
 pub use settle::RectSettle;
 pub use snap::{

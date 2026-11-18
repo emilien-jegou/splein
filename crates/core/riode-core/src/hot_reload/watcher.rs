@@ -85,6 +85,35 @@ pub fn paths_match(changed: &Path, registered: &Path) -> bool {
         || canonicalize_best_effort(changed) == canonicalize_best_effort(registered)
 }
 
+/// Whether a watcher event is an actual build trigger.
+///
+/// The authority is the depinfo-derived source set: once an image has loaded
+/// and the set is populated, only those paths (plus manifests) trigger — the
+/// watch is *recursive over the whole root* and cargo's own outputs under
+/// `target/` would otherwise count as "sources changed" and loop the build
+/// for as long as the build itself writes anything. Before the first load,
+/// no depinfo exists, so hits pass (the initial build is driven regardless;
+/// the dirty flag is honored once a set exists).
+///
+/// Manifests and `Cargo.lock` always trigger: dependency changes never show
+/// up in a source depinfo.
+pub fn is_build_trigger(path: &Path, sources: &[PathBuf]) -> bool {
+    if is_manifest(path) {
+        return true;
+    }
+    if sources.is_empty() {
+        return true;
+    }
+    sources.iter().any(|s| paths_match(path, s))
+}
+
+fn is_manifest(path: &Path) -> bool {
+    matches!(
+        path.file_name().and_then(|n| n.to_str()),
+        Some("Cargo.toml") | Some("Cargo.lock")
+    )
+}
+
 fn canonicalize_best_effort(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }

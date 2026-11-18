@@ -7,6 +7,10 @@ use crate::tree::LayoutNode;
 #[derive(Clone, Debug)]
 pub struct NodeLayer {
     pub needs_layer: bool,
+    /// The node carries paint but needs no isolation: its bundle stamps as
+    /// one `DrawMaterial` op (children keep painting above it in the same
+    /// pass). Mutually exclusive with `needs_layer` at construction.
+    pub direct_paint: bool,
     pub rect: ResolvedRect,
     pub paint: LayerPaint,
 }
@@ -28,6 +32,15 @@ pub fn enter_node_frame(
     if layer.needs_layer {
         chunk.push(SceneCommand::BeginLayer {
             id: layer_id,
+            rect: layer.rect,
+            paint: layer.paint.clone(),
+        });
+    } else if layer.direct_paint {
+        // Same stream position BeginLayer occupied: the stack here carries
+        // the ancestor offsets but not the node's own transform/clip, which
+        // is exactly the stamp box the layer path drew. Children follow in
+        // the same destination — identical paint order, no offscreen.
+        chunk.push(SceneCommand::DrawMaterial {
             rect: layer.rect,
             paint: layer.paint.clone(),
         });
@@ -68,8 +81,6 @@ pub fn exit_node_frame(
 pub fn emit_node_content(
     node: &mut LayoutNode,
     chunk: &mut SceneChunk,
-    
-    layer_id: LayerId,
     resize_window: bool,
     abs_origin_y: f32,
     paint: Option<ResolvedRect>,
@@ -80,7 +91,7 @@ pub fn emit_node_content(
         return;
     }
     let bounds = ResolvedRect::new(0.0, 0.0, node.resolved_rect.width, node.resolved_rect.height);
-    let mut ctx = PaintContext::for_frame(chunk, layer_id, resize_window, abs_origin_y);
+    let mut ctx = PaintContext::for_frame(chunk, resize_window, abs_origin_y);
     let kind = &node.kind;
     let style = node.style.clone();
     let state = &mut node.state;

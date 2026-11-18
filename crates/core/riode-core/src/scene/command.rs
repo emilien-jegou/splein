@@ -45,6 +45,13 @@ pub enum SceneCommand {
         rect: ResolvedRect,
         image: ImageSource,
     },
+    /// A material chain stamped as one direct draw (no isolation needed —
+    /// see [`LayerPaint::requires_isolation`]). Isolation chains keep
+    /// `BeginLayer`/`EndLayer`.
+    DrawMaterial {
+        rect: ResolvedRect,
+        paint: LayerPaint,
+    },
     DrawGlyphs {
         origin: Point,
         run: Arc<GlyphRun>,
@@ -61,7 +68,9 @@ impl SceneCommand {
     pub fn is_drawing(&self) -> bool {
         matches!(
             self,
-            SceneCommand::DrawImage { .. } | SceneCommand::DrawGlyphs { .. }
+            SceneCommand::DrawImage { .. }
+                | SceneCommand::DrawMaterial { .. }
+                | SceneCommand::DrawGlyphs { .. }
         )
     }
 }
@@ -110,6 +119,14 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
             SceneCommand::EndLayer { id } => {
                 9u8.hash(&mut h);
                 id.0.hash(&mut h);
+            }
+            SceneCommand::DrawMaterial { rect, paint } => {
+                12u8.hash(&mut h);
+                rect_bits(rect).hash(&mut h);
+                hash_chain(paint.shape.as_ref().map(|c| &c.stages), &mut h);
+                hash_chain(paint.material.as_ref().map(|c| &c.stages), &mut h);
+                hash_chain(paint.overlay.as_ref().map(|c| &c.stages), &mut h);
+                hash_chain(paint.effect.as_ref().map(|c| &c.stages), &mut h);
             }
             SceneCommand::DrawImage { rect, image } => {
                 11u8.hash(&mut h);

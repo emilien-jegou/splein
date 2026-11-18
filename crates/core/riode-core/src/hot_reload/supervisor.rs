@@ -6,7 +6,7 @@ use super::dylib::DylibReloader;
 use super::events::{SupervisorEvent, SupervisorState};
 use super::freshness::{decide_freshness, max_mtime_under, FreshDecision};
 use super::noise::is_temp_noise;
-use super::watcher::FileWatcher;
+use super::watcher::{is_build_trigger, FileWatcher};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -68,11 +68,13 @@ impl DevSupervisor {
     }
 
     pub fn poll(&mut self) -> SupervisorEvent {
+        let sources = self.source_files.clone();
         let changed: Vec<_> = self
             .watcher
             .poll_changed()
             .into_iter()
             .filter(|p| !is_temp_noise(p))
+            .filter(|p| is_build_trigger(p, &sources))
             .collect();
         let watcher_hit = !changed.is_empty();
 
@@ -137,13 +139,22 @@ impl DevSupervisor {
                 let elapsed = self.build_started.take().map(|t| t.elapsed()).unwrap_or_default();
                 tracing::info!("riode: hot-reload build finished in {:.2}s", elapsed.as_secs_f32());
 
-                if self.dirty_during_build {
+                // Load + refresh the source set BEFORE honoring the dirty
+                // flag: with no depinfo yet, poll-time "changes" during a
+                // first build are indistinguishable from the build's own
+                // outputs and must not loop. The refreshed set makes the
+                // next dirty verdict authoritative.
+                let loaded = self.loader.refresh();
+                if loaded {
+                    self.has_failure = false;
+                    self.refresh_source_set();
+                }
+                if self.dirty_during_build && !self.source_files.is_empty() {
                     self.dirty_during_build = false;
                     self.spawn_build("sources changed during build");
                     return SupervisorEvent::Building;
                 }
-                if self.loader.refresh() {
-                    self.has_failure = false;
+                if loaded {
                     SupervisorEvent::LibraryReady
                 } else {
                     tracing::info!("riode: build succeeded but output library unchanged");
