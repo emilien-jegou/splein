@@ -2974,16 +2974,13 @@ dependencies = [
  "maio-core",
  "notify",
  "ntest",
- "parley",
  "riode-macros",
  "rustc-hash 2.1.3",
  "smallvec",
- "swash",
  "tracing",
  "tracing-subscriber",
  "tracing-tracy",
  "tracy-client",
- "unicode-segmentation",
  "winit",
 ]
 

@@ -8,8 +8,8 @@ use crate::tree::TreeArena;
 
 /// Computes intrinsic bounding size of a flex group from its children.
 ///
-/// `for_height` propagates to children: height probes wrap nested text at the
-/// offer, item probes keep max-content (see `TextConfig::wrap_width`).
+/// `for_height` propagates to children: height probes wrap nested paragraphs at the
+/// offer, item probes keep max-content (the content leaf's wrap-width policy).
 pub fn measure_group_intrinsic(
     arena: &mut TreeArena,
     group_id: NodeId,

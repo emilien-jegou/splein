@@ -295,7 +295,7 @@ pub(crate) fn layout_wrapped_vertical(
                 let c = arena.get(child);
                 (c.style.margin.left, c.style.margin.right, c.style.width)
             };
-            // Column bands size content (wrapped role): nested text wraps at
+            // Column bands size content (wrapped role): nested content wraps at
             // the offered width instead of widening past the container.
             let intrinsic = if width_intent.is_fit() {
                 compute_child_desired_for_height(

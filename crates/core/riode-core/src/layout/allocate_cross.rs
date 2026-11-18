@@ -5,7 +5,7 @@ use crate::foundation::{Alignment, Size};
 /// Resolves a child's final cross-axis content size and offset from its sizing intent.
 ///
 /// The cross axis is orthogonal to flex distribution: for a vertical container it is
-/// width (which governs text wrapping), for a horizontal container it is height. The
+/// width (which governs content wrapping), for a horizontal container it is height. The
 /// returned content size excludes margins; the offset includes the start margin.
 pub fn resolve_child_cross(
     alignment: Alignment,

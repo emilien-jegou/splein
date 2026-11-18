@@ -56,7 +56,7 @@ impl LayoutNode {
     pub fn is_group(&self) -> bool { self.kind.is_group() }
 
     #[inline(always)]
-    pub fn is_selectable_text(&self) -> bool { self.kind.is_selectable() }
+    pub fn is_selectable(&self) -> bool { self.kind.is_selectable() }
 
     #[inline(always)]
     pub fn is_layout_boundary(&self) -> bool {

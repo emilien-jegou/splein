@@ -1,12 +1,14 @@
 // Single responsibility: Per-node desired/displayed rect placement.
 //
-// Generalizes the text settle pattern to all geometry: x, y, width, height.
+// Settles box placement for all geometry: x, y, width, height.
+//
+// A node distinguishes two rects:
 //
 // A node distinguishes two rects:
 // - *desired*: where layout put the box this frame (the engine's answer),
 // - *displayed*: where the box actually paints (the renderer's answer).
 //
-// Behavior mirrors TextPlacement:
+// A node distinguishes two states while settling:
 // - First sight: displayed snaps to round(desired) — crisp debut, no subpixel first paint.
 // - Desired differs from last frame: moving — displayed follows exactly (smooth subpixel motion).
 // - Desired bit-identical: truly still — displayed glides toward round(desired) at 1px/frame,

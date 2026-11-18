@@ -23,10 +23,6 @@ pub use crate::reactive::{
 };
 pub use crate::use_signal;
 pub use crate::runtime::{Engine, FrameDiagnostics, FrameReport};
-pub use crate::text::{
-    FontStyle, LineHeight, SelectionGranularity, TextAlign, TextDecoration, TextOverflow,
-    TextSelection,
-};
 pub use crate::tree::Primitive;
 pub use riode_macros::component;
 pub use riode_macros::view;

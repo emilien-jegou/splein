@@ -9,7 +9,7 @@ use crate::runtime::Engine;
 
 /// Pushes the engine's internal clipboard to the OS clipboard on change.
 pub struct OsClipboardSync {
-    /// Last engine text observed: bounds OS attempts to actual changes, so a
+    /// Last clipboard payload observed: bounds OS attempts to actual changes, so a
     /// denied write retries on the next new selection rather than hot-looping.
     last_seen: Option<String>,
     #[cfg(feature = "os-clipboard")]
@@ -34,8 +34,8 @@ impl OsClipboardSync {
             return;
         }
         self.last_seen = current.clone();
-        let Some(text) = current else { return };
-        if text.is_empty() {
+        let Some(payload) = current else { return };
+        if payload.is_empty() {
             return;
         }
         #[cfg(feature = "os-clipboard")]
@@ -47,7 +47,7 @@ impl OsClipboardSync {
                 // Errors (denied serial, lost focus, …) are transient far more
                 // often than fatal, so the handle is kept and the next new
                 // selection retries.
-                let _ = clipboard.set_text(text);
+                let _ = clipboard.set_text(payload);
             }
         }
     }

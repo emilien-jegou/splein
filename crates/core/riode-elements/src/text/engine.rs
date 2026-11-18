@@ -388,7 +388,7 @@ impl ParleyEngine {
         _fcx: &mut (),
         _params: crate::text::config::TextShapeParams,
     ) -> TextLayout {
-        TextLayout::new(Vec::new(), crate::foundation::IntrinsicSize::default())
+        TextLayout::new(Vec::new(), riode_core::foundation::IntrinsicSize::default())
     }
 }
 
@@ -402,6 +402,6 @@ impl Default for ParleyEngine {
 #[cfg(not(feature = "text-runtime"))]
 impl crate::text::shaper::TextShaper for ParleyEngine {
     fn shape(&self, _params: crate::text::config::TextShapeParams) -> TextLayout {
-        TextLayout::new(Vec::new(), crate::foundation::IntrinsicSize::default())
+        TextLayout::new(Vec::new(), riode_core::foundation::IntrinsicSize::default())
     }
 }

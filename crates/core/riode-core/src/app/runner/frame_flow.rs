@@ -30,7 +30,7 @@ pub fn present_one(
     let mut diag = {
         // Zone mirror of the engine's own phase timings: plots tell *how
         // long*, this tells *where* when a spike is clicked in Tracy. The
-        // tracing span of the same name carries the textual trail; this one
+        // tracing span of the same name carries the timing trail; this one
         // carries the timeline. Compiles out without the `tracy` feature.
         #[cfg(feature = "tracy")]
         let _engine_span = tracy_client::span!("riode::engine");

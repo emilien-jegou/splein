@@ -23,14 +23,14 @@
 //! let count = engine.signal("1".to_string());
 //! engine.mount(
 //!     group().width(400.0).height(300.0)
-//!         .children([text(count.clone()).size(16.0)]),
+//!         .children([/* element builders */]),
 //! );
 //! engine.frame();                       // warmup: mount, lay out, paint everything
 //!
 //! count.set("2".to_string());           // one write…
 //! let FrameReport { stats, diagnostics: diag, .. } = engine.frame();
-//! assert!(stats.laid_out);              // …re-laid out (text remeasures)…
-//! assert_eq!(diag.layout.recomputed_nodes.len(), 1); // …exactly the text's boundary…
+//! assert!(stats.laid_out);              // …re-laid out (content remeasures)…
+//! assert_eq!(diag.layout.recomputed_nodes.len(), 1); // …exactly that content’s box…
 //! assert_eq!(diag.spatial.damaged_rects.len(), 1);   // …and repainted exactly once.
 //! ```
 //!
@@ -57,14 +57,14 @@
 //! - `engine.frame()` on an idle tree does almost nothing (no layout, no damage, zero
 //!   commands) — that invariant is pinned by `tests/pipeline_stage5_compile.rs`, and any
 //!   commit that breaks it has a performance bug, not a test bug.
-//! - `Engine::headless` preloads a fallback font; `Engine::new` does not. Headless text
+//! - `Engine::headless` builds without any UI attached; `Engine::new` takes one.
 //!   tests that skip `headless` shape tofu.
 //! - `with_arena` hands out the *whole* arena including `get_mut` — it exists for
 //!   diagnostics and tests, not for passes. Passes that need writes should grow narrow
 //!   `TreeArena` methods instead of reaching through it.
 
 pub use diagnostics::{
-    CacheDiagnostics, CompileDiagnostics, EngineDiagnostics, FrameDiagnostics, FrameTimings,
+    CompileDiagnostics, EngineDiagnostics, FrameDiagnostics, FrameTimings,
     InvalidationDiagnostics, LayoutDiagnostics, SpatialDiagnostics,
 };
 pub use engine::Engine;

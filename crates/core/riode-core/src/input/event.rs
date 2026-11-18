@@ -100,6 +100,6 @@ pub enum CursorIcon {
     /// The ordinary arrow.
     #[default]
     Default,
-    /// The I-beam over selectable text.
-    Text,
+    /// The I-beam over editable content surfaces.
+    Ibeam,
 }

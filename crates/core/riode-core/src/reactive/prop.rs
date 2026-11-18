@@ -195,7 +195,7 @@ impl IntoProp<f32> for u32 {
     }
 }
 
-/// Numbers and bools render as text content: `text(12)`, `<Text>{count}</Text>`
+/// Numbers and bools convert for the content element's string prop.
 /// via `view_child`, `label={true}` on a `Prop<String>` component arg.
 macro_rules! impl_display_prop {
     ($($t:ty),*) => {

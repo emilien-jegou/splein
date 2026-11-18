@@ -22,7 +22,7 @@ impl LayerId {
 ///
 /// The purge removed `DrawRect`, `DrawShadow`, `PushOpacity`/`PopOpacity`
 /// and every `radius` field: a node paints exactly one thing, its
-/// [`Material`] layer, plus text/image/svg content. Clips are square.
+/// [`Material`] layer, plus glyph-run/image/svg content. Clips are square.
 #[derive(Clone, Debug)]
 pub enum SceneCommand {
     PushTransform(Transform),

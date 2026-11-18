@@ -155,8 +155,8 @@ impl DevLoop {
 
     fn refresh_source_set(&mut self) {
         let depinfo = self.runner.lib_path().with_extension("d");
-        if let Ok(text) = std::fs::read_to_string(&depinfo) {
-            let files = parse_depinfo(&text);
+        if let Ok(contents) = std::fs::read_to_string(&depinfo) {
+            let files = parse_depinfo(&contents);
             for f in &files { self.watcher.watch(f); }
             self.source_files = files;
         }

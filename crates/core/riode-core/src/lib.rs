@@ -21,5 +21,4 @@ pub mod reactive;
 pub mod render;
 pub mod runtime;
 pub mod scene;
-pub mod text;
 pub mod tree;

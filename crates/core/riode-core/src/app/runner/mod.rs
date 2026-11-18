@@ -78,14 +78,14 @@ pub fn run_event_loop(
                 if pointer.dispatch(&win_event, &mut engine) {
                     redraw_pending = true;
                 }
-                // The I-beam follows hover over selectable text; syncing only on
+                // The I-beam follows hover over selectable content; syncing only on
                 // change keeps the platform call out of the hot path.
                 let icon = engine.cursor_icon();
                 if icon != cursor {
                     cursor = icon;
                     window.set_cursor_icon(match icon {
                         CursorIcon::Default => winit::window::CursorIcon::Default,
-                        CursorIcon::Text => winit::window::CursorIcon::Text,
+                        CursorIcon::Ibeam => winit::window::CursorIcon::Text, // platform enum name
                     });
                 }
                 if extensions.iter_mut().any(|ext| ext.on_event(&win_event)) {

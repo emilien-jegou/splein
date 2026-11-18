@@ -21,4 +21,4 @@ pub enum FontStyle {
     Oblique,
 }
 
-pub use crate::scene::glyph::{FontData, FontVariation};
+pub use riode_core::scene::glyph::{FontData, FontVariation};

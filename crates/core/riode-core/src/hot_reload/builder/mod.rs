@@ -49,10 +49,10 @@ pub trait BuildRunner: Send + 'static {
     fn target_id(&self) -> &str;
 }
 
-/// Reads the last `n` lines of a text file, newest last.
+/// Reads the last `n` lines of a file, newest last.
 pub fn read_tail(path: &Path, n: usize) -> Vec<String> {
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    let lines: Vec<&str> = text.lines().collect();
+    let contents = std::fs::read_to_string(path).unwrap_or_default();
+    let lines: Vec<&str> = contents.lines().collect();
     let skip = lines.len().saturating_sub(n);
     lines[skip..].iter().map(|s| s.to_string()).collect()
 }

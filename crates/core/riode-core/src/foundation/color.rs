@@ -164,7 +164,7 @@ impl From<String> for Color {
 }
 
 /// One sRGB-encoded channel → linear (piecewise IEC 61966-2-1, the exact
-/// transfer the sRGB texture formats encode/decode in hardware).
+/// transfer the sRGB formats encode/decode in hardware).
 pub fn srgb_to_linear(c: f32) -> f32 {
     if c <= 0.04045 {
         c / 12.92

@@ -5,7 +5,7 @@
 // the document-order helpers the router uses to span a range across runs.
 // Keyboard and clipboard are deliberately out of scope.
 
-use crate::foundation::{Point, ResolvedRect};
+use riode_core::foundation::{Point, ResolvedRect};
 use crate::text::layout::TextLayout;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -51,7 +51,7 @@ impl TextSelection {
 /// latch is what keeps a word-drag from collapsing back to characters.
 /// Lives in `input::selection` (the gesture orchestrator owns the concept);
 /// re-exported here for the selection math's callers.
-pub use crate::input::selection::SelectionGranularity;
+pub use riode_core::input::selection::SelectionGranularity;
 
 /// Whether a character belongs to a double-click word run.
 ///
@@ -444,7 +444,7 @@ pub fn selection_rects(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::foundation::Constraints;
+    use riode_core::foundation::Constraints;
     use crate::text::TextContext;
 
     fn context() -> TextContext {

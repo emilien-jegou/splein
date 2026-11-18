@@ -31,7 +31,7 @@ pub fn layout_node(arena: &mut TreeArena, node_id: NodeId, constraints: Constrai
 ///
 /// A repositioned child must re-resolve: its own descendants derive positions from
 /// it, and the cached layout path returns without descending. Without the mark,
-/// grandchildren keep stale rects after ancestor reallocations (ghost text after
+/// grandchildren keep stale rects after ancestor reallocations (ghost glyphs after
 /// sibling churn, surviving even resizes). Unchanged slots keep the cache fast
 /// path; the mark fires only on actual change, so layout still reaches fixpoint.
 fn place_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRect) {
@@ -162,7 +162,7 @@ fn perform_node_layout(
     );
 
     // Per-child resolved cross content box, index-aligned with `normal`. Both axes are
-    // resolved before main allocation so wrapping width is final when text is measured.
+    // resolved before main allocation so wrapping width is final when content is measured.
     let mut cross_content: SmallVec<[f32; 8]> = SmallVec::with_capacity(normal.len());
     let mut cross_offset: SmallVec<[f32; 8]> = SmallVec::with_capacity(normal.len());
     let mut desired_main: SmallVec<[f32; 8]> = SmallVec::with_capacity(normal.len());
@@ -172,7 +172,7 @@ fn perform_node_layout(
     let mut min_mains: SmallVec<[f32; 8]> = SmallVec::with_capacity(normal.len());
 
     match dir {
-        // Width (cross) is resolved first: it governs text wrapping and therefore height.
+        // Width (cross) is resolved first: it governs content wrapping and therefore height.
         Direction::Vertical => {
             for &child in &normal {
                 let (m, width_intent) = {
@@ -233,7 +233,7 @@ fn perform_node_layout(
                 // fold (emergency mid-word breaks), so no content floor may
                 // inflate it past its assigned share. Without this the floor
                 // (longest word) wins over the share via `max(per_fill,
-                // floor)` and unspaced text never folds — it overflows on
+                // floor)` and unspaced words never fold — it overflows on
                 // one line instead.
                 let inline_floor = if is_fold {
                     margin_h

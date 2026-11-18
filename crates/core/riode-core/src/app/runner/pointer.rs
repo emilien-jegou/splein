@@ -119,7 +119,7 @@ impl PointerBridge {
                     return false;
                 };
                 // Winit reports lines (notched wheels) or physical pixels
-                // (touchpads). A line scrolls about three text rows.
+                // (touchpads). A line scrolls about three content rows.
                 let (dx, dy) = match delta {
                     MouseScrollDelta::LineDelta(x, y) => (x * 48.0, y * 48.0),
                     MouseScrollDelta::PixelDelta(pos) => (pos.x as f32, pos.y as f32),
@@ -147,7 +147,7 @@ impl PointerBridge {
                 let Some(code) = map_logical_key(&event.logical_key) else {
                     return false;
                 };
-                // Keys reach focused text or a focused key handler (e.g. a
+                // Keys reach focused content or a focused key handler (e.g. a
                 // scroll viewport); without either nothing can change, so this
                 // asks for no redraw either.
                 if !engine.has_keyboard_target() {
@@ -225,7 +225,7 @@ pub fn map_logical_key(key: &Key) -> Option<KeyCode> {
             NamedKey::Space => Some(KeyCode::Char(' ')),
             _ => None,
         },
-        Key::Character(text) => text.chars().next().map(KeyCode::Char),
+        Key::Character(chars) => chars.chars().next().map(KeyCode::Char),
         _ => None,
     }
 }

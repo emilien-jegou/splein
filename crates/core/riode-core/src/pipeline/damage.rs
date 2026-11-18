@@ -475,7 +475,7 @@ fn resolve_spatial_and_damage(
                 full_bounds
             };
             // New paint never escapes the active clip (compile culls it there), so
-            // clip it: a text caret blinking at a clipped edge must not damage
+            // clip it: a blinking cursor at a clipped edge must not damage
             // outside the clip.
             match active_clip {
                 Some(clip) => damage.push(damage_target.intersect(&clip)),

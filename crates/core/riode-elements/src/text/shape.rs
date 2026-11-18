@@ -3,7 +3,7 @@
 #![cfg_attr(not(feature = "text-runtime"), allow(dead_code))]
 use std::cell::RefCell;
 
-use crate::foundation::{Constraints, IntrinsicSize};
+use riode_core::foundation::{Constraints, IntrinsicSize};
 use crate::text::align::apply_alignment;
 use crate::text::engine::ParleyEngine;
 use crate::text::fonts::FontStyle;
@@ -347,6 +347,6 @@ pub(crate) fn shape_text(
 ) -> crate::text::layout::TextLayout {
     crate::text::layout::TextLayout::new(
         Vec::new(),
-        crate::foundation::IntrinsicSize::default(),
+        riode_core::foundation::IntrinsicSize::default(),
     )
 }

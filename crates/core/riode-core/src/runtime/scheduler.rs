@@ -9,7 +9,6 @@ use crate::foundation::{Constraints, Key, Point};
 use crate::layout::{layout_node_full, LayoutResult};
 use crate::reactive::{Observer, ReactiveRuntime, SubscriberId};
 use crate::runtime::boundary::{collect_layout_boundaries, prune_nested_boundaries};
-use crate::text::TextContext;
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId, SubscriberRouter};
 
@@ -47,7 +46,6 @@ pub struct FrameScheduler {
     pub arena: TreeArena,
     pub router: SubscriberRouter,
     pub runtime: Rc<RefCell<ReactiveRuntime>>,
-    pub text_ctx: TextContext,
     pub root: NodeId,
     pub dirty_nodes_this_frame: SmallVec<[NodeId; 16]>,
     /// Single frame clock feeding the reactive tickers that drive userland animation.
@@ -66,7 +64,6 @@ impl FrameScheduler {
             arena,
             router,
             runtime,
-            text_ctx: TextContext::new(),
             root,
             dirty_nodes_this_frame: SmallVec::new(),
             clock: Clock::new(),
@@ -271,7 +268,7 @@ impl FrameScheduler {
             // Bound values commit directly. There is no interception step that restores the
             // previous value and hands the delta to an engine-side controller, so a signal write
             // takes effect on the frame it happens and whatever reads that signal -- including a
-            // child's own text -- moves with it.
+            // child's own content -- moves with it.
             //
             // SCROLL rides alongside PAINT: a scroll offset only shifts the node's
             // transform (like x/y), never a box, so it is equally layout-safe.

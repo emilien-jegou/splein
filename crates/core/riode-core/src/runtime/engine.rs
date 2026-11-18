@@ -19,7 +19,6 @@ use crate::runtime::pointer_input::PointerInput;
 use crate::runtime::scheduler::FrameScheduler;
 use crate::runtime::FrameReport;
 use crate::scene::{LayerId, Scene};
-use std::sync::Arc;
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId, SubscriberRouter};
 use crate::input::selection::ContentSpan;
@@ -118,10 +117,7 @@ impl Engine {
     }
 
     pub fn headless(width: u32, height: u32) -> Self {
-        let mut e = Self::new(Element::empty(), width, height);
-        // TODO: LEAKY ABSTRACTION
-        e.load_font(include_bytes!("../../assets/inter-var.ttf"));
-        e
+        Self::new(Element::empty(), width, height)
     }
 
     /// Mounts a declarative element as the root of the UI tree.
@@ -132,16 +128,6 @@ impl Engine {
     /// Allocates a reactive signal bound to this engine instance.
     pub fn signal<T: Clone + 'static>(&self, initial: T) -> Signal<T> {
         Signal::new(self.runtime(), initial)
-    }
-
-    /// Loads TrueType/OpenType font binary data into text layout context.
-    pub fn load_font(&mut self, font_bytes: &[u8]) {
-        self.scheduler.text_ctx.load_font(font_bytes);
-    }
-
-    /// Returns a clone handle to the active typography layout context.
-    pub fn text_context(&self) -> Arc<dyn crate::text::TextRuntime> {
-        Arc::new(self.scheduler.text_ctx.clone())
     }
 
     /// Current logical resolution dimensions in pixels.
@@ -193,10 +179,9 @@ impl Engine {
         }
         let (ow, oh) = self.logical_size;
         self.logical_size = (nw, nh);
-        // A size change starts/refreshes the shaping resize window: text
-        // measures against moving widths for the next few frames, during
-        // which nearby-bucket reuse replaces cold shapes.
-        self.scheduler.text_ctx.set_resize_hint();
+        // A size change starts the resize window: content measures against
+        // nearby widths for the next few frames, during which nearby-bucket
+        // reuse replaces cold reshapes.
         self.scheduler.arena.note_viewport_resize();
         self.pending_preserved_canvas_rect = Some(ResolvedRect::new(
             0.0,
@@ -507,8 +492,7 @@ impl Engine {
         let _ambient = crate::reactive::ambient_guard(&self.runtime());
         let (w, h) = self.logical_size;
         self.frame_counter = self.frame_counter.wrapping_add(1);
-        // Age the shaping resize window once per frame (see resize()).
-        self.scheduler.text_ctx.tick_resize_hint();
+        // Age the resize window once per frame (see resize()).
         self.scheduler.arena.tick_resize_window();
 
         // Hot-reload rebuilds land before anything else: the new tree is reconciled first,
@@ -633,7 +617,7 @@ impl Engine {
         self.queued_wheels.push(event);
     }
 
-    /// Cursor shape for the platform: I-beam while hovering selectable text.
+    /// Cursor shape for the platform: I-beam while hovering selectable content.
     pub fn cursor_icon(&self) -> CursorIcon {
         self.pointer.router().cursor_icon(&self.scheduler.arena)
     }
@@ -740,9 +724,9 @@ impl Engine {
         })
     }
 
-    /// Whether a key press would reach anything: focused selectable text or a
+    /// Whether a key press would reach anything: focused selectable content or a
     /// focused node with a key handler (e.g. a scroll viewport). The bridge
-    /// uses this (not `focused_text`) to decide whether forwarding a key can
+    /// uses this (not `focused_content`) to decide whether forwarding a key can
     /// change anything.
     pub fn has_keyboard_target(&self) -> bool {
         self.with_arena(|arena, _| {

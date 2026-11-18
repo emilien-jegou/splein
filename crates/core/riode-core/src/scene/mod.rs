@@ -9,7 +9,7 @@
 //! # The command vocabulary
 //!
 //! Two kinds, and the distinction matters for diagnostics: `Draw*`
-//! ([`SceneCommand::DrawRect`], `DrawText`, `DrawImage`, `DrawShadow`) paint
+//! ([`SceneCommand::DrawGlyphs`], `DrawImage`) paint
 //! pixels; `Push*`/`Pop*`/`BeginLayer`/`EndLayer` are chunk framing (offsets, clips,
 //! opacity, isolation). `commands_emitted` counts drawing commands only — framing is
 //! overhead, not work.
@@ -31,7 +31,7 @@
 //!     fn paint(&self, ctx: &mut PaintContext, bounds: ResolvedRect) {
 //!         // Placement, clipping, and culling are the chunk's problem;
 //!         // here you just describe marks in local coordinates.
-//!         // Legacy draw_rect removed in purge; custom primitives draw via context methods.
+//!         // Custom primitives draw via the context methods.
 //!     }
 //! }
 //! ```
@@ -52,9 +52,9 @@
 //! # Pitfalls
 //!
 //! - Chunks are chunk-*local*: streams are rebased to `(0,0)` with placement hoisted
-//!   into `abs_origin` + `placement`. Reading a `DrawRect`'s rect as screen coordinates
+//!   into `abs_origin` + `placement`. Reading a command's rect as screen coordinates
 //!   is wrong — apply placement first (which is exactly what moved-chunk reuse relies on).
-//! - `hash_commands` hashes shared payloads (`TextLayout`, image bytes, SVG trees) by
+//! - `hash_commands` hashes shared payloads (`GlyphRun`, image bytes, SVG trees) by
 //!   *allocation identity*: same pixels, new allocation → new hash → re-encode. If your
 //!   cache hit rate looks wrong, look for per-frame reallocations first.
 

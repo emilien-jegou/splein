@@ -233,7 +233,7 @@ impl Cx {
         Computed::new(self.0.borrow().runtime.clone(), compute)
     }
 
-    /// Signal holding monotonic seconds, advanced once per frame and shared per context.
+    /// Signal holding monotonic seconds, advanced once per frame and shared per app.
     pub fn frame_clock(&self) -> Signal<f64> {
         if let Some(existing) = self.0.borrow().frame_signal.borrow().clone() {
             return existing;

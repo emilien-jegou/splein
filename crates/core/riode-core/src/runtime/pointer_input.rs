@@ -103,7 +103,7 @@ impl PointerInput {
         // (Called before any frame pass, and standalone in stepping harnesses.)
         let _ambient = crate::reactive::ambient_guard(&scheduler.runtime);
         // The arena is borrowed mutably for the whole batch: the router owns
-        // the native text-selection highlight beside handler dispatch, and
+        // the native selection highlight beside handler dispatch, and
         // handlers write signals (marking subscribers, never inserting nodes
         // mid-dispatch), so the two cannot invalidate each other.
         let mut last = None;

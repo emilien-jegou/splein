@@ -211,7 +211,7 @@ impl TreeArena {
         std::mem::take(&mut self.removed_damage)
     }
 
-    /// Idle backstop for text settling: collects repaint regions for text
+    /// Idle backstop for content settling: collects repaint regions for content
     /// runs that still need observation to reach their baseline.
     ///
     /// Pure read, no state change: observation itself only runs during
@@ -269,7 +269,7 @@ impl TreeArena {
     /// Epoch discipline (not walks): every mark bumps `tx_frame`, invalidating
     /// all cached absolute transforms in O(1). A per-mark subtree walk would
     /// cost O(K) plus an allocator hit on the hottest path in the engine
-    /// (animated text marks per leaf per frame); the memo re-fills during the
+    /// (animated content marks per leaf per frame); the memo re-fills during the
     /// damage/compile passes that follow, where queries cluster and nothing
     /// mutates geometry anymore. Paint-only marks bump too — one increment
     /// is cheaper than proving paint didn't move anything, and a stale cache

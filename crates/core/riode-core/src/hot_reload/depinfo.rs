@@ -2,9 +2,9 @@
 
 use std::path::PathBuf;
 
-/// Parses depinfo file text into existing filesystem paths.
-pub fn parse_depinfo(text: &str) -> Vec<PathBuf> {
-    let collapsed = text.replace("\\\r\n", " ").replace("\\\n", " ");
+/// Parses depinfo file contents into existing filesystem paths.
+pub fn parse_depinfo(contents: &str) -> Vec<PathBuf> {
+    let collapsed = contents.replace("\\\r\n", " ").replace("\\\n", " ");
     let mut files = Vec::new();
     let mut token = String::new();
     let mut chars = collapsed.chars().peekable();

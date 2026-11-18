@@ -1,8 +1,8 @@
 // In crates/riode/src/text/layout.rs:
 // Replace TextLayout implementation:
 
-use crate::foundation::IntrinsicSize;
-use crate::scene::glyph::GlyphRun;
+use riode_core::foundation::IntrinsicSize;
+use riode_core::scene::glyph::GlyphRun;
 use crate::text::glyph::ShapedLine;
 use std::ops::Deref;
 use std::sync::Arc;

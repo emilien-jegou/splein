@@ -55,7 +55,7 @@ pub fn compile_node_hierarchy(
         // at. A replay translates this chunk without re-running the cull, so
         // the bake must be marked incomplete: an ancestor's transform (a
         // scroll offset) can carry this node into view, and a replayed stream
-        // that left it out would keep it invisible forever — the row's text
+        // that left it out would keep it invisible forever — the row's content
         // baked below a scroll viewport is exactly that case. The replay gate
         // (compile/context.rs) refuses incomplete bakes; the next fresh emit
         // either culls again (still hidden) or bakes complete and clears the

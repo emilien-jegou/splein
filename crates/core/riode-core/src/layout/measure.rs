@@ -1,4 +1,4 @@
-// Single responsibility: Intrinsic sizing, text measurement, and desired dimension derivation.
+// Single responsibility: Intrinsic sizing, content-leaf measurement, and desired dimension derivation.
 
 use crate::foundation::{Constraints, DesiredSize, IntrinsicSize, LayoutPresence, Size};
 use crate::layout::group_measure::measure_group_intrinsic;

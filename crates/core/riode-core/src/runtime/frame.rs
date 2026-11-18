@@ -5,7 +5,7 @@ use crate::layout::LayoutResult;
 use crate::pipeline::{commit_painted_bounds, CompileResult, DamagePlan};
 use crate::runtime::scheduler::FrameScheduler;
 use crate::runtime::{
-    CacheDiagnostics, CompileDiagnostics, FrameDiagnostics, FrameTimings, InvalidationDiagnostics,
+    CompileDiagnostics, FrameDiagnostics, FrameTimings, InvalidationDiagnostics,
     LayoutDiagnostics,
     SpatialDiagnostics,
 };
@@ -167,8 +167,8 @@ pub fn run_frame_passes(
     let viewport = ResolvedRect::new(0.0, 0.0, w as f32, h as f32);
     let t2 = std::time::Instant::now();
     // [STAGE0 #19] Idle skip: no layout, no damage, past first frame → reuse scene.
-    // Text settle backstop: runs mid-glide cannot advance while compilation
-    // pauses, so an otherwise-idle frame with unsettled text repaints their
+    // Content settle backstop: runs mid-glide cannot advance while compilation
+    // pauses, so an otherwise-idle frame with unsettled content repaints their
     // bounds instead of freezing them mid-nudge. Bounded: the glide
     // converges in a frame or two, then idle stays idle.
     let mut idle =
@@ -240,17 +240,6 @@ pub fn run_frame_passes(
             stacking_contexts: comp.stacking_contexts_count,
             commands_emitted: comp.new_commands_emitted,
             context_bounds: comp.context_bounds,
-        },
-        cache: {
-            let s = scheduler.text_ctx.glyph_cache_stats();
-            CacheDiagnostics {
-                glyph_bytes: s.bytes,
-                glyph_cap_bytes: s.cap_bytes,
-                glyph_entries: s.entries,
-                glyph_hits: s.hits,
-                glyph_misses: s.misses,
-                glyph_evictions: s.evictions,
-            }
         },
         sink: crate::scene::sink_ignored_counts(),
     };

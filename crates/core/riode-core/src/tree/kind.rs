@@ -42,7 +42,7 @@ pub trait Primitive {
     /// Measure phase: intrinsic size under the offered constraints.
     ///
     /// The leaf receives the node's declared style (a leaf's wrap policy keys
-    /// off its width intent) and its per-node state (a text leaf caches its
+    /// off its width intent) and its per-node state (a content leaf caches its
     /// shaped layout there). Implementations must stay consistent for a given
     /// `(style, ctx)` pair: results are memoized by the caller.
     fn measure(

@@ -20,7 +20,7 @@
 // - A subtree replays only if EVERY node in it has an entry (dynamic
 //   children veto their ancestors — mixed subtrees lay out normally).
 // - Viewport must match exactly; fonts/content are the caller's contract
-//   (same binary + assets ⇒ same metrics; text shaping itself is #2's job).
+//   (same binary + assets ⇒ same metrics; shaping itself is #2's job).
 // - PAINT flags are untouched: frozen pixels still paint on frame 0.
 
 use crate::foundation::{Constraints, Point, ResolvedRect};

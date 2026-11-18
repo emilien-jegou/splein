@@ -97,7 +97,7 @@ pub struct PaintState {
     /// Absolute bounds of the content itself on the last paint pass.
     ///
     /// Tracked separately because content can change inside a stationary box: an
-    /// accordion item that is fully open re-lays its text out while its render box
+    /// accordion item that is fully open re-lays its content out while its render box
     /// happens to sit still, and those pixels still need repainting.
     pub last_painted_flow: Option<ResolvedRect>,
     /// Bounding box enclosing this node and all of its visual descendants.

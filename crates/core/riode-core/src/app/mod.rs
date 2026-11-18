@@ -6,7 +6,7 @@ pub mod painter;
 pub mod runner;
 pub mod telemetry;
 
-pub use config::{AppConfig, DEFAULT_FONT};
+pub use config::AppConfig;
 pub use extension::{AppExtension, OverlayCaps};
 pub use painter::OverlayPainter;
 pub use runner::FpsLimit;
@@ -71,17 +71,10 @@ impl AppConfig {
         engine.set_root_factory(Rc::clone(&root_factory));
         runtime.borrow_mut().end_build_window(true);
 
-        // Load user fonts or fallback to embedded Inter
-        if self.fonts.is_empty() {
-            engine.load_font(DEFAULT_FONT);
-        } else {
-            for f in &self.fonts { engine.load_font(f); }
-        }
-
         engine.runtime().borrow_mut().set_on_dirty(move || { let _ = proxy.send_event(()); });
 
         let factory = self.backend_factory.expect("pass `riode_engine_wgpu::create_backend` via `AppConfig::backend_factory`");
-        let backend: Box<dyn Backend> = factory(Arc::clone(&window), pw, ph, engine.text_context())
+        let backend: Box<dyn Backend> = factory(Arc::clone(&window), pw, ph)
             .unwrap_or_else(|e| panic!("backend init failed: {e:?}"));
 
         run_event_loop(event_loop, window, engine, backend, self.extensions, self.fps_limit);

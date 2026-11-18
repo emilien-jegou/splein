@@ -10,9 +10,6 @@ use crate::reactive::ReactiveRuntime;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// Embedded default Inter typography asset so applications render text out-of-the-box.
-pub const DEFAULT_FONT: &[u8] = include_bytes!("../../assets/inter-var.ttf");
-
 /// Declarative builder for application window initialization and execution.
 pub struct AppConfig {
     pub(crate) title: String,

@@ -3,13 +3,13 @@
 //! Every node declares an *intent* ([`Size`](crate::foundation::Size) pixels,
 //! `Fit` content, `Fill` leftover, `Percent` ratio); this module
 //! resolves intents into `resolved_rect`s top-down, then reports what it did in a
-//! [`LayoutResult`]. It never paints and never reads pixels — text is measured through
+//! [`LayoutResult`]. It never paints and never reads pixels — content is measured through
 //! shaping callbacks, not rasterized.
 //!
 //! # How a frame lays out
 //!
 //! 1. **Measure** (`measure`, `group_measure`, `min_size`): bottom-up intrinsic sizes —
-//!    how big each subtree *wants* to be, including text measured at candidate widths
+//!    how big each subtree *wants* to be, including paragraphs measured at candidate widths
 //!    and CSS `min-*: auto` shrink floors.
 //! 2. **Allocate** (`allocate_main`, `allocate_cross`, `allocate_absolute`): top-down
 //!    distribution of the parent's box along the main axis (flex grow/shrink with margin
@@ -38,7 +38,7 @@
 //!         group().width(50.0).height(100.0),          // fixed: exactly 50
 //!         group().width(Size::fill()).height(100.0),  // fill: 600 − 50 − 8
 //!         group().width(Size::fit()).height(100.0)    // fit: content width
-//!             .children([text("hello").size(14.0)]),
+//!             .children([/* element leaves */]),
 //!     ])
 //! ```
 //!
@@ -54,9 +54,9 @@
 //!
 //! - `Fill` inside an unbounded (`Fit`) parent resolves against infinity and clamps —
 //!   usually to zero. A fill child that vanishes almost always has an unbounded ancestor.
-//! - Text measurement needs a *final* width before heights are derived; the engine
+//! - Content measurement needs a *final* width before heights are derived; the engine
 //!   resolves cross sizes first for exactly this reason. Custom [`Primitive`](crate::tree::Primitive)s must
-//!   honor the same order in `measure` or wrapping text above them mismeasures.
+//!   honor the same order in `measure` or wrapped content above them mismeasures.
 
 pub mod allocate_absolute;
 pub mod allocate_cross;

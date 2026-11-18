@@ -10,7 +10,6 @@ use crate::foundation::{Color, DamageRegion, ResolvedRect};
 use crate::render::BackendError;
 use crate::scene::Scene;
 #[cfg(feature = "desktop")]
-use crate::text::TextRuntime;
 
 /// Resolves the accumulated damage a swapchain buffer age requires.
 pub trait DamageResolver {
@@ -104,4 +103,4 @@ pub trait Backend {
 /// Desktop-only: headless embedders implement [`Backend`] directly without windows.
 #[cfg(feature = "desktop")]
 pub type BackendFactory =
-    fn(Arc<Window>, u32, u32, Arc<dyn TextRuntime>) -> Result<Box<dyn Backend>, BackendError>;
+    fn(Arc<Window>, u32, u32) -> Result<Box<dyn Backend>, BackendError>;

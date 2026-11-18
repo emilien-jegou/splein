@@ -9,11 +9,11 @@
 // interior state, stashed in the node's opaque [`NodeState::leaf_state`] slot: it must survive
 // same-type re-reconciles (leaf *instances* are replaced whenever their declaration changes).
 
-use crate::foundation::{Constraints, Direction, IntrinsicSize, LayerPaint, Point, ResolvedRect, Size};
-use crate::input::keyboard::{KeyCode, KeyEvent};
-use crate::input::selection::{ContentSpan, SelectionGranularity};
-use crate::scene::context::PaintContext;
-use crate::scene::{LayerId, SceneCommand};
+use riode_core::foundation::{Constraints, Direction, IntrinsicSize, LayerPaint, Point, ResolvedRect, Size};
+use riode_core::input::keyboard::{KeyCode, KeyEvent};
+use riode_core::input::selection::{ContentSpan, SelectionGranularity};
+use riode_core::scene::context::PaintContext;
+use riode_core::scene::{LayerId, SceneCommand};
 use crate::text::config::TextConfig;
 use crate::text::layout::TextLayout;
 use crate::text::selection::{
@@ -21,11 +21,11 @@ use crate::text::selection::{
     offset_at_visual_line, selection_rects, snap_to_boundary, word_bounds, word_edge,
 };
 use crate::text::shaper::TextRuntime;
-use crate::tree::binding::NodeBindings;
-use crate::tree::flags::DirtyFlags;
-use crate::tree::kind::{LeafChange, MeasureCtx, Primitive};
-use crate::tree::state::NodeState;
-use crate::tree::style::NodeStyle;
+use riode_core::tree::binding::NodeBindings;
+use riode_core::tree::flags::DirtyFlags;
+use riode_core::tree::kind::{LeafChange, MeasureCtx, Primitive};
+use riode_core::tree::state::NodeState;
+use riode_core::tree::style::NodeStyle;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;

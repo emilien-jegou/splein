@@ -342,7 +342,7 @@ impl PointerRouter {
         true
     }
 
-    pub(crate) fn clipboard_text_for(&self, arena: &TreeArena) -> Option<String> {
+    pub(crate) fn clipboard_content_for(&self, arena: &TreeArena) -> Option<String> {
         let span_slice = |node: &crate::tree::LayoutNode| -> Option<String> {
             let primitive = node.kind.primitive()?;
             let span = primitive.selected_span(&node.state)?;

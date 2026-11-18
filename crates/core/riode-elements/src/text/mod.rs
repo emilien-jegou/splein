@@ -1,6 +1,15 @@
-// Responsibility: Text builder definition, constructors, and typography element composition.
+// Responsibility: The typography module — shaping stack, fonts, selection,
+// the text leaf, and the [`TextElement`] builder.
+//
+// Owns the entire text pipeline: font database → shaper (Parley) → line runs
+// → [`TextLayout`] with its embedded [`GlyphRun`](riode_core::scene::GlyphRun).
+// The leaf measures/paints against this module's retained shaper ([`shared_text`]);
+// the engines raster from the run data (`riode-engine-wgpu::glyph`); the scene
+// command carries the run as pure data. The engine core never learns any of it.
 
 mod setters;
+
+use std::sync::{Arc, OnceLock};
 
 use riode_core::dsl::IntoElement;
 use riode_core::dsl::core_props::{CoreProps, HasCoreProps};
@@ -8,10 +17,96 @@ use riode_core::dsl::element::Element;
 use riode_core::dsl::leaf::{LeafBuilder, LeafProps};
 use riode_core::foundation::{Color, Material};
 use riode_core::reactive::prop::{IntoProp, Prop};
-use riode_core::text::leaf::TextLeaf;
-use riode_core::text::{FontId, FontStyle, FontVariation, LineHeight, TextAlign, TextConfig, TextDecoration, TextOverflow, TextWrap};
 use riode_core::tree::binding::DynamicBindings;
 use std::rc::Rc;
+
+use crate::text::leaf::TextLeaf;
+use crate::text::{FontId, FontStyle, FontVariation, LineHeight, TextAlign, TextConfig, TextDecoration, TextOverflow, TextWrap};
+
+// ── Public surface (long-form module map) ────────────────────────────────
+
+pub mod align;
+pub mod cache;
+pub mod config;
+pub mod context;
+pub mod decoration;
+pub mod engine;
+pub mod fonts;
+pub mod glyph;
+pub mod layout;
+pub mod leaf;
+pub(crate) mod min_content;
+pub mod overflow;
+pub mod runs;
+pub mod selection;
+pub mod settle;
+pub mod shape;
+pub mod wrap;
+
+pub use align::TextAlign;
+pub use cache::ShapedTextCache;
+pub use config::{LineHeight, TextConfig, TextShapeParams};
+pub use context::TextContext;
+pub use decoration::TextDecoration;
+pub use engine::ParleyEngine;
+pub use fonts::{FontData, FontId, FontStyle, FontVariation};
+pub use glyph::{GlyphKey, ShapedGlyph, ShapedLine};
+pub use layout::TextLayout;
+pub use overflow::TextOverflow;
+pub use selection::{
+    caret_at_point, caret_line_col, caret_rect, expand_selection, grapheme_boundaries,
+    is_word_char, line_byte_ranges, move_grapheme, offset_at_visual_line, selection_rects,
+    snap_to_boundary, word_bounds, word_edge, SelectionGranularity, TextSelection, CARET_WIDTH,
+};
+pub use settle::TextPlacement;
+pub use wrap::TextWrap;
+
+// ── The retained shaping service ─────────────────────────────────────────
+//
+// Leaves must shape at measure time, and leaves are constructed in user code
+// before any `App` exists — so the shaping engine is a lazily-initialized
+// module singleton inside the text subsystem itself, not an engine field.
+// The first [`shared_text`] call constructs it; font bytes load into the
+// same instance at bootstrap (`load_font`).
+
+static SHARED_TEXT: OnceLock<Arc<TextContext>> = OnceLock::new();
+
+/// The retained shaping context, self-initializing on first use.
+pub fn shared_text() -> Arc<TextContext> {
+    SHARED_TEXT.get_or_init(|| TextContext::new()).clone()
+}
+
+/// Loads font bytes into the retained shaping context (and thereby into
+/// every glyph run it produces, for the engines to raster from).
+pub fn load_font(bytes: &[u8]) {
+    shared_text().load_font(bytes)
+}
+
+/// Loads a font file from disk into the retained shaping context.
+pub fn load_font_file(path: impl AsRef<std::path::Path>) -> std::io::Result<()> {
+    shared_text().load_font_file(path)
+}
+
+/// Whether Y placement of resting glyph runs snaps to whole pixels
+/// (bitmap-rasterizer crispness) — `false` keeps quarter-glide subpixel
+/// placement. The debug tooling's `B` key toggles it.
+pub static BASELINE_SNAP_Y: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(true);
+
+/// Reads the baseline Y-snap policy.
+#[inline]
+pub fn baseline_snap_y() -> bool {
+    BASELINE_SNAP_Y.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Toggles the baseline Y-snap policy, returning the new value.
+pub fn toggle_baseline_snap_y() -> bool {
+    let v = !BASELINE_SNAP_Y.load(std::sync::atomic::Ordering::Relaxed);
+    BASELINE_SNAP_Y.store(v, std::sync::atomic::Ordering::Relaxed);
+    v
+}
+
+// ── TextElement: the authoring builder ───────────────────────────────────
 
 #[derive(Clone)]
 pub struct TextElement {

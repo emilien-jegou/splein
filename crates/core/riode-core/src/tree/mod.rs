@@ -10,11 +10,11 @@
 //! [`Primitive`] is the polymorphic leaf capability set the engine calls — it is the
 //! *only* extension point a leaf element needs. Each method maps to one frame phase:
 //! `measure`/`min_content` → layout, `paint` → compile/emit, `update_bindings` → the
-//! scheduler's react pass, `selectable`/`selection_text`/`content` → input and
+//! scheduler's react pass, selection/content capabilities → input and
 //! selection, `reconcile` → structural diffing (return a [`LeafChange`] with the dirty
 //! flags a content change re-opens), `as_any` → same-type reconciliation. A
 //! third-party element implements it, wraps itself in [`LeafDef`], and reaches every
-//! pass with zero engine or macro changes; the built-in `text`/`img`/`svg` builders
+//! pass with zero engine or macro changes; the element builders live aboveders
 //! live in `riode-elements` on exactly the same terms.
 //!
 //! # The pieces
@@ -27,12 +27,12 @@
 //!   folds declared + pose + compositor overrides.
 //! - [`NodeState`]: per-node runtime state, **grouped by owning domain** —
 //!   [`CoreState`] (dirty/cache/bindings/presence/keys/light: the tree's own),
-//!   [`InputState`] (handlers/focus), [`TextState`] (shaped layout/selection),
+//!   [`InputState`] (handlers/focus), opaque leaf state (see [`LeafStateSlot`]),
 //!   [`SceneState`] (retained chunk), [`PaintState`] (committed bounds).
 //!   Each group moves with the code that owns it if this ever splits again.
 //! - [`DirtyFlags`]: `MEASURE` (reshape), `LAYOUT` (replace), `PAINT` (repaint),
 //!   `SCROLL` (paint-class offset shift: moves transforms, never boxes),
-//!   are paint-only; text content is measure; structure goes through reconciliation.
+//!   are paint-only; content is measure; structure goes through reconciliation.
 //! - [`mark_node_dirty`]: upward invalidation to layout boundaries. Prefer it over
 //!   touching flags by hand — it maintains the boundary protocol.
 //!
@@ -66,7 +66,7 @@
 //! | [`state`] | [`NodeState`] + the five domain groups |
 //! | [`style`] | [`NodeStyle`]: width/height/layout/margin/appearance/z/hit-test |
 //! | [`binding`] | [`NodeBindings`]: reactive property evaluators (width/pose/fill/…) |
-//! | [`kind`] | [`NodeKind`] (Group/Text/Custom) + [`Primitive`] trait |
+//! | [`kind`] | [`NodeKind`] (Group/Leaf) + [`Primitive`] trait |
 //! | [`flags`] / [`invalidation`] / [`cache`] / [`registry`] / [`router`] / [`id`] | [`DirtyFlags`], [`mark_node_dirty`], [`LayoutCache`], [`KeyRegistry`], [`SubscriberRouter`], [`NodeId`] |
 //!
 //! # Pitfalls
@@ -76,7 +76,7 @@
 //! - `SUBTREE_DIRTY` propagates upward; `PAINT`/`SCROLL` do not need layout. Marking `LAYOUT`
 //!   when only paint changed forces a full pass for nothing — check
 //!   `tests/pipeline_stage1_invalidation.rs` for the class table.
-//! - Cached text layouts (`TextState::cached_text_layout`) are shared `Arc`s: clearing
+//! - Cached content layouts (the leaf's opaque state) are shared `Arc`s: clearing
 //!   one node's cache must not mutate the layout another node still reads.
 
 pub mod arena;

@@ -1,11 +1,10 @@
 // Single responsibility: Converting Parley layout lines into Aurora shaped lines.
 
 #![cfg_attr(not(feature = "text-runtime"), allow(dead_code))]
-use crate::foundation::Point;
+use riode_core::foundation::Point;
 use crate::text::engine::{key_epoch, ParleyEngine, RasterKey, KEY_MAP_SWEEP_FRAMES, KEY_MAP_SWEEP_THRESHOLD};
 use crate::text::glyph::{GlyphKey, ShapedGlyph, ShapedLine};
 #[cfg(feature = "text-runtime")]
-use crate::text::preshaped::PRESHAPED_NO_BLOB;
 #[cfg(feature = "text-runtime")]
 use std::sync::Arc;
 #[cfg(feature = "text-runtime")]
@@ -317,20 +316,14 @@ fn line_content_width(glyphs: &[ShapedGlyph], text: &str) -> f32 {
 pub(crate) fn build_glyph_run(
     engine: &ParleyEngine,
     lines: &[ShapedLine],
-) -> Arc<crate::scene::glyph::GlyphRun> {
-    use crate::scene::glyph::{FontData, FontRef, GlyphLine, GlyphPoint, GlyphRun};
+) -> Arc<riode_core::scene::glyph::GlyphRun> {
+    use riode_core::scene::glyph::{FontData, FontRef, GlyphLine, GlyphPoint, GlyphRun};
 
     let mut fonts: Vec<FontRef> = Vec::new();
     let mut out_lines = Vec::with_capacity(lines.len());
     for line in lines {
         let mut glyphs = Vec::with_capacity(line.glyphs.len());
         for g in &line.glyphs {
-            if g.font_blob == PRESHAPED_NO_BLOB {
-                // Pre-shaped glyphs have no runtime blob: their bitmaps are
-                // baked and seeded by key, so the font list stays empty.
-                glyphs.push(GlyphPoint { id: g.glyph_id, x: g.point.x, y: g.point.y, font: 0 });
-                continue;
-            }
             // Resolve this glyph's (blob, coords) once, reusing a font entry
             // when a previous glyph already grouped the same identity.
             let resolved = {

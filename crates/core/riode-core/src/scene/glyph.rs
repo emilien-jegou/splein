@@ -1,7 +1,7 @@
-// Single responsibility: Glyph-run scene data — the render-side IR for shaped text.
+// Single responsibility: Glyph-run scene data — the render-side IR for shaped content.
 //
 // Pure data, exactly like [`super::image::ImageSource`]: no shaping, no font
-// logic, no rasterization. A text leaf (in `riode-elements`) shapes content
+// logic, no rasterization. The leaf implementation (in `riode-elements`) shapes content
 // into a `GlyphRun` once and hands the scene an `Arc` to it; backends raster
 // from the data directly. Every field is what a rasterizer needs: which font
 // bytes, which glyph, where, at what size.
@@ -55,13 +55,6 @@ impl FontVariation {
         }
     }
 
-    /// Converts to the Parley setting consumed by the shaper (the shaping
-    /// stack's own type mapping; lives here while the shaping stack and the
-    /// IR share the crate).
-    #[cfg(feature = "text-runtime")]
-    pub(crate) fn to_parley(self) -> parley::FontVariation {
-        parley::FontVariation::new(parley::setting::Tag::from_bytes(self.tag), self.value)
-    }
 }
 
 /// A font as the raster path consumes it: the bytes plus the normalized

@@ -3,11 +3,11 @@
 // Mirrors the pointer vocabulary in `event.rs`: the engine never sees winit
 // types, and the bridge translates platform keys into these.
 
-/// A key the engine acts on for text selection.
+/// A key the engine acts on for content selection.
 ///
 /// Deliberately small: arrows, line edges, pages, and characters (for Ctrl+A/C
 /// and future editing). Typing, function keys, and IME composition are out of
-/// scope for readonly selection. Page keys fall through text handling to the
+/// scope for readonly selection. Page keys fall through content handling to the
 /// nearest scroll viewport.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum KeyCode {

@@ -87,7 +87,7 @@ impl PointerRouter {
             self.hovered
         };
         match node {
-            Some(id) if arena.is_valid(id) && selectable(arena, id) => CursorIcon::Text,
+            Some(id) if arena.is_valid(id) && selectable(arena, id) => CursorIcon::Ibeam,
             _ => CursorIcon::Default,
         }
     }
@@ -321,7 +321,7 @@ impl PointerRouter {
         if matches!(key.code, KeyCode::Char(_)) && key.command_modifier() {
             if let KeyCode::Char(c) = key.code {
                 if c.to_ascii_lowercase() == 'c' {
-                    if let Some(copied) = self.clipboard_text_for(arena) {
+                    if let Some(copied) = self.clipboard_content_for(arena) {
                         if !copied.is_empty() { self.clipboard = Some(copied); }
                     }
                     return false;

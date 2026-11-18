@@ -91,7 +91,7 @@ pub fn quantize_quarter(pos: f32) -> (i32, u8) {
     quantize_nths(pos, 4.0)
 }
 
-/// Y subpixel quanta per pixel — the single switch for the whole text
+/// Y subpixel quanta per pixel — the single switch for the whole glyph
 /// pipeline (quantization, slot keys, raster offsets, placement back-out
 /// all derive from this). Supported values:
 /// - `8` = eighths (≤1/16px snap; sharpest, 32 slots/glyph),
@@ -128,7 +128,7 @@ pub fn integerize_damage(rect: &ResolvedRect) -> ResolvedRect {
     )
 }
 
-/// Settle rounding for a resting text run: nearest whole pixel (max 0.5px
+/// Settle rounding for a resting glyph run: nearest whole pixel (max 0.5px
 /// nudge, least-visible snap).
 #[inline(always)]
 pub fn settle_round(y: f32) -> f32 {

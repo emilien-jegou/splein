@@ -5,7 +5,7 @@
 //! release, with velocity and multi-click bursts), and **route**
 //! ([`PointerRouter::dispatch`]) answers "who is owed the event" — press capture, hover
 //! transitions, bubbling to ancestors. **Selection** (`selection`) owns the readonly
-//! text-selection gestures on top.
+//! content-selection gestures on top.
 //!
 //! # The two rules that matter
 //!
@@ -14,7 +14,7 @@
 //!    the pointer (the web's common-ancestor rule). A drag released elsewhere never
 //!    toggles what it started on; a click that merely wiggles still fires.
 //! 2. **A drag only exists for draggable content.** If nobody in the press chain handles
-//!    drags (and it's not selectable text), the press stays a press no matter how far it
+//!    drags (and it's not selectable content), the press stays a press no matter how far it
 //!    moves. This is what keeps an ordinary click that drifts past the threshold from
 //!    dying silently.
 //!
@@ -37,7 +37,7 @@
 //! ```
 //!
 //! Drags need a handler to exist at all (rule 2). Keyboard arrives as [`KeyEvent`]
-//! through [`PointerRouter::dispatch_key`]; text fields consume arrows/words/pages,
+//! through [`PointerRouter::dispatch_key`]; content leaves consume arrows/words/pages,
 //! everything else bubbles like pointer events. [`Propagation::Stop`] halts a bubble;
 //! the default lets it rise.
 //!
@@ -56,7 +56,7 @@
 //! | [`hit`] | [`hit_chain`], [`HitNode`], [`HitTest`] — painter-ordered resolution mirroring compile order, in reverse |
 //! | [`tracker`] | [`PointerTracker`]: the gesture state machine (thresholds, velocity, bursts) |
 //! | [`router`] | [`PointerRouter`]: dispatch, capture, hover, focus, keyboard routing |
-//! | [`selection`] | Readonly text selection: press/extend/release, word snap, cross-node ranges, clipboard reads |
+//! | [`selection`] | Readonly content selection: press/extend/release, word snap, cross-node ranges, clipboard reads |
 //! | [`handlers`] | [`HandlerSet`]/[`NodeHandlers`]: per-node closure storage + [`Propagation`] |
 //! | [`keyboard`] | [`KeyEvent`], [`KeyCode`] |
 //!
@@ -66,7 +66,7 @@
 //!   that is the common-ancestor rule working, not a swallowed event.
 //! - `click_count` counts bursts *per target*: pressing elsewhere resets it, so rapid
 //!   clicks on two different buttons never merge into a double-click.
-//! - Selection drags bypass the draggable rule — selectable text is natively draggable,
+//! - Selection drags bypass the draggable rule — selectable content is natively draggable,
 //!   no handlers required.
 
 pub mod event;

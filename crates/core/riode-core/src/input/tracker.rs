@@ -112,7 +112,7 @@ impl PointerTracker {
     ///
     /// The router calls this when a press lands on a different target than
     /// the previous one: multi-click counts are per target (a button press
-    /// must not turn the next text press into a word select), and the timeout
+    /// must not turn the next press into a word select), and the timeout
     /// alone cannot tell targets apart.
     #[inline]
     pub fn reset_burst(&mut self) {
