@@ -49,13 +49,9 @@ impl TextSelection {
 ///
 /// A double-press drag extends by words, a triple-press by paragraph; the
 /// latch is what keeps a word-drag from collapsing back to characters.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
-pub enum SelectionGranularity {
-    #[default]
-    Character,
-    Word,
-    Paragraph,
-}
+/// Lives in `input::selection` (the gesture orchestrator owns the concept);
+/// re-exported here for the selection math's callers.
+pub use crate::input::selection::SelectionGranularity;
 
 /// Whether a character belongs to a double-click word run.
 ///

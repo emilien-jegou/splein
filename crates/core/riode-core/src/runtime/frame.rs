@@ -23,7 +23,7 @@ pub fn run_frame_passes(
     frame_counter: u64,
     frame_damage: &mut DamageRegion,
     preserved: Option<ResolvedRect>,
-    caret_visible: bool,
+    resize_window: bool,
 ) -> (crate::runtime::FrameStats, FrameDiagnostics) {
     let t_start = std::time::Instant::now();
 
@@ -172,10 +172,10 @@ pub fn run_frame_passes(
     // bounds instead of freezing them mid-nudge. Bounded: the glide
     // converges in a frame or two, then idle stays idle.
     let mut idle =
-        frame_counter > 0 && !stats.laid_out && frame_damage.is_empty() && !caret_visible;
+        frame_counter > 0 && !stats.laid_out && frame_damage.is_empty();
     if idle {
         let mut settling = false;
-        for rect in scheduler.arena.unsettled_text_bounds() {
+        for rect in scheduler.arena.unsettled_content_bounds() {
             frame_damage.push(rect);
             settling = true;
         }
@@ -196,7 +196,7 @@ pub fn run_frame_passes(
             scene,
             frame_damage,
             viewport,
-            caret_visible,
+            resize_window,
         )
     };
     let t_compile = t2.elapsed();

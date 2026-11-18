@@ -19,10 +19,10 @@ use crate::runtime::pointer_input::PointerInput;
 use crate::runtime::scheduler::FrameScheduler;
 use crate::runtime::FrameReport;
 use crate::scene::{LayerId, Scene};
-use crate::text::{TextContext, TextSelection};
 use std::sync::Arc;
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId, SubscriberRouter};
+use crate::input::selection::ContentSpan;
 
 /// Single-point facade managing the UI tree, reactive runtime, and scene compilation.
 pub struct Engine {
@@ -42,12 +42,6 @@ pub struct Engine {
     queued_keys: Vec<KeyEvent>,
     /// Wheel scrolls waiting for the next frame, drained with the keys.
     queued_wheels: Vec<WheelInfo>,
-    /// Last published caret blink phase, so only flips repaint.
-    caret_blink_on: bool,
-    /// Focused caret seen by the last blink poll, to restart blink on change.
-    caret_last_seen: Option<(NodeId, TextSelection)>,
-    /// Animation time the caret last changed; the blink phase counts from here.
-    caret_epoch: f32,
     /// Panic message from the last frame that unwound, if any. Set when the
     /// frame boundary catches a panic (binding eval, ticker, paint); cleared
     /// on the next clean frame. Surfaces in the HUD and survives for
@@ -107,9 +101,6 @@ impl Engine {
             pointer: PointerInput::new(),
             queued_keys: Vec::new(),
             queued_wheels: Vec::new(),
-            caret_blink_on: true,
-            caret_last_seen: None,
-            caret_epoch: 0.0,
             last_frame_error: None,
             hot_reload: HotReload::new(),
             staged_reload_error: None,
@@ -206,6 +197,7 @@ impl Engine {
         // measures against moving widths for the next few frames, during
         // which nearby-bucket reuse replaces cold shapes.
         self.scheduler.text_ctx.set_resize_hint();
+        self.scheduler.arena.note_viewport_resize();
         self.pending_preserved_canvas_rect = Some(ResolvedRect::new(
             0.0,
             0.0,
@@ -517,6 +509,7 @@ impl Engine {
         self.frame_counter = self.frame_counter.wrapping_add(1);
         // Age the shaping resize window once per frame (see resize()).
         self.scheduler.text_ctx.tick_resize_hint();
+        self.scheduler.arena.tick_resize_window();
 
         // Hot-reload rebuilds land before anything else: the new tree is reconciled first,
         // so this frame's tick, input, react, and layout passes all see it at once. A
@@ -531,9 +524,6 @@ impl Engine {
         // Pointer handlers run before any pass so a write they make is picked up by this
         // frame's layout and damage, rather than landing one frame late.
         self.dispatch_queued_events();
-        // The caret blinks on animation time (~2Hz): repaint the focused caret
-        // only when the phase flips, so a static highlight costs no frames.
-        self.poll_caret_blink();
         let frame_damage = self.damage_ring.advance();
         for r in self.pending_damage.rects() {
             frame_damage.push(*r);
@@ -541,7 +531,7 @@ impl Engine {
         self.pending_damage.clear();
 
         let root = self.scheduler.root;
-        let caret_visible = self.caret_blink_on;
+        let resize_window = self.scheduler.arena.resize_window_active();
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             run_frame_passes(
                 &mut self.scheduler,
@@ -552,7 +542,7 @@ impl Engine {
                 self.frame_counter,
                 frame_damage,
                 self.pending_preserved_canvas_rect.take(),
-                caret_visible,
+                resize_window,
             )
         }));
         let (stats, diag) = match outcome {
@@ -648,22 +638,25 @@ impl Engine {
         self.pointer.router().cursor_icon(&self.scheduler.arena)
     }
 
-    /// Current selection on a keyed text node, if it holds one.
-    pub fn text_selection(&self, key: impl Into<Key>) -> Option<TextSelection> {
-        self.with_arena(|arena, _| {
-            let id = arena.node_for_key(&key.into())?;
-            arena.get(id).state.text.text_selection
-        })
-    }
-
-    /// Selected substring on a keyed text node, empty when collapsed or absent.
-    pub fn selected_text(&self, key: impl Into<Key>) -> Option<String> {
+    /// Current selection span on a keyed content node, if it holds one.
+    pub fn selected_range(&self, key: impl Into<Key>) -> Option<ContentSpan> {
         self.with_arena(|arena, _| {
             let id = arena.node_for_key(&key.into())?;
             let node = arena.get(id);
-            let sel = node.state.text.text_selection?;
             let primitive = node.kind.primitive()?;
-            Some(primitive.selection_text(sel)?)
+            primitive.selected_span(&node.state)
+        })
+    }
+
+    /// Selected substring on a keyed content node, empty when collapsed or absent.
+    pub fn selected_content(&self, key: impl Into<Key>) -> Option<String> {
+        self.with_arena(|arena, _| {
+            let id = arena.node_for_key(&key.into())?;
+            let node = arena.get(id);
+            let primitive = node.kind.primitive()?;
+            let span = primitive.selected_span(&node.state)?;
+            let (s, e) = span.normalized();
+            primitive.content_in_range(&node.state, s, e)
         })
     }
 
@@ -672,7 +665,7 @@ impl Engine {
     /// Single-run selections yield one entry; cross-run drags yield one entry
     /// per covered run (edge runs clipped to their sub-range, interior runs
     /// whole). Empty when nothing is highlighted.
-    pub fn combined_selected_text(&self) -> Vec<String> {
+    pub fn combined_selected_content(&self) -> Vec<String> {
         self.with_arena(|arena, root| {
             let mut out = Vec::new();
             let mut stack = vec![root];
@@ -687,10 +680,11 @@ impl Engine {
                     let node = arena.get(id);
                     if let Some(primitive) = node.kind.primitive() {
                         if primitive.selectable() {
-                            if let Some(sel) = node.state.text.text_selection {
-                                if let Some(text) = primitive.selection_text(sel) {
-                                    if !text.is_empty() {
-                                        out.push(text);
+                            if let Some(span) = primitive.selected_span(&node.state) {
+                                let (s, e) = span.normalized();
+                                if let Some(part) = primitive.content_in_range(&node.state, s, e) {
+                                    if !part.is_empty() {
+                                        out.push(part);
                                     }
                                 }
                             }
@@ -706,14 +700,14 @@ impl Engine {
         })
     }
 
-    /// Programmatically sets (or clears) a keyed text node's selection.
+    /// Programmatically sets (or clears) a keyed content node's selection.
     ///
-    /// Offsets snap to character boundaries; the node repaints but never
-    /// re-lays out. Returns false when the key resolves to no text node.
-    pub fn set_text_selection(
+    /// Offsets snap to content boundaries; the node repaints but never
+    /// re-lays out. Returns false when the key resolves to no selectable node.
+    pub fn set_selected_range(
         &mut self,
         key: impl Into<Key>,
-        selection: Option<TextSelection>,
+        selection: Option<ContentSpan>,
     ) -> bool {
         let id = self.with_arena(|arena, _| arena.node_for_key(&key.into()));
         let Some(id) = id else { return false };
@@ -727,14 +721,16 @@ impl Engine {
         if !selectable {
             return false;
         }
-        let node = self.scheduler.arena.get_mut(id);
-        node.state.text.text_selection = selection;
+        let primitive = self.scheduler.arena.get(id).kind.primitive_rc();
+        if let Some(p) = primitive {
+            p.set_selected_span(&mut self.scheduler.arena.get_mut(id).state, selection);
+        }
         self.scheduler.arena.mark_dirty(id, DirtyFlags::PAINT);
         true
     }
 
-    /// Key of the text node owning keyboard focus, if any.
-    pub fn focused_text(&self) -> Option<Key> {
+    /// Key of the content node owning keyboard focus, if any.
+    pub fn focused_content(&self) -> Option<Key> {
         self.with_arena(|arena, _| {
             let id = self.pointer.router().focused()?;
             if !arena.is_valid(id) {
@@ -762,8 +758,8 @@ impl Engine {
         })
     }
 
-    /// Last text copied with Ctrl+C, if any (internal clipboard).
-    pub fn clipboard_text(&self) -> Option<String> {
+    /// Last content copied with Ctrl+C, if any (internal clipboard).
+    pub fn clipboard_content(&self) -> Option<String> {
         self.pointer.router().clipboard().map(str::to_string)
     }
 
@@ -935,60 +931,6 @@ impl Engine {
     /// Whether any animation still wants frames.
     pub fn has_active_motion(&self) -> bool {
         self.scheduler.runtime.borrow().has_active_tickers()
-            || self
-                .pointer
-                .router()
-                .has_visible_caret(&self.scheduler.arena)
-    }
-
-    /// Blink phase from the last caret activity (~2Hz, frozen with the clock).
-    ///
-    /// Read by [`Self::poll_caret_blink`] and passed to
-    /// [`run_frame_passes`](crate::runtime::frame::run_frame_passes) so the
-    /// caret emits only while the phase is on.
-    fn caret_phase(&self) -> bool {
-        ((self.scheduler.clock.simulated() - self.caret_epoch) * 2.0).floor() as u64 % 2 == 0
-    }
-
-    /// Repaints the focused caret when its blink phase flips.
-    ///
-    /// Only flips dirty the node; idle frames between flips still run (see
-    /// [`Self::has_active_motion`]) but change nothing. Any caret change —
-    /// move, collapse, refocus — restarts the blink visibly on, like a
-    /// browser showing the caret the moment you act.
-    fn poll_caret_blink(&mut self) {
-        let caret = self.pointer.router().focused().and_then(|id| {
-            if !self.scheduler.arena.is_valid(id) {
-                return None;
-            }
-            let sel = self.scheduler.arena.get(id).state.text.text_selection?;
-            sel.is_collapsed().then_some((id, sel))
-        });
-        // A new or moved caret shows immediately with a full on-period; the
-        // blink resumes after.
-        if caret != self.caret_last_seen {
-            self.caret_last_seen = caret;
-            if caret.is_some() {
-                tracing::debug!(?caret, "caret shown, blink restarted");
-                self.caret_epoch = self.scheduler.clock.simulated();
-                self.caret_blink_on = true;
-                if let Some((focused, _)) = caret {
-                    self.scheduler.arena.mark_dirty(focused, DirtyFlags::PAINT);
-                }
-            }
-            return;
-        }
-        if caret.is_some() {
-            let phase = self.caret_phase();
-            if phase != self.caret_blink_on {
-                self.caret_blink_on = phase;
-                if let Some((focused, _)) = caret {
-                    self.scheduler.arena.mark_dirty(focused, DirtyFlags::PAINT);
-                }
-            }
-        } else {
-            self.caret_blink_on = true;
-        }
     }
 
     /// A consistent snapshot of every internal counter, for tests and debug tooling.

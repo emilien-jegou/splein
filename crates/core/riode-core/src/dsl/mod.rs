@@ -26,7 +26,6 @@ pub mod element;
 pub mod element_ref;
 pub mod flip;
 pub mod group_def;
-pub mod into_element;
 pub mod leaf;
 pub mod leaf_def;
 pub mod prop;

@@ -4,23 +4,31 @@
 // contract: it never shapes, wraps, or inspects glyphs itself. Wrapping width derivation,
 // shaping calls, min-content floors, and display-list emission all live here, next to the
 // shaping cache they rely on.
-
-use std::cell::RefCell;
-use crate::text::shaper::TextRuntime;
-use std::sync::Arc;
+//
+// Per-node text state (cached layout, selection span, settle placement) lives in the leaf's
+// interior state, stashed in the node's opaque [`NodeState::leaf_state`] slot: it must survive
+// same-type re-reconciles (leaf *instances* are replaced whenever their declaration changes).
 
 use crate::foundation::{Constraints, Direction, IntrinsicSize, LayerPaint, Point, ResolvedRect, Size};
+use crate::input::keyboard::{KeyCode, KeyEvent};
+use crate::input::selection::{ContentSpan, SelectionGranularity};
 use crate::scene::context::PaintContext;
 use crate::scene::{LayerId, SceneCommand};
 use crate::text::config::TextConfig;
 use crate::text::layout::TextLayout;
-use crate::text::selection::{selection_rects, TextSelection};
-use crate::text::TextContext;
+use crate::text::selection::{
+    caret_at_point, caret_line_col, expand_selection, line_byte_ranges, move_grapheme,
+    offset_at_visual_line, selection_rects, snap_to_boundary, word_bounds, word_edge,
+};
+use crate::text::shaper::TextRuntime;
 use crate::tree::binding::NodeBindings;
 use crate::tree::flags::DirtyFlags;
 use crate::tree::kind::{LeafChange, MeasureCtx, Primitive};
 use crate::tree::state::NodeState;
 use crate::tree::style::NodeStyle;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
 
 /// Shaping-adjacent helpers on the declarative config: pure functions of the
 /// config plus a shaping context, shared by the leaf's measure/refit paths.
@@ -63,6 +71,26 @@ impl TextConfig {
     }
 }
 
+/// Interior per-node state of the text leaf. Persisted through re-reconciles
+/// via [`NodeState::leaf_state`], so a selection survives an unchanged parent
+/// re-render exactly as it did when this state sat in `NodeState` directly.
+#[derive(Default, Clone)]
+struct TextLeafState {
+    /// Pre-shaped layout retained from the measure/refit passes (zero mutex
+    /// locks during paint).
+    cached_layout: Option<Arc<TextLayout>>,
+    /// Ephemeral pointer selection for selectable content (readonly MVP).
+    ///
+    /// Written by the engine's selection orchestration through the leaf
+    /// protocol; only dirties paint, never layout.
+    selection: Option<ContentSpan>,
+    /// Desired/displayed Y record driving the subpixel-while-moving /
+    /// integer-when-resting decision. See `text::settle::TextPlacement`.
+    placement: crate::text::settle::TextPlacement,
+}
+
+type SharedLeafState = Rc<RefCell<TextLeafState>>;
+
 /// The retained text leaf: a declarative [`TextConfig`] plus interior mutability
 /// for the reactive content the scheduler pushes in between frames.
 pub struct TextLeaf {
@@ -72,6 +100,30 @@ pub struct TextLeaf {
 impl TextLeaf {
     pub fn new(config: TextConfig) -> Self {
         Self { config: RefCell::new(config) }
+    }
+
+    /// Takes the leaf's state slot, creating it on first touch. The slot is
+    /// typed by this implementation; a stale slot from a different leaf type
+    /// is replaced (the reconciler normally drops those on type change).
+    fn state_slot(state: &mut NodeState) -> SharedLeafState {
+        if let Some(any) = &state.leaf_state {
+            if let Ok(rc) = any.clone().downcast::<RefCell<TextLeafState>>() {
+                return rc;
+            }
+        }
+        let rc: SharedLeafState = Rc::default();
+        state.leaf_state = Some(rc.clone());
+        rc
+    }
+
+    /// Borrows the leaf's state slot for read-only capability calls.
+    fn state_view(state: &NodeState) -> Option<SharedLeafState> {
+        state
+            .leaf_state
+            .as_ref()?
+            .clone()
+            .downcast::<RefCell<TextLeafState>>()
+            .ok()
     }
 
     /// Inline width text wraps against, from the node's width intent and offered space.
@@ -152,7 +204,9 @@ impl TextLeaf {
 impl Primitive for TextLeaf {
     fn measure(&self, style: &NodeStyle, state: &mut NodeState, ctx: &MeasureCtx) -> IntrinsicSize {
         let text = crate::text::shared_text();
+        let slot = Self::state_slot(state);
         let config = self.config.borrow();
+        let _ = ctx;
         let wrap_w = Self::wrap_width(
             &config,
             style.width,
@@ -168,7 +222,7 @@ impl Primitive for TextLeaf {
         };
         let layout = text.shape_config(&config, effective);
         let size = layout.total_size;
-        state.text.cached_text_layout = Some(layout);
+        slot.borrow_mut().cached_layout = Some(layout);
         size
     }
 
@@ -183,33 +237,35 @@ impl Primitive for TextLeaf {
         }
     }
 
-    fn refit_to_width(&self, style: &NodeStyle, state: &mut NodeState, width: f32) {
+    fn refit_to_width(&self, style: &NodeStyle, state: &mut NodeState, width: f32, _resize_window: bool) {
         let text = crate::text::shared_text();
+        let slot = Self::state_slot(state);
         let config = self.config.borrow();
         let force = style.width.is_fold();
-        let cached = state.text.cached_text_layout.as_deref();
-        if !force && !TextConfig::needs_refit(cached, width) {
+        let cached = slot.borrow().cached_layout.clone();
+        if !force && !TextConfig::needs_refit(cached.as_deref(), width) {
             return;
         }
         let layout = config.refit(text.as_ref(), width);
-        state.text.cached_text_layout = Some(layout);
+        slot.borrow_mut().cached_layout = Some(layout);
     }
 
     fn paint(&self, style: &NodeStyle, state: &mut NodeState, ctx: &mut PaintContext, bounds: ResolvedRect) {
         let config = self.config.borrow();
+        let slot = Self::state_slot(state);
         // Layout to paint with: the cached run, or a fallback shaped at the used width.
         let layout = config.resolve_paint_layout(
             crate::text::shared_text().as_ref(),
-            state.text.cached_text_layout.clone(),
+            slot.borrow().cached_layout.clone(),
             style.width.is_fit(),
             (bounds.width - style.padding.horizontal()).max(0.0),
         );
 
         let pad = style.padding;
         let run_y = ctx.abs_origin_y() + pad.top;
-        let adj = state.text.placement.observe(run_y, crate::text::baseline_snap_y());
-        ctx.mark_has_text();
-        ctx.and_text_settled(state.text.placement.is_settled());
+        let adj = slot.borrow_mut().placement.observe(run_y, crate::text::baseline_snap_y());
+        ctx.mark_has_glyph_runs();
+        ctx.and_settled(slot.borrow().placement.is_settled());
         if pad.left != 0.0 || pad.top != 0.0 {
             ctx.command(SceneCommand::PushOffset(Point::new(pad.left, pad.top)));
         }
@@ -221,8 +277,7 @@ impl Primitive for TextLeaf {
             &layout,
             ctx,
             ctx.layer_id(),
-            state.text.text_selection,
-            state.input.text_focused && ctx.caret_visible(),
+            slot.borrow().selection,
         );
         if adj != 0.0 {
             ctx.command(SceneCommand::PopOffset);
@@ -234,7 +289,7 @@ impl Primitive for TextLeaf {
 
     fn update_bindings(&self, bindings: &NodeBindings) -> bool {
         let mut config = self.config.borrow_mut();
-        bindings.update_text(&mut config.content)
+        bindings.update_content(&mut config.content)
     }
 
     fn selectable(&self) -> bool {
@@ -245,10 +300,157 @@ impl Primitive for TextLeaf {
         Some(self.config.borrow().content.clone())
     }
 
-    fn selection_text(&self, selection: TextSelection) -> Option<String> {
-        let config = self.config.borrow();
-        let (s, e) = selection.normalized();
-        Some(config.content.get(s..e).unwrap_or("").to_string())
+    fn caret_at(&self, state: &NodeState, local: Point) -> Option<usize> {
+        let slot = Self::state_view(state)?;
+        let layout = slot.borrow().cached_layout.clone()?;
+        let content = self.config.borrow().content.clone();
+        Some(caret_at_point(&layout, &content, local))
+    }
+
+    fn expand_selection(
+        &self,
+        state: &NodeState,
+        anchor: usize,
+        focus: usize,
+        granularity: SelectionGranularity,
+    ) -> Option<(usize, usize)> {
+        let _ = state;
+        let content = self.config.borrow().content.clone();
+        let expanded = expand_selection(&content, anchor, focus, granularity);
+        let (s, e) = expanded.normalized();
+        Some((s, e))
+    }
+
+    fn snap_offset(&self, state: &NodeState, offset: usize) -> Option<usize> {
+        let _ = state;
+        let content = self.config.borrow().content.clone();
+        Some(snap_to_boundary(&content, offset))
+    }
+
+    fn word_span(&self, state: &NodeState, offset: usize) -> Option<(usize, usize)> {
+        let _ = state;
+        let content = self.config.borrow().content.clone();
+        Some(word_bounds(&content, offset))
+    }
+
+    fn selected_span(&self, state: &NodeState) -> Option<ContentSpan> {
+        let slot = Self::state_view(state)?;
+        let selection = slot.borrow().selection;
+        selection
+    }
+
+    fn set_selected_span(&self, state: &mut NodeState, span: Option<ContentSpan>) {
+        // Only touch the slot when it is ours: a stale slot from a different
+        // leaf type belongs to that leaf and the reconciler drops it.
+        if let Some(slot) = Self::state_view(state) {
+            slot.borrow_mut().selection = span;
+        }
+    }
+
+    fn content_settled(&self, state: &NodeState) -> bool {
+        match Self::state_view(state) {
+            Some(slot) => !slot.borrow().placement.needs_settle(),
+            None => true,
+        }
+    }
+
+    fn content_in_range(&self, state: &NodeState, start: usize, end: usize) -> Option<String> {
+        let _ = state;
+        self.config.borrow().content.get(start..end).map(str::to_string)
+    }
+
+    /// Key interpretation against this run's content — ported verbatim from
+    /// the engine's key router. Returns `None` when the key is not content
+    /// navigation or the run has no laid-out lines yet; the trailing
+    /// `Option<f32>` carries the vertical goal-x memory (`Some` = keep).
+    fn key_on_content(
+        &self,
+        state: &NodeState,
+        event: &KeyEvent,
+        goal_x: Option<f32>,
+    ) -> Option<(ContentSpan, Option<f32>)> {
+        let content = self.config.borrow().content.clone();
+        if content.is_empty() {
+            return None;
+        }
+        let layout = Self::state_view(state)?.borrow().cached_layout.clone()?;
+        if layout.lines.is_empty() {
+            return None;
+        }
+        let len = content.len();
+        let clamp = |o: usize| snap_to_boundary(&content, o.min(len));
+        let current = Self::state_view(state)?.borrow().selection;
+        let caret = current.map(|s| s.focus).unwrap_or(0).min(len);
+        let anchor = current.map(|s| s.anchor).unwrap_or(caret).min(len);
+        let collapsed = current.is_none_or(|s| s.is_collapsed());
+
+        if matches!(event.code, KeyCode::Char(_)) && event.command_modifier() {
+            if let KeyCode::Char(c) = event.code {
+                match c.to_ascii_lowercase() {
+                    'a' => return Some((ContentSpan { anchor: 0, focus: len }, None)),
+                    _ => return None,
+                }
+            }
+        }
+
+        let shift = event.shift;
+        let extend = |a: usize, f: usize| if shift { (a, f) } else { (f, f) };
+        let mut keep_goal = false;
+        let next: Option<(usize, usize)> = match event.code {
+            KeyCode::Escape => Some((caret, caret)),
+            KeyCode::Left => {
+                if event.word_modifier() {
+                    let f = word_edge(&content, caret, -1);
+                    Some(extend(anchor, f))
+                } else if !shift && !collapsed {
+                    let c = anchor.min(caret);
+                    Some((c, c))
+                } else {
+                    let f = move_grapheme(&content, caret, -1);
+                    Some(extend(anchor, f))
+                }
+            }
+            KeyCode::Right => {
+                if event.word_modifier() {
+                    let f = word_edge(&content, caret, 1);
+                    Some(extend(anchor, f))
+                } else if !shift && !collapsed {
+                    let c = anchor.max(caret);
+                    Some((c, c))
+                } else {
+                    let f = move_grapheme(&content, caret, 1);
+                    Some(extend(anchor, f))
+                }
+            }
+            KeyCode::Up | KeyCode::Down => {
+                let dir = if matches!(event.code, KeyCode::Up) { -1 } else { 1 };
+                let Some(v) = caret_line_col(&layout, &content, caret) else { return None; };
+                let (line, x) = v;
+                let gx = goal_x.unwrap_or(x);
+                let target = (line as i32 + dir).clamp(0, layout.lines.len() as i32 - 1) as usize;
+                let Some(f) = offset_at_visual_line(&layout, &content, target, gx) else { return None; };
+                keep_goal = true;
+                Some(extend(anchor, f))
+            }
+            KeyCode::Home | KeyCode::End => {
+                let f = if event.word_modifier() {
+                    if matches!(event.code, KeyCode::Home) { 0 } else { len }
+                } else {
+                    let Some((line, _)) = caret_line_col(&layout, &content, caret) else { return None; };
+                    let ranges = line_byte_ranges(&layout, &content);
+                    let (ls, le) = ranges[line];
+                    if matches!(event.code, KeyCode::Home) { ls } else { le }
+                };
+                Some(extend(anchor, f))
+            }
+            KeyCode::PageUp | KeyCode::PageDown => return None,
+            KeyCode::Char(_) => return None,
+        };
+        if !keep_goal {
+            return next.map(|(a, f)| (ContentSpan { anchor: clamp(a), focus: clamp(f) }, None));
+        }
+        let Some((a, f)) = next else { return None };
+        Some((ContentSpan { anchor: clamp(a), focus: clamp(f) }, goal_x))
     }
 
     fn reconcile(&self, next: &dyn Primitive) -> Option<LeafChange> {
@@ -279,14 +481,14 @@ impl TextLeaf {
         layout: &Arc<TextLayout>,
         chunk_ctx: &mut PaintContext,
         layer_id: LayerId,
-        selection: Option<TextSelection>,
-        _focused: bool,
+        selection: Option<ContentSpan>,
     ) {
         if let (Some(sel), Some(fill)) = (selection, config.selection_fill.as_ref()) {
             // One band per line, behind the glyphs: emitted in stream order
-            // before `DrawText`, each its own material layer so the engine's
+            // before `DrawGlyphs`, each its own material layer so the engine's
             // standard fill-then-composite paints it.
-            for (i, band) in selection_rects(layout, &config.content, &sel)
+            let text_sel = crate::text::selection::TextSelection { anchor: sel.anchor, focus: sel.focus };
+            for (i, band) in selection_rects(layout, &config.content, &text_sel)
                 .into_iter()
                 .enumerate()
             {
@@ -302,9 +504,9 @@ impl TextLeaf {
                 chunk_ctx.command(SceneCommand::EndLayer { id });
             }
         }
-        chunk_ctx.command(SceneCommand::DrawText {
+        chunk_ctx.command(SceneCommand::DrawGlyphs {
             origin: Point::ZERO,
-            layout: Arc::clone(layout),
+            run: Arc::clone(&layout.run),
             color: config.color,
         });
     }

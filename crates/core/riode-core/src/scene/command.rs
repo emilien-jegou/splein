@@ -1,8 +1,8 @@
 // Single responsibility: Backend-agnostic display list drawing commands.
 
 use crate::foundation::{Color, LayerPaint, Point, ResolvedRect, Transform};
+use crate::scene::glyph::GlyphRun;
 use crate::scene::image::ImageSource;
-use crate::text::layout::TextLayout;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -45,9 +45,9 @@ pub enum SceneCommand {
         rect: ResolvedRect,
         image: ImageSource,
     },
-    DrawText {
+    DrawGlyphs {
         origin: Point,
-        layout: Arc<TextLayout>,
+        run: Arc<GlyphRun>,
         color: Color,
     },
 }
@@ -61,7 +61,7 @@ impl SceneCommand {
     pub fn is_drawing(&self) -> bool {
         matches!(
             self,
-            SceneCommand::DrawImage { .. } | SceneCommand::DrawText { .. }
+            SceneCommand::DrawImage { .. } | SceneCommand::DrawGlyphs { .. }
         )
     }
 }
@@ -71,7 +71,7 @@ impl SceneCommand {
 /// Placement-independent by construction: the root offset is rebased to
 /// `(0,0)` and the root transform hoisted into `SceneChunk::placement`, so
 /// equal hashes mean equal paint content wherever the chunk sits. Shared
-/// payloads (`TextLayout`, image bytes, SVG trees) hash by allocation
+/// payloads (`GlyphRun`, image bytes, SVG trees) hash by allocation
 /// identity — they are immutable behind `Arc`, so a changed payload is always
 /// a new allocation.
 pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
@@ -116,14 +116,14 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 rect_bits(rect).hash(&mut h);
                 image_bits(image).hash(&mut h);
             }
-            SceneCommand::DrawText {
+            SceneCommand::DrawGlyphs {
                 origin,
-                layout,
+                run,
                 color,
             } => {
                 14u8.hash(&mut h);
                 point_bits(origin).hash(&mut h);
-                (Arc::as_ptr(layout) as usize).hash(&mut h);
+                (Arc::as_ptr(run) as usize).hash(&mut h);
                 color_bits(color).hash(&mut h);
             }
         }

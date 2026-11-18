@@ -8,7 +8,7 @@ use crate::layout::allocate_cross::resolve_child_cross;
 use crate::layout::allocate_main::{allocate_main_axis, MainAxisItems};
 use crate::layout::measure::{
     compute_child_desired, compute_intrinsic, compute_intrinsic_with_constraints,
-    fit_text_run_to_width,
+    refit_leaf_to_width,
 };
 use crate::layout::min_size::compute_min_size;
 use crate::layout::report::LayoutResult;
@@ -18,7 +18,7 @@ use crate::tree::{DirtyFlags, NodeId};
 
 pub fn layout_node(arena: &mut TreeArena, node_id: NodeId, constraints: Constraints) {
     let mut result = LayoutResult::default();
-    layout_node_with_text(
+    layout_node_full(
         arena,
         node_id,
         constraints,
@@ -55,7 +55,7 @@ fn place_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRect) {
 }
 
 #[inline(always)]
-pub fn layout_node_with_text(
+pub fn layout_node_full(
     arena: &mut TreeArena,
     node_id: NodeId,
     constraints: Constraints,
@@ -112,7 +112,8 @@ fn perform_node_layout(
 ) {
     let (w, h) = resolve_node_bounds(arena, node_id, constraints);
     // A run must not paint wider than the inline size its parent actually assigned to it.
-    fit_text_run_to_width(arena, node_id, w);
+    let resize_window = arena.resize_window_active();
+    refit_leaf_to_width(arena, node_id, w, resize_window);
 
     // Padding insets the content box children lay out in; the node's own box
     // keeps the full size (paint covers it all).
@@ -382,7 +383,7 @@ fn perform_node_layout(
 
         cursor += main_alloc + plan.gap_px;
         place_child(arena, child, rect);
-        layout_node_with_text(
+        layout_node_full(
             arena,
             child,
             Constraints::tight(rect.width, rect.height),
@@ -406,7 +407,7 @@ fn perform_node_layout(
         // rather than vanish; with no second box there is nothing to clip against, so a collapse
         // is a real collapse.
         let (cw, ch) = (0.0, 0.0);
-        layout_node_with_text(
+        layout_node_full(
             arena,
             child,
             Constraints::tight(cw, ch),
@@ -433,7 +434,7 @@ fn perform_node_layout(
             slot.height,
         );
         place_child(arena, child, rect);
-        layout_node_with_text(
+        layout_node_full(
             arena,
             child,
             Constraints::tight(rect.width, rect.height),

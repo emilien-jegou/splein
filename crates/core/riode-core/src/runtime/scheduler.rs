@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use crate::anim::clock::Clock;
 use crate::foundation::{Constraints, Key, Point};
-use crate::layout::{layout_node_with_text, LayoutResult};
+use crate::layout::{layout_node_full, LayoutResult};
 use crate::reactive::{Observer, ReactiveRuntime, SubscriberId};
 use crate::runtime::boundary::{collect_layout_boundaries, prune_nested_boundaries};
 use crate::text::TextContext;
@@ -201,18 +201,20 @@ impl FrameScheduler {
                 let n = self.arena.get_mut(node);
                 let layout_changed =
                     bindings.update_layout(&mut n.style.width, &mut n.style.height);
-                let text_changed = match n.kind.primitive() {
+                let content_changed = match n.kind.primitive() {
                     Some(p) => p.update_bindings(&bindings),
                     None => false,
                 };
-                if text_changed {
-                    n.state.text.text_selection = None;
+                if content_changed {
+                    if let Some(p) = n.kind.primitive_rc() {
+                        p.set_selected_span(&mut n.state, None);
+                    }
                 }
                 let presence_changed = bindings.update_presence(&mut n.state.core.presence);
 
-                if layout_changed || text_changed || presence_changed {
+                if layout_changed || content_changed || presence_changed {
                     effective.insert(flags & (DirtyFlags::MEASURE | DirtyFlags::LAYOUT));
-                    if text_changed {
+                    if content_changed {
                         // Glyph repaint is not implied by geometry: a same-box
                         // edit (a Fold run whose min-content is stable across
                         // digit changes) clears MEASURE|LAYOUT in layout with
@@ -415,7 +417,7 @@ impl FrameScheduler {
     ) -> bool {
         const MAX_INDEPENDENT_SUBTREES: usize = 16;
         if root_needs_layout {
-            layout_node_with_text(
+            layout_node_full(
                 &mut self.arena,
                 self.root,
                 window_constraints,
@@ -431,7 +433,7 @@ impl FrameScheduler {
         let mut boundaries =
             collect_layout_boundaries(&self.arena, self.root, &self.dirty_nodes_this_frame);
         if boundaries.len() > MAX_INDEPENDENT_SUBTREES || boundaries.contains(&self.root) {
-            layout_node_with_text(
+            layout_node_full(
                 &mut self.arena,
                 self.root,
                 window_constraints,
@@ -464,7 +466,7 @@ impl FrameScheduler {
                     .parent(boundary)
                     .map_or(Point::ZERO, |p| self.arena.node_absolute_point(p));
 
-                layout_node_with_text(
+                layout_node_full(
                     &mut self.arena,
                     boundary,
                     constraints,
@@ -472,7 +474,7 @@ impl FrameScheduler {
                     parent_abs,
                 );
             } else {
-                layout_node_with_text(
+                layout_node_full(
                     &mut self.arena,
                     self.root,
                     window_constraints,

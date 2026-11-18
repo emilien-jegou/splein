@@ -5,6 +5,10 @@ use crate::foundation::Point;
 use crate::text::engine::{key_epoch, ParleyEngine, RasterKey, KEY_MAP_SWEEP_FRAMES, KEY_MAP_SWEEP_THRESHOLD};
 use crate::text::glyph::{GlyphKey, ShapedGlyph, ShapedLine};
 #[cfg(feature = "text-runtime")]
+use crate::text::preshaped::PRESHAPED_NO_BLOB;
+#[cfg(feature = "text-runtime")]
+use std::sync::Arc;
+#[cfg(feature = "text-runtime")]
 use parley::{Layout, PositionedLayoutItem};
 use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 use std::hash::{Hash, Hasher};
@@ -302,4 +306,68 @@ fn line_content_width(glyphs: &[ShapedGlyph], text: &str) -> f32 {
         end = end.min(g.point.x);
     }
     end
+}
+
+/// Projects final shaped lines into the scene-side glyph run.
+///
+/// Built ONCE at shape time and carried inside the [`TextLayout`]: the `Arc`
+/// allocation identity is what scene-command hashing and the engines' motion
+/// inference key on, so a per-paint rebuild would defeat every cache.
+#[cfg(feature = "text-runtime")]
+pub(crate) fn build_glyph_run(
+    engine: &ParleyEngine,
+    lines: &[ShapedLine],
+) -> Arc<crate::scene::glyph::GlyphRun> {
+    use crate::scene::glyph::{FontData, FontRef, GlyphLine, GlyphPoint, GlyphRun};
+
+    let mut fonts: Vec<FontRef> = Vec::new();
+    let mut out_lines = Vec::with_capacity(lines.len());
+    for line in lines {
+        let mut glyphs = Vec::with_capacity(line.glyphs.len());
+        for g in &line.glyphs {
+            if g.font_blob == PRESHAPED_NO_BLOB {
+                // Pre-shaped glyphs have no runtime blob: their bitmaps are
+                // baked and seeded by key, so the font list stays empty.
+                glyphs.push(GlyphPoint { id: g.glyph_id, x: g.point.x, y: g.point.y, font: 0 });
+                continue;
+            }
+            // Resolve this glyph's (blob, coords) once, reusing a font entry
+            // when a previous glyph already grouped the same identity.
+            let resolved = {
+                let blobs = engine.font_blobs.lock().unwrap();
+                let bytes = blobs.get(g.font_blob).cloned();
+                let coords = engine
+                    .key_map
+                    .lock()
+                    .unwrap()
+                    .get(&g.cache_key)
+                    .map(|rk| (rk.font.index, rk.coords.clone()));
+                bytes.zip(coords)
+            };
+            let font_idx = match resolved {
+                Some((bytes, (face, coords))) => {
+                    let existing = fonts.iter().position(|f| {
+                        Arc::ptr_eq(&f.data.bytes, &bytes) && f.data.index == face && f.coords.as_ref() == coords.as_slice()
+                    });
+                    let idx = match existing {
+                        Some(i) => i,
+                        None => {
+                            let data = Arc::new(FontData { family: String::new(), bytes, index: face });
+                            fonts.push(FontRef { data, coords: Arc::from(coords.into_boxed_slice()) });
+                            fonts.len() - 1
+                        }
+                    };
+                    idx as u16
+                }
+                None => u16::MAX, // unresolvable: the renderer skips the glyph
+            };
+            glyphs.push(GlyphPoint { id: g.glyph_id, x: g.point.x, y: g.point.y, font: font_idx });
+        }
+        out_lines.push(GlyphLine {
+            font_size: line.font_size,
+            align_offset: line.align_offset,
+            glyphs,
+        });
+    }
+    Arc::new(GlyphRun { fonts, lines: out_lines })
 }

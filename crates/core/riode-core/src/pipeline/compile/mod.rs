@@ -29,8 +29,9 @@ pub struct CompileResult {
 impl CompileResult {
     /// Compiles tree arena state into display list scene chunks.
     ///
-    /// `caret_visible` is the engine's blink phase: a focused collapsed
-    /// selection paints its caret only while it is on.
+    /// `resize_window` is true while the viewport resized within the last few
+    /// frames; leaves use it to reuse nearby-shape buckets instead of cold
+    /// shaping at every new width.
     #[tracing::instrument(name = "compile_scene", skip_all)]
     pub fn compile(
         arena: &mut TreeArena,
@@ -38,7 +39,7 @@ impl CompileResult {
         scene: &mut Scene,
         damage: &DamageRegion,
         viewport: ResolvedRect,
-        caret_visible: bool,
+        resize_window: bool,
     ) -> Self {
         let (stacking_contexts_count, new_commands_emitted, cached_chunks_reused, context_bounds) =
             compile_scene_instrumented(
@@ -47,7 +48,7 @@ impl CompileResult {
                 scene,
                 damage,
                 viewport,
-                caret_visible,
+                resize_window,
             );
 
         Self {
@@ -66,7 +67,7 @@ pub fn compile_scene_instrumented(
     scene: &mut Scene,
     damage: &DamageRegion,
     viewport: ResolvedRect,
-    caret_visible: bool,
+    resize_window: bool,
 ) -> (usize, usize, usize, Vec<ResolvedRect>) {
     scene.clear();
     let root_z = arena.get(root).style.z_index.level();
@@ -95,7 +96,7 @@ pub fn compile_scene_instrumented(
         viewport,
         &mut new_commands,
         &mut cached_chunks,
-        caret_visible,
+        resize_window,
     );
     (
         stacking_contexts,

@@ -248,12 +248,14 @@ fn shape_at_width(
         apply_alignment(&mut lines, box_width, params.align, text);
     }
     let total_h = (lines.len() as f32 * safe_lh).max(safe_lh);
-    TextLayout::new(
+    let run = crate::text::runs::build_glyph_run(engine, &lines);
+    TextLayout::with_run(
         lines,
         IntrinsicSize {
             width: max_line_w,
             height: total_h,
         },
+        run,
     )
 }
 

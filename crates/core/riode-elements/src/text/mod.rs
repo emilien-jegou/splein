@@ -111,7 +111,7 @@ impl TextElement {
         riode_core::dsl::leaf_def::LeafDef {
             props: self.props,
             primitive: Rc::new(TextLeaf::new(config)),
-            bindings: DynamicBindings { text: self.content.dynamic_closure(), ..Default::default() },
+            bindings: DynamicBindings { content: self.content.dynamic_closure(), ..Default::default() },
             dynamic,
         }
     }

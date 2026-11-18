@@ -298,7 +298,7 @@ impl GroupElement {
         let bindings = DynamicBindings {
             width: dyn_w,
             height: dyn_h,
-            text: None,
+            content: None,
             transform: dyn_tf,
             paint: dyn_paint,
             presence: dyn_presence,

@@ -26,10 +26,10 @@ impl OsClipboardSync {
         }
     }
 
-    /// Pushes `engine.clipboard_text()` to the OS when it changed since the
+    /// Pushes `engine.clipboard_content()` to the OS when it changed since the
     /// last call. Never panics; failures are swallowed by design.
     pub fn sync(&mut self, engine: &Engine) {
-        let current = engine.clipboard_text();
+        let current = engine.clipboard_content();
         if current == self.last_seen {
             return;
         }

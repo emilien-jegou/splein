@@ -1,15 +1,55 @@
-// Single responsibility: Readonly text selection gestures: press, drag-extend, release,
+// Single responsibility: Readonly content-selection gestures: press, drag-extend, release,
 // keyboard selection, and clipboard reads.
+//
+// This is the ORCHESTRATION only: it walks the tree, orders selectable leaves,
+// tracks the active gesture, and routes per-leaf state reads/writes through the
+// [`Primitive`] content-interaction protocol. All content semantics — caret position,
+// word boundaries, granularity expansion, the stored span itself — live in the leaf.
 
 use super::router::PointerRouter;
 use crate::foundation::Point;
 use crate::input::event::PointerEvent;
-use crate::text::selection::{
-    caret_at_point, expand_selection, snap_to_boundary, word_bounds, SelectionGranularity,
-    TextSelection,
-};
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId};
+
+/// A selection span over one leaf's content, in byte offsets.
+///
+/// `anchor` is where the gesture started, `focus` where it currently ends;
+/// the highlighted range is their normalized span. Pure data — the leaf
+/// interprets the offsets against its own content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContentSpan {
+    pub anchor: usize,
+    pub focus: usize,
+}
+
+impl ContentSpan {
+    pub fn new(anchor: usize, focus: usize) -> Self {
+        Self { anchor, focus }
+    }
+
+    /// The `(start, end)` pair ordered ascending.
+    pub fn normalized(&self) -> (usize, usize) {
+        if self.anchor <= self.focus { (self.anchor, self.focus) } else { (self.focus, self.anchor) }
+    }
+
+    /// A collapsed span selects nothing (it is a caret position).
+    pub fn is_collapsed(&self) -> bool {
+        self.anchor == self.focus
+    }
+}
+
+/// Granularity of a selection gesture: how far expansion snaps.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum SelectionGranularity {
+    /// Character-by-character (single click / drag).
+    #[default]
+    Character,
+    /// Whole words (double click).
+    Word,
+    /// Whole paragraphs (triple click).
+    Paragraph,
+}
 
 #[derive(Clone, Debug)]
 pub(crate) struct ActiveSelection {
@@ -51,9 +91,9 @@ impl PointerRouter {
             .press_chain
             .first()
             .copied()
-            .filter(|id| selectable_text(arena, *id));
+            .filter(|id| selectable(arena, *id));
         let Some(node) = target else {
-            tracing::debug!(position = ?event.position, "press hit no selectable text; clearing selection");
+            tracing::debug!(position = ?event.position, "press hit no selectable content; clearing selection");
             self.clear_active_selection(arena);
             self.pending_collapse = None;
             self.pending_press = None;
@@ -65,7 +105,7 @@ impl PointerRouter {
             return;
         };
 
-        if text_is_empty(arena, node) {
+        if content_is_empty(arena, node) {
             self.clear_active_selection(arena);
             self.pending_collapse = None;
             self.pending_press = None;
@@ -79,7 +119,7 @@ impl PointerRouter {
             _ => SelectionGranularity::Paragraph,
         };
         let Some(caret) = caret_for(arena, node, event.position) else {
-            tracing::debug!(node = ?arena.get(node).key, "press with no shaped layout; deferring anchor");
+            tracing::debug!(node = ?arena.get(node).key, "press with no laid-out content; deferring anchor");
             self.set_focus(arena, Some(node));
             self.clear_active_selection_except(arena, node);
             self.pending_collapse = None;
@@ -150,7 +190,7 @@ impl PointerRouter {
     pub(crate) fn extend_active_selection(&mut self, arena: &mut TreeArena, position: Point) {
         if self.active_selection.is_none() {
             if let Some(pending) = self.pending_press {
-                if !arena.is_valid(pending.node) || !selectable_text(arena, pending.node) {
+                if !arena.is_valid(pending.node) || !selectable(arena, pending.node) {
                     self.pending_press = None;
                 } else if self.tracker.capture().is_some_and(|c| c != pending.node) {
                     self.pending_press = None;
@@ -182,8 +222,8 @@ impl PointerRouter {
                 .chain
                 .iter()
                 .map(|h| h.id)
-                .filter(|id| arena.is_valid(*id) && selectable_text(arena, *id))
-                .find(|id| !text_is_empty(arena, *id))
+                .filter(|id| arena.is_valid(*id) && selectable(arena, *id))
+                .find(|id| !content_is_empty(arena, *id))
             {
                 if let Some(caret) = caret_for(arena, node, position) {
                     let granularity = SelectionGranularity::Character;
@@ -213,8 +253,8 @@ impl PointerRouter {
             .chain
             .iter()
             .map(|h| h.id)
-            .filter(|id| arena.is_valid(*id) && selectable_text(arena, *id))
-            .find(|id| !text_is_empty(arena, *id))
+            .filter(|id| arena.is_valid(*id) && selectable(arena, *id))
+            .find(|id| !content_is_empty(arena, *id))
             .unwrap_or(active.focus_node);
         if !arena.is_valid(focus_node) { return; }
 
@@ -237,8 +277,8 @@ impl PointerRouter {
         if let Some(pending) = self.pending_press.take() {
             if self.active_selection.is_none()
                 && arena.is_valid(pending.node)
-                && selectable_text(arena, pending.node)
-                && !text_is_empty(arena, pending.node)
+                && selectable(arena, pending.node)
+                && !content_is_empty(arena, pending.node)
             {
                 let at = self.tracker.press_origin();
                 if let Some(caret) = caret_for(arena, pending.node, at) {
@@ -285,7 +325,7 @@ impl PointerRouter {
         }
     }
 
-    pub(crate) fn apply_key_selection(&mut self, arena: &mut TreeArena, node: NodeId, sel: TextSelection) -> bool {
+    pub(crate) fn apply_key_selection(&mut self, arena: &mut TreeArena, node: NodeId, sel: ContentSpan) -> bool {
         self.pending_collapse = None;
         let root = self.root;
         let prev = self.active_selection.as_ref().map(|a| a.involved.clone()).unwrap_or_default();
@@ -303,13 +343,17 @@ impl PointerRouter {
     }
 
     pub(crate) fn clipboard_text_for(&self, arena: &TreeArena) -> Option<String> {
+        let span_slice = |node: &crate::tree::LayoutNode| -> Option<String> {
+            let primitive = node.kind.primitive()?;
+            let span = primitive.selected_span(&node.state)?;
+            let (s, e) = span.normalized();
+            let content = primitive.content()?;
+            (e > s).then(|| content.get(s..e).unwrap_or("").to_string())
+        };
         let Some(active) = self.active_selection.as_ref() else {
             let node = self.focused?;
             if !arena.is_valid(node) { return None; }
-            let content = arena.get(node).text_content()?;
-            let sel = arena.get(node).state.text.text_selection?;
-            let (s, e) = sel.normalized();
-            return (e > s).then(|| content.get(s..e).unwrap_or("").to_string());
+            return span_slice(arena.get(node));
         };
         let root = self.root?;
         let mut tracked = active.involved.clone();
@@ -318,11 +362,8 @@ impl PointerRouter {
         let mut parts = Vec::new();
         for id in selectable_order(arena, root) {
             if !tracked.contains(&id) || !arena.is_valid(id) { continue; }
-            let Some(content) = arena.get(id).text_content() else { continue; };
-            let Some(sel) = arena.get(id).state.text.text_selection else { continue; };
-            let (s, e) = sel.normalized();
-            if e > s {
-                parts.push(content.get(s..e).unwrap_or("").to_string());
+            if let Some(part) = span_slice(arena.get(id)) {
+                parts.push(part);
             }
         }
         if parts.is_empty() { return None; }
@@ -334,13 +375,13 @@ impl PointerRouter {
         if self.focused == node { return; }
         if let Some(old) = self.focused.take() {
             if arena.is_valid(old) {
-                arena.get_mut(old).state.input.text_focused = false;
+                arena.get_mut(old).state.input.content_focused = false;
                 arena.mark_dirty(old, DirtyFlags::PAINT);
             }
         }
         self.focused = node;
         if let Some(n) = node {
-            arena.get_mut(n).state.input.text_focused = true;
+            arena.get_mut(n).state.input.content_focused = true;
             arena.mark_dirty(n, DirtyFlags::PAINT);
         }
         self.key_goal_x = None;
@@ -348,23 +389,19 @@ impl PointerRouter {
 }
 
 #[inline(always)]
-pub(crate) fn selectable_text(arena: &TreeArena, id: NodeId) -> bool {
-    arena.is_valid(id) && arena.get(id).is_selectable_text()
+pub(crate) fn selectable(arena: &TreeArena, id: NodeId) -> bool {
+    arena.is_valid(id) && arena.get(id).kind.is_selectable()
 }
 
-pub(crate) fn key_name(arena: &TreeArena, id: NodeId) -> String {
-    if !arena.is_valid(id) { return "(invalid)".to_string(); }
-    arena.get(id).key.clone().map(|k| k.0).unwrap_or_else(|| "(unkeyed)".to_string())
-}
 
 #[inline(always)]
-fn text_is_empty(arena: &TreeArena, id: NodeId) -> bool {
-    arena.get(id).is_text_empty()
+fn content_is_empty(arena: &TreeArena, id: NodeId) -> bool {
+    arena.get(id).content().is_none_or(|s| s.is_empty())
 }
 
 #[inline(always)]
 fn content_len(arena: &TreeArena, id: NodeId) -> usize {
-    arena.get(id).text_len()
+    arena.get(id).content().map_or(0, |s| s.len())
 }
 
 fn selectable_order(arena: &TreeArena, root: NodeId) -> Vec<NodeId> {
@@ -372,7 +409,7 @@ fn selectable_order(arena: &TreeArena, root: NodeId) -> Vec<NodeId> {
     let mut stack = vec![root];
     while let Some(id) = stack.pop() {
         if !arena.is_valid(id) { continue; }
-        if selectable_text(arena, id) && !text_is_empty(arena, id) {
+        if selectable(arena, id) && !content_is_empty(arena, id) {
             out.push(id);
         }
         let children = arena.children(id);
@@ -387,13 +424,26 @@ fn cross_ranges(
     arena: &TreeArena,
     root: Option<NodeId>,
     active: &ActiveSelection,
-) -> Vec<(NodeId, TextSelection, SelectionGranularity)> {
+) -> Vec<(NodeId, ContentSpan, SelectionGranularity)> {
+    // Single-node expansion (no hit root, or anchor and focus in one leaf):
+    // snap both endpoints, then apply the leaf's granularity expansion —
+    // exactly the per-leaf math the leaf protocol provides.
+    let single_node_span = |id: NodeId| -> Option<(ContentSpan, SelectionGranularity)> {
+        let node = arena.get(id);
+        let primitive = node.kind.primitive()?;
+        let len = primitive.content()?.len();
+        let clamp = |o: usize| o.min(len);
+        let anchor = primitive.snap_offset(&node.state, clamp(active.anchor))
+            .unwrap_or_else(|| clamp(active.anchor));
+        let focus = primitive.snap_offset(&node.state, clamp(active.focus))
+            .unwrap_or_else(|| clamp(active.focus));
+        let (a, f) = primitive.expand_selection(&node.state, anchor, focus, active.granularity)?;
+        Some((ContentSpan::new(a, f), active.granularity))
+    };
     let Some(root) = root else {
         if arena.is_valid(active.anchor_node) {
-            let anchor = snap_to_boundary(&node_content(arena, active.anchor_node), active.anchor.min(content_len(arena, active.anchor_node)));
-            let focus = snap_to_boundary(&node_content(arena, active.anchor_node), active.focus.min(content_len(arena, active.anchor_node)));
-            if let Some(sel) = expand_for(arena, active.anchor_node, anchor, focus, active.granularity) {
-                return vec![(active.anchor_node, sel, active.granularity)];
+            if let Some((span, gran)) = single_node_span(active.anchor_node) {
+                return vec![(active.anchor_node, span, gran)];
             }
         }
         return vec![];
@@ -403,55 +453,56 @@ fn cross_ranges(
     let ib = order.iter().position(|id| *id == active.focus_node);
     let (Some(ia), Some(ib)) = (ia, ib) else { return vec![]; };
     if active.anchor_node == active.focus_node {
-        let len = content_len(arena, active.anchor_node);
-        let anchor = snap_to_boundary(&node_content(arena, active.anchor_node), active.anchor.min(len));
-        let focus = snap_to_boundary(&node_content(arena, active.anchor_node), active.focus.min(len));
-        if let Some(sel) = expand_for(arena, active.anchor_node, anchor, focus, active.granularity) {
-            return vec![(active.anchor_node, sel, active.granularity)];
+        if let Some((span, gran)) = single_node_span(active.anchor_node) {
+            return vec![(active.anchor_node, span, gran)];
         }
         return vec![];
     }
     let (lo, hi) = if ia <= ib { (ia, ib) } else { (ib, ia) };
     let forward = ia <= ib;
+    // Multi-node path: edge leaves are clipped to their sub-range (the word
+    // boundary of the snapped endpoint toward the interior), interior leaves
+    // fully covered. Mirrors the endpoint math the single-node path skips.
+    let endpoint_span = |id: NodeId, at: usize, edge_at_start: bool| -> Option<(usize, usize)> {
+        let node = arena.get(id);
+        let primitive = node.kind.primitive()?;
+        let len = primitive.content()?.len();
+        let snapped = primitive.snap_offset(&node.state, at.min(len))
+            .unwrap_or_else(|| at.min(len));
+        let (s, e) = if edge_at_start {
+            let s = if active.granularity == SelectionGranularity::Word {
+                primitive.word_span(&node.state, snapped).map(|(s, _)| s).unwrap_or(snapped)
+            } else {
+                snapped
+            };
+            (s, len)
+        } else {
+            let e = if active.granularity == SelectionGranularity::Word {
+                primitive.word_span(&node.state, snapped).map(|(_, e)| e).unwrap_or(snapped)
+            } else {
+                snapped
+            };
+            (0, e)
+        };
+        (e > s).then_some((s, e))
+    };
     let mut out = Vec::with_capacity(hi - lo + 1);
     for (i, id) in order.iter().copied().enumerate() {
         if i < lo || i > hi { continue; }
         let len = content_len(arena, id);
         if id == active.anchor_node {
-            let a = snap_to_boundary(&node_content(arena, id), active.anchor.min(len));
-            let (s, e) = if forward {
-                let s = if active.granularity == SelectionGranularity::Word { word_bounds(&node_content(arena, id), a).0 } else { a };
-                (s, len)
-            } else {
-                let e = if active.granularity == SelectionGranularity::Word { word_bounds(&node_content(arena, id), a).1 } else { a };
-                (0, e)
-            };
-            if e > s {
-                out.push((id, TextSelection { anchor: if forward { s } else { e }, focus: if forward { len } else { 0 } }, SelectionGranularity::Character));
+            if let Some((s, e)) = endpoint_span(id, active.anchor, forward) {
+                out.push((id, ContentSpan::new(if forward { s } else { e }, if forward { e } else { s }), SelectionGranularity::Character));
             }
         } else if id == active.focus_node {
-            let f = snap_to_boundary(&node_content(arena, id), active.focus.min(len));
-            let (s, e) = if forward {
-                let e = if active.granularity == SelectionGranularity::Word { word_bounds(&node_content(arena, id), f).1 } else { f };
-                (0, e)
-            } else {
-                let s = if active.granularity == SelectionGranularity::Word { word_bounds(&node_content(arena, id), f).0 } else { f };
-                (s, len)
-            };
-            if e > s {
-                out.push((id, TextSelection { anchor: if forward { 0 } else { len }, focus: if forward { e } else { s } }, SelectionGranularity::Character));
+            if let Some((s, e)) = endpoint_span(id, active.focus, !forward) {
+                out.push((id, ContentSpan::new(if forward { s } else { e }, if forward { e } else { s }), SelectionGranularity::Character));
             }
         } else if len > 0 {
-            let fwd = forward;
-            out.push((id, if fwd { TextSelection { anchor: 0, focus: len } } else { TextSelection { anchor: len, focus: 0 } }, SelectionGranularity::Character));
+            out.push((id, if forward { ContentSpan::new(0, len) } else { ContentSpan::new(len, 0) }, SelectionGranularity::Character));
         }
     }
     out
-}
-
-#[inline(always)]
-fn node_content(arena: &TreeArena, id: NodeId) -> String {
-    arena.get(id).text_content().unwrap_or_default()
 }
 
 fn paint_cross_selection(
@@ -462,27 +513,19 @@ fn paint_cross_selection(
 ) -> Vec<NodeId> {
     let desired = cross_ranges(arena, root, active);
     if desired.len() == 1 && desired[0].0 == active.anchor_node && active.is_single() {
-        let (id, sel, gran) = desired[0];
+        let (id, span, _gran) = desired[0];
         for prev in prev_involved {
             if *prev != id && arena.is_valid(*prev) { clear_selection(arena, *prev); }
         }
-        if sel.is_collapsed() {
-            if arena.is_valid(id) {
-                arena.get_mut(id).state.text.text_selection = Some(sel);
-                arena.get_mut(id).state.text.selection_granularity = gran;
-                arena.mark_dirty(id, DirtyFlags::PAINT);
-            }
-            return vec![id];
-        }
-        apply_selection(arena, id, sel, gran);
+        store_span(arena, id, span);
         return vec![id];
     }
     for prev in prev_involved {
         if !desired.iter().any(|(id, _, _)| id == prev) { clear_selection(arena, *prev); }
     }
     let mut involved = Vec::with_capacity(desired.len());
-    for (id, sel, gran) in desired {
-        apply_selection(arena, id, sel, gran);
+    for (id, span, _gran) in desired {
+        store_span(arena, id, span);
         involved.push(id);
     }
     for id in [active.anchor_node, active.focus_node] {
@@ -491,42 +534,45 @@ fn paint_cross_selection(
     involved
 }
 
-pub(crate) fn current_selection(arena: &TreeArena, node: NodeId) -> Option<TextSelection> {
+/// Stores a span on a node's leaf and dirties paint. Collapsed spans are
+/// stored too (they are caret positions the leaf may render).
+fn store_span(arena: &mut TreeArena, id: NodeId, span: ContentSpan) {
+    if !arena.is_valid(id) { return; }
+    let primitive = match arena.get(id).kind.primitive_rc() {
+        Some(p) => p,
+        None => return,
+    };
+    primitive.set_selected_span(&mut arena.get_mut(id).state, Some(span));
+    arena.mark_dirty(id, DirtyFlags::PAINT);
+}
+
+pub(crate) fn current_selection(arena: &TreeArena, node: NodeId) -> Option<ContentSpan> {
     if !arena.is_valid(node) { return None; }
-    arena.get(node).state.text.text_selection
+    let node_ref = arena.get(node);
+    let primitive = node_ref.kind.primitive()?;
+    primitive.selected_span(&node_ref.state)
 }
 
 fn caret_for(arena: &TreeArena, node: NodeId, position: Point) -> Option<usize> {
     let node_ref = arena.get(node);
-    let content = node_ref.text_content()?;
-    let layout = node_ref.state.text.cached_text_layout.clone()?;
+    let primitive = node_ref.kind.primitive()?;
     let origin = arena.node_absolute_point(node);
     let local = Point::new(position.x - origin.x, position.y - origin.y);
-    Some(caret_at_point(&layout, &content, local))
-}
-
-fn expand_for(
-    arena: &TreeArena,
-    node: NodeId,
-    anchor: usize,
-    focus: usize,
-    granularity: SelectionGranularity,
-) -> Option<TextSelection> {
-    let content = arena.get(node).text_content()?;
-    Some(expand_selection(&content, anchor, focus, granularity))
-}
-
-fn apply_selection(arena: &mut TreeArena, node: NodeId, selection: TextSelection, granularity: SelectionGranularity) {
-    if !arena.is_valid(node) || text_is_empty(arena, node) { return; }
-    arena.get_mut(node).state.text.text_selection = Some(selection);
-    arena.get_mut(node).state.text.selection_granularity = granularity;
-    arena.mark_dirty(node, DirtyFlags::PAINT);
+    primitive.caret_at(&node_ref.state, local)
 }
 
 fn clear_selection(arena: &mut TreeArena, node: NodeId) {
     if !arena.is_valid(node) { return; }
-    if arena.get(node).state.text.text_selection.is_some() {
-        arena.get_mut(node).state.text.text_selection = None;
+    let has_selection = {
+        let node_ref = arena.get(node);
+        node_ref
+            .kind
+            .primitive()
+            .is_some_and(|p| p.selected_span(&node_ref.state).is_some())
+    };
+    if has_selection {
+        let primitive = arena.get(node).kind.primitive_rc().unwrap();
+        primitive.set_selected_span(&mut arena.get_mut(node).state, None);
         arena.mark_dirty(node, DirtyFlags::PAINT);
     }
 }

@@ -13,7 +13,7 @@ use crate::foundation::{
 };
 use crate::layout::allocate_cross::resolve_child_cross;
 use crate::layout::allocate_main::{allocate_main_axis, MainAxisItems};
-use crate::layout::engine::layout_node_with_text;
+use crate::layout::engine::layout_node_full;
 use crate::layout::measure::{compute_child_desired, compute_child_desired_for_height};
 use crate::layout::report::LayoutResult;
 use crate::tree::{DirtyFlags, NodeId, TreeArena};
@@ -225,7 +225,7 @@ pub(crate) fn layout_wrapped_horizontal(
             );
             cursor += plan.sizes[k] + plan.gap_px;
             place_wrapped_child(arena, child, rect);
-            layout_node_with_text(
+            layout_node_full(
                 arena,
                 child,
                 Constraints::tight(rect.width, rect.height),
@@ -361,7 +361,7 @@ pub(crate) fn layout_wrapped_vertical(
             );
             cursor += plan.sizes[k] + plan.gap_px;
             place_wrapped_child(arena, child, rect);
-            layout_node_with_text(
+            layout_node_full(
                 arena,
                 child,
                 Constraints::tight(rect.width, rect.height),

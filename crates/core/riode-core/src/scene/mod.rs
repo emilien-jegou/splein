@@ -61,6 +61,7 @@
 pub mod chunk;
 pub mod command;
 pub mod context;
+pub mod glyph;
 pub mod image;
 pub mod scene;
 pub mod settle;
@@ -71,11 +72,12 @@ pub mod stack;
 pub use chunk::SceneChunk;
 pub use command::{LayerId, SceneCommand};
 pub use context::PaintContext;
+pub use glyph::{FontData, FontRef, FontVariation, GlyphLine, GlyphPoint, GlyphRun};
 pub use image::ImageSource;
 pub use scene::Scene;
 pub use sink::{
-    chunk_base, lower_chunk, sink_ignored_counts, PlacedClip, PlacedImage, PlacedLayer,
-    PlacedText, SceneSink, SinkDiagnostics, TextRaster,
+    chunk_base, lower_chunk, sink_ignored_counts, PlacedClip, PlacedGlyphs, PlacedImage,
+    PlacedLayer, SceneSink, SinkDiagnostics, GlyphRaster,
 };
 pub use settle::RectSettle;
 pub use snap::{

@@ -10,6 +10,10 @@ use crate::tree::node::LayoutNode;
 use crate::tree::registry::KeyRegistry;
 use smallvec::SmallVec;
 
+/// Frames the viewport-resize window stays open after a resize (see
+/// `note_viewport_resize`).
+const RESIZE_HINT_FRAMES: u8 = 6;
+
 struct Slot {
     node: LayoutNode,
     generation: u32,
@@ -60,6 +64,10 @@ pub struct TreeArena {
     /// Frame stamp for `LayoutNode::abs_tx` caching [STAGE1 #15].
     /// See `bump_tx_frame` for the invalidation discipline.
     pub tx_frame: u64,
+    /// Frames remaining in the viewport-resize window. While non-zero,
+    /// content measures against nearby size buckets instead of cold-shaping
+    /// at every new width (see `MeasureCtx::resize_window`).
+    resize_window: u8,
 }
 
 impl TreeArena {
@@ -72,7 +80,25 @@ impl TreeArena {
             keys: KeyRegistry::new(),
             dirty_outbox: SmallVec::new(),
             tx_frame: 1,
+            resize_window: 0,
         }
+    }
+
+    /// Opens (or refreshes) the viewport-resize window: content reshapes
+    /// against nearby size buckets for the next few frames.
+    pub fn note_viewport_resize(&mut self) {
+        self.resize_window = RESIZE_HINT_FRAMES;
+    }
+
+    /// Ages the viewport-resize window by one frame.
+    pub fn tick_resize_window(&mut self) {
+        self.resize_window = self.resize_window.saturating_sub(1);
+    }
+
+    /// Whether the viewport resized within the last few frames.
+    #[inline(always)]
+    pub fn resize_window_active(&self) -> bool {
+        self.resize_window > 0
     }
 
     /// Inserts a layout node and returns its generational identifier.
@@ -195,17 +221,18 @@ impl TreeArena {
     /// converges in a frame or two, then this reports nothing and idle
     /// stays idle. Regions are the last painted bounds expanded by the
     /// max single-frame nudge, covering old and new pixels.
-    pub fn unsettled_text_bounds(&self) -> SmallVec<[ResolvedRect; 4]> {
+    pub fn unsettled_content_bounds(&self) -> SmallVec<[ResolvedRect; 4]> {
         let mut out = SmallVec::new();
         for slot in &self.slots {
             if !slot.is_active {
                 continue;
             }
-            // Only leaves carry settle placement; groups never glide.
-            if !slot.node.kind.is_leaf() {
-                continue;
-            }
-            if !slot.node.state.text.placement.needs_settle() {
+            // Only leaves carry settle-able content; groups never glide.
+            let primitive = match slot.node.kind.primitive() {
+                Some(p) => p,
+                None => continue,
+            };
+            if primitive.content_settled(&slot.node.state) {
                 continue;
             }
             if let Some(b) = slot.node.state.paint.last_painted_bounds {

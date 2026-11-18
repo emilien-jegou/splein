@@ -1,7 +1,7 @@
 // Single responsibility: Routing pointer events through the hit chain to per-node handlers.
 
 use super::selection::{
-    current_selection, selectable_text, ActiveSelection, PendingPress,
+    current_selection, selectable, ActiveSelection, PendingPress,
 };
 use crate::foundation::Key;
 use crate::foundation::Point;
@@ -10,10 +10,6 @@ use crate::input::handlers::Propagation;
 use crate::input::hit::{hit_chain, HitNode, HitTest};
 use crate::input::keyboard::{KeyCode, KeyEvent};
 use crate::input::tracker::{PointerTracker, TrackerChange};
-use crate::text::selection::{
-    caret_line_col, line_byte_ranges, move_grapheme, offset_at_visual_line, snap_to_boundary,
-    word_edge, TextSelection,
-};
 use crate::tree::TreeArena;
 use crate::tree::NodeId;
 
@@ -91,7 +87,7 @@ impl PointerRouter {
             self.hovered
         };
         match node {
-            Some(id) if arena.is_valid(id) && selectable_text(arena, id) => CursorIcon::Text,
+            Some(id) if arena.is_valid(id) && selectable(arena, id) => CursorIcon::Text,
             _ => CursorIcon::Default,
         }
     }
@@ -103,18 +99,6 @@ impl PointerRouter {
 
     pub fn clipboard(&self) -> Option<&str> {
         self.clipboard.as_deref()
-    }
-
-    pub fn has_visible_caret(&self, arena: &TreeArena) -> bool {
-        match self.focused {
-            Some(id) if arena.is_valid(id) => arena
-                .get(id)
-                .state
-                .text
-                .text_selection
-                .is_some_and(|s| s.is_collapsed()),
-            _ => false,
-        }
     }
 
     pub fn advance_clock(&mut self, dt: f32) { self.clock += dt; }
@@ -163,7 +147,7 @@ impl PointerRouter {
                     }
                     self.press_chain = press_chain;
                     let draggable = self.press_chain.iter().any(|id| {
-                        arena.get(*id).state.input.handlers.handles_drag() || selectable_text(&*arena, *id)
+                        arena.get(*id).state.input.handlers.handles_drag() || selectable(&*arena, *id)
                     });
                     self.tracker.set_drag_enabled(draggable);
                     if absorbs_handlers_only(&*arena, target) {
@@ -326,98 +310,37 @@ impl PointerRouter {
         if matches!(key.code, KeyCode::PageUp | KeyCode::PageDown | KeyCode::Char(' ')) {
             self.fire_key_chain(arena, key);
         }
-        let Some(node) = self.focused.filter(|n| arena.is_valid(*n) && selectable_text(arena, *n)) else {
+        let Some(node) = self.focused.filter(|n| arena.is_valid(*n) && selectable(arena, *n)) else {
             return self.fire_key_chain(arena, key);
         };
 
-        let Some(content) = arena.get(node).text_content() else { return false; };
-        let Some(layout) = arena.get(node).state.text.cached_text_layout.clone() else { return false; };
-        let content = content.to_string();
-
-        if content.is_empty() || layout.lines.is_empty() { return false; }
-        let len = content.len();
-        let clamp = |o: usize| snap_to_boundary(&content, o.min(len));
-        let current = current_selection(arena, node);
-        let caret = current.map(|s| s.focus).unwrap_or(0).min(len);
-        let anchor = current.map(|s| s.anchor).unwrap_or(caret).min(len);
-        let collapsed = current.is_none_or(|s| s.is_collapsed());
-
+        // Ctrl+C: the clipboard is engine state, so the copy reads the active
+        // selection through the leaves' protocol here, before delegation.
+        // (With no laid-out content no span can exist anywhere, so skipping
+        // the old content/line gates for the copy path is behavior-identical.)
         if matches!(key.code, KeyCode::Char(_)) && key.command_modifier() {
             if let KeyCode::Char(c) = key.code {
-                match c.to_ascii_lowercase() {
-                    'a' => {
-                        return self.apply_key_selection(arena, node, TextSelection { anchor: 0, focus: len });
+                if c.to_ascii_lowercase() == 'c' {
+                    if let Some(copied) = self.clipboard_text_for(arena) {
+                        if !copied.is_empty() { self.clipboard = Some(copied); }
                     }
-                    'c' => {
-                        if let Some(text) = self.clipboard_text_for(arena) {
-                            if !text.is_empty() { self.clipboard = Some(text); }
-                        }
-                        return false;
-                    }
-                    _ => return false,
+                    return false;
                 }
             }
         }
 
-        let shift = key.shift;
-        let extend = |a: usize, f: usize| if shift { (a, f) } else { (f, f) };
-        let mut keep_goal = false;
-        let next: Option<(usize, usize)> = match key.code {
-            KeyCode::Escape => Some((caret, caret)),
-            KeyCode::Left => {
-                if key.word_modifier() {
-                    let f = word_edge(&content, caret, -1);
-                    Some(extend(anchor, f))
-                } else if !shift && !collapsed {
-                    let c = anchor.min(caret);
-                    Some((c, c))
-                } else {
-                    let f = move_grapheme(&content, caret, -1);
-                    Some(extend(anchor, f))
-                }
-            }
-            KeyCode::Right => {
-                if key.word_modifier() {
-                    let f = word_edge(&content, caret, 1);
-                    Some(extend(anchor, f))
-                } else if !shift && !collapsed {
-                    let c = anchor.max(caret);
-                    Some((c, c))
-                } else {
-                    let f = move_grapheme(&content, caret, 1);
-                    Some(extend(anchor, f))
-                }
-            }
-            KeyCode::Up | KeyCode::Down => {
-                let dir = if matches!(key.code, KeyCode::Up) { -1 } else { 1 };
-                let Some(v) = caret_line_col(&layout, &content, caret) else { return false; };
-                let (line, x) = v;
-                let gx = self.key_goal_x.unwrap_or(x);
-                let target = (line as i32 + dir).clamp(0, layout.lines.len() as i32 - 1) as usize;
-                let Some(f) = offset_at_visual_line(&layout, &content, target, gx) else { return false; };
-                self.key_goal_x = Some(gx);
-                keep_goal = true;
-                Some(extend(anchor, f))
-            }
-            KeyCode::Home | KeyCode::End => {
-                let f = if key.word_modifier() {
-                    if matches!(key.code, KeyCode::Home) { 0 } else { len }
-                } else {
-                    let Some((line, _)) = caret_line_col(&layout, &content, caret) else { return false; };
-                    let ranges = line_byte_ranges(&layout, &content);
-                    let (ls, le) = ranges[line];
-                    if matches!(key.code, KeyCode::Home) { ls } else { le }
-                };
-                Some(extend(anchor, f))
-            }
-            KeyCode::PageUp | KeyCode::PageDown => return false,
-            KeyCode::Char(_) => return false,
+        // Every other key is content navigation: the focused leaf interprets
+        // it against its own content (arrows, word edges, line boundaries,
+        // select-all). `None` = not navigation; the router tracks focus, the
+        // vertical goal-x memory, and the unchanged-span gate, exactly as
+        // before.
+        let Some(primitive) = arena.get(node).kind.primitive_rc() else { return false; };
+        let Some((span, goal)) = primitive.key_on_content(&arena.get(node).state, key, self.key_goal_x) else {
+            return false;
         };
-        if !keep_goal { self.key_goal_x = None; }
-        let Some((a, f)) = next else { return false };
-        let sel = TextSelection { anchor: clamp(a), focus: clamp(f) };
-        if current == Some(sel) { return false; }
-        self.apply_key_selection(arena, node, sel)
+        self.key_goal_x = goal;
+        if current_selection(arena, node) == Some(span) { return false; }
+        self.apply_key_selection(arena, node, span)
     }
 }
 
@@ -425,7 +348,7 @@ impl PointerRouter {
 fn absorbs(arena: &TreeArena, id: NodeId) -> bool {
     !arena.get(id).state.input.handlers.is_empty()
         || arena.get(id).style.hit_test == HitTest::Opaque
-        || selectable_text(arena, id)
+        || selectable(arena, id)
 }
 
 #[inline]

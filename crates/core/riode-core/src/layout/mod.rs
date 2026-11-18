@@ -17,7 +17,7 @@
 //! 3. **Report** (`report`): every recomputed node and every cache hit lands in
 //!    [`LayoutResult`], which is what the boundary/isolation tests assert on.
 //!
-//! The entry point is [`layout_node_with_text`]; the
+//! The entry point is [`layout_node_full`]; the
 //! scheduler calls it once for a full pass or once per layout boundary for isolated
 //! passes (see [`crate::runtime::scheduler`]).
 //!
@@ -69,6 +69,6 @@ pub mod min_size;
 pub mod report;
 pub mod wrap;
 
-pub use engine::{layout_node, layout_node_with_text};
+pub use engine::{layout_node, layout_node_full};
 pub use frozen::FrozenLayout;
 pub use report::LayoutResult;

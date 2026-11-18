@@ -7,7 +7,7 @@ use std::rc::Rc;
 pub struct DynamicBindings {
     pub width: Option<Rc<dyn Fn() -> Size>>,
     pub height: Option<Rc<dyn Fn() -> Size>>,
-    pub text: Option<Rc<dyn Fn() -> String>>,
+    pub content: Option<Rc<dyn Fn() -> String>>,
     pub transform: Option<Rc<dyn Fn() -> Transform>>,
     pub paint: Option<Rc<dyn Fn() -> LayerPaint>>,
     pub presence: Option<Rc<dyn Fn() -> LayoutPresence>>,
@@ -24,7 +24,7 @@ impl DynamicBindings {
 
     #[inline(always)]
     pub fn is_empty(&self) -> bool {
-        self.width.is_none() && self.height.is_none() && self.text.is_none()
+        self.width.is_none() && self.height.is_none() && self.content.is_none()
             && self.transform.is_none() && self.paint.is_none() && self.presence.is_none()
             && self.z_index.is_none() && self.pose.as_ref().is_none_or(|p| !p.is_bound())
             && self.scroll_offset_x.is_none() && self.scroll_offset_y.is_none()
@@ -91,9 +91,10 @@ impl NodeBindings {
         false
     }
 
-    pub fn update_text(&self, content: &mut String) -> bool {
+    /// Evaluates the dynamic content closure against the retained string.
+    pub fn update_content(&self, content: &mut String) -> bool {
         let b = match &self.inner { Some(b) => b, None => return false };
-        if let Some(t) = &b.text { let f = t(); if *content != f { *content = f; return true; } }
+        if let Some(t) = &b.content { let f = t(); if *content != f { *content = f; return true; } }
         false
     }
 

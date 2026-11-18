@@ -36,7 +36,6 @@ pub fn present_one(
         let _engine_span = tracy_client::span!("riode::engine");
         engine.frame().diagnostics
     };
-    let text_ctx = engine.text_context();
     let (lw, lh) = engine.logical_size();
     let caps = OverlayCaps {
         backend: backend.tag(),
@@ -48,7 +47,6 @@ pub fn present_one(
     for ext in extensions.iter_mut() {
         ext.render_overlay(
             &mut OverlayPainter::new(engine.scene_mut()),
-            text_ctx.as_ref(),
             &caps,
             &diag,
         );

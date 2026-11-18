@@ -64,13 +64,13 @@ impl LayoutNode {
     }
 
     #[inline(always)]
-    pub fn text_content(&self) -> Option<String> { self.kind.text_content() }
+    pub fn content(&self) -> Option<String> { self.kind.content() }
 
     #[inline(always)]
-    pub fn is_text_empty(&self) -> bool { self.text_content().is_none_or(|s| s.is_empty()) }
+    pub fn is_content_empty(&self) -> bool { self.content().is_none_or(|s| s.is_empty()) }
 
     #[inline(always)]
-    pub fn text_len(&self) -> usize { self.text_content().map_or(0, |s| s.len()) }
+    pub fn content_len(&self) -> usize { self.content().map_or(0, |s| s.len()) }
 
     #[inline(always)]
     pub fn effective_transform(&self) -> Transform {

@@ -68,6 +68,7 @@ fn measure_intrinsic_uncached(
     }
 
     let style = arena.get(node_id).style.clone();
+    let resize_window = arena.resize_window_active();
     let node = arena.get_mut(node_id);
     let kind = &node.kind;
     let state = &mut node.state;
@@ -77,7 +78,7 @@ fn measure_intrinsic_uncached(
     let raw = primitive.measure(
         &style,
         state,
-        &MeasureCtx { constraints, for_height },
+        &MeasureCtx { constraints, for_height, resize_window },
     );
 
     let pad = style.padding;
@@ -108,7 +109,7 @@ pub(crate) fn aspect_fit_height(
     Some(w / ratio)
 }
 
-pub fn fit_text_run_to_width(arena: &mut TreeArena, id: NodeId, width: f32) {
+pub fn refit_leaf_to_width(arena: &mut TreeArena, id: NodeId, width: f32, resize_window: bool) {
     let style = arena.get(id).style.clone();
     if !arena.get(id).kind.is_leaf() {
         return;
@@ -117,7 +118,7 @@ pub fn fit_text_run_to_width(arena: &mut TreeArena, id: NodeId, width: f32) {
     let kind = &node.kind;
     let state = &mut node.state;
     if let Some(primitive) = kind.primitive() {
-        primitive.refit_to_width(&style, state, width);
+        primitive.refit_to_width(&style, state, width, resize_window);
     }
 }
 

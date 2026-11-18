@@ -103,5 +103,5 @@ pub use kind::{LeafChange, MeasureCtx, NodeKind, Primitive};
 pub use node::{LayoutNode, PaintLayer};
 pub use registry::KeyRegistry;
 pub use router::SubscriberRouter;
-pub use state::{CoreState, InputState, NodeState, PaintState, SceneState, TextState};
+pub use state::{CoreState, InputState, LeafStateSlot, NodeState, PaintState, SceneState};
 pub use style::NodeStyle;

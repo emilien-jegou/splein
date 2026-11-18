@@ -3,23 +3,25 @@
 use std::any::Any;
 use std::rc::Rc;
 
-use crate::foundation::{Constraints, Direction, IntrinsicSize, ResolvedRect};
+use crate::foundation::{Constraints, Direction, IntrinsicSize, Point, ResolvedRect};
+use crate::input::keyboard::KeyEvent;
+use crate::input::selection::{ContentSpan, SelectionGranularity};
 use crate::scene::context::PaintContext;
 
-use crate::text::selection::TextSelection;
-use crate::text::TextContext;
 use crate::tree::binding::NodeBindings;
 use crate::tree::flags::DirtyFlags;
 use crate::tree::state::NodeState;
 use crate::tree::style::NodeStyle;
 
 
-/// Inputs to the measure phase: the offered constraints and which dimension
-/// the intrinsic is probing. (Text leaves reach shaping through the process
-/// global `crate::text::shared_text`, not through measurements.)
+/// Inputs to the measure phase: the offered constraints, which dimension
+/// the intrinsic is probing, and whether the viewport resized within the
+/// last few frames (content leaves may reuse nearby size buckets instead
+/// of cold-shaping at every new width).
 pub struct MeasureCtx {
     pub constraints: Constraints,
     pub for_height: bool,
+    pub resize_window: bool,
 }
 
 /// What a same-type re-reconcile absorbed into a retained leaf.
@@ -56,16 +58,17 @@ pub trait Primitive {
         let size = self.measure(
             style,
             &mut NodeState::default(),
-            &MeasureCtx { constraints: Constraints::UNCONSTRAINED, for_height: false },
+            &MeasureCtx { constraints: Constraints::UNCONSTRAINED, for_height: false, resize_window: false },
         );
         if axis == Direction::Horizontal { size.width } else { size.height }
     }
 
     /// Layout phase: re-shape at the exact inline size the parent assigned.
-    /// Only leaves whose content re-flows to width (text) do anything; the
-    /// default is a no-op.
-    fn refit_to_width(&self, style: &NodeStyle, state: &mut NodeState, width: f32) {
-        let _ = (style, state, width);
+    /// Only leaves whose content re-flows to width (e.g. paragraphs) do
+    /// anything; the default is a no-op. `resize_window` carries the
+    /// viewport-resize hint from [`MeasureCtx`].
+    fn refit_to_width(&self, style: &NodeStyle, state: &mut NodeState, width: f32, resize_window: bool) {
+        let _ = (style, state, width, resize_window);
     }
 
     /// Paint phase: emit display list commands for this leaf's content box.
@@ -89,7 +92,7 @@ pub trait Primitive {
         false
     }
 
-    /// Input phase: whether this leaf hosts interactive text selection.
+    /// Input phase: whether this leaf hosts interactive content selection.
     fn selectable(&self) -> bool {
         false
     }
@@ -99,10 +102,81 @@ pub trait Primitive {
         None
     }
 
-    /// Input phase: the selected substring for a normalized range, if this
-    /// leaf carries selectable text.
-    fn selection_text(&self, selection: TextSelection) -> Option<String> {
-        let _ = selection;
+    // --- Content-interaction protocol -----------------------------------
+    //
+    // The engine routes pointer/key/focus events; the LEAF interprets them
+    // against its own content (caret hit-testing, word boundaries, visual
+    // lines — all geometry the engine never sees). Every method defaults to
+    // "not supported"; a leaf opts in per capability. Selection state itself
+    // lives in the leaf's opaque [`NodeState::leaf_state`] slot.
+
+    /// Maps a local point to a byte offset into this leaf's content.
+    fn caret_at(&self, state: &NodeState, local: Point) -> Option<usize> {
+        let _ = (state, local);
+        None
+    }
+
+    /// Expands an anchor/focus pair to the selection span the leaf's
+    /// granularity rules produce (word/paragraph snapping).
+    fn expand_selection(
+        &self,
+        state: &NodeState,
+        anchor: usize,
+        focus: usize,
+        granularity: SelectionGranularity,
+    ) -> Option<(usize, usize)> {
+        let _ = (state, anchor, focus, granularity);
+        None
+    }
+
+    /// Snaps an offset to the nearest content boundary (grapheme edge).
+    fn snap_offset(&self, state: &NodeState, offset: usize) -> Option<usize> {
+        let _ = (state, offset);
+        None
+    }
+
+    /// The word span containing `offset`.
+    fn word_span(&self, state: &NodeState, offset: usize) -> Option<(usize, usize)> {
+        let _ = (state, offset);
+        None
+    }
+
+    /// Interprets a key event against this leaf's content (arrow navigation,
+    /// word edges, line boundaries, select-all). Returns the new selection
+    /// span plus the vertical-navigation goal x to remember (`None` resets
+    /// it). `None` return: the key is not content navigation.
+    fn key_on_content(
+        &self,
+        state: &NodeState,
+        event: &KeyEvent,
+        goal_x: Option<f32>,
+    ) -> Option<(ContentSpan, Option<f32>)> {
+        let _ = (state, event, goal_x);
+        None
+    }
+
+    /// The selection span this leaf currently stores, if any.
+    fn selected_span(&self, state: &NodeState) -> Option<ContentSpan> {
+        let _ = state;
+        None
+    }
+
+    /// Stores (or clears) this leaf's selection span.
+    fn set_selected_span(&self, state: &mut NodeState, span: Option<ContentSpan>) {
+        let _ = (state, span);
+    }
+
+    /// Whether this leaf's content has finished settling (no glide, no
+    /// pending placement). Drives the idle-skip backstop: unsettled content
+    /// keeps re-emitting until it converges.
+    fn content_settled(&self, state: &NodeState) -> bool {
+        let _ = state;
+        true
+    }
+
+    /// The substring of this leaf's content in a normalized byte range.
+    fn content_in_range(&self, state: &NodeState, start: usize, end: usize) -> Option<String> {
+        let _ = (state, start, end);
         None
     }
 
@@ -156,11 +230,7 @@ impl NodeKind {
         self.primitive().is_some_and(|p| p.selectable())
     }
 
-    pub fn text_content(&self) -> Option<String> {
+    pub fn content(&self) -> Option<String> {
         self.primitive().and_then(|p| p.content())
-    }
-
-    pub fn selection_text(&self, selection: TextSelection) -> Option<String> {
-        self.primitive().and_then(|p| p.selection_text(selection))
     }
 }

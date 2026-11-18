@@ -70,18 +70,36 @@ impl ElementNode for LeafDef {
         if m_sub.is_some() { runtime.borrow_mut().pop_observer(); }
 
         let old = arena.get(id).kind.primitive_rc();
-        let change: LeafChange = match old.as_ref() {
-            Some(prev) => prev.reconcile(&*fresh).unwrap_or(LeafChange {
-                dirty: DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
-                clear_selection: true,
-            }),
-            None => LeafChange {
-                dirty: DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
-                clear_selection: true,
+        let (change, same_type): (LeafChange, bool) = match old.as_ref() {
+            Some(prev) => match prev.reconcile(&*fresh) {
+                Some(c) => (c, true),
+                None => (
+                    LeafChange {
+                        dirty: DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
+                        clear_selection: true,
+                    },
+                    false,
+                ),
             },
+            None => (
+                LeafChange {
+                    dirty: DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
+                    clear_selection: true,
+                },
+                false,
+            ),
         };
 
-        if change.clear_selection { arena.get_mut(id).state.text.text_selection = None; }
+        if change.clear_selection && same_type {
+            fresh.set_selected_span(&mut arena.get_mut(id).state, None);
+        }
+        // A leaf-type change invalidates the previous leaf's opaque state
+        // outright: the slot is typed by the leaf implementation, and the
+        // fresh instance starts from a clean state exactly as the old one
+        // did (selection included).
+        if !same_type {
+            arena.get_mut(id).state.leaf_state = None;
+        }
         apply_leaf_style(arena, id, &self.props, change.dirty);
         arena.get_mut(id).kind = NodeKind::Leaf(fresh);
         id
@@ -119,19 +137,4 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
     if changed || extra != DirtyFlags::NONE {
         arena.mark_dirty(id, DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT | extra);
     }
-}
-
-pub fn plain_text<P: crate::reactive::prop::IntoProp<String>>(content: P) -> Element {
-    use crate::reactive::prop::Prop;
-    use crate::text::leaf::TextLeaf;
-    use crate::text::TextConfig;
-    let content = content.into_prop();
-    let dynamic = content.is_dynamic();
-    let resolved = match &content { Prop::Static(s) => s.clone(), _ => String::new() };
-    Element::new(LeafDef {
-        props: LeafProps::default(),
-        primitive: Rc::new(TextLeaf::new(TextConfig { content: resolved, ..TextConfig::default() })),
-        bindings: DynamicBindings { text: content.dynamic_closure(), ..Default::default() },
-        dynamic,
-    })
 }

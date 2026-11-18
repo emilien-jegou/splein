@@ -3,7 +3,7 @@
 use crate::app::painter::OverlayPainter;
 use crate::foundation::{Color, DamageRegion, ResolvedRect};
 use crate::runtime::{Engine, FrameDiagnostics};
-use crate::text::TextRuntime;
+
 #[cfg(feature = "desktop")]
 use winit::event::WindowEvent;
 
@@ -51,7 +51,6 @@ pub trait AppExtension {
     fn render_overlay(
         &mut self,
         _paint: &mut OverlayPainter<'_>,
-        _text_ctx: &dyn TextRuntime,
         _caps: &OverlayCaps,
         _diagnostics: &FrameDiagnostics,
     ) {

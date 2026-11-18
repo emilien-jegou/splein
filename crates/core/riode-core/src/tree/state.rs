@@ -8,13 +8,10 @@
 use crate::foundation::{Key, LayoutPresence, ResolvedRect, Transform};
 use crate::input::handlers::NodeHandlers;
 use crate::scene::SceneChunk;
-use crate::text::selection::{SelectionGranularity, TextSelection};
-use crate::text::TextLayout;
-use crate::text::TextPlacement;
 use crate::tree::binding::NodeBindings;
 use crate::tree::cache::LayoutCache;
 use crate::tree::flags::DirtyFlags;
-use std::sync::Arc;
+use std::rc::Rc;
 
 /// Invalidation flags, layout caches, bindings, and identity: owned by the tree itself.
 #[derive(Default, Clone)]
@@ -59,6 +56,16 @@ pub struct CoreState {
     pub subtree_static: Option<bool>,
 }
 
+/// Opaque per-node state owned by a leaf implementation (cached layouts,
+/// selection, settle placement — whatever the leaf keeps across frames).
+///
+/// The engine never looks inside: the leaf stores an `Rc` of its own state
+/// type here on first touch and downcasts it back on every access. The slot
+/// survives same-type re-reconciles (the state must outlive leaf *instances*,
+/// which are replaced whenever their declaration changes), and a leaf whose
+/// type does not match simply replaces the slot.
+pub type LeafStateSlot = Option<Rc<dyn std::any::Any>>;
+
 /// Pointer interaction state: owned by the input domain.
 #[derive(Default, Clone)]
 pub struct InputState {
@@ -67,28 +74,9 @@ pub struct InputState {
     /// Kept beside the bindings because both are per-node closures that survive
     /// reconciliation behind one pointer clone.
     pub handlers: NodeHandlers,
-    /// Whether this node owns keyboard focus for selection editing.
-    ///
-    /// keeping the range for the selection API.
-    pub text_focused: bool,
-}
-
-/// Shaped text and selection state: owned by the text domain.
-#[derive(Default, Clone)]
-pub struct TextState {
-    /// Pre-shaped text layout retained from layout pass (zero mutex locks during paint).
-    pub cached_text_layout: Option<Arc<TextLayout>>,
-    /// Ephemeral mouse selection for selectable text (readonly MVP).
-    ///
-    /// Owned by the engine's pointer router, not by reconciliation: a drag
-    /// writes it per sample and only dirties paint, never layout. Cleared when
-    /// the content changes or a press lands elsewhere.
-    pub text_selection: Option<TextSelection>,
-    /// Click-count granularity latched for the active selection gesture.
-    pub selection_granularity: SelectionGranularity,
-    /// Desired/displayed Y record driving the subpixel-while-moving /
-    /// integer-when-resting decision, owned per node. See [`TextPlacement`].
-    pub placement: TextPlacement,
+    /// Whether this node owns keyboard focus for content interaction
+    /// (selection editing, key-driven navigation).
+    pub content_focused: bool,
 }
 
 /// Retained paint output: owned by the scene domain.
@@ -121,7 +109,8 @@ pub struct PaintState {
 pub struct NodeState {
     pub core: CoreState,
     pub input: InputState,
-    pub text: TextState,
+    /// Opaque state owned by the leaf implementation (see [`LeafStateSlot`]).
+    pub leaf_state: LeafStateSlot,
     pub scene: SceneState,
     pub paint: PaintState,
 }

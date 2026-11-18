@@ -15,7 +15,7 @@
 // stays out of the items.
 //
 // `DrawRect`/`DrawShadow` and the folded opacity are gone: a node's paint is
-// its material layer, so the sink's primitives are text, image and the
+// its material layer, so the sink's primitives are glyph runs, images and the
 // layer open/close pair.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -23,15 +23,15 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use crate::foundation::{Color, LayerPaint, Point, ResolvedRect, Transform};
 use crate::scene::chunk::SceneChunk;
 use crate::scene::command::SceneCommand;
+use crate::scene::glyph::GlyphRun;
 use crate::scene::image::ImageSource;
 use crate::scene::stack::SceneStack;
-use crate::text::layout::TextLayout;
 use std::sync::Arc;
 
-/// Which raster path a text run takes. Decided by core from the absolute
+/// Which raster path a glyph run takes. Decided by core from the absolute
 /// transform — engines just branch to their existing implementations.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum TextRaster {
+pub enum GlyphRaster {
     /// Translation-only: integer-anchored analytic blits.
     Aligned,
     /// Scale/skew/rotation present: exact fractional placement.
@@ -47,16 +47,16 @@ pub struct PlacedClip {
     pub transform: Transform,
 }
 
-/// A shaped text run, fully placed. `origin` is absolute in chunk-local
+/// A shaped glyph run, fully placed. `origin` is absolute in chunk-local
 /// space with the settle adjustment already baked in — the engine adds its
 /// root device transform and rasterizes.
 #[derive(Clone, Debug)]
-pub struct PlacedText<'a> {
+pub struct PlacedGlyphs<'a> {
     pub origin: Point,
-    pub layout: &'a Arc<TextLayout>,
+    pub run: &'a Arc<GlyphRun>,
     pub color: Color,
     pub transform: Transform,
-    pub raster: TextRaster,
+    pub raster: GlyphRaster,
 }
 
 /// A raster image quad, fully placed.
@@ -92,17 +92,17 @@ fn warn_ignored(what: &'static str, flag: &AtomicBool, counter: &AtomicU64) {
 /// primitive — visible degradation, not a crash.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SinkDiagnostics {
-    pub ignored_text: u64,
+    pub ignored_glyph_runs: u64,
     pub ignored_image: u64,
 }
 
-static IGNORED_TEXT: AtomicU64 = AtomicU64::new(0);
+static IGNORED_GLYPH_RUNS: AtomicU64 = AtomicU64::new(0);
 static IGNORED_IMAGE: AtomicU64 = AtomicU64::new(0);
 
 /// Snapshot of the cumulative ignored-primitive counters.
 pub fn sink_ignored_counts() -> SinkDiagnostics {
     SinkDiagnostics {
-        ignored_text: IGNORED_TEXT.load(Ordering::Relaxed),
+        ignored_glyph_runs: IGNORED_GLYPH_RUNS.load(Ordering::Relaxed),
         ignored_image: IGNORED_IMAGE.load(Ordering::Relaxed),
     }
 }
@@ -116,10 +116,10 @@ pub trait SceneSink {
     fn push_clip(&mut self, _clip: &PlacedClip) {}
     /// Pops the most recent clip mask.
     fn pop_clip(&mut self) {}
-    /// Paints a placed text run.
-    fn text(&mut self, _t: &PlacedText) {
+    /// Paints a placed glyph run.
+    fn glyphs(&mut self, _g: &PlacedGlyphs) {
         static WARNED: AtomicBool = AtomicBool::new(false);
-        warn_ignored("text", &WARNED, &IGNORED_TEXT);
+        warn_ignored("glyphs", &WARNED, &IGNORED_GLYPH_RUNS);
     }
     /// Paints a placed image.
     fn image(&mut self, _i: &PlacedImage) {
@@ -152,9 +152,9 @@ pub fn chunk_base(chunk: &SceneChunk) -> Transform {
 /// Lowers one chunk's command stream into sink calls — the single stack walk
 /// in the codebase. `base` is the chunk base (`translate(abs_origin) *
 /// placement`, see [`chunk_base`]); it is the walk's root frame, so absolute
-/// transforms — including the text raster verdict — account for placement
-/// scale. Transforms are absolute in chunk-local space, text carries its
-/// settle rounding and raster path.
+/// transforms — including the glyph raster verdict — account for placement
+/// scale. Transforms are absolute in chunk-local space, glyph runs carry
+/// their settle rounding and raster path.
 pub fn lower_chunk(
     commands: &[SceneCommand],
     base: &Transform,
@@ -182,21 +182,21 @@ pub fn lower_chunk(
                 })
             }
             SceneCommand::EndLayer { .. } => sink.end_layer(),
-            SceneCommand::DrawText {
+            SceneCommand::DrawGlyphs {
                 origin,
-                layout,
+                run,
                 color,
             } => {
                 let t = stack.transform();
-                sink.text(&PlacedText {
+                sink.glyphs(&PlacedGlyphs {
                     origin: *origin,
-                    layout,
+                    run,
                     color: *color,
                     transform: t,
                     raster: if crate::scene::has_scale_or_skew(&t) {
-                        TextRaster::Transformed
+                        GlyphRaster::Transformed
                     } else {
-                        TextRaster::Aligned
+                        GlyphRaster::Aligned
                     },
                 })
             }

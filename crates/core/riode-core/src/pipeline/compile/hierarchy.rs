@@ -16,7 +16,7 @@ pub fn compile_node_hierarchy(
     viewport: ResolvedRect,
     parent_tx: Transform,
     is_stacking_root: bool,
-    caret_visible: bool,
+    resize_window: bool,
 ) {
     let node = arena.get(id);
     // A stacking context root offsets its chunk from the inherited origin; flow nodes nest locally.
@@ -106,7 +106,7 @@ pub fn compile_node_hierarchy(
             node_mut,
             chunk,
             LayerId::from_packed(id.packed()),
-            caret_visible,
+            resize_window,
             abs_origin.y,
             Some(paint),
             &layer,
@@ -132,7 +132,7 @@ pub fn compile_node_hierarchy(
                 viewport,
                 own_tx,
                 false,
-                caret_visible,
+                resize_window,
             );
         }
     }

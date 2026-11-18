@@ -3,20 +3,20 @@
 use crate::foundation::{Color, Point, ResolvedRect, Transform};
 use crate::scene::chunk::SceneChunk;
 use crate::scene::command::{LayerId, SceneCommand};
+use crate::scene::glyph::GlyphRun;
 use crate::scene::image::ImageSource;
-use crate::text::layout::TextLayout;
 use std::sync::Arc;
 
 /// Context provided to primitives to record display list commands directly into a chunk.
 ///
-/// A custom primitive paints images or shaped text — anything
-/// with its own raster path. Frame inputs (text shaping context, layer identity,
-/// caret blink, absolute Y origin) come along so a text leaf can paint without
-/// the compile pass knowing anything about text.
+/// A custom primitive paints images or glyph runs — anything with its own
+/// raster path. Frame inputs (layer identity, resize window, absolute Y
+/// origin) come along so a content leaf can paint without the compile pass
+/// knowing what the content is.
 pub struct PaintContext<'a> {
     chunk: &'a mut SceneChunk,
     layer_id: LayerId,
-    caret_visible: bool,
+    resize_window: bool,
     abs_origin_y: f32,
 }
 
@@ -27,7 +27,7 @@ impl<'a> PaintContext<'a> {
         Self {
             chunk,
             layer_id: LayerId::from_packed(0),
-            caret_visible: false,
+            resize_window: false,
             abs_origin_y: 0.0,
         }
     }
@@ -38,13 +38,13 @@ impl<'a> PaintContext<'a> {
     pub fn for_frame(
         chunk: &'a mut SceneChunk,
         layer_id: LayerId,
-        caret_visible: bool,
+        resize_window: bool,
         abs_origin_y: f32,
     ) -> Self {
         Self {
             chunk,
             layer_id,
-            caret_visible,
+            resize_window,
             abs_origin_y,
         }
     }
@@ -55,17 +55,17 @@ impl<'a> PaintContext<'a> {
         self.chunk.push(command);
     }
 
-    /// Marks the chunk as carrying shaped text (drives settle/idle accounting).
+    /// Marks the chunk as carrying glyph runs (drives settle/idle accounting).
     #[inline(always)]
-    pub fn mark_has_text(&mut self) {
-        self.chunk.has_text = true;
+    pub fn mark_has_glyph_runs(&mut self) {
+        self.chunk.has_glyph_runs = true;
     }
 
-    /// Conjunction-writes the chunk's settled flag: text stays unsettled while
-    /// any run is still gliding.
+    /// Conjunction-writes the chunk's settled flag: content stays unsettled
+    /// while any run is still gliding.
     #[inline(always)]
-    pub fn and_text_settled(&mut self, settled: bool) {
-        self.chunk.text_settled = self.chunk.text_settled && settled;
+    pub fn and_settled(&mut self, settled: bool) {
+        self.chunk.settled = self.chunk.settled && settled;
     }
 
     /// The display layer identity this node paints into.
@@ -74,10 +74,12 @@ impl<'a> PaintContext<'a> {
         self.layer_id
     }
 
-    /// Whether the caret blink is currently in its visible phase.
+    /// Whether the viewport resized within the last few frames: reshapes
+    /// during the window may reuse nearby size buckets instead of cold
+    /// shaping at every new width.
     #[inline(always)]
-    pub fn caret_visible(&self) -> bool {
-        self.caret_visible
+    pub fn resize_window(&self) -> bool {
+        self.resize_window
     }
 
     /// Absolute Y of the node's box origin, for baseline settle bookkeeping.
@@ -91,11 +93,11 @@ impl<'a> PaintContext<'a> {
         self.chunk.push(SceneCommand::DrawImage { rect, image });
     }
 
-    /// Appends a shaped typography run command.
-    pub fn draw_text(&mut self, origin: Point, layout: Arc<TextLayout>, color: Color) {
-        self.chunk.push(SceneCommand::DrawText {
+    /// Appends a shaped glyph-run command.
+    pub fn draw_glyphs(&mut self, origin: Point, run: Arc<GlyphRun>, color: Color) {
+        self.chunk.push(SceneCommand::DrawGlyphs {
             origin,
-            layout,
+            run,
             color,
         });
     }
