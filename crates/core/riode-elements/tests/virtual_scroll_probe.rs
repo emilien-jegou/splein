@@ -51,11 +51,11 @@ fn virtual_scroll_rows_and_thumb() {
 
     let root = cx.enter_keyed("root", || {
         let rows = |i: usize| -> Element {
-            let bg = riode_shader::Fill::solid(if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC });
+            let _ = i;
             group()
                 .width(Size::Fill)
                 .height(ROW_H)
-                .material(Material::from(bg))
+                .material(Material::empty())
                 .child(text(format!("vrow {i:05} — pack my box")).size(14.0).color(Color::hex(0x0A0A0A)).into_element())
                 .into_element()
         };
@@ -68,7 +68,7 @@ fn virtual_scroll_rows_and_thumb() {
             .row_height(ROW_H)
             .row(RowFn::from(rows))
             .handle(handle)
-            .thumb_fill(riode_shader::Fill::solid(Color::hex_alpha(0x0A0A0A, 0.9)))
+            .thumb_fill(Material::empty())
             .build();
         group()
             .col()
@@ -215,11 +215,11 @@ fn virtual_scroll_sweep_stability() {
 
     let root = cx.enter_keyed("root", || {
         let rows = |i: usize| -> Element {
-            let bg = riode_shader::Fill::solid(if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC });
+            let _ = i;
             group()
                 .width(Size::Fill)
                 .height(ROW_H)
-                .material(Material::from(bg))
+                .material(Material::empty())
                 .child(text(format!("vrow {i:05} — pack my box")).size(14.0).color(Color::hex(0x0A0A0A)).into_element())
                 .into_element()
         };
@@ -232,7 +232,7 @@ fn virtual_scroll_sweep_stability() {
             .row_height(ROW_H)
             .row(RowFn::from(rows))
             .handle(handle)
-            .thumb_fill(riode_shader::Fill::solid(Color::hex_alpha(0x0A0A0A, 0.9)))
+            .thumb_fill(Material::empty())
             .build();
         group()
             .col()
@@ -293,11 +293,11 @@ fn virtual_scroll_thumb_drag_lands_every_frame() {
 
     let root = cx.enter_keyed("root", || {
         let rows = |i: usize| -> Element {
-            let bg = riode_shader::Fill::solid(if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC });
+            let _ = i;
             group()
                 .width(Size::Fill)
                 .height(ROW_H)
-                .material(Material::from(bg))
+                .material(Material::empty())
                 .child(text(format!("vrow {i:05} — pack my box")).size(14.0).color(Color::hex(0x0A0A0A)).into_element())
                 .into_element()
         };
@@ -310,7 +310,7 @@ fn virtual_scroll_thumb_drag_lands_every_frame() {
             .row_height(ROW_H)
             .row(RowFn::from(rows))
             .handle(handle)
-            .thumb_fill(riode_shader::Fill::solid(Color::hex_alpha(0x0A0A0A, 0.9)))
+            .thumb_fill(Material::empty())
             .build();
         group()
             .col()
@@ -359,6 +359,188 @@ fn virtual_scroll_thumb_drag_lands_every_frame() {
             rows.len() >= 2,
             "step {step} at offset {offset}: viewport band nearly empty ({rows:?}) — \
              the window rebuild lagged behind the offset write"
+        );
+    }
+}
+
+#[test]
+fn virtual_scroll_wheel_damage_dissection() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let handle_out: Rc<RefCell<Option<ScrollHandle>>> = Rc::new(RefCell::new(None));
+    let handle_slot = Rc::clone(&handle_out);
+
+    let root = cx.enter_keyed("root", || {
+        let rows = |i: usize| -> Element {
+            let _ = i;
+            group()
+                .width(Size::Fill)
+                .height(ROW_H)
+                .material(Material::empty())
+                .child(text(format!("vrow {i:05} — pack my box")).size(14.0).color(Color::hex(0x0A0A0A)).into_element())
+                .into_element()
+        };
+        let handle = use_scroll(0.0);
+        handle_slot.replace(Some(handle.clone()));
+        let vsc = VirtualScrollViewProps::builder()
+            .width(Size::Fill)
+            .height(Size::Fill)
+            .len(LEN)
+            .row_height(ROW_H)
+            .row(RowFn::from(rows))
+            .handle(handle)
+            .thumb_fill(Material::empty())
+            .build();
+        group()
+            .col()
+            .width(Size::Fill)
+            .height(Size::Fill)
+            .child(
+                group()
+                    .row()
+                    .width(Size::Fill)
+                    .height(VIEW_H)
+                    .clip(true)
+                    .child(vsc)
+                    .into_element(),
+            )
+            .into_element()
+    });
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 960, 540);
+    runtime.borrow_mut().end_build_window(true);
+
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    let handle = handle_out.borrow().clone().unwrap();
+
+    // Wheel cadence: two 40px notches per frame for 24 frames (~1000px).
+    for step in 0..24 {
+        handle.scroll_by(80.0);
+        engine.advance(1.0 / 60.0);
+        let report = engine.frame();
+        let d = &report.diagnostics;
+        let mut probe = Probe { mats: vec![], glyphs: vec![] };
+        for chunk in &engine.scene().chunks {
+            riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
+        }
+        let offset = handle.offset.get();
+        let rows: Vec<usize> = probe
+            .glyphs
+            .iter()
+            .filter(|&&y| y > -ROW_H && y < VIEW_H + ROW_H)
+            .map(|&y| (((y + offset) / ROW_H).round() as i64).max(0) as usize)
+            .collect();
+        let damage: Vec<String> = d
+            .spatial
+            .damaged_rects
+            .iter()
+            .map(|r| format!("({:.0},{:.0} {:.0}x{:.0})", r.x, r.y, r.width, r.height))
+            .collect();
+        println!(
+            "step={step:>2} off={offset:>6.0} laid={} chunks={} fresh={} rows={rows:?} damage={damage:?}",
+            d.layout.laid_out,
+            engine.scene().chunks.len(),
+            engine.scene().chunks.iter().filter(|c| c.fresh).count(),
+        );
+    }
+}
+
+#[test]
+fn virtual_wheel_damage_coverage() {
+    use riode_core::foundation::ResolvedRect;
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let handle_out: Rc<RefCell<Option<ScrollHandle>>> = Rc::new(RefCell::new(None));
+    let handle_slot = Rc::clone(&handle_out);
+
+    let root = cx.enter_keyed("root", || {
+        let rows = |i: usize| -> Element {
+            let _ = i;
+            group()
+                .width(Size::Fill)
+                .height(ROW_H)
+                .material(Material::empty())
+                .child(text(format!("vrow {i:05} — pack my box")).size(14.0).color(Color::hex(0x0A0A0A)).into_element())
+                .into_element()
+        };
+        let handle = use_scroll(0.0);
+        handle_slot.replace(Some(handle.clone()));
+        let vsc = VirtualScrollViewProps::builder()
+            .width(Size::Fill)
+            .height(Size::Fill)
+            .len(LEN)
+            .row_height(ROW_H)
+            .row(RowFn::from(rows))
+            .handle(handle)
+            .thumb_fill(Material::empty())
+            .build();
+        group()
+            .col()
+            .width(Size::Fill)
+            .height(Size::Fill)
+            .child(
+                group()
+                    .row()
+                    .width(Size::Fill)
+                    .height(VIEW_H)
+                    .clip(true)
+                    .child(vsc)
+                    .into_element(),
+            )
+            .into_element()
+    });
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 960, 540);
+    runtime.borrow_mut().end_build_window(true);
+
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    let handle = handle_out.borrow().clone().unwrap();
+
+    // Per wheel frame: union of bounds of row-chunks vs the damage rects.
+    for step in 0..16 {
+        handle.scroll_by(80.0);
+        engine.advance(1.0 / 60.0);
+        let report = engine.frame();
+        let d = &report.diagnostics;
+        let chunk_bounds: Vec<ResolvedRect> = engine
+            .scene()
+            .chunks
+            .iter()
+            .map(|c| c.bounds)
+            .collect();
+        let window_rect = ResolvedRect::new(0.0, 0.0, 960.0, 540.0);
+        let mut verdicts: Vec<String> = Vec::new();
+        for r in d.spatial.damaged_rects.iter() {
+            // Coverage over the rect's VISIBLE portion only: what the base
+            // wipe erases inside the window must be repainted by chunks.
+            let vis = r.intersect(&window_rect);
+            if vis.is_empty() {
+                verdicts.push(format!("({:.0},{:.0} {:.0}x{:.0}) —offscreen—", r.x, r.y, r.width, r.height));
+                continue;
+            }
+            let mut covered = 0.0f32;
+            for b in &chunk_bounds {
+                let ix = (vis.x.max(b.x), (vis.x + vis.width).min(b.x + b.width));
+                let iy = (vis.y.max(b.y), (vis.y + vis.height).min(b.y + b.height));
+                if ix.1 > ix.0 && iy.1 > iy.0 {
+                    covered += (ix.1 - ix.0) * (iy.1 - iy.0);
+                }
+            }
+            let total = vis.width * vis.height;
+            let ratio = covered / total.max(1.0);
+            verdicts.push(format!(
+                "({:.0},{:.0} {:.0}x{:.0}) visible-cover≥{:.2}",
+                r.x, r.y, r.width, r.height, ratio.min(1.0)
+            ));
+        }
+        println!(
+            "step={step:>2} off={:>6.0} laid={} chunks={} | {}",
+            handle.offset.get(),
+            d.layout.laid_out,
+            chunk_bounds.len(),
+            verdicts.join(" ")
         );
     }
 }

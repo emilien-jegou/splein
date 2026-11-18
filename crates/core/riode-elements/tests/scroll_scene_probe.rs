@@ -35,11 +35,11 @@ fn ink() -> Color {
 }
 
 fn row(index: usize) -> Element {
-    let bg: Material = riode_shader::Fill::solid(0xEDEFF3).into();
+    let bg: Material = Material::empty();
     group()
         .width(Size::Fill)
         .height(ROW_H)
-        .material(bg)
+        .material(Material::empty())
         .child(text(format!("row {index:02} — pack my box")).size(14.0).color(ink()).into_element())
         .into_element()
 }
@@ -55,7 +55,7 @@ fn build_page(offset: &Signal<f32>) -> Element {
         .width(Size::Fill)
         .height(Size::Fill)
         .offset(offset.clone())
-        .thumb_fill(Material::from(riode_shader::Fill::solid(Color::hex_alpha(0x0A0A0A, 0.5))))
+        .thumb_fill(Material::empty())
         .children(vec![content.into_element()])
         .build();
     group()
@@ -132,32 +132,23 @@ fn scroll_rows_stay_in_scene() {
         engine.advance(1.0 / 60.0);
         engine.frame();
         let (bg, glyphs) = rows_present(&engine, s);
-        // Expectations mirror what the engine is ALLOWED to cull:
-        // - a row's background must emit whenever its 48px box overlaps the
-        //   [0, VIEW_H) band (even a 1px sliver — it owns those pixels);
-        // - its glyphs must emit whenever the row's text line (~18px tall at
-        //   the top of the row) is on screen; glyphs fully above the window
-        //   are correctly absent.
-        let expected_bg: Vec<usize> = (0..ROWS)
-            .filter(|&i| {
-                let top = i as f32 * ROW_H - s;
-                top < VIEW_H && top + ROW_H > 0.0
-            })
-            .collect();
+        // Expectations after de-coupling the probe from riode-shader: the
+        // rows carry empty materials (no DrawMaterial stamp — that is the
+        // raster probe's business, in the wgpu crate, against hand-built
+        // scenes), so the instrument here is GLYPH presence per band.
+        // Glyphs must emit whenever the row's text line (~18px tall at the
+        // top of the row) is on screen; glyphs fully above the window are
+        // correctly absent.
         let expected_glyphs: Vec<usize> = (0..ROWS)
             .filter(|&i| {
                 let top = i as f32 * ROW_H - s;
                 top + 18.0 > 0.0 && top < VIEW_H
             })
             .collect();
-        let missing_bg: Vec<usize> = expected_bg.iter().filter(|r| !bg.contains(r)).copied().collect();
         let missing_glyphs: Vec<usize> = expected_glyphs.iter().filter(|r| !glyphs.contains(r)).copied().collect();
         println!(
-            "scroll={s:6.1}: bg {bg:?} | glyphs {glyphs:?} | missing bg {missing_bg:?} missing glyphs {missing_glyphs:?}"
+            "scroll={s:6.1}: glyphs {glyphs:?} | missing glyphs {missing_glyphs:?}"
         );
-        if !missing_bg.is_empty() {
-            failures.push(format!("scroll={s}: rows {missing_bg:?} have NO background stamp in the scene"));
-        }
         if !missing_glyphs.is_empty() {
             failures.push(format!("scroll={s}: rows {missing_glyphs:?} emit NO glyphs in the scene"));
         }

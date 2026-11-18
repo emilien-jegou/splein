@@ -67,6 +67,18 @@ impl WindowTracker {
         }
         let start = need_first.saturating_sub(self.overscan).min(self.len);
         let end = (need_last + self.overscan).min(self.len).max(start);
+        // Diagnostic mode (roadmap-2): rows never leave the window once
+        // entered — nothing unmounts, so if a visible row still vanishes the
+        // erase is on the paint/damage/raster side, not the window side.
+        // Unbounded: dragging deep grows the tree (a jump that mounts tens
+        // of thousands of rows will cost one heavy frame — that is the
+        // instrument's price, not a regression).
+        let (start, end) = if std::env::var_os("RIODE_VIRTUAL_GROW_ONLY").is_some() {
+            let cur = self.window.get();
+            (start.min(cur.0), end.max(cur.1))
+        } else {
+            (start, end)
+        };
         self.window.set_if_changed((start, end));
     }
 }

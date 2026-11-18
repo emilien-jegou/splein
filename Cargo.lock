@@ -3024,7 +3024,6 @@ dependencies = [
  "postcard",
  "riode-core",
  "riode-macros",
- "riode-shader",
  "rustc-hash 2.1.3",
  "serde",
  "smallvec",
