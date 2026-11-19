@@ -109,6 +109,19 @@ pub fn compile_scene_instrumented(
         resize_window,
         &mut counters,
     );
+    // Per-frame compile ground truth: what re-emitted vs replayed, and what
+    // surface the renderer will be handed. Paired with the damage-plan
+    // lines this is the full per-frame pipeline story in one log.
+    tracing::debug!(
+        "riode: compile fresh_chunks={} cached={} commands={} layers={} mat_draws={} damage_rects={} shifts={}",
+        scene.chunks.iter().filter(|c| c.fresh).count(),
+        cached_chunks,
+        new_commands,
+        counters.layers_opened,
+        counters.material_draws,
+        damage.rects().len(),
+        damage.scroll_shifts().len(),
+    );
     (
         stacking_contexts,
         new_commands,
