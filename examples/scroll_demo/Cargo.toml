@@ -19,3 +19,9 @@ path = "main.rs"
 riode = { package = "riode-shared", path = "../../crates/core/riode-shared", version = "0.2.0" }
 riode-shader = { path = "../../crates/core/riode-shader" }
 riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0" }
+pollster = "0.3"
+
+[[bin]]
+test = false
+name = "virtual_probe"
+path = "virtual_probe.rs"

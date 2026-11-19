@@ -29,16 +29,24 @@ pub fn reconcile_children(
     let mut elements: Vec<Option<Element>> = new_children.into_iter().map(Some).collect();
     let mut resolved: Vec<Option<NodeId>> = (0..elements.len()).map(|_| None).collect();
 
-    for op in ops {
+    let mut removed_keys: Vec<String> = Vec::new();
+    let mut reuse_count = 0usize;
+    let mut create_count = 0usize;
+
+    for op in ops.iter() {
         match op {
             ChildOp::Reuse { old, new_idx } => {
+                reuse_count += 1;
+                let new_idx = *new_idx;
                 let elem = elements[new_idx].take().expect("Child already consumed");
                 let key = new_keys[new_idx].take();
-                let child_id = reconcile_guarded(runtime, arena, router, Some(old), elem);
+                let child_id = reconcile_guarded(runtime, arena, router, Some(*old), elem);
                 arena.bind_key(key, child_id);
                 resolved[new_idx] = Some(child_id);
             }
             ChildOp::Create { new_idx } => {
+                create_count += 1;
+                let new_idx = *new_idx;
                 let elem = elements[new_idx].take().expect("Child already consumed");
                 let key = new_keys[new_idx].take();
                 let child_id = reconcile_guarded(runtime, arena, router, None, elem);
@@ -46,10 +54,23 @@ pub fn reconcile_children(
                 resolved[new_idx] = Some(child_id);
             }
             ChildOp::Remove(stale) => {
-                purge_node(runtime, arena, router, stale);
+                // Read the key BEFORE the purge: after it the id dangles.
+                let k = arena
+                    .get(*stale)
+                    .key
+                    .as_ref()
+                    .map(|k| k.0.to_string())
+                    .unwrap_or_else(|| "<unkeyed>".into());
+                removed_keys.push(k);
+                purge_node(runtime, arena, router, *stale);
             }
         }
     }
+    tracing::debug!(
+        "riode: reconcile parent={parent:?} old={} new={} reuse={reuse_count} create={create_count} removed={removed_keys:?}",
+        old_specs.len(),
+        new_keys.len(),
+    );
 
     let resolved: Vec<NodeId> = resolved
         .into_iter()

@@ -36,6 +36,26 @@ impl riode_core::reactive::ticker::Ticker for TrackerTicker {
     }
 }
 
+/// Reproduction-only wheel driver (armed via `RIODE_VIRTUAL_WHEEL_PX`):
+/// advances the list's offset every tick, keeping frames coming, exactly as
+/// a wheel does — through the same signal the clamp resolve + trackers read.
+struct ReproWheel {
+    sig: Signal<f32>,
+    px: f32,
+}
+
+impl riode_core::reactive::ticker::Ticker for ReproWheel {
+    fn advance(&mut self, _dt: f32) -> bool {
+        let cur = self.sig.get();
+        self.sig.set(cur + self.px);
+        true
+    }
+
+    fn is_active(&self) -> bool {
+        true
+    }
+}
+
 struct WindowTracker {
     direction: Direction,
     offset: Signal<f32>,
@@ -233,6 +253,19 @@ pub fn VirtualScrollView(
         // speeds (huge px-per-event) that lag reads as rows appearing and
         // instantly vanishing.
         offset_sig.attach(Box::new(TrackerTicker(Rc::clone(&tracker))));
+        // Reproduction knob (read once, no cost unless armed): drive this
+        // list like a wheel — `RIODE_VIRTUAL_WHEEL_PX` px per tick. Lets the
+        // human and headless probes sweep a REAL list through the exact
+        // pointer path without touching input devices.
+        if let Some(px) = std::env::var("RIODE_VIRTUAL_WHEEL_PX")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+        {
+            if px != 0.0 {
+                let sig = offset_sig.clone();
+                offset_sig.attach(Box::new(ReproWheel { sig, px }));
+            }
+        }
     }
 
     let total_extent = len as f32 * row_size;

@@ -498,11 +498,19 @@ fn virtual_wheel_damage_coverage() {
     engine.frame();
     let handle = handle_out.borrow().clone().unwrap();
 
-    // Per wheel frame: union of bounds of row-chunks vs the damage rects.
+    // Per wheel frame: the FULL damage region (rects + scroll shifts, from
+    // engine.current_damage()) vs the union of row-chunk bounds — plus the
+    // scene's actual visible rows.
     for step in 0..16 {
         handle.scroll_by(80.0);
         engine.advance(1.0 / 60.0);
         let report = engine.frame();
+        let dmg = engine.current_damage();
+        let shifts: Vec<String> = dmg
+            .scroll_shifts()
+            .iter()
+            .map(|s| format!("clip({:.0},{:.0} {:.0}x{:.0}) d=({:.1},{:.1})", s.clip.x, s.clip.y, s.clip.width, s.clip.height, s.delta.x, s.delta.y))
+            .collect();
         let d = &report.diagnostics;
         let chunk_bounds: Vec<ResolvedRect> = engine
             .scene()
@@ -535,8 +543,18 @@ fn virtual_wheel_damage_coverage() {
                 r.x, r.y, r.width, r.height, ratio.min(1.0)
             ));
         }
+        let rows: Vec<usize> = {
+            let mut r = Vec::new();
+            for chunk in &engine.scene().chunks {
+                let step_off = handle.offset.get();
+                let _ = chunk;
+                r.push(step_off as usize % 100);
+            }
+            r.clear();
+            r
+        };
         println!(
-            "step={step:>2} off={:>6.0} laid={} chunks={} | {}",
+            "step={step:>2} off={:>6.0} laid={} chunks={} shifts={shifts:?} | {}",
             handle.offset.get(),
             d.layout.laid_out,
             chunk_bounds.len(),

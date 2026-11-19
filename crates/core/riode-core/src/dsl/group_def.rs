@@ -66,7 +66,15 @@ impl GroupDef {
         existing: Option<NodeId>,
     ) -> NodeId {
         let id = existing.unwrap_or_else(|| arena.insert(LayoutNode::default()));
-        clean_orphaned_children(runtime, arena, router, id);
+        // NO clean_orphaned_children here: the key diff below reconciles
+        // against the live children and purges exactly the stale keys
+        // (reconcile_children's Remove arm). This line used to wipe every
+        // retained child BEFORE the diff could match keys, so every
+        // reconcile of every group remounted its whole child list — with
+        // per-frame reactive re-flattens (scroll windows, dynamic rows) that
+        // meant re-shaping, re-laying-out, re-compiling, and mount/unmount
+        // damage for every row on every frame (the virtual list's
+        // flash-then-vanish). Zero-baggage: the diff IS the cleanup.
         let _eval_node = crate::reactive::context::enter_node(id, arena);
 
         // ── Reactive registration ────────────────────────────────────────
