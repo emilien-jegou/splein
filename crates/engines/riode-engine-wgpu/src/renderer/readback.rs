@@ -1,7 +1,7 @@
 // Single responsibility: Offscreen readback staging and synchronous texture map.
 
-use riode::render::BackendError;
 use crate::context::WgpuContext;
+use riode::render::BackendError;
 
 pub struct ReadbackBuffer {
     cached: Option<(u32, u32, wgpu::Buffer)>,
@@ -31,9 +31,11 @@ impl ReadbackBuffer {
             }
         };
 
-        let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("riode-wgpu-readback"),
-        });
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("riode-wgpu-readback"),
+            });
         encoder.copy_texture_to_buffer(
             wgpu::ImageCopyTexture {
                 texture: &gpu.persistent,
@@ -49,13 +51,19 @@ impl ReadbackBuffer {
                     rows_per_image: Some(h),
                 },
             },
-            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
         );
         gpu.queue.submit(Some(encoder.finish()));
 
         let slice = buf.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
-        slice.map_async(wgpu::MapMode::Read, move |r| { let _ = tx.send(r); });
+        slice.map_async(wgpu::MapMode::Read, move |r| {
+            let _ = tx.send(r);
+        });
         gpu.device.poll(wgpu::Maintain::Wait);
         rx.recv()
             .map_err(|_| BackendError::raster("readback map channel closed"))?

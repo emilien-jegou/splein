@@ -11,7 +11,11 @@ use crate::renderer::buffers::StagingBuffers;
 use crate::renderer::layers::{LayerPool, OpenLayer};
 use crate::renderer::material_runner::MaterialRunner;
 
-pub fn scissor_rect(scissor: &Option<ResolvedRect>, sw: u32, sh: u32) -> Option<(u32, u32, u32, u32)> {
+pub fn scissor_rect(
+    scissor: &Option<ResolvedRect>,
+    sw: u32,
+    sh: u32,
+) -> Option<(u32, u32, u32, u32)> {
     match scissor {
         Some(r) => {
             let x = r.x.max(0.0).round() as u32;
@@ -29,7 +33,12 @@ pub fn scissor_rect(scissor: &Option<ResolvedRect>, sw: u32, sh: u32) -> Option<
     }
 }
 
-pub fn apply_scissor(pass: &mut wgpu::RenderPass<'_>, scissor: &Option<ResolvedRect>, sw: u32, sh: u32) -> bool {
+pub fn apply_scissor(
+    pass: &mut wgpu::RenderPass<'_>,
+    scissor: &Option<ResolvedRect>,
+    sw: u32,
+    sh: u32,
+) -> bool {
     match scissor_rect(scissor, sw, sh) {
         Some((x, y, w, h)) => {
             pass.set_scissor_rect(x, y, w, h);
@@ -60,7 +69,11 @@ pub struct ScenePassExecutor<'a> {
 
 impl<'a> ScenePassExecutor<'a> {
     #[instrument(skip_all, fields(ops = %self.batch.ops.len(), sw = %self.sw, sh = %self.sh))]
-    pub fn execute(mut self, enc: &mut wgpu::CommandEncoder, scene_load: wgpu::LoadOp<wgpu::Color>) {
+    pub fn execute(
+        mut self,
+        enc: &mut wgpu::CommandEncoder,
+        scene_load: wgpu::LoadOp<wgpu::Color>,
+    ) {
         let mut root_layer_regions: Vec<ResolvedRect> = Vec::new();
         let mut kept: Vec<wgpu::BindGroup> = Vec::new();
         let runner = MaterialRunner {
@@ -91,7 +104,86 @@ impl<'a> ScenePassExecutor<'a> {
 
         let mut pass = Some(unsafe { erase_pass(init_pass) });
 
-        for op in self.batch.ops.iter() {
+        let trace_scene_ops = riode::runtime::frame_trace::enabled();
+        for (index, op) in self.batch.ops.iter().enumerate() {
+            if trace_scene_ops {
+                match op {
+                    Op::BaseQuads { start, count } => {
+                        riode::runtime::frame_trace::event(
+                            "raster.op",
+                            format_args!("index={index} kind=base start={start} count={count}"),
+                        );
+                    }
+                    Op::Images {
+                        start,
+                        count,
+                        scissor,
+                        bind,
+                    } => {
+                        riode::runtime::frame_trace::event(
+                            "raster.op",
+                            format_args!(
+                                "index={index} kind=image start={start} count={count} bind={bind} scissor={scissor:?} pixels={:?}",
+                                scissor_rect(scissor, self.sw, self.sh),
+                            ),
+                        );
+                    }
+                    Op::MaterialDirect {
+                        region,
+                        paint,
+                        scissor,
+                    } => {
+                        riode::runtime::frame_trace::event(
+                            "raster.op",
+                            format_args!(
+                                "index={index} kind=material region={region:?} scissor={scissor:?} pixels={:?} shape={} material={}",
+                                scissor_rect(scissor, self.sw, self.sh),
+                                paint.shape.is_some(),
+                                paint.material.is_some(),
+                            ),
+                        );
+                    }
+                    Op::Glyphs {
+                        start,
+                        count,
+                        scissor,
+                        ..
+                    } => {
+                        riode::runtime::frame_trace::event(
+                            "raster.op",
+                            format_args!(
+                                "index={index} kind=glyphs start={start} count={count} scissor={scissor:?} pixels={:?}",
+                                scissor_rect(scissor, self.sw, self.sh),
+                            ),
+                        );
+                    }
+                    Op::BeginLayer { region, paint } => {
+                        riode::runtime::frame_trace::event(
+                            "raster.op",
+                            format_args!(
+                                "index={index} kind=begin-layer region={region:?} material={}",
+                                paint.material.is_some(),
+                            ),
+                        );
+                    }
+                    Op::EndLayer {
+                        start,
+                        count,
+                        scissor,
+                        region,
+                        paint,
+                    } => {
+                        riode::runtime::frame_trace::event(
+                            "raster.op",
+                            format_args!(
+                                "index={index} kind=end-layer start={start} count={count} region={region:?} scissor={scissor:?} pixels={:?} material={}",
+                                scissor_rect(scissor, self.sw, self.sh),
+                                paint.material.is_some(),
+                            ),
+                        );
+                    }
+                }
+            }
             match op {
                 Op::BeginLayer { region, paint } => {
                     drop(pass.take());
@@ -122,7 +214,13 @@ impl<'a> ScenePassExecutor<'a> {
                     }
                     pass = Some(unsafe { erase_pass(p) });
                 }
-                Op::EndLayer { start, count, scissor, region, paint } => {
+                Op::EndLayer {
+                    start,
+                    count,
+                    scissor,
+                    region,
+                    paint,
+                } => {
                     if paint.overlay.as_ref().is_some_and(|ov| !ov.is_empty()) {
                         let p = pass.as_mut().unwrap();
                         if apply_scissor(p, &Some(*region), self.sw, self.sh) {
@@ -131,14 +229,7 @@ impl<'a> ScenePassExecutor<'a> {
                     }
                     drop(pass.take());
                     pass = self.execute_end_layer(
-                        enc_ptr,
-                        &runner,
-                        &mut kept,
-                        scissor,
-                        region,
-                        paint,
-                        *start,
-                        *count,
+                        enc_ptr, &runner, &mut kept, scissor, region, paint, *start, *count,
                     );
                 }
                 Op::BaseQuads { start, count } => {
@@ -149,17 +240,35 @@ impl<'a> ScenePassExecutor<'a> {
                     p.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
                     p.draw(*start..*start + *count, 0..1);
                 }
-                Op::Glyphs { start, count, scissor, linear } => {
+                Op::Glyphs {
+                    start,
+                    count,
+                    scissor,
+                    linear,
+                } => {
                     let p = pass.as_mut().unwrap();
                     if apply_scissor(p, scissor, self.sw, self.sh) {
                         p.set_pipeline(&self.pipes.glyph_pipeline);
                         p.set_bind_group(0, &self.buffers.ortho_bg, &[]);
-                        p.set_bind_group(1, if *linear { self.glyph_bg_linear } else { self.glyph_bg_nearest }, &[]);
+                        p.set_bind_group(
+                            1,
+                            if *linear {
+                                self.glyph_bg_linear
+                            } else {
+                                self.glyph_bg_nearest
+                            },
+                            &[],
+                        );
                         p.set_vertex_buffer(0, self.buffers.glyph_buf.slice(..));
                         p.draw(*start..*start + *count, 0..1);
                     }
                 }
-                Op::Images { start, count, scissor, bind } => {
+                Op::Images {
+                    start,
+                    count,
+                    scissor,
+                    bind,
+                } => {
                     let p = pass.as_mut().unwrap();
                     if apply_scissor(p, scissor, self.sw, self.sh) {
                         if let Some(img) = self.batch.image_binds.get(*bind as usize) {
@@ -171,7 +280,11 @@ impl<'a> ScenePassExecutor<'a> {
                         }
                     }
                 }
-                Op::MaterialDirect { region, paint, scissor } => {
+                Op::MaterialDirect {
+                    region,
+                    paint,
+                    scissor,
+                } => {
                     let p = pass.as_mut().unwrap();
                     if apply_scissor(p, scissor, self.sw, self.sh) {
                         runner.draw_material(self.materials, p, region, paint);
@@ -190,10 +303,19 @@ impl<'a> ScenePassExecutor<'a> {
         paint: &riode::foundation::LayerPaint,
     ) {
         let needs_bd = paint.effect.as_ref().is_some_and(|e| e.requires_backdrop())
-            || paint.material.as_ref().is_some_and(|m| m.stages().iter().any(|s| s.requires_backdrop()));
+            || paint
+                .material
+                .as_ref()
+                .is_some_and(|m| m.stages().iter().any(|s| s.requires_backdrop()));
 
         let slot = self.layers.stack.len();
-        self.layers.ensure_slot(&self.gpu.device, &self.pipes.filter_layout, slot + 1, self.sw, self.sh);
+        self.layers.ensure_slot(
+            &self.gpu.device,
+            &self.pipes.filter_layout,
+            slot + 1,
+            self.sw,
+            self.sh,
+        );
 
         if needs_bd {
             let parent_tex = match self.layers.stack.last() {
@@ -205,9 +327,11 @@ impl<'a> ScenePassExecutor<'a> {
             let rx = (region.x - margin).max(0.0).floor() as u32;
             let ry = (region.y - margin).max(0.0).floor() as u32;
             let rw = (((region.x + region.width + margin).ceil() as u32).saturating_sub(rx))
-                .min(self.sw.saturating_sub(rx)).max(1);
+                .min(self.sw.saturating_sub(rx))
+                .max(1);
             let rh = (((region.y + region.height + margin).ceil() as u32).saturating_sub(ry))
-                .min(self.sh.saturating_sub(ry)).max(1);
+                .min(self.sh.saturating_sub(ry))
+                .max(1);
 
             unsafe {
                 (&mut *enc_ptr).copy_texture_to_texture(
@@ -223,7 +347,11 @@ impl<'a> ScenePassExecutor<'a> {
                         origin: wgpu::Origin3d { x: rx, y: ry, z: 0 },
                         aspect: wgpu::TextureAspect::All,
                     },
-                    wgpu::Extent3d { width: rw, height: rh, depth_or_array_layers: 1 },
+                    wgpu::Extent3d {
+                        width: rw,
+                        height: rh,
+                        depth_or_array_layers: 1,
+                    },
                 );
             }
         }
@@ -275,7 +403,8 @@ impl<'a> ScenePassExecutor<'a> {
                 } else {
                     &layer_slot.view
                 };
-                runner.draw_effect()
+                runner
+                    .draw_effect()
                     .materials(&mut *self.materials)
                     .pass(&mut p)
                     .kept(kept)

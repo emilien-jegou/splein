@@ -50,6 +50,10 @@ pub fn run_frame_passes(
             crate::reactive::tick(&scheduler.runtime, step);
         }
     }
+    crate::runtime::frame_trace::event(
+        "react",
+        format_args!("tick_steps={steps} tick_step={step:.5}"),
+    );
     // Total time the tickers were given this frame. The post-layout phase instead gets the
     // frame's own scaled delta, so work that lives there (FLIP spring integration, scroll
     // resolution) advances on every present rather than only on whole-quantum frames. Tickers
@@ -85,6 +89,16 @@ pub fn run_frame_passes(
         let _span = tracing::info_span!("Pass::Layout").entered();
         scheduler.commit_frame(Constraints::tight(w as f32, h as f32), &mut layout_res)
     };
+    crate::runtime::frame_trace::event(
+        "layout",
+        format_args!(
+            "laid_out={} total_nodes={} recomputed={} cached={}",
+            stats.laid_out,
+            layout_res.total_nodes,
+            layout_res.recomputed_nodes.len(),
+            layout_res.cached_nodes.len(),
+        ),
+    );
     let t_layout = t0.elapsed();
 
     // Publish watched geometry after layout and before anything reads it. This is a table rather
@@ -118,6 +132,10 @@ pub fn run_frame_passes(
     // Without this the value would be picked up next frame, and a FLIP would show the row at its
     // destination for one frame before jumping back to animate.
     let (paint_flags, paint_passes) = scheduler.drain_paint_after_layout();
+    crate::runtime::frame_trace::event(
+        "post_layout",
+        format_args!("paint_passes={paint_passes}"),
+    );
     let _ = paint_flags;
     // Marks recorded while the commit ran (drain, reconcile, layout, and the
     // paint drain above) are already represented through explicit pushes; only
@@ -162,6 +180,14 @@ pub fn run_frame_passes(
         // `preserved` survives below for diagnostics only.
         plan
     };
+    crate::runtime::frame_trace::event(
+        "damage",
+        format_args!(
+            "rects={:?} shifts={:?}",
+            frame_damage.rects(),
+            frame_damage.scroll_shifts(),
+        ),
+    );
     let t_spatial = t1.elapsed();
 
     let viewport = ResolvedRect::new(0.0, 0.0, w as f32, h as f32);
@@ -201,11 +227,24 @@ pub fn run_frame_passes(
             resize_window,
         )
     };
+    crate::runtime::frame_trace::event(
+        "compile",
+        format_args!(
+            "idle={idle} chunks={} fresh={} cached={} commands={} layers={} materials={}",
+            scene.chunks.len(),
+            scene.chunks.iter().filter(|c| c.fresh).count(),
+            comp.cached_chunks_reused,
+            comp.new_commands_emitted,
+            comp.layers_opened,
+            comp.material_draws,
+        ),
+    );
     let t_compile = t2.elapsed();
 
     if stats.laid_out || !frame_damage.is_empty() {
         commit_painted_bounds(&mut scheduler.arena, root);
     }
+    crate::runtime::frame_trace::event("bounds", format_args!("committed"));
 
     let diag = FrameDiagnostics {
         frame_index: frame_counter,

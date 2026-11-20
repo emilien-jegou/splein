@@ -122,6 +122,19 @@ pub fn compile_scene_instrumented(
         damage.rects().len(),
         damage.scroll_shifts().len(),
     );
+    for (index, chunk) in scene.chunks.iter().enumerate() {
+        crate::runtime::frame_trace::event(
+            "compile.chunk",
+            format_args!(
+                "index={index} owner={:?} bounds={:?} fresh={} complete={} commands={}",
+                chunk.trace_owner,
+                chunk.bounds,
+                chunk.fresh,
+                chunk.content_complete,
+                chunk.commands.len(),
+            ),
+        );
+    }
     (
         stacking_contexts,
         new_commands,

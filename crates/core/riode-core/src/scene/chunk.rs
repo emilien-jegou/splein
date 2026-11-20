@@ -38,6 +38,8 @@ pub type InheritedClips = SmallVec<[InheritedClip; 2]>;
 pub struct SceneChunk {
     pub bounds: ResolvedRect,
     pub abs_origin: Point,
+    /// Generational node identity that produced this chunk, for frame tracing.
+    pub trace_owner: Option<u64>,
     /// Shared command stream: replaying a cached chunk bumps a refcount
     /// instead of deep-cloning every command each frame. Mutated only while
     /// compiling a fresh chunk (uniquely owned then); `make_mut` keeps a
@@ -81,6 +83,7 @@ impl SceneChunk {
         Self {
             bounds,
             abs_origin,
+            trace_owner: None,
             commands: Arc::new(Vec::new()),
             layer_id: None,
             inherited_clips: InheritedClips::new(),
@@ -101,6 +104,7 @@ impl SceneChunk {
         Self {
             bounds,
             abs_origin,
+            trace_owner: None,
             commands: Arc::new(commands),
             layer_id: None,
             inherited_clips: InheritedClips::new(),
@@ -116,6 +120,7 @@ impl SceneChunk {
     pub fn with_layer(bounds: ResolvedRect, abs_origin: Point, layer_id: LayerId) -> Self {        Self {
             bounds,
             abs_origin,
+            trace_owner: None,
             commands: Arc::new(Vec::new()),
             layer_id: Some(layer_id),
             inherited_clips: InheritedClips::new(),

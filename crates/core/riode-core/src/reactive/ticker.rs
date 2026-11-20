@@ -17,6 +17,11 @@ pub trait Ticker: 'static {
     fn is_active(&self) -> bool {
         true
     }
+
+    /// Concrete type name for opt-in lifecycle diagnostics.
+    fn trace_name(&self) -> &'static str {
+        std::any::type_name::<Self>()
+    }
 }
 
 /// Ordered collection of tickers advanced together each frame.
@@ -44,6 +49,17 @@ impl TickerRegistry {
 
     /// Registers a ticker under the given mount epoch, tagged with its reload build, if any.
     pub(crate) fn push(&mut self, epoch: u64, owner: Option<BuildTag>, ticker: Box<dyn Ticker>) {
+        crate::runtime::frame_trace::event(
+            "ticker.attach",
+            format_args!(
+                "type={} epoch={} owner={:?} active={} total_before={}",
+                ticker.trace_name(),
+                epoch,
+                owner,
+                ticker.is_active(),
+                self.entries.len(),
+            ),
+        );
         self.entries.push((epoch, owner, ticker));
     }
 
@@ -68,16 +84,42 @@ impl TickerRegistry {
     /// (older tagged ones belong to superseded builds); on abort drops exactly this
     /// build's registrations and keeps everything else.
     pub(crate) fn sweep_build(&mut self, gen: u64, commit: bool) {
-        self.entries.retain(|(_, owner, _)| match owner {
-            None => true,
-            Some(tag) => {
-                if commit {
-                    tag.gen == gen
-                } else {
-                    tag.gen != gen
+        let before = self.entries.len();
+        self.entries.retain(|(_, owner, ticker)| {
+            let keep = match owner {
+                None => true,
+                Some(tag) => {
+                    if commit {
+                        tag.gen == gen
+                    } else {
+                        tag.gen != gen
+                    }
                 }
+            };
+            if !keep {
+                crate::runtime::frame_trace::event(
+                    "ticker.sweep_drop",
+                    format_args!(
+                        "type={} owner={:?} build_gen={} commit={}",
+                        ticker.trace_name(),
+                        owner,
+                        gen,
+                        commit,
+                    ),
+                );
             }
+            keep
         });
+        crate::runtime::frame_trace::event(
+            "ticker.sweep",
+            format_args!(
+                "build_gen={} commit={} dropped={} remaining={}",
+                gen,
+                commit,
+                before - self.entries.len(),
+                self.entries.len(),
+            ),
+        );
     }
 
     /// Moves `other`'s tickers to the front of this registry, preserving their order.

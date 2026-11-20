@@ -1,7 +1,7 @@
 // Single responsibility: Windowed row virtualization container with dynamic viewport slice caching.
 
 use riode_core::reactive::Readable;
-use super::clamp::{ScrollClamp, ScrollGesture, ScrollPump};
+use super::clamp::{ScrollClamp, ScrollGesture};
 use super::gesture::{scroll_thumb, scroll_viewport_group};
 use super::*;
 use riode_core::dsl::IntoElement;
@@ -27,6 +27,18 @@ struct TrackerTicker(Rc<WindowTracker>);
 
 impl riode_core::reactive::ticker::Ticker for TrackerTicker {
     fn advance(&mut self, _dt: f32) -> bool {
+        if riode_core::runtime::frame_trace::enabled() {
+            let (start, end) = self.0.window.get();
+            riode_core::runtime::frame_trace::event(
+                "virtual.tracker",
+                format_args!(
+                    "offset={:.2} current_window={}..{}",
+                    self.0.offset.get(),
+                    start,
+                    end,
+                ),
+            );
+        }
         self.0.resolve();
         true
     }
@@ -83,6 +95,10 @@ impl WindowTracker {
 impl WindowTracker {
     fn resolve(&self) {
         let Some(view) = self.view.rect() else {
+            riode_core::runtime::frame_trace::event(
+                "virtual.window",
+                format_args!("action=skip reason=viewport_unmeasured"),
+            );
             return;
         };
         let view_extent = match self.direction {
@@ -93,10 +109,23 @@ impl WindowTracker {
         let need_first = (off / self.row_size).floor() as usize;
         let need_last = ((off + view_extent) / self.row_size).ceil() as usize;
         let (cur_s, cur_e) = self.window.get();
-        if cur_e > cur_s
+        let keep_current = cur_e > cur_s
             && need_first >= cur_s.saturating_add(WINDOW_HYSTERESIS).min(self.len)
-            && need_last.saturating_add(WINDOW_HYSTERESIS).min(self.len) <= cur_e
-        {
+            && need_last.saturating_add(WINDOW_HYSTERESIS).min(self.len) <= cur_e;
+        if keep_current {
+            riode_core::runtime::frame_trace::event(
+                "virtual.window",
+                format_args!(
+                    "action=retain offset={off:.1} viewport={view_extent:.1} row_size={:.1} needed={}..{} current={}..{} requested={}..{}",
+                    self.row_size,
+                    need_first,
+                    need_last,
+                    cur_s,
+                    cur_e,
+                    cur_s,
+                    cur_e,
+                ),
+            );
             return;
         }
         let start = need_first.saturating_sub(self.overscan).min(self.len);
@@ -113,6 +142,19 @@ impl WindowTracker {
         } else {
             (start, end)
         };
+        riode_core::runtime::frame_trace::event(
+            "virtual.window",
+            format_args!(
+                "action=update offset={off:.1} viewport={view_extent:.1} row_size={:.1} needed={}..{} current={}..{} requested={}..{}",
+                self.row_size,
+                need_first,
+                need_last,
+                cur_s,
+                cur_e,
+                start,
+                end,
+            ),
+        );
         self.window.set_if_changed((start, end));
     }
 }
@@ -283,7 +325,6 @@ pub fn VirtualScrollView(
             }
         }
     }
-
     let total_extent = len as f32 * row_size;
     let window_sig = window.clone();
     let mut content_group = group()

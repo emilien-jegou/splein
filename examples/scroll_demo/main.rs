@@ -1,4 +1,4 @@
-// Responsibility: Scroll demo entry point with automatic self-hosted live reload.
+// Responsibility: Scroll demo release-style entry point.
 
 use riode::prelude::*;
 

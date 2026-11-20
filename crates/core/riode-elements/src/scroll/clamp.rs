@@ -122,6 +122,8 @@ impl ScrollClamp {
         let (Some(view), Some(content)) = (self.viewport.rect(), self.content.rect()) else {
             return;
         };
+        let prior_offset = self.offset.get();
+        let prior_max = self.last_max.get();
         let (view_extent, content_extent) = match self.direction {
             Direction::Vertical => (view.height, content.height),
             Direction::Horizontal => (view.width, content.width),
@@ -147,6 +149,16 @@ impl ScrollClamp {
             }
         }
         let current = self.offset.get();
+        if current != prior_offset || max != prior_max {
+            riode_core::runtime::frame_trace::event(
+                "scroll.resolve",
+                format_args!(
+                    "direction={:?} offset={prior_offset:.2}->{current:.2} max={prior_max:.2}->{max:.2} viewport={view_extent:.1} content={content_extent:.1} fling={:.2}",
+                    self.direction,
+                    self.fling.get(),
+                ),
+            );
+        }
         if !self.primed.get() {
             self.primed.set(true);
             self.last_emitted.set(current);

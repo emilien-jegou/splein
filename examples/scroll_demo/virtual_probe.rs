@@ -1,8 +1,9 @@
 // Diagnostic probe binary (roadmap-2): the REAL Page from this demo, headless.
 //
-// Renders through the actual wgpu raster pipeline (init_headless: persistent
-// canvas, base wipe, chunk culling, atlas, shift blits), reads the canvas
-// back each frame, and reports the virtual 100k list's row-band ink.
+// Renders through the WGPU offscreen raster path (persistent canvas, base
+// wipe, chunk culling, atlas, and retained-pixel scroll shifts), reads the
+// canvas back each frame, and reports the virtual list's row-band ink.
+// It does not exercise surface acquisition, presentation, or extra damage.
 //
 // Knobs (env, read once):
 // - RIODE_VIRTUAL_WHEEL_PX=<f32>  drive the virtual list like a wheel
@@ -10,9 +11,8 @@
 // - RIODE_PROBE_SCALE=<f32>       device scale (default 1.0; use 2 to match
 //   the user's HiDPI path).
 //
-// This is the instrument for the "mostly empty / rows flash then vanish"
-// hunt: it renders WITHOUT compositor or window pacing, so any emptiness
-// here belongs to our pipeline, not the desktop.
+// This isolates offscreen rendering from compositor and window pacing; it
+// does not establish that every pipeline stage is sound.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -66,6 +66,9 @@ fn main() {
         engine.advance(1.0 / 60.0);
         let report = engine.frame();
 
+        let _frame_trace =
+            riode::runtime::frame_trace::enter(report.diagnostics.frame_index);
+        renderer.apply_scroll_shifts(engine.current_damage().scroll_shifts());
         renderer
             .render_scene_offscreen(
                 engine.scene(),

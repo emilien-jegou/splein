@@ -32,60 +32,6 @@ impl WgpuBackend {
         })
     }
 
-    fn apply_scroll_shifts(&self, shifts: &[riode::foundation::ScrollShift]) {
-        if shifts.is_empty() || self.renderer.clear_next {
-            return;
-        }
-        let mut enc = self.renderer.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("riode-scroll-shift"),
-        });
-        let scale = self.renderer.scale;
-        let sw = self.renderer.gpu.config.width as i32;
-        let sh = self.renderer.gpu.config.height as i32;
-
-        for shift in shifts {
-            let dx = (shift.delta.x * scale).round() as i32;
-            let dy = (shift.delta.y * scale).round() as i32;
-            let clip_x = (shift.clip.x * scale).round() as i32;
-            let clip_y = (shift.clip.y * scale).round() as i32;
-            let clip_w = (shift.clip.width * scale).round() as i32;
-            let clip_h = (shift.clip.height * scale).round() as i32;
-
-            let (src_x, dst_x, copy_w) = if dx >= 0 {
-                (clip_x, clip_x + dx, clip_w - dx)
-            } else {
-                (clip_x - dx, clip_x, clip_w + dx)
-            };
-
-            let (src_y, dst_y, copy_h) = if dy >= 0 {
-                (clip_y, clip_y + dy, clip_h - dy)
-            } else {
-                (clip_y - dy, clip_y, clip_h + dy)
-            };
-
-            if copy_w > 0 && copy_h > 0
-                && src_x >= 0 && src_y >= 0 && (src_x + copy_w) <= sw && (src_y + copy_h) <= sh
-                && dst_x >= 0 && dst_y >= 0 && (dst_x + copy_w) <= sw && (dst_y + copy_h) <= sh
-            {
-                enc.copy_texture_to_texture(
-                    wgpu::ImageCopyTexture {
-                        texture: &self.renderer.gpu.persistent,
-                        mip_level: 0,
-                        origin: wgpu::Origin3d { x: src_x as u32, y: src_y as u32, z: 0 },
-                        aspect: wgpu::TextureAspect::All,
-                    },
-                    wgpu::ImageCopyTexture {
-                        texture: &self.renderer.gpu.persistent,
-                        mip_level: 0,
-                        origin: wgpu::Origin3d { x: dst_x as u32, y: dst_y as u32, z: 0 },
-                        aspect: wgpu::TextureAspect::All,
-                    },
-                    wgpu::Extent3d { width: copy_w as u32, height: copy_h as u32, depth_or_array_layers: 1 },
-                );
-            }
-        }
-        self.renderer.gpu.queue.submit(Some(enc.finish()));
-    }
 }
 
 impl Backend for WgpuBackend {
@@ -100,7 +46,9 @@ impl Backend for WgpuBackend {
 
     #[instrument(skip_all, fields(needs_present = %self.needs_present))]
     fn present(&mut self, frame: Present<'_>) -> Result<PresentReport, BackendError> {
+        let _frame_trace = riode::runtime::frame_trace::enter(frame.frame_index);
         if frame.damage.is_empty() && frame.extra_damage.is_empty() && !self.needs_present {
+            riode::runtime::frame_trace::event("present.skip", format_args!("no damage"));
             return Ok(PresentReport {
                 raster: Duration::ZERO,
                 present: Duration::ZERO,
@@ -108,8 +56,20 @@ impl Backend for WgpuBackend {
         }
         let t = Instant::now();
         self.renderer.set_scale(self.window.scale_factor() as f32);
+        riode::runtime::frame_trace::event(
+            "present.begin",
+            format_args!(
+                "damage={:?} shifts={:?} extra_damage={:?} size={}x{}",
+                frame.damage.rects(),
+                frame.damage.scroll_shifts(),
+                frame.extra_damage,
+                frame.surface.width,
+                frame.surface.height,
+            ),
+        );
 
-        self.apply_scroll_shifts(frame.damage.scroll_shifts());
+        self.renderer
+            .apply_scroll_shifts(frame.damage.scroll_shifts());
 
         let mut cull = riode::foundation::DamageRegion::new();
         for r in frame.damage.rects().iter().chain(frame.extra_damage.iter()) {
@@ -117,6 +77,10 @@ impl Backend for WgpuBackend {
         }
 
         self.renderer.render_frame(frame.scene, frame.surface.background, &cull)?;
+        riode::runtime::frame_trace::event(
+            "present.end",
+            format_args!("elapsed_ms={:.2}", t.elapsed().as_secs_f64() * 1000.0),
+        );
         self.needs_present = false;
         Ok(PresentReport {
             raster: t.elapsed(),

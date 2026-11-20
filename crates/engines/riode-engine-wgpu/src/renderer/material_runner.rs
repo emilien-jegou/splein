@@ -62,7 +62,8 @@ impl<'a> MaterialRunner<'a> {
             let u_offset = self.buffers.alloc_uniform_offset(u_size);
             let mut uniform_bytes = vec![0u8; u_size];
 
-            let geo = riode::foundation::Geo::new(region.width, region.height, [0.0; 4], self.scale);
+            let geo =
+                riode::foundation::Geo::new(region.width, region.height, [0.0; 4], self.scale);
             riode_shader::write_material_uniforms(paint, &geo, &mut uniform_bytes);
 
             self.gpu.queue.write_buffer(
@@ -139,7 +140,8 @@ impl<'a> MaterialRunner<'a> {
             let u_offset = self.buffers.alloc_uniform_offset(u_size);
             let mut uniform_bytes = vec![0u8; u_size];
 
-            let geo = riode::foundation::Geo::new(region.width, region.height, [0.0; 4], self.scale);
+            let geo =
+                riode::foundation::Geo::new(region.width, region.height, [0.0; 4], self.scale);
             riode_shader::write_overlay_uniforms(paint, &geo, &mut uniform_bytes);
 
             self.gpu.queue.write_buffer(
@@ -258,11 +260,14 @@ impl<'a> MaterialRunner<'a> {
             });
         }
 
-        let g1_bg = self.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("riode-effect-g1-bg"),
-            layout: &entry.tex_bind_layout,
-            entries: &g1_entries,
-        });
+        let g1_bg = self
+            .gpu
+            .device
+            .create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("riode-effect-g1-bg"),
+                layout: &entry.tex_bind_layout,
+                entries: &g1_entries,
+            });
 
         unsafe {
             let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(pass);

@@ -60,6 +60,19 @@ pub fn compile_node_hierarchy(
         && !is_stacking_root
         && subtree_settled
     {
+        if crate::runtime::frame_trace::enabled() {
+            let key = node.key.as_ref().map(|key| key.0.as_str()).unwrap_or("-");
+            crate::runtime::frame_trace::event(
+                "compile.cull",
+                format_args!(
+                    "node={} key={} visual={:?} viewport={:?} reason=offscreen-settled",
+                    id.packed(),
+                    key,
+                    visual_screen,
+                    viewport,
+                ),
+            );
+        }
         // The cull verdict is valid only for the position the node was baked
         // at. A replay translates this chunk without re-running the cull, so
         // the bake must be marked incomplete: an ancestor's transform (a

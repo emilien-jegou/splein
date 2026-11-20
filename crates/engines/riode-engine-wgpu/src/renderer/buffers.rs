@@ -1,7 +1,7 @@
 // Single responsibility: Dynamic vertex, glyph, image, and uniform ring buffers.
 
-use std::cell::Cell;
 use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
+use std::cell::Cell;
 
 fn make_buffer(
     device: &wgpu::Device,
@@ -145,9 +145,13 @@ impl StagingBuffers {
     }
 
     pub fn ensure_rect_cap(&mut self, device: &wgpu::Device, need: u64) {
-        if need <= self.vert_cap { return; }
+        if need <= self.vert_cap {
+            return;
+        }
         let mut cap = self.vert_cap.max(1);
-        while cap < need { cap *= 2; }
+        while cap < need {
+            cap *= 2;
+        }
         self.vert_buf = make_buffer(
             device,
             "riode-wgpu-verts",
@@ -158,9 +162,13 @@ impl StagingBuffers {
     }
 
     pub fn ensure_glyph_cap(&mut self, device: &wgpu::Device, need: u64) {
-        if need <= self.glyph_cap { return; }
+        if need <= self.glyph_cap {
+            return;
+        }
         let mut cap = self.glyph_cap.max(1);
-        while cap < need { cap *= 2; }
+        while cap < need {
+            cap *= 2;
+        }
         self.glyph_buf = make_buffer(
             device,
             "riode-wgpu-glyphs",
@@ -171,9 +179,13 @@ impl StagingBuffers {
     }
 
     pub fn ensure_image_cap(&mut self, device: &wgpu::Device, need: u64) {
-        if need <= self.image_cap { return; }
+        if need <= self.image_cap {
+            return;
+        }
         let mut cap = self.image_cap.max(1);
-        while cap < need { cap *= 2; }
+        while cap < need {
+            cap *= 2;
+        }
         self.image_buf = make_buffer(
             device,
             "riode-wgpu-images",

@@ -35,6 +35,8 @@ pub struct SurfaceRequest {
 
 /// Per-frame inputs shared by every presentation backend.
 pub struct Present<'a> {
+    /// Engine frame sequence, shared with frame-level trace events.
+    pub frame_index: u64,
     /// Compiled display list for the frame, including extension overlays.
     pub scene: &'a Scene,
     /// Region changed since the previous frame; a raster culling hint.

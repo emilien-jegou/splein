@@ -75,6 +75,7 @@ pub mod boundary;
 pub mod diagnostics;
 pub mod engine;
 pub mod frame;
+pub mod frame_trace;
 pub mod node_query;
 pub mod pointer_input;
 pub mod report;

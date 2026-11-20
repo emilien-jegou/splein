@@ -218,10 +218,18 @@ impl Engine {
         // open and commit our own so remount registrations are sweepable by later reloads.
         // A panicking reconcile closes without committing (drops its partials).
         let joined = self.scheduler.runtime.borrow().build_window_open();
+        crate::runtime::frame_trace::event(
+            "reload.set_root",
+            format_args!("stage=begin joined={joined} key={key:?}"),
+        );
         if !joined {
             self.scheduler.runtime.borrow_mut().begin_build_window();
         }
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            crate::runtime::frame_trace::event(
+                "reload.reconcile",
+                format_args!("stage=begin key={key:?}"),
+            );
             reconcile(
                 &self.scheduler.runtime,
                 &mut self.scheduler.arena,
@@ -230,6 +238,10 @@ impl Engine {
                 element,
             )
         }));
+        crate::runtime::frame_trace::event(
+            "reload.reconcile",
+            format_args!("stage=end ok={}", outcome.is_ok()),
+        );
         match outcome {
             Ok(root) => {
                 if !joined {
@@ -416,10 +428,23 @@ impl Engine {
         // Generation-scoped build window: everything the factory registers tags with this
         // generation. Commit keeps it and drops superseded twins; abort drops exactly the
         // failed build's registrations and keeps the live tree's.
-        self.scheduler.runtime.borrow_mut().begin_build_window();
+        let build_gen = self.scheduler.runtime.borrow_mut().begin_build_window();
+        crate::runtime::frame_trace::event(
+            "reload.build",
+            format_args!("stage=begin generation={build_gen}"),
+        );
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let cx = Cx::new(self.scheduler.runtime.clone());
-            cx.enter_keyed("root", || factory())
+            crate::runtime::frame_trace::event(
+                "reload.factory",
+                format_args!("stage=begin generation={build_gen}"),
+            );
+            let element = cx.enter_keyed("root", || factory());
+            crate::runtime::frame_trace::event(
+                "reload.factory",
+                format_args!("stage=end generation={build_gen}"),
+            );
+            element
         }));
         match outcome {
             Ok(element) => {
@@ -439,7 +464,15 @@ impl Engine {
                     self.hot_reload.set_last_tree_summary(after);
                 }
                 self.set_root(element);
+                crate::runtime::frame_trace::event(
+                    "reload.build",
+                    format_args!("stage=commit_begin generation={build_gen}"),
+                );
                 self.scheduler.runtime.borrow_mut().end_build_window(true);
+                crate::runtime::frame_trace::event(
+                    "reload.build",
+                    format_args!("stage=commit_end generation={build_gen}"),
+                );
                 report.duration = t0.elapsed();
                 tracing::info!(
                     "riode: hot-reload rebuilt [{}] in {:.1}ms",
@@ -492,6 +525,11 @@ impl Engine {
         let _ambient = crate::reactive::ambient_guard(&self.runtime());
         let (w, h) = self.logical_size;
         self.frame_counter = self.frame_counter.wrapping_add(1);
+        let _frame_trace = crate::runtime::frame_trace::enter(self.frame_counter);
+        crate::runtime::frame_trace::event(
+            "frame.begin",
+            format_args!("size={}x{}", w, h),
+        );
         // Age the resize window once per frame (see resize()).
         self.scheduler.arena.tick_resize_window();
 
@@ -505,9 +543,11 @@ impl Engine {
         // frame it arrives in, and the click burst sees an idle stretch in
         // full on the very first frame back rather than one frame late.
         self.scheduler.clock.tick();
+        crate::runtime::frame_trace::event("tick", format_args!("complete"));
         // Pointer handlers run before any pass so a write they make is picked up by this
         // frame's layout and damage, rather than landing one frame late.
         self.dispatch_queued_events();
+        crate::runtime::frame_trace::event("input", format_args!("dispatch complete"));
         let frame_damage = self.damage_ring.advance();
         for r in self.pending_damage.rects() {
             frame_damage.push(*r);
@@ -548,6 +588,17 @@ impl Engine {
                 Default::default()
             }
         };
+        crate::runtime::frame_trace::event(
+            "frame.report",
+            format_args!(
+                "damage_rects={} scene_chunks={} new_commands={} cached_chunks={} error={}",
+                diag.spatial.damaged_rects.len(),
+                diag.compile.chunks_emitted,
+                diag.compile.commands_emitted,
+                diag.compile.cached_chunks,
+                self.last_frame_error.is_some(),
+            ),
+        );
         // A failed hot-reload rebuild stages its error here so it survives the clean pass
         // above and stays visible for exactly one presented frame.
         if let Some(msg) = self.staged_reload_error.take() {

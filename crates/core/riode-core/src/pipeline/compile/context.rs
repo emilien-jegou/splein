@@ -85,6 +85,28 @@ pub fn compile_stacking_context(
     } else {
         None
     };
+    if crate::runtime::frame_trace::enabled() {
+        let key = arena
+            .get(ctx.node_id)
+            .key
+            .as_ref()
+            .map(|key| key.0.as_str())
+            .unwrap_or("-");
+        crate::runtime::frame_trace::event(
+            "compile.context",
+            format_args!(
+                "node={} key={} cached={} clean={} clips_match={} stale={} complete={} bounds={:?}",
+                ctx.node_id.packed(),
+                key,
+                replay.is_some(),
+                is_clean,
+                clips_match,
+                stale,
+                replay_complete,
+                node_state.paint.subtree_bounds,
+            ),
+        );
+    }
 
     for neg in &ctx.negative_z {
         compile_stacking_context(
@@ -110,6 +132,7 @@ pub fn compile_stacking_context(
                 arena.get(ctx.node_id).state.paint.subtree_bounds,
                 ctx.abs_origin,
             );
+            chunk.trace_owner = Some(ctx.node_id.packed());
             let cmd_start = chunk.commands.len();
 
             // Placement-time clips, not content: the chunk stream is origin-relative,

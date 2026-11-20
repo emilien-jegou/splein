@@ -66,6 +66,7 @@ pub fn present_one(
             .scanline_overlays
             .then(|| ExtensionScanline::new(extensions));
         let frame = Present {
+            frame_index: diag.frame_index,
             scene: engine.scene(),
             damage: &damage,
             extra_damage: &extra_damage,
