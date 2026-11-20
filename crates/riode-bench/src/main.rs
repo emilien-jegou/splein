@@ -144,6 +144,10 @@ struct Scenario {
     /// Numeric client metadata field that must equal the selected ladder value.
     #[serde(default)]
     size_metadata: Option<String>,
+    /// Additional target-owned controls; recorder-reserved variables are not
+    /// permitted here.
+    #[serde(default)]
+    environment: BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -165,6 +169,7 @@ struct RunMetadata {
     repetitions: u64,
     repetition_index: u64,
     timeout_seconds: u64,
+    target_environment: BTreeMap<String, String>,
     started_unix_ns: u128,
     git_sha: String,
     git_branch: String,
@@ -592,6 +597,7 @@ fn compare_runs(
         ("size_metadata", "scenario size metadata field"),
         ("repetitions", "repetition count"),
         ("repetition_index", "repetition index"),
+        ("target_environment", "target environment controls"),
     ];
     let mut mismatches: Vec<_> = compatibility
         .iter()
@@ -1056,6 +1062,7 @@ fn scale_runs(
                 "cargo_lock_git_blob",
                 "profile",
                 "features",
+                "target_environment",
                 "manifest_schema_version",
                 "manifest_git_blob",
                 "pacing_hz",
@@ -2034,6 +2041,7 @@ fn record_scenario(
         repetitions: scenario.repetitions,
         repetition_index,
         timeout_seconds: scenario.timeout_seconds,
+        target_environment: scenario.environment.clone(),
         started_unix_ns: now.as_nanos(),
         git_sha,
         git_branch,
@@ -2095,6 +2103,9 @@ fn record_scenario(
             scenario.sample_frames.to_string(),
         )
         .env("RIODE_BENCH_PACING_HZ", scenario.pacing_hz.to_string());
+    for (name, value) in &scenario.environment {
+        cargo.env(name, value);
+    }
     if let Some(size) = scenario_size {
         cargo.env("RIODE_BENCH_SIZE", size.to_string());
     }
@@ -2264,6 +2275,25 @@ fn git_output_at(directory: &std::path::Path, args: &[&str]) -> Result<String, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scenario_environment_controls_cannot_override_recorder_state() {
+        let valid = BTreeMap::from([
+            ("SCROLL_DEMO_MODE".into(), "virtual".into()),
+            ("RIODE_SCROLL_STEP".into(), "2".into()),
+        ]);
+        assert!(validate_scenario_environment(&valid).is_ok());
+        assert!(validate_scenario_environment(&BTreeMap::from([(
+            "RIODE_BENCH_SIZE".into(),
+            "1".into()
+        )]))
+        .unwrap_err()
+        .contains("recorder-owned"));
+        assert!(
+            validate_scenario_environment(&BTreeMap::from([("bad-name".into(), "x".into())]))
+                .is_err()
+        );
+    }
 
     #[test]
     fn backend_compatibility_includes_surface_geometry() {
@@ -2615,6 +2645,7 @@ mod tests {
                     required_actions: Vec::new(),
                     size_ladder,
                     size_metadata: Some("rows".into()),
+                    environment: BTreeMap::new(),
                 }],
             }],
         };
@@ -2961,6 +2992,8 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
             if !scenario_ids.insert(&scenario.id) {
                 return Err(format!("duplicate scenario ID {:?}", scenario.id));
             }
+            validate_scenario_environment(&scenario.environment)
+                .map_err(|error| format!("scenario {:?}: {error}", scenario.id))?;
             if scenario.sample_frames == 0 {
                 return Err(format!(
                     "scenario {:?} must request at least one measured frame",
@@ -2981,19 +3014,19 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                         scenario.id
                     ));
                 }
-                let mut action_names = std::collections::HashSet::new();
-                for action in &scenario.required_actions {
-                    if action.is_empty() || action.len() > 128 || !action_names.insert(action) {
-                        return Err(format!(
-                            "scenario {:?} required_actions must contain unique names of 1..=128 bytes",
-                            scenario.id
-                        ));
-                    }
-                }
                 if !required_metadata.insert(name) {
                     return Err(format!(
                         "scenario {:?} repeats required metadata field {:?}",
                         scenario.id, name
+                    ));
+                }
+            }
+            let mut action_names = HashSet::new();
+            for action in &scenario.required_actions {
+                if action.is_empty() || action.len() > 128 || !action_names.insert(action) {
+                    return Err(format!(
+                        "scenario {:?} required_actions must contain unique names of 1..=128 bytes",
+                        scenario.id
                     ));
                 }
             }
@@ -3020,6 +3053,40 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                     scenario.id
                 ));
             }
+        }
+    }
+    Ok(())
+}
+
+fn is_recorder_environment_variable(name: &str) -> bool {
+    matches!(
+        name,
+        "RIODE_BENCH_STORE"
+            | "RIODE_BENCH_RUN_ID"
+            | "RIODE_BENCH_SCENARIO"
+            | "RIODE_BENCH_WARMUP_FRAMES"
+            | "RIODE_BENCH_SAMPLE_FRAMES"
+            | "RIODE_BENCH_PACING_HZ"
+            | "RIODE_BENCH_SIZE"
+            | "RIODE_BENCH_REPETITION"
+            | "RIODE_BENCH_REPETITIONS"
+    )
+}
+
+fn validate_scenario_environment(environment: &BTreeMap<String, String>) -> Result<(), String> {
+    for (name, value) in environment {
+        let mut bytes = name.bytes();
+        let valid_name = bytes
+            .next()
+            .is_some_and(|byte| byte.is_ascii_uppercase() || byte == b'_')
+            && bytes.all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_');
+        if !valid_name || name.len() > 128 || value.len() > 4096 || value.contains('\0') {
+            return Err(format!("invalid environment control {name:?}"));
+        }
+        if is_recorder_environment_variable(name) {
+            return Err(format!(
+                "cannot override recorder-owned environment variable {name:?}"
+            ));
         }
     }
     Ok(())

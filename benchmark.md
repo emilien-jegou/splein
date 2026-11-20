@@ -331,8 +331,9 @@ Verify Tracy startup/connection independently before trusting a capture.
 
 **Implementation status (2026-11-20):** Stage A package and runnable-target
 classification is implemented in versioned `benchmark.ron`; `riode-bench audit`
-confirms coverage of all workspace packages and runnable Cargo targets. Its
-target-control contract is still incomplete.
+confirms coverage of all workspace packages and runnable Cargo targets.
+Recorder-owned launch controls and per-scenario target environment controls are
+now explicit; lifecycle behavior remains owned by each application.
 Stages B/C have an initial slice: frame phase/layout/compile diagnostics,
 WGPU upload/cache/vertex counters, and an async client API for scenario/action
 markers, non-overlapping treatment boundaries, plus typed bounded
@@ -412,6 +413,10 @@ process; on expiry the child is killed/reaped and the run is marked failed.
 Its `repetitions` setting launches independently validated runs for every
 size-ladder point, numbered in run metadata; target processes receive
 `RIODE_BENCH_REPETITION` and `RIODE_BENCH_REPETITIONS`.
+Scenarios may declare additional `environment` entries in `benchmark.ron`;
+these values are passed to the target and recorded in run metadata for
+comparison. Names use portable uppercase environment-variable syntax, and
+recorder-owned `RIODE_BENCH_*` controls cannot be overridden.
 `compare --ref` resolves the reference commit, records the same scenario in a
 temporary detached worktree, records the current candidate, and compares both
 on the same host with separate Cargo target directories. It requires a clean
@@ -459,6 +464,8 @@ counts against the raw streams.
   that the selected executable exists in its declared package.
 - [x] Classify every workspace Cargo binary/example separately in the manifest;
   `audit` checks the full runnable-target set as well as package coverage.
+- [x] Make target controls explicit: scenario RON can pass additional
+  environment variables while protecting recorder-owned launch controls.
 - Define manifest, target-control contract, record schema, metric semantics and
   validity rules.
 
