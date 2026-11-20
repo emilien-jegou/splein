@@ -555,7 +555,37 @@ fn compare_runs(
         &baseline_present,
         &candidate_present,
     );
+    let baseline_summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(baseline_id)?).map_err(|error| error.to_string())?;
+    let candidate_summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(candidate_id)?).map_err(|error| error.to_string())?;
+    print_process_memory_comparison(
+        &baseline_summary["process_memory"],
+        &candidate_summary["process_memory"],
+    );
     Ok(())
+}
+
+fn print_process_memory_comparison(baseline: &serde_json::Value, candidate: &serde_json::Value) {
+    let (Some(baseline), Some(candidate)) = (baseline.as_object(), candidate.as_object()) else {
+        return;
+    };
+    for (field, label) in [
+        ("baseline_bytes", "baseline"),
+        ("peak_bytes", "peak"),
+        ("end_bytes", "end"),
+    ] {
+        let (Some(before), Some(after)) = (
+            baseline.get(field).and_then(serde_json::Value::as_u64),
+            candidate.get(field).and_then(serde_json::Value::as_u64),
+        ) else {
+            continue;
+        };
+        println!(
+            "process RSS {label}: {before} → {after} bytes (Δ {:+} bytes)",
+            after as i128 - before as i128
+        );
+    }
 }
 
 fn print_action_comparison(
@@ -642,6 +672,9 @@ fn counter_values(store: &BenchStore, run_id: &str) -> Result<BTreeMap<String, V
     store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
         for event in chunk {
             if event.kind != "counter" {
+                continue;
+            }
+            if event.name == "process_rss_bytes" {
                 continue;
             }
             let value = match event.value {

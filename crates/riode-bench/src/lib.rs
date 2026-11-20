@@ -23,6 +23,7 @@ use std::{
 };
 
 const RECORD_QUEUE_CAPACITY: usize = 256;
+const RSS_SAMPLE_INTERVAL_FRAMES: u64 = 30;
 
 enum Record {
     Frame(FrameRecord),
@@ -176,6 +177,16 @@ pub struct Summary {
     pub metrics: BTreeMap<&'static str, SummaryDistribution>,
     pub actions: BTreeMap<String, SummaryDistribution>,
     pub action_to_present: BTreeMap<String, SummaryDistribution>,
+    pub process_memory: Option<ProcessMemorySummary>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ProcessMemorySummary {
+    pub source: &'static str,
+    pub sample_count: usize,
+    pub baseline_bytes: u64,
+    pub peak_bytes: u64,
+    pub end_bytes: u64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -420,7 +431,14 @@ impl AppExtension for BenchExtension {
                 handle.scenario_start(window.scenario_id.clone());
                 window.started = true;
             }
+            let next_measured = window.measured_frames + 1;
+            let sample_rss = window.measured_frames == 0
+                || next_measured % RSS_SAMPLE_INTERVAL_FRAMES == 0
+                || next_measured == window.sample_frames;
             Self::send_frame(handle, diagnostics);
+            if sample_rss {
+                record_process_rss(handle);
+            }
             window.measured_frames += 1;
             if window.measured_frames == window.sample_frames {
                 handle.scenario_end(window.scenario_id.clone());
@@ -430,6 +448,9 @@ impl AppExtension for BenchExtension {
         }
         handle.frame_id.store(frame_id, Ordering::Relaxed);
         Self::send_frame(handle, diagnostics);
+        if frame_id == 1 || frame_id % RSS_SAMPLE_INTERVAL_FRAMES == 0 {
+            record_process_rss(handle);
+        }
     }
 
     fn should_exit(&self) -> bool {
@@ -489,6 +510,7 @@ fn writer_loop(
     let mut action_samples = BTreeMap::<String, Vec<f64>>::new();
     let mut pending_action_presents = Vec::<(String, u64, u64)>::new();
     let mut action_present_samples = BTreeMap::<String, Vec<f64>>::new();
+    let mut process_rss_samples = Vec::<u64>::new();
     let mut frames = Vec::with_capacity(256);
     let mut events = Vec::with_capacity(256);
     let mut frame_chunk_id = 0;
@@ -512,6 +534,11 @@ fn writer_loop(
             }
             Record::Event(event) => {
                 event_count += 1;
+                if event.kind == "counter" && event.name == "process_rss_bytes" {
+                    if let Some(BenchValue::U64(bytes)) = event.value.as_ref() {
+                        process_rss_samples.push(*bytes);
+                    }
+                }
                 match event.kind.as_str() {
                     "action_start" => {
                         action_starts.insert(event.name.clone(), event.elapsed_ns);
@@ -576,6 +603,7 @@ fn writer_loop(
                     metric_samples,
                     action_samples,
                     action_present_samples,
+                    process_rss_samples,
                 );
                 let summary = serde_json::to_vec(&summary).unwrap_or_default();
                 let _ = store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed));
@@ -600,6 +628,7 @@ fn writer_loop(
         metric_samples,
         action_samples,
         action_present_samples,
+        process_rss_samples,
     );
     let summary = serde_json::to_vec(&summary).unwrap_or_default();
     let _ = store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed));
@@ -691,6 +720,7 @@ fn make_summary(
     samples: BTreeMap<&'static str, Vec<f64>>,
     action_samples: BTreeMap<String, Vec<f64>>,
     action_present_samples: BTreeMap<String, Vec<f64>>,
+    process_rss_samples: Vec<u64>,
 ) -> Summary {
     let metrics = samples
         .into_iter()
@@ -712,7 +742,42 @@ fn make_summary(
         metrics,
         actions,
         action_to_present,
+        process_memory: summarize_process_memory(&process_rss_samples),
     }
+}
+
+fn summarize_process_memory(samples: &[u64]) -> Option<ProcessMemorySummary> {
+    Some(ProcessMemorySummary {
+        source: "Linux /proc/self/status VmRSS",
+        sample_count: samples.len(),
+        baseline_bytes: *samples.first()?,
+        peak_bytes: *samples.iter().max()?,
+        end_bytes: *samples.last()?,
+    })
+}
+
+fn record_process_rss(handle: &BenchHandle) {
+    if let Some(bytes) = process_rss_bytes() {
+        let _ = handle.counter("process_rss_bytes", bytes);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn process_rss_bytes() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let kibibytes = status
+        .lines()
+        .find(|line| line.starts_with("VmRSS:"))?
+        .split_whitespace()
+        .nth(1)?
+        .parse::<u64>()
+        .ok()?;
+    kibibytes.checked_mul(1024)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn process_rss_bytes() -> Option<u64> {
+    None
 }
 
 fn summarize(mut values: Vec<f64>) -> SummaryDistribution {
@@ -794,6 +859,9 @@ mod tests {
             ..Default::default()
         });
         handle.scenario_end("smoke");
+        handle.counter("process_rss_bytes", 1024u64).unwrap();
+        handle.counter("process_rss_bytes", 2048u64).unwrap();
+        handle.counter("process_rss_bytes", 1536u64).unwrap();
         drop(extension);
         handle.finish();
 
@@ -823,11 +891,24 @@ mod tests {
         assert_eq!(events[4].value, Some(BenchValue::I64(80)));
         assert_eq!(summary["dropped_records"], 0);
         assert_eq!(summary["frame_count"], 3);
-        assert_eq!(summary["event_count"], 9);
+        assert_eq!(summary["event_count"], 12);
         assert!(summary["metrics"]["total_ns"].is_object());
         assert_eq!(summary["actions"]["update"]["count"], 1);
         assert_eq!(summary["action_to_present"]["update"]["count"], 1);
+        assert_eq!(summary["process_memory"]["baseline_bytes"], 1024);
+        assert_eq!(summary["process_memory"]["peak_bytes"], 2048);
+        assert_eq!(summary["process_memory"]["end_bytes"], 1536);
         fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn process_memory_summary_keeps_baseline_peak_and_end() {
+        let summary = summarize_process_memory(&[100, 140, 120]).unwrap();
+        assert_eq!(summary.sample_count, 3);
+        assert_eq!(summary.baseline_bytes, 100);
+        assert_eq!(summary.peak_bytes, 140);
+        assert_eq!(summary.end_bytes, 120);
+        assert!(summarize_process_memory(&[]).is_none());
     }
 
     #[test]

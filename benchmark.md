@@ -363,7 +363,10 @@ reports completed present intervals, and are not GPU execution time.
 Comparison compatibility
 also includes build profile, Cargo lockfile identity, manifest schema/content,
 toolchain, workload parameters, and host fingerprints. No stage is accepted
-yet.
+yet. On Linux, bounded recordings sample process RSS from
+`/proc/self/status` at the first, every 30th, and final measured frame; the
+summary retains baseline, peak, end, and sample count. Other platforms leave
+RSS unavailable rather than fabricating a value.
 
 ### Current vertical-slice usage
 
