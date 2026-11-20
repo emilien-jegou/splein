@@ -47,6 +47,7 @@
             id: "riode-bench",
             package: "riode-bench",
             kind: "not_applicable",
+            binary: Some("riode-bench"),
         ),
         (
             id: "maio",
@@ -67,36 +68,43 @@
             id: "maio-cli",
             package: "maio-cli",
             kind: "not_applicable",
+            binary: Some("maio"),
         ),
         (
             id: "riode-shader-glue",
             package: "riode-shader-glue",
             kind: "not_applicable",
+            binary: Some("riode-shader-glue"),
         ),
         (
             id: "bounce",
             package: "bounce",
             kind: "app",
+            binary: Some("bounce"),
         ),
         (
             id: "demo1",
             package: "demo1",
             kind: "app",
+            binary: Some("demo1"),
         ),
         (
             id: "demo-effects",
             package: "demo-effects",
             kind: "app",
+            binary: Some("demo_effects"),
         ),
         (
             id: "fixture-img-override",
             package: "fixture_img_override",
             kind: "not_applicable",
+            binary: Some("fixture_img_override"),
         ),
         (
             id: "fixture-video",
             package: "fixture_video",
             kind: "not_applicable",
+            binary: Some("fixture_video"),
         ),
         (
             id: "fixture-video-elements",
@@ -107,12 +115,14 @@
             id: "images-demo",
             package: "images-demo",
             kind: "app",
+            binary: Some("images-demo"),
         ),
         (
             id: "scroll-demo",
             package: "scroll-demo",
             kind: "app",
             binary: Some("scroll_demo"),
+            other_binaries: ["virtual_probe"],
             scenarios: [
                 (
                     id: "scroll-demo.frame",
@@ -168,6 +178,7 @@
             id: "test-fig-gen",
             package: "test-fig-gen",
             kind: "app",
+            binary: Some("test_fig_gen"),
         ),
     ],
 )

@@ -456,6 +456,8 @@ counts against the raw streams.
 - Classify every target; mark scenario ownership and unsupported cases.
 - [x] Let targets pin an explicit Cargo binary/example name; `audit` verifies
   that the selected executable exists in its declared package.
+- [x] Classify every workspace Cargo binary/example separately in the manifest;
+  `audit` checks the full runnable-target set as well as package coverage.
 - Define manifest, target-control contract, record schema, metric semantics and
   validity rules.
 

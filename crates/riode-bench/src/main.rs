@@ -117,6 +117,8 @@ struct Target {
     #[serde(default)]
     binary: Option<String>,
     #[serde(default)]
+    other_binaries: Vec<String>,
+    #[serde(default)]
     scenarios: Vec<Scenario>,
 }
 
@@ -213,15 +215,19 @@ fn run() -> Result<(), String> {
     match command {
         Command::List => {
             for target in manifest.target {
+                let runnable = target
+                    .binary
+                    .iter()
+                    .chain(target.other_binaries.iter())
+                    .cloned()
+                    .collect::<Vec<_>>();
                 println!(
                     "{} [{}] — {}{}",
                     target.id,
                     target.kind,
                     target.package,
-                    target
-                        .binary
-                        .as_deref()
-                        .map(|binary| format!(" (binary: {binary})"))
+                    (!runnable.is_empty())
+                        .then(|| format!(" (runnable: {})", runnable.join(", ")))
                         .unwrap_or_default()
                 );
                 for scenario in target.scenarios {
@@ -2530,6 +2536,7 @@ mod tests {
                 package: "demo".into(),
                 kind: "app".into(),
                 binary: None,
+                other_binaries: Vec::new(),
                 scenarios: vec![Scenario {
                     id: "demo.scale".into(),
                     description: "scale".into(),
@@ -2742,10 +2749,60 @@ fn audit_workspace(manifest: &Manifest) -> Result<(), String> {
             unknown.join(", ")
         ));
     }
+    let runnable_targets: std::collections::HashSet<(String, String)> = packages
+        .iter()
+        .filter(|package| {
+            package["id"]
+                .as_str()
+                .is_some_and(|id| members.contains(id))
+        })
+        .flat_map(|package| {
+            let package_name = package["name"].as_str().unwrap_or_default().to_owned();
+            package["targets"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|target| {
+                    target["kind"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|kind| matches!(kind.as_str(), Some("bin" | "example")))
+                })
+                .filter_map(move |target| {
+                    target["name"]
+                        .as_str()
+                        .map(|name| (package_name.clone(), name.to_owned()))
+                })
+        })
+        .collect();
+    let classified_runnable: std::collections::HashSet<(String, String)> = manifest
+        .target
+        .iter()
+        .flat_map(|target| {
+            target
+                .binary
+                .iter()
+                .chain(target.other_binaries.iter())
+                .map(|binary| (target.package.clone(), binary.clone()))
+        })
+        .collect();
+    let missing_runnable: Vec<_> = runnable_targets
+        .difference(&classified_runnable)
+        .map(|(package, name)| format!("{package}/{name}"))
+        .collect();
+    let unknown_runnable: Vec<_> = classified_runnable
+        .difference(&runnable_targets)
+        .map(|(package, name)| format!("{package}/{name}"))
+        .collect();
+    if !missing_runnable.is_empty() || !unknown_runnable.is_empty() {
+        return Err(format!(
+            "runnable-target classification mismatch; unclassified: [{}], unknown: [{}]",
+            missing_runnable.join(", "),
+            unknown_runnable.join(", ")
+        ));
+    }
     for target in &manifest.target {
-        let Some(binary) = target.binary.as_deref() else {
-            continue;
-        };
         let package = packages
             .iter()
             .find(|package| package["name"].as_str() == Some(target.package.as_str()))
@@ -2755,28 +2812,31 @@ fn audit_workspace(manifest: &Manifest) -> Result<(), String> {
                     target.package
                 )
             })?;
-        let found = package["targets"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|candidate| {
-                candidate["name"].as_str() == Some(binary)
-                    && candidate["kind"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .any(|kind| matches!(kind.as_str(), Some("bin" | "example")))
-            });
-        if !found {
-            return Err(format!(
+        for binary in target.binary.iter().chain(target.other_binaries.iter()) {
+            let found = package["targets"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|candidate| {
+                    candidate["name"].as_str() == Some(binary.as_str())
+                        && candidate["kind"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .any(|kind| matches!(kind.as_str(), Some("bin" | "example")))
+                });
+            if !found {
+                return Err(format!(
                 "manifest target {:?} names binary/example {binary:?} not found in package {:?}",
                 target.id, target.package
             ));
+            }
         }
     }
     println!(
-        "Benchmark manifest covers all {} workspace packages.",
-        workspace_packages.len()
+        "Benchmark manifest covers all {} workspace packages and {} runnable targets.",
+        workspace_packages.len(),
+        runnable_targets.len()
     );
     Ok(())
 }
@@ -2787,6 +2847,7 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
     let mut target_ids = HashSet::new();
     let mut package_names = HashSet::new();
     let mut scenario_ids = HashSet::new();
+    let mut runnable_ids = HashSet::new();
     for target in &manifest.target {
         if target.id.trim().is_empty()
             || target.package.trim().is_empty()
@@ -2802,6 +2863,16 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                 "workspace package {:?} is classified more than once",
                 target.package
             ));
+        }
+        for binary in target.binary.iter().chain(target.other_binaries.iter()) {
+            if binary.trim().is_empty()
+                || !runnable_ids.insert((target.package.as_str(), binary.as_str()))
+            {
+                return Err(format!(
+                    "runnable target names must be non-empty and unique: {}/{}",
+                    target.package, binary
+                ));
+            }
         }
         if !matches!(
             target.kind.as_str(),
