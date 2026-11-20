@@ -2068,6 +2068,73 @@ mod tests {
     }
 
     #[test]
+    fn reference_worktree_guard_removes_only_its_temporary_checkout() {
+        let root = std::env::temp_dir().join(format!(
+            "riode-bench-worktree-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let repository = root.join("repo");
+        let worktree = root.join("reference");
+        fs::create_dir_all(&repository).unwrap();
+        let git = |directory: &std::path::Path, args: &[&str]| {
+            ProcessCommand::new("git")
+                .current_dir(directory)
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        assert!(git(&repository, &["init", "-q"]).status.success());
+        assert!(git(&repository, &["config", "user.name", "Bench Test"])
+            .status
+            .success());
+        assert!(git(
+            &repository,
+            &["config", "user.email", "bench@example.invalid"]
+        )
+        .status
+        .success());
+        fs::write(repository.join("tracked.txt"), "fixture").unwrap();
+        assert!(git(&repository, &["add", "tracked.txt"]).status.success());
+        assert!(git(&repository, &["commit", "-qm", "fixture"])
+            .status
+            .success());
+        assert!(git(
+            &repository,
+            &[
+                "worktree",
+                "add",
+                "--detach",
+                worktree.to_str().unwrap(),
+                "HEAD"
+            ]
+        )
+        .status
+        .success());
+
+        drop(WorktreeGuard {
+            repository_root: repository.clone(),
+            path: worktree.clone(),
+        });
+
+        let listing = git(&repository, &["worktree", "list", "--porcelain"]);
+        assert!(listing.status.success());
+        let listing = String::from_utf8(listing.stdout).unwrap();
+        assert_eq!(
+            listing
+                .lines()
+                .filter(|line| line.starts_with("worktree "))
+                .count(),
+            1
+        );
+        assert!(!worktree.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn block_bootstrap_delta_is_reproducible_and_directional() {
         let baseline = vec![10.0; 100];
         let candidate = vec![16.0; 100];
