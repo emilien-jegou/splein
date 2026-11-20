@@ -1029,18 +1029,29 @@ fn record_target(
     if target.scenarios.is_empty() {
         return Err(format!("app target {target_id:?} declares no scenarios"));
     }
-    if target.scenarios.len() != 1 {
-        return Err(format!(
-            "record currently requires exactly one scenario per app target; {target_id:?} declares {}",
-            target.scenarios.len()
-        ));
+    for scenario in &target.scenarios {
+        record_scenario(
+            manifest,
+            manifest_file,
+            target,
+            scenario,
+            store_root.clone(),
+        )?;
     }
-    let scenario = &target.scenarios[0];
+    Ok(())
+}
 
+fn record_scenario(
+    manifest: &Manifest,
+    manifest_file: &std::path::Path,
+    target: &Target,
+    scenario: &Scenario,
+    store_root: PathBuf,
+) -> Result<(), String> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| format!("system clock is before Unix epoch: {error}"))?;
-    let run_id = format!("{}-{target_id}", now.as_nanos());
+    let run_id = format!("{}-{}-{}", now.as_nanos(), target.id, scenario.id);
     let git_sha = git_output(&["rev-parse", "HEAD"])?;
     let git_branch = git_output(&["branch", "--show-current"])?;
     let dirty_tree = !git_output(&["status", "--porcelain"])?.is_empty();
@@ -1063,11 +1074,7 @@ fn record_target(
         manifest_git_blob,
         target_id: target.id.clone(),
         package: target.package.clone(),
-        scenarios: target
-            .scenarios
-            .iter()
-            .map(|scenario| scenario.id.clone())
-            .collect(),
+        scenarios: vec![scenario.id.clone()],
         warmup_frames: scenario.warmup_frames,
         sample_frames: scenario.sample_frames,
         pacing_hz: scenario.pacing_hz,
@@ -1158,13 +1165,6 @@ fn record_all_targets(
         return Err("no app targets declare benchmark scenarios".into());
     }
     for target in targets {
-        if target.scenarios.len() != 1 {
-            return Err(format!(
-                "record all currently requires exactly one scenario per app target; {} declares {}",
-                target.id,
-                target.scenarios.len()
-            ));
-        }
         record_target(manifest, manifest_file, &target.id, store_root.clone())?;
     }
     Ok(())
@@ -1490,7 +1490,10 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
     let mut package_names = HashSet::new();
     let mut scenario_ids = HashSet::new();
     for target in &manifest.target {
-        if target.id.trim().is_empty() || target.package.trim().is_empty() {
+        if target.id.trim().is_empty()
+            || target.package.trim().is_empty()
+            || target.id.contains('\0')
+        {
             return Err("target IDs and package names must not be empty".into());
         }
         if !target_ids.insert(&target.id) {
@@ -1512,7 +1515,10 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
             ));
         }
         for scenario in &target.scenarios {
-            if scenario.id.trim().is_empty() || scenario.control.trim().is_empty() {
+            if scenario.id.trim().is_empty()
+                || scenario.control.trim().is_empty()
+                || scenario.id.contains('\0')
+            {
                 return Err(format!(
                     "scenario IDs and control mechanisms must not be empty (target {:?})",
                     target.id

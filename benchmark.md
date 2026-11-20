@@ -390,8 +390,8 @@ on Windows, or `~/.local/share/riode/benchmarks` when neither variable is set;
 override it globally with `--store <path>` (or for recording with
 `--output <path>`).
 `record all` visits app targets with declared scenarios in manifest order;
-targets without scenarios are skipped. It currently requires one scenario per
-target.
+targets without scenarios are skipped. Each declared scenario is recorded as
+its own run, sequentially in manifest order.
 `export` emits a JSON bundle (metadata, summary, frames, and events) by default,
 or frame-metrics CSV with `--format csv`.
 For a client-owned target, register `BenchExtension` with
