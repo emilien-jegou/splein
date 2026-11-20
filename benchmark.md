@@ -357,8 +357,10 @@ completed-present interval, distinct from GPU time; true display-refresh
 cadence, deterministic reset/action control, GPU/device metadata, and
 component-type attribution remain open. Matched action markers produce
 per-action elapsed-duration and action-end-to-next-completed-present
-distributions. The latter is available only when the backend reports completed
-present intervals, and is not GPU execution time. Comparison compatibility
+distributions. Action comparisons include p50/p95 and a within-run bootstrap
+interval. Action-end-to-present samples are available only when the backend
+reports completed present intervals, and are not GPU execution time.
+Comparison compatibility
 also includes build profile, Cargo lockfile identity, manifest schema/content,
 toolchain, workload parameters, and host fingerprints. No stage is accepted
 yet.

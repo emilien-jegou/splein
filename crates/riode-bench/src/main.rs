@@ -547,57 +547,94 @@ fn compare_runs(
             after_values.len(),
         );
     }
-    let baseline_summary: serde_json::Value =
-        serde_json::from_slice(&store.summary(baseline_id)?).map_err(|error| error.to_string())?;
-    let candidate_summary: serde_json::Value =
-        serde_json::from_slice(&store.summary(candidate_id)?).map_err(|error| error.to_string())?;
-    if let (Some(before_actions), Some(after_actions)) = (
-        baseline_summary["actions"].as_object(),
-        candidate_summary["actions"].as_object(),
-    ) {
-        for (name, before) in before_actions {
-            let Some(after) = after_actions.get(name) else {
-                continue;
-            };
-            let (Some(before_p50), Some(after_p50)) =
-                (before["p50"].as_f64(), after["p50"].as_f64())
-            else {
-                continue;
-            };
-            println!(
-                "action {name}: duration p50 {:.0} → {:.0} ns (Δ {:+.0} ns); samples {} → {}",
-                before_p50,
-                after_p50,
-                after_p50 - before_p50,
-                before["count"].as_u64().unwrap_or(0),
-                after["count"].as_u64().unwrap_or(0),
-            );
-        }
-    }
-    if let (Some(before_actions), Some(after_actions)) = (
-        baseline_summary["action_to_present"].as_object(),
-        candidate_summary["action_to_present"].as_object(),
-    ) {
-        for (name, before) in before_actions {
-            let Some(after) = after_actions.get(name) else {
-                continue;
-            };
-            let (Some(before_p50), Some(after_p50)) =
-                (before["p50"].as_f64(), after["p50"].as_f64())
-            else {
-                continue;
-            };
-            println!(
-                "action {name}: action-end → next-present p50 {:.0} → {:.0} ns (Δ {:+.0} ns); samples {} → {}",
-                before_p50,
-                after_p50,
-                after_p50 - before_p50,
-                before["count"].as_u64().unwrap_or(0),
-                after["count"].as_u64().unwrap_or(0),
-            );
-        }
-    }
+    let (baseline_durations, baseline_present) = action_values(&store, baseline_id)?;
+    let (candidate_durations, candidate_present) = action_values(&store, candidate_id)?;
+    print_action_comparison("duration", &baseline_durations, &candidate_durations);
+    print_action_comparison(
+        "action-end → next-present latency",
+        &baseline_present,
+        &candidate_present,
+    );
     Ok(())
+}
+
+fn print_action_comparison(
+    metric: &str,
+    baseline: &BTreeMap<String, Vec<f64>>,
+    candidate: &BTreeMap<String, Vec<f64>>,
+) {
+    for (name, before_values) in baseline {
+        let Some(after_values) = candidate.get(name) else {
+            continue;
+        };
+        if before_values.is_empty() || after_values.is_empty() {
+            continue;
+        }
+        let before = distribution(before_values);
+        let after = distribution(after_values);
+        let (ci_low, ci_high) = bootstrap_median_delta_ci(
+            before_values,
+            after_values,
+            &format!("action:{name}:{metric}"),
+        );
+        println!(
+            "action {name} {metric}: p50 {:.0} → {:.0} ns (Δ {:+.0}); p95 {:.0} → {:.0} ns; 95% within-run block-bootstrap Δ CI [{ci_low:+.0}, {ci_high:+.0}]; n={} → {}",
+            before.p50,
+            after.p50,
+            after.p50 - before.p50,
+            before.p95,
+            after.p95,
+            before_values.len(),
+            after_values.len(),
+        );
+    }
+}
+
+fn action_values(
+    store: &BenchStore,
+    run_id: &str,
+) -> Result<(BTreeMap<String, Vec<f64>>, BTreeMap<String, Vec<f64>>), String> {
+    let mut durations = BTreeMap::<String, Vec<f64>>::new();
+    let mut present_latencies = BTreeMap::<String, Vec<f64>>::new();
+    let mut starts = BTreeMap::<String, (u64, u64)>::new();
+    let mut pending_present = Vec::<(String, u64, u64)>::new();
+    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
+        for event in chunk {
+            match event.kind.as_str() {
+                "action_start" => {
+                    starts.insert(event.name, (event.elapsed_ns, event.frame_id));
+                }
+                "action_end" => {
+                    if let Some((started_ns, _)) = starts.remove(&event.name) {
+                        if event.elapsed_ns >= started_ns {
+                            durations
+                                .entry(event.name.clone())
+                                .or_default()
+                                .push((event.elapsed_ns - started_ns) as f64);
+                        }
+                    }
+                    pending_present.push((event.name, event.elapsed_ns, event.frame_id));
+                }
+                "frame_present" => {
+                    let mut pending = Vec::with_capacity(pending_present.len());
+                    for (name, ended_ns, action_frame_id) in pending_present.drain(..) {
+                        if event.frame_id > action_frame_id && event.elapsed_ns >= ended_ns {
+                            present_latencies
+                                .entry(name)
+                                .or_default()
+                                .push((event.elapsed_ns - ended_ns) as f64);
+                        } else {
+                            pending.push((name, ended_ns, action_frame_id));
+                        }
+                    }
+                    pending_present = pending;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    })?;
+    Ok((durations, present_latencies))
 }
 
 fn counter_values(store: &BenchStore, run_id: &str) -> Result<BTreeMap<String, Vec<f64>>, String> {
@@ -1192,6 +1229,13 @@ mod tests {
                 ..Default::default()
             },
             EventRecord {
+                elapsed_ns: 100,
+                frame_id: 1,
+                kind: "action_start".into(),
+                name: "scroll".into(),
+                ..Default::default()
+            },
+            EventRecord {
                 kind: "metadata".into(),
                 name: "logical_rows".into(),
                 value: Some(BenchValue::U64(250)),
@@ -1204,6 +1248,19 @@ mod tests {
                 ..Default::default()
             },
             EventRecord {
+                elapsed_ns: 200,
+                frame_id: 1,
+                kind: "action_end".into(),
+                name: "scroll".into(),
+                ..Default::default()
+            },
+            EventRecord {
+                elapsed_ns: 300,
+                frame_id: 2,
+                kind: "frame_present".into(),
+                ..Default::default()
+            },
+            EventRecord {
                 kind: "scenario_end".into(),
                 name: "scene".into(),
                 ..Default::default()
@@ -1213,10 +1270,13 @@ mod tests {
         store
             .finish_run(
                 "test-run",
-                br#"{"schema_version":1,"dropped_records":0,"frame_count":1,"event_count":4}"#,
+                br#"{"schema_version":1,"dropped_records":0,"frame_count":1,"event_count":7}"#,
                 0,
             )
             .unwrap();
+        let (durations, present_latencies) = action_values(&store, "test-run").unwrap();
+        assert_eq!(durations["scroll"], [100.0]);
+        assert_eq!(present_latencies["scroll"], [100.0]);
         assert_eq!(
             counter_values(&store, "test-run").unwrap()["visible_rows"],
             [20.0]
@@ -1239,7 +1299,7 @@ mod tests {
         assert_eq!(exported["metadata"]["git_sha"], "abc");
         assert_eq!(exported["summary"]["dropped_records"], 0);
         assert_eq!(exported["frames"].as_array().unwrap().len(), 1);
-        assert_eq!(exported["events"].as_array().unwrap().len(), 4);
+        assert_eq!(exported["events"].as_array().unwrap().len(), 7);
         let store = BenchStore::open(&run).unwrap();
         let mut dirty_metadata = metadata;
         dirty_metadata["dirty_tree"] = serde_json::Value::Bool(true);
