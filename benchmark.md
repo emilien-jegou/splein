@@ -426,6 +426,8 @@ samples to calculate median deltas/ratios and a within-run block-bootstrap
 interval. Targets must emit the same action sequence in the same repetition
 order for those paired values to be meaningful. `BenchHandle::run_id()`
 identifies the generated run.
+See [`docs/riode-bench-client.md`](docs/riode-bench-client.md) for downstream
+client setup, lifecycle, marker, treatment, and value-limit guidance.
 `set_metadata(name, value)` accepts booleans, signed/unsigned integers, finite
 floats, or strings; `counter(name, value)` accepts numeric values only. Names
 are limited to 128 bytes, strings to 4096 bytes, and values carry the current
@@ -473,11 +475,12 @@ counters, cadence, and measurement overhead.
 
 ### Stage C — Client-level integration
 
-- Implement the optional public client API for scenario/action markers,
+- [x] Implement the optional public client API for scenario/action markers,
   treatments, and typed metadata/counters.
-- Correlate client markers to engine frame IDs without exposing unstable engine
+- [x] Correlate client markers to engine frame IDs without exposing unstable engine
   implementation details.
-- Document downstream integration and compatibility guarantees.
+- [x] Document downstream integration, completion requirements, limits, and
+  compatibility boundaries.
 
 **Accept when:** a downstream-style application can mark and report a scenario
 without the repository runner or benchmark-specific UI in `riode-bench`.
