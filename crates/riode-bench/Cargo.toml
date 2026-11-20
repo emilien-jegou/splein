@@ -1,0 +1,20 @@
+[package]
+name = "riode-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Benchmark manifest and performance recording tools for Riode"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "riode-bench"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true, features = ["derive"] }
+serde = { workspace = true }
+ron = { workspace = true }
+serde_json = { workspace = true }
+riode = { package = "riode-core", path = "../core/riode-core", version = "0.2.0", default-features = false, features = ["desktop"] }

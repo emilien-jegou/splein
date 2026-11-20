@@ -108,6 +108,16 @@ pub trait Backend {
         None
     }
 
+    /// Generic renderer counters from the most recently presented frame.
+    fn renderer_counters(&self) -> crate::runtime::RendererCounters {
+        crate::runtime::RendererCounters::default()
+    }
+
+    /// Interval between completed presents for the latest frame, if measured.
+    fn present_interval(&self) -> Option<Duration> {
+        None
+    }
+
     /// Rasterizes and presents exactly one frame.
     fn present(&mut self, frame: Present<'_>) -> Result<PresentReport, BackendError>;
 }

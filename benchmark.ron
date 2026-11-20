@@ -1,0 +1,129 @@
+// Versioned benchmark catalog. Every Cargo workspace package must have one
+// target classification; app-owned scenarios stay with their target.
+(
+    schema_version: 1,
+    target: [
+        (
+            id: "riode-core",
+            package: "riode-core",
+            kind: "build_only",
+        ),
+        (
+            id: "riode-elements",
+            package: "riode-elements",
+            kind: "build_only",
+        ),
+        (
+            id: "riode-elements-macros",
+            package: "riode-elements-macros",
+            kind: "build_only",
+        ),
+        (
+            id: "riode-facade",
+            package: "riode",
+            kind: "build_only",
+        ),
+        (
+            id: "riode-shader",
+            package: "riode-shader",
+            kind: "build_only",
+        ),
+        (
+            id: "riode-core-macros",
+            package: "riode-macros",
+            kind: "build_only",
+        ),
+        (
+            id: "riode-shared",
+            package: "riode-shared",
+            kind: "build_only",
+        ),
+        (
+            id: "riode-engine-wgpu",
+            package: "riode-engine-wgpu",
+            kind: "build_only",
+        ),
+        (
+            id: "riode-bench",
+            package: "riode-bench",
+            kind: "not_applicable",
+        ),
+        (
+            id: "maio",
+            package: "maio",
+            kind: "not_applicable",
+        ),
+        (
+            id: "maio-core",
+            package: "maio-core",
+            kind: "not_applicable",
+        ),
+        (
+            id: "maio-compiler",
+            package: "maio-compiler",
+            kind: "not_applicable",
+        ),
+        (
+            id: "maio-cli",
+            package: "maio-cli",
+            kind: "not_applicable",
+        ),
+        (
+            id: "riode-shader-glue",
+            package: "riode-shader-glue",
+            kind: "not_applicable",
+        ),
+        (
+            id: "bounce",
+            package: "bounce",
+            kind: "app",
+        ),
+        (
+            id: "demo1",
+            package: "demo1",
+            kind: "app",
+        ),
+        (
+            id: "demo-effects",
+            package: "demo-effects",
+            kind: "app",
+        ),
+        (
+            id: "fixture-img-override",
+            package: "fixture_img_override",
+            kind: "not_applicable",
+        ),
+        (
+            id: "fixture-video",
+            package: "fixture_video",
+            kind: "not_applicable",
+        ),
+        (
+            id: "fixture-video-elements",
+            package: "fixture-video-elements",
+            kind: "not_applicable",
+        ),
+        (
+            id: "images-demo",
+            package: "images-demo",
+            kind: "app",
+        ),
+        (
+            id: "scroll-demo",
+            package: "scroll-demo",
+            kind: "app",
+            scenarios: [
+                (
+                    id: "scroll-demo.frame",
+                    description: "Measure real scrolling UI frames and renderer attribution",
+                    control: "RIODE_BENCH_RUN_DIR",
+                ),
+            ],
+        ),
+        (
+            id: "test-fig-gen",
+            package: "test-fig-gen",
+            kind: "app",
+        ),
+    ],
+)

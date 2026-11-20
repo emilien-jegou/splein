@@ -14,6 +14,9 @@ pub struct WgpuBackend {
     renderer: WgpuRenderer,
     needs_present: bool,
     startup_info: BackendStartupInfo,
+    renderer_counters: riode::runtime::RendererCounters,
+    last_present_completed: Option<Instant>,
+    present_interval: Option<Duration>,
 }
 
 impl WgpuBackend {
@@ -47,6 +50,9 @@ impl WgpuBackend {
             renderer,
             needs_present: true,
             startup_info,
+            renderer_counters: Default::default(),
+            last_present_completed: None,
+            present_interval: None,
         })
     }
 }
@@ -68,7 +74,9 @@ impl Backend for WgpuBackend {
     #[instrument(skip_all, fields(needs_present = %self.needs_present))]
     fn present(&mut self, frame: Present<'_>) -> Result<PresentReport, BackendError> {
         let _frame_trace = riode::runtime::frame_trace::enter(frame.frame_index);
+        self.present_interval = None;
         if frame.damage.is_empty() && frame.extra_damage.is_empty() && !self.needs_present {
+            self.renderer_counters = Default::default();
             riode::runtime::frame_trace::event("present.skip", format_args!("no damage"));
             return Ok(PresentReport {
                 raster: Duration::ZERO,
@@ -97,8 +105,14 @@ impl Backend for WgpuBackend {
             cull.push(*r);
         }
 
-        self.renderer
-            .render_frame(frame.scene, frame.surface.background, &cull)?;
+        self.renderer_counters =
+            self.renderer
+                .render_frame(frame.scene, frame.surface.background, &cull)?;
+        let completed = Instant::now();
+        self.present_interval = self
+            .last_present_completed
+            .map(|previous| completed.duration_since(previous));
+        self.last_present_completed = Some(completed);
         riode::runtime::frame_trace::event(
             "present.end",
             format_args!("elapsed_ms={:.2}", t.elapsed().as_secs_f64() * 1000.0),
@@ -108,5 +122,13 @@ impl Backend for WgpuBackend {
             raster: t.elapsed(),
             present: Duration::ZERO,
         })
+    }
+
+    fn renderer_counters(&self) -> riode::runtime::RendererCounters {
+        self.renderer_counters
+    }
+
+    fn present_interval(&self) -> Option<Duration> {
+        self.present_interval
     }
 }

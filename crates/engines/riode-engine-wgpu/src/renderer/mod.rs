@@ -399,6 +399,7 @@ impl WgpuRenderer {
         damage: &DamageRegion,
     ) -> Result<(), BackendError> {
         self.render_scene_offscreen_inner(scene, base_color, damage, None)
+            .map(|_| ())
     }
 
     fn render_scene_offscreen_inner(
@@ -407,7 +408,7 @@ impl WgpuRenderer {
         base_color: Color,
         damage: &DamageRegion,
         present_view: Option<&wgpu::TextureView>,
-    ) -> Result<(), BackendError> {
+    ) -> Result<riode::runtime::RendererCounters, BackendError> {
         let clear = if self.clear_next {
             self.clear_next = false;
             true
@@ -662,7 +663,15 @@ impl WgpuRenderer {
                 self.chunks.misses - cache_misses_before,
             ),
         );
-        Ok(())
+        Ok(riode::runtime::RendererCounters {
+            uploaded_bytes: Some(upload_bytes as u64),
+            chunk_cache_hits: Some((self.chunks.hits - cache_hits_before) as u64),
+            chunk_cache_misses: Some((self.chunks.misses - cache_misses_before) as u64),
+            scene_ops: Some(self.batch.ops.len() as u64),
+            rect_vertices: Some(self.batch.rect_verts.len() as u64),
+            glyph_vertices: Some(self.batch.glyph_verts.len() as u64),
+            image_vertices: Some(self.batch.image_verts.len() as u64),
+        })
     }
 
     fn upload_vertex_buffers(&mut self) -> usize {
@@ -725,7 +734,7 @@ impl WgpuRenderer {
         scene: &Scene,
         base_color: Color,
         damage: &DamageRegion,
-    ) -> Result<(), BackendError> {
+    ) -> Result<riode::runtime::RendererCounters, BackendError> {
         let surface = self
             .gpu
             .surface
@@ -745,8 +754,8 @@ impl WgpuRenderer {
         let view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
-        self.render_scene_offscreen_inner(scene, base_color, damage, Some(&view))?;
+        let renderer = self.render_scene_offscreen_inner(scene, base_color, damage, Some(&view))?;
         frame.present();
-        Ok(())
+        Ok(renderer)
     }
 }

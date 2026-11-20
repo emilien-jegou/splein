@@ -21,6 +21,7 @@ riode = { package = "riode-shared", path = "../../crates/core/riode-shared", ver
 riode-shader = { path = "../../crates/core/riode-shader" }
 riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0" }
 pollster = "0.3"
+riode-bench = { path = "../../crates/riode-bench" }
 
 [[bin]]
 test = false

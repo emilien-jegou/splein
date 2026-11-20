@@ -274,6 +274,38 @@ Verify Tracy startup/connection independently before trusting a capture.
 
 ## 9. Stages and acceptance criteria
 
+**Implementation status (2026-11-20):** Stage A package classification is
+implemented in versioned `benchmark.ron`; `riode-bench audit` confirms coverage
+of all workspace packages. Its target-control contract is still incomplete.
+Stages B/C have an initial slice: frame phase/layout/compile diagnostics,
+WGPU upload/cache/vertex counters, and an async client API for scenario/action
+markers. Stage D has a manual `record scroll-demo` launcher, minimal commit/build
+metadata, JSONL output, and `validate`. Run with
+`cargo run -p riode-bench -- record scroll-demo`; close the app to finish.
+`riode-bench compare <baseline> <candidate>` reports p50/p95 deltas for
+compatible runs; dirty or incompatible inputs require explicit
+`--exploratory`. This descriptive comparison is not a noise-aware regression
+gate. WGPU reports a completed-present interval, distinct from GPU time; true
+display-refresh cadence, deterministic reset/action control, full host/device
+metadata, and component-type attribution remain open. No stage is accepted yet.
+
+### Current vertical-slice usage
+
+```sh
+cargo run -p riode-bench -- list
+cargo run -p riode-bench -- audit
+cargo run -p riode-bench -- record scroll-demo
+cargo run -p riode-bench -- validate target/riode-bench/<run-directory>
+cargo run -p riode-bench -- compare <baseline-run> <candidate-run>
+```
+
+`record` builds and launches the GUI app; close its window to finish recording.
+For a client-owned target, register `BenchExtension` with
+`AppConfig::extension`, call `scenario_start`/`scenario_end` and
+`action_start`/`action_end` on the returned `BenchHandle`, then call `finish`
+after the app exits. `frames.jsonl` and `events.jsonl` are raw records;
+`summary.json` records backpressure loss.
+
 ### Stage A — Inventory and contract
 
 - Inventory packages, examples and runnable targets.

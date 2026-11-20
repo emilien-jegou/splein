@@ -5,8 +5,7 @@ use crate::layout::LayoutResult;
 use crate::pipeline::{commit_painted_bounds, CompileResult, DamagePlan};
 use crate::runtime::scheduler::FrameScheduler;
 use crate::runtime::{
-    CompileDiagnostics, FrameDiagnostics, FrameTimings, InvalidationDiagnostics,
-    LayoutDiagnostics,
+    CompileDiagnostics, FrameDiagnostics, FrameTimings, InvalidationDiagnostics, LayoutDiagnostics,
     SpatialDiagnostics,
 };
 use crate::scene::Scene;
@@ -133,10 +132,7 @@ pub fn run_frame_passes(
     // Without this the value would be picked up next frame, and a FLIP would show the row at its
     // destination for one frame before jumping back to animate.
     let (paint_flags, paint_passes) = scheduler.drain_paint_after_layout();
-    crate::runtime::frame_trace::event(
-        "post_layout",
-        format_args!("paint_passes={paint_passes}"),
-    );
+    crate::runtime::frame_trace::event("post_layout", format_args!("paint_passes={paint_passes}"));
     let _ = paint_flags;
     // Marks recorded while the commit ran (drain, reconcile, layout, and the
     // paint drain above) are already represented through explicit pushes; only
@@ -198,8 +194,7 @@ pub fn run_frame_passes(
     // pauses, so an otherwise-idle frame with unsettled content repaints their
     // bounds instead of freezing them mid-nudge. Bounded: the glide
     // converges in a frame or two, then idle stays idle.
-    let mut idle =
-        frame_counter > 0 && !stats.laid_out && frame_damage.is_empty();
+    let mut idle = frame_counter > 0 && !stats.laid_out && frame_damage.is_empty();
     if idle {
         let mut settling = false;
         for rect in scheduler.arena.unsettled_content_bounds() {
@@ -257,6 +252,7 @@ pub fn run_frame_passes(
             compile: t_compile,
             raster: std::time::Duration::ZERO,
             present: std::time::Duration::ZERO,
+            present_interval: None,
         },
         invalidation: InvalidationDiagnostics {
             flags: stats.flags,
@@ -285,6 +281,7 @@ pub fn run_frame_passes(
             layers_opened: comp.layers_opened,
             material_draws: comp.material_draws,
         },
+        renderer: Default::default(),
         sink: crate::scene::sink_ignored_counts(),
     };
 

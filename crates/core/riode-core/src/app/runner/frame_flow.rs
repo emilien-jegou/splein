@@ -86,6 +86,8 @@ pub fn present_one(
         Ok(report) => {
             diag.timings.raster = report.raster;
             diag.timings.present = report.present;
+            diag.timings.present_interval = backend.present_interval();
+            diag.renderer = backend.renderer_counters();
         }
         Err(error) => tracing::error!(%error, "frame presentation failed"),
     }

@@ -14,10 +14,25 @@ pub struct FrameDiagnostics {
     pub layout: LayoutDiagnostics,
     pub spatial: SpatialDiagnostics,
     pub compile: CompileDiagnostics,
+    /// Generic renderer counters reported by the active presentation backend.
+    pub renderer: RendererCounters,
     /// Primitives the active backend sink declined to rasterize (stub
     /// defaults). Non-zero = visible degradation; see
     /// [`crate::scene::SinkDiagnostics`].
     pub sink: crate::scene::SinkDiagnostics,
+}
+
+/// Per-frame backend counters. Backends report only values they can measure;
+/// unsupported counters remain absent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RendererCounters {
+    pub uploaded_bytes: Option<u64>,
+    pub chunk_cache_hits: Option<u64>,
+    pub chunk_cache_misses: Option<u64>,
+    pub scene_ops: Option<u64>,
+    pub rect_vertices: Option<u64>,
+    pub glyph_vertices: Option<u64>,
+    pub image_vertices: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -29,6 +44,9 @@ pub struct FrameTimings {
     pub compile: Duration,
     pub raster: Duration,
     pub present: Duration,
+    /// Time between completed backend presents; absent when the backend cannot
+    /// measure cadence or this frame did not present.
+    pub present_interval: Option<Duration>,
 }
 
 #[derive(Clone, Debug, Default)]
