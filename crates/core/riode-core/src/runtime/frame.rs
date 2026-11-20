@@ -25,6 +25,7 @@ pub fn run_frame_passes(
     preserved: Option<ResolvedRect>,
     resize_window: bool,
 ) -> (crate::runtime::FrameStats, FrameDiagnostics) {
+    crate::runtime::component_metrics::begin_frame();
     let t_start = std::time::Instant::now();
 
     // The clock already ticked in `Engine::frame`, before input dispatch, so
@@ -283,6 +284,7 @@ pub fn run_frame_passes(
         },
         renderer: Default::default(),
         sink: crate::scene::sink_ignored_counts(),
+        component_builds: crate::runtime::component_metrics::finish_frame(),
     };
 
     (stats, diag)

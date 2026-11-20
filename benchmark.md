@@ -335,7 +335,9 @@ of all workspace packages. Its target-control contract is still incomplete.
 Stages B/C have an initial slice: frame phase/layout/compile diagnostics,
 WGPU upload/cache/vertex counters, and an async client API for scenario/action
 markers, non-overlapping treatment boundaries, plus typed bounded
-metadata/domain counters. Stage D has a
+metadata/domain counters. Opt-in named component body-build attribution reports
+inclusive calls/total/max CPU time per component type; it does not attribute
+layout, scene emission, rasterization, or GPU work to components. Stage D has a
 `record scroll-demo` launcher, bounded warmup/sample
 capture, and `validate`. Runs use a schema-versioned Fjall 3 store with
 LZ4-compressed postcard frame/event chunks and JSON metadata/summaries; JSON
@@ -455,6 +457,9 @@ scenario can be described without placing its UI implementation in
   work.
 - Add renderer child phases, component-level rendering attribution, and
   required cache/upload/draw counters.
+- [x] Add opt-in per-frame named component body-build timings (calls, inclusive
+  total, and max); these are client counters and intentionally do not claim
+  downstream renderer attribution.
 - Add bounded non-blocking record delivery with dropped-record accounting.
 - Keep disabled-path overhead minimal.
 

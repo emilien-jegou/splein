@@ -20,6 +20,9 @@ pub struct FrameDiagnostics {
     /// defaults). Non-zero = visible degradation; see
     /// [`crate::scene::SinkDiagnostics`].
     pub sink: crate::scene::SinkDiagnostics,
+    /// Optional per-type component body-build timings. This excludes later
+    /// layout, compilation, rasterization, and GPU work.
+    pub component_builds: Vec<super::ComponentBuildMetric>,
 }
 
 /// Per-frame backend counters. Backends report only values they can measure;

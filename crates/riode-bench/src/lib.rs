@@ -418,6 +418,7 @@ impl BenchExtension {
         run_id: &str,
         window: Option<FrameWindow>,
     ) -> std::io::Result<(Self, BenchHandle)> {
+        riode::runtime::set_component_build_metrics_enabled(true);
         let store = BenchStore::open(store_root).map_err(std::io::Error::other)?;
         store.ensure_run(run_id).map_err(std::io::Error::other)?;
         let (sender, receiver) = mpsc::sync_channel(RECORD_QUEUE_CAPACITY);
@@ -464,6 +465,7 @@ impl AppExtension for BenchExtension {
                 || next_measured % RSS_SAMPLE_INTERVAL_FRAMES == 0
                 || next_measured == window.sample_frames;
             Self::send_frame(handle, diagnostics);
+            Self::send_component_builds(handle, diagnostics);
             if sample_rss {
                 record_process_rss(handle);
             }
@@ -476,6 +478,7 @@ impl AppExtension for BenchExtension {
         }
         handle.frame_id.store(frame_id, Ordering::Relaxed);
         Self::send_frame(handle, diagnostics);
+        Self::send_component_builds(handle, diagnostics);
         if frame_id == 1 || frame_id % RSS_SAMPLE_INTERVAL_FRAMES == 0 {
             record_process_rss(handle);
         }
@@ -486,7 +489,22 @@ impl AppExtension for BenchExtension {
     }
 }
 
+impl Drop for BenchExtension {
+    fn drop(&mut self) {
+        riode::runtime::set_component_build_metrics_enabled(false);
+    }
+}
+
 impl BenchExtension {
+    fn send_component_builds(handle: &BenchHandle, diagnostics: &FrameDiagnostics) {
+        for component in &diagnostics.component_builds {
+            let base = component_metric_name(component.name);
+            let _ = handle.counter(format!("{base}.calls"), component.calls);
+            let _ = handle.counter(format!("{base}.total_ns"), component.total_ns);
+            let _ = handle.counter(format!("{base}.max_ns"), component.max_ns);
+        }
+    }
+
     fn send_frame(handle: &BenchHandle, diagnostics: &FrameDiagnostics) {
         let frame_id = diagnostics.frame_index;
         let timings = &diagnostics.timings;
@@ -523,6 +541,30 @@ impl BenchExtension {
             handle.event("frame_present", "");
         }
     }
+}
+
+fn component_metric_name(name: &str) -> String {
+    let mut hash = 0xcbf29ce484222325_u64;
+    for byte in name.bytes() {
+        hash ^= byte as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    let readable: String = name
+        .chars()
+        .rev()
+        .take(64)
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '_' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect();
+    format!("component.{readable}.{hash:016x}")
 }
 
 fn writer_loop(
@@ -875,6 +917,12 @@ mod tests {
                 chunk_cache_hits: Some(2),
                 ..Default::default()
             },
+            component_builds: vec![riode::runtime::ComponentBuildMetric {
+                name: "demo::Widget",
+                calls: 2,
+                total_ns: 900,
+                max_ns: 600,
+            }],
             ..Default::default()
         };
         extension.on_frame(&diagnostics);
@@ -917,19 +965,27 @@ mod tests {
         assert_eq!(frames[1].renderer_chunk_cache_hits, Some(2));
         assert_eq!(events[0].kind, "scenario_start");
         assert_eq!(events[2].kind, "treatment_start");
-        assert_eq!(events[8].kind, "treatment_end");
-        assert_eq!(events[10].kind, "scenario_end");
+        assert_eq!(events[11].kind, "treatment_end");
+        assert_eq!(events[13].kind, "scenario_end");
         assert_eq!(events[4].value, Some(BenchValue::I64(5000)));
         assert_eq!(events[5].value, Some(BenchValue::I64(80)));
         assert_eq!(summary["dropped_records"], 0);
         assert_eq!(summary["frame_count"], 3);
-        assert_eq!(summary["event_count"], 14);
+        assert_eq!(summary["event_count"], 17);
         assert!(summary["metrics"]["total_ns"].is_object());
         assert_eq!(summary["actions"]["update"]["count"], 1);
         assert_eq!(summary["action_to_present"]["update"]["count"], 1);
         assert_eq!(summary["process_memory"]["baseline_bytes"], 1024);
         assert_eq!(summary["process_memory"]["peak_bytes"], 2048);
         assert_eq!(summary["process_memory"]["end_bytes"], 1536);
+        let component_name = component_metric_name("demo::Widget");
+        for (suffix, expected) in [("calls", 2), ("total_ns", 900), ("max_ns", 600)] {
+            assert!(events.iter().any(|event| {
+                event.kind == "counter"
+                    && event.name == format!("{component_name}.{suffix}")
+                    && event.value == Some(BenchValue::U64(expected))
+            }));
+        }
         fs::remove_dir_all(path).unwrap();
     }
 

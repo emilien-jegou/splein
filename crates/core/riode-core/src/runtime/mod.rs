@@ -63,6 +63,7 @@
 //!   diagnostics and tests, not for passes. Passes that need writes should grow narrow
 //!   `TreeArena` methods instead of reaching through it.
 
+pub use component_metrics::{set_component_build_metrics_enabled, ComponentBuildMetric};
 pub use diagnostics::{
     CompileDiagnostics, EngineDiagnostics, FrameDiagnostics, FrameTimings, InvalidationDiagnostics,
     LayoutDiagnostics, RendererCounters, SpatialDiagnostics,
@@ -72,6 +73,7 @@ pub use report::FrameReport;
 pub use scheduler::{FrameScheduler, FrameStats};
 
 pub mod boundary;
+pub(crate) mod component_metrics;
 pub mod diagnostics;
 pub mod engine;
 pub mod frame;

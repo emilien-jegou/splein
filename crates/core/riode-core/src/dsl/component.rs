@@ -95,7 +95,15 @@ pub fn component_scope_named<T: IntoElement>(
         }
         body()
     };
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cx.enter_named(path, scoped))) {
+    let measure = crate::runtime::component_metrics::enabled();
+    let started = measure.then(std::time::Instant::now);
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        cx.enter_named(path, scoped)
+    }));
+    if let Some(started) = started {
+        crate::runtime::component_metrics::record(path, started.elapsed());
+    }
+    match result {
         Ok(built) => built.into_element(),
         Err(payload) => {
             tracing::error!("riode: component `{path}` panicked ({}); mounting blank element", panic_message(&payload));
