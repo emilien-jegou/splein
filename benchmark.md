@@ -198,13 +198,63 @@ Do not couple generic runtime crates to example-specific types.
 
 ## 6. Recording format and commit identity
 
-Each recording is a run directory containing:
+Each logical recording contains:
 
-- `run.json`: schema/version, exact source/build/host/configuration metadata;
-- `frames.jsonl`: one structured built-in metrics record per measured frame;
-- `events.jsonl`: scenario actions, timestamps and associated frame IDs;
-- `summary.json`: reproducible derived statistics and validation status;
+- run metadata: schema/version, exact source/build/host/configuration metadata;
+- raw per-frame built-in metrics;
+- scenario actions, timestamps and associated frame IDs;
+- reproducible derived statistics and validation status;
 - optional reference to an external Tracy capture.
+
+### Recommended local storage: Fjall
+
+Use Fjall 3 as the canonical local run store rather than keeping an indefinitely
+growing collection of JSONL files. The current JSONL format remains useful as
+an interchange/debug export, but is not the recommended long-term storage
+backend: each frame repeats field names and punctuation, and the directory
+layout offers no run catalog, retention policy, or indexed lookup. Keep the
+RON manifest as configuration; it is separate from the run-record storage
+format.
+
+Follow the proven layout in `~/projects/kiode-files/crates/kiode-files-store`
+and `~/projects/kiode-share/crates/kiode-share-store`:
+
+- one benchmark database root, with named `meta`, `runs`, `frames`, `events`,
+  and optionally `summaries` keyspaces;
+- schema-versioned run metadata and a migration path; reject databases newer
+  than the running tool understands;
+- ordered, versioned binary keys and values; namespace samples by run ID and
+  scenario, and retain a monotonically increasing sample/frame sequence;
+- bounded frame chunks (rather than a database key per individual metric or
+  one unbounded value per whole run), so writes are batched and queries can
+  read a range without loading every run;
+- LZ4 data-block compression for the repetitive sample keyspaces, with
+  metadata/index keyspaces uncompressed where that is useful. Fjall 3 exposes
+  `None` and LZ4 compression in the referenced integrations; do not promise
+  Zstd without verifying the selected Fjall version;
+- a single background writer fed by the existing bounded non-blocking
+  recorder queue. Batch writes; report queue drops and persistence failures,
+  and never block the frame/render thread on database I/O;
+- explicit run lifecycle (`recording`, `complete`, `incomplete/failed`).
+  Finalize summary and completion state only after samples/events are flushed;
+  a crash must leave a run that can be diagnosed but cannot pass validation as
+  complete;
+- retain raw samples as the source of truth; summaries are rebuildable. Add
+  listing, lookup, retention/prune, and export commands. JSON/CSV exports
+  should be streamed so large runs do not need to be loaded fully in memory.
+
+Fjall should be the local persistence layer, not the public interchange
+contract: `export` must produce portable JSON/CSV, and comparison should read
+through a storage abstraction so an exported or future remote run can still be
+analyzed. Do not add a second authoritative copy of every sample in JSONL by
+default; optionally offer a streaming JSONL export for debugging or archival.
+
+Before settling the binary codec, measure representative runs with the actual
+frame/event schema. Compare JSONL size and write throughput against encoded
+frame chunks in Fjall with LZ4, including recorder CPU, p95/p99 enqueue-to-disk
+latency, dropped records, database reopen/recovery behavior, and query/export
+cost. The benchmark itself must not perturb the measured frame path. Verify
+the selected Fjall release's MSRV and API against the workspace toolchain.
 
 Record at least:
 
@@ -280,7 +330,8 @@ of all workspace packages. Its target-control contract is still incomplete.
 Stages B/C have an initial slice: frame phase/layout/compile diagnostics,
 WGPU upload/cache/vertex counters, and an async client API for scenario/action
 markers. Stage D has a `record scroll-demo` launcher, minimal commit/build
-metadata, bounded warmup/sample capture, JSONL output, and `validate`. Its
+metadata, bounded warmup/sample capture, file-backed JSONL output, and
+`validate`. Fjall persistence is recommended above but not implemented yet. Its
 manifest currently requests 60 Hz pacing, 120 warmup and 600 measured frames;
 the app exits after the last sample. Run with
 `cargo run -p riode-bench -- record scroll-demo`.
