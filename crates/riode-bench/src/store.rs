@@ -251,6 +251,23 @@ impl BenchStore {
         self.db.persist(PersistMode::SyncAll).map_err(db_error)
     }
 
+    pub fn remove_run(&self, run_id: &str) -> Result<(), String> {
+        validate_run_id(run_id)?;
+        let _ = self.status(run_id)?;
+        let mut batch = self.db.batch();
+        for (keyspace, prefix) in [
+            (&self.runs, run_prefix(run_id)),
+            (&self.frames, sample_prefix(run_id, b'F')),
+            (&self.events, sample_prefix(run_id, b'E')),
+        ] {
+            for entry in keyspace.prefix(prefix) {
+                batch.remove(keyspace, entry.key().map_err(db_error)?);
+            }
+        }
+        batch.commit().map_err(db_error)?;
+        self.db.persist(PersistMode::SyncAll).map_err(db_error)
+    }
+
     pub fn flush(&self) -> Result<(), String> {
         self.db.persist(PersistMode::SyncAll).map_err(db_error)
     }
@@ -287,6 +304,12 @@ fn run_key(run_id: &str, suffix: &[u8]) -> Vec<u8> {
     key.push(0);
     key.extend_from_slice(suffix);
     key
+}
+
+fn run_prefix(run_id: &str) -> Vec<u8> {
+    let mut prefix = run_id.as_bytes().to_vec();
+    prefix.push(0);
+    prefix
 }
 
 fn sample_prefix(run_id: &str, kind: u8) -> Vec<u8> {

@@ -285,6 +285,8 @@ Expected commands:
 - `record <id|all>` — build/run targets, warm up, collect samples and write
   runs to the local store;
 - `runs` — list run IDs and lifecycle state in the local store;
+- `prune --keep <n>` — dry-run removal of older completed runs; `--apply`
+  performs the deletions. Recording/incomplete runs are never auto-pruned;
 - `compare <baseline> <candidate>` — compare compatible recordings;
 - `compare --ref <git-ref> <scenario>` — build and record a reference and
   candidate in isolated worktrees/target directories on the same host;
@@ -356,6 +358,7 @@ cargo run -p riode-bench -- list
 cargo run -p riode-bench -- audit
 cargo run -p riode-bench -- record scroll-demo
 cargo run -p riode-bench -- runs
+cargo run -p riode-bench -- prune --keep 30
 cargo run -p riode-bench -- validate <run-id>
 cargo run -p riode-bench -- compare <baseline-id> <candidate-id>
 cargo run -p riode-bench -- export <run-id> --format csv --output frames.csv

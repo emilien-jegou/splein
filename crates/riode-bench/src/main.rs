@@ -29,6 +29,15 @@ enum Command {
     Audit,
     /// List run IDs and lifecycle status stored in Fjall.
     Runs,
+    /// Remove oldest completed runs; defaults to a dry run.
+    Prune {
+        /// Number of newest completed runs to retain.
+        #[arg(long, default_value_t = 30)]
+        keep: usize,
+        /// Perform the deletions (without this flag, only show candidates).
+        #[arg(long)]
+        apply: bool,
+    },
     /// Build and launch an app target, recording into the Fjall store.
     Record {
         /// Manifest target ID (must be classified as an app).
@@ -170,6 +179,27 @@ fn run() -> Result<(), String> {
                 );
             }
         }
+        Command::Prune { keep, apply } => {
+            let store = BenchStore::open(&store)?;
+            let candidates = prune_candidates(&store, keep)?;
+            if candidates.is_empty() {
+                println!("No completed runs to prune.");
+            } else {
+                for run_id in &candidates {
+                    println!(
+                        "{} {run_id}",
+                        if apply { "Removing" } else { "Would remove" }
+                    );
+                }
+                if apply {
+                    for run_id in &candidates {
+                        store.remove_run(run_id)?;
+                    }
+                } else {
+                    println!("Dry run only; pass --apply to delete these runs.");
+                }
+            }
+        }
         Command::Record { target, output } => {
             record_target(&manifest, &target, output.unwrap_or(store))?;
         }
@@ -186,6 +216,28 @@ fn run() -> Result<(), String> {
         } => export_run(&store, &run, format, output.as_deref())?,
     }
     Ok(())
+}
+
+fn prune_candidates(store: &BenchStore, keep: usize) -> Result<Vec<String>, String> {
+    let mut completed = Vec::new();
+    for run_id in store.list_runs()? {
+        if store.status(&run_id)? != "complete" {
+            continue;
+        }
+        let metadata: serde_json::Value = serde_json::from_slice(&store.metadata(&run_id)?)
+            .map_err(|error| format!("invalid metadata for run {run_id:?}: {error}"))?;
+        let started = metadata["started_unix_ns"]
+            .as_u64()
+            .ok_or_else(|| format!("run {run_id:?} has no valid started_unix_ns"))?;
+        completed.push((started, run_id));
+    }
+    completed.sort_by_key(|(started, _)| *started);
+    let remove_count = completed.len().saturating_sub(keep);
+    Ok(completed
+        .into_iter()
+        .take(remove_count)
+        .map(|(_, run_id)| run_id)
+        .collect())
 }
 
 fn default_store_path() -> PathBuf {
@@ -905,6 +957,7 @@ mod tests {
             "warmup_frames": 0,
             "sample_frames": 1,
             "pacing_hz": 60,
+            "started_unix_ns": 123,
             "target_id": "test",
             "package": "test",
             "os": "test",
@@ -969,6 +1022,9 @@ mod tests {
         store
             .finish_run("partial-run", br#"{"dropped_records":1}"#, 1)
             .unwrap();
+        assert_eq!(prune_candidates(&store, 0).unwrap(), ["test-run"]);
+        store.remove_run("test-run").unwrap();
+        assert_eq!(store.list_runs().unwrap(), ["partial-run"]);
         drop(store);
         assert!(validate_run(&run, "partial-run")
             .unwrap_err()
