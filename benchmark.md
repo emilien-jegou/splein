@@ -334,7 +334,8 @@ implemented in versioned `benchmark.ron`; `riode-bench audit` confirms coverage
 of all workspace packages. Its target-control contract is still incomplete.
 Stages B/C have an initial slice: frame phase/layout/compile diagnostics,
 WGPU upload/cache/vertex counters, and an async client API for scenario/action
-markers plus typed bounded metadata/domain counters. Stage D has a
+markers, non-overlapping treatment boundaries, plus typed bounded
+metadata/domain counters. Stage D has a
 `record scroll-demo` launcher, bounded warmup/sample
 capture, and `validate`. Runs use a schema-versioned Fjall 3 store with
 LZ4-compressed postcard frame/event chunks and JSON metadata/summaries; JSON
@@ -400,7 +401,10 @@ or frame-metrics CSV with `--format csv`.
 For a client-owned target, register `BenchExtension` with
 `AppConfig::extension`, call `scenario_start`/`scenario_end` and
 `action_start`/`action_end` on the returned `BenchHandle`, then call `finish`
-after the app exits. `BenchHandle::run_id()` identifies the generated run.
+after the app exits. Treatments can be delimited with
+`treatment_start(name, value)`/`treatment_end(name)`; they cannot overlap and
+must be balanced for validation. `BenchHandle::run_id()` identifies the
+generated run.
 `set_metadata(name, value)` accepts booleans, signed/unsigned integers, finite
 floats, or strings; `counter(name, value)` accepts numeric values only. Names
 are limited to 128 bytes, strings to 4096 bytes, and values carry the current

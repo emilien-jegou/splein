@@ -237,6 +237,34 @@ impl BenchHandle {
         self.event("action_end", name);
     }
 
+    /// Mark the beginning of a named treatment and attach its typed value.
+    ///
+    /// Treatments cannot overlap; call [`BenchHandle::treatment_end`] before
+    /// beginning another treatment.
+    pub fn treatment_start(
+        &self,
+        name: impl Into<String>,
+        value: impl Into<BenchValue>,
+    ) -> Result<(), String> {
+        self.typed_event("treatment_start", name.into(), value.into(), false)
+    }
+
+    /// Mark the end of the active treatment.
+    pub fn treatment_end(&self, name: impl Into<String>) -> Result<(), String> {
+        let name = name.into();
+        if name.is_empty() || name.len() > 128 {
+            return Err("treatment name must contain 1..=128 UTF-8 bytes".into());
+        }
+        self.send(Record::Event(EventRecord {
+            elapsed_ns: duration_ns(self.started.elapsed()),
+            frame_id: self.frame_id.load(Ordering::Relaxed),
+            kind: "treatment_end".to_owned(),
+            name,
+            value: None,
+        }));
+        Ok(())
+    }
+
     /// Attach a bounded typed metadata value to the current scenario/frame.
     ///
     /// Names are limited to 128 bytes and string values to 4096 bytes.
@@ -829,6 +857,7 @@ mod tests {
             },
             ..Default::default()
         });
+        handle.treatment_start("update_strategy", "fine").unwrap();
         handle.action_start("update");
         handle.set_metadata("dataset_rows", 5000).unwrap();
         handle.counter("visible_rows", 80).unwrap();
@@ -850,6 +879,7 @@ mod tests {
         };
         extension.on_frame(&diagnostics);
         handle.action_end("update");
+        handle.treatment_end("update_strategy").unwrap();
         extension.on_frame(&FrameDiagnostics {
             frame_index: 8,
             timings: riode::runtime::FrameTimings {
@@ -886,12 +916,14 @@ mod tests {
         assert_eq!(frames[1].renderer_uploaded_bytes, Some(123));
         assert_eq!(frames[1].renderer_chunk_cache_hits, Some(2));
         assert_eq!(events[0].kind, "scenario_start");
-        assert_eq!(events[8].kind, "scenario_end");
-        assert_eq!(events[3].value, Some(BenchValue::I64(5000)));
-        assert_eq!(events[4].value, Some(BenchValue::I64(80)));
+        assert_eq!(events[2].kind, "treatment_start");
+        assert_eq!(events[8].kind, "treatment_end");
+        assert_eq!(events[10].kind, "scenario_end");
+        assert_eq!(events[4].value, Some(BenchValue::I64(5000)));
+        assert_eq!(events[5].value, Some(BenchValue::I64(80)));
         assert_eq!(summary["dropped_records"], 0);
         assert_eq!(summary["frame_count"], 3);
-        assert_eq!(summary["event_count"], 12);
+        assert_eq!(summary["event_count"], 14);
         assert!(summary["metrics"]["total_ns"].is_object());
         assert_eq!(summary["actions"]["update"]["count"], 1);
         assert_eq!(summary["action_to_present"]["update"]["count"], 1);

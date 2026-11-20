@@ -1092,6 +1092,7 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
     let mut started = std::collections::HashSet::new();
     let mut ended = std::collections::HashSet::new();
     let mut active_actions = std::collections::HashSet::new();
+    let mut active_treatment: Option<String> = None;
     let mut event_count = 0usize;
     store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
         for event in chunk {
@@ -1139,6 +1140,25 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
                         return Err(format!("counter event {index} has no numeric value"));
                     }
                 }
+                "treatment_start" => {
+                    if event.value.is_none() {
+                        return Err(format!("treatment event {index} has no typed value"));
+                    }
+                    if let Some(active) = active_treatment.as_ref() {
+                        return Err(format!(
+                            "treatment {name:?} started while treatment {active:?} is active"
+                        ));
+                    }
+                    active_treatment = Some(name.to_owned());
+                }
+                "treatment_end" => {
+                    if active_treatment.as_deref() != Some(name) {
+                        return Err(format!(
+                            "treatment {name:?} ended without a matching active start"
+                        ));
+                    }
+                    active_treatment = None;
+                }
                 kind => {
                     return Err(format!("event record {index} has unknown kind {kind:?}"));
                 }
@@ -1168,6 +1188,9 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
             "run has unfinished action markers: {}",
             active_actions.into_iter().collect::<Vec<_>>().join(", ")
         ));
+    }
+    if let Some(active) = active_treatment {
+        return Err(format!("run has unfinished treatment {active:?}"));
     }
 
     let summary: serde_json::Value =
@@ -1489,6 +1512,12 @@ mod tests {
                 ..Default::default()
             },
             EventRecord {
+                kind: "treatment_start".into(),
+                name: "rendering_strategy".into(),
+                value: Some(BenchValue::String("fine".into())),
+                ..Default::default()
+            },
+            EventRecord {
                 elapsed_ns: 100,
                 frame_id: 1,
                 kind: "action_start".into(),
@@ -1521,6 +1550,11 @@ mod tests {
                 ..Default::default()
             },
             EventRecord {
+                kind: "treatment_end".into(),
+                name: "rendering_strategy".into(),
+                ..Default::default()
+            },
+            EventRecord {
                 kind: "scenario_end".into(),
                 name: "scene".into(),
                 ..Default::default()
@@ -1530,7 +1564,7 @@ mod tests {
         store
             .finish_run(
                 "test-run",
-                br#"{"schema_version":1,"dropped_records":0,"frame_count":1,"event_count":7}"#,
+                br#"{"schema_version":1,"dropped_records":0,"frame_count":1,"event_count":9}"#,
                 0,
             )
             .unwrap();
@@ -1558,7 +1592,7 @@ mod tests {
         store
             .finish_run(
                 "large-run",
-                br#"{"schema_version":1,"dropped_records":0,"frame_count":1,"event_count":7}"#,
+                br#"{"schema_version":1,"dropped_records":0,"frame_count":1,"event_count":9}"#,
                 0,
             )
             .unwrap();
@@ -1599,7 +1633,7 @@ mod tests {
         assert_eq!(exported["metadata"]["git_sha"], "abc");
         assert_eq!(exported["summary"]["dropped_records"], 0);
         assert_eq!(exported["frames"].as_array().unwrap().len(), 1);
-        assert_eq!(exported["events"].as_array().unwrap().len(), 7);
+        assert_eq!(exported["events"].as_array().unwrap().len(), 9);
         let store = BenchStore::open(&run).unwrap();
         let mut unmet_metadata = metadata.clone();
         unmet_metadata["required_metadata"] = serde_json::json!(["absent_field"]);
