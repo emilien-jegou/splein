@@ -994,9 +994,9 @@ fn record_target(manifest: &Manifest, target_id: &str, store_root: PathBuf) -> R
         rustc: rustc.trim().to_owned(),
         target_triple,
         cargo_lock_git_blob,
-        profile: "dev",
+        profile: "release",
         features: "Cargo defaults",
-        launch: format!("cargo run -p {}", target.package),
+        launch: format!("cargo run --locked --release -p {}", target.package),
     };
     let metadata_bytes = serde_json::to_vec(&metadata).map_err(|error| error.to_string())?;
     let store = BenchStore::open(&store_root)?;
@@ -1011,7 +1011,7 @@ fn record_target(manifest: &Manifest, target_id: &str, store_root: PathBuf) -> R
         store_root.display()
     );
     let status = ProcessCommand::new("cargo")
-        .args(["run", "-p", &target.package])
+        .args(["run", "--locked", "--release", "-p", &target.package])
         .env("RIODE_BENCH_STORE", &store_root)
         .env("RIODE_BENCH_RUN_ID", &run_id)
         .env("RIODE_BENCH_SCENARIO", &scenario.id)

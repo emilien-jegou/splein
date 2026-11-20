@@ -373,7 +373,9 @@ cargo run -p riode-bench -- compare <baseline-id> <candidate-id>
 cargo run -p riode-bench -- export <run-id> --format csv --output frames.csv
 ```
 
-`record` builds and launches the GUI app; the bounded `scroll-demo` workload
+`record` builds and launches the app with `cargo run --locked --release`; run
+metadata records the release profile and exact launch command. The bounded
+`scroll-demo` workload
 closes itself after its measured frame count and prints its run ID. The default
 database directory is `$XDG_DATA_HOME/riode/benchmarks`, `%LOCALAPPDATA%/Riode/Benchmarks`
 on Windows, or `~/.local/share/riode/benchmarks` when neither variable is set;
