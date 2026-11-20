@@ -36,6 +36,24 @@ fn main() {
             sample_frames,
         )
         .expect("create bounded benchmark recording");
+        handle
+            .set_metadata(
+                "scrollview_logical_rows",
+                scroll_demo::rows::SCROLL_VIEW_ROW_COUNT,
+            )
+            .expect("record ScrollView row count");
+        handle
+            .set_metadata("virtual_logical_rows", scroll_demo::rows::VIRTUAL_ROW_COUNT)
+            .expect("record virtualized list row count");
+        handle
+            .set_metadata("auto_scroll_interval_hz", scroll_demo::rows::AUTO_SCROLL_HZ)
+            .expect("record auto-scroll interval");
+        handle
+            .set_metadata(
+                "auto_scroll_step_px",
+                scroll_demo::rows::AUTO_SCROLL_STEP_PX,
+            )
+            .expect("record auto-scroll step");
         config.extension(extension).run(scroll_demo::Page);
         handle.finish();
     } else {

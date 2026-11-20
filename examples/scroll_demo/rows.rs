@@ -6,6 +6,12 @@ use riode_shader::Fill;
 use super::chrome::*;
 
 pub const TRAVEL: f32 = 160.0;
+pub const SCROLL_VIEW_ROW_COUNT: usize = 24;
+pub const SCROLL_VIEW_ROW_HEIGHT: f32 = 48.0;
+pub const VIRTUAL_ROW_COUNT: usize = 100_000;
+pub const VIRTUAL_ROW_HEIGHT: f32 = 36.0;
+pub const AUTO_SCROLL_HZ: u32 = 120;
+pub const AUTO_SCROLL_STEP_PX: f32 = 2.0;
 
 #[component]
 pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
@@ -53,8 +59,8 @@ pub fn VirtualScrollRow(label: &'static str, handle: ScrollHandle) -> GroupEleme
                 <VirtualScrollView
                     width="fill"
                     height="fill"
-                    len={100_000usize}
-                    row_height=36.0_f32
+                    len={VIRTUAL_ROW_COUNT}
+                    row_height={VIRTUAL_ROW_HEIGHT}
                     handle={handle}
                     thumb_fill={thumb_ink()}
                     row={|i| view! { <VRow index={i} /> }}
@@ -97,7 +103,11 @@ pub fn SelectionLine(text: &'static str) -> impl IntoElement {
 
 #[component]
 pub fn VRow(index: usize) -> impl IntoElement {
-    let bg = if index.is_multiple_of(2) { 0xEDEFF3 } else { 0xE2E5EC };
+    let bg = if index.is_multiple_of(2) {
+        0xEDEFF3
+    } else {
+        0xE2E5EC
+    };
     let row_label = format!("vrow {index:05} — pack my box with five dozen liquor jugs");
     view! {
         <g w="fill" h=36.0 material={Fill::solid(bg)}>
@@ -109,11 +119,11 @@ pub fn VRow(index: usize) -> impl IntoElement {
 #[component]
 pub fn ScrollContent(axis: &'static str) -> impl IntoElement {
     view! {
-        <g col w=1200.0 h=1152.0>
-            <for i in 0..24>
+        <g col w=1200.0 h={SCROLL_VIEW_ROW_COUNT as f32 * SCROLL_VIEW_ROW_HEIGHT}>
+            <for i in 0..SCROLL_VIEW_ROW_COUNT>
                 <g
                     w=1200.0
-                    h=48.0
+                    h={SCROLL_VIEW_ROW_HEIGHT}
                     material={Fill::solid(if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC })}
                 >
                     <text s=14 color={INK}>

@@ -1,15 +1,19 @@
 // Responsibility: Scroll-demo page assembly, clock drivers, auto-scroll interval, and root shell layout.
 
-use riode::prelude::*;
 use super::chrome::*;
 use super::rows::*;
+use riode::prelude::*;
 
 #[component(name = "scroll_demo::Page")]
 pub fn Page() -> impl IntoElement {
     let clock = use_frame_clock();
     let t = clock.map(|secs| {
         let phase = (secs % 16.0) / 16.0;
-        let tri = if phase < 0.5 { phase * 2.0 } else { 2.0 - phase * 2.0 };
+        let tri = if phase < 0.5 {
+            phase * 2.0
+        } else {
+            2.0 - phase * 2.0
+        };
         tri as f32
     });
 
@@ -21,14 +25,14 @@ pub fn Page() -> impl IntoElement {
     let dir = use_signal(1.0f32);
     {
         let sc = sc.clone();
-        use_interval(1.0 / 120.0, move || {
+        use_interval(1.0 / AUTO_SCROLL_HZ as f32, move || {
             let (cur, max) = (sc.offset.get(), sc.max.get());
             if cur >= max {
                 dir.set(-1.0);
             } else if cur <= 0.0 {
                 dir.set(1.0);
             }
-            sc.scroll_by(dir.get() * 2.0);
+            sc.scroll_by(dir.get() * AUTO_SCROLL_STEP_PX);
         });
     }
 

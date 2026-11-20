@@ -115,7 +115,7 @@
             scenarios: [
                 (
                     id: "scroll-demo.frame",
-                    description: "Measure real scrolling UI frames and renderer attribution",
+                    description: "Measure animated ScrollView and 100k-row virtual-list frames with renderer attribution",
                     control: "RIODE_BENCH_RUN_DIR",
                     warmup_frames: 120,
                     sample_frames: 600,
