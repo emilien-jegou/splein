@@ -129,6 +129,9 @@ pub fn run_event_loop(
                             &mut extensions,
                             pending_resize.take(),
                         );
+                        if extensions.iter().any(|ext| ext.should_exit()) {
+                            elwt.exit();
+                        }
                         avg_compute = avg_compute.mul_f32(0.8) + compute_dur.mul_f32(0.2);
                         last_present = Instant::now();
                         redraw_pending = wants_redraw || engine.has_active_motion();

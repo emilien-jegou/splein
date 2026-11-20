@@ -1,5 +1,5 @@
 use riode_core::app::runner::BackendFactory;
-use riode_core::app::{AppConfig, AppExtension};
+use riode_core::app::{AppConfig, AppExtension, FpsLimit};
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::Color;
 use riode_core::hot_reload::{BuildRunner, DevConsole};
@@ -45,6 +45,11 @@ impl App {
 
     pub fn backend_factory(mut self, factory: BackendFactory) -> Self {
         self.0 = self.0.backend_factory(factory);
+        self
+    }
+
+    pub fn fps_limit(mut self, limit: impl Into<FpsLimit>) -> Self {
+        self.0 = self.0.fps_limit(limit);
         self
     }
 

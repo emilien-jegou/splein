@@ -66,6 +66,9 @@ struct Scenario {
     id: String,
     description: String,
     control: String,
+    warmup_frames: u64,
+    sample_frames: u64,
+    pacing_hz: u32,
 }
 
 #[derive(Serialize)]
@@ -75,12 +78,19 @@ struct RunMetadata {
     target_id: String,
     package: String,
     scenarios: Vec<String>,
+    warmup_frames: u64,
+    sample_frames: u64,
+    pacing_hz: u32,
     started_unix_ns: u128,
     git_sha: String,
     git_branch: String,
     dirty_tree: bool,
     os: &'static str,
+    kernel: Option<String>,
     arch: &'static str,
+    cpu_model: Option<String>,
+    logical_cpu_count: Option<usize>,
+    memory_total_bytes: Option<u64>,
     rustc: String,
     target_triple: String,
     cargo_lock_git_blob: String,
@@ -142,9 +152,16 @@ fn compare_runs(
         ("target_id", "target"),
         ("scenarios", "scenarios"),
         ("os", "OS"),
+        ("kernel", "kernel"),
         ("arch", "architecture"),
+        ("cpu_model", "CPU model"),
+        ("logical_cpu_count", "logical CPU count"),
+        ("memory_total_bytes", "memory"),
         ("target_triple", "target triple"),
         ("rustc", "Rust toolchain"),
+        ("pacing_hz", "frame pacing"),
+        ("warmup_frames", "warmup"),
+        ("sample_frames", "sample length"),
     ];
     let mismatches: Vec<_> = compatibility
         .iter()
@@ -204,13 +221,20 @@ fn compare_runs(
         let before = distribution(&baseline_values);
         let after = distribution(&candidate_values);
         let delta = after.p50 - before.p50;
+        let (ci_low, ci_high) =
+            bootstrap_median_delta_ci(&baseline_values, &candidate_values, metric);
         let percent = if before.p50 != 0.0 {
             format!("{:+.2}%", delta / before.p50 * 100.0)
         } else {
             "n/a".to_owned()
         };
+        let signal = if ci_low <= 0.0 && ci_high >= 0.0 {
+            "inconclusive"
+        } else {
+            "separated"
+        };
         println!(
-            "{metric}: p50 {:.2} → {:.2} (Δ {delta:+.2}, {percent}); p95 {:.2} → {:.2}; n={} → {}",
+            "{metric}: p50 {:.2} → {:.2} (Δ {delta:+.2}, {percent}); p95 {:.2} → {:.2}; 95% within-run block-bootstrap Δ CI [{ci_low:+.2}, {ci_high:+.2}] ({signal}); n={} → {}",
             before.p50,
             after.p50,
             before.p95,
@@ -268,6 +292,63 @@ fn distribution(values: &[f64]) -> Distribution {
     }
 }
 
+/// Deterministic two-sample circular block bootstrap for the median delta.
+///
+/// The interval reflects within-run temporal variation, not machine-to-machine
+/// or run-to-run variance. Callers should not treat it as a regression gate.
+fn bootstrap_median_delta_ci(baseline: &[f64], candidate: &[f64], metric: &str) -> (f64, f64) {
+    const RESAMPLES: usize = 1000;
+    const BLOCK_LEN: usize = 20;
+    let mut seed = 0xcbf29ce484222325_u64;
+    for byte in metric.bytes() {
+        seed ^= byte as u64;
+        seed = seed.wrapping_mul(0x100000001b3);
+    }
+    let mut rng = BootstrapRng(seed);
+    let mut deltas = Vec::with_capacity(RESAMPLES);
+    let mut baseline_sample = Vec::with_capacity(baseline.len());
+    let mut candidate_sample = Vec::with_capacity(candidate.len());
+    for _ in 0..RESAMPLES {
+        sample_blocks(baseline, BLOCK_LEN, &mut rng, &mut baseline_sample);
+        sample_blocks(candidate, BLOCK_LEN, &mut rng, &mut candidate_sample);
+        deltas.push(median(&mut baseline_sample) - median(&mut candidate_sample));
+    }
+    deltas.sort_by(f64::total_cmp);
+    let lower = ((RESAMPLES as f64 * 0.025).floor() as usize).min(RESAMPLES - 1);
+    let upper = ((RESAMPLES as f64 * 0.975).ceil() as usize - 1).min(RESAMPLES - 1);
+    // Convert candidate-minus-baseline, matching the headline p50 delta.
+    (-deltas[upper], -deltas[lower])
+}
+
+fn sample_blocks(values: &[f64], block_len: usize, rng: &mut BootstrapRng, output: &mut Vec<f64>) {
+    output.clear();
+    while output.len() < values.len() {
+        let start = rng.index(values.len());
+        for offset in 0..block_len {
+            output.push(values[(start + offset) % values.len()]);
+            if output.len() == values.len() {
+                break;
+            }
+        }
+    }
+}
+
+fn median(values: &mut Vec<f64>) -> f64 {
+    values.sort_by(f64::total_cmp);
+    values[(values.len() - 1) / 2]
+}
+
+struct BootstrapRng(u64);
+
+impl BootstrapRng {
+    fn index(&mut self, len: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 as usize) % len
+    }
+}
+
 fn validate_run(run_dir: &std::path::Path) -> Result<(), String> {
     let read_json = |name: &str| -> Result<serde_json::Value, String> {
         let path = run_dir.join(name);
@@ -302,6 +383,16 @@ fn validate_run(run_dir: &std::path::Path) -> Result<(), String> {
     if scenarios.is_empty() {
         return Err("run metadata declares no scenarios".into());
     }
+    let expected_frames = metadata["sample_frames"]
+        .as_u64()
+        .filter(|count| *count > 0)
+        .ok_or("run metadata has no positive sample_frames count")?;
+    if metadata["warmup_frames"].as_u64().is_none() {
+        return Err("run metadata has no warmup_frames count".into());
+    }
+    if metadata["pacing_hz"].as_u64().is_none_or(|hz| hz == 0) {
+        return Err("run metadata has no positive pacing_hz".into());
+    }
     let expected_scenarios: std::collections::HashSet<_> = scenarios
         .iter()
         .filter_map(serde_json::Value::as_str)
@@ -311,16 +402,29 @@ fn validate_run(run_dir: &std::path::Path) -> Result<(), String> {
     let frames = fs::read_to_string(&frames_path)
         .map_err(|error| format!("cannot read {}: {error}", frames_path.display()))?;
     let mut frame_count = 0usize;
+    let mut previous_frame_id = None;
     for (index, line) in frames.lines().enumerate() {
         let value: serde_json::Value = serde_json::from_str(line)
             .map_err(|error| format!("invalid frame record {}: {error}", index + 1))?;
-        if value["frame_id"].as_u64().is_none() {
-            return Err(format!("frame record {} has no frame_id", index + 1));
+        let frame_id = value["frame_id"]
+            .as_u64()
+            .ok_or_else(|| format!("frame record {} has no frame_id", index + 1))?;
+        if previous_frame_id.is_some_and(|previous| frame_id <= previous) {
+            return Err(format!(
+                "frame record {} has non-increasing frame_id {frame_id}",
+                index + 1
+            ));
         }
+        previous_frame_id = Some(frame_id);
         frame_count += 1;
     }
     if frame_count == 0 {
         return Err("run contains no frame records".into());
+    }
+    if frame_count as u64 != expected_frames {
+        return Err(format!(
+            "run contains {frame_count} frames; expected {expected_frames}"
+        ));
     }
 
     let events_path = run_dir.join("events.jsonl");
@@ -428,6 +532,13 @@ fn record_target(
     if target.scenarios.is_empty() {
         return Err(format!("app target {target_id:?} declares no scenarios"));
     }
+    if target.scenarios.len() != 1 {
+        return Err(format!(
+            "record currently requires exactly one scenario per app target; {target_id:?} declares {}",
+            target.scenarios.len()
+        ));
+    }
+    let scenario = &target.scenarios[0];
 
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -461,12 +572,19 @@ fn record_target(
             .iter()
             .map(|scenario| scenario.id.clone())
             .collect(),
+        warmup_frames: scenario.warmup_frames,
+        sample_frames: scenario.sample_frames,
+        pacing_hz: scenario.pacing_hz,
         started_unix_ns: now.as_nanos(),
         git_sha,
         git_branch,
         dirty_tree,
         os: std::env::consts::OS,
+        kernel: host_kernel(),
         arch: std::env::consts::ARCH,
+        cpu_model: host_cpu_model(),
+        logical_cpu_count: std::thread::available_parallelism().ok().map(usize::from),
+        memory_total_bytes: host_memory_total(),
         rustc: rustc.trim().to_owned(),
         target_triple,
         cargo_lock_git_blob,
@@ -484,12 +602,84 @@ fn record_target(
     let status = ProcessCommand::new("cargo")
         .args(["run", "-p", &target.package])
         .env("RIODE_BENCH_RUN_DIR", &run_dir)
+        .env("RIODE_BENCH_SCENARIO", &scenario.id)
+        .env(
+            "RIODE_BENCH_WARMUP_FRAMES",
+            scenario.warmup_frames.to_string(),
+        )
+        .env(
+            "RIODE_BENCH_SAMPLE_FRAMES",
+            scenario.sample_frames.to_string(),
+        )
+        .env("RIODE_BENCH_PACING_HZ", scenario.pacing_hz.to_string())
         .status()
         .map_err(|error| format!("could not launch cargo: {error}"))?;
     if !status.success() {
         return Err(format!("benchmark target exited with status {}", status));
     }
     Ok(())
+}
+
+fn host_kernel() -> Option<String> {
+    let output = ProcessCommand::new("uname").args(["-sr"]).output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+#[cfg(target_os = "linux")]
+fn host_cpu_model() -> Option<String> {
+    fs::read_to_string("/proc/cpuinfo")
+        .ok()?
+        .lines()
+        .find_map(|line| {
+            let (key, value) = line.split_once(':')?;
+            matches!(key.trim(), "model name" | "Hardware").then(|| value.trim().to_owned())
+        })
+}
+
+#[cfg(target_os = "macos")]
+fn host_cpu_model() -> Option<String> {
+    let output = ProcessCommand::new("sysctl")
+        .args(["-n", "machdep.cpu.brand_string"])
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn host_cpu_model() -> Option<String> {
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn host_memory_total() -> Option<u64> {
+    let meminfo = fs::read_to_string("/proc/meminfo").ok()?;
+    let line = meminfo.lines().find(|line| line.starts_with("MemTotal:"))?;
+    let kibibytes = line.split_whitespace().nth(1)?.parse::<u64>().ok()?;
+    kibibytes.checked_mul(1024)
+}
+
+#[cfg(target_os = "macos")]
+fn host_memory_total() -> Option<u64> {
+    let output = ProcessCommand::new("sysctl")
+        .args(["-n", "hw.memsize"])
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().parse().ok())
+        .flatten()
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn host_memory_total() -> Option<u64> {
+    None
 }
 
 fn git_output(args: &[&str]) -> Result<String, String> {
@@ -525,7 +715,7 @@ mod tests {
         fs::write(
             run.join("run.json"),
             concat!(
-                r#"{"schema_version":1,"git_sha":"abc","dirty_tree":false,"#,
+                r#"{"schema_version":1,"git_sha":"abc","dirty_tree":false,"warmup_frames":0,"sample_frames":1,"pacing_hz":60,"#,
                 r#""target_id":"test","package":"test","os":"test","arch":"test","#,
                 r#""target_triple":"test","rustc":"test","scenarios":["scene"]}"#,
             ),
@@ -551,7 +741,7 @@ mod tests {
         fs::write(
             run.join("run.json"),
             concat!(
-                r#"{"schema_version":1,"git_sha":"abc","dirty_tree":true,"#,
+                r#"{"schema_version":1,"git_sha":"abc","dirty_tree":true,"warmup_frames":0,"sample_frames":1,"pacing_hz":60,"#,
                 r#""target_id":"test","package":"test","os":"test","arch":"test","#,
                 r#""target_triple":"test","rustc":"test","scenarios":["scene"]}"#,
             ),
@@ -570,6 +760,20 @@ mod tests {
             .unwrap_err()
             .contains("records were dropped"));
         fs::remove_dir_all(run).unwrap();
+    }
+
+    #[test]
+    fn block_bootstrap_delta_is_reproducible_and_directional() {
+        let baseline = vec![10.0; 100];
+        let candidate = vec![16.0; 100];
+        let first = bootstrap_median_delta_ci(&baseline, &candidate, "total_ns");
+        let second = bootstrap_median_delta_ci(&baseline, &candidate, "total_ns");
+        assert_eq!(first, second);
+        assert_eq!(first, (6.0, 6.0));
+        assert_eq!(
+            bootstrap_median_delta_ci(&baseline, &baseline, "total_ns"),
+            (0.0, 0.0)
+        );
     }
 }
 
@@ -670,6 +874,18 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
             }
             if !scenario_ids.insert(&scenario.id) {
                 return Err(format!("duplicate scenario ID {:?}", scenario.id));
+            }
+            if scenario.sample_frames == 0 {
+                return Err(format!(
+                    "scenario {:?} must request at least one measured frame",
+                    scenario.id
+                ));
+            }
+            if scenario.pacing_hz == 0 {
+                return Err(format!(
+                    "scenario {:?} must request a positive pacing_hz",
+                    scenario.id
+                ));
             }
         }
     }

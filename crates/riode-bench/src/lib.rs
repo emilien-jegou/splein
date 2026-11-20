@@ -136,6 +136,17 @@ impl BenchHandle {
 /// in `summary.json` when all handles are dropped.
 pub struct BenchExtension {
     handle: BenchHandle,
+    window: Option<FrameWindow>,
+}
+
+struct FrameWindow {
+    scenario_id: String,
+    warmup_frames: u64,
+    sample_frames: u64,
+    frames_seen: u64,
+    measured_frames: u64,
+    started: bool,
+    stop: bool,
 }
 
 impl BenchExtension {
@@ -144,7 +155,41 @@ impl BenchExtension {
     /// The returned handle may be retained by target-side controls and used to
     /// mark scenario and action boundaries.
     pub fn create(run_dir: impl AsRef<Path>) -> std::io::Result<(Self, BenchHandle)> {
-        let run_dir = run_dir.as_ref();
+        Self::create_inner(run_dir.as_ref(), None)
+    }
+
+    /// Create a recorder that marks one scenario after warmup and exits the
+    /// desktop event loop after exactly `sample_frames` recorded frames.
+    pub fn create_bounded(
+        run_dir: impl AsRef<Path>,
+        scenario_id: impl Into<String>,
+        warmup_frames: u64,
+        sample_frames: u64,
+    ) -> std::io::Result<(Self, BenchHandle)> {
+        if sample_frames == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "sample_frames must be greater than zero",
+            ));
+        }
+        Self::create_inner(
+            run_dir.as_ref(),
+            Some(FrameWindow {
+                scenario_id: scenario_id.into(),
+                warmup_frames,
+                sample_frames,
+                frames_seen: 0,
+                measured_frames: 0,
+                started: false,
+                stop: false,
+            }),
+        )
+    }
+
+    fn create_inner(
+        run_dir: &Path,
+        window: Option<FrameWindow>,
+    ) -> std::io::Result<(Self, BenchHandle)> {
         fs::create_dir_all(run_dir)?;
         let frames = BufWriter::new(File::create(run_dir.join("frames.jsonl"))?);
         let events = BufWriter::new(File::create(run_dir.join("events.jsonl"))?);
@@ -167,6 +212,7 @@ impl BenchExtension {
         Ok((
             Self {
                 handle: handle.clone(),
+                window,
             },
             handle,
         ))
@@ -181,12 +227,42 @@ impl BenchExtension {
 impl AppExtension for BenchExtension {
     fn on_frame(&mut self, diagnostics: &FrameDiagnostics) {
         let frame_id = diagnostics.frame_index;
-        self.handle.frame_id.store(frame_id, Ordering::Relaxed);
+        let handle = &self.handle;
+        if let Some(window) = &mut self.window {
+            window.frames_seen += 1;
+            handle.frame_id.store(frame_id, Ordering::Relaxed);
+            if window.frames_seen <= window.warmup_frames || window.stop {
+                return;
+            }
+            if !window.started {
+                handle.scenario_start(window.scenario_id.clone());
+                window.started = true;
+            }
+            Self::send_frame(handle, diagnostics);
+            window.measured_frames += 1;
+            if window.measured_frames == window.sample_frames {
+                handle.scenario_end(window.scenario_id.clone());
+                window.stop = true;
+            }
+            return;
+        }
+        handle.frame_id.store(frame_id, Ordering::Relaxed);
+        Self::send_frame(handle, diagnostics);
+    }
+
+    fn should_exit(&self) -> bool {
+        self.window.as_ref().is_some_and(|window| window.stop)
+    }
+}
+
+impl BenchExtension {
+    fn send_frame(handle: &BenchHandle, diagnostics: &FrameDiagnostics) {
+        let frame_id = diagnostics.frame_index;
         let timings = &diagnostics.timings;
         let layout = &diagnostics.layout;
         let spatial = &diagnostics.spatial;
         let compile = &diagnostics.compile;
-        self.handle.send(Record::Frame(FrameRecord {
+        handle.send(Record::Frame(FrameRecord {
             frame_id,
             total_ns: duration_ns(timings.total),
             reactivity_ns: duration_ns(timings.reactivity),
@@ -316,6 +392,44 @@ mod tests {
         assert!(events.contains("\"kind\":\"scenario_start\""));
         assert!(events.contains("\"kind\":\"action_end\""));
         assert!(summary.contains("\"dropped_records\": 0"));
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn bounded_window_records_only_samples_and_requests_event_loop_exit() {
+        let path = std::env::temp_dir().join(format!(
+            "riode-bench-window-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let (mut extension, handle) =
+            BenchExtension::create_bounded(&path, "bounded", 2, 3).unwrap();
+        for frame_index in 1..=5 {
+            extension.on_frame(&FrameDiagnostics {
+                frame_index,
+                ..Default::default()
+            });
+            assert_eq!(extension.should_exit(), frame_index == 5);
+        }
+        drop(extension);
+        handle.finish();
+
+        let frames = fs::read_to_string(path.join("frames.jsonl")).unwrap();
+        let frame_ids: Vec<_> = frames
+            .lines()
+            .map(|line| {
+                serde_json::from_str::<serde_json::Value>(line).unwrap()["frame_id"]
+                    .as_u64()
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(frame_ids, [3, 4, 5]);
+        let events = fs::read_to_string(path.join("events.jsonl")).unwrap();
+        assert!(events.contains("\"kind\":\"scenario_start\""));
+        assert!(events.contains("\"kind\":\"scenario_end\""));
         fs::remove_dir_all(path).unwrap();
     }
 }

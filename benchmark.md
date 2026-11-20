@@ -279,15 +279,20 @@ implemented in versioned `benchmark.ron`; `riode-bench audit` confirms coverage
 of all workspace packages. Its target-control contract is still incomplete.
 Stages B/C have an initial slice: frame phase/layout/compile diagnostics,
 WGPU upload/cache/vertex counters, and an async client API for scenario/action
-markers. Stage D has a manual `record scroll-demo` launcher, minimal commit/build
-metadata, JSONL output, and `validate`. Run with
-`cargo run -p riode-bench -- record scroll-demo`; close the app to finish.
+markers. Stage D has a `record scroll-demo` launcher, minimal commit/build
+metadata, bounded warmup/sample capture, JSONL output, and `validate`. Its
+manifest currently requests 60 Hz pacing, 120 warmup and 600 measured frames;
+the app exits after the last sample. Run with
+`cargo run -p riode-bench -- record scroll-demo`.
 `riode-bench compare <baseline> <candidate>` reports p50/p95 deltas for
 compatible runs; dirty or incompatible inputs require explicit
-`--exploratory`. This descriptive comparison is not a noise-aware regression
-gate. WGPU reports a completed-present interval, distinct from GPU time; true
-display-refresh cadence, deterministic reset/action control, full host/device
-metadata, and component-type attribution remain open. No stage is accepted yet.
+`--exploratory`, plus a deterministic 95% circular block-bootstrap interval.
+That interval describes within-run temporal variation only, not run-to-run
+noise, so this is not a regression gate. Run metadata now captures available
+kernel, CPU, logical-core, and total-memory details. WGPU reports a
+completed-present interval, distinct from GPU time; true display-refresh
+cadence, deterministic reset/action control, GPU/device metadata, and
+component-type attribution remain open. No stage is accepted yet.
 
 ### Current vertical-slice usage
 
@@ -299,7 +304,8 @@ cargo run -p riode-bench -- validate target/riode-bench/<run-directory>
 cargo run -p riode-bench -- compare <baseline-run> <candidate-run>
 ```
 
-`record` builds and launches the GUI app; close its window to finish recording.
+`record` builds and launches the GUI app; the bounded `scroll-demo` workload
+closes itself after its measured frame count.
 For a client-owned target, register `BenchExtension` with
 `AppConfig::extension`, call `scenario_start`/`scenario_end` and
 `action_start`/`action_end` on the returned `BenchHandle`, then call `finish`

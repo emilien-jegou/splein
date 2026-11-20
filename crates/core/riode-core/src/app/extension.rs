@@ -48,6 +48,11 @@ pub trait AppExtension {
     /// Observes telemetry snapshot for an executed frame.
     fn on_frame(&mut self, _diagnostics: &FrameDiagnostics) {}
 
+    /// Requests that the desktop app event loop exit after the current frame.
+    fn should_exit(&self) -> bool {
+        false
+    }
+
     /// Polled during idle intervals; returns true if redraw requested.
     fn on_idle(&mut self) -> bool {
         false
