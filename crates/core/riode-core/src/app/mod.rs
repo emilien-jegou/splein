@@ -134,6 +134,9 @@ impl AppConfig {
         }
 
         let backend_info = backend.startup_info();
+        for extension in &mut self.extensions {
+            extension.on_backend_startup(&backend_info);
+        }
         crate::hot_reload::console::startup(
             dev_console,
             &self.title,

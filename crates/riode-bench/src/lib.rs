@@ -447,6 +447,28 @@ impl BenchExtension {
 }
 
 impl AppExtension for BenchExtension {
+    fn on_backend_startup(&mut self, info: &riode::app::runner::BackendStartupInfo) {
+        let _ = self
+            .handle
+            .set_metadata("backend_renderer", info.renderer.as_str());
+        if let Some(device) = &info.device {
+            let _ = self.handle.set_metadata("backend_device", device.as_str());
+        }
+        if let Some(driver) = &info.device_driver {
+            let _ = self
+                .handle
+                .set_metadata("backend_device_driver", driver.as_str());
+        }
+        if let Some(surface) = &info.surface {
+            let _ = self
+                .handle
+                .set_metadata("backend_surface", surface.as_str());
+        }
+        let _ = self
+            .handle
+            .set_metadata("backend_software_rendering", info.software_rendering);
+    }
+
     fn on_frame(&mut self, diagnostics: &FrameDiagnostics) {
         let frame_id = diagnostics.frame_index;
         let handle = &self.handle;
@@ -997,6 +1019,57 @@ mod tests {
         assert_eq!(summary.peak_bytes, 140);
         assert_eq!(summary.end_bytes, 120);
         assert!(summarize_process_memory(&[]).is_none());
+    }
+
+    #[test]
+    fn backend_startup_facts_are_recorded_as_typed_metadata() {
+        let path = std::env::temp_dir().join(format!(
+            "riode-bench-backend-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let (mut extension, handle) = BenchExtension::create(&path).unwrap();
+        let run_id = handle.run_id().to_owned();
+        extension.on_backend_startup(&riode::app::runner::BackendStartupInfo {
+            renderer: "wgpu".into(),
+            device: Some("test GPU".into()),
+            device_driver: Some("test driver 1".into()),
+            surface: Some("Vulkan / Fifo".into()),
+            software_rendering: false,
+        });
+        drop(extension);
+        handle.finish();
+
+        let store = BenchStore::open(&path).unwrap();
+        let events: Vec<EventRecord> = store
+            .read_event_chunks(&run_id)
+            .unwrap()
+            .into_iter()
+            .flatten()
+            .collect();
+        for (name, expected) in [
+            ("backend_renderer", BenchValue::String("wgpu".into())),
+            ("backend_device", BenchValue::String("test GPU".into())),
+            (
+                "backend_device_driver",
+                BenchValue::String("test driver 1".into()),
+            ),
+            (
+                "backend_surface",
+                BenchValue::String("Vulkan / Fifo".into()),
+            ),
+            ("backend_software_rendering", BenchValue::Bool(false)),
+        ] {
+            assert!(events.iter().any(|event| {
+                event.kind == "metadata"
+                    && event.name == name
+                    && event.value == Some(expected.clone())
+            }));
+        }
+        fs::remove_dir_all(path).unwrap();
     }
 
     #[test]

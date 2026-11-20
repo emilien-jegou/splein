@@ -1,6 +1,7 @@
 // Single responsibility: Pluggable application extension trait contracts.
 
 use crate::app::painter::OverlayPainter;
+use crate::app::runner::BackendStartupInfo;
 use crate::foundation::{Color, DamageRegion, ResolvedRect};
 use crate::runtime::{Engine, FrameDiagnostics};
 
@@ -23,6 +24,9 @@ pub struct OverlayCaps {
 
 /// Extension hooks for events, telemetry, scene overlays, and presentation.
 pub trait AppExtension {
+    /// Receives backend/device facts once the presentation backend has started.
+    fn on_backend_startup(&mut self, _info: &BackendStartupInfo) {}
+
     /// Requests a full rebuild through an extension-owned reload mechanism.
     /// Returns true when the request was handled.
     fn on_console_reload(&mut self) -> bool {

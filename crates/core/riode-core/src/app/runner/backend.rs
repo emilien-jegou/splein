@@ -74,6 +74,7 @@ pub struct QuadEngineStat {
 pub struct BackendStartupInfo {
     pub renderer: String,
     pub device: Option<String>,
+    pub device_driver: Option<String>,
     pub surface: Option<String>,
     pub software_rendering: bool,
 }

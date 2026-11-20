@@ -37,6 +37,11 @@ impl WgpuBackend {
         let startup_info = BackendStartupInfo {
             renderer: "wgpu".to_owned(),
             device: Some(format!("{} ({device_kind})", gpu.adapter_info.name)),
+            device_driver: Some(format!(
+                "{} {}",
+                gpu.adapter_info.driver, gpu.adapter_info.driver_info
+            ))
+            .filter(|driver| !driver.trim().is_empty()),
             surface: Some(format!(
                 "{:?} / {:?}",
                 gpu.adapter_info.backend, gpu.config.present_mode

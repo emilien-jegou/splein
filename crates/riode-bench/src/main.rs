@@ -531,12 +531,27 @@ fn compare_runs(
         ("repetitions", "repetition count"),
         ("repetition_index", "repetition index"),
     ];
-    let mismatches: Vec<_> = compatibility
+    let mut mismatches: Vec<_> = compatibility
         .iter()
         .filter_map(|(field, label)| {
             (baseline.metadata[*field] != candidate.metadata[*field]).then_some(*label)
         })
         .collect();
+    let baseline_backend = event_metadata_values(&store, baseline_id)?;
+    let candidate_backend = event_metadata_values(&store, candidate_id)?;
+    for (field, label) in [
+        ("backend_renderer", "backend renderer"),
+        ("backend_device", "rendering device"),
+        ("backend_device_driver", "device driver"),
+        ("backend_surface", "surface/present mode"),
+        ("backend_software_rendering", "software-rendering mode"),
+    ] {
+        let before = baseline_backend.get(field);
+        let after = candidate_backend.get(field);
+        if (before.is_some() || after.is_some()) && before != after {
+            mismatches.push(label);
+        }
+    }
     if !mismatches.is_empty() && !exploratory {
         return Err(format!(
             "incompatible runs ({} differ); pass --exploratory to compare anyway",
@@ -966,8 +981,10 @@ fn scale_runs(
     let store = BenchStore::open(store_root)?;
     let mut points = Vec::with_capacity(run_ids.len());
     let mut reference_metadata: Option<serde_json::Value> = None;
+    let mut reference_backend: Option<BTreeMap<String, BenchValue>> = None;
     for run_id in run_ids {
         let metadata = load_run(&store, run_id)?.metadata;
+        let backend = event_metadata_values(&store, run_id)?;
         if metadata["dirty_tree"] == true && !exploratory {
             return Err(format!("dirty-tree run {run_id:?} requires --exploratory"));
         }
@@ -1002,8 +1019,20 @@ fn scale_runs(
                     incompatible.join(", ")
                 ));
             }
+            if backend
+                != *reference_backend
+                    .as_ref()
+                    .expect("first backend metadata set")
+                && !exploratory
+            {
+                return Err(
+                    "incompatible scalability runs (backend/device metadata differs); pass --exploratory to continue"
+                        .into(),
+                );
+            }
         } else {
             reference_metadata = Some(metadata.clone());
+            reference_backend = Some(backend);
         }
 
         let size = metadata_number(&store, run_id, size_metadata)?;
@@ -1296,6 +1325,32 @@ fn bootstrap_paired_median_ci(values: &[f64], label: &str) -> (f64, f64) {
     let lower = ((RESAMPLES as f64 * 0.025).floor() as usize).min(RESAMPLES - 1);
     let upper = ((RESAMPLES as f64 * 0.975).ceil() as usize - 1).min(RESAMPLES - 1);
     (medians[lower], medians[upper])
+}
+
+fn event_metadata_values(
+    store: &BenchStore,
+    run_id: &str,
+) -> Result<BTreeMap<String, BenchValue>, String> {
+    let mut values = BTreeMap::new();
+    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
+        for event in chunk {
+            if event.kind != "metadata" || !event.name.starts_with("backend_") {
+                continue;
+            }
+            let value = event
+                .value
+                .clone()
+                .ok_or_else(|| format!("backend metadata {:?} has no value", event.name))?;
+            if values.insert(event.name.clone(), value).is_some() {
+                return Err(format!(
+                    "run {run_id:?} contains duplicate backend metadata {:?}",
+                    event.name
+                ));
+            }
+        }
+        Ok(())
+    })?;
+    Ok(values)
 }
 
 fn counter_values(store: &BenchStore, run_id: &str) -> Result<BTreeMap<String, Vec<f64>>, String> {

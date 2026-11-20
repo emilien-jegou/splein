@@ -362,8 +362,10 @@ kernel, CPU, logical-core, and total-memory details. WGPU reports a
 completed-present interval, distinct from GPU time; true display-refresh
 cadence, deterministic reset/action control, GPU/device metadata, and
   renderer-level component attribution (as distinct from opt-in component-body
-  build timings), deterministic reset/action control, and GPU/device metadata
-  remain open. Matched action markers produce
+build timings), deterministic reset/action control, and GPU timestamp execution
+metrics remain open. Backend startup renderer/device/driver/surface facts now
+enter the client metadata stream and participate in compatibility checks.
+Matched action markers produce
 per-action elapsed-duration and action-end-to-next-completed-present
 distributions. Action comparisons include p50/p95 and a within-run bootstrap
 interval. Action-end-to-present samples are available only when the backend
@@ -489,6 +491,8 @@ without the repository runner or benchmark-specific UI in `riode-bench`.
 ### Stage D — Recorder
 
 - Implement manifest loading, target launch/control, warmup and sampling.
+- [x] Capture backend startup renderer, device/driver, surface/present mode,
+  and software-rendering facts; reject differing available facts in comparisons.
 - [x] Bound target build/run time with a scenario timeout and persist timeout
   failures as failed runs rather than leaving them apparently recording.
 - [x] Allow recording one scenario ID directly, in addition to a target's
