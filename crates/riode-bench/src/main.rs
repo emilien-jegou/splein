@@ -3,6 +3,7 @@ use riode_bench::{BenchStore, EventRecord, FrameRecord};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
+    io::{self, BufWriter, Write},
     path::PathBuf,
     process::{Command as ProcessCommand, ExitCode},
     time::{SystemTime, UNIX_EPOCH},
@@ -269,36 +270,64 @@ fn export_run(
 ) -> Result<(), String> {
     validate_run(store_root, run_id)?;
     let store = BenchStore::open(store_root)?;
-    let contents = match format {
-        ExportFormat::Json => {
-            let metadata: serde_json::Value = serde_json::from_slice(&store.metadata(run_id)?)
-                .map_err(|error| error.to_string())?;
-            let frames: Vec<FrameRecord> = store
-                .read_frame_chunks(run_id)?
-                .into_iter()
-                .flatten()
-                .collect();
-            let events: Vec<EventRecord> = store
-                .read_event_chunks(run_id)?
-                .into_iter()
-                .flatten()
-                .collect();
-            serde_json::to_string_pretty(&serde_json::json!({
-                "metadata": metadata,
-                "frames": frames,
-                "events": events,
-            }))
-            .map_err(|error| error.to_string())?
-        }
-        ExportFormat::Csv => export_frames_csv(&store, run_id)?,
-    };
     if let Some(path) = output {
-        fs::write(path, contents)
-            .map_err(|error| format!("cannot write {}: {error}", path.display()))
+        let file = fs::File::create(path)
+            .map_err(|error| format!("cannot create {}: {error}", path.display()))?;
+        let mut writer = BufWriter::new(file);
+        export_to_writer(&store, run_id, format, &mut writer)?;
+        writer
+            .flush()
+            .map_err(|error| format!("cannot flush {}: {error}", path.display()))
     } else {
-        print!("{contents}");
-        Ok(())
+        let stdout = io::stdout();
+        let mut writer = stdout.lock();
+        export_to_writer(&store, run_id, format, &mut writer)?;
+        writer.flush().map_err(|error| error.to_string())
     }
+}
+
+fn export_to_writer(
+    store: &BenchStore,
+    run_id: &str,
+    format: ExportFormat,
+    writer: &mut impl Write,
+) -> Result<(), String> {
+    match format {
+        ExportFormat::Json => export_json(store, run_id, writer),
+        ExportFormat::Csv => export_frames_csv(store, run_id, writer),
+    }
+}
+
+fn export_json(store: &BenchStore, run_id: &str, writer: &mut impl Write) -> Result<(), String> {
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&store.metadata(run_id)?).map_err(|error| error.to_string())?;
+    write!(writer, "{{\"metadata\":").map_err(|error| error.to_string())?;
+    serde_json::to_writer(&mut *writer, &metadata).map_err(|error| error.to_string())?;
+    write!(writer, ",\"frames\":[").map_err(|error| error.to_string())?;
+    let mut first = true;
+    store.for_each_frame_chunk::<FrameRecord>(run_id, |chunk| {
+        for frame in chunk {
+            if !first {
+                write!(writer, ",").map_err(|error| error.to_string())?;
+            }
+            first = false;
+            serde_json::to_writer(&mut *writer, &frame).map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    })?;
+    write!(writer, "],\"events\":[").map_err(|error| error.to_string())?;
+    first = true;
+    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
+        for event in chunk {
+            if !first {
+                write!(writer, ",").map_err(|error| error.to_string())?;
+            }
+            first = false;
+            serde_json::to_writer(&mut *writer, &event).map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    })?;
+    write!(writer, "]}}").map_err(|error| error.to_string())
 }
 
 const CSV_METRICS: &[&str] = &[
@@ -320,26 +349,48 @@ const CSV_METRICS: &[&str] = &[
     "renderer_image_vertices",
 ];
 
-fn export_frames_csv(store: &BenchStore, run_id: &str) -> Result<String, String> {
-    let frames: Vec<FrameRecord> = store
-        .read_frame_chunks(run_id)?
-        .into_iter()
-        .flatten()
-        .collect();
-    let mut csv = format!("{}\n", CSV_METRICS.join(","));
-    for frame in frames {
-        let value = serde_json::to_value(frame).map_err(|error| error.to_string())?;
-        for (index, key) in CSV_METRICS.iter().enumerate() {
-            if index > 0 {
-                csv.push(',');
+fn export_frames_csv(
+    store: &BenchStore,
+    run_id: &str,
+    writer: &mut impl Write,
+) -> Result<(), String> {
+    writeln!(writer, "{}", CSV_METRICS.join(",")).map_err(|error| error.to_string())?;
+    store.for_each_frame_chunk::<FrameRecord>(run_id, |chunk| {
+        for frame in chunk {
+            write!(writer, "{}", frame.frame_id).map_err(|error| error.to_string())?;
+            macro_rules! value {
+                ($field:ident) => {
+                    write!(writer, ",{}", frame.$field).map_err(|error| error.to_string())?
+                };
             }
-            if let Some(field) = value.get(*key).filter(|field| !field.is_null()) {
-                csv.push_str(&field.to_string());
+            macro_rules! optional {
+                ($field:ident) => {
+                    if let Some(value) = frame.$field {
+                        write!(writer, ",{value}").map_err(|error| error.to_string())?;
+                    } else {
+                        write!(writer, ",").map_err(|error| error.to_string())?;
+                    }
+                };
             }
+            value!(total_ns);
+            value!(reactivity_ns);
+            value!(layout_ns);
+            value!(spatial_ns);
+            value!(compile_ns);
+            value!(raster_ns);
+            value!(present_ns);
+            optional!(present_interval_ns);
+            optional!(renderer_uploaded_bytes);
+            optional!(renderer_chunk_cache_hits);
+            optional!(renderer_chunk_cache_misses);
+            optional!(renderer_scene_ops);
+            optional!(renderer_rect_vertices);
+            optional!(renderer_glyph_vertices);
+            optional!(renderer_image_vertices);
+            writeln!(writer).map_err(|error| error.to_string())?;
         }
-        csv.push('\n');
-    }
-    Ok(csv)
+        Ok(())
+    })
 }
 
 fn compare_runs(
@@ -350,8 +401,9 @@ fn compare_runs(
 ) -> Result<(), String> {
     validate_run(store_root, baseline_id)?;
     validate_run(store_root, candidate_id)?;
-    let baseline = load_run(store_root, baseline_id)?;
-    let candidate = load_run(store_root, candidate_id)?;
+    let store = BenchStore::open(store_root)?;
+    let baseline = load_run(&store, baseline_id)?;
+    let candidate = load_run(&store, candidate_id)?;
     let compatibility = [
         ("target_id", "target"),
         ("scenarios", "scenarios"),
@@ -417,8 +469,8 @@ fn compare_runs(
         "renderer_glyph_vertices",
         "renderer_image_vertices",
     ] {
-        let baseline_values = metric_values(&baseline.frames, metric);
-        let candidate_values = metric_values(&candidate.frames, metric);
+        let baseline_values = metric_values(&store, baseline_id, metric)?;
+        let candidate_values = metric_values(&store, candidate_id, metric)?;
         if baseline_values.is_empty() || candidate_values.is_empty() {
             continue;
         }
@@ -462,47 +514,53 @@ fn compare_runs(
 
 struct LoadedRun {
     metadata: serde_json::Value,
-    frames: Vec<FrameRecord>,
 }
 
-fn load_run(store_root: &std::path::Path, run_id: &str) -> Result<LoadedRun, String> {
-    let store = BenchStore::open(store_root)?;
+fn load_run(store: &BenchStore, run_id: &str) -> Result<LoadedRun, String> {
     let metadata: serde_json::Value =
         serde_json::from_slice(&store.metadata(run_id)?).map_err(|error| error.to_string())?;
-    let frames = store
-        .read_frame_chunks(run_id)?
-        .into_iter()
-        .flatten()
-        .collect();
-    Ok(LoadedRun { metadata, frames })
+    Ok(LoadedRun { metadata })
 }
 
-fn metric_values(frames: &[FrameRecord], key: &str) -> Vec<f64> {
-    frames
-        .iter()
-        .filter_map(|frame| match key {
-            "total_ns" => Some(frame.total_ns as f64),
-            "reactivity_ns" => Some(frame.reactivity_ns as f64),
-            "layout_ns" => Some(frame.layout_ns as f64),
-            "spatial_ns" => Some(frame.spatial_ns as f64),
-            "compile_ns" => Some(frame.compile_ns as f64),
-            "raster_ns" => Some(frame.raster_ns as f64),
-            "present_ns" => Some(frame.present_ns as f64),
-            "present_interval_ns" => frame.present_interval_ns.map(|value| value as f64),
-            "renderer_uploaded_bytes" => frame.renderer_uploaded_bytes.map(|value| value as f64),
-            "renderer_chunk_cache_hits" => {
-                frame.renderer_chunk_cache_hits.map(|value| value as f64)
+fn metric_values(store: &BenchStore, run_id: &str, metric: &str) -> Result<Vec<f64>, String> {
+    let mut values = Vec::new();
+    store.for_each_frame_chunk::<FrameRecord>(run_id, |chunk| {
+        for frame in chunk {
+            let value = match metric {
+                "total_ns" => Some(frame.total_ns as f64),
+                "reactivity_ns" => Some(frame.reactivity_ns as f64),
+                "layout_ns" => Some(frame.layout_ns as f64),
+                "spatial_ns" => Some(frame.spatial_ns as f64),
+                "compile_ns" => Some(frame.compile_ns as f64),
+                "raster_ns" => Some(frame.raster_ns as f64),
+                "present_ns" => Some(frame.present_ns as f64),
+                "present_interval_ns" => frame.present_interval_ns.map(|value| value as f64),
+                "renderer_uploaded_bytes" => {
+                    frame.renderer_uploaded_bytes.map(|value| value as f64)
+                }
+                "renderer_chunk_cache_hits" => {
+                    frame.renderer_chunk_cache_hits.map(|value| value as f64)
+                }
+                "renderer_chunk_cache_misses" => {
+                    frame.renderer_chunk_cache_misses.map(|value| value as f64)
+                }
+                "renderer_scene_ops" => frame.renderer_scene_ops.map(|value| value as f64),
+                "renderer_rect_vertices" => frame.renderer_rect_vertices.map(|value| value as f64),
+                "renderer_glyph_vertices" => {
+                    frame.renderer_glyph_vertices.map(|value| value as f64)
+                }
+                "renderer_image_vertices" => {
+                    frame.renderer_image_vertices.map(|value| value as f64)
+                }
+                _ => None,
+            };
+            if let Some(value) = value {
+                values.push(value);
             }
-            "renderer_chunk_cache_misses" => {
-                frame.renderer_chunk_cache_misses.map(|value| value as f64)
-            }
-            "renderer_scene_ops" => frame.renderer_scene_ops.map(|value| value as f64),
-            "renderer_rect_vertices" => frame.renderer_rect_vertices.map(|value| value as f64),
-            "renderer_glyph_vertices" => frame.renderer_glyph_vertices.map(|value| value as f64),
-            "renderer_image_vertices" => frame.renderer_image_vertices.map(|value| value as f64),
-            _ => None,
-        })
-        .collect()
+        }
+        Ok(())
+    })?;
+    Ok(values)
 }
 
 #[derive(Clone, Copy)]
@@ -638,23 +696,22 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
         .filter_map(serde_json::Value::as_str)
         .collect();
 
-    let frames: Vec<FrameRecord> = store
-        .read_frame_chunks(run_id)?
-        .into_iter()
-        .flatten()
-        .collect();
-    let frame_count = frames.len();
+    let mut frame_count = 0usize;
     let mut previous_frame_id = None;
-    for (index, frame) in frames.iter().enumerate() {
-        let frame_id = frame.frame_id;
-        if previous_frame_id.is_some_and(|previous| frame_id <= previous) {
-            return Err(format!(
-                "frame record {} has non-increasing frame_id {frame_id}",
-                index + 1
-            ));
+    store.for_each_frame_chunk::<FrameRecord>(run_id, |chunk| {
+        for frame in chunk {
+            let frame_id = frame.frame_id;
+            if previous_frame_id.is_some_and(|previous| frame_id <= previous) {
+                return Err(format!(
+                    "frame record {} has non-increasing frame_id {frame_id}",
+                    frame_count + 1
+                ));
+            }
+            previous_frame_id = Some(frame_id);
+            frame_count += 1;
         }
-        previous_frame_id = Some(frame_id);
-    }
+        Ok(())
+    })?;
     if frame_count == 0 {
         return Err("run contains no frame records".into());
     }
@@ -664,51 +721,49 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
         ));
     }
 
-    let events: Vec<EventRecord> = store
-        .read_event_chunks(run_id)?
-        .into_iter()
-        .flatten()
-        .collect();
     let mut started = std::collections::HashSet::new();
     let mut ended = std::collections::HashSet::new();
     let mut active_actions = std::collections::HashSet::new();
-    for (index, event) in events.iter().enumerate() {
-        let name = event.name.as_str();
-        match event.kind.as_str() {
-            "scenario_start" => {
-                if !expected_scenarios.contains(name) {
-                    return Err(format!("unexpected scenario marker {name:?}"));
+    let mut event_count = 0usize;
+    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
+        for event in chunk {
+            let index = event_count + 1;
+            let name = event.name.as_str();
+            match event.kind.as_str() {
+                "scenario_start" => {
+                    if !expected_scenarios.contains(name) {
+                        return Err(format!("unexpected scenario marker {name:?}"));
+                    }
+                    if !started.insert(name.to_owned()) {
+                        return Err(format!("scenario {name:?} has duplicate start markers"));
+                    }
                 }
-                if !started.insert(name.to_owned()) {
-                    return Err(format!("scenario {name:?} has duplicate start markers"));
+                "scenario_end" => {
+                    if !started.contains(name) {
+                        return Err(format!("scenario {name:?} ended before it started"));
+                    }
+                    if !ended.insert(name.to_owned()) {
+                        return Err(format!("scenario {name:?} has duplicate end markers"));
+                    }
+                }
+                "action_start" => {
+                    if !active_actions.insert(name.to_owned()) {
+                        return Err(format!("action {name:?} has duplicate start markers"));
+                    }
+                }
+                "action_end" => {
+                    if !active_actions.remove(name) {
+                        return Err(format!("action {name:?} ended without a start marker"));
+                    }
+                }
+                kind => {
+                    return Err(format!("event record {index} has unknown kind {kind:?}"));
                 }
             }
-            "scenario_end" => {
-                if !started.contains(name) {
-                    return Err(format!("scenario {name:?} ended before it started"));
-                }
-                if !ended.insert(name.to_owned()) {
-                    return Err(format!("scenario {name:?} has duplicate end markers"));
-                }
-            }
-            "action_start" => {
-                if !active_actions.insert(name.to_owned()) {
-                    return Err(format!("action {name:?} has duplicate start markers"));
-                }
-            }
-            "action_end" => {
-                if !active_actions.remove(name) {
-                    return Err(format!("action {name:?} ended without a start marker"));
-                }
-            }
-            kind => {
-                return Err(format!(
-                    "event record {} has unknown kind {kind:?}",
-                    index + 1
-                ));
-            }
+            event_count += 1;
         }
-    }
+        Ok(())
+    })?;
     for scenario in scenarios {
         let id = scenario
             .as_str()
@@ -736,7 +791,7 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
         "Valid run {}: {} frames, {} events, commit {}",
         run_id,
         frame_count,
-        events.len(),
+        event_count,
         metadata["git_sha"].as_str().unwrap_or("unknown")
     );
     Ok(())
@@ -994,7 +1049,9 @@ mod tests {
         assert!(validate_run(&run, "test-run").is_ok());
         assert!(compare_runs(&run, "test-run", "test-run", false).is_ok());
         let store = BenchStore::open(&run).unwrap();
-        let csv = export_frames_csv(&store, "test-run").unwrap();
+        let mut csv = Vec::new();
+        export_frames_csv(&store, "test-run", &mut csv).unwrap();
+        let csv = String::from_utf8(csv).unwrap();
         assert!(csv.starts_with("frame_id,total_ns,"));
         assert!(csv.lines().nth(1).unwrap().starts_with("1,0,0,"));
         drop(store);

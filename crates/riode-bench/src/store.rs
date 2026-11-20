@@ -183,11 +183,27 @@ impl BenchStore {
         self.read_chunks(&self.frames, b'F', run_id)
     }
 
+    pub fn for_each_frame_chunk<T: DeserializeOwned>(
+        &self,
+        run_id: &str,
+        mut visit: impl FnMut(Vec<T>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.for_each_chunk(&self.frames, b'F', run_id, &mut visit)
+    }
+
     pub fn read_event_chunks<T: DeserializeOwned>(
         &self,
         run_id: &str,
     ) -> Result<Vec<Vec<T>>, String> {
         self.read_chunks(&self.events, b'E', run_id)
+    }
+
+    pub fn for_each_event_chunk<T: DeserializeOwned>(
+        &self,
+        run_id: &str,
+        mut visit: impl FnMut(Vec<T>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.for_each_chunk(&self.events, b'E', run_id, &mut visit)
     }
 
     fn read_chunks<T: DeserializeOwned>(
@@ -196,16 +212,30 @@ impl BenchStore {
         kind: u8,
         run_id: &str,
     ) -> Result<Vec<Vec<T>>, String> {
+        let mut chunks = Vec::new();
+        self.for_each_chunk(keyspace, kind, run_id, &mut |chunk| {
+            chunks.push(chunk);
+            Ok(())
+        })?;
+        Ok(chunks)
+    }
+
+    fn for_each_chunk<T: DeserializeOwned>(
+        &self,
+        keyspace: &Keyspace,
+        kind: u8,
+        run_id: &str,
+        visit: &mut impl FnMut(Vec<T>) -> Result<(), String>,
+    ) -> Result<(), String> {
         validate_run_id(run_id)?;
         let prefix = sample_prefix(run_id, kind);
-        keyspace
-            .prefix(prefix)
-            .map(|guard| {
-                let value = guard.value().map_err(db_error)?;
-                postcard::from_bytes::<Vec<T>>(&value)
-                    .map_err(|error| format!("decode benchmark sample chunk: {error}"))
-            })
-            .collect()
+        for guard in keyspace.prefix(prefix) {
+            let value = guard.value().map_err(db_error)?;
+            let chunk = postcard::from_bytes::<Vec<T>>(&value)
+                .map_err(|error| format!("decode benchmark sample chunk: {error}"))?;
+            visit(chunk)?;
+        }
+        Ok(())
     }
 
     pub fn finish_run(

@@ -335,8 +335,10 @@ WGPU upload/cache/vertex counters, and an async client API for scenario/action
 markers. Stage D has a `record scroll-demo` launcher, bounded warmup/sample
 capture, and `validate`. Runs use a schema-versioned Fjall 3 store with
 LZ4-compressed postcard frame/event chunks and JSON metadata/summaries; JSON
-and CSV remain export formats. The current compare/validate/export paths
-materialize records in memory; streaming large-run analysis/export remains open.
+and CSV remain export formats. Validation and exports consume one chunk at a
+time. Comparison scans chunks once per metric and retains only that metric's
+sample vectors for bootstrap analysis, trading additional store reads for a
+smaller memory footprint than loading all fields for all frames.
 Its manifest currently requests 60 Hz pacing, 120 warmup and 600 measured frames;
 the app exits after the last sample. Run with
 `cargo run -p riode-bench -- record scroll-demo`.
