@@ -418,7 +418,6 @@ impl BenchExtension {
         run_id: &str,
         window: Option<FrameWindow>,
     ) -> std::io::Result<(Self, BenchHandle)> {
-        riode::runtime::set_component_build_metrics_enabled(true);
         let store = BenchStore::open(store_root).map_err(std::io::Error::other)?;
         store.ensure_run(run_id).map_err(std::io::Error::other)?;
         let (sender, receiver) = mpsc::sync_channel(RECORD_QUEUE_CAPACITY);
@@ -436,6 +435,7 @@ impl BenchExtension {
             dropped,
             run_id: run_id.to_owned(),
         };
+        riode::runtime::set_component_build_metrics_enabled(true);
         riode::runtime::set_renderer_timing_enabled(true);
         Ok((
             Self {
