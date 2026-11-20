@@ -601,19 +601,10 @@ fn compare_runs(
         .collect();
     let baseline_backend = event_metadata_values(&store, baseline_id)?;
     let candidate_backend = event_metadata_values(&store, candidate_id)?;
-    for (field, label) in [
-        ("backend_renderer", "backend renderer"),
-        ("backend_device", "rendering device"),
-        ("backend_device_driver", "device driver"),
-        ("backend_surface", "surface/present mode"),
-        ("backend_software_rendering", "software-rendering mode"),
-    ] {
-        let before = baseline_backend.get(field);
-        let after = candidate_backend.get(field);
-        if (before.is_some() || after.is_some()) && before != after {
-            mismatches.push(label);
-        }
-    }
+    mismatches.extend(backend_metadata_mismatches(
+        &baseline_backend,
+        &candidate_backend,
+    ));
     if !mismatches.is_empty() && !exploratory {
         return Err(format!(
             "incompatible runs ({} differ); pass --exploratory to compare anyway",
@@ -1388,6 +1379,29 @@ fn bootstrap_paired_median_ci(values: &[f64], label: &str) -> (f64, f64) {
     let lower = ((RESAMPLES as f64 * 0.025).floor() as usize).min(RESAMPLES - 1);
     let upper = ((RESAMPLES as f64 * 0.975).ceil() as usize - 1).min(RESAMPLES - 1);
     (medians[lower], medians[upper])
+}
+
+fn backend_metadata_mismatches(
+    baseline: &BTreeMap<String, BenchValue>,
+    candidate: &BTreeMap<String, BenchValue>,
+) -> Vec<&'static str> {
+    [
+        ("backend_renderer", "backend renderer"),
+        ("backend_device", "rendering device"),
+        ("backend_device_driver", "device driver"),
+        ("backend_surface", "surface/present mode"),
+        ("backend_surface_width_px", "surface width"),
+        ("backend_surface_height_px", "surface height"),
+        ("backend_scale_factor", "window scale factor"),
+        ("backend_software_rendering", "software-rendering mode"),
+    ]
+    .into_iter()
+    .filter_map(|(field, label)| {
+        let before = baseline.get(field);
+        let after = candidate.get(field);
+        ((before.is_some() || after.is_some()) && before != after).then_some(label)
+    })
+    .collect()
 }
 
 fn event_metadata_values(
@@ -2250,6 +2264,22 @@ fn git_output_at(directory: &std::path::Path, args: &[&str]) -> Result<String, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backend_compatibility_includes_surface_geometry() {
+        let baseline = BTreeMap::from([
+            ("backend_surface_width_px".into(), BenchValue::U64(800)),
+            ("backend_surface_height_px".into(), BenchValue::U64(600)),
+            ("backend_scale_factor".into(), BenchValue::F64(1.0)),
+        ]);
+        let mut candidate = baseline.clone();
+        assert!(backend_metadata_mismatches(&baseline, &candidate).is_empty());
+        candidate.insert("backend_scale_factor".into(), BenchValue::F64(1.5));
+        assert_eq!(
+            backend_metadata_mismatches(&baseline, &candidate),
+            ["window scale factor"]
+        );
+    }
 
     #[test]
     fn validation_rejects_malformed_or_duplicate_precondition_names() {
