@@ -479,8 +479,8 @@ counts against the raw streams.
   `audit` checks the full runnable-target set as well as package coverage.
 - [x] Make target controls explicit: scenario RON can pass additional
   environment variables while protecting recorder-owned launch controls.
-- Define manifest, target-control contract, record schema, metric semantics and
-  validity rules.
+- [x] Define the RON manifest and target-control contract, record schema, metric
+  semantics, and run-validity rules.
 
 **Accept when:** coverage audit has no unclassified target, and an example
 scenario can be described without placing its UI implementation in
@@ -501,7 +501,7 @@ scenario can be described without placing its UI implementation in
 - [x] Add WGPU raster child timings for scene-batch construction,
   upload-call CPU time, and command encode/submit CPU time, explicitly distinct
   from GPU execution.
-- Add bounded non-blocking record delivery with dropped-record accounting.
+- [x] Add bounded non-blocking record delivery with dropped-record accounting.
 - Keep disabled-path overhead minimal.
 
 **Accept when:** representative runs expose frame-phase costs and useful
@@ -522,7 +522,7 @@ without the repository runner or benchmark-specific UI in `riode-bench`.
 
 ### Stage D — Recorder
 
-- Implement manifest loading, target launch/control, warmup and sampling.
+- [x] Implement manifest loading, target launch/control, warmup and sampling.
 - [x] Capture backend startup renderer, device/driver, surface/present mode,
   pixel dimensions, scale factor, and software-rendering facts; reject differing
   available facts in comparisons.
@@ -532,7 +532,7 @@ without the repository runner or benchmark-specific UI in `riode-bench`.
   declared scenario set.
 - [x] Validate manifest-declared `required_actions` against complete action
   start/end marker pairs in each stored run.
-- Record run metadata, Git SHA/dirty identity, frames and client action markers.
+- [x] Record run metadata, Git SHA/dirty identity, frames and client action markers.
 - [x] Validate exact sampled-frame completeness, required client metadata and
   actions, size-ladder metadata equality, and well-formed unique precondition
   lists.
