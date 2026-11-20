@@ -109,6 +109,7 @@ struct Scenario {
 struct RunMetadata {
     schema_version: u32,
     manifest_schema_version: u32,
+    manifest_git_blob: String,
     target_id: String,
     package: String,
     scenarios: Vec<String>,
@@ -141,10 +142,11 @@ fn run() -> Result<(), String> {
         command,
     } = cli;
     let store = store.unwrap_or_else(default_store_path);
-    let source = fs::read_to_string(&manifest)
-        .map_err(|error| format!("cannot read {}: {error}", manifest.display()))?;
+    let manifest_file = manifest;
+    let source = fs::read_to_string(&manifest_file)
+        .map_err(|error| format!("cannot read {}: {error}", manifest_file.display()))?;
     let manifest: Manifest = ron::from_str(&source)
-        .map_err(|error| format!("invalid {}: {error}", manifest.display()))?;
+        .map_err(|error| format!("invalid {}: {error}", manifest_file.display()))?;
     if manifest.schema_version != 1 {
         return Err(format!(
             "unsupported benchmark manifest schema {}; expected 1",
@@ -203,7 +205,7 @@ fn run() -> Result<(), String> {
             }
         }
         Command::Record { target, output } => {
-            record_target(&manifest, &target, output.unwrap_or(store))?;
+            record_target(&manifest, &manifest_file, &target, output.unwrap_or(store))?;
         }
         Command::Validate { run } => validate_run(&store, &run)?,
         Command::Compare {
@@ -411,6 +413,8 @@ fn compare_runs(
     let candidate = load_run(&store, candidate_id)?;
     let compatibility = [
         ("target_id", "target"),
+        ("manifest_schema_version", "manifest schema"),
+        ("manifest_git_blob", "benchmark manifest"),
         ("scenarios", "scenarios"),
         ("os", "OS"),
         ("kernel", "kernel"),
@@ -420,6 +424,9 @@ fn compare_runs(
         ("memory_total_bytes", "memory"),
         ("target_triple", "target triple"),
         ("rustc", "Rust toolchain"),
+        ("cargo_lock_git_blob", "Cargo.lock"),
+        ("profile", "build profile"),
+        ("features", "Cargo features"),
         ("pacing_hz", "frame pacing"),
         ("warmup_frames", "warmup"),
         ("sample_frames", "sample length"),
@@ -927,7 +934,12 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
     Ok(())
 }
 
-fn record_target(manifest: &Manifest, target_id: &str, store_root: PathBuf) -> Result<(), String> {
+fn record_target(
+    manifest: &Manifest,
+    manifest_file: &std::path::Path,
+    target_id: &str,
+    store_root: PathBuf,
+) -> Result<(), String> {
     let target = manifest
         .target
         .iter()
@@ -968,9 +980,12 @@ fn record_target(manifest: &Manifest, target_id: &str, store_root: PathBuf) -> R
         .unwrap_or("unknown")
         .to_owned();
     let cargo_lock_git_blob = git_output(&["hash-object", "Cargo.lock"])?;
+    let manifest_path = manifest_file.display().to_string();
+    let manifest_git_blob = git_output(&["hash-object", &manifest_path])?;
     let metadata = RunMetadata {
         schema_version: 1,
         manifest_schema_version: manifest.schema_version,
+        manifest_git_blob,
         target_id: target.id.clone(),
         package: target.package.clone(),
         scenarios: target
