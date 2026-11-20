@@ -64,6 +64,59 @@ pub struct EventRecord {
     pub frame_id: u64,
     pub kind: String,
     pub name: String,
+    pub value: Option<BenchValue>,
+}
+
+/// A bounded, typed value attached to a client metadata or counter event.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum BenchValue {
+    Bool(bool),
+    I64(i64),
+    U64(u64),
+    F64(f64),
+    String(String),
+}
+
+impl BenchValue {
+    fn is_numeric(&self) -> bool {
+        matches!(self, Self::I64(_) | Self::U64(_) | Self::F64(_))
+    }
+}
+
+impl From<bool> for BenchValue {
+    fn from(value: bool) -> Self {
+        Self::Bool(value)
+    }
+}
+
+impl From<i64> for BenchValue {
+    fn from(value: i64) -> Self {
+        Self::I64(value)
+    }
+}
+
+impl From<u64> for BenchValue {
+    fn from(value: u64) -> Self {
+        Self::U64(value)
+    }
+}
+
+impl From<f64> for BenchValue {
+    fn from(value: f64) -> Self {
+        Self::F64(value)
+    }
+}
+
+impl From<String> for BenchValue {
+    fn from(value: String) -> Self {
+        Self::String(value)
+    }
+}
+
+impl From<&str> for BenchValue {
+    fn from(value: &str) -> Self {
+        Self::String(value.to_owned())
+    }
 }
 
 #[derive(Serialize)]
@@ -122,6 +175,28 @@ impl BenchHandle {
         self.event("action_end", name);
     }
 
+    /// Attach a bounded typed metadata value to the current scenario/frame.
+    ///
+    /// Names are limited to 128 bytes and string values to 4096 bytes.
+    pub fn set_metadata(
+        &self,
+        name: impl Into<String>,
+        value: impl Into<BenchValue>,
+    ) -> Result<(), String> {
+        self.typed_event("metadata", name.into(), value.into(), false)
+    }
+
+    /// Record a numeric domain-specific counter correlated to the current frame.
+    ///
+    /// Counter names are limited to 128 bytes.
+    pub fn counter(
+        &self,
+        name: impl Into<String>,
+        value: impl Into<BenchValue>,
+    ) -> Result<(), String> {
+        self.typed_event("counter", name.into(), value.into(), true)
+    }
+
     /// Flush all queued records and wait for the run to be finalized in Fjall.
     ///
     /// Call this after the target application exits. It consumes the handle
@@ -139,7 +214,37 @@ impl BenchHandle {
             frame_id: self.frame_id.load(Ordering::Relaxed),
             kind: kind.to_owned(),
             name: name.into(),
+            value: None,
         }));
+    }
+
+    fn typed_event(
+        &self,
+        kind: &'static str,
+        name: String,
+        value: BenchValue,
+        numeric_only: bool,
+    ) -> Result<(), String> {
+        if name.is_empty() || name.len() > 128 {
+            return Err("client metric name must contain 1..=128 UTF-8 bytes".into());
+        }
+        if matches!(&value, BenchValue::String(value) if value.len() > 4096) {
+            return Err("client string value exceeds the 4096-byte limit".into());
+        }
+        if matches!(value, BenchValue::F64(value) if !value.is_finite()) {
+            return Err("client floating-point values must be finite".into());
+        }
+        if numeric_only && !value.is_numeric() {
+            return Err("client counter values must be numeric".into());
+        }
+        self.send(Record::Event(EventRecord {
+            elapsed_ns: duration_ns(self.started.elapsed()),
+            frame_id: self.frame_id.load(Ordering::Relaxed),
+            kind: kind.to_owned(),
+            name,
+            value: Some(value),
+        }));
+        Ok(())
     }
 
     fn send(&self, record: Record) {
@@ -546,6 +651,11 @@ mod tests {
             BenchExtension::create_inner(&path, "client-run", None).unwrap();
         handle.scenario_start("smoke");
         handle.action_start("update");
+        handle.set_metadata("dataset_rows", 5000u64).unwrap();
+        handle.counter("visible_rows", 80u64).unwrap();
+        assert!(handle.counter("not_numeric", "80").is_err());
+        assert!(handle.set_metadata("", true).is_err());
+        assert!(handle.set_metadata("non_finite", f64::NAN).is_err());
         let diagnostics = FrameDiagnostics {
             frame_index: 7,
             renderer: riode::runtime::RendererCounters {
@@ -582,10 +692,12 @@ mod tests {
         assert_eq!(frames[0].renderer_uploaded_bytes, Some(123));
         assert_eq!(frames[0].renderer_chunk_cache_hits, Some(2));
         assert_eq!(events[0].kind, "scenario_start");
-        assert_eq!(events[3].kind, "scenario_end");
+        assert_eq!(events[5].kind, "scenario_end");
+        assert_eq!(events[2].value, Some(BenchValue::U64(5000)));
+        assert_eq!(events[3].value, Some(BenchValue::U64(80)));
         assert_eq!(summary["dropped_records"], 0);
         assert_eq!(summary["frame_count"], 1);
-        assert_eq!(summary["event_count"], 4);
+        assert_eq!(summary["event_count"], 6);
         assert!(summary["metrics"]["total_ns"].is_object());
         fs::remove_dir_all(path).unwrap();
     }

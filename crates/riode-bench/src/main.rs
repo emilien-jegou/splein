@@ -1,5 +1,5 @@
 use clap::{Parser, Subcommand, ValueEnum};
-use riode_bench::{BenchStore, EventRecord, FrameRecord};
+use riode_bench::{BenchStore, BenchValue, EventRecord, FrameRecord};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -756,6 +756,19 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
                         return Err(format!("action {name:?} ended without a start marker"));
                     }
                 }
+                "metadata" => {
+                    if event.value.is_none() {
+                        return Err(format!("metadata event {index} has no typed value"));
+                    }
+                }
+                "counter" => {
+                    if !matches!(
+                        event.value.as_ref(),
+                        Some(BenchValue::I64(_) | BenchValue::U64(_) | BenchValue::F64(_))
+                    ) {
+                        return Err(format!("counter event {index} has no numeric value"));
+                    }
+                }
                 kind => {
                     return Err(format!("event record {index} has unknown kind {kind:?}"));
                 }
@@ -1035,6 +1048,18 @@ mod tests {
                 ..Default::default()
             },
             EventRecord {
+                kind: "metadata".into(),
+                name: "logical_rows".into(),
+                value: Some(BenchValue::U64(250)),
+                ..Default::default()
+            },
+            EventRecord {
+                kind: "counter".into(),
+                name: "visible_rows".into(),
+                value: Some(BenchValue::U64(20)),
+                ..Default::default()
+            },
+            EventRecord {
                 kind: "scenario_end".into(),
                 name: "scene".into(),
                 ..Default::default()
@@ -1061,7 +1086,7 @@ mod tests {
             serde_json::from_slice(&fs::read(json_path).unwrap()).unwrap();
         assert_eq!(exported["metadata"]["git_sha"], "abc");
         assert_eq!(exported["frames"].as_array().unwrap().len(), 1);
-        assert_eq!(exported["events"].as_array().unwrap().len(), 2);
+        assert_eq!(exported["events"].as_array().unwrap().len(), 4);
         let store = BenchStore::open(&run).unwrap();
         let mut dirty_metadata = metadata;
         dirty_metadata["dirty_tree"] = serde_json::Value::Bool(true);
