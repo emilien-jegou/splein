@@ -381,6 +381,7 @@ cargo run -p riode-bench -- runs
 cargo run -p riode-bench -- prune --keep 30
 cargo run -p riode-bench -- validate <run-id>
 cargo run -p riode-bench -- compare <baseline-id> <candidate-id>
+cargo run -p riode-bench -- compare --ref <git-ref> scroll-demo.frame
 cargo run -p riode-bench -- scale --size-metadata virtual_logical_rows <small-run> <medium-run> <large-run>
 cargo run -p riode-bench -- export <run-id> --format csv --output frames.csv
 ```
@@ -396,6 +397,10 @@ override it globally with `--store <path>` (or for recording with
 `record all` visits app targets with declared scenarios in manifest order;
 targets without scenarios are skipped. Each declared scenario is recorded as
 its own run, sequentially in manifest order.
+`compare --ref` resolves the reference commit, records the same scenario in a
+temporary detached worktree, records the current candidate, and compares both
+on the same host with separate Cargo target directories. It requires a clean
+candidate tree and matching manifest/lockfile unless `--exploratory` is given.
 `export` emits a JSON bundle (metadata, summary, frames, and events) by default,
 or frame-metrics CSV with `--format csv`.
 For a client-owned target, register `BenchExtension` with

@@ -55,8 +55,12 @@ enum Command {
     },
     /// Compare compatible runs while retaining frame-level distributions.
     Compare {
-        baseline: String,
-        candidate: String,
+        /// Two run IDs for a stored comparison; with --ref, one scenario ID.
+        #[arg(num_args = 0..=2)]
+        runs: Vec<String>,
+        /// Git reference to record as a baseline in a temporary worktree.
+        #[arg(long = "ref")]
+        git_ref: Option<String>,
         /// Allow unlike targets, scenarios, and host/toolchain fingerprints.
         #[arg(long)]
         exploratory: bool,
@@ -232,10 +236,28 @@ fn run() -> Result<(), String> {
         }
         Command::Validate { run } => validate_run(&store, &run)?,
         Command::Compare {
-            baseline,
-            candidate,
+            runs,
+            git_ref,
             exploratory,
-        } => compare_runs(&store, &baseline, &candidate, exploratory)?,
+        } => match (git_ref, runs.as_slice()) {
+            (Some(git_ref), [scenario]) => compare_reference(
+                &manifest,
+                &manifest_file,
+                &store,
+                &git_ref,
+                scenario,
+                exploratory,
+            )?,
+            (Some(_), _) => {
+                return Err("compare --ref requires exactly one scenario ID".into());
+            }
+            (None, [baseline, candidate]) => {
+                compare_runs(&store, baseline, candidate, exploratory)?
+            }
+            (None, _) => {
+                return Err("compare requires two run IDs, or --ref <git-ref> <scenario>".into());
+            }
+        },
         Command::Scale {
             size_metadata,
             metric,
@@ -442,6 +464,7 @@ fn compare_runs(
     let candidate = load_run(&store, candidate_id)?;
     let compatibility = [
         ("target_id", "target"),
+        ("package", "Cargo package"),
         ("manifest_schema_version", "manifest schema"),
         ("manifest_git_blob", "benchmark manifest"),
         ("scenarios", "scenarios"),
@@ -617,6 +640,199 @@ fn print_process_memory_comparison(baseline: &serde_json::Value, candidate: &ser
             "process RSS {label}: {before} → {after} bytes (Δ {:+} bytes)",
             after as i128 - before as i128
         );
+    }
+}
+
+fn compare_reference(
+    current_manifest: &Manifest,
+    current_manifest_file: &std::path::Path,
+    store_root: &std::path::Path,
+    git_ref: &str,
+    scenario_id: &str,
+    exploratory: bool,
+) -> Result<(), String> {
+    let current_directory =
+        std::env::current_dir().map_err(|error| format!("read current directory: {error}"))?;
+    let repository_root = fs::canonicalize(git_output_at(
+        &current_directory,
+        &["rev-parse", "--show-toplevel"],
+    )?)
+    .map_err(|error| format!("resolve repository root: {error}"))?;
+    let (current_target, current_scenario) = find_scenario(current_manifest, scenario_id)?;
+    if current_target.kind != "app" {
+        return Err(format!(
+            "scenario {scenario_id:?} belongs to non-app target {:?}",
+            current_target.id
+        ));
+    }
+
+    let current_manifest_absolute = fs::canonicalize(current_manifest_file)
+        .map_err(|error| format!("resolve manifest path: {error}"))?;
+    let manifest_relative = current_manifest_absolute
+        .strip_prefix(&repository_root)
+        .map_err(|_| "compare --ref requires the manifest to be inside the repository")?
+        .to_path_buf();
+    if !exploratory && !git_output_at(&current_directory, &["status", "--porcelain"])?.is_empty() {
+        return Err("dirty-tree candidate requires --exploratory".into());
+    }
+    let git_ref_commit = format!("{git_ref}^{{commit}}");
+    let reference_sha = git_output_at(
+        &repository_root,
+        &["rev-parse", "--verify", "--end-of-options", &git_ref_commit],
+    )
+    .map_err(|error| format!("cannot resolve reference {git_ref:?}: {error}"))?;
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| format!("system clock is before Unix epoch: {error}"))?
+        .as_nanos();
+    let benchmark_root = repository_root.join("target").join("riode-bench");
+    let worktree_root = benchmark_root.join("reference-worktrees");
+    let target_root = benchmark_root.join("isolated-targets");
+    fs::create_dir_all(&worktree_root)
+        .map_err(|error| format!("create benchmark worktree directory: {error}"))?;
+    fs::create_dir_all(&target_root)
+        .map_err(|error| format!("create isolated Cargo target directory: {error}"))?;
+    let worktree = worktree_root.join(format!("{nonce}"));
+    let reference_target_dir = target_root.join(format!("{nonce}-reference"));
+    let current_target_dir = target_root.join(format!("{nonce}-candidate"));
+    let worktree_output = ProcessCommand::new("git")
+        .current_dir(&repository_root)
+        .args(["worktree", "add", "--detach"])
+        .arg(&worktree)
+        .arg(&reference_sha)
+        .output()
+        .map_err(|error| format!("create reference worktree: {error}"))?;
+    if !worktree_output.status.success() {
+        return Err(format!(
+            "create reference worktree failed: {}",
+            String::from_utf8_lossy(&worktree_output.stderr).trim()
+        ));
+    }
+    let _worktree_guard = WorktreeGuard {
+        repository_root: repository_root.clone(),
+        path: worktree.clone(),
+    };
+
+    let reference_manifest_file = worktree.join(&manifest_relative);
+    let reference_source = fs::read_to_string(&reference_manifest_file).map_err(|error| {
+        format!(
+            "read reference manifest {}: {error}",
+            reference_manifest_file.display()
+        )
+    })?;
+    let reference_manifest: Manifest = ron::from_str(&reference_source)
+        .map_err(|error| format!("invalid reference manifest: {error}"))?;
+    if reference_manifest.schema_version != 1 {
+        return Err(format!(
+            "reference manifest schema {} is unsupported",
+            reference_manifest.schema_version
+        ));
+    }
+    validate_manifest(&reference_manifest)?;
+    let (reference_target, reference_scenario) = find_scenario(&reference_manifest, scenario_id)?;
+    if reference_target.kind != "app" {
+        return Err(format!(
+            "reference scenario {scenario_id:?} belongs to non-app target {:?}",
+            reference_target.id
+        ));
+    }
+    if current_target.id != reference_target.id {
+        return Err(format!(
+            "scenario {scenario_id:?} maps to target {:?} at candidate and {:?} at reference",
+            current_target.id, reference_target.id
+        ));
+    }
+    if !exploratory {
+        let current_manifest_blob = git_output_at(
+            &current_directory,
+            &[
+                "hash-object",
+                current_manifest_absolute
+                    .to_str()
+                    .ok_or("manifest path is not valid UTF-8")?,
+            ],
+        )?;
+        let reference_manifest_blob = git_output_at(
+            &worktree,
+            &[
+                "hash-object",
+                reference_manifest_file
+                    .to_str()
+                    .ok_or("reference manifest path is not valid UTF-8")?,
+            ],
+        )?;
+        if current_manifest_blob != reference_manifest_blob {
+            return Err(
+                "reference and candidate manifests differ; pass --exploratory to compare".into(),
+            );
+        }
+        let current_lock = git_output_at(&current_directory, &["hash-object", "Cargo.lock"])?;
+        let reference_lock = git_output_at(&worktree, &["hash-object", "Cargo.lock"])?;
+        if current_lock != reference_lock {
+            return Err(
+                "reference and candidate Cargo.lock files differ; pass --exploratory to compare"
+                    .into(),
+            );
+        }
+    }
+
+    let store_root = if store_root.is_absolute() {
+        store_root.to_path_buf()
+    } else {
+        current_directory.join(store_root)
+    };
+    println!("Recording reference {reference_sha} in isolated worktree");
+    let reference_run = record_scenario(
+        &reference_manifest,
+        &reference_manifest_file,
+        reference_target,
+        reference_scenario,
+        store_root.clone(),
+        &worktree,
+        Some(&reference_target_dir),
+    )?;
+    println!("Recording current candidate {}", current_target.id);
+    let candidate_run = record_scenario(
+        current_manifest,
+        current_manifest_file,
+        current_target,
+        current_scenario,
+        store_root.clone(),
+        &current_directory,
+        Some(&current_target_dir),
+    )?;
+    compare_runs(&store_root, &reference_run, &candidate_run, exploratory)
+}
+
+fn find_scenario<'a>(
+    manifest: &'a Manifest,
+    scenario_id: &str,
+) -> Result<(&'a Target, &'a Scenario), String> {
+    manifest
+        .target
+        .iter()
+        .find_map(|target| {
+            target
+                .scenarios
+                .iter()
+                .find(|scenario| scenario.id == scenario_id)
+                .map(|scenario| (target, scenario))
+        })
+        .ok_or_else(|| format!("unknown scenario ID {scenario_id:?}"))
+}
+
+struct WorktreeGuard {
+    repository_root: PathBuf,
+    path: PathBuf,
+}
+
+impl Drop for WorktreeGuard {
+    fn drop(&mut self) {
+        let _ = ProcessCommand::new("git")
+            .current_dir(&self.repository_root)
+            .args(["worktree", "remove"])
+            .arg(&self.path)
+            .output();
     }
 }
 
@@ -1377,6 +1593,8 @@ fn record_target(
             target,
             scenario,
             store_root.clone(),
+            std::path::Path::new("."),
+            None,
         )?;
     }
     Ok(())
@@ -1388,14 +1606,16 @@ fn record_scenario(
     target: &Target,
     scenario: &Scenario,
     store_root: PathBuf,
-) -> Result<(), String> {
+    working_directory: &std::path::Path,
+    cargo_target_dir: Option<&std::path::Path>,
+) -> Result<String, String> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| format!("system clock is before Unix epoch: {error}"))?;
     let run_id = format!("{}-{}-{}", now.as_nanos(), target.id, scenario.id);
-    let git_sha = git_output(&["rev-parse", "HEAD"])?;
-    let git_branch = git_output(&["branch", "--show-current"])?;
-    let dirty_tree = !git_output(&["status", "--porcelain"])?.is_empty();
+    let git_sha = git_output_at(working_directory, &["rev-parse", "HEAD"])?;
+    let git_branch = git_output_at(working_directory, &["branch", "--show-current"])?;
+    let dirty_tree = !git_output_at(working_directory, &["status", "--porcelain"])?.is_empty();
     let rustc = ProcessCommand::new("rustc")
         .arg("-vV")
         .output()
@@ -1406,9 +1626,9 @@ fn record_scenario(
         .find_map(|line| line.strip_prefix("host: "))
         .unwrap_or("unknown")
         .to_owned();
-    let cargo_lock_git_blob = git_output(&["hash-object", "Cargo.lock"])?;
+    let cargo_lock_git_blob = git_output_at(working_directory, &["hash-object", "Cargo.lock"])?;
     let manifest_path = manifest_file.display().to_string();
-    let manifest_git_blob = git_output(&["hash-object", &manifest_path])?;
+    let manifest_git_blob = git_output_at(working_directory, &["hash-object", &manifest_path])?;
     let metadata = RunMetadata {
         schema_version: 1,
         manifest_schema_version: manifest.schema_version,
@@ -1449,7 +1669,9 @@ fn record_scenario(
         target.id,
         store_root.display()
     );
-    let status = ProcessCommand::new("cargo")
+    let mut cargo = ProcessCommand::new("cargo");
+    cargo
+        .current_dir(working_directory)
         .args(["run", "--locked", "--release", "-p", &target.package])
         .env("RIODE_BENCH_STORE", &store_root)
         .env("RIODE_BENCH_RUN_ID", &run_id)
@@ -1462,8 +1684,11 @@ fn record_scenario(
             "RIODE_BENCH_SAMPLE_FRAMES",
             scenario.sample_frames.to_string(),
         )
-        .env("RIODE_BENCH_PACING_HZ", scenario.pacing_hz.to_string())
-        .status();
+        .env("RIODE_BENCH_PACING_HZ", scenario.pacing_hz.to_string());
+    if let Some(target_dir) = cargo_target_dir {
+        cargo.env("CARGO_TARGET_DIR", target_dir);
+    }
+    let status = cargo.status();
     let status = match status {
         Ok(status) => status,
         Err(error) => {
@@ -1490,7 +1715,7 @@ fn record_scenario(
         ));
     }
     println!("Run ID: {run_id}");
-    Ok(())
+    Ok(run_id)
 }
 
 fn record_all_targets(
@@ -1574,8 +1799,9 @@ fn host_memory_total() -> Option<u64> {
     None
 }
 
-fn git_output(args: &[&str]) -> Result<String, String> {
+fn git_output_at(directory: &std::path::Path, args: &[&str]) -> Result<String, String> {
     let output = ProcessCommand::new("git")
+        .current_dir(directory)
         .args(args)
         .output()
         .map_err(|error| format!("could not run git {}: {error}", args.join(" ")))?;
@@ -1817,6 +2043,28 @@ mod tests {
             .unwrap_err()
             .contains("not marked complete"));
         fs::remove_dir_all(run).unwrap();
+    }
+
+    #[test]
+    fn compare_ref_cli_accepts_reference_and_scenario_positionally() {
+        let cli = Cli::try_parse_from([
+            "riode-bench",
+            "compare",
+            "--ref",
+            "origin/main",
+            "scroll-demo.frame",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Compare {
+                git_ref: Some(ref git_ref),
+                ref runs,
+                ..
+            } if git_ref == "origin/main"
+                && runs.len() == 1
+                && runs[0] == "scroll-demo.frame"
+        ));
     }
 
     #[test]
