@@ -403,8 +403,12 @@ For a client-owned target, register `BenchExtension` with
 `action_start`/`action_end` on the returned `BenchHandle`, then call `finish`
 after the app exits. Treatments can be delimited with
 `treatment_start(name, value)`/`treatment_end(name)`; they cannot overlap and
-must be balanced for validation. `BenchHandle::run_id()` identifies the
-generated run.
+must be balanced for validation. Comparison reports treatment-specific action
+distributions and, for exactly two levels, ordinally pairs repeated action
+samples to calculate median deltas/ratios and a within-run block-bootstrap
+interval. Targets must emit the same action sequence in the same repetition
+order for those paired values to be meaningful. `BenchHandle::run_id()`
+identifies the generated run.
 `set_metadata(name, value)` accepts booleans, signed/unsigned integers, finite
 floats, or strings; `counter(name, value)` accepts numeric values only. Names
 are limited to 128 bytes, strings to 4096 bytes, and values carry the current

@@ -585,6 +585,8 @@ fn compare_runs(
         &baseline_present,
         &candidate_present,
     );
+    report_treatment_actions(&store, baseline_id)?;
+    report_treatment_actions(&store, candidate_id)?;
     let baseline_summary: serde_json::Value =
         serde_json::from_slice(&store.summary(baseline_id)?).map_err(|error| error.to_string())?;
     let candidate_summary: serde_json::Value =
@@ -848,6 +850,120 @@ fn action_values(
         Ok(())
     })?;
     Ok((durations, present_latencies))
+}
+
+type TreatmentActionSamples = BTreeMap<(String, String, String), Vec<f64>>;
+
+fn treatment_action_values(
+    store: &BenchStore,
+    run_id: &str,
+) -> Result<TreatmentActionSamples, String> {
+    let mut samples = TreatmentActionSamples::new();
+    let mut active_treatment: Option<(String, String)> = None;
+    let mut action_starts = BTreeMap::<String, (u64, Option<(String, String)>)>::new();
+    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
+        for event in chunk {
+            match event.kind.as_str() {
+                "treatment_start" => {
+                    let value =
+                        serde_json::to_string(&event.value).map_err(|error| error.to_string())?;
+                    active_treatment = Some((event.name, value));
+                }
+                "treatment_end" => active_treatment = None,
+                "action_start" => {
+                    action_starts.insert(event.name, (event.elapsed_ns, active_treatment.clone()));
+                }
+                "action_end" => {
+                    if let Some((started_ns, treatment)) = action_starts.remove(&event.name) {
+                        if let (Some((treatment_name, treatment_value)), true) =
+                            (treatment, event.elapsed_ns >= started_ns)
+                        {
+                            samples
+                                .entry((treatment_name, treatment_value, event.name))
+                                .or_default()
+                                .push((event.elapsed_ns - started_ns) as f64);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    })?;
+    Ok(samples)
+}
+
+fn report_treatment_actions(store: &BenchStore, run_id: &str) -> Result<(), String> {
+    let samples = treatment_action_values(store, run_id)?;
+    let mut levels = BTreeMap::<(String, String), Vec<(String, Vec<f64>)>>::new();
+    for ((treatment, value, action), values) in samples {
+        let stats = distribution(&values);
+        println!(
+            "{run_id} treatment {treatment}={value}, action {action}: duration p50 {:.0} ns, p95 {:.0} ns, n={}",
+            stats.p50,
+            stats.p95,
+            values.len()
+        );
+        levels
+            .entry((treatment, action))
+            .or_default()
+            .push((value, values));
+    }
+    for ((treatment, action), mut levels) in levels {
+        levels.sort_by(|left, right| left.0.cmp(&right.0));
+        if levels.len() != 2 {
+            continue;
+        }
+        let (before_label, before) = &levels[0];
+        let (after_label, after) = &levels[1];
+        let pair_count = before.len().min(after.len());
+        if pair_count == 0 {
+            continue;
+        }
+        let deltas: Vec<_> = before
+            .iter()
+            .zip(after)
+            .map(|(before, after)| after - before)
+            .collect();
+        let ratios: Vec<_> = before
+            .iter()
+            .zip(after)
+            .filter_map(|(before, after)| (*before != 0.0).then_some(after / before))
+            .collect();
+        let (ci_low, ci_high) =
+            bootstrap_paired_median_ci(&deltas, &format!("{treatment}:{action}"));
+        let median_delta = distribution(&deltas).p50;
+        let ratio = if ratios.is_empty() {
+            "n/a".to_owned()
+        } else {
+            format!("{:.3}x", distribution(&ratios).p50)
+        };
+        println!(
+            "{run_id} paired treatment {treatment} action {action}: {before_label} → {after_label}; median Δ {median_delta:+.0} ns (95% within-run paired block-bootstrap CI [{ci_low:+.0}, {ci_high:+.0}]); median ratio {ratio}; pairs={pair_count}"
+        );
+    }
+    Ok(())
+}
+
+fn bootstrap_paired_median_ci(values: &[f64], label: &str) -> (f64, f64) {
+    const RESAMPLES: usize = 1_000;
+    const BLOCK_LEN: usize = 20;
+    let mut seed = 0xcbf29ce484222325_u64;
+    for byte in label.bytes() {
+        seed ^= byte as u64;
+        seed = seed.wrapping_mul(0x100000001b3);
+    }
+    let mut rng = BootstrapRng(seed);
+    let mut sample = Vec::with_capacity(values.len());
+    let mut medians = Vec::with_capacity(RESAMPLES);
+    for _ in 0..RESAMPLES {
+        sample_blocks(values, BLOCK_LEN, &mut rng, &mut sample);
+        medians.push(median(&mut sample));
+    }
+    medians.sort_by(f64::total_cmp);
+    let lower = ((RESAMPLES as f64 * 0.025).floor() as usize).min(RESAMPLES - 1);
+    let upper = ((RESAMPLES as f64 * 0.975).ceil() as usize - 1).min(RESAMPLES - 1);
+    (medians[lower], medians[upper])
 }
 
 fn counter_values(store: &BenchStore, run_id: &str) -> Result<BTreeMap<String, Vec<f64>>, String> {
@@ -1144,6 +1260,11 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
                     if event.value.is_none() {
                         return Err(format!("treatment event {index} has no typed value"));
                     }
+                    if !active_actions.is_empty() {
+                        return Err(format!(
+                            "treatment {name:?} started while actions are active"
+                        ));
+                    }
                     if let Some(active) = active_treatment.as_ref() {
                         return Err(format!(
                             "treatment {name:?} started while treatment {active:?} is active"
@@ -1156,6 +1277,9 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
                         return Err(format!(
                             "treatment {name:?} ended without a matching active start"
                         ));
+                    }
+                    if !active_actions.is_empty() {
+                        return Err(format!("treatment {name:?} ended while actions are active"));
                     }
                     active_treatment = None;
                 }
@@ -1599,6 +1723,17 @@ mod tests {
         let (durations, present_latencies) = action_values(&store, "test-run").unwrap();
         assert_eq!(durations["scroll"], [100.0]);
         assert_eq!(present_latencies["scroll"], [100.0]);
+        let treatment_samples = treatment_action_values(&store, "test-run").unwrap();
+        let treatment_value =
+            serde_json::to_string(&Some(BenchValue::String("fine".into()))).unwrap();
+        assert_eq!(
+            treatment_samples[&(
+                "rendering_strategy".into(),
+                treatment_value,
+                "scroll".into()
+            )],
+            [100.0]
+        );
         assert_eq!(
             counter_values(&store, "test-run").unwrap()["visible_rows"],
             [20.0]
@@ -1695,6 +1830,15 @@ mod tests {
         assert_eq!(
             bootstrap_median_delta_ci(&baseline, &baseline, "total_ns"),
             (0.0, 0.0)
+        );
+    }
+
+    #[test]
+    fn paired_bootstrap_ci_is_reproducible() {
+        let values = vec![4.0; 80];
+        assert_eq!(
+            bootstrap_paired_median_ci(&values, "fine-vs-coarse"),
+            (4.0, 4.0)
         );
     }
 
