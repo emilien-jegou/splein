@@ -298,6 +298,11 @@ Expected commands:
 - `prune --keep <n>` — dry-run removal of older completed runs; `--apply`
   performs the deletions. Recording/incomplete runs are never auto-pruned;
 - `compare <baseline> <candidate>` — compare compatible recordings;
+- `compare-repeated --baseline <all baseline runs> --candidate <all candidate runs>`
+  — pair complete independent repetition groups by recorded index and bootstrap
+  candidate-minus-baseline deltas across per-run frame, counter, action, and
+  action-to-present medians. Use one workload and size per group; it reports a
+  descriptive noise-floor label, not a regression gate.
 - `scale --size-metadata <field> <run> <run> ...` — fit a latency-versus-size
   curve from validated, compatible recordings;
 - `compare --ref <git-ref> <scenario>` — build and record a reference and
@@ -349,8 +354,12 @@ the app exits after the last sample. Run with
 `riode-bench compare <baseline> <candidate>` reports p50/p95 deltas for
 compatible runs; dirty or incompatible inputs require explicit
 `--exploratory`, plus a deterministic 95% circular block-bootstrap interval.
-It also reports mean, min/max, and p50/p90/p95/p99 distributions. The interval
-describes within-run temporal variation only, not run-to-run noise. The
+It also reports mean, min/max, and p50/p90/p95/p99 distributions. This ordinary
+`compare` interval describes within-run temporal variation, not run-to-run
+noise. `compare-repeated` instead treats each run's median as one independent
+unit and bootstraps paired run-level deltas. Its interval is only as informative
+as the repetition count (three repetitions provide a coarse interval), and it
+is not a configured regression gate. The
 configurable `--noise-floor-percent` classification is therefore a descriptive
 triage label, not a regression gate. Matching numeric client counters are compared by
 distribution and within-run bootstrap interval; unmatched counter names are
@@ -392,6 +401,7 @@ cargo run -p riode-bench -- validate <run-id>
 cargo run -p riode-bench -- compare <baseline-id> <candidate-id>
 cargo run -p riode-bench -- compare --noise-floor-percent 5 <baseline-id> <candidate-id>
 cargo run -p riode-bench -- compare --ref <git-ref> scroll-demo.frame
+cargo run -p riode-bench -- compare-repeated --baseline <b1> <b2> <b3> --candidate <c1> <c2> <c3>
 cargo run -p riode-bench -- scale --size-metadata virtual_logical_rows <small-run> <medium-run> <large-run>
 cargo run -p riode-bench -- export <run-id> --format csv --output frames.csv
 cargo run -p riode-bench -- export <run-id> --format events-csv --output events.csv
@@ -422,6 +432,8 @@ recorder-owned `RIODE_BENCH_*` controls cannot be overridden.
 temporary detached worktree, records the current candidate, and compares both
 on the same host with separate Cargo target directories. It requires a clean
 candidate tree and matching manifest/lockfile unless `--exploratory` is given.
+For scenarios with at least three repetitions, it also reports a paired
+across-run summary for each size-ladder point.
 `export` emits a JSON bundle (metadata, summary, frames, and events) by default,
 frame-metrics CSV with `--format csv`, or typed client-event CSV with
 `--format events-csv`.
@@ -532,6 +544,9 @@ run with client markers and engine/component metrics.
 
 - [x] Implement distributions/uncertainty, phase and counter comparisons,
   scalability and paired-treatment analysis.
+- [x] Add repeated-run comparison that pairs independent runs by repetition
+  index and estimates uncertainty across per-run medians, separately from
+  within-run temporal intervals.
 - [x] Add configurable p50 percentage noise-floor classification to frame
   metric comparisons; it is labeled descriptive, not a run-to-run gate.
 - [x] Stream structured client events to a typed, escaped CSV export alongside

@@ -68,6 +68,21 @@ enum Command {
         #[arg(long, default_value_t = 5.0)]
         noise_floor_percent: f64,
     },
+    /// Compare independent paired repetitions using run-level medians.
+    CompareRepeated {
+        /// At least three baseline run IDs for one workload/size.
+        #[arg(long, required = true, num_args = 2..)]
+        baseline: Vec<String>,
+        /// At least three candidate run IDs for the same repetitions.
+        #[arg(long, required = true, num_args = 2..)]
+        candidate: Vec<String>,
+        /// Allow dirty or host/configuration-incompatible inputs.
+        #[arg(long)]
+        exploratory: bool,
+        /// Descriptive minimum absolute percentage delta to call out.
+        #[arg(long, default_value_t = 5.0)]
+        noise_floor_percent: f64,
+    },
     /// Fit a latency-versus-size curve from compatible runs.
     Scale {
         /// Numeric metadata field containing the workload size.
@@ -322,6 +337,18 @@ fn run() -> Result<(), String> {
                 return Err("compare requires two run IDs, or --ref <git-ref> <scenario>".into());
             }
         },
+        Command::CompareRepeated {
+            baseline,
+            candidate,
+            exploratory,
+            noise_floor_percent,
+        } => compare_repeated_runs(
+            &store,
+            &baseline,
+            &candidate,
+            exploratory,
+            noise_floor_percent,
+        )?,
         Command::Scale {
             size_metadata,
             metric,
@@ -569,48 +596,13 @@ fn compare_runs(
     let store = BenchStore::open(store_root)?;
     let baseline = load_run(&store, baseline_id)?;
     let candidate = load_run(&store, candidate_id)?;
-    let compatibility = [
-        ("target_id", "target"),
-        ("package", "Cargo package"),
-        ("binary", "executable target"),
-        ("manifest_schema_version", "manifest schema"),
-        ("manifest_git_blob", "benchmark manifest"),
-        ("scenarios", "scenarios"),
-        ("required_metadata", "scenario preconditions"),
-        ("required_actions", "scenario action preconditions"),
-        ("os", "OS"),
-        ("kernel", "kernel"),
-        ("arch", "architecture"),
-        ("cpu_model", "CPU model"),
-        ("logical_cpu_count", "logical CPU count"),
-        ("memory_total_bytes", "memory"),
-        ("target_triple", "target triple"),
-        ("rustc", "Rust toolchain"),
-        ("cargo_lock_git_blob", "Cargo.lock"),
-        ("profile", "build profile"),
-        ("features", "Cargo features"),
-        ("pacing_hz", "frame pacing"),
-        ("timeout_seconds", "timeout"),
-        ("warmup_frames", "warmup"),
-        ("sample_frames", "sample length"),
-        ("scenario_size", "scenario size"),
-        ("size_metadata", "scenario size metadata field"),
-        ("repetitions", "repetition count"),
-        ("repetition_index", "repetition index"),
-        ("target_environment", "target environment controls"),
-    ];
-    let mut mismatches: Vec<_> = compatibility
-        .iter()
-        .filter_map(|(field, label)| {
-            (baseline.metadata[*field] != candidate.metadata[*field]).then_some(*label)
-        })
-        .collect();
-    let baseline_backend = event_metadata_values(&store, baseline_id)?;
-    let candidate_backend = event_metadata_values(&store, candidate_id)?;
-    mismatches.extend(backend_metadata_mismatches(
-        &baseline_backend,
-        &candidate_backend,
-    ));
+    let mismatches = comparison_compatibility_mismatches(
+        &store,
+        baseline_id,
+        candidate_id,
+        &baseline,
+        &candidate,
+    )?;
     if !mismatches.is_empty() && !exploratory {
         return Err(format!(
             "incompatible runs ({} differ); pass --exploratory to compare anyway",
@@ -741,6 +733,411 @@ fn compare_runs(
         &baseline_summary["process_memory"],
         &candidate_summary["process_memory"],
     );
+    Ok(())
+}
+
+fn comparison_compatibility_mismatches(
+    store: &BenchStore,
+    baseline_id: &str,
+    candidate_id: &str,
+    baseline: &LoadedRun,
+    candidate: &LoadedRun,
+) -> Result<Vec<&'static str>, String> {
+    let compatibility = [
+        ("target_id", "target"),
+        ("package", "Cargo package"),
+        ("binary", "executable target"),
+        ("manifest_schema_version", "manifest schema"),
+        ("manifest_git_blob", "benchmark manifest"),
+        ("scenarios", "scenarios"),
+        ("required_metadata", "scenario preconditions"),
+        ("required_actions", "scenario action preconditions"),
+        ("os", "OS"),
+        ("kernel", "kernel"),
+        ("arch", "architecture"),
+        ("cpu_model", "CPU model"),
+        ("logical_cpu_count", "logical CPU count"),
+        ("memory_total_bytes", "memory"),
+        ("target_triple", "target triple"),
+        ("rustc", "Rust toolchain"),
+        ("cargo_lock_git_blob", "Cargo.lock"),
+        ("profile", "build profile"),
+        ("features", "Cargo features"),
+        ("pacing_hz", "frame pacing"),
+        ("timeout_seconds", "timeout"),
+        ("warmup_frames", "warmup"),
+        ("sample_frames", "sample length"),
+        ("scenario_size", "scenario size"),
+        ("size_metadata", "scenario size metadata field"),
+        ("repetitions", "repetition count"),
+        ("repetition_index", "repetition index"),
+        ("target_environment", "target environment controls"),
+    ];
+    let mut mismatches: Vec<_> = compatibility
+        .iter()
+        .filter_map(|(field, label)| {
+            (baseline.metadata[*field] != candidate.metadata[*field]).then_some(*label)
+        })
+        .collect();
+    let baseline_backend = event_metadata_values(store, baseline_id)?;
+    let candidate_backend = event_metadata_values(store, candidate_id)?;
+    mismatches.extend(backend_metadata_mismatches(
+        &baseline_backend,
+        &candidate_backend,
+    ));
+    Ok(mismatches)
+}
+
+fn compare_repeated_runs(
+    store_root: &std::path::Path,
+    baseline_ids: &[String],
+    candidate_ids: &[String],
+    exploratory: bool,
+    noise_floor_percent: f64,
+) -> Result<(), String> {
+    validate_noise_floor(noise_floor_percent)?;
+    if baseline_ids.len() < 3 || candidate_ids.len() < 3 {
+        return Err("compare-repeated requires at least three baseline and candidate runs".into());
+    }
+    if baseline_ids.len() != candidate_ids.len() {
+        return Err("baseline and candidate repetition counts must match".into());
+    }
+    let store = BenchStore::open(store_root)?;
+    let baseline = repeated_run_group(&store, store_root, baseline_ids)?;
+    let candidate = repeated_run_group(&store, store_root, candidate_ids)?;
+    let baseline_indices: Vec<_> = baseline.keys().copied().collect();
+    let candidate_indices: Vec<_> = candidate.keys().copied().collect();
+    if baseline_indices != candidate_indices {
+        return Err("baseline and candidate runs must contain the same repetition indices".into());
+    }
+
+    let mut exploratory_differences = Vec::new();
+    let mut dirty_run = false;
+    for repetition in &baseline_indices {
+        let baseline_id = &baseline[repetition];
+        let candidate_id = &candidate[repetition];
+        let before = load_run(&store, baseline_id)?;
+        let after = load_run(&store, candidate_id)?;
+        let mismatches = comparison_compatibility_mismatches(
+            &store,
+            baseline_id,
+            candidate_id,
+            &before,
+            &after,
+        )?;
+        if !mismatches.is_empty() && !exploratory {
+            return Err(format!(
+                "incompatible runs ({} differ); pass --exploratory to compare anyway",
+                mismatches.join(", ")
+            ));
+        }
+        let pair_is_dirty =
+            before.metadata["dirty_tree"] == true || after.metadata["dirty_tree"] == true;
+        if pair_is_dirty && !exploratory {
+            return Err("dirty-tree recordings require --exploratory".into());
+        }
+        dirty_run |= pair_is_dirty;
+        exploratory_differences.extend(mismatches);
+    }
+    exploratory_differences.sort_unstable();
+    exploratory_differences.dedup();
+    println!(
+        "Across-run comparison: {} paired independent repetitions; confidence intervals resample run-level medians.{}",
+        baseline_indices.len(),
+        format!(
+            "{}{}",
+            if exploratory_differences.is_empty() {
+                String::new()
+            } else {
+                format!(" [exploratory: {}]", exploratory_differences.join(", "))
+            },
+            if dirty_run { " [dirty-tree]" } else { "" }
+        )
+    );
+
+    for metric in [
+        "total_ns",
+        "reactivity_ns",
+        "layout_ns",
+        "spatial_ns",
+        "compile_ns",
+        "raster_ns",
+        "present_ns",
+        "present_interval_ns",
+        "renderer_uploaded_bytes",
+        "renderer_chunk_cache_hits",
+        "renderer_chunk_cache_misses",
+        "renderer_scene_ops",
+        "renderer_rect_vertices",
+        "renderer_glyph_vertices",
+        "renderer_image_vertices",
+    ] {
+        let mut before_runs = Vec::with_capacity(baseline_indices.len());
+        let mut after_runs = Vec::with_capacity(candidate_indices.len());
+        for repetition in &baseline_indices {
+            let before = metric_values(&store, &baseline[repetition], metric)?;
+            let after = metric_values(&store, &candidate[repetition], metric)?;
+            if before.is_empty() || after.is_empty() {
+                before_runs.clear();
+                break;
+            }
+            before_runs.push(before);
+            after_runs.push(after);
+        }
+        if !before_runs.is_empty() {
+            report_paired_run_medians(metric, &before_runs, &after_runs, noise_floor_percent);
+        }
+    }
+    let baseline_counters = baseline_indices
+        .iter()
+        .map(|index| counter_values(&store, &baseline[index]))
+        .collect::<Result<Vec<_>, _>>()?;
+    let candidate_counters = candidate_indices
+        .iter()
+        .map(|index| counter_values(&store, &candidate[index]))
+        .collect::<Result<Vec<_>, _>>()?;
+    if let Some(first) = baseline_counters.first() {
+        for name in first.keys() {
+            if !baseline_counters.iter().all(|run| run.contains_key(name))
+                || !candidate_counters.iter().all(|run| run.contains_key(name))
+            {
+                continue;
+            }
+            let before_runs: Vec<_> = baseline_counters
+                .iter()
+                .map(|run| run[name].clone())
+                .collect();
+            let after_runs: Vec<_> = candidate_counters
+                .iter()
+                .map(|run| run[name].clone())
+                .collect();
+            report_paired_run_medians(name, &before_runs, &after_runs, noise_floor_percent);
+        }
+    }
+    let baseline_actions = baseline_indices
+        .iter()
+        .map(|index| action_values(&store, &baseline[index]))
+        .collect::<Result<Vec<_>, _>>()?;
+    let candidate_actions = candidate_indices
+        .iter()
+        .map(|index| action_values(&store, &candidate[index]))
+        .collect::<Result<Vec<_>, _>>()?;
+    if let Some((baseline_durations, baseline_present)) = baseline_actions.first() {
+        for action in baseline_durations.keys() {
+            if !baseline_actions
+                .iter()
+                .all(|(durations, _)| durations.contains_key(action))
+                || !candidate_actions
+                    .iter()
+                    .all(|(durations, _)| durations.contains_key(action))
+            {
+                continue;
+            }
+            let before_runs: Vec<_> = baseline_actions
+                .iter()
+                .map(|(durations, _)| durations[action].clone())
+                .collect();
+            let after_runs: Vec<_> = candidate_actions
+                .iter()
+                .map(|(durations, _)| durations[action].clone())
+                .collect();
+            report_paired_run_medians(
+                &format!("action.{action}.duration_ns"),
+                &before_runs,
+                &after_runs,
+                noise_floor_percent,
+            );
+        }
+        for action in baseline_present.keys() {
+            if !baseline_actions
+                .iter()
+                .all(|(_, present)| present.contains_key(action))
+                || !candidate_actions
+                    .iter()
+                    .all(|(_, present)| present.contains_key(action))
+            {
+                continue;
+            }
+            let before_runs: Vec<_> = baseline_actions
+                .iter()
+                .map(|(_, present)| present[action].clone())
+                .collect();
+            let after_runs: Vec<_> = candidate_actions
+                .iter()
+                .map(|(_, present)| present[action].clone())
+                .collect();
+            report_paired_run_medians(
+                &format!("action.{action}.end_to_present_ns"),
+                &before_runs,
+                &after_runs,
+                noise_floor_percent,
+            );
+        }
+    }
+    Ok(())
+}
+
+fn report_paired_run_medians(
+    name: &str,
+    before_runs: &[Vec<f64>],
+    after_runs: &[Vec<f64>],
+    noise_floor_percent: f64,
+) {
+    let summary = paired_run_median_summary(name, before_runs, after_runs, noise_floor_percent);
+    let Some(summary) = summary else {
+        return;
+    };
+    let percent = if summary.baseline_p50 == 0.0 {
+        "n/a".to_owned()
+    } else {
+        format!("{:+.2}%", summary.delta_p50 / summary.baseline_p50 * 100.0)
+    };
+    println!(
+        "  {name}: baseline run-median p50={:.0}, candidate={:.0}, paired delta p50={:+.0} ({percent}), 95% across-run bootstrap CI [{:+.0}, {:+.0}] ({}, n={})",
+        summary.baseline_p50,
+        summary.candidate_p50,
+        summary.delta_p50,
+        summary.ci_low,
+        summary.ci_high,
+        summary.assessment,
+        before_runs.len()
+    );
+}
+
+struct PairedRunMedianSummary {
+    baseline_p50: f64,
+    candidate_p50: f64,
+    delta_p50: f64,
+    ci_low: f64,
+    ci_high: f64,
+    assessment: &'static str,
+}
+
+fn paired_run_median_summary(
+    name: &str,
+    before_runs: &[Vec<f64>],
+    after_runs: &[Vec<f64>],
+    noise_floor_percent: f64,
+) -> Option<PairedRunMedianSummary> {
+    if before_runs.len() < 3
+        || before_runs.len() != after_runs.len()
+        || before_runs
+            .iter()
+            .chain(after_runs)
+            .any(|values| values.is_empty())
+    {
+        return None;
+    }
+    let baseline_medians: Vec<_> = before_runs
+        .iter()
+        .map(|values| distribution(values).p50)
+        .collect();
+    let candidate_medians: Vec<_> = after_runs
+        .iter()
+        .map(|values| distribution(values).p50)
+        .collect();
+    let paired_deltas: Vec<_> = baseline_medians
+        .iter()
+        .zip(&candidate_medians)
+        .map(|(before, after)| after - before)
+        .collect();
+    let baseline_center = distribution(&baseline_medians).p50;
+    let candidate_center = distribution(&candidate_medians).p50;
+    let delta = distribution(&paired_deltas).p50;
+    let (low, high) = bootstrap_paired_run_median_ci(&paired_deltas, name);
+    let delta_percent = if baseline_center == 0.0 {
+        None
+    } else {
+        Some(delta / baseline_center * 100.0)
+    };
+    let assessment = if delta_percent.is_some_and(|percent| percent.abs() < noise_floor_percent) {
+        "below descriptive noise floor"
+    } else if low > 0.0 {
+        "positive shift; interval excludes zero"
+    } else if high < 0.0 {
+        "negative shift; interval excludes zero"
+    } else {
+        "inconclusive"
+    };
+    Some(PairedRunMedianSummary {
+        baseline_p50: baseline_center,
+        candidate_p50: candidate_center,
+        delta_p50: delta,
+        ci_low: low,
+        ci_high: high,
+        assessment,
+    })
+}
+
+fn repeated_run_group(
+    store: &BenchStore,
+    store_root: &std::path::Path,
+    run_ids: &[String],
+) -> Result<BTreeMap<u64, String>, String> {
+    let mut runs = BTreeMap::new();
+    let mut reference_metadata: Option<serde_json::Value> = None;
+    let mut reference_backend: Option<BTreeMap<String, BenchValue>> = None;
+    let mut expected_repetitions = None;
+    for run_id in run_ids {
+        validate_run(store_root, run_id)?;
+        let metadata = load_run(store, run_id)?.metadata;
+        let repetition = metadata["repetition_index"]
+            .as_u64()
+            .ok_or_else(|| format!("run {run_id:?} has no repetition index"))?;
+        let declared_repetitions = metadata["repetitions"]
+            .as_u64()
+            .ok_or_else(|| format!("run {run_id:?} has no repetition count"))?;
+        if expected_repetitions
+            .replace(declared_repetitions)
+            .is_some_and(|expected| expected != declared_repetitions)
+        {
+            return Err("runs in repetition group declare different repetition counts".into());
+        }
+        if runs.insert(repetition, run_id.clone()).is_some() {
+            return Err(format!(
+                "repeated comparison contains duplicate repetition index {repetition}"
+            ));
+        }
+        let mut normalized = metadata.clone();
+        normalized["started_unix_ns"] = serde_json::Value::Null;
+        normalized["repetition_index"] = serde_json::Value::Null;
+        if reference_metadata
+            .as_ref()
+            .is_some_and(|reference| reference != &normalized)
+        {
+            return Err(format!(
+                "runs in repetition group differ in workload or environment metadata at {run_id:?}"
+            ));
+        }
+        let backend = event_metadata_values(store, run_id)?;
+        if reference_backend
+            .as_ref()
+            .is_some_and(|reference| reference != &backend)
+        {
+            return Err(format!(
+                "runs in repetition group differ in backend/device metadata at {run_id:?}"
+            ));
+        }
+        reference_metadata.get_or_insert(normalized);
+        reference_backend.get_or_insert(backend);
+    }
+    require_complete_repetition_indices(
+        &runs,
+        expected_repetitions.expect("run group is non-empty"),
+    )?;
+    Ok(runs)
+}
+
+fn require_complete_repetition_indices(
+    runs: &BTreeMap<u64, String>,
+    expected: u64,
+) -> Result<(), String> {
+    if runs.len() as u64 != expected || (1..=expected).any(|index| !runs.contains_key(&index)) {
+        return Err(format!(
+            "repetition group is incomplete: expected all {expected} repetitions, found indices {:?}",
+            runs.keys().collect::<Vec<_>>()
+        ));
+    }
     Ok(())
 }
 
@@ -947,6 +1344,8 @@ fn compare_reference(
             .collect()
     };
     for size in sizes {
+        let mut reference_runs = Vec::with_capacity(current_scenario.repetitions as usize);
+        let mut candidate_runs = Vec::with_capacity(current_scenario.repetitions as usize);
         for repetition in 1..=current_scenario.repetitions {
             println!(
                 "Recording reference {reference_sha} in isolated worktree{} (repetition {repetition}/{})",
@@ -965,6 +1364,7 @@ fn compare_reference(
                 &worktree,
                 Some(&reference_target_dir),
             )?;
+            reference_runs.push(reference_run.clone());
             println!(
                 "Recording current candidate {} repetition {repetition}",
                 current_target.id
@@ -980,13 +1380,26 @@ fn compare_reference(
                 &current_directory,
                 Some(&current_target_dir),
             )?;
-            compare_runs(
+            candidate_runs.push(candidate_run.clone());
+        }
+        if current_scenario.repetitions >= 3 {
+            compare_repeated_runs(
                 &store_root,
-                &reference_run,
-                &candidate_run,
+                &reference_runs,
+                &candidate_runs,
                 exploratory,
                 noise_floor_percent,
             )?;
+        } else {
+            for (reference_run, candidate_run) in reference_runs.iter().zip(&candidate_runs) {
+                compare_runs(
+                    &store_root,
+                    reference_run,
+                    candidate_run,
+                    exploratory,
+                    noise_floor_percent,
+                )?;
+            }
         }
     }
     Ok(())
@@ -1566,6 +1979,31 @@ fn bootstrap_median_delta_ci(baseline: &[f64], candidate: &[f64], metric: &str) 
     let upper = ((RESAMPLES as f64 * 0.975).ceil() as usize - 1).min(RESAMPLES - 1);
     // Convert candidate-minus-baseline, matching the headline p50 delta.
     (-deltas[upper], -deltas[lower])
+}
+
+/// Paired bootstrap over independent run-level median deltas, not frame samples.
+fn bootstrap_paired_run_median_ci(deltas: &[f64], metric: &str) -> (f64, f64) {
+    const RESAMPLES: usize = 10_000;
+    let mut seed = 0x517cc1b727220a95_u64;
+    for byte in metric.bytes() {
+        seed = (seed ^ byte as u64).wrapping_mul(0x100000001b3);
+    }
+    let mut rng = BootstrapRng(seed.max(1));
+    let mut sample = Vec::with_capacity(deltas.len());
+    let mut estimates = Vec::with_capacity(RESAMPLES);
+    for _ in 0..RESAMPLES {
+        sample.clear();
+        for _ in 0..deltas.len() {
+            sample.push(deltas[rng.index(deltas.len())]);
+        }
+        estimates.push(distribution(&sample).p50);
+    }
+    estimates.sort_by(f64::total_cmp);
+    let percentile = |p: f64| {
+        let index = ((estimates.len() as f64 * p).ceil() as usize).clamp(1, estimates.len()) - 1;
+        estimates[index]
+    };
+    (percentile(0.025), percentile(0.975))
 }
 
 fn sample_blocks(values: &[f64], block_len: usize, rng: &mut BootstrapRng, output: &mut Vec<f64>) {
@@ -2620,6 +3058,63 @@ mod tests {
                 && runs.len() == 1
                 && runs[0] == "scroll-demo.frame"
         ));
+    }
+
+    #[test]
+    fn compare_repeated_cli_accepts_paired_run_groups() {
+        let cli = Cli::try_parse_from([
+            "riode-bench",
+            "compare-repeated",
+            "--baseline",
+            "b1",
+            "b2",
+            "b3",
+            "--candidate",
+            "c1",
+            "c2",
+            "c3",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::CompareRepeated {
+                baseline,
+                candidate,
+                ..
+            } if baseline == ["b1", "b2", "b3"] && candidate == ["c1", "c2", "c3"]
+        ));
+    }
+
+    #[test]
+    fn across_run_bootstrap_resamples_paired_medians_deterministically() {
+        let deltas = [10.0, 20.0, 30.0];
+        let first = bootstrap_paired_run_median_ci(&deltas, "total_ns");
+        let second = bootstrap_paired_run_median_ci(&deltas, "total_ns");
+        assert_eq!(first, second);
+        assert!(first.0 > 0.0);
+        assert!(first.1 >= first.0);
+    }
+
+    #[test]
+    fn repeated_summary_uses_each_run_median_as_one_paired_sample() {
+        let baseline = vec![vec![10.0, 12.0], vec![20.0, 22.0], vec![30.0, 32.0]];
+        let candidate = vec![vec![20.0, 22.0], vec![30.0, 32.0], vec![40.0, 42.0]];
+        let summary = paired_run_median_summary("total_ns", &baseline, &candidate, 5.0).unwrap();
+        assert_eq!(summary.baseline_p50, 20.0);
+        assert_eq!(summary.candidate_p50, 30.0);
+        assert_eq!(summary.delta_p50, 10.0);
+        assert!(summary.ci_low > 0.0);
+        assert_eq!(summary.assessment, "positive shift; interval excludes zero");
+    }
+
+    #[test]
+    fn repeated_comparison_requires_the_full_repetition_group() {
+        let complete = BTreeMap::from([(1, "b1".into()), (2, "b2".into()), (3, "b3".into())]);
+        assert!(require_complete_repetition_indices(&complete, 3).is_ok());
+        let incomplete = BTreeMap::from([(1, "b1".into()), (3, "b3".into())]);
+        assert!(require_complete_repetition_indices(&incomplete, 3)
+            .unwrap_err()
+            .contains("incomplete"));
     }
 
     #[test]
