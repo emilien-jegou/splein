@@ -175,6 +175,7 @@ pub struct Summary {
     pub event_count: usize,
     pub metrics: BTreeMap<&'static str, SummaryDistribution>,
     pub actions: BTreeMap<String, SummaryDistribution>,
+    pub action_to_present: BTreeMap<String, SummaryDistribution>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -469,6 +470,9 @@ impl BenchExtension {
             renderer_glyph_vertices: diagnostics.renderer.glyph_vertices,
             renderer_image_vertices: diagnostics.renderer.image_vertices,
         }));
+        if diagnostics.timings.present_interval.is_some() {
+            handle.event("frame_present", "");
+        }
     }
 }
 
@@ -483,6 +487,8 @@ fn writer_loop(
     let mut metric_samples: BTreeMap<&'static str, Vec<f64>> = BTreeMap::new();
     let mut action_starts = HashMap::<String, u64>::new();
     let mut action_samples = BTreeMap::<String, Vec<f64>>::new();
+    let mut pending_action_presents = Vec::<(String, u64, u64)>::new();
+    let mut action_present_samples = BTreeMap::<String, Vec<f64>>::new();
     let mut frames = Vec::with_capacity(256);
     let mut events = Vec::with_capacity(256);
     let mut frame_chunk_id = 0;
@@ -519,6 +525,25 @@ fn writer_loop(
                                     .push((event.elapsed_ns - started) as f64);
                             }
                         }
+                        pending_action_presents.push((
+                            event.name.clone(),
+                            event.elapsed_ns,
+                            event.frame_id,
+                        ));
+                    }
+                    "frame_present" => {
+                        let mut pending = Vec::with_capacity(pending_action_presents.len());
+                        for (name, ended_ns, action_frame_id) in pending_action_presents.drain(..) {
+                            if event.frame_id > action_frame_id && event.elapsed_ns >= ended_ns {
+                                action_present_samples
+                                    .entry(name)
+                                    .or_default()
+                                    .push((event.elapsed_ns - ended_ns) as f64);
+                            } else {
+                                pending.push((name, ended_ns, action_frame_id));
+                            }
+                        }
+                        pending_action_presents = pending;
                     }
                     _ => {}
                 }
@@ -550,6 +575,7 @@ fn writer_loop(
                     event_count,
                     metric_samples,
                     action_samples,
+                    action_present_samples,
                 );
                 let summary = serde_json::to_vec(&summary).unwrap_or_default();
                 let _ = store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed));
@@ -573,6 +599,7 @@ fn writer_loop(
         event_count,
         metric_samples,
         action_samples,
+        action_present_samples,
     );
     let summary = serde_json::to_vec(&summary).unwrap_or_default();
     let _ = store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed));
@@ -663,12 +690,17 @@ fn make_summary(
     event_count: usize,
     samples: BTreeMap<&'static str, Vec<f64>>,
     action_samples: BTreeMap<String, Vec<f64>>,
+    action_present_samples: BTreeMap<String, Vec<f64>>,
 ) -> Summary {
     let metrics = samples
         .into_iter()
         .filter_map(|(name, values)| (!values.is_empty()).then(|| (name, summarize(values))))
         .collect();
     let actions = action_samples
+        .into_iter()
+        .filter_map(|(name, values)| (!values.is_empty()).then(|| (name, summarize(values))))
+        .collect();
+    let action_to_present = action_present_samples
         .into_iter()
         .filter_map(|(name, values)| (!values.is_empty()).then(|| (name, summarize(values))))
         .collect();
@@ -679,6 +711,7 @@ fn make_summary(
         event_count,
         metrics,
         actions,
+        action_to_present,
     }
 }
 
@@ -723,6 +756,14 @@ mod tests {
         let (mut extension, handle) =
             BenchExtension::create_inner(&path, "client-run", None).unwrap();
         handle.scenario_start("smoke");
+        extension.on_frame(&FrameDiagnostics {
+            frame_index: 6,
+            timings: riode::runtime::FrameTimings {
+                present_interval: Some(Duration::from_millis(16)),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
         handle.action_start("update");
         handle.set_metadata("dataset_rows", 5000).unwrap();
         handle.counter("visible_rows", 80).unwrap();
@@ -731,6 +772,10 @@ mod tests {
         assert!(handle.set_metadata("non_finite", f64::NAN).is_err());
         let diagnostics = FrameDiagnostics {
             frame_index: 7,
+            timings: riode::runtime::FrameTimings {
+                present_interval: Some(Duration::from_millis(16)),
+                ..Default::default()
+            },
             renderer: riode::runtime::RendererCounters {
                 uploaded_bytes: Some(123),
                 chunk_cache_hits: Some(2),
@@ -740,6 +785,14 @@ mod tests {
         };
         extension.on_frame(&diagnostics);
         handle.action_end("update");
+        extension.on_frame(&FrameDiagnostics {
+            frame_index: 8,
+            timings: riode::runtime::FrameTimings {
+                present_interval: Some(Duration::from_millis(16)),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
         handle.scenario_end("smoke");
         drop(extension);
         handle.finish();
@@ -761,18 +814,19 @@ mod tests {
             .collect();
         let summary: serde_json::Value =
             serde_json::from_slice(&store.summary("client-run").unwrap()).unwrap();
-        assert_eq!(frames[0].frame_id, 7);
-        assert_eq!(frames[0].renderer_uploaded_bytes, Some(123));
-        assert_eq!(frames[0].renderer_chunk_cache_hits, Some(2));
+        assert_eq!(frames[1].frame_id, 7);
+        assert_eq!(frames[1].renderer_uploaded_bytes, Some(123));
+        assert_eq!(frames[1].renderer_chunk_cache_hits, Some(2));
         assert_eq!(events[0].kind, "scenario_start");
-        assert_eq!(events[5].kind, "scenario_end");
-        assert_eq!(events[2].value, Some(BenchValue::I64(5000)));
-        assert_eq!(events[3].value, Some(BenchValue::I64(80)));
+        assert_eq!(events[8].kind, "scenario_end");
+        assert_eq!(events[3].value, Some(BenchValue::I64(5000)));
+        assert_eq!(events[4].value, Some(BenchValue::I64(80)));
         assert_eq!(summary["dropped_records"], 0);
-        assert_eq!(summary["frame_count"], 1);
-        assert_eq!(summary["event_count"], 6);
+        assert_eq!(summary["frame_count"], 3);
+        assert_eq!(summary["event_count"], 9);
         assert!(summary["metrics"]["total_ns"].is_object());
         assert_eq!(summary["actions"]["update"]["count"], 1);
+        assert_eq!(summary["action_to_present"]["update"]["count"], 1);
         fs::remove_dir_all(path).unwrap();
     }
 

@@ -567,6 +567,29 @@ fn compare_runs(
             );
         }
     }
+    if let (Some(before_actions), Some(after_actions)) = (
+        baseline_summary["action_to_present"].as_object(),
+        candidate_summary["action_to_present"].as_object(),
+    ) {
+        for (name, before) in before_actions {
+            let Some(after) = after_actions.get(name) else {
+                continue;
+            };
+            let (Some(before_p50), Some(after_p50)) =
+                (before["p50"].as_f64(), after["p50"].as_f64())
+            else {
+                continue;
+            };
+            println!(
+                "action {name}: action-end → next-present p50 {:.0} → {:.0} ns (Δ {:+.0} ns); samples {} → {}",
+                before_p50,
+                after_p50,
+                after_p50 - before_p50,
+                before["count"].as_u64().unwrap_or(0),
+                after["count"].as_u64().unwrap_or(0),
+            );
+        }
+    }
     Ok(())
 }
 
@@ -834,6 +857,7 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
                         return Err(format!("action {name:?} ended without a start marker"));
                     }
                 }
+                "frame_present" => {}
                 "metadata" => {
                     if event.value.is_none() {
                         return Err(format!("metadata event {index} has no typed value"));

@@ -355,9 +355,10 @@ omitted. Run metadata now captures available
 kernel, CPU, logical-core, and total-memory details. WGPU reports a
 completed-present interval, distinct from GPU time; true display-refresh
 cadence, deterministic reset/action control, GPU/device metadata, and
-component-type attribution remain open. Matched action markers now produce
-per-action elapsed-duration distributions; action-to-present latency is still
-open. No stage is accepted yet.
+component-type attribution remain open. Matched action markers produce
+per-action elapsed-duration and action-end-to-next-completed-present
+distributions. The latter is available only when the backend reports completed
+present intervals, and is not GPU execution time. No stage is accepted yet.
 
 ### Current vertical-slice usage
 
