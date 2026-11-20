@@ -288,6 +288,8 @@ Expected commands:
 - `prune --keep <n>` — dry-run removal of older completed runs; `--apply`
   performs the deletions. Recording/incomplete runs are never auto-pruned;
 - `compare <baseline> <candidate>` — compare compatible recordings;
+- `scale --size-metadata <field> <run> <run> ...` — fit a latency-versus-size
+  curve from validated, compatible recordings;
 - `compare --ref <git-ref> <scenario>` — build and record a reference and
   candidate in isolated worktrees/target directories on the same host;
 - `validate <run-id>` — check metadata, samples, dropped records and target
@@ -378,6 +380,7 @@ cargo run -p riode-bench -- runs
 cargo run -p riode-bench -- prune --keep 30
 cargo run -p riode-bench -- validate <run-id>
 cargo run -p riode-bench -- compare <baseline-id> <candidate-id>
+cargo run -p riode-bench -- scale --size-metadata virtual_logical_rows <small-run> <medium-run> <large-run>
 cargo run -p riode-bench -- export <run-id> --format csv --output frames.csv
 ```
 
@@ -406,6 +409,9 @@ The `scroll-demo` target attaches its 24-row ScrollView, 100,000 logical
 virtual rows, and auto-scroll driver settings as client metadata so results
 carry the workload dimensions used by its actual UI. The scenario declares
 these fields as required in RON; `validate` rejects recordings that omit one.
+`scale` reports each run's median, least-squares slope in milliseconds per
+1,000 size units, intercept, and residual. It requires two distinct sizes and
+does not imply linear behavior outside the measured points.
 Raw frames/events are held in bounded, compressed Fjall chunks; the stored
 summary records frame/event counts, per-metric distributions, and
 backpressure loss. Validation cross-checks summary schema and frame/event

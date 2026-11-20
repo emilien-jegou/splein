@@ -31,7 +31,7 @@ enum Record {
     Finish(SyncSender<()>),
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct FrameRecord {
     pub frame_id: u64,
     pub total_ns: u64,
@@ -59,7 +59,7 @@ pub struct FrameRecord {
     pub renderer_image_vertices: Option<u64>,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct EventRecord {
     pub elapsed_ns: u64,
     pub frame_id: u64,

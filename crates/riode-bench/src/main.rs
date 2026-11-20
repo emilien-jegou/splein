@@ -61,6 +61,21 @@ enum Command {
         #[arg(long)]
         exploratory: bool,
     },
+    /// Fit a latency-versus-size curve from compatible runs.
+    Scale {
+        /// Numeric metadata field containing the workload size.
+        #[arg(long)]
+        size_metadata: String,
+        /// Frame metric to summarize with the median.
+        #[arg(long, default_value = "total_ns")]
+        metric: String,
+        /// At least two validated run IDs.
+        #[arg(required = true, num_args = 2..)]
+        runs: Vec<String>,
+        /// Allow dirty or host/configuration-incompatible runs.
+        #[arg(long)]
+        exploratory: bool,
+    },
     /// Export a run as a JSON bundle or frame-metrics CSV.
     Export {
         /// Run ID from the benchmark store.
@@ -221,6 +236,12 @@ fn run() -> Result<(), String> {
             candidate,
             exploratory,
         } => compare_runs(&store, &baseline, &candidate, exploratory)?,
+        Command::Scale {
+            size_metadata,
+            metric,
+            runs,
+            exploratory,
+        } => scale_runs(&store, &size_metadata, &metric, &runs, exploratory)?,
         Command::Export {
             run,
             format,
@@ -595,6 +616,159 @@ fn print_process_memory_comparison(baseline: &serde_json::Value, candidate: &ser
             after as i128 - before as i128
         );
     }
+}
+
+fn scale_runs(
+    store_root: &std::path::Path,
+    size_metadata: &str,
+    metric: &str,
+    run_ids: &[String],
+    exploratory: bool,
+) -> Result<(), String> {
+    if run_ids.len() < 2 {
+        return Err("scale requires at least two run IDs".into());
+    }
+    for run_id in run_ids {
+        validate_run(store_root, run_id)?;
+    }
+    let store = BenchStore::open(store_root)?;
+    let mut points = Vec::with_capacity(run_ids.len());
+    let mut reference_metadata: Option<serde_json::Value> = None;
+    for run_id in run_ids {
+        let metadata = load_run(&store, run_id)?.metadata;
+        if metadata["dirty_tree"] == true && !exploratory {
+            return Err(format!("dirty-tree run {run_id:?} requires --exploratory"));
+        }
+        if let Some(reference) = &reference_metadata {
+            let incompatible = [
+                "target_id",
+                "scenarios",
+                "os",
+                "kernel",
+                "arch",
+                "cpu_model",
+                "logical_cpu_count",
+                "target_triple",
+                "rustc",
+                "cargo_lock_git_blob",
+                "profile",
+                "features",
+                "manifest_schema_version",
+                "manifest_git_blob",
+                "pacing_hz",
+                "warmup_frames",
+                "sample_frames",
+            ]
+            .into_iter()
+            .filter(|field| reference[*field] != metadata[*field])
+            .collect::<Vec<_>>();
+            if !incompatible.is_empty() && !exploratory {
+                return Err(format!(
+                    "incompatible scalability runs ({} differ); pass --exploratory to continue",
+                    incompatible.join(", ")
+                ));
+            }
+        } else {
+            reference_metadata = Some(metadata.clone());
+        }
+
+        let size = metadata_number(&store, run_id, size_metadata)?;
+        let values = metric_values(&store, run_id, metric)?;
+        if values.is_empty() {
+            return Err(format!(
+                "run {run_id:?} has no samples for frame metric {metric:?}"
+            ));
+        }
+        points.push(ScalePoint {
+            run_id: run_id.clone(),
+            size,
+            median_ns: distribution(&values).p50,
+        });
+    }
+    points.sort_by(|left, right| left.size.total_cmp(&right.size));
+    if points.first().unwrap().size == points.last().unwrap().size {
+        return Err("scale requires at least two distinct workload sizes".into());
+    }
+    let coordinates: Vec<_> = points
+        .iter()
+        .map(|point| (point.size, point.median_ns))
+        .collect();
+    let (slope, intercept) = fit_line(&coordinates)?;
+    println!(
+        "Scalability curve: {metric} median vs {size_metadata}{}",
+        if exploratory { " [exploratory]" } else { "" }
+    );
+    println!(
+        "least-squares slope: {:.6} ms per 1,000 size units; intercept: {:.2} ns",
+        slope / 1_000.0,
+        intercept
+    );
+    for point in points {
+        let fitted = intercept + slope * point.size;
+        println!(
+            "{} size={:.0} median={:.2} ns fitted={:.2} ns residual={:+.2} ns",
+            point.run_id,
+            point.size,
+            point.median_ns,
+            fitted,
+            point.median_ns - fitted
+        );
+    }
+    Ok(())
+}
+
+struct ScalePoint {
+    run_id: String,
+    size: f64,
+    median_ns: f64,
+}
+
+fn fit_line(points: &[(f64, f64)]) -> Result<(f64, f64), String> {
+    if points.len() < 2 {
+        return Err("linear fit requires at least two points".into());
+    }
+    let mean_x = points.iter().map(|(x, _)| x).sum::<f64>() / points.len() as f64;
+    let mean_y = points.iter().map(|(_, y)| y).sum::<f64>() / points.len() as f64;
+    let (covariance, variance) = points.iter().fold((0.0, 0.0), |(cov, var), (x, y)| {
+        (
+            cov + (x - mean_x) * (y - mean_y),
+            var + (x - mean_x).powi(2),
+        )
+    });
+    if variance == 0.0 {
+        return Err("linear fit requires at least two distinct size values".into());
+    }
+    let slope = covariance / variance;
+    Ok((slope, mean_y - slope * mean_x))
+}
+
+fn metadata_number(store: &BenchStore, run_id: &str, field: &str) -> Result<f64, String> {
+    let mut found = None;
+    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
+        for event in chunk {
+            if event.kind != "metadata" || event.name != field {
+                continue;
+            }
+            if found.is_some() {
+                return Err(format!(
+                    "run {run_id:?} contains duplicate metadata field {field:?}"
+                ));
+            }
+            let value = match event.value {
+                Some(BenchValue::I64(value)) => value as f64,
+                Some(BenchValue::U64(value)) => value as f64,
+                Some(BenchValue::F64(value)) if value.is_finite() => value,
+                _ => {
+                    return Err(format!(
+                        "metadata field {field:?} in run {run_id:?} is not numeric"
+                    ));
+                }
+            };
+            found = Some(value);
+        }
+        Ok(())
+    })?;
+    found.ok_or_else(|| format!("run {run_id:?} has no metadata field {field:?}"))
 }
 
 fn print_action_comparison(
@@ -1360,6 +1534,34 @@ mod tests {
                 0,
             )
             .unwrap();
+        store.ensure_run("large-run").unwrap();
+        let mut large_metadata = metadata.clone();
+        large_metadata["started_unix_ns"] = serde_json::json!(456);
+        store
+            .put_metadata("large-run", &serde_json::to_vec(&large_metadata).unwrap())
+            .unwrap();
+        let mut large_frame = FrameRecord::default();
+        large_frame.frame_id = 1;
+        large_frame.total_ns = 2_000;
+        store
+            .write_frame_chunk("large-run", 0, &[large_frame])
+            .unwrap();
+        let mut large_events = events.clone();
+        large_events
+            .iter_mut()
+            .find(|event| event.kind == "metadata")
+            .unwrap()
+            .value = Some(BenchValue::U64(500));
+        store
+            .write_event_chunk("large-run", 0, &large_events)
+            .unwrap();
+        store
+            .finish_run(
+                "large-run",
+                br#"{"schema_version":1,"dropped_records":0,"frame_count":1,"event_count":7}"#,
+                0,
+            )
+            .unwrap();
         let (durations, present_latencies) = action_values(&store, "test-run").unwrap();
         assert_eq!(durations["scroll"], [100.0]);
         assert_eq!(present_latencies["scroll"], [100.0]);
@@ -1367,10 +1569,22 @@ mod tests {
             counter_values(&store, "test-run").unwrap()["visible_rows"],
             [20.0]
         );
+        assert_eq!(
+            metadata_number(&store, "large-run", "logical_rows").unwrap(),
+            500.0
+        );
         drop(store);
 
         assert!(validate_run(&run, "test-run").is_ok());
         assert!(compare_runs(&run, "test-run", "test-run", false).is_ok());
+        scale_runs(
+            &run,
+            "logical_rows",
+            "total_ns",
+            &["test-run".into(), "large-run".into()],
+            false,
+        )
+        .unwrap();
         let store = BenchStore::open(&run).unwrap();
         let mut csv = Vec::new();
         export_frames_csv(&store, "test-run", &mut csv).unwrap();
@@ -1418,8 +1632,12 @@ mod tests {
         store
             .finish_run("partial-run", br#"{"dropped_records":1}"#, 1)
             .unwrap();
-        assert_eq!(prune_candidates(&store, 0).unwrap(), ["test-run"]);
+        assert_eq!(
+            prune_candidates(&store, 0).unwrap(),
+            ["test-run", "large-run"]
+        );
         store.remove_run("test-run").unwrap();
+        store.remove_run("large-run").unwrap();
         assert_eq!(store.list_runs().unwrap(), ["partial-run"]);
         store.ensure_run("failed-run").unwrap();
         store.fail_run("failed-run", "test launch failure").unwrap();
@@ -1457,6 +1675,22 @@ mod tests {
         assert_eq!(stats.p95, 95.0);
         assert_eq!(stats.p99, 99.0);
         assert_eq!(stats.max, 100.0);
+    }
+
+    #[test]
+    fn scalability_fit_reports_slope_and_intercept() {
+        let points = [
+            (1_000.0, 2_000_000.0),
+            (2_000.0, 4_000_000.0),
+            (3_000.0, 6_000_000.0),
+        ];
+        let (slope, intercept) = fit_line(&points).unwrap();
+        assert_eq!(slope, 2_000.0);
+        assert_eq!(intercept, 0.0);
+        assert!((slope / 1_000.0 - 2.0).abs() < f64::EPSILON);
+        assert!(fit_line(&[(1.0, 1.0), (1.0, 2.0)])
+            .unwrap_err()
+            .contains("distinct"));
     }
 }
 
