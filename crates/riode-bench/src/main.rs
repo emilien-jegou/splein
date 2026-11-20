@@ -1636,23 +1636,20 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
     }
     let expected_scenarios: std::collections::HashSet<_> = scenarios
         .iter()
-        .filter_map(serde_json::Value::as_str)
-        .collect();
-    let required_metadata: std::collections::HashSet<_> = metadata["required_metadata"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(serde_json::Value::as_str)
-        .collect();
-    let required_actions: std::collections::HashSet<_> = metadata["required_actions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(serde_json::Value::as_str)
-        .collect();
-    if metadata["required_actions"].as_array().is_none() {
-        return Err("run metadata has no required_actions list".into());
+        .map(|value| {
+            value
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .ok_or("run metadata contains an invalid scenario ID")
+        })
+        .collect::<Result<_, _>>()?;
+    if expected_scenarios.len() != scenarios.len() {
+        return Err("run metadata contains duplicate scenario IDs".into());
     }
+    let required_metadata =
+        validate_metadata_name_list(&metadata["required_metadata"], "required_metadata")?;
+    let required_actions =
+        validate_metadata_name_list(&metadata["required_actions"], "required_actions")?;
     let scenario_size = metadata["scenario_size"].as_u64();
     let size_metadata = metadata["size_metadata"].as_str();
     if scenario_size.is_some() != size_metadata.is_some() {
@@ -1865,6 +1862,28 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
         metadata["git_sha"].as_str().unwrap_or("unknown")
     );
     Ok(())
+}
+
+fn validate_metadata_name_list<'a>(
+    value: &'a serde_json::Value,
+    field: &str,
+) -> Result<std::collections::HashSet<&'a str>, String> {
+    let names = value
+        .as_array()
+        .ok_or_else(|| format!("run metadata has no {field} list"))?;
+    let parsed: std::collections::HashSet<_> = names
+        .iter()
+        .map(|value| {
+            value
+                .as_str()
+                .filter(|name| !name.trim().is_empty() && name.len() <= 128)
+                .ok_or_else(|| format!("run metadata contains an invalid name in {field}"))
+        })
+        .collect::<Result<_, _>>()?;
+    if parsed.len() != names.len() {
+        return Err(format!("run metadata contains duplicate names in {field}"));
+    }
+    Ok(parsed)
 }
 
 fn record_target(
@@ -2231,6 +2250,22 @@ fn git_output_at(directory: &std::path::Path, args: &[&str]) -> Result<String, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validation_rejects_malformed_or_duplicate_precondition_names() {
+        assert!(
+            validate_metadata_name_list(&serde_json::json!(["rows", 2]), "required_metadata")
+                .unwrap_err()
+                .contains("invalid name")
+        );
+        assert!(validate_metadata_name_list(
+            &serde_json::json!(["rows", "rows"]),
+            "required_metadata"
+        )
+        .unwrap_err()
+        .contains("duplicate"));
+        assert!(validate_metadata_name_list(&serde_json::json!([""]), "required_actions").is_err());
+    }
 
     #[test]
     fn validation_requires_complete_scenario_and_zero_drops() {

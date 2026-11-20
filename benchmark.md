@@ -329,9 +329,10 @@ Verify Tracy startup/connection independently before trusting a capture.
 
 ## 9. Stages and acceptance criteria
 
-**Implementation status (2026-11-20):** Stage A package classification is
-implemented in versioned `benchmark.ron`; `riode-bench audit` confirms coverage
-of all workspace packages. Its target-control contract is still incomplete.
+**Implementation status (2026-11-20):** Stage A package and runnable-target
+classification is implemented in versioned `benchmark.ron`; `riode-bench audit`
+confirms coverage of all workspace packages and runnable Cargo targets. Its
+target-control contract is still incomplete.
 Stages B/C have an initial slice: frame phase/layout/compile diagnostics,
 WGPU upload/cache/vertex counters, and an async client API for scenario/action
 markers, non-overlapping treatment boundaries, plus typed bounded
@@ -505,7 +506,9 @@ without the repository runner or benchmark-specific UI in `riode-bench`.
 - [x] Validate manifest-declared `required_actions` against complete action
   start/end marker pairs in each stored run.
 - Record run metadata, Git SHA/dirty identity, frames and client action markers.
-- Validate sample completeness and scenario-specific preconditions.
+- [x] Validate exact sampled-frame completeness, required client metadata and
+  actions, size-ladder metadata equality, and well-formed unique precondition
+  lists.
 
 **Accept when:** a target scenario produces a reproducible, commit-addressed
 run with client markers and engine/component metrics, without Tracy.
