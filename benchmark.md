@@ -283,11 +283,12 @@ Expected commands:
 
 - `list` — show classified targets and supported scenarios;
 - `record <id|all>` — build/run targets, warm up, collect samples and write
-  run directories;
+  runs to the local store;
+- `runs` — list run IDs and lifecycle state in the local store;
 - `compare <baseline> <candidate>` — compare compatible recordings;
 - `compare --ref <git-ref> <scenario>` — build and record a reference and
   candidate in isolated worktrees/target directories on the same host;
-- `validate <run>` — check metadata, samples, dropped records and target
+- `validate <run-id>` — check metadata, samples, dropped records and target
   preconditions;
 - `export <run>` — export JSON/CSV for external analysis.
 
@@ -329,10 +330,12 @@ implemented in versioned `benchmark.ron`; `riode-bench audit` confirms coverage
 of all workspace packages. Its target-control contract is still incomplete.
 Stages B/C have an initial slice: frame phase/layout/compile diagnostics,
 WGPU upload/cache/vertex counters, and an async client API for scenario/action
-markers. Stage D has a `record scroll-demo` launcher, minimal commit/build
-metadata, bounded warmup/sample capture, file-backed JSONL output, and
-`validate`. Fjall persistence is recommended above but not implemented yet. Its
-manifest currently requests 60 Hz pacing, 120 warmup and 600 measured frames;
+markers. Stage D has a `record scroll-demo` launcher, bounded warmup/sample
+capture, and `validate`. Runs use a schema-versioned Fjall 3 store with
+LZ4-compressed postcard frame/event chunks and JSON metadata/summaries; JSON
+and CSV remain export formats. The current compare/validate/export paths
+materialize records in memory; streaming large-run analysis/export remains open.
+Its manifest currently requests 60 Hz pacing, 120 warmup and 600 measured frames;
 the app exits after the last sample. Run with
 `cargo run -p riode-bench -- record scroll-demo`.
 `riode-bench compare <baseline> <candidate>` reports p50/p95 deltas for
@@ -352,20 +355,26 @@ component-type attribution remain open. No stage is accepted yet.
 cargo run -p riode-bench -- list
 cargo run -p riode-bench -- audit
 cargo run -p riode-bench -- record scroll-demo
-cargo run -p riode-bench -- validate target/riode-bench/<run-directory>
-cargo run -p riode-bench -- compare <baseline-run> <candidate-run>
-cargo run -p riode-bench -- export <run-directory> --format csv --output frames.csv
+cargo run -p riode-bench -- runs
+cargo run -p riode-bench -- validate <run-id>
+cargo run -p riode-bench -- compare <baseline-id> <candidate-id>
+cargo run -p riode-bench -- export <run-id> --format csv --output frames.csv
 ```
 
 `record` builds and launches the GUI app; the bounded `scroll-demo` workload
-closes itself after its measured frame count.
+closes itself after its measured frame count and prints its run ID. The default
+database directory is `$XDG_DATA_HOME/riode/benchmarks`, `%LOCALAPPDATA%/Riode/Benchmarks`
+on Windows, or `~/.local/share/riode/benchmarks` when neither variable is set;
+override it globally with `--store <path>` (or for recording with
+`--output <path>`).
 `export` emits a JSON bundle (metadata, frames, and events) by default, or
 frame-metrics CSV with `--format csv`.
 For a client-owned target, register `BenchExtension` with
 `AppConfig::extension`, call `scenario_start`/`scenario_end` and
 `action_start`/`action_end` on the returned `BenchHandle`, then call `finish`
-after the app exits. `frames.jsonl` and `events.jsonl` are raw records;
-`summary.json` records frame/event counts, per-metric distributions, and
+after the app exits. `BenchHandle::run_id()` identifies the generated run.
+Raw frames/events are held in bounded, compressed Fjall chunks; the stored
+summary records frame/event counts, per-metric distributions, and
 backpressure loss.
 
 ### Stage A — Inventory and contract

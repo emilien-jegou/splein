@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand, ValueEnum};
+use riode_bench::{BenchStore, EventRecord, FrameRecord};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -13,6 +14,9 @@ struct Cli {
     /// Benchmark manifest (defaults to benchmark.ron in the current directory).
     #[arg(long, global = true, default_value = "benchmark.ron")]
     manifest: PathBuf,
+    /// Fjall database directory for benchmark runs.
+    #[arg(long, global = true)]
+    store: Option<PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -23,31 +27,33 @@ enum Command {
     List,
     /// Check that every workspace package is classified exactly once.
     Audit,
-    /// Build and launch an app target, recording until it exits.
+    /// List run IDs and lifecycle status stored in Fjall.
+    Runs,
+    /// Build and launch an app target, recording into the Fjall store.
     Record {
         /// Manifest target ID (must be classified as an app).
         target: String,
-        /// Output run directory (defaults under target/riode-bench).
+        /// Fjall database directory (overrides --store for this recording).
         #[arg(long)]
         output: Option<PathBuf>,
     },
-    /// Validate metadata, frame/event JSONL, marker completeness, and drops.
+    /// Validate metadata, frame/event chunks, marker completeness, and drops.
     Validate {
-        /// Run directory containing run.json, frames.jsonl, events.jsonl.
-        run: PathBuf,
+        /// Run ID from the benchmark store.
+        run: String,
     },
     /// Compare compatible runs while retaining frame-level distributions.
     Compare {
-        baseline: PathBuf,
-        candidate: PathBuf,
+        baseline: String,
+        candidate: String,
         /// Allow unlike targets, scenarios, and host/toolchain fingerprints.
         #[arg(long)]
         exploratory: bool,
     },
     /// Export a run as a JSON bundle or frame-metrics CSV.
     Export {
-        /// Run directory.
-        run: PathBuf,
+        /// Run ID from the benchmark store.
+        run: String,
         /// Export format.
         #[arg(long, value_enum, default_value_t = ExportFormat::Json)]
         format: ExportFormat,
@@ -118,10 +124,16 @@ struct RunMetadata {
 
 fn run() -> Result<(), String> {
     let cli = Cli::parse();
-    let source = fs::read_to_string(&cli.manifest)
-        .map_err(|error| format!("cannot read {}: {error}", cli.manifest.display()))?;
+    let Cli {
+        manifest,
+        store,
+        command,
+    } = cli;
+    let store = store.unwrap_or_else(default_store_path);
+    let source = fs::read_to_string(&manifest)
+        .map_err(|error| format!("cannot read {}: {error}", manifest.display()))?;
     let manifest: Manifest = ron::from_str(&source)
-        .map_err(|error| format!("invalid {}: {error}", cli.manifest.display()))?;
+        .map_err(|error| format!("invalid {}: {error}", manifest.display()))?;
     if manifest.schema_version != 1 {
         return Err(format!(
             "unsupported benchmark manifest schema {}; expected 1",
@@ -130,7 +142,7 @@ fn run() -> Result<(), String> {
     }
     validate_manifest(&manifest)?;
 
-    match cli.command {
+    match command {
         Command::List => {
             for target in manifest.target {
                 println!("{} [{}] — {}", target.id, target.kind, target.package);
@@ -143,38 +155,82 @@ fn run() -> Result<(), String> {
             }
         }
         Command::Audit => audit_workspace(&manifest)?,
-        Command::Record { target, output } => {
-            record_target(&manifest, &target, output)?;
+        Command::Runs => {
+            let store = BenchStore::open(&store)?;
+            for run_id in store.list_runs()? {
+                let status = store.status(&run_id).unwrap_or_else(|_| "unknown".into());
+                let metadata = store
+                    .metadata(&run_id)
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+                    .unwrap_or_default();
+                println!(
+                    "{run_id} [{status}] {}",
+                    metadata["target_id"].as_str().unwrap_or("unknown target")
+                );
+            }
         }
-        Command::Validate { run } => validate_run(&run)?,
+        Command::Record { target, output } => {
+            record_target(&manifest, &target, output.unwrap_or(store))?;
+        }
+        Command::Validate { run } => validate_run(&store, &run)?,
         Command::Compare {
             baseline,
             candidate,
             exploratory,
-        } => compare_runs(&baseline, &candidate, exploratory)?,
+        } => compare_runs(&store, &baseline, &candidate, exploratory)?,
         Command::Export {
             run,
             format,
             output,
-        } => export_run(&run, format, output.as_deref())?,
+        } => export_run(&store, &run, format, output.as_deref())?,
     }
     Ok(())
 }
 
+fn default_store_path() -> PathBuf {
+    if let Some(xdg_data_home) = std::env::var_os("XDG_DATA_HOME") {
+        return PathBuf::from(xdg_data_home)
+            .join("riode")
+            .join("benchmarks");
+    }
+    if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+        return PathBuf::from(local_app_data)
+            .join("Riode")
+            .join("Benchmarks");
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home)
+            .join(".local")
+            .join("share")
+            .join("riode")
+            .join("benchmarks");
+    }
+    PathBuf::from("riode-bench-data")
+}
+
 fn export_run(
-    run_dir: &std::path::Path,
+    store_root: &std::path::Path,
+    run_id: &str,
     format: ExportFormat,
     output: Option<&std::path::Path>,
 ) -> Result<(), String> {
-    validate_run(run_dir)?;
+    validate_run(store_root, run_id)?;
+    let store = BenchStore::open(store_root)?;
     let contents = match format {
         ExportFormat::Json => {
-            let metadata: serde_json::Value = serde_json::from_slice(
-                &fs::read(run_dir.join("run.json")).map_err(|error| error.to_string())?,
-            )
-            .map_err(|error| error.to_string())?;
-            let frames = read_jsonl(&run_dir.join("frames.jsonl"))?;
-            let events = read_jsonl(&run_dir.join("events.jsonl"))?;
+            let metadata: serde_json::Value = serde_json::from_slice(&store.metadata(run_id)?)
+                .map_err(|error| error.to_string())?;
+            let frames: Vec<FrameRecord> = store
+                .read_frame_chunks(run_id)?
+                .into_iter()
+                .flatten()
+                .collect();
+            let events: Vec<EventRecord> = store
+                .read_event_chunks(run_id)?
+                .into_iter()
+                .flatten()
+                .collect();
             serde_json::to_string_pretty(&serde_json::json!({
                 "metadata": metadata,
                 "frames": frames,
@@ -182,7 +238,7 @@ fn export_run(
             }))
             .map_err(|error| error.to_string())?
         }
-        ExportFormat::Csv => export_frames_csv(run_dir)?,
+        ExportFormat::Csv => export_frames_csv(&store, run_id)?,
     };
     if let Some(path) = output {
         fs::write(path, contents)
@@ -191,14 +247,6 @@ fn export_run(
         print!("{contents}");
         Ok(())
     }
-}
-
-fn read_jsonl(path: &std::path::Path) -> Result<Vec<serde_json::Value>, String> {
-    let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    text.lines()
-        .map(serde_json::from_str)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("invalid JSONL in {}: {error}", path.display()))
 }
 
 const CSV_METRICS: &[&str] = &[
@@ -220,16 +268,21 @@ const CSV_METRICS: &[&str] = &[
     "renderer_image_vertices",
 ];
 
-fn export_frames_csv(run_dir: &std::path::Path) -> Result<String, String> {
-    let frames = read_jsonl(&run_dir.join("frames.jsonl"))?;
+fn export_frames_csv(store: &BenchStore, run_id: &str) -> Result<String, String> {
+    let frames: Vec<FrameRecord> = store
+        .read_frame_chunks(run_id)?
+        .into_iter()
+        .flatten()
+        .collect();
     let mut csv = format!("{}\n", CSV_METRICS.join(","));
     for frame in frames {
+        let value = serde_json::to_value(frame).map_err(|error| error.to_string())?;
         for (index, key) in CSV_METRICS.iter().enumerate() {
             if index > 0 {
                 csv.push(',');
             }
-            if let Some(value) = frame.get(*key).filter(|value| !value.is_null()) {
-                csv.push_str(&value.to_string());
+            if let Some(field) = value.get(*key).filter(|field| !field.is_null()) {
+                csv.push_str(&field.to_string());
             }
         }
         csv.push('\n');
@@ -238,14 +291,15 @@ fn export_frames_csv(run_dir: &std::path::Path) -> Result<String, String> {
 }
 
 fn compare_runs(
-    baseline_dir: &std::path::Path,
-    candidate_dir: &std::path::Path,
+    store_root: &std::path::Path,
+    baseline_id: &str,
+    candidate_id: &str,
     exploratory: bool,
 ) -> Result<(), String> {
-    validate_run(baseline_dir)?;
-    validate_run(candidate_dir)?;
-    let baseline = load_run(baseline_dir)?;
-    let candidate = load_run(candidate_dir)?;
+    validate_run(store_root, baseline_id)?;
+    validate_run(store_root, candidate_id)?;
+    let baseline = load_run(store_root, baseline_id)?;
+    let candidate = load_run(store_root, candidate_id)?;
     let compatibility = [
         ("target_id", "target"),
         ("scenarios", "scenarios"),
@@ -287,9 +341,9 @@ fn compare_runs(
     }
     println!(
         "Comparing {} ({}) → {} ({}){}",
-        baseline_dir.display(),
+        baseline_id,
         baseline.metadata["git_sha"].as_str().unwrap_or("unknown"),
-        candidate_dir.display(),
+        candidate_id,
         candidate.metadata["git_sha"].as_str().unwrap_or("unknown"),
         annotation,
     );
@@ -356,28 +410,46 @@ fn compare_runs(
 
 struct LoadedRun {
     metadata: serde_json::Value,
-    frames: Vec<serde_json::Value>,
+    frames: Vec<FrameRecord>,
 }
 
-fn load_run(run_dir: &std::path::Path) -> Result<LoadedRun, String> {
-    let metadata: serde_json::Value = serde_json::from_slice(
-        &fs::read(run_dir.join("run.json")).map_err(|error| error.to_string())?,
-    )
-    .map_err(|error| error.to_string())?;
-    let frame_text =
-        fs::read_to_string(run_dir.join("frames.jsonl")).map_err(|error| error.to_string())?;
-    let frames = frame_text
-        .lines()
-        .map(serde_json::from_str)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| format!("invalid frame record: {error}"))?;
+fn load_run(store_root: &std::path::Path, run_id: &str) -> Result<LoadedRun, String> {
+    let store = BenchStore::open(store_root)?;
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&store.metadata(run_id)?).map_err(|error| error.to_string())?;
+    let frames = store
+        .read_frame_chunks(run_id)?
+        .into_iter()
+        .flatten()
+        .collect();
     Ok(LoadedRun { metadata, frames })
 }
 
-fn metric_values(frames: &[serde_json::Value], key: &str) -> Vec<f64> {
+fn metric_values(frames: &[FrameRecord], key: &str) -> Vec<f64> {
     frames
         .iter()
-        .filter_map(|frame| frame[key].as_f64())
+        .filter_map(|frame| match key {
+            "total_ns" => Some(frame.total_ns as f64),
+            "reactivity_ns" => Some(frame.reactivity_ns as f64),
+            "layout_ns" => Some(frame.layout_ns as f64),
+            "spatial_ns" => Some(frame.spatial_ns as f64),
+            "compile_ns" => Some(frame.compile_ns as f64),
+            "raster_ns" => Some(frame.raster_ns as f64),
+            "present_ns" => Some(frame.present_ns as f64),
+            "present_interval_ns" => frame.present_interval_ns.map(|value| value as f64),
+            "renderer_uploaded_bytes" => frame.renderer_uploaded_bytes.map(|value| value as f64),
+            "renderer_chunk_cache_hits" => {
+                frame.renderer_chunk_cache_hits.map(|value| value as f64)
+            }
+            "renderer_chunk_cache_misses" => {
+                frame.renderer_chunk_cache_misses.map(|value| value as f64)
+            }
+            "renderer_scene_ops" => frame.renderer_scene_ops.map(|value| value as f64),
+            "renderer_rect_vertices" => frame.renderer_rect_vertices.map(|value| value as f64),
+            "renderer_glyph_vertices" => frame.renderer_glyph_vertices.map(|value| value as f64),
+            "renderer_image_vertices" => frame.renderer_image_vertices.map(|value| value as f64),
+            _ => None,
+        })
         .collect()
 }
 
@@ -467,15 +539,13 @@ impl BootstrapRng {
     }
 }
 
-fn validate_run(run_dir: &std::path::Path) -> Result<(), String> {
-    let read_json = |name: &str| -> Result<serde_json::Value, String> {
-        let path = run_dir.join(name);
-        let source = fs::read_to_string(&path)
-            .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-        serde_json::from_str(&source)
-            .map_err(|error| format!("invalid {}: {error}", path.display()))
-    };
-    let metadata = read_json("run.json")?;
+fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String> {
+    let store = BenchStore::open(store_root)?;
+    if store.status(run_id)? != "complete" {
+        return Err(format!("run {run_id:?} is not marked complete"));
+    }
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&store.metadata(run_id)?).map_err(|error| error.to_string())?;
     if metadata["schema_version"].as_u64() != Some(1) {
         return Err("unsupported or missing run schema_version".into());
     }
@@ -516,17 +586,15 @@ fn validate_run(run_dir: &std::path::Path) -> Result<(), String> {
         .filter_map(serde_json::Value::as_str)
         .collect();
 
-    let frames_path = run_dir.join("frames.jsonl");
-    let frames = fs::read_to_string(&frames_path)
-        .map_err(|error| format!("cannot read {}: {error}", frames_path.display()))?;
-    let mut frame_count = 0usize;
+    let frames: Vec<FrameRecord> = store
+        .read_frame_chunks(run_id)?
+        .into_iter()
+        .flatten()
+        .collect();
+    let frame_count = frames.len();
     let mut previous_frame_id = None;
-    for (index, line) in frames.lines().enumerate() {
-        let value: serde_json::Value = serde_json::from_str(line)
-            .map_err(|error| format!("invalid frame record {}: {error}", index + 1))?;
-        let frame_id = value["frame_id"]
-            .as_u64()
-            .ok_or_else(|| format!("frame record {} has no frame_id", index + 1))?;
+    for (index, frame) in frames.iter().enumerate() {
+        let frame_id = frame.frame_id;
         if previous_frame_id.is_some_and(|previous| frame_id <= previous) {
             return Err(format!(
                 "frame record {} has non-increasing frame_id {frame_id}",
@@ -534,7 +602,6 @@ fn validate_run(run_dir: &std::path::Path) -> Result<(), String> {
             ));
         }
         previous_frame_id = Some(frame_id);
-        frame_count += 1;
     }
     if frame_count == 0 {
         return Err("run contains no frame records".into());
@@ -545,26 +612,18 @@ fn validate_run(run_dir: &std::path::Path) -> Result<(), String> {
         ));
     }
 
-    let events_path = run_dir.join("events.jsonl");
-    let events = fs::read_to_string(&events_path)
-        .map_err(|error| format!("cannot read {}: {error}", events_path.display()))?;
+    let events: Vec<EventRecord> = store
+        .read_event_chunks(run_id)?
+        .into_iter()
+        .flatten()
+        .collect();
     let mut started = std::collections::HashSet::new();
     let mut ended = std::collections::HashSet::new();
     let mut active_actions = std::collections::HashSet::new();
-    for (index, line) in events.lines().enumerate() {
-        let value: serde_json::Value = serde_json::from_str(line)
-            .map_err(|error| format!("invalid event record {}: {error}", index + 1))?;
-        if value["elapsed_ns"].as_u64().is_none() || value["frame_id"].as_u64().is_none() {
-            return Err(format!(
-                "event record {} has no elapsed_ns or frame_id",
-                index + 1
-            ));
-        }
-        let name = value["name"]
-            .as_str()
-            .ok_or_else(|| format!("event record {} has no name", index + 1))?;
-        match value["kind"].as_str() {
-            Some("scenario_start") => {
+    for (index, event) in events.iter().enumerate() {
+        let name = event.name.as_str();
+        match event.kind.as_str() {
+            "scenario_start" => {
                 if !expected_scenarios.contains(name) {
                     return Err(format!("unexpected scenario marker {name:?}"));
                 }
@@ -572,7 +631,7 @@ fn validate_run(run_dir: &std::path::Path) -> Result<(), String> {
                     return Err(format!("scenario {name:?} has duplicate start markers"));
                 }
             }
-            Some("scenario_end") => {
+            "scenario_end" => {
                 if !started.contains(name) {
                     return Err(format!("scenario {name:?} ended before it started"));
                 }
@@ -580,23 +639,22 @@ fn validate_run(run_dir: &std::path::Path) -> Result<(), String> {
                     return Err(format!("scenario {name:?} has duplicate end markers"));
                 }
             }
-            Some("action_start") => {
+            "action_start" => {
                 if !active_actions.insert(name.to_owned()) {
                     return Err(format!("action {name:?} has duplicate start markers"));
                 }
             }
-            Some("action_end") => {
+            "action_end" => {
                 if !active_actions.remove(name) {
                     return Err(format!("action {name:?} ended without a start marker"));
                 }
             }
-            Some(kind) => {
+            kind => {
                 return Err(format!(
                     "event record {} has unknown kind {kind:?}",
                     index + 1
                 ));
             }
-            None => return Err(format!("event record {} has no kind", index + 1)),
         }
     }
     for scenario in scenarios {
@@ -614,7 +672,8 @@ fn validate_run(run_dir: &std::path::Path) -> Result<(), String> {
         ));
     }
 
-    let summary = read_json("summary.json")?;
+    let summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
     let dropped = summary["dropped_records"]
         .as_u64()
         .ok_or("summary has no dropped_records counter")?;
@@ -623,19 +682,15 @@ fn validate_run(run_dir: &std::path::Path) -> Result<(), String> {
     }
     println!(
         "Valid run {}: {} frames, {} events, commit {}",
-        run_dir.display(),
+        run_id,
         frame_count,
-        events.lines().count(),
+        events.len(),
         metadata["git_sha"].as_str().unwrap_or("unknown")
     );
     Ok(())
 }
 
-fn record_target(
-    manifest: &Manifest,
-    target_id: &str,
-    output: Option<PathBuf>,
-) -> Result<(), String> {
+fn record_target(manifest: &Manifest, target_id: &str, store_root: PathBuf) -> Result<(), String> {
     let target = manifest
         .target
         .iter()
@@ -661,9 +716,7 @@ fn record_target(
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| format!("system clock is before Unix epoch: {error}"))?;
-    let run_dir = output.unwrap_or_else(|| {
-        PathBuf::from("target/riode-bench").join(format!("{}-{target_id}", now.as_nanos()))
-    });
+    let run_id = format!("{}-{target_id}", now.as_nanos());
     let git_sha = git_output(&["rev-parse", "HEAD"])?;
     let git_branch = git_output(&["branch", "--show-current"])?;
     let dirty_tree = !git_output(&["status", "--porcelain"])?.is_empty();
@@ -678,8 +731,6 @@ fn record_target(
         .unwrap_or("unknown")
         .to_owned();
     let cargo_lock_git_blob = git_output(&["hash-object", "Cargo.lock"])?;
-    fs::create_dir_all(&run_dir)
-        .map_err(|error| format!("cannot create {}: {error}", run_dir.display()))?;
     let metadata = RunMetadata {
         schema_version: 1,
         manifest_schema_version: manifest.schema_version,
@@ -710,16 +761,22 @@ fn record_target(
         features: "Cargo defaults",
         launch: format!("cargo run -p {}", target.package),
     };
-    let metadata_path = run_dir.join("run.json");
-    let metadata_file = fs::File::create(&metadata_path)
-        .map_err(|error| format!("cannot create {}: {error}", metadata_path.display()))?;
-    serde_json::to_writer_pretty(metadata_file, &metadata)
-        .map_err(|error| format!("cannot write {}: {error}", metadata_path.display()))?;
+    let metadata_bytes = serde_json::to_vec(&metadata).map_err(|error| error.to_string())?;
+    let store = BenchStore::open(&store_root)?;
+    store.ensure_run(&run_id)?;
+    store.put_metadata(&run_id, &metadata_bytes)?;
+    store.flush()?;
+    drop(store);
 
-    println!("Recording {} to {}", target.id, run_dir.display());
+    println!(
+        "Recording {} as {run_id} in {}",
+        target.id,
+        store_root.display()
+    );
     let status = ProcessCommand::new("cargo")
         .args(["run", "-p", &target.package])
-        .env("RIODE_BENCH_RUN_DIR", &run_dir)
+        .env("RIODE_BENCH_STORE", &store_root)
+        .env("RIODE_BENCH_RUN_ID", &run_id)
         .env("RIODE_BENCH_SCENARIO", &scenario.id)
         .env(
             "RIODE_BENCH_WARMUP_FRAMES",
@@ -733,8 +790,18 @@ fn record_target(
         .status()
         .map_err(|error| format!("could not launch cargo: {error}"))?;
     if !status.success() {
+        if let Ok(store) = BenchStore::open(&store_root) {
+            let _ = store.fail_run(&run_id, &format!("target exited with status {status}"));
+        }
         return Err(format!("benchmark target exited with status {}", status));
     }
+    let store = BenchStore::open(&store_root)?;
+    if store.status(&run_id)? != "complete" {
+        return Err(format!(
+            "target exited successfully, but run {run_id:?} did not finalize"
+        ));
+    }
+    println!("Run ID: {run_id}");
     Ok(())
 }
 
@@ -830,63 +897,82 @@ mod tests {
                 .as_nanos()
         ));
         fs::create_dir_all(&run).unwrap();
-        fs::write(
-            run.join("run.json"),
-            concat!(
-                r#"{"schema_version":1,"git_sha":"abc","dirty_tree":false,"warmup_frames":0,"sample_frames":1,"pacing_hz":60,"#,
-                r#""target_id":"test","package":"test","os":"test","arch":"test","#,
-                r#""target_triple":"test","rustc":"test","scenarios":["scene"]}"#,
-            ),
-        )
-        .unwrap();
-        fs::write(run.join("frames.jsonl"), "{\"frame_id\":1}\n").unwrap();
-        fs::write(
-            run.join("events.jsonl"),
-            concat!(
-                "{\"elapsed_ns\":0,\"frame_id\":0,\"kind\":\"scenario_start\",\"name\":\"scene\"}\n",
-                "{\"elapsed_ns\":1,\"frame_id\":1,\"kind\":\"scenario_end\",\"name\":\"scene\"}\n",
-            ),
-        )
-        .unwrap();
-        fs::write(
-            run.join("summary.json"),
-            r#"{"schema_version":1,"dropped_records":0}"#,
-        )
-        .unwrap();
+        let store = BenchStore::open(&run).unwrap();
+        let metadata = serde_json::json!({
+            "schema_version": 1,
+            "git_sha": "abc",
+            "dirty_tree": false,
+            "warmup_frames": 0,
+            "sample_frames": 1,
+            "pacing_hz": 60,
+            "target_id": "test",
+            "package": "test",
+            "os": "test",
+            "arch": "test",
+            "target_triple": "test",
+            "rustc": "test",
+            "scenarios": ["scene"]
+        });
+        store.ensure_run("test-run").unwrap();
+        store
+            .put_metadata("test-run", &serde_json::to_vec(&metadata).unwrap())
+            .unwrap();
+        let mut frame = FrameRecord::default();
+        frame.frame_id = 1;
+        store.write_frame_chunk("test-run", 0, &[frame]).unwrap();
+        let events = [
+            EventRecord {
+                kind: "scenario_start".into(),
+                name: "scene".into(),
+                ..Default::default()
+            },
+            EventRecord {
+                kind: "scenario_end".into(),
+                name: "scene".into(),
+                ..Default::default()
+            },
+        ];
+        store.write_event_chunk("test-run", 0, &events).unwrap();
+        store
+            .finish_run("test-run", br#"{"dropped_records":0}"#, 0)
+            .unwrap();
+        drop(store);
 
-        assert!(validate_run(&run).is_ok());
-        assert!(compare_runs(&run, &run, false).is_ok());
-        let csv = export_frames_csv(&run).unwrap();
+        assert!(validate_run(&run, "test-run").is_ok());
+        assert!(compare_runs(&run, "test-run", "test-run", false).is_ok());
+        let store = BenchStore::open(&run).unwrap();
+        let csv = export_frames_csv(&store, "test-run").unwrap();
         assert!(csv.starts_with("frame_id,total_ns,"));
-        assert!(csv.contains("1,,,,,,,,,,,,,,,\n"));
+        assert!(csv.lines().nth(1).unwrap().starts_with("1,0,0,"));
+        drop(store);
         let json_path = run.join("export.json");
-        export_run(&run, ExportFormat::Json, Some(&json_path)).unwrap();
+        export_run(&run, "test-run", ExportFormat::Json, Some(&json_path)).unwrap();
         let exported: serde_json::Value =
             serde_json::from_slice(&fs::read(json_path).unwrap()).unwrap();
         assert_eq!(exported["metadata"]["git_sha"], "abc");
         assert_eq!(exported["frames"].as_array().unwrap().len(), 1);
         assert_eq!(exported["events"].as_array().unwrap().len(), 2);
-        fs::write(
-            run.join("run.json"),
-            concat!(
-                r#"{"schema_version":1,"git_sha":"abc","dirty_tree":true,"warmup_frames":0,"sample_frames":1,"pacing_hz":60,"#,
-                r#""target_id":"test","package":"test","os":"test","arch":"test","#,
-                r#""target_triple":"test","rustc":"test","scenarios":["scene"]}"#,
-            ),
-        )
-        .unwrap();
-        assert!(compare_runs(&run, &run, false)
+        let store = BenchStore::open(&run).unwrap();
+        let mut dirty_metadata = metadata;
+        dirty_metadata["dirty_tree"] = serde_json::Value::Bool(true);
+        store
+            .put_metadata("test-run", &serde_json::to_vec(&dirty_metadata).unwrap())
+            .unwrap();
+        store.flush().unwrap();
+        drop(store);
+        assert!(compare_runs(&run, "test-run", "test-run", false)
             .unwrap_err()
             .contains("dirty-tree"));
-        assert!(compare_runs(&run, &run, true).is_ok());
-        fs::write(
-            run.join("summary.json"),
-            r#"{"schema_version":1,"dropped_records":1}"#,
-        )
-        .unwrap();
-        assert!(validate_run(&run)
+        assert!(compare_runs(&run, "test-run", "test-run", true).is_ok());
+        let store = BenchStore::open(&run).unwrap();
+        store.ensure_run("partial-run").unwrap();
+        store
+            .finish_run("partial-run", br#"{"dropped_records":1}"#, 1)
+            .unwrap();
+        drop(store);
+        assert!(validate_run(&run, "partial-run")
             .unwrap_err()
-            .contains("records were dropped"));
+            .contains("not marked complete"));
         fs::remove_dir_all(run).unwrap();
     }
 

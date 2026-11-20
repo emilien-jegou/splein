@@ -17,4 +17,6 @@ clap = { workspace = true, features = ["derive"] }
 serde = { workspace = true }
 ron = { workspace = true }
 serde_json = { workspace = true }
+postcard = { workspace = true }
+fjall = { workspace = true }
 riode = { package = "riode-core", path = "../core/riode-core", version = "0.2.0", default-features = false, features = ["desktop"] }

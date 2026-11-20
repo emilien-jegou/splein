@@ -4,21 +4,22 @@
 //! [`BenchExtension`] with `AppConfig::extension`, keep the returned
 //! [`BenchHandle`], and use the handle to mark scenario/action boundaries.
 
+mod store;
+pub use store::BenchStore;
+
 use riode::app::AppExtension;
 use riode::runtime::FrameDiagnostics;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    fs::{self, File},
-    io::{BufWriter, Write},
-    path::{Path, PathBuf},
+    path::Path,
     sync::{
         atomic::{AtomicU64, Ordering},
         mpsc::{self, SyncSender, TrySendError},
         Arc,
     },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 const RECORD_QUEUE_CAPACITY: usize = 256;
@@ -29,60 +30,60 @@ enum Record {
     Finish(SyncSender<()>),
 }
 
-#[derive(Serialize)]
-struct FrameRecord {
-    frame_id: u64,
-    total_ns: u64,
-    reactivity_ns: u64,
-    layout_ns: u64,
-    spatial_ns: u64,
-    compile_ns: u64,
-    raster_ns: u64,
-    present_ns: u64,
-    present_interval_ns: Option<u64>,
-    layout_nodes: usize,
-    laid_out: bool,
-    damage_rects: usize,
-    chunks: usize,
-    commands: usize,
-    cached_chunks: usize,
-    layers: usize,
-    material_draws: usize,
-    renderer_uploaded_bytes: Option<u64>,
-    renderer_chunk_cache_hits: Option<u64>,
-    renderer_chunk_cache_misses: Option<u64>,
-    renderer_scene_ops: Option<u64>,
-    renderer_rect_vertices: Option<u64>,
-    renderer_glyph_vertices: Option<u64>,
-    renderer_image_vertices: Option<u64>,
+#[derive(Default, Serialize, Deserialize)]
+pub struct FrameRecord {
+    pub frame_id: u64,
+    pub total_ns: u64,
+    pub reactivity_ns: u64,
+    pub layout_ns: u64,
+    pub spatial_ns: u64,
+    pub compile_ns: u64,
+    pub raster_ns: u64,
+    pub present_ns: u64,
+    pub present_interval_ns: Option<u64>,
+    pub layout_nodes: u64,
+    pub laid_out: bool,
+    pub damage_rects: u64,
+    pub chunks: u64,
+    pub commands: u64,
+    pub cached_chunks: u64,
+    pub layers: u64,
+    pub material_draws: u64,
+    pub renderer_uploaded_bytes: Option<u64>,
+    pub renderer_chunk_cache_hits: Option<u64>,
+    pub renderer_chunk_cache_misses: Option<u64>,
+    pub renderer_scene_ops: Option<u64>,
+    pub renderer_rect_vertices: Option<u64>,
+    pub renderer_glyph_vertices: Option<u64>,
+    pub renderer_image_vertices: Option<u64>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct EventRecord {
+    pub elapsed_ns: u64,
+    pub frame_id: u64,
+    pub kind: String,
+    pub name: String,
 }
 
 #[derive(Serialize)]
-struct EventRecord {
-    elapsed_ns: u64,
-    frame_id: u64,
-    kind: &'static str,
-    name: String,
+pub struct Summary {
+    pub schema_version: u32,
+    pub dropped_records: u64,
+    pub frame_count: usize,
+    pub event_count: usize,
+    pub metrics: BTreeMap<&'static str, SummaryDistribution>,
 }
 
-#[derive(Serialize)]
-struct Summary {
-    schema_version: u32,
-    dropped_records: u64,
-    frame_count: usize,
-    event_count: usize,
-    metrics: BTreeMap<&'static str, SummaryDistribution>,
-}
-
-#[derive(Serialize)]
-struct SummaryDistribution {
-    mean: f64,
-    min: f64,
-    p50: f64,
-    p90: f64,
-    p95: f64,
-    p99: f64,
-    max: f64,
+#[derive(Serialize, Deserialize)]
+pub struct SummaryDistribution {
+    pub mean: f64,
+    pub min: f64,
+    pub p50: f64,
+    pub p90: f64,
+    pub p95: f64,
+    pub p99: f64,
+    pub max: f64,
 }
 
 /// A cloneable client handle for scenario and action markers.
@@ -92,9 +93,15 @@ pub struct BenchHandle {
     started: Instant,
     frame_id: Arc<AtomicU64>,
     dropped: Arc<AtomicU64>,
+    run_id: String,
 }
 
 impl BenchHandle {
+    /// The run ID used for this handle's records.
+    pub fn run_id(&self) -> &str {
+        &self.run_id
+    }
+
     /// Mark the beginning of a named scenario.
     pub fn scenario_start(&self, id: impl Into<String>) {
         self.event("scenario_start", id);
@@ -115,7 +122,7 @@ impl BenchHandle {
         self.event("action_end", name);
     }
 
-    /// Flush all queued records and wait for `summary.json` to be written.
+    /// Flush all queued records and wait for the run to be finalized in Fjall.
     ///
     /// Call this after the target application exits. It consumes the handle
     /// so the writer can close deterministically.
@@ -130,7 +137,7 @@ impl BenchHandle {
         self.send(Record::Event(EventRecord {
             elapsed_ns: duration_ns(self.started.elapsed()),
             frame_id: self.frame_id.load(Ordering::Relaxed),
-            kind,
+            kind: kind.to_owned(),
             name: name.into(),
         }));
     }
@@ -148,7 +155,7 @@ impl BenchHandle {
 ///
 /// Each frame record captures engine phase timings and generic compile/layout
 /// counters. The bounded writer reports any records dropped under backpressure
-/// in `summary.json` when all handles are dropped.
+/// in the stored run summary when all handles are dropped.
 pub struct BenchExtension {
     handle: BenchHandle,
     window: Option<FrameWindow>,
@@ -165,18 +172,27 @@ struct FrameWindow {
 }
 
 impl BenchExtension {
-    /// Create `frames.jsonl`, `events.jsonl`, and `summary.json` in `run_dir`.
+    /// Create an unbounded recording in `store_root` with a generated run ID.
     ///
     /// The returned handle may be retained by target-side controls and used to
     /// mark scenario and action boundaries.
-    pub fn create(run_dir: impl AsRef<Path>) -> std::io::Result<(Self, BenchHandle)> {
-        Self::create_inner(run_dir.as_ref(), None)
+    pub fn create(store_root: impl AsRef<Path>) -> std::io::Result<(Self, BenchHandle)> {
+        let run_id = format!(
+            "client-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        );
+        Self::create_inner(store_root.as_ref(), &run_id, None)
     }
 
     /// Create a recorder that marks one scenario after warmup and exits the
     /// desktop event loop after exactly `sample_frames` recorded frames.
     pub fn create_bounded(
-        run_dir: impl AsRef<Path>,
+        store_root: impl AsRef<Path>,
+        run_id: &str,
         scenario_id: impl Into<String>,
         warmup_frames: u64,
         sample_frames: u64,
@@ -188,7 +204,8 @@ impl BenchExtension {
             ));
         }
         Self::create_inner(
-            run_dir.as_ref(),
+            store_root.as_ref(),
+            run_id,
             Some(FrameWindow {
                 scenario_id: scenario_id.into(),
                 warmup_frames,
@@ -202,27 +219,26 @@ impl BenchExtension {
     }
 
     fn create_inner(
-        run_dir: &Path,
+        store_root: &Path,
+        run_id: &str,
         window: Option<FrameWindow>,
     ) -> std::io::Result<(Self, BenchHandle)> {
-        fs::create_dir_all(run_dir)?;
-        let frames = BufWriter::new(File::create(run_dir.join("frames.jsonl"))?);
-        let events = BufWriter::new(File::create(run_dir.join("events.jsonl"))?);
+        let store = BenchStore::open(store_root).map_err(std::io::Error::other)?;
+        store.ensure_run(run_id).map_err(std::io::Error::other)?;
         let (sender, receiver) = mpsc::sync_channel(RECORD_QUEUE_CAPACITY);
         let dropped = Arc::new(AtomicU64::new(0));
         let worker_dropped = Arc::clone(&dropped);
-        let worker_summary = run_dir.join("summary.json");
+        let worker_run_id = run_id.to_owned();
         thread::Builder::new()
             .name("riode-bench-writer".into())
-            .spawn(move || {
-                writer_loop(receiver, frames, events, &worker_summary, worker_dropped)
-            })?;
+            .spawn(move || writer_loop(receiver, store, worker_run_id, worker_dropped))?;
 
         let handle = BenchHandle {
             sender,
             started: Instant::now(),
             frame_id: Arc::new(AtomicU64::new(0)),
             dropped,
+            run_id: run_id.to_owned(),
         };
         Ok((
             Self {
@@ -231,11 +247,6 @@ impl BenchExtension {
             },
             handle,
         ))
-    }
-
-    /// Path helper for a run directory named by a caller-provided run ID.
-    pub fn run_dir(root: impl AsRef<Path>, run_id: &str) -> PathBuf {
-        root.as_ref().join(run_id)
     }
 }
 
@@ -287,14 +298,14 @@ impl BenchExtension {
             raster_ns: duration_ns(timings.raster),
             present_ns: duration_ns(timings.present),
             present_interval_ns: timings.present_interval.map(duration_ns),
-            layout_nodes: layout.total_nodes,
+            layout_nodes: layout.total_nodes as u64,
             laid_out: layout.laid_out,
-            damage_rects: spatial.damaged_rects.len(),
-            chunks: compile.chunks_emitted,
-            commands: compile.commands_emitted,
-            cached_chunks: compile.cached_chunks,
-            layers: compile.layers_opened,
-            material_draws: compile.material_draws,
+            damage_rects: spatial.damaged_rects.len() as u64,
+            chunks: compile.chunks_emitted as u64,
+            commands: compile.commands_emitted as u64,
+            cached_chunks: compile.cached_chunks as u64,
+            layers: compile.layers_opened as u64,
+            material_draws: compile.material_draws as u64,
             renderer_uploaded_bytes: diagnostics.renderer.uploaded_bytes,
             renderer_chunk_cache_hits: diagnostics.renderer.chunk_cache_hits,
             renderer_chunk_cache_misses: diagnostics.renderer.chunk_cache_misses,
@@ -308,61 +319,118 @@ impl BenchExtension {
 
 fn writer_loop(
     receiver: mpsc::Receiver<Record>,
-    mut frames: BufWriter<File>,
-    mut events: BufWriter<File>,
-    summary_path: &Path,
+    store: BenchStore,
+    run_id: String,
     dropped: Arc<AtomicU64>,
 ) {
     let mut frame_count = 0;
     let mut event_count = 0;
     let mut metric_samples: BTreeMap<&'static str, Vec<f64>> = BTreeMap::new();
+    let mut frames = Vec::with_capacity(256);
+    let mut events = Vec::with_capacity(256);
+    let mut frame_chunk_id = 0;
+    let mut event_chunk_id = 0;
     while let Ok(record) = receiver.recv() {
         match record {
             Record::Frame(frame) => {
                 frame_count += 1;
                 collect_frame_metrics(&frame, &mut metric_samples);
-                if write_json_line(&mut frames, &frame).is_err() {
-                    dropped.fetch_add(1, Ordering::Relaxed);
+                frames.push(frame);
+                if frames.len() == 256 {
+                    if store
+                        .write_frame_chunk(&run_id, frame_chunk_id, &frames)
+                        .is_err()
+                    {
+                        dropped.fetch_add(frames.len() as u64, Ordering::Relaxed);
+                    }
+                    frame_chunk_id += 1;
+                    frames.clear();
                 }
             }
             Record::Event(event) => {
                 event_count += 1;
-                if write_json_line(&mut events, &event).is_err() {
-                    dropped.fetch_add(1, Ordering::Relaxed);
+                events.push(event);
+                if events.len() == 256 {
+                    if store
+                        .write_event_chunk(&run_id, event_chunk_id, &events)
+                        .is_err()
+                    {
+                        dropped.fetch_add(events.len() as u64, Ordering::Relaxed);
+                    }
+                    event_chunk_id += 1;
+                    events.clear();
                 }
             }
             Record::Finish(ack) => {
-                let _ = frames.flush();
-                let _ = events.flush();
+                flush_chunks(
+                    &store,
+                    &run_id,
+                    &mut frames,
+                    &mut frame_chunk_id,
+                    &mut events,
+                    &mut event_chunk_id,
+                    &dropped,
+                );
                 let summary = make_summary(
                     dropped.load(Ordering::Relaxed),
                     frame_count,
                     event_count,
                     metric_samples,
                 );
-                if let Ok(file) = File::create(summary_path) {
-                    let mut writer = BufWriter::new(file);
-                    let _ = serde_json::to_writer_pretty(&mut writer, &summary);
-                    let _ = writer.write_all(b"\n");
-                    let _ = writer.flush();
-                }
+                let summary = serde_json::to_vec(&summary).unwrap_or_default();
+                let _ = store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed));
                 let _ = ack.send(());
                 return;
             }
         }
     }
-    let _ = frames.flush();
-    let _ = events.flush();
+    flush_chunks(
+        &store,
+        &run_id,
+        &mut frames,
+        &mut frame_chunk_id,
+        &mut events,
+        &mut event_chunk_id,
+        &dropped,
+    );
     let summary = make_summary(
         dropped.load(Ordering::Relaxed),
         frame_count,
         event_count,
         metric_samples,
     );
-    if let Ok(file) = File::create(summary_path) {
-        let mut writer = BufWriter::new(file);
-        let _ = serde_json::to_writer_pretty(&mut writer, &summary);
-        let _ = writer.write_all(b"\n");
+    let summary = serde_json::to_vec(&summary).unwrap_or_default();
+    let _ = store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed));
+}
+
+fn flush_chunks(
+    store: &BenchStore,
+    run_id: &str,
+    frames: &mut Vec<FrameRecord>,
+    frame_chunk_id: &mut u64,
+    events: &mut Vec<EventRecord>,
+    event_chunk_id: &mut u64,
+    dropped: &AtomicU64,
+) {
+    if !frames.is_empty() {
+        if store
+            .write_frame_chunk(run_id, *frame_chunk_id, frames)
+            .is_err()
+        {
+            dropped.fetch_add(frames.len() as u64, Ordering::Relaxed);
+        }
+        *frame_chunk_id += 1;
+        frames.clear();
+    }
+    if !events.is_empty() {
+        if store
+            .write_event_chunk(run_id, *event_chunk_id, events)
+            .is_err()
+        {
+            dropped.fetch_add(events.len() as u64, Ordering::Relaxed);
+        }
+        *event_chunk_id += 1;
+        events.clear();
     }
 }
 
@@ -454,11 +522,6 @@ fn make_summary(
     }
 }
 
-fn write_json_line(writer: &mut impl Write, value: &impl Serialize) -> std::io::Result<()> {
-    serde_json::to_writer(&mut *writer, value).map_err(std::io::Error::other)?;
-    writer.write_all(b"\n")
-}
-
 fn duration_ns(duration: Duration) -> u64 {
     duration.as_nanos().min(u64::MAX as u128) as u64
 }
@@ -466,6 +529,7 @@ fn duration_ns(duration: Duration) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
@@ -478,7 +542,8 @@ mod tests {
                 .unwrap()
                 .as_nanos()
         ));
-        let (mut extension, handle) = BenchExtension::create(&path).unwrap();
+        let (mut extension, handle) =
+            BenchExtension::create_inner(&path, "client-run", None).unwrap();
         handle.scenario_start("smoke");
         handle.action_start("update");
         let diagnostics = FrameDiagnostics {
@@ -496,18 +561,32 @@ mod tests {
         drop(extension);
         handle.finish();
 
-        let frames = fs::read_to_string(path.join("frames.jsonl")).unwrap();
-        let events = fs::read_to_string(path.join("events.jsonl")).unwrap();
-        let summary = fs::read_to_string(path.join("summary.json")).unwrap();
-        assert!(frames.contains("\"frame_id\":7"));
-        assert!(frames.contains("\"renderer_uploaded_bytes\":123"));
-        assert!(frames.contains("\"renderer_chunk_cache_hits\":2"));
-        assert!(events.contains("\"kind\":\"scenario_start\""));
-        assert!(events.contains("\"kind\":\"action_end\""));
-        assert!(summary.contains("\"dropped_records\": 0"));
-        assert!(summary.contains("\"frame_count\": 1"));
-        assert!(summary.contains("\"event_count\": 4"));
-        assert!(summary.contains("\"total_ns\""));
+        let store = BenchStore::open(&path).unwrap();
+        assert_eq!(store.status("client-run").unwrap(), "complete");
+        assert_eq!(store.list_runs().unwrap(), ["client-run"]);
+        let frames: Vec<FrameRecord> = store
+            .read_frame_chunks("client-run")
+            .unwrap()
+            .into_iter()
+            .flatten()
+            .collect();
+        let events: Vec<EventRecord> = store
+            .read_event_chunks("client-run")
+            .unwrap()
+            .into_iter()
+            .flatten()
+            .collect();
+        let summary: serde_json::Value =
+            serde_json::from_slice(&store.summary("client-run").unwrap()).unwrap();
+        assert_eq!(frames[0].frame_id, 7);
+        assert_eq!(frames[0].renderer_uploaded_bytes, Some(123));
+        assert_eq!(frames[0].renderer_chunk_cache_hits, Some(2));
+        assert_eq!(events[0].kind, "scenario_start");
+        assert_eq!(events[3].kind, "scenario_end");
+        assert_eq!(summary["dropped_records"], 0);
+        assert_eq!(summary["frame_count"], 1);
+        assert_eq!(summary["event_count"], 4);
+        assert!(summary["metrics"]["total_ns"].is_object());
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -522,7 +601,7 @@ mod tests {
                 .as_nanos()
         ));
         let (mut extension, handle) =
-            BenchExtension::create_bounded(&path, "bounded", 2, 3).unwrap();
+            BenchExtension::create_bounded(&path, "bounded-run", "bounded", 2, 3).unwrap();
         for frame_index in 1..=5 {
             extension.on_frame(&FrameDiagnostics {
                 frame_index,
@@ -533,19 +612,23 @@ mod tests {
         drop(extension);
         handle.finish();
 
-        let frames = fs::read_to_string(path.join("frames.jsonl")).unwrap();
-        let frame_ids: Vec<_> = frames
-            .lines()
-            .map(|line| {
-                serde_json::from_str::<serde_json::Value>(line).unwrap()["frame_id"]
-                    .as_u64()
-                    .unwrap()
-            })
+        let store = BenchStore::open(&path).unwrap();
+        let frame_ids: Vec<_> = store
+            .read_frame_chunks::<FrameRecord>("bounded-run")
+            .unwrap()
+            .into_iter()
+            .flatten()
+            .map(|frame| frame.frame_id)
             .collect();
         assert_eq!(frame_ids, [3, 4, 5]);
-        let events = fs::read_to_string(path.join("events.jsonl")).unwrap();
-        assert!(events.contains("\"kind\":\"scenario_start\""));
-        assert!(events.contains("\"kind\":\"scenario_end\""));
+        let events: Vec<EventRecord> = store
+            .read_event_chunks("bounded-run")
+            .unwrap()
+            .into_iter()
+            .flatten()
+            .collect();
+        assert!(events.iter().any(|event| event.kind == "scenario_start"));
+        assert!(events.iter().any(|event| event.kind == "scenario_end"));
         fs::remove_dir_all(path).unwrap();
     }
 }
