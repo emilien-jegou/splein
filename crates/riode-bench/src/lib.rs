@@ -500,6 +500,7 @@ impl AppExtension for BenchExtension {
                 || next_measured % RSS_SAMPLE_INTERVAL_FRAMES == 0
                 || next_measured == window.sample_frames;
             Self::send_frame(handle, diagnostics);
+            Self::send_engine_counters(handle, diagnostics);
             Self::send_component_builds(handle, diagnostics);
             if sample_rss {
                 record_process_rss(handle);
@@ -513,6 +514,7 @@ impl AppExtension for BenchExtension {
         }
         handle.frame_id.store(frame_id, Ordering::Relaxed);
         Self::send_frame(handle, diagnostics);
+        Self::send_engine_counters(handle, diagnostics);
         Self::send_component_builds(handle, diagnostics);
         if frame_id == 1 || frame_id % RSS_SAMPLE_INTERVAL_FRAMES == 0 {
             record_process_rss(handle);
@@ -531,6 +533,52 @@ impl Drop for BenchExtension {
 }
 
 impl BenchExtension {
+    fn send_engine_counters(handle: &BenchHandle, diagnostics: &FrameDiagnostics) {
+        handle
+            .frame_id
+            .store(diagnostics.frame_index, Ordering::Relaxed);
+        let invalidation = &diagnostics.invalidation;
+        let layout = &diagnostics.layout;
+        let compile = &diagnostics.compile;
+        let sink = diagnostics.sink;
+        for (name, value) in [
+            ("engine.invalidation.flags", invalidation.flags.0 as u64),
+            (
+                "engine.invalidation.nodes_dirtied",
+                invalidation.nodes_dirtied as u64,
+            ),
+            (
+                "engine.invalidation.drain_passes",
+                invalidation.drain_passes as u64,
+            ),
+            (
+                "engine.invalidation.paint_passes",
+                invalidation.paint_passes as u64,
+            ),
+            (
+                "engine.layout.recomputed_nodes",
+                layout.recomputed_nodes.len() as u64,
+            ),
+            (
+                "engine.layout.cached_nodes",
+                layout.cached_nodes.len() as u64,
+            ),
+            (
+                "engine.layout.boundary_nodes",
+                layout.boundary_nodes.len() as u64,
+            ),
+            (
+                "engine.compile.stacking_contexts",
+                compile.stacking_contexts as u64,
+            ),
+            ("engine.sink.ignored_glyph_runs", sink.ignored_glyph_runs),
+            ("engine.sink.ignored_images", sink.ignored_image),
+            ("engine.sink.ignored_materials", sink.ignored_material),
+        ] {
+            let _ = handle.counter(name, value);
+        }
+    }
+
     fn send_component_builds(handle: &BenchHandle, diagnostics: &FrameDiagnostics) {
         for component in &diagnostics.component_builds {
             let base = component_metric_name(component.name);
@@ -999,14 +1047,22 @@ mod tests {
         assert_eq!(frames[1].renderer_uploaded_bytes, Some(123));
         assert_eq!(frames[1].renderer_chunk_cache_hits, Some(2));
         assert_eq!(events[0].kind, "scenario_start");
-        assert_eq!(events[2].kind, "treatment_start");
-        assert_eq!(events[11].kind, "treatment_end");
-        assert_eq!(events[13].kind, "scenario_end");
-        assert_eq!(events[4].value, Some(BenchValue::I64(5000)));
-        assert_eq!(events[5].value, Some(BenchValue::I64(80)));
+        assert!(events.iter().any(|event| event.kind == "treatment_start"));
+        assert!(events.iter().any(|event| event.kind == "treatment_end"));
+        assert!(events.iter().any(|event| event.kind == "scenario_end"));
+        assert!(events.iter().any(|event| {
+            event.kind == "metadata"
+                && event.name == "dataset_rows"
+                && event.value == Some(BenchValue::I64(5000))
+        }));
+        assert!(events.iter().any(|event| {
+            event.kind == "counter"
+                && event.name == "visible_rows"
+                && event.value == Some(BenchValue::I64(80))
+        }));
         assert_eq!(summary["dropped_records"], 0);
         assert_eq!(summary["frame_count"], 3);
-        assert_eq!(summary["event_count"], 17);
+        assert_eq!(summary["event_count"], 50);
         assert!(summary["metrics"]["total_ns"].is_object());
         assert_eq!(summary["actions"]["update"]["count"], 1);
         assert_eq!(summary["action_to_present"]["update"]["count"], 1);
@@ -1088,6 +1144,49 @@ mod tests {
                     && event.value == Some(expected.clone())
             }));
         }
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn engine_frame_counters_are_exported_with_frame_correlation() {
+        let path = std::env::temp_dir().join(format!(
+            "riode-bench-engine-counters-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let (extension, handle) = BenchExtension::create(&path).unwrap();
+        let run_id = handle.run_id().to_owned();
+        let mut diagnostics = FrameDiagnostics {
+            frame_index: 19,
+            ..Default::default()
+        };
+        diagnostics.invalidation.nodes_dirtied = 7;
+        diagnostics.sink.ignored_image = 2;
+        BenchExtension::send_engine_counters(&handle, &diagnostics);
+        drop(extension);
+        handle.finish();
+
+        let store = BenchStore::open(&path).unwrap();
+        let events: Vec<EventRecord> = store
+            .read_event_chunks(&run_id)
+            .unwrap()
+            .into_iter()
+            .flatten()
+            .collect();
+        assert!(events.iter().any(|event| {
+            event.frame_id == 19
+                && event.name == "engine.invalidation.nodes_dirtied"
+                && event.value == Some(BenchValue::U64(7))
+        }));
+        assert!(events.iter().any(|event| {
+            event.frame_id == 19
+                && event.name == "engine.sink.ignored_images"
+                && event.value == Some(BenchValue::U64(2))
+        }));
+        drop(store);
         fs::remove_dir_all(path).unwrap();
     }
 

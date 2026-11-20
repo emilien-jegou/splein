@@ -366,6 +366,11 @@ timestamp execution metrics, and renderer-level component attribution (as
 distinct from opt-in component-body build timings) remain open. Backend startup
 renderer/device/driver/surface facts, pixel dimensions, and scale factor enter
 the client metadata stream and participate in compatibility checks.
+The recorder also emits per-frame engine counters as typed client counter
+events, including invalidation flags/passes, recomputed/cached/boundary layout
+nodes, stacking contexts, and unsupported sink primitives. These are available
+to counter comparison and event export; they do not add fields to the packed
+frame schema.
 Matched action markers produce
 per-action elapsed-duration and action-end-to-next-completed-present
 distributions. Action comparisons include p50/p95 and a within-run bootstrap
@@ -482,6 +487,9 @@ scenario can be described without placing its UI implementation in
 - [x] Add opt-in per-frame named component body-build timings (calls, inclusive
   total, and max); these are client counters and intentionally do not claim
   downstream renderer attribution.
+- [x] Export frame-correlated engine diagnostic counters for invalidation,
+  layout/cache reuse, compile contexts, and primitives declined by the scene
+  sink; these remain distinct from renderer/GPU attribution.
 - Add bounded non-blocking record delivery with dropped-record accounting.
 - Keep disabled-path overhead minimal.
 
