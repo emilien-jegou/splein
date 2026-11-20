@@ -43,7 +43,10 @@ fn main() {
             )
             .expect("record ScrollView row count");
         handle
-            .set_metadata("virtual_logical_rows", scroll_demo::rows::VIRTUAL_ROW_COUNT)
+            .set_metadata(
+                "virtual_logical_rows",
+                scroll_demo::rows::benchmark_virtual_row_count(),
+            )
             .expect("record virtualized list row count");
         handle
             .set_metadata("auto_scroll_interval_hz", scroll_demo::rows::AUTO_SCROLL_HZ)

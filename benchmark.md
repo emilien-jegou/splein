@@ -418,10 +418,12 @@ identifies the generated run.
 floats, or strings; `counter(name, value)` accepts numeric values only. Names
 are limited to 128 bytes, strings to 4096 bytes, and values carry the current
 frame ID and elapsed timestamp.
-The `scroll-demo` target attaches its 24-row ScrollView, 100,000 logical
-virtual rows, and auto-scroll driver settings as client metadata so results
-carry the workload dimensions used by its actual UI. The scenario declares
-these fields as required in RON; `validate` rejects recordings that omit one.
+The `scroll-demo` target attaches its 24-row ScrollView, selected logical
+virtual row count, and auto-scroll driver settings as client metadata so
+results carry the workload dimensions used by its actual UI. Its RON size
+ladder records separate 1k, 10k, and 100k-row runs; `scale
+--size-metadata virtual_logical_rows ...` analyzes them. The scenario declares
+the metadata fields as required; `validate` rejects recordings that omit one.
 `scale` reports each run's median, least-squares slope in milliseconds per
 1,000 size units, intercept, and residual. It requires two distinct sizes and
 does not imply linear behavior outside the measured points.

@@ -37,17 +37,18 @@ pub fn Page() -> impl IntoElement {
     }
 
     let vsc = use_scroll(0.0);
+    let virtual_rows = benchmark_virtual_row_count();
 
     view! {
         <Shell
             eyebrow_label="SCROLL · THUMB · SELECTION"
             title="Scroll channel drift, scrollbar thumb paint, live text selection."
-            copy="Rows 1-3 drift at ~20px/s. Row 4 auto-scrolls a 24-row ScrollView (thumb fill top-right); row 5 is a manually-driven 100k-row VirtualScrollView (wheel, drag, thumb, keys). The SELECTION card is selectable text: drag for the band, double-click for a word, Ctrl+C copies."
+            copy="Rows 1-3 drift at ~20px/s. Row 4 auto-scrolls a 24-row ScrollView (thumb fill top-right); row 5 is a manually-driven VirtualScrollView (wheel, drag, thumb, keys). The SELECTION card is selectable text: drag for the band, double-click for a word, Ctrl+C copies."
         >
             <g col w="fill" h="fill" gap=16>
                 <DriftRows x={x} y={y} xy={xy} />
                 <ScrollViewRow label="SCROLLVIEW" handle={sc} />
-                <VirtualScrollRow label="VIRTUAL 100K" handle={vsc} />
+                <VirtualScrollRow label="VIRTUAL LIST" handle={vsc} logical_rows={virtual_rows} />
                 <SelectionRow label="SELECTION" />
             </g>
         </Shell>

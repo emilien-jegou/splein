@@ -124,6 +124,9 @@ struct Scenario {
     pacing_hz: u32,
     #[serde(default)]
     required_metadata: Vec<String>,
+    /// Optional target size parameter values; each value produces a separate run.
+    #[serde(default)]
+    size_ladder: Vec<u64>,
 }
 
 #[derive(Serialize)]
@@ -135,6 +138,7 @@ struct RunMetadata {
     package: String,
     scenarios: Vec<String>,
     required_metadata: Vec<String>,
+    scenario_size: Option<u64>,
     warmup_frames: u64,
     sample_frames: u64,
     pacing_hz: u32,
@@ -183,8 +187,8 @@ fn run() -> Result<(), String> {
                 println!("{} [{}] — {}", target.id, target.kind, target.package);
                 for scenario in target.scenarios {
                     println!(
-                        "  {} — {} (control: {})",
-                        scenario.id, scenario.description, scenario.control
+                        "  {} — {} (control: {}, size ladder: {:?})",
+                        scenario.id, scenario.description, scenario.control, scenario.size_ladder
                     );
                 }
             }
@@ -483,6 +487,7 @@ fn compare_runs(
         ("pacing_hz", "frame pacing"),
         ("warmup_frames", "warmup"),
         ("sample_frames", "sample length"),
+        ("scenario_size", "scenario size"),
     ];
     let mismatches: Vec<_> = compatibility
         .iter()
@@ -781,27 +786,46 @@ fn compare_reference(
     } else {
         current_directory.join(store_root)
     };
-    println!("Recording reference {reference_sha} in isolated worktree");
-    let reference_run = record_scenario(
-        &reference_manifest,
-        &reference_manifest_file,
-        reference_target,
-        reference_scenario,
-        store_root.clone(),
-        &worktree,
-        Some(&reference_target_dir),
-    )?;
-    println!("Recording current candidate {}", current_target.id);
-    let candidate_run = record_scenario(
-        current_manifest,
-        current_manifest_file,
-        current_target,
-        current_scenario,
-        store_root.clone(),
-        &current_directory,
-        Some(&current_target_dir),
-    )?;
-    compare_runs(&store_root, &reference_run, &candidate_run, exploratory)
+    let sizes: Vec<Option<u64>> = if current_scenario.size_ladder.is_empty() {
+        vec![None]
+    } else {
+        current_scenario
+            .size_ladder
+            .iter()
+            .copied()
+            .map(Some)
+            .collect()
+    };
+    for size in sizes {
+        println!(
+            "Recording reference {reference_sha} in isolated worktree{}",
+            size.map(|size| format!(" at size {size}"))
+                .unwrap_or_default()
+        );
+        let reference_run = record_scenario(
+            &reference_manifest,
+            &reference_manifest_file,
+            reference_target,
+            reference_scenario,
+            size,
+            store_root.clone(),
+            &worktree,
+            Some(&reference_target_dir),
+        )?;
+        println!("Recording current candidate {}", current_target.id);
+        let candidate_run = record_scenario(
+            current_manifest,
+            current_manifest_file,
+            current_target,
+            current_scenario,
+            size,
+            store_root.clone(),
+            &current_directory,
+            Some(&current_target_dir),
+        )?;
+        compare_runs(&store_root, &reference_run, &candidate_run, exploratory)?;
+    }
+    Ok(())
 }
 
 fn find_scenario<'a>(
@@ -1587,15 +1611,23 @@ fn record_target(
         return Err(format!("app target {target_id:?} declares no scenarios"));
     }
     for scenario in &target.scenarios {
-        record_scenario(
-            manifest,
-            manifest_file,
-            target,
-            scenario,
-            store_root.clone(),
-            std::path::Path::new("."),
-            None,
-        )?;
+        let sizes: Vec<Option<u64>> = if scenario.size_ladder.is_empty() {
+            vec![None]
+        } else {
+            scenario.size_ladder.iter().copied().map(Some).collect()
+        };
+        for size in sizes {
+            record_scenario(
+                manifest,
+                manifest_file,
+                target,
+                scenario,
+                size,
+                store_root.clone(),
+                std::path::Path::new("."),
+                None,
+            )?;
+        }
     }
     Ok(())
 }
@@ -1605,6 +1637,7 @@ fn record_scenario(
     manifest_file: &std::path::Path,
     target: &Target,
     scenario: &Scenario,
+    scenario_size: Option<u64>,
     store_root: PathBuf,
     working_directory: &std::path::Path,
     cargo_target_dir: Option<&std::path::Path>,
@@ -1612,7 +1645,15 @@ fn record_scenario(
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| format!("system clock is before Unix epoch: {error}"))?;
-    let run_id = format!("{}-{}-{}", now.as_nanos(), target.id, scenario.id);
+    let size_suffix = scenario_size
+        .map(|size| format!("-{size}"))
+        .unwrap_or_default();
+    let run_id = format!(
+        "{}-{}-{}{size_suffix}",
+        now.as_nanos(),
+        target.id,
+        scenario.id
+    );
     let git_sha = git_output_at(working_directory, &["rev-parse", "HEAD"])?;
     let git_branch = git_output_at(working_directory, &["branch", "--show-current"])?;
     let dirty_tree = !git_output_at(working_directory, &["status", "--porcelain"])?.is_empty();
@@ -1637,6 +1678,7 @@ fn record_scenario(
         package: target.package.clone(),
         scenarios: vec![scenario.id.clone()],
         required_metadata: scenario.required_metadata.clone(),
+        scenario_size,
         warmup_frames: scenario.warmup_frames,
         sample_frames: scenario.sample_frames,
         pacing_hz: scenario.pacing_hz,
@@ -1685,6 +1727,9 @@ fn record_scenario(
             scenario.sample_frames.to_string(),
         )
         .env("RIODE_BENCH_PACING_HZ", scenario.pacing_hz.to_string());
+    if let Some(size) = scenario_size {
+        cargo.env("RIODE_BENCH_SIZE", size.to_string());
+    }
     if let Some(target_dir) = cargo_target_dir {
         cargo.env("CARGO_TARGET_DIR", target_dir);
     }
@@ -1839,6 +1884,7 @@ mod tests {
             "sample_frames": 1,
             "pacing_hz": 60,
             "started_unix_ns": 123,
+            "scenario_size": 250,
             "target_id": "test",
             "package": "test",
             "os": "test",
@@ -1921,6 +1967,7 @@ mod tests {
         store.ensure_run("large-run").unwrap();
         let mut large_metadata = metadata.clone();
         large_metadata["started_unix_ns"] = serde_json::json!(456);
+        large_metadata["scenario_size"] = serde_json::json!(500);
         store
             .put_metadata("large-run", &serde_json::to_vec(&large_metadata).unwrap())
             .unwrap();
@@ -1972,6 +2019,9 @@ mod tests {
 
         assert!(validate_run(&run, "test-run").is_ok());
         assert!(compare_runs(&run, "test-run", "test-run", false).is_ok());
+        assert!(compare_runs(&run, "test-run", "large-run", false)
+            .unwrap_err()
+            .contains("scenario size"));
         scale_runs(
             &run,
             "logical_rows",
@@ -2065,6 +2115,31 @@ mod tests {
                 && runs.len() == 1
                 && runs[0] == "scroll-demo.frame"
         ));
+    }
+
+    #[test]
+    fn manifest_size_ladders_must_be_positive_and_strictly_increasing() {
+        let make_manifest = |size_ladder| Manifest {
+            schema_version: 1,
+            target: vec![Target {
+                id: "demo".into(),
+                package: "demo".into(),
+                kind: "app".into(),
+                scenarios: vec![Scenario {
+                    id: "demo.scale".into(),
+                    description: "scale".into(),
+                    control: "env".into(),
+                    warmup_frames: 1,
+                    sample_frames: 2,
+                    pacing_hz: 60,
+                    required_metadata: Vec::new(),
+                    size_ladder,
+                }],
+            }],
+        };
+        assert!(validate_manifest(&make_manifest(vec![100, 1_000, 10_000])).is_ok());
+        assert!(validate_manifest(&make_manifest(vec![100, 100])).is_err());
+        assert!(validate_manifest(&make_manifest(vec![0, 100])).is_err());
     }
 
     #[test]
@@ -2315,6 +2390,17 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
             if scenario.pacing_hz == 0 {
                 return Err(format!(
                     "scenario {:?} must request a positive pacing_hz",
+                    scenario.id
+                ));
+            }
+            if scenario.size_ladder.iter().any(|size| *size == 0)
+                || scenario
+                    .size_ladder
+                    .windows(2)
+                    .any(|pair| pair[0] >= pair[1])
+            {
+                return Err(format!(
+                    "scenario {:?} size_ladder values must be positive and strictly increasing",
                     scenario.id
                 ));
             }

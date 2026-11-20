@@ -13,6 +13,14 @@ pub const VIRTUAL_ROW_HEIGHT: f32 = 36.0;
 pub const AUTO_SCROLL_HZ: u32 = 120;
 pub const AUTO_SCROLL_STEP_PX: f32 = 2.0;
 
+pub fn benchmark_virtual_row_count() -> usize {
+    std::env::var("RIODE_BENCH_SIZE")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|count| *count > 0)
+        .unwrap_or(VIRTUAL_ROW_COUNT)
+}
+
 #[component]
 pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
     view! {
@@ -49,7 +57,11 @@ pub fn ScrollViewRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
 }
 
 #[component]
-pub fn VirtualScrollRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
+pub fn VirtualScrollRow(
+    label: &'static str,
+    handle: ScrollHandle,
+    logical_rows: usize,
+) -> GroupElement {
     view! {
         <g row w="fill" h=110 align="center" gap=16>
             <g w=96 h="fill" align="center">
@@ -59,7 +71,7 @@ pub fn VirtualScrollRow(label: &'static str, handle: ScrollHandle) -> GroupEleme
                 <VirtualScrollView
                     width="fill"
                     height="fill"
-                    len={VIRTUAL_ROW_COUNT}
+                    len={logical_rows}
                     row_height={VIRTUAL_ROW_HEIGHT}
                     handle={handle}
                     thumb_fill={thumb_ink()}

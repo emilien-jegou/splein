@@ -115,7 +115,7 @@
             scenarios: [
                 (
                     id: "scroll-demo.frame",
-                    description: "Measure animated ScrollView and 100k-row virtual-list frames with renderer attribution",
+                    description: "Measure animated ScrollView and a size-ladder virtual-list with renderer attribution",
                     control: "RIODE_BENCH_RUN_DIR",
                     warmup_frames: 120,
                     sample_frames: 600,
@@ -126,6 +126,7 @@
                         "auto_scroll_interval_hz",
                         "auto_scroll_step_px",
                     ],
+                    size_ladder: [1000, 10000, 100000],
                 ),
             ],
         ),
