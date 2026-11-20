@@ -303,10 +303,13 @@ cargo run -p riode-bench -- audit
 cargo run -p riode-bench -- record scroll-demo
 cargo run -p riode-bench -- validate target/riode-bench/<run-directory>
 cargo run -p riode-bench -- compare <baseline-run> <candidate-run>
+cargo run -p riode-bench -- export <run-directory> --format csv --output frames.csv
 ```
 
 `record` builds and launches the GUI app; the bounded `scroll-demo` workload
 closes itself after its measured frame count.
+`export` emits a JSON bundle (metadata, frames, and events) by default, or
+frame-metrics CSV with `--format csv`.
 For a client-owned target, register `BenchExtension` with
 `AppConfig::extension`, call `scenario_start`/`scenario_end` and
 `action_start`/`action_end` on the returned `BenchHandle`, then call `finish`

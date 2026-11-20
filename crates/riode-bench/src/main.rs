@@ -1,4 +1,4 @@
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -44,6 +44,23 @@ enum Command {
         #[arg(long)]
         exploratory: bool,
     },
+    /// Export a run as a JSON bundle or frame-metrics CSV.
+    Export {
+        /// Run directory.
+        run: PathBuf,
+        /// Export format.
+        #[arg(long, value_enum, default_value_t = ExportFormat::Json)]
+        format: ExportFormat,
+        /// Output path (defaults to stdout).
+        #[arg(long)]
+        output: Option<PathBuf>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum ExportFormat {
+    Json,
+    Csv,
 }
 
 #[derive(Deserialize)]
@@ -135,8 +152,89 @@ fn run() -> Result<(), String> {
             candidate,
             exploratory,
         } => compare_runs(&baseline, &candidate, exploratory)?,
+        Command::Export {
+            run,
+            format,
+            output,
+        } => export_run(&run, format, output.as_deref())?,
     }
     Ok(())
+}
+
+fn export_run(
+    run_dir: &std::path::Path,
+    format: ExportFormat,
+    output: Option<&std::path::Path>,
+) -> Result<(), String> {
+    validate_run(run_dir)?;
+    let contents = match format {
+        ExportFormat::Json => {
+            let metadata: serde_json::Value = serde_json::from_slice(
+                &fs::read(run_dir.join("run.json")).map_err(|error| error.to_string())?,
+            )
+            .map_err(|error| error.to_string())?;
+            let frames = read_jsonl(&run_dir.join("frames.jsonl"))?;
+            let events = read_jsonl(&run_dir.join("events.jsonl"))?;
+            serde_json::to_string_pretty(&serde_json::json!({
+                "metadata": metadata,
+                "frames": frames,
+                "events": events,
+            }))
+            .map_err(|error| error.to_string())?
+        }
+        ExportFormat::Csv => export_frames_csv(run_dir)?,
+    };
+    if let Some(path) = output {
+        fs::write(path, contents)
+            .map_err(|error| format!("cannot write {}: {error}", path.display()))
+    } else {
+        print!("{contents}");
+        Ok(())
+    }
+}
+
+fn read_jsonl(path: &std::path::Path) -> Result<Vec<serde_json::Value>, String> {
+    let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    text.lines()
+        .map(serde_json::from_str)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("invalid JSONL in {}: {error}", path.display()))
+}
+
+const CSV_METRICS: &[&str] = &[
+    "frame_id",
+    "total_ns",
+    "reactivity_ns",
+    "layout_ns",
+    "spatial_ns",
+    "compile_ns",
+    "raster_ns",
+    "present_ns",
+    "present_interval_ns",
+    "renderer_uploaded_bytes",
+    "renderer_chunk_cache_hits",
+    "renderer_chunk_cache_misses",
+    "renderer_scene_ops",
+    "renderer_rect_vertices",
+    "renderer_glyph_vertices",
+    "renderer_image_vertices",
+];
+
+fn export_frames_csv(run_dir: &std::path::Path) -> Result<String, String> {
+    let frames = read_jsonl(&run_dir.join("frames.jsonl"))?;
+    let mut csv = format!("{}\n", CSV_METRICS.join(","));
+    for frame in frames {
+        for (index, key) in CSV_METRICS.iter().enumerate() {
+            if index > 0 {
+                csv.push(',');
+            }
+            if let Some(value) = frame.get(*key).filter(|value| !value.is_null()) {
+                csv.push_str(&value.to_string());
+            }
+        }
+        csv.push('\n');
+    }
+    Ok(csv)
 }
 
 fn compare_runs(
@@ -758,6 +856,16 @@ mod tests {
 
         assert!(validate_run(&run).is_ok());
         assert!(compare_runs(&run, &run, false).is_ok());
+        let csv = export_frames_csv(&run).unwrap();
+        assert!(csv.starts_with("frame_id,total_ns,"));
+        assert!(csv.contains("1,,,,,,,,,,,,,,,\n"));
+        let json_path = run.join("export.json");
+        export_run(&run, ExportFormat::Json, Some(&json_path)).unwrap();
+        let exported: serde_json::Value =
+            serde_json::from_slice(&fs::read(json_path).unwrap()).unwrap();
+        assert_eq!(exported["metadata"]["git_sha"], "abc");
+        assert_eq!(exported["frames"].as_array().unwrap().len(), 1);
+        assert_eq!(exported["events"].as_array().unwrap().len(), 2);
         fs::write(
             run.join("run.json"),
             concat!(
