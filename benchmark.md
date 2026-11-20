@@ -489,6 +489,8 @@ without the repository runner or benchmark-specific UI in `riode-bench`.
   failures as failed runs rather than leaving them apparently recording.
 - [x] Allow recording one scenario ID directly, in addition to a target's
   declared scenario set.
+- [x] Validate manifest-declared `required_actions` against complete action
+  start/end marker pairs in each stored run.
 - Record run metadata, Git SHA/dirty identity, frames and client action markers.
 - Validate sample completeness and scenario-specific preconditions.
 

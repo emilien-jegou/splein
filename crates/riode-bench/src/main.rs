@@ -131,6 +131,8 @@ struct Scenario {
     timeout_seconds: u64,
     #[serde(default)]
     required_metadata: Vec<String>,
+    #[serde(default)]
+    required_actions: Vec<String>,
     /// Optional target size parameter values; each value produces a separate run.
     #[serde(default)]
     size_ladder: Vec<u64>,
@@ -148,6 +150,7 @@ struct RunMetadata {
     package: String,
     scenarios: Vec<String>,
     required_metadata: Vec<String>,
+    required_actions: Vec<String>,
     scenario_size: Option<u64>,
     size_metadata: Option<String>,
     warmup_frames: u64,
@@ -507,6 +510,7 @@ fn compare_runs(
         ("manifest_git_blob", "benchmark manifest"),
         ("scenarios", "scenarios"),
         ("required_metadata", "scenario preconditions"),
+        ("required_actions", "scenario action preconditions"),
         ("os", "OS"),
         ("kernel", "kernel"),
         ("arch", "architecture"),
@@ -1522,6 +1526,15 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
         .flatten()
         .filter_map(serde_json::Value::as_str)
         .collect();
+    let required_actions: std::collections::HashSet<_> = metadata["required_actions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .collect();
+    if metadata["required_actions"].as_array().is_none() {
+        return Err("run metadata has no required_actions list".into());
+    }
     let scenario_size = metadata["scenario_size"].as_u64();
     let size_metadata = metadata["size_metadata"].as_str();
     if scenario_size.is_some() != size_metadata.is_some() {
@@ -1560,6 +1573,7 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
     let mut started = std::collections::HashSet::new();
     let mut ended = std::collections::HashSet::new();
     let mut active_actions = std::collections::HashSet::new();
+    let mut completed_actions = std::collections::HashSet::new();
     let mut active_treatment: Option<String> = None;
     let mut event_count = 0usize;
     store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
@@ -1592,6 +1606,7 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
                     if !active_actions.remove(name) {
                         return Err(format!("action {name:?} ended without a start marker"));
                     }
+                    completed_actions.insert(name.to_owned());
                 }
                 "frame_present" => {}
                 "metadata" => {
@@ -1661,6 +1676,14 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
     {
         return Err(format!(
             "run is missing required client metadata field {missing:?}"
+        ));
+    }
+    if let Some(missing) = required_actions
+        .iter()
+        .find(|name| !completed_actions.contains(**name))
+    {
+        return Err(format!(
+            "run is missing required action marker pair {missing:?}"
         ));
     }
     if let (Some(expected), Some(field)) = (scenario_size, size_metadata) {
@@ -1850,6 +1873,7 @@ fn record_scenario(
         package: target.package.clone(),
         scenarios: vec![scenario.id.clone()],
         required_metadata: scenario.required_metadata.clone(),
+        required_actions: scenario.required_actions.clone(),
         scenario_size,
         size_metadata: scenario.size_metadata.clone(),
         warmup_frames: scenario.warmup_frames,
@@ -2105,7 +2129,8 @@ mod tests {
             "target_triple": "test",
             "rustc": "test",
             "scenarios": ["scene"],
-            "required_metadata": ["logical_rows"]
+            "required_metadata": ["logical_rows"],
+            "required_actions": ["scroll"]
         });
         store.ensure_run("test-run").unwrap();
         store
@@ -2290,6 +2315,21 @@ mod tests {
             .put_metadata("test-run", &serde_json::to_vec(&metadata).unwrap())
             .unwrap();
         store.flush().unwrap();
+        let mut unmet_action = metadata.clone();
+        unmet_action["required_actions"] = serde_json::json!(["missing_action"]);
+        store
+            .put_metadata("test-run", &serde_json::to_vec(&unmet_action).unwrap())
+            .unwrap();
+        store.flush().unwrap();
+        drop(store);
+        assert!(validate_run(&run, "test-run")
+            .unwrap_err()
+            .contains("missing_action"));
+        let store = BenchStore::open(&run).unwrap();
+        store
+            .put_metadata("test-run", &serde_json::to_vec(&metadata).unwrap())
+            .unwrap();
+        store.flush().unwrap();
         let mut dirty_metadata = metadata;
         dirty_metadata["dirty_tree"] = serde_json::Value::Bool(true);
         store
@@ -2364,6 +2404,7 @@ mod tests {
                     repetitions: 1,
                     timeout_seconds: 600,
                     required_metadata: vec!["rows".into()],
+                    required_actions: Vec::new(),
                     size_ladder,
                     size_metadata: Some("rows".into()),
                 }],
@@ -2635,6 +2676,15 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                         "scenario {:?} has an invalid required metadata name",
                         scenario.id
                     ));
+                }
+                let mut action_names = std::collections::HashSet::new();
+                for action in &scenario.required_actions {
+                    if action.is_empty() || action.len() > 128 || !action_names.insert(action) {
+                        return Err(format!(
+                            "scenario {:?} required_actions must contain unique names of 1..=128 bytes",
+                            scenario.id
+                        ));
+                    }
                 }
                 if !required_metadata.insert(name) {
                     return Err(format!(
