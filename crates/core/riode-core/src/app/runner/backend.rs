@@ -70,6 +70,15 @@ pub struct QuadEngineStat {
     pub raster_ms: f32,
 }
 
+/// Backend facts available after renderer and device initialization.
+#[derive(Clone, Debug, Default)]
+pub struct BackendStartupInfo {
+    pub renderer: String,
+    pub device: Option<String>,
+    pub surface: Option<String>,
+    pub software_rendering: bool,
+}
+
 /// Presents compiled frames to an OS window surface.
 pub trait Backend {
     /// Resizes the surface and any retained rasterizer buffers.
@@ -77,6 +86,15 @@ pub trait Backend {
 
     /// Human-readable backend tag, e.g. `"CPU"` or `"GPU"`.
     fn tag(&self) -> &'static str;
+
+    /// Startup details for the development console. Backends without extra
+    /// details inherit their renderer tag.
+    fn startup_info(&self) -> BackendStartupInfo {
+        BackendStartupInfo {
+            renderer: self.tag().to_owned(),
+            ..BackendStartupInfo::default()
+        }
+    }
 
     /// Whether this backend can expose its framebuffer to a scanline post-process pass.
     fn supports_scanline(&self) -> bool {
@@ -104,5 +122,4 @@ pub trait Backend {
 ///
 /// Desktop-only: headless embedders implement [`Backend`] directly without windows.
 #[cfg(feature = "desktop")]
-pub type BackendFactory =
-    fn(Arc<Window>, u32, u32) -> Result<Box<dyn Backend>, BackendError>;
+pub type BackendFactory = fn(Arc<Window>, u32, u32) -> Result<Box<dyn Backend>, BackendError>;

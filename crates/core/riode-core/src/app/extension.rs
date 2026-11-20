@@ -23,6 +23,12 @@ pub struct OverlayCaps {
 
 /// Extension hooks for events, telemetry, scene overlays, and presentation.
 pub trait AppExtension {
+    /// Requests a full rebuild through an extension-owned reload mechanism.
+    /// Returns true when the request was handled.
+    fn on_console_reload(&mut self) -> bool {
+        false
+    }
+
     /// Handles native window input events; returns true if redraw requested.
     /// Desktop-only: headless embedders drive `Engine` directly.
     #[cfg(feature = "desktop")]

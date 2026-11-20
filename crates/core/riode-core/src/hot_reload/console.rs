@@ -1,0 +1,709 @@
+// Responsibility: Human-readable development lifecycle output.
+
+use crate::app::runner::BackendStartupInfo;
+use std::io::{self, IsTerminal, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+// Crossterm raw mode disables the terminal's automatic LF-to-CRLF mapping.
+// Emit explicit CRLF so console output stays left-aligned while key controls
+// are active.
+macro_rules! writeln {
+    ($writer:expr, $($arg:tt)*) => {
+        std::io::Write::write_fmt(
+            &mut $writer,
+            format_args!("{}\r\n", format_args!($($arg)*)),
+        )
+    };
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DevConsole {
+    #[default]
+    Normal,
+    Verbose,
+    Off,
+}
+
+impl DevConsole {
+    fn enabled(self) -> bool {
+        self != Self::Off
+    }
+}
+
+fn styled(code: &str, text: &str) -> String {
+    if std::env::var_os("NO_COLOR").is_none() && io::stderr().is_terminal() {
+        format!("\x1b[{code}m{text}\x1b[0m")
+    } else {
+        text.to_owned()
+    }
+}
+
+fn line(mark: &str, heading: &str, detail: Option<String>) {
+    let mut spinner = spinner_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut stderr = io::stderr().lock();
+    if spinner.active && spinner.interactive {
+        let _ = write!(stderr, "\r\x1b[2K");
+    }
+    spinner.active = false;
+    let detail = detail.unwrap_or_default();
+    let _ = writeln!(
+        stderr,
+        "{}  {mark} {heading}{}{}",
+        local_time(),
+        if detail.is_empty() { "" } else { " · " },
+        detail
+    );
+}
+
+fn erase_build_display(state: &mut SpinnerState, stderr: &mut io::StderrLock<'_>) {
+    let terminal_ui =
+        io::stderr().is_terminal() && std::env::var("TERM").map_or(true, |term| term != "dumb");
+    if terminal_ui {
+        if state.active && state.interactive {
+            if state.diagnostic_rows > 0 {
+                let _ = write!(stderr, "\x1b[{}A", state.diagnostic_rows);
+            }
+            let _ = write!(
+                stderr,
+                "\r\x1b[{}M\x1b[?25h",
+                state.diagnostic_rows.saturating_add(1)
+            );
+        } else if state.diagnostic_rows > 0 {
+            let _ = write!(
+                stderr,
+                "\x1b[{}A\r\x1b[{}M",
+                state.diagnostic_rows, state.diagnostic_rows
+            );
+        }
+        let _ = stderr.flush();
+    }
+    state.active = false;
+    state.diagnostic_rows = 0;
+    state.last_failure = None;
+}
+
+fn completed_line(mark: &str, heading: &str, detail: Option<String>) {
+    let mut state = spinner_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut stderr = io::stderr().lock();
+    erase_build_display(&mut state, &mut stderr);
+    let detail = detail.unwrap_or_default();
+    let _ = writeln!(
+        stderr,
+        "{}  {mark} {heading}{}{}",
+        local_time(),
+        if detail.is_empty() { "" } else { " · " },
+        detail
+    );
+}
+
+struct SpinnerState {
+    active: bool,
+    interactive: bool,
+    frame: usize,
+    last_paint: Instant,
+    build_started: Instant,
+    timestamp: String,
+    source: String,
+    session_started: Option<Instant>,
+    reloads: u64,
+    failed_builds: u64,
+    compact_errors: bool,
+    diagnostic_rows: usize,
+    building_label: &'static str,
+    last_failure: Option<Vec<CompactDiagnostic>>,
+}
+
+fn spinner_state() -> &'static Mutex<SpinnerState> {
+    static STATE: OnceLock<Mutex<SpinnerState>> = OnceLock::new();
+    STATE.get_or_init(|| {
+        Mutex::new(SpinnerState {
+            active: false,
+            interactive: false,
+            frame: 0,
+            last_paint: Instant::now(),
+            build_started: Instant::now(),
+            timestamp: String::new(),
+            source: String::new(),
+            session_started: None,
+            reloads: 0,
+            failed_builds: 0,
+            compact_errors: false,
+            diagnostic_rows: 0,
+            building_label: "Building…",
+            last_failure: None,
+        })
+    })
+}
+
+fn paint_spinner(stderr: &mut io::StderrLock<'_>, state: &SpinnerState, clear_line: bool) {
+    const FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+    let frame = styled("1;36", FRAMES[state.frame % FRAMES.len()]);
+    let source = if state.source.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", styled("2", &state.source))
+    };
+    let clear = if clear_line {
+        "\x1b[?25l\r\x1b[2K"
+    } else {
+        "\r"
+    };
+    let elapsed = format_duration(state.build_started.elapsed());
+    let line = format!(
+        "{clear}{}  {frame} {}{source} · {:>8}",
+        state.timestamp,
+        styled("1;33", state.building_label),
+        elapsed
+    );
+    let _ = stderr.write_all(line.as_bytes());
+    let _ = stderr.flush();
+}
+
+pub(crate) fn finish_spinner() {
+    let mut state = spinner_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if state.active && state.interactive {
+        let mut stderr = io::stderr().lock();
+        let _ = write!(stderr, "\r\x1b[2K\x1b[?25h");
+        let _ = stderr.flush();
+    }
+    state.active = false;
+}
+
+pub(crate) fn finish_build() {
+    let mut state = spinner_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut stderr = io::stderr().lock();
+    erase_build_display(&mut state, &mut stderr);
+}
+
+pub(crate) fn relative_path(path: &Path) -> String {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    path.strip_prefix(cwd).unwrap_or(path).display().to_string()
+}
+
+fn source_summary(paths: &[PathBuf], fallback: &Path) -> String {
+    let mut unique = Vec::new();
+    for path in paths {
+        let path = relative_path(path);
+        if !unique.contains(&path) {
+            unique.push(path);
+        }
+    }
+    if unique.is_empty() {
+        return relative_path(fallback);
+    }
+    let mut summary = unique[0].clone();
+    if unique.len() > 1 {
+        summary.push_str(&format!(" (+{} more)", unique.len() - 1));
+    }
+    summary
+}
+
+pub(crate) fn startup(
+    mode: DevConsole,
+    title: &str,
+    build_engine: Option<&str>,
+    backend: &BackendStartupInfo,
+    watching: Option<&Path>,
+    hot_reload: bool,
+    elapsed: Duration,
+) {
+    if !mode.enabled() {
+        return;
+    }
+    {
+        let mut state = spinner_state()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state.session_started = Some(
+            Instant::now()
+                .checked_sub(elapsed)
+                .unwrap_or_else(Instant::now),
+        );
+        state.reloads = 0;
+        state.failed_builds = 0;
+        state.compact_errors = false;
+        state.last_failure = None;
+    }
+    let mut stderr = io::stderr().lock();
+    let _ = writeln!(
+        stderr,
+        "{} {}",
+        styled("1;36", "◆ RIODE"),
+        styled(
+            "2",
+            if cfg!(debug_assertions) {
+                "· development mode"
+            } else {
+                "· production mode"
+            }
+        )
+    );
+    let _ = writeln!(
+        stderr,
+        "  {} {}",
+        styled("1", &format!("{:<13}", "Title")),
+        styled("1;34", title)
+    );
+    if let Some(engine) = build_engine {
+        let _ = writeln!(
+            stderr,
+            "  {} {engine}",
+            styled("36", &format!("{:<13}", "Build engine"))
+        );
+    }
+    let _ = writeln!(
+        stderr,
+        "  {} {}",
+        styled("36", &format!("{:<13}", "Renderer")),
+        backend.renderer
+    );
+    if let Some(device) = backend.device.as_deref() {
+        let _ = writeln!(
+            stderr,
+            "  {} {}",
+            styled("36", &format!("{:<13}", "Device")),
+            device
+        );
+    }
+    if let Some(surface) = backend.surface.as_deref() {
+        let _ = writeln!(
+            stderr,
+            "  {} {}",
+            styled("36", &format!("{:<13}", "Surface")),
+            surface
+        );
+    }
+    if let Some(path) = watching {
+        let _ = writeln!(
+            stderr,
+            "  {} {}{}",
+            styled("36", &format!("{:<13}", "Watching")),
+            relative_path(path),
+            if hot_reload {
+                styled("2", " (hot-reload)")
+            } else {
+                String::new()
+            }
+        );
+    }
+    if backend.software_rendering {
+        let _ = writeln!(
+            stderr,
+            "{}",
+            styled("1;33", "⚠ Software rendering active · CPU device selected")
+        );
+    }
+    if input_available() && hot_reload {
+        let _ = writeln!(
+            stderr,
+            "  {}",
+            styled("2", "r force reload · s compact/expand errors · q quit")
+        );
+    } else if input_available() {
+        let _ = writeln!(
+            stderr,
+            "  {}",
+            styled("2", "s compact/expand errors · q quit")
+        );
+    }
+    let _ = writeln!(
+        stderr,
+        "\n{}  {} {}",
+        local_time(),
+        styled("1;32", "✓ Ready"),
+        styled("1;33", &format!("· {}", format_duration(elapsed)))
+    );
+}
+
+pub(crate) fn input_available() -> bool {
+    io::stdin().is_terminal()
+        && io::stderr().is_terminal()
+        && std::env::var("TERM").map_or(true, |term| term != "dumb")
+}
+
+pub(crate) fn toggle_summary_mode() {
+    let (compact_errors, diagnostics, old_rows) = {
+        let mut state = spinner_state()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state.compact_errors = !state.compact_errors;
+        let diagnostics = state.last_failure.clone();
+        let old_rows = state.diagnostic_rows;
+        (state.compact_errors, diagnostics, old_rows)
+    };
+    let Some(diagnostics) = diagnostics else {
+        return;
+    };
+    if !input_available() {
+        return;
+    }
+    let mut state = spinner_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if state.active || old_rows == 0 {
+        return;
+    }
+    let mut stderr = io::stderr().lock();
+    if io::stderr().is_terminal() && std::env::var("TERM").map_or(true, |term| term != "dumb") {
+        let _ = write!(stderr, "\x1b[{old_rows}A\r\x1b[{old_rows}M");
+    }
+    state.diagnostic_rows = render_error_diagnostics(&mut stderr, &diagnostics, compact_errors);
+    let _ = stderr.flush();
+}
+
+pub(crate) fn build_started(
+    mode: DevConsole,
+    sources: &[PathBuf],
+    fallback: &Path,
+    preparing_hot_reload: bool,
+) {
+    if !mode.enabled() {
+        return;
+    }
+    let interactive =
+        io::stderr().is_terminal() && std::env::var("TERM").map_or(true, |term| term != "dumb");
+    let mut state = spinner_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut stderr = io::stderr().lock();
+    state.active = true;
+    state.interactive = interactive;
+    state.frame = 0;
+    state.last_paint = Instant::now();
+    state.build_started = Instant::now();
+    state.timestamp = local_time();
+    state.source = if preparing_hot_reload {
+        String::new()
+    } else {
+        source_summary(sources, fallback)
+    };
+    state.building_label = if preparing_hot_reload {
+        "Preparing hot-reload…"
+    } else {
+        "Building…"
+    };
+    if interactive {
+        paint_spinner(&mut stderr, &state, true);
+    } else {
+        let _ = writeln!(
+            stderr,
+            "{}  {}{}",
+            state.timestamp,
+            state.building_label,
+            if state.source.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", state.source)
+            }
+        );
+    }
+}
+
+pub(crate) fn building(mode: DevConsole) {
+    if !mode.enabled() {
+        return;
+    }
+    let mut state = spinner_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut stderr = io::stderr().lock();
+    if state.active && state.interactive && state.last_paint.elapsed() >= Duration::from_millis(90)
+    {
+        state.frame = state.frame.wrapping_add(1);
+        state.last_paint = Instant::now();
+        paint_spinner(&mut stderr, &state, false);
+    }
+}
+
+pub(crate) fn build_failed(
+    mode: DevConsole,
+    elapsed: Duration,
+    log: &[String],
+    sources: &[PathBuf],
+) {
+    if !mode.enabled() {
+        return;
+    }
+    spinner_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .failed_builds += 1;
+    let compact_errors = spinner_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .compact_errors;
+    let mut diagnostics: Vec<_> = compact_diagnostics(log)
+        .into_iter()
+        .filter(|diagnostic| diagnostic.severity == Severity::Error)
+        .collect();
+    diagnostics.sort_by_key(|diagnostic| match diagnostic.severity {
+        Severity::Error => 0,
+        Severity::Warning => 1,
+    });
+    let errors = diagnostics.len();
+    let counts = if errors == 0 {
+        String::new()
+    } else {
+        format!(" · {errors} error{}", if errors == 1 { "" } else { "s" })
+    };
+    completed_line(
+        &styled("31", "✗"),
+        &styled("1", "Build failed"),
+        Some(format!(
+            "{}{}   {}",
+            styled("1;33", &format_duration(elapsed)),
+            styled("2", &counts),
+            styled("2", &source_summary(sources, Path::new(".")))
+        )),
+    );
+    let mut stderr = io::stderr().lock();
+    let diagnostic_rows = render_error_diagnostics(&mut stderr, &diagnostics, compact_errors);
+    let mut state = spinner_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    state.diagnostic_rows = diagnostic_rows;
+    state.last_failure = Some(diagnostics);
+}
+
+fn render_error_diagnostics(
+    mut stderr: &mut io::StderrLock<'_>,
+    diagnostics: &[CompactDiagnostic],
+    compact: bool,
+) -> usize {
+    let mut rows = 0;
+    for (index, diagnostic) in diagnostics.iter().enumerate() {
+        let severity = styled("1;31", &diagnostic.prefix);
+        let badge = styled("41;97", &format!(" {} ", index + 1));
+        if compact {
+            let locations = diagnostic.locations.join(" · ");
+            let suffix = if locations.is_empty() {
+                String::new()
+            } else {
+                format!(" {} {}", styled("2", "·"), styled("36", &locations))
+            };
+            let _ = writeln!(
+                stderr,
+                "  {badge} {severity}: {}{suffix}",
+                diagnostic.message
+            );
+            rows += rendered_rows(&format!(
+                "  {} {}: {}{}",
+                format!(" {} ", index + 1),
+                diagnostic.prefix,
+                diagnostic.message,
+                if locations.is_empty() {
+                    String::new()
+                } else {
+                    format!(" · {locations}")
+                }
+            ));
+        } else {
+            let _ = writeln!(stderr, "  {badge} {severity}: {}", diagnostic.message);
+            rows += rendered_rows(&format!(
+                "  {} {}: {}",
+                format!(" {} ", index + 1),
+                diagnostic.prefix,
+                diagnostic.message
+            ));
+            for location in &diagnostic.locations {
+                let _ = writeln!(
+                    stderr,
+                    "       {} {}",
+                    styled("36", "-->"),
+                    styled("2", location)
+                );
+                rows += rendered_rows(&format!("       --> {location}"));
+            }
+        }
+    }
+    rows
+}
+
+fn rendered_rows(line: &str) -> usize {
+    #[cfg(feature = "desktop")]
+    let width = crossterm::terminal::size()
+        .map(|(width, _)| usize::from(width.max(1)))
+        .unwrap_or(usize::MAX);
+    #[cfg(not(feature = "desktop"))]
+    let width = usize::MAX;
+    let chars = strip_ansi(line).chars().count().max(1);
+    chars.div_ceil(width)
+}
+
+pub(crate) fn session_ended() {
+    finish_spinner();
+    let summary = {
+        let mut state = spinner_state()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state
+            .session_started
+            .take()
+            .map(|started| (started.elapsed(), state.reloads, state.failed_builds))
+    };
+    let Some((elapsed, reloads, failed_builds)) = summary else {
+        return;
+    };
+    line(
+        &styled("1;36", "■"),
+        &styled("1", "Development session ended"),
+        Some(styled(
+            "2",
+            &format!(
+                "{} · {reloads} reloads · {failed_builds} failed builds",
+                format_duration(elapsed)
+            ),
+        )),
+    );
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Severity {
+    Error,
+    Warning,
+}
+
+#[derive(Clone)]
+struct CompactDiagnostic {
+    severity: Severity,
+    prefix: String,
+    message: String,
+    locations: Vec<String>,
+}
+
+fn compact_diagnostics(log: &[String]) -> Vec<CompactDiagnostic> {
+    let mut diagnostics: Vec<CompactDiagnostic> = Vec::new();
+    for raw in log {
+        let line = strip_ansi(raw);
+        let trimmed = line.trim();
+        let header = if trimmed.starts_with("error:")
+            || trimmed.starts_with("error[")
+            || trimmed.starts_with("warning:")
+            || trimmed.starts_with("warning[")
+        {
+            let (prefix, message) = trimmed.split_once(':').unwrap_or((trimmed, ""));
+            if message.contains("could not compile") || message.contains("aborting due to") {
+                continue;
+            }
+            Some((
+                if prefix.starts_with("error") {
+                    Severity::Error
+                } else {
+                    Severity::Warning
+                },
+                prefix.to_owned(),
+                message.trim().to_owned(),
+            ))
+        } else {
+            None
+        };
+
+        if let Some((severity, prefix, message)) = header {
+            diagnostics.push(CompactDiagnostic {
+                severity,
+                prefix,
+                message,
+                locations: Vec::new(),
+            });
+            continue;
+        }
+
+        if let Some(location) = trimmed.strip_prefix("-->") {
+            if let Some(current) = diagnostics.last_mut() {
+                let location = location.trim().to_owned();
+                if !current.locations.contains(&location) {
+                    current.locations.push(location);
+                }
+            }
+        }
+    }
+    diagnostics
+}
+
+fn strip_ansi(input: &str) -> String {
+    let mut output = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            for code in chars.by_ref() {
+                if ('@'..='~').contains(&code) {
+                    break;
+                }
+            }
+        } else {
+            output.push(ch);
+        }
+    }
+    output
+}
+
+pub(crate) fn reload_succeeded(mode: DevConsole, build_time: Duration, reload_time: Duration) {
+    if !mode.enabled() {
+        return;
+    }
+    spinner_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .reloads += 1;
+    completed_line(
+        &styled("1;36", "⚙"),
+        &styled("1", "Hot-reload ready"),
+        Some(styled(
+            "1;33",
+            &format_duration(build_time.saturating_add(reload_time)),
+        )),
+    );
+}
+
+pub(crate) fn reload_failed(mode: DevConsole, detail: &str) {
+    if mode.enabled() {
+        completed_line(
+            &styled("31", "✗"),
+            &styled("1", "Reload failed"),
+            Some(styled("2", detail)),
+        );
+    }
+}
+
+fn format_duration(duration: Duration) -> String {
+    let seconds = duration.as_secs_f64();
+    if seconds >= 1.0 {
+        format!("{seconds:.2}s")
+    } else if seconds >= 0.001 {
+        format!("{:.1}ms", seconds * 1000.0)
+    } else {
+        format!("{}µs", duration.as_micros())
+    }
+}
+
+fn local_time() -> String {
+    let mut timestamp: libc::time_t = 0;
+    unsafe {
+        libc::time(&mut timestamp);
+        let mut local: libc::tm = std::mem::zeroed();
+        #[cfg(unix)]
+        let success = !libc::localtime_r(&timestamp, &mut local).is_null();
+        #[cfg(windows)]
+        let success = libc::localtime_s(&mut local, &timestamp) == 0;
+        #[cfg(not(any(unix, windows)))]
+        let success = false;
+        if success {
+            return format!(
+                "{:02}:{:02}:{:02}",
+                local.tm_hour, local.tm_min, local.tm_sec
+            );
+        }
+    }
+    "--:--:--".to_owned()
+}

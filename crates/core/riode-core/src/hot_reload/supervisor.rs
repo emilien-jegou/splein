@@ -7,6 +7,7 @@ use super::events::{SupervisorEvent, SupervisorState};
 use super::freshness::{decide_freshness, max_mtime_under, FreshDecision};
 use super::noise::is_temp_noise;
 use super::watcher::{is_build_trigger, FileWatcher};
+use super::{console, DevConsole};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -21,15 +22,25 @@ pub struct DevSupervisor {
     build_started: Option<Instant>,
     build_log: PathBuf,
     source_files: Vec<PathBuf>,
+    pending_sources: Vec<PathBuf>,
+    build_sources: Vec<PathBuf>,
     last_trigger_sources: Option<SystemTime>,
     last_freshness_check: Instant,
     last_change_time: Option<Instant>,
     dirty_during_build: bool,
+    initial_build_pending: bool,
     has_failure: bool,
+    hot_reload_ready: bool,
+    console: DevConsole,
+    last_build_duration: Option<Duration>,
 }
 
 impl DevSupervisor {
     pub fn new(runner: Box<dyn BuildRunner>) -> Self {
+        Self::with_console(runner, DevConsole::Normal)
+    }
+
+    pub fn with_console(runner: Box<dyn BuildRunner>, console: DevConsole) -> Self {
         let watch_dir = runner.watch_dir();
         let manifest_path = runner.manifest_path();
         let lib_path = runner.lib_path();
@@ -38,14 +49,8 @@ impl DevSupervisor {
         watcher.watch(&watch_dir);
         watcher.watch(&manifest_path);
 
-        tracing::info!(
-            "riode: hot-reload armed for `{}` | watching: {} | target: {}",
-            runner.target_id(),
-            watch_dir.display(),
-            lib_path.display()
-        );
-
-        let build_log = std::env::temp_dir().join(format!("riode-build-{}.log", std::process::id()));
+        let build_log =
+            std::env::temp_dir().join(format!("riode-build-{}.log", std::process::id()));
 
         Self {
             runner,
@@ -55,11 +60,35 @@ impl DevSupervisor {
             build_started: None,
             build_log,
             source_files: Vec::new(),
+            pending_sources: Vec::new(),
+            build_sources: Vec::new(),
             last_trigger_sources: None,
             last_freshness_check: Instant::now() - FRESHNESS_INTERVAL,
             last_change_time: None,
             dirty_during_build: false,
+            initial_build_pending: true,
             has_failure: false,
+            hot_reload_ready: false,
+            console,
+            last_build_duration: None,
+        }
+    }
+
+    pub fn take_build_duration(&mut self) -> Option<Duration> {
+        self.last_build_duration.take()
+    }
+
+    pub fn request_rebuild(&mut self) {
+        self.has_failure = false;
+        let watch_dir = self.runner.watch_dir();
+        if !self.pending_sources.contains(&watch_dir) {
+            self.pending_sources.push(watch_dir);
+        }
+        if self.active_build.is_some() {
+            self.dirty_during_build = true;
+            self.last_change_time = Some(Instant::now());
+        } else {
+            self.last_change_time = Some(Instant::now() - DEBOUNCE_INTERVAL);
         }
     }
 
@@ -81,6 +110,12 @@ impl DevSupervisor {
         if watcher_hit {
             tracing::debug!("riode: hot-reload detected changes: {changed:?}");
             self.last_change_time = Some(Instant::now());
+            self.has_failure = false;
+            for path in changed {
+                if !self.pending_sources.contains(&path) {
+                    self.pending_sources.push(path);
+                }
+            }
         }
 
         if self.active_build.is_some() {
@@ -88,6 +123,20 @@ impl DevSupervisor {
                 self.dirty_during_build = true;
             }
             return self.poll_active_build();
+        }
+
+        // Prepare the hot-reload library once at startup even when watcher
+        // events and freshness checks report no changes. This is the baseline
+        // build that makes future source edits reloadable.
+        if self.initial_build_pending {
+            self.initial_build_pending = false;
+            self.last_change_time = None;
+            self.spawn_build("initial hot-reload preparation");
+            if self.active_build.is_some() {
+                return SupervisorEvent::Building;
+            }
+            self.initial_build_pending = true;
+            return SupervisorEvent::Idle;
         }
 
         if let Some(change_time) = self.last_change_time {
@@ -101,7 +150,10 @@ impl DevSupervisor {
             }
         }
 
-        if self.last_freshness_check.elapsed() >= FRESHNESS_INTERVAL {
+        // A failed build leaves source mtimes newer than the last loaded
+        // library. Do not let the freshness fallback retry that same failure
+        // every interval; after failure, wait for a new watcher event.
+        if !self.has_failure && self.last_freshness_check.elapsed() >= FRESHNESS_INTERVAL {
             if let Some(max_src) = self.max_source_mtime() {
                 let (decision, baseline) = decide_freshness(
                     max_src,
@@ -133,11 +185,18 @@ impl DevSupervisor {
             return SupervisorEvent::Idle;
         };
         match build.poll_status() {
-            Ok(BuildStatus::Running) => SupervisorEvent::Building,
+            Ok(BuildStatus::Running) => {
+                console::building(self.console);
+                SupervisorEvent::Building
+            }
             Ok(BuildStatus::Success) => {
                 self.active_build = None;
-                let elapsed = self.build_started.take().map(|t| t.elapsed()).unwrap_or_default();
-                tracing::info!("riode: hot-reload build finished in {:.2}s", elapsed.as_secs_f32());
+                let elapsed = self
+                    .build_started
+                    .take()
+                    .map(|t| t.elapsed())
+                    .unwrap_or_default();
+                self.last_build_duration = Some(elapsed);
 
                 // Load + refresh the source set BEFORE honoring the dirty
                 // flag: with no depinfo yet, poll-time "changes" during a
@@ -146,30 +205,50 @@ impl DevSupervisor {
                 // next dirty verdict authoritative.
                 let loaded = self.loader.refresh();
                 if loaded {
-                    self.has_failure = false;
                     self.refresh_source_set();
                 }
+                self.hot_reload_ready |= loaded || self.loader.is_loaded();
                 if self.dirty_during_build && !self.source_files.is_empty() {
                     self.dirty_during_build = false;
+                    for path in self.build_sources.drain(..) {
+                        if !self.pending_sources.contains(&path) {
+                            self.pending_sources.push(path);
+                        }
+                    }
                     self.spawn_build("sources changed during build");
                     return SupervisorEvent::Building;
                 }
                 if loaded {
+                    self.build_sources.clear();
                     SupervisorEvent::LibraryReady
                 } else {
-                    tracing::info!("riode: build succeeded but output library unchanged");
+                    console::finish_build();
+                    self.build_sources.clear();
+                    self.last_build_duration = None;
+                    tracing::debug!("riode: build succeeded but output library unchanged");
                     SupervisorEvent::BuildSettled
                 }
             }
             Ok(BuildStatus::Failed { code }) => {
                 self.active_build = None;
-                self.build_started = None;
+                let elapsed = self
+                    .build_started
+                    .take()
+                    .map(|t| t.elapsed())
+                    .unwrap_or_default();
                 self.has_failure = true;
-                let log = read_tail(&self.build_log, 20);
-                tracing::warn!("riode: hot-reload build failed (exit {code:?})");
-                for line in &log {
-                    tracing::warn!("riode: build | {line}");
-                }
+                // A failed build is the recovery boundary: watcher notifications
+                // accumulated while Cargo was running can be delayed duplicates
+                // of the triggering save. Report this failure once, then wait
+                // for a fresh edit instead of immediately compiling the same
+                // broken source again.
+                self.dirty_during_build = false;
+                self.last_change_time = None;
+                self.pending_sources.clear();
+                let log = read_tail(&self.build_log, 200);
+                console::build_failed(self.console, elapsed, &log, &self.build_sources);
+                self.build_sources.clear();
+                tracing::debug!("riode: hot-reload build failed (exit {code:?})");
                 SupervisorEvent::BuildFailed {
                     cause: format!("build failed for {}", self.runner.target_id()),
                     log,
@@ -178,7 +257,8 @@ impl DevSupervisor {
             Err(e) => {
                 self.active_build = None;
                 self.build_started = None;
-                tracing::warn!("riode: build poll error: {e}");
+                console::reload_failed(self.console, &format!("Unable to read build status: {e}"));
+                tracing::debug!("riode: build poll error: {e}");
                 SupervisorEvent::BuildSettled
             }
         }
@@ -186,9 +266,22 @@ impl DevSupervisor {
 
     fn spawn_build(&mut self, reason: &str) {
         if self.active_build.is_none() {
+            let preparing_hot_reload = !self.hot_reload_ready;
+            let sources = if self.pending_sources.is_empty() {
+                vec![self.runner.watch_dir()]
+            } else {
+                std::mem::take(&mut self.pending_sources)
+            };
             match self.runner.spawn_build(&self.build_log, reason) {
                 Ok(process) => {
-                    tracing::info!(
+                    self.build_sources = sources;
+                    console::build_started(
+                        self.console,
+                        &self.build_sources,
+                        &self.runner.watch_dir(),
+                        preparing_hot_reload,
+                    );
+                    tracing::debug!(
                         "riode: hot-reload building `{}` ({reason}); log: {}",
                         self.runner.target_id(),
                         self.build_log.display()
@@ -197,6 +290,8 @@ impl DevSupervisor {
                     self.active_build = Some(process);
                 }
                 Err(e) => {
+                    self.pending_sources = sources;
+                    console::reload_failed(self.console, &format!("Could not start build: {e}"));
                     tracing::error!(
                         "riode: failed to spawn build for `{}`: {e}",
                         self.runner.target_id()

@@ -3,7 +3,7 @@
 use riode::hot_reload::builder::cargo::CargoRunner;
 use riode::hot_reload::builder::BuildRunner;
 use riode::hot_reload::contract::LoadedUiContract;
-use riode::hot_reload::{ComponentReloadExtension, DylibReloader, HotWindowInfo};
+use riode::hot_reload::{DylibReloader, HotWindowInfo};
 use riode::prelude::*;
 use std::ffi::{c_char, CStr};
 use std::path::PathBuf;
@@ -39,7 +39,7 @@ pub extern "Rust" fn devkit_run(
     example: *const c_char,
     workspace_root: *const c_char,
 ) {
-    riode::hot_reload::init_dev_logging();
+    riode::hot_reload::init_dev_logging(riode::hot_reload::DevConsole::Normal);
     let example_raw = parse_c_str(example);
     let example = (!example_raw.is_empty()).then(|| example_raw.to_string());
     let package = parse_c_str(package).to_string();
@@ -63,7 +63,10 @@ pub extern "Rust" fn devkit_run(
 
     let build_log = std::env::temp_dir().join(format!("riode-hot-boot-{}.log", std::process::id()));
     if let Err(tail) = runner.blocking_build(&build_log) {
-        eprintln!("riode: hot-reload boot build failed; log: {}", build_log.display());
+        eprintln!(
+            "riode: hot-reload boot build failed; log: {}",
+            build_log.display()
+        );
         for line in &tail {
             eprintln!("riode: hot-reload build | {line}");
         }
@@ -71,14 +74,12 @@ pub extern "Rust" fn devkit_run(
     }
 
     let (info, title) = read_boot_chrome(&runner);
-    let ext = ComponentReloadExtension::new(Box::new(runner));
-
     App::config()
         .title(title)
         .size(info.width.max(1), info.height.max(1))
         .font("Inter", riode::text::DEFAULT_FONT)
         .background(Color::hex(info.background))
         .backend_factory(crate::wgpu::create_backend)
-        .extension(ext)
+        .hot_reload_with(runner)
         .run(placeholder);
 }

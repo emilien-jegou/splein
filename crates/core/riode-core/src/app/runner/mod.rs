@@ -3,17 +3,19 @@
 mod adapters;
 pub mod backend;
 pub mod clipboard;
+#[cfg(feature = "desktop")]
+mod console_input;
 pub(crate) mod frame_flow;
 pub mod pacing;
 #[cfg(feature = "desktop")]
 pub mod pointer;
 
-pub use backend::{
-    Backend, DamageResolver, FramePostProcess, Present, PresentReport, QuadEngineStat,
-    SurfaceRequest,
-};
 #[cfg(feature = "desktop")]
 pub use backend::BackendFactory;
+pub use backend::{
+    Backend, BackendStartupInfo, DamageResolver, FramePostProcess, Present, PresentReport,
+    QuadEngineStat, SurfaceRequest,
+};
 pub use pacing::FpsLimit;
 
 #[cfg(feature = "desktop")]
@@ -52,7 +54,14 @@ pub fn run_event_loop(
     mut backend: Box<dyn Backend>,
     mut extensions: Vec<Box<dyn AppExtension>>,
     fps_limit: FpsLimit,
+    dev_console: crate::hot_reload::DevConsole,
+    hot_reload: bool,
 ) {
+    let console_input = console_input::ConsoleInput::start(
+        event_loop.create_proxy(),
+        dev_console != crate::hot_reload::DevConsole::Off,
+        hot_reload,
+    );
     let mut pending_resize: Option<(u32, u32)> = None;
     let mut last_activity = Instant::now();
     let mut last_present = Instant::now();
@@ -132,6 +141,25 @@ pub fn run_event_loop(
             }
             Event::UserEvent(()) => {
                 last_activity = Instant::now();
+                for command in console_input.drain() {
+                    match command {
+                        console_input::ConsoleKey::Quit => elwt.exit(),
+                        console_input::ConsoleKey::Reload => {
+                            let handled = extensions
+                                .iter_mut()
+                                .any(|extension| extension.on_console_reload());
+                            if !handled {
+                                crate::hot_reload::console::reload_failed(
+                                    dev_console,
+                                    "Hot reload is not enabled for this app.",
+                                );
+                            }
+                        }
+                        console_input::ConsoleKey::ToggleSummary => {
+                            crate::hot_reload::console::toggle_summary_mode();
+                        }
+                    }
+                }
                 redraw_pending = true;
             }
             Event::AboutToWait => handle_idle_pacing(
@@ -147,6 +175,9 @@ pub fn run_event_loop(
             Event::Resumed => {
                 redraw_pending = true;
                 window.request_redraw();
+            }
+            Event::LoopExiting => {
+                crate::hot_reload::console::session_ended();
             }
             _ => {}
         })

@@ -4,6 +4,7 @@ pub mod abi;
 pub mod builder;
 pub mod chrome;
 pub mod component;
+pub mod console;
 pub mod contract;
 pub mod depinfo;
 pub mod dylib;
@@ -23,6 +24,7 @@ pub use builder::cargo::CargoRunner;
 pub use builder::BuildRunner;
 pub use chrome::HotWindowInfo;
 pub use component::ComponentReloadExtension;
+pub use console::DevConsole;
 pub use contract::{ContractError, LoadedUiContract};
 pub use dylib::DylibReloader;
 pub use events::{SupervisorEvent, SupervisorState};
@@ -36,13 +38,23 @@ pub use window::{ComponentRootFn, ComponentVersionFn, HotTitleFn, HotWindowFn};
 
 pub const HOT_PROFILE: &str = "release";
 
-/// Initializes structured logging for dev workflows.
-pub fn init_dev_logging() {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| "info".parse().expect("valid filter"))
-        .add_directive("GENERAL=warn".parse().unwrap())  // Silences Vulkan loader debug prints
-        .add_directive("wgpu_hal=warn".parse().unwrap()) // Silences adapter enumeration spam
-        .add_directive("naga=warn".parse().unwrap());
+/// Initializes tracing defaults for the selected development-console mode.
+pub fn init_dev_logging(mode: DevConsole) {
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+        if mode == DevConsole::Verbose {
+            "info".parse().expect("valid filter")
+        } else {
+            "error".parse().expect("valid filter")
+        }
+    });
+    let filter = if mode == DevConsole::Verbose {
+        filter
+            .add_directive("GENERAL=warn".parse().unwrap())
+            .add_directive("wgpu_hal=warn".parse().unwrap())
+            .add_directive("naga=warn".parse().unwrap())
+    } else {
+        filter
+    };
 
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)

@@ -3,9 +3,7 @@
 use super::extension::AppExtension;
 use super::runner::{BackendFactory, FpsLimit};
 use crate::foundation::Color;
-use crate::hot_reload::builder::cargo::CargoRunner;
 use crate::hot_reload::builder::BuildRunner;
-use crate::hot_reload::ComponentReloadExtension;
 use crate::reactive::ReactiveRuntime;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -24,6 +22,9 @@ pub struct AppConfig {
     pub(crate) extensions: Vec<Box<dyn AppExtension>>,
     pub(crate) runtime: Option<Rc<RefCell<ReactiveRuntime>>>,
     pub(crate) fps_limit: FpsLimit,
+    pub(crate) hot_reload_override: Option<bool>,
+    pub(crate) hot_reload_runner: Option<Box<dyn BuildRunner>>,
+    pub(crate) dev_console: Option<crate::hot_reload::DevConsole>,
 }
 
 impl AppConfig {
@@ -41,6 +42,9 @@ impl AppConfig {
             extensions: Vec::new(),
             runtime: None,
             fps_limit: FpsLimit::Auto,
+            hot_reload_override: None,
+            hot_reload_runner: None,
+            dev_console: None,
         }
     }
 
@@ -87,9 +91,8 @@ impl AppConfig {
         self
     }
 
-    /// Automatically parses CLI parameters (`--width`, `--height`, `--fps`, `--uncapped`, `--no-hot`).
+    /// Automatically parses CLI parameters (`--width`, `--height`, `--fps`, `--uncapped`).
     pub fn parse_cli(mut self) -> Self {
-        crate::hot_reload::init_dev_logging();
         let args: Vec<String> = std::env::args().collect();
         let mut i = 1;
         while i < args.len() {
@@ -120,36 +123,29 @@ impl AppConfig {
         self
     }
 
-    /// Mounts self-hosted hot-reload. Defaults to enabled unless `--no-hot` is passed.
-    pub fn hot_reload(self, enabled: bool) -> Self {
-        if !enabled || std::env::args().any(|a| a == "--no-hot") {
-            return self;
-        }
-        crate::hot_reload::init_dev_logging();
-
-        let use_blaze = std::process::Command::new("blaze")
-            .arg("--version")
-            .output()
-            .is_ok_and(|o| o.status.success());
-
-        let runner: Box<dyn BuildRunner> = if use_blaze {
-            tracing::info!("riode: hot-reload using Blaze build engine");
-            Box::new(crate::hot_reload::BlazeRunner::auto_detect())
-        } else {
-            tracing::info!("riode: hot-reload using Cargo build engine");
-            Box::new(CargoRunner::auto_detect())
-        };
-
-        self.extension(ComponentReloadExtension::new(runner))
+    /// Overrides the development default for automatic hot reload.
+    ///
+    /// Hot reload is enabled automatically in development builds and disabled
+    /// in production builds. Use `.hot_reload(false)` to opt out.
+    pub fn hot_reload(mut self, enabled: bool) -> Self {
+        self.hot_reload_override = Some(enabled);
+        self
     }
 
     /// Mounts hot-reload with a custom BuildRunner (e.g. BlazeRunner for Blaze/Bazel builds).
-    pub fn hot_reload_with(self, runner: impl BuildRunner + 'static) -> Self {
-        if std::env::args().any(|a| a == "--no-hot") {
-            return self;
-        }
-        crate::hot_reload::init_dev_logging();
-        self.extension(ComponentReloadExtension::new(Box::new(runner)))
+    pub fn hot_reload_with(mut self, runner: impl BuildRunner + 'static) -> Self {
+        self.hot_reload_override = Some(true);
+        self.hot_reload_runner = Some(Box::new(runner));
+        self
+    }
+
+    /// Configures the human-readable development console.
+    ///
+    /// Defaults to [`DevConsole::Normal`] in development builds and
+    /// [`DevConsole::Off`] in production builds.
+    pub fn dev_console(mut self, mode: crate::hot_reload::DevConsole) -> Self {
+        self.dev_console = Some(mode);
+        self
     }
 }
 

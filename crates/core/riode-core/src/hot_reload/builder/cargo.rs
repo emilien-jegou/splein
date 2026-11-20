@@ -57,7 +57,11 @@ impl CargoRunner {
             .and_then(|idx| std::env::args().nth(idx + 1));
 
         let workspace_root = find_workspace_root(&manifest_dir);
-        let profile_dir = if cfg!(debug_assertions) { "debug" } else { crate::hot_reload::HOT_PROFILE };
+        let profile_dir = if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            crate::hot_reload::HOT_PROFILE
+        };
         let lib_path = workspace_root
             .join("target")
             .join(profile_dir)
@@ -79,6 +83,8 @@ impl CargoRunner {
         let profile = Self::current_profile();
         let mut cmd = Command::new("cargo");
         cmd.arg("build")
+            .arg("--color")
+            .arg("always")
             .arg("--lib")
             .arg("--profile")
             .arg(profile)
@@ -158,7 +164,11 @@ impl BuildRunner for CargoRunner {
 
     fn lib_path(&self) -> PathBuf {
         self.lib_path.clone().unwrap_or_else(|| {
-            let profile_dir = if cfg!(debug_assertions) { "debug" } else { crate::hot_reload::HOT_PROFILE };
+            let profile_dir = if cfg!(debug_assertions) {
+                "debug"
+            } else {
+                crate::hot_reload::HOT_PROFILE
+            };
             self.workspace_root
                 .join("target")
                 .join(profile_dir)
@@ -169,12 +179,18 @@ impl BuildRunner for CargoRunner {
     fn watch_dir(&self) -> PathBuf {
         self.watch_dir.clone().unwrap_or_else(|| {
             let src = self.workspace_root.join("src");
-            if src.exists() { src } else { self.workspace_root.clone() }
+            if src.exists() {
+                src
+            } else {
+                self.workspace_root.clone()
+            }
         })
     }
 
     fn manifest_path(&self) -> PathBuf {
-        self.manifest_path.clone().unwrap_or_else(|| self.workspace_root.join("Cargo.toml"))
+        self.manifest_path
+            .clone()
+            .unwrap_or_else(|| self.workspace_root.join("Cargo.toml"))
     }
 
     fn target_id(&self) -> &str {

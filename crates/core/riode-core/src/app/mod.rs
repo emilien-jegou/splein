@@ -24,9 +24,10 @@ use winit::window::WindowBuilder;
 use crate::dsl::element::IntoElement;
 #[cfg(feature = "desktop")]
 use crate::hot_reload::SharedFactory;
-use crate::reactive::ReactiveRuntime;
+use crate::hot_reload::{BuildRunner, CargoRunner, ComponentReloadExtension, DevConsole};
 #[cfg(feature = "desktop")]
 use crate::reactive::Cx;
+use crate::reactive::ReactiveRuntime;
 use crate::runtime::Engine;
 #[cfg(feature = "desktop")]
 use runner::{run_event_loop, Backend};
@@ -42,6 +43,21 @@ impl App {
 impl AppConfig {
     #[cfg(feature = "desktop")]
     pub fn run<E: IntoElement, F: Fn() -> E + 'static>(mut self, root_fn: F) {
+        let startup_started = std::time::Instant::now();
+        let dev_console = self.dev_console.unwrap_or_else(|| {
+            if cfg!(debug_assertions) {
+                DevConsole::Normal
+            } else {
+                DevConsole::Off
+            }
+        });
+        let tracing_mode = if cfg!(debug_assertions) {
+            dev_console
+        } else {
+            DevConsole::Verbose
+        };
+        crate::hot_reload::init_dev_logging(tracing_mode);
+
         let event_loop = EventLoopBuilder::with_user_event()
             .build()
             .unwrap_or_else(crate::app::runner::fail_display_init);
@@ -50,14 +66,20 @@ impl AppConfig {
             WindowBuilder::new()
                 .with_title(&self.title)
                 .with_inner_size(winit::dpi::LogicalSize::new(self.width, self.height))
-                .with_fullscreen(self.fullscreen.then(|| winit::window::Fullscreen::Borderless(None)))
+                .with_fullscreen(
+                    self.fullscreen
+                        .then(|| winit::window::Fullscreen::Borderless(None)),
+                )
                 .with_resizable(true)
                 .with_visible(self.visible)
                 .build(&event_loop)
                 .unwrap(),
         );
 
-        let runtime = self.runtime.take().unwrap_or_else(|| Rc::new(RefCell::new(ReactiveRuntime::new())));
+        let runtime = self
+            .runtime
+            .take()
+            .unwrap_or_else(|| Rc::new(RefCell::new(ReactiveRuntime::new())));
         let root_factory: SharedFactory = Rc::new(move || root_fn().into_element());
         let cx = Cx::new(Rc::clone(&runtime));
 
@@ -71,12 +93,66 @@ impl AppConfig {
         engine.set_root_factory(Rc::clone(&root_factory));
         runtime.borrow_mut().end_build_window(true);
 
-        engine.runtime().borrow_mut().set_on_dirty(move || { let _ = proxy.send_event(()); });
+        engine.runtime().borrow_mut().set_on_dirty(move || {
+            let _ = proxy.send_event(());
+        });
 
-        let factory = self.backend_factory.expect("pass `riode_engine_wgpu::create_backend` via `AppConfig::backend_factory`");
+        let factory = self
+            .backend_factory
+            .expect("pass `riode_engine_wgpu::create_backend` via `AppConfig::backend_factory`");
         let backend: Box<dyn Backend> = factory(Arc::clone(&window), pw, ph)
             .unwrap_or_else(|e| panic!("backend init failed: {e:?}"));
 
-        run_event_loop(event_loop, window, engine, backend, self.extensions, self.fps_limit);
+        let hot_reload = self.hot_reload_override.unwrap_or_else(|| {
+            cfg!(debug_assertions) && !std::env::args().any(|arg| arg == "--no-hot")
+        });
+        let mut build_engine = None;
+        let mut watch_dir = None;
+        if hot_reload {
+            let runner: Box<dyn BuildRunner> = if let Some(runner) = self.hot_reload_runner.take() {
+                build_engine = Some("Custom");
+                runner
+            } else {
+                let use_blaze = std::process::Command::new("blaze")
+                    .arg("--version")
+                    .output()
+                    .is_ok_and(|output| output.status.success());
+                if use_blaze {
+                    build_engine = Some("Blaze");
+                    Box::new(crate::hot_reload::BlazeRunner::auto_detect())
+                } else {
+                    build_engine = Some("Cargo");
+                    Box::new(CargoRunner::auto_detect())
+                }
+            };
+            watch_dir = Some(runner.watch_dir());
+            self.extensions
+                .push(Box::new(ComponentReloadExtension::with_console(
+                    runner,
+                    dev_console,
+                )));
+        }
+
+        let backend_info = backend.startup_info();
+        crate::hot_reload::console::startup(
+            dev_console,
+            &self.title,
+            build_engine,
+            &backend_info,
+            watch_dir.as_deref(),
+            hot_reload,
+            startup_started.elapsed(),
+        );
+
+        run_event_loop(
+            event_loop,
+            window,
+            engine,
+            backend,
+            self.extensions,
+            self.fps_limit,
+            dev_console,
+            hot_reload,
+        );
     }
 }

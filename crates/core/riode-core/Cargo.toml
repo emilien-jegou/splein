@@ -14,16 +14,18 @@ tracy = ["dep:tracy-client", "dep:tracing-tracy"]
 # Opt out (`--no-default-features`) for display-less builds; the engine keeps
 # its internal clipboard either way and headless use never touches the OS.
 os-clipboard = ["dep:arboard"]
-desktop = ["dep:winit"]
+desktop = ["dep:winit", "dep:crossterm"]
 
 [dependencies]
 maio-core = { path = "../../maio/maio-core", version = "0.1.0" }
 maio = { path = "../../maio/maio", version = "0.1.0" }
 maio-compiler = { path = "../../maio/maio-compiler", version = "0.1.0" }
 winit = { version = "0.29", default-features = false, features = ["rwh_06", "x11", "wayland"], optional = true }
+crossterm = { version = "0.29", optional = true }
 bon = "3.10.3"
 rustc-hash = "2.1.3"
 smallvec = "1.16.1"
+libc = "0.2"
 # Optional: OS clipboard push for real windows only (see `os-clipboard`
 # feature). Text-only, no image handling; Wayland via data-control.
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"], optional = true }

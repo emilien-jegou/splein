@@ -1,8 +1,9 @@
-pub use riode_core::*;
-use riode_core::app::{AppConfig, AppExtension};
 use riode_core::app::runner::BackendFactory;
+use riode_core::app::{AppConfig, AppExtension};
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::Color;
+use riode_core::hot_reload::{BuildRunner, DevConsole};
+pub use riode_core::*;
 // The one text module at last: `riode::text` IS the elements module (builder
 // + shaping stack + selection math). The engine core holds no text at all.
 pub use riode_elements::text;
@@ -54,6 +55,16 @@ impl App {
 
     pub fn hot_reload(mut self, enabled: bool) -> Self {
         self.0 = self.0.hot_reload(enabled);
+        self
+    }
+
+    pub fn hot_reload_with(mut self, runner: impl BuildRunner + 'static) -> Self {
+        self.0 = self.0.hot_reload_with(runner);
+        self
+    }
+
+    pub fn dev_console(mut self, mode: DevConsole) -> Self {
+        self.0 = self.0.dev_console(mode);
         self
     }
 

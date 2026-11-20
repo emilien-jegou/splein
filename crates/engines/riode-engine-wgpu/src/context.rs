@@ -16,6 +16,7 @@ pub struct WgpuContext {
     /// contexts, which shade into the persistent target and read back.
     pub surface: Option<Surface<'static>>,
     pub config: SurfaceConfiguration,
+    pub adapter_info: wgpu::AdapterInfo,
     pub persistent: Texture,
     pub persistent_view: TextureView,
 }
@@ -186,6 +187,7 @@ impl WgpuContext {
             .map_err(|e| format!("Failed to create WGPU surface: {e:?}"))?;
 
         let adapter = select_best_adapter(&instance, Some(&surface), backends)?;
+        let adapter_info = adapter.get_info();
 
         let (device, queue) = create_device(&adapter).await?;
         let device = Arc::new(device);
@@ -195,7 +197,9 @@ impl WgpuContext {
 
         // Fall back gracefully if capabilities query occurs before window is mapped
         let format = if caps.formats.is_empty() {
-            tracing::warn!("Surface exposed no formats (unmapped window). Falling back to Bgra8Unorm.");
+            tracing::warn!(
+                "Surface exposed no formats (unmapped window). Falling back to Bgra8Unorm."
+            );
             TextureFormat::Bgra8Unorm
         } else {
             pick_format(&caps.formats)
@@ -242,6 +246,7 @@ impl WgpuContext {
             queue,
             surface: Some(surface),
             config,
+            adapter_info,
             persistent,
             persistent_view,
         })
@@ -251,6 +256,7 @@ impl WgpuContext {
     pub async fn init_headless(width: u32, height: u32) -> Result<Self, String> {
         let (instance, backends) = create_instance();
         let adapter = select_best_adapter(&instance, None, backends)?;
+        let adapter_info = adapter.get_info();
 
         let (device, queue) = create_device(&adapter).await?;
         let device = Arc::new(device);
@@ -273,6 +279,7 @@ impl WgpuContext {
             queue,
             surface: None,
             config,
+            adapter_info,
             persistent,
             persistent_view,
         })
