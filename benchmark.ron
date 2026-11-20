@@ -112,6 +112,7 @@
             id: "scroll-demo",
             package: "scroll-demo",
             kind: "app",
+            binary: Some("scroll_demo"),
             scenarios: [
                 (
                     id: "scroll-demo.frame",

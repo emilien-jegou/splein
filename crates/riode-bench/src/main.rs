@@ -115,6 +115,8 @@ struct Target {
     package: String,
     kind: String,
     #[serde(default)]
+    binary: Option<String>,
+    #[serde(default)]
     scenarios: Vec<Scenario>,
 }
 
@@ -149,6 +151,7 @@ struct RunMetadata {
     manifest_git_blob: String,
     target_id: String,
     package: String,
+    binary: Option<String>,
     scenarios: Vec<String>,
     required_metadata: Vec<String>,
     required_actions: Vec<String>,
@@ -210,7 +213,17 @@ fn run() -> Result<(), String> {
     match command {
         Command::List => {
             for target in manifest.target {
-                println!("{} [{}] — {}", target.id, target.kind, target.package);
+                println!(
+                    "{} [{}] — {}{}",
+                    target.id,
+                    target.kind,
+                    target.package,
+                    target
+                        .binary
+                        .as_deref()
+                        .map(|binary| format!(" (binary: {binary})"))
+                        .unwrap_or_default()
+                );
                 for scenario in target.scenarios {
                     println!(
                         "  {} — {} (control: {}, repetitions: {}, size ladder: {:?})",
@@ -548,6 +561,7 @@ fn compare_runs(
     let compatibility = [
         ("target_id", "target"),
         ("package", "Cargo package"),
+        ("binary", "executable target"),
         ("manifest_schema_version", "manifest schema"),
         ("manifest_git_blob", "benchmark manifest"),
         ("scenarios", "scenarios"),
@@ -1033,6 +1047,7 @@ fn scale_runs(
         if let Some(reference) = &reference_metadata {
             let incompatible = [
                 "target_id",
+                "binary",
                 "scenarios",
                 "os",
                 "kernel",
@@ -1968,6 +1983,7 @@ fn record_scenario(
         manifest_git_blob,
         target_id: target.id.clone(),
         package: target.package.clone(),
+        binary: target.binary.clone(),
         scenarios: vec![scenario.id.clone()],
         required_metadata: scenario.required_metadata.clone(),
         required_actions: scenario.required_actions.clone(),
@@ -1994,7 +2010,15 @@ fn record_scenario(
         cargo_lock_git_blob,
         profile: "release",
         features: "Cargo defaults",
-        launch: format!("cargo run --locked --release -p {}", target.package),
+        launch: format!(
+            "cargo run --locked --release -p {}{}",
+            target.package,
+            target
+                .binary
+                .as_deref()
+                .map(|binary| format!(" --bin {binary}"))
+                .unwrap_or_default()
+        ),
     };
     let metadata_bytes = serde_json::to_vec(&metadata).map_err(|error| error.to_string())?;
     let store = BenchStore::open(&store_root)?;
@@ -2009,9 +2033,17 @@ fn record_scenario(
         store_root.display()
     );
     let mut cargo = ProcessCommand::new("cargo");
+    cargo.current_dir(working_directory).args([
+        "run",
+        "--locked",
+        "--release",
+        "-p",
+        &target.package,
+    ]);
+    if let Some(binary) = target.binary.as_deref() {
+        cargo.args(["--bin", binary]);
+    }
     cargo
-        .current_dir(working_directory)
-        .args(["run", "--locked", "--release", "-p", &target.package])
         .env("RIODE_BENCH_STORE", &store_root)
         .env("RIODE_BENCH_RUN_ID", &run_id)
         .env("RIODE_BENCH_SCENARIO", &scenario.id)
@@ -2497,6 +2529,7 @@ mod tests {
                 id: "demo".into(),
                 package: "demo".into(),
                 kind: "app".into(),
+                binary: None,
                 scenarios: vec![Scenario {
                     id: "demo.scale".into(),
                     description: "scale".into(),
@@ -2708,6 +2741,38 @@ fn audit_workspace(manifest: &Manifest) -> Result<(), String> {
             missing.join(", "),
             unknown.join(", ")
         ));
+    }
+    for target in &manifest.target {
+        let Some(binary) = target.binary.as_deref() else {
+            continue;
+        };
+        let package = packages
+            .iter()
+            .find(|package| package["name"].as_str() == Some(target.package.as_str()))
+            .ok_or_else(|| {
+                format!(
+                    "manifest package {:?} is missing from Cargo metadata",
+                    target.package
+                )
+            })?;
+        let found = package["targets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|candidate| {
+                candidate["name"].as_str() == Some(binary)
+                    && candidate["kind"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|kind| matches!(kind.as_str(), Some("bin" | "example")))
+            });
+        if !found {
+            return Err(format!(
+                "manifest target {:?} names binary/example {binary:?} not found in package {:?}",
+                target.id, target.package
+            ));
+        }
     }
     println!(
         "Benchmark manifest covers all {} workspace packages.",

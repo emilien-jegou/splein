@@ -454,6 +454,8 @@ counts against the raw streams.
 
 - Inventory packages, examples and runnable targets.
 - Classify every target; mark scenario ownership and unsupported cases.
+- [x] Let targets pin an explicit Cargo binary/example name; `audit` verifies
+  that the selected executable exists in its declared package.
 - Define manifest, target-control contract, record schema, metric semantics and
   validity rules.
 
