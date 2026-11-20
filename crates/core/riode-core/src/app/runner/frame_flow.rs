@@ -45,11 +45,7 @@ pub fn present_one(
     };
 
     for ext in extensions.iter_mut() {
-        ext.render_overlay(
-            &mut OverlayPainter::new(engine.scene_mut()),
-            &caps,
-            &diag,
-        );
+        ext.render_overlay(&mut OverlayPainter::new(engine.scene_mut()), &caps, &diag);
     }
 
     let extra_damage: SmallVec<[ResolvedRect; 4]> = extensions
@@ -88,6 +84,11 @@ pub fn present_one(
             diag.timings.present = report.present;
             diag.timings.present_interval = backend.present_interval();
             diag.renderer = backend.renderer_counters();
+            #[cfg(feature = "tracy")]
+            if let Some(client) = tracy_client::Client::running() {
+                tracy_client::plot!("Riode Frame ID", diag.frame_index as f64);
+                client.frame_mark();
+            }
         }
         Err(error) => tracing::error!(%error, "frame presentation failed"),
     }

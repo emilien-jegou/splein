@@ -318,6 +318,9 @@ Tracy is an optional profiling companion:
 
 - align named zones with built-in phase names;
 - add frame and scenario/action identifiers for correlation;
+- Successful presents emit a Tracy frame mark and a `Riode Frame ID` plot point
+  under the `tracy` feature, so timeline frames can be joined to stored
+  `frame_id` samples.
 - expose relevant counters as plots;
 - attach short capture references to a structured run when useful.
 
@@ -565,6 +568,8 @@ microbenchmark, and non-applicable targets are explicitly classified.
 ### Stage G — Tracy correlation and regression workflow
 
 - Correlate structured events and frame IDs with Tracy zones/counters.
+- [x] Correlate successful Tracy frame marks with stored frame IDs using the
+  `Riode Frame ID` plot; action/treatment markers are not yet mirrored to Tracy.
 - Archive full run data in CI or a configured results store.
 - Gate only on stable same-hardware comparisons with statistically meaningful
   changes and an explicit noise threshold.
