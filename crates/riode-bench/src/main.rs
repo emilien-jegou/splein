@@ -234,11 +234,21 @@ fn compare_runs(
             "separated"
         };
         println!(
-            "{metric}: p50 {:.2} → {:.2} (Δ {delta:+.2}, {percent}); p95 {:.2} → {:.2}; 95% within-run block-bootstrap Δ CI [{ci_low:+.2}, {ci_high:+.2}] ({signal}); n={} → {}",
+            "{metric}: mean {:.2} → {:.2}; min {:.2} → {:.2}; p50 {:.2} → {:.2} (Δ {delta:+.2}, {percent}); p90 {:.2} → {:.2}; p95 {:.2} → {:.2}; p99 {:.2} → {:.2}; max {:.2} → {:.2}; 95% within-run block-bootstrap Δ CI [{ci_low:+.2}, {ci_high:+.2}] ({signal}); n={} → {}",
+            before.mean,
+            after.mean,
+            before.min,
+            after.min,
             before.p50,
             after.p50,
+            before.p90,
+            after.p90,
             before.p95,
             after.p95,
+            before.p99,
+            after.p99,
+            before.max,
+            after.max,
             baseline_values.len(),
             candidate_values.len(),
         );
@@ -275,8 +285,13 @@ fn metric_values(frames: &[serde_json::Value], key: &str) -> Vec<f64> {
 
 #[derive(Clone, Copy)]
 struct Distribution {
+    mean: f64,
+    min: f64,
     p50: f64,
+    p90: f64,
     p95: f64,
+    p99: f64,
+    max: f64,
 }
 
 fn distribution(values: &[f64]) -> Distribution {
@@ -287,8 +302,13 @@ fn distribution(values: &[f64]) -> Distribution {
         sorted[index]
     };
     Distribution {
+        mean: sorted.iter().sum::<f64>() / sorted.len() as f64,
+        min: sorted[0],
         p50: percentile(0.50),
+        p90: percentile(0.90),
         p95: percentile(0.95),
+        p99: percentile(0.99),
+        max: sorted[sorted.len() - 1],
     }
 }
 
@@ -774,6 +794,19 @@ mod tests {
             bootstrap_median_delta_ci(&baseline, &baseline, "total_ns"),
             (0.0, 0.0)
         );
+    }
+
+    #[test]
+    fn distribution_reports_requested_percentiles_and_bounds() {
+        let values: Vec<_> = (1..=100).map(f64::from).collect();
+        let stats = distribution(&values);
+        assert_eq!(stats.mean, 50.5);
+        assert_eq!(stats.min, 1.0);
+        assert_eq!(stats.p50, 50.0);
+        assert_eq!(stats.p90, 90.0);
+        assert_eq!(stats.p95, 95.0);
+        assert_eq!(stats.p99, 99.0);
+        assert_eq!(stats.max, 100.0);
     }
 }
 
