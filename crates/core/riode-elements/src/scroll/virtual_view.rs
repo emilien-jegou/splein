@@ -64,6 +64,20 @@ struct WindowTracker {
     len: usize,
     row_size: f32,
     overscan: usize,
+    ticker_generation: Cell<Option<u64>>,
+}
+
+impl WindowTracker {
+    fn ensure_ticker(self: &Rc<Self>, force: bool) {
+        let runtime = self.offset.runtime();
+        let generation = runtime.borrow().current_build_gen();
+        if !force && self.ticker_generation.get() == generation {
+            return;
+        }
+        self.offset
+            .attach(Box::new(TrackerTicker(Rc::clone(self))));
+        self.ticker_generation.set(generation);
+    }
 }
 
 impl WindowTracker {
@@ -181,13 +195,14 @@ pub fn VirtualScrollView(
     let soft: Rc<Cell<bool>> = memo!(Rc<Cell<bool>>, Rc::new(Cell::new(false)));
     let hovered: Rc<Cell<bool>> = memo!(Rc<Cell<bool>>, Rc::new(Cell::new(false)));
 
-    let slot = next_slot(&scope);
-    if scope
+    let clamp_slot = next_slot(&scope);
+    let existing_clamp = scope
         .is_stable()
-        .then(|| recall_value::<Rc<ScrollClamp>>(&scope, slot))
-        .flatten()
-        .is_none()
-    {
+        .then(|| recall_value::<Rc<ScrollClamp>>(&scope, clamp_slot))
+        .flatten();
+    if let Some(cell) = existing_clamp {
+        cell.ensure_ticker(false);
+    } else {
         let cell = Rc::new(ScrollClamp {
             direction,
             offset: offset_sig.clone(),
@@ -212,26 +227,26 @@ pub fn VirtualScrollView(
             was_beyond: Cell::new(false),
             soft: Rc::clone(&soft),
             hovered: Rc::clone(&hovered),
+            ticker_generation: Cell::new(None),
         });
         if scope.is_stable() {
-            remember_value(&scope, slot, &cell);
+            remember_value(&scope, clamp_slot, &cell);
         }
-        offset_sig.attach(Box::new(ScrollPump {
-            cell: Rc::downgrade(&cell),
-        }));
+        cell.ensure_ticker(true);
         scope
             .runtime()
             .borrow_mut()
             .register_post_layout(move |dt| cell.resolve(dt));
     }
 
-    let slot = next_slot(&scope);
-    if scope
+    let tracker_slot = next_slot(&scope);
+    let existing_tracker = scope
         .is_stable()
-        .then(|| recall_value::<Rc<WindowTracker>>(&scope, slot))
-        .flatten()
-        .is_none()
-    {
+        .then(|| recall_value::<Rc<WindowTracker>>(&scope, tracker_slot))
+        .flatten();
+    if let Some(tracker) = existing_tracker {
+        tracker.ensure_ticker(false);
+    } else {
         let tracker = Rc::new(WindowTracker {
             direction,
             offset: offset_sig.clone(),
@@ -240,9 +255,10 @@ pub fn VirtualScrollView(
             len,
             row_size,
             overscan,
+            ticker_generation: Cell::new(None),
         });
         if scope.is_stable() {
-            remember_value(&scope, slot, &tracker);
+            remember_value(&scope, tracker_slot, &tracker);
         }
         // Resolve on the clock path, not post-layout: tick runs before this
         // frame's drain, so an offset written since the last frame (input,
@@ -252,7 +268,7 @@ pub fn VirtualScrollView(
         // empty viewport per fast scroll/fling step, and at thumb-drag
         // speeds (huge px-per-event) that lag reads as rows appearing and
         // instantly vanishing.
-        offset_sig.attach(Box::new(TrackerTicker(Rc::clone(&tracker))));
+        tracker.ensure_ticker(true);
         // Reproduction knob (read once, no cost unless armed): drive this
         // list like a wheel — `RIODE_VIRTUAL_WHEEL_PX` px per tick. Lets the
         // human and headless probes sweep a REAL list through the exact

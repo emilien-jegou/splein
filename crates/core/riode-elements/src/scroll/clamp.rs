@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::rc::{Rc, Weak};
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::Direction;
-use riode_core::reactive::{Signal, Ticker};
+use riode_core::reactive::{Readable, Signal, Ticker};
 use super::*;
 
 #[derive(Clone)]
@@ -68,9 +68,22 @@ pub(crate) struct ScrollClamp {
     pub primed: Cell<bool>,
     pub was_beyond: Cell<bool>,
     pub soft: Rc<Cell<bool>>,
+    pub(super) ticker_generation: Cell<Option<u64>>,
 }
 
 impl ScrollClamp {
+    pub fn ensure_ticker(self: &Rc<Self>, force: bool) {
+        let runtime = self.offset.runtime();
+        let generation = runtime.borrow().current_build_gen();
+        if !force && self.ticker_generation.get() == generation {
+            return;
+        }
+        self.offset.attach(Box::new(ScrollPump {
+            cell: Rc::downgrade(self),
+        }));
+        self.ticker_generation.set(generation);
+    }
+
     fn resolve_free(&self, dt: f32, max: f32) {
         let cur = self.offset.get();
         let beyond = cur < 0.0 || cur > max;

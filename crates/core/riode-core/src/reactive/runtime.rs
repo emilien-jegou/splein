@@ -377,7 +377,8 @@ impl ReactiveRuntime {
     /// Lets long-lived hook state re-register swept resources (e.g. keepalive
     /// tickers) under the new generation instead of running exactly once and
     /// going silent after a reload commit sweeps the old one.
-    pub(crate) fn current_build_gen(&self) -> Option<u64> {
+    #[doc(hidden)]
+    pub fn current_build_gen(&self) -> Option<u64> {
         self.build_tag
     }
 

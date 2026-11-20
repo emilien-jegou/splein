@@ -2,7 +2,6 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use riode_core::reactive::Readable;
 use riode_core::dsl::IntoElement;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::flip::use_ref;
@@ -12,7 +11,7 @@ use riode_macros::component;
 use riode_core::reactive::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
 use riode_core::reactive::use_signal;
 use super::*;
-use super::clamp::{ScrollClamp, ScrollGesture, ScrollPump};
+use super::clamp::{ScrollClamp, ScrollGesture};
 use super::gesture::{scroll_thumb, scroll_viewport_group};
 
 #[component]
@@ -65,7 +64,13 @@ pub fn ScrollView(
     let hovered: Rc<Cell<bool>> = memo!(Rc<Cell<bool>>, Rc::new(Cell::new(false)));
 
     let slot = next_slot(&scope);
-    if scope.is_stable().then(|| recall_value::<Rc<ScrollClamp>>(&scope, slot)).flatten().is_none() {
+    let existing = scope
+        .is_stable()
+        .then(|| recall_value::<Rc<ScrollClamp>>(&scope, slot))
+        .flatten();
+    if let Some(cell) = existing {
+        cell.ensure_ticker(false);
+    } else {
         let cell = Rc::new(ScrollClamp {
             direction, offset: offset_sig.clone(), max: max_sig.clone(),
             fling: Rc::clone(&fling), held: Rc::clone(&held), bounce,
@@ -76,9 +81,10 @@ pub fn ScrollView(
             on_scroll, last_emitted: Cell::new(f32::NAN), last_max: Cell::new(0.0),
             last_op: Cell::new(0.0), reveal: Cell::new(0.0), primed: Cell::new(false),
             was_beyond: Cell::new(false), soft: Rc::clone(&soft), hovered: Rc::clone(&hovered),
+            ticker_generation: Cell::new(None),
         });
         if scope.is_stable() { remember_value(&scope, slot, &cell); }
-        offset_sig.attach(Box::new(ScrollPump { cell: Rc::downgrade(&cell) }));
+        cell.ensure_ticker(true);
         scope.runtime().borrow_mut().register_post_layout(move |dt| cell.resolve(dt));
     }
 
