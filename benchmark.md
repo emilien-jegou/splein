@@ -495,7 +495,8 @@ marked exploratory.
 - Add target-owned scenarios for the requested label, hover, text input,
   equal-write, font, filtering, virtualization, granularity, retention and
   accessibility metrics.
-- Add size ladders and memory sampling.
+- [x] Add size ladders and memory sampling; validate that each recorded numeric
+  `size_metadata` value exactly matches the selected RON size-ladder point.
 - Add representative scroll/render workloads and meaningful crate
   microbenchmarks where they test library code not covered by app scenarios.
 

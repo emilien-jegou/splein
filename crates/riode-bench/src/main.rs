@@ -129,6 +129,9 @@ struct Scenario {
     /// Optional target size parameter values; each value produces a separate run.
     #[serde(default)]
     size_ladder: Vec<u64>,
+    /// Numeric client metadata field that must equal the selected ladder value.
+    #[serde(default)]
+    size_metadata: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -141,6 +144,7 @@ struct RunMetadata {
     scenarios: Vec<String>,
     required_metadata: Vec<String>,
     scenario_size: Option<u64>,
+    size_metadata: Option<String>,
     warmup_frames: u64,
     sample_frames: u64,
     pacing_hz: u32,
@@ -496,6 +500,7 @@ fn compare_runs(
         ("warmup_frames", "warmup"),
         ("sample_frames", "sample length"),
         ("scenario_size", "scenario size"),
+        ("size_metadata", "scenario size metadata field"),
     ];
     let mismatches: Vec<_> = compatibility
         .iter()
@@ -1432,7 +1437,15 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
         .flatten()
         .filter_map(serde_json::Value::as_str)
         .collect();
+    let scenario_size = metadata["scenario_size"].as_u64();
+    let size_metadata = metadata["size_metadata"].as_str();
+    if scenario_size.is_some() != size_metadata.is_some() {
+        return Err(
+            "run metadata must declare both scenario_size and size_metadata, or neither".into(),
+        );
+    }
     let mut observed_metadata = std::collections::HashSet::new();
+    let mut observed_values = BTreeMap::<String, BenchValue>::new();
 
     let mut frame_count = 0usize;
     let mut previous_frame_id = None;
@@ -1501,6 +1514,10 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
                         return Err(format!("metadata event {index} has no typed value"));
                     }
                     observed_metadata.insert(event.name.clone());
+                    observed_values.insert(
+                        event.name.clone(),
+                        event.value.clone().expect("metadata value checked above"),
+                    );
                 }
                 "counter" => {
                     if !matches!(
@@ -1560,6 +1577,26 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
         return Err(format!(
             "run is missing required client metadata field {missing:?}"
         ));
+    }
+    if let (Some(expected), Some(field)) = (scenario_size, size_metadata) {
+        let value = observed_values
+            .get(field)
+            .ok_or_else(|| format!("run is missing size metadata field {field:?}"))?;
+        let actual = match value {
+            BenchValue::U64(value) => Some(*value),
+            BenchValue::I64(value) => u64::try_from(*value).ok(),
+            BenchValue::F64(value)
+                if value.is_finite() && *value >= 0.0 && value.fract() == 0.0 =>
+            {
+                Some(*value as u64)
+            }
+            _ => None,
+        };
+        if actual != Some(expected) {
+            return Err(format!(
+                "size metadata {field:?} is {actual:?}; expected scenario size {expected}"
+            ));
+        }
     }
     if !active_actions.is_empty() {
         return Err(format!(
@@ -1725,6 +1762,7 @@ fn record_scenario(
         scenarios: vec![scenario.id.clone()],
         required_metadata: scenario.required_metadata.clone(),
         scenario_size,
+        size_metadata: scenario.size_metadata.clone(),
         warmup_frames: scenario.warmup_frames,
         sample_frames: scenario.sample_frames,
         pacing_hz: scenario.pacing_hz,
@@ -1962,6 +2000,7 @@ mod tests {
             "pacing_hz": 60,
             "started_unix_ns": 123,
             "scenario_size": 250,
+            "size_metadata": "logical_rows",
             "timeout_seconds": 600,
             "target_id": "test",
             "package": "test",
@@ -2124,6 +2163,22 @@ mod tests {
         assert_eq!(exported["frames"].as_array().unwrap().len(), 1);
         assert_eq!(exported["events"].as_array().unwrap().len(), 9);
         let store = BenchStore::open(&run).unwrap();
+        let mut mismatched_size_events = events.clone();
+        mismatched_size_events
+            .iter_mut()
+            .find(|event| event.kind == "metadata")
+            .unwrap()
+            .value = Some(BenchValue::U64(251));
+        store
+            .write_event_chunk("test-run", 0, &mismatched_size_events)
+            .unwrap();
+        store.flush().unwrap();
+        drop(store);
+        assert!(validate_run(&run, "test-run")
+            .unwrap_err()
+            .contains("expected scenario size 250"));
+        let store = BenchStore::open(&run).unwrap();
+        store.write_event_chunk("test-run", 0, &events).unwrap();
         let mut unmet_metadata = metadata.clone();
         unmet_metadata["required_metadata"] = serde_json::json!(["absent_field"]);
         store
@@ -2211,8 +2266,9 @@ mod tests {
                     sample_frames: 2,
                     pacing_hz: 60,
                     timeout_seconds: 600,
-                    required_metadata: Vec::new(),
+                    required_metadata: vec!["rows".into()],
                     size_ladder,
+                    size_metadata: Some("rows".into()),
                 }],
             }],
         };
