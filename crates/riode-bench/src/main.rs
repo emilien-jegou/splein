@@ -103,6 +103,8 @@ struct Scenario {
     warmup_frames: u64,
     sample_frames: u64,
     pacing_hz: u32,
+    #[serde(default)]
+    required_metadata: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -113,6 +115,7 @@ struct RunMetadata {
     target_id: String,
     package: String,
     scenarios: Vec<String>,
+    required_metadata: Vec<String>,
     warmup_frames: u64,
     sample_frames: u64,
     pacing_hz: u32,
@@ -421,6 +424,7 @@ fn compare_runs(
         ("manifest_schema_version", "manifest schema"),
         ("manifest_git_blob", "benchmark manifest"),
         ("scenarios", "scenarios"),
+        ("required_metadata", "scenario preconditions"),
         ("os", "OS"),
         ("kernel", "kernel"),
         ("arch", "architecture"),
@@ -878,6 +882,13 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
         .iter()
         .filter_map(serde_json::Value::as_str)
         .collect();
+    let required_metadata: std::collections::HashSet<_> = metadata["required_metadata"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .collect();
+    let mut observed_metadata = std::collections::HashSet::new();
 
     let mut frame_count = 0usize;
     let mut previous_frame_id = None;
@@ -944,6 +955,7 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
                     if event.value.is_none() {
                         return Err(format!("metadata event {index} has no typed value"));
                     }
+                    observed_metadata.insert(event.name.clone());
                 }
                 "counter" => {
                     if !matches!(
@@ -968,6 +980,14 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
         if !started.contains(id) || !ended.contains(id) {
             return Err(format!("scenario {id:?} is missing start or end marker"));
         }
+    }
+    if let Some(missing) = required_metadata
+        .iter()
+        .find(|name| !observed_metadata.contains(**name))
+    {
+        return Err(format!(
+            "run is missing required client metadata field {missing:?}"
+        ));
     }
     if !active_actions.is_empty() {
         return Err(format!(
@@ -1075,6 +1095,7 @@ fn record_scenario(
         target_id: target.id.clone(),
         package: target.package.clone(),
         scenarios: vec![scenario.id.clone()],
+        required_metadata: scenario.required_metadata.clone(),
         warmup_frames: scenario.warmup_frames,
         sample_frames: scenario.sample_frames,
         pacing_hz: scenario.pacing_hz,
@@ -1277,7 +1298,8 @@ mod tests {
             "arch": "test",
             "target_triple": "test",
             "rustc": "test",
-            "scenarios": ["scene"]
+            "scenarios": ["scene"],
+            "required_metadata": ["logical_rows"]
         });
         store.ensure_run("test-run").unwrap();
         store
@@ -1365,6 +1387,21 @@ mod tests {
         assert_eq!(exported["frames"].as_array().unwrap().len(), 1);
         assert_eq!(exported["events"].as_array().unwrap().len(), 7);
         let store = BenchStore::open(&run).unwrap();
+        let mut unmet_metadata = metadata.clone();
+        unmet_metadata["required_metadata"] = serde_json::json!(["absent_field"]);
+        store
+            .put_metadata("test-run", &serde_json::to_vec(&unmet_metadata).unwrap())
+            .unwrap();
+        store.flush().unwrap();
+        drop(store);
+        assert!(validate_run(&run, "test-run")
+            .unwrap_err()
+            .contains("absent_field"));
+        let store = BenchStore::open(&run).unwrap();
+        store
+            .put_metadata("test-run", &serde_json::to_vec(&metadata).unwrap())
+            .unwrap();
+        store.flush().unwrap();
         let mut dirty_metadata = metadata;
         dirty_metadata["dirty_tree"] = serde_json::Value::Bool(true);
         store
@@ -1532,6 +1569,21 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                     "scenario {:?} must request at least one measured frame",
                     scenario.id
                 ));
+            }
+            let mut required_metadata = HashSet::new();
+            for name in &scenario.required_metadata {
+                if name.trim().is_empty() || name.contains('\0') {
+                    return Err(format!(
+                        "scenario {:?} has an invalid required metadata name",
+                        scenario.id
+                    ));
+                }
+                if !required_metadata.insert(name) {
+                    return Err(format!(
+                        "scenario {:?} repeats required metadata field {:?}",
+                        scenario.id, name
+                    ));
+                }
             }
             if scenario.pacing_hz == 0 {
                 return Err(format!(

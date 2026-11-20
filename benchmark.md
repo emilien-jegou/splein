@@ -404,7 +404,8 @@ are limited to 128 bytes, strings to 4096 bytes, and values carry the current
 frame ID and elapsed timestamp.
 The `scroll-demo` target attaches its 24-row ScrollView, 100,000 logical
 virtual rows, and auto-scroll driver settings as client metadata so results
-carry the workload dimensions used by its actual UI.
+carry the workload dimensions used by its actual UI. The scenario declares
+these fields as required in RON; `validate` rejects recordings that omit one.
 Raw frames/events are held in bounded, compressed Fjall chunks; the stored
 summary records frame/event counts, per-metric distributions, and
 backpressure loss. Validation cross-checks summary schema and frame/event
