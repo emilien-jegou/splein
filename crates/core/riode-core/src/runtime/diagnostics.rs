@@ -70,8 +70,9 @@ pub struct FrameTimings {
     pub compile: Duration,
     pub raster: Duration,
     pub present: Duration,
-    /// Time between completed backend presents; absent when the backend cannot
-    /// measure cadence or this frame did not present.
+    /// Time between successful backend present-call completions; absent when
+    /// the backend cannot measure it or this frame did not present. This is not
+    /// physical display-refresh cadence.
     pub present_interval: Option<Duration>,
 }
 

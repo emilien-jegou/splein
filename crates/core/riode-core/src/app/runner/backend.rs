@@ -117,7 +117,8 @@ pub trait Backend {
         crate::runtime::RendererCounters::default()
     }
 
-    /// Interval between completed presents for the latest frame, if measured.
+    /// Interval between successful backend present calls for the latest frame,
+    /// if measured. This is not a display-refresh or scanout timestamp.
     fn present_interval(&self) -> Option<Duration> {
         None
     }

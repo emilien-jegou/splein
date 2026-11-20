@@ -101,7 +101,7 @@ Unavailable values are explicitly absent, never fabricated.
 
 | Metric | Unit | Required detail |
 | :--- | :--- | :--- |
-| Present-to-present interval | ms | Monotonic completed-present cadence; pacing/sleep is distinguishable from active work. |
+| Backend-present-call interval | ms | Monotonic interval between successful present-call returns; distinct from CPU work, pacing, display refresh, and physical scanout. |
 | FPS | frames/s | Derived from cadence over a window; missed deadlines when refresh/deadline is known. |
 | Frame CPU work | ms | Active CPU duration, separately from time blocked or paced. |
 | Input/event handling | ms | Event processing where the backend can measure it. |
@@ -122,6 +122,13 @@ Unavailable values are explicitly absent, never fabricated.
 Existing core timings (reactivity, layout, spatial, compile, raster, present)
 should be retained and clarified rather than silently redefined. Renderer
 instrumentation should provide more detailed child phases under raster.
+`total_ns` is host elapsed time from frame-flow entry through the backend
+present call; it excludes the later extension-diagnostics callbacks and any
+event-loop pacing/sleep. Phase durations are backend/runtime-reported and need
+not be additive across backends. On WGPU, raster time covers host-side surface
+acquisition, scene batching, upload calls, command encoding/submission, and the
+present call; it does not measure asynchronous GPU execution. WGPU currently
+reports zero for the separate `present_ns` field.
 The WGPU backend now reports host CPU time for scene-batch construction,
 atlas/vertex upload calls, and command encoding plus queue submission as typed
 per-frame counters. Upload/submit durations end when the CPU call returns; they
@@ -348,8 +355,9 @@ configurable `--noise-floor-percent` classification is therefore a descriptive
 triage label, not a regression gate. Matching numeric client counters are compared by
 distribution and within-run bootstrap interval; unmatched counter names are
 omitted. Run metadata now captures available kernel, CPU, logical-core, and
-total-memory details. WGPU reports a completed-present interval, distinct from
-GPU time. True display-refresh cadence, deterministic reset/action control, GPU
+total-memory details. WGPU reports an interval between successful backend
+present-call returns, distinct from GPU time. True display-refresh cadence,
+deterministic reset/action control, GPU
 timestamp execution metrics, and renderer-level component attribution (as
 distinct from opt-in component-body build timings) remain open. Backend startup
 renderer/device/driver/surface facts, pixel dimensions, and scale factor enter
@@ -360,10 +368,10 @@ nodes, stacking contexts, and unsupported sink primitives. These are available
 to counter comparison and event export; they do not add fields to the packed
 frame schema.
 Matched action markers produce
-per-action elapsed-duration and action-end-to-next-completed-present
+per-action elapsed-duration and action-end-to-next-successful-backend-present-call
 distributions. Action comparisons include p50/p95 and a within-run bootstrap
 interval. Action-end-to-present samples are available only when the backend
-reports completed present intervals, and are not GPU execution time.
+reports present-call intervals, and are not GPU execution time.
 Comparison compatibility
 also includes build profile, Cargo lockfile identity, manifest schema/content,
 toolchain, workload parameters, and host fingerprints. No stage is accepted
@@ -468,8 +476,8 @@ scenario can be described without placing its UI implementation in
 
 ### Stage B — Engine-level instrumentation
 
-- Clarify existing frame timing boundaries and add cadence distinct from CPU
-  work.
+- [x] Clarify existing frame timing boundaries and distinguish backend-present
+  call intervals from CPU work and physical display-refresh cadence.
 - Add renderer child phases, component-level rendering attribution, and
   required cache/upload/draw counters.
 - [x] Add opt-in per-frame named component body-build timings (calls, inclusive
