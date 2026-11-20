@@ -57,6 +57,12 @@ fn main() {
                 scroll_demo::rows::AUTO_SCROLL_STEP_PX,
             )
             .expect("record auto-scroll step");
+        handle
+            .set_metadata(
+                "virtual_auto_scroll",
+                scroll_demo::rows::benchmark_virtual_auto_scroll(),
+            )
+            .expect("record virtual-list scroll mode");
         config.extension(extension).run(scroll_demo::Page);
         handle.finish();
     } else {

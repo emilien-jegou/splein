@@ -21,6 +21,11 @@ pub fn benchmark_virtual_row_count() -> usize {
         .unwrap_or(VIRTUAL_ROW_COUNT)
 }
 
+pub fn benchmark_virtual_auto_scroll() -> bool {
+    std::env::var("RIODE_BENCH_SCENARIO")
+        .is_ok_and(|scenario| scenario == "scroll-demo.virtual_scroll")
+}
+
 #[component]
 pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
     view! {

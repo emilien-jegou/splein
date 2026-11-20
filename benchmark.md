@@ -432,10 +432,11 @@ client setup, lifecycle, marker, treatment, and value-limit guidance.
 floats, or strings; `counter(name, value)` accepts numeric values only. Names
 are limited to 128 bytes, strings to 4096 bytes, and values carry the current
 frame ID and elapsed timestamp.
-The `scroll-demo` target attaches its 24-row ScrollView, selected logical
-virtual row count, and auto-scroll driver settings as client metadata so
-results carry the workload dimensions used by its actual UI. Its RON size
-ladder records separate 1k, 10k, and 100k-row runs; `scale
+The `scroll-demo` target has a mixed frame scenario and a separate fixed-step
+virtual-list scrolling scenario. Both attach the 24-row ScrollView, selected
+logical virtual row count, auto-scroll driver settings, and virtual-scroll mode
+as client metadata so results carry workload dimensions used by the actual UI.
+Their RON size ladders record separate 1k, 10k, and 100k-row runs; `scale
 --size-metadata virtual_logical_rows ...` analyzes them. The scenario declares
 the metadata fields as required; `validate` rejects recordings that omit one.
 `scale` reports each run's median, least-squares slope in milliseconds per
@@ -518,6 +519,8 @@ marked exploratory.
 - Add target-owned scenarios for the requested label, hover, text input,
   equal-write, font, filtering, virtualization, granularity, retention and
   accessibility metrics.
+- [x] Add a target-owned fixed-step scroll workload for the real virtual list,
+  with selected logical size and scroll mode captured in required metadata.
 - [x] Add size ladders, independent repetitions, and memory sampling; validate
   that each recorded numeric `size_metadata` value exactly matches the selected
   RON size-ladder point. `scale` accepts repeated points across the configured
