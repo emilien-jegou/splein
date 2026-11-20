@@ -9,6 +9,7 @@ use crate::tree::DirtyFlags;
 use crate::tree::TreeArena;
 
 /// Recursively compiles hierarchical stacking contexts in strict painter's z-order.
+#[allow(clippy::too_many_arguments, clippy::only_used_in_recursion)]
 pub fn compile_stacking_context(
     arena: &mut TreeArena,
     ctx: &StackingContext,
@@ -64,7 +65,7 @@ pub fn compile_stacking_context(
         .scene
         .retained_chunk
         .as_ref()
-        .map_or(true, |cached| cached.content_complete);
+        .is_none_or(|cached| cached.content_complete);
     let replay = if is_clean && clips_match && !stale && replay_complete {
         node_state
             .scene

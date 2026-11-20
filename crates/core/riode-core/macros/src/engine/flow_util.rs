@@ -53,8 +53,8 @@ pub fn find_header_end(toks: &[proc_macro2::TokenTree], start: usize) -> Option<
     let mut j = start;
     while j < toks.len() {
         match &toks[j] {
-            Punct(p) if p.as_char() == '<' && next_is(&toks, j, &['=', '<']) => j += 1,
-            Punct(p) if p.as_char() == '>' && next_is(&toks, j, &['=', '>']) => j += 1,
+            Punct(p) if p.as_char() == '<' && next_is(toks, j, &['=', '<']) => j += 1,
+            Punct(p) if p.as_char() == '>' && next_is(toks, j, &['=', '>']) => j += 1,
             Punct(p) if p.as_char() == '<' => depth_angle += 1,
             Punct(p) if p.as_char() == '>' => {
                 depth_angle -= 1;
@@ -231,7 +231,7 @@ fn splice_stream(
                     if let Ok(n) = n.parse::<usize>() {
                         if matches!(kind, "for" | "if" | "match" | "attr") {
                             let expanded = resolve(kind, n, id.span())?;
-                            out.extend(expanded.into_iter());
+                            out.extend(expanded);
                             continue;
                         }
                     }
@@ -264,4 +264,3 @@ pub fn is_control_placeholder(name: &str) -> bool {
     };
     matches!(kind, "for" | "if" | "match") && n.parse::<usize>().is_ok()
 }
-

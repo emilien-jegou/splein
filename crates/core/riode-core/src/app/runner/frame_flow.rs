@@ -61,7 +61,7 @@ pub fn present_one(
         // Zone mirror of the present phase (see the engine span above).
         #[cfg(feature = "tracy")]
         let _present_span = tracy_client::span!("riode::present");
-        let mut resolver = EngineDamage::new(&engine);
+        let mut resolver = EngineDamage::new(engine);
         let mut scanline = caps
             .scanline_overlays
             .then(|| ExtensionScanline::new(extensions));

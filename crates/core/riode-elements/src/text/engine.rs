@@ -33,10 +33,6 @@ use crate::text::config::TextShapeParams;
 pub(crate) struct RasterKey {
     /// Shareable font binary the glyph was shaped from.
     pub font: parley::FontData,
-    /// Shaped glyph identifier within the font.
-    pub glyph_id: u32,
-    /// Raster size in logical pixels, as raw bits.
-    pub size_bits: u32,
     /// Resolved normalized variation coordinates (variable-font instance).
     pub coords: Vec<i16>,
     /// Frame epoch of the last shaping/raster touch (generational sweep).
@@ -101,8 +97,11 @@ pub struct ParleyEngine {
     /// Per-family `opsz` axis range `(min, max)`, cached out of the shaping
     /// path. Families are bounded (loaded blobs × their declared names), so
     /// the cache is uncapped.
-    opsz_ranges: Arc<Mutex<FxHashMap<String, Option<(f32, f32)>>>>,
+    opsz_ranges: Arc<Mutex<OpszRangeMap>>,
 }
+
+#[cfg(feature = "text-runtime")]
+type OpszRangeMap = FxHashMap<String, Option<(f32, f32)>>;
 
 #[cfg(feature = "text-runtime")]
 impl ParleyEngine {
@@ -243,9 +242,7 @@ impl ParleyEngine {
         fcx: &mut FontContext,
         family: Option<&str>,
     ) -> Option<(f32, f32)> {
-        let Some(name) = family else {
-            return None;
-        };
+        let name = family?;
         if let Some(hit) = self.opsz_ranges.lock().unwrap().get(name) {
             return *hit;
         }
@@ -318,8 +315,6 @@ pub(crate) struct StubFontData;
 #[derive(Clone)]
 pub(crate) struct RasterKey {
     pub font: StubFontData,
-    pub glyph_id: u32,
-    pub size_bits: u32,
     pub coords: Vec<i16>,
     /// Frame epoch of the last touch (parity with the runtime struct).
     pub last_used: u64,

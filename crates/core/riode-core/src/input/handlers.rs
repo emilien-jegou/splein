@@ -5,6 +5,8 @@ use std::rc::Rc;
 use crate::input::event::{ClickInfo, DragInfo, HoverInfo, PointerEvent, WheelInfo};
 use crate::input::keyboard::KeyEvent;
 
+type Handler<T> = Option<Rc<dyn Fn(&T) -> Propagation>>;
+
 /// Bubbling control returned by `_handled` handler variants.
 ///
 /// Plain `on_*` handlers always bubble; `on_*_handled` handlers return this to
@@ -26,29 +28,29 @@ pub enum Propagation {
 /// what that dirties.
 #[derive(Clone, Default)]
 pub struct HandlerSet {
-    pub click: Option<Rc<dyn Fn(&ClickInfo) -> Propagation>>,
-    pub pointer_down: Option<Rc<dyn Fn(&PointerEvent) -> Propagation>>,
-    pub pointer_up: Option<Rc<dyn Fn(&PointerEvent) -> Propagation>>,
-    pub pointer_move: Option<Rc<dyn Fn(&PointerEvent) -> Propagation>>,
-    pub pointer_enter: Option<Rc<dyn Fn(&HoverInfo) -> Propagation>>,
-    pub pointer_leave: Option<Rc<dyn Fn(&HoverInfo) -> Propagation>>,
+    pub click: Handler<ClickInfo>,
+    pub pointer_down: Handler<PointerEvent>,
+    pub pointer_up: Handler<PointerEvent>,
+    pub pointer_move: Handler<PointerEvent>,
+    pub pointer_enter: Handler<HoverInfo>,
+    pub pointer_leave: Handler<HoverInfo>,
     /// Fired once a press has moved far enough to count as a drag rather than a click.
-    pub drag_start: Option<Rc<dyn Fn(&DragInfo) -> Propagation>>,
+    pub drag_start: Handler<DragInfo>,
     /// Fired for every pointer sample while a drag is active.
-    pub drag_step: Option<Rc<dyn Fn(&DragInfo) -> Propagation>>,
+    pub drag_step: Handler<DragInfo>,
     /// Fired on release, carrying the release velocity a gesture hands to a spring.
-    pub drag_end: Option<Rc<dyn Fn(&DragInfo) -> Propagation>>,
+    pub drag_end: Handler<DragInfo>,
     /// Fired for a wheel/touchpad scroll at the pointer position.
     ///
     /// Routed by hit position (no press needed): the topmost node with a
     /// wheel slot fires, ending the walk.
-    pub wheel: Option<Rc<dyn Fn(&WheelInfo) -> Propagation>>,
+    pub wheel: Handler<WheelInfo>,
     /// Fired for a key press while this node (or its subtree) owns focus.
     ///
     /// Routed from the focused node outward: the first node with a key slot
     /// fires and the walk ends (contain — a scroller never chains keys to an
     /// outer scroller).
-    pub key: Option<Rc<dyn Fn(&KeyEvent) -> Propagation>>,
+    pub key: Handler<KeyEvent>,
 }
 
 impl HandlerSet {

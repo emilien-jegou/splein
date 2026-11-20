@@ -12,8 +12,8 @@ pub mod match_node;
 pub mod nested;
 pub mod props;
 
-pub use ast::{element_expr, node_name_string, EngineContext};
-pub use children::{children_segments_vec, is_control_child};
+pub use ast::element_expr;
+pub use children::is_control_child;
 pub use nested::nested_element_value;
 
 use proc_macro2::TokenStream as TokenStream2;

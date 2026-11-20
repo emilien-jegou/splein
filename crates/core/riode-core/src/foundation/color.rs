@@ -122,8 +122,7 @@ impl FromStr for Color {
         if s.is_empty() {
             return Err("empty".into());
         }
-        if s.starts_with('#') {
-            let hex = &s[1..];
+        if let Some(hex) = s.strip_prefix('#') {
             if hex.len() == 6 {
                 if let Ok(v) = u32::from_str_radix(hex, 16) {
                     return Ok(Color::hex(v));

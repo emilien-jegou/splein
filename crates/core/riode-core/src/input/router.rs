@@ -320,7 +320,7 @@ impl PointerRouter {
         // the old content/line gates for the copy path is behavior-identical.)
         if matches!(key.code, KeyCode::Char(_)) && key.command_modifier() {
             if let KeyCode::Char(c) = key.code {
-                if c.to_ascii_lowercase() == 'c' {
+                if c.eq_ignore_ascii_case(&'c') {
                     if let Some(copied) = self.clipboard_content_for(arena) {
                         if !copied.is_empty() { self.clipboard = Some(copied); }
                     }

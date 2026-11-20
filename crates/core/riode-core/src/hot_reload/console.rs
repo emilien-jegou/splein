@@ -498,7 +498,7 @@ fn render_error_diagnostics(
             );
             rows += rendered_rows(&format!(
                 "  {} {}: {}{}",
-                format!(" {} ", index + 1),
+                format_args!(" {} ", index + 1),
                 diagnostic.prefix,
                 diagnostic.message,
                 if locations.is_empty() {
@@ -511,7 +511,7 @@ fn render_error_diagnostics(
             let _ = writeln!(stderr, "  {badge} {severity}: {}", diagnostic.message);
             rows += rendered_rows(&format!(
                 "  {} {}: {}",
-                format!(" {} ", index + 1),
+                format_args!(" {} ", index + 1),
                 diagnostic.prefix,
                 diagnostic.message
             ));

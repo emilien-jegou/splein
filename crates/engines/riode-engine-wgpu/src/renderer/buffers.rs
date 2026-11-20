@@ -138,7 +138,7 @@ impl StagingBuffers {
 
     /// Allocates an offset into the dynamic Material uniform buffer (aligned to 256 bytes).
     pub fn alloc_uniform_offset(&self, size: usize) -> u32 {
-        let aligned = ((size as u32 + 255) / 256) * 256;
+        let aligned = (size as u32).div_ceil(256) * 256;
         let offset = self.material_uniform_cursor.get();
         self.material_uniform_cursor.set(offset + aligned);
         offset

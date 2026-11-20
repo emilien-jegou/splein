@@ -31,6 +31,10 @@ impl ClipStack {
         self.stack.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.stack.is_empty()
+    }
+
     pub fn current(&self) -> Option<ResolvedRect> {
         self.stack.last().copied()
     }

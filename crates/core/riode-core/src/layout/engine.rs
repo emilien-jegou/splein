@@ -103,6 +103,7 @@ pub fn layout_node_full(
 }
 
 // Uninstrumented hot inner function (runs 1000+ times per frame)
+#[allow(clippy::needless_late_init)]
 fn perform_node_layout(
     arena: &mut TreeArena,
     node_id: NodeId,

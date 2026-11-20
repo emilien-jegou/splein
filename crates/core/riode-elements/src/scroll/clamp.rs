@@ -272,6 +272,7 @@ mod tests {
             primed: Cell::new(false),
             was_beyond: Cell::new(false),
             soft: Rc::new(Cell::new(false)),
+            ticker_generation: Cell::new(None),
         };
 
         for (view_extent, content_extent) in [

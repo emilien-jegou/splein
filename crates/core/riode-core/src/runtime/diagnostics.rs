@@ -71,7 +71,6 @@ pub struct CompileDiagnostics {
 
 /// Cache-pressure gauge: per-frame snapshot of the engine caches.
 ///
-
 /// A read-only snapshot of the engine's internal counters.
 ///
 /// One struct rather than a dozen accessors, because the counters are only interpretable

@@ -7,7 +7,7 @@ use riode::scene::{
     SceneSink,
 };
 use crate::glyph::raster::GlyphRasterizer;
-use crate::glyph::{quantize_raster_scale, quantize_y, GlyphBitmap, GlyphKey};
+use crate::glyph::{quantize_raster_scale, quantize_y};
 use std::sync::Arc;
 
 use crate::clip::ClipStack;
@@ -361,7 +361,7 @@ impl Batch {
                     (0u8, placed.y - by as f32)
                 };
 
-                let phase = (qx as u8) | ((qy as u8) << 2);
+                let phase = qx | (qy << 2);
                 let atlas_key = GlyphRasterizer::atlas_key(font, g.id, line.font_size);
                 let mut rastered: Option<(AtlasEntry, i32, i32)> = None;
                 raster.raster_exact_scaled(font, g.id, line.font_size, qx, qy, self.scale, &mut |bmp: Option<crate::glyph::GlyphBitmap>| {
@@ -414,6 +414,7 @@ impl Batch {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn emit_chunk(
         &mut self,
         base: &Transform,

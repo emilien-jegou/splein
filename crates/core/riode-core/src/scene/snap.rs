@@ -97,8 +97,8 @@ pub fn quantize_quarter(pos: f32) -> (i32, u8) {
 /// - `8` = eighths (≤1/16px snap; sharpest, 32 slots/glyph),
 /// - `4` = quarters (≤1/8px snap, 16 slots/glyph),
 /// - `2` = halves (≤1/4px snap, 8 slots/glyph; fastest warmup).
-/// Must stay a power of two ≤ 8: slot keys mask with `QUANTA - 1` and the
-/// legacy phase packs Y above the 2 X bits.
+///   Must stay a power of two ≤ 8: slot keys mask with `QUANTA - 1` and the
+///   legacy phase packs Y above the 2 X bits.
 pub const GLYPH_QUANTA_Y: u8 = 4;
 
 /// Y quantum: `GLYPH_QUANTA_Y` bins per pixel.

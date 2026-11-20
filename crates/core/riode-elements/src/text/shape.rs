@@ -130,27 +130,6 @@ fn safe_spacing(spacing: f32) -> f32 {
     }
 }
 
-/// Apple San Francisco tracking approximation (converted from 1000em
-/// units to px): small sizes get expanded tracking, display sizes get
-/// condensed tracking. Applied when the caller's tracking is 0.0 — an
-/// explicit positive spacing always wins.
-#[cfg(feature = "text-runtime")]
-fn default_tracking(font_size: f32) -> f32 {
-    if font_size <= 0.0 {
-        return 0.0;
-    }
-    // Small sizes get expanded tracking; large sizes get condensed tracking
-    let em_tracking = match font_size {
-        s if s <= 11.0 => 20.0,
-        s if s <= 13.0 => 10.0,
-        s if s <= 16.0 => 0.0,
-        s if s <= 20.0 => -10.0,
-        s if s <= 28.0 => -18.0,
-        _ => -24.0,
-    };
-    (em_tracking / 1000.0) * font_size
-}
-
 /// Shapes the string at one wrap width, returning tracked lines and total size.
 ///
 /// Takes the font context by mutable reference: single-shape callers pass the
@@ -289,7 +268,7 @@ fn balance_best_width(
         Some(avail),
     );
     let target_count = greedy.lines.len();
-    if target_count < 2 || target_count > MAX_BALANCED_LINES {
+    if !(2..=MAX_BALANCED_LINES).contains(&target_count) {
         return avail;
     }
     let unbounded = shape_at_width(engine, fcx, text, &probe, None);

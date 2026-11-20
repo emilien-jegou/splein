@@ -16,6 +16,7 @@ pub struct NodeLayer {
 }
 
 #[inline(always)]
+#[allow(clippy::too_many_arguments)]
 pub fn enter_node_frame(
     node: &LayoutNode,
     chunk: &mut SceneChunk,

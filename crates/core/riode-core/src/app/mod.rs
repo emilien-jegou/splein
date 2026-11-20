@@ -44,7 +44,7 @@ impl AppConfig {
     #[cfg(feature = "desktop")]
     pub fn run<E: IntoElement, F: Fn() -> E + 'static>(mut self, root_fn: F) {
         let startup_started = std::time::Instant::now();
-        let dev_console = self.dev_console.unwrap_or_else(|| {
+        let dev_console = self.dev_console.unwrap_or({
             if cfg!(debug_assertions) {
                 DevConsole::Normal
             } else {

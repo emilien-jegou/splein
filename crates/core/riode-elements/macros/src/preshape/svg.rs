@@ -65,7 +65,7 @@ pub fn bake_svg(
 
 pub fn include_svg_impl(input: proc_macro::TokenStream) -> syn::Result<TokenStream2> {
     let parser = Punctuated::<Lit, Token![,]>::parse_terminated;
-    let args: Vec<Lit> = parser.parse(input.into())?.into_iter().collect();
+    let args: Vec<Lit> = parser.parse(input)?.into_iter().collect();
     if args.len() != 3 {
         return Err(syn::Error::new(
             proc_macro2::Span::call_site(),

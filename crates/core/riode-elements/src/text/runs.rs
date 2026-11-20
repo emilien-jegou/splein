@@ -17,8 +17,6 @@ use std::hash::{Hash, Hasher};
 struct PendingKey {
     key: GlyphKey,
     font: parley::FontData,
-    glyph_id: u32,
-    size_bits: u32,
     coords: Vec<i16>,
 }
 
@@ -100,8 +98,6 @@ pub(crate) fn extract_lines(
                     pending.push(PendingKey {
                         key: opaque_key,
                         font: run.font().clone(),
-                        glyph_id: g.id,
-                        size_bits: font_size_bits,
                         coords: coords.to_vec(),
                     });
                 }
@@ -137,8 +133,6 @@ pub(crate) fn extract_lines(
         for p in pending {
             key_map.entry(p.key).or_insert_with(|| RasterKey {
                 font: p.font,
-                glyph_id: p.glyph_id,
-                size_bits: p.size_bits,
                 coords: p.coords,
                 last_used: key_epoch(),
             });

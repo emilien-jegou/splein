@@ -425,11 +425,11 @@ impl Primitive for TextLeaf {
             }
             KeyCode::Up | KeyCode::Down => {
                 let dir = if matches!(event.code, KeyCode::Up) { -1 } else { 1 };
-                let Some(v) = caret_line_col(&layout, &content, caret) else { return None; };
+                let v = caret_line_col(&layout, &content, caret)?;
                 let (line, x) = v;
                 let gx = goal_x.unwrap_or(x);
                 let target = (line as i32 + dir).clamp(0, layout.lines.len() as i32 - 1) as usize;
-                let Some(f) = offset_at_visual_line(&layout, &content, target, gx) else { return None; };
+                let f = offset_at_visual_line(&layout, &content, target, gx)?;
                 keep_goal = true;
                 Some(extend(anchor, f))
             }
@@ -437,7 +437,7 @@ impl Primitive for TextLeaf {
                 let f = if event.word_modifier() {
                     if matches!(event.code, KeyCode::Home) { 0 } else { len }
                 } else {
-                    let Some((line, _)) = caret_line_col(&layout, &content, caret) else { return None; };
+                    let (line, _) = caret_line_col(&layout, &content, caret)?;
                     let ranges = line_byte_ranges(&layout, &content);
                     let (ls, le) = ranges[line];
                     if matches!(event.code, KeyCode::Home) { ls } else { le }
@@ -450,7 +450,7 @@ impl Primitive for TextLeaf {
         if !keep_goal {
             return next.map(|(a, f)| (ContentSpan { anchor: clamp(a), focus: clamp(f) }, None));
         }
-        let Some((a, f)) = next else { return None };
+        let (a, f) = next?;
         Some((ContentSpan { anchor: clamp(a), focus: clamp(f) }, goal_x))
     }
 

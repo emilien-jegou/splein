@@ -210,12 +210,13 @@ pub fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> {
 /// The fixed surface-setter table every component builder shares. `skip`
 /// omits names that collide with the component's own typed props.
 fn surface_setters(skip: &[String]) -> Vec<TokenStream2> {
+    type SetterDef = (&'static str, TokenStream2, fn(TokenStream2) -> TokenStream2);
     let size = quote! { impl ::riode::reactive::prop::IntoProp<::riode::prelude::Size> };
     let px = quote! { impl ::riode::dsl::prop::Px };
     let f32_p = quote! { impl ::riode::reactive::prop::IntoProp<f32> };
     let i32_p = quote! { impl ::riode::reactive::prop::IntoProp<i32> };
 
-    let defs: &[(&str, TokenStream2, fn(TokenStream2) -> TokenStream2)] = &[
+    let defs: &[SetterDef] = &[
         ("w", size.clone(), |v| quote! { self.surface.width = Some(#v.into_prop()); self }),
         ("width", size.clone(), |v| quote! { self.surface.width = Some(#v.into_prop()); self }),
         ("h", size.clone(), |v| quote! { self.surface.height = Some(#v.into_prop()); self }),

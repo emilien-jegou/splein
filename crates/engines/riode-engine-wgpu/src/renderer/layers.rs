@@ -101,3 +101,9 @@ impl LayerPool {
         }
     }
 }
+
+impl Default for LayerPool {
+    fn default() -> Self {
+        Self::new()
+    }
+}

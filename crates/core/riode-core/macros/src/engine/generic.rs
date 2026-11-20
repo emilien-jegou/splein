@@ -60,7 +60,7 @@ pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
     }
 
     if !cx.el.children.is_empty() {
-        let has_control = cx.el.children.iter().any(|c| super::children::is_control_child(c));
+        let has_control = cx.el.children.iter().any(super::children::is_control_child);
         let all_text = cx.el.children.iter().all(|c| matches!(c, Node::Text(_) | Node::Block(_)));
 
         if all_text && !has_control {

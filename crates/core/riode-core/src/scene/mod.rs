@@ -63,6 +63,7 @@ pub mod command;
 pub mod context;
 pub mod glyph;
 pub mod image;
+#[allow(clippy::module_inception)]
 pub mod scene;
 pub mod settle;
 pub mod sink;

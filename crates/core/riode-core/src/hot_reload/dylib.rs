@@ -58,7 +58,7 @@ impl DylibReloader {
 
         let gen = self.generation;
         let dest = self.staging_dir.join(format!("libhot_{gen}.so"));
-        if let Err(e) = std::fs::copy(&self.path_ref(), &dest) {
+        if let Err(e) = std::fs::copy(self.path_ref(), &dest) {
             tracing::warn!("riode: failed to snapshot {}: {e}", self.source_path.display());
             return false;
         }
@@ -92,6 +92,8 @@ impl DylibReloader {
         &self.source_path
     }
 
+    /// # Safety
+    /// The caller must use a type `T` matching the symbol's actual ABI and signature.
     pub unsafe fn get<T>(&self, symbol: &[u8]) -> Result<Symbol<'_, T>, DylibSymbolError> {
         let lib = self.lib.as_ref().ok_or(DylibSymbolError::NotLoaded)?;
         unsafe { lib.get(symbol).map_err(DylibSymbolError::Missing) }

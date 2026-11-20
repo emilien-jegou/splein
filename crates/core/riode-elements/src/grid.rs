@@ -4,7 +4,6 @@ use std::rc::Rc;
 use riode_core::dsl::element::{Element, IntoElement};
 use riode_core::reactive::Signal;
 use crate::group::group;
-use crate::group::shorthands::GroupShorthands;
 
 pub fn columns_for(avail: f32, min_child: f32, gap: f32) -> (u32, f32) {
     let avail = if avail.is_finite() { avail.max(0.0) } else { 0.0 };
@@ -20,6 +19,7 @@ pub fn columns_for(avail: f32, min_child: f32, gap: f32) -> (u32, f32) {
     (cols, child_w)
 }
 
+#[allow(non_snake_case)]
 pub fn AutoGrid(
     width: Signal<f32>,
     min_child: f32,

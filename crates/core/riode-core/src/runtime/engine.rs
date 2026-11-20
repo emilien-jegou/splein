@@ -401,9 +401,7 @@ impl Engine {
     fn drain_hot_reload(&mut self) -> Option<ReloadReport> {
         self.hot_reload.drain_build_notes();
         let _watched_changed = self.hot_reload.drain_watcher();
-        let Some(targets) = self.hot_reload.take_collapsed_pending() else {
-            return None;
-        };
+        let targets = self.hot_reload.take_collapsed_pending()?;
         let t0 = std::time::Instant::now();
         let mut report = ReloadReport {
             reloaded: targets,

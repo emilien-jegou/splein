@@ -1,5 +1,7 @@
 // Single responsibility: Discrete bounded slice of display list commands.
 
+#![allow(clippy::arc_with_non_send_sync)] // Retained immutable chunks are shared between frame stages.
+
 use crate::foundation::{Point, ResolvedRect, Transform};
 use crate::scene::command::{LayerId, SceneCommand};
 use smallvec::SmallVec;

@@ -187,7 +187,9 @@ impl ShapedTextCache {
             let d = (f32::from_bits(sk.max_width_bits)
                 - f32::from_bits(target.max_width_bits))
             .abs();
-            if !(d <= tolerance_quanta as f32) {
+            if d.partial_cmp(&(tolerance_quanta as f32))
+                .is_none_or(|ordering| ordering.is_gt())
+            {
                 continue;
             }
             if let Some(entry) = bucket.get(params.text) {

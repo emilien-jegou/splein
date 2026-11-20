@@ -1,5 +1,7 @@
 // Single responsibility: Container subtree post-processing effect and composite blend chain.
 
+#![allow(clippy::arc_with_non_send_sync)] // Immutable pipelines are shared but evaluated on the UI thread.
+
 use crate::foundation::blend::BlendMode;
 use crate::foundation::geo::Geo;
 use std::fmt;

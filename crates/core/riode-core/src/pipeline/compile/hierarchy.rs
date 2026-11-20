@@ -10,6 +10,7 @@ use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId};
 
 /// Recursively traverses a node hierarchy and emits commands into the current scene chunk.
+#[allow(clippy::too_many_arguments)]
 pub fn compile_node_hierarchy(
     arena: &mut TreeArena,
     id: NodeId,

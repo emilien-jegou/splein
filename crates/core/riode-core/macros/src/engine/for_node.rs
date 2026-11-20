@@ -62,7 +62,7 @@ pub fn extract(tokens: TokenStream2, out_nodes: &mut Vec<ForNode>) -> TokenStrea
                 }
                 Err(e) => {
                     let err = e.to_compile_error();
-                    out.extend(err.into_iter());
+                    out.extend(err);
                 }
             }
             i = close_end + 1;

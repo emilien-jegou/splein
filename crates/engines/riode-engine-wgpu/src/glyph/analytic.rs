@@ -99,7 +99,7 @@ struct RasterScratch {
 }
 
 thread_local! {
-    static SCRATCH: RefCell<RasterScratch> = RefCell::new(RasterScratch {
+    static SCRATCH: RefCell<RasterScratch> = const { RefCell::new(RasterScratch {
         arena: ContourArena {
             points: Vec::new(),
             contours: Vec::new(),
@@ -107,7 +107,7 @@ thread_local! {
         },
         buf_a: Vec::new(),
         buf_b: Vec::new(),
-    });
+    }) };
 }
 
 /// Rasterizes one outline layer at subpixel translation `(tx, ty)`.
@@ -779,7 +779,7 @@ pub(crate) fn is_cff_outline(data: &[u8]) -> bool {
         }) else {
             return false;
         };
-        return data.get(off..).map(|sub| is_cff_outline(sub)).unwrap_or(false);
+        return data.get(off..).map(is_cff_outline).unwrap_or(false);
     }
     if !(tag == u32::from_be_bytes(*b"OTTO")
         || tag == 0x0001_0000

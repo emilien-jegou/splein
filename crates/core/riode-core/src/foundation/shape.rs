@@ -1,5 +1,7 @@
 // Single responsibility: Abstract shape container contract (exact twin of Material).
 
+#![allow(clippy::arc_with_non_send_sync)] // Immutable pipelines are shared but evaluated on the UI thread.
+
 use crate::foundation::Stage;
 use std::fmt;
 use std::sync::Arc;

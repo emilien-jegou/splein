@@ -14,7 +14,7 @@ impl ReadbackBuffer {
 
     pub fn readback_rgba8(&mut self, gpu: &WgpuContext) -> Result<Vec<u8>, BackendError> {
         let (w, h) = (gpu.config.width.max(1), gpu.config.height.max(1));
-        let pitch = ((w * 4 + 255) / 256 * 256) as usize;
+        let pitch = ((w * 4).div_ceil(256) * 256) as usize;
         let size = (pitch * h as usize) as u64;
 
         let buf = match &self.cached {
@@ -80,5 +80,11 @@ impl ReadbackBuffer {
         };
         buf.unmap();
         Ok(out)
+    }
+}
+
+impl Default for ReadbackBuffer {
+    fn default() -> Self {
+        Self::new()
     }
 }

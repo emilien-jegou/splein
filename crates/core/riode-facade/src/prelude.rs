@@ -4,6 +4,7 @@ pub use riode_core::prelude::*;
 // The facade's App, not core's: the engine core is font-agnostic, so the
 // font bootstrap lives HERE (see lib.rs). Explicit re-export beats the
 // glob's core App for every `use riode::prelude::*` caller.
+#[allow(hidden_glob_reexports)]
 pub use crate::App;
 pub use riode_elements::group::{GroupHandlers, GroupShorthands};
 pub use riode_elements::{g, group, img, svg, text};

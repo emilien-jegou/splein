@@ -53,7 +53,7 @@ fn contains_clipped(bounds: &ResolvedRect, clip: Option<ResolvedRect>, point: Po
     if !bounds.contains(point) {
         return false;
     }
-    clip.map_or(true, |c| c.contains(point))
+    clip.is_none_or(|c| c.contains(point))
 }
 
 /// Appends `id`'s subtree to `out` in reverse painter order, stopping at the first hit.
@@ -109,9 +109,9 @@ fn collect(
         // later sibling first, because that is the one painted last. Sorting first and
         // reversing afterwards would keep equal-z ties in the wrong order.
         above.reverse();
-        above.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+        above.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
         below.reverse();
-        below.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+        below.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
         (child_tx, bounds, next_clip, (above, below, flow))
     };
 
@@ -143,7 +143,7 @@ fn collect(
         }
     }
 
-    if let Some(_) = deepest {
+    if deepest.is_some() {
         // A descendant was hit. Join the chain behind it if this node is under the point too,
         // which is what lets the event reach ancestors. Passthrough nodes never join.
         if !passthrough && contains_clipped(&bounds, active_clip, point) {

@@ -122,7 +122,7 @@ pub fn use_flip(
         FlipCell::refresh_ticker(&cell, false);
     }
 
-    (cell.out.clone(), FlipHandle(Rc::clone(&cell)))
+    (cell.out, FlipHandle(Rc::clone(&cell)))
 }
 
 /// Synchronous control over a recalled FLIP cell: reseed its offset and read
@@ -153,7 +153,7 @@ impl FlipHandle {
         }
         cell.running.set(true);
         cell.publish(offset.tx, offset.ty);
-        FlipCell::refresh_ticker(&cell, true);
+        FlipCell::refresh_ticker(cell, true);
     }
 
     /// Whether the displacement spring is still gliding.
@@ -474,7 +474,7 @@ pub fn use_follow(
         FollowCell::refresh_ticker(&cell, false);
     }
 
-    (cell.out.clone(), FollowHandle(Rc::clone(&cell)))
+    (cell.out, FollowHandle(Rc::clone(&cell)))
 }
 
 /// Synchronous access to a follow offset, for moments that cannot wait for

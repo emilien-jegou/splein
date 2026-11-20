@@ -275,6 +275,7 @@ impl GlyphAtlas {
     }
 
     /// Inserts a coverage bitmap, queueing it for the frame's flush.
+    #[allow(clippy::too_many_arguments)]
     pub fn insert(
         &mut self,
         queue: &wgpu::Queue,
@@ -318,6 +319,7 @@ impl GlyphAtlas {
         Some(entry)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn insert_from_coverage(
         &mut self,
         queue: &wgpu::Queue,

@@ -46,7 +46,7 @@ pub fn extract(tokens: TokenStream2, out_nodes: &mut Vec<IfNode>) -> TokenStream
                     out.push(flow_util::placeholder("if", n));
                 }
                 Err(e) => {
-                    out.extend(e.to_compile_error().into_iter());
+                    out.extend(e.to_compile_error());
                 }
             }
             i = close_end + 1;
@@ -90,13 +90,12 @@ fn parse_header_shape(header: &[proc_macro2::TokenTree]) -> syn::Result<syn::Exp
 /// Shape: `THEN (<else>SEG</else> | <else if C>SEG</else>)*` — ranges tile the
 /// body exactly; content stranded between `</else>` and the next `<else>` (or
 /// `</if>`) is an error, as are `<else if>` after `<else>` and double `<else>`.
+type ElseIfBranch = (syn::Expr, TokenStream2);
+type SplitBranches = (TokenStream2, Vec<ElseIfBranch>, Option<TokenStream2>);
+
 fn split_branches(
     body: TokenStream2,
-) -> syn::Result<(
-    TokenStream2,
-    Vec<(syn::Expr, TokenStream2)>,
-    Option<TokenStream2>,
-)> {
+) -> syn::Result<SplitBranches> {
     let toks: Vec<proc_macro2::TokenTree> = body.into_iter().collect();
     // Phase 1: depth-0 `<else…>` *open* positions (closes excluded by the
     // `!/'` guard; nested `<if>` ranges skipped by tally).

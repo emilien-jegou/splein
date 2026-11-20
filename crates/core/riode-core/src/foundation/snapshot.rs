@@ -66,7 +66,6 @@ impl GeometrySnapshot {
     }
 
     /// Index-keyed access used by the arena, which knows nodes by id rather than by raw index.
-
     /// Where an element landed, or `None` if it was not measured this frame.
     ///
     /// Distinguishing "at the origin" from "no idea" matters: a client measuring a delta against

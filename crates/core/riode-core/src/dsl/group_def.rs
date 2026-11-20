@@ -2,7 +2,6 @@
 
 use crate::dsl::children::{flatten_segments, ChildSegment};
 use crate::reactive::Observer;
-use crate::dsl::cleanup::clean_orphaned_children;
 use crate::dsl::core_props::{CoreProps, HasCoreProps};
 use crate::dsl::element::{Element, ElementNode, IntoElement};
 use crate::dsl::element_ref::ElementRef;
@@ -165,7 +164,7 @@ impl GroupDef {
         // Without this eval the reads escape untracked and the node never
         // drains — every group-attached dynamic prop would freeze.
         if has_dyn_measure {
-            let mut n = arena.get_mut(id);
+            let n = arena.get_mut(id);
             if let Some(sub) = m_sub {                runtime.borrow_mut().push_observer(Observer::Subscriber(sub));
             }
             let b = n.state.core.bindings.clone();
@@ -177,7 +176,7 @@ impl GroupDef {
         }
         if has_dyn_paint || has_dyn_scroll {
             let paint_sub = p_sub.or(s_sub);
-            let mut n = arena.get_mut(id);
+            let n = arena.get_mut(id);
             if let Some(sub) = paint_sub {
                 runtime.borrow_mut().push_observer(Observer::Subscriber(sub));
             }

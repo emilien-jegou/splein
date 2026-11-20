@@ -43,7 +43,7 @@ fn is_any_open(toks: &[proc_macro2::TokenTree], i: usize) -> bool {
         )
 }
 
-fn process_header(header: &mut Vec<proc_macro2::TokenTree>, attr_raw: &mut Vec<TokenStream2>) {
+fn process_header(header: &mut [proc_macro2::TokenTree], attr_raw: &mut Vec<TokenStream2>) {
     use proc_macro2::TokenTree::*;
     let mut j = 0;
     while j + 1 < header.len() {

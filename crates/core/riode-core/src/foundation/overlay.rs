@@ -1,5 +1,7 @@
 // Single responsibility: Container overlay stage chain applied after children, clipped to shape.
 
+#![allow(clippy::arc_with_non_send_sync)] // Immutable pipelines are shared but evaluated on the UI thread.
+
 use crate::foundation::material::{Material, Stage};
 use std::fmt;
 use std::sync::Arc;

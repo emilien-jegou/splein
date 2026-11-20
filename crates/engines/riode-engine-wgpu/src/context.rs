@@ -63,7 +63,7 @@ fn select_best_adapter(
     // Diagnostic logging: inspect everything WGPU sees on this laptop
     for (idx, a) in adapters.iter().enumerate() {
         let info = a.get_info();
-        let surface_ok = surface.map_or(true, |s| a.is_surface_supported(s));
+        let surface_ok = surface.is_none_or(|s| a.is_surface_supported(s));
         tracing::info!(
             "[wgpu adapter {}] name={:?}, type={:?}, backend={:?}, surface_supported={}",
             idx,
@@ -81,7 +81,7 @@ fn select_best_adapter(
         let info = a.get_info();
         let mut score = 0i32;
 
-        if surface.map_or(true, |s| a.is_surface_supported(s)) {
+        if surface.is_none_or(|s| a.is_surface_supported(s)) {
             score += 1000;
         }
 
@@ -116,7 +116,6 @@ async fn create_device(adapter: &Adapter) -> Result<(Device, Queue), String> {
                 label: Some("riode-wgpu-device"),
                 required_features: wgpu::Features::empty(),
                 required_limits: limits,
-                ..Default::default()
             },
             None,
         )

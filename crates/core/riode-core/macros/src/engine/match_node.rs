@@ -51,7 +51,7 @@ pub fn extract(tokens: TokenStream2, out_nodes: &mut Vec<MatchNode>) -> TokenStr
                     out.push(flow_util::placeholder("match", n));
                 }
                 Err(e) => {
-                    out.extend(e.to_compile_error().into_iter());
+                    out.extend(e.to_compile_error());
                 }
             }
             i = close_end + 1;

@@ -43,6 +43,7 @@ pub fn flatten_segments(segments: &[ChildSegment]) -> Vec<Element> {
 
 pub trait IntoItems<T> {
     type Iter: Iterator<Item = T>;
+    #[allow(clippy::wrong_self_convention)]
     fn into_items(&self) -> Self::Iter;
 }
 

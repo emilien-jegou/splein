@@ -134,9 +134,7 @@ fn scroll_viewport_node(
     id: NodeId,
     expected: Option<ResolvedRect>,
 ) -> Option<NodeId> {
-    if expected.is_none() {
-        return None;
-    }
+    expected?;
     let mut current = arena.parent(id);
     while let Some(parent) = current {
         let node = arena.get(parent);

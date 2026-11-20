@@ -54,7 +54,7 @@ pub fn VirtualScrollRow(label: &'static str, handle: ScrollHandle) -> GroupEleme
                     width="fill"
                     height="fill"
                     len={100_000usize}
-                    row_height=36.0
+                    row_height=36.0_f32
                     handle={handle}
                     thumb_fill={thumb_ink()}
                     row={|i| view! { <VRow index={i} /> }}
@@ -97,7 +97,7 @@ pub fn SelectionLine(text: &'static str) -> impl IntoElement {
 
 #[component]
 pub fn VRow(index: usize) -> impl IntoElement {
-    let bg = if index % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC };
+    let bg = if index.is_multiple_of(2) { 0xEDEFF3 } else { 0xE2E5EC };
     let row_label = format!("vrow {index:05} — pack my box with five dozen liquor jugs");
     view! {
         <g w="fill" h=36.0 material={Fill::solid(bg)}>

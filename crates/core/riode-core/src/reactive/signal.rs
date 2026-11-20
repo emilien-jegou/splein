@@ -8,6 +8,8 @@ use crate::reactive::runtime::ReactiveRuntime;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+type SignalMarker<T> = (fn() -> T, Cell<()>);
+
 /// Reactive variable handle enabling tracked reads and notifications on write.
 ///
 /// A `Copy` arena handle, not an `Rc`: the id names the slot (generationally),
@@ -30,7 +32,7 @@ pub struct Signal<T: 'static> {
     //
     // `Clone`/`Copy` are implemented by hand: `derive` would add a `T: Copy`
     // bound the fields do not need, silently un-`Copy`ing `Signal<String>`.
-    _marker: std::marker::PhantomData<(fn() -> T, Cell<()>)>,
+    _marker: std::marker::PhantomData<SignalMarker<T>>,
 }
 
 impl<T: 'static> Clone for Signal<T> {

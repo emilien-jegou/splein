@@ -10,7 +10,6 @@ use crate::glyph::raster::GlyphRasterizer;
 use riode::foundation::{Color, DamageRegion, ResolvedRect};
 use riode::render::BackendError;
 use riode::scene::scene::Scene;
-use std::sync::Arc;
 use tracing::instrument;
 
 use crate::cache::ChunkCache;

@@ -107,12 +107,6 @@ impl ImageVertex {
     }
 }
 
-/// Row-major 4×5 CSS color matrix removed with the legacy filter path:
-/// layer compositing is a plain texture blit now.
-
-
-
-
 pub struct Pipelines {
     /// Damage-base quads, blending disabled: they replace stale pixels
     /// instead of blending over.

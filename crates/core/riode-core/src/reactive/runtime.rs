@@ -188,9 +188,10 @@ pub struct ReactiveRuntime {
 /// the list is append-only: every row that ever mounted keeps its callback forever, and a
 /// long-lived list (or a hot-reload loop) grows the per-frame walk without bound. The handle
 /// is what turns "insert on rebuild" into explicit cleanup plus setup.
+type PostLayoutCallback = Rc<dyn Fn(f32)>;
 struct PostLayout {
     next_id: usize,
-    entries: Vec<(PostLayoutId, Rc<dyn Fn(f32)>)>,
+    entries: Vec<(PostLayoutId, PostLayoutCallback)>,
 }
 
 impl PostLayout {
@@ -560,16 +561,6 @@ impl ReactiveRuntime {
         self.hook_states.clear();
         self.keyed_hook_states.clear();
         self.element_hook_instance.clear();
-    }
-
-    /// Records that a node keyed `key` was built by the row whose hooks live under `instance`.
-    ///
-    /// Called by `children_labels_keyed`, the one place that knows both halves of the pairing:
-    /// the `enter_keyed` scope name it just opened, and the key the row set on the element it
-    /// returned. Removal is only visible at reconcile time, by node, so this is what lets the
-    /// purge path find the instance to drop.
-    pub(crate) fn link_element_hook_instance(&mut self, key: Key, instance: Rc<str>) {
-        self.element_hook_instance.insert(key, instance);
     }
 
     /// The hook instance a reconciliation key's row filed its state under, if it was linked.

@@ -10,7 +10,6 @@ use crate::foundation::{Color, DamageRegion, ResolvedRect};
 use crate::render::BackendError;
 use crate::scene::Scene;
 #[cfg(feature = "desktop")]
-
 /// Resolves the accumulated damage a swapchain buffer age requires.
 pub trait DamageResolver {
     /// Returns every rectangle that must be repainted for the given buffer age.

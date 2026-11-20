@@ -68,7 +68,6 @@ pub fn quantize_raster_scale(scale: f32) -> f32 {
 /// Tags mixed into cache keys so the slot families (analytic exact, hinted,
 /// phase bitmap) can never collide.
 const ANALYTIC_TAG: u64 = 0x616E616C79746963;
-const HINTED_TAG: u64 = 0x68696E7465640001;
 
 /// Retained glyph rasterizer: the swash scale context plus the bitmap cache.
 pub struct GlyphRasterizer {
@@ -121,6 +120,7 @@ impl GlyphRasterizer {
     /// Glyphs with no scalable outline (bitmap-emoji strikes), color
     /// outlines, or outlines larger than the analytic cap fall back to the
     /// swash phase path at the matching phase, so behavior is total.
+    #[allow(clippy::too_many_arguments)]
     pub fn raster_exact_scaled<R>(
         &self,
         font: &FontRef,
@@ -142,6 +142,7 @@ impl GlyphRasterizer {
     /// Total fallback for non-analytic glyphs (bitmap-emoji strikes, color
     /// outlines, oversized outlines): the swash phase path at the matching
     /// phase, at the same raster scale as the caller.
+    #[allow(clippy::too_many_arguments)]
     fn raster_fallback<R>(
         &self,
         font: &FontRef,
@@ -166,6 +167,7 @@ impl GlyphRasterizer {
 
     /// Phase-bitmap rasterization (also the final fallback): swash renders
     /// at phase bins; the caller interpolates the remainder.
+    #[allow(clippy::too_many_arguments)]
     fn raster_phase_inner<R>(
         &self,
         cache_key: GlyphKey,
@@ -259,6 +261,7 @@ impl GlyphRasterizer {
     /// The analytic exact path body: outline extraction (scaler lock held),
     /// then lock-free coverage integration, optional opt-in CFF stem
     /// darkening, cache store, and closure hand-off.
+    #[allow(clippy::too_many_arguments)]
     fn raster_exact_inner<R>(
         &self,
         cache_key: GlyphKey,
@@ -428,6 +431,7 @@ impl GlyphRasterizer {
     }
 
     /// Shared swash render at a subpixel phase (`px*0.25`, `py/{GLYPH_QUANTA_Y}`).
+    #[allow(clippy::too_many_arguments)]
     fn render_swash(
         &self,
         font: &FontRef,
@@ -439,11 +443,7 @@ impl GlyphRasterizer {
         sources: &[Source],
     ) -> Option<swash::scale::image::Image> {
         let mut scaler = self.scaler.lock().unwrap();
-        let Some(sfont) =
-            swash::FontRef::from_index(&font.data.bytes, font.data.index as usize)
-        else {
-            return None;
-        };
+        let sfont = swash::FontRef::from_index(&font.data.bytes, font.data.index as usize)?;
         let mut context = scaler
             .builder(sfont)
             .size(size)

@@ -1,5 +1,7 @@
 // Single responsibility: Windowed row virtualization container with dynamic viewport slice caching.
 
+#![allow(clippy::too_many_arguments)] // Component props intentionally expose virtual-scroll configuration.
+
 use riode_core::reactive::Readable;
 use super::clamp::{ScrollClamp, ScrollGesture};
 use super::gesture::{scroll_thumb, scroll_viewport_group};
@@ -185,8 +187,8 @@ pub fn VirtualScrollView(
     let owned = use_scroll(0.0);
     let offset_sig = offset
         .or_else(|| handle.clone().map(|h| h.offset))
-        .unwrap_or_else(|| owned.offset.clone());
-    let max_sig = handle.map(|h| h.max).unwrap_or_else(|| owned.max.clone());
+        .unwrap_or(owned.offset);
+    let max_sig = handle.map(|h| h.max).unwrap_or_else(|| owned.max);
     let viewport_ref = use_ref();
     let content_ref = use_ref();
     let thumb_pos = use_signal(0.0f32);
@@ -247,17 +249,17 @@ pub fn VirtualScrollView(
     } else {
         let cell = Rc::new(ScrollClamp {
             direction,
-            offset: offset_sig.clone(),
-            max: max_sig.clone(),
+            offset: offset_sig,
+            max: max_sig,
             fling: Rc::clone(&fling),
             held: Rc::clone(&held),
             bounce,
             viewport: viewport_ref.clone(),
             content: content_ref.clone(),
-            thumb_pos: thumb_pos.clone(),
-            thumb_size: thumb_size.clone(),
-            thumb_travel: thumb_travel.clone(),
-            thumb_op: thumb_op.clone(),
+            thumb_pos,
+            thumb_size,
+            thumb_travel,
+            thumb_op,
             idle: Cell::new(f32::INFINITY),
             thumbs: scrollbar != Scrollbar::Hidden,
             on_scroll,
@@ -291,9 +293,9 @@ pub fn VirtualScrollView(
     } else {
         let tracker = Rc::new(WindowTracker {
             direction,
-            offset: offset_sig.clone(),
+            offset: offset_sig,
             view: viewport_ref.clone(),
-            window: window.clone(),
+            window,
             len,
             row_size,
             overscan,
@@ -320,24 +322,24 @@ pub fn VirtualScrollView(
             .and_then(|v| v.parse::<f32>().ok())
         {
             if px != 0.0 {
-                let sig = offset_sig.clone();
+                let sig = offset_sig;
                 offset_sig.attach(Box::new(ReproWheel { sig, px }));
             }
         }
     }
     let total_extent = len as f32 * row_size;
-    let window_sig = window.clone();
+    let window_sig = window;
     let mut content_group = group()
         .absolute(true)
         .isolate_children(true)
         .direction(direction);
     content_group = match direction {
         Direction::Vertical => content_group
-            .scroll_offset_y(offset_sig.clone())
+            .scroll_offset_y(offset_sig)
             .width(Size::Percent(1.0))
             .height(total_extent),
         Direction::Horizontal => content_group
-            .scroll_offset_x(offset_sig.clone())
+            .scroll_offset_x(offset_sig)
             .height(Size::Percent(1.0))
             .width(total_extent),
     };

@@ -190,9 +190,10 @@ impl PointerRouter {
     pub(crate) fn extend_active_selection(&mut self, arena: &mut TreeArena, position: Point) {
         if self.active_selection.is_none() {
             if let Some(pending) = self.pending_press {
-                if !arena.is_valid(pending.node) || !selectable(arena, pending.node) {
-                    self.pending_press = None;
-                } else if self.tracker.capture().is_some_and(|c| c != pending.node) {
+                if !arena.is_valid(pending.node)
+                    || !selectable(arena, pending.node)
+                    || self.tracker.capture().is_some_and(|c| c != pending.node)
+                {
                     self.pending_press = None;
                 } else {
                     let origin = self.tracker.press_origin();

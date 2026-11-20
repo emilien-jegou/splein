@@ -27,7 +27,7 @@ impl TaskProcessor for ImageProcessor {
         };
 
         let mut rgba = resized.into_rgba8();
-        for pixel in rgba.chunks_exact_mut(4) {
+        for pixel in rgba.as_chunks_mut::<4>().0 {
             let a = pixel[3] as u32;
             pixel[0] = ((pixel[0] as u32 * a) / 255) as u8;
             pixel[1] = ((pixel[1] as u32 * a) / 255) as u8;

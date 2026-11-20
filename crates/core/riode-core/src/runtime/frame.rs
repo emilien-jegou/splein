@@ -14,6 +14,7 @@ use crate::tree::NodeId;
 
 /// Runs the frame passes over arena state, emitting the compiled scene and telemetry.
 #[tracing::instrument(name = "Engine::frame", skip_all)]
+#[allow(clippy::too_many_arguments)]
 pub fn run_frame_passes(
     scheduler: &mut FrameScheduler,
     root: NodeId,

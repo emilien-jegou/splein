@@ -77,7 +77,7 @@ impl std::str::FromStr for AssetId {
             return Err(AssetIdParseError(bytes.len()));
         }
         let mut raw = [0u8; 16];
-        for (i, chunk) in bytes.chunks_exact(2).enumerate() {
+        for (i, chunk) in bytes.as_chunks::<2>().0.iter().enumerate() {
             raw[i] = (hex_val(chunk[0]).ok_or(AssetIdParseError(32))? << 4)
                 | hex_val(chunk[1]).ok_or(AssetIdParseError(32))?;
         }

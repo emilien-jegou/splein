@@ -7,6 +7,8 @@ use riode_core::foundation::geometry::Point;
 use riode_core::input::{DragInfo, PointerEvent};
 use riode_core::reactive::{use_signal, Signal};
 
+type PointerCallback = Rc<dyn Fn(&PointerEvent)>;
+type DragCallback = Rc<dyn Fn(&DragInfo)>;
 pub fn use_gesture() -> Signal<Option<Point>> {
     use_signal(None)
 }
@@ -15,9 +17,9 @@ pub struct Drag {
     at: Signal<Option<Point>>,
     held: Signal<bool>,
     grab: Signal<Point>,
-    on_grab: Option<Rc<dyn Fn(&PointerEvent)>>,
-    on_step: Option<Rc<dyn Fn(&DragInfo)>>,
-    on_end: Option<Rc<dyn Fn(&DragInfo)>>,
+    on_grab: Option<PointerCallback>,
+    on_step: Option<DragCallback>,
+    on_end: Option<DragCallback>,
 }
 
 impl Drag {
@@ -66,7 +68,6 @@ impl Behavior for Drag {
             if let Some(s) = step_start.as_ref() { s(info); }
         })
         .on_drag_step({
-            let at = at.clone();
             let step_cb = step_cb.clone();
             move |info: &DragInfo| {
                 at.set(Some(info.position));

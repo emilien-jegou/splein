@@ -235,16 +235,16 @@ impl Cx {
 
     /// Signal holding monotonic seconds, advanced once per frame and shared per app.
     pub fn frame_clock(&self) -> Signal<f64> {
-        if let Some(existing) = self.0.borrow().frame_signal.borrow().clone() {
+        if let Some(existing) = *self.0.borrow().frame_signal.borrow() {
             return existing;
         }
         let runtime = self.0.borrow().runtime.clone();
         let out = Signal::new(runtime.clone(), 0.0f64);
         runtime.borrow_mut().register_ticker(Box::new(FrameClock {
-            out: out.clone(),
+            out,
             elapsed: 0.0,
         }));
-        *self.0.borrow().frame_signal.borrow_mut() = Some(out.clone());
+        *self.0.borrow().frame_signal.borrow_mut() = Some(out);
         out
     }
 
@@ -275,7 +275,7 @@ impl Cx {
     /// Signal alternating between `false` and `true` every `seconds`.
     pub fn interval_toggle(&self, seconds: f32) -> Signal<bool> {
         let out = self.signal(false);
-        let handle = out.clone();
+        let handle = out;
         self.interval(seconds, move || {
             let next = !handle.get();
             handle.set(next);

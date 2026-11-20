@@ -47,6 +47,7 @@ use pointer::PointerBridge;
 /// Runs the native window event loop, driving frame updates and presentation.
 #[cfg(feature = "desktop")]
 #[tracing::instrument(skip_all, fields(fps_limit = ?fps_limit))]
+#[allow(clippy::too_many_arguments)]
 pub fn run_event_loop(
     event_loop: EventLoop<()>,
     window: Arc<Window>,
@@ -185,6 +186,7 @@ pub fn run_event_loop(
 }
 
 #[cfg(feature = "desktop")]
+#[allow(clippy::too_many_arguments)]
 fn handle_idle_pacing(
     pending: bool,
     window: &Window,

@@ -32,11 +32,9 @@ impl LayoutCache {
 
     /// Retrieves memoized layout bounds matching constraints.
     pub fn get_layout(&self, constraints: &Constraints) -> Option<ResolvedRect> {
-        for slot in &self.layout_slots {
-            if let Some((c, r)) = slot {
-                if c == constraints {
-                    return Some(*r);
-                }
+        for (c, r) in self.layout_slots.iter().flatten() {
+            if c == constraints {
+                return Some(*r);
             }
         }
         None

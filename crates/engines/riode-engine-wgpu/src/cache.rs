@@ -232,6 +232,10 @@ impl ChunkCache {
         self.map.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
+
     /// Rebase a cached op's vertex range onto the live buffer lengths.
     /// Image ops shift by both the vertex base and the bind base (the
     /// live batch's `image_binds` was extended before the ops).

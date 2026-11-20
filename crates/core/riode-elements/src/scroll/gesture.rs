@@ -1,5 +1,7 @@
 // Single responsibility: Interaction handlers and scrollbar thumb rendering for scroll viewports.
 
+#![allow(clippy::too_many_arguments)] // Internal builders mirror the complete scroll configuration.
+
 use std::cell::Cell;
 use std::rc::Rc;
 use riode_core::dsl::element::Element;
@@ -30,22 +32,22 @@ pub(crate) fn scroll_viewport_group(
     soft: &Rc<Cell<bool>>,
     hovered: &Rc<Cell<bool>>,
 ) -> GroupElement {
-    let offset = offset_sig.clone();
+    let offset = *offset_sig;
     let fling_start = Rc::clone(fling);
     let held_start = Rc::clone(held);
     let gesture_start = Rc::clone(gesture);
-    let offset_step = offset_sig.clone();
-    let max_step = max_sig.clone();
+    let offset_step = *offset_sig;
+    let max_step = *max_sig;
     let gesture_step = Rc::clone(gesture);
     let fling_end = Rc::clone(fling);
     let held_end = Rc::clone(held);
     let gesture_end = Rc::clone(gesture);
-    let offset_wheel = offset_sig.clone();
-    let max_wheel = max_sig.clone();
+    let offset_wheel = *offset_sig;
+    let max_wheel = *max_sig;
     let fling_wheel = Rc::clone(fling);
     let soft_wheel = Rc::clone(soft);
-    let offset_key = offset_sig.clone();
-    let max_key = max_sig.clone();
+    let offset_key = *offset_sig;
+    let max_key = *max_sig;
     let fling_key = Rc::clone(fling);
     let key_view = key_view_ref.clone();
     let hover_enter = Rc::clone(hovered);
@@ -136,12 +138,12 @@ pub(crate) fn scroll_viewport_group(
             Propagation::Stop
         })
         .on_click({
-            let offset = offset_sig.clone();
-            let max = max_sig.clone();
+            let offset = *offset_sig;
+            let max = *max_sig;
             let fling = Rc::clone(fling);
             let view = key_view_ref.clone();
-            let thumb_pos = thumb_pos_sig.clone();
-            let thumb_size = thumb_size_sig.clone();
+            let thumb_pos = *thumb_pos_sig;
+            let thumb_size = *thumb_size_sig;
             move |info: &ClickInfo| {
                 fling.set(0.0);
                 let max = max.get();
@@ -176,33 +178,33 @@ pub(crate) fn scroll_thumb(
     hovered: &Rc<Cell<bool>>,
 ) -> Element {
     let fling = Rc::clone(fling);
-    let offset = offset_sig.clone();
+    let offset = *offset_sig;
     let grab = Rc::new(Cell::new(0.0f32));
     let grab_step = Rc::clone(&grab);
-    let offset_step = offset_sig.clone();
-    let max_step = max_sig.clone();
+    let offset_step = *offset_sig;
+    let max_step = *max_sig;
     let soft_step = Rc::clone(soft);
-    let travel_step = thumb_travel.clone();
-    let thumb_size_step = thumb_size.clone();
+    let travel_step = *thumb_travel;
+    let thumb_size_step = *thumb_size;
     let fling_end = Rc::clone(&fling);
     let held_start = Rc::clone(held);
     let held_end = Rc::clone(held);
-    let max_end = max_sig.clone();
-    let travel_end = thumb_travel.clone();
-    let max_visible = max_sig.clone();
-    let op_visible = thumb_op.clone();
+    let max_end = *max_sig;
+    let travel_end = *thumb_travel;
+    let max_visible = *max_sig;
+    let op_visible = *thumb_op;
     let hover_thumb_enter = Rc::clone(hovered);
     let hover_thumb_move = Rc::clone(hovered);
 
     let base = match direction {
         Direction::Vertical => group()
             .absolute(true).anchor(Anchor::TopRight)
-            .width(THUMB_WIDTH).height(thumb_size.clone())
-            .x(-THUMB_INSET).y(thumb_pos.clone()),
+            .width(THUMB_WIDTH).height(*thumb_size)
+            .x(-THUMB_INSET).y(*thumb_pos),
         Direction::Horizontal => group()
             .absolute(true).anchor(Anchor::BottomLeft)
-            .height(THUMB_WIDTH).width(thumb_size.clone())
-            .y(-THUMB_INSET).x(thumb_pos.clone()),
+            .height(THUMB_WIDTH).width(*thumb_size)
+            .y(-THUMB_INSET).x(*thumb_pos),
     };
 
     base.material_opt(thumb_fill)

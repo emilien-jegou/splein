@@ -49,17 +49,17 @@ impl FlowTables {
                 .for_nodes
                 .get(n)
                 .ok_or_else(|| syn::Error::new(span, "view!: stale `<for>` placeholder"))
-                .map(|node| for_node::expand(node)),
+                .map(for_node::expand),
             "if" => self
                 .if_nodes
                 .get(n)
                 .ok_or_else(|| syn::Error::new(span, "view!: stale `<if>` placeholder"))
-                .and_then(|node| if_node::expand(node)),
+                .and_then(if_node::expand),
             "match" => self
                 .match_nodes
                 .get(n)
                 .ok_or_else(|| syn::Error::new(span, "view!: stale `<match>` placeholder"))
-                .and_then(|node| match_node::expand(node)),
+                .and_then(match_node::expand),
             "attr" => self
                 .attr_raw
                 .get(n)

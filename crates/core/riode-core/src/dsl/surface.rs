@@ -7,7 +7,6 @@ use crate::foundation::{Anchor, Key, Margin, Size, Transform, LayoutPresence, ZI
 use crate::reactive::prop::Prop;
 use crate::reactive::ReactiveRuntime;
 use crate::tree::binding::NodeBindings;
-use crate::tree::pose::PoseBindings;
 use crate::tree::{DirtyFlags, NodeId, SubscriberRouter, TreeArena};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -156,7 +155,7 @@ impl ElementNode for SurfaceElement {
         // group reconcile does: the scheduler composes declared * pose *
         // scroll on every paint pass. Statics must live in
         // `declared_transform`; dynamic pose already rides the store.
-        if let Some(statics) = static_pose(&p) {
+        if let Some(statics) = static_pose(p) {
             let node = arena.get_mut(id);
             node.state.core.declared_transform = node.state.core.declared_transform.multiply(&statics);
         }

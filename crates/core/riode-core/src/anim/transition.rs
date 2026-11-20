@@ -148,6 +148,7 @@ impl Transition {
     /// An unparseable string **panics in debug builds** (naming the offending
     /// string) and degrades to a snappy spring in release (same no-crash
     /// contract as foundation literals) while logging loudly.
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Self {
         match Self::parse(s) {
             Some(t) => t,
@@ -268,7 +269,7 @@ impl Transition {
         let out = Signal::new(Rc::clone(runtime), from);
         let handle = ControllerHandle {
             control: Rc::clone(&control),
-            out: out.clone(),
+            out,
             runtime: Rc::clone(runtime),
         };
         runtime
@@ -326,7 +327,7 @@ pub struct ControllerHandle {
 impl ControllerHandle {
     /// Signal carrying the playback's current value.
     pub fn output(&self) -> Signal<f32> {
-        self.out.clone()
+        self.out
     }
 
     /// Current lifecycle state.
@@ -434,7 +435,7 @@ impl TransitionCell {
 
     /// The animated value.
     pub fn out(&self) -> Signal<f32> {
-        self.out.clone()
+        self.out
     }
 
     /// Points this transition at a new source.

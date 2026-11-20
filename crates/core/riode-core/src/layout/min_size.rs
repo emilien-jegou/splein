@@ -41,9 +41,9 @@ fn measure_min_size(
     }
 
     // Encapsulated polymorphic dispatch: no leaking of leaf variants
-    let min = arena.get(id).kind.primitive().and_then(|p| {
+    let min = arena.get(id).kind.primitive().map(|p| {
         let style = arena.get(id).style.clone();
-        Some(p.min_content(&style, axis))
+        p.min_content(&style, axis)
     });
     if let Some(floor) = min {
         let pad = arena.get(id).style.padding;
