@@ -436,6 +436,7 @@ impl BenchExtension {
             dropped,
             run_id: run_id.to_owned(),
         };
+        riode::runtime::set_renderer_timing_enabled(true);
         Ok((
             Self {
                 handle: handle.clone(),
@@ -529,6 +530,7 @@ impl AppExtension for BenchExtension {
 impl Drop for BenchExtension {
     fn drop(&mut self) {
         riode::runtime::set_component_build_metrics_enabled(false);
+        riode::runtime::set_renderer_timing_enabled(false);
     }
 }
 

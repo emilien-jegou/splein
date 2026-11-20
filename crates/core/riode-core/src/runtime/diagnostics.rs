@@ -3,7 +3,23 @@
 use crate::foundation::ResolvedRect;
 use crate::tree::DirtyFlags;
 use smallvec::SmallVec;
-use std::time::Duration;
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
+
+static RENDERER_TIMING_ENABLED: AtomicBool = AtomicBool::new(false);
+
+/// Enable opt-in renderer child-phase CPU timing while a benchmark recorder is
+/// active. Counter collection is independent of this timing flag.
+pub fn set_renderer_timing_enabled(enabled: bool) {
+    RENDERER_TIMING_ENABLED.store(enabled, Ordering::Relaxed);
+}
+
+/// Whether the active application requested renderer child-phase timings.
+pub fn renderer_timing_enabled() -> bool {
+    RENDERER_TIMING_ENABLED.load(Ordering::Relaxed)
+}
 
 /// Complete telemetry snapshot of an executed engine frame.
 #[derive(Clone, Debug, Default)]

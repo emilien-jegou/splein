@@ -126,7 +126,9 @@ The WGPU backend now reports host CPU time for scene-batch construction,
 atlas/vertex upload calls, and command encoding plus queue submission as typed
 per-frame counters. Upload/submit durations end when the CPU call returns; they
 are neither transfer-completion nor GPU-execution times. GPU timestamps remain
-unavailable.
+unavailable. These timers are enabled while `BenchExtension` is active and are
+absent otherwise; the renderer performs only one atomic flag read per frame on
+the disabled path.
 
 ### Built-in counters
 

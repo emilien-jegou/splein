@@ -461,7 +461,8 @@ impl WgpuRenderer {
             self.gpu.config.height as f32 / self.scale,
         );
 
-        let scene_build_started = std::time::Instant::now();
+        let measure_renderer_timing = riode::runtime::renderer_timing_enabled();
+        let scene_build_started = measure_renderer_timing.then(std::time::Instant::now);
         for (index, chunk) in scene.chunks.iter().enumerate() {
             let in_viewport = chunk.bounds.overlaps(&viewport);
             if !in_viewport {
@@ -597,19 +598,18 @@ impl WgpuRenderer {
             }
         }
         let scene_build_ns = scene_build_started
-            .elapsed()
-            .as_nanos()
-            .min(u64::MAX as u128) as u64;
+            .map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64);
 
         // Resolve the frame's batched atlas uploads before anything submits:
         // every dirty glyph cell reaches the GPU in one write_texture.
-        let upload_started = std::time::Instant::now();
+        let upload_started = measure_renderer_timing.then(std::time::Instant::now);
         self.atlas.flush(&self.gpu.queue);
 
         let upload_bytes = self.upload_vertex_buffers();
-        let upload_cpu_ns = upload_started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+        let upload_cpu_ns =
+            upload_started.map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64);
 
-        let encode_submit_started = std::time::Instant::now();
+        let encode_submit_started = measure_renderer_timing.then(std::time::Instant::now);
         let mut enc = self
             .gpu
             .device
@@ -659,9 +659,7 @@ impl WgpuRenderer {
 
         self.gpu.queue.submit(Some(enc.finish()));
         let encode_submit_cpu_ns = encode_submit_started
-            .elapsed()
-            .as_nanos()
-            .min(u64::MAX as u128) as u64;
+            .map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64);
         riode::runtime::frame_trace::event(
             "raster.end",
             format_args!(
@@ -676,9 +674,9 @@ impl WgpuRenderer {
             ),
         );
         Ok(riode::runtime::RendererCounters {
-            scene_build_ns: Some(scene_build_ns),
-            upload_cpu_ns: Some(upload_cpu_ns),
-            encode_submit_cpu_ns: Some(encode_submit_cpu_ns),
+            scene_build_ns,
+            upload_cpu_ns,
+            encode_submit_cpu_ns,
             uploaded_bytes: Some(upload_bytes as u64),
             chunk_cache_hits: Some((self.chunks.hits - cache_hits_before) as u64),
             chunk_cache_misses: Some((self.chunks.misses - cache_misses_before) as u64),
