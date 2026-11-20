@@ -2,7 +2,7 @@ use fjall::{CompressionType, Database, Keyspace, KeyspaceCreateOptions, PersistM
 use serde::{de::DeserializeOwned, Serialize};
 use std::path::Path;
 
-const SCHEMA_VERSION: u32 = 1;
+const SCHEMA_VERSION: u32 = 2;
 const CHUNK_SIZE: usize = 256;
 
 /// Fjall-backed benchmark run store.
@@ -47,7 +47,10 @@ impl BenchStore {
                         "benchmark database schema {found} is newer than supported schema {SCHEMA_VERSION}"
                     ));
                 }
-                if found < SCHEMA_VERSION {
+                if found == 1 {
+                    self.migrate_v1()?;
+                    return Ok(());
+                } else if found < SCHEMA_VERSION {
                     self.meta
                         .insert(b"schema_version", SCHEMA_VERSION.to_be_bytes())
                         .map_err(db_error)?;
@@ -65,6 +68,43 @@ impl BenchStore {
             self.db.persist(PersistMode::SyncAll).map_err(db_error)?;
         }
         Ok(())
+    }
+
+    fn migrate_v1(&self) -> Result<(), String> {
+        let mut converted = Vec::new();
+        for entry in self.events.iter() {
+            let (key, old_value) = entry.into_inner().map_err(db_error)?;
+            let key = key.to_vec();
+            let old_value = old_value.to_vec();
+            let migrated = match postcard::from_bytes::<Vec<super::EventRecord>>(&old_value) {
+                Ok(_) => old_value,
+                Err(_) => {
+                    let legacy: Vec<LegacyEventRecord> = postcard::from_bytes(&old_value)
+                        .map_err(|error| format!("decode schema-1 event chunk: {error}"))?;
+                    let events: Vec<super::EventRecord> = legacy
+                        .into_iter()
+                        .map(|event| super::EventRecord {
+                            elapsed_ns: event.elapsed_ns,
+                            frame_id: event.frame_id,
+                            kind: event.kind,
+                            name: event.name,
+                            value: None,
+                        })
+                        .collect();
+                    postcard::to_stdvec(&events)
+                        .map_err(|error| format!("encode migrated event chunk: {error}"))?
+                }
+            };
+            converted.push((key, migrated));
+        }
+
+        let mut batch = self.db.batch();
+        for (key, value) in converted {
+            batch.insert(&self.events, key, value);
+        }
+        batch.insert(&self.meta, b"schema_version", SCHEMA_VERSION.to_be_bytes());
+        batch.commit().map_err(db_error)?;
+        self.db.persist(PersistMode::SyncAll).map_err(db_error)
     }
 
     pub fn ensure_run(&self, run_id: &str) -> Result<(), String> {
@@ -357,4 +397,98 @@ fn sample_key(run_id: &str, kind: u8, chunk_id: u64) -> Vec<u8> {
 
 fn db_error(error: fjall::Error) -> String {
     format!("benchmark Fjall operation failed: {error}")
+}
+
+#[derive(serde::Deserialize)]
+struct LegacyEventRecord {
+    elapsed_ns: u64,
+    frame_id: u64,
+    kind: String,
+    name: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde::Serialize;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[derive(Serialize)]
+    struct LegacyEvent<'a> {
+        elapsed_ns: u64,
+        frame_id: u64,
+        kind: &'a str,
+        name: &'a str,
+    }
+
+    #[test]
+    fn schema_one_event_chunks_migrate_to_typed_event_schema() {
+        let root = std::env::temp_dir().join(format!(
+            "riode-bench-migration-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        {
+            let db = Database::builder(&root).open().unwrap();
+            let meta = db.keyspace("meta", KeyspaceCreateOptions::default).unwrap();
+            let events = db
+                .keyspace("events", KeyspaceCreateOptions::default)
+                .unwrap();
+            meta.insert(b"schema_version", 1u32.to_be_bytes()).unwrap();
+            let key = sample_key("legacy-run", b'E', 0);
+            let value = postcard::to_stdvec(&vec![LegacyEvent {
+                elapsed_ns: 10,
+                frame_id: 4,
+                kind: "scenario_start",
+                name: "legacy",
+            }])
+            .unwrap();
+            let _: Vec<LegacyEventRecord> = postcard::from_bytes(&value).unwrap();
+            events.insert(key, value).unwrap();
+            let typed = vec![super::super::EventRecord {
+                elapsed_ns: 20,
+                frame_id: 5,
+                kind: "counter".into(),
+                name: "visible".into(),
+                value: Some(super::super::BenchValue::U64(12)),
+            }];
+            events
+                .insert(
+                    sample_key("legacy-run", b'E', 1),
+                    postcard::to_stdvec(&typed).unwrap(),
+                )
+                .unwrap();
+            db.persist(PersistMode::SyncAll).unwrap();
+        }
+
+        let store = BenchStore::open(&root).unwrap();
+        let events: Vec<super::super::EventRecord> = store
+            .read_event_chunks("legacy-run")
+            .unwrap()
+            .into_iter()
+            .flatten()
+            .collect();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].name, "legacy");
+        assert_eq!(events[0].value, None);
+        assert_eq!(events[1].value, Some(super::super::BenchValue::U64(12)));
+        assert_eq!(
+            u32::from_be_bytes(
+                store
+                    .meta
+                    .get(b"schema_version")
+                    .unwrap()
+                    .unwrap()
+                    .as_ref()
+                    .try_into()
+                    .unwrap()
+            ),
+            SCHEMA_VERSION
+        );
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

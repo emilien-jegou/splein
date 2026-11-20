@@ -202,7 +202,7 @@ Each logical recording contains:
 
 - run metadata: schema/version, exact source/build/host/configuration metadata;
 - raw per-frame built-in metrics;
-- scenario actions, timestamps and associated frame IDs;
+- scenario actions, typed metadata/counters, timestamps and associated frame IDs;
 - reproducible derived statistics and validation status;
 - optional reference to an external Tracy capture.
 
@@ -336,7 +336,8 @@ markers plus typed bounded metadata/domain counters. Stage D has a
 `record scroll-demo` launcher, bounded warmup/sample
 capture, and `validate`. Runs use a schema-versioned Fjall 3 store with
 LZ4-compressed postcard frame/event chunks and JSON metadata/summaries; JSON
-and CSV remain export formats. Validation and exports consume one chunk at a
+and CSV remain export formats. The current run-store schema is version 2 and
+migrates version-1 event chunks. Validation and exports consume one chunk at a
 time. Comparison scans chunks once per metric and retains only that metric's
 sample vectors for bootstrap analysis, trading additional store reads for a
 smaller memory footprint than loading all fields for all frames.
@@ -352,7 +353,9 @@ not a regression gate. Run metadata now captures available
 kernel, CPU, logical-core, and total-memory details. WGPU reports a
 completed-present interval, distinct from GPU time; true display-refresh
 cadence, deterministic reset/action control, GPU/device metadata, and
-component-type attribution remain open. No stage is accepted yet.
+component-type attribution remain open. Matched action markers now produce
+per-action elapsed-duration distributions; action-to-present latency is still
+open. No stage is accepted yet.
 
 ### Current vertical-slice usage
 

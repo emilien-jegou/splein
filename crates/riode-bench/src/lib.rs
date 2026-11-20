@@ -11,7 +11,7 @@ use riode::app::AppExtension;
 use riode::runtime::FrameDiagnostics;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     path::Path,
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -95,6 +95,48 @@ impl From<i64> for BenchValue {
     }
 }
 
+impl From<i32> for BenchValue {
+    fn from(value: i32) -> Self {
+        Self::I64(value.into())
+    }
+}
+
+impl From<i16> for BenchValue {
+    fn from(value: i16) -> Self {
+        Self::I64(value.into())
+    }
+}
+
+impl From<i8> for BenchValue {
+    fn from(value: i8) -> Self {
+        Self::I64(value.into())
+    }
+}
+
+impl From<u32> for BenchValue {
+    fn from(value: u32) -> Self {
+        Self::U64(value.into())
+    }
+}
+
+impl From<u16> for BenchValue {
+    fn from(value: u16) -> Self {
+        Self::U64(value.into())
+    }
+}
+
+impl From<u8> for BenchValue {
+    fn from(value: u8) -> Self {
+        Self::U64(value.into())
+    }
+}
+
+impl From<usize> for BenchValue {
+    fn from(value: usize) -> Self {
+        Self::U64(value as u64)
+    }
+}
+
 impl From<u64> for BenchValue {
     fn from(value: u64) -> Self {
         Self::U64(value)
@@ -104,6 +146,12 @@ impl From<u64> for BenchValue {
 impl From<f64> for BenchValue {
     fn from(value: f64) -> Self {
         Self::F64(value)
+    }
+}
+
+impl From<f32> for BenchValue {
+    fn from(value: f32) -> Self {
+        Self::F64(value.into())
     }
 }
 
@@ -126,10 +174,12 @@ pub struct Summary {
     pub frame_count: usize,
     pub event_count: usize,
     pub metrics: BTreeMap<&'static str, SummaryDistribution>,
+    pub actions: BTreeMap<String, SummaryDistribution>,
 }
 
 #[derive(Serialize, Deserialize)]
 pub struct SummaryDistribution {
+    pub count: usize,
     pub mean: f64,
     pub min: f64,
     pub p50: f64,
@@ -431,6 +481,8 @@ fn writer_loop(
     let mut frame_count = 0;
     let mut event_count = 0;
     let mut metric_samples: BTreeMap<&'static str, Vec<f64>> = BTreeMap::new();
+    let mut action_starts = HashMap::<String, u64>::new();
+    let mut action_samples = BTreeMap::<String, Vec<f64>>::new();
     let mut frames = Vec::with_capacity(256);
     let mut events = Vec::with_capacity(256);
     let mut frame_chunk_id = 0;
@@ -454,6 +506,22 @@ fn writer_loop(
             }
             Record::Event(event) => {
                 event_count += 1;
+                match event.kind.as_str() {
+                    "action_start" => {
+                        action_starts.insert(event.name.clone(), event.elapsed_ns);
+                    }
+                    "action_end" => {
+                        if let Some(started) = action_starts.remove(&event.name) {
+                            if event.elapsed_ns >= started {
+                                action_samples
+                                    .entry(event.name.clone())
+                                    .or_default()
+                                    .push((event.elapsed_ns - started) as f64);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
                 events.push(event);
                 if events.len() == 256 {
                     if store
@@ -481,6 +549,7 @@ fn writer_loop(
                     frame_count,
                     event_count,
                     metric_samples,
+                    action_samples,
                 );
                 let summary = serde_json::to_vec(&summary).unwrap_or_default();
                 let _ = store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed));
@@ -503,6 +572,7 @@ fn writer_loop(
         frame_count,
         event_count,
         metric_samples,
+        action_samples,
     );
     let summary = serde_json::to_vec(&summary).unwrap_or_default();
     let _ = store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed));
@@ -592,31 +662,15 @@ fn make_summary(
     frame_count: usize,
     event_count: usize,
     samples: BTreeMap<&'static str, Vec<f64>>,
+    action_samples: BTreeMap<String, Vec<f64>>,
 ) -> Summary {
     let metrics = samples
         .into_iter()
-        .filter_map(|(name, mut values)| {
-            if values.is_empty() {
-                return None;
-            }
-            values.sort_by(f64::total_cmp);
-            let percentile = |p: f64| {
-                let index = ((values.len() as f64 * p).ceil() as usize).clamp(1, values.len()) - 1;
-                values[index]
-            };
-            Some((
-                name,
-                SummaryDistribution {
-                    mean: values.iter().sum::<f64>() / values.len() as f64,
-                    min: values[0],
-                    p50: percentile(0.50),
-                    p90: percentile(0.90),
-                    p95: percentile(0.95),
-                    p99: percentile(0.99),
-                    max: values[values.len() - 1],
-                },
-            ))
-        })
+        .filter_map(|(name, values)| (!values.is_empty()).then(|| (name, summarize(values))))
+        .collect();
+    let actions = action_samples
+        .into_iter()
+        .filter_map(|(name, values)| (!values.is_empty()).then(|| (name, summarize(values))))
         .collect();
     Summary {
         schema_version: 1,
@@ -624,6 +678,25 @@ fn make_summary(
         frame_count,
         event_count,
         metrics,
+        actions,
+    }
+}
+
+fn summarize(mut values: Vec<f64>) -> SummaryDistribution {
+    values.sort_by(f64::total_cmp);
+    let percentile = |p: f64| {
+        let index = ((values.len() as f64 * p).ceil() as usize).clamp(1, values.len()) - 1;
+        values[index]
+    };
+    SummaryDistribution {
+        count: values.len(),
+        mean: values.iter().sum::<f64>() / values.len() as f64,
+        min: values[0],
+        p50: percentile(0.50),
+        p90: percentile(0.90),
+        p95: percentile(0.95),
+        p99: percentile(0.99),
+        max: values[values.len() - 1],
     }
 }
 
@@ -651,8 +724,8 @@ mod tests {
             BenchExtension::create_inner(&path, "client-run", None).unwrap();
         handle.scenario_start("smoke");
         handle.action_start("update");
-        handle.set_metadata("dataset_rows", 5000u64).unwrap();
-        handle.counter("visible_rows", 80u64).unwrap();
+        handle.set_metadata("dataset_rows", 5000).unwrap();
+        handle.counter("visible_rows", 80).unwrap();
         assert!(handle.counter("not_numeric", "80").is_err());
         assert!(handle.set_metadata("", true).is_err());
         assert!(handle.set_metadata("non_finite", f64::NAN).is_err());
@@ -693,12 +766,13 @@ mod tests {
         assert_eq!(frames[0].renderer_chunk_cache_hits, Some(2));
         assert_eq!(events[0].kind, "scenario_start");
         assert_eq!(events[5].kind, "scenario_end");
-        assert_eq!(events[2].value, Some(BenchValue::U64(5000)));
-        assert_eq!(events[3].value, Some(BenchValue::U64(80)));
+        assert_eq!(events[2].value, Some(BenchValue::I64(5000)));
+        assert_eq!(events[3].value, Some(BenchValue::I64(80)));
         assert_eq!(summary["dropped_records"], 0);
         assert_eq!(summary["frame_count"], 1);
         assert_eq!(summary["event_count"], 6);
         assert!(summary["metrics"]["total_ns"].is_object());
+        assert_eq!(summary["actions"]["update"]["count"], 1);
         fs::remove_dir_all(path).unwrap();
     }
 

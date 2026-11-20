@@ -509,6 +509,33 @@ fn compare_runs(
             candidate_values.len(),
         );
     }
+    let baseline_summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(baseline_id)?).map_err(|error| error.to_string())?;
+    let candidate_summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(candidate_id)?).map_err(|error| error.to_string())?;
+    if let (Some(before_actions), Some(after_actions)) = (
+        baseline_summary["actions"].as_object(),
+        candidate_summary["actions"].as_object(),
+    ) {
+        for (name, before) in before_actions {
+            let Some(after) = after_actions.get(name) else {
+                continue;
+            };
+            let (Some(before_p50), Some(after_p50)) =
+                (before["p50"].as_f64(), after["p50"].as_f64())
+            else {
+                continue;
+            };
+            println!(
+                "action {name}: duration p50 {:.0} → {:.0} ns (Δ {:+.0} ns); samples {} → {}",
+                before_p50,
+                after_p50,
+                after_p50 - before_p50,
+                before["count"].as_u64().unwrap_or(0),
+                after["count"].as_u64().unwrap_or(0),
+            );
+        }
+    }
     Ok(())
 }
 
