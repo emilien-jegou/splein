@@ -10,6 +10,7 @@ use crate::renderer::buffers::StagingBuffers;
 pub struct MaterialRunner<'a> {
     pub gpu: &'a WgpuContext,
     pub buffers: &'a StagingBuffers,
+    pub effect_sampler: &'a wgpu::Sampler,
     pub scale: f32,
     pub sw: u32,
     pub sh: u32,
@@ -30,7 +31,7 @@ impl<'a> MaterialRunner<'a> {
             return;
         }
 
-        let composed = riode_shader::compose_material_shader(paint);
+        let composed = materials.compose_material(paint);
         let entry = materials.get_or_create(
             &self.gpu.device,
             &self.buffers.material_geo_buf,
@@ -108,7 +109,7 @@ impl<'a> MaterialRunner<'a> {
         if overlay.is_empty() {
             return;
         }
-        let composed = riode_shader::compose_overlay_shader(paint);
+        let composed = materials.compose_overlay(paint);
         let entry = materials.get_or_create(
             &self.gpu.device,
             &self.buffers.material_geo_buf,
@@ -186,7 +187,7 @@ impl<'a> MaterialRunner<'a> {
         start: u32,
         count: u32,
     ) {
-        let composed = riode_shader::compose_effect_shader(paint);
+        let composed = materials.compose_effect(paint);
         let entry = materials.get_or_create_effect(
             &self.gpu.device,
             &self.buffers.ortho_buf,
@@ -225,15 +226,6 @@ impl<'a> MaterialRunner<'a> {
             &uniform_bytes,
         );
 
-        let sampler = self.gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("riode-effect-sampler"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            address_mode_u: wgpu::AddressMode::ClampToEdge,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            ..Default::default()
-        });
-
         let mut g1_entries = vec![
             wgpu::BindGroupEntry {
                 binding: 0,
@@ -245,7 +237,7 @@ impl<'a> MaterialRunner<'a> {
             },
             wgpu::BindGroupEntry {
                 binding: 2,
-                resource: wgpu::BindingResource::Sampler(&sampler),
+                resource: wgpu::BindingResource::Sampler(self.effect_sampler),
             },
         ];
 

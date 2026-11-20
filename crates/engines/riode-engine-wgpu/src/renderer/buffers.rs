@@ -144,9 +144,9 @@ impl StagingBuffers {
         offset
     }
 
-    pub fn ensure_rect_cap(&mut self, device: &wgpu::Device, need: u64) {
+    pub fn ensure_rect_cap(&mut self, device: &wgpu::Device, need: u64) -> bool {
         if need <= self.vert_cap {
-            return;
+            return false;
         }
         let mut cap = self.vert_cap.max(1);
         while cap < need {
@@ -159,11 +159,12 @@ impl StagingBuffers {
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         );
         self.vert_cap = cap;
+        true
     }
 
-    pub fn ensure_glyph_cap(&mut self, device: &wgpu::Device, need: u64) {
+    pub fn ensure_glyph_cap(&mut self, device: &wgpu::Device, need: u64) -> bool {
         if need <= self.glyph_cap {
-            return;
+            return false;
         }
         let mut cap = self.glyph_cap.max(1);
         while cap < need {
@@ -176,11 +177,12 @@ impl StagingBuffers {
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         );
         self.glyph_cap = cap;
+        true
     }
 
-    pub fn ensure_image_cap(&mut self, device: &wgpu::Device, need: u64) {
+    pub fn ensure_image_cap(&mut self, device: &wgpu::Device, need: u64) -> bool {
         if need <= self.image_cap {
-            return;
+            return false;
         }
         let mut cap = self.image_cap.max(1);
         while cap < need {
@@ -193,5 +195,6 @@ impl StagingBuffers {
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         );
         self.image_cap = cap;
+        true
     }
 }

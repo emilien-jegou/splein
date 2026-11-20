@@ -48,6 +48,50 @@ pub fn apply_scissor(
     }
 }
 
+fn apply_scissor_cached(
+    pass: &mut wgpu::RenderPass<'_>,
+    scissor: &Option<ResolvedRect>,
+    sw: u32,
+    sh: u32,
+    previous: &mut Option<(u32, u32, u32, u32)>,
+) -> bool {
+    match scissor_rect(scissor, sw, sh) {
+        Some(rect) => {
+            if *previous != Some(rect) {
+                pass.set_scissor_rect(rect.0, rect.1, rect.2, rect.3);
+                *previous = Some(rect);
+            }
+            true
+        }
+        None => false,
+    }
+}
+
+fn apply_pipeline_cached<'a>(
+    pass: &mut wgpu::RenderPass<'a>,
+    pipeline: &'a wgpu::RenderPipeline,
+    previous: &mut Option<*const wgpu::RenderPipeline>,
+) {
+    let current = pipeline as *const _;
+    if *previous != Some(current) {
+        pass.set_pipeline(pipeline);
+        *previous = Some(current);
+    }
+}
+
+fn apply_bind_group_cached<'a>(
+    pass: &mut wgpu::RenderPass<'a>,
+    index: u32,
+    bind_group: &'a wgpu::BindGroup,
+    previous: &mut Option<*const wgpu::BindGroup>,
+) {
+    let current = bind_group as *const _;
+    if *previous != Some(current) {
+        pass.set_bind_group(index, bind_group, &[]);
+        *previous = Some(current);
+    }
+}
+
 #[inline(always)]
 unsafe fn erase_pass<'p, 'q>(p: wgpu::RenderPass<'p>) -> wgpu::RenderPass<'q> {
     std::mem::transmute(p)
@@ -79,6 +123,7 @@ impl<'a> ScenePassExecutor<'a> {
         let runner = MaterialRunner {
             gpu: self.gpu,
             buffers: self.buffers,
+            effect_sampler: &self.pipes.effect_sampler,
             scale: self.scale,
             sw: self.sw,
             sh: self.sh,
@@ -103,6 +148,10 @@ impl<'a> ScenePassExecutor<'a> {
         };
 
         let mut pass = Some(unsafe { erase_pass(init_pass) });
+        let mut last_scissor = None;
+        let mut last_pipeline = None;
+        let mut last_group0 = None;
+        let mut last_group1 = None;
 
         let trace_scene_ops = riode::runtime::frame_trace::enabled();
         for (index, op) in self.batch.ops.iter().enumerate() {
@@ -208,11 +257,21 @@ impl<'a> ScenePassExecutor<'a> {
                     };
 
                     if (paint.shape.is_some() || paint.material.is_some())
-                        && apply_scissor(&mut p, &Some(*region), self.sw, self.sh)
+                        && apply_scissor_cached(
+                            &mut p,
+                            &Some(*region),
+                            self.sw,
+                            self.sh,
+                            &mut last_scissor,
+                        )
                     {
                         runner.draw_material(self.materials, &mut p, region, paint);
                     }
                     pass = Some(unsafe { erase_pass(p) });
+                    last_scissor = None;
+                    last_pipeline = None;
+                    last_group0 = None;
+                    last_group1 = None;
                 }
                 Op::EndLayer {
                     start,
@@ -223,7 +282,13 @@ impl<'a> ScenePassExecutor<'a> {
                 } => {
                     if paint.overlay.as_ref().is_some_and(|ov| !ov.is_empty()) {
                         let p = pass.as_mut().unwrap();
-                        if apply_scissor(p, &Some(*region), self.sw, self.sh) {
+                        if apply_scissor_cached(
+                            p,
+                            &Some(*region),
+                            self.sw,
+                            self.sh,
+                            &mut last_scissor,
+                        ) {
                             runner.draw_overlay(self.materials, p, region, paint);
                         }
                     }
@@ -231,12 +296,19 @@ impl<'a> ScenePassExecutor<'a> {
                     pass = self.execute_end_layer(
                         enc_ptr, &runner, &mut kept, scissor, region, paint, *start, *count,
                     );
+                    last_scissor = None;
+                    last_pipeline = None;
+                    last_group0 = None;
+                    last_group1 = None;
                 }
                 Op::BaseQuads { start, count } => {
                     let p = pass.as_mut().unwrap();
-                    p.set_scissor_rect(0, 0, self.sw, self.sh);
-                    p.set_pipeline(&self.pipes.rect_replace_pipeline);
-                    p.set_bind_group(0, &self.buffers.ortho_bg, &[]);
+                    if last_scissor != Some((0, 0, self.sw, self.sh)) {
+                        p.set_scissor_rect(0, 0, self.sw, self.sh);
+                        last_scissor = Some((0, 0, self.sw, self.sh));
+                    }
+                    apply_pipeline_cached(p, &self.pipes.rect_replace_pipeline, &mut last_pipeline);
+                    apply_bind_group_cached(p, 0, &self.buffers.ortho_bg, &mut last_group0);
                     p.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
                     p.draw(*start..*start + *count, 0..1);
                 }
@@ -247,17 +319,18 @@ impl<'a> ScenePassExecutor<'a> {
                     linear,
                 } => {
                     let p = pass.as_mut().unwrap();
-                    if apply_scissor(p, scissor, self.sw, self.sh) {
-                        p.set_pipeline(&self.pipes.glyph_pipeline);
-                        p.set_bind_group(0, &self.buffers.ortho_bg, &[]);
-                        p.set_bind_group(
+                    if apply_scissor_cached(p, scissor, self.sw, self.sh, &mut last_scissor) {
+                        apply_pipeline_cached(p, &self.pipes.glyph_pipeline, &mut last_pipeline);
+                        apply_bind_group_cached(p, 0, &self.buffers.ortho_bg, &mut last_group0);
+                        apply_bind_group_cached(
+                            p,
                             1,
                             if *linear {
                                 self.glyph_bg_linear
                             } else {
                                 self.glyph_bg_nearest
                             },
-                            &[],
+                            &mut last_group1,
                         );
                         p.set_vertex_buffer(0, self.buffers.glyph_buf.slice(..));
                         p.draw(*start..*start + *count, 0..1);
@@ -270,11 +343,15 @@ impl<'a> ScenePassExecutor<'a> {
                     bind,
                 } => {
                     let p = pass.as_mut().unwrap();
-                    if apply_scissor(p, scissor, self.sw, self.sh) {
+                    if apply_scissor_cached(p, scissor, self.sw, self.sh, &mut last_scissor) {
                         if let Some(img) = self.batch.image_binds.get(*bind as usize) {
-                            p.set_pipeline(&self.pipes.image_pipeline);
-                            p.set_bind_group(0, &self.buffers.ortho_bg, &[]);
-                            p.set_bind_group(1, &img.bind, &[]);
+                            apply_pipeline_cached(
+                                p,
+                                &self.pipes.image_pipeline,
+                                &mut last_pipeline,
+                            );
+                            apply_bind_group_cached(p, 0, &self.buffers.ortho_bg, &mut last_group0);
+                            apply_bind_group_cached(p, 1, &img.bind, &mut last_group1);
                             p.set_vertex_buffer(0, self.buffers.image_buf.slice(..));
                             p.draw(*start..*start + *count, 0..1);
                         }
@@ -286,8 +363,11 @@ impl<'a> ScenePassExecutor<'a> {
                     scissor,
                 } => {
                     let p = pass.as_mut().unwrap();
-                    if apply_scissor(p, scissor, self.sw, self.sh) {
+                    if apply_scissor_cached(p, scissor, self.sw, self.sh, &mut last_scissor) {
                         runner.draw_material(self.materials, p, region, paint);
+                        last_pipeline = None;
+                        last_group0 = None;
+                        last_group1 = None;
                     }
                 }
             }

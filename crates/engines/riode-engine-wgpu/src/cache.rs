@@ -29,11 +29,11 @@ fn rect_key<H: Hasher>(r: &ResolvedRect, h: &mut H) {
 
 /// Identity of a chunk's emitted output: content + placement + clips + scale.
 ///
-/// The origin is deliberately NOT part of identity: a scrolled/translated
-/// chunk (same content, new origin) hits the same entry and replays
-/// translated verts via [`CachedChunk::rebase_for`], instead of
-/// re-tessellating. Origin travels in the replay translation, never in identity.
-pub fn chunk_key(chunk: &SceneChunk, scale_q16: u16) -> u64 {
+/// This first replay path is exact-placement: origin and repaint clip are part
+/// of identity because cached ops contain device-space regions and scissors.
+/// [`CachedChunk::rebase_for`] supports future translated vertex replay, but
+/// translated op fields must be rebased before origin can leave the key.
+pub fn chunk_key(chunk: &SceneChunk, scale_q16: u16, repaint_clip: Option<&ResolvedRect>) -> u64 {
     let mut h = rustc_hash::FxHasher::default();
     // Memoized at chunk finalization (N4); the fallback covers hand-built
     // chunks that bypassed `push_chunk` (tests, ad-hoc scenes).
@@ -42,6 +42,11 @@ pub fn chunk_key(chunk: &SceneChunk, scale_q16: u16) -> u64 {
         .unwrap_or_else(|| hash_commands(&chunk.commands))
         .hash(&mut h);
     transform_bits(&chunk.placement).hash(&mut h);
+    // Ops include device-space regions and scissors (notably material draws),
+    // so this first replay path is placement-specific. Translation rebasing
+    // can be enabled only after every op's spatial fields are rebased too.
+    chunk.abs_origin.x.to_bits().hash(&mut h);
+    chunk.abs_origin.y.to_bits().hash(&mut h);
     scale_q16.hash(&mut h);
     // NOTE: the old key mixed the baseline Y-snap flag in here. Under the
     // split, that policy lives in the shaping stack and reaches the renderer
@@ -52,6 +57,10 @@ pub fn chunk_key(chunk: &SceneChunk, scale_q16: u16) -> u64 {
     chunk.inherited_clips.len().hash(&mut h);
     for clip in chunk.inherited_clips.iter() {
         rect_key(&clip.rect, &mut h);
+    }
+    repaint_clip.is_some().hash(&mut h);
+    if let Some(clip) = repaint_clip {
+        rect_key(clip, &mut h);
     }
     h.finish()
 }
@@ -293,9 +302,77 @@ impl ChunkCache {
             },
             // Material stamps carry a generated quad (no buffer range) and
             // a self-contained paint bundle: nothing to rebase.
-            Op::MaterialDirect { region, paint, scissor } => {
-                Op::MaterialDirect { region, paint, scissor }
-            }
+            Op::MaterialDirect {
+                region,
+                paint,
+                scissor,
+            } => Op::MaterialDirect {
+                region,
+                paint,
+                scissor,
+            },
+        }
+    }
+
+    /// Convert frame-global ranges captured on a cache miss to ranges local
+    /// to this cached chunk. `rebased` applies the inverse when replaying.
+    pub fn localized(
+        op: &Op,
+        rect_base: u32,
+        glyph_base: u32,
+        image_base: u32,
+        image_bind_base: u32,
+    ) -> Op {
+        match op.clone() {
+            Op::BaseQuads { start, count } => Op::BaseQuads {
+                start: start - rect_base,
+                count,
+            },
+            Op::Glyphs {
+                start,
+                count,
+                scissor,
+                linear,
+            } => Op::Glyphs {
+                start: start - glyph_base,
+                count,
+                scissor,
+                linear,
+            },
+            Op::Images {
+                start,
+                count,
+                scissor,
+                bind,
+            } => Op::Images {
+                start: start - image_base,
+                count,
+                scissor,
+                bind: bind - image_bind_base,
+            },
+            Op::BeginLayer { region, paint } => Op::BeginLayer { region, paint },
+            Op::EndLayer {
+                start,
+                count,
+                scissor,
+                region,
+                paint,
+            } => Op::EndLayer {
+                start: start - rect_base,
+                count,
+                scissor,
+                region,
+                paint,
+            },
+            Op::MaterialDirect {
+                region,
+                paint,
+                scissor,
+            } => Op::MaterialDirect {
+                region,
+                paint,
+                scissor,
+            },
         }
     }
 }

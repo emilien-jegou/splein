@@ -118,6 +118,7 @@ pub struct Pipelines {
     pub glyph_layout: wgpu::BindGroupLayout,
     pub glyph_sampler_linear: wgpu::Sampler,
     pub glyph_sampler_nearest: wgpu::Sampler,
+    pub effect_sampler: wgpu::Sampler,
     pub image_pipeline: wgpu::RenderPipeline,
     /// Layer-composite layout: the layer source texture (textureLoad,
     /// no sampler — blit precedent), with ortho in group 0 like every
@@ -291,6 +292,14 @@ pub fn create_pipelines(
         min_filter: wgpu::FilterMode::Nearest,
         ..Default::default()
     });
+    let effect_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("riode-effect-sampler"),
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        address_mode_u: wgpu::AddressMode::ClampToEdge,
+        address_mode_v: wgpu::AddressMode::ClampToEdge,
+        ..Default::default()
+    });
     let glyph_pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("riode-wgpu-glyph-pipe-layout"),
         bind_group_layouts: &[&ortho_layout, &glyph_layout],
@@ -418,6 +427,7 @@ pub fn create_pipelines(
         glyph_layout,
         glyph_sampler_linear,
         glyph_sampler_nearest,
+        effect_sampler,
         image_pipeline,
         filter_layout,
         composite_pipeline,

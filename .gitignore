@@ -7,6 +7,7 @@
 !bacon.toml
 !CHANGELOG.md
 !optimization_plan.md
+!benchmark.md
 !plan_wgpu.md
 !research-hyprland-plugin.md
 !.gitignore

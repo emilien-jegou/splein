@@ -12,7 +12,7 @@ use riode::render::BackendError;
 use riode::scene::scene::Scene;
 use tracing::instrument;
 
-use crate::cache::ChunkCache;
+use crate::cache::{chunk_key, CachedChunk, ChunkCache};
 use crate::command::Batch;
 use crate::context::WgpuContext;
 use crate::glyph::atlas::GlyphAtlas;
@@ -23,6 +23,77 @@ use crate::renderer::buffers::StagingBuffers;
 use crate::renderer::layers::LayerPool;
 use crate::renderer::readback::ReadbackBuffer;
 use crate::renderer::scene_pass::ScenePassExecutor;
+
+fn replay_cached_chunk(batch: &mut Batch, cached: &CachedChunk) {
+    let rect_base = batch.rect_verts.len() as u32;
+    let glyph_base = batch.glyph_verts.len() as u32;
+    let image_base = batch.image_verts.len() as u32;
+    let image_bind_base = batch.image_binds.len() as u32;
+
+    cached.append_rebased(
+        0.0,
+        0.0,
+        &mut batch.rect_verts,
+        &mut batch.glyph_verts,
+        &mut batch.image_verts,
+    );
+    batch.image_binds.extend(cached.image_binds.iter().cloned());
+    batch.ops.extend(
+        cached
+            .ops
+            .iter()
+            .map(|op| ChunkCache::rebased(op, rect_base, glyph_base, image_base, image_bind_base)),
+    );
+}
+
+/// Writes changed, 4-byte-aligned spans. Small equal gaps are coalesced to
+/// avoid turning scattered vertex changes into excessive queue calls.
+fn write_dirty_bytes(
+    queue: &wgpu::Queue,
+    buffer: &wgpu::Buffer,
+    shadow: &mut Vec<u8>,
+    bytes: &[u8],
+    force_full: bool,
+) -> usize {
+    if bytes.is_empty() {
+        shadow.clear();
+        return 0;
+    }
+    if force_full || shadow.is_empty() {
+        queue.write_buffer(buffer, 0, bytes);
+        shadow.clear();
+        shadow.extend_from_slice(bytes);
+        return bytes.len();
+    }
+
+    const COALESCE_GAP: usize = 64;
+    let mut written = 0;
+    let mut start: Option<usize> = None;
+    let mut end = 0;
+    let mut offset = 0;
+    while offset < bytes.len() {
+        let next = (offset + 4).min(bytes.len());
+        let changed = shadow.get(offset..next) != Some(&bytes[offset..next]);
+        if changed {
+            if start.is_none() {
+                start = Some(offset);
+            }
+            end = next;
+        } else if start.is_some() && offset.saturating_sub(end) > COALESCE_GAP {
+            let span_start = start.take().unwrap();
+            queue.write_buffer(buffer, span_start as u64, &bytes[span_start..end]);
+            written += end - span_start;
+        }
+        offset = next;
+    }
+    if let Some(span_start) = start {
+        queue.write_buffer(buffer, span_start as u64, &bytes[span_start..end]);
+        written += end - span_start;
+    }
+    shadow.clear();
+    shadow.extend_from_slice(bytes);
+    written
+}
 
 fn to_wgpu(c: Color) -> wgpu::Color {
     wgpu::Color {
@@ -50,8 +121,13 @@ pub struct WgpuRenderer {
     pub atlas: GlyphAtlas,
     pub raster: GlyphRasterizer,
     pub buffers: StagingBuffers,
+    rect_upload_shadow: Vec<u8>,
+    glyph_upload_shadow: Vec<u8>,
+    image_upload_shadow: Vec<u8>,
+    ortho_upload_shadow: Vec<u8>,
     pub glyph_bg_linear: wgpu::BindGroup,
     pub glyph_bg_nearest: wgpu::BindGroup,
+    blit_bg: wgpu::BindGroup,
     pub images: ImageCache,
     pub scale: f32,
     pub chunks: ChunkCache,
@@ -63,6 +139,21 @@ pub struct WgpuRenderer {
 }
 
 impl WgpuRenderer {
+    fn create_blit_bind_group(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        view: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("blit-bg"),
+            layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(view),
+            }],
+        })
+    }
+
     fn create_scroll_scratch(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture {
         device.create_texture(&wgpu::TextureDescriptor {
             label: Some("riode-wgpu-scroll-scratch"),
@@ -92,6 +183,8 @@ impl WgpuRenderer {
             gpu.config.width,
             gpu.config.height,
         );
+        let blit_bg =
+            Self::create_blit_bind_group(&gpu.device, &pipes.blit_layout, &gpu.persistent_view);
         let atlas = GlyphAtlas::new(&gpu.device);
         let scroll_scratch =
             Self::create_scroll_scratch(&gpu.device, gpu.config.width, gpu.config.height);
@@ -127,12 +220,17 @@ impl WgpuRenderer {
 
         Self {
             buffers,
+            rect_upload_shadow: Vec::new(),
+            glyph_upload_shadow: Vec::new(),
+            image_upload_shadow: Vec::new(),
+            ortho_upload_shadow: Vec::new(),
             pipes,
             batch: Batch::new(),
             atlas,
             raster: GlyphRasterizer::new(),
             glyph_bg_linear,
             glyph_bg_nearest,
+            blit_bg,
             images: ImageCache::new(&gpu.device),
             scale: 1.0,
             chunks: ChunkCache::default(),
@@ -170,6 +268,12 @@ impl WgpuRenderer {
             );
             self.buffers.ortho_buf = buf;
             self.buffers.ortho_bg = bg;
+            self.ortho_upload_shadow.clear();
+            self.blit_bg = Self::create_blit_bind_group(
+                &self.gpu.device,
+                &self.pipes.blit_layout,
+                &self.gpu.persistent_view,
+            );
             self.clear_next = true;
             self.chunks.clear();
             self.layers.clear();
@@ -294,6 +398,16 @@ impl WgpuRenderer {
         base_color: Color,
         damage: &DamageRegion,
     ) -> Result<(), BackendError> {
+        self.render_scene_offscreen_inner(scene, base_color, damage, None)
+    }
+
+    fn render_scene_offscreen_inner(
+        &mut self,
+        scene: &Scene,
+        base_color: Color,
+        damage: &DamageRegion,
+        present_view: Option<&wgpu::TextureView>,
+    ) -> Result<(), BackendError> {
         let clear = if self.clear_next {
             self.clear_next = false;
             true
@@ -314,6 +428,8 @@ impl WgpuRenderer {
         self.buffers.reset_material_cursors();
         self.atlas.next_frame();
         self.chunks.next_frame();
+        let cache_hits_before = self.chunks.hits;
+        let cache_misses_before = self.chunks.misses;
         self.images.next_frame();
         self.batch.set_scale(self.scale);
         self.batch.reset();
@@ -351,8 +467,7 @@ impl WgpuRenderer {
                     "raster.chunk",
                     format_args!(
                         "index={index} owner={:?} selected=false reason=viewport bounds={:?}",
-                        chunk.trace_owner,
-                        chunk.bounds,
+                        chunk.trace_owner, chunk.bounds,
                     ),
                 );
                 continue;
@@ -425,15 +540,52 @@ impl WgpuRenderer {
                 for clip in chunk.inherited_clips.iter() {
                     self.batch.push_clip_device(&clip.rect);
                 }
-                self.batch.emit_chunk(
-                    &riode::scene::chunk_base(chunk),
-                    &chunk.commands,
-                    &self.raster,
-                    &mut self.atlas,
-                    &self.gpu.queue,
-                    &self.gpu.device,
-                    &mut self.images,
-                );
+
+                let scale_q16 =
+                    (crate::glyph::quantize_raster_scale(self.scale) * 16.0).round() as u16;
+                let key = chunk_key(chunk, scale_q16, repaint_clip.as_ref());
+                let cached = self.chunks.get(key, self.atlas.generation());
+                if let Some(cached) = cached {
+                    replay_cached_chunk(&mut self.batch, cached);
+                } else {
+                    let rect_start = self.batch.rect_verts.len();
+                    let glyph_start = self.batch.glyph_verts.len();
+                    let image_start = self.batch.image_verts.len();
+                    let bind_start = self.batch.image_binds.len();
+                    let op_start = self.batch.ops.len();
+                    self.batch.emit_chunk(
+                        &riode::scene::chunk_base(chunk),
+                        &chunk.commands,
+                        &self.raster,
+                        &mut self.atlas,
+                        &self.gpu.queue,
+                        &self.gpu.device,
+                        &mut self.images,
+                    );
+                    let cached = CachedChunk::new(
+                        self.batch.rect_verts[rect_start..].to_vec(),
+                        self.batch.glyph_verts[glyph_start..].to_vec(),
+                        self.batch.image_verts[image_start..].to_vec(),
+                        self.batch.image_binds[bind_start..].to_vec(),
+                        self.batch.ops[op_start..]
+                            .iter()
+                            .map(|op| {
+                                ChunkCache::localized(
+                                    op,
+                                    rect_start as u32,
+                                    glyph_start as u32,
+                                    image_start as u32,
+                                    bind_start as u32,
+                                )
+                            })
+                            .collect(),
+                        self.atlas.generation(),
+                        chunk.abs_origin,
+                        self.scale,
+                        true,
+                    );
+                    self.chunks.insert(key, cached);
+                }
                 for _ in chunk.inherited_clips.iter() {
                     self.batch.clip.pop();
                 }
@@ -447,7 +599,7 @@ impl WgpuRenderer {
         // every dirty glyph cell reaches the GPU in one write_texture.
         self.atlas.flush(&self.gpu.queue);
 
-        self.upload_vertex_buffers();
+        let upload_bytes = self.upload_vertex_buffers();
 
         let mut enc = self
             .gpu
@@ -476,46 +628,79 @@ impl WgpuRenderer {
         }
         .execute(&mut enc, load_op);
 
+        if let Some(view) = present_view {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("blit-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                occlusion_query_set: None,
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.pipes.blit_pipeline);
+            pass.set_bind_group(0, &self.blit_bg, &[]);
+            pass.draw(0..6, 0..1);
+        }
+
         self.gpu.queue.submit(Some(enc.finish()));
         riode::runtime::frame_trace::event(
             "raster.end",
             format_args!(
-                "ops={} rect_vertices={} glyph_vertices={} image_vertices={}",
+                "ops={} rect_vertices={} glyph_vertices={} image_vertices={} upload_bytes={} chunk_cache_hits={} chunk_cache_misses={}",
                 self.batch.ops.len(),
                 self.batch.rect_verts.len(),
                 self.batch.glyph_verts.len(),
                 self.batch.image_verts.len(),
+                upload_bytes,
+                self.chunks.hits - cache_hits_before,
+                self.chunks.misses - cache_misses_before,
             ),
         );
         Ok(())
     }
 
-    fn upload_vertex_buffers(&mut self) {
+    fn upload_vertex_buffers(&mut self) -> usize {
+        let mut uploaded = 0;
         if !self.batch.rect_verts.is_empty() {
-            self.buffers
+            let grew = self
+                .buffers
                 .ensure_rect_cap(&self.gpu.device, self.batch.rect_verts.len() as u64);
-            self.gpu.queue.write_buffer(
+            uploaded += write_dirty_bytes(
+                &self.gpu.queue,
                 &self.buffers.vert_buf,
-                0,
+                &mut self.rect_upload_shadow,
                 bytemuck::cast_slice(&self.batch.rect_verts),
+                grew,
             );
         }
         if !self.batch.glyph_verts.is_empty() {
-            self.buffers
+            let grew = self
+                .buffers
                 .ensure_glyph_cap(&self.gpu.device, self.batch.glyph_verts.len() as u64);
-            self.gpu.queue.write_buffer(
+            uploaded += write_dirty_bytes(
+                &self.gpu.queue,
                 &self.buffers.glyph_buf,
-                0,
+                &mut self.glyph_upload_shadow,
                 bytemuck::cast_slice(&self.batch.glyph_verts),
+                grew,
             );
         }
         if !self.batch.image_verts.is_empty() {
-            self.buffers
+            let grew = self
+                .buffers
                 .ensure_image_cap(&self.gpu.device, self.batch.image_verts.len() as u64);
-            self.gpu.queue.write_buffer(
+            uploaded += write_dirty_bytes(
+                &self.gpu.queue,
                 &self.buffers.image_buf,
-                0,
+                &mut self.image_upload_shadow,
                 bytemuck::cast_slice(&self.batch.image_verts),
+                grew,
             );
         }
         let wh = [
@@ -524,9 +709,14 @@ impl WgpuRenderer {
             0.0,
             0.0,
         ];
-        self.gpu
-            .queue
-            .write_buffer(&self.buffers.ortho_buf, 0, bytemuck::cast_slice(&wh));
+        uploaded += write_dirty_bytes(
+            &self.gpu.queue,
+            &self.buffers.ortho_buf,
+            &mut self.ortho_upload_shadow,
+            bytemuck::cast_slice(&wh),
+            false,
+        );
+        uploaded
     }
 
     #[instrument(skip_all)]
@@ -552,48 +742,10 @@ impl WgpuRenderer {
             Err(e) => return Err(BackendError::surface(format!("acquire failed: {e:?}"))),
         };
 
-        self.render_scene_offscreen(scene, base_color, damage)?;
-
-        let mut enc = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("blit"),
-            });
-        {
-            let view = frame
-                .texture
-                .create_view(&wgpu::TextureViewDescriptor::default());
-            let bg = self
-                .gpu
-                .device
-                .create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("blit-bg"),
-                    layout: &self.pipes.blit_layout,
-                    entries: &[wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&self.gpu.persistent_view),
-                    }],
-                });
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("blit-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                occlusion_query_set: None,
-                timestamp_writes: None,
-            });
-            pass.set_pipeline(&self.pipes.blit_pipeline);
-            pass.set_bind_group(0, &bg, &[]);
-            pass.draw(0..6, 0..1);
-        }
-        self.gpu.queue.submit(Some(enc.finish()));
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        self.render_scene_offscreen_inner(scene, base_color, damage, Some(&view))?;
         frame.present();
         Ok(())
     }

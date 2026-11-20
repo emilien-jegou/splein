@@ -1,0 +1,371 @@
+# `riode-bench` roadmap
+
+## Purpose
+
+Build a commit-addressed system for measuring Riode performance and comparing
+results across revisions. It must explain both **what an operation costs** and
+**where that cost is spent**—including reactive processing, layout, glyph work,
+component-level rendering, frame cadence, and memory.
+
+The system has three deliberately separate integration layers:
+
+1. **Engine integration:** low-overhead frame, phase, and component-rendering
+   metrics emitted by Riode, showing how the frame budget is spent.
+2. **Client integration:** an optional public `riode-bench` API for Riode users
+   to mark scenarios/actions and associate them with engine measurements.
+3. **Runner and analysis:** `riode-bench` tooling drives target applications,
+   records built-in and client-marked metrics, and compares runs.
+
+For example, a target application displays and updates its real virtualized
+list, and uses the client API to mark that operation. Engine instrumentation
+attributes frame and component rendering costs; the runner records and
+compares the result. `riode-bench` does not contain a second list
+implementation.
+
+Tracy remains an optional timeline diagnostic. It is not the canonical data
+format or a requirement for recording or comparing benchmarks.
+
+## Principles
+
+- Compare exact commits and retain full raw samples.
+- Separate event-to-present latency, active CPU work, GPU time, and frame
+  cadence. FPS is not the inverse of CPU work duration.
+- Retain phase breakdowns and counters so regressions can be localized.
+- Compare only equivalent workloads and compatible environment fingerprints
+  for regression claims. Label exploratory comparisons explicitly.
+- Report distributions and noise, not just a single mean.
+- Keep workload-specific UI and deterministic action scripts with the
+  application/example they exercise; keep generic collection and analysis in
+  `riode-bench`.
+- Performance measurements do not decide visual correctness.
+
+---
+
+## 1. Responsibility boundary
+
+| Concern | Engine integration | Client integration | Target app/example | Runner/analyzer |
+| :--- | :--- | :--- | :--- | :--- |
+| Frame/phase timings and renderer counters | Emits generic measurements, including component-type render costs | Associates measurements where supported | No | Collects, persists, analyzes |
+| Label, hover, keystroke, font scenarios | Measures engine work | Marks scenario/action boundaries | Provides real UI and actions | Coordinates runs and gathers samples |
+| Filtering and virtualized-list scenarios | Measures frame/component work | Marks operation and optional domain counters | Implements/displays the real UI | Records and checks preconditions |
+| Retention/accessibility/A-B setup | Exposes generic counters | Marks treatment | Provides equivalent treatments | Runs paired treatments |
+| Environment and commit metadata | Exposes runtime/device metadata | Associates client/runtime identity | Declares scenario metadata | Captures Git/build/host identity |
+| Statistical summaries and commit comparisons | No | No | No | Yes |
+
+Targets expose scenarios through a small, stable benchmark-control interface
+(for example CLI arguments, a local control socket, or a benchmark feature).
+The optional client API marks named scenarios, actions, treatments, and
+bounded typed metadata. The runner coordinates deterministic actions and
+collection; the target retains ownership of application state and UI.
+Prefer fixed data seeds over wall-clock-driven interaction.
+
+### Component-level rendering attribution
+
+Engine instrumentation must expose costs by component type so a user can see
+which kinds of components consume the frame budget. Collect useful attribution
+such as emitted primitives/vertices, cache activity, encoding/submission work,
+and GPU duration when available. Support aggregate low-overhead reporting and
+an opt-in detailed mode where per-instance timing is too expensive to collect
+continuously. Document attribution boundaries and measurement overhead.
+
+---
+
+## 2. `riode-bench` client integration
+
+The crate is intended for Riode users as well as repository benchmarks. Its
+optional, documented client API should allow applications to:
+
+- mark scenario and treatment boundaries;
+- mark named actions such as keystrokes, hovers, filters, and updates;
+- attach bounded typed metadata and optional domain-specific counters;
+- correlate client events with engine frame IDs and component metrics;
+- choose collection/output policy without requiring a service or changing
+  normal application behavior.
+
+The client API owns scenario semantics, not engine internals. Engine
+instrumentation owns generic rendering attribution. The runner is useful for
+automation and storage, but must not be required for downstream use of the
+client API.
+
+Every Cargo package, example, and benchmarkable target is classified in the
+manifest. Classification is not a demand that every crate contain a benchmark:
+some crates are covered through consuming applications, some get focused
+microbenchmarks, and fixtures may be explicitly not applicable.
+
+---
+
+## 3. Metrics provided by built-in Riode instrumentation
+
+Built-in metrics are generic runtime facts. Each duration has documented
+inclusive/exclusive semantics and a phase parent to prevent double counting.
+Unavailable values are explicitly absent, never fabricated.
+
+### Frame and phase metrics
+
+| Metric | Unit | Required detail |
+| :--- | :--- | :--- |
+| Present-to-present interval | ms | Monotonic completed-present cadence; pacing/sleep is distinguishable from active work. |
+| FPS | frames/s | Derived from cadence over a window; missed deadlines when refresh/deadline is known. |
+| Frame CPU work | ms | Active CPU duration, separately from time blocked or paced. |
+| Input/event handling | ms | Event processing where the backend can measure it. |
+| Reactive processing | ms | Dependency execution duration, flush/update counts. |
+| Layout | ms | Duration, total/recomputed/cached node counts. |
+| Spatial and damage | ms | Duration, node counts, damage rectangle count and area. |
+| Compile | ms | Duration, chunks and commands emitted/reused, glyph runs, material draws. |
+| Chunk traversal/cache | ms | Selection, lookup, replay and miss-emission durations; hit/miss counters. |
+| Glyph work | ms | Lookup and rasterization separated where possible; bitmap-cache hits/misses/evictions, glyph counts, atlas bytes/uploads. |
+| Image work/cache | ms | Lookup and upload work; hits/misses/evictions/bytes. Async decode wait is a distinct metric if measured. |
+| Vertex compare/upload | ms | CPU comparison/preparation duration, bytes and queue-write count. |
+| Command encoding | ms | CPU encoding duration and command/pass/draw counts. |
+| Queue submit | ms | CPU duration of submission only; not represented as GPU execution time. |
+| GPU execution | ms | Timestamp query when supported; otherwise unavailable. |
+| Present | ms | Backend presentation handling duration, separate from cadence. |
+| RSS | bytes | Baseline, periodic/peak, and end-of-scenario process resident memory with measurement source. |
+
+Existing core timings (reactivity, layout, spatial, compile, raster, present)
+should be retained and clarified rather than silently redefined. Renderer
+instrumentation should provide more detailed child phases under raster.
+
+### Built-in counters
+
+At minimum, expose relevant per-frame counters for chunk/glyph/image cache
+hits, misses and evictions; emitted/replayed commands and vertices; glyphs
+rasterized; atlas and vertex bytes uploaded; damage rects/area; layers, passes
+and draws; and nodes laid out or recomputed. Counters must state whether they
+are per-frame deltas or cumulative snapshots.
+
+Built-in collection must be cheap when recording is disabled. Recording paths
+must not block the render thread; bounded asynchronous delivery reports dropped
+records so an incomplete run cannot pass validation.
+
+---
+
+## 4. Workloads measured by `riode-bench`
+
+These are end-to-end benchmark scenarios, not widgets or implementations in
+the `riode-bench` crate. A target application supplies the real UI, data,
+scenario setup, and deterministic action hooks. The runner measures action
+latency and associates it with built-in per-frame metrics.
+
+| Requested metric | Scenario the target provides | What the tool records |
+| :--- | :--- | :--- |
+| Single-label update latency | Change one label in a large UI | Action-to-present and action CPU latency, total labels/glyphs, affected nodes and phase breakdown |
+| Hover update latency | Pointer enter/leave on a known target; optionally a miss path | Input-to-present latency, hit-test/reactive/layout/damage costs |
+| Keystroke update latency | Fixed text-input sequence at declared text lengths | Per-key and sequence latency, text size, glyph/cache and phase metrics |
+| Equal-value write latency | Repeat equal writes, with changed writes as a control | Write-call latency and downstream work/elision |
+| Font-size update latency | Change font size on one label, visible group, or large group | Event-to-present latency, affected labels/glyphs, warm/cold glyph-cache context |
+| Filtering latency | Filter deterministic data and update the displayed results | End-to-end latency including target-side filtering and UI creation/reconciliation |
+| Virtualized-list update latency | Update list data while only viewport rows are instantiated | Latency, logical/visible/realized rows, created/reused/removed rows |
+| Virtualized-list filtering latency | Filter the same deterministic data in the real virtualized UI | Filter and visible-window update latency, counts and phase breakdown |
+| Update scalability | Repeat an equivalent update at multiple data sizes | Raw curve and fitted ms/1,000 rows with residuals |
+| Fine-grained vs coarse-grained update cost | Equivalent treatments in the target, changing the same logical data | Paired raw distributions and coarse/fine ratio |
+| Retention performance | Equivalent retained-subtree and rebuild treatments | Paired latency and phase deltas, retained/rebuilt counts |
+| Accessibility overhead | Same scenario with accessibility enabled and disabled | Paired absolute/percentage latency and phase deltas, accessibility node/event counts |
+| Resident memory usage | Run declared large-scene scenarios and controlled idle points | Baseline, peak, and end RSS tied to scenario size and treatment |
+
+The tool does not assume that every target supports every scenario. The
+manifest records support, target-provided controls, parameters, and required
+preconditions. A virtualized-list result is invalid if its declared realized
+row count is absent or grows with total logical rows contrary to that
+scenario's contract.
+
+Scalability records every size point. A fitted slope is a useful summary, not
+a replacement for the raw curve or evidence that behavior is linear.
+
+---
+
+## 5. Workload and target contract
+
+A versioned manifest describes benchmark IDs and maps each to an application,
+example, binary or microbenchmark. Each entry declares:
+
+- stable ID, target and scenario name;
+- whether it is an app scenario, library microbenchmark, build-only target, or
+  not applicable;
+- target control mechanism and supported actions;
+- parameters, deterministic seed, reset procedure and data-size ladder;
+- warmup, repetitions, sample duration, timeout and expected action/frame
+  counts;
+- renderer/backend, surface or headless mode, resolution, scale and pacing;
+- required built-in metrics/counters and target-specific validation fields.
+
+The target control contract should be small and loosely coupled. The runner
+starts/resets a scenario and receives action markers (start/end or named
+events); the target keeps ownership of application state and UI construction.
+Do not couple generic runtime crates to example-specific types.
+
+---
+
+## 6. Recording format and commit identity
+
+Each recording is a run directory containing:
+
+- `run.json`: schema/version, exact source/build/host/configuration metadata;
+- `frames.jsonl`: one structured built-in metrics record per measured frame;
+- `events.jsonl`: scenario actions, timestamps and associated frame IDs;
+- `summary.json`: reproducible derived statistics and validation status;
+- optional reference to an external Tracy capture.
+
+Record at least:
+
+- full Git SHA, branch/ref, dirty-tree flag and dirty diff hash;
+- Cargo.lock hash, rustc version, target triple, profile, features and build
+  command;
+- OS/kernel, CPU model/topology, memory and power/governor data when available;
+- renderer, adapter/device/driver, software-renderer status, resolution, scale,
+  refresh/pacing mode and GPU timestamp support;
+- benchmark-manifest and record-schema versions, scenario ID/parameters,
+  random seed, warmup/repetitions and dropped-record count.
+
+The SHA is the version identity. Dirty runs may be recorded for development but
+must be visibly non-commit runs and cannot silently become canonical baselines.
+Comparisons must show both identities and reject incompatible scenarios,
+schema versions or configurations unless explicitly requested as exploratory.
+
+---
+
+## 7. `riode-bench` CLI and analysis
+
+The `riode-bench` package owns the public client integration plus generic
+orchestration, validation, persistence and analysis—not application workloads.
+
+Expected commands:
+
+- `list` — show classified targets and supported scenarios;
+- `record <id|all>` — build/run targets, warm up, collect samples and write
+  run directories;
+- `compare <baseline> <candidate>` — compare compatible recordings;
+- `compare --ref <git-ref> <scenario>` — build and record a reference and
+  candidate in isolated worktrees/target directories on the same host;
+- `validate <run>` — check metadata, samples, dropped records and target
+  preconditions;
+- `export <run>` — export JSON/CSV for external analysis.
+
+Analysis reports:
+
+- p50/p90/p95/p99, mean, minimum, maximum, sample count and uncertainty for
+  latency and phase metrics;
+- action-to-present and active CPU work separately;
+- FPS/cadence distributions and missed deadlines separately from CPU duration;
+- phase breakdown/share, counters, absolute delta and percentage delta;
+- paired treatment ratios, scalability curves/slopes/residuals and RSS;
+- regression ranking with a configurable noise floor and validity warnings.
+
+Retain raw samples so all summaries can be recomputed. A change smaller than
+run-to-run noise is inconclusive, not a win. Reports must never treat queue
+submission time as GPU time.
+
+---
+
+## 8. Tracy integration
+
+Tracy is an optional profiling companion:
+
+- align named zones with built-in phase names;
+- add frame and scenario/action identifiers for correlation;
+- expose relevant counters as plots;
+- attach short capture references to a structured run when useful.
+
+The recorder and analyzer must work with Tracy absent or disconnected. Tracy
+captures aid diagnosis but are not required inputs to canonical comparisons.
+Verify Tracy startup/connection independently before trusting a capture.
+
+---
+
+## 9. Stages and acceptance criteria
+
+### Stage A — Inventory and contract
+
+- Inventory packages, examples and runnable targets.
+- Classify every target; mark scenario ownership and unsupported cases.
+- Define manifest, target-control contract, record schema, metric semantics and
+  validity rules.
+
+**Accept when:** coverage audit has no unclassified target, and an example
+scenario can be described without placing its UI implementation in
+`riode-bench`.
+
+### Stage B — Engine-level instrumentation
+
+- Clarify existing frame timing boundaries and add cadence distinct from CPU
+  work.
+- Add renderer child phases, component-level rendering attribution, and
+  required cache/upload/draw counters.
+- Add bounded non-blocking record delivery with dropped-record accounting.
+- Keep disabled-path overhead minimal.
+
+**Accept when:** representative runs expose frame-phase costs and useful
+component-type render attribution, with documented phase relationships,
+counters, cadence, and measurement overhead.
+
+### Stage C — Client-level integration
+
+- Implement the optional public client API for scenario/action markers,
+  treatments, and typed metadata/counters.
+- Correlate client markers to engine frame IDs without exposing unstable engine
+  implementation details.
+- Document downstream integration and compatibility guarantees.
+
+**Accept when:** a downstream-style application can mark and report a scenario
+without the repository runner or benchmark-specific UI in `riode-bench`.
+
+### Stage D — Recorder
+
+- Implement manifest loading, target launch/control, warmup and sampling.
+- Record run metadata, Git SHA/dirty identity, frames and client action markers.
+- Validate sample completeness and scenario-specific preconditions.
+
+**Accept when:** a target scenario produces a reproducible, commit-addressed
+run with client markers and engine/component metrics, without Tracy.
+
+### Stage E — Analyzer and comparison
+
+- Implement distributions/uncertainty, phase and counter comparisons,
+  scalability and paired-treatment analysis.
+- Add readable reports and machine-readable exports.
+- Support same-host reference-vs-candidate recording.
+
+**Accept when:** a known injected phase delta is identified correctly, raw
+samples reproduce summaries, and incompatible runs are rejected or clearly
+marked exploratory.
+
+### Stage F — Workload coverage
+
+- Add target-owned scenarios for the requested label, hover, text input,
+  equal-write, font, filtering, virtualization, granularity, retention and
+  accessibility metrics.
+- Add size ladders and memory sampling.
+- Add representative scroll/render workloads and meaningful crate
+  microbenchmarks where they test library code not covered by app scenarios.
+
+**Accept when:** every applicable target has a meaningful scenario or
+microbenchmark, and non-applicable targets are explicitly classified.
+
+### Stage G — Tracy correlation and regression workflow
+
+- Correlate structured events and frame IDs with Tracy zones/counters.
+- Archive full run data in CI or a configured results store.
+- Gate only on stable same-hardware comparisons with statistically meaningful
+  changes and an explicit noise threshold.
+
+**Accept when:** reports preserve exact commit/configuration identity and never
+use unlike machines as a hard regression comparison.
+
+---
+
+## 10. Results policy
+
+Commit the manifest, schemas, deterministic target-side scenario controls,
+`riode-bench` client/runner source, documentation and a small reviewed set of reference
+recordings. Store high-volume runs and large Tracy captures as CI artifacts or
+in a configured benchmark-results store. Do not commit anonymous timings,
+unbounded developer recordings, or results that cannot be tied to a commit,
+machine and workload.
+
+## First milestone
+
+Implement Stage A and a vertical slice for one target (initially `scroll_demo`):
+engine-level cadence, phase and component rendering metrics; first
+client-level scenario/action markers; and `riode-bench` recording of commit,
+host, action and frame data with a basic same-host commit comparison. The
+vertical slice validates all integration layers before expanding scenarios.
