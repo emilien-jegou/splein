@@ -22,9 +22,6 @@ attributes frame and component rendering costs; the runner records and
 compares the result. `riode-bench` does not contain a second list
 implementation.
 
-Tracy remains an optional timeline diagnostic. It is not the canonical data
-format or a requirement for recording or comparing benchmarks.
-
 ## Principles
 
 - Compare exact commits and retain full raw samples.
@@ -209,7 +206,6 @@ Each logical recording contains:
 - raw per-frame built-in metrics;
 - scenario actions, typed metadata/counters, timestamps and associated frame IDs;
 - reproducible derived statistics and validation status;
-- optional reference to an external Tracy capture.
 
 ### Recommended local storage: Fjall
 
@@ -317,25 +313,7 @@ submission time as GPU time.
 
 ---
 
-## 8. Tracy integration
-
-Tracy is an optional profiling companion:
-
-- align named zones with built-in phase names;
-- add frame and scenario/action identifiers for correlation;
-- Successful presents emit a Tracy frame mark and a `Riode Frame ID` plot point
-  under the `tracy` feature, so timeline frames can be joined to stored
-  `frame_id` samples.
-- expose relevant counters as plots;
-- attach short capture references to a structured run when useful.
-
-The recorder and analyzer must work with Tracy absent or disconnected. Tracy
-captures aid diagnosis but are not required inputs to canonical comparisons.
-Verify Tracy startup/connection independently before trusting a capture.
-
----
-
-## 9. Stages and acceptance criteria
+## 8. Stages and acceptance criteria
 
 **Implementation status (2026-11-20):** Stage A package and runnable-target
 classification is implemented in versioned `benchmark.ron`; `riode-bench audit`
@@ -538,7 +516,7 @@ without the repository runner or benchmark-specific UI in `riode-bench`.
   lists.
 
 **Accept when:** a target scenario produces a reproducible, commit-addressed
-run with client markers and engine/component metrics, without Tracy.
+run with client markers and engine/component metrics.
 
 ### Stage E — Analyzer and comparison
 
@@ -573,11 +551,8 @@ marked exploratory.
 **Accept when:** every applicable target has a meaningful scenario or
 microbenchmark, and non-applicable targets are explicitly classified.
 
-### Stage G — Tracy correlation and regression workflow
+### Stage G — Regression workflow
 
-- Correlate structured events and frame IDs with Tracy zones/counters.
-- [x] Correlate successful Tracy frame marks with stored frame IDs using the
-  `Riode Frame ID` plot; action/treatment markers are not yet mirrored to Tracy.
 - Archive full run data in CI or a configured results store.
 - Gate only on stable same-hardware comparisons with statistically meaningful
   changes and an explicit noise threshold.
@@ -587,12 +562,12 @@ use unlike machines as a hard regression comparison.
 
 ---
 
-## 10. Results policy
+## 9. Results policy
 
 Commit the manifest, schemas, deterministic target-side scenario controls,
 `riode-bench` client/runner source, documentation and a small reviewed set of reference
-recordings. Store high-volume runs and large Tracy captures as CI artifacts or
-in a configured benchmark-results store. Do not commit anonymous timings,
+recordings. Store high-volume runs as CI artifacts or in a configured
+benchmark-results store. Do not commit anonymous timings,
 unbounded developer recordings, or results that cannot be tied to a commit,
 machine and workload.
 
