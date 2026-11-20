@@ -398,6 +398,8 @@ override it globally with `--store <path>` (or for recording with
 scenario ID (that scenario only). `record all` visits app targets with declared
 scenarios in manifest order; targets without scenarios are skipped. Each
 declared scenario is recorded as its own run, sequentially in manifest order.
+Each scenario's `timeout_seconds` bounds the complete Cargo build-and-run
+process; on expiry the child is killed/reaped and the run is marked failed.
 `compare --ref` resolves the reference commit, records the same scenario in a
 temporary detached worktree, records the current candidate, and compares both
 on the same host with separate Cargo target directories. It requires a clean

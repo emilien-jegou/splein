@@ -120,6 +120,7 @@
                     warmup_frames: 120,
                     sample_frames: 600,
                     pacing_hz: 60,
+                    timeout_seconds: 900,
                     required_metadata: [
                         "scrollview_logical_rows",
                         "virtual_logical_rows",

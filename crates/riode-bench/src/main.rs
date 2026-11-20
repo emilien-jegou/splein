@@ -7,7 +7,7 @@ use std::{
     io::{self, BufWriter, Write},
     path::PathBuf,
     process::{Command as ProcessCommand, ExitCode},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Parser)]
@@ -122,6 +122,8 @@ struct Scenario {
     warmup_frames: u64,
     sample_frames: u64,
     pacing_hz: u32,
+    #[serde(default = "default_timeout_seconds")]
+    timeout_seconds: u64,
     #[serde(default)]
     required_metadata: Vec<String>,
     /// Optional target size parameter values; each value produces a separate run.
@@ -142,6 +144,7 @@ struct RunMetadata {
     warmup_frames: u64,
     sample_frames: u64,
     pacing_hz: u32,
+    timeout_seconds: u64,
     started_unix_ns: u128,
     git_sha: String,
     git_branch: String,
@@ -158,6 +161,10 @@ struct RunMetadata {
     profile: &'static str,
     features: &'static str,
     launch: String,
+}
+
+fn default_timeout_seconds() -> u64 {
+    600
 }
 
 fn run() -> Result<(), String> {
@@ -485,6 +492,7 @@ fn compare_runs(
         ("profile", "build profile"),
         ("features", "Cargo features"),
         ("pacing_hz", "frame pacing"),
+        ("timeout_seconds", "timeout"),
         ("warmup_frames", "warmup"),
         ("sample_frames", "sample length"),
         ("scenario_size", "scenario size"),
@@ -1408,6 +1416,12 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
     if metadata["pacing_hz"].as_u64().is_none_or(|hz| hz == 0) {
         return Err("run metadata has no positive pacing_hz".into());
     }
+    if metadata["timeout_seconds"]
+        .as_u64()
+        .is_none_or(|seconds| seconds == 0)
+    {
+        return Err("run metadata has no positive timeout_seconds".into());
+    }
     let expected_scenarios: std::collections::HashSet<_> = scenarios
         .iter()
         .filter_map(serde_json::Value::as_str)
@@ -1714,6 +1728,7 @@ fn record_scenario(
         warmup_frames: scenario.warmup_frames,
         sample_frames: scenario.sample_frames,
         pacing_hz: scenario.pacing_hz,
+        timeout_seconds: scenario.timeout_seconds,
         started_unix_ns: now.as_nanos(),
         git_sha,
         git_branch,
@@ -1765,14 +1780,44 @@ fn record_scenario(
     if let Some(target_dir) = cargo_target_dir {
         cargo.env("CARGO_TARGET_DIR", target_dir);
     }
-    let status = cargo.status();
-    let status = match status {
-        Ok(status) => status,
+    let child = cargo.spawn();
+    let mut child = match child {
+        Ok(child) => child,
         Err(error) => {
             if let Ok(store) = BenchStore::open(&store_root) {
                 let _ = store.fail_run(&run_id, &format!("could not launch cargo: {error}"));
             }
             return Err(format!("could not launch cargo: {error}"));
+        }
+    };
+    let deadline = Instant::now() + Duration::from_secs(scenario.timeout_seconds);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let message = format!(
+                    "benchmark target exceeded {} second timeout",
+                    scenario.timeout_seconds
+                );
+                if let Ok(store) = BenchStore::open(&store_root) {
+                    let _ = store.fail_run(&run_id, &message);
+                }
+                return Err(message);
+            }
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let message = format!("could not wait for benchmark target: {error}");
+                if let Ok(store) = BenchStore::open(&store_root) {
+                    let _ = store.fail_run(&run_id, &message);
+                }
+                return Err(message);
+            }
         }
     };
     if !status.success() {
@@ -1917,6 +1962,7 @@ mod tests {
             "pacing_hz": 60,
             "started_unix_ns": 123,
             "scenario_size": 250,
+            "timeout_seconds": 600,
             "target_id": "test",
             "package": "test",
             "os": "test",
@@ -2164,6 +2210,7 @@ mod tests {
                     warmup_frames: 1,
                     sample_frames: 2,
                     pacing_hz: 60,
+                    timeout_seconds: 600,
                     required_metadata: Vec::new(),
                     size_ladder,
                 }],
@@ -2422,6 +2469,12 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
             if scenario.pacing_hz == 0 {
                 return Err(format!(
                     "scenario {:?} must request a positive pacing_hz",
+                    scenario.id
+                ));
+            }
+            if scenario.timeout_seconds == 0 {
+                return Err(format!(
+                    "scenario {:?} must request a positive timeout_seconds",
                     scenario.id
                 ));
             }
