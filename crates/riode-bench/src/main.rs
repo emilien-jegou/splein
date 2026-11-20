@@ -100,6 +100,7 @@ enum Command {
 enum ExportFormat {
     Json,
     Csv,
+    EventsCsv,
 }
 
 #[derive(Deserialize)]
@@ -388,6 +389,7 @@ fn export_to_writer(
     match format {
         ExportFormat::Json => export_json(store, run_id, writer),
         ExportFormat::Csv => export_frames_csv(store, run_id, writer),
+        ExportFormat::EventsCsv => export_events_csv(store, run_id, writer),
     }
 }
 
@@ -488,6 +490,46 @@ fn export_frames_csv(
         }
         Ok(())
     })
+}
+
+fn export_events_csv(
+    store: &BenchStore,
+    run_id: &str,
+    writer: &mut impl Write,
+) -> Result<(), String> {
+    writeln!(
+        writer,
+        "frame_id,elapsed_ns,kind,name,value_type,value_json"
+    )
+    .map_err(|error| error.to_string())?;
+    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
+        for event in chunk {
+            write!(writer, "{},{},", event.frame_id, event.elapsed_ns)
+                .map_err(|error| error.to_string())?;
+            write_csv_field(writer, &event.kind)?;
+            write!(writer, ",").map_err(|error| error.to_string())?;
+            write_csv_field(writer, &event.name)?;
+            if let Some(value) = event.value {
+                let (value_type, value_json) = match value {
+                    BenchValue::Bool(value) => ("bool", serde_json::to_string(&value)),
+                    BenchValue::I64(value) => ("i64", serde_json::to_string(&value)),
+                    BenchValue::U64(value) => ("u64", serde_json::to_string(&value)),
+                    BenchValue::F64(value) => ("f64", serde_json::to_string(&value)),
+                    BenchValue::String(value) => ("string", serde_json::to_string(&value)),
+                };
+                write!(writer, ",{value_type},").map_err(|error| error.to_string())?;
+                write_csv_field(writer, &value_json.map_err(|error| error.to_string())?)?;
+            } else {
+                write!(writer, ",,").map_err(|error| error.to_string())?;
+            }
+            writeln!(writer).map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    })
+}
+
+fn write_csv_field(writer: &mut impl Write, value: &str) -> Result<(), String> {
+    write!(writer, "\"{}\"", value.replace('"', "\"\"")).map_err(|error| error.to_string())
 }
 
 fn compare_runs(
@@ -2329,6 +2371,12 @@ mod tests {
         let csv = String::from_utf8(csv).unwrap();
         assert!(csv.starts_with("frame_id,total_ns,"));
         assert!(csv.lines().nth(1).unwrap().starts_with("1,0,0,"));
+        let mut events_csv = Vec::new();
+        export_events_csv(&store, "test-run", &mut events_csv).unwrap();
+        let events_csv = String::from_utf8(events_csv).unwrap();
+        assert!(events_csv.starts_with("frame_id,elapsed_ns,kind,name,value_type,value_json\n"));
+        assert!(events_csv.contains("\"treatment_start\""));
+        assert!(events_csv.contains("string,\"\"\"fine\"\"\""));
         drop(store);
         let json_path = run.join("export.json");
         export_run(&run, "test-run", ExportFormat::Json, Some(&json_path)).unwrap();

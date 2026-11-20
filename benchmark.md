@@ -392,6 +392,7 @@ cargo run -p riode-bench -- compare --noise-floor-percent 5 <baseline-id> <candi
 cargo run -p riode-bench -- compare --ref <git-ref> scroll-demo.frame
 cargo run -p riode-bench -- scale --size-metadata virtual_logical_rows <small-run> <medium-run> <large-run>
 cargo run -p riode-bench -- export <run-id> --format csv --output frames.csv
+cargo run -p riode-bench -- export <run-id> --format events-csv --output events.csv
 ```
 
 `record` builds and launches the app with `cargo run --locked --release`; run
@@ -511,6 +512,8 @@ run with client markers and engine/component metrics, without Tracy.
   scalability and paired-treatment analysis.
 - [x] Add configurable p50 percentage noise-floor classification to frame
   metric comparisons; it is labeled descriptive, not a run-to-run gate.
+- [x] Stream structured client events to a typed, escaped CSV export alongside
+  frame-metrics CSV and the complete JSON bundle.
 - Add readable reports and machine-readable exports.
 - Support same-host reference-vs-candidate recording.
 
