@@ -1024,8 +1024,16 @@ fn record_target(manifest: &Manifest, target_id: &str, store_root: PathBuf) -> R
             scenario.sample_frames.to_string(),
         )
         .env("RIODE_BENCH_PACING_HZ", scenario.pacing_hz.to_string())
-        .status()
-        .map_err(|error| format!("could not launch cargo: {error}"))?;
+        .status();
+    let status = match status {
+        Ok(status) => status,
+        Err(error) => {
+            if let Ok(store) = BenchStore::open(&store_root) {
+                let _ = store.fail_run(&run_id, &format!("could not launch cargo: {error}"));
+            }
+            return Err(format!("could not launch cargo: {error}"));
+        }
+    };
     if !status.success() {
         if let Ok(store) = BenchStore::open(&store_root) {
             let _ = store.fail_run(&run_id, &format!("target exited with status {status}"));
@@ -1034,6 +1042,10 @@ fn record_target(manifest: &Manifest, target_id: &str, store_root: PathBuf) -> R
     }
     let store = BenchStore::open(&store_root)?;
     if store.status(&run_id)? != "complete" {
+        store.fail_run(
+            &run_id,
+            "target exited successfully without finalizing the recording",
+        )?;
         return Err(format!(
             "target exited successfully, but run {run_id:?} did not finalize"
         ));
@@ -1233,6 +1245,10 @@ mod tests {
         assert_eq!(prune_candidates(&store, 0).unwrap(), ["test-run"]);
         store.remove_run("test-run").unwrap();
         assert_eq!(store.list_runs().unwrap(), ["partial-run"]);
+        store.ensure_run("failed-run").unwrap();
+        store.fail_run("failed-run", "test launch failure").unwrap();
+        assert_eq!(store.status("failed-run").unwrap(), "failed");
+        store.remove_run("failed-run").unwrap();
         drop(store);
         assert!(validate_run(&run, "partial-run")
             .unwrap_err()
