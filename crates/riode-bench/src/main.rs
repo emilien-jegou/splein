@@ -872,6 +872,21 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
 
     let summary: serde_json::Value =
         serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    if summary["schema_version"].as_u64() != Some(1) {
+        return Err("run summary has an unsupported or missing schema_version".into());
+    }
+    if summary["frame_count"].as_u64() != Some(frame_count as u64) {
+        return Err(format!(
+            "run summary frame_count {:?} does not match stored frame count {frame_count}",
+            summary["frame_count"]
+        ));
+    }
+    if summary["event_count"].as_u64() != Some(event_count as u64) {
+        return Err(format!(
+            "run summary event_count {:?} does not match stored event count {event_count}",
+            summary["event_count"]
+        ));
+    }
     let dropped = summary["dropped_records"]
         .as_u64()
         .ok_or("summary has no dropped_records counter")?;
@@ -1145,7 +1160,11 @@ mod tests {
         ];
         store.write_event_chunk("test-run", 0, &events).unwrap();
         store
-            .finish_run("test-run", br#"{"dropped_records":0}"#, 0)
+            .finish_run(
+                "test-run",
+                br#"{"schema_version":1,"dropped_records":0,"frame_count":1,"event_count":4}"#,
+                0,
+            )
             .unwrap();
         assert_eq!(
             counter_values(&store, "test-run").unwrap()["visible_rows"],

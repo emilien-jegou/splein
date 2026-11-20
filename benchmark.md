@@ -390,7 +390,8 @@ are limited to 128 bytes, strings to 4096 bytes, and values carry the current
 frame ID and elapsed timestamp.
 Raw frames/events are held in bounded, compressed Fjall chunks; the stored
 summary records frame/event counts, per-metric distributions, and
-backpressure loss.
+backpressure loss. Validation cross-checks summary schema and frame/event
+counts against the raw streams.
 
 ### Stage A — Inventory and contract
 
