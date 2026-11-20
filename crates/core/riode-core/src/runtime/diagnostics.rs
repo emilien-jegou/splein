@@ -29,6 +29,13 @@ pub struct FrameDiagnostics {
 /// unsupported counters remain absent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RendererCounters {
+    /// Host CPU time spent lowering/caching scene chunks into renderer batches.
+    pub scene_build_ns: Option<u64>,
+    /// Host CPU time issuing atlas and vertex-buffer upload operations. This is
+    /// not a measurement of transfer completion on the GPU.
+    pub upload_cpu_ns: Option<u64>,
+    /// Host CPU time encoding and submitting GPU commands; not GPU execution.
+    pub encode_submit_cpu_ns: Option<u64>,
     pub uploaded_bytes: Option<u64>,
     pub chunk_cache_hits: Option<u64>,
     pub chunk_cache_misses: Option<u64>,

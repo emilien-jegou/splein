@@ -541,6 +541,7 @@ impl BenchExtension {
         let layout = &diagnostics.layout;
         let compile = &diagnostics.compile;
         let sink = diagnostics.sink;
+        let renderer = diagnostics.renderer;
         for (name, value) in [
             ("engine.invalidation.flags", invalidation.flags.0 as u64),
             (
@@ -576,6 +577,18 @@ impl BenchExtension {
             ("engine.sink.ignored_materials", sink.ignored_material),
         ] {
             let _ = handle.counter(name, value);
+        }
+        for (name, value) in [
+            ("renderer.scene_build_ns", renderer.scene_build_ns),
+            ("renderer.upload_cpu_ns", renderer.upload_cpu_ns),
+            (
+                "renderer.encode_submit_cpu_ns",
+                renderer.encode_submit_cpu_ns,
+            ),
+        ] {
+            if let Some(value) = value {
+                let _ = handle.counter(name, value);
+            }
         }
     }
 
@@ -1165,6 +1178,7 @@ mod tests {
         };
         diagnostics.invalidation.nodes_dirtied = 7;
         diagnostics.sink.ignored_image = 2;
+        diagnostics.renderer.upload_cpu_ns = Some(1234);
         BenchExtension::send_engine_counters(&handle, &diagnostics);
         drop(extension);
         handle.finish();
@@ -1185,6 +1199,11 @@ mod tests {
             event.frame_id == 19
                 && event.name == "engine.sink.ignored_images"
                 && event.value == Some(BenchValue::U64(2))
+        }));
+        assert!(events.iter().any(|event| {
+            event.frame_id == 19
+                && event.name == "renderer.upload_cpu_ns"
+                && event.value == Some(BenchValue::U64(1234))
         }));
         drop(store);
         fs::remove_dir_all(path).unwrap();

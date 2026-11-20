@@ -125,6 +125,11 @@ Unavailable values are explicitly absent, never fabricated.
 Existing core timings (reactivity, layout, spatial, compile, raster, present)
 should be retained and clarified rather than silently redefined. Renderer
 instrumentation should provide more detailed child phases under raster.
+The WGPU backend now reports host CPU time for scene-batch construction,
+atlas/vertex upload calls, and command encoding plus queue submission as typed
+per-frame counters. Upload/submit durations end when the CPU call returns; they
+are neither transfer-completion nor GPU-execution times. GPU timestamps remain
+unavailable.
 
 ### Built-in counters
 
@@ -493,6 +498,9 @@ scenario can be described without placing its UI implementation in
 - [x] Export frame-correlated engine diagnostic counters for invalidation,
   layout/cache reuse, compile contexts, and primitives declined by the scene
   sink; these remain distinct from renderer/GPU attribution.
+- [x] Add WGPU raster child timings for scene-batch construction,
+  upload-call CPU time, and command encode/submit CPU time, explicitly distinct
+  from GPU execution.
 - Add bounded non-blocking record delivery with dropped-record accounting.
 - Keep disabled-path overhead minimal.
 
