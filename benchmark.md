@@ -394,9 +394,10 @@ database directory is `$XDG_DATA_HOME/riode/benchmarks`, `%LOCALAPPDATA%/Riode/B
 on Windows, or `~/.local/share/riode/benchmarks` when neither variable is set;
 override it globally with `--store <path>` (or for recording with
 `--output <path>`).
-`record all` visits app targets with declared scenarios in manifest order;
-targets without scenarios are skipped. Each declared scenario is recorded as
-its own run, sequentially in manifest order.
+`record <id>` accepts either a target ID (all its declared scenarios) or a
+scenario ID (that scenario only). `record all` visits app targets with declared
+scenarios in manifest order; targets without scenarios are skipped. Each
+declared scenario is recorded as its own run, sequentially in manifest order.
 `compare --ref` resolves the reference commit, records the same scenario in a
 temporary detached worktree, records the current candidate, and compares both
 on the same host with separate Cargo target directories. It requires a clean

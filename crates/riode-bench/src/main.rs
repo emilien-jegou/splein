@@ -42,7 +42,7 @@ enum Command {
     },
     /// Build and launch an app target, recording into the Fjall store.
     Record {
-        /// Manifest target ID, or `all` for app targets with scenarios.
+        /// Manifest target/scenario ID, or `all` for app targets with scenarios.
         target: String,
         /// Fjall database directory (overrides --store for this recording).
         #[arg(long)]
@@ -1593,24 +1593,56 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
 fn record_target(
     manifest: &Manifest,
     manifest_file: &std::path::Path,
-    target_id: &str,
+    target_or_scenario_id: &str,
     store_root: PathBuf,
 ) -> Result<(), String> {
     let target = manifest
         .target
         .iter()
-        .find(|target| target.id == target_id)
-        .ok_or_else(|| format!("unknown target ID {target_id:?}"))?;
+        .find(|target| target.id == target_or_scenario_id);
+    if let Some(target) = target {
+        return record_target_scenarios(
+            manifest,
+            manifest_file,
+            target,
+            &target.scenarios,
+            store_root,
+        );
+    }
+    let (target, scenario) = find_scenario(manifest, target_or_scenario_id)?;
     if target.kind != "app" {
         return Err(format!(
-            "target {target_id:?} is classified as {:?}, not app",
+            "scenario {target_or_scenario_id:?} belongs to target {:?}, classified as {:?}, not app",
+            target.id,
             target.kind
         ));
     }
-    if target.scenarios.is_empty() {
-        return Err(format!("app target {target_id:?} declares no scenarios"));
+    record_target_scenarios(
+        manifest,
+        manifest_file,
+        target,
+        std::slice::from_ref(scenario),
+        store_root,
+    )
+}
+
+fn record_target_scenarios(
+    manifest: &Manifest,
+    manifest_file: &std::path::Path,
+    target: &Target,
+    scenarios: &[Scenario],
+    store_root: PathBuf,
+) -> Result<(), String> {
+    if target.kind != "app" {
+        return Err(format!(
+            "target {:?} is classified as {:?}, not app",
+            target.id, target.kind
+        ));
     }
-    for scenario in &target.scenarios {
+    if scenarios.is_empty() {
+        return Err(format!("app target {:?} declares no scenarios", target.id));
+    }
+    for scenario in scenarios {
         let sizes: Vec<Option<u64>> = if scenario.size_ladder.is_empty() {
             vec![None]
         } else {
