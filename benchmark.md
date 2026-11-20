@@ -400,6 +400,9 @@ scenarios in manifest order; targets without scenarios are skipped. Each
 declared scenario is recorded as its own run, sequentially in manifest order.
 Each scenario's `timeout_seconds` bounds the complete Cargo build-and-run
 process; on expiry the child is killed/reaped and the run is marked failed.
+Its `repetitions` setting launches independently validated runs for every
+size-ladder point, numbered in run metadata; target processes receive
+`RIODE_BENCH_REPETITION` and `RIODE_BENCH_REPETITIONS`.
 `compare --ref` resolves the reference commit, records the same scenario in a
 temporary detached worktree, records the current candidate, and compares both
 on the same host with separate Cargo target directories. It requires a clean
@@ -495,8 +498,10 @@ marked exploratory.
 - Add target-owned scenarios for the requested label, hover, text input,
   equal-write, font, filtering, virtualization, granularity, retention and
   accessibility metrics.
-- [x] Add size ladders and memory sampling; validate that each recorded numeric
-  `size_metadata` value exactly matches the selected RON size-ladder point.
+- [x] Add size ladders, independent repetitions, and memory sampling; validate
+  that each recorded numeric `size_metadata` value exactly matches the selected
+  RON size-ladder point. `scale` accepts repeated points across the configured
+  ladder and fits the raw per-run medians together.
 - Add representative scroll/render workloads and meaningful crate
   microbenchmarks where they test library code not covered by app scenarios.
 

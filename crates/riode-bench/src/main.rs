@@ -122,6 +122,8 @@ struct Scenario {
     warmup_frames: u64,
     sample_frames: u64,
     pacing_hz: u32,
+    #[serde(default = "default_repetitions")]
+    repetitions: u64,
     #[serde(default = "default_timeout_seconds")]
     timeout_seconds: u64,
     #[serde(default)]
@@ -148,6 +150,8 @@ struct RunMetadata {
     warmup_frames: u64,
     sample_frames: u64,
     pacing_hz: u32,
+    repetitions: u64,
+    repetition_index: u64,
     timeout_seconds: u64,
     started_unix_ns: u128,
     git_sha: String,
@@ -169,6 +173,10 @@ struct RunMetadata {
 
 fn default_timeout_seconds() -> u64 {
     600
+}
+
+fn default_repetitions() -> u64 {
+    1
 }
 
 fn run() -> Result<(), String> {
@@ -198,8 +206,12 @@ fn run() -> Result<(), String> {
                 println!("{} [{}] — {}", target.id, target.kind, target.package);
                 for scenario in target.scenarios {
                     println!(
-                        "  {} — {} (control: {}, size ladder: {:?})",
-                        scenario.id, scenario.description, scenario.control, scenario.size_ladder
+                        "  {} — {} (control: {}, repetitions: {}, size ladder: {:?})",
+                        scenario.id,
+                        scenario.description,
+                        scenario.control,
+                        scenario.repetitions,
+                        scenario.size_ladder
                     );
                 }
             }
@@ -501,6 +513,8 @@ fn compare_runs(
         ("sample_frames", "sample length"),
         ("scenario_size", "scenario size"),
         ("size_metadata", "scenario size metadata field"),
+        ("repetitions", "repetition count"),
+        ("repetition_index", "repetition index"),
     ];
     let mismatches: Vec<_> = compatibility
         .iter()
@@ -810,33 +824,41 @@ fn compare_reference(
             .collect()
     };
     for size in sizes {
-        println!(
-            "Recording reference {reference_sha} in isolated worktree{}",
-            size.map(|size| format!(" at size {size}"))
-                .unwrap_or_default()
-        );
-        let reference_run = record_scenario(
-            &reference_manifest,
-            &reference_manifest_file,
-            reference_target,
-            reference_scenario,
-            size,
-            store_root.clone(),
-            &worktree,
-            Some(&reference_target_dir),
-        )?;
-        println!("Recording current candidate {}", current_target.id);
-        let candidate_run = record_scenario(
-            current_manifest,
-            current_manifest_file,
-            current_target,
-            current_scenario,
-            size,
-            store_root.clone(),
-            &current_directory,
-            Some(&current_target_dir),
-        )?;
-        compare_runs(&store_root, &reference_run, &candidate_run, exploratory)?;
+        for repetition in 1..=current_scenario.repetitions {
+            println!(
+                "Recording reference {reference_sha} in isolated worktree{} (repetition {repetition}/{})",
+                size.map(|size| format!(" at size {size}"))
+                    .unwrap_or_default(),
+                current_scenario.repetitions
+            );
+            let reference_run = record_scenario(
+                &reference_manifest,
+                &reference_manifest_file,
+                reference_target,
+                reference_scenario,
+                size,
+                repetition,
+                store_root.clone(),
+                &worktree,
+                Some(&reference_target_dir),
+            )?;
+            println!(
+                "Recording current candidate {} repetition {repetition}",
+                current_target.id
+            );
+            let candidate_run = record_scenario(
+                current_manifest,
+                current_manifest_file,
+                current_target,
+                current_scenario,
+                size,
+                repetition,
+                store_root.clone(),
+                &current_directory,
+                Some(&current_target_dir),
+            )?;
+            compare_runs(&store_root, &reference_run, &candidate_run, exploratory)?;
+        }
     }
     Ok(())
 }
@@ -913,6 +935,8 @@ fn scale_runs(
                 "pacing_hz",
                 "warmup_frames",
                 "sample_frames",
+                "repetitions",
+                "size_metadata",
             ]
             .into_iter()
             .filter(|field| reference[*field] != metadata[*field])
@@ -1415,6 +1439,16 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
         .as_u64()
         .filter(|count| *count > 0)
         .ok_or("run metadata has no positive sample_frames count")?;
+    let repetitions = metadata["repetitions"]
+        .as_u64()
+        .filter(|count| *count > 0)
+        .ok_or("run metadata has no positive repetitions count")?;
+    if metadata["repetition_index"]
+        .as_u64()
+        .is_none_or(|index| index == 0 || index > repetitions)
+    {
+        return Err("run metadata has invalid repetition_index".into());
+    }
     if metadata["warmup_frames"].as_u64().is_none() {
         return Err("run metadata has no warmup_frames count".into());
     }
@@ -1700,16 +1734,19 @@ fn record_target_scenarios(
             scenario.size_ladder.iter().copied().map(Some).collect()
         };
         for size in sizes {
-            record_scenario(
-                manifest,
-                manifest_file,
-                target,
-                scenario,
-                size,
-                store_root.clone(),
-                std::path::Path::new("."),
-                None,
-            )?;
+            for repetition in 1..=scenario.repetitions {
+                record_scenario(
+                    manifest,
+                    manifest_file,
+                    target,
+                    scenario,
+                    size,
+                    repetition,
+                    store_root.clone(),
+                    std::path::Path::new("."),
+                    None,
+                )?;
+            }
         }
     }
     Ok(())
@@ -1721,6 +1758,7 @@ fn record_scenario(
     target: &Target,
     scenario: &Scenario,
     scenario_size: Option<u64>,
+    repetition_index: u64,
     store_root: PathBuf,
     working_directory: &std::path::Path,
     cargo_target_dir: Option<&std::path::Path>,
@@ -1732,7 +1770,7 @@ fn record_scenario(
         .map(|size| format!("-{size}"))
         .unwrap_or_default();
     let run_id = format!(
-        "{}-{}-{}{size_suffix}",
+        "{}-{}-{}{size_suffix}-rep{repetition_index}",
         now.as_nanos(),
         target.id,
         scenario.id
@@ -1766,6 +1804,8 @@ fn record_scenario(
         warmup_frames: scenario.warmup_frames,
         sample_frames: scenario.sample_frames,
         pacing_hz: scenario.pacing_hz,
+        repetitions: scenario.repetitions,
+        repetition_index,
         timeout_seconds: scenario.timeout_seconds,
         started_unix_ns: now.as_nanos(),
         git_sha,
@@ -1815,6 +1855,9 @@ fn record_scenario(
     if let Some(size) = scenario_size {
         cargo.env("RIODE_BENCH_SIZE", size.to_string());
     }
+    cargo
+        .env("RIODE_BENCH_REPETITION", repetition_index.to_string())
+        .env("RIODE_BENCH_REPETITIONS", scenario.repetitions.to_string());
     if let Some(target_dir) = cargo_target_dir {
         cargo.env("CARGO_TARGET_DIR", target_dir);
     }
@@ -2002,6 +2045,8 @@ mod tests {
             "scenario_size": 250,
             "size_metadata": "logical_rows",
             "timeout_seconds": 600,
+            "repetitions": 1,
+            "repetition_index": 1,
             "target_id": "test",
             "package": "test",
             "os": "test",
@@ -2265,6 +2310,7 @@ mod tests {
                     warmup_frames: 1,
                     sample_frames: 2,
                     pacing_hz: 60,
+                    repetitions: 1,
                     timeout_seconds: 600,
                     required_metadata: vec!["rows".into()],
                     size_ladder,
@@ -2504,6 +2550,12 @@ fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
             if scenario.sample_frames == 0 {
                 return Err(format!(
                     "scenario {:?} must request at least one measured frame",
+                    scenario.id
+                ));
+            }
+            if scenario.repetitions == 0 {
+                return Err(format!(
+                    "scenario {:?} must request positive repetitions",
                     scenario.id
                 ));
             }
