@@ -2,6 +2,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use riode_bench::{BenchStore, BenchValue, EventRecord, FrameRecord};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs,
     io::{self, BufWriter, Write},
     path::PathBuf,
@@ -509,6 +510,32 @@ fn compare_runs(
             candidate_values.len(),
         );
     }
+    let baseline_counters = counter_values(&store, baseline_id)?;
+    let candidate_counters = counter_values(&store, candidate_id)?;
+    for (name, before_values) in &baseline_counters {
+        let Some(after_values) = candidate_counters.get(name) else {
+            continue;
+        };
+        if before_values.is_empty() || after_values.is_empty() {
+            continue;
+        }
+        let before = distribution(before_values);
+        let after = distribution(after_values);
+        let delta = after.p50 - before.p50;
+        let (ci_low, ci_high) =
+            bootstrap_median_delta_ci(before_values, after_values, &format!("counter:{name}"));
+        println!(
+            "counter {name}: mean {:.2} → {:.2}; p50 {:.2} → {:.2} (Δ {delta:+.2}); p95 {:.2} → {:.2}; 95% within-run block-bootstrap Δ CI [{ci_low:+.2}, {ci_high:+.2}]; n={} → {}",
+            before.mean,
+            after.mean,
+            before.p50,
+            after.p50,
+            before.p95,
+            after.p95,
+            before_values.len(),
+            after_values.len(),
+        );
+    }
     let baseline_summary: serde_json::Value =
         serde_json::from_slice(&store.summary(baseline_id)?).map_err(|error| error.to_string())?;
     let candidate_summary: serde_json::Value =
@@ -537,6 +564,26 @@ fn compare_runs(
         }
     }
     Ok(())
+}
+
+fn counter_values(store: &BenchStore, run_id: &str) -> Result<BTreeMap<String, Vec<f64>>, String> {
+    let mut counters = BTreeMap::<String, Vec<f64>>::new();
+    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
+        for event in chunk {
+            if event.kind != "counter" {
+                continue;
+            }
+            let value = match event.value {
+                Some(BenchValue::I64(value)) => value as f64,
+                Some(BenchValue::U64(value)) => value as f64,
+                Some(BenchValue::F64(value)) if value.is_finite() => value,
+                _ => continue,
+            };
+            counters.entry(event.name).or_default().push(value);
+        }
+        Ok(())
+    })?;
+    Ok(counters)
 }
 
 struct LoadedRun {
@@ -1096,6 +1143,10 @@ mod tests {
         store
             .finish_run("test-run", br#"{"dropped_records":0}"#, 0)
             .unwrap();
+        assert_eq!(
+            counter_values(&store, "test-run").unwrap()["visible_rows"],
+            [20.0]
+        );
         drop(store);
 
         assert!(validate_run(&run, "test-run").is_ok());

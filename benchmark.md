@@ -349,7 +349,9 @@ compatible runs; dirty or incompatible inputs require explicit
 `--exploratory`, plus a deterministic 95% circular block-bootstrap interval.
 It also reports mean, min/max, and p50/p90/p95/p99 distributions. The interval
 describes within-run temporal variation only, not run-to-run noise, so this is
-not a regression gate. Run metadata now captures available
+not a regression gate. Matching numeric client counters are compared by
+distribution and within-run bootstrap interval; unmatched counter names are
+omitted. Run metadata now captures available
 kernel, CPU, logical-core, and total-memory details. WGPU reports a
 completed-present interval, distinct from GPU time; true display-refresh
 cadence, deterministic reset/action control, GPU/device metadata, and
