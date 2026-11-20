@@ -8,6 +8,7 @@ use riode::app::AppExtension;
 use riode::runtime::FrameDiagnostics;
 use serde::Serialize;
 use std::{
+    collections::BTreeMap,
     fs::{self, File},
     io::{BufWriter, Write},
     path::{Path, PathBuf},
@@ -68,6 +69,20 @@ struct EventRecord {
 struct Summary {
     schema_version: u32,
     dropped_records: u64,
+    frame_count: usize,
+    event_count: usize,
+    metrics: BTreeMap<&'static str, SummaryDistribution>,
+}
+
+#[derive(Serialize)]
+struct SummaryDistribution {
+    mean: f64,
+    min: f64,
+    p50: f64,
+    p90: f64,
+    p95: f64,
+    p99: f64,
+    max: f64,
 }
 
 /// A cloneable client handle for scenario and action markers.
@@ -298,14 +313,20 @@ fn writer_loop(
     summary_path: &Path,
     dropped: Arc<AtomicU64>,
 ) {
+    let mut frame_count = 0;
+    let mut event_count = 0;
+    let mut metric_samples: BTreeMap<&'static str, Vec<f64>> = BTreeMap::new();
     while let Ok(record) = receiver.recv() {
         match record {
             Record::Frame(frame) => {
+                frame_count += 1;
+                collect_frame_metrics(&frame, &mut metric_samples);
                 if write_json_line(&mut frames, &frame).is_err() {
                     dropped.fetch_add(1, Ordering::Relaxed);
                 }
             }
             Record::Event(event) => {
+                event_count += 1;
                 if write_json_line(&mut events, &event).is_err() {
                     dropped.fetch_add(1, Ordering::Relaxed);
                 }
@@ -313,10 +334,12 @@ fn writer_loop(
             Record::Finish(ack) => {
                 let _ = frames.flush();
                 let _ = events.flush();
-                let summary = Summary {
-                    schema_version: 1,
-                    dropped_records: dropped.load(Ordering::Relaxed),
-                };
+                let summary = make_summary(
+                    dropped.load(Ordering::Relaxed),
+                    frame_count,
+                    event_count,
+                    metric_samples,
+                );
                 if let Ok(file) = File::create(summary_path) {
                     let mut writer = BufWriter::new(file);
                     let _ = serde_json::to_writer_pretty(&mut writer, &summary);
@@ -330,14 +353,104 @@ fn writer_loop(
     }
     let _ = frames.flush();
     let _ = events.flush();
-    let summary = Summary {
-        schema_version: 1,
-        dropped_records: dropped.load(Ordering::Relaxed),
-    };
+    let summary = make_summary(
+        dropped.load(Ordering::Relaxed),
+        frame_count,
+        event_count,
+        metric_samples,
+    );
     if let Ok(file) = File::create(summary_path) {
         let mut writer = BufWriter::new(file);
         let _ = serde_json::to_writer_pretty(&mut writer, &summary);
         let _ = writer.write_all(b"\n");
+    }
+}
+
+fn collect_frame_metrics(frame: &FrameRecord, samples: &mut BTreeMap<&'static str, Vec<f64>>) {
+    macro_rules! collect {
+        ($field:ident) => {
+            samples
+                .entry(stringify!($field))
+                .or_default()
+                .push(frame.$field as f64);
+        };
+    }
+    collect!(total_ns);
+    collect!(reactivity_ns);
+    collect!(layout_ns);
+    collect!(spatial_ns);
+    collect!(compile_ns);
+    collect!(raster_ns);
+    collect!(present_ns);
+    if let Some(value) = frame.present_interval_ns {
+        samples
+            .entry("present_interval_ns")
+            .or_default()
+            .push(value as f64);
+    }
+    collect!(layout_nodes);
+    collect!(damage_rects);
+    collect!(chunks);
+    collect!(commands);
+    collect!(cached_chunks);
+    collect!(layers);
+    collect!(material_draws);
+    macro_rules! collect_optional {
+        ($field:ident) => {
+            if let Some(value) = frame.$field {
+                samples
+                    .entry(stringify!($field))
+                    .or_default()
+                    .push(value as f64);
+            }
+        };
+    }
+    collect_optional!(renderer_uploaded_bytes);
+    collect_optional!(renderer_chunk_cache_hits);
+    collect_optional!(renderer_chunk_cache_misses);
+    collect_optional!(renderer_scene_ops);
+    collect_optional!(renderer_rect_vertices);
+    collect_optional!(renderer_glyph_vertices);
+    collect_optional!(renderer_image_vertices);
+}
+
+fn make_summary(
+    dropped_records: u64,
+    frame_count: usize,
+    event_count: usize,
+    samples: BTreeMap<&'static str, Vec<f64>>,
+) -> Summary {
+    let metrics = samples
+        .into_iter()
+        .filter_map(|(name, mut values)| {
+            if values.is_empty() {
+                return None;
+            }
+            values.sort_by(f64::total_cmp);
+            let percentile = |p: f64| {
+                let index = ((values.len() as f64 * p).ceil() as usize).clamp(1, values.len()) - 1;
+                values[index]
+            };
+            Some((
+                name,
+                SummaryDistribution {
+                    mean: values.iter().sum::<f64>() / values.len() as f64,
+                    min: values[0],
+                    p50: percentile(0.50),
+                    p90: percentile(0.90),
+                    p95: percentile(0.95),
+                    p99: percentile(0.99),
+                    max: values[values.len() - 1],
+                },
+            ))
+        })
+        .collect();
+    Summary {
+        schema_version: 1,
+        dropped_records,
+        frame_count,
+        event_count,
+        metrics,
     }
 }
 
@@ -392,6 +505,9 @@ mod tests {
         assert!(events.contains("\"kind\":\"scenario_start\""));
         assert!(events.contains("\"kind\":\"action_end\""));
         assert!(summary.contains("\"dropped_records\": 0"));
+        assert!(summary.contains("\"frame_count\": 1"));
+        assert!(summary.contains("\"event_count\": 4"));
+        assert!(summary.contains("\"total_ns\""));
         fs::remove_dir_all(path).unwrap();
     }
 

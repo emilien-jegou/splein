@@ -314,7 +314,8 @@ For a client-owned target, register `BenchExtension` with
 `AppConfig::extension`, call `scenario_start`/`scenario_end` and
 `action_start`/`action_end` on the returned `BenchHandle`, then call `finish`
 after the app exits. `frames.jsonl` and `events.jsonl` are raw records;
-`summary.json` records backpressure loss.
+`summary.json` records frame/event counts, per-metric distributions, and
+backpressure loss.
 
 ### Stage A — Inventory and contract
 
