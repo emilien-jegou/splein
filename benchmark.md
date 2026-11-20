@@ -417,7 +417,8 @@ temporary detached worktree, records the current candidate, and compares both
 on the same host with separate Cargo target directories. It requires a clean
 candidate tree and matching manifest/lockfile unless `--exploratory` is given.
 `export` emits a JSON bundle (metadata, summary, frames, and events) by default,
-or frame-metrics CSV with `--format csv`.
+frame-metrics CSV with `--format csv`, or typed client-event CSV with
+`--format events-csv`.
 For a client-owned target, register `BenchExtension` with
 `AppConfig::extension`, call `scenario_start`/`scenario_end` and
 `action_start`/`action_end` on the returned `BenchHandle`, then call `finish`
@@ -515,14 +516,15 @@ run with client markers and engine/component metrics, without Tracy.
 
 ### Stage E — Analyzer and comparison
 
-- Implement distributions/uncertainty, phase and counter comparisons,
+- [x] Implement distributions/uncertainty, phase and counter comparisons,
   scalability and paired-treatment analysis.
 - [x] Add configurable p50 percentage noise-floor classification to frame
   metric comparisons; it is labeled descriptive, not a run-to-run gate.
 - [x] Stream structured client events to a typed, escaped CSV export alongside
   frame-metrics CSV and the complete JSON bundle.
-- Add readable reports and machine-readable exports.
-- Support same-host reference-vs-candidate recording.
+- [x] Add readable reports and machine-readable JSON/frame-CSV/event-CSV exports.
+- [x] Support same-host reference-vs-candidate recording using isolated
+  worktrees and Cargo target directories.
 
 **Accept when:** a known injected phase delta is identified correctly, raw
 samples reproduce summaries, and incompatible runs are rejected or clearly
