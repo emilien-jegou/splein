@@ -302,8 +302,12 @@ fn export_to_writer(
 fn export_json(store: &BenchStore, run_id: &str, writer: &mut impl Write) -> Result<(), String> {
     let metadata: serde_json::Value =
         serde_json::from_slice(&store.metadata(run_id)?).map_err(|error| error.to_string())?;
+    let summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
     write!(writer, "{{\"metadata\":").map_err(|error| error.to_string())?;
     serde_json::to_writer(&mut *writer, &metadata).map_err(|error| error.to_string())?;
+    write!(writer, ",\"summary\":").map_err(|error| error.to_string())?;
+    serde_json::to_writer(&mut *writer, &summary).map_err(|error| error.to_string())?;
     write!(writer, ",\"frames\":[").map_err(|error| error.to_string())?;
     let mut first = true;
     store.for_each_frame_chunk::<FrameRecord>(run_id, |chunk| {
@@ -1163,6 +1167,7 @@ mod tests {
         let exported: serde_json::Value =
             serde_json::from_slice(&fs::read(json_path).unwrap()).unwrap();
         assert_eq!(exported["metadata"]["git_sha"], "abc");
+        assert_eq!(exported["summary"]["dropped_records"], 0);
         assert_eq!(exported["frames"].as_array().unwrap().len(), 1);
         assert_eq!(exported["events"].as_array().unwrap().len(), 4);
         let store = BenchStore::open(&run).unwrap();

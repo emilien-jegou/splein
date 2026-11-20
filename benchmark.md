@@ -378,8 +378,8 @@ database directory is `$XDG_DATA_HOME/riode/benchmarks`, `%LOCALAPPDATA%/Riode/B
 on Windows, or `~/.local/share/riode/benchmarks` when neither variable is set;
 override it globally with `--store <path>` (or for recording with
 `--output <path>`).
-`export` emits a JSON bundle (metadata, frames, and events) by default, or
-frame-metrics CSV with `--format csv`.
+`export` emits a JSON bundle (metadata, summary, frames, and events) by default,
+or frame-metrics CSV with `--format csv`.
 For a client-owned target, register `BenchExtension` with
 `AppConfig::extension`, call `scenario_start`/`scenario_end` and
 `action_start`/`action_end` on the returned `BenchHandle`, then call `finish`
