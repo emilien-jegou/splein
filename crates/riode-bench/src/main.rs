@@ -42,7 +42,7 @@ enum Command {
     },
     /// Build and launch an app target, recording into the Fjall store.
     Record {
-        /// Manifest target ID (must be classified as an app).
+        /// Manifest target ID, or `all` for app targets with scenarios.
         target: String,
         /// Fjall database directory (overrides --store for this recording).
         #[arg(long)]
@@ -205,7 +205,12 @@ fn run() -> Result<(), String> {
             }
         }
         Command::Record { target, output } => {
-            record_target(&manifest, &manifest_file, &target, output.unwrap_or(store))?;
+            let output = output.unwrap_or(store);
+            if target == "all" {
+                record_all_targets(&manifest, &manifest_file, output)?;
+            } else {
+                record_target(&manifest, &manifest_file, &target, output)?;
+            }
         }
         Command::Validate { run } => validate_run(&store, &run)?,
         Command::Compare {
@@ -1136,6 +1141,32 @@ fn record_target(
         ));
     }
     println!("Run ID: {run_id}");
+    Ok(())
+}
+
+fn record_all_targets(
+    manifest: &Manifest,
+    manifest_file: &std::path::Path,
+    store_root: PathBuf,
+) -> Result<(), String> {
+    let targets: Vec<_> = manifest
+        .target
+        .iter()
+        .filter(|target| target.kind == "app" && !target.scenarios.is_empty())
+        .collect();
+    if targets.is_empty() {
+        return Err("no app targets declare benchmark scenarios".into());
+    }
+    for target in targets {
+        if target.scenarios.len() != 1 {
+            return Err(format!(
+                "record all currently requires exactly one scenario per app target; {} declares {}",
+                target.id,
+                target.scenarios.len()
+            ));
+        }
+        record_target(manifest, manifest_file, &target.id, store_root.clone())?;
+    }
     Ok(())
 }
 
