@@ -464,6 +464,19 @@ impl AppExtension for BenchExtension {
                 .handle
                 .set_metadata("backend_surface", surface.as_str());
         }
+        if let Some(width) = info.surface_width_px {
+            let _ = self.handle.set_metadata("backend_surface_width_px", width);
+        }
+        if let Some(height) = info.surface_height_px {
+            let _ = self
+                .handle
+                .set_metadata("backend_surface_height_px", height);
+        }
+        if let Some(scale_factor) = info.scale_factor {
+            let _ = self
+                .handle
+                .set_metadata("backend_scale_factor", scale_factor);
+        }
         let _ = self
             .handle
             .set_metadata("backend_software_rendering", info.software_rendering);
@@ -1038,6 +1051,9 @@ mod tests {
             device: Some("test GPU".into()),
             device_driver: Some("test driver 1".into()),
             surface: Some("Vulkan / Fifo".into()),
+            surface_width_px: Some(800),
+            surface_height_px: Some(600),
+            scale_factor: Some(1.5),
             software_rendering: false,
         });
         drop(extension);
@@ -1061,6 +1077,9 @@ mod tests {
                 "backend_surface",
                 BenchValue::String("Vulkan / Fifo".into()),
             ),
+            ("backend_surface_width_px", BenchValue::U64(800)),
+            ("backend_surface_height_px", BenchValue::U64(600)),
+            ("backend_scale_factor", BenchValue::F64(1.5)),
             ("backend_software_rendering", BenchValue::Bool(false)),
         ] {
             assert!(events.iter().any(|event| {

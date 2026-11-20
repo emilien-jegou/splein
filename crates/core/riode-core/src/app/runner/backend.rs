@@ -76,6 +76,9 @@ pub struct BackendStartupInfo {
     pub device: Option<String>,
     pub device_driver: Option<String>,
     pub surface: Option<String>,
+    pub surface_width_px: Option<u32>,
+    pub surface_height_px: Option<u32>,
+    pub scale_factor: Option<f64>,
     pub software_rendering: bool,
 }
 

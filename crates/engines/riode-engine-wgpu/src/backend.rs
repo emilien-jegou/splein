@@ -46,6 +46,9 @@ impl WgpuBackend {
                 "{:?} / {:?}",
                 gpu.adapter_info.backend, gpu.config.present_mode
             )),
+            surface_width_px: Some(width),
+            surface_height_px: Some(height),
+            scale_factor: Some(window.scale_factor()),
             software_rendering: gpu.adapter_info.device_type == wgpu::DeviceType::Cpu,
         };
         let mut renderer = WgpuRenderer::new(gpu);
