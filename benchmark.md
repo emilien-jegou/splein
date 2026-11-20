@@ -353,8 +353,9 @@ the app exits after the last sample. Run with
 compatible runs; dirty or incompatible inputs require explicit
 `--exploratory`, plus a deterministic 95% circular block-bootstrap interval.
 It also reports mean, min/max, and p50/p90/p95/p99 distributions. The interval
-describes within-run temporal variation only, not run-to-run noise, so this is
-not a regression gate. Matching numeric client counters are compared by
+describes within-run temporal variation only, not run-to-run noise. The
+configurable `--noise-floor-percent` classification is therefore a descriptive
+triage label, not a regression gate. Matching numeric client counters are compared by
 distribution and within-run bootstrap interval; unmatched counter names are
 omitted. Run metadata now captures available
 kernel, CPU, logical-core, and total-memory details. WGPU reports a
@@ -383,6 +384,7 @@ cargo run -p riode-bench -- runs
 cargo run -p riode-bench -- prune --keep 30
 cargo run -p riode-bench -- validate <run-id>
 cargo run -p riode-bench -- compare <baseline-id> <candidate-id>
+cargo run -p riode-bench -- compare --noise-floor-percent 5 <baseline-id> <candidate-id>
 cargo run -p riode-bench -- compare --ref <git-ref> scroll-demo.frame
 cargo run -p riode-bench -- scale --size-metadata virtual_logical_rows <small-run> <medium-run> <large-run>
 cargo run -p riode-bench -- export <run-id> --format csv --output frames.csv
@@ -491,6 +493,8 @@ run with client markers and engine/component metrics, without Tracy.
 
 - Implement distributions/uncertainty, phase and counter comparisons,
   scalability and paired-treatment analysis.
+- [x] Add configurable p50 percentage noise-floor classification to frame
+  metric comparisons; it is labeled descriptive, not a run-to-run gate.
 - Add readable reports and machine-readable exports.
 - Support same-host reference-vs-candidate recording.
 

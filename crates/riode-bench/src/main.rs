@@ -64,6 +64,9 @@ enum Command {
         /// Allow unlike targets, scenarios, and host/toolchain fingerprints.
         #[arg(long)]
         exploratory: bool,
+        /// Minimum absolute p50 percentage delta to call out (reporting only).
+        #[arg(long, default_value_t = 5.0)]
+        noise_floor_percent: f64,
     },
     /// Fit a latency-versus-size curve from compatible runs.
     Scale {
@@ -266,6 +269,7 @@ fn run() -> Result<(), String> {
             runs,
             git_ref,
             exploratory,
+            noise_floor_percent,
         } => match (git_ref, runs.as_slice()) {
             (Some(git_ref), [scenario]) => compare_reference(
                 &manifest,
@@ -274,13 +278,18 @@ fn run() -> Result<(), String> {
                 &git_ref,
                 scenario,
                 exploratory,
+                noise_floor_percent,
             )?,
             (Some(_), _) => {
                 return Err("compare --ref requires exactly one scenario ID".into());
             }
-            (None, [baseline, candidate]) => {
-                compare_runs(&store, baseline, candidate, exploratory)?
-            }
+            (None, [baseline, candidate]) => compare_runs(
+                &store,
+                baseline,
+                candidate,
+                exploratory,
+                noise_floor_percent,
+            )?,
             (None, _) => {
                 return Err("compare requires two run IDs, or --ref <git-ref> <scenario>".into());
             }
@@ -483,7 +492,9 @@ fn compare_runs(
     baseline_id: &str,
     candidate_id: &str,
     exploratory: bool,
+    noise_floor_percent: f64,
 ) -> Result<(), String> {
+    validate_noise_floor(noise_floor_percent)?;
     validate_run(store_root, baseline_id)?;
     validate_run(store_root, candidate_id)?;
     let store = BenchStore::open(store_root)?;
@@ -581,13 +592,15 @@ fn compare_runs(
         } else {
             "n/a".to_owned()
         };
-        let signal = if ci_low <= 0.0 && ci_high >= 0.0 {
-            "inconclusive"
-        } else {
-            "separated"
-        };
+        let assessment = metric_assessment(
+            delta,
+            (before.p50 != 0.0).then_some(delta / before.p50 * 100.0),
+            ci_low,
+            ci_high,
+            noise_floor_percent,
+        );
         println!(
-            "{metric}: mean {:.2} → {:.2}; min {:.2} → {:.2}; p50 {:.2} → {:.2} (Δ {delta:+.2}, {percent}); p90 {:.2} → {:.2}; p95 {:.2} → {:.2}; p99 {:.2} → {:.2}; max {:.2} → {:.2}; 95% within-run block-bootstrap Δ CI [{ci_low:+.2}, {ci_high:+.2}] ({signal}); n={} → {}",
+            "{metric}: mean {:.2} → {:.2}; min {:.2} → {:.2}; p50 {:.2} → {:.2} (Δ {delta:+.2}, {percent}); p90 {:.2} → {:.2}; p95 {:.2} → {:.2}; p99 {:.2} → {:.2}; max {:.2} → {:.2}; 95% within-run block-bootstrap Δ CI [{ci_low:+.2}, {ci_high:+.2}] ({assessment}; noise floor {noise_floor_percent:.2}%); n={} → {}",
             before.mean,
             after.mean,
             before.min,
@@ -653,6 +666,36 @@ fn compare_runs(
     Ok(())
 }
 
+fn metric_assessment(
+    delta: f64,
+    delta_percent: Option<f64>,
+    ci_low: f64,
+    ci_high: f64,
+    noise_floor_percent: f64,
+) -> &'static str {
+    let Some(delta_percent) = delta_percent else {
+        return "inconclusive (zero baseline)";
+    };
+    if delta_percent.abs() < noise_floor_percent {
+        return "below noise floor";
+    }
+    if ci_low > 0.0 && delta > 0.0 {
+        "regression candidate (within-run separation only)"
+    } else if ci_high < 0.0 && delta < 0.0 {
+        "improvement candidate (within-run separation only)"
+    } else {
+        "inconclusive"
+    }
+}
+
+fn validate_noise_floor(noise_floor_percent: f64) -> Result<(), String> {
+    if noise_floor_percent.is_finite() && noise_floor_percent >= 0.0 {
+        Ok(())
+    } else {
+        Err("noise floor percentage must be finite and non-negative".into())
+    }
+}
+
 fn print_process_memory_comparison(baseline: &serde_json::Value, candidate: &serde_json::Value) {
     let (Some(baseline), Some(candidate)) = (baseline.as_object(), candidate.as_object()) else {
         return;
@@ -682,7 +725,9 @@ fn compare_reference(
     git_ref: &str,
     scenario_id: &str,
     exploratory: bool,
+    noise_floor_percent: f64,
 ) -> Result<(), String> {
+    validate_noise_floor(noise_floor_percent)?;
     let current_directory =
         std::env::current_dir().map_err(|error| format!("read current directory: {error}"))?;
     let repository_root = fs::canonicalize(git_output_at(
@@ -857,7 +902,13 @@ fn compare_reference(
                 &current_directory,
                 Some(&current_target_dir),
             )?;
-            compare_runs(&store_root, &reference_run, &candidate_run, exploratory)?;
+            compare_runs(
+                &store_root,
+                &reference_run,
+                &candidate_run,
+                exploratory,
+                noise_floor_percent,
+            )?;
         }
     }
     Ok(())
@@ -2180,8 +2231,8 @@ mod tests {
         drop(store);
 
         assert!(validate_run(&run, "test-run").is_ok());
-        assert!(compare_runs(&run, "test-run", "test-run", false).is_ok());
-        assert!(compare_runs(&run, "test-run", "large-run", false)
+        assert!(compare_runs(&run, "test-run", "test-run", false, 5.0).is_ok());
+        assert!(compare_runs(&run, "test-run", "large-run", false, 5.0)
             .unwrap_err()
             .contains("scenario size"));
         scale_runs(
@@ -2246,10 +2297,10 @@ mod tests {
             .unwrap();
         store.flush().unwrap();
         drop(store);
-        assert!(compare_runs(&run, "test-run", "test-run", false)
+        assert!(compare_runs(&run, "test-run", "test-run", false, 5.0)
             .unwrap_err()
             .contains("dirty-tree"));
-        assert!(compare_runs(&run, "test-run", "test-run", true).is_ok());
+        assert!(compare_runs(&run, "test-run", "test-run", true, 5.0).is_ok());
         let store = BenchStore::open(&run).unwrap();
         store.ensure_run("partial-run").unwrap();
         store
@@ -2424,6 +2475,24 @@ mod tests {
         assert_eq!(stats.p95, 95.0);
         assert_eq!(stats.p99, 99.0);
         assert_eq!(stats.max, 100.0);
+    }
+
+    #[test]
+    fn noise_floor_classification_requires_both_threshold_and_directional_ci() {
+        assert_eq!(
+            metric_assessment(10.0, Some(10.0), 1.0, 20.0, 5.0),
+            "regression candidate (within-run separation only)"
+        );
+        assert_eq!(
+            metric_assessment(10.0, Some(2.0), 1.0, 20.0, 5.0),
+            "below noise floor"
+        );
+        assert_eq!(
+            metric_assessment(10.0, Some(10.0), -1.0, 20.0, 5.0),
+            "inconclusive"
+        );
+        assert!(validate_noise_floor(f64::NAN).is_err());
+        assert!(validate_noise_floor(-1.0).is_err());
     }
 
     #[test]
