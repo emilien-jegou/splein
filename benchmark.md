@@ -51,6 +51,10 @@ by wall time and expressed as percent of one logical CPU, so it can exceed
 100% for a multithreaded process. NVIDIA GPU utilization is sampled with
 `nvidia-smi` on a worker thread at nominal 500 ms intervals; it is device-global,
 not process-attributed, and the summary is an arithmetic mean of the samples.
+`system.process_start_to_first_render_ns` measures from the target's first
+instruction in `main` to the first successful presentation; it excludes Cargo
+build time and operating-system loader work before `main`. The separate
+`first_render` lifecycle milestone remains relative to recorder creation.
 Unsupported or unavailable collectors retain an explicit status/reason in run
 metadata and are not fabricated as zeroes.
 
@@ -348,6 +352,8 @@ groups for that scenario and compares paired repetition indices. `@last` is not
 a Git revision alias: it means the immediately preceding complete stored group.
 For a scenario with more than one configured workload size, `--size` is
 required so unlike workloads cannot be compared accidentally.
+For scenarios demanding `system.process_start_to_first_render_ns`, plain
+`stats` includes that startup metric alongside the declared primary metric.
 Groups with one or two repetitions produce paired descriptive deltas without a
 confidence interval; groups with at least three repetitions use across-run
 bootstrap intervals.

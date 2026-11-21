@@ -30,6 +30,7 @@
         (id: "system.process_cpu_user_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "system", capability: "host_process"),
         (id: "system.process_cpu_system_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "system", capability: "host_process"),
         (id: "system.process_cpu_utilization_pct", unit: "%", aggregation: "distribution", direction: "informational", source: "system", capability: "system_telemetry"),
+        (id: "system.process_start_to_first_render_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "system", capability: "host_process"),
         (id: "system.gpu_utilization_pct", unit: "%", aggregation: "distribution", direction: "informational", source: "system", capability: "system_telemetry"),
     ],
     reports: [
@@ -136,6 +137,7 @@
                         "system.process_cpu_user_ns",
                         "system.process_cpu_system_ns",
                         "system.process_cpu_utilization_pct",
+                        "system.process_start_to_first_render_ns",
                         "system.gpu_utilization_pct",
                     ],
                     timeseries: [
@@ -190,6 +192,7 @@
                         "system.process_cpu_user_ns",
                         "system.process_cpu_system_ns",
                         "system.process_cpu_utilization_pct",
+                        "system.process_start_to_first_render_ns",
                         "system.gpu_utilization_pct",
                     ],
                     timeseries: [
@@ -244,6 +247,7 @@
                         "system.process_cpu_user_ns",
                         "system.process_cpu_system_ns",
                         "system.process_cpu_utilization_pct",
+                        "system.process_start_to_first_render_ns",
                         "system.gpu_utilization_pct",
                     ],
                     timeseries: [
@@ -298,6 +302,7 @@
                         "system.process_cpu_user_ns",
                         "system.process_cpu_system_ns",
                         "system.process_cpu_utilization_pct",
+                        "system.process_start_to_first_render_ns",
                         "system.gpu_utilization_pct",
                     ],
                     timeseries: [

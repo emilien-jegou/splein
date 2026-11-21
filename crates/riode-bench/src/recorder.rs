@@ -566,6 +566,7 @@ pub struct BenchExtension {
     first_render: bool,
     demanded_metrics: BTreeSet<String>,
     process_cpu_start: Option<(Instant, u64, u64)>,
+    process_started_at: Option<Instant>,
     gpu_sampler: Option<NvidiaGpuSampler>,
     backend_device: Option<String>,
 }
@@ -738,6 +739,7 @@ impl BenchExtension {
                 first_render: false,
                 demanded_metrics: extension_demanded_metrics,
                 process_cpu_start: None,
+                process_started_at: None,
                 gpu_sampler: None,
                 backend_device: None,
             },
@@ -753,6 +755,12 @@ impl BenchExtension {
             || self
                 .demanded_metrics
                 .contains("system.process_cpu_utilization_pct")
+    }
+
+    /// Set the process-entry instant before handing this extension to the app.
+    /// When demanded, startup latency ends at the first successful presentation.
+    pub fn set_process_started_at(&mut self, started_at: Instant) {
+        self.process_started_at = Some(started_at);
     }
 }
 
@@ -874,6 +882,26 @@ impl AppExtension for BenchExtension {
                 .is_ok()
             {
                 self.first_render = true;
+                if self
+                    .demanded_metrics
+                    .contains("system.process_start_to_first_render_ns")
+                {
+                    if let Some(started_at) = self.process_started_at.take() {
+                        let _ = handle.counter(
+                            "system.process_start_to_first_render_ns",
+                            duration_ns(started_at.elapsed()),
+                        );
+                        let _ = handle.set_metadata(
+                            "process_startup_status",
+                            "available: process main entry to successful presentation",
+                        );
+                    } else {
+                        let _ = handle.set_metadata(
+                            "process_startup_status",
+                            "unavailable: client did not supply process main-entry instant",
+                        );
+                    }
+                }
             }
         }
         // Always drain, including warmup frames, so warmup marker work cannot
@@ -955,6 +983,16 @@ impl AppExtension for BenchExtension {
 
 impl Drop for BenchExtension {
     fn drop(&mut self) {
+        if self
+            .demanded_metrics
+            .contains("system.process_start_to_first_render_ns")
+            && !self.first_render
+        {
+            let _ = self.handle.set_metadata(
+                "process_startup_status",
+                "unavailable: no successful presentation was observed",
+            );
+        }
         for marker in &self.demanded_markers {
             let status = if self.observed_markers.contains(marker) {
                 "available"
@@ -1854,6 +1892,10 @@ fn gpu_telemetry_loop(
     match read_device_utilization() {
         Ok(value) => {
             if stop.load(Ordering::Relaxed) {
+                let _ = handle.set_metadata(
+                    "gpu_telemetry_status",
+                    "unavailable: sample window ended before the first GPU sample",
+                );
                 return;
             }
             let _ = handle.set_metadata(
@@ -2053,6 +2095,47 @@ mod tests {
         assert_eq!(summary["process_memory"]["peak_bytes"], 2048);
         assert_eq!(summary["process_memory"]["end_bytes"], 1536);
         assert_eq!(summary["milestones"]["first_render"]["origin"], "engine");
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn process_start_to_first_render_is_recorded_at_successful_presentation() {
+        let path = std::env::temp_dir().join(format!(
+            "riode-bench-startup-test-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let (mut extension, handle) =
+            BenchExtension::create_inner(&path, "startup-run", None).unwrap();
+        extension
+            .demanded_metrics
+            .insert("system.process_start_to_first_render_ns".into());
+        extension.set_process_started_at(Instant::now() - Duration::from_millis(25));
+        extension.on_frame(&FrameDiagnostics {
+            frame_index: 3,
+            presented: true,
+            ..Default::default()
+        });
+        drop(extension);
+        handle.finish();
+
+        let store = BenchStore::open(&path).unwrap();
+        let summary: serde_json::Value =
+            serde_json::from_slice(&store.summary("startup-run").unwrap()).unwrap();
+        assert!(
+            summary["system_metrics"]["system.process_start_to_first_render_ns"]["mean"]
+                .as_f64()
+                .unwrap()
+                >= 25_000_000.0
+        );
+        assert_eq!(
+            summary["metadata"]["process_startup_status"]["String"],
+            "available: process main entry to successful presentation"
+        );
+        drop(store);
         fs::remove_dir_all(path).unwrap();
     }
 

@@ -6,6 +6,7 @@ mod view;
 use riode::prelude::*;
 
 fn main() {
+    let process_started_at = std::time::Instant::now();
     let scenario = std::env::var("RIODE_BENCH_SCENARIO")
         .expect("RIODE_BENCH_SCENARIO must be set by riode-bench record");
     let config = App::config()
@@ -32,7 +33,7 @@ fn main() {
         .expect("RIODE_BENCH_SAMPLE_FRAMES must be set")
         .parse()
         .expect("RIODE_BENCH_SAMPLE_FRAMES must be an integer");
-    let (extension, handle) = riode_bench::BenchExtension::create_bounded(
+    let (mut extension, handle) = riode_bench::BenchExtension::create_bounded(
         store_root,
         &run_id,
         scenario,
@@ -40,6 +41,7 @@ fn main() {
         sample_frames,
     )
     .expect("create bounded benchmark recording");
+    extension.set_process_started_at(process_started_at);
     handle
         .set_metadata("scrollview_logical_rows", rows::scrollview_row_count())
         .expect("record ScrollView row count");

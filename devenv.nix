@@ -70,11 +70,27 @@ in {
     targets = [ "wasm32-unknown-unknown" "x86_64-unknown-linux-gnu" ];
   };
 
-  # in devenv.nix
+  # Mesa provides portable Vulkan fallback adapters; enterShell appends the
+  # host NVIDIA ICD on NixOS when that driver is installed.
   env.VK_DRIVER_FILES = "${pkgs.mesa}/share/vulkan/icd.d/radeon_icd.x86_64.json:${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json";
 
   enterShell = ''
     [ -f .localrc ] && source .localrc
+
+    # Keep Mesa software fallbacks, but expose the host NVIDIA ICD when present.
+    nvidia_icd=/run/opengl-driver/share/vulkan/icd.d/nvidia_icd.json
+    if [ -r "$nvidia_icd" ]; then
+      case ":$VK_DRIVER_FILES:" in
+        *":$nvidia_icd:"*) ;;
+        *)
+          if [ -n "$VK_DRIVER_FILES" ]; then
+            export VK_DRIVER_FILES="$VK_DRIVER_FILES:$nvidia_icd"
+          else
+            export VK_DRIVER_FILES="$nvidia_icd"
+          fi
+          ;;
+      esac
+    fi
 
     # Auto-register `dev` with Carapace
     spec_dir="''${XDG_CONFIG_HOME:-$HOME/.config}/carapace/specs"

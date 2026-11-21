@@ -117,6 +117,8 @@ pub(crate) enum MetricId {
     SystemProcessCpuSystemNs,
     #[serde(rename = "system.process_cpu_utilization_pct")]
     SystemProcessCpuUtilizationPct,
+    #[serde(rename = "system.process_start_to_first_render_ns")]
+    SystemProcessStartToFirstRenderNs,
     #[serde(rename = "system.gpu_utilization_pct")]
     SystemGpuUtilizationPct,
 }
@@ -140,6 +142,7 @@ impl MetricId {
             "system.process_cpu_user_ns" => Self::SystemProcessCpuUserNs,
             "system.process_cpu_system_ns" => Self::SystemProcessCpuSystemNs,
             "system.process_cpu_utilization_pct" => Self::SystemProcessCpuUtilizationPct,
+            "system.process_start_to_first_render_ns" => Self::SystemProcessStartToFirstRenderNs,
             "system.gpu_utilization_pct" => Self::SystemGpuUtilizationPct,
             _ => return None,
         })
@@ -163,6 +166,7 @@ impl MetricId {
             Self::SystemProcessCpuUserNs => "system.process_cpu_user_ns",
             Self::SystemProcessCpuSystemNs => "system.process_cpu_system_ns",
             Self::SystemProcessCpuUtilizationPct => "system.process_cpu_utilization_pct",
+            Self::SystemProcessStartToFirstRenderNs => "system.process_start_to_first_render_ns",
             Self::SystemGpuUtilizationPct => "system.gpu_utilization_pct",
         }
     }
@@ -173,6 +177,7 @@ impl MetricId {
             Self::SystemProcessCpuUserNs
                 | Self::SystemProcessCpuSystemNs
                 | Self::SystemProcessCpuUtilizationPct
+                | Self::SystemProcessStartToFirstRenderNs
                 | Self::SystemGpuUtilizationPct
         )
     }
@@ -415,7 +420,9 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
             return Err(format!("duplicate metric definition {}", metric.id.id()));
         }
         let valid_source = match metric.id {
-            MetricId::SystemProcessCpuUserNs | MetricId::SystemProcessCpuSystemNs => {
+            MetricId::SystemProcessCpuUserNs
+            | MetricId::SystemProcessCpuSystemNs
+            | MetricId::SystemProcessStartToFirstRenderNs => {
                 metric.unit == "ns"
                     && metric.source == "system"
                     && metric.capability == "host_process"

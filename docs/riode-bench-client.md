@@ -14,8 +14,10 @@ use riode_bench::{
     BenchExtension, BenchHandle, Milestone, MilestoneOrigin,
 };
 
-let (extension, bench) =
+let process_started_at = std::time::Instant::now(); // first statement in main
+let (mut extension, bench) =
     BenchExtension::create_bounded("benchmarks", "search-filter-run", "search.filter", 120, 600)?;
+extension.set_process_started_at(process_started_at);
 let app_bench = bench.clone();
 
 // Install the extension and pass `app_bench` to the target-owned root or
@@ -27,6 +29,11 @@ App::config()
 // The application has exited; flush and finalize the bounded run.
 bench.finish();
 ```
+
+The process-start measurement is emitted only when
+`system.process_start_to_first_render_ns` is demanded by the manifest. It
+measures main-entry to successful presentation, excluding Cargo build time and
+loader work before `main`.
 
 The public client API records a bounded warmup/sample window and requests
 desktop event-loop exit after the final sample. The manifest runner additionally

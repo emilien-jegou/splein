@@ -184,7 +184,17 @@ fn run() -> Result<(), String> {
                 }
             };
             let metrics = if metrics.is_empty() {
-                vec![scenario_definition.primary_metric.metric.id().to_owned()]
+                let mut defaults = vec![scenario_definition.primary_metric.metric.id().to_owned()];
+                let startup_metric =
+                    config::MetricId::SystemProcessStartToFirstRenderNs.id();
+                if scenario_definition
+                    .demanded_metrics
+                    .iter()
+                    .any(|metric| metric.id() == startup_metric)
+                {
+                    defaults.push(startup_metric.to_owned());
+                }
+                defaults
             } else {
                 metrics
             };
@@ -472,7 +482,7 @@ fn print_scenario_stats(
     scenario_size: Option<u64>,
 ) -> Result<(), String> {
     let store = BenchStore::open(store_root)?;
-    let grouped_runs = repeated_run_group(&store, store_root, run_ids)?;
+    let grouped_runs = repeated_run_group(&store, run_ids)?;
     let ordered_run_ids = grouped_runs.values().cloned().collect::<Vec<_>>();
     let first = load_run(&store, &ordered_run_ids[0])?;
     let mut metrics = first.metadata["demanded_metrics"]
@@ -1258,8 +1268,8 @@ fn compare_small_run_groups(
         return Err("small-run comparison requires equal, non-empty repetition groups".into());
     }
     let store = BenchStore::open(store_root)?;
-    let baseline = repeated_run_group(&store, store_root, baseline_ids)?;
-    let candidate = repeated_run_group(&store, store_root, candidate_ids)?;
+    let baseline = repeated_run_group(&store, baseline_ids)?;
+    let candidate = repeated_run_group(&store, candidate_ids)?;
     if baseline.keys().ne(candidate.keys()) {
         return Err(
             "baseline and candidate groups must contain the same repetition indices".into(),
@@ -1501,8 +1511,8 @@ fn compare_repeated_runs(
         return Err("baseline and candidate repetition counts must match".into());
     }
     let store = BenchStore::open(store_root)?;
-    let baseline = repeated_run_group(&store, store_root, baseline_ids)?;
-    let candidate = repeated_run_group(&store, store_root, candidate_ids)?;
+    let baseline = repeated_run_group(&store, baseline_ids)?;
+    let candidate = repeated_run_group(&store, candidate_ids)?;
     let baseline_indices: Vec<_> = baseline.keys().copied().collect();
     let candidate_indices: Vec<_> = candidate.keys().copied().collect();
     if baseline_indices != candidate_indices {
@@ -1918,7 +1928,6 @@ fn paired_run_median_summary(
 
 fn repeated_run_group(
     store: &BenchStore,
-    store_root: &std::path::Path,
     run_ids: &[String],
 ) -> Result<BTreeMap<u64, String>, String> {
     let mut runs = BTreeMap::new();
@@ -1926,7 +1935,7 @@ fn repeated_run_group(
     let mut reference_backend: Option<BTreeMap<String, BenchValue>> = None;
     let mut expected_repetitions = None;
     for run_id in run_ids {
-        validate_run(store_root, run_id)?;
+        validate_run_in_store(store, run_id, false)?;
         let metadata = load_run(store, run_id)?.metadata;
         let repetition = metadata["repetition_index"]
             .as_u64()
@@ -2957,6 +2966,8 @@ fn metric_unavailable_reason_for_run(
             serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
         let key = if metric == "system.gpu_utilization_pct" {
             "gpu_telemetry_status"
+        } else if metric == "system.process_start_to_first_render_ns" {
+            "process_startup_status"
         } else {
             "process_cpu_status"
         };
@@ -3840,9 +3851,24 @@ fn validate_summary_only_run(
         };
         if summary[section].get(metric).is_none() {
             if metric.starts_with("system.") {
-                // System collectors may be unavailable on this host; their
-                // status/reason is retained in summary metadata.
-                continue;
+                let status_key = if metric == "system.gpu_utilization_pct" {
+                    "gpu_telemetry_status"
+                } else if metric == "system.process_start_to_first_render_ns" {
+                    "process_startup_status"
+                } else {
+                    "process_cpu_status"
+                };
+                let status = summary["metadata"][status_key]["String"]
+                    .as_str()
+                    .or_else(|| summary["metadata"][status_key].as_str());
+                if status.is_some_and(|value| {
+                    value.starts_with("unavailable:") || value.starts_with("interrupted:")
+                }) {
+                    continue;
+                }
+                return Err(format!(
+                    "run is missing demanded system metric {metric:?} without an unavailable status ({status_key})"
+                ));
             }
             return Err(format!("run is missing demanded metric {metric:?}"));
         }
