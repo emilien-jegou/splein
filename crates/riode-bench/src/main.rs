@@ -144,20 +144,7 @@ fn run() -> Result<(), String> {
                 .iter()
                 .find(|report| report.id == name)
                 .ok_or_else(|| format!("unknown report {name:?}; use `list` to inspect targets"))?;
-            run_report(&store, report, None, format)?;
-        }
-        Command::Tree {
-            report: report_id,
-            root,
-        } => {
-            let report = manifest
-                .reports
-                .iter()
-                .find(|report| report.id == report_id)
-                .ok_or_else(|| {
-                    format!("unknown report {report_id:?}; use `list` to inspect targets")
-                })?;
-            run_report(&store, report, Some(&root), cli::OutputFormat::Text)?;
+            run_report(&store, report, format)?;
         }
         Command::Prune { keep, apply } => {
             let store = BenchStore::open(&store)?;
@@ -3705,7 +3692,7 @@ mod tests {
     }
 
     #[test]
-    fn report_trace_spans_zero_fill_absent_frames_and_calculate_shares() {
+    fn report_marker_zeros_are_values_but_missing_custom_counters_stay_missing() {
         let runs = vec![(
             "run".to_owned(),
             vec![
@@ -3720,17 +3707,36 @@ mod tests {
                     ..FrameRecord::default()
                 },
             ],
-            vec![EventRecord {
-                elapsed_ns: 0,
-                frame_id: 1,
-                kind: "counter".into(),
-                name: "trace_span.Scroll.self_ns".into(),
-                value: Some(BenchValue::U64(20)),
-            }],
+            vec![
+                EventRecord {
+                    elapsed_ns: 0,
+                    frame_id: 1,
+                    kind: "counter".into(),
+                    name: "marker.text_cache".into(),
+                    value: Some(BenchValue::U64(20)),
+                },
+                EventRecord {
+                    elapsed_ns: 0,
+                    frame_id: 2,
+                    kind: "counter".into(),
+                    name: "marker.text_cache".into(),
+                    value: Some(BenchValue::U64(0)),
+                },
+                EventRecord {
+                    elapsed_ns: 0,
+                    frame_id: 1,
+                    kind: "counter".into(),
+                    name: "custom.work_ns".into(),
+                    value: Some(BenchValue::U64(20)),
+                },
+            ],
         )];
-        let (values, shares) = report_metric_values("trace_span.Scroll.self_ns", &runs);
-        assert_eq!(values, [20.0, 0.0]);
-        assert_eq!(shares, [20.0, 0.0]);
+        let (marker_values, marker_shares) = report_metric_values("marker.text_cache", &runs);
+        assert_eq!(marker_values, [20.0, 0.0]);
+        assert_eq!(marker_shares, [20.0, 0.0]);
+        let (custom_values, custom_shares) = report_metric_values("custom.work_ns", &runs);
+        assert_eq!(custom_values, [20.0]);
+        assert_eq!(custom_shares, [20.0]);
     }
 
     #[test]

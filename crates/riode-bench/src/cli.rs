@@ -44,14 +44,6 @@ pub(super) enum Command {
         #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
         format: OutputFormat,
     },
-    /// Analyze legacy trace-span samples in matching runs (not retained by current runs).
-    Tree {
-        /// Report ID from benchmark.ron.
-        report: String,
-        /// Exact tracing span path, such as `present::render_frame`; use
-        /// `components` for a flat component-type work ranking.
-        root: String,
-    },
     /// Remove oldest completed runs; defaults to a dry run.
     Prune {
         /// Number of newest completed runs to retain.
