@@ -12,10 +12,11 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     path::Path,
+    process::Command,
     sync::{
-        atomic::{AtomicU64, Ordering},
-        mpsc::{self, SyncSender, TrySendError},
         Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc::{self, SyncSender, TrySendError},
     },
     thread,
     time::{Duration, Instant},
@@ -185,6 +186,7 @@ pub struct Summary {
     pub action_present_samples: BTreeMap<String, Vec<f64>>,
     pub treatment_action_samples: Vec<TreatmentActionSeries>,
     pub process_memory: Option<ProcessMemorySummary>,
+    pub system_metrics: BTreeMap<String, SummaryDistribution>,
     pub semantic_metrics: BTreeMap<String, SemanticMetricSummary>,
     pub marker_availability: BTreeMap<String, MarkerAvailabilitySummary>,
     pub milestones: BTreeMap<String, MilestoneSummary>,
@@ -560,6 +562,45 @@ pub struct BenchExtension {
     demanded_markers: Vec<Marker>,
     observed_markers: BTreeSet<Marker>,
     resize_ramp: Option<ResizeRampState>,
+    window_appeared: bool,
+    first_render: bool,
+    demanded_metrics: BTreeSet<String>,
+    process_cpu_start: Option<(Instant, u64, u64)>,
+    gpu_sampler: Option<NvidiaGpuSampler>,
+    backend_device: Option<String>,
+}
+
+struct NvidiaGpuSampler {
+    stop: Arc<AtomicBool>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl NvidiaGpuSampler {
+    fn start(handle: BenchHandle, preferred_device: Option<String>) -> Option<Self> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let worker_stop = Arc::clone(&stop);
+        let worker = thread::Builder::new()
+            .name("riode-bench-gpu-telemetry".into())
+            .spawn(move || gpu_telemetry_loop(handle, preferred_device, worker_stop))
+            .ok()?;
+        Some(Self {
+            stop,
+            thread: Some(worker),
+        })
+    }
+
+    fn stop_sampling(&self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+impl Drop for NvidiaGpuSampler {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(worker) = self.thread.take() {
+            let _ = worker.join();
+        }
+    }
 }
 
 struct ResizeRampState {
@@ -646,6 +687,7 @@ impl BenchExtension {
             })
             .transpose()?;
         let demanded_metrics = demanded_metrics_from_environment()?;
+        let extension_demanded_metrics = demanded_metrics.clone().unwrap_or_default();
         let retained_actions = retained_actions_from_environment()?;
         let action_limit = action_sample_limit_from_environment()?;
         let writer_demanded_markers = demanded_markers.clone();
@@ -692,14 +734,72 @@ impl BenchExtension {
                 demanded_markers,
                 observed_markers: BTreeSet::new(),
                 resize_ramp,
+                window_appeared: false,
+                first_render: false,
+                demanded_metrics: extension_demanded_metrics,
+                process_cpu_start: None,
+                gpu_sampler: None,
+                backend_device: None,
             },
             handle,
         ))
     }
+
+    fn demands_process_cpu(&self) -> bool {
+        self.demanded_metrics.contains("system.process_cpu_user_ns")
+            || self
+                .demanded_metrics
+                .contains("system.process_cpu_system_ns")
+            || self
+                .demanded_metrics
+                .contains("system.process_cpu_utilization_pct")
+    }
+}
+
+fn finish_process_cpu_measurement(
+    handle: &BenchHandle,
+    demanded_metrics: &BTreeSet<String>,
+    process_cpu_start: &mut Option<(Instant, u64, u64)>,
+) {
+    let Some((started, user_start, system_start)) = process_cpu_start.take() else {
+        return;
+    };
+    let Some((user_end, system_end)) = process_cpu_times_ns() else {
+        let _ = handle.set_metadata("process_cpu_status", "unavailable: getrusage failed");
+        return;
+    };
+    let wall_ns = duration_ns(started.elapsed());
+    let user_ns = user_end.saturating_sub(user_start);
+    let system_ns = system_end.saturating_sub(system_start);
+    let total_cpu_ns = user_ns.saturating_add(system_ns);
+    for (metric, value) in [
+        ("system.process_cpu_user_ns", user_ns),
+        ("system.process_cpu_system_ns", system_ns),
+    ] {
+        if demanded_metrics.contains(metric) {
+            let _ = handle.counter(metric, value);
+        }
+    }
+    if demanded_metrics.contains("system.process_cpu_utilization_pct") && wall_ns > 0 {
+        let _ = handle.counter(
+            "system.process_cpu_utilization_pct",
+            total_cpu_ns as f64 / wall_ns as f64 * 100.0,
+        );
+    }
+    let _ = handle.set_metadata("process_cpu_status", "available: getrusage(RUSAGE_SELF)");
 }
 
 impl AppExtension for BenchExtension {
     fn on_window(&mut self, window: &winit::window::Window, _engine: &mut riode::runtime::Engine) {
+        if !self.window_appeared && !self.first_render && window.is_visible() == Some(true) {
+            if self
+                .handle
+                .milestone(Milestone::WindowAppeared, MilestoneOrigin::Backend)
+                .is_ok()
+            {
+                self.window_appeared = true;
+            }
+        }
         let Some(ramp) = self.resize_ramp.as_mut() else {
             return;
         };
@@ -761,11 +861,21 @@ impl AppExtension for BenchExtension {
         let _ = self
             .handle
             .set_metadata("backend_software_rendering", info.software_rendering);
+        self.backend_device = info.device.clone();
     }
 
     fn on_frame(&mut self, diagnostics: &FrameDiagnostics) {
         let frame_id = diagnostics.frame_index;
         let handle = &self.handle;
+        handle.frame_id.store(frame_id, Ordering::Relaxed);
+        if diagnostics.presented && !self.first_render {
+            if handle
+                .milestone(Milestone::FirstRender, MilestoneOrigin::Engine)
+                .is_ok()
+            {
+                self.first_render = true;
+            }
+        }
         // Always drain, including warmup frames, so warmup marker work cannot
         // leak into the measured interval.
         let marker_samples = riode::runtime::take_semantic_marker_samples();
@@ -775,15 +885,37 @@ impl AppExtension for BenchExtension {
                 .copied()
                 .filter(|marker| marker_samples.duration_ns(*marker).is_some()),
         );
+        let demands_process_cpu = self.demands_process_cpu();
         if let Some(window) = &mut self.window {
             window.frames_seen += 1;
-            handle.frame_id.store(frame_id, Ordering::Relaxed);
             if window.frames_seen <= window.warmup_frames || window.stop {
                 return;
             }
             if !window.started {
                 handle.scenario_start(window.scenario_id.clone());
                 window.started = true;
+                if demands_process_cpu {
+                    self.process_cpu_start =
+                        process_cpu_times_ns().map(|(user, system)| (Instant::now(), user, system));
+                    if self.process_cpu_start.is_none() {
+                        let _ = self.handle.set_metadata(
+                            "process_cpu_status",
+                            "unavailable: platform process CPU accounting is unsupported",
+                        );
+                    }
+                }
+                if self.demanded_metrics.contains("system.gpu_utilization_pct")
+                    && self.gpu_sampler.is_none()
+                {
+                    self.gpu_sampler =
+                        NvidiaGpuSampler::start(self.handle.clone(), self.backend_device.clone());
+                    if self.gpu_sampler.is_none() {
+                        let _ = self.handle.set_metadata(
+                            "gpu_telemetry_status",
+                            "unavailable: could not start the telemetry worker",
+                        );
+                    }
+                }
             }
             let next_measured = window.measured_frames + 1;
             let sample_rss = window.measured_frames == 0
@@ -796,12 +928,19 @@ impl AppExtension for BenchExtension {
             }
             window.measured_frames += 1;
             if window.measured_frames == window.sample_frames {
+                if let Some(sampler) = &self.gpu_sampler {
+                    sampler.stop_sampling();
+                }
+                finish_process_cpu_measurement(
+                    &self.handle,
+                    &self.demanded_metrics,
+                    &mut self.process_cpu_start,
+                );
                 handle.scenario_end(window.scenario_id.clone());
                 window.stop = true;
             }
             return;
         }
-        handle.frame_id.store(frame_id, Ordering::Relaxed);
         Self::send_frame(handle, diagnostics);
         Self::send_semantic_markers(handle, marker_samples, &self.demanded_markers);
         if frame_id == 1 || frame_id % RSS_SAMPLE_INTERVAL_FRAMES == 0 {
@@ -1048,6 +1187,7 @@ fn writer_loop(
     let mut pending_action_presents = Vec::<(String, u64, u64)>::new();
     let mut action_present_samples = BTreeMap::<String, Vec<f64>>::new();
     let mut process_rss_samples = Vec::<u64>::new();
+    let mut system_metric_samples = BTreeMap::<String, Vec<f64>>::new();
     let mut frames = Vec::with_capacity(256);
     let mut events = Vec::with_capacity(256);
     let demanded_frame_metrics = demanded_metrics.as_ref().map(|demanded| {
@@ -1121,6 +1261,19 @@ fn writer_loop(
                 if event.kind == "counter" && event.name == "process_rss_bytes" {
                     if let Some(BenchValue::U64(bytes)) = event.value.as_ref() {
                         process_rss_samples.push(*bytes);
+                    }
+                }
+                if event.kind == "counter" && event.name.starts_with("system.") {
+                    if demanded_metrics
+                        .as_ref()
+                        .is_none_or(|metrics| metrics.contains(&event.name))
+                    {
+                        if let Some(value) = numeric_value(event.value.as_ref()) {
+                            system_metric_samples
+                                .entry(event.name.clone())
+                                .or_default()
+                                .push(value);
+                        }
                     }
                 }
                 let demanded_marker_counter =
@@ -1358,6 +1511,7 @@ fn writer_loop(
                     action_samples,
                     action_present_samples,
                     process_rss_samples,
+                    system_metric_samples,
                     semantic_metric_samples,
                     marker_availability,
                     milestones,
@@ -1395,6 +1549,7 @@ fn writer_loop(
         action_samples,
         action_present_samples,
         process_rss_samples,
+        system_metric_samples,
         semantic_metric_samples,
         marker_availability,
         milestones,
@@ -1520,6 +1675,7 @@ fn make_summary(
     action_samples: BTreeMap<String, Vec<f64>>,
     action_present_samples: BTreeMap<String, Vec<f64>>,
     process_rss_samples: Vec<u64>,
+    system_metric_samples: BTreeMap<String, Vec<f64>>,
     semantic_metric_samples: BTreeMap<String, Vec<f64>>,
     marker_availability: BTreeMap<String, String>,
     milestones: BTreeMap<String, MilestoneSummary>,
@@ -1563,6 +1719,10 @@ fn make_summary(
             })
         })
         .collect();
+    let system_metrics = system_metric_samples
+        .into_iter()
+        .filter_map(|(id, values)| (!values.is_empty()).then(|| (id, summarize(values))))
+        .collect();
     let marker_availability = marker_availability
         .into_iter()
         .map(|(marker, status)| {
@@ -1587,6 +1747,7 @@ fn make_summary(
         action_samples: retained_action_samples,
         action_present_samples: retained_action_present_samples,
         process_memory: summarize_process_memory(&process_rss_samples),
+        system_metrics,
         semantic_metrics,
         marker_availability,
         milestones,
@@ -1623,6 +1784,108 @@ fn summarize_process_memory(samples: &[u64]) -> Option<ProcessMemorySummary> {
 fn record_process_rss(handle: &BenchHandle) {
     if let Some(bytes) = process_rss_bytes() {
         let _ = handle.counter("process_rss_bytes", bytes);
+    }
+}
+
+fn process_cpu_times_ns() -> Option<(u64, u64)> {
+    #[cfg(unix)]
+    {
+        let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
+        let result = unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) };
+        if result != 0 {
+            return None;
+        }
+        let usage = unsafe { usage.assume_init() };
+        let to_ns = |time: libc::timeval| {
+            (time.tv_sec.max(0) as u64)
+                .saturating_mul(1_000_000_000)
+                .saturating_add((time.tv_usec.max(0) as u64).saturating_mul(1_000))
+        };
+        Some((to_ns(usage.ru_utime), to_ns(usage.ru_stime)))
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
+fn gpu_telemetry_loop(
+    handle: BenchHandle,
+    preferred_device: Option<String>,
+    stop: Arc<AtomicBool>,
+) {
+    let preferred_device = preferred_device.unwrap_or_default().to_lowercase();
+    let read_device_utilization = || -> Result<f64, String> {
+        let output = Command::new("nvidia-smi")
+            .args([
+                "--query-gpu=name,utilization.gpu",
+                "--format=csv,noheader,nounits",
+            ])
+            .output()
+            .map_err(|error| format!("nvidia-smi unavailable: {error}"))?;
+        if !output.status.success() {
+            return Err(format!("nvidia-smi exited with {}", output.status));
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        for line in text.lines() {
+            let Some((name, utilization)) = line.rsplit_once(',') else {
+                continue;
+            };
+            if !preferred_device.is_empty()
+                && !name.trim().to_lowercase().contains(&preferred_device)
+                && !preferred_device.contains(&name.trim().to_lowercase())
+            {
+                continue;
+            }
+            let value = utilization
+                .trim()
+                .parse::<f64>()
+                .map_err(|error| format!("invalid nvidia-smi utilization: {error}"))?;
+            if value.is_finite() && (0.0..=100.0).contains(&value) {
+                return Ok(value);
+            }
+            return Err(format!(
+                "nvidia-smi returned out-of-range utilization {value}"
+            ));
+        }
+        Err("backend GPU was not found in nvidia-smi output".into())
+    };
+
+    match read_device_utilization() {
+        Ok(value) => {
+            if stop.load(Ordering::Relaxed) {
+                return;
+            }
+            let _ = handle.set_metadata(
+                "gpu_telemetry_source",
+                "nvidia-smi device-global utilization",
+            );
+            let _ = handle.set_metadata("gpu_telemetry_status", "available");
+            let _ = handle.counter("system.gpu_utilization_pct", value);
+        }
+        Err(reason) => {
+            let _ = handle.set_metadata("gpu_telemetry_status", format!("unavailable: {reason}"));
+            return;
+        }
+    }
+
+    while !stop.load(Ordering::Relaxed) {
+        thread::sleep(Duration::from_millis(500));
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        match read_device_utilization() {
+            Ok(value) => {
+                if !stop.load(Ordering::Relaxed) {
+                    let _ = handle.counter("system.gpu_utilization_pct", value);
+                }
+            }
+            Err(reason) => {
+                let _ =
+                    handle.set_metadata("gpu_telemetry_status", format!("interrupted: {reason}"));
+                break;
+            }
+        }
     }
 }
 
@@ -1707,6 +1970,7 @@ mod tests {
         assert!(handle.set_metadata("non_finite", f64::NAN).is_err());
         let diagnostics = FrameDiagnostics {
             frame_index: 7,
+            presented: true,
             timings: riode::runtime::FrameTimings {
                 present_interval: Some(Duration::from_millis(16)),
                 ..Default::default()
@@ -1767,6 +2031,9 @@ mod tests {
         assert!(events.iter().any(|event| event.kind == "treatment_end"));
         assert!(events.iter().any(|event| event.kind == "scenario_end"));
         assert!(events.iter().any(|event| {
+            event.kind == "milestone" && event.name == "first_render" && event.frame_id == 7
+        }));
+        assert!(events.iter().any(|event| {
             event.kind == "metadata"
                 && event.name == "dataset_rows"
                 && event.value == Some(BenchValue::I64(5000))
@@ -1785,6 +2052,7 @@ mod tests {
         assert_eq!(summary["process_memory"]["baseline_bytes"], 1024);
         assert_eq!(summary["process_memory"]["peak_bytes"], 2048);
         assert_eq!(summary["process_memory"]["end_bytes"], 1536);
+        assert_eq!(summary["milestones"]["first_render"]["origin"], "engine");
         fs::remove_dir_all(path).unwrap();
     }
 
@@ -1807,15 +2075,19 @@ mod tests {
         handle
             .milestone(Milestone::WindowAppeared, MilestoneOrigin::Backend)
             .unwrap();
-        assert!(handle
-            .milestone(Milestone::WindowAppeared, MilestoneOrigin::Backend)
-            .is_err());
+        assert!(
+            handle
+                .milestone(Milestone::WindowAppeared, MilestoneOrigin::Backend)
+                .is_err()
+        );
         handle
             .milestone(Milestone::FirstRender, MilestoneOrigin::Engine)
             .unwrap();
-        assert!(handle
-            .milestone(Milestone::WindowAppeared, MilestoneOrigin::Client)
-            .is_err());
+        assert!(
+            handle
+                .milestone(Milestone::WindowAppeared, MilestoneOrigin::Client)
+                .is_err()
+        );
         handle
             .milestone(Milestone::VisualSettled, MilestoneOrigin::Client)
             .unwrap();
@@ -1868,6 +2140,7 @@ mod tests {
             BTreeMap::new(),
             BTreeMap::new(),
             Vec::new(),
+            BTreeMap::new(),
             BTreeMap::from([("marker.text_cache".into(), vec![0.0, 25.0])]),
             BTreeMap::from([
                 ("text_cache".into(), "available".into()),
@@ -1914,9 +2187,11 @@ mod tests {
             json["marker_availability"]["gpu_upload"]["status"],
             "unavailable"
         );
-        assert!(json["marker_availability"]["gpu_upload"]["reason"]
-            .as_str()
-            .is_some());
+        assert!(
+            json["marker_availability"]["gpu_upload"]["reason"]
+                .as_str()
+                .is_some()
+        );
         assert_eq!(json["milestones"]["window_appeared"]["origin"], "backend");
         assert_eq!(json["timeseries"]["frame.total_ns"][0]["frame_id"], 4);
     }
@@ -2023,14 +2298,18 @@ mod tests {
                 {"sample_index": 2, "frame_id": 12, "value": 20.0}
             ])
         );
-        assert!(store
-            .read_frame_chunks::<FrameRecord>("series-run")
-            .unwrap()
-            .is_empty());
-        assert!(store
-            .read_event_chunks::<EventRecord>("series-run")
-            .unwrap()
-            .is_empty());
+        assert!(
+            store
+                .read_frame_chunks::<FrameRecord>("series-run")
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            store
+                .read_event_chunks::<EventRecord>("series-run")
+                .unwrap()
+                .is_empty()
+        );
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }

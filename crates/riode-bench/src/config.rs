@@ -36,6 +36,24 @@ pub(crate) struct MetricDefinition {
     pub(crate) capability: String,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum MetricDirection {
+    Lower,
+    Higher,
+    Informational,
+}
+
+impl MetricDirection {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "lower" => Some(Self::Lower),
+            "higher" => Some(Self::Higher),
+            "informational" => Some(Self::Informational),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Marker {
@@ -93,6 +111,14 @@ pub(crate) enum MetricId {
     MarkerGpuUpload,
     #[serde(rename = "marker.event_dispatch")]
     MarkerEventDispatch,
+    #[serde(rename = "system.process_cpu_user_ns")]
+    SystemProcessCpuUserNs,
+    #[serde(rename = "system.process_cpu_system_ns")]
+    SystemProcessCpuSystemNs,
+    #[serde(rename = "system.process_cpu_utilization_pct")]
+    SystemProcessCpuUtilizationPct,
+    #[serde(rename = "system.gpu_utilization_pct")]
+    SystemGpuUtilizationPct,
 }
 
 impl MetricId {
@@ -111,6 +137,10 @@ impl MetricId {
             "marker.raster_batch" => Self::MarkerRasterBatch,
             "marker.gpu_upload" => Self::MarkerGpuUpload,
             "marker.event_dispatch" => Self::MarkerEventDispatch,
+            "system.process_cpu_user_ns" => Self::SystemProcessCpuUserNs,
+            "system.process_cpu_system_ns" => Self::SystemProcessCpuSystemNs,
+            "system.process_cpu_utilization_pct" => Self::SystemProcessCpuUtilizationPct,
+            "system.gpu_utilization_pct" => Self::SystemGpuUtilizationPct,
             _ => return None,
         })
     }
@@ -130,7 +160,21 @@ impl MetricId {
             Self::MarkerRasterBatch => "marker.raster_batch",
             Self::MarkerGpuUpload => "marker.gpu_upload",
             Self::MarkerEventDispatch => "marker.event_dispatch",
+            Self::SystemProcessCpuUserNs => "system.process_cpu_user_ns",
+            Self::SystemProcessCpuSystemNs => "system.process_cpu_system_ns",
+            Self::SystemProcessCpuUtilizationPct => "system.process_cpu_utilization_pct",
+            Self::SystemGpuUtilizationPct => "system.gpu_utilization_pct",
         }
+    }
+
+    pub(crate) fn requires_timeseries(self) -> bool {
+        !matches!(
+            self,
+            Self::SystemProcessCpuUserNs
+                | Self::SystemProcessCpuSystemNs
+                | Self::SystemProcessCpuUtilizationPct
+                | Self::SystemGpuUtilizationPct
+        )
     }
 }
 
@@ -370,12 +414,27 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
         if !registered_metrics.insert(metric.id) {
             return Err(format!("duplicate metric definition {}", metric.id.id()));
         }
-        if metric.unit != "ns"
-            || metric.aggregation != "distribution"
-            || metric.direction != "lower"
-            || !matches!(metric.source.as_str(), "frame" | "marker")
-            || metric.capability != "host_cpu"
-        {
+        let valid_source = match metric.id {
+            MetricId::SystemProcessCpuUserNs | MetricId::SystemProcessCpuSystemNs => {
+                metric.unit == "ns"
+                    && metric.source == "system"
+                    && metric.capability == "host_process"
+                    && metric.direction == "lower"
+            }
+            MetricId::SystemProcessCpuUtilizationPct | MetricId::SystemGpuUtilizationPct => {
+                metric.unit == "%"
+                    && metric.source == "system"
+                    && metric.capability == "system_telemetry"
+                    && metric.direction == "informational"
+            }
+            _ => {
+                metric.unit == "ns"
+                    && matches!(metric.source.as_str(), "frame" | "marker")
+                    && metric.capability == "host_cpu"
+                    && MetricDirection::parse(&metric.direction).is_some()
+            }
+        };
+        if metric.aggregation != "distribution" || !valid_source {
             return Err(format!(
                 "metric {} has unsupported unit/aggregation/direction/source/capability metadata",
                 metric.id.id()
@@ -621,7 +680,7 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                 .iter()
                 .map(|marker| MetricId::parse(&format!("marker.{}", marker.id())).unwrap()),
         ) {
-            if !retained_metrics.contains(&metric) {
+            if metric.requires_timeseries() && !retained_metrics.contains(&metric) {
                 return Err(format!(
                     "scenario {:?} demands {} but has no bounded timeseries declaration",
                     scenario.id,
@@ -788,6 +847,26 @@ mod tests {
             validate_manifest(&manifest)
                 .unwrap_err()
                 .contains("capability")
+        );
+    }
+
+    #[test]
+    fn metric_registry_accepts_directional_and_informational_metrics() {
+        for direction in ["higher", "informational"] {
+            let catalog = CATALOG.replacen(
+                "direction: \"lower\"",
+                &format!("direction: \"{direction}\""),
+                1,
+            );
+            let manifest: Manifest = ron::from_str(&catalog).unwrap();
+            assert!(validate_manifest(&manifest).is_ok());
+        }
+        let invalid = CATALOG.replacen("direction: \"lower\"", "direction: \"faster\"", 1);
+        let manifest: Manifest = ron::from_str(&invalid).unwrap();
+        assert!(
+            validate_manifest(&manifest)
+                .unwrap_err()
+                .contains("direction")
         );
     }
 

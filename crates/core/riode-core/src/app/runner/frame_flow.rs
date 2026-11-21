@@ -82,6 +82,7 @@ pub fn present_one(
     };
     match report {
         Ok(report) => {
+            diag.presented = true;
             diag.timings.raster = report.raster;
             diag.timings.present = report.present;
             diag.timings.present_interval = backend.present_interval();

@@ -3,13 +3,19 @@
 use super::*;
 use serde::Serialize;
 
+#[derive(Clone, Default)]
+pub(super) struct ReportFrame {
+    pub(super) record: FrameRecord,
+    pub(super) metrics: BTreeMap<String, f64>,
+}
+
 pub(super) fn run_report(
     store_root: &std::path::Path,
     report: &Report,
     format: cli::OutputFormat,
 ) -> Result<(), String> {
     let store = BenchStore::open(store_root)?;
-    let mut groups = BTreeMap::<String, Vec<(String, Vec<FrameRecord>, Vec<EventRecord>)>>::new();
+    let mut groups = BTreeMap::<String, Vec<(String, Vec<ReportFrame>, Vec<EventRecord>)>>::new();
     let mut excluded = Vec::new();
 
     for run_id in store.list_runs()? {
@@ -160,7 +166,7 @@ struct ReportMetricProjection {
 
 fn project_report(
     report: &Report,
-    groups: &BTreeMap<String, Vec<(String, Vec<FrameRecord>, Vec<EventRecord>)>>,
+    groups: &BTreeMap<String, Vec<(String, Vec<ReportFrame>, Vec<EventRecord>)>>,
     excluded: &[(String, String)],
     store_root: &std::path::Path,
 ) -> ReportProjection {
@@ -266,6 +272,7 @@ fn render_report_text(projection: &ReportProjection, report: &Report) {
             println!("  run: {run_id}");
         }
         for metric in &group.metrics {
+            let duration_unit = report_duration_unit(metric);
             if metric.sample_count == 0 {
                 println!("  {}: unavailable", metric.metric_id);
                 continue;
@@ -274,18 +281,21 @@ fn render_report_text(projection: &ReportProjection, report: &Report) {
             for percentile in &report.percentiles {
                 let key = format!("p{percentile}");
                 if let Some(value) = metric.percentiles.get(&key) {
-                    print!(" {key}={}", format_report_value(&metric.metric_id, *value));
+                    print!(
+                        " {key}={}",
+                        format_report_value(&metric.metric_id, *value, duration_unit)
+                    );
                 }
             }
             println!(
                 " mean={} max={} samples={}",
                 metric.mean.map_or_else(
                     || "unavailable".into(),
-                    |value| format_report_value(&metric.metric_id, value)
+                    |value| format_report_value(&metric.metric_id, value, duration_unit)
                 ),
                 metric.max.map_or_else(
                     || "unavailable".into(),
-                    |value| format_report_value(&metric.metric_id, value)
+                    |value| format_report_value(&metric.metric_id, value, duration_unit)
                 ),
                 metric.sample_count
             );
@@ -323,10 +333,16 @@ fn render_report_markdown(projection: &ReportProjection) {
         println!("\n| Metric | Samples | Mean | Max | Percentiles | Frame share |");
         println!("|---|---:|---:|---:|---|---:|");
         for metric in &group.metrics {
+            let duration_unit = report_duration_unit(metric);
             let pcts = metric
                 .percentiles
                 .iter()
-                .map(|(name, value)| format!("{name}={value:.2}"))
+                .map(|(name, value)| {
+                    format!(
+                        "{name}={}",
+                        format_report_value(&metric.metric_id, *value, duration_unit)
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join(", ");
             let frame_share = metric
@@ -336,12 +352,14 @@ fn render_report_markdown(projection: &ReportProjection) {
                 "| `{}` | {} | {} | {} | {} | {} |",
                 metric.metric_id,
                 metric.sample_count,
-                metric
-                    .mean
-                    .map_or_else(|| "unavailable".into(), |v| format!("{v:.2}")),
-                metric
-                    .max
-                    .map_or_else(|| "unavailable".into(), |v| format!("{v:.2}")),
+                metric.mean.map_or_else(
+                    || "unavailable".into(),
+                    |v| format_report_value(&metric.metric_id, v, duration_unit)
+                ),
+                metric.max.map_or_else(
+                    || "unavailable".into(),
+                    |v| format_report_value(&metric.metric_id, v, duration_unit)
+                ),
                 pcts,
                 frame_share,
             );
@@ -360,10 +378,36 @@ mod projection_tests {
     }
 
     #[test]
+    fn report_duration_values_share_an_adaptive_unit() {
+        let metric = ReportMetricProjection {
+            metric_id: "frame.total_ns".into(),
+            unit: Some("ns"),
+            sample_count: 2,
+            mean: Some(1_000.0),
+            max: Some(1_050.0),
+            percentiles: BTreeMap::from([("p50".into(), 950.0), ("p95".into(), 1_050.0)]),
+            frame_share_percentiles: BTreeMap::new(),
+            frame_share_mean: None,
+        };
+        let unit = report_duration_unit(&metric);
+        assert_eq!(
+            format_report_value(&metric.metric_id, 950.0, unit),
+            "0.95 µs"
+        );
+        assert_eq!(
+            format_report_value(&metric.metric_id, 1_050.0, unit),
+            "1.05 µs"
+        );
+    }
+
+    #[test]
     fn report_treats_wgpu_present_duration_as_unavailable() {
-        let frame = FrameRecord {
-            present_ns: 0,
-            ..FrameRecord::default()
+        let frame = ReportFrame {
+            record: FrameRecord {
+                present_ns: 0,
+                ..FrameRecord::default()
+            },
+            metrics: BTreeMap::from([("frame.present_ns".into(), 0.0)]),
         };
         let metadata = |renderer: &str| EventRecord {
             kind: "metadata".into(),
@@ -378,6 +422,28 @@ mod projection_tests {
             report_metric_values("frame.present_ns", &other).0,
             vec![0.0]
         );
+    }
+
+    #[test]
+    fn sparse_frame_series_do_not_turn_missing_samples_into_zeroes() {
+        let summary = serde_json::json!({
+            "timeseries": {
+                "frame.total_ns": [
+                    {"frame_id": 1, "value": 10.0},
+                    {"frame_id": 3, "value": 30.0}
+                ],
+                "frame.layout_ns": [
+                    {"frame_id": 2, "value": 7.0}
+                ]
+            }
+        });
+        let frames = timeseries_frames(&summary);
+        let runs = vec![("run".into(), frames, vec![])];
+        assert_eq!(
+            report_metric_values("frame.total_ns", &runs).0,
+            vec![10.0, 30.0]
+        );
+        assert_eq!(report_metric_values("frame.layout_ns", &runs).0, vec![7.0]);
     }
 
     #[test]
@@ -397,15 +463,27 @@ mod projection_tests {
             vec![(
                 "run".into(),
                 vec![
-                    FrameRecord {
-                        frame_id: 1,
-                        total_ns: 10,
-                        ..FrameRecord::default()
+                    ReportFrame {
+                        record: FrameRecord {
+                            frame_id: 1,
+                            total_ns: 10,
+                            ..FrameRecord::default()
+                        },
+                        metrics: BTreeMap::from([
+                            ("frame.total_ns".into(), 10.0),
+                            ("frame.layout_ns".into(), 2.0),
+                        ]),
                     },
-                    FrameRecord {
-                        frame_id: 2,
-                        total_ns: 30,
-                        ..FrameRecord::default()
+                    ReportFrame {
+                        record: FrameRecord {
+                            frame_id: 2,
+                            total_ns: 30,
+                            ..FrameRecord::default()
+                        },
+                        metrics: BTreeMap::from([
+                            ("frame.total_ns".into(), 30.0),
+                            ("frame.layout_ns".into(), 6.0),
+                        ]),
                     },
                 ],
                 vec![],
@@ -425,7 +503,7 @@ mod projection_tests {
         assert_eq!(total["sample_count"], 2);
         assert_eq!(total["percentiles"]["p50"], 10.0);
         assert_eq!(layout["sample_count"], 2);
-        assert_eq!(layout["mean"], 0.0);
+        assert_eq!(layout["mean"], 4.0);
     }
 }
 
@@ -469,8 +547,8 @@ pub(super) fn timeseries_events(summary: &serde_json::Value) -> Vec<EventRecord>
     events
 }
 
-pub(super) fn timeseries_frames(summary: &serde_json::Value) -> Vec<FrameRecord> {
-    let mut frames = BTreeMap::<u64, FrameRecord>::new();
+pub(super) fn timeseries_frames(summary: &serde_json::Value) -> Vec<ReportFrame> {
+    let mut frames = BTreeMap::<u64, ReportFrame>::new();
     for (metric, points) in summary["timeseries"]
         .as_object()
         .into_iter()
@@ -483,19 +561,25 @@ pub(super) fn timeseries_frames(summary: &serde_json::Value) -> Vec<FrameRecord>
             else {
                 continue;
             };
-            let frame = frames.entry(frame_id).or_insert_with(|| FrameRecord {
-                frame_id,
-                ..FrameRecord::default()
+            let frame = frames.entry(frame_id).or_insert_with(|| ReportFrame {
+                record: FrameRecord {
+                    frame_id,
+                    ..FrameRecord::default()
+                },
+                metrics: BTreeMap::new(),
             });
+            frame.metrics.insert(metric.clone(), value);
             match metric.as_str() {
-                "frame.total_ns" => frame.total_ns = value as u64,
-                "frame.reactivity_ns" => frame.reactivity_ns = value as u64,
-                "frame.layout_ns" => frame.layout_ns = value as u64,
-                "frame.spatial_ns" => frame.spatial_ns = value as u64,
-                "frame.compile_ns" => frame.compile_ns = value as u64,
-                "frame.raster_ns" => frame.raster_ns = value as u64,
-                "frame.present_ns" => frame.present_ns = value as u64,
-                "frame.present_interval_ns" => frame.present_interval_ns = Some(value as u64),
+                "frame.total_ns" => frame.record.total_ns = value as u64,
+                "frame.reactivity_ns" => frame.record.reactivity_ns = value as u64,
+                "frame.layout_ns" => frame.record.layout_ns = value as u64,
+                "frame.spatial_ns" => frame.record.spatial_ns = value as u64,
+                "frame.compile_ns" => frame.record.compile_ns = value as u64,
+                "frame.raster_ns" => frame.record.raster_ns = value as u64,
+                "frame.present_ns" => frame.record.present_ns = value as u64,
+                "frame.present_interval_ns" => {
+                    frame.record.present_interval_ns = Some(value as u64)
+                }
                 _ => {}
             }
         }
@@ -515,7 +599,7 @@ pub(super) fn bench_value_string(value: &BenchValue) -> String {
 
 pub(super) fn report_metric_values(
     metric: &str,
-    runs: &[(String, Vec<FrameRecord>, Vec<EventRecord>)],
+    runs: &[(String, Vec<ReportFrame>, Vec<EventRecord>)],
 ) -> (Vec<f64>, Vec<f64>) {
     let mut values = Vec::new();
     let mut shares = Vec::new();
@@ -534,24 +618,15 @@ pub(super) fn report_metric_values(
                 continue;
             }
             for frame in frames {
-                let value = match field {
-                    "total_ns" => Some(frame.total_ns as f64),
-                    "reactivity_ns" => Some(frame.reactivity_ns as f64),
-                    "layout_ns" => Some(frame.layout_ns as f64),
-                    "spatial_ns" => Some(frame.spatial_ns as f64),
-                    "compile_ns" => Some(frame.compile_ns as f64),
-                    "raster_ns" => Some(frame.raster_ns as f64),
-                    "present_ns" => Some(frame.present_ns as f64),
-                    "present_interval_ns" => frame.present_interval_ns.map(|v| v as f64),
-                    other => {
-                        let _ = other;
-                        None
-                    }
-                };
+                let value = frame.metrics.get(metric).copied();
                 if let Some(value) = value {
                     values.push(value);
-                    if field != "total_ns" && field != "present_interval_ns" && frame.total_ns > 0 {
-                        shares.push(value / frame.total_ns as f64 * 100.0);
+                    if field != "total_ns" && field != "present_interval_ns" {
+                        if let Some(total) =
+                            frame.metrics.get("frame.total_ns").filter(|v| **v > 0.0)
+                        {
+                            shares.push(value / total * 100.0);
+                        }
                     }
                 }
             }
@@ -571,13 +646,17 @@ pub(super) fn report_metric_values(
                 }
             }
             for frame in frames {
-                let value = by_frame.get(&frame.frame_id).copied();
+                let value = by_frame.get(&frame.record.frame_id).copied();
                 if let Some(value) = value {
                     values.push(value);
                     let duration_metric = metric.ends_with("_ns")
                         || (metric.starts_with("marker.") && !metric.ends_with(".calls"));
-                    if duration_metric && frame.total_ns > 0 {
-                        shares.push(value / frame.total_ns as f64 * 100.0);
+                    if duration_metric {
+                        if let Some(total) =
+                            frame.metrics.get("frame.total_ns").filter(|v| **v > 0.0)
+                        {
+                            shares.push(value / total * 100.0);
+                        }
                     }
                 }
             }
@@ -594,9 +673,17 @@ pub(super) fn quantile(values: &[f64], q: f64) -> f64 {
     values[index]
 }
 
-pub(super) fn format_report_value(metric: &str, value: f64) -> String {
-    if metric.ends_with("_ns") {
-        format!("{:.2} µs", value / 1_000.0)
+fn report_duration_unit(metric: &ReportMetricProjection) -> Option<DurationUnit> {
+    (metric.unit == Some("ns")).then(|| super::duration_unit(&[metric.max.unwrap_or_default()]))
+}
+
+fn format_report_value(metric: &str, value: f64, duration_unit: Option<DurationUnit>) -> String {
+    if metric.ends_with("_ns") || metric.starts_with("marker.") {
+        if let Some(unit) = duration_unit {
+            super::format_duration_ns_with_unit(value, unit)
+        } else {
+            format!("{value:.2} ns")
+        }
     } else if metric.ends_with("_bytes") {
         format!("{:.2} KiB", value / 1_024.0)
     } else {

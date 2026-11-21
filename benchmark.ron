@@ -27,6 +27,10 @@
         (id: "marker.raster_batch", unit: "ns", aggregation: "distribution", direction: "lower", source: "marker", capability: "host_cpu"),
         (id: "marker.gpu_upload", unit: "ns", aggregation: "distribution", direction: "lower", source: "marker", capability: "host_cpu"),
         (id: "marker.event_dispatch", unit: "ns", aggregation: "distribution", direction: "lower", source: "marker", capability: "host_cpu"),
+        (id: "system.process_cpu_user_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "system", capability: "host_process"),
+        (id: "system.process_cpu_system_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "system", capability: "host_process"),
+        (id: "system.process_cpu_utilization_pct", unit: "%", aggregation: "distribution", direction: "informational", source: "system", capability: "system_telemetry"),
+        (id: "system.gpu_utilization_pct", unit: "%", aggregation: "distribution", direction: "informational", source: "system", capability: "system_telemetry"),
     ],
     reports: [
         (
@@ -129,6 +133,10 @@
                         "frame.compile_ns",
                         "frame.raster_ns",
                         "frame.present_interval_ns",
+                        "system.process_cpu_user_ns",
+                        "system.process_cpu_system_ns",
+                        "system.process_cpu_utilization_pct",
+                        "system.gpu_utilization_pct",
                     ],
                     timeseries: [
                         (metric: "frame.total_ns", every_frames: 1, max_points: 600),
@@ -179,6 +187,10 @@
                         "frame.compile_ns",
                         "frame.raster_ns",
                         "frame.present_interval_ns",
+                        "system.process_cpu_user_ns",
+                        "system.process_cpu_system_ns",
+                        "system.process_cpu_utilization_pct",
+                        "system.gpu_utilization_pct",
                     ],
                     timeseries: [
                         (metric: "frame.total_ns", every_frames: 1, max_points: 600),
@@ -229,6 +241,10 @@
                         "frame.compile_ns",
                         "frame.raster_ns",
                         "frame.present_interval_ns",
+                        "system.process_cpu_user_ns",
+                        "system.process_cpu_system_ns",
+                        "system.process_cpu_utilization_pct",
+                        "system.gpu_utilization_pct",
                     ],
                     timeseries: [
                         (metric: "frame.total_ns", every_frames: 1, max_points: 600),
@@ -279,6 +295,10 @@
                         "frame.compile_ns",
                         "frame.raster_ns",
                         "frame.present_interval_ns",
+                        "system.process_cpu_user_ns",
+                        "system.process_cpu_system_ns",
+                        "system.process_cpu_utilization_pct",
+                        "system.gpu_utilization_pct",
                     ],
                     timeseries: [
                         (metric: "frame.total_ns", every_frames: 1, max_points: 600),

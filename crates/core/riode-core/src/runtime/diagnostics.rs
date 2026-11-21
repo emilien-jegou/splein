@@ -25,6 +25,8 @@ pub fn renderer_timing_enabled() -> bool {
 #[derive(Clone, Debug, Default)]
 pub struct FrameDiagnostics {
     pub frame_index: u64,
+    /// True when the backend completed this frame's presentation successfully.
+    pub presented: bool,
     pub timings: FrameTimings,
     pub invalidation: InvalidationDiagnostics,
     pub layout: LayoutDiagnostics,

@@ -43,6 +43,17 @@ unavailable in new runs. Scenario-declared action
 durations and action-to-present observations are bounded by the run's
 `sample_frames` limit.
 
+System telemetry is stored separately from per-frame distributions. Process
+user/system CPU time and utilization cover the measured scenario window on
+platforms exposing process CPU accounting. This is whole-process CPU time,
+including engine and benchmark-recorder work; utilization is CPU time divided
+by wall time and expressed as percent of one logical CPU, so it can exceed
+100% for a multithreaded process. NVIDIA GPU utilization is sampled with
+`nvidia-smi` on a worker thread at nominal 500 ms intervals; it is device-global,
+not process-attributed, and the summary is an arithmetic mean of the samples.
+Unsupported or unavailable collectors retain an explicit status/reason in run
+metadata and are not fabricated as zeroes.
+
 ---
 
 ## 2. In-Engine Semantic Marker Contract
@@ -95,11 +106,23 @@ when the work spans callbacks or async boundaries. The explicit API returns an
 opaque `ActionToken`, consumed by `action_end(token)`; same-name actions may
 overlap and finish out of order.
 
+Client milestones use the `BenchHandle` returned by
+`BenchExtension::create_bounded`/`create`. A client that has a real, explicit
+settled condition emits
+`handle.milestone(Milestone::VisualSettled, MilestoneOrigin::Client)` exactly
+once when that condition is met. A benchmark with no defined settled
+condition leaves the milestone absent; the recorder does not infer it from
+frame idleness.
+
 Milestones use one monotonic clock origin per run. A milestone may be emitted
 once per run; duplicate emissions are invalid and must be reported by
 validation, not silently overwrite the first timestamp. Their canonical order
 is `window_appeared`, `first_render`, `visual_settled`; origin is one of
 `client`, `engine`, or `backend`. Emit only when the event is observable.
+The benchmark extension records `window_appeared` only when the native window
+API reports it visible, and records `first_render` after the backend successfully
+completes presentation. It does not infer `visual_settled` from frame idleness;
+that milestone remains an explicit client event.
 
 ---
 
@@ -252,7 +275,7 @@ is `window_appeared`, `first_render`, `visual_settled`; origin is one of
 Runner controls (warmup/sample frames, pacing, repetitions, timeout) belong to
 each scenario; a second set of global defaults would make the effective values
 ambiguous. `metrics` is a top-level registry: each metric declares its ID, unit,
-aggregation, direction (`lower` or `higher` is better), source, and required
+aggregation, direction (`lower`, `higher`, or `informational`), source, and required
 capability. Scenario
 `demanded_metrics` and `demanded_markers` must resolve against these registries.
 Target-specific workload inputs are typed values in `target_parameters`, never
@@ -293,8 +316,9 @@ Each configured scenario declares a `primary_metric` as a metric-registry ID
 and statistic, for example `(metric: "frame.total_ns", statistic: "p50")`.
 Units and cost direction come from the metric definition rather than being
 duplicated in the scenario declaration. The CLI supports `mean`, `p50`, `p95`,
-`p99`, and `max` as primary statistics. Registered cost metrics are currently
-lower-is-better.
+`p99`, and `max` as primary statistics. The registry direction controls
+regression classification and `--fail-on-regression`; informational metrics
+are never treated as regressions.
 
 ```text
 USAGE:
@@ -317,7 +341,7 @@ SUBCOMMANDS:
 STATS OPTIONS:
     --metric <ID>                   Select qualified metrics (for example frame.total_ns)
     --exploratory                   Permit dirty-tree or incompatible comparisons
-    --fail-on-regression            Exit nonzero when a selected cost metric exceeds critical_pct
+    --fail-on-regression            Exit nonzero when a selected metric regresses past critical_pct
 
 `stats <scenario> --diff @last` resolves the latest two complete repetition
 groups for that scenario and compares paired repetition indices. `@last` is not
@@ -510,7 +534,8 @@ For each metric, compare the selected summary value using its declared
 direction. For cost metrics (durations, frametimes, and memory), the signed
 percentage change is `(right - left) / left * 100`; throughput metrics use the
 inverse direction. Values within ±2% are stable, values from ±2% through ±5%
-are noticeable, and only a cost increase strictly greater than 5% is critical.
+are noticeable, and only a directionally worse change strictly greater than
+5% is critical.
 An absent or zero left baseline has no percentage delta and cannot trigger the
 regression exit code; render it as not comparable. Thresholds apply to the
 selected summary statistic, not individual raw samples.
@@ -528,8 +553,8 @@ For cost metrics:
 *(For throughput metrics such as FPS, the directional polarity and symbols are automatically inverted).*
 
 `stats --fail-on-regression` uses the scenario's declared primary statistic and
-the manifest's `critical_pct`: only a cost increase strictly greater than that
-boundary exits nonzero. Explicit run-ID comparisons continue to use p50. A zero
+the manifest's `critical_pct`: only a directionally worse change strictly
+greater than that boundary exits nonzero. Explicit run-ID comparisons continue to use p50. A zero
 baseline is not comparable and cannot trigger failure; a selected metric missing
 or unavailable on either side is an error, never a zero. Paired comparisons with
 at least three repetitions report across-run bootstrap intervals; one- or

@@ -2,7 +2,7 @@
 
 use crate::foundation::{Constraints, DamageRegion, ResolvedRect};
 use crate::layout::LayoutResult;
-use crate::pipeline::{commit_painted_bounds, CompileResult, DamagePlan};
+use crate::pipeline::{CompileResult, DamagePlan, commit_painted_bounds};
 use crate::runtime::scheduler::FrameScheduler;
 use crate::runtime::{
     CompileDiagnostics, FrameDiagnostics, FrameTimings, InvalidationDiagnostics, LayoutDiagnostics,
@@ -245,6 +245,7 @@ pub fn run_frame_passes(
 
     let diag = FrameDiagnostics {
         frame_index: frame_counter,
+        presented: false,
         timings: FrameTimings {
             total: t_start.elapsed(),
             reactivity: t_react,

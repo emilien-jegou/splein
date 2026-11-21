@@ -30,6 +30,7 @@ fn run() -> Result<(), String> {
         .map_err(|error| format!("cannot read {}: {error}", manifest_file.display()))?;
     let manifest =
         load_manifest(&source).map_err(|error| format!("{}: {error}", manifest_file.display()))?;
+    let directions = metric_directions(&manifest.metrics)?;
 
     match command {
         Command::List => {
@@ -231,6 +232,7 @@ fn run() -> Result<(), String> {
                             manifest.thresholds.critical_pct,
                             &metrics,
                             &scenario_definition.primary_metric.statistic,
+                            &directions,
                         )?;
                     } else {
                         compare_small_run_groups(
@@ -242,12 +244,14 @@ fn run() -> Result<(), String> {
                             manifest.thresholds.critical_pct,
                             &metrics,
                             &scenario_definition.primary_metric.statistic,
+                            &directions,
                         )?;
                     }
                 }
                 Some(other) => {
                     compare_reference(
                         &manifest,
+                        &directions,
                         &manifest_file,
                         &store,
                         other,
@@ -302,6 +306,7 @@ fn run() -> Result<(), String> {
         } => match (git_ref, runs.as_slice()) {
             (Some(git_ref), [scenario]) => compare_reference(
                 &manifest,
+                &directions,
                 &manifest_file,
                 &store,
                 &git_ref,
@@ -327,6 +332,7 @@ fn run() -> Result<(), String> {
                         fail_on_regression,
                         manifest.thresholds.critical_pct,
                         &metrics,
+                        &directions,
                     )?;
                 } else {
                     compare_matrix(
@@ -338,6 +344,7 @@ fn run() -> Result<(), String> {
                         fail_on_regression,
                         manifest.thresholds.critical_pct,
                         &metrics,
+                        &directions,
                     )?;
                 }
             }
@@ -362,6 +369,7 @@ fn run() -> Result<(), String> {
             manifest.thresholds.critical_pct,
             &metrics,
             "p50",
+            &directions,
         )?,
         Command::Scale {
             size_metadata,
@@ -542,9 +550,9 @@ fn print_scenario_stats(
                 "{:<26} run-{} median {} (across-run range {}–{}; n={})",
                 comparison_metric_name(&metric),
                 primary_metric.statistic,
-                format_duration_ns_with_unit(selected.p50, unit),
-                format_duration_ns_with_unit(selected.min, unit),
-                format_duration_ns_with_unit(selected.max, unit),
+                format_metric_value(&metric, selected.p50, unit),
+                format_metric_value(&metric, selected.min, unit),
+                format_metric_value(&metric, selected.max, unit),
                 run_primary.len()
             );
             continue;
@@ -555,12 +563,12 @@ fn print_scenario_stats(
         println!(
             "{:<26} p50 {} (across-run range {}–{}); p95 {} (across-run range {}–{})",
             comparison_metric_name(&metric),
-            format_duration_ns_with_unit(p50.p50, unit),
-            format_duration_ns_with_unit(p50.min, unit),
-            format_duration_ns_with_unit(p50.max, unit),
-            format_duration_ns_with_unit(p95.p50, unit),
-            format_duration_ns_with_unit(p95.min, unit),
-            format_duration_ns_with_unit(p95.max, unit),
+            format_metric_value(&metric, p50.p50, unit),
+            format_metric_value(&metric, p50.min, unit),
+            format_metric_value(&metric, p50.max, unit),
+            format_metric_value(&metric, p95.p50, unit),
+            format_metric_value(&metric, p95.min, unit),
+            format_metric_value(&metric, p95.max, unit),
         );
     }
     Ok(())
@@ -720,6 +728,7 @@ fn compare_runs(
         false,
         5.0,
         &[],
+        &MetricDirections::new(),
     )
 }
 
@@ -732,6 +741,7 @@ fn compare_runs_selected(
     fail_on_regression: bool,
     critical_pct: f64,
     requested_metrics: &[String],
+    directions: &MetricDirections,
 ) -> Result<(), String> {
     validate_noise_floor(noise_floor_percent)?;
     validate_run(store_root, baseline_id)?;
@@ -825,6 +835,7 @@ fn compare_runs_selected(
             ci_low,
             ci_high,
             noise_floor_percent,
+            direction_for_metric(&directions, metric),
         );
         let unit = duration_unit(&[
             before.p50, after.p50, delta, before.p95, after.p95, ci_low, ci_high,
@@ -832,13 +843,13 @@ fn compare_runs_selected(
         println!(
             "{:<26} p50 {} → {} | Δ {} ({percent}) | p95 {} → {} | 95% within-run CI [{}, {}] ({assessment}; noise floor {:.2}%) | n={} → {}",
             comparison_metric_name(metric),
-            format_duration_ns_with_unit(before.p50, unit),
-            format_duration_ns_with_unit(after.p50, unit),
-            format_duration_ns_with_unit(delta, unit),
-            format_duration_ns_with_unit(before.p95, unit),
-            format_duration_ns_with_unit(after.p95, unit),
-            format_duration_ns_with_unit(ci_low, unit),
-            format_duration_ns_with_unit(ci_high, unit),
+            format_metric_value(metric, before.p50, unit),
+            format_metric_value(metric, after.p50, unit),
+            format_metric_value(metric, delta, unit),
+            format_metric_value(metric, before.p95, unit),
+            format_metric_value(metric, after.p95, unit),
+            format_metric_value(metric, ci_low, unit),
+            format_metric_value(metric, ci_high, unit),
             noise_floor_percent,
             baseline_values.len(),
             candidate_values.len(),
@@ -847,6 +858,9 @@ fn compare_runs_selected(
     let baseline_counters = counter_values(&store, baseline_id)?;
     let candidate_counters = counter_values(&store, candidate_id)?;
     for (name, before_values) in &baseline_counters {
+        if name.starts_with("system.") {
+            continue;
+        }
         if !selected_metrics.contains(name) {
             continue;
         }
@@ -903,6 +917,7 @@ fn compare_runs_selected(
             candidate_id,
             &selected_metrics,
             critical_pct,
+            directions,
         )?;
         if !critical.is_empty() {
             return Err(format!(
@@ -920,6 +935,7 @@ fn critical_regression_metrics(
     candidate_id: &str,
     metrics: &[String],
     critical_pct: f64,
+    directions: &MetricDirections,
 ) -> Result<Vec<String>, String> {
     let mut critical = Vec::new();
     for metric in metrics {
@@ -930,17 +946,62 @@ fn critical_regression_metrics(
         }
         let baseline_p50 = distribution(&baseline).p50;
         let candidate_p50 = distribution(&candidate).p50;
-        if is_critical_cost_regression(baseline_p50, candidate_p50, critical_pct) {
+        if is_critical_regression(
+            baseline_p50,
+            candidate_p50,
+            critical_pct,
+            direction_for_metric(directions, metric),
+        ) {
             critical.push(metric.clone());
         }
     }
     Ok(critical)
 }
 
-fn is_critical_cost_regression(baseline: f64, candidate: f64, critical_pct: f64) -> bool {
-    baseline > 0.0
-        && candidate.is_finite()
-        && (candidate - baseline) / baseline * 100.0 > critical_pct
+type MetricDirections = BTreeMap<String, config::MetricDirection>;
+
+fn metric_directions(definitions: &[config::MetricDefinition]) -> Result<MetricDirections, String> {
+    definitions
+        .iter()
+        .map(|definition| {
+            let direction =
+                config::MetricDirection::parse(&definition.direction).ok_or_else(|| {
+                    format!(
+                        "metric {} has unknown direction {:?}",
+                        definition.id.id(),
+                        definition.direction
+                    )
+                })?;
+            Ok((definition.id.id().to_owned(), direction))
+        })
+        .collect()
+}
+
+fn is_critical_regression(
+    baseline: f64,
+    candidate: f64,
+    critical_pct: f64,
+    direction: config::MetricDirection,
+) -> bool {
+    if direction == config::MetricDirection::Informational
+        || baseline <= 0.0
+        || !candidate.is_finite()
+    {
+        return false;
+    }
+    let worsening_delta = match direction {
+        config::MetricDirection::Lower => candidate - baseline,
+        config::MetricDirection::Higher => baseline - candidate,
+        config::MetricDirection::Informational => return false,
+    };
+    worsening_delta / baseline * 100.0 > critical_pct
+}
+
+fn direction_for_metric(directions: &MetricDirections, metric: &str) -> config::MetricDirection {
+    directions
+        .get(metric)
+        .copied()
+        .unwrap_or(config::MetricDirection::Lower)
 }
 
 fn comparison_metric_name(metric: &str) -> String {
@@ -991,6 +1052,14 @@ fn format_duration_ns_with_unit(value: f64, unit: DurationUnit) -> String {
             format!("{value:.2} ns")
         }
         DurationUnit::Nanoseconds => format!("{value:.0} ns"),
+    }
+}
+
+fn format_metric_value(metric: &str, value: f64, duration_unit: DurationUnit) -> String {
+    if metric.ends_with("_pct") || metric.ends_with("_utilization_pct") {
+        format!("{value:.2}%")
+    } else {
+        format_duration_ns_with_unit(value, duration_unit)
     }
 }
 
@@ -1061,6 +1130,7 @@ fn compare_matrix(
     fail_on_regression: bool,
     critical_pct: f64,
     requested_metrics: &[String],
+    directions: &MetricDirections,
 ) -> Result<(), String> {
     validate_noise_floor(noise_floor_percent)?;
     if candidate_ids.len() < 2 {
@@ -1153,8 +1223,13 @@ fn compare_matrix(
                 let base = baseline_distributions[metric].p50;
                 candidates.iter().filter_map(move |(candidate_id, values)| {
                     let candidate = values[metric].p50;
-                    is_critical_cost_regression(base, candidate, critical_pct)
-                        .then(|| format!("{candidate_id}:{metric}"))
+                    is_critical_regression(
+                        base,
+                        candidate,
+                        critical_pct,
+                        direction_for_metric(directions, metric),
+                    )
+                    .then(|| format!("{candidate_id}:{metric}"))
                 })
             })
             .collect();
@@ -1177,6 +1252,7 @@ fn compare_small_run_groups(
     critical_pct: f64,
     requested_metrics: &[String],
     statistic: &str,
+    directions: &MetricDirections,
 ) -> Result<(), String> {
     if baseline_ids.is_empty() || baseline_ids.len() != candidate_ids.len() {
         return Err("small-run comparison requires equal, non-empty repetition groups".into());
@@ -1272,11 +1348,16 @@ fn compare_small_run_groups(
         println!(
             "{:<26} run-{statistic} median {} → {}; paired Δ {} ({percent})",
             comparison_metric_name(metric),
-            format_duration_ns_with_unit(before, unit),
-            format_duration_ns_with_unit(after, unit),
-            format_duration_ns_with_unit(delta, unit),
+            format_metric_value(metric, before, unit),
+            format_metric_value(metric, after, unit),
+            format_metric_value(metric, delta, unit),
         );
-        if is_critical_cost_regression(before, after, critical_pct) {
+        if is_critical_regression(
+            before,
+            after,
+            critical_pct,
+            direction_for_metric(directions, metric),
+        ) {
             critical.push(metric.clone());
         }
     }
@@ -1318,12 +1399,12 @@ fn format_comparison_matrix(
         let _ = write!(
             output,
             "{metric} | {}",
-            format_duration_ns_with_unit(base, unit)
+            format_metric_value(metric, base, unit)
         );
         for value in values {
             let delta_value = value - base;
-            let value = format_duration_ns_with_unit(value, unit);
-            let delta = format_duration_ns_with_unit(delta_value, unit);
+            let value = format_metric_value(metric, value, unit);
+            let delta = format_metric_value(metric, delta_value, unit);
             if base == 0.0 {
                 let _ = write!(output, " | {value} (Δ {delta}; % n/a)");
             } else {
@@ -1410,6 +1491,7 @@ fn compare_repeated_runs(
     critical_pct: f64,
     requested_metrics: &[String],
     statistic: &str,
+    directions: &MetricDirections,
 ) -> Result<(), String> {
     validate_noise_floor(noise_floor_percent)?;
     if baseline_ids.len() < 3 || candidate_ids.len() < 3 {
@@ -1562,6 +1644,7 @@ fn compare_repeated_runs(
                 &after_runs,
                 noise_floor_percent,
                 statistic,
+                direction_for_metric(directions, metric),
             );
         }
     }
@@ -1597,6 +1680,7 @@ fn compare_repeated_runs(
                 &after_runs,
                 noise_floor_percent,
                 statistic,
+                direction_for_metric(directions, name),
             );
         }
     }
@@ -1633,6 +1717,7 @@ fn compare_repeated_runs(
                 &after_runs,
                 noise_floor_percent,
                 "p50",
+                config::MetricDirection::Lower,
             );
         }
         for action in baseline_present.keys() {
@@ -1659,6 +1744,7 @@ fn compare_repeated_runs(
                 &after_runs,
                 noise_floor_percent,
                 "p50",
+                config::MetricDirection::Lower,
             );
         }
     }
@@ -1679,7 +1765,12 @@ fn compare_repeated_runs(
             }
             let baseline_p50 = distribution(&baseline_medians).p50;
             let candidate_p50 = distribution(&candidate_medians).p50;
-            if is_critical_cost_regression(baseline_p50, candidate_p50, critical_pct) {
+            if is_critical_regression(
+                baseline_p50,
+                candidate_p50,
+                critical_pct,
+                direction_for_metric(directions, metric),
+            ) {
                 critical.push(metric.clone());
             }
         }
@@ -1699,6 +1790,7 @@ fn report_paired_run_medians(
     after_runs: &[Vec<f64>],
     noise_floor_percent: f64,
     statistic: &str,
+    direction: config::MetricDirection,
 ) {
     let summary = paired_run_median_summary(
         name,
@@ -1706,6 +1798,7 @@ fn report_paired_run_medians(
         after_runs,
         noise_floor_percent,
         statistic,
+        direction,
     );
     let Some(summary) = summary else {
         return;
@@ -1724,11 +1817,11 @@ fn report_paired_run_medians(
     ]);
     println!(
         "  {name}: run-{statistic} {} → {}; paired delta {} ({percent}), 95% across-run bootstrap CI [{}, {}] ({}, n={})",
-        format_duration_ns_with_unit(summary.baseline_p50, duration_unit),
-        format_duration_ns_with_unit(summary.candidate_p50, duration_unit),
-        format_duration_ns_with_unit(summary.delta_p50, duration_unit),
-        format_duration_ns_with_unit(summary.ci_low, duration_unit),
-        format_duration_ns_with_unit(summary.ci_high, duration_unit),
+        format_metric_value(name, summary.baseline_p50, duration_unit),
+        format_metric_value(name, summary.candidate_p50, duration_unit),
+        format_metric_value(name, summary.delta_p50, duration_unit),
+        format_metric_value(name, summary.ci_low, duration_unit),
+        format_metric_value(name, summary.ci_high, duration_unit),
         summary.assessment,
         before_runs.len()
     );
@@ -1764,6 +1857,7 @@ fn paired_run_median_summary(
     after_runs: &[Vec<f64>],
     noise_floor_percent: f64,
     statistic: &str,
+    direction: config::MetricDirection,
 ) -> Option<PairedRunMedianSummary> {
     if before_runs.len() < 3
         || before_runs.len() != after_runs.len()
@@ -1796,12 +1890,19 @@ fn paired_run_median_summary(
     } else {
         Some(delta / baseline_center * 100.0)
     };
-    let assessment = if delta_percent.is_some_and(|percent| percent.abs() < noise_floor_percent) {
+    let (directional_low, directional_high) = match direction {
+        config::MetricDirection::Lower => (low, high),
+        config::MetricDirection::Higher => (-high, -low),
+        config::MetricDirection::Informational => (0.0, 0.0),
+    };
+    let assessment = if direction == config::MetricDirection::Informational {
+        "informational metric"
+    } else if delta_percent.is_some_and(|percent| percent.abs() < noise_floor_percent) {
         "below descriptive noise floor"
-    } else if low > 0.0 {
-        "positive shift; interval excludes zero"
-    } else if high < 0.0 {
-        "negative shift; interval excludes zero"
+    } else if directional_low > 0.0 {
+        "regression; interval excludes zero"
+    } else if directional_high < 0.0 {
+        "improvement; interval excludes zero"
     } else {
         "inconclusive"
     };
@@ -1893,19 +1994,32 @@ fn metric_assessment(
     ci_low: f64,
     ci_high: f64,
     noise_floor_percent: f64,
+    direction: config::MetricDirection,
 ) -> &'static str {
     let Some(delta_percent) = delta_percent else {
         return "inconclusive (zero baseline)";
     };
+    if direction == config::MetricDirection::Informational {
+        return "informational metric";
+    }
     if delta_percent.abs() < noise_floor_percent {
         return "below noise floor";
     }
-    if ci_low > 0.0 && delta > 0.0 {
-        "regression candidate (within-run separation only)"
-    } else if ci_high < 0.0 && delta < 0.0 {
-        "improvement candidate (within-run separation only)"
-    } else {
-        "inconclusive"
+    match direction {
+        config::MetricDirection::Lower if ci_low > 0.0 && delta > 0.0 => {
+            "regression candidate (within-run separation only)"
+        }
+        config::MetricDirection::Lower if ci_high < 0.0 && delta < 0.0 => {
+            "improvement candidate (within-run separation only)"
+        }
+        config::MetricDirection::Higher if ci_high < 0.0 && delta < 0.0 => {
+            "regression candidate (within-run separation only)"
+        }
+        config::MetricDirection::Higher if ci_low > 0.0 && delta > 0.0 => {
+            "improvement candidate (within-run separation only)"
+        }
+        config::MetricDirection::Informational => "informational metric",
+        _ => "inconclusive",
     }
 }
 
@@ -1943,6 +2057,7 @@ fn print_process_memory_comparison(baseline: &serde_json::Value, candidate: &ser
 
 fn compare_reference(
     current_manifest: &Manifest,
+    directions: &MetricDirections,
     current_manifest_file: &std::path::Path,
     store_root: &std::path::Path,
     git_ref: &str,
@@ -2156,6 +2271,7 @@ fn compare_reference(
                 critical_pct,
                 requested_metrics,
                 &current_scenario.primary_metric.statistic,
+                directions,
             )?;
         } else {
             compare_small_run_groups(
@@ -2167,6 +2283,7 @@ fn compare_reference(
                 critical_pct,
                 requested_metrics,
                 &current_scenario.primary_metric.statistic,
+                directions,
             )?;
         }
     }
@@ -2744,6 +2861,14 @@ fn load_run(store: &BenchStore, run_id: &str) -> Result<LoadedRun, String> {
 fn metric_values(store: &BenchStore, run_id: &str, metric: &str) -> Result<Vec<f64>, String> {
     let summary: serde_json::Value =
         serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    if metric.starts_with("system.") {
+        let values = summary["system_metrics"][metric]
+            .get("mean")
+            .and_then(serde_json::Value::as_f64)
+            .into_iter()
+            .collect::<Vec<_>>();
+        return Ok(values);
+    }
     let metric = if metric.starts_with("frame.") || metric.starts_with("marker.") {
         metric.to_owned()
     } else {
@@ -2826,15 +2951,26 @@ fn metric_unavailable_reason_for_run(
     store: &BenchStore,
     run_id: &str,
     metric: &str,
-) -> Result<Option<&'static str>, String> {
+) -> Result<Option<String>, String> {
+    if metric.starts_with("system.") {
+        let summary: serde_json::Value =
+            serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+        let key = if metric == "system.gpu_utilization_pct" {
+            "gpu_telemetry_status"
+        } else {
+            "process_cpu_status"
+        };
+        return Ok(summary["metadata"][key]
+            .get("String")
+            .and_then(serde_json::Value::as_str)
+            .or_else(|| summary["metadata"][key].as_str())
+            .map(str::to_owned));
+    }
     if metric != "frame.present_ns" {
         return Ok(None);
     }
     let backend = event_metadata_values(store, run_id)?;
-    Ok(metric_unavailable_reason(
-        metric,
-        backend.get("backend_renderer"),
-    ))
+    Ok(metric_unavailable_reason(metric, backend.get("backend_renderer")).map(str::to_owned))
 }
 
 fn collect_frame_samples(frame: &FrameRecord, samples: &mut BTreeMap<&'static str, Vec<f64>>) {
@@ -3697,10 +3833,17 @@ fn validate_summary_only_run(
     for metric in demanded_metrics {
         let section = if metric.starts_with("marker.") {
             "semantic_metrics"
+        } else if metric.starts_with("system.") {
+            "system_metrics"
         } else {
             "metrics"
         };
         if summary[section].get(metric).is_none() {
+            if metric.starts_with("system.") {
+                // System collectors may be unavailable on this host; their
+                // status/reason is retained in summary metadata.
+                continue;
+            }
             return Err(format!("run is missing demanded metric {metric:?}"));
         }
     }
@@ -3715,6 +3858,7 @@ fn validate_summary_only_run(
         .into_iter()
         .flatten()
         .filter_map(serde_json::Value::as_str)
+        .filter(|metric| !metric.starts_with("system."))
         .map(str::to_owned)
         .collect();
     required_timeseries.extend(
@@ -3804,8 +3948,13 @@ fn validate_declared_timeseries(
                 points.len()
             ));
         }
-        let expected_count =
+        let mut expected_count =
             (sampled_frame_ids.len() as u64 / every_frames).min(max_points as u64) as usize;
+        let missing_initial_present_interval =
+            metric == "frame.present_interval_ns" && every_frames == 1;
+        if missing_initial_present_interval {
+            expected_count = expected_count.saturating_sub(1);
+        }
         if points.len() != expected_count {
             return Err(format!(
                 "stored timeseries {metric:?} has {} points; expected {expected_count} for its sampling resolution",
@@ -3817,7 +3966,11 @@ fn validate_declared_timeseries(
             let frame_id = point["frame_id"]
                 .as_u64()
                 .ok_or_else(|| format!("timeseries {metric:?} has invalid frame_id"))?;
-            let expected_sample_index = (index as u64 + 1) * every_frames;
+            let expected_sample_index = if missing_initial_present_interval {
+                index as u64 + 2
+            } else {
+                (index as u64 + 1) * every_frames
+            };
             if point["sample_index"].as_u64() != Some(expected_sample_index) {
                 return Err(format!(
                     "stored timeseries {metric:?} does not match its sampling resolution"
@@ -4055,15 +4208,21 @@ mod tests {
         let runs = vec![(
             "run".to_owned(),
             vec![
-                FrameRecord {
-                    frame_id: 1,
-                    total_ns: 100,
-                    ..FrameRecord::default()
+                report::ReportFrame {
+                    record: FrameRecord {
+                        frame_id: 1,
+                        total_ns: 100,
+                        ..FrameRecord::default()
+                    },
+                    metrics: BTreeMap::from([("frame.total_ns".into(), 100.0)]),
                 },
-                FrameRecord {
-                    frame_id: 2,
-                    total_ns: 200,
-                    ..FrameRecord::default()
+                report::ReportFrame {
+                    record: FrameRecord {
+                        frame_id: 2,
+                        total_ns: 200,
+                        ..FrameRecord::default()
+                    },
+                    metrics: BTreeMap::from([("frame.total_ns".into(), 200.0)]),
                 },
             ],
             vec![
@@ -4154,6 +4313,29 @@ mod tests {
                 .contains("duplicate")
         );
         assert!(validate_metadata_name_list(&serde_json::json!([""]), "required_actions").is_err());
+    }
+
+    #[test]
+    fn timeseries_validation_accepts_the_unavailable_initial_present_interval() {
+        let declarations = serde_json::json!([{
+            "metric": "frame.present_interval_ns",
+            "every_frames": 1,
+            "max_points": 60
+        }]);
+        let points = (2..=60)
+            .map(|sample_index| {
+                serde_json::json!({
+                    "sample_index": sample_index,
+                    "frame_id": sample_index + 10,
+                    "value": 16_000_000.0
+                })
+            })
+            .collect::<Vec<_>>();
+        let stored = serde_json::json!({
+            "frame.present_interval_ns": points
+        });
+        let sampled_frame_ids = (1..=60).collect();
+        assert!(validate_declared_timeseries(&declarations, &stored, &sampled_frame_ids).is_ok());
     }
 
     #[test]
@@ -4728,24 +4910,38 @@ mod tests {
     fn repeated_summary_uses_each_run_median_as_one_paired_sample() {
         let baseline = vec![vec![10.0, 12.0], vec![20.0, 22.0], vec![30.0, 32.0]];
         let candidate = vec![vec![20.0, 22.0], vec![30.0, 32.0], vec![40.0, 42.0]];
-        let summary =
-            paired_run_median_summary("total_ns", &baseline, &candidate, 5.0, "p50").unwrap();
+        let summary = paired_run_median_summary(
+            "total_ns",
+            &baseline,
+            &candidate,
+            5.0,
+            "p50",
+            config::MetricDirection::Lower,
+        )
+        .unwrap();
         assert_eq!(summary.baseline_p50, 20.0);
         assert_eq!(summary.candidate_p50, 30.0);
         assert_eq!(summary.delta_p50, 10.0);
         assert!(summary.ci_low > 0.0);
-        assert_eq!(summary.assessment, "positive shift; interval excludes zero");
+        assert_eq!(summary.assessment, "regression; interval excludes zero");
     }
 
     #[test]
     fn analyzer_identifies_injected_phase_delta_across_repetitions() {
         let baseline = vec![vec![1_000.0; 40], vec![1_010.0; 40], vec![990.0; 40]];
         let candidate = vec![vec![1_250.0; 40], vec![1_260.0; 40], vec![1_240.0; 40]];
-        let result =
-            paired_run_median_summary("layout_ns", &baseline, &candidate, 5.0, "p50").unwrap();
+        let result = paired_run_median_summary(
+            "layout_ns",
+            &baseline,
+            &candidate,
+            5.0,
+            "p50",
+            config::MetricDirection::Lower,
+        )
+        .unwrap();
         assert_eq!(result.delta_p50, 250.0);
         assert!(result.ci_low > 0.0);
-        assert_eq!(result.assessment, "positive shift; interval excludes zero");
+        assert_eq!(result.assessment, "regression; interval excludes zero");
     }
 
     #[test]
@@ -5036,6 +5232,19 @@ mod tests {
     }
 
     #[test]
+    fn system_percentage_metrics_keep_percent_units_in_cli_output() {
+        let unit = duration_unit(&[1_000.0]);
+        assert_eq!(
+            format_metric_value("system.gpu_utilization_pct", 42.125, unit),
+            "42.12%"
+        );
+        assert_eq!(
+            format_metric_value("system.process_cpu_user_ns", 1_000.0, unit),
+            "1.00 µs"
+        );
+    }
+
+    #[test]
     fn wgpu_present_duration_is_unavailable_not_zero() {
         let wgpu = BenchValue::String("wgpu".into());
         let other = BenchValue::String("other".into());
@@ -5056,15 +5265,36 @@ mod tests {
     #[test]
     fn noise_floor_classification_requires_both_threshold_and_directional_ci() {
         assert_eq!(
-            metric_assessment(10.0, Some(10.0), 1.0, 20.0, 5.0),
+            metric_assessment(
+                10.0,
+                Some(10.0),
+                1.0,
+                20.0,
+                5.0,
+                config::MetricDirection::Lower,
+            ),
             "regression candidate (within-run separation only)"
         );
         assert_eq!(
-            metric_assessment(10.0, Some(2.0), 1.0, 20.0, 5.0),
+            metric_assessment(
+                10.0,
+                Some(2.0),
+                1.0,
+                20.0,
+                5.0,
+                config::MetricDirection::Lower,
+            ),
             "below noise floor"
         );
         assert_eq!(
-            metric_assessment(10.0, Some(10.0), -1.0, 20.0, 5.0),
+            metric_assessment(
+                10.0,
+                Some(10.0),
+                -1.0,
+                20.0,
+                5.0,
+                config::MetricDirection::Lower,
+            ),
             "inconclusive"
         );
         assert!(validate_noise_floor(f64::NAN).is_err());
@@ -5073,10 +5303,39 @@ mod tests {
 
     #[test]
     fn critical_regression_boundary_and_zero_baseline_are_explicit() {
-        assert!(!is_critical_cost_regression(100.0, 105.0, 5.0));
-        assert!(is_critical_cost_regression(100.0, 105.01, 5.0));
-        assert!(!is_critical_cost_regression(0.0, 100.0, 5.0));
-        assert!(!is_critical_cost_regression(100.0, 95.0, 5.0));
+        use config::MetricDirection::Lower;
+        assert!(!is_critical_regression(100.0, 105.0, 5.0, Lower));
+        assert!(is_critical_regression(100.0, 105.01, 5.0, Lower));
+        assert!(!is_critical_regression(0.0, 100.0, 5.0, Lower));
+        assert!(!is_critical_regression(100.0, 95.0, 5.0, Lower));
+    }
+
+    #[test]
+    fn metric_direction_inverts_regression_classification_and_can_be_informational() {
+        use config::MetricDirection::{Higher, Informational, Lower};
+        assert!(is_critical_regression(100.0, 94.0, 5.0, Higher));
+        assert!(!is_critical_regression(100.0, 106.0, 5.0, Higher));
+        assert!(!is_critical_regression(100.0, 120.0, 5.0, Informational));
+        assert!(is_critical_regression(100.0, 106.0, 5.0, Lower));
+        assert_eq!(
+            metric_assessment(-10.0, Some(-10.0), -20.0, -1.0, 5.0, Higher),
+            "regression candidate (within-run separation only)"
+        );
+        assert_eq!(
+            metric_assessment(10.0, Some(10.0), 1.0, 20.0, 5.0, Higher),
+            "improvement candidate (within-run separation only)"
+        );
+    }
+
+    #[test]
+    fn comparison_direction_is_loaded_from_the_metric_registry() {
+        let mut manifest = config::load_manifest(include_str!("../../../benchmark.ron")).unwrap();
+        manifest.metrics[0].direction = "higher".into();
+        let directions = metric_directions(&manifest.metrics).unwrap();
+        assert_eq!(
+            direction_for_metric(&directions, manifest.metrics[0].id.id()),
+            config::MetricDirection::Higher
+        );
     }
 
     #[test]
