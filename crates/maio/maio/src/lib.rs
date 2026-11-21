@@ -22,10 +22,7 @@ pub enum MaioError {
     #[error("failed to acquire file lock: {0}")]
     Lock(String),
     #[error("corrupt journal frame at offset {offset}: {reason}")]
-    Corrupt {
-        offset: u64,
-        reason: String,
-    },
+    Corrupt { offset: u64, reason: String },
     #[error("journal record encoding error: {0}")]
     Encoding(#[from] postcard::Error),
     #[error("unknown asset id {0}")]
@@ -34,7 +31,10 @@ pub enum MaioError {
 
 impl From<std::io::Error> for MaioError {
     fn from(source: std::io::Error) -> Self {
-        Self::Io { context: "filesystem", source }
+        Self::Io {
+            context: "filesystem",
+            source,
+        }
     }
 }
 

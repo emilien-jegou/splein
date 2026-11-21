@@ -1,11 +1,11 @@
 // Single responsibility: Post-layout scroll physics, fling decay, spring interpolation, and thumb animation.
 
-use std::cell::Cell;
-use std::rc::{Rc, Weak};
+use super::*;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::Direction;
 use riode_core::reactive::{Readable, Signal, Ticker};
-use super::*;
+use std::cell::Cell;
+use std::rc::{Rc, Weak};
 
 #[derive(Clone)]
 pub(crate) struct ScrollGesture {
@@ -109,7 +109,11 @@ impl ScrollClamp {
                 if v != 0.0 {
                     self.offset.set(cur + v * dt);
                     let decayed = v * (-dt * FLING_DECAY).exp();
-                    self.fling.set(if decayed.abs() < FLING_STOP { 0.0 } else { decayed });
+                    self.fling.set(if decayed.abs() < FLING_STOP {
+                        0.0
+                    } else {
+                        decayed
+                    });
                 }
             }
         }
@@ -139,7 +143,11 @@ impl ScrollClamp {
                 if v != 0.0 && dt > 0.0 {
                     self.offset.set(self.offset.get() + v * dt);
                     let decayed = v * (-dt * FLING_DECAY).exp();
-                    self.fling.set(if decayed.abs() < FLING_STOP { 0.0 } else { decayed });
+                    self.fling.set(if decayed.abs() < FLING_STOP {
+                        0.0
+                    } else {
+                        decayed
+                    });
                 }
                 let clamped = self.offset.get().clamp(0.0, max);
                 if clamped != self.offset.get() {
@@ -176,7 +184,14 @@ impl ScrollClamp {
         }
     }
 
-    fn update_thumbs(&self, view_extent: f32, content_extent: f32, max: f32, current: f32, dt: f32) {
+    fn update_thumbs(
+        &self,
+        view_extent: f32,
+        content_extent: f32,
+        max: f32,
+        current: f32,
+        dt: f32,
+    ) {
         let lane = (view_extent - 2.0 * THUMB_EDGE).max(0.0);
         // Total by construction: `f32::clamp` PANICS on inverted bounds, and a
         // resize transient can hand this a viewport smaller than THUMB_MIN
@@ -281,15 +296,30 @@ mod tests {
             (110.0, 1152.0),     // the demo's healthy case (thumb = 24)
             (f32::NAN, 100.0),   // poisoned metric: degrade to 0, never panic
         ] {
-            clamp.update_thumbs(view_extent, content_extent, (content_extent - view_extent).max(0.0), 0.0, 0.0);
+            clamp.update_thumbs(
+                view_extent,
+                content_extent,
+                (content_extent - view_extent).max(0.0),
+                0.0,
+                0.0,
+            );
             let size = clamp.thumb_size.get();
-            assert!(size.is_finite() && size >= 0.0, "thumb size not total at view={view_extent}: {size}");
+            assert!(
+                size.is_finite() && size >= 0.0,
+                "thumb size not total at view={view_extent}: {size}"
+            );
             if view_extent.is_finite() && view_extent > 0.0 {
-                assert!(size <= view_extent, "thumb larger than its viewport at view={view_extent}: {size}");
+                assert!(
+                    size <= view_extent,
+                    "thumb larger than its viewport at view={view_extent}: {size}"
+                );
             }
             // The healthy case still floors at THUMB_MIN.
             if view_extent == 110.0 {
-                assert!((size - 24.0).abs() < 0.01, "healthy-case thumb lost its floor: {size}");
+                assert!(
+                    (size - 24.0).abs() < 0.01,
+                    "healthy-case thumb lost its floor: {size}"
+                );
             }
         }
     }

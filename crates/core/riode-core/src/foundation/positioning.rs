@@ -31,27 +31,15 @@ impl Anchor {
     /// already-known sizes, so user code can position with `absolute()` plus
     /// this helper and never touch the `Anchor` wire format. That is the
     /// client-side path for anchor presets.
-    pub fn offset_in(
-        self,
-        parent_w: f32,
-        parent_h: f32,
-        child_w: f32,
-        child_h: f32,
-    ) -> (f32, f32) {
+    pub fn offset_in(self, parent_w: f32, parent_h: f32, child_w: f32, child_h: f32) -> (f32, f32) {
         let x = match self {
             Anchor::TopLeft | Anchor::Left | Anchor::BottomLeft => 0.0,
-            Anchor::Top | Anchor::Center | Anchor::Bottom => {
-                ((parent_w - child_w) * 0.5).max(0.0)
-            }
-            Anchor::TopRight | Anchor::Right | Anchor::BottomRight => {
-                (parent_w - child_w).max(0.0)
-            }
+            Anchor::Top | Anchor::Center | Anchor::Bottom => ((parent_w - child_w) * 0.5).max(0.0),
+            Anchor::TopRight | Anchor::Right | Anchor::BottomRight => (parent_w - child_w).max(0.0),
         };
         let y = match self {
             Anchor::TopLeft | Anchor::Top | Anchor::TopRight => 0.0,
-            Anchor::Left | Anchor::Center | Anchor::Right => {
-                ((parent_h - child_h) * 0.5).max(0.0)
-            }
+            Anchor::Left | Anchor::Center | Anchor::Right => ((parent_h - child_h) * 0.5).max(0.0),
             Anchor::BottomLeft | Anchor::Bottom | Anchor::BottomRight => {
                 (parent_h - child_h).max(0.0)
             }

@@ -3,15 +3,27 @@
 use crate::foundation::{Constraints, DesiredSize, IntrinsicSize, LayoutPresence, Size};
 use crate::layout::group_measure::measure_group_intrinsic;
 use crate::tree::kind::MeasureCtx;
-use crate::tree::TreeArena;
 use crate::tree::NodeId;
+use crate::tree::TreeArena;
 
 pub fn resolve_desired_dimension(size: Size, intrinsic: f32, parent_dim: Option<f32>) -> f32 {
-    let safe_intrinsic = if intrinsic.is_finite() { intrinsic.max(0.0) } else { 0.0 };
+    let safe_intrinsic = if intrinsic.is_finite() {
+        intrinsic.max(0.0)
+    } else {
+        0.0
+    };
     match size {
-        Size::Fixed(px) => if px.is_finite() { px.max(0.0) } else { 0.0 },
+        Size::Fixed(px) => {
+            if px.is_finite() {
+                px.max(0.0)
+            } else {
+                0.0
+            }
+        }
         Size::Fit | Size::Fold => safe_intrinsic,
-        Size::Fill => parent_dim.filter(|p| p.is_finite() && *p >= 0.0).unwrap_or(0.0),
+        Size::Fill => parent_dim
+            .filter(|p| p.is_finite() && *p >= 0.0)
+            .unwrap_or(0.0),
         Size::Percent(pct) => parent_dim
             .filter(|p| p.is_finite() && *p >= 0.0)
             .map_or(0.0, |p| {
@@ -29,10 +41,19 @@ pub fn compute_intrinsic(
 ) -> IntrinsicSize {
     let style = arena.get(node_id).style.clone();
     if let (Size::Fixed(w), Size::Fixed(h)) = (style.width, style.height) {
-        return IntrinsicSize { width: w, height: h };
+        return IntrinsicSize {
+            width: w,
+            height: h,
+        };
     }
 
-    if let Some(cached) = arena.get(node_id).state.core.cache.get_intrinsic(&constraints, for_height) {
+    if let Some(cached) = arena
+        .get(node_id)
+        .state
+        .core
+        .cache
+        .get_intrinsic(&constraints, for_height)
+    {
         return cached;
     }
 
@@ -45,7 +66,13 @@ pub fn compute_intrinsic_with_constraints(
     constraints: Constraints,
     for_height: bool,
 ) -> IntrinsicSize {
-    if let Some(cached) = arena.get(node_id).state.core.cache.get_intrinsic(&constraints, for_height) {
+    if let Some(cached) = arena
+        .get(node_id)
+        .state
+        .core
+        .cache
+        .get_intrinsic(&constraints, for_height)
+    {
         return cached;
     }
     measure_intrinsic_uncached(arena, node_id, constraints, for_height)
@@ -58,12 +85,21 @@ fn measure_intrinsic_uncached(
     constraints: Constraints,
     for_height: bool,
 ) -> IntrinsicSize {
+    let _component_measure_span = crate::runtime::frame_profile::component_work_span(
+        arena.get(node_id).component_owner.as_ref(),
+        "intrinsic_measure",
+    );
     if arena.get(node_id).kind.is_group() {
         let mut intrinsic = measure_group_intrinsic(arena, node_id, constraints, for_height);
         if let Some(h) = aspect_fit_height(&arena.get(node_id).style, constraints) {
             intrinsic.height = h.min(constraints.max_height);
         }
-        arena.get_mut(node_id).state.core.cache.store_intrinsic(constraints, for_height, intrinsic);
+        arena
+            .get_mut(node_id)
+            .state
+            .core
+            .cache
+            .store_intrinsic(constraints, for_height, intrinsic);
         return intrinsic;
     }
 
@@ -73,12 +109,19 @@ fn measure_intrinsic_uncached(
     let kind = &node.kind;
     let state = &mut node.state;
     let Some(primitive) = kind.primitive() else {
-        return IntrinsicSize { width: 0.0, height: 0.0 };
+        return IntrinsicSize {
+            width: 0.0,
+            height: 0.0,
+        };
     };
     let raw = primitive.measure(
         &style,
         state,
-        &MeasureCtx { constraints, for_height, resize_window },
+        &MeasureCtx {
+            constraints,
+            for_height,
+            resize_window,
+        },
     );
 
     let pad = style.padding;
@@ -86,7 +129,10 @@ fn measure_intrinsic_uncached(
         width: raw.width + pad.horizontal(),
         height: raw.height + pad.vertical(),
     };
-    node.state.core.cache.store_intrinsic(constraints, for_height, intrinsic);
+    node.state
+        .core
+        .cache
+        .store_intrinsic(constraints, for_height, intrinsic);
     intrinsic
 }
 
@@ -129,7 +175,14 @@ pub fn compute_child_desired(
     parent_width: Option<f32>,
     parent_height: Option<f32>,
 ) -> DesiredSize {
-    compute_child_desired_inner(arena, child_id, constraints, parent_width, parent_height, false)
+    compute_child_desired_inner(
+        arena,
+        child_id,
+        constraints,
+        parent_width,
+        parent_height,
+        false,
+    )
 }
 
 pub(crate) fn compute_child_desired_for_height(
@@ -139,7 +192,14 @@ pub(crate) fn compute_child_desired_for_height(
     parent_width: Option<f32>,
     parent_height: Option<f32>,
 ) -> DesiredSize {
-    compute_child_desired_inner(arena, child_id, constraints, parent_width, parent_height, true)
+    compute_child_desired_inner(
+        arena,
+        child_id,
+        constraints,
+        parent_width,
+        parent_height,
+        true,
+    )
 }
 
 fn compute_child_desired_inner(
@@ -151,7 +211,10 @@ fn compute_child_desired_inner(
     for_height: bool,
 ) -> DesiredSize {
     if arena.get(child_id).state.core.presence == LayoutPresence::Absent {
-        return DesiredSize { width: 0.0, height: 0.0 };
+        return DesiredSize {
+            width: 0.0,
+            height: 0.0,
+        };
     }
 
     let node = arena.get(child_id);
@@ -163,7 +226,10 @@ fn compute_child_desired_inner(
     let intrinsic = if needs_intrinsic_w || needs_intrinsic_h {
         compute_intrinsic(arena, child_id, constraints, for_height)
     } else {
-        IntrinsicSize { width: 0.0, height: 0.0 }
+        IntrinsicSize {
+            width: 0.0,
+            height: 0.0,
+        }
     };
 
     DesiredSize {

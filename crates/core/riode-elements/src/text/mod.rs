@@ -11,10 +11,10 @@ mod setters;
 
 use std::sync::{Arc, OnceLock};
 
-use riode_core::dsl::IntoElement;
 use riode_core::dsl::core_props::{CoreProps, HasCoreProps};
 use riode_core::dsl::element::Element;
 use riode_core::dsl::leaf::{LeafBuilder, LeafProps};
+use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Color, Material};
 use riode_core::reactive::prop::{IntoProp, Prop};
 use riode_core::tree::binding::DynamicBindings;
@@ -76,7 +76,9 @@ static SHARED_TEXT: OnceLock<Arc<TextContext>> = OnceLock::new();
 
 /// The retained shaping context, self-initializing on first use.
 pub fn shared_text() -> Arc<TextContext> {
-    SHARED_TEXT.get_or_init(|| Arc::new(TextContext::new())).clone()
+    SHARED_TEXT
+        .get_or_init(|| Arc::new(TextContext::new()))
+        .clone()
 }
 
 /// Loads font bytes into the retained shaping context (and thereby into
@@ -136,13 +138,19 @@ pub struct TextElement {
 
 impl HasCoreProps for TextElement {
     #[inline(always)]
-    fn core_props(&self) -> &CoreProps { &self.props.core }
+    fn core_props(&self) -> &CoreProps {
+        &self.props.core
+    }
     #[inline(always)]
-    fn core_props_mut(&mut self) -> &mut CoreProps { &mut self.props.core }
+    fn core_props_mut(&mut self) -> &mut CoreProps {
+        &mut self.props.core
+    }
 }
 
 impl LeafBuilder for TextElement {
-    fn leaf(&mut self) -> &mut LeafProps { &mut self.props }
+    fn leaf(&mut self) -> &mut LeafProps {
+        &mut self.props
+    }
 }
 
 pub fn text<P: IntoProp<String>>(content: P) -> TextElement {
@@ -186,7 +194,10 @@ impl TextElement {
 
     pub fn into_leaf(self) -> riode_core::dsl::leaf_def::LeafDef {
         let dynamic = self.content.is_dynamic();
-        let resolved = match &self.content { Prop::Static(s) => s.clone(), _ => String::new() };
+        let resolved = match &self.content {
+            Prop::Static(s) => s.clone(),
+            _ => String::new(),
+        };
         let config = TextConfig {
             content: resolved,
             font_id: self.font_id,
@@ -209,14 +220,19 @@ impl TextElement {
         riode_core::dsl::leaf_def::LeafDef {
             props: self.props,
             primitive: Rc::new(TextLeaf::new(config)),
-            bindings: DynamicBindings { content: self.content.dynamic_closure(), ..Default::default() },
+            bindings: DynamicBindings {
+                content: self.content.dynamic_closure(),
+                ..Default::default()
+            },
             dynamic,
         }
     }
 }
 
 impl IntoElement for TextElement {
-    fn into_element(self) -> Element { Element::new(self.into_leaf()) }
+    fn into_element(self) -> Element {
+        Element::new(self.into_leaf())
+    }
 }
 
 #[cfg(all(test, feature = "text-runtime"))]
@@ -241,7 +257,12 @@ mod run_tests {
         assert!(!layout.run.fonts.is_empty(), "glyph run carries no fonts");
         for line in &layout.run.lines {
             for g in &line.glyphs {
-                assert!((g.font as usize) < layout.run.fonts.len(), "glyph font index {} out of range ({} fonts)", g.font, layout.run.fonts.len());
+                assert!(
+                    (g.font as usize) < layout.run.fonts.len(),
+                    "glyph font index {} out of range ({} fonts)",
+                    g.font,
+                    layout.run.fonts.len()
+                );
             }
         }
     }

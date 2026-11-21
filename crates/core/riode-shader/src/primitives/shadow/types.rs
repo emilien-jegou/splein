@@ -2,8 +2,8 @@ use riode::foundation::BlendMode;
 use riode::foundation::{Geo, Material, Stage};
 use riode::reactive::prop::{IntoProp, Prop};
 
-use crate::foundation::{Color, FalloffCurve, LightEnvironment};
 use super::shadow_ext::{ShadowLayerExt, ShadowSpec};
+use crate::foundation::{Color, FalloffCurve, LightEnvironment};
 
 /// Which silhouette the shadow is cast from.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -46,11 +46,31 @@ pub struct Shadow {
 pub trait IntoF32 {
     fn into_f32(self) -> f32;
 }
-impl IntoF32 for f32 { fn into_f32(self) -> f32 { self } }
-impl IntoF32 for f64 { fn into_f32(self) -> f32 { self as f32 } }
-impl IntoF32 for i32 { fn into_f32(self) -> f32 { self as f32 } }
-impl IntoF32 for u32 { fn into_f32(self) -> f32 { self as f32 } }
-impl IntoF32 for usize { fn into_f32(self) -> f32 { self as f32 } }
+impl IntoF32 for f32 {
+    fn into_f32(self) -> f32 {
+        self
+    }
+}
+impl IntoF32 for f64 {
+    fn into_f32(self) -> f32 {
+        self as f32
+    }
+}
+impl IntoF32 for i32 {
+    fn into_f32(self) -> f32 {
+        self as f32
+    }
+}
+impl IntoF32 for u32 {
+    fn into_f32(self) -> f32 {
+        self as f32
+    }
+}
+impl IntoF32 for usize {
+    fn into_f32(self) -> f32 {
+        self as f32
+    }
+}
 
 pub trait IntoOffset {
     fn into_offset(self) -> (f32, f32);
@@ -123,7 +143,10 @@ impl Shadow {
             color,
             blend: BlendMode::Normal,
             shape: ShadowShape::Box,
-            offset: ShadowOffset::Explicit { offset_x: 0.0, offset_y: 0.0 },
+            offset: ShadowOffset::Explicit {
+                offset_x: 0.0,
+                offset_y: 0.0,
+            },
             spread: 0.0,
             inset: false,
             layers: Vec::new(),
@@ -165,7 +188,11 @@ impl Shadow {
     }
 
     pub fn multiply_if(mut self, on: bool) -> Self {
-        self.blend = if on { BlendMode::Multiply } else { BlendMode::Normal };
+        self.blend = if on {
+            BlendMode::Multiply
+        } else {
+            BlendMode::Normal
+        };
         self
     }
 
@@ -231,7 +258,10 @@ impl Shadow {
     }
 
     pub fn max_extent(&self) -> f32 {
-        self.layers.iter().map(|l| l.extent.max(l.softness)).fold(0.0, f32::max)
+        self.layers
+            .iter()
+            .map(|l| l.extent.max(l.softness))
+            .fold(0.0, f32::max)
     }
 
     pub fn max_softness(&self) -> f32 {
@@ -243,7 +273,15 @@ impl From<Shadow> for ShadowSpec {
     fn from(s: Shadow) -> Self {
         ShadowSpec {
             color: s.color,
-            layers: s.layers.into_iter().map(|l| ShadowLayerExt { softness: l.softness, extent: l.extent, opacity: l.opacity }).collect(),
+            layers: s
+                .layers
+                .into_iter()
+                .map(|l| ShadowLayerExt {
+                    softness: l.softness,
+                    extent: l.extent,
+                    opacity: l.opacity,
+                })
+                .collect(),
             spread: s.spread,
             offset: match s.offset {
                 ShadowOffset::Elevation => [0.0, 0.0],
@@ -257,7 +295,19 @@ impl From<Shadow> for ShadowSpec {
 
 impl Default for Shadow {
     fn default() -> Self {
-        Self { color: Color::BLACK, layers: vec![], spread: 0.0, offset: ShadowOffset::Explicit { offset_x: 0.0, offset_y: 0.0 }, inset: false, elevation: 0.0, blend: BlendMode::Normal, shape: ShadowShape::Box }
+        Self {
+            color: Color::BLACK,
+            layers: vec![],
+            spread: 0.0,
+            offset: ShadowOffset::Explicit {
+                offset_x: 0.0,
+                offset_y: 0.0,
+            },
+            inset: false,
+            elevation: 0.0,
+            blend: BlendMode::Normal,
+            shape: ShadowShape::Box,
+        }
     }
 }
 
@@ -266,7 +316,9 @@ impl FromStr for Shadow {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
         let s = s.trim();
-        if s.is_empty() { return Err("empty".into()); }
+        if s.is_empty() {
+            return Err("empty".into());
+        }
         let lower = s.to_lowercase();
         if lower == "none" {
             return Ok(Shadow::elevation(0.0));
@@ -278,9 +330,13 @@ impl FromStr for Shadow {
             rest = rest["inset ".len()..].trim();
         }
         if let Ok(e) = rest.parse::<f32>() {
-            if e == 0.0 { return Ok(Shadow::elevation(0.0)); }
+            if e == 0.0 {
+                return Ok(Shadow::elevation(0.0));
+            }
             let mut sh = Shadow::elevation(e);
-            if inset { sh = sh.inset(); }
+            if inset {
+                sh = sh.inset();
+            }
             return Ok(sh);
         }
         let parts: Vec<String> = rest
@@ -288,26 +344,58 @@ impl FromStr for Shadow {
             .filter(|x| !x.is_empty())
             .map(|x| x.to_string())
             .collect();
-        if parts.is_empty() { return Err("bad".into()); }
+        if parts.is_empty() {
+            return Err("bad".into());
+        }
         let sh = match parts.as_slice() {
-            [ox, oy, blur] => Shadow::web_like(ox.parse::<f32>().unwrap_or(0.0), oy.parse::<f32>().unwrap_or(0.0), blur.parse::<f32>().unwrap_or(0.0), 0.0, Color::BLACK),
+            [ox, oy, blur] => Shadow::web_like(
+                ox.parse::<f32>().unwrap_or(0.0),
+                oy.parse::<f32>().unwrap_or(0.0),
+                blur.parse::<f32>().unwrap_or(0.0),
+                0.0,
+                Color::BLACK,
+            ),
             [ox, oy, blur, spread] => {
                 if let Ok(sp) = spread.parse::<f32>() {
-                    Shadow::web_like(ox.parse::<f32>().unwrap_or(0.0), oy.parse::<f32>().unwrap_or(0.0), blur.parse::<f32>().unwrap_or(0.0), sp, Color::BLACK)
+                    Shadow::web_like(
+                        ox.parse::<f32>().unwrap_or(0.0),
+                        oy.parse::<f32>().unwrap_or(0.0),
+                        blur.parse::<f32>().unwrap_or(0.0),
+                        sp,
+                        Color::BLACK,
+                    )
                 } else {
                     let c: Color = spread.as_str().into();
-                    Shadow::web_like(ox.parse::<f32>().unwrap_or(0.0), oy.parse::<f32>().unwrap_or(0.0), blur.parse::<f32>().unwrap_or(0.0), 0.0, c)
+                    Shadow::web_like(
+                        ox.parse::<f32>().unwrap_or(0.0),
+                        oy.parse::<f32>().unwrap_or(0.0),
+                        blur.parse::<f32>().unwrap_or(0.0),
+                        0.0,
+                        c,
+                    )
                 }
             }
             [ox, oy, blur, spread, color] => {
                 if let Ok(sp) = spread.parse::<f32>() {
                     let c: Color = color.as_str().into();
-                    Shadow::web_like(ox.parse::<f32>().unwrap_or(0.0), oy.parse::<f32>().unwrap_or(0.0), blur.parse::<f32>().unwrap_or(0.0), sp, c)
-                } else { return Err("bad".into()); }
+                    Shadow::web_like(
+                        ox.parse::<f32>().unwrap_or(0.0),
+                        oy.parse::<f32>().unwrap_or(0.0),
+                        blur.parse::<f32>().unwrap_or(0.0),
+                        sp,
+                        c,
+                    )
+                } else {
+                    return Err("bad".into());
+                }
             }
             _ => return Err("bad".into()),
         };
-        if inset { Ok(sh.inset()) } else { Ok(sh) }
+        if inset {
+            Ok(sh.inset())
+        } else {
+            Ok(sh)
+        }
     }
 }
 

@@ -12,12 +12,42 @@ pub struct Color {
 }
 
 impl Color {
-    pub const TRANSPARENT: Self = Self { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
-    pub const BLACK: Self = Self { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
-    pub const WHITE: Self = Self { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
-    pub const RED: Self = Self { r: 1.0, g: 0.0, b: 0.0, a: 1.0 };
-    pub const GREEN: Self = Self { r: 0.0, g: 1.0, b: 0.0, a: 1.0 };
-    pub const BLUE: Self = Self { r: 0.0, g: 0.0, b: 1.0, a: 1.0 };
+    pub const TRANSPARENT: Self = Self {
+        r: 0.0,
+        g: 0.0,
+        b: 0.0,
+        a: 0.0,
+    };
+    pub const BLACK: Self = Self {
+        r: 0.0,
+        g: 0.0,
+        b: 0.0,
+        a: 1.0,
+    };
+    pub const WHITE: Self = Self {
+        r: 1.0,
+        g: 1.0,
+        b: 1.0,
+        a: 1.0,
+    };
+    pub const RED: Self = Self {
+        r: 1.0,
+        g: 0.0,
+        b: 0.0,
+        a: 1.0,
+    };
+    pub const GREEN: Self = Self {
+        r: 0.0,
+        g: 1.0,
+        b: 0.0,
+        a: 1.0,
+    };
+    pub const BLUE: Self = Self {
+        r: 0.0,
+        g: 0.0,
+        b: 1.0,
+        a: 1.0,
+    };
 
     pub const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Self {
         Self { r, g, b, a }
@@ -52,7 +82,13 @@ impl Color {
     }
 
     pub const fn lerp(self, other: Self, t: f32) -> Self {
-        let t = if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t };
+        let t = if t < 0.0 {
+            0.0
+        } else if t > 1.0 {
+            1.0
+        } else {
+            t
+        };
         Self {
             r: self.r + (other.r - self.r) * t,
             g: self.g + (other.g - self.g) * t,
@@ -62,15 +98,30 @@ impl Color {
     }
 
     pub const fn with_alpha(self, a: f32) -> Self {
-        Self { r: self.r, g: self.g, b: self.b, a }
+        Self {
+            r: self.r,
+            g: self.g,
+            b: self.b,
+            a,
+        }
     }
 
     pub const fn scale(self, f: f32) -> Self {
-        Self { r: self.r * f, g: self.g * f, b: self.b * f, a: self.a * f }
+        Self {
+            r: self.r * f,
+            g: self.g * f,
+            b: self.b * f,
+            a: self.a * f,
+        }
     }
 
     pub const fn premul(self) -> Self {
-        Self { r: self.r * self.a, g: self.g * self.a, b: self.b * self.a, a: self.a }
+        Self {
+            r: self.r * self.a,
+            g: self.g * self.a,
+            b: self.b * self.a,
+            a: self.a,
+        }
     }
 
     pub const fn unpremul(self) -> Self {
@@ -78,7 +129,12 @@ impl Color {
             self
         } else {
             let inv = 1.0 / self.a;
-            Self { r: self.r * inv, g: self.g * inv, b: self.b * inv, a: self.a }
+            Self {
+                r: self.r * inv,
+                g: self.g * inv,
+                b: self.b * inv,
+                a: self.a,
+            }
         }
     }
 

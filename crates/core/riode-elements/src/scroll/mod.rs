@@ -2,12 +2,12 @@
 
 pub mod axis;
 pub mod clamp;
-pub mod handle;
 pub mod gesture;
+pub mod handle;
 pub mod view;
 pub mod virtual_view;
 
-pub use axis::{ScrollAxis, finalize_scroll};
+pub use axis::{finalize_scroll, ScrollAxis};
 pub use handle::{use_scroll, OnScroll, RowFn, ScrollHandle, Scrollbar};
 pub use view::{ScrollView, ScrollViewProps, ScrollViewPropsBuilder};
 pub use virtual_view::{VirtualScrollView, VirtualScrollViewProps, VirtualScrollViewPropsBuilder};

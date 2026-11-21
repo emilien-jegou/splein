@@ -186,7 +186,11 @@ impl GlyphAtlas {
                 wgpu::ImageCopyTexture {
                     texture: &self.texture,
                     mip_level: 0,
-                    origin: wgpu::Origin3d { x: u.x, y: u.y, z: 0 },
+                    origin: wgpu::Origin3d {
+                        x: u.x,
+                        y: u.y,
+                        z: 0,
+                    },
                     aspect: wgpu::TextureAspect::All,
                 },
                 &u.data,

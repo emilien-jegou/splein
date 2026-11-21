@@ -5,11 +5,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use crate::dsl::element::Element;
-use crate::dsl::reconciler::replace_child;
 use crate::dsl::reconciler::reconcile;
+use crate::dsl::reconciler::replace_child;
 use crate::dsl::IntoElement;
 use crate::foundation::{Color, DamageRegion, DamageRing, Key, Point, ResolvedRect, Transform};
 use crate::hot_reload::{HotReload, HotReloadStats, ReloadReport, SharedFactory};
+use crate::input::selection::ContentSpan;
 use crate::input::{CursorIcon, KeyEvent, PointerEvent, PointerOutcome, WheelInfo};
 use crate::reactive::{Cx, ReactiveRuntime, Signal};
 use crate::runtime::diagnostics::EngineDiagnostics;
@@ -21,7 +22,6 @@ use crate::runtime::FrameReport;
 use crate::scene::{LayerId, Scene};
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId, SubscriberRouter};
-use crate::input::selection::ContentSpan;
 
 /// Single-point facade managing the UI tree, reactive runtime, and scene compilation.
 pub struct Engine {
@@ -134,6 +134,12 @@ impl Engine {
     #[inline(always)]
     pub fn logical_size(&self) -> (u32, u32) {
         self.logical_size
+    }
+
+    /// Frame ID that the next call to [`Engine::frame`] will produce.
+    #[doc(hidden)]
+    pub fn next_frame_index(&self) -> u64 {
+        self.frame_counter.wrapping_add(1)
     }
 
     /// Configures the base background clear color.
@@ -524,10 +530,8 @@ impl Engine {
         let (w, h) = self.logical_size;
         self.frame_counter = self.frame_counter.wrapping_add(1);
         let _frame_trace = crate::runtime::frame_trace::enter(self.frame_counter);
-        crate::runtime::frame_trace::event(
-            "frame.begin",
-            format_args!("size={}x{}", w, h),
-        );
+        let _frame_profile = crate::runtime::frame_profile::enter(self.frame_counter);
+        crate::runtime::frame_trace::event("frame.begin", format_args!("size={}x{}", w, h));
         // Age the resize window once per frame (see resize()).
         self.scheduler.arena.tick_resize_window();
 
@@ -788,7 +792,11 @@ impl Engine {
                 return false;
             }
             let node = arena.get(id);
-            node.state.input.handlers.get().is_some_and(|h| h.key.is_some())
+            node.state
+                .input
+                .handlers
+                .get()
+                .is_some_and(|h| h.key.is_some())
                 || node.kind.primitive().is_some_and(|p| p.selectable())
         })
     }

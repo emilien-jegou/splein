@@ -40,7 +40,12 @@ fn row(index: usize) -> Element {
         .width(Size::Fill)
         .height(ROW_H)
         .material(Material::empty())
-        .child(text(format!("row {index:02} — pack my box")).size(14.0).color(ink()).into_element())
+        .child(
+            text(format!("row {index:02} — pack my box"))
+                .size(14.0)
+                .color(ink())
+                .into_element(),
+        )
         .into_element()
 }
 
@@ -86,12 +91,17 @@ impl riode_core::scene::SceneSink for CollectingSink {
     fn push_clip(&mut self, _c: &riode_core::scene::PlacedClip) {}
     fn pop_clip(&mut self) {}
     fn material(&mut self, m: &riode_core::scene::PlacedMaterial) {
-        let y = m.transform.transform_point(Point::new(m.rect.x, m.rect.y)).y;
-        self.bg.insert(((y + self.scroll) / ROW_H).round().max(0.0) as usize, y);
+        let y = m
+            .transform
+            .transform_point(Point::new(m.rect.x, m.rect.y))
+            .y;
+        self.bg
+            .insert(((y + self.scroll) / ROW_H).round().max(0.0) as usize, y);
     }
     fn glyphs(&mut self, g: &riode_core::scene::PlacedGlyphs) {
         let y = g.transform.transform_point(g.origin).y;
-        self.glyphs.insert(((y + self.scroll) / ROW_H).round().max(0.0) as usize, y);
+        self.glyphs
+            .insert(((y + self.scroll) / ROW_H).round().max(0.0) as usize, y);
     }
 }
 
@@ -106,8 +116,16 @@ fn rows_present(engine: &Engine, scroll: f32) -> (BTreeSet<usize>, BTreeSet<usiz
     }
     let band = |y: f32| y > -ROW_H && y < VIEW_H + ROW_H;
     (
-        sink.bg.into_iter().filter(|(_, y)| band(*y)).map(|(r, _)| r).collect(),
-        sink.glyphs.into_iter().filter(|(_, y)| band(*y)).map(|(r, _)| r).collect(),
+        sink.bg
+            .into_iter()
+            .filter(|(_, y)| band(*y))
+            .map(|(r, _)| r)
+            .collect(),
+        sink.glyphs
+            .into_iter()
+            .filter(|(_, y)| band(*y))
+            .map(|(r, _)| r)
+            .collect(),
     )
 }
 
@@ -127,7 +145,9 @@ fn scroll_rows_stay_in_scene() {
     let max_scroll = ROWS as f32 * ROW_H - VIEW_H; // 1042
     let mut failures: Vec<String> = Vec::new();
 
-    for s in [0.0f32, 120.0, 240.0, 400.0, 528.0, 600.0, 700.0, 850.0, 1000.0, max_scroll] {
+    for s in [
+        0.0f32, 120.0, 240.0, 400.0, 528.0, 600.0, 700.0, 850.0, 1000.0, max_scroll,
+    ] {
         offset.set(s);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -145,12 +165,16 @@ fn scroll_rows_stay_in_scene() {
                 top + 18.0 > 0.0 && top < VIEW_H
             })
             .collect();
-        let missing_glyphs: Vec<usize> = expected_glyphs.iter().filter(|r| !glyphs.contains(r)).copied().collect();
-        println!(
-            "scroll={s:6.1}: glyphs {glyphs:?} | missing glyphs {missing_glyphs:?}"
-        );
+        let missing_glyphs: Vec<usize> = expected_glyphs
+            .iter()
+            .filter(|r| !glyphs.contains(r))
+            .copied()
+            .collect();
+        println!("scroll={s:6.1}: glyphs {glyphs:?} | missing glyphs {missing_glyphs:?}");
         if !missing_glyphs.is_empty() {
-            failures.push(format!("scroll={s}: rows {missing_glyphs:?} emit NO glyphs in the scene"));
+            failures.push(format!(
+                "scroll={s}: rows {missing_glyphs:?} emit NO glyphs in the scene"
+            ));
         }
     }
 
@@ -160,4 +184,3 @@ fn scroll_rows_stay_in_scene() {
         failures.join("\n")
     );
 }
-

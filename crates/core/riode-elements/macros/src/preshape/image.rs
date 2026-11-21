@@ -36,7 +36,9 @@ pub fn bake_image(
             warn_missing_asset("bake_image", rel_path, &full_path, &err);
             let w = target_w.unwrap_or(1.0).round() as u32;
             let h = target_h.unwrap_or(1.0).round() as u32;
-            return Ok(BakedAsset { tokens: empty_image_source(w.max(1), h.max(1)) });
+            return Ok(BakedAsset {
+                tokens: empty_image_source(w.max(1), h.max(1)),
+            });
         }
     };
 
@@ -47,7 +49,12 @@ pub fn bake_image(
     {
         Ok((w, h)) => (w as f32, h as f32),
         Err(err) => {
-            warn_missing_asset("bake_image", rel_path, &full_path, &std::io::Error::new(std::io::ErrorKind::InvalidData, err));
+            warn_missing_asset(
+                "bake_image",
+                rel_path,
+                &full_path,
+                &std::io::Error::new(std::io::ErrorKind::InvalidData, err),
+            );
             (1.0, 1.0)
         }
     };
@@ -58,16 +65,38 @@ pub fn bake_image(
     let (pw, ph) = calculate_dimensions(orig_w, orig_h, target_w, target_h);
 
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".into());
-    let db = Maiodb::open_workspace(std::path::Path::new(&manifest_dir))
-        .map_err(|e| syn::Error::new(proc_macro2::Span::call_site(), format!("Failed to open workspace maiodb: {e}")))?;
+    let db = Maiodb::open_workspace(std::path::Path::new(&manifest_dir)).map_err(|e| {
+        syn::Error::new(
+            proc_macro2::Span::call_site(),
+            format!("Failed to open workspace maiodb: {e}"),
+        )
+    })?;
 
     let callsite = format!("{}:{}", rel_path, pw);
-    let source = AssetSource::Path { path: full_path.clone(), content_hash };
-    let task = AssetTask::new(source, &MacroImageTask { width: pw, height: ph }, Some(callsite))
-        .map_err(|e| syn::Error::new(proc_macro2::Span::call_site(), format!("Task encoding failed: {e}")))?;
+    let source = AssetSource::Path {
+        path: full_path.clone(),
+        content_hash,
+    };
+    let task = AssetTask::new(
+        source,
+        &MacroImageTask {
+            width: pw,
+            height: ph,
+        },
+        Some(callsite),
+    )
+    .map_err(|e| {
+        syn::Error::new(
+            proc_macro2::Span::call_site(),
+            format!("Task encoding failed: {e}"),
+        )
+    })?;
 
     let asset_id = db.register(&task).map_err(|e| {
-        syn::Error::new(proc_macro2::Span::call_site(), format!("maio registration failed: {e}"))
+        syn::Error::new(
+            proc_macro2::Span::call_site(),
+            format!("maio registration failed: {e}"),
+        )
     })?;
 
     let id_bytes = asset_id.as_bytes();
@@ -110,16 +139,27 @@ pub fn include_image_impl(input: proc_macro::TokenStream) -> syn::Result<TokenSt
     let parser = Punctuated::<Lit, Token![,]>::parse_terminated;
     let args: Vec<Lit> = parser.parse(input)?.into_iter().collect();
     if args.len() != 3 {
-        return Err(syn::Error::new(proc_macro2::Span::call_site(), "expected include_image!(path, w, h)"));
+        return Err(syn::Error::new(
+            proc_macro2::Span::call_site(),
+            "expected include_image!(path, w, h)",
+        ));
     }
     let path = match &args[0] {
         Lit::Str(s) => s.value(),
-        _ => return Err(syn::Error::new_spanned(&args[0], "first arg must be path string")),
+        _ => {
+            return Err(syn::Error::new_spanned(
+                &args[0],
+                "first arg must be path string",
+            ))
+        }
     };
     let int_arg = |lit: &Lit, what: &str| -> syn::Result<u32> {
         match lit {
             Lit::Int(v) => v.base10_parse::<u32>(),
-            _ => Err(syn::Error::new_spanned(lit, format!("{what} must be positive integer"))),
+            _ => Err(syn::Error::new_spanned(
+                lit,
+                format!("{what} must be positive integer"),
+            )),
         }
     };
     let (w, h) = (int_arg(&args[1], "width")?, int_arg(&args[2], "height")?);

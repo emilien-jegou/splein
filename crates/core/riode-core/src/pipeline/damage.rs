@@ -4,7 +4,6 @@ use crate::foundation::{DamageRegion, Point, ResolvedRect, Transform};
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId};
 
-
 /// Damage calculation plan containing aggregated damaged regions and removed node bounds.
 #[derive(Clone, Debug, Default)]
 pub struct DamagePlan {
@@ -247,7 +246,10 @@ fn expand_nested_shifts(plan: &mut DamagePlan) {
 /// not itself; the recursive walk threads it down via `next_clip`). The
 /// viewport half exists for Fast Path 2 roots, where the walk starts mid-tree
 /// and never passes the viewport node itself.
-fn ancestor_clipping(arena: &TreeArena, id: NodeId) -> (Option<ResolvedRect>, Option<ResolvedRect>) {
+fn ancestor_clipping(
+    arena: &TreeArena,
+    id: NodeId,
+) -> (Option<ResolvedRect>, Option<ResolvedRect>) {
     let mut clip: Option<ResolvedRect> = None;
     let mut viewport: Option<ResolvedRect> = None;
     let mut current = arena.parent(id);
@@ -398,9 +400,7 @@ fn resolve_spatial_and_damage(
                         damage.push_scroll_shift(viewport, Point::new(dx, dy));
                         // The blit moves overlay pixels (thumb, sticky) that
                         // do not move with content — repair their destinations.
-                        if let Some(vp) =
-                            scroll_viewport_node(arena, id, scroll_viewport)
-                        {
+                        if let Some(vp) = scroll_viewport_node(arena, id, scroll_viewport) {
                             repair_scroll_overlays(arena, id, vp, Point::new(dx, dy), damage);
                         }
                     }
@@ -461,14 +461,16 @@ fn resolve_spatial_and_damage(
         // A node whose move an ancestor shift already covers stays silent
         // unless it changed itself (measure/layout/paint): the ancestor's
         // blit moved its old pixels and the strip covers the rest.
-        let self_changed = node.state.core.dirty.contains(
-            DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
-        );
+        let self_changed = node
+            .state
+            .core
+            .dirty
+            .contains(DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT);
         if !shifted
             && (!ancestor_shifted || self_changed)
             && (old != full_bounds || old_flow != Some(flow_bounds))
         {
-                match active_clip {
+            match active_clip {
                 Some(clip) => {
                     damage.push(old.intersect(&clip));
                     damage.push(full_bounds.intersect(&clip));

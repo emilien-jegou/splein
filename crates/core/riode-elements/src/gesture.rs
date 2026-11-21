@@ -1,11 +1,11 @@
 // Responsibility: Drag gesture pointer tracking, grab offset calculation, and velocity release handoff.
 
-use std::rc::Rc;
 use crate::group::handlers::Behavior;
 use crate::group::GroupElement;
 use riode_core::foundation::geometry::Point;
 use riode_core::input::{DragInfo, PointerEvent};
 use riode_core::reactive::{use_signal, Signal};
+use std::rc::Rc;
 
 type PointerCallback = Rc<dyn Fn(&PointerEvent)>;
 type DragCallback = Rc<dyn Fn(&DragInfo)>;
@@ -52,7 +52,14 @@ impl Drag {
 
 impl Behavior for Drag {
     fn attach(self, row: GroupElement) -> GroupElement {
-        let Self { at, held, grab, on_grab, on_step, on_end } = self;
+        let Self {
+            at,
+            held,
+            grab,
+            on_grab,
+            on_step,
+            on_end,
+        } = self;
         let grab_cb = on_grab;
         let step_cb = on_step;
         let end_cb = on_end;
@@ -61,21 +68,29 @@ impl Behavior for Drag {
         row.on_pointer_down(move |e: &PointerEvent| {
             grab.set(e.position);
             held.set(true);
-            if let Some(g) = grab_cb.as_ref() { g(e); }
+            if let Some(g) = grab_cb.as_ref() {
+                g(e);
+            }
         })
         .on_drag_start(move |info: &DragInfo| {
             at.set(Some(info.position));
-            if let Some(s) = step_start.as_ref() { s(info); }
+            if let Some(s) = step_start.as_ref() {
+                s(info);
+            }
         })
         .on_drag_step({
             let step_cb = step_cb.clone();
             move |info: &DragInfo| {
                 at.set(Some(info.position));
-                if let Some(s) = step_cb.as_ref() { s(info); }
+                if let Some(s) = step_cb.as_ref() {
+                    s(info);
+                }
             }
         })
         .on_drag_end(move |info: &DragInfo| {
-            if let Some(e) = end_cb.as_ref() { e(info); }
+            if let Some(e) = end_cb.as_ref() {
+                e(info);
+            }
             at.set(None);
             held.set(false);
         })

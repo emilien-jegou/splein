@@ -32,7 +32,8 @@ The public client API records a bounded warmup/sample window and requests
 desktop event-loop exit after the final sample. The manifest runner additionally
 supplies declared marker/metric demand, timeseries limits, and provenance.
 Unbounded legacy recording is retired; the stored-run reader remains available
-for historical data.
+for current schema-3 runs only. Older database schemas and legacy run schemas
+are rejected; the client has no migration or export path for historical stores.
 
 ## Mark workload boundaries
 

@@ -59,7 +59,10 @@ impl DylibReloader {
         let gen = self.generation;
         let dest = self.staging_dir.join(format!("libhot_{gen}.so"));
         if let Err(e) = std::fs::copy(self.path_ref(), &dest) {
-            tracing::warn!("riode: failed to snapshot {}: {e}", self.source_path.display());
+            tracing::warn!(
+                "riode: failed to snapshot {}: {e}",
+                self.source_path.display()
+            );
             return false;
         }
 
@@ -69,7 +72,9 @@ impl DylibReloader {
                     self.retired.push(old);
                 }
                 if gen >= 2 {
-                    let _ = std::fs::remove_file(self.staging_dir.join(format!("libhot_{}.so", gen - 2)));
+                    let _ = std::fs::remove_file(
+                        self.staging_dir.join(format!("libhot_{}.so", gen - 2)),
+                    );
                 }
                 self.generation += 1;
                 self.loaded_mtime = Some(mtime);

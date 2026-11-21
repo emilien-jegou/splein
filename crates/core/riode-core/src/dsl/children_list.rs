@@ -23,10 +23,7 @@ where
     ChildSegment::Static(elements)
 }
 
-pub fn index_keyed_list<T, F>(
-    items: impl IntoIterator<Item = T>,
-    row_fn: F,
-) -> ChildSegment
+pub fn index_keyed_list<T, F>(items: impl IntoIterator<Item = T>, row_fn: F) -> ChildSegment
 where
     F: Fn(usize, T) -> Element + 'static,
     T: 'static,

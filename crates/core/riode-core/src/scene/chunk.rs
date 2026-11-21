@@ -119,7 +119,8 @@ impl SceneChunk {
         }
     }
 
-    pub fn with_layer(bounds: ResolvedRect, abs_origin: Point, layer_id: LayerId) -> Self {        Self {
+    pub fn with_layer(bounds: ResolvedRect, abs_origin: Point, layer_id: LayerId) -> Self {
+        Self {
             bounds,
             abs_origin,
             trace_owner: None,

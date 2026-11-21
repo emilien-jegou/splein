@@ -6,7 +6,6 @@ use riode::prelude::*;
 
 #[component(name = "scroll_demo::Page")]
 pub fn Page() -> impl IntoElement {
-    let virtual_auto_scroll = benchmark_virtual_auto_scroll();
     let clock = use_frame_clock();
     let t = clock.map(|secs| {
         let phase = (secs % 16.0) / 16.0;
@@ -26,58 +25,20 @@ pub fn Page() -> impl IntoElement {
     let dir = use_signal(1.0f32);
     {
         let sc = sc.clone();
-        let enabled = !virtual_auto_scroll;
-        use_interval(
-            if enabled {
-                1.0 / AUTO_SCROLL_HZ as f32
-            } else {
-                1_000_000.0
-            },
-            move || {
-                if !enabled {
-                    return;
-                }
-                let (cur, max) = (sc.offset.get(), sc.max.get());
-                if cur >= max {
-                    dir.set(-1.0);
-                } else if cur <= 0.0 {
-                    dir.set(1.0);
-                }
-                sc.scroll_by(dir.get() * AUTO_SCROLL_STEP_PX);
-            },
-        );
+        use_interval(1.0 / AUTO_SCROLL_HZ as f32, move || {
+            let (cur, max) = (sc.offset.get(), sc.max.get());
+            if cur >= max {
+                dir.set(-1.0);
+            } else if cur <= 0.0 {
+                dir.set(1.0);
+            }
+            sc.scroll_by(dir.get() * AUTO_SCROLL_STEP_PX);
+        });
     }
 
     let vsc = use_scroll(0.0);
-    {
-        let vsc = vsc.clone();
-        let enabled = virtual_auto_scroll;
-        use_interval(
-            if enabled {
-                1.0 / AUTO_SCROLL_HZ as f32
-            } else {
-                1_000_000.0
-            },
-            move || {
-                if !enabled {
-                    return;
-                }
-                let (cur, max) = (vsc.offset.get(), vsc.max.get());
-                let next = if cur >= max {
-                    0.0
-                } else {
-                    (cur + AUTO_SCROLL_STEP_PX).min(max)
-                };
-                vsc.scroll_to(next);
-            },
-        );
-    }
-    let virtual_rows = benchmark_virtual_row_count();
-    let copy = if virtual_auto_scroll {
-        "Rows 1-3 drift at ~20px/s. Row 4 remains stationary while row 5 advances through the virtualized list at a fixed step. The SELECTION card is selectable text: drag for the band, double-click for a word, Ctrl+C copies."
-    } else {
-        "Rows 1-3 drift at ~20px/s. Row 4 auto-scrolls a 24-row ScrollView; row 5 is a manually-driven VirtualScrollView (wheel, drag, thumb, keys). The SELECTION card is selectable text: drag for the band, double-click for a word, Ctrl+C copies."
-    };
+    let virtual_rows = VIRTUAL_ROW_COUNT;
+    let copy = "Rows 1-3 drift at ~20px/s. Row 4 auto-scrolls a 24-row ScrollView; row 5 is a manually-driven VirtualScrollView (wheel, drag, thumb, keys). The SELECTION card is selectable text: drag for the band, double-click for a word, Ctrl+C copies.";
 
     view! {
         <Shell

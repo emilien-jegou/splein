@@ -184,7 +184,6 @@ fn parse_arm_shape(
     Ok((pat, guard))
 }
 
-
 pub fn expand(node: &MatchNode) -> syn::Result<TokenStream2> {
     let scrut = &node.scrut;
     let mut arms = Vec::new();

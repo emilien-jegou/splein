@@ -66,7 +66,12 @@ pub fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
                     };
                     quote! { ::riode::internal::IntoElement::into_element(#inner) }
                 }
-                _ => return Err(syn::Error::new_spanned(single, "view!: unsupported root node")),
+                _ => {
+                    return Err(syn::Error::new_spanned(
+                        single,
+                        "view!: unsupported root node",
+                    ))
+                }
             };
 
             let body = flow.splice(expr)?;

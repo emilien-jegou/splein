@@ -3,20 +3,20 @@
 #![cfg_attr(not(feature = "text-runtime"), allow(dead_code))]
 use std::cell::RefCell;
 
-use riode_core::foundation::{Constraints, IntrinsicSize};
 use crate::text::align::apply_alignment;
+use crate::text::config::TextShapeParams;
 use crate::text::engine::ParleyEngine;
 use crate::text::fonts::FontStyle;
 use crate::text::layout::TextLayout;
-use crate::text::wrap::TextWrap;
-use crate::text::config::TextShapeParams;
 #[cfg(feature = "text-runtime")]
 use crate::text::runs::extract_lines;
+use crate::text::wrap::TextWrap;
 #[cfg(feature = "text-runtime")]
 use parley::{
     FontFamily, FontStyle as ParleyStyle, FontWeight, Layout, LayoutContext, LineHeight,
     OverflowWrap, StyleProperty, TextWrapMode,
 };
+use riode_core::foundation::{Constraints, IntrinsicSize};
 
 // Scratch layout space, one per thread: Parley's documented sharing
 // granularity. A single global context behind a mutex would serialize every
@@ -169,17 +169,20 @@ fn shape_at_width(
     // wins. Fonts without the axis ignore the setting, and this never varies
     // for identical cache keys (size + family are both keyed), so cached
     // layouts stay consistent.
-    let mut parley_variations: Vec<parley::FontVariation> =
-        params.variations.iter().map(|v| parley::FontVariation::new(parley::setting::Tag::from_bytes(v.tag), v.value)).collect();
-    let caller_opsz = params
+    let mut parley_variations: Vec<parley::FontVariation> = params
         .variations
         .iter()
-        .any(|v| v.tag == *b"opsz");
+        .map(|v| parley::FontVariation::new(parley::setting::Tag::from_bytes(v.tag), v.value))
+        .collect();
+    let caller_opsz = params.variations.iter().any(|v| v.tag == *b"opsz");
     if !caller_opsz {
         if let Some((min, max)) = engine.family_opsz_range(fcx, family_name.as_deref()) {
             let opsz = safe_size.clamp(min, max);
             if let Some(v) = crate::text::fonts::FontVariation::named("opsz", opsz) {
-                parley_variations.push(parley::FontVariation::new(parley::setting::Tag::from_bytes(v.tag), v.value));
+                parley_variations.push(parley::FontVariation::new(
+                    parley::setting::Tag::from_bytes(v.tag),
+                    v.value,
+                ));
             }
         }
     }
@@ -260,13 +263,7 @@ fn balance_best_width(
 
     let mut probe = *params;
     probe.wrap = TextWrap::Wrap;
-    let greedy = shape_at_width(
-        engine,
-        fcx,
-        text,
-        &probe,
-        Some(avail),
-    );
+    let greedy = shape_at_width(engine, fcx, text, &probe, Some(avail));
     let target_count = greedy.lines.len();
     if !(2..=MAX_BALANCED_LINES).contains(&target_count) {
         return avail;

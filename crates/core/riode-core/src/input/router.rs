@@ -1,17 +1,17 @@
 // Single responsibility: Routing pointer events through the hit chain to per-node handlers.
 
-use super::selection::{
-    current_selection, selectable, ActiveSelection, PendingPress,
-};
+use super::selection::{current_selection, selectable, ActiveSelection, PendingPress};
 use crate::foundation::Key;
 use crate::foundation::Point;
-use crate::input::event::{ClickInfo, CursorIcon, HoverInfo, PointerEvent, PointerPhase, WheelInfo};
+use crate::input::event::{
+    ClickInfo, CursorIcon, HoverInfo, PointerEvent, PointerPhase, WheelInfo,
+};
 use crate::input::handlers::Propagation;
 use crate::input::hit::{hit_chain, HitNode, HitTest};
 use crate::input::keyboard::{KeyCode, KeyEvent};
 use crate::input::tracker::{PointerTracker, TrackerChange};
-use crate::tree::TreeArena;
 use crate::tree::NodeId;
+use crate::tree::TreeArena;
 
 #[derive(Default, Debug)]
 pub struct PointerOutcome {
@@ -101,9 +101,15 @@ impl PointerRouter {
         self.clipboard.as_deref()
     }
 
-    pub fn advance_clock(&mut self, dt: f32) { self.clock += dt; }
-    pub fn advance_wall(&mut self, dt: f32) { self.wall_now += dt; }
-    pub fn clear_hover(&mut self) { self.hovered = None; }
+    pub fn advance_clock(&mut self, dt: f32) {
+        self.clock += dt;
+    }
+    pub fn advance_wall(&mut self, dt: f32) {
+        self.wall_now += dt;
+    }
+    pub fn clear_hover(&mut self) {
+        self.hovered = None;
+    }
 
     pub fn cancel_gesture(&mut self) {
         self.clear_hover();
@@ -147,14 +153,18 @@ impl PointerRouter {
                     }
                     self.press_chain = press_chain;
                     let draggable = self.press_chain.iter().any(|id| {
-                        arena.get(*id).state.input.handlers.handles_drag() || selectable(&*arena, *id)
+                        arena.get(*id).state.input.handlers.handles_drag()
+                            || selectable(&*arena, *id)
                     });
                     self.tracker.set_drag_enabled(draggable);
                     if absorbs_handlers_only(&*arena, target) {
                         for &id in &self.press_chain {
-                            let (fired, stopped) = fire(&*arena, id, |h| h.fire_pointer_down(event));
+                            let (fired, stopped) =
+                                fire(&*arena, id, |h| h.fire_pointer_down(event));
                             handled |= fired;
-                            if stopped { break; }
+                            if stopped {
+                                break;
+                            }
                         }
                     } else {
                         handled |= absorbed;
@@ -175,32 +185,60 @@ impl PointerRouter {
                 for hit in &self.chain {
                     let (fired, stopped) = fire(&*arena, hit.id, |h| h.fire_pointer_move(event));
                     handled |= fired;
-                    if stopped { break; }
+                    if stopped {
+                        break;
+                    }
                 }
                 if self.tracker.is_dragging() {
-                    handled |= self.deliver_to(&*arena, captured, |h, info| h.drag_step.as_ref().map(|f| f(info)), event.position, true);
+                    handled |= self.deliver_to(
+                        &*arena,
+                        captured,
+                        |h, info| h.drag_step.as_ref().map(|f| f(info)),
+                        event.position,
+                        true,
+                    );
                     self.extend_active_selection(arena, event.position);
                 }
             }
             TrackerChange::DragStarted => {
-                handled |= self.deliver_to(&*arena, captured, |h, info| h.drag_start.as_ref().map(|f| f(info)), event.position, true);
+                handled |= self.deliver_to(
+                    &*arena,
+                    captured,
+                    |h, info| h.drag_start.as_ref().map(|f| f(info)),
+                    event.position,
+                    true,
+                );
                 self.pending_collapse = None;
                 self.extend_active_selection(arena, event.position);
             }
             TrackerChange::Dragged => {
-                handled |= self.deliver_to(&*arena, captured, |h, info| h.drag_step.as_ref().map(|f| f(info)), event.position, true);
+                handled |= self.deliver_to(
+                    &*arena,
+                    captured,
+                    |h, info| h.drag_step.as_ref().map(|f| f(info)),
+                    event.position,
+                    true,
+                );
                 self.extend_active_selection(arena, event.position);
             }
             TrackerChange::Released { click } => {
                 for &id in self.press_chain.iter() {
                     let (fired_up, stopped_up) = fire(&*arena, id, |h| h.fire_pointer_up(event));
                     handled |= fired_up;
-                    if stopped_up { break; }
+                    if stopped_up {
+                        break;
+                    }
                     if click > 0 && self.chain.iter().any(|hit| hit.id == id) {
-                        let info = ClickInfo { position: event.position, click_count: click };
-                        let (fired_click, stopped_click) = fire(&*arena, id, |h| h.fire_click(&info));
+                        let info = ClickInfo {
+                            position: event.position,
+                            click_count: click,
+                        };
+                        let (fired_click, stopped_click) =
+                            fire(&*arena, id, |h| h.fire_click(&info));
                         handled |= fired_click;
-                        if stopped_click { break; }
+                        if stopped_click {
+                            break;
+                        }
                     }
                 }
                 self.press_chain.clear();
@@ -209,7 +247,13 @@ impl PointerRouter {
             }
             TrackerChange::DragEnded => {
                 let position = event.position;
-                handled |= self.deliver_to(&*arena, captured, |h, info| h.drag_end.as_ref().map(|f| f(info)), position, false);
+                handled |= self.deliver_to(
+                    &*arena,
+                    captured,
+                    |h, info| h.drag_end.as_ref().map(|f| f(info)),
+                    position,
+                    false,
+                );
                 self.press_chain.clear();
                 self.pending_collapse = None;
                 handled |= self.update_hover(&*arena, position);
@@ -217,17 +261,27 @@ impl PointerRouter {
         }
 
         PointerOutcome {
-            hovered: self.chain.first().and_then(|hit| arena.get(hit.id).key.clone()),
+            hovered: self
+                .chain
+                .first()
+                .and_then(|hit| arena.get(hit.id).key.clone()),
             captured: self.tracker.capture(),
             dragging: self.tracker.is_dragging(),
             handled,
         }
     }
 
-    pub fn dispatch_wheel(&mut self, arena: &mut TreeArena, root: NodeId, info: &WheelInfo) -> bool {
+    pub fn dispatch_wheel(
+        &mut self,
+        arena: &mut TreeArena,
+        root: NodeId,
+        info: &WheelInfo,
+    ) -> bool {
         let chain = hit_chain(&*arena, root, info.position);
         for hit in &chain {
-            if !arena.is_valid(hit.id) { continue; }
+            if !arena.is_valid(hit.id) {
+                continue;
+            }
             let slot = match arena.get(hit.id).state.input.handlers.get() {
                 Some(handlers) => handlers.wheel.clone(),
                 None => None,
@@ -242,7 +296,9 @@ impl PointerRouter {
     }
 
     fn fire_key_chain(&mut self, arena: &mut TreeArena, key: &KeyEvent) -> bool {
-        let Some(focused) = self.focused.filter(|n| arena.is_valid(*n)) else { return false; };
+        let Some(focused) = self.focused.filter(|n| arena.is_valid(*n)) else {
+            return false;
+        };
         let mut id = Some(focused);
         while let Some(n) = id {
             let slot = match arena.get(n).state.input.handlers.get() {
@@ -263,19 +319,30 @@ impl PointerRouter {
         &mut self,
         arena: &TreeArena,
         target: Option<NodeId>,
-        invoke: fn(&crate::input::handlers::HandlerSet, &crate::input::event::DragInfo) -> Option<Propagation>,
+        invoke: fn(
+            &crate::input::handlers::HandlerSet,
+            &crate::input::event::DragInfo,
+        ) -> Option<Propagation>,
         position: Point,
         held: bool,
     ) -> bool {
-        let Some(target) = target else { return false; };
+        let Some(target) = target else {
+            return false;
+        };
         if !arena.is_valid(target) {
             self.tracker.set_capture(None);
             return false;
         }
-        let start = self.press_chain.iter().position(|id| *id == target).unwrap_or(0);
+        let start = self
+            .press_chain
+            .iter()
+            .position(|id| *id == target)
+            .unwrap_or(0);
         let info = self.tracker.drag_info(position, held);
         for &id in &self.press_chain[start..] {
-            if !arena.is_valid(id) { continue; }
+            if !arena.is_valid(id) {
+                continue;
+            }
             let slot = match arena.get(id).state.input.handlers.get() {
                 Some(handlers) => {
                     let _eval_node = crate::reactive::context::enter_node(id, arena);
@@ -283,14 +350,22 @@ impl PointerRouter {
                 }
                 None => None,
             };
-            if slot.is_some() { return true; }
+            if slot.is_some() {
+                return true;
+            }
         }
         false
     }
 
     fn update_hover(&mut self, arena: &TreeArena, position: Point) -> bool {
-        let next = self.chain.iter().find(|hit| absorbs(arena, hit.id)).map(|hit| hit.id);
-        if next == self.hovered { return false; }
+        let next = self
+            .chain
+            .iter()
+            .find(|hit| absorbs(arena, hit.id))
+            .map(|hit| hit.id);
+        if next == self.hovered {
+            return false;
+        }
         let mut handled = false;
         if let Some(leaving) = self.hovered {
             if arena.is_valid(leaving) {
@@ -307,10 +382,16 @@ impl PointerRouter {
     }
 
     pub fn dispatch_key(&mut self, arena: &mut TreeArena, key: &KeyEvent) -> bool {
-        if matches!(key.code, KeyCode::PageUp | KeyCode::PageDown | KeyCode::Char(' ')) {
+        if matches!(
+            key.code,
+            KeyCode::PageUp | KeyCode::PageDown | KeyCode::Char(' ')
+        ) {
             self.fire_key_chain(arena, key);
         }
-        let Some(node) = self.focused.filter(|n| arena.is_valid(*n) && selectable(arena, *n)) else {
+        let Some(node) = self
+            .focused
+            .filter(|n| arena.is_valid(*n) && selectable(arena, *n))
+        else {
             return self.fire_key_chain(arena, key);
         };
 
@@ -322,7 +403,9 @@ impl PointerRouter {
             if let KeyCode::Char(c) = key.code {
                 if c.eq_ignore_ascii_case(&'c') {
                     if let Some(copied) = self.clipboard_content_for(arena) {
-                        if !copied.is_empty() { self.clipboard = Some(copied); }
+                        if !copied.is_empty() {
+                            self.clipboard = Some(copied);
+                        }
                     }
                     return false;
                 }
@@ -334,12 +417,18 @@ impl PointerRouter {
         // select-all). `None` = not navigation; the router tracks focus, the
         // vertical goal-x memory, and the unchanged-span gate, exactly as
         // before.
-        let Some(primitive) = arena.get(node).kind.primitive_rc() else { return false; };
-        let Some((span, goal)) = primitive.key_on_content(&arena.get(node).state, key, self.key_goal_x) else {
+        let Some(primitive) = arena.get(node).kind.primitive_rc() else {
+            return false;
+        };
+        let Some((span, goal)) =
+            primitive.key_on_content(&arena.get(node).state, key, self.key_goal_x)
+        else {
             return false;
         };
         self.key_goal_x = goal;
-        if current_selection(arena, node) == Some(span) { return false; }
+        if current_selection(arena, node) == Some(span) {
+            return false;
+        }
         self.apply_key_selection(arena, node, span)
     }
 }
@@ -362,7 +451,9 @@ fn fire(
     id: NodeId,
     invoke: impl FnOnce(&crate::input::handlers::HandlerSet) -> Propagation,
 ) -> (bool, bool) {
-    if !arena.is_valid(id) { return (false, false); }
+    if !arena.is_valid(id) {
+        return (false, false);
+    }
     match arena.get(id).state.input.handlers.get() {
         Some(handlers) => {
             let _eval_node = crate::reactive::context::enter_node(id, arena);
@@ -374,7 +465,9 @@ fn fire(
 }
 
 impl Default for PointerRouter {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 #[inline]

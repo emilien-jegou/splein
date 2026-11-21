@@ -66,7 +66,7 @@ impl HandlerSet {
             && self.pointer_move.is_none()
             && self.pointer_enter.is_none()
             && self.pointer_leave.is_none()
-            &&         self.drag_start.is_none()
+            && self.drag_start.is_none()
             && self.drag_step.is_none()
             && self.drag_end.is_none()
             && self.wheel.is_none()

@@ -33,11 +33,7 @@ impl<'a> PaintContext<'a> {
     /// Constructs the compile-pass paint context with every frame input a
     /// leaf's paint implementation may need.
     #[inline(always)]
-    pub fn for_frame(
-        chunk: &'a mut SceneChunk,
-        resize_window: bool,
-        abs_origin_y: f32,
-    ) -> Self {
+    pub fn for_frame(chunk: &'a mut SceneChunk, resize_window: bool, abs_origin_y: f32) -> Self {
         Self {
             chunk,
             resize_window,
@@ -85,11 +81,8 @@ impl<'a> PaintContext<'a> {
 
     /// Appends a shaped glyph-run command.
     pub fn draw_glyphs(&mut self, origin: Point, run: Arc<GlyphRun>, color: Color) {
-        self.chunk.push(SceneCommand::DrawGlyphs {
-            origin,
-            run,
-            color,
-        });
+        self.chunk
+            .push(SceneCommand::DrawGlyphs { origin, run, color });
     }
 
     /// Scopes commands within a 2D affine transformation matrix.

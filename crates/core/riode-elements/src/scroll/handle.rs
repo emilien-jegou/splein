@@ -1,8 +1,8 @@
 // Single responsibility: Scroll signal state, programmatic scroll handles, and configuration enums.
 
-use std::rc::Rc;
 use riode_core::dsl::element::Element;
 use riode_core::reactive::{use_signal, Signal};
+use std::rc::Rc;
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum Scrollbar {
@@ -20,18 +20,26 @@ pub struct ScrollHandle {
 
 impl ScrollHandle {
     pub fn scroll_to(&self, offset: f32) {
+        let _span = riode_core::runtime::frame_profile::enabled()
+            .then(|| tracing::info_span!("ScrollHandle::scroll_to").entered());
         self.offset.set(offset);
     }
 
     pub fn scroll_by(&self, delta: f32) {
+        let _span = riode_core::runtime::frame_profile::enabled()
+            .then(|| tracing::info_span!("ScrollHandle::scroll_by").entered());
         self.offset.set(self.offset.get() + delta);
     }
 
     pub fn scroll_to_index(&self, index: usize, row_size: f32) {
+        let _span = riode_core::runtime::frame_profile::enabled()
+            .then(|| tracing::info_span!("ScrollHandle::scroll_to_index").entered());
         self.offset.set(index as f32 * row_size.max(1.0));
     }
 
     pub fn scroll_into_view(&self, rect_pos: f32, rect_size: f32, view_size: f32) {
+        let _span = riode_core::runtime::frame_profile::enabled()
+            .then(|| tracing::info_span!("ScrollHandle::scroll_into_view").entered());
         let cur = self.offset.get();
         let next = if rect_pos < cur {
             rect_pos

@@ -38,7 +38,18 @@ impl TickerRegistry {
         }
         let mut index = 0;
         while index < self.entries.len() {
-            let keep = self.entries[index].2.advance(dt);
+            let keep = if crate::runtime::frame_profile::enabled() {
+                let (epoch, owner, ticker) = &mut self.entries[index];
+                let owner = owner
+                    .as_ref()
+                    .map(|owner| owner.instance.as_ref())
+                    .unwrap_or("unowned");
+                let label = format!("ticker:{owner}:{}:epoch={epoch}", ticker.trace_name());
+                let _span = tracing::info_span!("ticker", bench_label = label.as_str()).entered();
+                ticker.advance(dt)
+            } else {
+                self.entries[index].2.advance(dt)
+            };
             if keep {
                 index += 1;
             } else {

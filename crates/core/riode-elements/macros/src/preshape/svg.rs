@@ -5,7 +5,9 @@ use quote::quote;
 use syn::{parse::Parser, punctuated::Punctuated, Lit, Token};
 
 use super::image::bake_image;
-use super::util::{bytes_literal, empty_image_source, resolve_asset_path, warn_missing_asset, BakedAsset};
+use super::util::{
+    bytes_literal, empty_image_source, resolve_asset_path, warn_missing_asset, BakedAsset,
+};
 
 pub fn bake_svg(
     rel_path: &str,
@@ -19,22 +21,34 @@ pub fn bake_svg(
             warn_missing_asset("bake_svg", rel_path, &full_path, &err);
             let w = target_w.unwrap_or(1.0).round() as u32;
             let h = target_h.unwrap_or(1.0).round() as u32;
-            return Ok(BakedAsset { tokens: empty_image_source(w.max(1), h.max(1)) });
+            return Ok(BakedAsset {
+                tokens: empty_image_source(w.max(1), h.max(1)),
+            });
         }
     };
 
     let svg_str = String::from_utf8(svg_data).map_err(|_| {
-        syn::Error::new(proc_macro2::Span::call_site(), format!("SVG `{rel_path}` is not UTF-8"))
+        syn::Error::new(
+            proc_macro2::Span::call_site(),
+            format!("SVG `{rel_path}` is not UTF-8"),
+        )
     })?;
 
-    let tree = resvg::usvg::Tree::from_str(&svg_str, &resvg::usvg::Options::default()).map_err(|e| {
-        syn::Error::new(proc_macro2::Span::call_site(), format!("SVG parse failed for `{rel_path}`: {e}"))
-    })?;
+    let tree =
+        resvg::usvg::Tree::from_str(&svg_str, &resvg::usvg::Options::default()).map_err(|e| {
+            syn::Error::new(
+                proc_macro2::Span::call_site(),
+                format!("SVG parse failed for `{rel_path}`: {e}"),
+            )
+        })?;
 
     let orig_w = tree.size().width();
     let orig_h = tree.size().height();
     if !(orig_w > 0.0 && orig_h > 0.0) {
-        return Err(syn::Error::new(proc_macro2::Span::call_site(), format!("SVG `{rel_path}` has zero size")));
+        return Err(syn::Error::new(
+            proc_macro2::Span::call_site(),
+            format!("SVG `{rel_path}` has zero size"),
+        ));
     }
 
     let (lw, lh) = match (target_w, target_h) {
@@ -48,7 +62,10 @@ pub fn bake_svg(
     let ph = (lh.round() as u32).max(1);
 
     let mut pixmap = tiny_skia::Pixmap::new(pw, ph).ok_or_else(|| {
-        syn::Error::new(proc_macro2::Span::call_site(), "SVG pixmap allocation failed")
+        syn::Error::new(
+            proc_macro2::Span::call_site(),
+            "SVG pixmap allocation failed",
+        )
     })?;
 
     resvg::render(
@@ -74,14 +91,22 @@ pub fn include_svg_impl(input: proc_macro::TokenStream) -> syn::Result<TokenStre
     }
     let path = match &args[0] {
         Lit::Str(s) => s.value(),
-        _ => return Err(syn::Error::new_spanned(&args[0], "first argument must be the SVG path string")),
+        _ => {
+            return Err(syn::Error::new_spanned(
+                &args[0],
+                "first argument must be the SVG path string",
+            ))
+        }
     };
     let int_arg = |lit: &Lit, what: &str| -> syn::Result<u32> {
         match lit {
             Lit::Int(v) => v.base10_parse::<u32>().map_err(|_| {
                 syn::Error::new_spanned(lit, format!("{what} must be a positive integer"))
             }),
-            _ => Err(syn::Error::new_spanned(lit, format!("{what} must be a positive integer"))),
+            _ => Err(syn::Error::new_spanned(
+                lit,
+                format!("{what} must be a positive integer"),
+            )),
         }
     };
     let (w, h) = (int_arg(&args[1], "width")?, int_arg(&args[2], "height")?);
@@ -94,18 +119,19 @@ pub fn include_svg_impl(input: proc_macro::TokenStream) -> syn::Result<TokenStre
 /// `.svg` rasterizes, anything else decodes. Target dims are optional and
 /// only forwarded when the element declared literal `w` *and* `h`.
 pub fn bake_src_impl(tokens: proc_macro::TokenStream) -> syn::Result<TokenStream2> {
-    let parser = |input: syn::parse::ParseStream| -> syn::Result<(syn::LitStr, Option<f32>, Option<f32>)> {
-        let path: syn::LitStr = input.parse()?;
-        let mut target_w = None;
-        let mut target_h = None;
-        if input.peek(syn::Token![,]) {
-            input.parse::<syn::Token![,]>()?;
-            target_w = Some(input.parse::<syn::LitFloat>()?.base10_parse::<f32>()?);
-            input.parse::<syn::Token![,]>()?;
-            target_h = Some(input.parse::<syn::LitFloat>()?.base10_parse::<f32>()?);
-        }
-        Ok((path, target_w, target_h))
-    };
+    let parser =
+        |input: syn::parse::ParseStream| -> syn::Result<(syn::LitStr, Option<f32>, Option<f32>)> {
+            let path: syn::LitStr = input.parse()?;
+            let mut target_w = None;
+            let mut target_h = None;
+            if input.peek(syn::Token![,]) {
+                input.parse::<syn::Token![,]>()?;
+                target_w = Some(input.parse::<syn::LitFloat>()?.base10_parse::<f32>()?);
+                input.parse::<syn::Token![,]>()?;
+                target_h = Some(input.parse::<syn::LitFloat>()?.base10_parse::<f32>()?);
+            }
+            Ok((path, target_w, target_h))
+        };
     let (path, target_w, target_h) = syn::parse::Parser::parse2(parser, tokens.into())?;
 
     let baked = if path.value().to_ascii_lowercase().ends_with(".svg") {

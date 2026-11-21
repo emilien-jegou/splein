@@ -32,7 +32,10 @@ fn run_selftest(version_fn: usize, root_fn: usize) -> i32 {
     let root_fn: ComponentRootFn = unsafe { std::mem::transmute(root_fn) };
 
     let test = || -> Result<(), i32> {
-        check(version_fn() == component_abi_fingerprint(), "protocol handshake agrees")?;
+        check(
+            version_fn() == component_abi_fingerprint(),
+            "protocol handshake agrees",
+        )?;
 
         let runtime = Rc::new(RefCell::new(riode::reactive::ReactiveRuntime::new()));
         runtime.borrow_mut().begin_build_window();
@@ -50,9 +53,15 @@ fn run_selftest(version_fn: usize, root_fn: usize) -> i32 {
         engine.advance(1.0 / 60.0);
         engine.frame();
 
-        check(engine.hot_reload().registry().contains("hot_ui::Counter"), "scopes tracked")?;
+        check(
+            engine.hot_reload().registry().contains("hot_ui::Counter"),
+            "scopes tracked",
+        )?;
 
-        let (x, y) = engine.rect("counter").map(|r| (r.x + r.width / 2.0, r.y + r.height / 2.0)).expect("mounted");
+        let (x, y) = engine
+            .rect("counter")
+            .map(|r| (r.x + r.width / 2.0, r.y + r.height / 2.0))
+            .expect("mounted");
         engine.queue_pointer_down(x, y);
         engine.advance(1.0 / 60.0);
         engine.frame();
@@ -61,7 +70,10 @@ fn run_selftest(version_fn: usize, root_fn: usize) -> i32 {
         engine.frame();
 
         let tapped = engine.rect("counter").map(|r| r.height).unwrap_or(-1.0);
-        check((tapped - 120.0).abs() < 0.5, "tap lands in dylib hook state")?;
+        check(
+            (tapped - 120.0).abs() < 0.5,
+            "tap lands in dylib hook state",
+        )?;
 
         current.set(Some(root_fn));
         engine.queue_full_reload();

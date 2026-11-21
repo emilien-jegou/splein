@@ -1,19 +1,18 @@
 // Single responsibility: SceneCommand -> batched layer, glyph and image vertex emission.
 
+use crate::glyph::raster::GlyphRasterizer;
+use crate::glyph::{quantize_raster_scale, quantize_y};
 use riode::foundation::{Color, LayerPaint, Point, ResolvedRect, Transform};
 use riode::scene::command::SceneCommand;
 use riode::scene::{
-    quantize_quarter, PlacedClip, PlacedImage, PlacedLayer, PlacedGlyphs, PlacedMaterial,
-    SceneSink,
+    quantize_quarter, PlacedClip, PlacedGlyphs, PlacedImage, PlacedLayer, PlacedMaterial, SceneSink,
 };
-use crate::glyph::raster::GlyphRasterizer;
-use crate::glyph::{quantize_raster_scale, quantize_y};
 use std::sync::Arc;
 
 use crate::clip::ClipStack;
+use crate::glyph::atlas::{AtlasEntry, GlyphAtlas};
 use crate::image::ImageGpu;
 use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
-use crate::glyph::atlas::{AtlasEntry, GlyphAtlas};
 
 /// One draw op over the base, glyph, image, or layer-composite vertex buffers.
 #[derive(Clone)]
@@ -120,7 +119,8 @@ impl Batch {
         self.frame += 1;
         let current_frame = self.frame;
         // Prune offscreen/dropped text runs older than 2 frames
-        self.text_motion.retain(|_, (_, f)| current_frame.saturating_sub(*f) <= 2);
+        self.text_motion
+            .retain(|_, (_, f)| current_frame.saturating_sub(*f) <= 2);
 
         self.clip.reset();
         self.rect_verts.clear();
@@ -341,11 +341,14 @@ impl Batch {
             }
             _ => false, // Stationary debut on first sight
         };
-        self.text_motion.insert(run_id, (screen_origin_y, current_frame));
+        self.text_motion
+            .insert(run_id, (screen_origin_y, current_frame));
 
         for line in run.lines.iter() {
             for g in line.glyphs.iter() {
-                let Some(font) = run.fonts.get(g.font as usize) else { continue };
+                let Some(font) = run.fonts.get(g.font as usize) else {
+                    continue;
+                };
                 let pen_x = origin.x + g.x + line.align_offset;
                 let pen_y = origin.y + g.y;
                 let placed = t.transform_point(Point::new(pen_x, pen_y));
@@ -364,26 +367,30 @@ impl Batch {
                 let phase = qx | (qy << 2);
                 let atlas_key = GlyphRasterizer::atlas_key(font, g.id, line.font_size);
                 let mut rastered: Option<(AtlasEntry, i32, i32)> = None;
-                raster.raster_exact_scaled(font, g.id, line.font_size, qx, qy, self.scale, &mut |bmp: Option<crate::glyph::GlyphBitmap>| {
-                    let Some(out) = bmp.and_then(|b| {
-                        if b.width == 0 || b.height == 0 {
-                            return None;
-                        }
-                        let entry = atlas.get(atlas_key, phase, sq16).or_else(|| {
-                            atlas.insert_from_coverage(
-                                queue,
-                                atlas_key,
-                                phase,
-                                sq16,
-                                b.width,
-                                b.height,
-                                b.data,
-                            )
-                        })?;
-                        Some((entry, b.left, b.top))
-                    }) else { return };
-                    rastered = Some(out);
-                });
+                raster.raster_exact_scaled(
+                    font,
+                    g.id,
+                    line.font_size,
+                    qx,
+                    qy,
+                    self.scale,
+                    &mut |bmp: Option<crate::glyph::GlyphBitmap>| {
+                        let Some(out) = bmp.and_then(|b| {
+                            if b.width == 0 || b.height == 0 {
+                                return None;
+                            }
+                            let entry = atlas.get(atlas_key, phase, sq16).or_else(|| {
+                                atlas.insert_from_coverage(
+                                    queue, atlas_key, phase, sq16, b.width, b.height, b.data,
+                                )
+                            })?;
+                            Some((entry, b.left, b.top))
+                        }) else {
+                            return;
+                        };
+                        rastered = Some(out);
+                    },
+                );
                 let Some((e, bl, bt)) = rastered else {
                     continue;
                 };

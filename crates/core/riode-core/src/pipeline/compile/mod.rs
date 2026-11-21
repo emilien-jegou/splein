@@ -48,15 +48,13 @@ impl CompileResult {
         viewport: ResolvedRect,
         resize_window: bool,
     ) -> Self {
-        let (stacking_contexts_count, new_commands_emitted, cached_chunks_reused, context_bounds, counters) =
-            compile_scene_instrumented(
-                arena,
-                root,
-                scene,
-                damage,
-                viewport,
-                resize_window,
-            );
+        let (
+            stacking_contexts_count,
+            new_commands_emitted,
+            cached_chunks_reused,
+            context_bounds,
+            counters,
+        ) = compile_scene_instrumented(arena, root, scene, damage, viewport, resize_window);
 
         Self {
             new_commands_emitted,

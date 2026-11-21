@@ -59,7 +59,8 @@ impl HotReload {
     }
 
     pub fn queue_component_reload(&mut self, instance: impl AsRef<str>) {
-        self.pending.push(ReloadKind::Component(instance.as_ref().into()));
+        self.pending
+            .push(ReloadKind::Component(instance.as_ref().into()));
     }
 
     pub fn last_tree_summary(&self) -> Option<&str> {

@@ -240,10 +240,9 @@ impl Cx {
         }
         let runtime = self.0.borrow().runtime.clone();
         let out = Signal::new(runtime.clone(), 0.0f64);
-        runtime.borrow_mut().register_ticker(Box::new(FrameClock {
-            out,
-            elapsed: 0.0,
-        }));
+        runtime
+            .borrow_mut()
+            .register_ticker(Box::new(FrameClock { out, elapsed: 0.0 }));
         *self.0.borrow().frame_signal.borrow_mut() = Some(out);
         out
     }
@@ -408,10 +407,7 @@ pub fn remember_value<T: Clone + 'static>(scope: &HookScope, slot: usize, value:
 /// `root` is the `enter_keyed` scope name (the `key_of` value). Descendants are filed under
 /// `{root}#{…}`, so the match is exact-or-`{root}#`-prefixed, never a bare string prefix:
 /// a row keyed `"a"` must not sweep a sibling keyed `"ab"`.
-pub(crate) fn drop_instance_subtree_state(
-    runtime: &Rc<RefCell<ReactiveRuntime>>,
-    root: &str,
-) {
+pub(crate) fn drop_instance_subtree_state(runtime: &Rc<RefCell<ReactiveRuntime>>, root: &str) {
     let prefix = format!("{root}#");
     let removed = {
         let mut rt = runtime.borrow_mut();
@@ -471,6 +467,14 @@ impl Ticker for Timer {
 
     fn is_active(&self) -> bool {
         self.repeating
+    }
+
+    fn trace_name(&self) -> &'static str {
+        if self.repeating {
+            "use_interval"
+        } else {
+            "use_timeout"
+        }
     }
 }
 
@@ -776,12 +780,16 @@ impl Drop for EffectCell {
 /// re-arms the effect does explicit cleanup + setup rather than piling a second registration
 /// on top of the first. `Effect::new` runs this action once at creation, which is what arms
 /// the mount/rebuild run.
-fn arm_effect(cell: &Rc<RefCell<EffectCell>>, scope: &HookScope) {
+fn arm_effect(cell: &Rc<RefCell<EffectCell>>, scope: &HookScope, slot: usize) {
     let weak = Rc::downgrade(cell);
+    let owner = scope.instance.to_string();
     let fresh = Effect::new(scope.runtime(), move || {
         let Some(cell) = weak.upgrade() else {
             return;
         };
+        let label = format!("hook:use_effect:{owner}:slot={slot}");
+        let _span = crate::runtime::frame_profile::enabled()
+            .then(|| tracing::info_span!("hook", bench_label = label.as_str()).entered());
         let mut c = cell.borrow_mut();
         if let Some(t) = c.teardown.take() {
             t();
@@ -847,7 +855,7 @@ where
             // Swap the body only; `arm_effect` below runs it (after the old teardown) by
             // way of `Effect::new`'s one-time action.
             cell.borrow_mut().body = fresh;
-            arm_effect(&cell, &scope);
+            arm_effect(&cell, &scope, slot);
         }
         None => {
             let cell = Rc::new(RefCell::new(EffectCell {
@@ -855,7 +863,7 @@ where
                 teardown: None,
                 effect: None,
             }));
-            arm_effect(&cell, &scope);
+            arm_effect(&cell, &scope, slot);
             if scope.is_stable() {
                 remember_value(&scope, slot, &cell);
             }
@@ -883,15 +891,20 @@ pub fn use_effect_post_layout(frame: impl FnMut(f32) + 'static) {
         no_scope()
     };
     let runtime = scope.runtime();
+    let owner = scope.instance.to_string();
     // `frame` outlives any one registration (a rebuild makes a fresh one), so it is shared
     // rather than moved into the first callback the body hands to the registry.
     let frame = Rc::new(RefCell::new(frame));
 
     use_effect(move || {
         let body = Rc::clone(&frame);
-        let id = runtime
-            .borrow()
-            .register_post_layout(move |dt| body.borrow_mut()(dt));
+        let owner = owner.clone();
+        let id = runtime.borrow().register_post_layout(move |dt| {
+            let label = format!("hook:use_effect_post_layout:{owner}");
+            let _span = crate::runtime::frame_profile::enabled()
+                .then(|| tracing::info_span!("hook", bench_label = label.as_str()).entered());
+            body.borrow_mut()(dt)
+        });
         let rt = Rc::clone(&runtime);
         move || {
             rt.borrow().unregister_post_layout(id);

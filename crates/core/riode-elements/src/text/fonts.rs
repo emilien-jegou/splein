@@ -5,7 +5,6 @@
 // render-side IR); this module keeps the shaping-side identity types and
 // re-exports the data types so existing paths keep resolving.
 
-
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FontId(pub u32);
 

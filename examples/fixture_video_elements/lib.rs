@@ -12,12 +12,12 @@
 // is under test is the open leaf path, not the codec.
 
 pub mod video {
-    use riode::dsl::{Element, IntoElement, LeafBuilder, LeafDef, LeafProps};
     use riode::dsl::core_props::{CoreProps, HasCoreProps};
+    use riode::dsl::{Element, IntoElement, LeafBuilder, LeafDef, LeafProps};
     use riode::foundation::{Constraints, IntrinsicSize, ResolvedRect};
     use riode::prelude::Primitive;
-    use riode::scene::PaintContext;
     use riode::scene::image::ImageSource;
+    use riode::scene::PaintContext;
     use riode::tree::kind::{LeafChange, MeasureCtx};
     use riode::tree::{DirtyFlags, NodeState, NodeStyle};
 
@@ -27,10 +27,18 @@ pub mod video {
     }
 
     impl Primitive for VideoFrame {
-        fn measure(&self, _style: &NodeStyle, _state: &mut NodeState, ctx: &MeasureCtx) -> IntrinsicSize {
+        fn measure(
+            &self,
+            _style: &NodeStyle,
+            _state: &mut NodeState,
+            ctx: &MeasureCtx,
+        ) -> IntrinsicSize {
             let (iw, ih) = (self.frame.width as f32, self.frame.height as f32);
             if iw <= 0.0 || ih <= 0.0 {
-                return IntrinsicSize { width: 0.0, height: 0.0 };
+                return IntrinsicSize {
+                    width: 0.0,
+                    height: 0.0,
+                };
             }
             let ratio = iw / ih;
             let mut w = if ctx.constraints.max_width.is_finite() {
@@ -43,10 +51,19 @@ pub mod video {
                 h = ctx.constraints.max_height.max(0.0);
                 w = h * ratio;
             }
-            IntrinsicSize { width: w, height: h }
+            IntrinsicSize {
+                width: w,
+                height: h,
+            }
         }
 
-        fn paint(&self, _style: &NodeStyle, _state: &mut NodeState, ctx: &mut PaintContext, bounds: ResolvedRect) {
+        fn paint(
+            &self,
+            _style: &NodeStyle,
+            _state: &mut NodeState,
+            ctx: &mut PaintContext,
+            bounds: ResolvedRect,
+        ) {
             let (iw, ih) = (self.frame.width as f32, self.frame.height as f32);
             if iw <= 0.0 || ih <= 0.0 || bounds.width <= 0.0 || bounds.height <= 0.0 {
                 return;
@@ -86,8 +103,12 @@ pub mod video {
     }
 
     impl HasCoreProps for VideoElement {
-        fn core_props(&self) -> &CoreProps { &self.props.core }
-        fn core_props_mut(&mut self) -> &mut CoreProps { &mut self.props.core }
+        fn core_props(&self) -> &CoreProps {
+            &self.props.core
+        }
+        fn core_props_mut(&mut self) -> &mut CoreProps {
+            &mut self.props.core
+        }
     }
 
     impl VideoElement {
@@ -117,6 +138,9 @@ pub mod video {
     /// The tag namespace: `<video>` lowers to `video::build()` and fills itself
     /// through setters (`.src(...)`, plus every [`LeafBuilder`] property).
     pub fn build() -> VideoElement {
-        VideoElement { props: LeafProps::default(), frame: None }
+        VideoElement {
+            props: LeafProps::default(),
+            frame: None,
+        }
     }
 }

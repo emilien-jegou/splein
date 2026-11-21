@@ -167,8 +167,7 @@ pub trait SceneSink {
 /// The consumer composes this with its root device transform once per chunk
 /// instead of re-deriving placement per command.
 pub fn chunk_base(chunk: &SceneChunk) -> Transform {
-    Transform::from_translation(chunk.abs_origin.x, chunk.abs_origin.y)
-        .multiply(&chunk.placement)
+    Transform::from_translation(chunk.abs_origin.x, chunk.abs_origin.y).multiply(&chunk.placement)
 }
 
 /// Lowers one chunk's command stream into sink calls — the single stack walk
@@ -177,11 +176,7 @@ pub fn chunk_base(chunk: &SceneChunk) -> Transform {
 /// transforms — including the glyph raster verdict — account for placement
 /// scale. Transforms are absolute in chunk-local space, glyph runs carry
 /// their settle rounding and raster path.
-pub fn lower_chunk(
-    commands: &[SceneCommand],
-    base: &Transform,
-    sink: &mut impl SceneSink,
-) {
+pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl SceneSink) {
     let mut stack = SceneStack::new(Transform::IDENTITY);
     stack.push_transform(base);
     let checkpoint = stack.checkpoint();
@@ -196,19 +191,13 @@ pub fn lower_chunk(
                 transform: stack.transform(),
             }),
             SceneCommand::PopClip => sink.pop_clip(),
-            SceneCommand::BeginLayer { rect, paint, .. } => {
-                sink.begin_layer(&PlacedLayer {
-                    rect: *rect,
-                    paint,
-                    transform: stack.transform(),
-                })
-            }
+            SceneCommand::BeginLayer { rect, paint, .. } => sink.begin_layer(&PlacedLayer {
+                rect: *rect,
+                paint,
+                transform: stack.transform(),
+            }),
             SceneCommand::EndLayer { .. } => sink.end_layer(),
-            SceneCommand::DrawGlyphs {
-                origin,
-                run,
-                color,
-            } => {
+            SceneCommand::DrawGlyphs { origin, run, color } => {
                 let t = stack.transform();
                 sink.glyphs(&PlacedGlyphs {
                     origin: *origin,

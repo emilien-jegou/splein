@@ -1,11 +1,10 @@
 // Responsibility: Recursive lowering of RSX child lists and control-flow splices.
 
+use super::ast::{element_expr, ViewNode};
+use super::flow::FlowTables;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use rstml::node::Node;
-use super::ast::{element_expr, ViewNode};
-use super::flow::FlowTables;
-
 
 pub fn expand_children_vec(tokens: TokenStream2) -> syn::Result<TokenStream2> {
     let mut flow = FlowTables::default();
@@ -39,14 +38,16 @@ pub fn children_vec(children: &[ViewNode], flow: &FlowTables) -> syn::Result<Tok
     })
 }
 
-pub fn children_segments_vec(children: &[ViewNode], flow: &FlowTables) -> syn::Result<TokenStream2> {
+pub fn children_segments_vec(
+    children: &[ViewNode],
+    flow: &FlowTables,
+) -> syn::Result<TokenStream2> {
     let mut items = Vec::new();
     for c in children {
         items.push(child_segment(c, flow)?);
     }
     Ok(quote! { ::std::vec![#(#items),*] })
 }
-
 
 pub fn child_segment(node: &ViewNode, flow: &FlowTables) -> syn::Result<TokenStream2> {
     if is_control_child(node) {
@@ -69,11 +70,15 @@ pub fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<TokenStream
         }
         Node::Text(t) => {
             let s = t.value_string();
-            Ok(quote! { ::std::vec![::riode::internal::IntoElement::into_element(text::build().child(#s))] })
+            Ok(
+                quote! { ::std::vec![::riode::internal::IntoElement::into_element(text::build().child(#s))] },
+            )
         }
         Node::Block(b) => {
             let inner = match b {
-                rstml::node::NodeBlock::ValidBlock(block) => crate::primitives::attr::strip_braces(block),
+                rstml::node::NodeBlock::ValidBlock(block) => {
+                    crate::primitives::attr::strip_braces(block)
+                }
                 other => quote! { #other },
             };
             Ok(quote! { ::riode::internal::view_child(#inner) })
@@ -82,17 +87,25 @@ pub fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<TokenStream
             let kids = children_vec(&f.children, flow)?;
             Ok(quote! { ::riode::internal::view_child(#kids) })
         }
-        _ => Err(syn::Error::new_spanned(node, "view!: unsupported child node")),
+        _ => Err(syn::Error::new_spanned(
+            node,
+            "view!: unsupported child node",
+        )),
     }
 }
 
 pub fn is_control_child(node: &ViewNode) -> bool {
-    let Node::Block(rstml::node::NodeBlock::ValidBlock(inner)) = node else { return false };
-    if inner.stmts.len() != 1 { return false; }
+    let Node::Block(rstml::node::NodeBlock::ValidBlock(inner)) = node else {
+        return false;
+    };
+    if inner.stmts.len() != 1 {
+        return false;
+    }
     match inner.stmts.first() {
-        Some(syn::Stmt::Expr(syn::Expr::Path(p), None)) => {
-            p.path.get_ident().is_some_and(|id| crate::engine::flow_util::is_control_placeholder(&id.to_string()))
-        }
+        Some(syn::Stmt::Expr(syn::Expr::Path(p), None)) => p
+            .path
+            .get_ident()
+            .is_some_and(|id| crate::engine::flow_util::is_control_placeholder(&id.to_string())),
         _ => false,
     }
 }

@@ -10,11 +10,11 @@ pub use core_props::{CoreElement, CoreProps, HasCoreProps};
 pub use diff::ChildOp;
 pub use element::{Element, ElementNode, IntoElement};
 pub use element_ref::ElementRef;
+pub use group_def::GroupDef;
 pub use leaf::{LeafBuilder, LeafProps};
 pub use leaf_def::LeafDef;
 pub use reconciler::{reconcile, replace_child};
 pub use surface::SurfaceProps;
-pub use group_def::GroupDef;
 
 pub mod children;
 pub mod children_list;

@@ -217,21 +217,81 @@ fn surface_setters(skip: &[String]) -> Vec<TokenStream2> {
     let i32_p = quote! { impl ::riode::reactive::prop::IntoProp<i32> };
 
     let defs: &[SetterDef] = &[
-        ("w", size.clone(), |v| quote! { self.surface.width = Some(#v.into_prop()); self }),
-        ("width", size.clone(), |v| quote! { self.surface.width = Some(#v.into_prop()); self }),
-        ("h", size.clone(), |v| quote! { self.surface.height = Some(#v.into_prop()); self }),
-        ("height", size.clone(), |v| quote! { self.surface.height = Some(#v.into_prop()); self }),
-        ("m", px.clone(), |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::all(#v.px())); self }),
-        ("mx", px.clone(), |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::x(#v.px())); self }),
-        ("my", px.clone(), |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::y(#v.px())); self }),
-        ("mt", px.clone(), |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::top(#v.px())); self }),
-        ("mr", px.clone(), |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::right(#v.px())); self }),
-        ("mb", px.clone(), |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::bottom(#v.px())); self }),
-        ("ml", px.clone(), |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::left(#v.px())); self }),
-        ("absolute", quote! { impl ::std::convert::Into<bool> }, |v| quote! { self.surface.is_absolute = #v.into(); self }),
-        ("x", f32_p.clone(), |v| quote! { self.surface.x = Some(#v.into_prop()); self }),
-        ("y", f32_p.clone(), |v| quote! { self.surface.y = Some(#v.into_prop()); self }),
-        ("z", i32_p.clone(), |v| quote! { self.surface.z_index = Some(#v.into_prop()); self }),
+        (
+            "w",
+            size.clone(),
+            |v| quote! { self.surface.width = Some(#v.into_prop()); self },
+        ),
+        (
+            "width",
+            size.clone(),
+            |v| quote! { self.surface.width = Some(#v.into_prop()); self },
+        ),
+        (
+            "h",
+            size.clone(),
+            |v| quote! { self.surface.height = Some(#v.into_prop()); self },
+        ),
+        (
+            "height",
+            size.clone(),
+            |v| quote! { self.surface.height = Some(#v.into_prop()); self },
+        ),
+        (
+            "m",
+            px.clone(),
+            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::all(#v.px())); self },
+        ),
+        (
+            "mx",
+            px.clone(),
+            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::x(#v.px())); self },
+        ),
+        (
+            "my",
+            px.clone(),
+            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::y(#v.px())); self },
+        ),
+        (
+            "mt",
+            px.clone(),
+            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::top(#v.px())); self },
+        ),
+        (
+            "mr",
+            px.clone(),
+            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::right(#v.px())); self },
+        ),
+        (
+            "mb",
+            px.clone(),
+            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::bottom(#v.px())); self },
+        ),
+        (
+            "ml",
+            px.clone(),
+            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::left(#v.px())); self },
+        ),
+        (
+            "absolute",
+            quote! { impl ::std::convert::Into<bool> },
+            |v| quote! { self.surface.is_absolute = #v.into(); self },
+        ),
+        (
+            "x",
+            f32_p.clone(),
+            |v| quote! { self.surface.x = Some(#v.into_prop()); self },
+        ),
+        (
+            "y",
+            f32_p.clone(),
+            |v| quote! { self.surface.y = Some(#v.into_prop()); self },
+        ),
+        (
+            "z",
+            i32_p.clone(),
+            |v| quote! { self.surface.z_index = Some(#v.into_prop()); self },
+        ),
     ];
 
     defs.iter()

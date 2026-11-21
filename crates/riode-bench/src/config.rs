@@ -225,6 +225,7 @@ pub(crate) struct Scenario {
     pub(crate) id: String,
     pub(crate) target: String,
     pub(crate) description: String,
+    pub(crate) primary_metric: PrimaryMetric,
     pub(crate) warmup_frames: u64,
     pub(crate) sample_frames: u64,
     pub(crate) pacing_hz: u32,
@@ -252,6 +253,12 @@ pub(crate) struct Scenario {
     /// implementation details; scenario authors do not name environment keys.
     #[serde(default)]
     pub(crate) target_parameters: BTreeMap<String, ParameterValue>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct PrimaryMetric {
+    pub(crate) metric: MetricId,
+    pub(crate) statistic: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -311,6 +318,7 @@ pub(crate) struct RunMetadata {
     pub(crate) pacing_hz: u32,
     pub(crate) repetitions: u64,
     pub(crate) repetition_index: u64,
+    pub(crate) run_group_id: String,
     pub(crate) timeout_seconds: u64,
     pub(crate) target_environment: BTreeMap<String, String>,
     pub(crate) target_parameters: BTreeMap<String, ParameterValue>,
@@ -533,6 +541,34 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                 }
             }
         }
+        if !matches!(
+            scenario.primary_metric.statistic.as_str(),
+            "mean" | "p50" | "p95" | "p99" | "max"
+        ) {
+            return Err(format!(
+                "scenario {:?} uses unsupported primary statistic {:?}",
+                scenario.id, scenario.primary_metric.statistic
+            ));
+        }
+        let primary_is_demanded = demanded_metrics.contains(&scenario.primary_metric.metric)
+            || scenario
+                .primary_metric
+                .metric
+                .id()
+                .strip_prefix("marker.")
+                .is_some_and(|marker_id| {
+                    scenario
+                        .demanded_markers
+                        .iter()
+                        .any(|marker| marker.id() == marker_id)
+                });
+        if !primary_is_demanded {
+            return Err(format!(
+                "scenario {:?} primary metric {} must be demanded",
+                scenario.id,
+                scenario.primary_metric.metric.id()
+            ));
+        }
         let mut retained_metrics = HashSet::new();
         for series in &scenario.timeseries {
             let metric_is_demanded = demanded_metrics.contains(&series.metric)
@@ -667,9 +703,9 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
 pub(super) fn load_manifest(source: &str) -> Result<Manifest, String> {
     let manifest: Manifest =
         ron::from_str(source).map_err(|error| format!("invalid benchmark config: {error}"))?;
-    if manifest.schema_version != 2 {
+    if manifest.schema_version != 3 {
         return Err(format!(
-            "unsupported benchmark config schema {}; expected 2 (migrate the schema-1 target-owned scenario catalog)",
+            "unsupported benchmark config schema {}; expected 3 (migrate the schema-1/2 scenario catalog and declare primary metrics)",
             manifest.schema_version
         ));
     }
@@ -732,9 +768,9 @@ mod tests {
     const CATALOG: &str = include_str!("../../../benchmark.ron");
 
     #[test]
-    fn repository_catalog_parses_and_validates_as_schema_two() {
+    fn repository_catalog_parses_and_validates_as_schema_three() {
         let manifest = load_manifest(CATALOG).unwrap();
-        assert_eq!(manifest.schema_version, 2);
+        assert_eq!(manifest.schema_version, 3);
     }
 
     #[test]
@@ -748,24 +784,53 @@ mod tests {
         let unknown_capability =
             CATALOG.replacen("capability: \"host_cpu\"", "capability: \"gpu_clock\"", 1);
         let manifest: Manifest = ron::from_str(&unknown_capability).unwrap();
-        assert!(validate_manifest(&manifest)
-            .unwrap_err()
-            .contains("capability"));
+        assert!(
+            validate_manifest(&manifest)
+                .unwrap_err()
+                .contains("capability")
+        );
     }
 
     #[test]
     fn config_rejects_invalid_thresholds_and_duplicate_markers() {
         let invalid_threshold = CATALOG.replace("critical_pct: 5.0", "critical_pct: -1.0");
         let manifest: Manifest = ron::from_str(&invalid_threshold).unwrap();
-        assert!(validate_manifest(&manifest)
-            .unwrap_err()
-            .contains("thresholds"));
+        assert!(
+            validate_manifest(&manifest)
+                .unwrap_err()
+                .contains("thresholds")
+        );
 
         let duplicate_marker = CATALOG.replace("\"event_dispatch\",", "\"text_cache\",");
         let manifest: Manifest = ron::from_str(&duplicate_marker).unwrap();
-        assert!(validate_manifest(&manifest)
-            .unwrap_err()
-            .contains("duplicate marker"));
+        assert!(
+            validate_manifest(&manifest)
+                .unwrap_err()
+                .contains("duplicate marker")
+        );
+    }
+
+    #[test]
+    fn primary_metric_must_be_demanded_and_use_supported_statistic() {
+        let wrong_stat = CATALOG.replacen("statistic: \"p50\"", "statistic: \"p100\"", 1);
+        let manifest: Manifest = ron::from_str(&wrong_stat).unwrap();
+        assert!(
+            validate_manifest(&manifest)
+                .unwrap_err()
+                .contains("unsupported primary statistic")
+        );
+
+        let wrong_metric = CATALOG.replacen(
+            "primary_metric: (metric: \"frame.total_ns\", statistic: \"p50\")",
+            "primary_metric: (metric: \"marker.layout_resolve\", statistic: \"p50\")",
+            1,
+        );
+        let manifest: Manifest = ron::from_str(&wrong_metric).unwrap();
+        assert!(
+            validate_manifest(&manifest)
+                .unwrap_err()
+                .contains("primary metric")
+        );
     }
 
     #[test]
@@ -776,9 +841,11 @@ mod tests {
             1,
         );
         let manifest: Manifest = ron::from_str(&excessive_points).unwrap();
-        assert!(validate_manifest(&manifest)
-            .unwrap_err()
-            .contains("exceeds the sampled window bound"));
+        assert!(
+            validate_manifest(&manifest)
+                .unwrap_err()
+                .contains("exceeds the sampled window bound")
+        );
 
         let missing_series = CATALOG.replacen(
             "                        (metric: \"frame.total_ns\", every_frames: 1, max_points: 600),\n",
@@ -786,17 +853,21 @@ mod tests {
             1,
         );
         let manifest: Manifest = ron::from_str(&missing_series).unwrap();
-        assert!(validate_manifest(&manifest)
-            .unwrap_err()
-            .contains("no bounded timeseries declaration"));
+        assert!(
+            validate_manifest(&manifest)
+                .unwrap_err()
+                .contains("no bounded timeseries declaration")
+        );
     }
 
     #[test]
     fn schema_one_gets_a_migration_error_before_current_schema_validation() {
         let old_shape = "(schema_version: 1, target: [])";
-        assert!(load_manifest(old_shape)
-            .err()
-            .unwrap()
-            .contains("migrate the schema-1"));
+        assert!(
+            load_manifest(old_shape)
+                .err()
+                .unwrap()
+                .contains("migrate the schema-1")
+        );
     }
 }

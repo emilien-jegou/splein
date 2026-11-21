@@ -40,6 +40,7 @@ pub const HOT_PROFILE: &str = "release";
 
 /// Initializes tracing defaults for the selected development-console mode.
 pub fn init_dev_logging(mode: DevConsole) {
+    use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, Layer};
     let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
         if mode == DevConsole::Verbose {
             "info".parse().expect("valid filter")
@@ -56,8 +57,11 @@ pub fn init_dev_logging(mode: DevConsole) {
         filter
     };
 
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(filter)
+    let formatting = tracing_subscriber::fmt::layer()
         .with_target(false)
-        .try_init();
+        .with_filter(filter);
+    let subscriber = tracing_subscriber::registry()
+        .with(crate::runtime::frame_profile::layer())
+        .with(formatting);
+    let _ = subscriber.try_init();
 }

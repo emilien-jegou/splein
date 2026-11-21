@@ -230,7 +230,9 @@ impl GroupElement {
     }
 
     pub fn has_dynamic_segments(&self) -> bool {
-        self.child_segments.iter().any(|s| matches!(s, ChildSegment::Dynamic(_)))
+        self.child_segments
+            .iter()
+            .any(|s| matches!(s, ChildSegment::Dynamic(_)))
     }
 
     pub fn into_def(self) -> GroupDef {
@@ -272,10 +274,22 @@ impl GroupElement {
             || self.effect.as_ref().is_some_and(|p| p.is_dynamic());
 
         let static_paint = LayerPaint {
-            shape: self.shape.as_ref().and_then(|p| match p { Prop::Static(s) => Some(s.clone()), _ => None }),
-            material: self.material.as_ref().and_then(|p| match p { Prop::Static(m) => Some(m.clone()), _ => None }),
-            overlay: self.overlay.as_ref().and_then(|p| match p { Prop::Static(o) => Some(o.clone()), _ => None }),
-            effect: self.effect.as_ref().and_then(|p| match p { Prop::Static(e) => Some(e.clone()), _ => None }),
+            shape: self.shape.as_ref().and_then(|p| match p {
+                Prop::Static(s) => Some(s.clone()),
+                _ => None,
+            }),
+            material: self.material.as_ref().and_then(|p| match p {
+                Prop::Static(m) => Some(m.clone()),
+                _ => None,
+            }),
+            overlay: self.overlay.as_ref().and_then(|p| match p {
+                Prop::Static(o) => Some(o.clone()),
+                _ => None,
+            }),
+            effect: self.effect.as_ref().and_then(|p| match p {
+                Prop::Static(e) => Some(e.clone()),
+                _ => None,
+            }),
         };
 
         let dyn_paint: Option<Rc<dyn Fn() -> LayerPaint>> = if has_dyn_paint {
@@ -293,8 +307,14 @@ impl GroupElement {
             None
         };
 
-        let dyn_scroll_x = self.scroll_offset_x.as_ref().and_then(|p| p.dynamic_closure());
-        let dyn_scroll_y = self.scroll_offset_y.as_ref().and_then(|p| p.dynamic_closure());
+        let dyn_scroll_x = self
+            .scroll_offset_x
+            .as_ref()
+            .and_then(|p| p.dynamic_closure());
+        let dyn_scroll_y = self
+            .scroll_offset_y
+            .as_ref()
+            .and_then(|p| p.dynamic_closure());
         // Pose position (x/y) is its own translation family — it lands in
         // `update_transform` behind the declared base, never in layout.
         let pose = PoseBindings {
@@ -316,12 +336,19 @@ impl GroupElement {
             pose,
             scroll_offset_x: dyn_scroll_x,
             scroll_offset_y: dyn_scroll_y,
-            children: if has_dyn_kids { Some(self.child_segments.clone()) } else { None },
+            children: if has_dyn_kids {
+                Some(self.child_segments.clone())
+            } else {
+                None
+            },
         };
 
         GroupDef {
             key: self.key,
-            core: CoreProps { z: z_val, margin: self.margin },
+            core: CoreProps {
+                z: z_val,
+                margin: self.margin,
+            },
             width: w_val,
             height: h_val,
             transform: tf_val,

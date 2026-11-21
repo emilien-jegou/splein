@@ -113,16 +113,13 @@ impl ImageCache {
     }
 
     fn evict_oldest(&mut self) {
-        let Some(victim) = self
-            .used
-            .iter()
-            .min_by_key(|(_, t)| **t)
-            .map(|(k, _)| *k)
-        else {
+        let Some(victim) = self.used.iter().min_by_key(|(_, t)| **t).map(|(k, _)| *k) else {
             return;
         };
         if let Some(old) = self.map.remove(&victim) {
-            self.bytes = self.bytes.saturating_sub(old.w as usize * old.h as usize * 4);
+            self.bytes = self
+                .bytes
+                .saturating_sub(old.w as usize * old.h as usize * 4);
         }
         self.used.remove(&victim);
     }

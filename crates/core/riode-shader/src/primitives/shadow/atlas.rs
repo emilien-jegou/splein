@@ -5,5 +5,11 @@ pub struct ShadowAtlas {
     pub h: usize,
 }
 impl Default for ShadowAtlas {
-    fn default() -> Self { Self { data: vec![], w: 0, h: 0 } }
+    fn default() -> Self {
+        Self {
+            data: vec![],
+            w: 0,
+            h: 0,
+        }
+    }
 }

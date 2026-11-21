@@ -14,7 +14,7 @@ use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Color, Material, Point, Size};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
-use riode_core::scene::{PlacedGlyphs, PlacedMaterial, SceneSink, chunk_base};
+use riode_core::scene::{chunk_base, PlacedGlyphs, PlacedMaterial, SceneSink};
 use riode_elements::group::group;
 use riode_elements::scroll::{use_scroll, RowFn, ScrollHandle, VirtualScrollViewProps};
 use riode_elements::text::text;
@@ -24,8 +24,8 @@ const ROW_H: f32 = 36.0;
 const VIEW_H: f32 = 110.0;
 
 struct Probe {
-    mats: Vec<(f32, f32)>,  // (top y, height) of every material stamp
-    glyphs: Vec<f32>,       // baseline y of every glyph run
+    mats: Vec<(f32, f32)>, // (top y, height) of every material stamp
+    glyphs: Vec<f32>,      // baseline y of every glyph run
 }
 
 impl SceneSink for Probe {
@@ -56,7 +56,12 @@ fn virtual_scroll_rows_and_thumb() {
                 .width(Size::Fill)
                 .height(ROW_H)
                 .material(Material::empty())
-                .child(text(format!("vrow {i:05} — pack my box")).size(14.0).color(Color::hex(0x0A0A0A)).into_element())
+                .child(
+                    text(format!("vrow {i:05} — pack my box"))
+                        .size(14.0)
+                        .color(Color::hex(0x0A0A0A))
+                        .into_element(),
+                )
                 .into_element()
         };
         let handle = use_scroll(0.0);
@@ -97,7 +102,16 @@ fn virtual_scroll_rows_and_thumb() {
 
     let max = LEN as f32 * ROW_H - VIEW_H; // 3,599,890
 
-    for s in [0.0f32, 360.0, 3600.0, 36_000.0, 360_000.0, 1_800_000.0, 3_500_000.0, max] {
+    for s in [
+        0.0f32,
+        360.0,
+        3600.0,
+        36_000.0,
+        360_000.0,
+        1_800_000.0,
+        3_500_000.0,
+        max,
+    ] {
         // Jump straight to the offset (thumb-handles do this: grab far / drag).
         let target = s;
         let delta = target - handle.offset.get();
@@ -108,7 +122,10 @@ fn virtual_scroll_rows_and_thumb() {
         engine.frame();
         engine.advance(1.0 / 60.0);
         engine.frame();
-        let mut probe = Probe { mats: vec![], glyphs: vec![] };
+        let mut probe = Probe {
+            mats: vec![],
+            glyphs: vec![],
+        };
         for chunk in &engine.scene().chunks {
             riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
         }
@@ -130,7 +147,10 @@ fn virtual_scroll_rows_and_thumb() {
             .filter(|(y, h)| *h < 30.0 && *h > 4.0 && *y > -40.0 && *y < VIEW_H + 40.0)
             .collect();
         for (ci, chunk) in engine.scene().chunks.iter().enumerate() {
-            let mut pk = Probe { mats: vec![], glyphs: vec![] };
+            let mut pk = Probe {
+                mats: vec![],
+                glyphs: vec![],
+            };
             riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut pk);
             let thumb_here = pk.mats.iter().any(|(_, h)| *h < 30.0 && *h > 4.0);
             if thumb_here {
@@ -161,12 +181,14 @@ fn virtual_scroll_rows_and_thumb() {
             println!("   per-chunk after max:");
             for (ci, chunk) in engine.scene().chunks.iter().enumerate() {
                 let draws = chunk.commands.iter().filter(|c| c.is_drawing()).count();
-                if draws > 0 && !(30.0..36.5).contains(&{
-                    riode_core::scene::chunk_base(chunk)
-                        .transform_point(Point::ZERO)
-                        .y
-                        .rem_euclid(ROW_H)
-                }) {
+                if draws > 0
+                    && !(30.0..36.5).contains(&{
+                        riode_core::scene::chunk_base(chunk)
+                            .transform_point(Point::ZERO)
+                            .y
+                            .rem_euclid(ROW_H)
+                    })
+                {
                     println!(
                         "   NONGRID chunk[{ci}] origin=({:.1},{:.1}) place_ty={:.1} fresh={} complete={} draws={}",
                         chunk.abs_origin.x,
@@ -220,7 +242,12 @@ fn virtual_scroll_sweep_stability() {
                 .width(Size::Fill)
                 .height(ROW_H)
                 .material(Material::empty())
-                .child(text(format!("vrow {i:05} — pack my box")).size(14.0).color(Color::hex(0x0A0A0A)).into_element())
+                .child(
+                    text(format!("vrow {i:05} — pack my box"))
+                        .size(14.0)
+                        .color(Color::hex(0x0A0A0A))
+                        .into_element(),
+                )
                 .into_element()
         };
         let handle = use_scroll(0.0);
@@ -261,7 +288,10 @@ fn virtual_scroll_sweep_stability() {
         handle.scroll_by(12.0);
         engine.advance(1.0 / 60.0);
         engine.frame();
-        let mut probe = Probe { mats: vec![], glyphs: vec![] };
+        let mut probe = Probe {
+            mats: vec![],
+            glyphs: vec![],
+        };
         for chunk in &engine.scene().chunks {
             riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
         }
@@ -298,7 +328,12 @@ fn virtual_scroll_thumb_drag_lands_every_frame() {
                 .width(Size::Fill)
                 .height(ROW_H)
                 .material(Material::empty())
-                .child(text(format!("vrow {i:05} — pack my box")).size(14.0).color(Color::hex(0x0A0A0A)).into_element())
+                .child(
+                    text(format!("vrow {i:05} — pack my box"))
+                        .size(14.0)
+                        .color(Color::hex(0x0A0A0A))
+                        .into_element(),
+                )
                 .into_element()
         };
         let handle = use_scroll(0.0);
@@ -341,7 +376,10 @@ fn virtual_scroll_thumb_drag_lands_every_frame() {
         handle.scroll_by(150_000.0);
         engine.advance(1.0 / 60.0);
         engine.frame();
-        let mut probe = Probe { mats: vec![], glyphs: vec![] };
+        let mut probe = Probe {
+            mats: vec![],
+            glyphs: vec![],
+        };
         for chunk in &engine.scene().chunks {
             riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
         }
@@ -352,9 +390,7 @@ fn virtual_scroll_thumb_drag_lands_every_frame() {
             .filter(|&&y| y > -ROW_H && y < VIEW_H + ROW_H)
             .map(|&y| (((y + offset) / ROW_H).round() as i64).max(0) as usize)
             .collect();
-       println!(
-            "drag step={step:>2} offset={offset:>9.0} glyph_rows={rows:?}"
-        );
+        println!("drag step={step:>2} offset={offset:>9.0} glyph_rows={rows:?}");
         assert!(
             rows.len() >= 2,
             "step {step} at offset {offset}: viewport band nearly empty ({rows:?}) — \
@@ -378,7 +414,12 @@ fn virtual_scroll_wheel_damage_dissection() {
                 .width(Size::Fill)
                 .height(ROW_H)
                 .material(Material::empty())
-                .child(text(format!("vrow {i:05} — pack my box")).size(14.0).color(Color::hex(0x0A0A0A)).into_element())
+                .child(
+                    text(format!("vrow {i:05} — pack my box"))
+                        .size(14.0)
+                        .color(Color::hex(0x0A0A0A))
+                        .into_element(),
+                )
                 .into_element()
         };
         let handle = use_scroll(0.0);
@@ -420,7 +461,10 @@ fn virtual_scroll_wheel_damage_dissection() {
         engine.advance(1.0 / 60.0);
         let report = engine.frame();
         let d = &report.diagnostics;
-        let mut probe = Probe { mats: vec![], glyphs: vec![] };
+        let mut probe = Probe {
+            mats: vec![],
+            glyphs: vec![],
+        };
         for chunk in &engine.scene().chunks {
             riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
         }
@@ -462,7 +506,12 @@ fn virtual_wheel_damage_coverage() {
                 .width(Size::Fill)
                 .height(ROW_H)
                 .material(Material::empty())
-                .child(text(format!("vrow {i:05} — pack my box")).size(14.0).color(Color::hex(0x0A0A0A)).into_element())
+                .child(
+                    text(format!("vrow {i:05} — pack my box"))
+                        .size(14.0)
+                        .color(Color::hex(0x0A0A0A))
+                        .into_element(),
+                )
                 .into_element()
         };
         let handle = use_scroll(0.0);
@@ -509,15 +558,16 @@ fn virtual_wheel_damage_coverage() {
         let shifts: Vec<String> = dmg
             .scroll_shifts()
             .iter()
-            .map(|s| format!("clip({:.0},{:.0} {:.0}x{:.0}) d=({:.1},{:.1})", s.clip.x, s.clip.y, s.clip.width, s.clip.height, s.delta.x, s.delta.y))
+            .map(|s| {
+                format!(
+                    "clip({:.0},{:.0} {:.0}x{:.0}) d=({:.1},{:.1})",
+                    s.clip.x, s.clip.y, s.clip.width, s.clip.height, s.delta.x, s.delta.y
+                )
+            })
             .collect();
         let d = &report.diagnostics;
-        let chunk_bounds: Vec<ResolvedRect> = engine
-            .scene()
-            .chunks
-            .iter()
-            .map(|c| c.bounds)
-            .collect();
+        let chunk_bounds: Vec<ResolvedRect> =
+            engine.scene().chunks.iter().map(|c| c.bounds).collect();
         let window_rect = ResolvedRect::new(0.0, 0.0, 960.0, 540.0);
         let mut verdicts: Vec<String> = Vec::new();
         for r in d.spatial.damaged_rects.iter() {
@@ -525,7 +575,10 @@ fn virtual_wheel_damage_coverage() {
             // wipe erases inside the window must be repainted by chunks.
             let vis = r.intersect(&window_rect);
             if vis.is_empty() {
-                verdicts.push(format!("({:.0},{:.0} {:.0}x{:.0}) —offscreen—", r.x, r.y, r.width, r.height));
+                verdicts.push(format!(
+                    "({:.0},{:.0} {:.0}x{:.0}) —offscreen—",
+                    r.x, r.y, r.width, r.height
+                ));
                 continue;
             }
             let mut covered = 0.0f32;
@@ -540,7 +593,11 @@ fn virtual_wheel_damage_coverage() {
             let ratio = covered / total.max(1.0);
             verdicts.push(format!(
                 "({:.0},{:.0} {:.0}x{:.0}) visible-cover≥{:.2}",
-                r.x, r.y, r.width, r.height, ratio.min(1.0)
+                r.x,
+                r.y,
+                r.width,
+                r.height,
+                ratio.min(1.0)
             ));
         }
         let rows: Vec<usize> = {

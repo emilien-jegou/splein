@@ -2,17 +2,19 @@
 
 #![allow(clippy::too_many_arguments)] // Internal builders mirror the complete scroll configuration.
 
-use std::cell::Cell;
-use std::rc::Rc;
+use super::clamp::ScrollGesture;
+use super::*;
+use crate::group::{group, GroupElement};
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
-use crate::group::{group, GroupElement};
-use riode_core::foundation::{Anchor, Direction, Material, Size};
 use riode_core::dsl::IntoElement;
-use riode_core::input::{ClickInfo, DragInfo, HoverInfo, KeyCode, KeyEvent, PointerEvent, Propagation, WheelInfo};
+use riode_core::foundation::{Anchor, Direction, Material, Size};
+use riode_core::input::{
+    ClickInfo, DragInfo, HoverInfo, KeyCode, KeyEvent, PointerEvent, Propagation, WheelInfo,
+};
 use riode_core::reactive::Signal;
-use super::*;
-use super::clamp::ScrollGesture;
+use std::cell::Cell;
+use std::rc::Rc;
 
 pub(crate) fn scroll_viewport_group(
     width: Size,
@@ -73,7 +75,9 @@ pub(crate) fn scroll_viewport_group(
             Propagation::Stop
         })
         .on_drag_step_handled(move |info: &DragInfo| {
-            if gesture_step.locked_out.get() { return Propagation::Stop; }
+            if gesture_step.locked_out.get() {
+                return Propagation::Stop;
+            }
             let total = info.delta;
             let (main_delta, cross_delta) = match direction {
                 Direction::Vertical => (total.y, total.x),
@@ -85,7 +89,11 @@ pub(crate) fn scroll_viewport_group(
             }
             let max = max_step.get();
             let raw = gesture_step.start.get() - main_delta;
-            offset_step.set(if bounce { rubber_band(raw, 0.0, max) } else { raw.clamp(0.0, max) });
+            offset_step.set(if bounce {
+                rubber_band(raw, 0.0, max)
+            } else {
+                raw.clamp(0.0, max)
+            });
             Propagation::Stop
         })
         .on_drag_end_handled(move |info: &DragInfo| {
@@ -104,14 +112,26 @@ pub(crate) fn scroll_viewport_group(
         .on_wheel_handled(move |wheel: &WheelInfo| {
             fling_wheel.set(0.0);
             let max = max_wheel.get();
-            if max <= 0.0 { return Propagation::Stop; }
+            if max <= 0.0 {
+                return Propagation::Stop;
+            }
             let delta = match direction {
                 Direction::Vertical => wheel.delta_y,
-                Direction::Horizontal => if wheel.delta_x != 0.0 { wheel.delta_x } else { wheel.delta_y },
+                Direction::Horizontal => {
+                    if wheel.delta_x != 0.0 {
+                        wheel.delta_x
+                    } else {
+                        wheel.delta_y
+                    }
+                }
             };
             let raw = offset_wheel.get() - delta;
             soft_wheel.set(true);
-            offset_wheel.set(if bounce { rubber_band(raw, 0.0, max) } else { raw.clamp(0.0, max) });
+            offset_wheel.set(if bounce {
+                rubber_band(raw, 0.0, max)
+            } else {
+                raw.clamp(0.0, max)
+            });
             Propagation::Stop
         })
         .on_key_handled(move |key: &KeyEvent| {
@@ -119,8 +139,12 @@ pub(crate) fn scroll_viewport_group(
             let max = max_key.get().max(0.0);
             let current = offset_key.get();
             let page = match direction {
-                Direction::Vertical => (key_view.rect().map(|r| r.height).unwrap_or(600.0) - 48.0).max(64.0),
-                Direction::Horizontal => (key_view.rect().map(|r| r.width).unwrap_or(800.0) - 48.0).max(64.0),
+                Direction::Vertical => {
+                    (key_view.rect().map(|r| r.height).unwrap_or(600.0) - 48.0).max(64.0)
+                }
+                Direction::Horizontal => {
+                    (key_view.rect().map(|r| r.width).unwrap_or(800.0) - 48.0).max(64.0)
+                }
             };
             let next = match (direction, key.code) {
                 (Direction::Vertical, KeyCode::Up) => current - SCROLL_LINE,
@@ -131,7 +155,13 @@ pub(crate) fn scroll_viewport_group(
                 (_, KeyCode::PageDown) => current + page,
                 (_, KeyCode::Home) => 0.0,
                 (_, KeyCode::End) => max,
-                (_, KeyCode::Char(' ')) => if key.shift { current - page } else { current + page },
+                (_, KeyCode::Char(' ')) => {
+                    if key.shift {
+                        current - page
+                    } else {
+                        current + page
+                    }
+                }
                 _ => return Propagation::Bubble,
             };
             offset_key.set(next.clamp(0.0, max));
@@ -147,16 +177,34 @@ pub(crate) fn scroll_viewport_group(
             move |info: &ClickInfo| {
                 fling.set(0.0);
                 let max = max.get();
-                if max <= 0.0 { return; }
+                if max <= 0.0 {
+                    return;
+                }
                 let Some(v) = view.rect() else { return };
                 let (edge, size, pos, _is_vert) = match direction {
-                    Direction::Vertical => (info.position.x >= v.x + v.width - TRACK_ZONE, v.height, info.position.y - (v.y + thumb_pos.get()), true),
-                    Direction::Horizontal => (info.position.y >= v.y + v.height - TRACK_ZONE, v.width, info.position.x - (v.x + thumb_pos.get()), false),
+                    Direction::Vertical => (
+                        info.position.x >= v.x + v.width - TRACK_ZONE,
+                        v.height,
+                        info.position.y - (v.y + thumb_pos.get()),
+                        true,
+                    ),
+                    Direction::Horizontal => (
+                        info.position.y >= v.y + v.height - TRACK_ZONE,
+                        v.width,
+                        info.position.x - (v.x + thumb_pos.get()),
+                        false,
+                    ),
                 };
-                if !edge { return; }
+                if !edge {
+                    return;
+                }
                 let page = (size - 48.0).max(64.0);
                 let center = thumb_size.get() * 0.5;
-                let next = if pos < center { offset.get() - page } else { offset.get() + page };
+                let next = if pos < center {
+                    offset.get() - page
+                } else {
+                    offset.get() + page
+                };
                 offset.set(next.clamp(0.0, max));
             }
         })
@@ -198,13 +246,19 @@ pub(crate) fn scroll_thumb(
 
     let base = match direction {
         Direction::Vertical => group()
-            .absolute(true).anchor(Anchor::TopRight)
-            .width(THUMB_WIDTH).height(*thumb_size)
-            .x(-THUMB_INSET).y(*thumb_pos),
+            .absolute(true)
+            .anchor(Anchor::TopRight)
+            .width(THUMB_WIDTH)
+            .height(*thumb_size)
+            .x(-THUMB_INSET)
+            .y(*thumb_pos),
         Direction::Horizontal => group()
-            .absolute(true).anchor(Anchor::BottomLeft)
-            .height(THUMB_WIDTH).width(*thumb_size)
-            .y(-THUMB_INSET).x(*thumb_pos),
+            .absolute(true)
+            .anchor(Anchor::BottomLeft)
+            .height(THUMB_WIDTH)
+            .width(*thumb_size)
+            .y(-THUMB_INSET)
+            .x(*thumb_pos),
     };
 
     base.material_opt(thumb_fill)
@@ -229,7 +283,11 @@ pub(crate) fn scroll_thumb(
                 let view_extent = travel + thumb_size_step.get();
                 let (lo, hi) = (-0.5 * view_extent, max + 0.5 * view_extent);
                 soft_step.set(true);
-                offset_step.set(if bounce { rubber_band(raw, 0.0, max).clamp(lo, hi) } else { raw.clamp(0.0, max) });
+                offset_step.set(if bounce {
+                    rubber_band(raw, 0.0, max).clamp(lo, hi)
+                } else {
+                    raw.clamp(0.0, max)
+                });
             }
             Propagation::Stop
         })

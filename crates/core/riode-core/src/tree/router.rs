@@ -88,7 +88,10 @@ impl SubscriberRouter {
 
     /// All subscribers currently bound to a node (diagnostics + tests).
     pub fn subscribers_of(&self, node: NodeId) -> SmallVec<[SubscriberId; 2]> {
-        self.node_to_subscribers.get(&node).cloned().unwrap_or_default()
+        self.node_to_subscribers
+            .get(&node)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Unbinds and purges all subscribers associated with a node.

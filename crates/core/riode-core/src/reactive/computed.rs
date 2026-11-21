@@ -122,7 +122,10 @@ impl<T: Clone + 'static> Computed<T> {
                 let compute = Rc::clone(&compute);
                 move || Box::new(Some(compute())) as Box<dyn std::any::Any>
             });
-            runtime.borrow_mut().computed_recompute.insert(id, recompute);
+            runtime
+                .borrow_mut()
+                .computed_recompute
+                .insert(id, recompute);
             Self {
                 id,
                 runtime: Rc::clone(&runtime),

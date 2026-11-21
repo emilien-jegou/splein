@@ -103,11 +103,7 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 rect_bits(rect).hash(&mut h);
             }
             SceneCommand::PopClip => 5u8.hash(&mut h),
-            SceneCommand::BeginLayer {
-                id,
-                rect,
-                paint,
-            } => {
+            SceneCommand::BeginLayer { id, rect, paint } => {
                 8u8.hash(&mut h);
                 id.0.hash(&mut h);
                 rect_bits(rect).hash(&mut h);
@@ -133,11 +129,7 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 rect_bits(rect).hash(&mut h);
                 image_bits(image).hash(&mut h);
             }
-            SceneCommand::DrawGlyphs {
-                origin,
-                run,
-                color,
-            } => {
+            SceneCommand::DrawGlyphs { origin, run, color } => {
                 14u8.hash(&mut h);
                 point_bits(origin).hash(&mut h);
                 (Arc::as_ptr(run) as usize).hash(&mut h);
@@ -195,4 +187,3 @@ fn image_bits(img: &ImageSource) -> [usize; 3] {
         img.height as usize,
     ]
 }
-

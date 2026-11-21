@@ -8,16 +8,14 @@
 
 use smallvec::SmallVec;
 
-use crate::foundation::{
-    Alignment, Distribution, Gap, Padding, Point, ResolvedRect,
-};
+use crate::foundation::Constraints;
+use crate::foundation::{Alignment, Distribution, Gap, Padding, Point, ResolvedRect};
 use crate::layout::allocate_cross::resolve_child_cross;
 use crate::layout::allocate_main::{allocate_main_axis, MainAxisItems};
 use crate::layout::engine::layout_node_full;
 use crate::layout::measure::{compute_child_desired, compute_child_desired_for_height};
 use crate::layout::report::LayoutResult;
 use crate::tree::{DirtyFlags, NodeId, TreeArena};
-use crate::foundation::Constraints;
 
 /// Index ranges (`start..end`) of children per line, in order.
 pub fn plan_lines(desired: &[f32], avail: f32, gap_main: f32) -> Vec<(usize, usize)> {
@@ -34,7 +32,11 @@ pub fn plan_lines(desired: &[f32], avail: f32, gap_main: f32) -> Vec<(usize, usi
     let mut start = 0usize;
     let mut width = 0.0_f32;
     for (i, d) in desired.iter().enumerate() {
-        let add = if i == start { d.max(0.0) } else { gap + d.max(0.0) };
+        let add = if i == start {
+            d.max(0.0)
+        } else {
+            gap + d.max(0.0)
+        };
         // A non-empty line that would overflow commits before this item.
         // The `i == start` guard keeps an oversized loner on its own line.
         if i != start && width + add > avail + 0.001 {
@@ -155,11 +157,7 @@ pub(crate) fn layout_wrapped_horizontal(
             let child = normal[idx];
             let (m_top, m_bottom, height_intent) = {
                 let c = arena.get(child);
-                (
-                    c.style.margin.top,
-                    c.style.margin.bottom,
-                    c.style.height,
-                )
+                (c.style.margin.top, c.style.margin.bottom, c.style.height)
             };
             let intrinsic = if height_intent.is_fit() {
                 let assigned_w = (plan.sizes[k] - margins[idx]).max(0.0);
@@ -209,14 +207,8 @@ pub(crate) fn layout_wrapped_horizontal(
                 crate::foundation::Size::Percent(_) => content_h,
                 _ => band_outer,
             };
-            let (content, offset) = resolve_child_cross(
-                align,
-                parent,
-                height_intent,
-                intrinsics[k],
-                m_top,
-                m_bottom,
-            );
+            let (content, offset) =
+                resolve_child_cross(align, parent, height_intent, intrinsics[k], m_top, m_bottom);
             let rect = ResolvedRect::new(
                 pad.left + cursor + m_start,
                 pad.top + line_y + offset,
@@ -345,14 +337,8 @@ pub(crate) fn layout_wrapped_vertical(
             };
             // `resolve_child_cross` is axis-agnostic: parent band, intent,
             // intrinsic, margins in axis order.
-            let (content, offset) = resolve_child_cross(
-                align,
-                parent,
-                width_intent,
-                intrinsics[k],
-                m_left,
-                m_right,
-            );
+            let (content, offset) =
+                resolve_child_cross(align, parent, width_intent, intrinsics[k], m_left, m_right);
             let rect = ResolvedRect::new(
                 pad.left + col_x + offset,
                 pad.top + cursor + m_top,

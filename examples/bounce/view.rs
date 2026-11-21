@@ -25,7 +25,11 @@ pub fn Page() -> impl IntoElement {
     let clock = use_frame_clock();
     let bounce = clock.map(|secs: f64| {
         let phase = (secs % 2.0) / 2.0;
-        let tri = if phase < 0.5 { phase * 2.0 } else { 2.0 - phase * 2.0 };
+        let tri = if phase < 0.5 {
+            phase * 2.0
+        } else {
+            2.0 - phase * 2.0
+        };
         (tri * 148.0) as f32
     });
 

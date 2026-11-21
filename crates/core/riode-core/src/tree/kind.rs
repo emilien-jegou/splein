@@ -13,7 +13,6 @@ use crate::tree::flags::DirtyFlags;
 use crate::tree::state::NodeState;
 use crate::tree::style::NodeStyle;
 
-
 /// Inputs to the measure phase: the offered constraints, which dimension
 /// the intrinsic is probing, and whether the viewport resized within the
 /// last few frames (content leaves may reuse nearby size buckets instead
@@ -45,12 +44,7 @@ pub trait Primitive {
     /// off its width intent) and its per-node state (a content leaf caches its
     /// shaped layout there). Implementations must stay consistent for a given
     /// `(style, ctx)` pair: results are memoized by the caller.
-    fn measure(
-        &self,
-        style: &NodeStyle,
-        state: &mut NodeState,
-        ctx: &MeasureCtx,
-    ) -> IntrinsicSize;
+    fn measure(&self, style: &NodeStyle, state: &mut NodeState, ctx: &MeasureCtx) -> IntrinsicSize;
 
     /// Measure phase: minimum content size along one axis, mirroring CSS
     /// flexbox's automatic minimum size. Defaults to the unconstrained measure.
@@ -58,16 +52,30 @@ pub trait Primitive {
         let size = self.measure(
             style,
             &mut NodeState::default(),
-            &MeasureCtx { constraints: Constraints::UNCONSTRAINED, for_height: false, resize_window: false },
+            &MeasureCtx {
+                constraints: Constraints::UNCONSTRAINED,
+                for_height: false,
+                resize_window: false,
+            },
         );
-        if axis == Direction::Horizontal { size.width } else { size.height }
+        if axis == Direction::Horizontal {
+            size.width
+        } else {
+            size.height
+        }
     }
 
     /// Layout phase: re-shape at the exact inline size the parent assigned.
     /// Only leaves whose content re-flows to width (e.g. paragraphs) do
     /// anything; the default is a no-op. `resize_window` carries the
     /// viewport-resize hint from [`MeasureCtx`].
-    fn refit_to_width(&self, style: &NodeStyle, state: &mut NodeState, width: f32, resize_window: bool) {
+    fn refit_to_width(
+        &self,
+        style: &NodeStyle,
+        state: &mut NodeState,
+        width: f32,
+        resize_window: bool,
+    ) {
         let _ = (style, state, width, resize_window);
     }
 

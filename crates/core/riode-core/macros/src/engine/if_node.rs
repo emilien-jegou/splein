@@ -6,7 +6,6 @@ use quote::quote;
 
 use crate::engine::children::expand_children_vec;
 
-
 /// One extracted `<if>` node: condition + raw RSX bodies per segment.
 pub struct IfNode {
     pub cond: syn::Expr,
@@ -93,9 +92,7 @@ fn parse_header_shape(header: &[proc_macro2::TokenTree]) -> syn::Result<syn::Exp
 type ElseIfBranch = (syn::Expr, TokenStream2);
 type SplitBranches = (TokenStream2, Vec<ElseIfBranch>, Option<TokenStream2>);
 
-fn split_branches(
-    body: TokenStream2,
-) -> syn::Result<SplitBranches> {
+fn split_branches(body: TokenStream2) -> syn::Result<SplitBranches> {
     let toks: Vec<proc_macro2::TokenTree> = body.into_iter().collect();
     // Phase 1: depth-0 `<else…>` *open* positions (closes excluded by the
     // `!/'` guard; nested `<if>` ranges skipped by tally).
@@ -257,7 +254,6 @@ fn is_op_cont(toks: &[proc_macro2::TokenTree], j: usize) -> bool {
         Some(proc_macro2::TokenTree::Punct(p)) if p.as_char() == '=' || p.as_char() == '>'
     )
 }
-
 
 pub fn expand(node: &IfNode) -> syn::Result<TokenStream2> {
     let cond = &node.cond;

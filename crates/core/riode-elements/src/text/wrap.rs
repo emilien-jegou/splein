@@ -30,7 +30,6 @@ impl TextWrap {
     }
 }
 
-
 use std::str::FromStr;
 
 fn parse_text_wrap(s: &str) -> Option<TextWrap> {

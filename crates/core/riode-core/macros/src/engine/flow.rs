@@ -38,12 +38,7 @@ impl FlowTables {
         })
     }
 
-    fn resolve(
-        &self,
-        kind: &str,
-        n: usize,
-        span: proc_macro2::Span,
-    ) -> syn::Result<TokenStream2> {
+    fn resolve(&self, kind: &str, n: usize, span: proc_macro2::Span) -> syn::Result<TokenStream2> {
         match kind {
             "for" => self
                 .for_nodes

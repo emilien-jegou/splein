@@ -66,7 +66,10 @@ impl ResolvedRect {
 
     #[inline(always)]
     pub fn is_finite(&self) -> bool {
-        self.x.is_finite() && self.y.is_finite() && self.width.is_finite() && self.height.is_finite()
+        self.x.is_finite()
+            && self.y.is_finite()
+            && self.width.is_finite()
+            && self.height.is_finite()
     }
 
     /// Whether any part of this box meets `other`, testing a collapsed box as a point at its origin.
@@ -174,12 +177,7 @@ impl ResolvedRect {
     /// Returns this box translated by `delta`.
     #[inline]
     pub fn shifted_by(&self, delta: Point) -> Self {
-        Self::new(
-            self.x + delta.x,
-            self.y + delta.y,
-            self.width,
-            self.height,
-        )
+        Self::new(self.x + delta.x, self.y + delta.y, self.width, self.height)
     }
 
     /// Subtracts `cut` from this box, returning the up-to-four disjoint rects
@@ -197,7 +195,12 @@ impl ResolvedRect {
         let left = Self::new(self.x, hit.y, hit.x - self.x, hit.height);
         let right = Self::new(hit.right(), hit.y, self.right() - hit.right(), hit.height);
         let top = Self::new(self.x, self.y, self.width, hit.y - self.y);
-        let bottom = Self::new(self.x, hit.bottom(), self.width, self.bottom() - hit.bottom());
+        let bottom = Self::new(
+            self.x,
+            hit.bottom(),
+            self.width,
+            self.bottom() - hit.bottom(),
+        );
         for r in [left, right, top, bottom] {
             if !r.is_empty() {
                 out.push(r);

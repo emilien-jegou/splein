@@ -62,7 +62,9 @@ pub fn evaluate_prop<T: Clone + 'static>(
     let prop = prop.as_ref()?;
     if let Some(sub) = sub {
         if prop.is_dynamic() {
-            runtime.borrow_mut().push_observer(Observer::Subscriber(sub));
+            runtime
+                .borrow_mut()
+                .push_observer(Observer::Subscriber(sub));
             let val = prop.evaluate();
             runtime.borrow_mut().pop_observer();
             return Some(val);

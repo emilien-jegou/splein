@@ -4,14 +4,10 @@ use smallvec::SmallVec;
 
 use crate::foundation::{Direction, FlowWrap};
 use crate::tree::cache::LayoutCache;
-use crate::tree::TreeArena;
 use crate::tree::NodeId;
+use crate::tree::TreeArena;
 
-pub fn compute_min_size(
-    arena: &mut TreeArena,
-    id: NodeId,
-    axis: Direction,
-) -> f32 {
+pub fn compute_min_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
     if let Some(cached) = cached_min_size(&arena.get(id).state.core.cache, axis) {
         return cached;
     }
@@ -31,11 +27,7 @@ fn cached_min_size(cache: &LayoutCache, axis: Direction) -> Option<f32> {
     }
 }
 
-fn measure_min_size(
-    arena: &mut TreeArena,
-    id: NodeId,
-    axis: Direction,
-) -> f32 {
+fn measure_min_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
     if arena.get(id).style.clip {
         return 0.0;
     }
@@ -57,20 +49,21 @@ fn measure_min_size(
     min_group_size(arena, id, axis)
 }
 
-fn min_group_size(
-    arena: &mut TreeArena,
-    id: NodeId,
-    axis: Direction,
-) -> f32 {
+fn min_group_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
     let (own_dir, gap, wrapping) = {
         let layout = arena.get(id).style.layout;
-        (layout.direction, layout.gap, layout.flow_wrap == FlowWrap::Wrap)
+        (
+            layout.direction,
+            layout.gap,
+            layout.flow_wrap == FlowWrap::Wrap,
+        )
     };
 
     let flow: SmallVec<[NodeId; 8]> = arena
         .each_child(id)
         .filter(|child| {
-            !arena.get(*child).style.is_absolute && arena.get(*child).state.core.presence.occupies_space()
+            !arena.get(*child).style.is_absolute
+                && arena.get(*child).state.core.presence.occupies_space()
         })
         .collect();
     if flow.is_empty() {

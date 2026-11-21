@@ -58,7 +58,11 @@ pub struct AssetTask {
 
 impl AssetTask {
     /// Construct a task with an explicit source, typed parameters, and callsite metadata.
-    pub fn new<T: TaskSpec>(source: AssetSource, spec: &T, callsite: Option<String>) -> Result<Self, TaskError> {
+    pub fn new<T: TaskSpec>(
+        source: AssetSource,
+        spec: &T,
+        callsite: Option<String>,
+    ) -> Result<Self, TaskError> {
         let payload = postcard::to_stdvec(spec)?;
         Ok(Self {
             kind: T::KIND.to_string(),

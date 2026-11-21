@@ -1,8 +1,6 @@
 // Single responsibility: Generational arena managing node allocation, hierarchy, and invalidation.
 
-use crate::foundation::{
-    Key, MeasuredElement, Point, ResolvedRect, Transform,
-};
+use crate::foundation::{Key, MeasuredElement, Point, ResolvedRect, Transform};
 use crate::tree::flags::DirtyFlags;
 use crate::tree::id::NodeId;
 use crate::tree::invalidation::mark_node_dirty;
@@ -407,6 +405,23 @@ impl TreeArena {
             return None;
         }
         self.slots[id.index as usize].parent
+    }
+
+    /// Returns the nearest named component boundary containing `id`.
+    ///
+    /// Components are recorded only at their retained root nodes, so this
+    /// walks ancestors. Nodes outside a named component return `None` and
+    /// remain eligible for the shared/unattributed bucket.
+    pub fn component_owner(&self, id: NodeId) -> Option<&crate::tree::node::ComponentOwner> {
+        let mut current = Some(id);
+        while let Some(node) = current {
+            let retained = self.get(node);
+            if let Some(owner) = retained.component_owner.as_ref() {
+                return Some(owner);
+            }
+            current = self.parent(node);
+        }
+        None
     }
 
     /// Computes the absolute screen-space transformation matrix for a node.

@@ -33,10 +33,20 @@ pub trait GroupShorthands: Sized {
 }
 
 impl GroupElement {
-    pub fn col(mut self) -> Self { self.layout.direction = Direction::Vertical; self }
-    pub fn row(mut self) -> Self { self.layout.direction = Direction::Horizontal; self }
-    pub fn w<P: IntoProp<Size>>(self, p: P) -> Self { self.width(p) }
-    pub fn h<P: IntoProp<Size>>(self, p: P) -> Self { self.height(p) }
+    pub fn col(mut self) -> Self {
+        self.layout.direction = Direction::Vertical;
+        self
+    }
+    pub fn row(mut self) -> Self {
+        self.layout.direction = Direction::Horizontal;
+        self
+    }
+    pub fn w<P: IntoProp<Size>>(self, p: P) -> Self {
+        self.width(p)
+    }
+    pub fn h<P: IntoProp<Size>>(self, p: P) -> Self {
+        self.height(p)
+    }
     pub fn align_h(mut self, a: impl Into<PhysAlign>) -> Self {
         self.layout.distribution = a.into().as_distribution();
         self
@@ -124,29 +134,79 @@ impl GroupElement {
 }
 
 impl GroupShorthands for GroupElement {
-    fn col(self) -> Self { self.col() }
-    fn row(self) -> Self { self.row() }
-    fn w<P: IntoProp<Size>>(self, p: P) -> Self { self.w(p) }
-    fn h<P: IntoProp<Size>>(self, p: P) -> Self { self.h(p) }
-    fn align_h(self, a: impl Into<PhysAlign>) -> Self { self.align_h(a) }
-    fn align_v(self, a: impl Into<PhysAlign>) -> Self { self.align_v(a) }
-    fn align(self, a: impl Into<PhysAlign>) -> Self { self.align(a) }
-    fn gap(self, px: impl riode_core::dsl::prop::Px) -> Self { self.gap(px) }
-    fn gap_x(self, px: impl riode_core::dsl::prop::Px) -> Self { self.gap_x(px) }
-    fn gap_y(self, px: impl riode_core::dsl::prop::Px) -> Self { self.gap_y(px) }
-    fn p(self, v: impl riode_core::dsl::prop::Px) -> Self { self.p(v) }
-    fn px(self, v: impl riode_core::dsl::prop::Px) -> Self { self.px(v) }
-    fn py(self, v: impl riode_core::dsl::prop::Px) -> Self { self.py(v) }
-    fn pt(self, v: impl riode_core::dsl::prop::Px) -> Self { self.pt(v) }
-    fn pb(self, v: impl riode_core::dsl::prop::Px) -> Self { self.pb(v) }
-    fn pl(self, v: impl riode_core::dsl::prop::Px) -> Self { self.pl(v) }
-    fn pr(self, v: impl riode_core::dsl::prop::Px) -> Self { self.pr(v) }
-    fn m(self, v: impl riode_core::dsl::prop::Px) -> Self { self.m(v) }
-    fn mx(self, v: impl riode_core::dsl::prop::Px) -> Self { self.mx(v) }
-    fn my(self, v: impl riode_core::dsl::prop::Px) -> Self { self.my(v) }
-    fn mt(self, v: impl riode_core::dsl::prop::Px) -> Self { self.mt(v) }
-    fn mb(self, v: impl riode_core::dsl::prop::Px) -> Self { self.mb(v) }
-    fn ml(self, v: impl riode_core::dsl::prop::Px) -> Self { self.ml(v) }
-    fn mr(self, v: impl riode_core::dsl::prop::Px) -> Self { self.mr(v) }
-    fn opacity(self, o: f32) -> Self { self.opacity(o) }
+    fn col(self) -> Self {
+        self.col()
+    }
+    fn row(self) -> Self {
+        self.row()
+    }
+    fn w<P: IntoProp<Size>>(self, p: P) -> Self {
+        self.w(p)
+    }
+    fn h<P: IntoProp<Size>>(self, p: P) -> Self {
+        self.h(p)
+    }
+    fn align_h(self, a: impl Into<PhysAlign>) -> Self {
+        self.align_h(a)
+    }
+    fn align_v(self, a: impl Into<PhysAlign>) -> Self {
+        self.align_v(a)
+    }
+    fn align(self, a: impl Into<PhysAlign>) -> Self {
+        self.align(a)
+    }
+    fn gap(self, px: impl riode_core::dsl::prop::Px) -> Self {
+        self.gap(px)
+    }
+    fn gap_x(self, px: impl riode_core::dsl::prop::Px) -> Self {
+        self.gap_x(px)
+    }
+    fn gap_y(self, px: impl riode_core::dsl::prop::Px) -> Self {
+        self.gap_y(px)
+    }
+    fn p(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.p(v)
+    }
+    fn px(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.px(v)
+    }
+    fn py(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.py(v)
+    }
+    fn pt(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.pt(v)
+    }
+    fn pb(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.pb(v)
+    }
+    fn pl(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.pl(v)
+    }
+    fn pr(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.pr(v)
+    }
+    fn m(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.m(v)
+    }
+    fn mx(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.mx(v)
+    }
+    fn my(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.my(v)
+    }
+    fn mt(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.mt(v)
+    }
+    fn mb(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.mb(v)
+    }
+    fn ml(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.ml(v)
+    }
+    fn mr(self, v: impl riode_core::dsl::prop::Px) -> Self {
+        self.mr(v)
+    }
+    fn opacity(self, o: f32) -> Self {
+        self.opacity(o)
+    }
 }

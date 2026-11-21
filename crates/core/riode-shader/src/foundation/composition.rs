@@ -1,7 +1,7 @@
 // Single responsibility: Shader compilation and uniform layout resolution for surfaces, overlays, and effects.
 
-use riode::foundation::{BlendMode, Geo, LayerPaint, Material, ShapeContainer, Stage};
 use crate::primitives::blend::BLEND_LIBRARY_WGSL;
+use riode::foundation::{BlendMode, Geo, LayerPaint, Material, ShapeContainer, Stage};
 
 pub struct ComposedMaterialShader {
     pub wgsl: String,
@@ -37,7 +37,8 @@ fn compose_surface_shader(
     }
 
     // 1. Unified ABI: FragmentPayload & ElementGeo
-    wgsl.push_str(r#"
+    wgsl.push_str(
+        r#"
 struct FragmentPayload {
     color: vec4<f32>,     // Accumulated premultiplied linear color
     dist: f32,            // Signed distance to element edge (SDF)
@@ -89,7 +90,8 @@ fn vs_main(@builtin(vertex_index) ix: u32) -> VertexOutput {
     out.uv = u;
     return out;
 }
-"#);
+"#,
+    );
 
     // 2. Stage function declarations
     let mut total_uniform_size = 0;
@@ -119,7 +121,8 @@ fn vs_main(@builtin(vertex_index) ix: u32) -> VertexOutput {
     }
 
     // 3. Fragment entry point with stage blending
-    wgsl.push_str(r#"
+    wgsl.push_str(
+        r#"
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     var payload: FragmentPayload;
@@ -133,7 +136,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let p = payload.pos - half_dim;
     let d = abs(p) - half_dim;
     payload.dist = length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0);
-"#);
+"#,
+    );
 
     let mut vec4_offset = 0;
     for (idx, stage) in stages.iter().enumerate() {
@@ -179,10 +183,12 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         }
     }
 
-    wgsl.push_str(r#"
+    wgsl.push_str(
+        r#"
     return payload.color;
 }
-"#);
+"#,
+    );
 
     ComposedMaterialShader {
         wgsl,
@@ -191,11 +197,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     }
 }
 
-pub fn write_material_uniforms(
-    paint: &LayerPaint,
-    geo: &Geo,
-    buffer: &mut [u8],
-) -> usize {
+pub fn write_material_uniforms(paint: &LayerPaint, geo: &Geo, buffer: &mut [u8]) -> usize {
     write_surface_uniforms(paint.shape.as_ref(), paint.material.as_ref(), geo, buffer)
 }
 
@@ -249,8 +251,11 @@ pub struct ComposedEffectShader {
 pub fn compose_effect_shader(paint: &LayerPaint) -> ComposedEffectShader {
     let effect = paint.effect.as_ref();
     let stages = effect.map(|e| e.stages()).unwrap_or(&[]);
-    let blend_mode = effect.map(|e| e.composite_blend()).unwrap_or(BlendMode::Normal);
-    let requires_backdrop = effect.is_some_and(|e| e.requires_backdrop()) || !blend_mode.is_normal();
+    let blend_mode = effect
+        .map(|e| e.composite_blend())
+        .unwrap_or(BlendMode::Normal);
+    let requires_backdrop =
+        effect.is_some_and(|e| e.requires_backdrop()) || !blend_mode.is_normal();
 
     let mut wgsl = String::with_capacity(2048);
 
@@ -259,7 +264,8 @@ pub fn compose_effect_shader(paint: &LayerPaint) -> ComposedEffectShader {
         wgsl.push_str("\n");
     }
 
-    wgsl.push_str(r#"
+    wgsl.push_str(
+        r#"
 struct Ortho {
     w: f32,
     h: f32,
@@ -281,7 +287,8 @@ struct ElementGeo {
 @group(1) @binding(0) var src_tex: texture_2d<f32>;
 @group(1) @binding(1) var dst_tex: texture_2d<f32>;
 @group(1) @binding(2) var effect_sampler: sampler;
-"#);
+"#,
+    );
 
     let mut total_uniform_size = 0;
     for (idx, stage) in stages.iter().enumerate() {
@@ -305,7 +312,8 @@ struct ElementGeo {
         ));
     }
 
-    wgsl.push_str(r#"
+    wgsl.push_str(
+        r#"
 struct Vin {
     @location(0) pos: vec2<f32>,
     @location(1) color: vec4<f32>,
@@ -331,7 +339,8 @@ fn vs_main(in: Vin) -> Vout {
 fn fs_main(in: Vout) -> @location(0) vec4<f32> {
     var sample_pos = in.pos.xy;
     let size = vec2<f32>(textureDimensions(src_tex, 0));
-"#);
+"#,
+    );
 
     let mut vec4_offset = 0;
     for (idx, stage) in stages.iter().enumerate() {
@@ -344,7 +353,9 @@ fn fs_main(in: Vout) -> @location(0) vec4<f32> {
                     "    sample_pos = effect_{idx}_apply_uv(sample_pos, geo, uniforms.data[{vec4_offset}]);\n"
                 ));
             } else {
-                wgsl.push_str(&format!("    sample_pos = effect_{idx}_apply_uv(sample_pos, geo);\n"));
+                wgsl.push_str(&format!(
+                    "    sample_pos = effect_{idx}_apply_uv(sample_pos, geo);\n"
+                ));
             }
         }
         if size > 0 {
@@ -352,10 +363,12 @@ fn fs_main(in: Vout) -> @location(0) vec4<f32> {
         }
     }
 
-    wgsl.push_str(r#"
+    wgsl.push_str(
+        r#"
     let uv_sample = sample_pos / size;
     var src_col = textureSampleLevel(src_tex, effect_sampler, uv_sample, 0.0);
-"#);
+"#,
+    );
 
     vec4_offset = 0;
     for (idx, stage) in stages.iter().enumerate() {
@@ -396,9 +409,11 @@ fn fs_main(in: Vout) -> @location(0) vec4<f32> {
 "#
         ));
     } else {
-        wgsl.push_str(r#"
+        wgsl.push_str(
+            r#"
     return src_col * in.color;
-"#);
+"#,
+        );
     }
 
     wgsl.push_str("}\n");

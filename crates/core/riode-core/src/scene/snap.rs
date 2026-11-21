@@ -112,7 +112,10 @@ pub fn quantize_y(pos: f32) -> (i32, u8) {
 /// changes.
 #[inline(always)]
 pub fn raster_cache_size(w: f32, h: f32, scale: f32) -> (u32, u32) {
-    ((w * scale).round().max(1.0) as u32, (h * scale).round().max(1.0) as u32)
+    (
+        (w * scale).round().max(1.0) as u32,
+        (h * scale).round().max(1.0) as u32,
+    )
 }
 
 /// Expands a rect outward to integer pixels (conservative for damage/cull).

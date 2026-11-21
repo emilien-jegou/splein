@@ -5,8 +5,8 @@
 // the document-order helpers the router uses to span a range across runs.
 // Keyboard and clipboard are deliberately out of scope.
 
-use riode_core::foundation::{Point, ResolvedRect};
 use crate::text::layout::TextLayout;
+use riode_core::foundation::{Point, ResolvedRect};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Width of the caret drawn for a focused collapsed selection.
@@ -445,10 +445,6 @@ pub fn selection_rects(
 mod tests {
     use super::*;
 
-
-
-
-
     #[test]
     fn word_bounds_select_words_and_runs() {
         assert_eq!(word_bounds("hello world", 1), (0, 5));
@@ -488,8 +484,6 @@ mod tests {
         assert_eq!(word_edge(content, 0, -1), 0);
         assert_eq!(word_edge(content, content.len(), 1), content.len());
     }
-
-
 }
 
 // Shaping-dependent tests: the stub engine (no `text-runtime`) produces
@@ -497,8 +491,8 @@ mod tests {
 #[cfg(all(test, feature = "text-runtime"))]
 mod shaping_tests {
     use super::*;
-    use riode_core::foundation::Constraints;
     use crate::text::TextContext;
+    use riode_core::foundation::Constraints;
 
     fn context() -> TextContext {
         let ctx = TextContext::new();

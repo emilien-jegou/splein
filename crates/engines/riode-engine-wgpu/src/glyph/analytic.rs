@@ -11,9 +11,9 @@
 // Single responsibility: Exact-coverage CPU glyph rasterization (flattening,
 // Sutherland–Hodgman clipping, area integration).
 #![allow(dead_code)]
+use std::cell::RefCell;
 #[allow(unused_imports)]
 use swash::zeno::{Point, Verb};
-use std::cell::RefCell;
 
 /// Owned grayscale coverage bitmap in `GlyphBitmap` convention: bearings
 /// relative to the pen, `top` positive-down like swash placement.
@@ -129,7 +129,11 @@ pub(crate) fn rasterize_layer(
 ) -> AnalyticBitmap {
     SCRATCH.with(|cell| {
         let mut s = cell.borrow_mut();
-        let RasterScratch { arena, buf_a, buf_b } = &mut *s;
+        let RasterScratch {
+            arena,
+            buf_a,
+            buf_b,
+        } = &mut *s;
         flatten_into(points, verbs, tx, -ty, flatten_tol(scale), arena);
         // Font y-up → bitmap y-down. (Translation was pre-negated so the flip
         // lands it on the correct side.)
@@ -142,9 +146,10 @@ pub(crate) fn rasterize_layer(
         // Union bounds over all contours, plus a bbox per contour for the
         // row/containment prefilter.
         arena.bounds.clear();
-        arena
-            .bounds
-            .resize(arena.contours.len(), [f32::MAX, f32::MAX, f32::MIN, f32::MIN]);
+        arena.bounds.resize(
+            arena.contours.len(),
+            [f32::MAX, f32::MAX, f32::MIN, f32::MIN],
+        );
         let (mut minx, mut miny) = (f32::INFINITY, f32::INFINITY);
         let (mut maxx, mut maxy) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
         for (ci, r) in arena.contours.iter().enumerate() {
@@ -244,10 +249,7 @@ pub(crate) fn union_max(a: AnalyticBitmap, b: AnalyticBitmap) -> AnalyticBitmap 
     }
     let (w, h) = (w as u32, h as u32);
     let mut data = vec![0u8; (w * h) as usize];
-    for (src, ox, oy) in [
-        (&a, a.left - x0, a.top - y0),
-        (&b, b.left - x0, b.top - y0),
-    ] {
+    for (src, ox, oy) in [(&a, a.left - x0, a.top - y0), (&b, b.left - x0, b.top - y0)] {
         for y in 0..src.height {
             for x in 0..src.width {
                 let v = src.data[y as usize * src.width as usize + x as usize];
@@ -774,9 +776,10 @@ pub(crate) fn is_cff_outline(data: &[u8]) -> bool {
     };
     let tag = u32::from_be_bytes(head.try_into().unwrap());
     if tag == u32::from_be_bytes(*b"ttcf") {
-        let Some(off) = data.get(12..16).and_then(|b| {
-            usize::try_from(u32::from_be_bytes(b.try_into().unwrap())).ok()
-        }) else {
+        let Some(off) = data
+            .get(12..16)
+            .and_then(|b| usize::try_from(u32::from_be_bytes(b.try_into().unwrap())).ok())
+        else {
             return false;
         };
         return data.get(off..).map(is_cff_outline).unwrap_or(false);
@@ -787,12 +790,16 @@ pub(crate) fn is_cff_outline(data: &[u8]) -> bool {
     {
         return false;
     }
-    let Some(count) = data.get(4..6).map(|b| u16::from_be_bytes(b.try_into().unwrap())) else {
+    let Some(count) = data
+        .get(4..6)
+        .map(|b| u16::from_be_bytes(b.try_into().unwrap()))
+    else {
         return false;
     };
     (0..count as usize).any(|i| {
         let rec = 12 + i * 16;
-        data.get(rec..rec + 4).is_some_and(|t| t == b"CFF " || t == b"CFF2")
+        data.get(rec..rec + 4)
+            .is_some_and(|t| t == b"CFF " || t == b"CFF2")
     })
 }
 
@@ -810,7 +817,13 @@ mod tests {
     #[test]
     fn unit_square_full_coverage() {
         let pts = [pt(0.0, 0.0), pt(1.0, 0.0), pt(1.0, 1.0), pt(0.0, 1.0)];
-        let verbs = [Verb::MoveTo, Verb::LineTo, Verb::LineTo, Verb::LineTo, Verb::Close];
+        let verbs = [
+            Verb::MoveTo,
+            Verb::LineTo,
+            Verb::LineTo,
+            Verb::LineTo,
+            Verb::Close,
+        ];
         let b = rasterize_layer(&pts, &verbs, 0.0, 0.0, 1.0);
         assert_eq!((b.left, b.top, b.width, b.height), (0, -1, 1, 1));
         assert_eq!(b.data, vec![255]);
@@ -820,7 +833,13 @@ mod tests {
     #[test]
     fn half_pixel_shift_splits_coverage() {
         let pts = [pt(0.0, 0.0), pt(1.0, 0.0), pt(1.0, 1.0), pt(0.0, 1.0)];
-        let verbs = [Verb::MoveTo, Verb::LineTo, Verb::LineTo, Verb::LineTo, Verb::Close];
+        let verbs = [
+            Verb::MoveTo,
+            Verb::LineTo,
+            Verb::LineTo,
+            Verb::LineTo,
+            Verb::Close,
+        ];
         let b = rasterize_layer(&pts, &verbs, 0.5, 0.0, 1.0);
         assert_eq!((b.width, b.height), (2, 1));
         assert!(b.data.iter().all(|&v| (v as i32 - 128).abs() <= 1));

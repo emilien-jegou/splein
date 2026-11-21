@@ -20,38 +20,60 @@ pub struct DynamicBindings {
 
 impl DynamicBindings {
     #[inline(always)]
-    pub fn has_dimension_bindings(&self) -> bool { self.width.is_some() || self.height.is_some() }
+    pub fn has_dimension_bindings(&self) -> bool {
+        self.width.is_some() || self.height.is_some()
+    }
 
     #[inline(always)]
     pub fn is_empty(&self) -> bool {
-        self.width.is_none() && self.height.is_none() && self.content.is_none()
-            && self.transform.is_none() && self.paint.is_none() && self.presence.is_none()
-            && self.z_index.is_none() && self.pose.as_ref().is_none_or(|p| !p.is_bound())
-            && self.scroll_offset_x.is_none() && self.scroll_offset_y.is_none()
+        self.width.is_none()
+            && self.height.is_none()
+            && self.content.is_none()
+            && self.transform.is_none()
+            && self.paint.is_none()
+            && self.presence.is_none()
+            && self.z_index.is_none()
+            && self.pose.as_ref().is_none_or(|p| !p.is_bound())
+            && self.scroll_offset_x.is_none()
+            && self.scroll_offset_y.is_none()
             && self.children.is_none()
     }
 }
 
 #[derive(Default, Clone)]
-pub struct NodeBindings { inner: Option<Rc<DynamicBindings>> }
+pub struct NodeBindings {
+    inner: Option<Rc<DynamicBindings>>,
+}
 
 impl NodeBindings {
-    pub fn from_store(store: DynamicBindings) -> Self { Self { inner: Some(Rc::new(store)) } }
+    pub fn from_store(store: DynamicBindings) -> Self {
+        Self {
+            inner: Some(Rc::new(store)),
+        }
+    }
 
     /// The underlying binding store, for callers merging additional closures.
     #[inline(always)]
-    pub fn store(&self) -> Option<&DynamicBindings> { self.inner.as_deref() }
+    pub fn store(&self) -> Option<&DynamicBindings> {
+        self.inner.as_deref()
+    }
 
     #[inline(always)]
-    pub fn is_static(&self) -> bool { self.inner.as_ref().is_none_or(|b| b.is_empty()) }
+    pub fn is_static(&self) -> bool {
+        self.inner.as_ref().is_none_or(|b| b.is_empty())
+    }
 
     #[inline(always)]
-    pub fn has_children_builder(&self) -> bool { self.children_builder().is_some() }
+    pub fn has_children_builder(&self) -> bool {
+        self.children_builder().is_some()
+    }
 
     /// Whether this node has dynamic dimension evaluators bound.
     #[inline(always)]
     pub fn has_dimension_bindings(&self) -> bool {
-        self.inner.as_ref().is_some_and(|b| b.has_dimension_bindings())
+        self.inner
+            .as_ref()
+            .is_some_and(|b| b.has_dimension_bindings())
     }
 
     #[inline(always)]
@@ -61,56 +83,123 @@ impl NodeBindings {
 
     #[inline]
     pub fn compose_with_scroll(base: Transform, offset_x: f32, offset_y: f32) -> Transform {
-        if offset_x == 0.0 && offset_y == 0.0 { base } else {
+        if offset_x == 0.0 && offset_y == 0.0 {
+            base
+        } else {
             base.multiply(&Transform::from_translation(-offset_x, -offset_y))
         }
     }
 
     pub fn update_layout(&self, width: &mut Size, height: &mut Size) -> bool {
-        let b = match &self.inner { Some(b) => b, None => return false };
+        let b = match &self.inner {
+            Some(b) => b,
+            None => return false,
+        };
         let mut changed = false;
-        if let Some(w) = &b.width { let f = w(); if *width != f { *width = f; changed = true; } }
-        if let Some(h) = &b.height { let f = h(); if *height != f { *height = f; changed = true; } }
+        if let Some(w) = &b.width {
+            let f = w();
+            if *width != f {
+                *width = f;
+                changed = true;
+            }
+        }
+        if let Some(h) = &b.height {
+            let f = h();
+            if *height != f {
+                *height = f;
+                changed = true;
+            }
+        }
         changed
     }
 
     pub fn update_transform(&self, declared: Transform, transform: &mut Transform) -> bool {
-        let b = match &self.inner { Some(b) => b, None => return false };
-        let decl = match &b.transform { Some(t) => t(), None => declared };
-        let pose = b.pose.as_ref().map(crate::tree::pose::PoseBindings::compose);
-        let composed = match pose { Some(p) => decl.multiply(&p), None => decl };
+        let b = match &self.inner {
+            Some(b) => b,
+            None => return false,
+        };
+        let decl = match &b.transform {
+            Some(t) => t(),
+            None => declared,
+        };
+        let pose = b
+            .pose
+            .as_ref()
+            .map(crate::tree::pose::PoseBindings::compose);
+        let composed = match pose {
+            Some(p) => decl.multiply(&p),
+            None => decl,
+        };
         let ox = b.scroll_offset_x.as_ref().map_or(0.0, |f| f());
         let oy = b.scroll_offset_y.as_ref().map_or(0.0, |f| f());
         let final_tx = Self::compose_with_scroll(composed, ox, oy);
-        if *transform != final_tx { *transform = final_tx; true } else { false }
+        if *transform != final_tx {
+            *transform = final_tx;
+            true
+        } else {
+            false
+        }
     }
 
     pub fn update_paint(&self, paint: &mut LayerPaint) -> bool {
-        let b = match &self.inner { Some(b) => b, None => return false };
-        if let Some(e) = &b.paint { let f = e(); if *paint != f { *paint = f; return true; } }
+        let b = match &self.inner {
+            Some(b) => b,
+            None => return false,
+        };
+        if let Some(e) = &b.paint {
+            let f = e();
+            if *paint != f {
+                *paint = f;
+                return true;
+            }
+        }
         false
     }
 
     /// Evaluates the dynamic content closure against the retained string.
     pub fn update_content(&self, content: &mut String) -> bool {
-        let b = match &self.inner { Some(b) => b, None => return false };
-        if let Some(t) = &b.content { let f = t(); if *content != f { *content = f; return true; } }
+        let b = match &self.inner {
+            Some(b) => b,
+            None => return false,
+        };
+        if let Some(t) = &b.content {
+            let f = t();
+            if *content != f {
+                *content = f;
+                return true;
+            }
+        }
         false
     }
 
     pub fn update_presence(&self, presence: &mut LayoutPresence) -> bool {
-        let b = match &self.inner { Some(b) => b, None => return false };
-        if let Some(p) = &b.presence { let f = p(); if *presence != f { *presence = f; return true; } }
+        let b = match &self.inner {
+            Some(b) => b,
+            None => return false,
+        };
+        if let Some(p) = &b.presence {
+            let f = p();
+            if *presence != f {
+                *presence = f;
+                return true;
+            }
+        }
         false
     }
 
     /// Commits the declared z level. There is no resolution step: the value
     /// the binding produced *is* the level, defaulting to `ZIndex::AUTO`.
     pub fn update_z(&self, z: &mut crate::foundation::ZIndex) -> bool {
-        let b = match &self.inner { Some(b) => b, None => return false };
+        let b = match &self.inner {
+            Some(b) => b,
+            None => return false,
+        };
         if let Some(f) = &b.z_index {
             let fresh = crate::foundation::ZIndex::from(f());
-            if *z != fresh { *z = fresh; return true; }
+            if *z != fresh {
+                *z = fresh;
+                return true;
+            }
         }
         false
     }

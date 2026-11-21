@@ -11,14 +11,14 @@ use parley::FontContext;
 use rustc_hash::FxHashMap;
 
 #[cfg(feature = "text-runtime")]
+use crate::text::config::TextShapeParams;
+#[cfg(feature = "text-runtime")]
 use crate::text::glyph::GlyphKey;
 use crate::text::layout::TextLayout;
 #[cfg(feature = "text-runtime")]
 use crate::text::overflow::{truncate_to_lines, TextOverflow};
 #[cfg(feature = "text-runtime")]
 use crate::text::shape::shape_text;
-#[cfg(feature = "text-runtime")]
-use crate::text::config::TextShapeParams;
 
 /// Raster identity for one shaped glyph behind an opaque [`GlyphKey`].
 ///

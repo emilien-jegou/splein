@@ -40,7 +40,10 @@ pub fn resolve_asset_path(path: &str) -> PathBuf {
 }
 
 pub fn warn_missing_asset(macro_name: &str, path: &str, full_path: &Path, err: &std::io::Error) {
-    let msg = format!("{macro_name}!: asset `{path}` not found at {}: {err}", full_path.display());
+    let msg = format!(
+        "{macro_name}!: asset `{path}` not found at {}: {err}",
+        full_path.display()
+    );
     proc_macro::Diagnostic::new(proc_macro::Level::Warning, &msg).emit();
     eprintln!("warning: {msg}");
 }

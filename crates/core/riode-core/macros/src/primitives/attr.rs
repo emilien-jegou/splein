@@ -20,9 +20,15 @@ pub fn attr_method(key: &str) -> String {
 
 pub fn attr_value_tokens(attr: &KeyedAttribute) -> TokenStream2 {
     match &attr.possible_value {
-        KeyedAttributeValue::Binding(_) => quote! { ::std::compile_error!("view!: closure bindings not supported") },
+        KeyedAttributeValue::Binding(_) => {
+            quote! { ::std::compile_error!("view!: closure bindings not supported") }
+        }
         KeyedAttributeValue::Value(v) => match &v.value {
-            KVAttributeValue::Expr(syn::Expr::Block(b)) if b.attrs.is_empty() && b.label.is_none() => strip_braces(&b.block),
+            KVAttributeValue::Expr(syn::Expr::Block(b))
+                if b.attrs.is_empty() && b.label.is_none() =>
+            {
+                strip_braces(&b.block)
+            }
             KVAttributeValue::Expr(e) => quote! { #e },
             KVAttributeValue::InvalidBraced(b) => crate::engine::nested_element_value(&b.body),
         },
@@ -48,7 +54,11 @@ pub fn attr_value(key: &str, attr: &KeyedAttribute) -> TokenStream2 {
     }
     match key {
         "material" => {
-            if let Some(list) = bracket_list(attr, &quote!(::riode::prelude::Material), &quote!(::riode::prelude::Stage)) {
+            if let Some(list) = bracket_list(
+                attr,
+                &quote!(::riode::prelude::Material),
+                &quote!(::riode::prelude::Stage),
+            ) {
                 return list;
             }
             if let Some(syn::Expr::Closure(_)) = attr_expr(attr) {
@@ -58,7 +68,11 @@ pub fn attr_value(key: &str, attr: &KeyedAttribute) -> TokenStream2 {
             attr_value_tokens(attr)
         }
         "overlay" => {
-            if let Some(list) = bracket_list(attr, &quote!(::riode::prelude::Overlay), &quote!(::riode::prelude::Stage)) {
+            if let Some(list) = bracket_list(
+                attr,
+                &quote!(::riode::prelude::Overlay),
+                &quote!(::riode::prelude::Stage),
+            ) {
                 return list;
             }
             attr_value_tokens(attr)
@@ -66,7 +80,11 @@ pub fn attr_value(key: &str, attr: &KeyedAttribute) -> TokenStream2 {
         "effect" => {
             // foundation::Effect, not prelude::Effect: the prelude also exports the
             // reactive Effect observer, which shadows it there and has no `from_boxes`.
-            if let Some(list) = bracket_list(attr, &quote!(::riode::foundation::Effect), &quote!(::riode::foundation::EffectStage)) {
+            if let Some(list) = bracket_list(
+                attr,
+                &quote!(::riode::foundation::Effect),
+                &quote!(::riode::foundation::EffectStage),
+            ) {
                 return list;
             }
             attr_value_tokens(attr)
@@ -78,7 +96,9 @@ pub fn attr_value(key: &str, attr: &KeyedAttribute) -> TokenStream2 {
 pub fn attr_expr(attr: &KeyedAttribute) -> Option<syn::Expr> {
     match &attr.possible_value {
         KeyedAttributeValue::Value(v) => match &v.value {
-            KVAttributeValue::Expr(syn::Expr::Block(b)) if b.attrs.is_empty() && b.label.is_none() => {
+            KVAttributeValue::Expr(syn::Expr::Block(b))
+                if b.attrs.is_empty() && b.label.is_none() =>
+            {
                 if b.block.stmts.len() == 1 {
                     if let Some(syn::Stmt::Expr(e, None)) = b.block.stmts.first() {
                         return Some(e.clone());
@@ -93,10 +113,22 @@ pub fn attr_expr(attr: &KeyedAttribute) -> Option<syn::Expr> {
     }
 }
 
-fn bracket_list(attr: &KeyedAttribute, ty: &TokenStream2, tr: &TokenStream2) -> Option<TokenStream2> {
-    let syn::Expr::Array(arr) = attr_expr(attr)? else { return None };
-    if !arr.attrs.is_empty() { return None; }
-    if arr.elems.is_empty() { return Some(quote! { #ty::empty() }); }
+fn bracket_list(
+    attr: &KeyedAttribute,
+    ty: &TokenStream2,
+    tr: &TokenStream2,
+) -> Option<TokenStream2> {
+    let syn::Expr::Array(arr) = attr_expr(attr)? else {
+        return None;
+    };
+    if !arr.attrs.is_empty() {
+        return None;
+    }
+    if arr.elems.is_empty() {
+        return Some(quote! { #ty::empty() });
+    }
     let items = arr.elems.into_iter();
-    Some(quote! { #ty::from_boxes(::std::vec![#(::std::boxed::Box::new(#items) as ::std::boxed::Box<dyn #tr>),*]) })
+    Some(
+        quote! { #ty::from_boxes(::std::vec![#(::std::boxed::Box::new(#items) as ::std::boxed::Box<dyn #tr>),*]) },
+    )
 }

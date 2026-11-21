@@ -1,14 +1,18 @@
-use crate::foundation::types::Geo;
 use super::shadow_ext::{ShadowRenderer, ShadowSpec};
+use crate::foundation::types::Geo;
 
 pub fn compute_pad(spec: &ShadowSpec) -> f32 {
     let mut pad = 0.0f32;
     for layer in &spec.layers {
         let p = layer.extent.max(3.0 * layer.softness.max(0.5));
-        if p > pad { pad = p; }
+        if p > pad {
+            pad = p;
+        }
     }
     pad += spec.spread;
-    if pad < 0.0 { pad = 0.0; }
+    if pad < 0.0 {
+        pad = 0.0;
+    }
     pad
 }
 

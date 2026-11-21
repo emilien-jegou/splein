@@ -1,6 +1,6 @@
 use riode::dsl::{GroupElement, IntoElement};
 use riode::prelude::*;
-use riode_shader::{ Shape, Fill };
+use riode_shader::{Fill, Shape};
 
 pub const HOT_TITLE: &str = "Aurora — Demo 1";
 pub const HOT_WIDTH: u32 = 500;

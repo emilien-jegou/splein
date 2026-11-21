@@ -23,7 +23,11 @@ pub struct FontData {
 
 impl FontData {
     pub fn new(name: impl Into<String>, bytes: Arc<Vec<u8>>, index: u32) -> Self {
-        Self { family: name.into(), bytes, index }
+        Self {
+            family: name.into(),
+            bytes,
+            index,
+        }
     }
 }
 
@@ -54,7 +58,6 @@ impl FontVariation {
             None
         }
     }
-
 }
 
 /// A font as the raster path consumes it: the bytes plus the normalized
@@ -71,7 +74,10 @@ pub struct FontRef {
 
 impl From<&FontData> for FontRef {
     fn from(data: &FontData) -> Self {
-        Self { data: Arc::new(data.clone()), coords: Arc::from([]) }
+        Self {
+            data: Arc::new(data.clone()),
+            coords: Arc::from([]),
+        }
     }
 }
 

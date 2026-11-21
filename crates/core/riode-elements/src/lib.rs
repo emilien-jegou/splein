@@ -19,7 +19,7 @@ pub mod text;
 
 pub use gesture::{use_gesture, Drag};
 pub use grid::AutoGrid;
-pub use group::{group, GroupElement};
 pub use group as g;
+pub use group::{group, GroupElement};
 pub use image as img;
 pub use text::text;

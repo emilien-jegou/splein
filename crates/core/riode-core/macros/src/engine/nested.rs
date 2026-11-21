@@ -1,11 +1,10 @@
 // Responsibility: Handling nested RSX blocks inside attribute positions.
 
+use super::ast::{element_expr, node_name_string};
+use super::flow::FlowTables;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use rstml::node::Node;
-use super::ast::{element_expr, node_name_string};
-use super::flow::FlowTables;
-
 
 pub fn nested_element_value(body: &TokenStream2) -> TokenStream2 {
     let is_rsx = matches!(

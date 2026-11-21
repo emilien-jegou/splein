@@ -76,8 +76,8 @@
 
 pub mod ambient;
 pub mod batch;
-pub mod context;
 pub mod computed;
+pub mod context;
 pub mod effect;
 pub mod hooks;
 pub mod id;
@@ -90,8 +90,8 @@ pub mod ticker;
 
 pub use ambient::{guard as ambient_guard, AmbientGuard};
 pub use batch::batch;
-pub use context::{Context, Ctx, Provided};
 pub use computed::Computed;
+pub use context::{Context, Ctx, Provided};
 pub use effect::Effect;
 pub use hooks::{
     use_effect, use_effect_post_layout, use_frame_clock, use_interval, use_interval_toggle,

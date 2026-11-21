@@ -1,11 +1,13 @@
-use crate::foundation::types::{Color, Geo};
 use super::shadow_ext::{ShadowLayerExt, ShadowSpec};
+use crate::foundation::types::{Color, Geo};
 
 pub fn footprint(spec: &ShadowSpec) -> f32 {
     let mut m = 0.0f32;
     for l in &spec.layers {
         let v = l.extent + l.softness * 3.0;
-        if v > m { m = v; }
+        if v > m {
+            m = v;
+        }
     }
     m + spec.spread + spec.offset[0].abs().max(spec.offset[1].abs())
 }

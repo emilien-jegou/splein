@@ -102,8 +102,8 @@ pub fn measure_group_intrinsic(
             let mut wide = 0.0_f32;
             let mut tall = 0.0_f32;
             for (li, &(s, e)) in lines.iter().enumerate() {
-                let line_w: f32 = mains[s..e].iter().sum::<f32>()
-                    + (e.saturating_sub(s + 1)) as f32 * gap_main;
+                let line_w: f32 =
+                    mains[s..e].iter().sum::<f32>() + (e.saturating_sub(s + 1)) as f32 * gap_main;
                 wide = wide.max(line_w);
                 let line_c: f32 = crosses[s..e].iter().cloned().fold(0.0, f32::max);
                 tall += line_c;

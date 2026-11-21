@@ -21,6 +21,8 @@ pub fn present_one(
     resize_to: Option<(u32, u32)>,
 ) -> Duration {
     let t_start = Instant::now();
+    let _profile_frame = crate::runtime::frame_profile::enter(engine.next_frame_index());
+    let _frame_span = tracing::info_span!("frame", bench_label = "frame").entered();
     let (w, h) = resize_to.unwrap_or_else(|| engine.logical_size());
     if (w, h) != engine.logical_size() {
         backend.resize(w, h);
@@ -87,9 +89,10 @@ pub fn present_one(
         }
         Err(error) => tracing::error!(%error, "frame presentation failed"),
     }
-
     let compute_dur = t_start.elapsed();
     diag.timings.total = compute_dur;
+    drop(_frame_span);
+    drop(_profile_frame);
     for ext in extensions.iter_mut() {
         ext.on_frame(&diag);
     }

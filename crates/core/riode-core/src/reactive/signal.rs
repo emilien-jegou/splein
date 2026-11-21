@@ -66,6 +66,7 @@ impl<T: Clone + 'static> Signal<T> {
 
     /// Reads the current signal value while subscribing the active observer.
     pub fn get(&self) -> T {
+        let _profile_span = crate::runtime::frame_profile::signal_span(self.id, "get");
         let runtime = self.runtime_ref();
         runtime.borrow_mut().track_read(self.id);
         // Bound to a local (not the tail expression): the borrow temporary must
@@ -129,6 +130,7 @@ impl<T: Clone + 'static> Signal<T> {
     /// Write body over an already-resolved runtime: one resolution per `set`,
     /// not one per borrow.
     fn write_inner(&self, runtime: &Rc<RefCell<ReactiveRuntime>>, new_value: T) {
+        let _profile_span = crate::runtime::frame_profile::signal_span(self.id, "write");
         let effects = {
             let mut rt = runtime.borrow_mut();
             *rt.slot_mut(self.id) = Box::new(new_value);
@@ -146,6 +148,7 @@ impl<T: Clone + 'static> Signal<T> {
     /// call `.get()` or `.set()` on any signal (that would panic on re-borrow).
     /// Subscribers are notified exactly as `set` would.
     pub fn update<F: FnOnce(&mut T)>(&self, f: F) {
+        let _profile_span = crate::runtime::frame_profile::signal_span(self.id, "update");
         let runtime = self.runtime_ref();
         let effects = {
             let mut rt = runtime.borrow_mut();

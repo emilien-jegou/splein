@@ -62,6 +62,10 @@ pub fn layout_node_full(
     result: &mut LayoutResult,
     parent_abs: Point,
 ) {
+    let _component_layout_span = crate::runtime::frame_profile::component_work_span(
+        arena.get(node_id).component_owner.as_ref(),
+        "layout",
+    );
     let dirty = arena.get(node_id).state.core.dirty;
     // A dirty descendant must still be visited: the cache only describes this node's own size,
     // and boundary resolution can land here even when this node was never marked dirty.
@@ -301,98 +305,98 @@ fn perform_node_layout(
             node_abs,
         );
     } else {
-    let plan = allocate_main_axis(
-        avail_main,
-        gap,
-        dist,
-        &MainAxisItems {
-            desired: &desired_main,
-            is_fill: &is_fills,
-            shrink: &shrinks,
-            margins: &margins,
-            min_sizes: &min_mains,
-        },
-    );
+        let plan = allocate_main_axis(
+            avail_main,
+            gap,
+            dist,
+            &MainAxisItems {
+                desired: &desired_main,
+                is_fill: &is_fills,
+                shrink: &shrinks,
+                margins: &margins,
+                min_sizes: &min_mains,
+            },
+        );
 
-    if dir == Direction::Horizontal {
-        for (i, &child) in normal.iter().enumerate() {
-            let assigned_w = (plan.sizes[i] - margins[i]).max(0.0);
-            let (m, height_intent) = {
-                let n = arena.get(child);
-                (n.style.margin, n.style.height)
-            };
-            let intrinsic_cross = if height_intent.is_fit() {
-                compute_child_desired(
-                    arena,
-                    child,
-                    Constraints::tight_width(assigned_w),
-                    None,
-                    None,
-                )
-                .height
-            } else {
-                0.0
-            };
+        if dir == Direction::Horizontal {
+            for (i, &child) in normal.iter().enumerate() {
+                let assigned_w = (plan.sizes[i] - margins[i]).max(0.0);
+                let (m, height_intent) = {
+                    let n = arena.get(child);
+                    (n.style.margin, n.style.height)
+                };
+                let intrinsic_cross = if height_intent.is_fit() {
+                    compute_child_desired(
+                        arena,
+                        child,
+                        Constraints::tight_width(assigned_w),
+                        None,
+                        None,
+                    )
+                    .height
+                } else {
+                    0.0
+                };
             let (content, offset) =
                 resolve_child_cross(align, content_h, height_intent, intrinsic_cross, m.top, m.bottom);
-            cross_content[i] = content;
-            cross_offset[i] = pad.top + offset;
-        }
-    }
-
-    let total_used = if !plan.sizes.is_empty() {
-        plan.sizes.iter().sum::<f32>() + (plan.sizes.len() - 1) as f32 * plan.gap_px
-    } else {
-        0.0
-    };
-
-    let mut cursor = match dist {
-        Distribution::Center if avail_main.is_finite() => {
-            ((avail_main - total_used) * 0.5).max(0.0)
-        }
-        Distribution::End if avail_main.is_finite() => (avail_main - total_used).max(0.0),
-        _ => 0.0,
-    };
-
-    for (i, &child) in normal.iter().enumerate() {
-        let main_alloc = plan.sizes[i];
-        let main_m_start = {
-            let n = arena.get(child);
-            match dir {
-                Direction::Horizontal => n.style.margin.left,
-                Direction::Vertical => n.style.margin.top,
+                cross_content[i] = content;
+                cross_offset[i] = pad.top + offset;
             }
-        };
-        let content_cross = cross_content[i].max(0.0);
-        let offset_cross = cross_offset[i];
-        let main_len = (main_alloc - margins[i]).max(0.0);
+        }
 
-        let rect = match dir {
-            Direction::Horizontal => ResolvedRect::new(
-                pad.left + cursor + main_m_start,
-                offset_cross,
-                main_len,
-                content_cross,
-            ),
-            Direction::Vertical => ResolvedRect::new(
-                offset_cross,
-                pad.top + cursor + main_m_start,
-                content_cross,
-                main_len,
-            ),
+        let total_used = if !plan.sizes.is_empty() {
+            plan.sizes.iter().sum::<f32>() + (plan.sizes.len() - 1) as f32 * plan.gap_px
+        } else {
+            0.0
         };
 
-        cursor += main_alloc + plan.gap_px;
-        place_child(arena, child, rect);
-        layout_node_full(
-            arena,
-            child,
-            Constraints::tight(rect.width, rect.height),
-            result,
-            node_abs,
-        );
-    }
-    flow_end = cursor;
+        let mut cursor = match dist {
+            Distribution::Center if avail_main.is_finite() => {
+                ((avail_main - total_used) * 0.5).max(0.0)
+            }
+            Distribution::End if avail_main.is_finite() => (avail_main - total_used).max(0.0),
+            _ => 0.0,
+        };
+
+        for (i, &child) in normal.iter().enumerate() {
+            let main_alloc = plan.sizes[i];
+            let main_m_start = {
+                let n = arena.get(child);
+                match dir {
+                    Direction::Horizontal => n.style.margin.left,
+                    Direction::Vertical => n.style.margin.top,
+                }
+            };
+            let content_cross = cross_content[i].max(0.0);
+            let offset_cross = cross_offset[i];
+            let main_len = (main_alloc - margins[i]).max(0.0);
+
+            let rect = match dir {
+                Direction::Horizontal => ResolvedRect::new(
+                    pad.left + cursor + main_m_start,
+                    offset_cross,
+                    main_len,
+                    content_cross,
+                ),
+                Direction::Vertical => ResolvedRect::new(
+                    offset_cross,
+                    pad.top + cursor + main_m_start,
+                    content_cross,
+                    main_len,
+                ),
+            };
+
+            cursor += main_alloc + plan.gap_px;
+            place_child(arena, child, rect);
+            layout_node_full(
+                arena,
+                child,
+                Constraints::tight(rect.width, rect.height),
+                result,
+                node_abs,
+            );
+        }
+        flow_end = cursor;
     } // end single-line placement
 
     // Collapsed nodes hold a zero-sized slot at the end of the flow so they can grow back in place.

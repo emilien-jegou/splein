@@ -2,19 +2,21 @@
 
 #![allow(clippy::too_many_arguments)] // Component props intentionally expose virtual-scroll configuration.
 
-use riode_core::reactive::Readable;
 use super::clamp::{ScrollClamp, ScrollGesture};
 use super::gesture::{scroll_thumb, scroll_viewport_group};
 use super::*;
-use riode_core::dsl::IntoElement;
+use crate::group::group;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::flip::use_ref;
-use crate::group::group;
+use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Direction, Margin, Material, Size};
-use riode_macros::component;
-use riode_core::reactive::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
+use riode_core::reactive::hooks::{
+    current_scope, next_slot, no_scope, recall_value, remember_value,
+};
+use riode_core::reactive::Readable;
 use riode_core::reactive::{use_signal, Signal};
+use riode_macros::component;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -88,8 +90,7 @@ impl WindowTracker {
         if !force && self.ticker_generation.get() == generation {
             return;
         }
-        self.offset
-            .attach(Box::new(TrackerTicker(Rc::clone(self))));
+        self.offset.attach(Box::new(TrackerTicker(Rc::clone(self))));
         self.ticker_generation.set(generation);
     }
 }
@@ -395,7 +396,9 @@ pub fn VirtualScrollView(
     .children([content_group.into_element()]);
 
     let viewport = match sticky {
-        Some(pinned) => viewport.children([group().absolute(true).children([pinned]).into_element()]),
+        Some(pinned) => {
+            viewport.children([group().absolute(true).children([pinned]).into_element()])
+        }
         None => viewport,
     };
     if scrollbar == Scrollbar::Hidden {

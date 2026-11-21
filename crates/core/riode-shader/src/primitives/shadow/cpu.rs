@@ -1,5 +1,5 @@
-use crate::foundation::types::{Color, Geo};
 use super::shadow_ext::{ShadowRenderer, ShadowSpec};
+use crate::foundation::types::{Color, Geo};
 
 #[derive(Clone, Default)]
 pub struct CpuShadowRendererImpl;

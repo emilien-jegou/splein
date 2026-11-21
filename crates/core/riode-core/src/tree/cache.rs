@@ -20,7 +20,11 @@ pub struct LayoutCache {
 
 impl LayoutCache {
     /// Retrieves memoized intrinsic bounding size if constraints and role match.
-    pub fn get_intrinsic(&self, constraints: &Constraints, for_height: bool) -> Option<IntrinsicSize> {
+    pub fn get_intrinsic(
+        &self,
+        constraints: &Constraints,
+        for_height: bool,
+    ) -> Option<IntrinsicSize> {
         self.intrinsic[usize::from(for_height)].and_then(|(c, s)| {
             if &c == constraints {
                 Some(s)

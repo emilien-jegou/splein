@@ -4,10 +4,10 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use maio_core::AssetId;
-use riode_core::scene::image::ImageSource;
 use super::raster::ImageProcessor;
 use super::task::IMAGE_KIND;
+use maio_core::AssetId;
+use riode_core::scene::image::ImageSource;
 
 static IN_FLIGHT: Mutex<Option<HashSet<AssetId>>> = Mutex::new(None);
 
@@ -50,7 +50,11 @@ fn dev_load_source(base_dir: &Path, asset_id: AssetId) -> Option<ImageSource> {
         pixel[2] = ((pixel[2] as u32 * a) / 255) as u8;
     }
     tracing::info!(id = %asset_id.short_hex(), "dev fast-path loaded source directly");
-    Some(ImageSource::from_rgba8(rgba.width(), rgba.height(), rgba.into_raw()))
+    Some(ImageSource::from_rgba8(
+        rgba.width(),
+        rgba.height(),
+        rgba.into_raw(),
+    ))
 }
 
 #[cfg(debug_assertions)]

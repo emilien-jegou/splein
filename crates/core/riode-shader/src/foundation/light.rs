@@ -25,7 +25,11 @@ impl LightEnvironment {
     };
 
     pub const fn from_angles(azimuth: f32, altitude: f32) -> Self {
-        Self { azimuth, altitude, intensity: 1.0 }
+        Self {
+            azimuth,
+            altitude,
+            intensity: 1.0,
+        }
     }
 
     /// Shadow offset for an element `elevation` px above the surface.

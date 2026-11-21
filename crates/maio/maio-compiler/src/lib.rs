@@ -3,7 +3,10 @@
 mod artifact;
 mod report;
 
-pub use artifact::{AlphaKind, Artifact, ArtifactError, ArtifactHeader, ArtifactKind, FORMAT_VERSION, MAX_TEXTURE_EDGE};
+pub use artifact::{
+    AlphaKind, Artifact, ArtifactError, ArtifactHeader, ArtifactKind, FORMAT_VERSION,
+    MAX_TEXTURE_EDGE,
+};
 pub use report::{CompileReport, Compiled, Failure};
 
 use std::collections::HashMap;
@@ -26,7 +29,11 @@ pub struct ProcessedOutput {
 }
 
 pub trait TaskProcessor: Send + Sync {
-    fn process(&self, task: &AssetTask, source_bytes: &[u8]) -> Result<ProcessedOutput, ProcessorError>;
+    fn process(
+        &self,
+        task: &AssetTask,
+        source_bytes: &[u8],
+    ) -> Result<ProcessedOutput, ProcessorError>;
 }
 
 #[derive(Debug, Error)]
@@ -66,7 +73,11 @@ pub struct Compiler {
 
 impl Compiler {
     pub fn new(out_dir: PathBuf, registry: ProcessorRegistry) -> Self {
-        Self { out_dir, jobs: None, registry }
+        Self {
+            out_dir,
+            jobs: None,
+            registry,
+        }
     }
 
     pub fn set_jobs(&mut self, jobs: usize) {
@@ -92,7 +103,11 @@ impl Compiler {
         for ((id, _task), result) in tasks.iter().zip(results) {
             match result {
                 Ok(compiled) => report.compiled.push(compiled),
-                Err((kind, error)) => report.failed.push(Failure { id: *id, kind: Box::leak(kind.into_boxed_str()), error }),
+                Err((kind, error)) => report.failed.push(Failure {
+                    id: *id,
+                    kind: Box::leak(kind.into_boxed_str()),
+                    error,
+                }),
             }
         }
         report
@@ -101,7 +116,10 @@ impl Compiler {
     fn par_run(&self, tasks: &[(AssetId, AssetTask)]) -> Vec<Result<Compiled, (String, String)>> {
         tasks
             .par_iter()
-            .map(|(id, task)| self.process_task(id, task).map_err(|e| (task.kind.clone(), e.to_string())))
+            .map(|(id, task)| {
+                self.process_task(id, task)
+                    .map_err(|e| (task.kind.clone(), e.to_string()))
+            })
             .collect()
     }
 
@@ -121,7 +139,9 @@ impl Compiler {
         let engine_hash = *artifact::engine_hash();
 
         if let Ok(existing) = artifact::load(&self.out_dir, id) {
-            if existing.header.source_hash == source_hash && existing.header.engine_hash == engine_hash {
+            if existing.header.source_hash == source_hash
+                && existing.header.engine_hash == engine_hash
+            {
                 return Ok(Compiled {
                     id: *id,
                     kind: Box::leak(task.kind.clone().into_boxed_str()),
@@ -133,7 +153,9 @@ impl Compiler {
             }
         }
 
-        let processor = self.registry.get(&task.kind)
+        let processor = self
+            .registry
+            .get(&task.kind)
             .ok_or_else(|| CompilerError::Unsupported(task.kind.clone()))?;
 
         let output = processor.process(task, &source_bytes)?;
@@ -202,4 +224,3 @@ pub fn compile_and_commit(
     }
     Ok(report)
 }
-

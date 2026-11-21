@@ -21,6 +21,10 @@ pub fn compile_node_hierarchy(
     resize_window: bool,
     counters: &mut CompileCounters,
 ) {
+    let _component_compile_span = crate::runtime::frame_profile::component_work_span(
+        arena.get(id).component_owner.as_ref(),
+        "scene_emit",
+    );
     let node = arena.get(id);
     // A stacking context root offsets its chunk from the inherited origin; flow nodes nest locally.
     // Every node is placed by its render box, so a node whose box is mid-flight lands

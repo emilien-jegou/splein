@@ -48,33 +48,49 @@ pub trait IntoItems<T> {
 }
 
 impl<Idx: Clone> IntoItems<Idx> for std::ops::Range<Idx>
-where std::ops::Range<Idx>: Iterator<Item = Idx> + Clone {
+where
+    std::ops::Range<Idx>: Iterator<Item = Idx> + Clone,
+{
     type Iter = std::ops::Range<Idx>;
-    fn into_items(&self) -> Self::Iter { self.clone() }
+    fn into_items(&self) -> Self::Iter {
+        self.clone()
+    }
 }
 
 impl<Idx: Clone> IntoItems<Idx> for std::ops::RangeInclusive<Idx>
-where std::ops::RangeInclusive<Idx>: Iterator<Item = Idx> + Clone {
+where
+    std::ops::RangeInclusive<Idx>: Iterator<Item = Idx> + Clone,
+{
     type Iter = std::ops::RangeInclusive<Idx>;
-    fn into_items(&self) -> Self::Iter { self.clone() }
+    fn into_items(&self) -> Self::Iter {
+        self.clone()
+    }
 }
 
 impl<T: Clone> IntoItems<T> for Vec<T> {
     type Iter = std::vec::IntoIter<T>;
-    fn into_items(&self) -> Self::Iter { self.clone().into_iter() }
+    fn into_items(&self) -> Self::Iter {
+        self.clone().into_iter()
+    }
 }
 
 impl<T: Clone, const N: usize> IntoItems<T> for [T; N] {
     type Iter = std::array::IntoIter<T, N>;
-    fn into_items(&self) -> Self::Iter { self.clone().into_iter() }
+    fn into_items(&self) -> Self::Iter {
+        self.clone().into_iter()
+    }
 }
 
 impl<T: Clone + 'static> IntoItems<T> for crate::reactive::Signal<Vec<T>> {
     type Iter = std::vec::IntoIter<T>;
-    fn into_items(&self) -> Self::Iter { self.get().into_iter() }
+    fn into_items(&self) -> Self::Iter {
+        self.get().into_iter()
+    }
 }
 
 impl<T: Clone + 'static> IntoItems<T> for crate::reactive::Computed<Vec<T>> {
     type Iter = std::vec::IntoIter<T>;
-    fn into_items(&self) -> Self::Iter { self.get().into_iter() }
+    fn into_items(&self) -> Self::Iter {
+        self.get().into_iter()
+    }
 }

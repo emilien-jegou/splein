@@ -34,5 +34,5 @@ pub mod rasterizer;
 pub use rasterizer::*;
 pub mod shadow_ext;
 pub use shadow_ext::*;
-pub use types::ShadowShape;
 pub use shape::ShadowShape as ShadowShapeGeom;
+pub use types::ShadowShape;

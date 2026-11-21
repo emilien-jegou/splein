@@ -1,7 +1,6 @@
 // Responsibility: Erased container definition, child segment lifecycle, and self-contained group reconciliation.
 
 use crate::dsl::children::{flatten_segments, ChildSegment};
-use crate::reactive::Observer;
 use crate::dsl::core_props::{CoreProps, HasCoreProps};
 use crate::dsl::element::{Element, ElementNode, IntoElement};
 use crate::dsl::element_ref::ElementRef;
@@ -9,6 +8,7 @@ use crate::dsl::reconcile_children::reconcile_children;
 use crate::foundation::*;
 use crate::input::handlers::NodeHandlers;
 use crate::input::{HandlerSet, HitTest};
+use crate::reactive::Observer;
 use crate::reactive::ReactiveRuntime;
 use crate::tree::binding::{DynamicBindings, NodeBindings};
 use crate::tree::{DirtyFlags, LayoutNode, NodeId, NodeKind, SubscriberRouter, TreeArena};
@@ -47,9 +47,13 @@ pub struct GroupDef {
 
 impl HasCoreProps for GroupDef {
     #[inline(always)]
-    fn core_props(&self) -> &CoreProps { &self.core }
+    fn core_props(&self) -> &CoreProps {
+        &self.core
+    }
     #[inline(always)]
-    fn core_props_mut(&mut self) -> &mut CoreProps { &mut self.core }
+    fn core_props_mut(&mut self) -> &mut CoreProps {
+        &mut self.core
+    }
 }
 
 impl GroupDef {
@@ -105,20 +109,19 @@ impl GroupDef {
         let has_dyn_measure = store.width.is_some()
             || store.height.is_some()
             || store.presence.is_some()
-            || self.child_segments.iter().any(|s| matches!(s, ChildSegment::Dynamic(_)));
+            || self
+                .child_segments
+                .iter()
+                .any(|s| matches!(s, ChildSegment::Dynamic(_)));
         let has_dyn_paint = store.paint.is_some()
             || store.transform.is_some()
             || store.z_index.is_some()
             || pose_bound;
-        let has_dyn_scroll =
-            store.scroll_offset_x.is_some() || store.scroll_offset_y.is_some();
+        let has_dyn_scroll = store.scroll_offset_x.is_some() || store.scroll_offset_y.is_some();
 
-        let m_sub = has_dyn_measure
-            .then(|| router.measure_sub(id, &mut runtime.borrow_mut()));
-        let p_sub =
-            has_dyn_paint.then(|| router.paint_sub(id, &mut runtime.borrow_mut()));
-        let s_sub =
-            has_dyn_scroll.then(|| router.scroll_sub(id, &mut runtime.borrow_mut()));
+        let m_sub = has_dyn_measure.then(|| router.measure_sub(id, &mut runtime.borrow_mut()));
+        let p_sub = has_dyn_paint.then(|| router.paint_sub(id, &mut runtime.borrow_mut()));
+        let s_sub = has_dyn_scroll.then(|| router.scroll_sub(id, &mut runtime.borrow_mut()));
         let any_sub = m_sub.or(p_sub).or(s_sub);
 
         let bindings = NodeBindings::from_store(self.bindings.clone());
@@ -129,8 +132,12 @@ impl GroupDef {
         node.kind = NodeKind::Group;
 
         node.state.core.presence = self.presence;
-        if let Some(w) = self.width { node.style.width = w; }
-        if let Some(h) = self.height { node.style.height = h; }
+        if let Some(w) = self.width {
+            node.style.width = w;
+        }
+        if let Some(h) = self.height {
+            node.style.height = h;
+        }
         // The declared transform is the base the bound evaluators recompose
         // from (`update_transform` reads it); `transform` holds the composed value.
         node.state.core.declared_transform = self.transform;
@@ -153,7 +160,10 @@ impl GroupDef {
             handle.bind(id);
         }
 
-        arena.mark_dirty(id, DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT);
+        arena.mark_dirty(
+            id,
+            DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
+        );
 
         // ── First evaluation of the dynamic props ───────────────────────
         // Each domain evals once under its subscriber's observer, so the
@@ -165,7 +175,10 @@ impl GroupDef {
         // drains — every group-attached dynamic prop would freeze.
         if has_dyn_measure {
             let n = arena.get_mut(id);
-            if let Some(sub) = m_sub {                runtime.borrow_mut().push_observer(Observer::Subscriber(sub));
+            if let Some(sub) = m_sub {
+                runtime
+                    .borrow_mut()
+                    .push_observer(Observer::Subscriber(sub));
             }
             let b = n.state.core.bindings.clone();
             let _ = b.update_layout(&mut n.style.width, &mut n.style.height);
@@ -178,7 +191,9 @@ impl GroupDef {
             let paint_sub = p_sub.or(s_sub);
             let n = arena.get_mut(id);
             if let Some(sub) = paint_sub {
-                runtime.borrow_mut().push_observer(Observer::Subscriber(sub));
+                runtime
+                    .borrow_mut()
+                    .push_observer(Observer::Subscriber(sub));
             }
             let b = n.state.core.bindings.clone();
             let _ = b.update_transform(n.state.core.declared_transform, &mut n.transform);
@@ -203,7 +218,9 @@ impl GroupDef {
             .any(|s| matches!(s, ChildSegment::Dynamic(_)));
         let children = if has_dynamics {
             if let Some(sub) = any_sub {
-                runtime.borrow_mut().push_observer(Observer::Subscriber(sub));
+                runtime
+                    .borrow_mut()
+                    .push_observer(Observer::Subscriber(sub));
             }
             let built = crate::reactive::Cx::new(Rc::clone(runtime))
                 .enter(|| flatten_segments(&self.child_segments));
@@ -221,9 +238,13 @@ impl GroupDef {
 
 impl ElementNode for GroupDef {
     #[inline(always)]
-    fn key(&self) -> Option<Key> { self.key.clone() }
+    fn key(&self) -> Option<Key> {
+        self.key.clone()
+    }
     #[inline(always)]
-    fn core_props(&self) -> &CoreProps { &self.core }
+    fn core_props(&self) -> &CoreProps {
+        &self.core
+    }
     fn reconcile(
         &self,
         runtime: &Rc<RefCell<ReactiveRuntime>>,
@@ -237,7 +258,9 @@ impl ElementNode for GroupDef {
 
 impl IntoElement for GroupDef {
     #[inline(always)]
-    fn into_element(self) -> Element { Element::new(self) }
+    fn into_element(self) -> Element {
+        Element::new(self)
+    }
 }
 
 #[cfg(test)]
@@ -304,7 +327,10 @@ mod tests {
 
         runtime.borrow_mut().end_build_window(true);
 
-        assert_eq!(subs_after_first, subs_after_second, "re-reconcile multiplied subscribers");
+        assert_eq!(
+            subs_after_first, subs_after_second,
+            "re-reconcile multiplied subscribers"
+        );
         assert!(subs_after_first >= 1, "no subscriber registered at all");
     }
 
@@ -328,7 +354,11 @@ mod tests {
             let dy = Prop::Dynamic(Rc::new(move || {
                 let secs = clock.get();
                 let phase = ((secs % 2.0) / 2.0) as f32;
-                let tri = if phase < 0.5 { phase * 2.0 } else { 2.0 - phase * 2.0 };
+                let tri = if phase < 0.5 {
+                    phase * 2.0
+                } else {
+                    2.0 - phase * 2.0
+                };
                 tri * 120.0
             }));
             Element::new(GroupDef {
@@ -385,7 +415,11 @@ mod tests {
             let dy = Prop::Dynamic(Rc::new(move || {
                 let secs = clock.get();
                 let phase = ((secs % 2.0) / 2.0) as f32;
-                let tri = if phase < 0.5 { phase * 2.0 } else { 2.0 - phase * 2.0 };
+                let tri = if phase < 0.5 {
+                    phase * 2.0
+                } else {
+                    2.0 - phase * 2.0
+                };
                 Transform::from_translation(0.0, tri * 120.0)
             }));
             Element::new(GroupDef {
@@ -435,7 +469,10 @@ mod tests {
                 engine.frame();
             }
             let y2 = mover_offset(&engine).expect("mover still mounted");
-            assert!((y2 - y1).abs() > 1.0, "transform-bound offset did not move: {y1} -> {y2}");
+            assert!(
+                (y2 - y1).abs() > 1.0,
+                "transform-bound offset did not move: {y1} -> {y2}"
+            );
         }
 
         #[test]
@@ -444,7 +481,8 @@ mod tests {
             runtime.borrow_mut().begin_build_window();
             let cx = Cx::new(Rc::clone(&runtime));
             let root = cx.enter_keyed("root", || ProbePage().into_element());
-            let mut engine = crate::runtime::Engine::with_runtime(Rc::clone(&runtime), root, 300, 400);
+            let mut engine =
+                crate::runtime::Engine::with_runtime(Rc::clone(&runtime), root, 300, 400);
             runtime.borrow_mut().end_build_window(true);
 
             // Link 1: the frame clock's ticker actually registered.
@@ -470,7 +508,10 @@ mod tests {
 
             // Link 4: the bound property followed.
             let y2 = mover_offset(&engine).expect("mover still mounted");
-            assert!((y2 - y1).abs() > 1.0, "bound offset did not move: {y1} -> {y2}");
+            assert!(
+                (y2 - y1).abs() > 1.0,
+                "bound offset did not move: {y1} -> {y2}"
+            );
         }
     }
 }

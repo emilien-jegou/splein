@@ -1,9 +1,9 @@
 // In crates/riode/src/text/layout.rs:
 // Replace TextLayout implementation:
 
+use crate::text::glyph::ShapedLine;
 use riode_core::foundation::IntrinsicSize;
 use riode_core::scene::glyph::GlyphRun;
-use crate::text::glyph::ShapedLine;
 use std::ops::Deref;
 use std::sync::Arc;
 
@@ -19,16 +19,20 @@ pub struct TextLayout {
 
 impl TextLayout {
     pub fn new(lines: Vec<ShapedLine>, total_size: IntrinsicSize) -> Self {
-        Self { lines, total_size, run: Arc::new(GlyphRun::default()) }
+        Self {
+            lines,
+            total_size,
+            run: Arc::new(GlyphRun::default()),
+        }
     }
 
     /// A layout that carries its projected [`GlyphRun`] (shape-time path).
-    pub fn with_run(
-        lines: Vec<ShapedLine>,
-        total_size: IntrinsicSize,
-        run: Arc<GlyphRun>,
-    ) -> Self {
-        Self { lines, total_size, run }
+    pub fn with_run(lines: Vec<ShapedLine>, total_size: IntrinsicSize, run: Arc<GlyphRun>) -> Self {
+        Self {
+            lines,
+            total_size,
+            run,
+        }
     }
 }
 

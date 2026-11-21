@@ -63,13 +63,20 @@ impl ArtifactHeader {
         }
         let version = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
         if version != FORMAT_VERSION {
-            return Err(ArtifactError::VersionMismatch { expected: FORMAT_VERSION, got: version });
+            return Err(ArtifactError::VersionMismatch {
+                expected: FORMAT_VERSION,
+                got: version,
+            });
         }
         let kind = match bytes[8] {
             0 => ArtifactKind::Image,
             1 => ArtifactKind::Shader,
             2 => ArtifactKind::Font,
-            other => return Err(ArtifactError::Corrupt(format!("Unknown artifact kind: {other}"))),
+            other => {
+                return Err(ArtifactError::Corrupt(format!(
+                    "Unknown artifact kind: {other}"
+                )))
+            }
         };
         let alpha = match bytes[9] {
             0 => AlphaKind::Premultiplied,
@@ -83,7 +90,17 @@ impl ArtifactHeader {
         engine_hash.copy_from_slice(&bytes[40..56]);
         let payload_len = u64::from_le_bytes(bytes[56..64].try_into().unwrap());
 
-        Ok((Self { kind, alpha, width, height, source_hash, engine_hash }, payload_len))
+        Ok((
+            Self {
+                kind,
+                alpha,
+                width,
+                height,
+                source_hash,
+                engine_hash,
+            },
+            payload_len,
+        ))
     }
 }
 

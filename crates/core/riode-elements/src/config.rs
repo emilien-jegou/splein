@@ -18,19 +18,32 @@ impl ImageConfig {
     pub fn measure(&self, constraints: Constraints) -> IntrinsicSize {
         let (iw, ih) = (self.image.width as f32, self.image.height as f32);
         if iw <= 0.0 || ih <= 0.0 {
-            return IntrinsicSize { width: 0.0, height: 0.0 };
+            return IntrinsicSize {
+                width: 0.0,
+                height: 0.0,
+            };
         }
         let ratio = iw / ih;
         if constraints.max_width.is_finite() && constraints.max_width > 0.0 {
             let w = constraints.max_width;
-            return IntrinsicSize { width: w, height: w / ratio };
+            return IntrinsicSize {
+                width: w,
+                height: w / ratio,
+            };
         }
-        IntrinsicSize { width: iw, height: ih }
+        IntrinsicSize {
+            width: iw,
+            height: ih,
+        }
     }
 
     pub fn min_content(&self, axis: Direction) -> f32 {
         let (iw, ih) = (self.image.width as f32, self.image.height as f32);
-        if axis == Direction::Horizontal { iw } else { ih }
+        if axis == Direction::Horizontal {
+            iw
+        } else {
+            ih
+        }
     }
 
     pub fn paint(&self, ctx: &mut PaintContext, bounds: ResolvedRect) {
@@ -74,7 +87,12 @@ impl ImageConfig {
 }
 
 impl Primitive for ImageConfig {
-    fn measure(&self, _style: &NodeStyle, _state: &mut NodeState, ctx: &MeasureCtx) -> IntrinsicSize {
+    fn measure(
+        &self,
+        _style: &NodeStyle,
+        _state: &mut NodeState,
+        ctx: &MeasureCtx,
+    ) -> IntrinsicSize {
         self.measure(ctx.constraints)
     }
 
@@ -82,12 +100,21 @@ impl Primitive for ImageConfig {
         ImageConfig::min_content(self, axis)
     }
 
-    fn paint(&self, _style: &NodeStyle, _state: &mut NodeState, ctx: &mut PaintContext, bounds: ResolvedRect) {
+    fn paint(
+        &self,
+        _style: &NodeStyle,
+        _state: &mut NodeState,
+        ctx: &mut PaintContext,
+        bounds: ResolvedRect,
+    ) {
         ImageConfig::paint(self, ctx, bounds);
     }
 
     fn reconcile(&self, _next: &dyn Primitive) -> Option<LeafChange> {
-        Some(LeafChange { dirty: DirtyFlags::MEASURE | DirtyFlags::LAYOUT, ..LeafChange::default() })
+        Some(LeafChange {
+            dirty: DirtyFlags::MEASURE | DirtyFlags::LAYOUT,
+            ..LeafChange::default()
+        })
     }
 
     fn as_any(&self) -> &dyn Any {

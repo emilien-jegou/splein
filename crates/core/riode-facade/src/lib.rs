@@ -33,6 +33,11 @@ impl App {
         self
     }
 
+    pub fn resizable(mut self, resizable: bool) -> Self {
+        self.0 = self.0.resizable(resizable);
+        self
+    }
+
     pub fn font(mut self, name: &str, bytes: &[u8]) -> Self {
         self.0 = self.0.font(name, bytes);
         self

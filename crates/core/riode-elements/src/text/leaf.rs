@@ -9,17 +9,19 @@
 // interior state, stashed in the node's opaque [`NodeState::leaf_state`] slot: it must survive
 // same-type re-reconciles (leaf *instances* are replaced whenever their declaration changes).
 
-use riode_core::foundation::{Constraints, Direction, IntrinsicSize, LayerPaint, Point, ResolvedRect, Size};
-use riode_core::input::keyboard::{KeyCode, KeyEvent};
-use riode_core::input::selection::{ContentSpan, SelectionGranularity};
-use riode_core::scene::context::PaintContext;
-use riode_core::scene::SceneCommand;
 use crate::text::config::TextConfig;
 use crate::text::layout::TextLayout;
 use crate::text::selection::{
     caret_at_point, caret_line_col, expand_selection, line_byte_ranges, move_grapheme,
     offset_at_visual_line, selection_rects, snap_to_boundary, word_bounds, word_edge,
 };
+use riode_core::foundation::{
+    Constraints, Direction, IntrinsicSize, LayerPaint, Point, ResolvedRect, Size,
+};
+use riode_core::input::keyboard::{KeyCode, KeyEvent};
+use riode_core::input::selection::{ContentSpan, SelectionGranularity};
+use riode_core::scene::context::PaintContext;
+use riode_core::scene::SceneCommand;
 use riode_core::tree::binding::NodeBindings;
 use riode_core::tree::flags::DirtyFlags;
 use riode_core::tree::kind::{LeafChange, MeasureCtx, Primitive};
@@ -33,7 +35,12 @@ use std::sync::Arc;
 /// config plus a shaping context, shared by the leaf's measure/refit paths.
 impl TextConfig {
     /// Shapes this run under constraints, returning its intrinsic size and layout.
-    pub fn measure(&self, rt: &crate::text::TextContext, constraints: Constraints, resize_window: bool) -> (IntrinsicSize, Arc<TextLayout>) {
+    pub fn measure(
+        &self,
+        rt: &crate::text::TextContext,
+        constraints: Constraints,
+        resize_window: bool,
+    ) -> (IntrinsicSize, Arc<TextLayout>) {
         let layout = rt.shape_config(self, constraints, resize_window);
         (layout.total_size, layout)
     }
@@ -47,7 +54,12 @@ impl TextConfig {
     }
 
     /// Re-shapes this run at an exact inline width.
-    pub fn refit(&self, rt: &crate::text::TextContext, width: f32, resize_window: bool) -> Arc<TextLayout> {
+    pub fn refit(
+        &self,
+        rt: &crate::text::TextContext,
+        width: f32,
+        resize_window: bool,
+    ) -> Arc<TextLayout> {
         rt.shape_config(self, Constraints::tight_width(width), resize_window)
     }
 
@@ -66,7 +78,11 @@ impl TextConfig {
             } else {
                 resolved_width.max(1.0)
             };
-            rt.shape_config(self, Constraints::loose(max_w, f32::INFINITY), resize_window)
+            rt.shape_config(
+                self,
+                Constraints::loose(max_w, f32::INFINITY),
+                resize_window,
+            )
         })
     }
 }
@@ -99,7 +115,9 @@ pub struct TextLeaf {
 
 impl TextLeaf {
     pub fn new(config: TextConfig) -> Self {
-        Self { config: RefCell::new(config) }
+        Self {
+            config: RefCell::new(config),
+        }
     }
 
     /// Takes the leaf's state slot, creating it on first touch. The slot is
@@ -238,7 +256,13 @@ impl Primitive for TextLeaf {
         }
     }
 
-    fn refit_to_width(&self, style: &NodeStyle, state: &mut NodeState, width: f32, resize_window: bool) {
+    fn refit_to_width(
+        &self,
+        style: &NodeStyle,
+        state: &mut NodeState,
+        width: f32,
+        resize_window: bool,
+    ) {
         let text = crate::text::shared_text();
         let slot = Self::state_slot(state);
         let config = self.config.borrow();
@@ -251,7 +275,13 @@ impl Primitive for TextLeaf {
         slot.borrow_mut().cached_layout = Some(layout);
     }
 
-    fn paint(&self, style: &NodeStyle, state: &mut NodeState, ctx: &mut PaintContext, bounds: ResolvedRect) {
+    fn paint(
+        &self,
+        style: &NodeStyle,
+        state: &mut NodeState,
+        ctx: &mut PaintContext,
+        bounds: ResolvedRect,
+    ) {
         let config = self.config.borrow();
         let slot = Self::state_slot(state);
         // Layout to paint with: the cached run, or a fallback shaped at the used width.
@@ -265,7 +295,10 @@ impl Primitive for TextLeaf {
 
         let pad = style.padding;
         let run_y = ctx.abs_origin_y() + pad.top;
-        let adj = slot.borrow_mut().placement.observe(run_y, crate::text::baseline_snap_y());
+        let adj = slot
+            .borrow_mut()
+            .placement
+            .observe(run_y, crate::text::baseline_snap_y());
         ctx.mark_has_glyph_runs();
         ctx.and_settled(slot.borrow().placement.is_settled());
         if pad.left != 0.0 || pad.top != 0.0 {
@@ -274,12 +307,7 @@ impl Primitive for TextLeaf {
         if adj != 0.0 {
             ctx.command(SceneCommand::PushOffset(Point::new(0.0, adj)));
         }
-        Self::emit(
-            &config,
-            &layout,
-            ctx,
-            slot.borrow().selection,
-        );
+        Self::emit(&config, &layout, ctx, slot.borrow().selection);
         if adj != 0.0 {
             ctx.command(SceneCommand::PopOffset);
         }
@@ -357,7 +385,11 @@ impl Primitive for TextLeaf {
 
     fn content_in_range(&self, state: &NodeState, start: usize, end: usize) -> Option<String> {
         let _ = state;
-        self.config.borrow().content.get(start..end).map(str::to_string)
+        self.config
+            .borrow()
+            .content
+            .get(start..end)
+            .map(str::to_string)
     }
 
     /// Key interpretation against this run's content — ported verbatim from
@@ -388,7 +420,15 @@ impl Primitive for TextLeaf {
         if matches!(event.code, KeyCode::Char(_)) && event.command_modifier() {
             if let KeyCode::Char(c) = event.code {
                 match c.to_ascii_lowercase() {
-                    'a' => return Some((ContentSpan { anchor: 0, focus: len }, None)),
+                    'a' => {
+                        return Some((
+                            ContentSpan {
+                                anchor: 0,
+                                focus: len,
+                            },
+                            None,
+                        ))
+                    }
                     _ => return None,
                 }
             }
@@ -424,7 +464,11 @@ impl Primitive for TextLeaf {
                 }
             }
             KeyCode::Up | KeyCode::Down => {
-                let dir = if matches!(event.code, KeyCode::Up) { -1 } else { 1 };
+                let dir = if matches!(event.code, KeyCode::Up) {
+                    -1
+                } else {
+                    1
+                };
                 let v = caret_line_col(&layout, &content, caret)?;
                 let (line, x) = v;
                 let gx = goal_x.unwrap_or(x);
@@ -435,12 +479,20 @@ impl Primitive for TextLeaf {
             }
             KeyCode::Home | KeyCode::End => {
                 let f = if event.word_modifier() {
-                    if matches!(event.code, KeyCode::Home) { 0 } else { len }
+                    if matches!(event.code, KeyCode::Home) {
+                        0
+                    } else {
+                        len
+                    }
                 } else {
                     let (line, _) = caret_line_col(&layout, &content, caret)?;
                     let ranges = line_byte_ranges(&layout, &content);
                     let (ls, le) = ranges[line];
-                    if matches!(event.code, KeyCode::Home) { ls } else { le }
+                    if matches!(event.code, KeyCode::Home) {
+                        ls
+                    } else {
+                        le
+                    }
                 };
                 Some(extend(anchor, f))
             }
@@ -448,10 +500,24 @@ impl Primitive for TextLeaf {
             KeyCode::Char(_) => return None,
         };
         if !keep_goal {
-            return next.map(|(a, f)| (ContentSpan { anchor: clamp(a), focus: clamp(f) }, None));
+            return next.map(|(a, f)| {
+                (
+                    ContentSpan {
+                        anchor: clamp(a),
+                        focus: clamp(f),
+                    },
+                    None,
+                )
+            });
         }
         let (a, f) = next?;
-        Some((ContentSpan { anchor: clamp(a), focus: clamp(f) }, goal_x))
+        Some((
+            ContentSpan {
+                anchor: clamp(a),
+                focus: clamp(f),
+            },
+            goal_x,
+        ))
     }
 
     fn reconcile(&self, next: &dyn Primitive) -> Option<LeafChange> {
@@ -460,8 +526,15 @@ impl Primitive for TextLeaf {
         let fresh = next.config.borrow();
         let changed = *old != *fresh;
         let clear_selection = old.content != fresh.content || !fresh.selectable;
-        let dirty = if changed { DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT } else { DirtyFlags::NONE };
-        Some(LeafChange { dirty, clear_selection })
+        let dirty = if changed {
+            DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT
+        } else {
+            DirtyFlags::NONE
+        };
+        Some(LeafChange {
+            dirty,
+            clear_selection,
+        })
     }
 
     fn as_any(&self) -> &dyn std::any::Any {
@@ -488,7 +561,10 @@ impl TextLeaf {
             // One band per line, behind the glyphs: emitted in stream order
             // before `DrawGlyphs`, each stamped directly — the engine's
             // material path composites it in place.
-            let text_sel = crate::text::selection::TextSelection { anchor: sel.anchor, focus: sel.focus };
+            let text_sel = crate::text::selection::TextSelection {
+                anchor: sel.anchor,
+                focus: sel.focus,
+            };
             for band in selection_rects(layout, &config.content, &text_sel) {
                 chunk_ctx.command(SceneCommand::DrawMaterial {
                     rect: band,

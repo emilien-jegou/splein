@@ -105,7 +105,6 @@ impl Default for LayoutConfig {
     }
 }
 
-
 use std::str::FromStr;
 
 fn parse_direction(s: &str) -> Option<Direction> {

@@ -51,9 +51,10 @@ impl LayerPaint {
     pub fn requires_isolation(&self) -> bool {
         self.effect.as_ref().is_some_and(|e| !e.is_empty())
             || self.overlay.is_some()
-            || self.shape.as_ref().is_some_and(|s| {
-                !s.is_empty() && s.stages.iter().any(|st| st.requires_backdrop())
-            })
+            || self
+                .shape
+                .as_ref()
+                .is_some_and(|s| !s.is_empty() && s.stages.iter().any(|st| st.requires_backdrop()))
             || self.material.as_ref().is_some_and(|m| {
                 !m.is_empty() && m.stages().iter().any(|st| st.requires_backdrop())
             })

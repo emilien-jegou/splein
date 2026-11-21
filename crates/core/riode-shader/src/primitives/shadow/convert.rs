@@ -1,5 +1,5 @@
-use crate::foundation::types::{Color, Geo};
 use super::shadow_ext::{ShadowLayerExt, ShadowSpec};
+use crate::foundation::types::{Color, Geo};
 
 #[derive(Clone, Debug)]
 pub struct ShadowDef {
@@ -14,7 +14,12 @@ pub struct ShadowDef {
 impl Default for ShadowDef {
     fn default() -> Self {
         Self {
-            color: Color { r: 0.0, g: 0.0, b: 0.0, a: 0.3 },
+            color: Color {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 0.3,
+            },
             layers: vec![],
             spread: 0.0,
             offset: [0.0, 0.0],

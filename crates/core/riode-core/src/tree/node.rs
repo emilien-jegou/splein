@@ -5,7 +5,18 @@ use crate::scene::RectSettle;
 use crate::tree::kind::NodeKind;
 use crate::tree::state::NodeState;
 use crate::tree::style::NodeStyle;
-use std::ops::{Deref, DerefMut};
+use std::{
+    ops::{Deref, DerefMut},
+    rc::Rc,
+};
+
+/// Named component boundary retained on its root layout node for downstream
+/// work attribution. `instance` is the hook-scope identity, when available.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ComponentOwner {
+    pub type_name: &'static str,
+    pub instance: Option<Rc<str>>,
+}
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum PaintLayer {
@@ -25,6 +36,7 @@ impl PaintLayer {
 #[derive(Default)]
 pub struct LayoutNode {
     pub key: Option<Key>,
+    pub component_owner: Option<ComponentOwner>,
     pub kind: NodeKind,
     pub style: NodeStyle,
     pub resolved_rect: ResolvedRect,
@@ -40,6 +52,7 @@ impl LayoutNode {
     pub fn new(kind: NodeKind) -> Self {
         Self {
             key: None,
+            component_owner: None,
             kind,
             style: NodeStyle::default(),
             resolved_rect: ResolvedRect::ZERO,
@@ -53,31 +66,52 @@ impl LayoutNode {
     }
 
     #[inline(always)]
-    pub fn is_group(&self) -> bool { self.kind.is_group() }
-
-    #[inline(always)]
-    pub fn is_selectable(&self) -> bool { self.kind.is_selectable() }
-
-    #[inline(always)]
-    pub fn is_layout_boundary(&self) -> bool {
-        !self.style.is_absolute && matches!(self.style.width, Size::Fixed(_)) && matches!(self.style.height, Size::Fixed(_))
+    pub fn is_group(&self) -> bool {
+        self.kind.is_group()
     }
 
     #[inline(always)]
-    pub fn content(&self) -> Option<String> { self.kind.content() }
+    pub fn is_selectable(&self) -> bool {
+        self.kind.is_selectable()
+    }
 
     #[inline(always)]
-    pub fn is_content_empty(&self) -> bool { self.content().is_none_or(|s| s.is_empty()) }
+    pub fn is_layout_boundary(&self) -> bool {
+        !self.style.is_absolute
+            && matches!(self.style.width, Size::Fixed(_))
+            && matches!(self.style.height, Size::Fixed(_))
+    }
 
     #[inline(always)]
-    pub fn content_len(&self) -> usize { self.content().map_or(0, |s| s.len()) }
+    pub fn content(&self) -> Option<String> {
+        self.kind.content()
+    }
+
+    #[inline(always)]
+    pub fn is_content_empty(&self) -> bool {
+        self.content().is_none_or(|s| s.is_empty())
+    }
+
+    #[inline(always)]
+    pub fn content_len(&self) -> usize {
+        self.content().map_or(0, |s| s.len())
+    }
 
     #[inline(always)]
     pub fn effective_transform(&self) -> Transform {
         let combined = self.transform;
-        let linear = Transform { tx: 0.0, ty: 0.0, ..combined };
-        if linear == Transform::IDENTITY { return combined; }
-        let (cx, cy) = (self.resolved_rect.width * 0.5, self.resolved_rect.height * 0.5);
+        let linear = Transform {
+            tx: 0.0,
+            ty: 0.0,
+            ..combined
+        };
+        if linear == Transform::IDENTITY {
+            return combined;
+        }
+        let (cx, cy) = (
+            self.resolved_rect.width * 0.5,
+            self.resolved_rect.height * 0.5,
+        );
         Transform {
             tx: combined.tx + cx - (combined.a * cx + combined.c * cy),
             ty: combined.ty + cy - (combined.b * cx + combined.d * cy),
@@ -97,22 +131,46 @@ impl LayoutNode {
         } else {
             self.style.z_index.level()
         };
-        if z < 0 { PaintLayer::Below(z) } else { PaintLayer::Above(z) }
+        if z < 0 {
+            PaintLayer::Below(z)
+        } else {
+            PaintLayer::Above(z)
+        }
     }
 
     pub const AA_PAD: f32 = 1.0;
 
-    pub fn compute_visual_bounds(&self, tx: &Transform, active_clip: Option<ResolvedRect>) -> ResolvedRect {
+    pub fn compute_visual_bounds(
+        &self,
+        tx: &Transform,
+        active_clip: Option<ResolvedRect>,
+    ) -> ResolvedRect {
         let (w, h) = (self.resolved_rect.width, self.resolved_rect.height);
-        let corners = [Point::new(0.0, 0.0), Point::new(w, 0.0), Point::new(0.0, h), Point::new(w, h)];
+        let corners = [
+            Point::new(0.0, 0.0),
+            Point::new(w, 0.0),
+            Point::new(0.0, h),
+            Point::new(w, h),
+        ];
         let (mut min_x, mut min_y, mut max_x, mut max_y) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
         for corner in corners {
             let p = tx.transform_point(corner);
-            min_x = min_x.min(p.x); min_y = min_y.min(p.y);
-            max_x = max_x.max(p.x); max_y = max_y.max(p.y);
+            min_x = min_x.min(p.x);
+            min_y = min_y.min(p.y);
+            max_x = max_x.max(p.x);
+            max_y = max_y.max(p.y);
         }
-        let bounds = ResolvedRect::new(min_x - Self::AA_PAD, min_y - Self::AA_PAD, (max_x - min_x) + 2.0 * Self::AA_PAD, (max_y - min_y) + 2.0 * Self::AA_PAD);
-        if let Some(clip) = active_clip { bounds.intersect(&clip) } else { bounds }
+        let bounds = ResolvedRect::new(
+            min_x - Self::AA_PAD,
+            min_y - Self::AA_PAD,
+            (max_x - min_x) + 2.0 * Self::AA_PAD,
+            (max_y - min_y) + 2.0 * Self::AA_PAD,
+        );
+        if let Some(clip) = active_clip {
+            bounds.intersect(&clip)
+        } else {
+            bounds
+        }
     }
 
     fn project_aa(tx: &Transform, x: f32, y: f32, w: f32, h: f32, pad: f32) -> ResolvedRect {
@@ -131,7 +189,12 @@ impl LayoutNode {
             max_x = max_x.max(p.x);
             max_y = max_y.max(p.y);
         }
-        ResolvedRect::new(min_x - pad, min_y - pad, (max_x - min_x) + 2.0 * pad, (max_y - min_y) + 2.0 * pad)
+        ResolvedRect::new(
+            min_x - pad,
+            min_y - pad,
+            (max_x - min_x) + 2.0 * pad,
+            (max_y - min_y) + 2.0 * pad,
+        )
     }
 
     pub fn compute_layout_bounds(&self, tx: &Transform) -> ResolvedRect {
@@ -140,17 +203,26 @@ impl LayoutNode {
     }
 
     pub fn geo(&self) -> Geo {
-        Geo::new(self.resolved_rect.width, self.resolved_rect.height, [0.0; 4], 0.0)
+        Geo::new(
+            self.resolved_rect.width,
+            self.resolved_rect.height,
+            [0.0; 4],
+            0.0,
+        )
     }
 }
 
 impl Deref for LayoutNode {
     type Target = NodeStyle;
     #[inline(always)]
-    fn deref(&self) -> &Self::Target { &self.style }
+    fn deref(&self) -> &Self::Target {
+        &self.style
+    }
 }
 
 impl DerefMut for LayoutNode {
     #[inline(always)]
-    fn deref_mut(&mut self) -> &mut Self::Target { &mut self.style }
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.style
+    }
 }

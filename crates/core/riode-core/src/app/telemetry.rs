@@ -210,9 +210,7 @@ impl RollingStats {
         }
         let mut sorted: Vec<f64> = self.totals.iter().copied().collect();
         sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        let idx = ((sorted.len() as f64 * 0.95).ceil() as usize)
-            .clamp(1, sorted.len())
-            - 1;
+        let idx = ((sorted.len() as f64 * 0.95).ceil() as usize).clamp(1, sorted.len()) - 1;
         sorted[idx]
     }
 }

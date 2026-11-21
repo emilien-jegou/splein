@@ -92,7 +92,10 @@ impl RectSettle {
                 target.width - self.displayed.width,
                 target.height - self.displayed.height,
             );
-            if remaining.x == 0.0 && remaining.y == 0.0 && remaining.width == 0.0 && remaining.height == 0.0
+            if remaining.x == 0.0
+                && remaining.y == 0.0
+                && remaining.width == 0.0
+                && remaining.height == 0.0
             {
                 self.latched = Some(target);
             } else {

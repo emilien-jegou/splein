@@ -61,17 +61,31 @@ pub struct GlassPressGeometry {
 pub struct GlassPress;
 
 impl GlassPress {
-    pub fn is_active(&self) -> bool { false }
-    pub fn geometry(&self, _motion: &()) -> GlassPressGeometry {
-        GlassPressGeometry { translation: (0.0, 0.0), scale_x: 1.0, scale_y: 1.0 }
+    pub fn is_active(&self) -> bool {
+        false
     }
-    pub fn geometry_for(&self, _motion: &(), _touch: (f32,f32)) -> GlassPressGeometry {
-        GlassPressGeometry { translation: (0.0, 0.0), scale_x: 1.0, scale_y: 1.0 }
+    pub fn geometry(&self, _motion: &()) -> GlassPressGeometry {
+        GlassPressGeometry {
+            translation: (0.0, 0.0),
+            scale_x: 1.0,
+            scale_y: 1.0,
+        }
+    }
+    pub fn geometry_for(&self, _motion: &(), _touch: (f32, f32)) -> GlassPressGeometry {
+        GlassPressGeometry {
+            translation: (0.0, 0.0),
+            scale_x: 1.0,
+            scale_y: 1.0,
+        }
     }
     pub fn advance(&mut self) {}
     pub fn up(&mut self, _motion: &()) {}
-    pub fn retarget_down(&mut self, _touch: (f32,f32), _w: f32, _h: f32, _motion: &()) {}
-    pub fn move_to(&mut self, _touch: (f32,f32)) {}
-    pub fn last_touch(&self) -> (f32,f32) { (0.0,0.0) }
-    pub fn down(touch: (f32,f32), w: f32, h: f32, motion: &()) -> Self { GlassPress }
+    pub fn retarget_down(&mut self, _touch: (f32, f32), _w: f32, _h: f32, _motion: &()) {}
+    pub fn move_to(&mut self, _touch: (f32, f32)) {}
+    pub fn last_touch(&self) -> (f32, f32) {
+        (0.0, 0.0)
+    }
+    pub fn down(touch: (f32, f32), w: f32, h: f32, motion: &()) -> Self {
+        GlassPress
+    }
 }

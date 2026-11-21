@@ -8,16 +8,24 @@ impl ZIndex {
     pub const OVERLAY: Self = Self(10_000);
 
     #[inline(always)]
-    pub const fn new(level: i32) -> Self { Self(level) }
+    pub const fn new(level: i32) -> Self {
+        Self(level)
+    }
 
     #[inline(always)]
-    pub fn is_auto(&self) -> bool { self.0 == 0 }
+    pub fn is_auto(&self) -> bool {
+        self.0 == 0
+    }
 
     #[inline(always)]
-    pub fn level(&self) -> i32 { self.0 }
+    pub fn level(&self) -> i32 {
+        self.0
+    }
 }
 
 impl From<i32> for ZIndex {
     #[inline(always)]
-    fn from(v: i32) -> Self { Self(v) }
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
 }

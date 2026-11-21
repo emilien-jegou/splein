@@ -13,13 +13,13 @@
 // then disappear; most of the time empty" on the real software rasterizer.
 
 use riode::foundation::{Color, DamageRegion, Point, ResolvedRect, ScrollShift};
-use riode::scene::chunk::{InheritedClips, InheritedClip};
+use riode::scene::chunk::{InheritedClip, InheritedClips};
 use riode::scene::command::SceneCommand;
 use riode::scene::scene::Scene;
-use riode_shader::Fill;
 use riode_engine_wgpu::context::WgpuContext;
 use riode_engine_wgpu::renderer::readback::ReadbackBuffer;
 use riode_engine_wgpu::renderer::WgpuRenderer;
+use riode_shader::Fill;
 
 const W: u32 = 960;
 const H: u32 = 540;
@@ -108,20 +108,30 @@ fn shift_frame(renderer: &mut WgpuRenderer, shift: ScrollShift) {
         && dst_x + copy_w <= sw
         && dst_y + copy_h <= sh
     {
-        let mut enc = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("probe-shift"),
-        });
+        let mut enc = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("probe-shift"),
+            });
         enc.copy_texture_to_texture(
             wgpu::ImageCopyTexture {
                 texture: &gpu.persistent,
                 mip_level: 0,
-                origin: wgpu::Origin3d { x: src_x as u32, y: src_y as u32, z: 0 },
+                origin: wgpu::Origin3d {
+                    x: src_x as u32,
+                    y: src_y as u32,
+                    z: 0,
+                },
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::ImageCopyTexture {
                 texture: &gpu.persistent,
                 mip_level: 0,
-                origin: wgpu::Origin3d { x: dst_x as u32, y: dst_y as u32, z: 0 },
+                origin: wgpu::Origin3d {
+                    x: dst_x as u32,
+                    y: dst_y as u32,
+                    z: 0,
+                },
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::Extent3d {
@@ -140,7 +150,9 @@ fn row_inked_ratio(pixels: &[u8], offset: f32, row: usize, base: [u8; 3]) -> f32
     let top_device = ((row as f32 * ROW_H - offset).round() as i32).clamp(0, H as i32);
     let bottom_device = ((row as f32 * ROW_H - offset + ROW_H).round() as i32).clamp(0, H as i32);
     let (y0, y1) = (top_device as usize, bottom_device as usize);
-    if y1 <= y0 { return -1.0; }
+    if y1 <= y0 {
+        return -1.0;
+    }
     let mut total = 0u32;
     for y in y0..y1 {
         for x in 0..W as usize {
@@ -157,13 +169,19 @@ fn row_inked_ratio(pixels: &[u8], offset: f32, row: usize, base: [u8; 3]) -> f32
 }
 
 fn base_bytes(c: Color) -> [u8; 3] {
-    [(c.r * 255.0) as u8, (c.g * 255.0) as u8, (c.b * 255.0) as u8]
+    [
+        (c.r * 255.0) as u8,
+        (c.g * 255.0) as u8,
+        (c.b * 255.0) as u8,
+    ]
 }
 
 #[test]
 fn virtual_raster_rows_vanish() {
     pollster::block_on(async {
-        let gpu = WgpuContext::init_headless(W, H).await.expect("headless gpu");
+        let gpu = WgpuContext::init_headless(W, H)
+            .await
+            .expect("headless gpu");
         let mut renderer = WgpuRenderer::new(gpu);
         renderer.set_scale(1.0);
 
@@ -176,7 +194,9 @@ fn virtual_raster_rows_vanish() {
         let scene = build_scene(0.0, 0..ROWS);
         let mut full = DamageRegion::new();
         full.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
-        renderer.render_scene_offscreen(&scene, base, &full).expect("render");
+        renderer
+            .render_scene_offscreen(&scene, base, &full)
+            .expect("render");
         let _ = readback.readback_rgba8(&renderer.gpu).expect("readback");
 
         // Wheel cadence from the measured wheel probe: +80px per frame; the
@@ -206,7 +226,12 @@ fn virtual_raster_rows_vanish() {
                     ResolvedRect::new(0.0, 0.0, W as f32, VIEW_H),
                     Point::new(0.0, -d),
                 );
-                frame_damage.push(ResolvedRect::new(0.0, VIEW_H - d - 1.0 + (-1.0), W as f32, d + 1.0));
+                frame_damage.push(ResolvedRect::new(
+                    0.0,
+                    VIEW_H - d - 1.0 + (-1.0),
+                    W as f32,
+                    d + 1.0,
+                ));
             }
             let mut cull = DamageRegion::new();
             for r in frame_damage.rects() {
@@ -222,7 +247,10 @@ fn virtual_raster_rows_vanish() {
                 .expect("render");
             let pixels = readback.readback_rgba8(&renderer.gpu).expect("readback");
 
-            let mut line = format!("step={step:>2} off={s:>6.0} laid={laid} chunks={}", scene.chunks.len());
+            let mut line = format!(
+                "step={step:>2} off={s:>6.0} laid={laid} chunks={}",
+                scene.chunks.len()
+            );
             for row in 0..ROWS {
                 let r = row_inked_ratio(&pixels, s, row, base_rgb);
                 if r >= 0.0 {

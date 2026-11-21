@@ -44,6 +44,29 @@ pub(super) enum Command {
         #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
         format: OutputFormat,
     },
+    /// Show the latest stored result for a scenario, optionally compared with its prior run.
+    Stats {
+        /// Scenario ID from benchmark.ron.
+        scenario: String,
+        /// Select a workload size when the scenario has a size ladder.
+        #[arg(long)]
+        size: Option<u64>,
+        /// Compare with the previous stored group (`@last`) or rerun a Git/Jujutsu revision.
+        #[arg(long)]
+        diff: Option<String>,
+        /// Allow incompatible or dirty-tree inputs.
+        #[arg(long)]
+        exploratory: bool,
+        /// Minimum absolute percentage delta to call out.
+        #[arg(long, default_value_t = 5.0)]
+        noise_floor_percent: f64,
+        /// Qualified metric IDs to compare.
+        #[arg(long = "metric")]
+        metrics: Vec<String>,
+        /// Return failure when a selected cost metric exceeds critical_pct.
+        #[arg(long)]
+        fail_on_regression: bool,
+    },
     /// Remove oldest completed runs; defaults to a dry run.
     Prune {
         /// Number of newest completed runs to retain.
@@ -59,13 +82,12 @@ pub(super) enum Command {
         /// Manifest target/scenario ID, or `all` for app targets with scenarios.
         target: String,
     },
-    /// Validate metadata, frame/event chunks, marker completeness, and drops.
+    /// Validate run metadata, bounded samples, marker completeness, and drops.
     Validate {
         /// Run ID from the benchmark store.
         run: String,
     },
     /// Compare compatible runs while retaining frame-level distributions.
-    #[command(alias = "diff")]
     Compare {
         /// Baseline followed by one or more candidate run IDs; with --ref, one scenario ID.
         #[arg(num_args = 0..)]
@@ -122,24 +144,6 @@ pub(super) enum Command {
         #[arg(long)]
         exploratory: bool,
     },
-    /// Export a run as a JSON bundle or frame-metrics CSV.
-    Export {
-        /// Run ID from the benchmark store.
-        run: String,
-        /// Export format.
-        #[arg(long, value_enum, default_value_t = ExportFormat::Json)]
-        format: ExportFormat,
-        /// Output path (defaults to stdout).
-        #[arg(long)]
-        output: Option<PathBuf>,
-    },
-}
-
-#[derive(Clone, Copy, Debug, ValueEnum)]
-pub(super) enum ExportFormat {
-    Json,
-    Csv,
-    EventsCsv,
 }
 
 #[derive(Clone, Copy, Debug, Default, ValueEnum)]

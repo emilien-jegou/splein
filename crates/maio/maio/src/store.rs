@@ -43,9 +43,14 @@ impl Maiodb {
     pub fn open_workspace(start: &Path) -> Result<Self> {
         let ws_root = Self::find_workspace_root(start).unwrap_or_else(|| start.to_path_buf());
         let dir = ws_root.join("target").join(".maio");
-        std::fs::create_dir_all(&dir)
-            .map_err(|e| MaioError::Io { context: "create target/.maio dir", source: e })?;
-        Ok(Self { path: dir.join(MANIFEST), sync: false })
+        std::fs::create_dir_all(&dir).map_err(|e| MaioError::Io {
+            context: "create target/.maio dir",
+            source: e,
+        })?;
+        Ok(Self {
+            path: dir.join(MANIFEST),
+            sync: false,
+        })
     }
 
     pub fn at_manifest(path: PathBuf) -> Self {
@@ -70,20 +75,36 @@ impl Maiodb {
         }
         let state = snapshot_of(&replayed);
         if !state.tasks.contains_key(&id) {
-            journal::append(&mut file, &Record::Register { id, task: task.clone() }, self.sync)?;
+            journal::append(
+                &mut file,
+                &Record::Register {
+                    id,
+                    task: task.clone(),
+                },
+                self.sync,
+            )?;
         }
         Ok(id)
     }
 
     pub fn complete(&self, id: AssetId, meta: &ArtifactMeta) -> Result<()> {
         let mut file = self.locked_exclusive()?;
-        journal::append(&mut file, &Record::Complete { id, meta: meta.clone() }, self.sync)?;
+        journal::append(
+            &mut file,
+            &Record::Complete {
+                id,
+                meta: meta.clone(),
+            },
+            self.sync,
+        )?;
         Ok(())
     }
 
     pub fn snapshot(&self) -> Result<Snapshot> {
         if !self.path.exists() {
-            return Err(MaioError::ManifestNotFound { path: self.path.clone() });
+            return Err(MaioError::ManifestNotFound {
+                path: self.path.clone(),
+            });
         }
         let _guard = self.locked_shared()?;
         Ok(snapshot_of(&journal::replay(&self.path)?))
@@ -91,8 +112,10 @@ impl Maiodb {
 
     pub fn clear(&self) -> Result<()> {
         let file = self.locked_exclusive()?;
-        file.set_len(0)
-            .map_err(|e| MaioError::Io { context: "journal clear", source: e })
+        file.set_len(0).map_err(|e| MaioError::Io {
+            context: "journal clear",
+            source: e,
+        })
     }
 
     pub fn find_workspace_root(start: &Path) -> Option<PathBuf> {
@@ -117,15 +140,19 @@ impl Maiodb {
             .append(true)
             .create(true)
             .open(&self.path)
-            .map_err(|e| MaioError::Io { context: "open manifest", source: e })?;
-        file.lock()
-            .map_err(|e| MaioError::Lock(e.to_string()))?;
+            .map_err(|e| MaioError::Io {
+                context: "open manifest",
+                source: e,
+            })?;
+        file.lock().map_err(|e| MaioError::Lock(e.to_string()))?;
         Ok(file)
     }
 
     fn locked_shared(&self) -> Result<File> {
-        let file = File::open(&self.path)
-            .map_err(|e| MaioError::Io { context: "open manifest for read", source: e })?;
+        let file = File::open(&self.path).map_err(|e| MaioError::Io {
+            context: "open manifest for read",
+            source: e,
+        })?;
         file.lock_shared()
             .map_err(|e| MaioError::Lock(e.to_string()))?;
         Ok(file)

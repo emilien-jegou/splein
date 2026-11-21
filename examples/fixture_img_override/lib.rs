@@ -4,12 +4,12 @@
 // `view!` lowers to *this* crate's element, not the built-in. No fork, no
 // registration: plain name resolution at the call site.
 
-use riode::dsl::{Element, IntoElement, LeafBuilder, LeafDef, LeafProps};
 use riode::dsl::core_props::{CoreProps, HasCoreProps};
+use riode::dsl::{Element, IntoElement, LeafBuilder, LeafDef, LeafProps};
 use riode::foundation::{Constraints, IntrinsicSize, ResolvedRect};
 use riode::prelude::Primitive;
-use riode::scene::PaintContext;
 use riode::scene::image::ImageSource;
+use riode::scene::PaintContext;
 use riode::tree::kind::{LeafChange, MeasureCtx};
 use riode::tree::{DirtyFlags, NodeState, NodeStyle};
 
@@ -20,24 +20,44 @@ pub struct FitImage {
 }
 
 impl Primitive for FitImage {
-    fn measure(&self, _style: &NodeStyle, _state: &mut NodeState, ctx: &MeasureCtx) -> IntrinsicSize {
+    fn measure(
+        &self,
+        _style: &NodeStyle,
+        _state: &mut NodeState,
+        ctx: &MeasureCtx,
+    ) -> IntrinsicSize {
         let (iw, ih) = (self.image.width as f32, self.image.height as f32);
         if iw <= 0.0 || ih <= 0.0 {
-            return IntrinsicSize { width: 0.0, height: 0.0 };
+            return IntrinsicSize {
+                width: 0.0,
+                height: 0.0,
+            };
         }
         let ratio = iw / ih;
         if ctx.constraints.max_width.is_finite() && ctx.constraints.max_width > 0.0 {
             let w = ctx.constraints.max_width;
-            return IntrinsicSize { width: w, height: w / ratio };
+            return IntrinsicSize {
+                width: w,
+                height: w / ratio,
+            };
         }
-        IntrinsicSize { width: iw, height: ih }
+        IntrinsicSize {
+            width: iw,
+            height: ih,
+        }
     }
 
     fn min_content(&self, _style: &NodeStyle, _axis: riode::foundation::Direction) -> f32 {
         self.image.width as f32
     }
 
-    fn paint(&self, _style: &NodeStyle, _state: &mut NodeState, ctx: &mut PaintContext, bounds: ResolvedRect) {
+    fn paint(
+        &self,
+        _style: &NodeStyle,
+        _state: &mut NodeState,
+        ctx: &mut PaintContext,
+        bounds: ResolvedRect,
+    ) {
         let (iw, ih) = (self.image.width as f32, self.image.height as f32);
         if iw <= 0.0 || ih <= 0.0 || bounds.width <= 0.0 || bounds.height <= 0.0 {
             return;
@@ -75,8 +95,12 @@ impl LeafBuilder for ImgElement {
 }
 
 impl HasCoreProps for ImgElement {
-    fn core_props(&self) -> &CoreProps { &self.props.core }
-    fn core_props_mut(&mut self) -> &mut CoreProps { &mut self.props.core }
+    fn core_props(&self) -> &CoreProps {
+        &self.props.core
+    }
+    fn core_props_mut(&mut self) -> &mut CoreProps {
+        &mut self.props.core
+    }
 }
 
 impl ImgElement {
@@ -105,7 +129,10 @@ impl IntoElement for ImgElement {
 /// Shadows the built-in `img` glob: this crate's `img::build()` wins.
 pub mod img {
     pub fn build() -> super::ImgElement {
-        super::ImgElement { props: super::LeafProps::default(), image: None }
+        super::ImgElement {
+            props: super::LeafProps::default(),
+            image: None,
+        }
     }
 }
 

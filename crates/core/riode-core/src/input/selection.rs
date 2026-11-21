@@ -30,7 +30,11 @@ impl ContentSpan {
 
     /// The `(start, end)` pair ordered ascending.
     pub fn normalized(&self) -> (usize, usize) {
-        if self.anchor <= self.focus { (self.anchor, self.focus) } else { (self.focus, self.anchor) }
+        if self.anchor <= self.focus {
+            (self.anchor, self.focus)
+        } else {
+            (self.focus, self.anchor)
+        }
     }
 
     /// A collapsed span selects nothing (it is a caret position).
@@ -144,7 +148,11 @@ impl PointerRouter {
                 .or_else(|| current_selection(arena, node).map(|s| (node, s.anchor, granularity)));
             if let Some((anchor_node, anchor, gran)) = anchored {
                 let root = self.root;
-                let prev = self.active_selection.as_ref().map(|a| a.involved.clone()).unwrap_or_default();
+                let prev = self
+                    .active_selection
+                    .as_ref()
+                    .map(|a| a.involved.clone())
+                    .unwrap_or_default();
                 let active = ActiveSelection {
                     anchor_node,
                     anchor,
@@ -160,7 +168,11 @@ impl PointerRouter {
             }
         }
 
-        let prev = self.active_selection.as_ref().map(|a| a.involved.clone()).unwrap_or_default();
+        let prev = self
+            .active_selection
+            .as_ref()
+            .map(|a| a.involved.clone())
+            .unwrap_or_default();
         self.clear_active_selection_except(arena, node);
 
         if granularity == SelectionGranularity::Character {
@@ -240,13 +252,19 @@ impl PointerRouter {
             return;
         }
 
-        let Some(active) = self.active_selection.clone() else { return; };
+        let Some(active) = self.active_selection.clone() else {
+            return;
+        };
         if !arena.is_valid(active.anchor_node) {
             self.active_selection = None;
             return;
         }
 
-        if self.tracker.capture().is_some_and(|c| c != active.anchor_node) {
+        if self
+            .tracker
+            .capture()
+            .is_some_and(|c| c != active.anchor_node)
+        {
             return;
         }
 
@@ -257,13 +275,23 @@ impl PointerRouter {
             .filter(|id| arena.is_valid(*id) && selectable(arena, *id))
             .find(|id| !content_is_empty(arena, *id))
             .unwrap_or(active.focus_node);
-        if !arena.is_valid(focus_node) { return; }
+        if !arena.is_valid(focus_node) {
+            return;
+        }
 
-        let Some(caret) = caret_for(arena, focus_node, position) else { return; };
-        if focus_node == active.focus_node && caret == active.focus { return; }
+        let Some(caret) = caret_for(arena, focus_node, position) else {
+            return;
+        };
+        if focus_node == active.focus_node && caret == active.focus {
+            return;
+        }
 
         let root = self.root;
-        let next = ActiveSelection { focus_node, focus: caret, ..active };
+        let next = ActiveSelection {
+            focus_node,
+            focus: caret,
+            ..active
+        };
         let involved = paint_cross_selection(arena, root, &next, &next.involved);
         self.set_focus(arena, Some(focus_node));
         self.active_selection = Some(ActiveSelection { involved, ..next });
@@ -294,12 +322,18 @@ impl PointerRouter {
         }
         if let Some((node, caret)) = self.pending_collapse.take() {
             if arena.is_valid(node) {
-                let granularity = self.active_selection.as_ref()
+                let granularity = self
+                    .active_selection
+                    .as_ref()
                     .filter(|a| a.anchor_node == node)
                     .map(|a| a.granularity)
                     .unwrap_or(SelectionGranularity::Character);
                 let root = self.root;
-                let prev = self.active_selection.as_ref().map(|a| a.involved.clone()).unwrap_or_default();
+                let prev = self
+                    .active_selection
+                    .as_ref()
+                    .map(|a| a.involved.clone())
+                    .unwrap_or_default();
                 let active = ActiveSelection::single(node, caret, granularity);
                 let involved = paint_cross_selection(arena, root, &active, &prev);
                 self.active_selection = Some(ActiveSelection { involved, ..active });
@@ -326,10 +360,19 @@ impl PointerRouter {
         }
     }
 
-    pub(crate) fn apply_key_selection(&mut self, arena: &mut TreeArena, node: NodeId, sel: ContentSpan) -> bool {
+    pub(crate) fn apply_key_selection(
+        &mut self,
+        arena: &mut TreeArena,
+        node: NodeId,
+        sel: ContentSpan,
+    ) -> bool {
         self.pending_collapse = None;
         let root = self.root;
-        let prev = self.active_selection.as_ref().map(|a| a.involved.clone()).unwrap_or_default();
+        let prev = self
+            .active_selection
+            .as_ref()
+            .map(|a| a.involved.clone())
+            .unwrap_or_default();
         let active = ActiveSelection {
             anchor_node: node,
             anchor: sel.anchor,
@@ -353,7 +396,9 @@ impl PointerRouter {
         };
         let Some(active) = self.active_selection.as_ref() else {
             let node = self.focused?;
-            if !arena.is_valid(node) { return None; }
+            if !arena.is_valid(node) {
+                return None;
+            }
             return span_slice(arena.get(node));
         };
         let root = self.root?;
@@ -362,18 +407,24 @@ impl PointerRouter {
         tracked.push(active.focus_node);
         let mut parts = Vec::new();
         for id in selectable_order(arena, root) {
-            if !tracked.contains(&id) || !arena.is_valid(id) { continue; }
+            if !tracked.contains(&id) || !arena.is_valid(id) {
+                continue;
+            }
             if let Some(part) = span_slice(arena.get(id)) {
                 parts.push(part);
             }
         }
-        if parts.is_empty() { return None; }
+        if parts.is_empty() {
+            return None;
+        }
         Some(parts.join("\n"))
     }
 
     pub(crate) fn set_focus(&mut self, arena: &mut TreeArena, node: Option<NodeId>) {
         let node = node.filter(|n| arena.is_valid(*n));
-        if self.focused == node { return; }
+        if self.focused == node {
+            return;
+        }
         if let Some(old) = self.focused.take() {
             if arena.is_valid(old) {
                 arena.get_mut(old).state.input.content_focused = false;
@@ -394,7 +445,6 @@ pub(crate) fn selectable(arena: &TreeArena, id: NodeId) -> bool {
     arena.is_valid(id) && arena.get(id).kind.is_selectable()
 }
 
-
 #[inline(always)]
 fn content_is_empty(arena: &TreeArena, id: NodeId) -> bool {
     arena.get(id).content().is_none_or(|s| s.is_empty())
@@ -409,7 +459,9 @@ fn selectable_order(arena: &TreeArena, root: NodeId) -> Vec<NodeId> {
     let mut out = Vec::new();
     let mut stack = vec![root];
     while let Some(id) = stack.pop() {
-        if !arena.is_valid(id) { continue; }
+        if !arena.is_valid(id) {
+            continue;
+        }
         if selectable(arena, id) && !content_is_empty(arena, id) {
             out.push(id);
         }
@@ -434,9 +486,11 @@ fn cross_ranges(
         let primitive = node.kind.primitive()?;
         let len = primitive.content()?.len();
         let clamp = |o: usize| o.min(len);
-        let anchor = primitive.snap_offset(&node.state, clamp(active.anchor))
+        let anchor = primitive
+            .snap_offset(&node.state, clamp(active.anchor))
             .unwrap_or_else(|| clamp(active.anchor));
-        let focus = primitive.snap_offset(&node.state, clamp(active.focus))
+        let focus = primitive
+            .snap_offset(&node.state, clamp(active.focus))
             .unwrap_or_else(|| clamp(active.focus));
         let (a, f) = primitive.expand_selection(&node.state, anchor, focus, active.granularity)?;
         Some((ContentSpan::new(a, f), active.granularity))
@@ -452,7 +506,9 @@ fn cross_ranges(
     let order = selectable_order(arena, root);
     let ia = order.iter().position(|id| *id == active.anchor_node);
     let ib = order.iter().position(|id| *id == active.focus_node);
-    let (Some(ia), Some(ib)) = (ia, ib) else { return vec![]; };
+    let (Some(ia), Some(ib)) = (ia, ib) else {
+        return vec![];
+    };
     if active.anchor_node == active.focus_node {
         if let Some((span, gran)) = single_node_span(active.anchor_node) {
             return vec![(active.anchor_node, span, gran)];
@@ -468,18 +524,25 @@ fn cross_ranges(
         let node = arena.get(id);
         let primitive = node.kind.primitive()?;
         let len = primitive.content()?.len();
-        let snapped = primitive.snap_offset(&node.state, at.min(len))
+        let snapped = primitive
+            .snap_offset(&node.state, at.min(len))
             .unwrap_or_else(|| at.min(len));
         let (s, e) = if edge_at_start {
             let s = if active.granularity == SelectionGranularity::Word {
-                primitive.word_span(&node.state, snapped).map(|(s, _)| s).unwrap_or(snapped)
+                primitive
+                    .word_span(&node.state, snapped)
+                    .map(|(s, _)| s)
+                    .unwrap_or(snapped)
             } else {
                 snapped
             };
             (s, len)
         } else {
             let e = if active.granularity == SelectionGranularity::Word {
-                primitive.word_span(&node.state, snapped).map(|(_, e)| e).unwrap_or(snapped)
+                primitive
+                    .word_span(&node.state, snapped)
+                    .map(|(_, e)| e)
+                    .unwrap_or(snapped)
             } else {
                 snapped
             };
@@ -489,18 +552,36 @@ fn cross_ranges(
     };
     let mut out = Vec::with_capacity(hi - lo + 1);
     for (i, id) in order.iter().copied().enumerate() {
-        if i < lo || i > hi { continue; }
+        if i < lo || i > hi {
+            continue;
+        }
         let len = content_len(arena, id);
         if id == active.anchor_node {
             if let Some((s, e)) = endpoint_span(id, active.anchor, forward) {
-                out.push((id, ContentSpan::new(if forward { s } else { e }, if forward { e } else { s }), SelectionGranularity::Character));
+                out.push((
+                    id,
+                    ContentSpan::new(if forward { s } else { e }, if forward { e } else { s }),
+                    SelectionGranularity::Character,
+                ));
             }
         } else if id == active.focus_node {
             if let Some((s, e)) = endpoint_span(id, active.focus, !forward) {
-                out.push((id, ContentSpan::new(if forward { s } else { e }, if forward { e } else { s }), SelectionGranularity::Character));
+                out.push((
+                    id,
+                    ContentSpan::new(if forward { s } else { e }, if forward { e } else { s }),
+                    SelectionGranularity::Character,
+                ));
             }
         } else if len > 0 {
-            out.push((id, if forward { ContentSpan::new(0, len) } else { ContentSpan::new(len, 0) }, SelectionGranularity::Character));
+            out.push((
+                id,
+                if forward {
+                    ContentSpan::new(0, len)
+                } else {
+                    ContentSpan::new(len, 0)
+                },
+                SelectionGranularity::Character,
+            ));
         }
     }
     out
@@ -516,13 +597,17 @@ fn paint_cross_selection(
     if desired.len() == 1 && desired[0].0 == active.anchor_node && active.is_single() {
         let (id, span, _gran) = desired[0];
         for prev in prev_involved {
-            if *prev != id && arena.is_valid(*prev) { clear_selection(arena, *prev); }
+            if *prev != id && arena.is_valid(*prev) {
+                clear_selection(arena, *prev);
+            }
         }
         store_span(arena, id, span);
         return vec![id];
     }
     for prev in prev_involved {
-        if !desired.iter().any(|(id, _, _)| id == prev) { clear_selection(arena, *prev); }
+        if !desired.iter().any(|(id, _, _)| id == prev) {
+            clear_selection(arena, *prev);
+        }
     }
     let mut involved = Vec::with_capacity(desired.len());
     for (id, span, _gran) in desired {
@@ -530,7 +615,9 @@ fn paint_cross_selection(
         involved.push(id);
     }
     for id in [active.anchor_node, active.focus_node] {
-        if !involved.contains(&id) { clear_selection(arena, id); }
+        if !involved.contains(&id) {
+            clear_selection(arena, id);
+        }
     }
     involved
 }
@@ -538,7 +625,9 @@ fn paint_cross_selection(
 /// Stores a span on a node's leaf and dirties paint. Collapsed spans are
 /// stored too (they are caret positions the leaf may render).
 fn store_span(arena: &mut TreeArena, id: NodeId, span: ContentSpan) {
-    if !arena.is_valid(id) { return; }
+    if !arena.is_valid(id) {
+        return;
+    }
     let primitive = match arena.get(id).kind.primitive_rc() {
         Some(p) => p,
         None => return,
@@ -548,7 +637,9 @@ fn store_span(arena: &mut TreeArena, id: NodeId, span: ContentSpan) {
 }
 
 pub(crate) fn current_selection(arena: &TreeArena, node: NodeId) -> Option<ContentSpan> {
-    if !arena.is_valid(node) { return None; }
+    if !arena.is_valid(node) {
+        return None;
+    }
     let node_ref = arena.get(node);
     let primitive = node_ref.kind.primitive()?;
     primitive.selected_span(&node_ref.state)
@@ -563,7 +654,9 @@ fn caret_for(arena: &TreeArena, node: NodeId, position: Point) -> Option<usize> 
 }
 
 fn clear_selection(arena: &mut TreeArena, node: NodeId) {
-    if !arena.is_valid(node) { return; }
+    if !arena.is_valid(node) {
+        return;
+    }
     let has_selection = {
         let node_ref = arena.get(node);
         node_ref

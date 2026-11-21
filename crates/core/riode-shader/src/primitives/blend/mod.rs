@@ -1,8 +1,8 @@
 // Single responsibility: First-class Blend primitive for material stages, effect chains, and leaf elements.
 
+use riode::foundation::Effect;
 use riode::foundation::{BlendMode, EffectStage, Geo, Stage};
 use riode::reactive::prop::{IntoProp, Prop};
-use riode::foundation::Effect;
 
 pub const BLEND_SEPARABLE_WGSL: &str = include_str!("blend_separable.wgsl");
 pub const BLEND_NONSEPARABLE_WGSL: &str = include_str!("blend_nonseparable.wgsl");
@@ -31,23 +31,57 @@ impl Blend {
     }
 
     // Direct constructors matching Fill::new()
-    pub const fn normal() -> Self { Self::new(BlendMode::Normal) }
-    pub const fn multiply() -> Self { Self::new(BlendMode::Multiply) }
-    pub const fn screen() -> Self { Self::new(BlendMode::Screen) }
-    pub const fn overlay() -> Self { Self::new(BlendMode::Overlay) }
-    pub const fn additive() -> Self { Self::new(BlendMode::Additive) }
-    pub const fn darken() -> Self { Self::new(BlendMode::Darken) }
-    pub const fn lighten() -> Self { Self::new(BlendMode::Lighten) }
-    pub const fn color_dodge() -> Self { Self::new(BlendMode::ColorDodge) }
-    pub const fn color_burn() -> Self { Self::new(BlendMode::ColorBurn) }
-    pub const fn hard_light() -> Self { Self::new(BlendMode::HardLight) }
-    pub const fn soft_light() -> Self { Self::new(BlendMode::SoftLight) }
-    pub const fn difference() -> Self { Self::new(BlendMode::Difference) }
-    pub const fn exclusion() -> Self { Self::new(BlendMode::Exclusion) }
-    pub const fn hue() -> Self { Self::new(BlendMode::Hue) }
-    pub const fn saturation() -> Self { Self::new(BlendMode::Saturation) }
-    pub const fn color() -> Self { Self::new(BlendMode::Color) }
-    pub const fn luminosity() -> Self { Self::new(BlendMode::Luminosity) }
+    pub const fn normal() -> Self {
+        Self::new(BlendMode::Normal)
+    }
+    pub const fn multiply() -> Self {
+        Self::new(BlendMode::Multiply)
+    }
+    pub const fn screen() -> Self {
+        Self::new(BlendMode::Screen)
+    }
+    pub const fn overlay() -> Self {
+        Self::new(BlendMode::Overlay)
+    }
+    pub const fn additive() -> Self {
+        Self::new(BlendMode::Additive)
+    }
+    pub const fn darken() -> Self {
+        Self::new(BlendMode::Darken)
+    }
+    pub const fn lighten() -> Self {
+        Self::new(BlendMode::Lighten)
+    }
+    pub const fn color_dodge() -> Self {
+        Self::new(BlendMode::ColorDodge)
+    }
+    pub const fn color_burn() -> Self {
+        Self::new(BlendMode::ColorBurn)
+    }
+    pub const fn hard_light() -> Self {
+        Self::new(BlendMode::HardLight)
+    }
+    pub const fn soft_light() -> Self {
+        Self::new(BlendMode::SoftLight)
+    }
+    pub const fn difference() -> Self {
+        Self::new(BlendMode::Difference)
+    }
+    pub const fn exclusion() -> Self {
+        Self::new(BlendMode::Exclusion)
+    }
+    pub const fn hue() -> Self {
+        Self::new(BlendMode::Hue)
+    }
+    pub const fn saturation() -> Self {
+        Self::new(BlendMode::Saturation)
+    }
+    pub const fn color() -> Self {
+        Self::new(BlendMode::Color)
+    }
+    pub const fn luminosity() -> Self {
+        Self::new(BlendMode::Luminosity)
+    }
 
     // Associated constants so <Group effect={Blend::Multiply}> works directly
     pub const Normal: Self = Self::normal();

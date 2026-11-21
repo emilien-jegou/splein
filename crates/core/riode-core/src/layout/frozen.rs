@@ -265,8 +265,12 @@ impl FrozenLayout {
             let node = arena.get_mut(id);
             node.resolved_rect = entry.resolved;
             node.absolute_rect = abs;
-            node.state.core.cache.store_layout(entry.constraints, entry.resolved);
-            node.state.core
+            node.state
+                .core
+                .cache
+                .store_layout(entry.constraints, entry.resolved);
+            node.state
+                .core
                 .dirty
                 .remove(DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::SUBTREE_DIRTY);
         }
@@ -355,9 +359,11 @@ mod tests {
             ResolvedRect::new(10.0, 10.0, 200.0, 100.0)
         );
         // Stale layout flags cleared so the pass takes the cache-hit path...
-        assert!(!node.state.core.dirty.contains(
-            DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::SUBTREE_DIRTY
-        ));
+        assert!(!node
+            .state
+            .core
+            .dirty
+            .contains(DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::SUBTREE_DIRTY));
         // ...whose cache was primed with the recorded constraints.
         assert!(node
             .state
@@ -381,11 +387,7 @@ mod tests {
         let snap = FrozenLayout::capture(&arena, root, 800, 600);
         // Fresh tree with an extra child: paths diverge.
         let (mut fresh, fresh_root, _) = build_tree();
-        let extra = fresh.insert(keyed(
-            NodeKind::Group,
-            "extra",
-            ResolvedRect::ZERO,
-        ));
+        let extra = fresh.insert(keyed(NodeKind::Group, "extra", ResolvedRect::ZERO));
         let mut kids: Vec<NodeId> = fresh.each_child(fresh_root).collect();
         kids.push(extra);
         fresh.set_children(fresh_root, kids);

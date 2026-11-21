@@ -3,7 +3,7 @@
 use crate::dsl::core_props::CoreProps;
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::reconciler::evaluate_prop;
-use crate::foundation::{Anchor, Key, Margin, Size, Transform, LayoutPresence, ZIndex};
+use crate::foundation::{Anchor, Key, LayoutPresence, Margin, Size, Transform, ZIndex};
 use crate::reactive::prop::Prop;
 use crate::reactive::ReactiveRuntime;
 use crate::tree::binding::NodeBindings;
@@ -44,7 +44,10 @@ impl SurfaceProps {
         if self.is_empty() {
             return element;
         }
-        Element::new(SurfaceElement { props: self, inner: element.0 })
+        Element::new(SurfaceElement {
+            props: self,
+            inner: element.0,
+        })
     }
 
     fn is_empty(&self) -> bool {
@@ -157,10 +160,14 @@ impl ElementNode for SurfaceElement {
         // `declared_transform`; dynamic pose already rides the store.
         if let Some(statics) = static_pose(p) {
             let node = arena.get_mut(id);
-            node.state.core.declared_transform = node.state.core.declared_transform.multiply(&statics);
+            node.state.core.declared_transform =
+                node.state.core.declared_transform.multiply(&statics);
         }
 
-        arena.mark_dirty(id, DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT);
+        arena.mark_dirty(
+            id,
+            DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
+        );
         id
     }
 }

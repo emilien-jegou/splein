@@ -82,7 +82,6 @@ fn group_starts_with_tag(stream: TokenStream2) -> bool {
 }
 
 pub fn expand_attr(raw: &TokenStream2, outer: &FlowTables) -> syn::Result<TokenStream2> {
-    
     let mut flow = FlowTables::default();
     let rewritten = flow.extract(raw.clone());
     flow.warn();

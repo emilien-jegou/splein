@@ -1,16 +1,18 @@
 // Single responsibility: Converting Parley layout lines into Aurora shaped lines.
 
 #![cfg_attr(not(feature = "text-runtime"), allow(dead_code))]
-use riode_core::foundation::Point;
-use crate::text::engine::{key_epoch, ParleyEngine, RasterKey, KEY_MAP_SWEEP_FRAMES, KEY_MAP_SWEEP_THRESHOLD};
+use crate::text::engine::{
+    key_epoch, ParleyEngine, RasterKey, KEY_MAP_SWEEP_FRAMES, KEY_MAP_SWEEP_THRESHOLD,
+};
 use crate::text::glyph::{GlyphKey, ShapedGlyph, ShapedLine};
+#[cfg(feature = "text-runtime")]
+use parley::{Layout, PositionedLayoutItem};
+use riode_core::foundation::Point;
+use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
+use std::hash::{Hash, Hasher};
 #[cfg(feature = "text-runtime")]
 #[cfg(feature = "text-runtime")]
 use std::sync::Arc;
-#[cfg(feature = "text-runtime")]
-use parley::{Layout, PositionedLayoutItem};
-use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
-use std::hash::{Hash, Hasher};
 
 /// Pending raster-key insert, collected lock-free and flushed in one batch.
 #[cfg(feature = "text-runtime")]
@@ -334,13 +336,22 @@ pub(crate) fn build_glyph_run(
             let font_idx = match resolved {
                 Some((bytes, (face, coords))) => {
                     let existing = fonts.iter().position(|f| {
-                        Arc::ptr_eq(&f.data.bytes, &bytes) && f.data.index == face && f.coords.as_ref() == coords.as_slice()
+                        Arc::ptr_eq(&f.data.bytes, &bytes)
+                            && f.data.index == face
+                            && f.coords.as_ref() == coords.as_slice()
                     });
                     let idx = match existing {
                         Some(i) => i,
                         None => {
-                            let data = Arc::new(FontData { family: String::new(), bytes, index: face });
-                            fonts.push(FontRef { data, coords: Arc::from(coords.into_boxed_slice()) });
+                            let data = Arc::new(FontData {
+                                family: String::new(),
+                                bytes,
+                                index: face,
+                            });
+                            fonts.push(FontRef {
+                                data,
+                                coords: Arc::from(coords.into_boxed_slice()),
+                            });
                             fonts.len() - 1
                         }
                     };
@@ -348,7 +359,12 @@ pub(crate) fn build_glyph_run(
                 }
                 None => u16::MAX, // unresolvable: the renderer skips the glyph
             };
-            glyphs.push(GlyphPoint { id: g.glyph_id, x: g.point.x, y: g.point.y, font: font_idx });
+            glyphs.push(GlyphPoint {
+                id: g.glyph_id,
+                x: g.point.x,
+                y: g.point.y,
+                font: font_idx,
+            });
         }
         out_lines.push(GlyphLine {
             font_size: line.font_size,
@@ -356,5 +372,8 @@ pub(crate) fn build_glyph_run(
             glyphs,
         });
     }
-    Arc::new(GlyphRun { fonts, lines: out_lines })
+    Arc::new(GlyphRun {
+        fonts,
+        lines: out_lines,
+    })
 }

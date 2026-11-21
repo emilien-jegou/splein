@@ -15,6 +15,10 @@ pub(super) fn run_report(
     for run_id in store.list_runs()? {
         let metadata: serde_json::Value =
             serde_json::from_slice(&store.metadata(&run_id)?).map_err(|e| e.to_string())?;
+        if metadata["schema_version"].as_u64() != Some(3) {
+            excluded.push((run_id, "unsupported run schema; expected 3".into()));
+            continue;
+        }
         let scenarios = metadata["scenarios"].as_array();
         let belongs = scenarios.is_some_and(|scenarios| {
             scenarios.iter().any(|value| {
@@ -31,13 +35,13 @@ pub(super) fn run_report(
             excluded.push((run_id, format!("status={status}")));
             continue;
         }
+        if let Err(reason) = super::validate_run_in_store(&store, &run_id, false) {
+            excluded.push((run_id, format!("invalid run: {reason}")));
+            continue;
+        }
         let summary: serde_json::Value =
             serde_json::from_slice(&store.summary(&run_id)?).map_err(|error| error.to_string())?;
-        let events = if summary["timeseries"].is_object() {
-            timeseries_events(&summary)
-        } else {
-            store.event_samples(&run_id)?
-        };
+        let events = timeseries_events(&summary);
         let mismatch = report
             .required_metadata
             .iter()
@@ -102,11 +106,7 @@ pub(super) fn run_report(
                 .to_owned(),
             other => return Err(format!("unsupported report group_by {other:?}")),
         };
-        let frames = if summary["timeseries"].is_object() {
-            timeseries_frames(&summary)
-        } else {
-            store.frame_samples(&run_id)?
-        };
+        let frames = timeseries_frames(&summary);
         groups
             .entry(group)
             .or_default()
@@ -171,6 +171,7 @@ fn project_report(
             for (_, _, events) in runs {
                 for event in events {
                     if event.kind == "counter"
+                        && !event.name.ends_with(".calls")
                         && report
                             .counter_prefixes
                             .iter()
@@ -359,6 +360,27 @@ mod projection_tests {
     }
 
     #[test]
+    fn report_treats_wgpu_present_duration_as_unavailable() {
+        let frame = FrameRecord {
+            present_ns: 0,
+            ..FrameRecord::default()
+        };
+        let metadata = |renderer: &str| EventRecord {
+            kind: "metadata".into(),
+            name: "backend_renderer".into(),
+            value: Some(BenchValue::String(renderer.into())),
+            ..EventRecord::default()
+        };
+        let wgpu = vec![("run".into(), vec![frame.clone()], vec![metadata("wgpu")])];
+        let other = vec![("run".into(), vec![frame], vec![metadata("other")])];
+        assert!(report_metric_values("frame.present_ns", &wgpu).0.is_empty());
+        assert_eq!(
+            report_metric_values("frame.present_ns", &other).0,
+            vec![0.0]
+        );
+    }
+
+    #[test]
     fn report_projection_uses_the_same_metric_points_and_nearest_rank_values() {
         let report = Report {
             id: "test".into(),
@@ -408,7 +430,7 @@ mod projection_tests {
 }
 
 pub(super) fn timeseries_events(summary: &serde_json::Value) -> Vec<EventRecord> {
-    summary["timeseries"]
+    let mut events: Vec<_> = summary["timeseries"]
         .as_object()
         .into_iter()
         .flat_map(|series| series.iter())
@@ -428,7 +450,23 @@ pub(super) fn timeseries_events(summary: &serde_json::Value) -> Vec<EventRecord>
                     })
                 })
         })
-        .collect()
+        .collect();
+    if let Some(metadata) = summary["metadata"].as_object() {
+        for (name, value) in metadata
+            .iter()
+            .filter(|(name, _)| name.starts_with("backend_"))
+        {
+            if let Ok(value) = serde_json::from_value::<BenchValue>(value.clone()) {
+                events.push(EventRecord {
+                    kind: "metadata".into(),
+                    name: name.clone(),
+                    value: Some(value),
+                    ..EventRecord::default()
+                });
+            }
+        }
+    }
+    events
 }
 
 pub(super) fn timeseries_frames(summary: &serde_json::Value) -> Vec<FrameRecord> {
@@ -484,6 +522,17 @@ pub(super) fn report_metric_values(
     let frame_metric = metric.strip_prefix("frame.");
     for (_, frames, events) in runs {
         if let Some(field) = frame_metric {
+            let renderer = events.iter().find_map(|event| {
+                (event.kind == "metadata" && event.name == "backend_renderer")
+                    .then(|| match event.value.as_ref() {
+                        Some(BenchValue::String(value)) => Some(value.as_str()),
+                        _ => None,
+                    })
+                    .flatten()
+            });
+            if field == "present_ns" && renderer == Some("wgpu") {
+                continue;
+            }
             for frame in frames {
                 let value = match field {
                     "total_ns" => Some(frame.total_ns as f64),

@@ -1163,22 +1163,20 @@ fn writer_loop(
                     }
                 }
                 if event.kind == "metadata" {
-                    if !event.name.starts_with("trace_span_path.") {
-                        if let Some(value) = event.value.as_ref() {
-                            let bounded_value = !matches!(
-                                value,
-                                BenchValue::String(value)
-                                    if value.len() > MAX_SUMMARY_METADATA_VALUE_BYTES
-                            );
-                            if event.name.len() > 128
-                                || !bounded_value
-                                || (!metadata.contains_key(&event.name)
-                                    && metadata.len() >= MAX_SUMMARY_METADATA_KEYS)
-                            {
-                                dropped.fetch_add(1, Ordering::Relaxed);
-                            } else {
-                                metadata.insert(event.name.clone(), value.clone());
-                            }
+                    if let Some(value) = event.value.as_ref() {
+                        let bounded_value = !matches!(
+                            value,
+                            BenchValue::String(value)
+                                if value.len() > MAX_SUMMARY_METADATA_VALUE_BYTES
+                        );
+                        if event.name.len() > 128
+                            || !bounded_value
+                            || (!metadata.contains_key(&event.name)
+                                && metadata.len() >= MAX_SUMMARY_METADATA_KEYS)
+                        {
+                            dropped.fetch_add(1, Ordering::Relaxed);
+                        } else {
+                            metadata.insert(event.name.clone(), value.clone());
                         }
                     }
                     if let Some(marker) = event.name.strip_prefix("marker_status.") {

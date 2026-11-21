@@ -14,6 +14,7 @@ pub struct AppConfig {
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) fullscreen: bool,
+    pub(crate) resizable: bool,
     pub(crate) visible: bool,
     pub(crate) fonts: Vec<Vec<u8>>,
     pub(crate) background: Color,
@@ -34,6 +35,7 @@ impl AppConfig {
             width: 800,
             height: 600,
             fullscreen: false,
+            resizable: true,
             visible: true,
             fonts: Vec::new(),
             background: Color::WHITE,
@@ -67,6 +69,12 @@ impl AppConfig {
     pub fn size(mut self, w: u32, h: u32) -> Self {
         self.width = w.max(1);
         self.height = h.max(1);
+        self
+    }
+
+    /// Whether the window manager may resize the application window.
+    pub fn resizable(mut self, resizable: bool) -> Self {
+        self.resizable = resizable;
         self
     }
 

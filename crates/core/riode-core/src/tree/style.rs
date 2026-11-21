@@ -1,6 +1,6 @@
 // Single responsibility: Immutable styling intent and layout constraints for retained nodes.
 
-use crate::foundation::{Anchor, LayoutConfig, LayerPaint, Margin, Padding, Size, ZIndex};
+use crate::foundation::{Anchor, LayerPaint, LayoutConfig, Margin, Padding, Size, ZIndex};
 use crate::input::HitTest;
 
 /// Declared styling specification and layout constraints on a tree node.

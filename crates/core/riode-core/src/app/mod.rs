@@ -70,7 +70,7 @@ impl AppConfig {
                     self.fullscreen
                         .then(|| winit::window::Fullscreen::Borderless(None)),
                 )
-                .with_resizable(true)
+                .with_resizable(self.resizable)
                 .with_visible(self.visible)
                 .build(&event_loop)
                 .unwrap(),

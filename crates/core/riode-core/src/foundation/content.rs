@@ -15,7 +15,6 @@ pub enum RenderDriver {
     Pointer,
 }
 
-
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum ImageFit {
     /// Scale proportionally to fill container; anchors top-left and crops bottom or right on overflow (Default).

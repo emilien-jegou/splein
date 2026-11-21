@@ -8,6 +8,6 @@ pub mod glyph_cache;
 pub mod raster;
 
 pub use raster::{
-    quantize_raster_scale, quantize_y, raster_size_bits, GlyphBitmap, GlyphKey,
-    GlyphRasterizer, SMALL_TEXT_HINT_CUTOFF_PX, STEM_DARKENING_MAX_PX,
+    quantize_raster_scale, quantize_y, raster_size_bits, GlyphBitmap, GlyphKey, GlyphRasterizer,
+    SMALL_TEXT_HINT_CUTOFF_PX, STEM_DARKENING_MAX_PX,
 };

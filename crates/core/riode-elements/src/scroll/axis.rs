@@ -1,8 +1,8 @@
 // Single responsibility: Direct scroll axis flags and GroupElement wire-up.
 
+use super::DEFAULT_OVERSCROLL;
 use crate::group::GroupElement;
 use riode_core::foundation::Direction;
-use super::DEFAULT_OVERSCROLL;
 
 /// Scroll channel enabled directly on `<g>`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

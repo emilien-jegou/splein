@@ -10,7 +10,10 @@ use rstml::node::{KeyedAttributeValue, Node, NodeAttribute};
 fn extract_literal_str(attr: &rstml::node::KeyedAttribute) -> Option<String> {
     use crate::primitives::attr::attr_expr;
     match attr_expr(attr) {
-        Some(syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. })) => Some(s.value()),
+        Some(syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(s),
+            ..
+        })) => Some(s.value()),
         _ => None,
     }
 }
@@ -51,7 +54,9 @@ pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
             } else {
                 attr_value(&key, attr)
             };
-            if matches!(attr.possible_value, KeyedAttributeValue::None) && matches!(key.as_str(), "col" | "row") {
+            if matches!(attr.possible_value, KeyedAttributeValue::None)
+                && matches!(key.as_str(), "col" | "row")
+            {
                 out = quote! { #out.#method() };
             } else {
                 out = quote! { #out.#method(#val) };
@@ -61,12 +66,19 @@ pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
 
     if !cx.el.children.is_empty() {
         let has_control = cx.el.children.iter().any(super::children::is_control_child);
-        let all_text = cx.el.children.iter().all(|c| matches!(c, Node::Text(_) | Node::Block(_)));
+        let all_text = cx
+            .el
+            .children
+            .iter()
+            .all(|c| matches!(c, Node::Text(_) | Node::Block(_)));
 
         if all_text && !has_control {
             for child in &cx.el.children {
                 let val = match child {
-                    Node::Text(t) => { let s = t.value_string(); quote! { #s } }
+                    Node::Text(t) => {
+                        let s = t.value_string();
+                        quote! { #s }
+                    }
                     Node::Block(b) => match b {
                         rstml::node::NodeBlock::ValidBlock(blk) => strip_braces(blk),
                         other => quote! { #other },

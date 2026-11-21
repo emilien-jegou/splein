@@ -1,11 +1,11 @@
 // Single responsibility: Configuration and layout parameters for styled typography.
 
-use riode_core::foundation::{Color, Constraints, Material};
 use crate::text::align::TextAlign;
 use crate::text::decoration::TextDecoration;
 use crate::text::fonts::{FontId, FontStyle, FontVariation};
 use crate::text::overflow::TextOverflow;
 use crate::text::wrap::TextWrap;
+use riode_core::foundation::{Color, Constraints, Material};
 
 /// Unified parameter specification for text layout and shaping passes.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -91,7 +91,6 @@ impl From<String> for LineHeight {
         LineHeight::from(s.as_str())
     }
 }
-
 
 impl LineHeight {
     /// Resolves the policy to an absolute pixel line height for a font size.

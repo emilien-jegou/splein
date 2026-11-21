@@ -3,8 +3,8 @@
 use super::config::{Manifest, RunMetadata, Scenario, Target, TargetKind};
 use super::*;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
     Arc, OnceLock,
+    atomic::{AtomicBool, Ordering},
 };
 
 static CANCELLATION: OnceLock<Arc<AtomicBool>> = OnceLock::new();
@@ -73,7 +73,7 @@ pub(super) fn record_target(
     if target.kind != TargetKind::App {
         return Err(format!(
             "scenario {target_or_scenario_id:?} belongs to target {:?}, classified as {:?}, not app",
-        target.id, target.kind
+            target.id, target.kind
         ));
     }
     record_target_scenarios(
@@ -110,6 +110,11 @@ fn record_target_scenarios(
                 .map(move |(size, repetition)| (scenario, size, repetition))
         })
         .collect();
+    let group_started = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| format!("system clock is before Unix epoch: {error}"))?
+        .as_nanos();
+    let run_group_id = format!("{}-{group_started}", target.id);
     for (scenario, size, repetition) in plan_inputs {
         record_scenario(
             manifest,
@@ -118,6 +123,7 @@ fn record_target_scenarios(
             scenario,
             size,
             repetition,
+            run_group_id.clone(),
             store_root.clone(),
             std::path::Path::new("."),
             None,
@@ -145,6 +151,7 @@ pub(super) fn record_scenario(
     scenario: &Scenario,
     scenario_size: Option<u64>,
     repetition_index: u64,
+    run_group_id: String,
     store_root: PathBuf,
     working_directory: &std::path::Path,
     cargo_target_dir: Option<&std::path::Path>,
@@ -258,6 +265,7 @@ pub(super) fn record_scenario(
         pacing_hz: plan.scenario.pacing_hz,
         repetitions: plan.scenario.repetitions,
         repetition_index: plan.repetition_index,
+        run_group_id,
         timeout_seconds: plan.timeout.as_secs(),
         target_environment: plan.environment.clone(),
         target_parameters: plan.scenario.target_parameters.clone(),

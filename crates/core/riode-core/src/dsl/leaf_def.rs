@@ -1,15 +1,17 @@
 // Responsibility: Erased leaf element definition, constructors, dirty tracking, and reconciliation.
 
 use crate::dsl::cleanup::clean_orphaned_children;
-use crate::dsl::element::IntoElement;
 use crate::dsl::core_props::{CoreProps, HasCoreProps};
+use crate::dsl::element::IntoElement;
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::leaf::{LeafBuilder, LeafProps};
 use crate::foundation::{Size, ZIndex};
 use crate::reactive::{Observer, ReactiveRuntime};
 use crate::tree::binding::{DynamicBindings, NodeBindings};
 use crate::tree::kind::LeafChange;
-use crate::tree::{DirtyFlags, LayoutNode, NodeId, NodeKind, Primitive, SubscriberRouter, TreeArena};
+use crate::tree::{
+    DirtyFlags, LayoutNode, NodeId, NodeKind, Primitive, SubscriberRouter, TreeArena,
+};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -43,31 +45,55 @@ impl LeafDef {
 
 impl HasCoreProps for LeafDef {
     #[inline(always)]
-    fn core_props(&self) -> &CoreProps { &self.props.core }
+    fn core_props(&self) -> &CoreProps {
+        &self.props.core
+    }
     #[inline(always)]
-    fn core_props_mut(&mut self) -> &mut CoreProps { &mut self.props.core }
+    fn core_props_mut(&mut self) -> &mut CoreProps {
+        &mut self.props.core
+    }
 }
 
 impl LeafBuilder for LeafDef {
-    fn leaf(&mut self) -> &mut LeafProps { &mut self.props }
+    fn leaf(&mut self) -> &mut LeafProps {
+        &mut self.props
+    }
 }
 
 impl ElementNode for LeafDef {
-    fn key(&self) -> Option<crate::foundation::Key> { self.props.key.clone() }
-    fn core_props(&self) -> &CoreProps { &self.props.core }
-    fn reconcile(&self, runtime: &Rc<RefCell<ReactiveRuntime>>, arena: &mut TreeArena, router: &mut SubscriberRouter, existing: Option<NodeId>) -> NodeId {
+    fn key(&self) -> Option<crate::foundation::Key> {
+        self.props.key.clone()
+    }
+    fn core_props(&self) -> &CoreProps {
+        &self.props.core
+    }
+    fn reconcile(
+        &self,
+        runtime: &Rc<RefCell<ReactiveRuntime>>,
+        arena: &mut TreeArena,
+        router: &mut SubscriberRouter,
+        existing: Option<NodeId>,
+    ) -> NodeId {
         let id = existing.unwrap_or_else(|| arena.insert(LayoutNode::default()));
         clean_orphaned_children(runtime, arena, router, id);
         let _eval_node = crate::reactive::context::enter_node(id, arena);
 
-        let m_sub = self.dynamic.then(|| router.measure_sub(id, &mut runtime.borrow_mut()));
+        let m_sub = self
+            .dynamic
+            .then(|| router.measure_sub(id, &mut runtime.borrow_mut()));
         let bindings = NodeBindings::from_store(self.bindings.clone());
         arena.get_mut(id).state.core.bindings = bindings.clone();
 
         let fresh = Rc::clone(&self.primitive);
-        if let Some(sub) = m_sub { runtime.borrow_mut().push_observer(Observer::Subscriber(sub)); }
+        if let Some(sub) = m_sub {
+            runtime
+                .borrow_mut()
+                .push_observer(Observer::Subscriber(sub));
+        }
         fresh.update_bindings(&bindings);
-        if m_sub.is_some() { runtime.borrow_mut().pop_observer(); }
+        if m_sub.is_some() {
+            runtime.borrow_mut().pop_observer();
+        }
 
         let old = arena.get(id).kind.primitive_rc();
         let (change, same_type): (LeafChange, bool) = match old.as_ref() {
@@ -107,7 +133,9 @@ impl ElementNode for LeafDef {
 }
 
 impl IntoElement for LeafDef {
-    fn into_element(self) -> Element { Element::new(self) }
+    fn into_element(self) -> Element {
+        Element::new(self)
+    }
 }
 
 fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra: DirtyFlags) {
@@ -135,6 +163,9 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
     props.core.apply_to_node(node_mut);
 
     if changed || extra != DirtyFlags::NONE {
-        arena.mark_dirty(id, DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT | extra);
+        arena.mark_dirty(
+            id,
+            DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT | extra,
+        );
     }
 }

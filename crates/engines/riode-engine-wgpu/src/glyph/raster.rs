@@ -25,7 +25,9 @@ use riode::scene::glyph::FontRef;
 pub use riode::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
 
 use crate::glyph::analytic;
-use crate::glyph::glyph_cache::{CachedBitmap, GlyphBitmapCache, GlyphCacheBudget, GlyphCacheStats};
+use crate::glyph::glyph_cache::{
+    CachedBitmap, GlyphBitmapCache, GlyphCacheBudget, GlyphCacheStats,
+};
 
 /// Rasterized pixel buffer and metrics for an individual glyph.
 pub struct GlyphBitmap<'a> {
@@ -162,7 +164,9 @@ impl GlyphRasterizer {
             ((size_mul * 16.0).round() as u16).hash(&mut h);
             (GlyphKey(h.finish()), fallback_phase)
         };
-        self.raster_phase_inner(cache_key, font, glyph_id, size, size_bits, phase, size_mul, f)
+        self.raster_phase_inner(
+            cache_key, font, glyph_id, size, size_bits, phase, size_mul, f,
+        )
     }
 
     /// Phase-bitmap rasterization (also the final fallback): swash renders
@@ -318,30 +322,56 @@ impl GlyphRasterizer {
             outline
         };
         let Some(outline) = outline else {
-            return self.raster_fallback(font, glyph_id, size, size_bits, fallback_phase, size_mul, f);
+            return self.raster_fallback(
+                font,
+                glyph_id,
+                size,
+                size_bits,
+                fallback_phase,
+                size_mul,
+                f,
+            );
         };
         if outline.is_color() || outline.is_empty() {
-            return self.raster_fallback(font, glyph_id, size, size_bits, fallback_phase, size_mul, f);
+            return self.raster_fallback(
+                font,
+                glyph_id,
+                size,
+                size_bits,
+                fallback_phase,
+                size_mul,
+                f,
+            );
         }
         // Oversized outlines bypass the analytic path (bounded work per
         // miss): the swash bitmap path handles them, including its own
         // oversized-bypass convention.
         let bounds = outline.bounds();
         if bounds.width() > 512.0 || bounds.height() > 512.0 {
-            return self.raster_fallback(font, glyph_id, size, size_bits, fallback_phase, size_mul, f);
+            return self.raster_fallback(
+                font,
+                glyph_id,
+                size,
+                size_bits,
+                fallback_phase,
+                size_mul,
+                f,
+            );
         }
         // Translation lives in scaled-path units: X quarters, Y
         // `GLYPH_QUANTA_Y` bins (shared asymmetric-quanta policy — see the
         // terra key derivation).
-        let (tx, ty) = (
-            qx as f32 * 0.25,
-            qy as f32 / GLYPH_QUANTA_Y as f32,
-        );
+        let (tx, ty) = (qx as f32 * 0.25, qy as f32 / GLYPH_QUANTA_Y as f32);
         let mut acc = analytic::AnalyticBitmap::empty();
         let mut first = true;
         {
-            let _span = tracing::info_span!("Raster::GlyphIntegrate",
-                layers = outline.len(), qx = qx, qy = qy).entered();
+            let _span = tracing::info_span!(
+                "Raster::GlyphIntegrate",
+                layers = outline.len(),
+                qx = qx,
+                qy = qy
+            )
+            .entered();
             for i in 0..outline.len() {
                 let Some(layer) = outline.get(i) else {
                     continue;
@@ -375,8 +405,7 @@ impl GlyphRasterizer {
                         let Some(layer) = outline.get(i) else {
                             continue;
                         };
-                        let pts =
-                            analytic::offset_outward(layer.points(), layer.verbs(), dw * 0.5);
+                        let pts = analytic::offset_outward(layer.points(), layer.verbs(), dw * 0.5);
                         let b = analytic::rasterize_layer(&pts, layer.verbs(), tx, ty, size_mul);
                         if first {
                             acc = b;

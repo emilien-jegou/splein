@@ -36,11 +36,17 @@ pub struct Element(pub Rc<dyn ElementNode>);
 
 impl Element {
     #[inline(always)]
-    pub fn new<E: ElementNode + 'static>(node: E) -> Self { Self(Rc::new(node)) }
+    pub fn new<E: ElementNode + 'static>(node: E) -> Self {
+        Self(Rc::new(node))
+    }
     #[inline(always)]
-    pub fn empty() -> Self { Self::new(EmptyElement) }
+    pub fn empty() -> Self {
+        Self::new(EmptyElement)
+    }
     #[inline(always)]
-    pub fn key(&self) -> Option<Key> { self.0.key() }
+    pub fn key(&self) -> Option<Key> {
+        self.0.key()
+    }
 
     #[inline(always)]
     pub fn reconcile(
@@ -50,11 +56,20 @@ impl Element {
         router: &mut SubscriberRouter,
         existing: Option<NodeId>,
     ) -> NodeId {
+        if let Some(id) = existing.filter(|id| arena.is_valid(*id)) {
+            // Component roots can be reconciled into a different element kind;
+            // clear the previous boundary before the new element establishes
+            // its own ownership (if any).
+            arena.get_mut(id).component_owner = None;
+        }
         self.0.reconcile(runtime, arena, router, existing)
     }
 
     pub fn with_key(self, key: impl Into<Key>) -> Self {
-        Self::new(KeyedElement { key: key.into(), inner: self.0 })
+        Self::new(KeyedElement {
+            key: key.into(),
+            inner: self.0,
+        })
     }
 
     pub fn summarize(&self) -> String {
@@ -64,7 +79,9 @@ impl Element {
 
 impl HasCoreProps for Element {
     #[inline(always)]
-    fn core_props(&self) -> &CoreProps { self.0.core_props() }
+    fn core_props(&self) -> &CoreProps {
+        self.0.core_props()
+    }
     #[inline(always)]
     fn core_props_mut(&mut self) -> &mut CoreProps {
         panic!("riode: core_props_mut cannot be called on erased Element; configure builders before into_element");
@@ -83,11 +100,15 @@ impl IntoChildList for Element {
 }
 
 impl<T: IntoElement> IntoChildList for Vec<T> {
-    fn into_child_list(self) -> Vec<Element> { self.into_iter().map(|item| item.into_element()).collect() }
+    fn into_child_list(self) -> Vec<Element> {
+        self.into_iter().map(|item| item.into_element()).collect()
+    }
 }
 
 impl<T: IntoElement, const N: usize> IntoChildList for [T; N] {
-    fn into_child_list(self) -> Vec<Element> { self.into_iter().map(|item| item.into_element()).collect() }
+    fn into_child_list(self) -> Vec<Element> {
+        self.into_iter().map(|item| item.into_element()).collect()
+    }
 }
 
 macro_rules! impl_into_child_list_tuple {
@@ -116,18 +137,44 @@ impl_into_child_list_tuple!(A, B, C, D, E, F, G, H, I, J, K, L);
 
 struct EmptyElement;
 impl ElementNode for EmptyElement {
-    fn key(&self) -> Option<Key> { None }
-    fn core_props(&self) -> &CoreProps { &CoreProps::ZERO }
-    fn reconcile(&self, _rt: &Rc<RefCell<ReactiveRuntime>>, arena: &mut TreeArena, _r: &mut SubscriberRouter, existing: Option<NodeId>) -> NodeId {
+    fn key(&self) -> Option<Key> {
+        None
+    }
+    fn core_props(&self) -> &CoreProps {
+        &CoreProps::ZERO
+    }
+    fn reconcile(
+        &self,
+        _rt: &Rc<RefCell<ReactiveRuntime>>,
+        arena: &mut TreeArena,
+        _r: &mut SubscriberRouter,
+        existing: Option<NodeId>,
+    ) -> NodeId {
         existing.unwrap_or_else(|| arena.insert(LayoutNode::default()))
     }
 }
 
-struct KeyedElement { key: Key, inner: Rc<dyn ElementNode> }
+struct KeyedElement {
+    key: Key,
+    inner: Rc<dyn ElementNode>,
+}
 impl ElementNode for KeyedElement {
-    fn key(&self) -> Option<Key> { Some(self.key.clone()) }
-    fn core_props(&self) -> &CoreProps { self.inner.core_props() }
-    fn reconcile(&self, rt: &Rc<RefCell<ReactiveRuntime>>, arena: &mut TreeArena, r: &mut SubscriberRouter, existing: Option<NodeId>) -> NodeId {
+    fn key(&self) -> Option<Key> {
+        Some(self.key.clone())
+    }
+    fn core_props(&self) -> &CoreProps {
+        self.inner.core_props()
+    }
+    fn reconcile(
+        &self,
+        rt: &Rc<RefCell<ReactiveRuntime>>,
+        arena: &mut TreeArena,
+        r: &mut SubscriberRouter,
+        existing: Option<NodeId>,
+    ) -> NodeId {
+        if let Some(id) = existing.filter(|id| arena.is_valid(*id)) {
+            arena.get_mut(id).component_owner = None;
+        }
         let id = self.inner.reconcile(rt, arena, r, existing);
         arena.bind_key(Some(self.key.clone()), id);
         id

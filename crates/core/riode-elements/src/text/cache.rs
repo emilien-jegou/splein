@@ -1,10 +1,10 @@
 // Single responsibility: Thread-safe memoization cache for shaped typography layouts.
 
 use crate::text::align::TextAlign;
+use crate::text::config::TextShapeParams;
 use crate::text::fonts::{FontId, FontStyle};
 use crate::text::layout::TextLayout;
 use crate::text::overflow::TextOverflow;
-use crate::text::config::TextShapeParams;
 use crate::text::wrap::TextWrap;
 use rustc_hash::FxHashMap;
 use std::sync::{Arc, Mutex};
@@ -184,9 +184,8 @@ impl ShapedTextCache {
                 continue;
             }
             scanned += 1;
-            let d = (f32::from_bits(sk.max_width_bits)
-                - f32::from_bits(target.max_width_bits))
-            .abs();
+            let d =
+                (f32::from_bits(sk.max_width_bits) - f32::from_bits(target.max_width_bits)).abs();
             if d.partial_cmp(&(tolerance_quanta as f32))
                 .is_none_or(|ordering| ordering.is_gt())
             {
@@ -230,7 +229,14 @@ impl ShapedTextCache {
         let used = inner.clock;
         let bytes = entry_bytes(params.text.len(), &layout);
         let bucket = inner.styles.entry(key).or_default();
-        match bucket.insert(params.text.into(), Entry { layout, used, bytes }) {
+        match bucket.insert(
+            params.text.into(),
+            Entry {
+                layout,
+                used,
+                bytes,
+            },
+        ) {
             None => {
                 inner.entries += 1;
                 inner.bytes += bytes;
@@ -285,8 +291,8 @@ impl Inner {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use riode_core::foundation::{Constraints, IntrinsicSize};
     use crate::text::fonts::FontStyle;
+    use riode_core::foundation::{Constraints, IntrinsicSize};
 
     fn params_for(text: &str, max_width: f32) -> TextShapeParams<'_> {
         TextShapeParams {

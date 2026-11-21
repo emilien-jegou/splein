@@ -32,7 +32,10 @@ fn main() {
         .and_then(|v| v.parse::<f32>().ok())
         .unwrap_or(0.0);
 
-    let (w, h) = ((960.0 * scale).round() as u32, (1200.0 * scale).round() as u32);
+    let (w, h) = (
+        (960.0 * scale).round() as u32,
+        (1200.0 * scale).round() as u32,
+    );
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
     let cx = Cx::new(Rc::clone(&runtime));
@@ -60,27 +63,29 @@ fn main() {
     let mut readback = riode_engine_wgpu::renderer::readback::ReadbackBuffer::new();
 
     let base = engine.background();
-    let base_rgb = [((base.r) * 255.0) as u8, ((base.g) * 255.0) as u8, ((base.b) * 255.0) as u8];
+    let base_rgb = [
+        ((base.r) * 255.0) as u8,
+        ((base.g) * 255.0) as u8,
+        ((base.b) * 255.0) as u8,
+    ];
 
     for step in 0..48 {
         engine.advance(1.0 / 60.0);
         let report = engine.frame();
 
-        let _frame_trace =
-            riode::runtime::frame_trace::enter(report.diagnostics.frame_index);
+        let _frame_trace = riode::runtime::frame_trace::enter(report.diagnostics.frame_index);
         renderer.apply_scroll_shifts(engine.current_damage().scroll_shifts());
         renderer
-            .render_scene_offscreen(
-                engine.scene(),
-                base,
-                engine.current_damage(),
-            )
+            .render_scene_offscreen(engine.scene(), base, engine.current_damage())
             .expect("render");
         let pixels = readback.readback_rgba8(&renderer.gpu).expect("readback");
 
         // Weigh the virtual row's band: how much of it is NOT background.
         let (x0, x1) = ((110.0 * scale) as usize, (w as f32 - 24.0 * scale) as usize);
-        let (y0, y1) = ((vsc_top * scale) as usize, ((vsc_top + vsc_h) * scale) as usize);
+        let (y0, y1) = (
+            (vsc_top * scale) as usize,
+            ((vsc_top + vsc_h) * scale) as usize,
+        );
         let mut inked = 0u32;
         let mut total = 0u32;
         for y in y0..y1.min(h as usize) {

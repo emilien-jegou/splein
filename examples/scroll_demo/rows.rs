@@ -13,19 +13,6 @@ pub const VIRTUAL_ROW_HEIGHT: f32 = 36.0;
 pub const AUTO_SCROLL_HZ: u32 = 120;
 pub const AUTO_SCROLL_STEP_PX: f32 = 2.0;
 
-pub fn benchmark_virtual_row_count() -> usize {
-    std::env::var("RIODE_BENCH_SIZE")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .filter(|count| *count > 0)
-        .unwrap_or(VIRTUAL_ROW_COUNT)
-}
-
-pub fn benchmark_virtual_auto_scroll() -> bool {
-    std::env::var("RIODE_BENCH_SCENARIO")
-        .is_ok_and(|scenario| scenario == "scroll-demo.virtual_scroll")
-}
-
 #[component]
 pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
     view! {
