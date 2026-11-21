@@ -72,6 +72,11 @@ pub use diagnostics::{
 pub use engine::Engine;
 pub use report::FrameReport;
 pub use scheduler::{FrameScheduler, FrameStats};
+pub use semantic_markers::{
+    probe as semantic_probe, set_demanded_markers,
+    take_frame_samples as take_semantic_marker_samples, Marker, MarkerSamples,
+    Probe as SemanticProbe,
+};
 
 pub mod boundary;
 pub(crate) mod component_metrics;
@@ -83,3 +88,4 @@ pub mod node_query;
 pub mod pointer_input;
 pub mod report;
 pub mod scheduler;
+pub mod semantic_markers;

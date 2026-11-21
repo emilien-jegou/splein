@@ -1,0 +1,63 @@
+// Responsibility: Dedicated benchmark workload runner for scroll/list scenarios.
+
+mod rows;
+mod view;
+
+use riode::prelude::*;
+
+fn main() {
+    let scenario = std::env::var("RIODE_BENCH_SCENARIO")
+        .expect("RIODE_BENCH_SCENARIO must be set by riode-bench record");
+    let config = App::config()
+        .title("Scroll Benchmark")
+        .size(800, 600)
+        .resizable(scenario == "scroll-demo.resize_ramp")
+        .background(0x0E0E10)
+        .backend_factory(riode_engine_wgpu::create_backend)
+        .parse_cli();
+
+    let store_root = std::env::var("RIODE_BENCH_STORE")
+        .expect("RIODE_BENCH_STORE must be set by riode-bench record");
+    let run_id = std::env::var("RIODE_BENCH_RUN_ID")
+        .expect("RIODE_BENCH_RUN_ID must be set by riode-bench record");
+    let pacing_hz: u32 = std::env::var("RIODE_BENCH_PACING_HZ")
+        .expect("RIODE_BENCH_PACING_HZ must be set")
+        .parse()
+        .expect("RIODE_BENCH_PACING_HZ must be an integer");
+    let warmup_frames: u64 = std::env::var("RIODE_BENCH_WARMUP_FRAMES")
+        .expect("RIODE_BENCH_WARMUP_FRAMES must be set")
+        .parse()
+        .expect("RIODE_BENCH_WARMUP_FRAMES must be an integer");
+    let sample_frames: u64 = std::env::var("RIODE_BENCH_SAMPLE_FRAMES")
+        .expect("RIODE_BENCH_SAMPLE_FRAMES must be set")
+        .parse()
+        .expect("RIODE_BENCH_SAMPLE_FRAMES must be an integer");
+    let (extension, handle) = riode_bench::BenchExtension::create_bounded(
+        store_root,
+        &run_id,
+        scenario,
+        warmup_frames,
+        sample_frames,
+    )
+    .expect("create bounded benchmark recording");
+    handle
+        .set_metadata("scrollview_logical_rows", rows::scrollview_row_count())
+        .expect("record ScrollView row count");
+    handle
+        .set_metadata("virtual_logical_rows", rows::virtual_row_count())
+        .expect("record virtualized list row count");
+    handle
+        .set_metadata("auto_scroll_interval_hz", rows::AUTO_SCROLL_HZ)
+        .expect("record auto-scroll interval");
+    handle
+        .set_metadata("auto_scroll_step_px", rows::AUTO_SCROLL_STEP_PX)
+        .expect("record auto-scroll step");
+    handle
+        .set_metadata("virtual_auto_scroll", rows::is_virtual_scroll())
+        .expect("record virtual-list scroll mode");
+    config
+        .fps_limit(pacing_hz)
+        .extension(extension)
+        .run(view::Page);
+    handle.finish();
+}

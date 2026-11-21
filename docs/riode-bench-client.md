@@ -10,9 +10,12 @@ Add `riode-bench` as a dependency and create the recorder before running the
 application:
 
 ```rust,ignore
-use riode_bench::{BenchExtension, BenchHandle};
+use riode_bench::{
+    BenchExtension, BenchHandle, Milestone, MilestoneOrigin,
+};
 
-let (extension, bench) = BenchExtension::create("benchmarks")?;
+let (extension, bench) =
+    BenchExtension::create_bounded("benchmarks", "search-filter-run", "search.filter", 120, 600)?;
 let app_bench = bench.clone();
 
 // Install the extension and pass `app_bench` to the target-owned root or
@@ -21,14 +24,15 @@ App::config()
     .extension(extension)
     .run(move || DemoPage { bench: app_bench.clone() });
 
-// The application has exited; close the scenario and flush the writer.
+// The application has exited; flush and finalize the bounded run.
 bench.finish();
 ```
 
-`BenchExtension::create` records every observed frame until the extension is
-dropped. Use `create_bounded` when the application should capture a known
-warmup/sample window and request desktop event-loop exit after the final sample.
-The runner uses the bounded form, but neither API requires the runner.
+The public client API records a bounded warmup/sample window and requests
+desktop event-loop exit after the final sample. The manifest runner additionally
+supplies declared marker/metric demand, timeseries limits, and provenance.
+Unbounded legacy recording is retired; the stored-run reader remains available
+for historical data.
 
 ## Mark workload boundaries
 
@@ -36,23 +40,37 @@ Keep UI, data, reset logic, and action scheduling in the target application.
 Use the handle from target-owned event callbacks:
 
 ```rust,ignore
-bench.scenario_start("search.filter");
 bench.set_metadata("logical_rows", 50_000usize)?;
 bench.set_metadata("query_bytes", 8usize)?;
 
 // In the target's filter action callback:
-bench.action_start("filter");
-apply_filter_and_update_view();
-bench.action_end("filter");
+{
+    let _action = bench.action("filter");
+    apply_filter_and_update_view();
+} // action_end is recorded here, including on early return or unwind
 
-bench.scenario_end("search.filter");
 ```
 
-Action start/end calls can be made from closures by cloning `BenchHandle`.
+Scoped `action()` guards can be used from closures by cloning `BenchHandle`.
+For work spanning callbacks, `action_start()` returns an opaque `ActionToken`;
+pass it to `action_end(token)`. Same-name actions can overlap or finish out of
+order without pairing ambiguity.
 Events include elapsed monotonic nanoseconds and the most recently observed
 engine frame ID. Action duration is CPU/target elapsed time; action-to-next
 completed-present latency is separately derived when the backend reports
 completed presents. Neither is GPU execution time.
+
+Lifecycle milestones use closed types and one monotonic run clock:
+
+```rust,ignore
+bench.milestone(Milestone::WindowAppeared, MilestoneOrigin::Backend)?;
+bench.milestone(Milestone::FirstRender, MilestoneOrigin::Engine)?;
+bench.milestone(Milestone::VisualSettled, MilestoneOrigin::Client)?;
+```
+
+Milestones are one-shot and ordered `WindowAppeared` → `FirstRender` →
+`VisualSettled`; their origin is persisted. Emit only after the observable
+event has occurred.
 
 Treatments are non-overlapping and must be balanced:
 

@@ -1,0 +1,546 @@
+//! Target build/launch orchestration for recorded benchmark runs.
+
+use super::config::{Manifest, RunMetadata, Scenario, Target, TargetKind};
+use super::*;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, OnceLock,
+};
+
+static CANCELLATION: OnceLock<Arc<AtomicBool>> = OnceLock::new();
+static SIGNALS_INSTALLED: OnceLock<Result<(), String>> = OnceLock::new();
+
+fn cancellation_flag() -> Result<&'static Arc<AtomicBool>, String> {
+    let flag = CANCELLATION.get_or_init(|| Arc::new(AtomicBool::new(false)));
+    SIGNALS_INSTALLED
+        .get_or_init(|| {
+            signal_hook::flag::register(signal_hook::consts::SIGINT, flag.clone())
+                .map_err(|error| format!("cannot install interrupt handler: {error}"))?;
+            #[cfg(unix)]
+            signal_hook::flag::register(signal_hook::consts::SIGTERM, flag.clone())
+                .map_err(|error| format!("cannot install termination handler: {error}"))?;
+            Ok(())
+        })
+        .as_ref()
+        .map_err(Clone::clone)?;
+    Ok(flag)
+}
+
+/// Fully resolved inputs for one target execution. Discovery and repetition
+/// selection produce this value before any build or child process is started.
+#[derive(Clone)]
+struct RunPlan<'a> {
+    target_id: String,
+    package: String,
+    binary: Option<String>,
+    scenario: &'a Scenario,
+    scenario_size: Option<u64>,
+    repetition_index: u64,
+    timeout: Duration,
+    environment: BTreeMap<String, String>,
+    revision: Revision,
+}
+
+#[derive(Clone, Debug)]
+struct Revision {
+    git_sha: String,
+    git_branch: String,
+    dirty_tree: bool,
+    manifest_git_blob: String,
+    cargo_lock_git_blob: String,
+}
+
+pub(super) fn record_target(
+    manifest: &Manifest,
+    manifest_file: &std::path::Path,
+    target_or_scenario_id: &str,
+    store_root: PathBuf,
+) -> Result<(), String> {
+    let target = manifest
+        .targets
+        .iter()
+        .find(|target| target.id == target_or_scenario_id);
+    if let Some(target) = target {
+        let scenarios: Vec<_> = manifest
+            .scenarios
+            .iter()
+            .filter(|scenario| scenario.target == target.id)
+            .cloned()
+            .collect();
+        return record_target_scenarios(manifest, manifest_file, target, &scenarios, store_root);
+    }
+    let (target, scenario) = find_scenario(manifest, target_or_scenario_id)?;
+    if target.kind != TargetKind::App {
+        return Err(format!(
+            "scenario {target_or_scenario_id:?} belongs to target {:?}, classified as {:?}, not app",
+        target.id, target.kind
+        ));
+    }
+    record_target_scenarios(
+        manifest,
+        manifest_file,
+        target,
+        std::slice::from_ref(scenario),
+        store_root,
+    )
+}
+
+fn record_target_scenarios(
+    manifest: &Manifest,
+    manifest_file: &std::path::Path,
+    target: &Target,
+    scenarios: &[Scenario],
+    store_root: PathBuf,
+) -> Result<(), String> {
+    if target.kind != TargetKind::App {
+        return Err(format!(
+            "target {:?} is classified as {:?}, not app",
+            target.id, target.kind
+        ));
+    }
+    if scenarios.is_empty() {
+        return Err(format!("app target {:?} declares no scenarios", target.id));
+    }
+    // Resolve workload selection independently of build/launch orchestration.
+    let plan_inputs: Vec<_> = scenarios
+        .iter()
+        .flat_map(|scenario| {
+            expand_repetitions(scenario)
+                .into_iter()
+                .map(move |(size, repetition)| (scenario, size, repetition))
+        })
+        .collect();
+    for (scenario, size, repetition) in plan_inputs {
+        record_scenario(
+            manifest,
+            manifest_file,
+            target,
+            scenario,
+            size,
+            repetition,
+            store_root.clone(),
+            std::path::Path::new("."),
+            None,
+        )?;
+    }
+    Ok(())
+}
+
+fn expand_repetitions(scenario: &Scenario) -> Vec<(Option<u64>, u64)> {
+    let sizes: Vec<Option<u64>> = if scenario.size_ladder.is_empty() {
+        vec![None]
+    } else {
+        scenario.size_ladder.iter().copied().map(Some).collect()
+    };
+    sizes
+        .into_iter()
+        .flat_map(|size| (1..=scenario.repetitions).map(move |repetition| (size, repetition)))
+        .collect()
+}
+
+pub(super) fn record_scenario(
+    manifest: &Manifest,
+    manifest_file: &std::path::Path,
+    target: &Target,
+    scenario: &Scenario,
+    scenario_size: Option<u64>,
+    repetition_index: u64,
+    store_root: PathBuf,
+    working_directory: &std::path::Path,
+    cargo_target_dir: Option<&std::path::Path>,
+) -> Result<String, String> {
+    let cancellation = cancellation_flag()?;
+    if cancellation.load(Ordering::Relaxed) {
+        return Err("benchmark run cancelled before launch".into());
+    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| format!("system clock is before Unix epoch: {error}"))?;
+    let size_suffix = scenario_size
+        .map(|size| format!("-{size}"))
+        .unwrap_or_default();
+    let run_id = format!(
+        "{}-{}-{}{size_suffix}-rep{repetition_index}",
+        now.as_nanos(),
+        target.id,
+        scenario.id
+    );
+    let revision = Revision {
+        git_sha: git_output_at(working_directory, &["rev-parse", "HEAD"])?,
+        git_branch: git_output_at(working_directory, &["branch", "--show-current"])?,
+        dirty_tree: !git_output_at(working_directory, &["status", "--porcelain"])?.is_empty(),
+        cargo_lock_git_blob: git_output_at(working_directory, &["hash-object", "Cargo.lock"])?,
+        manifest_git_blob: git_output_at(
+            working_directory,
+            &["hash-object", &manifest_file.display().to_string()],
+        )?,
+    };
+    let mut environment = BTreeMap::new();
+    environment.insert("profile".into(), "release".into());
+    environment.insert("features".into(), "Cargo defaults".into());
+    environment.insert("cargo_locked".into(), "true".into());
+    for name in [
+        "CARGO_TARGET_DIR",
+        "CARGO_BUILD_TARGET",
+        "CARGO_PROFILE_RELEASE_LTO",
+        "CARGO_PROFILE_RELEASE_CODEGEN_UNITS",
+        "CARGO_PROFILE_RELEASE_OPT_LEVEL",
+        "CARGO_PROFILE_RELEASE_DEBUG",
+        "CARGO_PROFILE_RELEASE_PANIC",
+        "RUSTFLAGS",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "RUSTC",
+        "RUSTUP_TOOLCHAIN",
+    ] {
+        if let Ok(value) = std::env::var(name) {
+            environment.insert(name.to_owned(), value);
+        }
+    }
+    if let Some(target_dir) = cargo_target_dir {
+        environment.insert("CARGO_TARGET_DIR".into(), target_dir.display().to_string());
+    }
+    let plan = RunPlan {
+        target_id: target.id.clone(),
+        package: target.package.clone(),
+        binary: target.binary.clone(),
+        scenario,
+        scenario_size,
+        repetition_index,
+        timeout: Duration::from_secs(scenario.timeout_seconds),
+        environment,
+        revision,
+    };
+    let rustc = ProcessCommand::new("rustc")
+        .arg("-vV")
+        .output()
+        .map_err(|error| format!("cannot query rustc: {error}"))?;
+    let rustc = String::from_utf8_lossy(&rustc.stdout).into_owned();
+    let cargo_version = ProcessCommand::new("cargo")
+        .arg("--version")
+        .output()
+        .map_err(|error| format!("cannot query cargo version: {error}"))?;
+    let cargo_version = String::from_utf8_lossy(&cargo_version.stdout)
+        .trim()
+        .to_owned();
+    let host_triple = rustc
+        .lines()
+        .find_map(|line| line.strip_prefix("host: "))
+        .unwrap_or("unknown")
+        .to_owned();
+    let target_triple = std::env::var("CARGO_BUILD_TARGET").unwrap_or(host_triple);
+    let metadata = RunMetadata {
+        schema_version: 3,
+        manifest_schema_version: manifest.schema_version,
+        manifest_git_blob: plan.revision.manifest_git_blob.clone(),
+        target_id: plan.target_id.clone(),
+        package: plan.package.clone(),
+        binary: plan.binary.clone(),
+        scenarios: vec![plan.scenario.id.clone()],
+        required_metadata: plan.scenario.required_metadata.clone(),
+        required_actions: plan.scenario.required_actions.clone(),
+        demanded_markers: plan
+            .scenario
+            .demanded_markers
+            .iter()
+            .map(|marker| marker.id().to_owned())
+            .collect(),
+        demanded_metrics: plan
+            .scenario
+            .demanded_metrics
+            .iter()
+            .map(|metric| metric.id().to_owned())
+            .collect(),
+        timeseries: plan.scenario.timeseries.clone(),
+        scenario_size: plan.scenario_size,
+        size_metadata: plan.scenario.size_metadata.clone(),
+        warmup_frames: plan.scenario.warmup_frames,
+        sample_frames: plan.scenario.sample_frames,
+        pacing_hz: plan.scenario.pacing_hz,
+        repetitions: plan.scenario.repetitions,
+        repetition_index: plan.repetition_index,
+        timeout_seconds: plan.timeout.as_secs(),
+        target_environment: plan.environment.clone(),
+        target_parameters: plan.scenario.target_parameters.clone(),
+        started_unix_ns: now.as_nanos(),
+        git_sha: plan.revision.git_sha.clone(),
+        git_branch: plan.revision.git_branch.clone(),
+        dirty_tree: plan.revision.dirty_tree,
+        os: std::env::consts::OS,
+        kernel: host_kernel(),
+        arch: std::env::consts::ARCH,
+        cpu_model: host_cpu_model(),
+        logical_cpu_count: std::thread::available_parallelism().ok().map(usize::from),
+        memory_total_bytes: host_memory_total(),
+        rustc: rustc.trim().to_owned(),
+        cargo_version,
+        target_triple,
+        cargo_lock_git_blob: plan.revision.cargo_lock_git_blob.clone(),
+        profile: "release",
+        features: "Cargo defaults",
+        launch: format!(
+            "cargo run --locked --release -p {}{}",
+            plan.package,
+            plan.binary
+                .as_deref()
+                .map(|binary| format!(" --bin {binary}"))
+                .unwrap_or_default()
+        ),
+    };
+    let metadata_bytes = serde_json::to_vec(&metadata).map_err(|error| error.to_string())?;
+    let store = BenchStore::open(&store_root)?;
+    store.ensure_run(&run_id)?;
+    store.put_metadata(&run_id, &metadata_bytes)?;
+    store.flush()?;
+    drop(store);
+
+    println!(
+        "Recording {} as {run_id} in {}",
+        target.id,
+        store_root.display()
+    );
+    let mut cargo = ProcessCommand::new("cargo");
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cargo.process_group(0);
+    }
+    cargo.current_dir(working_directory).args([
+        "run",
+        "--locked",
+        "--release",
+        "-p",
+        &plan.package,
+    ]);
+    if let Some(binary) = plan.binary.as_deref() {
+        cargo.args(["--bin", binary]);
+    }
+    cargo
+        .env("RIODE_BENCH_STORE", &store_root)
+        .env("RIODE_BENCH_RUN_ID", &run_id)
+        .env("RIODE_BENCH_SCENARIO", &plan.scenario.id)
+        .env(
+            "RIODE_BENCH_METRICS",
+            plan.scenario
+                .demanded_metrics
+                .iter()
+                .map(|metric| metric.id())
+                .collect::<Vec<_>>()
+                .join(","),
+        )
+        .env(
+            "RIODE_BENCH_ACTIONS",
+            plan.scenario.required_actions.join(","),
+        )
+        .env(
+            "RIODE_BENCH_ACTION_LIMIT",
+            plan.scenario.sample_frames.to_string(),
+        )
+        .env(
+            "RIODE_BENCH_MARKERS",
+            plan.scenario
+                .demanded_markers
+                .iter()
+                .map(|marker| marker.id())
+                .collect::<Vec<_>>()
+                .join(","),
+        )
+        .env(
+            "RIODE_BENCH_WARMUP_FRAMES",
+            plan.scenario.warmup_frames.to_string(),
+        )
+        .env(
+            "RIODE_BENCH_SAMPLE_FRAMES",
+            plan.scenario.sample_frames.to_string(),
+        )
+        .env("RIODE_BENCH_PACING_HZ", plan.scenario.pacing_hz.to_string());
+    if let Some(resize_ramp) = &plan.scenario.resize_ramp {
+        cargo.env(
+            "RIODE_BENCH_RESIZE_RAMP",
+            serde_json::to_string(resize_ramp).map_err(|error| error.to_string())?,
+        );
+    }
+    cargo.env(
+        "RIODE_BENCH_TIMESERIES",
+        serde_json::to_string(&plan.scenario.timeseries).map_err(|error| error.to_string())?,
+    );
+    for (name, value) in &plan.scenario.target_parameters {
+        let env_name = format!("RIODE_BENCH_PARAM_{}", name.to_ascii_uppercase());
+        cargo.env(env_name, value.to_string());
+    }
+    if let Some(size) = plan.scenario_size {
+        cargo.env("RIODE_BENCH_SIZE", size.to_string());
+    }
+    cargo
+        .env("RIODE_BENCH_REPETITION", plan.repetition_index.to_string())
+        .env(
+            "RIODE_BENCH_REPETITIONS",
+            plan.scenario.repetitions.to_string(),
+        );
+    if let Some(target_dir) = cargo_target_dir {
+        cargo.env("CARGO_TARGET_DIR", target_dir);
+    }
+    let child = cargo.spawn();
+    let mut child = match child {
+        Ok(child) => child,
+        Err(error) => {
+            if let Ok(store) = BenchStore::open(&store_root) {
+                let _ = store.fail_run(&run_id, &format!("could not launch cargo: {error}"));
+            }
+            return Err(format!("could not launch cargo: {error}"));
+        }
+    };
+    let deadline = Instant::now() + plan.timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if cancellation.load(Ordering::Relaxed) => {
+                terminate_child(&mut child);
+                let message = "benchmark run cancelled by interrupt".to_owned();
+                if let Ok(store) = BenchStore::open(&store_root) {
+                    let _ = store.fail_run(&run_id, &message);
+                }
+                return Err(message);
+            }
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Ok(None) => {
+                terminate_child(&mut child);
+                let message = format!(
+                    "benchmark target exceeded {} second timeout",
+                    plan.timeout.as_secs()
+                );
+                if let Ok(store) = BenchStore::open(&store_root) {
+                    let _ = store.fail_run(&run_id, &message);
+                }
+                return Err(message);
+            }
+            Err(error) => {
+                terminate_child(&mut child);
+                let message = format!("could not wait for benchmark target: {error}");
+                if let Ok(store) = BenchStore::open(&store_root) {
+                    let _ = store.fail_run(&run_id, &message);
+                }
+                return Err(message);
+            }
+        }
+    };
+    if !status.success() {
+        if let Ok(store) = BenchStore::open(&store_root) {
+            let _ = store.fail_run(&run_id, &format!("target exited with status {status}"));
+        }
+        return Err(format!("benchmark target exited with status {}", status));
+    }
+    let store = BenchStore::open(&store_root)?;
+    if store.status(&run_id)? != "complete" {
+        store.fail_run(
+            &run_id,
+            "target exited successfully without finalizing the recording",
+        )?;
+        return Err(format!(
+            "target exited successfully, but run {run_id:?} did not finalize"
+        ));
+    }
+    drop(store);
+    if let Err(error) = super::validate_run(&store_root, &run_id) {
+        if let Ok(store) = BenchStore::open(&store_root) {
+            let _ = store.fail_run(&run_id, &format!("run validation failed: {error}"));
+        }
+        return Err(format!(
+            "run {run_id:?} was recorded but is invalid: {error}"
+        ));
+    }
+    println!("Run ID: {run_id}");
+    Ok(run_id)
+}
+
+fn terminate_child(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        let process_group = -(child.id() as libc::pid_t);
+        unsafe {
+            libc::kill(process_group, libc::SIGTERM);
+        }
+        let grace = Instant::now() + Duration::from_millis(500);
+        while Instant::now() < grace {
+            let _ = child.try_wait();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        unsafe {
+            libc::kill(process_group, libc::SIGKILL);
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+}
+
+pub(super) fn record_all_targets(
+    manifest: &Manifest,
+    manifest_file: &std::path::Path,
+    store_root: PathBuf,
+) -> Result<(), String> {
+    let targets: Vec<_> = manifest
+        .targets
+        .iter()
+        .filter(|target| {
+            target.kind == TargetKind::App
+                && manifest
+                    .scenarios
+                    .iter()
+                    .any(|scenario| scenario.target == target.id)
+        })
+        .collect();
+    if targets.is_empty() {
+        return Err("no app targets declare benchmark scenarios".into());
+    }
+    for target in targets {
+        record_target(manifest, manifest_file, &target.id, store_root.clone())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn repetition_expansion_is_stable_size_then_repetition_order() {
+        let manifest =
+            super::super::config::load_manifest(include_str!("../../../benchmark.ron")).unwrap();
+        let scenario = manifest
+            .scenarios
+            .iter()
+            .find(|scenario| !scenario.size_ladder.is_empty())
+            .unwrap();
+        let expanded = expand_repetitions(scenario);
+        assert_eq!(
+            expanded.len(),
+            scenario.size_ladder.len() * scenario.repetitions as usize
+        );
+        for (index, (size, repetition)) in expanded.iter().enumerate() {
+            assert_eq!(
+                *size,
+                Some(scenario.size_ladder[index / scenario.repetitions as usize])
+            );
+            assert_eq!(
+                *repetition,
+                (index % scenario.repetitions as usize + 1) as u64
+            );
+        }
+    }
+
+    #[test]
+    fn timeout_cleanup_waits_for_the_child_process() {
+        use std::os::unix::process::CommandExt;
+
+        let mut command = ProcessCommand::new("sleep");
+        command.arg("30").process_group(0);
+        let mut child = command.spawn().unwrap();
+        terminate_child(&mut child);
+        assert!(child.try_wait().unwrap().is_some());
+    }
+}

@@ -70,6 +70,7 @@ impl TextContext {
     /// not stored (the cache stays exact); on release the hint expires and
     /// misses shape precisely.
     pub fn shape(&self, params: TextShapeParams, resize_window: bool) -> Arc<TextLayout> {
+        let _probe = riode_core::runtime::semantic_probe(riode_core::runtime::Marker::TextCache);
         // The key_map sweep ages against this per-shape tick: an idle phase
         // with no shape calls freezes the clock (cached layouts keep their
         // keys valid); the next burst sweeps.

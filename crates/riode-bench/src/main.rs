@@ -1,6 +1,14 @@
-use clap::{Parser, Subcommand, ValueEnum};
-use riode_bench::{BenchStore, BenchValue, EventRecord, FrameRecord};
-use serde::{Deserialize, Serialize};
+use clap::Parser;
+mod cli;
+use cli::{Cli, Command, ExportFormat};
+use riode_bench::{BenchStore, BenchValue, EventRecord, FrameRecord, TreatmentActionSeries};
+mod config;
+mod report;
+mod stats;
+use stats::*;
+mod runner;
+use config::{load_manifest, Manifest, Report, Scenario, Target, TargetKind};
+use report::*;
 use std::{
     collections::BTreeMap,
     fs,
@@ -9,207 +17,6 @@ use std::{
     process::{Command as ProcessCommand, ExitCode},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-
-#[derive(Parser)]
-#[command(about = "Discover and run Riode performance benchmarks")]
-struct Cli {
-    /// Benchmark manifest (defaults to benchmark.ron in the current directory).
-    #[arg(long, global = true, default_value = "benchmark.ron")]
-    manifest: PathBuf,
-    /// Fjall database directory for benchmark runs.
-    #[arg(long, global = true)]
-    store: Option<PathBuf>,
-    #[command(subcommand)]
-    command: Command,
-}
-
-#[derive(Subcommand)]
-enum Command {
-    /// List classified targets and the scenarios they support.
-    List,
-    /// Check that every workspace package is classified exactly once.
-    Audit,
-    /// List run IDs and lifecycle status stored in Fjall.
-    Runs,
-    /// Remove oldest completed runs; defaults to a dry run.
-    Prune {
-        /// Number of newest completed runs to retain.
-        #[arg(long, default_value_t = 30)]
-        keep: usize,
-        /// Perform the deletions (without this flag, only show candidates).
-        #[arg(long)]
-        apply: bool,
-    },
-    /// Build and launch an app target, recording into the Fjall store.
-    Record {
-        /// Manifest target/scenario ID, or `all` for app targets with scenarios.
-        target: String,
-        /// Fjall database directory (overrides --store for this recording).
-        #[arg(long)]
-        output: Option<PathBuf>,
-    },
-    /// Validate metadata, frame/event chunks, marker completeness, and drops.
-    Validate {
-        /// Run ID from the benchmark store.
-        run: String,
-    },
-    /// Compare compatible runs while retaining frame-level distributions.
-    Compare {
-        /// Two run IDs for a stored comparison; with --ref, one scenario ID.
-        #[arg(num_args = 0..=2)]
-        runs: Vec<String>,
-        /// Git reference to record as a baseline in a temporary worktree.
-        #[arg(long = "ref")]
-        git_ref: Option<String>,
-        /// Allow unlike targets, scenarios, and host/toolchain fingerprints.
-        #[arg(long)]
-        exploratory: bool,
-        /// Minimum absolute p50 percentage delta to call out (reporting only).
-        #[arg(long, default_value_t = 5.0)]
-        noise_floor_percent: f64,
-    },
-    /// Compare independent paired repetitions using run-level medians.
-    CompareRepeated {
-        /// At least three baseline run IDs for one workload/size.
-        #[arg(long, required = true, num_args = 2..)]
-        baseline: Vec<String>,
-        /// At least three candidate run IDs for the same repetitions.
-        #[arg(long, required = true, num_args = 2..)]
-        candidate: Vec<String>,
-        /// Allow dirty or host/configuration-incompatible inputs.
-        #[arg(long)]
-        exploratory: bool,
-        /// Descriptive minimum absolute percentage delta to call out.
-        #[arg(long, default_value_t = 5.0)]
-        noise_floor_percent: f64,
-    },
-    /// Fit a latency-versus-size curve from compatible runs.
-    Scale {
-        /// Numeric metadata field containing the workload size.
-        #[arg(long)]
-        size_metadata: String,
-        /// Frame metric to summarize with the median.
-        #[arg(long, default_value = "total_ns")]
-        metric: String,
-        /// At least two validated run IDs.
-        #[arg(required = true, num_args = 2..)]
-        runs: Vec<String>,
-        /// Allow dirty or host/configuration-incompatible runs.
-        #[arg(long)]
-        exploratory: bool,
-    },
-    /// Export a run as a JSON bundle or frame-metrics CSV.
-    Export {
-        /// Run ID from the benchmark store.
-        run: String,
-        /// Export format.
-        #[arg(long, value_enum, default_value_t = ExportFormat::Json)]
-        format: ExportFormat,
-        /// Output path (defaults to stdout).
-        #[arg(long)]
-        output: Option<PathBuf>,
-    },
-}
-
-#[derive(Clone, Copy, Debug, ValueEnum)]
-enum ExportFormat {
-    Json,
-    Csv,
-    EventsCsv,
-}
-
-#[derive(Deserialize)]
-struct Manifest {
-    schema_version: u32,
-    target: Vec<Target>,
-}
-
-#[derive(Deserialize)]
-struct Target {
-    id: String,
-    package: String,
-    kind: String,
-    #[serde(default)]
-    binary: Option<String>,
-    #[serde(default)]
-    other_binaries: Vec<String>,
-    #[serde(default)]
-    scenarios: Vec<Scenario>,
-}
-
-#[derive(Deserialize)]
-struct Scenario {
-    id: String,
-    description: String,
-    control: String,
-    warmup_frames: u64,
-    sample_frames: u64,
-    pacing_hz: u32,
-    #[serde(default = "default_repetitions")]
-    repetitions: u64,
-    #[serde(default = "default_timeout_seconds")]
-    timeout_seconds: u64,
-    #[serde(default)]
-    required_metadata: Vec<String>,
-    #[serde(default)]
-    required_actions: Vec<String>,
-    /// Optional target size parameter values; each value produces a separate run.
-    #[serde(default)]
-    size_ladder: Vec<u64>,
-    /// Numeric client metadata field that must equal the selected ladder value.
-    #[serde(default)]
-    size_metadata: Option<String>,
-    /// Additional target-owned controls; recorder-reserved variables are not
-    /// permitted here.
-    #[serde(default)]
-    environment: BTreeMap<String, String>,
-}
-
-#[derive(Serialize)]
-struct RunMetadata {
-    schema_version: u32,
-    manifest_schema_version: u32,
-    manifest_git_blob: String,
-    target_id: String,
-    package: String,
-    binary: Option<String>,
-    scenarios: Vec<String>,
-    required_metadata: Vec<String>,
-    required_actions: Vec<String>,
-    scenario_size: Option<u64>,
-    size_metadata: Option<String>,
-    warmup_frames: u64,
-    sample_frames: u64,
-    pacing_hz: u32,
-    repetitions: u64,
-    repetition_index: u64,
-    timeout_seconds: u64,
-    target_environment: BTreeMap<String, String>,
-    started_unix_ns: u128,
-    git_sha: String,
-    git_branch: String,
-    dirty_tree: bool,
-    os: &'static str,
-    kernel: Option<String>,
-    arch: &'static str,
-    cpu_model: Option<String>,
-    logical_cpu_count: Option<usize>,
-    memory_total_bytes: Option<u64>,
-    rustc: String,
-    target_triple: String,
-    cargo_lock_git_blob: String,
-    profile: &'static str,
-    features: &'static str,
-    launch: String,
-}
-
-fn default_timeout_seconds() -> u64 {
-    600
-}
-
-fn default_repetitions() -> u64 {
-    1
-}
 
 fn run() -> Result<(), String> {
     let cli = Cli::parse();
@@ -222,19 +29,12 @@ fn run() -> Result<(), String> {
     let manifest_file = manifest;
     let source = fs::read_to_string(&manifest_file)
         .map_err(|error| format!("cannot read {}: {error}", manifest_file.display()))?;
-    let manifest: Manifest = ron::from_str(&source)
-        .map_err(|error| format!("invalid {}: {error}", manifest_file.display()))?;
-    if manifest.schema_version != 1 {
-        return Err(format!(
-            "unsupported benchmark manifest schema {}; expected 1",
-            manifest.schema_version
-        ));
-    }
-    validate_manifest(&manifest)?;
+    let manifest =
+        load_manifest(&source).map_err(|error| format!("{}: {error}", manifest_file.display()))?;
 
     match command {
         Command::List => {
-            for target in manifest.target {
+            for target in &manifest.targets {
                 let runnable = target
                     .binary
                     .iter()
@@ -250,19 +50,78 @@ fn run() -> Result<(), String> {
                         .then(|| format!(" (runnable: {})", runnable.join(", ")))
                         .unwrap_or_default()
                 );
-                for scenario in target.scenarios {
+                for scenario in manifest
+                    .scenarios
+                    .iter()
+                    .filter(|scenario| scenario.target == target.id)
+                {
                     println!(
-                        "  {} — {} (control: {}, repetitions: {}, size ladder: {:?})",
+                        "  {} — {} (repetitions: {}, size ladder: {:?}, markers: [{}], metrics: [{}])",
                         scenario.id,
                         scenario.description,
-                        scenario.control,
                         scenario.repetitions,
-                        scenario.size_ladder
+                        scenario.size_ladder,
+                        scenario
+                            .demanded_markers
+                            .iter()
+                            .map(|marker| marker.id())
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        scenario
+                            .demanded_metrics
+                            .iter()
+                            .map(|metric| metric.id())
+                            .collect::<Vec<_>>()
+                            .join(", "),
                     );
+                }
+            }
+            if !manifest.reports.is_empty() {
+                println!("Reports:");
+                for report in &manifest.reports {
+                    println!("  {} — {}", report.id, report.title);
                 }
             }
         }
         Command::Audit => audit_workspace(&manifest)?,
+        Command::Scenarios => {
+            for scenario in &manifest.scenarios {
+                println!(
+                    "{} → {} | warmup={} sample={} @ {}Hz | repetitions={} timeout={}s",
+                    scenario.id,
+                    scenario.target,
+                    scenario.warmup_frames,
+                    scenario.sample_frames,
+                    scenario.pacing_hz,
+                    scenario.repetitions,
+                    scenario.timeout_seconds,
+                );
+                println!(
+                    "  markers: [{}]",
+                    scenario
+                        .demanded_markers
+                        .iter()
+                        .map(|marker| marker.id())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                println!(
+                    "  metrics: [{}]",
+                    scenario
+                        .demanded_metrics
+                        .iter()
+                        .map(|metric| metric.id())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                println!("  target parameters: {:?}", scenario.target_parameters);
+            }
+        }
+        Command::Markers => {
+            for marker in &manifest.markers {
+                println!("{}", marker.id());
+            }
+        }
         Command::Runs => {
             let store = BenchStore::open(&store)?;
             for run_id in store.list_runs()? {
@@ -277,6 +136,28 @@ fn run() -> Result<(), String> {
                     metadata["target_id"].as_str().unwrap_or("unknown target")
                 );
             }
+        }
+        Command::Show { run, format } => show_run(&store, &run, format)?,
+        Command::Report { name, format } => {
+            let report = manifest
+                .reports
+                .iter()
+                .find(|report| report.id == name)
+                .ok_or_else(|| format!("unknown report {name:?}; use `list` to inspect targets"))?;
+            run_report(&store, report, None, format)?;
+        }
+        Command::Tree {
+            report: report_id,
+            root,
+        } => {
+            let report = manifest
+                .reports
+                .iter()
+                .find(|report| report.id == report_id)
+                .ok_or_else(|| {
+                    format!("unknown report {report_id:?}; use `list` to inspect targets")
+                })?;
+            run_report(&store, report, Some(&root), cli::OutputFormat::Text)?;
         }
         Command::Prune { keep, apply } => {
             let store = BenchStore::open(&store)?;
@@ -299,12 +180,12 @@ fn run() -> Result<(), String> {
                 }
             }
         }
-        Command::Record { target, output } => {
-            let output = output.unwrap_or(store);
+        Command::Run { target } => {
+            let output = store;
             if target == "all" {
-                record_all_targets(&manifest, &manifest_file, output)?;
+                runner::record_all_targets(&manifest, &manifest_file, output)?;
             } else {
-                record_target(&manifest, &manifest_file, &target, output)?;
+                runner::record_target(&manifest, &manifest_file, &target, output)?;
             }
         }
         Command::Validate { run } => validate_run(&store, &run)?,
@@ -313,6 +194,8 @@ fn run() -> Result<(), String> {
             git_ref,
             exploratory,
             noise_floor_percent,
+            metrics,
+            fail_on_regression,
         } => match (git_ref, runs.as_slice()) {
             (Some(git_ref), [scenario]) => compare_reference(
                 &manifest,
@@ -322,19 +205,40 @@ fn run() -> Result<(), String> {
                 scenario,
                 exploratory,
                 noise_floor_percent,
+                fail_on_regression,
+                manifest.thresholds.critical_pct,
+                &metrics,
             )?,
             (Some(_), _) => {
                 return Err("compare --ref requires exactly one scenario ID".into());
             }
-            (None, [baseline, candidate]) => compare_runs(
-                &store,
-                baseline,
-                candidate,
-                exploratory,
-                noise_floor_percent,
-            )?,
+            (None, [baseline, candidates @ ..]) if !candidates.is_empty() => {
+                if candidates.len() == 1 {
+                    compare_runs_selected(
+                        &store,
+                        baseline,
+                        &candidates[0],
+                        exploratory,
+                        noise_floor_percent,
+                        fail_on_regression,
+                        manifest.thresholds.critical_pct,
+                        &metrics,
+                    )?;
+                } else {
+                    compare_matrix(
+                        &store,
+                        baseline,
+                        candidates,
+                        exploratory,
+                        noise_floor_percent,
+                        fail_on_regression,
+                        manifest.thresholds.critical_pct,
+                        &metrics,
+                    )?;
+                }
+            }
             (None, _) => {
-                return Err("compare requires two run IDs, or --ref <git-ref> <scenario>".into());
+                return Err("compare requires a baseline and one or more candidates, or --ref <git-ref> <scenario>".into());
             }
         },
         Command::CompareRepeated {
@@ -342,12 +246,17 @@ fn run() -> Result<(), String> {
             candidate,
             exploratory,
             noise_floor_percent,
+            metrics,
+            fail_on_regression,
         } => compare_repeated_runs(
             &store,
             &baseline,
             &candidate,
             exploratory,
             noise_floor_percent,
+            fail_on_regression,
+            manifest.thresholds.critical_pct,
+            &metrics,
         )?,
         Command::Scale {
             size_metadata,
@@ -384,6 +293,122 @@ fn prune_candidates(store: &BenchStore, keep: usize) -> Result<Vec<String>, Stri
         .take(remove_count)
         .map(|(_, run_id)| run_id)
         .collect())
+}
+
+fn show_run(
+    store_root: &std::path::Path,
+    run_id: &str,
+    format: cli::OutputFormat,
+) -> Result<(), String> {
+    validate_run_quiet(store_root, run_id)?;
+    let store = BenchStore::open(store_root)?;
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&store.metadata(run_id)?).map_err(|error| error.to_string())?;
+    let summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    match format {
+        cli::OutputFormat::Json => println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "run_id": run_id,
+                "status": store.status(run_id)?,
+                "metadata": metadata,
+                "summary": summary,
+            }))
+            .map_err(|error| error.to_string())?
+        ),
+        cli::OutputFormat::Text => {
+            println!("{run_id} [{}]", store.status(run_id)?);
+            println!(
+                "target={} scenario={} revision={} dirty={}",
+                metadata["target_id"].as_str().unwrap_or("unknown"),
+                metadata["scenarios"]
+                    .as_array()
+                    .map(|items| items
+                        .iter()
+                        .filter_map(serde_json::Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(","))
+                    .unwrap_or_else(|| "unknown".into()),
+                metadata["git_sha"].as_str().unwrap_or("unknown"),
+                metadata["dirty_tree"].as_bool().unwrap_or(false),
+            );
+            for (metric, distribution) in summary["metrics"].as_object().into_iter().flatten() {
+                println!(
+                    "{metric}: count={} mean={} p50={} p95={} max={}",
+                    distribution["count"].as_u64().unwrap_or(0),
+                    distribution["mean"].as_f64().unwrap_or_default(),
+                    distribution["p50"].as_f64().unwrap_or_default(),
+                    distribution["p95"].as_f64().unwrap_or_default(),
+                    distribution["max"].as_f64().unwrap_or_default(),
+                );
+            }
+            for (metric, details) in summary["semantic_metrics"]
+                .as_object()
+                .into_iter()
+                .flatten()
+            {
+                let distribution = &details["distribution"];
+                println!(
+                    "{metric}: count={} mean={} p50={} p95={} max={} unit={}",
+                    distribution["count"].as_u64().unwrap_or(0),
+                    distribution["mean"].as_f64().unwrap_or_default(),
+                    distribution["p50"].as_f64().unwrap_or_default(),
+                    distribution["p95"].as_f64().unwrap_or_default(),
+                    distribution["max"].as_f64().unwrap_or_default(),
+                    details["unit"].as_str().unwrap_or("unknown"),
+                );
+            }
+            for (metric, points) in summary["timeseries"].as_object().into_iter().flatten() {
+                println!(
+                    "{metric}: {} retained points",
+                    points.as_array().map_or(0, Vec::len)
+                );
+            }
+        }
+        cli::OutputFormat::Markdown => {
+            println!("# Run `{run_id}`\n");
+            println!("- Status: `{}`", store.status(run_id)?);
+            println!(
+                "- Target: `{}`",
+                metadata["target_id"].as_str().unwrap_or("unknown")
+            );
+            println!(
+                "- Revision: `{}` (dirty: `{}`)",
+                metadata["git_sha"].as_str().unwrap_or("unknown"),
+                metadata["dirty_tree"].as_bool().unwrap_or(false)
+            );
+            println!(
+                "\n| Metric | Count | Mean | p50 | p95 | Max |\n|---|---:|---:|---:|---:|---:|"
+            );
+            for (metric, distribution) in summary["metrics"].as_object().into_iter().flatten() {
+                println!(
+                    "| `{metric}` | {} | {} | {} | {} | {} |",
+                    distribution["count"].as_u64().unwrap_or(0),
+                    distribution["mean"].as_f64().unwrap_or_default(),
+                    distribution["p50"].as_f64().unwrap_or_default(),
+                    distribution["p95"].as_f64().unwrap_or_default(),
+                    distribution["max"].as_f64().unwrap_or_default(),
+                );
+            }
+            for (metric, details) in summary["semantic_metrics"]
+                .as_object()
+                .into_iter()
+                .flatten()
+            {
+                let distribution = &details["distribution"];
+                println!(
+                    "| `{metric}` | {} | {} | {} | {} | {} |",
+                    distribution["count"].as_u64().unwrap_or(0),
+                    distribution["mean"].as_f64().unwrap_or_default(),
+                    distribution["p50"].as_f64().unwrap_or_default(),
+                    distribution["p95"].as_f64().unwrap_or_default(),
+                    distribution["max"].as_f64().unwrap_or_default(),
+                );
+            }
+        }
+    }
+    Ok(())
 }
 
 fn default_store_path() -> PathBuf {
@@ -449,34 +474,39 @@ fn export_json(store: &BenchStore, run_id: &str, writer: &mut impl Write) -> Res
         serde_json::from_slice(&store.metadata(run_id)?).map_err(|error| error.to_string())?;
     let summary: serde_json::Value =
         serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    let retained_samples = summary["timeseries"].is_object();
     write!(writer, "{{\"metadata\":").map_err(|error| error.to_string())?;
     serde_json::to_writer(&mut *writer, &metadata).map_err(|error| error.to_string())?;
     write!(writer, ",\"summary\":").map_err(|error| error.to_string())?;
     serde_json::to_writer(&mut *writer, &summary).map_err(|error| error.to_string())?;
     write!(writer, ",\"frames\":[").map_err(|error| error.to_string())?;
     let mut first = true;
-    store.for_each_frame_chunk::<FrameRecord>(run_id, |chunk| {
-        for frame in chunk {
-            if !first {
-                write!(writer, ",").map_err(|error| error.to_string())?;
-            }
-            first = false;
-            serde_json::to_writer(&mut *writer, &frame).map_err(|error| error.to_string())?;
+    let frames = if retained_samples {
+        report::timeseries_frames(&summary)
+    } else {
+        store.frame_samples(run_id)?
+    };
+    for frame in frames {
+        if !first {
+            write!(writer, ",").map_err(|error| error.to_string())?;
         }
-        Ok(())
-    })?;
+        first = false;
+        serde_json::to_writer(&mut *writer, &frame).map_err(|error| error.to_string())?;
+    }
     write!(writer, "],\"events\":[").map_err(|error| error.to_string())?;
+    let events = if retained_samples {
+        report::timeseries_events(&summary)
+    } else {
+        store.event_samples(run_id)?
+    };
     first = true;
-    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
-        for event in chunk {
-            if !first {
-                write!(writer, ",").map_err(|error| error.to_string())?;
-            }
-            first = false;
-            serde_json::to_writer(&mut *writer, &event).map_err(|error| error.to_string())?;
+    for event in events {
+        if !first {
+            write!(writer, ",").map_err(|error| error.to_string())?;
         }
-        Ok(())
-    })?;
+        first = false;
+        serde_json::to_writer(&mut *writer, &event).map_err(|error| error.to_string())?;
+    }
     write!(writer, "]}}").map_err(|error| error.to_string())
 }
 
@@ -505,42 +535,47 @@ fn export_frames_csv(
     writer: &mut impl Write,
 ) -> Result<(), String> {
     writeln!(writer, "{}", CSV_METRICS.join(",")).map_err(|error| error.to_string())?;
-    store.for_each_frame_chunk::<FrameRecord>(run_id, |chunk| {
-        for frame in chunk {
-            write!(writer, "{}", frame.frame_id).map_err(|error| error.to_string())?;
-            macro_rules! value {
-                ($field:ident) => {
-                    write!(writer, ",{}", frame.$field).map_err(|error| error.to_string())?
-                };
-            }
-            macro_rules! optional {
-                ($field:ident) => {
-                    if let Some(value) = frame.$field {
-                        write!(writer, ",{value}").map_err(|error| error.to_string())?;
-                    } else {
-                        write!(writer, ",").map_err(|error| error.to_string())?;
-                    }
-                };
-            }
-            value!(total_ns);
-            value!(reactivity_ns);
-            value!(layout_ns);
-            value!(spatial_ns);
-            value!(compile_ns);
-            value!(raster_ns);
-            value!(present_ns);
-            optional!(present_interval_ns);
-            optional!(renderer_uploaded_bytes);
-            optional!(renderer_chunk_cache_hits);
-            optional!(renderer_chunk_cache_misses);
-            optional!(renderer_scene_ops);
-            optional!(renderer_rect_vertices);
-            optional!(renderer_glyph_vertices);
-            optional!(renderer_image_vertices);
-            writeln!(writer).map_err(|error| error.to_string())?;
+    let summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    let frames = if summary["timeseries"].is_object() {
+        report::timeseries_frames(&summary)
+    } else {
+        store.frame_samples(run_id)?
+    };
+    for frame in frames {
+        write!(writer, "{}", frame.frame_id).map_err(|error| error.to_string())?;
+        macro_rules! value {
+            ($field:ident) => {
+                write!(writer, ",{}", frame.$field).map_err(|error| error.to_string())?
+            };
         }
-        Ok(())
-    })
+        macro_rules! optional {
+            ($field:ident) => {
+                if let Some(value) = frame.$field {
+                    write!(writer, ",{value}").map_err(|error| error.to_string())?;
+                } else {
+                    write!(writer, ",").map_err(|error| error.to_string())?;
+                }
+            };
+        }
+        value!(total_ns);
+        value!(reactivity_ns);
+        value!(layout_ns);
+        value!(spatial_ns);
+        value!(compile_ns);
+        value!(raster_ns);
+        value!(present_ns);
+        optional!(present_interval_ns);
+        optional!(renderer_uploaded_bytes);
+        optional!(renderer_chunk_cache_hits);
+        optional!(renderer_chunk_cache_misses);
+        optional!(renderer_scene_ops);
+        optional!(renderer_rect_vertices);
+        optional!(renderer_glyph_vertices);
+        optional!(renderer_image_vertices);
+        writeln!(writer).map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 fn export_events_csv(
@@ -553,42 +588,70 @@ fn export_events_csv(
         "frame_id,elapsed_ns,kind,name,value_type,value_json"
     )
     .map_err(|error| error.to_string())?;
-    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
-        for event in chunk {
-            write!(writer, "{},{},", event.frame_id, event.elapsed_ns)
-                .map_err(|error| error.to_string())?;
-            write_csv_field(writer, &event.kind)?;
-            write!(writer, ",").map_err(|error| error.to_string())?;
-            write_csv_field(writer, &event.name)?;
-            if let Some(value) = event.value {
-                let (value_type, value_json) = match value {
-                    BenchValue::Bool(value) => ("bool", serde_json::to_string(&value)),
-                    BenchValue::I64(value) => ("i64", serde_json::to_string(&value)),
-                    BenchValue::U64(value) => ("u64", serde_json::to_string(&value)),
-                    BenchValue::F64(value) => ("f64", serde_json::to_string(&value)),
-                    BenchValue::String(value) => ("string", serde_json::to_string(&value)),
-                };
-                write!(writer, ",{value_type},").map_err(|error| error.to_string())?;
-                write_csv_field(writer, &value_json.map_err(|error| error.to_string())?)?;
-            } else {
-                write!(writer, ",,").map_err(|error| error.to_string())?;
-            }
-            writeln!(writer).map_err(|error| error.to_string())?;
+    let summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    let events = if summary["timeseries"].is_object() {
+        report::timeseries_events(&summary)
+    } else {
+        store.event_samples(run_id)?
+    };
+    for event in events {
+        write!(writer, "{},{},", event.frame_id, event.elapsed_ns)
+            .map_err(|error| error.to_string())?;
+        write_csv_field(writer, &event.kind)?;
+        write!(writer, ",").map_err(|error| error.to_string())?;
+        write_csv_field(writer, &event.name)?;
+        if let Some(value) = event.value {
+            let (value_type, value_json) = match value {
+                BenchValue::Bool(value) => ("bool", serde_json::to_string(&value)),
+                BenchValue::I64(value) => ("i64", serde_json::to_string(&value)),
+                BenchValue::U64(value) => ("u64", serde_json::to_string(&value)),
+                BenchValue::F64(value) => ("f64", serde_json::to_string(&value)),
+                BenchValue::String(value) => ("string", serde_json::to_string(&value)),
+            };
+            write!(writer, ",{value_type},").map_err(|error| error.to_string())?;
+            write_csv_field(writer, &value_json.map_err(|error| error.to_string())?)?;
+        } else {
+            write!(writer, ",,").map_err(|error| error.to_string())?;
         }
-        Ok(())
-    })
+        writeln!(writer).map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 fn write_csv_field(writer: &mut impl Write, value: &str) -> Result<(), String> {
     write!(writer, "\"{}\"", value.replace('"', "\"\"")).map_err(|error| error.to_string())
 }
 
+#[cfg(test)]
 fn compare_runs(
     store_root: &std::path::Path,
     baseline_id: &str,
     candidate_id: &str,
     exploratory: bool,
     noise_floor_percent: f64,
+) -> Result<(), String> {
+    compare_runs_selected(
+        store_root,
+        baseline_id,
+        candidate_id,
+        exploratory,
+        noise_floor_percent,
+        false,
+        5.0,
+        &[],
+    )
+}
+
+fn compare_runs_selected(
+    store_root: &std::path::Path,
+    baseline_id: &str,
+    candidate_id: &str,
+    exploratory: bool,
+    noise_floor_percent: f64,
+    fail_on_regression: bool,
+    critical_pct: f64,
+    requested_metrics: &[String],
 ) -> Result<(), String> {
     validate_noise_floor(noise_floor_percent)?;
     validate_run(store_root, baseline_id)?;
@@ -630,23 +693,39 @@ fn compare_runs(
         annotation,
     );
 
-    for metric in [
-        "total_ns",
-        "reactivity_ns",
-        "layout_ns",
-        "spatial_ns",
-        "compile_ns",
-        "raster_ns",
-        "present_ns",
-        "present_interval_ns",
-        "renderer_uploaded_bytes",
-        "renderer_chunk_cache_hits",
-        "renderer_chunk_cache_misses",
-        "renderer_scene_ops",
-        "renderer_rect_vertices",
-        "renderer_glyph_vertices",
-        "renderer_image_vertices",
-    ] {
+    let selected_metrics = resolve_metric_selection(&baseline.metadata, requested_metrics)?;
+    let mut unique_metrics = std::collections::HashSet::new();
+    for metric in &selected_metrics {
+        if config::MetricId::parse(metric).is_none() {
+            return Err(format!(
+                "unsupported metric ID {metric:?}; use a qualified ID such as frame.total_ns"
+            ));
+        }
+        if !unique_metrics.insert(metric) {
+            return Err(format!("metric {metric:?} was selected more than once"));
+        }
+        let baseline_values = metric_values(&store, baseline_id, metric)?;
+        let candidate_values = metric_values(&store, candidate_id, metric)?;
+        if baseline_values.is_empty() || candidate_values.is_empty() {
+            return Err(format!(
+                "selected metric {metric:?} is missing from {} or {}",
+                if baseline_values.is_empty() {
+                    baseline_id
+                } else {
+                    "baseline"
+                },
+                if candidate_values.is_empty() {
+                    candidate_id
+                } else {
+                    "candidate"
+                },
+            ));
+        }
+    }
+    for metric in selected_metrics
+        .iter()
+        .filter(|metric| metric.starts_with("frame."))
+    {
         let baseline_values = metric_values(&store, baseline_id, metric)?;
         let candidate_values = metric_values(&store, candidate_id, metric)?;
         if baseline_values.is_empty() || candidate_values.is_empty() {
@@ -692,6 +771,9 @@ fn compare_runs(
     let baseline_counters = counter_values(&store, baseline_id)?;
     let candidate_counters = counter_values(&store, candidate_id)?;
     for (name, before_values) in &baseline_counters {
+        if !selected_metrics.contains(name) {
+            continue;
+        }
         let Some(after_values) = candidate_counters.get(name) else {
             continue;
         };
@@ -733,7 +815,267 @@ fn compare_runs(
         &baseline_summary["process_memory"],
         &candidate_summary["process_memory"],
     );
+    if fail_on_regression {
+        let critical = critical_regression_metrics(
+            &store,
+            baseline_id,
+            candidate_id,
+            &selected_metrics,
+            critical_pct,
+        )?;
+        if !critical.is_empty() {
+            return Err(format!(
+                "critical regression threshold exceeded for {}",
+                critical.join(", ")
+            ));
+        }
+    }
     Ok(())
+}
+
+fn critical_regression_metrics(
+    store: &BenchStore,
+    baseline_id: &str,
+    candidate_id: &str,
+    metrics: &[String],
+    critical_pct: f64,
+) -> Result<Vec<String>, String> {
+    let mut critical = Vec::new();
+    for metric in metrics {
+        let baseline = metric_values(store, baseline_id, metric)?;
+        let candidate = metric_values(store, candidate_id, metric)?;
+        if baseline.is_empty() || candidate.is_empty() {
+            return Err(format!("selected metric {metric:?} is unavailable"));
+        }
+        let baseline_p50 = distribution(&baseline).p50;
+        let candidate_p50 = distribution(&candidate).p50;
+        if is_critical_cost_regression(baseline_p50, candidate_p50, critical_pct) {
+            critical.push(metric.clone());
+        }
+    }
+    Ok(critical)
+}
+
+fn is_critical_cost_regression(baseline: f64, candidate: f64, critical_pct: f64) -> bool {
+    baseline > 0.0
+        && candidate.is_finite()
+        && (candidate - baseline) / baseline * 100.0 > critical_pct
+}
+
+fn resolve_metric_selection(
+    metadata: &serde_json::Value,
+    requested: &[String],
+) -> Result<Vec<String>, String> {
+    let mut metrics = if requested.is_empty() {
+        metadata["demanded_metrics"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    } else {
+        requested.to_vec()
+    };
+    if requested.is_empty() {
+        for marker in metadata["demanded_markers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .map(|marker| format!("marker.{marker}"))
+        {
+            if !metrics.contains(&marker) {
+                metrics.push(marker);
+            }
+        }
+    }
+    if metrics.is_empty() {
+        metrics.extend(
+            [
+                "frame.total_ns",
+                "frame.reactivity_ns",
+                "frame.layout_ns",
+                "frame.spatial_ns",
+                "frame.compile_ns",
+                "frame.raster_ns",
+                "frame.present_ns",
+                "frame.present_interval_ns",
+            ]
+            .into_iter()
+            .map(str::to_owned),
+        );
+    }
+    let mut seen = std::collections::HashSet::new();
+    for metric in &metrics {
+        if config::MetricId::parse(metric).is_none() {
+            return Err(format!(
+                "unsupported metric ID {metric:?}; use a qualified ID such as frame.total_ns"
+            ));
+        }
+        if !seen.insert(metric) {
+            return Err(format!("metric {metric:?} was selected more than once"));
+        }
+    }
+    Ok(metrics)
+}
+
+fn compare_matrix(
+    store_root: &std::path::Path,
+    baseline_id: &str,
+    candidate_ids: &[String],
+    exploratory: bool,
+    noise_floor_percent: f64,
+    fail_on_regression: bool,
+    critical_pct: f64,
+    requested_metrics: &[String],
+) -> Result<(), String> {
+    validate_noise_floor(noise_floor_percent)?;
+    if candidate_ids.len() < 2 {
+        return Err("candidate matrix requires at least two candidate runs".into());
+    }
+    validate_run_quiet(store_root, baseline_id)?;
+    let mut seen_runs = std::collections::HashSet::from([baseline_id]);
+    for candidate_id in candidate_ids {
+        if !seen_runs.insert(candidate_id.as_str()) {
+            return Err(format!(
+                "run {candidate_id:?} appears more than once in matrix"
+            ));
+        }
+        validate_run_quiet(store_root, candidate_id)?;
+    }
+    let store = BenchStore::open(store_root)?;
+    let baseline = load_run(&store, baseline_id)?;
+    let metrics = resolve_metric_selection(&baseline.metadata, requested_metrics)?;
+    let mut candidates = Vec::with_capacity(candidate_ids.len());
+    for candidate_id in candidate_ids {
+        let candidate = load_run(&store, candidate_id)?;
+        let mismatches = comparison_compatibility_mismatches(
+            &store,
+            baseline_id,
+            candidate_id,
+            &baseline,
+            &candidate,
+        )?;
+        let dirty =
+            baseline.metadata["dirty_tree"] == true || candidate.metadata["dirty_tree"] == true;
+        if (!mismatches.is_empty() || dirty) && !exploratory {
+            let mut reasons = mismatches;
+            if dirty {
+                reasons.push("dirty tree");
+            }
+            return Err(format!(
+                "incompatible runs for candidate {candidate_id:?} ({}); pass --exploratory to compare anyway",
+                reasons.join(", ")
+            ));
+        }
+        if exploratory {
+            let mut reasons = mismatches;
+            if dirty {
+                reasons.push("dirty tree");
+            }
+            if !reasons.is_empty() {
+                eprintln!(
+                    "candidate {candidate_id}: exploratory comparison ({})",
+                    reasons.join(", ")
+                );
+            }
+        }
+        let mut metric_distributions = BTreeMap::new();
+        for metric in &metrics {
+            let values = metric_values(&store, candidate_id, metric)?;
+            if values.is_empty() {
+                return Err(format!(
+                    "selected metric {metric:?} is missing from run {candidate_id:?}"
+                ));
+            }
+            metric_distributions.insert(metric.clone(), distribution(&values));
+        }
+        candidates.push((candidate_id.as_str(), metric_distributions));
+    }
+    let mut baseline_distributions = BTreeMap::new();
+    for metric in &metrics {
+        let values = metric_values(&store, baseline_id, metric)?;
+        if values.is_empty() {
+            return Err(format!(
+                "selected metric {metric:?} is missing from baseline {baseline_id:?}"
+            ));
+        }
+        baseline_distributions.insert(metric.clone(), distribution(&values));
+    }
+
+    print!(
+        "{}",
+        format_comparison_matrix(
+            baseline_id,
+            &metrics,
+            &baseline_distributions,
+            &candidates,
+            noise_floor_percent,
+        )
+    );
+    if fail_on_regression {
+        let critical: Vec<_> = metrics
+            .iter()
+            .flat_map(|metric| {
+                let base = baseline_distributions[metric].p50;
+                candidates.iter().filter_map(move |(candidate_id, values)| {
+                    let candidate = values[metric].p50;
+                    is_critical_cost_regression(base, candidate, critical_pct)
+                        .then(|| format!("{candidate_id}:{metric}"))
+                })
+            })
+            .collect();
+        if !critical.is_empty() {
+            return Err(format!(
+                "critical regression threshold exceeded for {}",
+                critical.join(", ")
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn format_comparison_matrix(
+    baseline_id: &str,
+    metrics: &[String],
+    baseline: &BTreeMap<String, Distribution>,
+    candidates: &[(&str, BTreeMap<String, Distribution>)],
+    noise_floor_percent: f64,
+) -> String {
+    let mut output = format!(
+        "Candidate comparison matrix (p50; Δ vs baseline; noise floor {noise_floor_percent:.2}%)\n"
+    );
+    use std::fmt::Write as _;
+    let _ = write!(output, "metric | {baseline_id}");
+    for (candidate_id, _) in candidates {
+        let _ = write!(output, " | {candidate_id}");
+    }
+    output.push('\n');
+    for metric in metrics {
+        let base = baseline[metric].p50;
+        let _ = write!(output, "{metric} | {base:.2}");
+        for (_, candidate_metrics) in candidates {
+            let value = candidate_metrics[metric].p50;
+            let delta = value - base;
+            if base == 0.0 {
+                let _ = write!(output, " | {value:.2} (Δ {delta:+.2}; % n/a)");
+            } else {
+                let percent = delta / base * 100.0;
+                let floor_annotation = if percent.abs() < noise_floor_percent {
+                    "; below noise floor"
+                } else {
+                    ""
+                };
+                let _ = write!(
+                    output,
+                    " | {value:.2} (Δ {delta:+.2}; {percent:+.2}%{floor_annotation})"
+                );
+            }
+        }
+        output.push('\n');
+    }
+    output
 }
 
 fn comparison_compatibility_mismatches(
@@ -752,6 +1094,8 @@ fn comparison_compatibility_mismatches(
         ("scenarios", "scenarios"),
         ("required_metadata", "scenario preconditions"),
         ("required_actions", "scenario action preconditions"),
+        ("demanded_markers", "semantic marker demand"),
+        ("demanded_metrics", "metric demand"),
         ("os", "OS"),
         ("kernel", "kernel"),
         ("arch", "architecture"),
@@ -760,6 +1104,7 @@ fn comparison_compatibility_mismatches(
         ("memory_total_bytes", "memory"),
         ("target_triple", "target triple"),
         ("rustc", "Rust toolchain"),
+        ("cargo_version", "Cargo toolchain"),
         ("cargo_lock_git_blob", "Cargo.lock"),
         ("profile", "build profile"),
         ("features", "Cargo features"),
@@ -771,7 +1116,8 @@ fn comparison_compatibility_mismatches(
         ("size_metadata", "scenario size metadata field"),
         ("repetitions", "repetition count"),
         ("repetition_index", "repetition index"),
-        ("target_environment", "target environment controls"),
+        ("target_parameters", "target workload parameters"),
+        ("target_environment", "legacy target environment controls"),
     ];
     let mut mismatches: Vec<_> = compatibility
         .iter()
@@ -794,6 +1140,9 @@ fn compare_repeated_runs(
     candidate_ids: &[String],
     exploratory: bool,
     noise_floor_percent: f64,
+    fail_on_regression: bool,
+    critical_pct: f64,
+    requested_metrics: &[String],
 ) -> Result<(), String> {
     validate_noise_floor(noise_floor_percent)?;
     if baseline_ids.len() < 3 || candidate_ids.len() < 3 {
@@ -809,6 +1158,66 @@ fn compare_repeated_runs(
     let candidate_indices: Vec<_> = candidate.keys().copied().collect();
     if baseline_indices != candidate_indices {
         return Err("baseline and candidate runs must contain the same repetition indices".into());
+    }
+    let baseline_metadata = load_run(&store, &baseline[&baseline_indices[0]])?.metadata;
+    let mut selected_metrics = if requested_metrics.is_empty() {
+        let mut metrics = baseline_metadata["demanded_metrics"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        for marker in baseline_metadata["demanded_markers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .map(|marker| format!("marker.{marker}"))
+        {
+            if !metrics.contains(&marker) {
+                metrics.push(marker);
+            }
+        }
+        metrics
+    } else {
+        requested_metrics.to_vec()
+    };
+    if selected_metrics.is_empty() {
+        selected_metrics = [
+            "frame.total_ns",
+            "frame.reactivity_ns",
+            "frame.layout_ns",
+            "frame.spatial_ns",
+            "frame.compile_ns",
+            "frame.raster_ns",
+            "frame.present_ns",
+            "frame.present_interval_ns",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    }
+    let mut selected_set = std::collections::HashSet::new();
+    for metric in &selected_metrics {
+        if config::MetricId::parse(metric).is_none() {
+            return Err(format!(
+                "unsupported metric ID {metric:?}; use a qualified ID such as frame.total_ns"
+            ));
+        }
+        if !selected_set.insert(metric) {
+            return Err(format!("metric {metric:?} was selected more than once"));
+        }
+        for (repetition, baseline_id) in &baseline {
+            let candidate_id = &candidate[repetition];
+            if metric_values(&store, baseline_id, metric)?.is_empty()
+                || metric_values(&store, candidate_id, metric)?.is_empty()
+            {
+                return Err(format!(
+                    "selected metric {metric:?} is missing from repetition {repetition}"
+                ));
+            }
+        }
     }
 
     let mut exploratory_differences = Vec::new();
@@ -855,23 +1264,10 @@ fn compare_repeated_runs(
         )
     );
 
-    for metric in [
-        "total_ns",
-        "reactivity_ns",
-        "layout_ns",
-        "spatial_ns",
-        "compile_ns",
-        "raster_ns",
-        "present_ns",
-        "present_interval_ns",
-        "renderer_uploaded_bytes",
-        "renderer_chunk_cache_hits",
-        "renderer_chunk_cache_misses",
-        "renderer_scene_ops",
-        "renderer_rect_vertices",
-        "renderer_glyph_vertices",
-        "renderer_image_vertices",
-    ] {
+    for metric in selected_metrics
+        .iter()
+        .filter(|metric| metric.starts_with("frame."))
+    {
         let mut before_runs = Vec::with_capacity(baseline_indices.len());
         let mut after_runs = Vec::with_capacity(candidate_indices.len());
         for repetition in &baseline_indices {
@@ -898,6 +1294,9 @@ fn compare_repeated_runs(
         .collect::<Result<Vec<_>, _>>()?;
     if let Some(first) = baseline_counters.first() {
         for name in first.keys() {
+            if !selected_metrics.contains(name) {
+                continue;
+            }
             if !baseline_counters.iter().all(|run| run.contains_key(name))
                 || !candidate_counters.iter().all(|run| run.contains_key(name))
             {
@@ -972,6 +1371,31 @@ fn compare_repeated_runs(
                 &after_runs,
                 noise_floor_percent,
             );
+        }
+    }
+    if fail_on_regression {
+        let mut critical = Vec::new();
+        for metric in &selected_metrics {
+            let mut baseline_medians = Vec::with_capacity(baseline_indices.len());
+            let mut candidate_medians = Vec::with_capacity(candidate_indices.len());
+            for repetition in &baseline_indices {
+                baseline_medians
+                    .push(distribution(&metric_values(&store, &baseline[repetition], metric)?).p50);
+                candidate_medians.push(
+                    distribution(&metric_values(&store, &candidate[repetition], metric)?).p50,
+                );
+            }
+            let baseline_p50 = distribution(&baseline_medians).p50;
+            let candidate_p50 = distribution(&candidate_medians).p50;
+            if is_critical_cost_regression(baseline_p50, candidate_p50, critical_pct) {
+                critical.push(metric.clone());
+            }
+        }
+        if !critical.is_empty() {
+            return Err(format!(
+                "critical regression threshold exceeded for {}",
+                critical.join(", ")
+            ));
         }
     }
     Ok(())
@@ -1201,6 +1625,9 @@ fn compare_reference(
     scenario_id: &str,
     exploratory: bool,
     noise_floor_percent: f64,
+    fail_on_regression: bool,
+    critical_pct: f64,
+    requested_metrics: &[String],
 ) -> Result<(), String> {
     validate_noise_floor(noise_floor_percent)?;
     let current_directory =
@@ -1211,7 +1638,7 @@ fn compare_reference(
     )?)
     .map_err(|error| format!("resolve repository root: {error}"))?;
     let (current_target, current_scenario) = find_scenario(current_manifest, scenario_id)?;
-    if current_target.kind != "app" {
+    if current_target.kind != TargetKind::App {
         return Err(format!(
             "scenario {scenario_id:?} belongs to non-app target {:?}",
             current_target.id
@@ -1272,17 +1699,10 @@ fn compare_reference(
             reference_manifest_file.display()
         )
     })?;
-    let reference_manifest: Manifest = ron::from_str(&reference_source)
+    let reference_manifest = load_manifest(&reference_source)
         .map_err(|error| format!("invalid reference manifest: {error}"))?;
-    if reference_manifest.schema_version != 1 {
-        return Err(format!(
-            "reference manifest schema {} is unsupported",
-            reference_manifest.schema_version
-        ));
-    }
-    validate_manifest(&reference_manifest)?;
     let (reference_target, reference_scenario) = find_scenario(&reference_manifest, scenario_id)?;
-    if reference_target.kind != "app" {
+    if reference_target.kind != TargetKind::App {
         return Err(format!(
             "reference scenario {scenario_id:?} belongs to non-app target {:?}",
             reference_target.id
@@ -1353,7 +1773,7 @@ fn compare_reference(
                     .unwrap_or_default(),
                 current_scenario.repetitions
             );
-            let reference_run = record_scenario(
+            let reference_run = runner::record_scenario(
                 &reference_manifest,
                 &reference_manifest_file,
                 reference_target,
@@ -1369,7 +1789,7 @@ fn compare_reference(
                 "Recording current candidate {} repetition {repetition}",
                 current_target.id
             );
-            let candidate_run = record_scenario(
+            let candidate_run = runner::record_scenario(
                 current_manifest,
                 current_manifest_file,
                 current_target,
@@ -1389,15 +1809,21 @@ fn compare_reference(
                 &candidate_runs,
                 exploratory,
                 noise_floor_percent,
+                fail_on_regression,
+                critical_pct,
+                requested_metrics,
             )?;
         } else {
             for (reference_run, candidate_run) in reference_runs.iter().zip(&candidate_runs) {
-                compare_runs(
+                compare_runs_selected(
                     &store_root,
                     reference_run,
                     candidate_run,
                     exploratory,
                     noise_floor_percent,
+                    fail_on_regression,
+                    critical_pct,
+                    requested_metrics,
                 )?;
             }
         }
@@ -1409,17 +1835,22 @@ fn find_scenario<'a>(
     manifest: &'a Manifest,
     scenario_id: &str,
 ) -> Result<(&'a Target, &'a Scenario), String> {
-    manifest
-        .target
+    let scenario = manifest
+        .scenarios
         .iter()
-        .find_map(|target| {
-            target
-                .scenarios
-                .iter()
-                .find(|scenario| scenario.id == scenario_id)
-                .map(|scenario| (target, scenario))
-        })
-        .ok_or_else(|| format!("unknown scenario ID {scenario_id:?}"))
+        .find(|scenario| scenario.id == scenario_id)
+        .ok_or_else(|| format!("unknown scenario ID {scenario_id:?}"))?;
+    let target = manifest
+        .targets
+        .iter()
+        .find(|target| target.id == scenario.target)
+        .ok_or_else(|| {
+            format!(
+                "scenario {:?} references unknown target {:?}",
+                scenario.id, scenario.target
+            )
+        })?;
+    Ok((target, scenario))
 }
 
 struct WorktreeGuard {
@@ -1444,6 +1875,11 @@ fn scale_runs(
     run_ids: &[String],
     exploratory: bool,
 ) -> Result<(), String> {
+    if config::MetricId::parse(metric).is_none() {
+        return Err(format!(
+            "unsupported metric ID {metric:?}; use a qualified ID such as frame.total_ns"
+        ));
+    }
     if run_ids.len() < 2 {
         return Err("scale requires at least two run IDs".into());
     }
@@ -1475,7 +1911,7 @@ fn scale_runs(
                 "cargo_lock_git_blob",
                 "profile",
                 "features",
-                "target_environment",
+                "target_parameters",
                 "manifest_schema_version",
                 "manifest_git_blob",
                 "pacing_hz",
@@ -1644,21 +2080,38 @@ fn action_values(
     store: &BenchStore,
     run_id: &str,
 ) -> Result<(BTreeMap<String, Vec<f64>>, BTreeMap<String, Vec<f64>>), String> {
+    let summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    if summary["action_samples"].is_object() {
+        let durations = serde_json::from_value(summary["action_samples"].clone())
+            .map_err(|error| format!("invalid action sample summary: {error}"))?;
+        let present = serde_json::from_value(summary["action_present_samples"].clone())
+            .map_err(|error| format!("invalid action-present sample summary: {error}"))?;
+        return Ok((durations, present));
+    }
     let mut durations = BTreeMap::<String, Vec<f64>>::new();
     let mut present_latencies = BTreeMap::<String, Vec<f64>>::new();
-    let mut starts = BTreeMap::<String, (u64, u64)>::new();
+    let mut starts = BTreeMap::<u64, (String, u64, u64)>::new();
     let mut pending_present = Vec::<(String, u64, u64)>::new();
     store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
         for event in chunk {
             match event.kind.as_str() {
                 "action_start" => {
-                    starts.insert(event.name, (event.elapsed_ns, event.frame_id));
+                    if let Some(BenchValue::U64(sequence)) = event.value {
+                        starts.insert(sequence, (event.name, event.elapsed_ns, event.frame_id));
+                    }
                 }
                 "action_end" => {
-                    if let Some((started_ns, _)) = starts.remove(&event.name) {
+                    let sequence = match event.value {
+                        Some(BenchValue::U64(sequence)) => Some(sequence),
+                        _ => None,
+                    };
+                    if let Some((name, started_ns, _)) =
+                        sequence.and_then(|sequence| starts.remove(&sequence))
+                    {
                         if event.elapsed_ns >= started_ns {
                             durations
-                                .entry(event.name.clone())
+                                .entry(name.clone())
                                 .or_default()
                                 .push((event.elapsed_ns - started_ns) as f64);
                         }
@@ -1693,9 +2146,23 @@ fn treatment_action_values(
     store: &BenchStore,
     run_id: &str,
 ) -> Result<TreatmentActionSamples, String> {
+    let summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    if let Some(series) = summary["treatment_action_samples"].as_array() {
+        let mut samples = TreatmentActionSamples::new();
+        for item in series {
+            let retained: TreatmentActionSeries = serde_json::from_value(item.clone())
+                .map_err(|error| format!("invalid treatment action series: {error}"))?;
+            samples.insert(
+                (retained.treatment, retained.value, retained.action),
+                retained.samples,
+            );
+        }
+        return Ok(samples);
+    }
     let mut samples = TreatmentActionSamples::new();
     let mut active_treatment: Option<(String, String)> = None;
-    let mut action_starts = BTreeMap::<String, (u64, Option<(String, String)>)>::new();
+    let mut action_starts = BTreeMap::<u64, (String, u64, Option<(String, String)>)>::new();
     store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
         for event in chunk {
             match event.kind.as_str() {
@@ -1706,15 +2173,26 @@ fn treatment_action_values(
                 }
                 "treatment_end" => active_treatment = None,
                 "action_start" => {
-                    action_starts.insert(event.name, (event.elapsed_ns, active_treatment.clone()));
+                    if let Some(BenchValue::U64(sequence)) = event.value {
+                        action_starts.insert(
+                            sequence,
+                            (event.name, event.elapsed_ns, active_treatment.clone()),
+                        );
+                    }
                 }
                 "action_end" => {
-                    if let Some((started_ns, treatment)) = action_starts.remove(&event.name) {
+                    let sequence = match event.value {
+                        Some(BenchValue::U64(sequence)) => Some(sequence),
+                        _ => None,
+                    };
+                    if let Some((name, started_ns, treatment)) =
+                        sequence.and_then(|sequence| action_starts.remove(&sequence))
+                    {
                         if let (Some((treatment_name, treatment_value)), true) =
                             (treatment, event.elapsed_ns >= started_ns)
                         {
                             samples
-                                .entry((treatment_name, treatment_value, event.name))
+                                .entry((treatment_name, treatment_value, name))
                                 .or_default()
                                 .push((event.elapsed_ns - started_ns) as f64);
                         }
@@ -1828,6 +2306,20 @@ fn event_metadata_values(
     store: &BenchStore,
     run_id: &str,
 ) -> Result<BTreeMap<String, BenchValue>, String> {
+    let summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    if let Some(metadata) = summary["metadata"].as_object() {
+        let mut values = BTreeMap::new();
+        for (name, value) in metadata {
+            if !name.starts_with("backend_") {
+                continue;
+            }
+            let value = serde_json::from_value(value.clone())
+                .map_err(|error| format!("invalid stored metadata {name:?}: {error}"))?;
+            values.insert(name.clone(), value);
+        }
+        return Ok(values);
+    }
     let mut values = BTreeMap::new();
     store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
         for event in chunk {
@@ -1851,6 +2343,24 @@ fn event_metadata_values(
 }
 
 fn counter_values(store: &BenchStore, run_id: &str) -> Result<BTreeMap<String, Vec<f64>>, String> {
+    let summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    if let Some(timeseries) = summary["timeseries"].as_object() {
+        let mut counters = BTreeMap::new();
+        for (metric, points) in timeseries {
+            if !metric.starts_with("marker.") {
+                continue;
+            }
+            let values = points
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|point| point["value"].as_f64())
+                .collect::<Vec<_>>();
+            counters.insert(metric.clone(), values);
+        }
+        return Ok(counters);
+    }
     let mut counters = BTreeMap::<String, Vec<f64>>::new();
     store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
         for event in chunk {
@@ -1884,10 +2394,38 @@ fn load_run(store: &BenchStore, run_id: &str) -> Result<LoadedRun, String> {
 }
 
 fn metric_values(store: &BenchStore, run_id: &str, metric: &str) -> Result<Vec<f64>, String> {
+    let summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    let metric = if metric.starts_with("frame.") || metric.starts_with("marker.") {
+        metric.to_owned()
+    } else {
+        format!("frame.{metric}")
+    };
+    if let Some(points) = summary["timeseries"][&metric].as_array() {
+        return Ok(points
+            .iter()
+            .filter_map(|point| point["value"].as_f64())
+            .collect());
+    }
+    if metric.starts_with("marker.") {
+        let mut values = Vec::new();
+        store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
+            for event in chunk {
+                if event.kind == "counter" && event.name == metric {
+                    if let Some(value) = numeric_event_value(event.value.as_ref()) {
+                        values.push(value);
+                    }
+                }
+            }
+            Ok(())
+        })?;
+        return Ok(values);
+    }
+    let field = metric.strip_prefix("frame.").unwrap_or(&metric);
     let mut values = Vec::new();
     store.for_each_frame_chunk::<FrameRecord>(run_id, |chunk| {
         for frame in chunk {
-            let value = match metric {
+            let value = match field {
                 "total_ns" => Some(frame.total_ns as f64),
                 "reactivity_ns" => Some(frame.reactivity_ns as f64),
                 "layout_ns" => Some(frame.layout_ns as f64),
@@ -1924,125 +2462,194 @@ fn metric_values(store: &BenchStore, run_id: &str, metric: &str) -> Result<Vec<f
     Ok(values)
 }
 
-#[derive(Clone, Copy)]
-struct Distribution {
-    mean: f64,
-    min: f64,
-    p50: f64,
-    p90: f64,
-    p95: f64,
-    p99: f64,
-    max: f64,
+fn collect_frame_samples(frame: &FrameRecord, samples: &mut BTreeMap<&'static str, Vec<f64>>) {
+    macro_rules! collect {
+        ($field:ident) => {
+            samples
+                .entry(stringify!($field))
+                .or_default()
+                .push(frame.$field as f64);
+        };
+    }
+    collect!(total_ns);
+    collect!(reactivity_ns);
+    collect!(layout_ns);
+    collect!(spatial_ns);
+    collect!(compile_ns);
+    collect!(raster_ns);
+    collect!(present_ns);
+    collect!(layout_nodes);
+    collect!(damage_rects);
+    collect!(chunks);
+    collect!(commands);
+    collect!(cached_chunks);
+    collect!(layers);
+    collect!(material_draws);
+    if let Some(value) = frame.present_interval_ns {
+        samples
+            .entry("present_interval_ns")
+            .or_default()
+            .push(value as f64);
+    }
+    macro_rules! collect_optional {
+        ($field:ident) => {
+            if let Some(value) = frame.$field {
+                samples
+                    .entry(stringify!($field))
+                    .or_default()
+                    .push(value as f64);
+            }
+        };
+    }
+    collect_optional!(renderer_uploaded_bytes);
+    collect_optional!(renderer_chunk_cache_hits);
+    collect_optional!(renderer_chunk_cache_misses);
+    collect_optional!(renderer_scene_ops);
+    collect_optional!(renderer_rect_vertices);
+    collect_optional!(renderer_glyph_vertices);
+    collect_optional!(renderer_image_vertices);
 }
 
-fn distribution(values: &[f64]) -> Distribution {
-    let mut sorted = values.to_vec();
-    sorted.sort_by(f64::total_cmp);
-    let percentile = |p: f64| {
-        let index = ((sorted.len() as f64 * p).ceil() as usize).clamp(1, sorted.len()) - 1;
-        sorted[index]
-    };
-    Distribution {
-        mean: sorted.iter().sum::<f64>() / sorted.len() as f64,
-        min: sorted[0],
-        p50: percentile(0.50),
-        p90: percentile(0.90),
-        p95: percentile(0.95),
-        p99: percentile(0.99),
-        max: sorted[sorted.len() - 1],
-    }
+fn validate_frame_summary_samples(
+    stored: &serde_json::Value,
+    samples: &BTreeMap<&'static str, Vec<f64>>,
+    qualified: bool,
+) -> Result<(), String> {
+    let samples: BTreeMap<String, Vec<f64>> = samples
+        .iter()
+        .map(|(name, values)| {
+            (
+                if qualified {
+                    format!("frame.{name}")
+                } else {
+                    (*name).to_owned()
+                },
+                values.clone(),
+            )
+        })
+        .collect();
+    validate_named_summary_samples(stored, &samples, "frame metrics")
 }
 
-/// Deterministic two-sample circular block bootstrap for the median delta.
-///
-/// The interval reflects within-run temporal variation, not machine-to-machine
-/// or run-to-run variance. Callers should not treat it as a regression gate.
-fn bootstrap_median_delta_ci(baseline: &[f64], candidate: &[f64], metric: &str) -> (f64, f64) {
-    const RESAMPLES: usize = 1000;
-    const BLOCK_LEN: usize = 20;
-    let mut seed = 0xcbf29ce484222325_u64;
-    for byte in metric.bytes() {
-        seed ^= byte as u64;
-        seed = seed.wrapping_mul(0x100000001b3);
+fn validate_named_summary_samples(
+    stored: &serde_json::Value,
+    samples: &BTreeMap<String, Vec<f64>>,
+    section: &str,
+) -> Result<(), String> {
+    let stored_metrics = stored
+        .as_object()
+        .ok_or_else(|| format!("run summary has no {section} object"))?;
+    if stored_metrics.len() != samples.len() {
+        return Err(format!(
+            "run summary {section} has {} entries; raw records recompute {}",
+            stored_metrics.len(),
+            samples.len()
+        ));
     }
-    let mut rng = BootstrapRng(seed);
-    let mut deltas = Vec::with_capacity(RESAMPLES);
-    let mut baseline_sample = Vec::with_capacity(baseline.len());
-    let mut candidate_sample = Vec::with_capacity(candidate.len());
-    for _ in 0..RESAMPLES {
-        sample_blocks(baseline, BLOCK_LEN, &mut rng, &mut baseline_sample);
-        sample_blocks(candidate, BLOCK_LEN, &mut rng, &mut candidate_sample);
-        deltas.push(median(&mut baseline_sample) - median(&mut candidate_sample));
-    }
-    deltas.sort_by(f64::total_cmp);
-    let lower = ((RESAMPLES as f64 * 0.025).floor() as usize).min(RESAMPLES - 1);
-    let upper = ((RESAMPLES as f64 * 0.975).ceil() as usize - 1).min(RESAMPLES - 1);
-    // Convert candidate-minus-baseline, matching the headline p50 delta.
-    (-deltas[upper], -deltas[lower])
-}
-
-/// Paired bootstrap over independent run-level median deltas, not frame samples.
-fn bootstrap_paired_run_median_ci(deltas: &[f64], metric: &str) -> (f64, f64) {
-    const RESAMPLES: usize = 10_000;
-    let mut seed = 0x517cc1b727220a95_u64;
-    for byte in metric.bytes() {
-        seed = (seed ^ byte as u64).wrapping_mul(0x100000001b3);
-    }
-    let mut rng = BootstrapRng(seed.max(1));
-    let mut sample = Vec::with_capacity(deltas.len());
-    let mut estimates = Vec::with_capacity(RESAMPLES);
-    for _ in 0..RESAMPLES {
-        sample.clear();
-        for _ in 0..deltas.len() {
-            sample.push(deltas[rng.index(deltas.len())]);
+    for (name, values) in samples {
+        let expected = distribution(values);
+        let actual = stored_metrics
+            .get(name)
+            .ok_or_else(|| format!("run summary {section} is missing {name:?}"))?;
+        if actual["count"].as_u64() != Some(values.len() as u64) {
+            return Err(format!(
+                "run summary {section} entry {name:?} count does not match raw records"
+            ));
         }
-        estimates.push(distribution(&sample).p50);
-    }
-    estimates.sort_by(f64::total_cmp);
-    let percentile = |p: f64| {
-        let index = ((estimates.len() as f64 * p).ceil() as usize).clamp(1, estimates.len()) - 1;
-        estimates[index]
-    };
-    (percentile(0.025), percentile(0.975))
-}
-
-fn sample_blocks(values: &[f64], block_len: usize, rng: &mut BootstrapRng, output: &mut Vec<f64>) {
-    output.clear();
-    while output.len() < values.len() {
-        let start = rng.index(values.len());
-        for offset in 0..block_len {
-            output.push(values[(start + offset) % values.len()]);
-            if output.len() == values.len() {
-                break;
+        for (field, expected_value) in [
+            ("mean", expected.mean),
+            ("min", expected.min),
+            ("p50", expected.p50),
+            ("p90", expected.p90),
+            ("p95", expected.p95),
+            ("p99", expected.p99),
+            ("max", expected.max),
+        ] {
+            let actual_value = actual[field]
+                .as_f64()
+                .ok_or_else(|| format!("run summary metric {name:?} has no {field}"))?;
+            let tolerance = expected_value.abs().max(1.0) * f64::EPSILON * 4.0;
+            if (actual_value - expected_value).abs() > tolerance {
+                return Err(format!(
+                    "run summary {section} entry {name:?} {field}={actual_value} does not match raw-record value {expected_value}"
+                ));
             }
         }
     }
+    Ok(())
 }
 
-fn median(values: &mut Vec<f64>) -> f64 {
-    values.sort_by(f64::total_cmp);
-    values[(values.len() - 1) / 2]
+#[cfg(test)]
+fn frame_summary_json(samples: &BTreeMap<&'static str, Vec<f64>>) -> serde_json::Value {
+    let metrics: serde_json::Map<_, _> = samples
+        .iter()
+        .map(|(name, values)| {
+            let distribution = distribution(values);
+            (
+                format!("frame.{name}"),
+                serde_json::json!({
+                    "count": values.len(),
+                    "mean": distribution.mean,
+                    "min": distribution.min,
+                    "p50": distribution.p50,
+                    "p90": distribution.p90,
+                    "p95": distribution.p95,
+                    "p99": distribution.p99,
+                    "max": distribution.max
+                }),
+            )
+        })
+        .collect();
+    serde_json::Value::Object(metrics)
 }
 
-struct BootstrapRng(u64);
-
-impl BootstrapRng {
-    fn index(&mut self, len: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 as usize) % len
-    }
+#[cfg(test)]
+fn named_summary_json(samples: &BTreeMap<String, Vec<f64>>) -> serde_json::Value {
+    let entries: serde_json::Map<_, _> = samples
+        .iter()
+        .map(|(name, values)| {
+            let distribution = distribution(values);
+            (
+                name.clone(),
+                serde_json::json!({
+                    "count": values.len(),
+                    "mean": distribution.mean,
+                    "min": distribution.min,
+                    "p50": distribution.p50,
+                    "p90": distribution.p90,
+                    "p95": distribution.p95,
+                    "p99": distribution.p99,
+                    "max": distribution.max
+                }),
+            )
+        })
+        .collect();
+    serde_json::Value::Object(entries)
 }
 
 fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String> {
+    validate_run_with_output(store_root, run_id, true)
+}
+
+fn validate_run_quiet(store_root: &std::path::Path, run_id: &str) -> Result<(), String> {
+    validate_run_with_output(store_root, run_id, false)
+}
+
+fn validate_run_with_output(
+    store_root: &std::path::Path,
+    run_id: &str,
+    print_success: bool,
+) -> Result<(), String> {
     let store = BenchStore::open(store_root)?;
     if store.status(run_id)? != "complete" {
         return Err(format!("run {run_id:?} is not marked complete"));
     }
     let metadata: serde_json::Value =
         serde_json::from_slice(&store.metadata(run_id)?).map_err(|error| error.to_string())?;
-    if metadata["schema_version"].as_u64() != Some(1) {
+    if metadata["timeseries"].is_array() {
+        return validate_summary_only_run(&store, run_id, &metadata, print_success);
+    }
+    if !matches!(metadata["schema_version"].as_u64(), Some(1 | 2 | 3)) {
         return Err("unsupported or missing run schema_version".into());
     }
     for field in [
@@ -2109,6 +2716,16 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
         validate_metadata_name_list(&metadata["required_metadata"], "required_metadata")?;
     let required_actions =
         validate_metadata_name_list(&metadata["required_actions"], "required_actions")?;
+    let demanded_markers = if metadata["schema_version"].as_u64() == Some(3) {
+        validate_metadata_name_list(&metadata["demanded_markers"], "demanded_markers")?
+    } else {
+        std::collections::HashSet::new()
+    };
+    let demanded_metrics = if metadata["schema_version"].as_u64() == Some(3) {
+        validate_metadata_name_list(&metadata["demanded_metrics"], "demanded_metrics")?
+    } else {
+        std::collections::HashSet::new()
+    };
     let scenario_size = metadata["scenario_size"].as_u64();
     let size_metadata = metadata["size_metadata"].as_str();
     if scenario_size.is_some() != size_metadata.is_some() {
@@ -2118,9 +2735,17 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
     }
     let mut observed_metadata = std::collections::HashSet::new();
     let mut observed_values = BTreeMap::<String, BenchValue>::new();
+    let mut marker_status = BTreeMap::<String, String>::new();
+    let mut semantic_metric_samples = BTreeMap::<String, Vec<f64>>::new();
+    let mut semantic_metric_frame_ids = BTreeMap::<String, std::collections::BTreeSet<u64>>::new();
+    let mut observed_milestones = std::collections::HashSet::new();
+    let mut last_milestone_rank = None::<u8>;
+    let mut milestone_samples = BTreeMap::<String, (u64, String)>::new();
 
     let mut frame_count = 0usize;
     let mut previous_frame_id = None;
+    let mut sampled_frame_ids = std::collections::BTreeSet::new();
+    let mut frame_samples = BTreeMap::<&'static str, Vec<f64>>::new();
     store.for_each_frame_chunk::<FrameRecord>(run_id, |chunk| {
         for frame in chunk {
             let frame_id = frame.frame_id;
@@ -2131,7 +2756,9 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
                 ));
             }
             previous_frame_id = Some(frame_id);
+            sampled_frame_ids.insert(frame_id);
             frame_count += 1;
+            collect_frame_samples(&frame, &mut frame_samples);
         }
         Ok(())
     })?;
@@ -2146,7 +2773,9 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
 
     let mut started = std::collections::HashSet::new();
     let mut ended = std::collections::HashSet::new();
-    let mut active_actions = std::collections::HashSet::new();
+    let mut active_actions = BTreeMap::<u64, String>::new();
+    let typed_action_tokens = metadata["schema_version"].as_u64() == Some(3);
+    let mut next_legacy_action_id = 0_u64;
     let mut completed_actions = std::collections::HashSet::new();
     let mut active_treatment: Option<String> = None;
     let mut event_count = 0usize;
@@ -2172,17 +2801,77 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
                     }
                 }
                 "action_start" => {
-                    if !active_actions.insert(name.to_owned()) {
-                        return Err(format!("action {name:?} has duplicate start markers"));
+                    let sequence = match event.value.as_ref() {
+                        Some(BenchValue::U64(sequence)) => *sequence,
+                        _ if !typed_action_tokens => {
+                            next_legacy_action_id += 1;
+                            next_legacy_action_id
+                        }
+                        _ => {
+                            return Err(format!(
+                                "action start event {index} has no sequence ID"
+                            ))
+                        }
+                    };
+                    if active_actions
+                        .insert(sequence, name.to_owned())
+                        .is_some()
+                    {
+                        return Err(format!("action sequence {sequence} has duplicate starts"));
                     }
                 }
                 "action_end" => {
-                    if !active_actions.remove(name) {
-                        return Err(format!("action {name:?} ended without a start marker"));
+                    let sequence = match event.value.as_ref() {
+                        Some(BenchValue::U64(sequence)) => *sequence,
+                        _ if !typed_action_tokens => active_actions
+                            .iter()
+                            .find_map(|(sequence, start_name)| {
+                                (start_name == name).then_some(*sequence)
+                            })
+                            .ok_or_else(|| {
+                                format!(
+                                    "action {name:?} ended without a start marker"
+                                )
+                            })?,
+                        _ => {
+                            return Err(format!("action end event {index} has no sequence ID"))
+                        }
+                    };
+                    let Some(start_name) = active_actions.remove(&sequence) else {
+                        return Err(format!(
+                            "action {name:?} sequence {sequence} ended without a start"
+                        ));
+                    };
+                    if start_name != name {
+                        return Err(format!(
+                            "action sequence {sequence} changed name from {start_name:?} to {name:?}"
+                        ));
                     }
                     completed_actions.insert(name.to_owned());
                 }
                 "frame_present" => {}
+                "milestone" => {
+                    let rank = match name {
+                        "window_appeared" => 0,
+                        "first_render" => 1,
+                        "visual_settled" => 2,
+                        _ => return Err(format!("unknown milestone {name:?}")),
+                    };
+                    if !observed_milestones.insert(name.to_owned()) {
+                        return Err(format!("milestone {name:?} was emitted more than once"));
+                    }
+                    if last_milestone_rank.is_some_and(|last| rank <= last) {
+                        return Err(format!("milestone {name:?} is out of order"));
+                    }
+                    let Some(BenchValue::String(origin)) = event.value.as_ref() else {
+                        return Err(format!("milestone {name:?} has no origin"));
+                    };
+                    if !matches!(origin.as_str(), "client" | "engine" | "backend") {
+                        return Err(format!("milestone {name:?} has invalid origin {origin:?}"));
+                    }
+                    milestone_samples.insert(name.to_owned(), (event.elapsed_ns, origin.clone()));
+                    last_milestone_rank = Some(rank);
+                }
                 "metadata" => {
                     if event.value.is_none() {
                         return Err(format!("metadata event {index} has no typed value"));
@@ -2192,6 +2881,24 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
                         event.name.clone(),
                         event.value.clone().expect("metadata value checked above"),
                     );
+                    if let Some(marker) = name.strip_prefix("marker_status.") {
+                        let Some(BenchValue::String(status)) = event.value.as_ref() else {
+                            return Err(format!(
+                                "marker status metadata {name:?} has no string value"
+                            ));
+                        };
+                        if !matches!(status.as_str(), "available" | "unavailable") {
+                            return Err(format!(
+                                "marker status metadata {name:?} has invalid value {status:?}"
+                            ));
+                        }
+                        if marker_status
+                            .insert(marker.to_owned(), status.clone())
+                            .is_some()
+                        {
+                            return Err(format!("duplicate marker status for {marker:?}"));
+                        }
+                    }
                 }
                 "counter" => {
                     if !matches!(
@@ -2199,6 +2906,24 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
                         Some(BenchValue::I64(_) | BenchValue::U64(_) | BenchValue::F64(_))
                     ) {
                         return Err(format!("counter event {index} has no numeric value"));
+                    }
+                    if name.starts_with("marker.") && !name.ends_with(".calls") {
+                        if let Some(value) = numeric_event_value(event.value.as_ref()) {
+                            if !semantic_metric_frame_ids
+                                .entry(name.to_owned())
+                                .or_default()
+                                .insert(event.frame_id)
+                            {
+                                return Err(format!(
+                                    "semantic metric {name:?} has duplicate samples for frame {}",
+                                    event.frame_id
+                                ));
+                            }
+                            semantic_metric_samples
+                                .entry(name.to_owned())
+                                .or_default()
+                                .push(value);
+                        }
                     }
                 }
                 "treatment_start" => {
@@ -2260,6 +2985,21 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
             "run is missing required action marker pair {missing:?}"
         ));
     }
+    for marker in &demanded_markers {
+        match marker_status.get(*marker) {
+            Some(status) if status == "available" => {}
+            Some(_) => {
+                return Err(format!(
+                    "demanded semantic marker {marker:?} was unavailable during the run"
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "run is missing availability status for demanded marker {marker:?}"
+                ));
+            }
+        }
+    }
     if let (Some(expected), Some(field)) = (scenario_size, size_metadata) {
         let value = observed_values
             .get(field)
@@ -2283,7 +3023,7 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
     if !active_actions.is_empty() {
         return Err(format!(
             "run has unfinished action markers: {}",
-            active_actions.into_iter().collect::<Vec<_>>().join(", ")
+            active_actions.into_values().collect::<Vec<_>>().join(", ")
         ));
     }
     if let Some(active) = active_treatment {
@@ -2292,8 +3032,12 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
 
     let summary: serde_json::Value =
         serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
-    if summary["schema_version"].as_u64() != Some(1) {
+    let summary_schema = summary["schema_version"].as_u64();
+    if !matches!(summary_schema, Some(1 | 2)) {
         return Err("run summary has an unsupported or missing schema_version".into());
+    }
+    if metadata["schema_version"].as_u64() == Some(3) && summary_schema != Some(2) {
+        return Err("schema-3 run metadata requires a schema-2 semantic summary".into());
     }
     if summary["frame_count"].as_u64() != Some(frame_count as u64) {
         return Err(format!(
@@ -2307,20 +3051,461 @@ fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String
             summary["event_count"]
         ));
     }
+    validate_frame_summary_samples(
+        &summary["metrics"],
+        &frame_samples,
+        summary_schema == Some(2),
+    )?;
+    if summary_schema == Some(2) {
+        let stored_semantic_metrics = summary["semantic_metrics"]
+            .as_object()
+            .ok_or("schema-2 run summary has no semantic_metrics object")?;
+        if stored_semantic_metrics.len() != semantic_metric_samples.len() {
+            return Err(
+                "semantic metric summary entries do not match stored counter samples".into(),
+            );
+        }
+        let distributions = stored_semantic_metrics
+            .iter()
+            .map(|(id, metric)| (id.clone(), metric["distribution"].clone()))
+            .collect::<serde_json::Map<_, _>>();
+        validate_named_summary_samples(
+            &serde_json::Value::Object(distributions),
+            &semantic_metric_samples,
+            "semantic metrics",
+        )?;
+        for metric in demanded_metrics
+            .iter()
+            .filter(|metric| metric.starts_with("marker."))
+        {
+            let Some(values) = semantic_metric_samples.get(*metric) else {
+                return Err(format!(
+                    "run is missing demanded semantic metric {metric:?}"
+                ));
+            };
+            if values.len() != frame_count {
+                return Err(format!(
+                    "semantic metric {metric:?} has {} samples; expected one per frame ({frame_count})",
+                    values.len()
+                ));
+            }
+            if semantic_metric_frame_ids.get(*metric) != Some(&sampled_frame_ids) {
+                return Err(format!(
+                    "semantic metric {metric:?} is not sampled exactly once for every frame"
+                ));
+            }
+            let summary_metric = &stored_semantic_metrics[*metric];
+            if summary_metric["unit"] != "ns"
+                || summary_metric["direction"] != "lower"
+                || summary_metric["capability"] != "host_cpu"
+            {
+                return Err(format!(
+                    "semantic metric {metric:?} has invalid unit/direction/capability metadata"
+                ));
+            }
+        }
+        for marker in &demanded_markers {
+            if summary["marker_availability"][*marker]["status"] != "available" {
+                return Err(format!(
+                    "run summary availability for demanded marker {marker:?} is missing or unavailable"
+                ));
+            }
+        }
+        let stored_availability = summary["marker_availability"]
+            .as_object()
+            .ok_or("schema-2 run summary has no marker_availability object")?;
+        if stored_availability.len() != marker_status.len() {
+            return Err("marker availability summary does not match status events".into());
+        }
+        for (marker, status) in &marker_status {
+            if stored_availability[marker]["status"].as_str() != Some(status) {
+                return Err(format!(
+                    "marker availability summary for {marker:?} does not match its status event"
+                ));
+            }
+            if status == "unavailable" && stored_availability[marker]["reason"].as_str().is_none() {
+                return Err(format!(
+                    "unavailable marker {marker:?} has no capability reason"
+                ));
+            }
+        }
+        let stored_milestones = summary["milestones"]
+            .as_object()
+            .ok_or("schema-2 run summary has no milestones object")?;
+        if stored_milestones.len() != milestone_samples.len() {
+            return Err("milestone summary entries do not match milestone events".into());
+        }
+        for (name, (elapsed_ns, origin)) in &milestone_samples {
+            if stored_milestones[name]["elapsed_ns"].as_u64() != Some(*elapsed_ns)
+                || stored_milestones[name]["origin"].as_str() != Some(origin)
+            {
+                return Err(format!(
+                    "milestone summary {name:?} does not match its event"
+                ));
+            }
+        }
+        if metadata.get("timeseries").is_some() {
+            validate_declared_timeseries(
+                &metadata["timeseries"],
+                &summary["timeseries"],
+                &sampled_frame_ids,
+            )?;
+        }
+    }
+    let (action_durations, action_present_latencies) = action_values(&store, run_id)?;
+    validate_named_summary_samples(&summary["actions"], &action_durations, "actions")?;
+    validate_named_summary_samples(
+        &summary["action_to_present"],
+        &action_present_latencies,
+        "action_to_present",
+    )?;
     let dropped = summary["dropped_records"]
         .as_u64()
         .ok_or("summary has no dropped_records counter")?;
     if dropped != 0 {
         return Err(format!("run is incomplete: {dropped} records were dropped"));
     }
-    println!(
-        "Valid run {}: {} frames, {} events, commit {}",
-        run_id,
-        frame_count,
-        event_count,
-        metadata["git_sha"].as_str().unwrap_or("unknown")
-    );
+    if print_success {
+        println!(
+            "Valid run {}: {} frames, {} events, commit {}",
+            run_id,
+            frame_count,
+            event_count,
+            metadata["git_sha"].as_str().unwrap_or("unknown")
+        );
+    }
     Ok(())
+}
+
+fn validate_summary_only_run(
+    store: &BenchStore,
+    run_id: &str,
+    metadata: &serde_json::Value,
+    print_success: bool,
+) -> Result<(), String> {
+    if metadata["schema_version"].as_u64() != Some(3) {
+        return Err("bounded-timeseries retention requires run metadata schema 3".into());
+    }
+    for field in [
+        "target_id",
+        "package",
+        "git_sha",
+        "os",
+        "arch",
+        "target_triple",
+    ] {
+        if metadata[field].as_str().is_none() {
+            return Err(format!("run metadata has no string field {field:?}"));
+        }
+    }
+    let summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    if summary["schema_version"].as_u64() != Some(2) {
+        return Err("bounded-timeseries run requires summary schema 2".into());
+    }
+    let expected_frames = metadata["sample_frames"]
+        .as_u64()
+        .filter(|count| *count > 0)
+        .ok_or("run metadata has no positive sample_frames count")?;
+    if summary["frame_count"].as_u64() != Some(expected_frames) {
+        return Err(format!(
+            "summary has {} sampled frames; expected {expected_frames}",
+            summary["frame_count"]
+        ));
+    }
+    if summary["dropped_records"].as_u64() != Some(0) {
+        return Err("run is incomplete: summary reports dropped records".into());
+    }
+    if summary["incomplete_actions"].as_u64() != Some(0) {
+        return Err("run has unfinished action markers".into());
+    }
+    if summary["active_treatments"]
+        .as_array()
+        .is_none_or(|treatments| !treatments.is_empty())
+    {
+        return Err("run has unfinished treatment markers".into());
+    }
+    let scenarios = validate_metadata_name_list(&metadata["scenarios"], "scenarios")?;
+    let started = summary["scenarios_started"]
+        .as_array()
+        .ok_or("summary has no scenarios_started list")?
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .collect::<std::collections::HashSet<_>>();
+    let ended = summary["scenarios_ended"]
+        .as_array()
+        .ok_or("summary has no scenarios_ended list")?
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .collect::<std::collections::HashSet<_>>();
+    if started != scenarios || ended != scenarios {
+        return Err("run scenario start/end markers do not match metadata".into());
+    }
+    let required_metadata =
+        validate_metadata_name_list(&metadata["required_metadata"], "required_metadata")?;
+    for name in required_metadata {
+        if summary["metadata"].get(name).is_none() {
+            return Err(format!("run is missing required metadata {name:?}"));
+        }
+    }
+    let required_actions =
+        validate_metadata_name_list(&metadata["required_actions"], "required_actions")?;
+    let action_samples = summary["action_samples"]
+        .as_object()
+        .ok_or("summary has no bounded action_samples object")?;
+    let action_present_samples = summary["action_present_samples"]
+        .as_object()
+        .ok_or("summary has no bounded action_present_samples object")?;
+    let treatment_samples = summary["treatment_action_samples"]
+        .as_array()
+        .ok_or("summary has no bounded treatment_action_samples list")?;
+    if treatment_samples.iter().any(|series| {
+        series["samples"].as_array().is_none_or(|samples| {
+            samples.len() as u64 > expected_frames
+                || samples
+                    .iter()
+                    .any(|sample| sample.as_f64().is_none_or(|value| !value.is_finite()))
+        })
+    }) {
+        return Err("treatment action samples exceed their retention bound".into());
+    }
+    let required_action_names: std::collections::HashSet<_> =
+        required_actions.iter().copied().collect();
+    if action_samples
+        .keys()
+        .any(|action| !required_action_names.contains(action.as_str()))
+        || action_present_samples
+            .keys()
+            .any(|action| !required_action_names.contains(action.as_str()))
+    {
+        return Err("summary contains undeclared action timeseries".into());
+    }
+    for (action, samples) in action_samples {
+        let samples = samples
+            .as_array()
+            .ok_or_else(|| format!("action {action:?} samples are not an array"))?;
+        if samples.len() as u64 > expected_frames
+            || samples
+                .iter()
+                .any(|sample| sample.as_f64().is_none_or(|value| !value.is_finite()))
+        {
+            return Err(format!(
+                "action {action:?} samples exceed their retention bound"
+            ));
+        }
+        if summary["actions"][action]["count"].as_u64() != Some(samples.len() as u64) {
+            return Err(format!(
+                "action {action:?} distribution does not match retained samples"
+            ));
+        }
+    }
+    for (action, samples) in action_present_samples {
+        let samples = samples
+            .as_array()
+            .ok_or_else(|| format!("action-to-present {action:?} samples are not an array"))?;
+        if samples.len() as u64 > expected_frames
+            || samples
+                .iter()
+                .any(|sample| sample.as_f64().is_none_or(|value| !value.is_finite()))
+        {
+            return Err(format!(
+                "action-to-present {action:?} samples exceed their retention bound"
+            ));
+        }
+    }
+    for action in required_actions {
+        if summary["actions"].get(action).is_none() {
+            return Err(format!("run is missing required action {action:?}"));
+        }
+        let values = action_samples
+            .get(action)
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| format!("run has no bounded samples for required action {action:?}"))?;
+        if values.is_empty() || values.len() as u64 > expected_frames {
+            return Err(format!(
+                "required action {action:?} has invalid sample count {}",
+                values.len()
+            ));
+        }
+        debug_assert_eq!(
+            summary["actions"][action]["count"].as_u64(),
+            Some(values.len() as u64)
+        );
+    }
+    let demanded_markers =
+        validate_metadata_name_list(&metadata["demanded_markers"], "demanded_markers")?;
+    for marker in demanded_markers {
+        if summary["marker_availability"][marker]["status"] != "available" {
+            return Err(format!("run has unavailable demanded marker {marker:?}"));
+        }
+        let metric_id = format!("marker.{marker}");
+        let Some(metric) = summary["semantic_metrics"].get(&metric_id) else {
+            return Err(format!("run is missing demanded marker samples {marker:?}"));
+        };
+        if metric["distribution"]["count"].as_u64() != Some(expected_frames) {
+            return Err(format!(
+                "demanded marker {marker:?} has incomplete per-frame distribution samples"
+            ));
+        }
+    }
+    let demanded_metrics =
+        validate_metadata_name_list(&metadata["demanded_metrics"], "demanded_metrics")?;
+    for metric in demanded_metrics {
+        let section = if metric.starts_with("marker.") {
+            "semantic_metrics"
+        } else {
+            "metrics"
+        };
+        if summary[section].get(metric).is_none() {
+            return Err(format!("run is missing demanded metric {metric:?}"));
+        }
+    }
+    let declared_timeseries: std::collections::HashSet<_> = metadata["timeseries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|declaration| declaration["metric"].as_str())
+        .collect();
+    let mut required_timeseries: std::collections::HashSet<String> = metadata["demanded_metrics"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    required_timeseries.extend(
+        metadata["demanded_markers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .map(|marker| format!("marker.{marker}")),
+    );
+    for metric in required_timeseries {
+        if !declared_timeseries.contains(metric.as_str()) {
+            return Err(format!(
+                "demanded metric {metric:?} has no retained timeseries declaration"
+            ));
+        }
+    }
+    let sampled_frame_ids: std::collections::BTreeSet<u64> = (1..=expected_frames).collect();
+    validate_declared_timeseries(
+        &metadata["timeseries"],
+        &summary["timeseries"],
+        &sampled_frame_ids,
+    )?;
+    if let Some(size) = metadata["scenario_size"].as_u64() {
+        let field = metadata["size_metadata"]
+            .as_str()
+            .ok_or("run metadata size_metadata is missing")?;
+        let actual = summary["metadata"]
+            .get(field)
+            .and_then(|value| serde_json::from_value::<BenchValue>(value.clone()).ok())
+            .and_then(|value| match value {
+                BenchValue::U64(value) => Some(value),
+                _ => None,
+            })
+            .ok_or_else(|| format!("run is missing numeric size metadata {field:?}"))?;
+        if actual != size {
+            return Err(format!(
+                "size metadata {field:?} is {actual}; expected scenario size {size}"
+            ));
+        }
+    }
+    if print_success {
+        println!(
+            "Valid run {run_id}: {expected_frames} frames, {} events summarized, commit {}",
+            summary["event_count"].as_u64().unwrap_or(0),
+            metadata["git_sha"].as_str().unwrap_or("unknown")
+        );
+    }
+    Ok(())
+}
+
+fn validate_declared_timeseries(
+    declarations: &serde_json::Value,
+    stored: &serde_json::Value,
+    sampled_frame_ids: &std::collections::BTreeSet<u64>,
+) -> Result<(), String> {
+    let declarations = declarations
+        .as_array()
+        .ok_or("run metadata timeseries must be an array")?;
+    let stored = stored
+        .as_object()
+        .ok_or("run summary has no timeseries object")?;
+    if stored.len() != declarations.len() {
+        return Err("stored timeseries do not match declarations".into());
+    }
+    for declaration in declarations {
+        let metric = declaration["metric"]
+            .as_str()
+            .filter(|metric| !metric.is_empty())
+            .ok_or("timeseries declaration has no metric ID")?;
+        let every_frames = declaration["every_frames"]
+            .as_u64()
+            .filter(|every| *every > 0)
+            .ok_or_else(|| format!("timeseries {metric:?} has invalid every_frames"))?;
+        let max_points = declaration["max_points"]
+            .as_u64()
+            .filter(|max| *max > 0)
+            .ok_or_else(|| format!("timeseries {metric:?} has invalid max_points"))?
+            as usize;
+        let points = stored
+            .get(metric)
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| format!("stored timeseries {metric:?} is missing"))?;
+        if points.len() > max_points {
+            return Err(format!(
+                "stored timeseries {metric:?} has {} points, exceeding max_points {max_points}",
+                points.len()
+            ));
+        }
+        let expected_count =
+            (sampled_frame_ids.len() as u64 / every_frames).min(max_points as u64) as usize;
+        if points.len() != expected_count {
+            return Err(format!(
+                "stored timeseries {metric:?} has {} points; expected {expected_count} for its sampling resolution",
+                points.len()
+            ));
+        }
+        let mut previous_frame_id = None;
+        for (index, point) in points.iter().enumerate() {
+            let frame_id = point["frame_id"]
+                .as_u64()
+                .ok_or_else(|| format!("timeseries {metric:?} has invalid frame_id"))?;
+            let expected_sample_index = (index as u64 + 1) * every_frames;
+            if point["sample_index"].as_u64() != Some(expected_sample_index) {
+                return Err(format!(
+                    "stored timeseries {metric:?} does not match its sampling resolution"
+                ));
+            }
+            if previous_frame_id.is_some_and(|previous| frame_id <= previous) {
+                return Err(format!(
+                    "stored timeseries {metric:?} has duplicate or out-of-order frame IDs"
+                ));
+            }
+            previous_frame_id = Some(frame_id);
+        }
+        if points.iter().any(|point| {
+            point["value"]
+                .as_f64()
+                .is_none_or(|value| !value.is_finite())
+        }) {
+            return Err(format!(
+                "stored timeseries {metric:?} has a non-finite value"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn numeric_event_value(value: Option<&BenchValue>) -> Option<f64> {
+    match value {
+        Some(BenchValue::U64(value)) => Some(*value as f64),
+        Some(BenchValue::I64(value)) => Some(*value as f64),
+        Some(BenchValue::F64(value)) => Some(*value),
+        _ => None,
+    }
 }
 
 fn validate_metadata_name_list<'a>(
@@ -2343,293 +3528,6 @@ fn validate_metadata_name_list<'a>(
         return Err(format!("run metadata contains duplicate names in {field}"));
     }
     Ok(parsed)
-}
-
-fn record_target(
-    manifest: &Manifest,
-    manifest_file: &std::path::Path,
-    target_or_scenario_id: &str,
-    store_root: PathBuf,
-) -> Result<(), String> {
-    let target = manifest
-        .target
-        .iter()
-        .find(|target| target.id == target_or_scenario_id);
-    if let Some(target) = target {
-        return record_target_scenarios(
-            manifest,
-            manifest_file,
-            target,
-            &target.scenarios,
-            store_root,
-        );
-    }
-    let (target, scenario) = find_scenario(manifest, target_or_scenario_id)?;
-    if target.kind != "app" {
-        return Err(format!(
-            "scenario {target_or_scenario_id:?} belongs to target {:?}, classified as {:?}, not app",
-            target.id,
-            target.kind
-        ));
-    }
-    record_target_scenarios(
-        manifest,
-        manifest_file,
-        target,
-        std::slice::from_ref(scenario),
-        store_root,
-    )
-}
-
-fn record_target_scenarios(
-    manifest: &Manifest,
-    manifest_file: &std::path::Path,
-    target: &Target,
-    scenarios: &[Scenario],
-    store_root: PathBuf,
-) -> Result<(), String> {
-    if target.kind != "app" {
-        return Err(format!(
-            "target {:?} is classified as {:?}, not app",
-            target.id, target.kind
-        ));
-    }
-    if scenarios.is_empty() {
-        return Err(format!("app target {:?} declares no scenarios", target.id));
-    }
-    for scenario in scenarios {
-        let sizes: Vec<Option<u64>> = if scenario.size_ladder.is_empty() {
-            vec![None]
-        } else {
-            scenario.size_ladder.iter().copied().map(Some).collect()
-        };
-        for size in sizes {
-            for repetition in 1..=scenario.repetitions {
-                record_scenario(
-                    manifest,
-                    manifest_file,
-                    target,
-                    scenario,
-                    size,
-                    repetition,
-                    store_root.clone(),
-                    std::path::Path::new("."),
-                    None,
-                )?;
-            }
-        }
-    }
-    Ok(())
-}
-
-fn record_scenario(
-    manifest: &Manifest,
-    manifest_file: &std::path::Path,
-    target: &Target,
-    scenario: &Scenario,
-    scenario_size: Option<u64>,
-    repetition_index: u64,
-    store_root: PathBuf,
-    working_directory: &std::path::Path,
-    cargo_target_dir: Option<&std::path::Path>,
-) -> Result<String, String> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| format!("system clock is before Unix epoch: {error}"))?;
-    let size_suffix = scenario_size
-        .map(|size| format!("-{size}"))
-        .unwrap_or_default();
-    let run_id = format!(
-        "{}-{}-{}{size_suffix}-rep{repetition_index}",
-        now.as_nanos(),
-        target.id,
-        scenario.id
-    );
-    let git_sha = git_output_at(working_directory, &["rev-parse", "HEAD"])?;
-    let git_branch = git_output_at(working_directory, &["branch", "--show-current"])?;
-    let dirty_tree = !git_output_at(working_directory, &["status", "--porcelain"])?.is_empty();
-    let rustc = ProcessCommand::new("rustc")
-        .arg("-vV")
-        .output()
-        .map_err(|error| format!("cannot query rustc: {error}"))?;
-    let rustc = String::from_utf8_lossy(&rustc.stdout).into_owned();
-    let target_triple = rustc
-        .lines()
-        .find_map(|line| line.strip_prefix("host: "))
-        .unwrap_or("unknown")
-        .to_owned();
-    let cargo_lock_git_blob = git_output_at(working_directory, &["hash-object", "Cargo.lock"])?;
-    let manifest_path = manifest_file.display().to_string();
-    let manifest_git_blob = git_output_at(working_directory, &["hash-object", &manifest_path])?;
-    let metadata = RunMetadata {
-        schema_version: 1,
-        manifest_schema_version: manifest.schema_version,
-        manifest_git_blob,
-        target_id: target.id.clone(),
-        package: target.package.clone(),
-        binary: target.binary.clone(),
-        scenarios: vec![scenario.id.clone()],
-        required_metadata: scenario.required_metadata.clone(),
-        required_actions: scenario.required_actions.clone(),
-        scenario_size,
-        size_metadata: scenario.size_metadata.clone(),
-        warmup_frames: scenario.warmup_frames,
-        sample_frames: scenario.sample_frames,
-        pacing_hz: scenario.pacing_hz,
-        repetitions: scenario.repetitions,
-        repetition_index,
-        timeout_seconds: scenario.timeout_seconds,
-        target_environment: scenario.environment.clone(),
-        started_unix_ns: now.as_nanos(),
-        git_sha,
-        git_branch,
-        dirty_tree,
-        os: std::env::consts::OS,
-        kernel: host_kernel(),
-        arch: std::env::consts::ARCH,
-        cpu_model: host_cpu_model(),
-        logical_cpu_count: std::thread::available_parallelism().ok().map(usize::from),
-        memory_total_bytes: host_memory_total(),
-        rustc: rustc.trim().to_owned(),
-        target_triple,
-        cargo_lock_git_blob,
-        profile: "release",
-        features: "Cargo defaults",
-        launch: format!(
-            "cargo run --locked --release -p {}{}",
-            target.package,
-            target
-                .binary
-                .as_deref()
-                .map(|binary| format!(" --bin {binary}"))
-                .unwrap_or_default()
-        ),
-    };
-    let metadata_bytes = serde_json::to_vec(&metadata).map_err(|error| error.to_string())?;
-    let store = BenchStore::open(&store_root)?;
-    store.ensure_run(&run_id)?;
-    store.put_metadata(&run_id, &metadata_bytes)?;
-    store.flush()?;
-    drop(store);
-
-    println!(
-        "Recording {} as {run_id} in {}",
-        target.id,
-        store_root.display()
-    );
-    let mut cargo = ProcessCommand::new("cargo");
-    cargo.current_dir(working_directory).args([
-        "run",
-        "--locked",
-        "--release",
-        "-p",
-        &target.package,
-    ]);
-    if let Some(binary) = target.binary.as_deref() {
-        cargo.args(["--bin", binary]);
-    }
-    cargo
-        .env("RIODE_BENCH_STORE", &store_root)
-        .env("RIODE_BENCH_RUN_ID", &run_id)
-        .env("RIODE_BENCH_SCENARIO", &scenario.id)
-        .env(
-            "RIODE_BENCH_WARMUP_FRAMES",
-            scenario.warmup_frames.to_string(),
-        )
-        .env(
-            "RIODE_BENCH_SAMPLE_FRAMES",
-            scenario.sample_frames.to_string(),
-        )
-        .env("RIODE_BENCH_PACING_HZ", scenario.pacing_hz.to_string());
-    for (name, value) in &scenario.environment {
-        cargo.env(name, value);
-    }
-    if let Some(size) = scenario_size {
-        cargo.env("RIODE_BENCH_SIZE", size.to_string());
-    }
-    cargo
-        .env("RIODE_BENCH_REPETITION", repetition_index.to_string())
-        .env("RIODE_BENCH_REPETITIONS", scenario.repetitions.to_string());
-    if let Some(target_dir) = cargo_target_dir {
-        cargo.env("CARGO_TARGET_DIR", target_dir);
-    }
-    let child = cargo.spawn();
-    let mut child = match child {
-        Ok(child) => child,
-        Err(error) => {
-            if let Ok(store) = BenchStore::open(&store_root) {
-                let _ = store.fail_run(&run_id, &format!("could not launch cargo: {error}"));
-            }
-            return Err(format!("could not launch cargo: {error}"));
-        }
-    };
-    let deadline = Instant::now() + Duration::from_secs(scenario.timeout_seconds);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                let message = format!(
-                    "benchmark target exceeded {} second timeout",
-                    scenario.timeout_seconds
-                );
-                if let Ok(store) = BenchStore::open(&store_root) {
-                    let _ = store.fail_run(&run_id, &message);
-                }
-                return Err(message);
-            }
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                let message = format!("could not wait for benchmark target: {error}");
-                if let Ok(store) = BenchStore::open(&store_root) {
-                    let _ = store.fail_run(&run_id, &message);
-                }
-                return Err(message);
-            }
-        }
-    };
-    if !status.success() {
-        if let Ok(store) = BenchStore::open(&store_root) {
-            let _ = store.fail_run(&run_id, &format!("target exited with status {status}"));
-        }
-        return Err(format!("benchmark target exited with status {}", status));
-    }
-    let store = BenchStore::open(&store_root)?;
-    if store.status(&run_id)? != "complete" {
-        store.fail_run(
-            &run_id,
-            "target exited successfully without finalizing the recording",
-        )?;
-        return Err(format!(
-            "target exited successfully, but run {run_id:?} did not finalize"
-        ));
-    }
-    println!("Run ID: {run_id}");
-    Ok(run_id)
-}
-
-fn record_all_targets(
-    manifest: &Manifest,
-    manifest_file: &std::path::Path,
-    store_root: PathBuf,
-) -> Result<(), String> {
-    let targets: Vec<_> = manifest
-        .target
-        .iter()
-        .filter(|target| target.kind == "app" && !target.scenarios.is_empty())
-        .collect();
-    if targets.is_empty() {
-        return Err("no app targets declare benchmark scenarios".into());
-    }
-    for target in targets {
-        record_target(manifest, manifest_file, &target.id, store_root.clone())?;
-    }
-    Ok(())
 }
 
 fn host_kernel() -> Option<String> {
@@ -2715,22 +3613,147 @@ mod tests {
     use super::*;
 
     #[test]
-    fn scenario_environment_controls_cannot_override_recorder_state() {
+    fn summary_only_runs_validate_complete_and_reject_incomplete_status() {
+        let root = std::env::temp_dir().join(format!(
+            "riode-bench-summary-only-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let store = BenchStore::open(&root).unwrap();
+        let metadata = serde_json::json!({
+            "schema_version": 3,
+            "target_id": "demo",
+            "package": "demo",
+            "git_sha": "abc",
+            "os": "linux",
+            "arch": "x86_64",
+            "target_triple": "x86_64-unknown-linux-gnu",
+            "sample_frames": 1,
+            "scenarios": ["demo.run"],
+            "required_metadata": [],
+            "required_actions": [],
+            "demanded_markers": ["text_cache"],
+            "demanded_metrics": ["frame.total_ns"],
+            "timeseries": [
+                {"metric": "frame.total_ns", "every_frames": 1, "max_points": 1},
+                {"metric": "marker.text_cache", "every_frames": 1, "max_points": 1}
+            ]
+        });
+        let summary = serde_json::json!({
+            "schema_version": 2,
+            "dropped_records": 0,
+            "frame_count": 1,
+            "event_count": 2,
+            "metrics": {"frame.total_ns": {"count": 1}},
+            "actions": {},
+            "action_to_present": {},
+            "action_samples": {},
+            "action_present_samples": {},
+            "semantic_metrics": {"marker.text_cache": {"distribution": {"count": 1}}},
+            "marker_availability": {"text_cache": {"status": "available"}},
+            "milestones": {},
+            "timeseries": {
+                "frame.total_ns": [{"sample_index": 1, "frame_id": 12, "value": 100.0}],
+                "marker.text_cache": [{"sample_index": 1, "frame_id": 12, "value": 5.0}]
+            },
+            "metadata": {},
+            "scenarios_started": ["demo.run"],
+            "scenarios_ended": ["demo.run"],
+            "incomplete_actions": 0,
+            "active_treatments": [],
+            "treatment_action_samples": []
+        });
+        store.ensure_run("summary-complete").unwrap();
+        store
+            .put_metadata("summary-complete", &serde_json::to_vec(&metadata).unwrap())
+            .unwrap();
+        store
+            .finish_run(
+                "summary-complete",
+                &serde_json::to_vec(&summary).unwrap(),
+                0,
+            )
+            .unwrap();
+        drop(store);
+        assert!(validate_run(&root, "summary-complete").is_ok());
+
+        let store = BenchStore::open(&root).unwrap();
+        store.ensure_run("summary-incomplete").unwrap();
+        store
+            .put_metadata(
+                "summary-incomplete",
+                &serde_json::to_vec(&metadata).unwrap(),
+            )
+            .unwrap();
+        let mut incomplete = summary;
+        incomplete["dropped_records"] = serde_json::json!(1);
+        store
+            .finish_run(
+                "summary-incomplete",
+                &serde_json::to_vec(&incomplete).unwrap(),
+                1,
+            )
+            .unwrap();
+        drop(store);
+        assert!(validate_run(&root, "summary-incomplete")
+            .unwrap_err()
+            .contains("not marked complete"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn report_trace_spans_zero_fill_absent_frames_and_calculate_shares() {
+        let runs = vec![(
+            "run".to_owned(),
+            vec![
+                FrameRecord {
+                    frame_id: 1,
+                    total_ns: 100,
+                    ..FrameRecord::default()
+                },
+                FrameRecord {
+                    frame_id: 2,
+                    total_ns: 200,
+                    ..FrameRecord::default()
+                },
+            ],
+            vec![EventRecord {
+                elapsed_ns: 0,
+                frame_id: 1,
+                kind: "counter".into(),
+                name: "trace_span.Scroll.self_ns".into(),
+                value: Some(BenchValue::U64(20)),
+            }],
+        )];
+        let (values, shares) = report_metric_values("trace_span.Scroll.self_ns", &runs);
+        assert_eq!(values, [20.0, 0.0]);
+        assert_eq!(shares, [20.0, 0.0]);
+    }
+
+    #[test]
+    fn target_parameters_use_typed_values_and_canonical_names() {
         let valid = BTreeMap::from([
-            ("SCROLL_DEMO_MODE".into(), "virtual".into()),
-            ("RIODE_SCROLL_STEP".into(), "2".into()),
+            (
+                "scroll_mode".into(),
+                config::ParameterValue::String("virtual".into()),
+            ),
+            ("step_px".into(), config::ParameterValue::U64(2)),
+            ("enabled".into(), config::ParameterValue::Bool(true)),
         ]);
-        assert!(validate_scenario_environment(&valid).is_ok());
-        assert!(validate_scenario_environment(&BTreeMap::from([(
-            "RIODE_BENCH_SIZE".into(),
-            "1".into()
+        assert!(config::validate_target_parameters(&valid).is_ok());
+        assert!(config::validate_target_parameters(&BTreeMap::from([(
+            "bad-name".into(),
+            config::ParameterValue::String("x".into())
         )]))
-        .unwrap_err()
-        .contains("recorder-owned"));
-        assert!(
-            validate_scenario_environment(&BTreeMap::from([("bad-name".into(), "x".into())]))
-                .is_err()
-        );
+        .is_err());
+        assert!(config::validate_target_parameters(&BTreeMap::from([(
+            "not_finite".into(),
+            config::ParameterValue::F64(f64::NAN)
+        )]))
+        .is_err());
     }
 
     #[test]
@@ -2778,7 +3801,7 @@ mod tests {
         fs::create_dir_all(&run).unwrap();
         let store = BenchStore::open(&run).unwrap();
         let metadata = serde_json::json!({
-            "schema_version": 1,
+            "schema_version": 3,
             "git_sha": "abc",
             "dirty_tree": false,
             "warmup_frames": 0,
@@ -2798,7 +3821,9 @@ mod tests {
             "rustc": "test",
             "scenarios": ["scene"],
             "required_metadata": ["logical_rows"],
-            "required_actions": ["scroll"]
+            "required_actions": ["scroll"],
+            "demanded_markers": ["text_cache"],
+            "demanded_metrics": ["marker.text_cache"]
         });
         store.ensure_run("test-run").unwrap();
         store
@@ -2806,6 +3831,8 @@ mod tests {
             .unwrap();
         let mut frame = FrameRecord::default();
         frame.frame_id = 1;
+        let mut frame_samples = BTreeMap::new();
+        collect_frame_samples(&frame, &mut frame_samples);
         store.write_frame_chunk("test-run", 0, &[frame]).unwrap();
         let events = [
             EventRecord {
@@ -2824,6 +3851,7 @@ mod tests {
                 frame_id: 1,
                 kind: "action_start".into(),
                 name: "scroll".into(),
+                value: Some(BenchValue::U64(1)),
                 ..Default::default()
             },
             EventRecord {
@@ -2839,10 +3867,18 @@ mod tests {
                 ..Default::default()
             },
             EventRecord {
+                frame_id: 1,
+                kind: "counter".into(),
+                name: "marker.text_cache".into(),
+                value: Some(BenchValue::U64(0)),
+                ..Default::default()
+            },
+            EventRecord {
                 elapsed_ns: 200,
                 frame_id: 1,
                 kind: "action_end".into(),
                 name: "scroll".into(),
+                value: Some(BenchValue::U64(1)),
                 ..Default::default()
             },
             EventRecord {
@@ -2861,12 +3897,47 @@ mod tests {
                 name: "scene".into(),
                 ..Default::default()
             },
+            EventRecord {
+                kind: "metadata".into(),
+                name: "marker_status.text_cache".into(),
+                value: Some(BenchValue::String("available".into())),
+                ..Default::default()
+            },
         ];
         store.write_event_chunk("test-run", 0, &events).unwrap();
+        let action_summaries = BTreeMap::from([("scroll".to_owned(), vec![100.0])]);
         store
             .finish_run(
                 "test-run",
-                br#"{"schema_version":1,"dropped_records":0,"frame_count":1,"event_count":9}"#,
+                &serde_json::to_vec(&serde_json::json!({
+                    "schema_version": 2,
+                    "dropped_records": 0,
+                    "frame_count": 1,
+                    "event_count": 11,
+                    "metrics": frame_summary_json(&frame_samples),
+                    "actions": named_summary_json(&action_summaries),
+                    "action_to_present": named_summary_json(&action_summaries),
+                    "semantic_metrics": {
+                        "marker.text_cache": {
+                            "unit": "ns",
+                            "direction": "lower",
+                            "capability": "host_cpu",
+                            "distribution": {
+                                "count": 1,
+                                "mean": 0.0,
+                                "min": 0.0,
+                                "p50": 0.0,
+                                "p90": 0.0,
+                                "p95": 0.0,
+                                "p99": 0.0,
+                                "max": 0.0
+                            }
+                        }
+                    },
+                    "marker_availability": {"text_cache": {"status": "available"}},
+                    "milestones": {}
+                }))
+                .unwrap(),
                 0,
             )
             .unwrap();
@@ -2880,6 +3951,8 @@ mod tests {
         let mut large_frame = FrameRecord::default();
         large_frame.frame_id = 1;
         large_frame.total_ns = 2_000;
+        let mut large_frame_samples = BTreeMap::new();
+        collect_frame_samples(&large_frame, &mut large_frame_samples);
         store
             .write_frame_chunk("large-run", 0, &[large_frame])
             .unwrap();
@@ -2895,7 +3968,35 @@ mod tests {
         store
             .finish_run(
                 "large-run",
-                br#"{"schema_version":1,"dropped_records":0,"frame_count":1,"event_count":9}"#,
+                &serde_json::to_vec(&serde_json::json!({
+                    "schema_version": 2,
+                    "dropped_records": 0,
+                    "frame_count": 1,
+                    "event_count": 11,
+                    "metrics": frame_summary_json(&large_frame_samples),
+                    "actions": named_summary_json(&action_summaries),
+                    "action_to_present": named_summary_json(&action_summaries),
+                    "semantic_metrics": {
+                        "marker.text_cache": {
+                            "unit": "ns",
+                            "direction": "lower",
+                            "capability": "host_cpu",
+                            "distribution": {
+                                "count": 1,
+                                "mean": 0.0,
+                                "min": 0.0,
+                                "p50": 0.0,
+                                "p90": 0.0,
+                                "p95": 0.0,
+                                "p99": 0.0,
+                                "max": 0.0
+                            }
+                        }
+                    },
+                    "marker_availability": {"text_cache": {"status": "available"}},
+                    "milestones": {}
+                }))
+                .unwrap(),
                 0,
             )
             .unwrap();
@@ -2924,14 +4025,34 @@ mod tests {
         drop(store);
 
         assert!(validate_run(&run, "test-run").is_ok());
-        assert!(compare_runs(&run, "test-run", "test-run", false, 5.0).is_ok());
+        let store = BenchStore::open(&run).unwrap();
+        let mut unavailable_marker = events.clone();
+        unavailable_marker
+            .iter_mut()
+            .find(|event| event.name == "marker_status.text_cache")
+            .unwrap()
+            .value = Some(BenchValue::String("unavailable".into()));
+        store
+            .write_event_chunk("test-run", 0, &unavailable_marker)
+            .unwrap();
+        store.flush().unwrap();
+        drop(store);
+        assert!(validate_run(&run, "test-run")
+            .unwrap_err()
+            .contains("was unavailable"));
+        let store = BenchStore::open(&run).unwrap();
+        store.write_event_chunk("test-run", 0, &events).unwrap();
+        store.flush().unwrap();
+        drop(store);
+        let comparison = compare_runs(&run, "test-run", "test-run", false, 5.0);
+        assert!(comparison.is_ok(), "{comparison:?}");
         assert!(compare_runs(&run, "test-run", "large-run", false, 5.0)
             .unwrap_err()
             .contains("scenario size"));
         scale_runs(
             &run,
             "logical_rows",
-            "total_ns",
+            "frame.total_ns",
             &["test-run".into(), "large-run".into()],
             false,
         )
@@ -2956,7 +4077,7 @@ mod tests {
         assert_eq!(exported["metadata"]["git_sha"], "abc");
         assert_eq!(exported["summary"]["dropped_records"], 0);
         assert_eq!(exported["frames"].as_array().unwrap().len(), 1);
-        assert_eq!(exported["events"].as_array().unwrap().len(), 9);
+        assert_eq!(exported["events"].as_array().unwrap().len(), 11);
         let store = BenchStore::open(&run).unwrap();
         let mut mismatched_size_events = events.clone();
         mismatched_size_events
@@ -3061,6 +4182,93 @@ mod tests {
     }
 
     #[test]
+    fn run_cli_is_primary_and_record_remains_a_compatibility_alias() {
+        for spelling in ["run", "record"] {
+            let cli =
+                Cli::try_parse_from(["riode-bench", spelling, "scroll-demo.resize_ramp"]).unwrap();
+            assert!(matches!(
+                cli.command,
+                Command::Run { ref target } if target == "scroll-demo.resize_ramp"
+            ));
+        }
+    }
+
+    #[test]
+    fn diff_and_compare_cli_accept_pair_and_candidate_matrix_with_metric_selection() {
+        let diff = Cli::try_parse_from(["riode-bench", "diff", "base", "candidate"]).unwrap();
+        assert!(matches!(
+            diff.command,
+            Command::Compare { ref runs, .. } if runs == &["base", "candidate"]
+        ));
+        let matrix = Cli::try_parse_from([
+            "riode-bench",
+            "compare",
+            "base",
+            "candidate-a",
+            "candidate-b",
+            "--metric",
+            "frame.total_ns",
+            "--fail-on-regression",
+        ])
+        .unwrap();
+        assert!(matches!(
+            matrix.command,
+            Command::Compare {
+                ref runs,
+                ref metrics,
+                fail_on_regression: true,
+                ..
+            }
+                if runs == &["base", "candidate-a", "candidate-b"]
+                    && metrics == &["frame.total_ns"]
+        ));
+    }
+
+    #[test]
+    fn candidate_matrix_aligns_each_candidate_on_the_same_metric_rows() {
+        let metrics = vec!["frame.total_ns".to_owned(), "marker.text_cache".to_owned()];
+        let baseline = BTreeMap::from([
+            ("frame.total_ns".into(), distribution(&[100.0, 120.0])),
+            ("marker.text_cache".into(), distribution(&[20.0, 40.0])),
+        ]);
+        let candidates = vec![
+            (
+                "candidate-a",
+                BTreeMap::from([
+                    ("frame.total_ns".into(), distribution(&[80.0, 100.0])),
+                    ("marker.text_cache".into(), distribution(&[20.0, 20.0])),
+                ]),
+            ),
+            (
+                "candidate-b",
+                BTreeMap::from([
+                    ("frame.total_ns".into(), distribution(&[120.0, 140.0])),
+                    ("marker.text_cache".into(), distribution(&[40.0, 60.0])),
+                ]),
+            ),
+        ];
+        let matrix = format_comparison_matrix("baseline", &metrics, &baseline, &candidates, 5.0);
+        assert!(matrix.contains("metric | baseline | candidate-a | candidate-b"));
+        assert!(matrix.contains("frame.total_ns | 100.00 | 80.00"));
+        assert!(matrix.contains("marker.text_cache | 20.00 | 20.00"));
+        assert!(matrix.contains("below noise floor"));
+        assert_eq!(matrix.lines().count(), 4);
+    }
+
+    #[test]
+    fn show_cli_accepts_structured_format() {
+        let cli =
+            Cli::try_parse_from(["riode-bench", "show", "run-1", "--format", "markdown"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Show {
+                ref run,
+                format: cli::OutputFormat::Markdown,
+            } if run == "run-1"
+        ));
+    }
+
+    #[test]
     fn compare_repeated_cli_accepts_paired_run_groups() {
         let cli = Cli::try_parse_from([
             "riode-bench",
@@ -3073,6 +4281,9 @@ mod tests {
             "c1",
             "c2",
             "c3",
+            "--metric",
+            "frame.total_ns",
+            "--fail-on-regression",
         ])
         .unwrap();
         assert!(matches!(
@@ -3080,8 +4291,12 @@ mod tests {
             Command::CompareRepeated {
                 baseline,
                 candidate,
+                metrics,
+                fail_on_regression: true,
                 ..
-            } if baseline == ["b1", "b2", "b3"] && candidate == ["c1", "c2", "c3"]
+            } if baseline == ["b1", "b2", "b3"]
+                && candidate == ["c1", "c2", "c3"]
+                && metrics == ["frame.total_ns"]
         ));
     }
 
@@ -3108,6 +4323,70 @@ mod tests {
     }
 
     #[test]
+    fn analyzer_identifies_injected_phase_delta_across_repetitions() {
+        let baseline = vec![vec![1_000.0; 40], vec![1_010.0; 40], vec![990.0; 40]];
+        let candidate = vec![vec![1_250.0; 40], vec![1_260.0; 40], vec![1_240.0; 40]];
+        let result = paired_run_median_summary("layout_ns", &baseline, &candidate, 5.0).unwrap();
+        assert_eq!(result.delta_p50, 250.0);
+        assert!(result.ci_low > 0.0);
+        assert_eq!(result.assessment, "positive shift; interval excludes zero");
+    }
+
+    #[test]
+    fn raw_frame_samples_reproduce_and_guard_the_stored_summary() {
+        let frames = [
+            FrameRecord {
+                total_ns: 100,
+                layout_ns: 20,
+                ..Default::default()
+            },
+            FrameRecord {
+                total_ns: 200,
+                layout_ns: 40,
+                ..Default::default()
+            },
+        ];
+        let mut samples = BTreeMap::new();
+        for frame in &frames {
+            collect_frame_samples(frame, &mut samples);
+        }
+        let summary = frame_summary_json(&samples);
+        assert!(validate_frame_summary_samples(&summary, &samples, true).is_ok());
+        let legacy_metrics = summary
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(name, value)| {
+                (
+                    name.strip_prefix("frame.").unwrap().to_owned(),
+                    value.clone(),
+                )
+            })
+            .collect();
+        assert!(validate_frame_summary_samples(
+            &serde_json::Value::Object(legacy_metrics),
+            &samples,
+            false,
+        )
+        .is_ok());
+        let mut corrupted = summary;
+        corrupted["frame.layout_ns"]["p50"] = serde_json::json!(999);
+        assert!(validate_frame_summary_samples(&corrupted, &samples, true)
+            .unwrap_err()
+            .contains("does not match raw-record"));
+        let actions = BTreeMap::from([("scroll".to_owned(), vec![10.0, 20.0, 30.0])]);
+        let action_summary = named_summary_json(&actions);
+        assert!(validate_named_summary_samples(&action_summary, &actions, "actions").is_ok());
+        let mut corrupted_action = action_summary;
+        corrupted_action["scroll"]["p95"] = serde_json::json!(1);
+        assert!(
+            validate_named_summary_samples(&corrupted_action, &actions, "actions")
+                .unwrap_err()
+                .contains("does not match raw-record")
+        );
+    }
+
+    #[test]
     fn repeated_comparison_requires_the_full_repetition_group() {
         let complete = BTreeMap::from([(1, "b1".into()), (2, "b2".into()), (3, "b3".into())]);
         assert!(require_complete_repetition_indices(&complete, 3).is_ok());
@@ -3120,33 +4399,61 @@ mod tests {
     #[test]
     fn manifest_size_ladders_must_be_positive_and_strictly_increasing() {
         let make_manifest = |size_ladder| Manifest {
-            schema_version: 1,
-            target: vec![Target {
+            schema_version: 2,
+            thresholds: config::Thresholds {
+                noticeable_pct: 2.0,
+                critical_pct: 5.0,
+            },
+            markers: vec![
+                config::Marker::TextCache,
+                config::Marker::LayoutResolve,
+                config::Marker::RasterBatch,
+                config::Marker::GpuUpload,
+                config::Marker::EventDispatch,
+            ],
+            metrics: vec![config::MetricDefinition {
+                id: config::MetricId::FrameTotalNs,
+                unit: "ns".into(),
+                aggregation: "distribution".into(),
+                direction: "lower".into(),
+                source: "frame".into(),
+                capability: "host_cpu".into(),
+            }],
+            reports: Vec::new(),
+            targets: vec![Target {
                 id: "demo".into(),
                 package: "demo".into(),
-                kind: "app".into(),
+                kind: TargetKind::App,
                 binary: None,
                 other_binaries: Vec::new(),
-                scenarios: vec![Scenario {
-                    id: "demo.scale".into(),
-                    description: "scale".into(),
-                    control: "env".into(),
-                    warmup_frames: 1,
-                    sample_frames: 2,
-                    pacing_hz: 60,
-                    repetitions: 1,
-                    timeout_seconds: 600,
-                    required_metadata: vec!["rows".into()],
-                    required_actions: Vec::new(),
-                    size_ladder,
-                    size_metadata: Some("rows".into()),
-                    environment: BTreeMap::new(),
+            }],
+            scenarios: vec![Scenario {
+                id: "demo.scale".into(),
+                target: "demo".into(),
+                description: "scale".into(),
+                warmup_frames: 1,
+                sample_frames: 2,
+                pacing_hz: 60,
+                repetitions: 1,
+                timeout_seconds: 600,
+                demanded_markers: Vec::new(),
+                demanded_metrics: vec![config::MetricId::FrameTotalNs],
+                timeseries: vec![config::TimeseriesDeclaration {
+                    metric: config::MetricId::FrameTotalNs,
+                    every_frames: 1,
+                    max_points: 2,
                 }],
+                required_metadata: vec!["rows".into()],
+                required_actions: Vec::new(),
+                size_ladder,
+                size_metadata: Some("rows".into()),
+                resize_ramp: None,
+                target_parameters: BTreeMap::new(),
             }],
         };
-        assert!(validate_manifest(&make_manifest(vec![100, 1_000, 10_000])).is_ok());
-        assert!(validate_manifest(&make_manifest(vec![100, 100])).is_err());
-        assert!(validate_manifest(&make_manifest(vec![0, 100])).is_err());
+        assert!(config::validate_manifest(&make_manifest(vec![100, 1_000, 10_000])).is_ok());
+        assert!(config::validate_manifest(&make_manifest(vec![100, 100])).is_err());
+        assert!(config::validate_manifest(&make_manifest(vec![0, 100])).is_err());
     }
 
     #[test]
@@ -3271,6 +4578,14 @@ mod tests {
     }
 
     #[test]
+    fn critical_regression_boundary_and_zero_baseline_are_explicit() {
+        assert!(!is_critical_cost_regression(100.0, 105.0, 5.0));
+        assert!(is_critical_cost_regression(100.0, 105.01, 5.0));
+        assert!(!is_critical_cost_regression(0.0, 100.0, 5.0));
+        assert!(!is_critical_cost_regression(100.0, 95.0, 5.0));
+    }
+
+    #[test]
     fn scalability_fit_reports_slope_and_intercept() {
         let points = [
             (1_000.0, 2_000_000.0),
@@ -3319,7 +4634,7 @@ fn audit_workspace(manifest: &Manifest) -> Result<(), String> {
         .filter_map(|package| package["name"].as_str())
         .collect();
     let classified: std::collections::HashSet<_> = manifest
-        .target
+        .targets
         .iter()
         .map(|target| target.package.as_str())
         .collect();
@@ -3368,7 +4683,7 @@ fn audit_workspace(manifest: &Manifest) -> Result<(), String> {
         })
         .collect();
     let classified_runnable: std::collections::HashSet<(String, String)> = manifest
-        .target
+        .targets
         .iter()
         .flat_map(|target| {
             target
@@ -3393,7 +4708,7 @@ fn audit_workspace(manifest: &Manifest) -> Result<(), String> {
             unknown_runnable.join(", ")
         ));
     }
-    for target in &manifest.target {
+    for target in &manifest.targets {
         let package = packages
             .iter()
             .find(|package| package["name"].as_str() == Some(target.package.as_str()))
@@ -3418,9 +4733,9 @@ fn audit_workspace(manifest: &Manifest) -> Result<(), String> {
                 });
             if !found {
                 return Err(format!(
-                "manifest target {:?} names binary/example {binary:?} not found in package {:?}",
-                target.id, target.package
-            ));
+                    "manifest target {:?} names binary/example {binary:?} not found in package {:?}",
+                    target.id, target.package
+                ));
             }
         }
     }
@@ -3429,161 +4744,6 @@ fn audit_workspace(manifest: &Manifest) -> Result<(), String> {
         workspace_packages.len(),
         runnable_targets.len()
     );
-    Ok(())
-}
-
-fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
-    use std::collections::HashSet;
-
-    let mut target_ids = HashSet::new();
-    let mut package_names = HashSet::new();
-    let mut scenario_ids = HashSet::new();
-    let mut runnable_ids = HashSet::new();
-    for target in &manifest.target {
-        if target.id.trim().is_empty()
-            || target.package.trim().is_empty()
-            || target.id.contains('\0')
-        {
-            return Err("target IDs and package names must not be empty".into());
-        }
-        if !target_ids.insert(&target.id) {
-            return Err(format!("duplicate target ID {:?}", target.id));
-        }
-        if !package_names.insert(&target.package) {
-            return Err(format!(
-                "workspace package {:?} is classified more than once",
-                target.package
-            ));
-        }
-        for binary in target.binary.iter().chain(target.other_binaries.iter()) {
-            if binary.trim().is_empty()
-                || !runnable_ids.insert((target.package.as_str(), binary.as_str()))
-            {
-                return Err(format!(
-                    "runnable target names must be non-empty and unique: {}/{}",
-                    target.package, binary
-                ));
-            }
-        }
-        if !matches!(
-            target.kind.as_str(),
-            "app" | "microbenchmark" | "build_only" | "not_applicable"
-        ) {
-            return Err(format!(
-                "target {:?} has unsupported kind {:?}",
-                target.id, target.kind
-            ));
-        }
-        for scenario in &target.scenarios {
-            if scenario.id.trim().is_empty()
-                || scenario.control.trim().is_empty()
-                || scenario.id.contains('\0')
-            {
-                return Err(format!(
-                    "scenario IDs and control mechanisms must not be empty (target {:?})",
-                    target.id
-                ));
-            }
-            if !scenario_ids.insert(&scenario.id) {
-                return Err(format!("duplicate scenario ID {:?}", scenario.id));
-            }
-            validate_scenario_environment(&scenario.environment)
-                .map_err(|error| format!("scenario {:?}: {error}", scenario.id))?;
-            if scenario.sample_frames == 0 {
-                return Err(format!(
-                    "scenario {:?} must request at least one measured frame",
-                    scenario.id
-                ));
-            }
-            if scenario.repetitions == 0 {
-                return Err(format!(
-                    "scenario {:?} must request positive repetitions",
-                    scenario.id
-                ));
-            }
-            let mut required_metadata = HashSet::new();
-            for name in &scenario.required_metadata {
-                if name.trim().is_empty() || name.contains('\0') {
-                    return Err(format!(
-                        "scenario {:?} has an invalid required metadata name",
-                        scenario.id
-                    ));
-                }
-                if !required_metadata.insert(name) {
-                    return Err(format!(
-                        "scenario {:?} repeats required metadata field {:?}",
-                        scenario.id, name
-                    ));
-                }
-            }
-            let mut action_names = HashSet::new();
-            for action in &scenario.required_actions {
-                if action.is_empty() || action.len() > 128 || !action_names.insert(action) {
-                    return Err(format!(
-                        "scenario {:?} required_actions must contain unique names of 1..=128 bytes",
-                        scenario.id
-                    ));
-                }
-            }
-            if scenario.pacing_hz == 0 {
-                return Err(format!(
-                    "scenario {:?} must request a positive pacing_hz",
-                    scenario.id
-                ));
-            }
-            if scenario.timeout_seconds == 0 {
-                return Err(format!(
-                    "scenario {:?} must request a positive timeout_seconds",
-                    scenario.id
-                ));
-            }
-            if scenario.size_ladder.iter().any(|size| *size == 0)
-                || scenario
-                    .size_ladder
-                    .windows(2)
-                    .any(|pair| pair[0] >= pair[1])
-            {
-                return Err(format!(
-                    "scenario {:?} size_ladder values must be positive and strictly increasing",
-                    scenario.id
-                ));
-            }
-        }
-    }
-    Ok(())
-}
-
-fn is_recorder_environment_variable(name: &str) -> bool {
-    matches!(
-        name,
-        "RIODE_BENCH_STORE"
-            | "RIODE_BENCH_RUN_ID"
-            | "RIODE_BENCH_SCENARIO"
-            | "RIODE_BENCH_WARMUP_FRAMES"
-            | "RIODE_BENCH_SAMPLE_FRAMES"
-            | "RIODE_BENCH_PACING_HZ"
-            | "RIODE_BENCH_SIZE"
-            | "RIODE_BENCH_REPETITION"
-            | "RIODE_BENCH_REPETITIONS"
-    )
-}
-
-fn validate_scenario_environment(environment: &BTreeMap<String, String>) -> Result<(), String> {
-    for (name, value) in environment {
-        let mut bytes = name.bytes();
-        let valid_name = bytes
-            .next()
-            .is_some_and(|byte| byte.is_ascii_uppercase() || byte == b'_')
-            && bytes.all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_');
-        if !valid_name || name.len() > 128 || value.len() > 4096 || value.contains('\0') {
-            return Err(format!("invalid environment control {name:?}"));
-        }
-        if is_recorder_environment_variable(name) {
-            return Err(format!(
-                "cannot override recorder-owned environment variable {name:?}"
-            ));
-        }
-    }
     Ok(())
 }
 

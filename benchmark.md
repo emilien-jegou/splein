@@ -1,605 +1,522 @@
-# `riode-bench` roadmap
-
-## Purpose
-
-Build a commit-addressed system for measuring Riode performance and comparing
-results across revisions. It must explain both **what an operation costs** and
-**where that cost is spent**—including reactive processing, layout, glyph work,
-component-level rendering, frame cadence, and memory.
-
-The system has three deliberately separate integration layers:
-
-1. **Engine integration:** low-overhead frame, phase, and component-rendering
-   metrics emitted by Riode, showing how the frame budget is spent.
-2. **Client integration:** an optional public `riode-bench` API for Riode users
-   to mark scenarios/actions and associate them with engine measurements.
-3. **Runner and analysis:** `riode-bench` tooling drives target applications,
-   records built-in and client-marked metrics, and compares runs.
-
-For example, a target application displays and updates its real virtualized
-list, and uses the client API to mark that operation. Engine instrumentation
-attributes frame and component rendering costs; the runner records and
-compares the result. `riode-bench` does not contain a second list
-implementation.
-
-## Principles
-
-- Compare exact commits and retain full raw samples.
-- Separate event-to-present latency, active CPU work, GPU time, and frame
-  cadence. FPS is not the inverse of CPU work duration.
-- Retain phase breakdowns and counters so regressions can be localized.
-- Compare only equivalent workloads and compatible environment fingerprints
-  for regression claims. Label exploratory comparisons explicitly.
-- Report distributions and noise, not just a single mean.
-- Keep workload-specific UI and deterministic action scripts with the
-  application/example they exercise; keep generic collection and analysis in
-  `riode-bench`.
-- Performance measurements do not decide visual correctness.
+Here is the complete, consolidated `benchmark.md` document incorporating all discussed requirements, the finalized CLI design, RON configuration, marker contracts, and visual terminal interfaces.
 
 ---
 
-## 1. Responsibility boundary
+# `benchmark.md`
 
-| Concern | Engine integration | Client integration | Target app/example | Runner/analyzer |
-| :--- | :--- | :--- | :--- | :--- |
-| Frame/phase timings and renderer counters | Emits generic measurements, including component-type render costs | Associates measurements where supported | No | Collects, persists, analyzes |
-| Label, hover, keystroke, font scenarios | Measures engine work | Marks scenario/action boundaries | Provides real UI and actions | Coordinates runs and gathers samples |
-| Filtering and virtualized-list scenarios | Measures frame/component work | Marks operation and optional domain counters | Implements/displays the real UI | Records and checks preconditions |
-| Retention/accessibility/A-B setup | Exposes generic counters | Marks treatment | Provides equivalent treatments | Runs paired treatments |
-| Environment and commit metadata | Exposes runtime/device metadata | Associates client/runtime identity | Declares scenario metadata | Captures Git/build/host identity |
-| Statistical summaries and commit comparisons | No | No | No | Yes |
+# Riode Benchmark Suite Specification
 
-Targets expose scenarios through a small, stable benchmark-control interface
-(for example CLI arguments, a local control socket, or a benchmark feature).
-The optional client API marks named scenarios, actions, treatments, and
-bounded typed metadata. The runner coordinates deterministic actions and
-collection; the target retains ownership of application state and UI.
-Prefer fixed data seeds over wall-clock-driven interaction.
+## 1. Architectural Principles
 
-### Component-level rendering attribution
+1. **Semantic Contract over Trace Dumps**:
+   The benchmarking system eliminates arbitrary stack and function traces. Instead, performance observation relies on fixed, high-level **Semantic Markers** (`Marker::TextCache`, `Marker::LayoutResolve`, etc.) and explicit frame/system metrics. Implementation details never leak into benchmark records.
+2. **Explicit Demand & Zero Persistent Waste**:
+   Scenarios explicitly declare what markers and metrics they demand. What is not demanded is neither measured nor persisted. Raw span trees and unbounded event logs are never written to the database; only computed percentiles (p50, p95, p99, min, max, stddev) and declared timeseries are stored.
+3. **Ergonomic CLI Operations**:
+   Comparison across revisions (Git or Jujutsu) uses one-line commands with directional flags (`-l` and `-r`), time/rev shortcuts (`@last`, `@7d`), automated deviation coloring, and strict environment validation.
+4. **Unified Configuration**:
+   All benchmark configurations, scenario declarations, thresholds, and runner parameters reside exclusively in `benchmark.ron`.
 
-Engine instrumentation must expose costs by component type so a user can see
-which kinds of components consume the frame budget. Collect useful attribution
-such as emitted primitives/vertices, cache activity, encoding/submission work,
-and GPU duration when available. Support aggregate low-overhead reporting and
-an opt-in detailed mode where per-instance timing is too expensive to collect
-continuously. Document attribution boundaries and measurement overhead.
+Persist the declared distribution summaries and only explicitly declared,
+bounded timeseries. A timeseries declaration specifies metric, sampling
+resolution, and maximum points; it is not an implicit license to retain every
+raw frame or event. Unrequested metrics, arbitrary trace spans, and unbounded
+event logs are neither collected nor persisted. A recording reports dropped
+samples and is invalid for regression claims when its declared sample set is
+incomplete.
 
----
-
-## 2. `riode-bench` client integration
-
-The crate is intended for Riode users as well as repository benchmarks. Its
-optional, documented client API should allow applications to:
-
-- mark scenario and treatment boundaries;
-- mark named actions such as keystrokes, hovers, filters, and updates;
-- attach bounded typed metadata and optional domain-specific counters;
-- correlate client events with engine frame IDs and component metrics;
-- choose collection/output policy without requiring a service or changing
-  normal application behavior.
-
-The client API owns scenario semantics, not engine internals. Engine
-instrumentation owns generic rendering attribution. The runner is useful for
-automation and storage, but must not be required for downstream use of the
-client API.
-
-Every Cargo package, example, and benchmarkable target is classified in the
-manifest. Classification is not a demand that every crate contain a benchmark:
-some crates are covered through consuming applications, some get focused
-microbenchmarks, and fixtures may be explicitly not applicable.
+The current implementation's summary JSON schema 2 gives each frame metric a
+qualified `frame.*` ID and stores demanded marker distributions separately under
+their qualified `marker.*` IDs with unit (`ns`), direction (`lower`), and
+capability (`host_cpu`). It also retains marker availability/reasons, action
+distributions, lifecycle milestone times/origins, process-memory summary, and
+sample/drop counts. Quantiles use nearest-rank selection: sort ascending and
+choose the 1-based `ceil(p*n)` observation, with no interpolation. A required
+marker contributes one sample per measured frame; an invoked scope with zero
+duration is a measured zero, while an unavailable marker is a validation error.
+Schema-3 recordings persist demanded distributions plus declared timeseries
+only. A declaration names a qualified metric, frame resolution, and maximum
+point count. Raw frame/event chunks remain readable for legacy schema-1/2 runs
+but are not written by schema-3 recordings. Arbitrary trace-span and component
+event samples are therefore unavailable in new runs. Scenario-declared action
+durations and action-to-present observations are bounded by the run's
+`sample_frames` limit.
 
 ---
 
-## 3. Metrics provided by built-in Riode instrumentation
+## 2. In-Engine Semantic Marker Contract
 
-Built-in metrics are generic runtime facts. Each duration has documented
-inclusive/exclusive semantics and a phase parent to prevent double counting.
-Unavailable values are explicitly absent, never fabricated.
+Global semantic markers represent engine-wide phases. They are decoupled from specific components, widgets, or function names.
 
-### Frame and phase metrics
-
-| Metric | Unit | Required detail |
-| :--- | :--- | :--- |
-| Backend-present-call interval | ms | Monotonic interval between successful present-call returns; distinct from CPU work, pacing, display refresh, and physical scanout. |
-| FPS | frames/s | Derived from cadence over a window; missed deadlines when refresh/deadline is known. |
-| Frame CPU work | ms | Active CPU duration, separately from time blocked or paced. |
-| Input/event handling | ms | Event processing where the backend can measure it. |
-| Reactive processing | ms | Dependency execution duration, flush/update counts. |
-| Layout | ms | Duration, total/recomputed/cached node counts. |
-| Spatial and damage | ms | Duration, node counts, damage rectangle count and area. |
-| Compile | ms | Duration, chunks and commands emitted/reused, glyph runs, material draws. |
-| Chunk traversal/cache | ms | Selection, lookup, replay and miss-emission durations; hit/miss counters. |
-| Glyph work | ms | Lookup and rasterization separated where possible; bitmap-cache hits/misses/evictions, glyph counts, atlas bytes/uploads. |
-| Image work/cache | ms | Lookup and upload work; hits/misses/evictions/bytes. Async decode wait is a distinct metric if measured. |
-| Vertex compare/upload | ms | CPU comparison/preparation duration, bytes and queue-write count. |
-| Command encoding | ms | CPU encoding duration and command/pass/draw counts. |
-| Queue submit | ms | CPU duration of submission only; not represented as GPU execution time. |
-| GPU execution | ms | Timestamp query when supported; otherwise unavailable. |
-| Present | ms | Backend presentation handling duration, separate from cadence. |
-| RSS | bytes | Baseline, periodic/peak, and end-of-scenario process resident memory with measurement source. |
-
-Existing core timings (reactivity, layout, spatial, compile, raster, present)
-should be retained and clarified rather than silently redefined. Renderer
-instrumentation should provide more detailed child phases under raster.
-`total_ns` is host elapsed time from frame-flow entry through the backend
-present call; it excludes the later extension-diagnostics callbacks and any
-event-loop pacing/sleep. Phase durations are backend/runtime-reported and need
-not be additive across backends. On WGPU, raster time covers host-side surface
-acquisition, scene batching, upload calls, command encoding/submission, and the
-present call; it does not measure asynchronous GPU execution. WGPU currently
-reports zero for the separate `present_ns` field.
-The WGPU backend now reports host CPU time for scene-batch construction,
-atlas/vertex upload calls, and command encoding plus queue submission as typed
-per-frame counters. Upload/submit durations end when the CPU call returns; they
-are neither transfer-completion nor GPU-execution times. GPU timestamps remain
-unavailable. These timers are enabled while `BenchExtension` is active and are
-absent otherwise; the renderer performs only one atomic flag read per frame on
-the disabled path.
-
-### Built-in counters
-
-At minimum, expose relevant per-frame counters for chunk/glyph/image cache
-hits, misses and evictions; emitted/replayed commands and vertices; glyphs
-rasterized; atlas and vertex bytes uploaded; damage rects/area; layers, passes
-and draws; and nodes laid out or recomputed. Counters must state whether they
-are per-frame deltas or cumulative snapshots.
-
-Built-in collection must be cheap when recording is disabled. Recording paths
-must not block the render thread; bounded asynchronous delivery reports dropped
-records so an incomplete run cannot pass validation.
-
----
-
-## 4. Workloads measured by `riode-bench`
-
-These are end-to-end benchmark scenarios, not widgets or implementations in
-the `riode-bench` crate. A target application supplies the real UI, data,
-scenario setup, and deterministic action hooks. The runner measures action
-latency and associates it with built-in per-frame metrics.
-
-| Requested metric | Scenario the target provides | What the tool records |
-| :--- | :--- | :--- |
-| Single-label update latency | Change one label in a large UI | Action-to-present and action CPU latency, total labels/glyphs, affected nodes and phase breakdown |
-| Hover update latency | Pointer enter/leave on a known target; optionally a miss path | Input-to-present latency, hit-test/reactive/layout/damage costs |
-| Keystroke update latency | Fixed text-input sequence at declared text lengths | Per-key and sequence latency, text size, glyph/cache and phase metrics |
-| Equal-value write latency | Repeat equal writes, with changed writes as a control | Write-call latency and downstream work/elision |
-| Font-size update latency | Change font size on one label, visible group, or large group | Event-to-present latency, affected labels/glyphs, warm/cold glyph-cache context |
-| Filtering latency | Filter deterministic data and update the displayed results | End-to-end latency including target-side filtering and UI creation/reconciliation |
-| Virtualized-list update latency | Update list data while only viewport rows are instantiated | Latency, logical/visible/realized rows, created/reused/removed rows |
-| Virtualized-list filtering latency | Filter the same deterministic data in the real virtualized UI | Filter and visible-window update latency, counts and phase breakdown |
-| Update scalability | Repeat an equivalent update at multiple data sizes | Raw curve and fitted ms/1,000 rows with residuals |
-| Fine-grained vs coarse-grained update cost | Equivalent treatments in the target, changing the same logical data | Paired raw distributions and coarse/fine ratio |
-| Retention performance | Equivalent retained-subtree and rebuild treatments | Paired latency and phase deltas, retained/rebuilt counts |
-| Accessibility overhead | Same scenario with accessibility enabled and disabled | Paired absolute/percentage latency and phase deltas, accessibility node/event counts |
-| Resident memory usage | Run declared large-scene scenarios and controlled idle points | Baseline, peak, and end RSS tied to scenario size and treatment |
-
-The tool does not assume that every target supports every scenario. The
-manifest records support, target-provided controls, parameters, and required
-preconditions. A virtualized-list result is invalid if its declared realized
-row count is absent or grows with total logical rows contrary to that
-scenario's contract.
-
-Scalability records every size point. A fitted slope is a useful summary, not
-a replacement for the raw curve or evidence that behavior is linear.
-
----
-
-## 5. Workload and target contract
-
-A versioned manifest describes benchmark IDs and maps each to an application,
-example, binary or microbenchmark. Each entry declares:
-
-- stable ID, target and scenario name;
-- whether it is an app scenario, library microbenchmark, build-only target, or
-  not applicable;
-- target control mechanism and supported actions;
-- parameters, deterministic seed, reset procedure and data-size ladder;
-- warmup, repetitions, sample duration, timeout and expected action/frame
-  counts;
-- renderer/backend, surface or headless mode, resolution, scale and pacing;
-- required built-in metrics/counters and target-specific validation fields.
-
-The target control contract should be small and loosely coupled. The runner
-starts/resets a scenario and receives action markers (start/end or named
-events); the target keeps ownership of application state and UI construction.
-Do not couple generic runtime crates to example-specific types.
-
----
-
-## 6. Recording format and commit identity
-
-Each logical recording contains:
-
-- run metadata: schema/version, exact source/build/host/configuration metadata;
-- raw per-frame built-in metrics;
-- scenario actions, typed metadata/counters, timestamps and associated frame IDs;
-- reproducible derived statistics and validation status;
-
-### Recommended local storage: Fjall
-
-Use Fjall 3 as the canonical local run store rather than keeping an indefinitely
-growing collection of JSONL files. The current JSONL format remains useful as
-an interchange/debug export, but is not the recommended long-term storage
-backend: each frame repeats field names and punctuation, and the directory
-layout offers no run catalog, retention policy, or indexed lookup. Keep the
-RON manifest as configuration; it is separate from the run-record storage
-format.
-
-Follow the proven layout in `~/projects/kiode-files/crates/kiode-files-store`
-and `~/projects/kiode-share/crates/kiode-share-store`:
-
-- one benchmark database root, with named `meta`, `runs`, `frames`, `events`,
-  and optionally `summaries` keyspaces;
-- schema-versioned run metadata and a migration path; reject databases newer
-  than the running tool understands;
-- ordered, versioned binary keys and values; namespace samples by run ID and
-  scenario, and retain a monotonically increasing sample/frame sequence;
-- bounded frame chunks (rather than a database key per individual metric or
-  one unbounded value per whole run), so writes are batched and queries can
-  read a range without loading every run;
-- LZ4 data-block compression for the repetitive sample keyspaces, with
-  metadata/index keyspaces uncompressed where that is useful. Fjall 3 exposes
-  `None` and LZ4 compression in the referenced integrations; do not promise
-  Zstd without verifying the selected Fjall version;
-- a single background writer fed by the existing bounded non-blocking
-  recorder queue. Batch writes; report queue drops and persistence failures,
-  and never block the frame/render thread on database I/O;
-- explicit run lifecycle (`recording`, `complete`, `incomplete/failed`).
-  Finalize summary and completion state only after samples/events are flushed;
-  a crash must leave a run that can be diagnosed but cannot pass validation as
-  complete;
-- retain raw samples as the source of truth; summaries are rebuildable. Add
-  listing, lookup, retention/prune, and export commands. JSON/CSV exports
-  should be streamed so large runs do not need to be loaded fully in memory.
-
-Fjall should be the local persistence layer, not the public interchange
-contract: `export` must produce portable JSON/CSV, and comparison should read
-through a storage abstraction so an exported or future remote run can still be
-analyzed. Do not add a second authoritative copy of every sample in JSONL by
-default; optionally offer a streaming JSONL export for debugging or archival.
-
-Before settling the binary codec, measure representative runs with the actual
-frame/event schema. Compare JSONL size and write throughput against encoded
-frame chunks in Fjall with LZ4, including recorder CPU, p95/p99 enqueue-to-disk
-latency, dropped records, database reopen/recovery behavior, and query/export
-cost. The benchmark itself must not perturb the measured frame path. Verify
-the selected Fjall release's MSRV and API against the workspace toolchain.
-
-Record at least:
-
-- full Git SHA, branch/ref, dirty-tree flag and dirty diff hash;
-- Cargo.lock hash, rustc version, target triple, profile, features and build
-  command;
-- OS/kernel, CPU model/topology, memory and power/governor data when available;
-- renderer, adapter/device/driver, software-renderer status, resolution, scale,
-  refresh/pacing mode and GPU timestamp support;
-- benchmark-manifest and record-schema versions, scenario ID/parameters,
-  random seed, warmup/repetitions and dropped-record count.
-
-The SHA is the version identity. Dirty runs may be recorded for development but
-must be visibly non-commit runs and cannot silently become canonical baselines.
-Comparisons must show both identities and reject incompatible scenarios,
-schema versions or configurations unless explicitly requested as exploratory.
-
----
-
-## 7. `riode-bench` CLI and analysis
-
-The `riode-bench` package owns the public client integration plus generic
-orchestration, validation, persistence and analysis—not application workloads.
-
-Expected commands:
-
-- `list` — show classified targets and supported scenarios;
-- `record <id|all>` — build/run targets, warm up, collect samples and write
-  runs to the local store;
-- `runs` — list run IDs and lifecycle state in the local store;
-- `prune --keep <n>` — dry-run removal of older completed runs; `--apply`
-  performs the deletions. Recording/incomplete runs are never auto-pruned;
-- `compare <baseline> <candidate>` — compare compatible recordings;
-- `compare-repeated --baseline <all baseline runs> --candidate <all candidate runs>`
-  — pair complete independent repetition groups by recorded index and bootstrap
-  candidate-minus-baseline deltas across per-run frame, counter, action, and
-  action-to-present medians. Use one workload and size per group; it reports a
-  descriptive noise-floor label, not a regression gate.
-- `scale --size-metadata <field> <run> <run> ...` — fit a latency-versus-size
-  curve from validated, compatible recordings;
-- `compare --ref <git-ref> <scenario>` — build and record a reference and
-  candidate in isolated worktrees/target directories on the same host;
-- `validate <run-id>` — check metadata, samples, dropped records and target
-  preconditions;
-- `export <run>` — export JSON/CSV for external analysis.
-
-Analysis reports:
-
-- p50/p90/p95/p99, mean, minimum, maximum, sample count and uncertainty for
-  latency and phase metrics;
-- action-to-present and active CPU work separately;
-- FPS/cadence distributions and missed deadlines separately from CPU duration;
-- phase breakdown/share, counters, absolute delta and percentage delta;
-- paired treatment ratios, scalability curves/slopes/residuals and RSS;
-- regression ranking with a configurable noise floor and validity warnings.
-
-Retain raw samples so all summaries can be recomputed. A change smaller than
-run-to-run noise is inconclusive, not a win. Reports must never treat queue
-submission time as GPU time.
-
----
-
-## 8. Stages and acceptance criteria
-
-**Implementation status (2026-11-20):** Stage A package and runnable-target
-classification is implemented in versioned `benchmark.ron`; `riode-bench audit`
-confirms coverage of all workspace packages and runnable Cargo targets.
-Recorder-owned launch controls and per-scenario target environment controls are
-now explicit; lifecycle behavior remains owned by each application.
-Stages B/C have an initial slice: frame phase/layout/compile diagnostics,
-WGPU upload/cache/vertex counters, and an async client API for scenario/action
-markers, non-overlapping treatment boundaries, plus typed bounded
-metadata/domain counters. Opt-in named component body-build attribution reports
-inclusive calls/total/max CPU time per component type; it does not attribute
-layout, scene emission, rasterization, or GPU work to components. Stage D has a
-`record scroll-demo` launcher, bounded warmup/sample
-capture, and `validate`. Runs use a schema-versioned Fjall 3 store with
-LZ4-compressed postcard frame/event chunks and JSON metadata/summaries; JSON
-and CSV remain export formats. The current run-store schema is version 2 and
-migrates version-1 event chunks. Validation and exports consume one chunk at a
-time. Comparison scans chunks once per metric and retains only that metric's
-sample vectors for bootstrap analysis, trading additional store reads for a
-smaller memory footprint than loading all fields for all frames.
-Its manifest currently requests 60 Hz pacing, 120 warmup and 600 measured frames;
-the app exits after the last sample. Run with
-`cargo run -p riode-bench -- record scroll-demo`.
-`riode-bench compare <baseline> <candidate>` reports p50/p95 deltas for
-compatible runs; dirty or incompatible inputs require explicit
-`--exploratory`, plus a deterministic 95% circular block-bootstrap interval.
-It also reports mean, min/max, and p50/p90/p95/p99 distributions. This ordinary
-`compare` interval describes within-run temporal variation, not run-to-run
-noise. `compare-repeated` instead treats each run's median as one independent
-unit and bootstraps paired run-level deltas. Its interval is only as informative
-as the repetition count (three repetitions provide a coarse interval), and it
-is not a configured regression gate. The
-configurable `--noise-floor-percent` classification is therefore a descriptive
-triage label, not a regression gate. Matching numeric client counters are compared by
-distribution and within-run bootstrap interval; unmatched counter names are
-omitted. Run metadata now captures available kernel, CPU, logical-core, and
-total-memory details. WGPU reports an interval between successful backend
-present-call returns, distinct from GPU time. True display-refresh cadence,
-deterministic reset/action control, GPU
-timestamp execution metrics, and renderer-level component attribution (as
-distinct from opt-in component-body build timings) remain open. Backend startup
-renderer/device/driver/surface facts, pixel dimensions, and scale factor enter
-the client metadata stream and participate in compatibility checks.
-The recorder also emits per-frame engine counters as typed client counter
-events, including invalidation flags/passes, recomputed/cached/boundary layout
-nodes, stacking contexts, and unsupported sink primitives. These are available
-to counter comparison and event export; they do not add fields to the packed
-frame schema.
-Matched action markers produce
-per-action elapsed-duration and action-end-to-next-successful-backend-present-call
-distributions. Action comparisons include p50/p95 and a within-run bootstrap
-interval. Action-end-to-present samples are available only when the backend
-reports present-call intervals, and are not GPU execution time.
-Comparison compatibility
-also includes build profile, Cargo lockfile identity, manifest schema/content,
-toolchain, workload parameters, and host fingerprints. No stage is accepted
-yet. On Linux, bounded recordings sample process RSS from
-`/proc/self/status` at the first, every 30th, and final measured frame; the
-summary retains baseline, peak, end, and sample count. Other platforms leave
-RSS unavailable rather than fabricating a value.
-
-### Current vertical-slice usage
-
-```sh
-cargo run -p riode-bench -- list
-cargo run -p riode-bench -- audit
-cargo run -p riode-bench -- record scroll-demo
-cargo run -p riode-bench -- runs
-cargo run -p riode-bench -- prune --keep 30
-cargo run -p riode-bench -- validate <run-id>
-cargo run -p riode-bench -- compare <baseline-id> <candidate-id>
-cargo run -p riode-bench -- compare --noise-floor-percent 5 <baseline-id> <candidate-id>
-cargo run -p riode-bench -- compare --ref <git-ref> scroll-demo.frame
-cargo run -p riode-bench -- compare-repeated --baseline <b1> <b2> <b3> --candidate <c1> <c2> <c3>
-cargo run -p riode-bench -- scale --size-metadata virtual_logical_rows <small-run> <medium-run> <large-run>
-cargo run -p riode-bench -- export <run-id> --format csv --output frames.csv
-cargo run -p riode-bench -- export <run-id> --format events-csv --output events.csv
+### 2.1 Marker Definition
+```rust
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Marker {
+    TextCache,       // Glyph rasterization, layout cache queries & shaping
+    LayoutResolve,   // Flexbox, grid, intrinsic measurement & constraint solving
+    RasterBatch,     // Chunk compilation, damage rect evaluation & draw call prep
+    GpuUpload,       // Host-to-device buffer transfers (vertices, textures, atlases)
+    EventDispatch,   // Hit-testing, gesture dispatch & event propagation
+}
 ```
 
-`record` builds and launches the app with `cargo run --locked --release`; run
-metadata records the release profile and exact launch command. The bounded
-`scroll-demo` workload
-closes itself after its measured frame count and prints its run ID. The default
-database directory is `$XDG_DATA_HOME/riode/benchmarks`, `%LOCALAPPDATA%/Riode/Benchmarks`
-on Windows, or `~/.local/share/riode/benchmarks` when neither variable is set;
-override it globally with `--store <path>` (or for recording with
-`--output <path>`).
-`record <id>` accepts either a target ID (all its declared scenarios) or a
-scenario ID (that scenario only). `record all` visits app targets with declared
-scenarios in manifest order; targets without scenarios are skipped. Each
-declared scenario is recorded as its own run, sequentially in manifest order.
-Each scenario's `timeout_seconds` bounds the complete Cargo build-and-run
-process; on expiry the child is killed/reaped and the run is marked failed.
-Its `repetitions` setting launches independently validated runs for every
-size-ladder point, numbered in run metadata; target processes receive
-`RIODE_BENCH_REPETITION` and `RIODE_BENCH_REPETITIONS`.
-Scenarios may declare additional `environment` entries in `benchmark.ron`;
-these values are passed to the target and recorded in run metadata for
-comparison. Names use portable uppercase environment-variable syntax, and
-recorder-owned `RIODE_BENCH_*` controls cannot be overridden.
-`compare --ref` resolves the reference commit, records the same scenario in a
-temporary detached worktree, records the current candidate, and compares both
-on the same host with separate Cargo target directories. It requires a clean
-candidate tree and matching manifest/lockfile unless `--exploratory` is given.
-For scenarios with at least three repetitions, it also reports a paired
-across-run summary for each size-ladder point.
-`export` emits a JSON bundle (metadata, summary, frames, and events) by default,
-frame-metrics CSV with `--format csv`, or typed client-event CSV with
-`--format events-csv`.
-For a client-owned target, register `BenchExtension` with
-`AppConfig::extension`, call `scenario_start`/`scenario_end` and
-`action_start`/`action_end` on the returned `BenchHandle`, then call `finish`
-after the app exits. Treatments can be delimited with
-`treatment_start(name, value)`/`treatment_end(name)`; they cannot overlap and
-must be balanced for validation. Comparison reports treatment-specific action
-distributions and, for exactly two levels, ordinally pairs repeated action
-samples to calculate median deltas/ratios and a within-run block-bootstrap
-interval. Targets must emit the same action sequence in the same repetition
-order for those paired values to be meaningful. `BenchHandle::run_id()`
-identifies the generated run.
-See [`docs/riode-bench-client.md`](docs/riode-bench-client.md) for downstream
-client setup, lifecycle, marker, treatment, and value-limit guidance.
-`set_metadata(name, value)` accepts booleans, signed/unsigned integers, finite
-floats, or strings; `counter(name, value)` accepts numeric values only. Names
-are limited to 128 bytes, strings to 4096 bytes, and values carry the current
-frame ID and elapsed timestamp.
-The `scroll-demo` target has a mixed frame scenario and a separate fixed-step
-virtual-list scrolling scenario. Both attach the 24-row ScrollView, selected
-logical virtual row count, auto-scroll driver settings, and virtual-scroll mode
-as client metadata so results carry workload dimensions used by the actual UI.
-Their RON size ladders record separate 1k, 10k, and 100k-row runs; `scale
---size-metadata virtual_logical_rows ...` analyzes them. The scenario declares
-the metadata fields as required; `validate` rejects recordings that omit one.
-`scale` reports each run's median, least-squares slope in milliseconds per
-1,000 size units, intercept, and residual. It requires two distinct sizes and
-does not imply linear behavior outside the measured points.
-Raw frames/events are held in bounded, compressed Fjall chunks; the stored
-summary records frame/event counts, per-metric distributions, and
-backpressure loss. Validation cross-checks summary schema and frame/event
-counts against the raw streams.
+### 2.2 Instrumentation Usage
+When benchmarking is inactive, markers compile down to zero-overhead probes. When active, markers roll into lightweight per-scenario accumulators without heap allocations:
 
-### Stage A — Inventory and contract
+```rust
+// Scoped duration marker
+{
+    let _probe = bench::probe(Marker::TextCache);
+    // ... internal font shaping / glyph cache lookup ...
+}
 
-- Inventory packages, examples and runnable targets.
-- Classify every target; mark scenario ownership and unsupported cases.
-- [x] Let targets pin an explicit Cargo binary/example name; `audit` verifies
-  that the selected executable exists in its declared package.
-- [x] Classify every workspace Cargo binary/example separately in the manifest;
-  `audit` checks the full runnable-target set as well as package coverage.
-- [x] Make target controls explicit: scenario RON can pass additional
-  environment variables while protecting recorder-owned launch controls.
-- [x] Define the RON manifest and target-control contract, record schema, metric
-  semantics, and run-validity rules.
+// Global lifecycle milestones (used for startup tracking)
+bench.milestone(Milestone::WindowAppeared, MilestoneOrigin::Backend)?;
+bench.milestone(Milestone::FirstRender, MilestoneOrigin::Engine)?;
+bench.milestone(Milestone::VisualSettled, MilestoneOrigin::Client)?;
 
-**Accept when:** coverage audit has no unclassified target, and an example
-scenario can be described without placing its UI implementation in
-`riode-bench`.
+// Explicit scenario mutation actions
+let action = bench.action("row_swap");
+table.swap_rows(10, 20);
+action.finish();
+```
 
-### Stage B — Engine-level instrumentation
+`Marker` and `Milestone` are closed, typed enums. Their stable config and
+storage identifiers are snake case (`TextCache` is `text_cache`); arbitrary
+strings are reserved for application-defined action and metadata names.
+`probe` returns a scope guard, and the same API must be a no-op when collection
+is disabled. Scenario demand selects which marker values are accumulated;
+markers not demanded by the active scenario are not recorded. A probe measures
+host CPU elapsed time, not asynchronous GPU execution. The action guard marks
+an application-owned synchronous interval; explicit start/end handles are used
+when the work spans callbacks or async boundaries. The explicit API returns an
+opaque `ActionToken`, consumed by `action_end(token)`; same-name actions may
+overlap and finish out of order.
 
-- [x] Clarify existing frame timing boundaries and distinguish backend-present
-  call intervals from CPU work and physical display-refresh cadence.
-- Add renderer child phases, component-level rendering attribution, and
-  required cache/upload/draw counters.
-- [x] Add opt-in per-frame named component body-build timings (calls, inclusive
-  total, and max); these are client counters and intentionally do not claim
-  downstream renderer attribution.
-- [x] Export frame-correlated engine diagnostic counters for invalidation,
-  layout/cache reuse, compile contexts, and primitives declined by the scene
-  sink; these remain distinct from renderer/GPU attribution.
-- [x] Add WGPU raster child timings for scene-batch construction,
-  upload-call CPU time, and command encode/submit CPU time, explicitly distinct
-  from GPU execution.
-- [x] Add bounded non-blocking record delivery with dropped-record accounting.
-- Keep disabled-path overhead minimal.
-
-**Accept when:** representative runs expose frame-phase costs and useful
-component-type render attribution, with documented phase relationships,
-counters, cadence, and measurement overhead.
-
-### Stage C — Client-level integration
-
-- [x] Implement the optional public client API for scenario/action markers,
-  treatments, and typed metadata/counters.
-- [x] Correlate client markers to engine frame IDs without exposing unstable engine
-  implementation details.
-- [x] Document downstream integration, completion requirements, limits, and
-  compatibility boundaries.
-
-**Accept when:** a downstream-style application can mark and report a scenario
-without the repository runner or benchmark-specific UI in `riode-bench`.
-
-### Stage D — Recorder
-
-- [x] Implement manifest loading, target launch/control, warmup and sampling.
-- [x] Capture backend startup renderer, device/driver, surface/present mode,
-  pixel dimensions, scale factor, and software-rendering facts; reject differing
-  available facts in comparisons.
-- [x] Bound target build/run time with a scenario timeout and persist timeout
-  failures as failed runs rather than leaving them apparently recording.
-- [x] Allow recording one scenario ID directly, in addition to a target's
-  declared scenario set.
-- [x] Validate manifest-declared `required_actions` against complete action
-  start/end marker pairs in each stored run.
-- [x] Record run metadata, Git SHA/dirty identity, frames and client action markers.
-- [x] Validate exact sampled-frame completeness, required client metadata and
-  actions, size-ladder metadata equality, and well-formed unique precondition
-  lists.
-
-**Accept when:** a target scenario produces a reproducible, commit-addressed
-run with client markers and engine/component metrics.
-
-### Stage E — Analyzer and comparison
-
-- [x] Implement distributions/uncertainty, phase and counter comparisons,
-  scalability and paired-treatment analysis.
-- [x] Add repeated-run comparison that pairs independent runs by repetition
-  index and estimates uncertainty across per-run medians, separately from
-  within-run temporal intervals.
-- [x] Add configurable p50 percentage noise-floor classification to frame
-  metric comparisons; it is labeled descriptive, not a run-to-run gate.
-- [x] Stream structured client events to a typed, escaped CSV export alongside
-  frame-metrics CSV and the complete JSON bundle.
-- [x] Add readable reports and machine-readable JSON/frame-CSV/event-CSV exports.
-- [x] Support same-host reference-vs-candidate recording using isolated
-  worktrees and Cargo target directories.
-
-**Accept when:** a known injected phase delta is identified correctly, raw
-samples reproduce summaries, and incompatible runs are rejected or clearly
-marked exploratory.
-
-### Stage F — Workload coverage
-
-- Add target-owned scenarios for the requested label, hover, text input,
-  equal-write, font, filtering, virtualization, granularity, retention and
-  accessibility metrics.
-- [x] Add a target-owned fixed-step scroll workload for the real virtual list,
-  with selected logical size and scroll mode captured in required metadata.
-- [x] Add size ladders, independent repetitions, and memory sampling; validate
-  that each recorded numeric `size_metadata` value exactly matches the selected
-  RON size-ladder point. `scale` accepts repeated points across the configured
-  ladder and fits the raw per-run medians together.
-- Add representative scroll/render workloads and meaningful crate
-  microbenchmarks where they test library code not covered by app scenarios.
-
-**Accept when:** every applicable target has a meaningful scenario or
-microbenchmark, and non-applicable targets are explicitly classified.
-
-### Stage G — Regression workflow
-
-- Archive full run data in CI or a configured results store.
-- Gate only on stable same-hardware comparisons with statistically meaningful
-  changes and an explicit noise threshold.
-
-**Accept when:** reports preserve exact commit/configuration identity and never
-use unlike machines as a hard regression comparison.
+Milestones use one monotonic clock origin per run. A milestone may be emitted
+once per run; duplicate emissions are invalid and must be reported by
+validation, not silently overwrite the first timestamp. Their canonical order
+is `window_appeared`, `first_render`, `visual_settled`; origin is one of
+`client`, `engine`, or `backend`. Emit only when the event is observable.
 
 ---
 
-## 9. Results policy
+## 3. Configuration Specification (`benchmark.ron`)
 
-Commit the manifest, schemas, deterministic target-side scenario controls,
-`riode-bench` client/runner source, documentation and a small reviewed set of reference
-recordings. Store high-volume runs as CI artifacts or in a configured
-benchmark-results store. Do not commit anonymous timings,
-unbounded developer recordings, or results that cannot be tied to a commit,
-machine and workload.
+```ron
+(
+    schema_version: 2,
+    // Global sensitivity brackets
+    thresholds: (
+        // Any regression exceeding critical_pct is colored bold red (▲▲)
+        noticeable_pct: 2.0,  // Warning begins at an absolute cost delta of 2%
+        critical_pct: 5.0,    // Failure begins above a cost delta of 5%
+    ),
 
-## First milestone
+    // Registered global semantic markers
+    markers: [
+        "text_cache",
+        "layout_resolve",
+        "raster_batch",
+        "gpu_upload",
+        "event_dispatch",
+    ],
+    metrics: [
+        (id: "frame.total_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
+        (id: "frame.reactivity_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
+        (id: "frame.layout_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
+        (id: "frame.spatial_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
+        (id: "frame.compile_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
+        (id: "frame.raster_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
+        (id: "frame.present_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
+        (id: "frame.present_interval_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
+        (id: "marker.layout_resolve", unit: "ns", aggregation: "distribution", direction: "lower", source: "marker", capability: "host_cpu"),
+        (id: "marker.text_cache", unit: "ns", aggregation: "distribution", direction: "lower", source: "marker", capability: "host_cpu"),
+        (id: "marker.raster_batch", unit: "ns", aggregation: "distribution", direction: "lower", source: "marker", capability: "host_cpu"),
+        (id: "marker.gpu_upload", unit: "ns", aggregation: "distribution", direction: "lower", source: "marker", capability: "host_cpu"),
+        (id: "marker.event_dispatch", unit: "ns", aggregation: "distribution", direction: "lower", source: "marker", capability: "host_cpu"),
+    ],
+    targets: [
+        (id: "table-bench", package: "table-bench", kind: "app", binary: Some("table_bench")),
+        (id: "scroll-bench", package: "scroll-bench", kind: "app", binary: Some("scroll_bench")),
+        (id: "resize-bench", package: "resize-bench", kind: "app", binary: Some("resize_bench")),
+    ],
 
-Implement Stage A and a vertical slice for one target (initially `scroll_demo`):
-engine-level cadence, phase and component rendering metrics; first
-client-level scenario/action markers; and `riode-bench` recording of commit,
-host, action and frame data with a basic same-host commit comparison. The
-vertical slice validates all integration layers before expanding scenarios.
+    // Declared scenario catalog
+    scenarios: [
+        (
+            id: "table.create-10k",
+            target: "table-bench",
+            description: "Create and lay out a table with 10,000 rows",
+            warmup_frames: 30,
+            sample_frames: 300,
+            pacing_hz: 60,
+            repetitions: 3,
+            timeout_seconds: 300,
+            demanded_metrics: ["frame.total_ns", "frame.layout_ns", "marker.text_cache"],
+            demanded_markers: ["layout_resolve", "text_cache"],
+            target_parameters: { "row_count": 10000 },
+        ),
+        (
+            id: "table.append-1k",
+            target: "table-bench",
+            description: "Append 1,000 rows to the table",
+            warmup_frames: 30,
+            sample_frames: 300,
+            pacing_hz: 60,
+            repetitions: 3,
+            timeout_seconds: 300,
+            demanded_metrics: ["frame.total_ns", "frame.layout_ns"],
+            demanded_markers: ["layout_resolve", "raster_batch"],
+        ),
+        (
+            id: "table.update-10th",
+            target: "table-bench",
+            description: "Update every tenth table row",
+            warmup_frames: 30,
+            sample_frames: 300,
+            pacing_hz: 60,
+            repetitions: 3,
+            timeout_seconds: 300,
+            demanded_metrics: ["frame.total_ns", "frame.layout_ns"],
+            demanded_markers: ["layout_resolve", "raster_batch"],
+        ),
+        (
+            id: "table.swap-1",
+            target: "table-bench",
+            description: "Swap two table rows",
+            warmup_frames: 30,
+            sample_frames: 300,
+            pacing_hz: 60,
+            repetitions: 3,
+            timeout_seconds: 300,
+            demanded_metrics: ["frame.total_ns"],
+            demanded_markers: ["layout_resolve"],
+            required_actions: ["row_swap"],
+        ),
+        (
+            id: "table.remove-1",
+            target: "table-bench",
+            description: "Remove one table row",
+            warmup_frames: 30,
+            sample_frames: 300,
+            pacing_hz: 60,
+            repetitions: 3,
+            timeout_seconds: 300,
+            demanded_metrics: ["frame.total_ns"],
+            demanded_markers: ["layout_resolve"],
+        ),
+        (
+            id: "scroll.virtual",
+            target: "scroll-bench",
+            description: "Scroll a 100,000-row virtual list",
+            warmup_frames: 120,
+            sample_frames: 600,
+            pacing_hz: 60,
+            repetitions: 3,
+            timeout_seconds: 900,
+            demanded_metrics: ["frame.total_ns", "frame.present_interval_ns"],
+            demanded_markers: ["text_cache", "raster_batch", "gpu_upload"],
+        ),
+        (
+            id: "resize.large",
+            target: "resize-bench",
+            description: "Continuously resize a large window",
+            // Resize scenarios self-declare their trajectory
+            resize_ramp: Some((
+                from: (800, 600),
+                to: (3840, 2160),
+                duration_secs: 4.0,
+            )),
+            warmup_frames: 0,
+            sample_frames: 576, // 4 seconds @ 144 Hz
+            pacing_hz: 144,
+            repetitions: 3,
+            timeout_seconds: 300,
+            demanded_metrics: ["frame.total_ns", "frame.present_interval_ns"],
+            demanded_markers: ["gpu_upload", "raster_batch"],
+        ),
+    ],
+)
+```
+
+Runner controls (warmup/sample frames, pacing, repetitions, timeout) belong to
+each scenario; a second set of global defaults would make the effective values
+ambiguous. `metrics` is a top-level registry: each metric declares its ID, unit,
+aggregation, direction (`lower` or `higher` is better), source, and required
+capability. Scenario
+`demanded_metrics` and `demanded_markers` must resolve against these registries.
+Target-specific workload inputs are typed values in `target_parameters`, never
+environment-variable names. The runner transports them using a private
+mechanism; the target owns their interpretation and deterministic workload
+execution. The initial transport is `RIODE_BENCH_PARAM_<UPPER_SNAKE_CASE>`,
+but this generated variable name is an implementation detail; a target should
+consume the declared parameter name/type contract rather than reproduce the
+runner's naming logic. `targets` contains package/binary classification only;
+scenarios refer to a target by ID.
+
+The current
+schema-version-1 manifest is not shape-compatible with this config and must be
+rejected with an actionable migration message, not partially deserialized.
+Config fingerprints used for comparison are computed from the normalized
+effective scenario/runner configuration, excluding presentation-only settings.
+
+Runs are comparable only when scenario ID and typed workload parameters,
+effective config fingerprint, target revision/build profile/features, and the
+required host/backend/surface facts match. A scenario may explicitly declare
+which environment dimensions are required; absent required facts make the run
+incomplete or non-comparable, not equivalent to another missing value.
+
+The on-disk run model is versioned independently of the RON config. The current
+Fjall schema version 2 remains readable during implementation; the semantic
+summary/sample model is introduced as database schema version 3 with an
+explicit migration or export-and-recreate path. Never reinterpret schema-2
+records as semantic-marker measurements. Per-run metadata schema 3 adds typed
+target parameters plus demanded marker and metric IDs; schema 2 remains readable
+but lacks these declarations. A schema-3 run also persists an available/unavailable status
+for each demanded marker so a valid measured zero is distinct from a missing
+probe.
+
+---
+
+## 4. CLI Interface & Syntax Reference
+
+```text
+USAGE:
+    riode-bench <SUBCOMMAND> [PATTERNS...] [OPTIONS]
+
+SUBCOMMANDS:
+    run        [scenarios...]       Execute benchmark scenarios (runs all if omitted)
+    diff       [scenarios...]       Compare two revisions (default: @current vs @last)
+    compare    [scenarios...]       Compare 3+ revisions side-by-side in a matrix table
+    show       [scenario]           Inspect absolute metrics of a single recorded revision
+    runs                            List recorded runs in the local database
+    scenarios                       List all configured scenarios in benchmark.ron
+    markers                         List known global semantic markers
+    prune                           Remove old benchmark records from local storage
+
+REVISION SYNTAX:
+    -l, --left <REV>                Baseline revision (default: @current)
+    -r, --right <REV>               Comparison target revision (default: @last)
+                                    Accepts:
+                                      - Git commit hashes / refs (e.g., HEAD~1, main)
+                                      - Jujutsu change IDs / revsets (e.g., zkno, 2e06, @-)
+                                      - Relative shortcuts (@last, @7d, @24h, @1m)
+
+FILTERING & PROJECTION OPTIONS:
+    [PATTERNS...]                   Positional scenario globs (e.g., "table.*", "scroll.virtual")
+    -m, --metric <NAME>             Filter to specific metrics (e.g., p95, p99, ttfr, wall, rss)
+        --marker <NAME>             Filter to specific semantic markers (e.g., text_cache)
+        --regressions-only          Hide unchanged or improved metrics; display only regressions
+
+ENVIRONMENT & COMPARABILITY OPTIONS:
+        --strict-env                Enforce identical GPU, OS, scale factor (default: true)
+        --exploratory               Permit comparing differing environments (prints warning)
+        --device <BACKEND>          Select specific backend run (e.g., metal, vulkan)
+
+OUTPUT & CI OPTIONS:
+        --threshold <FLOAT>         Override critical regression threshold percentage
+        --fail-on-regression        Exit with status code 1 if any critical threshold is breached
+        --format <text|json|md>     Output format (default: text)
+        --color <auto|always|never> Terminal color control
+
+RUN OVERRIDES:
+        --quick, --smoke            Run 1 repetition with minimal sample count for fast debugging
+        --tag <LABEL>               Attach a human-readable tag to recorded run
+```
+
+---
+
+## 5. Human Terminal Interface (TUI Mockups)
+
+### 5.1 Global Diff Overview (`riode-bench diff -r zkno`)
+Running `diff` without scenario arguments evaluates the intersection of all common scenarios between revisions. It prints an aggregated executive overview covering lifecycle, global markers, primary scenario metrics, and hardware footprint.
+
+```text
+Benchmark Diff: zkno (main) -> @current (dirty)
+Scenarios in common: 14 | Mismatched/Ignored: 2
+Environment: Apple M4 Max (16 Cores) | 5K @ 144Hz | Metal (Strict Match: OK)
+Thresholds:  Noticeable: ±2.0% (▲/▼) | Critical: ±5.0% (▲▲/▼▼)
+
+1. Global Lifecycle & Frame Timing (Mean across 14 scenarios)
+─────────────────────────────────────────────────────────────────────────────────────────────
+Metric                               Left (zkno)         Right (@curr)       Deviation
+─────────────────────────────────────────────────────────────────────────────────────────────
+Window Appears (OS map)                  38.2 ms               38.5 ms       ~  +0.78%
+Visual Jumps / Settle                    11.4 ms                6.1 ms       ▼▼ -46.49% (improved)
+Time-To-First-Render (TTFR)             142.0 ms              141.5 ms       ~  -0.35%
+Time-To-Ready (Interactive)             189.5 ms              188.1 ms       ~  -0.73%
+First 60-Frame Mean                      7.10 ms               7.48 ms       ▲▲  +5.35% (REGRESSION)
+Steady-State 600-Frame Mean              6.94 ms               6.95 ms       ~  +0.14%
+
+2. Global Semantic Markers (Aggregated host CPU time)
+─────────────────────────────────────────────────────────────────────────────────────────────
+Marker                               Left (zkno)         Right (@curr)       Deviation
+─────────────────────────────────────────────────────────────────────────────────────────────
+markers.text_cache                       4.82 ms               2.10 ms       ▼▼ -56.43% (improved)
+markers.layout_resolve                   6.12 ms               6.48 ms       ▲▲  +5.88% (REGRESSION)
+markers.raster_batch                     2.40 ms               2.42 ms       ~  +0.83%
+markers.gpu_upload                       1.05 ms               1.12 ms       ▲▲  +6.66% (REGRESSION)
+
+3. Scenario Summary (Primary Metrics)
+─────────────────────────────────────────────────────────────────────────────────────────────
+Scenario ID                   Primary Metric       Left (zkno)    Right (@curr)   Deviation
+─────────────────────────────────────────────────────────────────────────────────────────────
+table.create-10k              Wall Time               14.20 ms         13.41 ms   ▼▼  -5.56%
+table.append-1k               Wall Time                1.82 ms          1.80 ms   ~  -1.09%
+table.update-10th             Wall Time                0.91 ms          1.15 ms   ▲▲ +26.37%
+table.swap-1                  Wall Time                0.12 ms          0.11 ms   ▼▼  -8.33%
+table.remove-1                Wall Time                0.09 ms          0.09 ms   ~   0.00%
+scroll.virtual                Scroll p99               7.87 ms          7.90 ms   ~  +0.38%
+resize.large                  Mean FPS              138.40 fps       143.10 fps   ▲   +3.39%
+
+4. Global System Footprint
+─────────────────────────────────────────────────────────────────────────────────────────────
+Peak RSS Memory                        124.5 MiB             123.8 MiB       ~  -0.56%
+Workload CPU (User / Sys)          0.92s / 0.12s         0.90s / 0.12s       ~  -2.17%
+GPU Utilization (Mean)                     19.2%                 20.5%       ▲▲  +6.77% (REGRESSION)
+─────────────────────────────────────────────────────────────────────────────────────────────
+OVERALL: 4 CRITICAL REGRESSIONS detected (> +5.0% cost increase)
+```
+
+---
+
+### 5.2 Scenario Drill-Down (`riode-bench diff scroll.virtual -r zkno`)
+Targeting a single scenario filters out unrelated aggregates and reveals full statistical distributions, frame pacing percentiles, and scenario-specific markers.
+
+```text
+Scenario Diff: scroll.virtual
+Comparing: zkno (main) -> @current (dirty)
+Config: 100,000 synthetic rows, 600 scroll steps @ 144Hz
+
+1. Latency & Pacing Distribution
+─────────────────────────────────────────────────────────────────────────────────────────────
+Metric                               Left (zkno)         Right (@curr)       Deviation
+─────────────────────────────────────────────────────────────────────────────────────────────
+Time-To-First-Render (TTFR)             155.1 ms              152.0 ms       ~  -1.99%
+First 60-Frame Mean                      7.02 ms               7.01 ms       ~  -0.14%
+Steady Scroll p50                        6.95 ms               6.95 ms       ~   0.00%
+Steady Scroll p95                        7.15 ms               7.14 ms       ~  -0.13%
+Steady Scroll p99                        7.87 ms               7.92 ms       ~  +0.63%
+Max Frame Latency                       13.88 ms             11.20 ms        ▼▼ -19.30% (improved)
+Dropped Frames (> 11.1ms)                      2                     0       ▼▼ -100.0%
+
+2. Demanded Semantic Markers (Scenario Host Time)
+─────────────────────────────────────────────────────────────────────────────────────────────
+Marker                               Left (zkno)         Right (@curr)       Deviation
+─────────────────────────────────────────────────────────────────────────────────────────────
+markers.text_cache (p95)                 0.18 ms               0.08 ms       ▼▼ -55.55%
+markers.layout_resolve (p95)             1.42 ms               1.47 ms       ▲   +3.52% (noticeable)
+markers.raster_batch (p95)               0.98 ms               0.99 ms       ~  +1.02%
+markers.gpu_upload (p95)                 0.45 ms               0.46 ms       ~  +2.22%
+
+3. Resource Footprint
+─────────────────────────────────────────────────────────────────────────────────────────────
+Peak RSS Memory                        118.2 MiB             118.0 MiB       ~  -0.16%
+GPU Utilization                            14.2%                 14.1%       ~  -0.70%
+─────────────────────────────────────────────────────────────────────────────────────────────
+Result: OK (0 critical regressions)
+```
+
+---
+
+### 5.3 Dedicated Resize Scenario (`riode-bench diff resize.large -r @last`)
+Resize performance is inspected through a dedicated scenario measuring framerate consistency, frame spikes, and surface reallocations during dynamic window resizing.
+
+```text
+Scenario Diff: resize.large
+Comparing: @last -> @current (dirty)
+Workload: 800x600 -> 3840x2160 continuous linear ramp over 4.0s @ 144Hz
+
+─────────────────────────────────────────────────────────────────────────────────────────────
+Metric                               Left (@last)        Right (@curr)       Deviation
+─────────────────────────────────────────────────────────────────────────────────────────────
+Render Rate (Mean FPS)                 138.4 fps             143.1 fps       ▲   +3.39% (improved)
+Frametime Jitter (StdDev)                1.42 ms               0.82 ms       ▼▼ -42.25% (smoother)
+Worst Frame Spike                       19.42 ms               9.12 ms       ▼▼ -53.03% (jitter gone)
+Dropped / Lagged Frames                       12                     2       ▼▼ -83.33%
+Buffer Surface Reallocations                   8                     8       ~   0.00%
+markers.gpu_upload (Sum)                 42.1 ms               28.5 ms       ▼▼ -32.30%
+─────────────────────────────────────────────────────────────────────────────────────────────
+Result: OK
+```
+
+---
+
+### 5.4 Multi-Candidate Comparison (`riode-bench compare ...`)
+For competitive bake-offs or side-by-side branch comparisons, `compare` aligns three or more targets in a compact table. Best-in-class values are highlighted with a star (`★`).
+
+```sh
+    riode-bench compare scroll.virtual --candidate appkit --candidate gpui --candidate zkno
+      --candidate @current --candidate slint --candidate qt6
+```
+
+For `diff`, `-l/--left` and `-r/--right` each take exactly one revision
+selector. For `compare`, candidates are repeatable `--candidate <REV>` options
+(at least three); comma-separated values are not accepted. `@current` means the
+current checkout including tracked and untracked changes, and is labeled dirty;
+it is not equivalent to its `HEAD` commit.
+
+Metric selectors are qualified IDs (for example `frame.total_ns.p95`,
+`marker.layout_resolve.p95`, or `process.rss_peak`), not bare statistic names.
+Every metric declares its unit, aggregation, and whether lower or higher is
+better. Missing or unsupported values are rendered as unavailable and excluded
+from aggregates, never converted to zero. Strict comparison reports exact
+incompatible environment/configuration fields; `--exploratory` allows the
+comparison but labels it uncontrolled.
+
+```text
+Workload: scroll.virtual (100,000 synthetic rows, 600 scroll steps @ 144Hz)
+Host: Apple M4 Max (16 Cores), 36 GiB RAM | Display: 5K @ 144Hz
+
+Candidate        First Frame (p50/p95)     Ready Time      Scroll p50/p95        Scroll p99 (Max)      RSS Peak      Binary Size
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+AppKit (Native)   155.1 ms / 165.8 ms       194.3 ms       6.95 ms / 7.15 ms     7.87 ms (13.88 ms)   124.3 MiB        0.5 MiB
+GPUI 0.2.2        152.5 ms / 159.6 ms       219.1 ms       6.95 ms / 7.41 ms     8.29 ms ( 8.61 ms)   125.5 MiB        3.8 MiB
+Riode (zkno)      148.0 ms / 152.1 ms       189.5 ms       6.95 ms / 7.15 ms     7.87 ms (11.20 ms)   124.5 MiB        4.2 MiB
+Riode (@curr)   ★ 141.2 ms / 148.0 ms     ★ 182.4 ms     ★ 6.94 ms / 7.02 ms   ★ 7.41 ms ( 7.92 ms) ★ 112.1 MiB        4.1 MiB
+Slint + FemtoVG   190.2 ms / 252.4 ms       295.6 ms       6.95 ms / 7.10 ms    13.82 ms (16.09 ms)   117.6 MiB        9.1 MiB
+Qt 6 Widgets      201.8 ms / 236.6 ms       282.2 ms       8.36 ms / 10.03 ms   10.93 ms (11.73 ms)   214.5 MiB       22.1 MiB
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+★ Best performance recorded in class.
+```
+
+---
+
+## 6. Deviation Brackets & Exit Code Rules
+
+For each metric, compare the selected summary value using its declared
+direction. For cost metrics (durations, frametimes, and memory), the signed
+percentage change is `(right - left) / left * 100`; throughput metrics use the
+inverse direction. Values within ±2% are stable, values from ±2% through ±5%
+are noticeable, and only a cost increase strictly greater than 5% is critical.
+An absent or zero left baseline has no percentage delta and cannot trigger the
+regression exit code; render it as not comparable. Thresholds apply to the
+selected summary statistic, not individual raw samples.
+
+For cost metrics:
+
+| Deviation Range | Symbol | Color | Severity | Exit Code (`--fail-on-regression`) |
+| :--- | :--- | :--- | :--- | :--- |
+| $\le -5.0\%$ | `▼▼` | Green | Major improvement | `0` |
+| $-5.0\% \text{ to } -2.0\%$ | `▼` | Green | Noticeable improvement | `0` |
+| $-2.0\% \text{ to } +2.0\%$ | `~` | Gray / Dim | Stable / Within noise floor | `0` |
+| $+2.0\% \text{ to } +5.0\%$ | `▲` | Yellow | Noticeable regression warning | `0` |
+| $> +5.0\%$ | `▲▲` | Bold Red | **Critical regression** | `1` |
+
+*(For throughput metrics such as FPS, the directional polarity and symbols are automatically inverted).*
+
+The implemented `compare`/`diff` `--fail-on-regression` policy uses the run
+median (`p50`) and the manifest's `critical_pct`: only a cost increase strictly
+greater than that boundary exits nonzero. A zero baseline is not comparable and
+cannot trigger failure; a selected metric missing on either side is an error,
+never a zero. Paired-repetition comparisons first take each run's p50, then the
+nearest-rank median across those run-level p50s. The option is opt-in; ordinary
+comparisons remain descriptive.
+
+For throughput metrics such as FPS, invert the cost direction: increases are
+improvements and decreases are regressions. GPU utilization, GPU execution
+time, OS window appearance, and binary size are platform/tool-dependent; omit
+or mark them unavailable when the source was not collected. Never infer them
+from CPU timings.

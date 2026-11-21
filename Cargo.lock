@@ -3204,11 +3204,14 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "fjall",
+ "libc",
  "postcard",
  "riode-core",
  "ron",
  "serde",
  "serde_json",
+ "signal-hook",
+ "winit",
 ]
 
 [[package]]
@@ -3461,6 +3464,15 @@ name = "scroll-demo"
 version = "0.2.0"
 dependencies = [
  "pollster",
+ "riode-engine-wgpu",
+ "riode-shader",
+ "riode-shared",
+]
+
+[[package]]
+name = "scroll-demo-bench"
+version = "0.1.0"
+dependencies = [
  "riode-bench",
  "riode-engine-wgpu",
  "riode-shader",

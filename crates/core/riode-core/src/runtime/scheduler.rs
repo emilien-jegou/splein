@@ -77,6 +77,7 @@ impl FrameScheduler {
         window_constraints: Constraints,
         layout_result: &mut LayoutResult,
     ) -> FrameStats {
+        let _probe = crate::runtime::semantic_probe(crate::runtime::Marker::LayoutResolve);
         // No epoch bump here by design: the abs-tx memo stays valid across
         // frames until something actually mutates geometry (every mutation
         // path bumps — marks, placements, reparenting). A per-frame bump

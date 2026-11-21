@@ -1,0 +1,100 @@
+// Responsibility: Minimal scroll content used only by benchmark scenarios.
+
+use riode::prelude::*;
+use riode_shader::Fill;
+
+pub const SCROLL_VIEW_ROW_COUNT: usize = 24;
+pub const SCROLL_VIEW_ROW_HEIGHT: f32 = 48.0;
+pub const VIRTUAL_ROW_COUNT: usize = 100_000;
+pub const VIRTUAL_ROW_HEIGHT: f32 = 36.0;
+pub const AUTO_SCROLL_HZ: u32 = 120;
+pub const AUTO_SCROLL_STEP_PX: f32 = 2.0;
+
+fn scenario() -> String {
+    std::env::var("RIODE_BENCH_SCENARIO").unwrap_or_default()
+}
+
+fn selected_size() -> usize {
+    std::env::var("RIODE_BENCH_SIZE")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|count| *count > 0)
+        .unwrap_or(VIRTUAL_ROW_COUNT)
+}
+
+pub fn is_scrollview_scale() -> bool {
+    scenario() == "scroll-demo.scrollview_scale"
+}
+
+pub fn is_virtual_scroll() -> bool {
+    scenario() == "scroll-demo.virtual_scroll"
+}
+
+pub fn scrollview_row_count() -> usize {
+    if is_scrollview_scale() {
+        selected_size()
+    } else {
+        SCROLL_VIEW_ROW_COUNT
+    }
+}
+
+pub fn virtual_row_count() -> usize {
+    if is_scrollview_scale() {
+        VIRTUAL_ROW_COUNT
+    } else {
+        selected_size()
+    }
+}
+
+#[component]
+pub fn LinearScrollWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoElement {
+    view! {
+        <ScrollView width="fill" height="fill" handle={handle}>
+            <g col w=1200.0 h={row_count as f32 * SCROLL_VIEW_ROW_HEIGHT}>
+                <for index in 0..row_count>
+                    <LinearScrollRow index={index} />
+                </for>
+            </g>
+        </ScrollView>
+    }
+}
+
+#[component]
+pub fn VirtualListWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoElement {
+    view! {
+        <VirtualScrollView
+            width="fill"
+            height="fill"
+            len={row_count}
+            row_height={VIRTUAL_ROW_HEIGHT}
+            handle={handle}
+            row={|index| {
+                view! { <VirtualScrollRow index={index} /> }.into_element()
+            }}
+        />
+    }
+}
+
+#[component(name = "scroll_bench::LinearScrollRow")]
+pub fn LinearScrollRow(index: usize) -> impl IntoElement {
+    let color = if index % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC };
+    view! {
+        <g row w=1200.0 h={SCROLL_VIEW_ROW_HEIGHT} material={Fill::solid(color)}>
+            <text s=14 color={0x0A0A0A}>
+                {format!("row {index:05} — pack my box with five dozen liquor jugs")}
+            </text>
+        </g>
+    }
+}
+
+#[component(name = "scroll_bench::VirtualScrollRow")]
+pub fn VirtualScrollRow(index: usize) -> impl IntoElement {
+    let color = if index % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC };
+    view! {
+        <g row w="fill" h={VIRTUAL_ROW_HEIGHT} material={Fill::solid(color)}>
+            <text s=14 color={0x0A0A0A}>
+                {format!("row {index:05} — pack my box with five dozen liquor jugs")}
+            </text>
+        </g>
+    }
+}

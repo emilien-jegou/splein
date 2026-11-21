@@ -32,6 +32,10 @@
 !apps/*
 !apps/**/*
 
+!bench/
+!bench/*
+!bench/**/*
+
 !crates/
 !crates/*
 !crates/**/*

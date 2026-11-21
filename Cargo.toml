@@ -12,6 +12,7 @@ members = [
   "crates/riode-bench",
   "crates/maio/*",
   "plugins/riode-shader-glue",
+  "bench/*",
   "examples/*",
 ]
 

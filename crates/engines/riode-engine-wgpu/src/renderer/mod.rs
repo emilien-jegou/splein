@@ -409,6 +409,8 @@ impl WgpuRenderer {
         damage: &DamageRegion,
         present_view: Option<&wgpu::TextureView>,
     ) -> Result<riode::runtime::RendererCounters, BackendError> {
+        let _raster_batch_probe =
+            riode::runtime::semantic_probe(riode::runtime::Marker::RasterBatch);
         let clear = if self.clear_next {
             self.clear_next = false;
             true
@@ -602,10 +604,12 @@ impl WgpuRenderer {
 
         // Resolve the frame's batched atlas uploads before anything submits:
         // every dirty glyph cell reaches the GPU in one write_texture.
+        let _gpu_upload_probe = riode::runtime::semantic_probe(riode::runtime::Marker::GpuUpload);
         let upload_started = measure_renderer_timing.then(std::time::Instant::now);
         self.atlas.flush(&self.gpu.queue);
 
         let upload_bytes = self.upload_vertex_buffers();
+        drop(_gpu_upload_probe);
         let upload_cpu_ns =
             upload_started.map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64);
 

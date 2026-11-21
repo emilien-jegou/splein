@@ -2,7 +2,7 @@ use fjall::{CompressionType, Database, Keyspace, KeyspaceCreateOptions, PersistM
 use serde::{de::DeserializeOwned, Serialize};
 use std::path::Path;
 
-const SCHEMA_VERSION: u32 = 2;
+const SCHEMA_VERSION: u32 = 3;
 const CHUNK_SIZE: usize = 256;
 
 /// Fjall-backed benchmark run store.
@@ -238,6 +238,24 @@ impl BenchStore {
         self.read_chunks(&self.events, b'E', run_id)
     }
 
+    /// Load persisted frame samples through the typed run-query interface.
+    pub fn frame_samples(&self, run_id: &str) -> Result<Vec<super::FrameRecord>, String> {
+        Ok(self
+            .read_frame_chunks(run_id)?
+            .into_iter()
+            .flatten()
+            .collect())
+    }
+
+    /// Load persisted event samples through the typed run-query interface.
+    pub fn event_samples(&self, run_id: &str) -> Result<Vec<super::EventRecord>, String> {
+        Ok(self
+            .read_event_chunks(run_id)?
+            .into_iter()
+            .flatten()
+            .collect())
+    }
+
     pub fn for_each_event_chunk<T: DeserializeOwned>(
         &self,
         run_id: &str,
@@ -290,18 +308,17 @@ impl BenchStore {
         }
         serde_json::from_slice::<serde_json::Value>(summary_json)
             .map_err(|error| format!("invalid run summary JSON: {error}"))?;
-        self.runs
-            .insert(run_key(run_id, b"summary"), summary_json)
-            .map_err(db_error)?;
-        self.db.persist(PersistMode::SyncAll).map_err(db_error)?;
         let status = if dropped_records == 0 {
             b"complete".as_slice()
         } else {
             b"incomplete".as_slice()
         };
-        self.runs
-            .insert(run_key(run_id, b"status"), status)
-            .map_err(db_error)?;
+        // Publish the summary and terminal status as one atomic database batch:
+        // readers must never observe a complete run without its summary.
+        let mut batch = self.db.batch();
+        batch.insert(&self.runs, run_key(run_id, b"summary"), summary_json);
+        batch.insert(&self.runs, run_key(run_id, b"status"), status);
+        batch.commit().map_err(db_error)?;
         self.db.persist(PersistMode::SyncAll).map_err(db_error)
     }
 
@@ -475,6 +492,92 @@ mod tests {
         assert_eq!(events[0].name, "legacy");
         assert_eq!(events[0].value, None);
         assert_eq!(events[1].value, Some(super::super::BenchValue::U64(12)));
+        assert_eq!(
+            u32::from_be_bytes(
+                store
+                    .meta
+                    .get(b"schema_version")
+                    .unwrap()
+                    .unwrap()
+                    .as_ref()
+                    .try_into()
+                    .unwrap()
+            ),
+            SCHEMA_VERSION
+        );
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn finishing_run_publishes_summary_with_terminal_status() {
+        let root = std::env::temp_dir().join(format!(
+            "riode-bench-finish-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let store = BenchStore::open(&root).unwrap();
+
+        store.ensure_run("complete-run").unwrap();
+        store
+            .finish_run("complete-run", br#"{"dropped_records":0}"#, 0)
+            .unwrap();
+        assert_eq!(store.status("complete-run").unwrap(), "complete");
+        assert_eq!(
+            store.summary("complete-run").unwrap(),
+            br#"{"dropped_records":0}"#
+        );
+
+        store.ensure_run("incomplete-run").unwrap();
+        store
+            .finish_run("incomplete-run", br#"{"dropped_records":1}"#, 1)
+            .unwrap();
+        assert_eq!(store.status("incomplete-run").unwrap(), "incomplete");
+        assert_eq!(
+            store.summary("incomplete-run").unwrap(),
+            br#"{"dropped_records":1}"#
+        );
+
+        drop(store);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn schema_two_database_advances_without_rewriting_legacy_samples() {
+        let root = std::env::temp_dir().join(format!(
+            "riode-bench-v2-upgrade-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        {
+            let db = Database::builder(&root).open().unwrap();
+            let meta = db.keyspace("meta", KeyspaceCreateOptions::default).unwrap();
+            let frames = db
+                .keyspace("frames", KeyspaceCreateOptions::default)
+                .unwrap();
+            meta.insert(b"schema_version", 2u32.to_be_bytes()).unwrap();
+            let frame = super::super::FrameRecord {
+                frame_id: 9,
+                total_ns: 123,
+                ..Default::default()
+            };
+            frames
+                .insert(
+                    sample_key("old-run", b'F', 0),
+                    postcard::to_stdvec(&vec![frame]).unwrap(),
+                )
+                .unwrap();
+            db.persist(PersistMode::SyncAll).unwrap();
+        }
+
+        let store = BenchStore::open(&root).unwrap();
+        assert_eq!(store.frame_samples("old-run").unwrap()[0].total_ns, 123);
         assert_eq!(
             u32::from_be_bytes(
                 store
