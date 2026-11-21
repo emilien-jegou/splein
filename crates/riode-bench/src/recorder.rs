@@ -562,7 +562,7 @@ pub struct BenchExtension {
     demanded_markers: Vec<Marker>,
     observed_markers: BTreeSet<Marker>,
     resize_ramp: Option<ResizeRampState>,
-    window_appeared: bool,
+    window_appearance_status_recorded: bool,
     first_render: bool,
     demanded_metrics: BTreeSet<String>,
     process_cpu_start: Option<(Instant, u64, u64)>,
@@ -735,7 +735,7 @@ impl BenchExtension {
                 demanded_markers,
                 observed_markers: BTreeSet::new(),
                 resize_ramp,
-                window_appeared: false,
+                window_appearance_status_recorded: false,
                 first_render: false,
                 demanded_metrics: extension_demanded_metrics,
                 process_cpu_start: None,
@@ -761,6 +761,35 @@ impl BenchExtension {
     /// When demanded, startup latency ends at the first successful presentation.
     pub fn set_process_started_at(&mut self, started_at: Instant) {
         self.process_started_at = Some(started_at);
+    }
+
+    fn observe_window_visibility(&mut self, visibility: Option<bool>) {
+        if self.window_appearance_status_recorded {
+            return;
+        }
+        match visibility {
+            Some(true) => {
+                let status = match self
+                    .handle
+                    .milestone(Milestone::WindowAppeared, MilestoneOrigin::Backend)
+                {
+                    Ok(()) => "available: native visibility query returned true".to_owned(),
+                    Err(error) => format!(
+                        "unavailable: native visibility was reported but milestone was rejected: {error}"
+                    ),
+                };
+                self.window_appearance_status_recorded = true;
+                let _ = self.handle.set_metadata("window_appeared_status", status);
+            }
+            Some(false) => {}
+            None => {
+                self.window_appearance_status_recorded = true;
+                let _ = self.handle.set_metadata(
+                    "window_appeared_status",
+                    "unavailable: platform does not expose native window visibility",
+                );
+            }
+        }
     }
 }
 
@@ -799,15 +828,7 @@ fn finish_process_cpu_measurement(
 
 impl AppExtension for BenchExtension {
     fn on_window(&mut self, window: &winit::window::Window, _engine: &mut riode::runtime::Engine) {
-        if !self.window_appeared && !self.first_render && window.is_visible() == Some(true) {
-            if self
-                .handle
-                .milestone(Milestone::WindowAppeared, MilestoneOrigin::Backend)
-                .is_ok()
-            {
-                self.window_appeared = true;
-            }
-        }
+        self.observe_window_visibility(window.is_visible());
         let Some(ramp) = self.resize_ramp.as_mut() else {
             return;
         };
@@ -983,6 +1004,12 @@ impl AppExtension for BenchExtension {
 
 impl Drop for BenchExtension {
     fn drop(&mut self) {
+        if !self.window_appearance_status_recorded {
+            let _ = self.handle.set_metadata(
+                "window_appeared_status",
+                "unavailable: native API did not report the window visible",
+            );
+        }
         if self
             .demanded_metrics
             .contains("system.process_start_to_first_render_ns")
@@ -2135,6 +2162,34 @@ mod tests {
             summary["metadata"]["process_startup_status"]["String"],
             "available: process main entry to successful presentation"
         );
+        drop(store);
+        fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
+    fn unsupported_window_visibility_is_reported_without_fabricating_a_milestone() {
+        let path = std::env::temp_dir().join(format!(
+            "riode-bench-window-visibility-test-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let (mut extension, handle) =
+            BenchExtension::create_inner(&path, "window-visibility-run", None).unwrap();
+        extension.observe_window_visibility(None);
+        drop(extension);
+        handle.finish();
+
+        let store = BenchStore::open(&path).unwrap();
+        let summary: serde_json::Value =
+            serde_json::from_slice(&store.summary("window-visibility-run").unwrap()).unwrap();
+        assert_eq!(
+            summary["metadata"]["window_appeared_status"]["String"],
+            "unavailable: platform does not expose native window visibility"
+        );
+        assert!(summary["milestones"].get("window_appeared").is_none());
         drop(store);
         fs::remove_dir_all(path).unwrap();
     }

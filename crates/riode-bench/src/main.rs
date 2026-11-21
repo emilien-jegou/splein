@@ -185,8 +185,7 @@ fn run() -> Result<(), String> {
             };
             let metrics = if metrics.is_empty() {
                 let mut defaults = vec![scenario_definition.primary_metric.metric.id().to_owned()];
-                let startup_metric =
-                    config::MetricId::SystemProcessStartToFirstRenderNs.id();
+                let startup_metric = config::MetricId::SystemProcessStartToFirstRenderNs.id();
                 if scenario_definition
                     .demanded_metrics
                     .iter()
@@ -631,6 +630,20 @@ fn show_run(
                     distribution["p95"].as_f64().unwrap_or_default(),
                     distribution["max"].as_f64().unwrap_or_default(),
                 );
+            }
+            for (milestone, details) in summary["milestones"].as_object().into_iter().flatten() {
+                println!(
+                    "{milestone}: {} ns (origin={})",
+                    details["elapsed_ns"].as_u64().unwrap_or_default(),
+                    details["origin"].as_str().unwrap_or("unknown"),
+                );
+            }
+            if summary["milestones"].get("window_appeared").is_none() {
+                if let Some(status) =
+                    summary["metadata"]["window_appeared_status"]["String"].as_str()
+                {
+                    println!("window_appeared: {status}");
+                }
             }
             for (metric, details) in summary["semantic_metrics"]
                 .as_object()

@@ -127,6 +127,9 @@ The benchmark extension records `window_appeared` only when the native window
 API reports it visible, and records `first_render` after the backend successfully
 completes presentation. It does not infer `visual_settled` from frame idleness;
 that milestone remains an explicit client event.
+When the platform does not expose a native visibility query (for example,
+winit's Wayland backend returns `None`), the milestone remains absent and
+`window_appeared_status` records the reason instead of inventing a timestamp.
 
 ---
 
