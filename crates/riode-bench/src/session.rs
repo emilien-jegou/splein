@@ -170,7 +170,7 @@ pub(super) struct MetadataView {
     pub(super) required_actions: Vec<String>,
     pub(super) demanded_markers: Vec<String>,
     pub(super) demanded_metrics: Vec<String>,
-    pub(super) timeseries: Option<Vec<MetadataTimeseriesView>>,
+    pub(super) timeseries: Vec<MetadataTimeseriesView>,
     pub(super) scenario_parameters: BTreeMap<String, ParameterValue>,
     pub(super) warmup_frames: u64,
     pub(super) sample_frames: u64,
@@ -273,11 +273,7 @@ impl StoreSession {
         let bytes = self.store()?.metadata(run_id)?;
         let parsed: MetadataView =
             serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
-        let shape = if parsed
-            .timeseries
-            .as_ref()
-            .is_some_and(|declarations| !declarations.is_empty())
-        {
+        let shape = if !parsed.timeseries.is_empty() {
             RunDataShape::SummaryOnly
         } else {
             RunDataShape::RawChunks

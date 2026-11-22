@@ -3991,64 +3991,9 @@ fn action_values(
     store: &BenchStore,
     run_id: &str,
 ) -> Result<(BTreeMap<String, Vec<f64>>, BTreeMap<String, Vec<f64>>), String> {
-    let summary: serde_json::Value =
+    let summary: session::SummaryView =
         serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
-    if summary["action_samples"].is_object() {
-        let durations = serde_json::from_value(summary["action_samples"].clone())
-            .map_err(|error| format!("invalid action sample summary: {error}"))?;
-        let present = serde_json::from_value(summary["action_present_samples"].clone())
-            .map_err(|error| format!("invalid action-present sample summary: {error}"))?;
-        return Ok((durations, present));
-    }
-    let mut durations = BTreeMap::<String, Vec<f64>>::new();
-    let mut present_latencies = BTreeMap::<String, Vec<f64>>::new();
-    let mut starts = BTreeMap::<u64, (String, u64, u64)>::new();
-    let mut pending_present = Vec::<(String, u64, u64)>::new();
-    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
-        for event in chunk {
-            match event.kind.as_str() {
-                "action_start" => {
-                    if let Some(BenchValue::U64(sequence)) = event.value {
-                        starts.insert(sequence, (event.name, event.elapsed_ns, event.frame_id));
-                    }
-                }
-                "action_end" => {
-                    let sequence = match event.value {
-                        Some(BenchValue::U64(sequence)) => Some(sequence),
-                        _ => None,
-                    };
-                    if let Some((name, started_ns, _)) =
-                        sequence.and_then(|sequence| starts.remove(&sequence))
-                    {
-                        if event.elapsed_ns >= started_ns {
-                            durations
-                                .entry(name.clone())
-                                .or_default()
-                                .push((event.elapsed_ns - started_ns) as f64);
-                        }
-                    }
-                    pending_present.push((event.name, event.elapsed_ns, event.frame_id));
-                }
-                "frame_present" => {
-                    let mut pending = Vec::with_capacity(pending_present.len());
-                    for (name, ended_ns, action_frame_id) in pending_present.drain(..) {
-                        if event.frame_id > action_frame_id && event.elapsed_ns >= ended_ns {
-                            present_latencies
-                                .entry(name)
-                                .or_default()
-                                .push((event.elapsed_ns - ended_ns) as f64);
-                        } else {
-                            pending.push((name, ended_ns, action_frame_id));
-                        }
-                    }
-                    pending_present = pending;
-                }
-                _ => {}
-            }
-        }
-        Ok(())
-    })?;
-    Ok((durations, present_latencies))
+    Ok((summary.action_samples, summary.action_present_samples))
 }
 
 fn session_action_values(
@@ -4075,64 +4020,18 @@ fn treatment_action_values(
     store: &BenchStore,
     run_id: &str,
 ) -> Result<TreatmentActionSamples, String> {
-    let summary: serde_json::Value =
+    let summary: session::SummaryView =
         serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
-    if let Some(series) = summary["treatment_action_samples"].as_array() {
-        let mut samples = TreatmentActionSamples::new();
-        for item in series {
-            let retained: TreatmentActionSeries = serde_json::from_value(item.clone())
-                .map_err(|error| format!("invalid treatment action series: {error}"))?;
-            samples.insert(
-                (retained.treatment, retained.value, retained.action),
-                retained.samples,
-            );
-        }
-        return Ok(samples);
-    }
-    let mut samples = TreatmentActionSamples::new();
-    let mut active_treatment: Option<(String, String)> = None;
-    let mut action_starts = BTreeMap::<u64, (String, u64, Option<(String, String)>)>::new();
-    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
-        for event in chunk {
-            match event.kind.as_str() {
-                "treatment_start" => {
-                    let value =
-                        serde_json::to_string(&event.value).map_err(|error| error.to_string())?;
-                    active_treatment = Some((event.name, value));
-                }
-                "treatment_end" => active_treatment = None,
-                "action_start" => {
-                    if let Some(BenchValue::U64(sequence)) = event.value {
-                        action_starts.insert(
-                            sequence,
-                            (event.name, event.elapsed_ns, active_treatment.clone()),
-                        );
-                    }
-                }
-                "action_end" => {
-                    let sequence = match event.value {
-                        Some(BenchValue::U64(sequence)) => Some(sequence),
-                        _ => None,
-                    };
-                    if let Some((name, started_ns, treatment)) =
-                        sequence.and_then(|sequence| action_starts.remove(&sequence))
-                    {
-                        if let (Some((treatment_name, treatment_value)), true) =
-                            (treatment, event.elapsed_ns >= started_ns)
-                        {
-                            samples
-                                .entry((treatment_name, treatment_value, name))
-                                .or_default()
-                                .push((event.elapsed_ns - started_ns) as f64);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        Ok(())
-    })?;
-    Ok(samples)
+    Ok(summary
+        .treatment_action_samples
+        .into_iter()
+        .map(|series| {
+            (
+                (series.treatment, series.value, series.action),
+                series.samples,
+            )
+        })
+        .collect())
 }
 
 fn session_treatment_action_values(
@@ -5839,12 +5738,22 @@ mod tests {
             "dropped_records": 0,
             "frame_count": 1,
             "event_count": 2,
-            "metrics": {"frame.total_ns": {"count": 1}},
+            "metrics": {"frame.total_ns": {
+                "count": 1, "mean": 100.0, "min": 100.0, "p50": 100.0,
+                "p90": 100.0, "p95": 100.0, "p99": 100.0, "max": 100.0
+            }},
+            "startup_frame_total_ns": [],
             "actions": {},
             "action_to_present": {},
             "action_samples": {},
             "action_present_samples": {},
-            "semantic_metrics": {"marker.text_cache": {"distribution": {"count": 1}}},
+            "treatment_action_samples": [],
+            "process_memory": null,
+            "system_metrics": {},
+            "semantic_metrics": {"marker.text_cache": {"distribution": {
+                "count": 1, "mean": 5.0, "min": 5.0, "p50": 5.0,
+                "p90": 5.0, "p95": 5.0, "p99": 5.0, "max": 5.0
+            }}},
             "marker_availability": {"text_cache": {"status": "available"}},
             "milestones": {},
             "timeseries": {
@@ -6209,6 +6118,9 @@ mod tests {
                     "active_treatments": [],
                     "scenarios_started": ["scene"],
                     "scenarios_ended": ["scene"],
+                    "startup_frame_total_ns": [],
+                    "process_memory": null,
+                    "system_metrics": {},
                     "metrics": frame_summary_json(&frame_samples),
                     "actions": named_summary_json(&action_summaries),
                     "action_to_present": named_summary_json(&action_summaries),
@@ -6240,7 +6152,7 @@ mod tests {
                     "marker_availability": {"text_cache": {"status": "available"}},
                     "milestones": {},
                     "timeseries": {"marker.text_cache": [{"sample_index": 1, "frame_id": 1, "value": 0.0}]},
-                    "metadata": {"logical_rows": 250}
+                    "metadata": {"logical_rows": {"U64": 250}}
                 }))
                 .unwrap(),
                 0,
@@ -6282,6 +6194,9 @@ mod tests {
                     "active_treatments": [],
                     "scenarios_started": ["scene"],
                     "scenarios_ended": ["scene"],
+                    "startup_frame_total_ns": [],
+                    "process_memory": null,
+                    "system_metrics": {},
                     "metrics": frame_summary_json(&large_frame_samples),
                     "actions": named_summary_json(&action_summaries),
                     "action_to_present": named_summary_json(&action_summaries),
@@ -6313,7 +6228,7 @@ mod tests {
                     "marker_availability": {"text_cache": {"status": "available"}},
                     "milestones": {},
                     "timeseries": {"marker.text_cache": [{"sample_index": 1, "frame_id": 1, "value": 0.0}]},
-                    "metadata": {"logical_rows": 500}
+                    "metadata": {"logical_rows": {"U64": 500}}
                 }))
                 .unwrap(),
                 0,
