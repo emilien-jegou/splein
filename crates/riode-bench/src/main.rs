@@ -809,7 +809,7 @@ fn print_all_stats_diff(
                 let before_run = load_run(session, before_id)?;
                 let after_run = load_run(session, after_id)?;
                 let mismatches = comparison_compatibility_mismatches(
-                    &store,
+                    session,
                     before_id,
                     after_id,
                     &before_run,
@@ -995,7 +995,7 @@ fn print_all_stats(
                 first.metadata["dirty_tree"].as_bool().unwrap_or(false),
             );
 
-            let backend = session_event_metadata_values(session, &store, &run_ids[0])?;
+            let backend = session_event_metadata_values(session, &run_ids[0])?;
             if host_header.is_none() {
                 let os = first.metadata["os"].as_str().unwrap_or("unknown OS");
                 let cpu = first.metadata["cpu_model"]
@@ -1920,53 +1920,26 @@ fn run_frame_times(
     if let Some(frame_times) = view.frame_times.get() {
         return Ok(frame_times.as_ref().clone());
     }
-    let summary = session.summary(run_id)?;
-    let mut frame_times = BTreeMap::<String, BTreeMap<u64, f64>>::new();
-    for (metric, points) in &summary.timeseries {
-        for point in points {
-            frame_times
-                .entry(metric.clone())
-                .or_default()
-                .insert(point.frame_id, point.value);
-        }
-    }
-    for frame in store.frame_samples(run_id)? {
-        for metric in [
-            "frame.total_ns",
-            "frame.reactivity_ns",
-            "frame.layout_ns",
-            "frame.spatial_ns",
-            "frame.compile_ns",
-            "frame.raster_ns",
-            "frame.present_ns",
-            "frame.scene_build_ns",
-            "frame.upload_cpu_ns",
-            "frame.encode_submit_cpu_ns",
-        ] {
-            if let Some(value) = frame_timing_ns(&frame, metric) {
-                frame_times
-                    .entry(metric.to_owned())
-                    .or_default()
-                    .insert(frame.frame_id, value);
-            }
-        }
-    }
-    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
-        for event in chunk {
-            if event.kind == "counter"
-                && event.name.starts_with("marker.")
-                && !event.name.ends_with(".calls")
-            {
-                if let Some(value) = numeric_event_value(event.value.as_ref()) {
+    let _metadata = session.metadata(run_id)?;
+    let frame_times = match view.shape.get().copied() {
+        Some(session::RunDataShape::SummaryOnly) => {
+            let summary = session.summary(run_id)?;
+            let mut frame_times = BTreeMap::<String, BTreeMap<u64, f64>>::new();
+            for (metric, points) in &summary.timeseries {
+                for point in points {
                     frame_times
-                        .entry(event.name)
+                        .entry(metric.clone())
                         .or_default()
-                        .insert(event.frame_id, value);
+                        .insert(point.frame_id, point.value);
                 }
             }
+            frame_times
         }
-        Ok(())
-    })?;
+        Some(session::RunDataShape::RawChunks) => {
+            legacy_run_data(session, store, run_id)?.frame_times.clone()
+        }
+        None => unreachable!("metadata read did not classify the run shape"),
+    };
     let _ = view.frame_times.set(std::rc::Rc::new(frame_times));
     Ok(view
         .frame_times
@@ -2036,7 +2009,7 @@ fn compare_runs_selected(
     let baseline = load_run(session, baseline_id)?;
     let candidate = load_run(session, candidate_id)?;
     let mismatches = comparison_compatibility_mismatches(
-        &store,
+        session,
         baseline_id,
         candidate_id,
         &baseline,
@@ -2088,7 +2061,7 @@ fn compare_runs_selected(
             } else {
                 candidate_id
             };
-            let reason = session_metric_unavailable_reason(session, &store, missing_run, metric)?
+            let reason = session_metric_unavailable_reason(session, missing_run, metric)?
                 .map(|reason| format!(": {reason}"))
                 .unwrap_or_default();
             return Err(format!(
@@ -2105,8 +2078,8 @@ fn compare_runs_selected(
         if baseline_values.is_empty() || candidate_values.is_empty() {
             continue;
         }
-        let before = distribution(&baseline_values);
-        let after = distribution(&candidate_values);
+        let before = session_metric_distribution(session, &store, baseline_id, metric)?;
+        let after = session_metric_distribution(session, &store, candidate_id, metric)?;
         let delta = after.p50 - before.p50;
         let (ci_low, ci_high) =
             bootstrap_median_delta_ci(&baseline_values, &candidate_values, metric);
@@ -2562,7 +2535,7 @@ fn compare_matrix(
     for candidate_id in candidate_ids {
         let candidate = load_run(session, candidate_id)?;
         let mismatches = comparison_compatibility_mismatches(
-            &store,
+            session,
             baseline_id,
             candidate_id,
             &baseline,
@@ -2681,7 +2654,7 @@ fn compare_small_run_groups(
         let before = load_run(session, baseline_id)?;
         let after = load_run(session, candidate_id)?;
         let mismatches = comparison_compatibility_mismatches(
-            &store,
+            session,
             baseline_id,
             candidate_id,
             &before,
@@ -2839,7 +2812,7 @@ fn format_comparison_matrix(
 }
 
 fn comparison_compatibility_mismatches(
-    store: &BenchStore,
+    session: &StoreSession,
     baseline_id: &str,
     candidate_id: &str,
     baseline: &LoadedRun,
@@ -2884,8 +2857,8 @@ fn comparison_compatibility_mismatches(
             (baseline.metadata[*field] != candidate.metadata[*field]).then_some(*label)
         })
         .collect();
-    let baseline_backend = event_metadata_values(store, baseline_id)?;
-    let candidate_backend = event_metadata_values(store, candidate_id)?;
+    let baseline_backend = session_event_metadata_values(session, baseline_id)?;
+    let candidate_backend = session_event_metadata_values(session, candidate_id)?;
     mismatches.extend(backend_metadata_mismatches(
         &baseline_backend,
         &candidate_backend,
@@ -2979,10 +2952,9 @@ fn compare_repeated_runs(
                 } else {
                     candidate_id
                 };
-                let reason =
-                    session_metric_unavailable_reason(session, &store, missing_id, metric)?
-                        .map(|reason| format!(": {reason}"))
-                        .unwrap_or_default();
+                let reason = session_metric_unavailable_reason(session, missing_id, metric)?
+                    .map(|reason| format!(": {reason}"))
+                    .unwrap_or_default();
                 return Err(format!(
                     "selected metric {metric:?} is unavailable in repetition {repetition}{reason}"
                 ));
@@ -2998,7 +2970,7 @@ fn compare_repeated_runs(
         let before = load_run(session, baseline_id)?;
         let after = load_run(session, candidate_id)?;
         let mismatches = comparison_compatibility_mismatches(
-            &store,
+            session,
             baseline_id,
             candidate_id,
             &before,
@@ -3333,7 +3305,6 @@ fn repeated_run_group(
     session: &StoreSession,
     run_ids: &[String],
 ) -> Result<BTreeMap<u64, String>, String> {
-    let store = session.store()?;
     let mut runs = BTreeMap::new();
     let mut reference_metadata: Option<serde_json::Value> = None;
     let mut reference_backend: Option<BTreeMap<String, BenchValue>> = None;
@@ -3369,7 +3340,7 @@ fn repeated_run_group(
                 "runs in repetition group differ in workload or environment metadata at {run_id:?}"
             ));
         }
-        let backend = session_event_metadata_values(session, &store, run_id)?;
+        let backend = session_event_metadata_values(session, run_id)?;
         if reference_backend
             .as_ref()
             .is_some_and(|reference| reference != &backend)
@@ -3821,7 +3792,7 @@ fn scale_runs(
     let mut reference_backend: Option<BTreeMap<String, BenchValue>> = None;
     for run_id in run_ids {
         let metadata = load_run(session, run_id)?.metadata;
-        let backend = session_event_metadata_values(session, &store, run_id)?;
+        let backend = session_event_metadata_values(session, run_id)?;
         if metadata["dirty_tree"] == true && !exploratory {
             return Err(format!("dirty-tree run {run_id:?} requires --exploratory"));
         }
@@ -4291,49 +4262,8 @@ fn backend_metadata_mismatches(
     .collect()
 }
 
-fn event_metadata_values(
-    store: &BenchStore,
-    run_id: &str,
-) -> Result<BTreeMap<String, BenchValue>, String> {
-    let summary: serde_json::Value =
-        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
-    if let Some(metadata) = summary["metadata"].as_object() {
-        let mut values = BTreeMap::new();
-        for (name, value) in metadata {
-            if !name.starts_with("backend_") {
-                continue;
-            }
-            let value = serde_json::from_value(value.clone())
-                .map_err(|error| format!("invalid stored metadata {name:?}: {error}"))?;
-            values.insert(name.clone(), value);
-        }
-        return Ok(values);
-    }
-    let mut values = BTreeMap::new();
-    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
-        for event in chunk {
-            if event.kind != "metadata" || !event.name.starts_with("backend_") {
-                continue;
-            }
-            let value = event
-                .value
-                .clone()
-                .ok_or_else(|| format!("backend metadata {:?} has no value", event.name))?;
-            if values.insert(event.name.clone(), value).is_some() {
-                return Err(format!(
-                    "run {run_id:?} contains duplicate backend metadata {:?}",
-                    event.name
-                ));
-            }
-        }
-        Ok(())
-    })?;
-    Ok(values)
-}
-
 fn session_event_metadata_values(
     session: &StoreSession,
-    _store: &BenchStore,
     run_id: &str,
 ) -> Result<BTreeMap<String, BenchValue>, String> {
     let view = session.run_view(run_id);
@@ -4412,24 +4342,15 @@ fn session_counter_values(
             );
         }
     }
-    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
-        for event in chunk {
-            if event.kind != "counter" || event.name == "process_rss_bytes" {
+    let _ = session.metadata(run_id)?;
+    if view.shape.get() == Some(&session::RunDataShape::RawChunks) {
+        for (name, values) in &legacy_run_data(session, store, run_id)?.counters {
+            if name.starts_with("marker.") && counters.contains_key(name) {
                 continue;
             }
-            if event.name.starts_with("marker.") && counters.contains_key(&event.name) {
-                continue;
-            }
-            let value = match event.value {
-                Some(BenchValue::I64(value)) => value as f64,
-                Some(BenchValue::U64(value)) => value as f64,
-                Some(BenchValue::F64(value)) if value.is_finite() => value,
-                _ => continue,
-            };
-            counters.entry(event.name).or_default().push(value);
+            counters.entry(name.clone()).or_default().extend(values);
         }
-        Ok(())
-    })?;
+    }
     let _ = view.counters.set(std::rc::Rc::new(counters));
     Ok(view
         .counters
@@ -4477,19 +4398,25 @@ fn session_metric_values(
         if key == "frame.present_ns"
             && metric_unavailable_reason(
                 &key,
-                session_event_metadata_values(session, store, run_id)?.get("backend_renderer"),
+                session_event_metadata_values(session, run_id)?.get("backend_renderer"),
             )
             .is_some()
         {
             Vec::new()
-        } else if let Some(points) = summary.timeseries.get(&key) {
-            points.iter().map(|point| point.value).collect()
         } else {
-            let legacy = legacy_run_values(session, store, run_id)?;
-            legacy
-                .get(key.strip_prefix("frame.").unwrap_or(&key))
-                .cloned()
-                .unwrap_or_default()
+            let _metadata = session.metadata(run_id)?;
+            match view.shape.get().copied() {
+                Some(session::RunDataShape::SummaryOnly) => summary
+                    .timeseries
+                    .get(&key)
+                    .map(|points| points.iter().map(|point| point.value).collect())
+                    .unwrap_or_default(),
+                Some(session::RunDataShape::RawChunks) => {
+                    let legacy = legacy_run_data(session, store, run_id)?;
+                    legacy.values.get(&key).cloned().unwrap_or_default()
+                }
+                None => unreachable!("metadata read did not classify the run shape"),
+            }
         }
     };
     view.values
@@ -4498,21 +4425,59 @@ fn session_metric_values(
     Ok(values)
 }
 
-/// Decode retained raw chunks once and retain every frame metric and marker
-/// counter needed by subsequent metric reads for this run.
-fn legacy_run_values(
+fn session_metric_distribution(
     session: &StoreSession,
     store: &BenchStore,
     run_id: &str,
-) -> Result<std::rc::Rc<BTreeMap<String, Vec<f64>>>, String> {
+    metric: &str,
+) -> Result<Distribution, String> {
     let view = session.run_view(run_id);
-    if let Some(values) = view.legacy_values.get() {
-        return Ok(std::rc::Rc::clone(values));
+    if let Some(distribution) = view.distributions.borrow().get(metric) {
+        return Ok(*distribution);
+    }
+    let values = session_metric_values(session, store, run_id, metric)?;
+    let distribution = distribution(&values);
+    view.distributions
+        .borrow_mut()
+        .insert(metric.to_owned(), distribution);
+    Ok(distribution)
+}
+
+/// Decode retained raw chunks once and retain every frame metric and marker
+/// counter needed by subsequent metric reads for this run.
+fn legacy_run_data(
+    session: &StoreSession,
+    store: &BenchStore,
+    run_id: &str,
+) -> Result<std::rc::Rc<session::LegacyRunData>, String> {
+    let view = session.run_view(run_id);
+    if let Some(data) = view.legacy_data.get() {
+        return Ok(std::rc::Rc::clone(data));
     }
     let mut frames = BTreeMap::<&'static str, Vec<f64>>::new();
+    let mut frame_times = BTreeMap::<String, BTreeMap<u64, f64>>::new();
     store.for_each_frame_chunk::<FrameRecord>(run_id, |chunk| {
         for frame in chunk {
             collect_frame_samples(&frame, &mut frames);
+            for metric in [
+                "frame.total_ns",
+                "frame.reactivity_ns",
+                "frame.layout_ns",
+                "frame.spatial_ns",
+                "frame.compile_ns",
+                "frame.raster_ns",
+                "frame.present_ns",
+                "frame.scene_build_ns",
+                "frame.upload_cpu_ns",
+                "frame.encode_submit_cpu_ns",
+            ] {
+                if let Some(value) = frame_timing_ns(&frame, metric) {
+                    frame_times
+                        .entry(metric.to_owned())
+                        .or_default()
+                        .insert(frame.frame_id, value);
+                }
+            }
         }
         Ok(())
     })?;
@@ -4520,42 +4485,44 @@ fn legacy_run_values(
         .into_iter()
         .map(|(name, values)| (format!("frame.{name}"), values))
         .collect::<BTreeMap<_, _>>();
+    let mut counters = BTreeMap::<String, Vec<f64>>::new();
+    let mut process_rss = Vec::new();
     store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
         for event in chunk {
-            if event.kind != "counter" || !event.name.starts_with("marker.") {
+            if event.kind != "counter" {
                 continue;
             }
             if let Some(value) = numeric_event_value(event.value.as_ref()) {
-                values.entry(event.name.clone()).or_default().push(value);
+                if event.name == "process_rss_bytes" {
+                    if value >= 0.0 {
+                        process_rss.push(value);
+                    }
+                } else {
+                    counters.entry(event.name.clone()).or_default().push(value);
+                }
+                if event.name.starts_with("marker.") {
+                    values.entry(event.name.clone()).or_default().push(value);
+                    if !event.name.ends_with(".calls") {
+                        frame_times
+                            .entry(event.name.clone())
+                            .or_default()
+                            .insert(event.frame_id, value);
+                    }
+                }
             }
         }
         Ok(())
     })?;
-    let _ = view.legacy_values.set(std::rc::Rc::new(values));
+    let data = std::rc::Rc::new(session::LegacyRunData {
+        values,
+        frame_times,
+        counters,
+        process_rss,
+    });
+    let _ = view.legacy_data.set(data);
     Ok(std::rc::Rc::clone(
-        view.legacy_values
-            .get()
-            .expect("legacy values were just cached"),
+        view.legacy_data.get().expect("legacy data was just cached"),
     ))
-}
-
-fn process_rss_samples(store: &BenchStore, run_id: &str) -> Result<Vec<f64>, String> {
-    let mut samples = Vec::new();
-    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
-        for event in chunk {
-            if event.kind == "counter" && event.name == "process_rss_bytes" {
-                let value = match event.value {
-                    Some(BenchValue::I64(value)) if value >= 0 => value as f64,
-                    Some(BenchValue::U64(value)) => value as f64,
-                    Some(BenchValue::F64(value)) if value.is_finite() && value >= 0.0 => value,
-                    _ => continue,
-                };
-                samples.push(value);
-            }
-        }
-        Ok(())
-    })?;
-    Ok(samples)
 }
 
 fn session_process_rss_samples(
@@ -4567,7 +4534,12 @@ fn session_process_rss_samples(
     if let Some(samples) = view.process_rss.get() {
         return Ok(samples.as_ref().clone());
     }
-    let samples = process_rss_samples(store, run_id)?;
+    let _ = session.metadata(run_id)?;
+    let samples = if view.shape.get() == Some(&session::RunDataShape::RawChunks) {
+        legacy_run_data(session, store, run_id)?.process_rss.clone()
+    } else {
+        Vec::new()
+    };
     let _ = view.process_rss.set(std::rc::Rc::new(samples.clone()));
     Ok(samples)
 }
@@ -4583,7 +4555,6 @@ fn metric_unavailable_reason(metric: &str, renderer: Option<&BenchValue>) -> Opt
 
 fn session_metric_unavailable_reason(
     session: &StoreSession,
-    store: &BenchStore,
     run_id: &str,
     metric: &str,
 ) -> Result<Option<String>, String> {
@@ -4602,7 +4573,7 @@ fn session_metric_unavailable_reason(
         }));
     }
     if metric == "frame.present_ns" {
-        let backend = session_event_metadata_values(session, store, run_id)?;
+        let backend = session_event_metadata_values(session, run_id)?;
         return Ok(
             metric_unavailable_reason(metric, backend.get("backend_renderer")).map(str::to_owned),
         );

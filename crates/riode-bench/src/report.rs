@@ -35,23 +35,18 @@ fn run_report_mode(
     let mut excluded = Vec::new();
 
     for run_id in session.run_ids()?.iter() {
-        let metadata: serde_json::Value =
-            serde_json::from_slice(&store.metadata(run_id)?).map_err(|e| e.to_string())?;
-        if metadata["schema_version"].as_u64() != Some(3) {
+        let metadata = session.metadata(run_id)?;
+        if metadata.schema_version != 3 {
             excluded.push((
                 run_id.to_string(),
                 "unsupported run schema; expected 3".into(),
             ));
             continue;
         }
-        let scenarios = metadata["scenarios"].as_array();
-        let belongs = scenarios.is_some_and(|scenarios| {
-            scenarios.iter().any(|value| {
-                value
-                    .as_str()
-                    .is_some_and(|scenario| report.scenarios.iter().any(|id| id == scenario))
-            })
-        });
+        let scenarios = &metadata.scenarios;
+        let belongs = scenarios
+            .iter()
+            .any(|scenario| report.scenarios.iter().any(|id| id == scenario));
         if !belongs {
             continue;
         }
@@ -64,22 +59,13 @@ fn run_report_mode(
             excluded.push((run_id.to_string(), format!("invalid run: {reason}")));
             continue;
         }
-        let summary: serde_json::Value =
-            serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
-        let events = timeseries_events(&summary);
+        let summary = session.summary(run_id)?;
+        let events = timeseries_events_view(&summary);
         let mismatch = report
             .required_metadata
             .iter()
             .find_map(|(name, expected)| {
-                let summary_value = summary["metadata"]
-                    .get(name)
-                    .and_then(|value| serde_json::from_value::<BenchValue>(value.clone()).ok());
-                let found = events
-                    .iter()
-                    .find(|event| event.kind == "metadata" && event.name == *name);
-                let value = summary_value
-                    .as_ref()
-                    .or_else(|| found.and_then(|event| event.value.as_ref()));
+                let value = summary.metadata.get(name);
                 let actual = value.map(bench_value_string);
                 let matches = actual.as_deref().is_some_and(|actual| {
                     actual == expected
@@ -95,62 +81,44 @@ fn run_report_mode(
             continue;
         }
         let scenario_name = scenarios
-            .and_then(|values| {
-                values.iter().find_map(|value| {
-                    value
-                        .as_str()
-                        .filter(|scenario| report.scenarios.iter().any(|id| id == *scenario))
-                })
-            })
+            .iter()
+            .find(|scenario| report.scenarios.iter().any(|id| id == *scenario))
+            .map(String::as_str)
             .unwrap_or("scenario=unknown");
+        let parameters = || {
+            metadata
+                .scenario_parameters
+                .iter()
+                .map(|(name, value)| {
+                    serde_json::to_string(value)
+                        .map(|value| format!("{name}={value}"))
+                        .map_err(|error| error.to_string())
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map(|items| items.join(","))
+        };
         let group = match report.group_by.as_str() {
             "scenario_parameters" => {
-                let params = metadata["scenario_parameters"]
-                    .as_object()
-                    .map(|parameters| {
-                        parameters
-                            .iter()
-                            .map(|(name, value)| format!("{name}={value}"))
-                            .collect::<Vec<_>>()
-                            .join(",")
-                    })
-                    .filter(|parameters| !parameters.is_empty())
-                    .unwrap_or_else(|| "none".into());
+                let params = parameters()?;
+                let params = if params.is_empty() { "none" } else { &params };
                 format!("{scenario_name} [{params}]")
             }
             "scenario_cohort" => {
-                let params = metadata["scenario_parameters"]
-                    .as_object()
-                    .map(|parameters| {
-                        parameters
-                            .iter()
-                            .map(|(name, value)| format!("{name}={value}"))
-                            .collect::<Vec<_>>()
-                            .join(",")
-                    })
-                    .unwrap_or_else(|| "none".into());
-                let commit = metadata["git_sha"].as_str().unwrap_or("unknown");
-                let dirty = metadata["dirty_tree"].as_bool().unwrap_or(false);
-                let catalog = metadata["manifest_git_blob"].as_str().unwrap_or("unknown");
+                let params = parameters()?;
+                let commit = &metadata.git_sha;
+                let dirty = metadata.dirty_tree;
+                let catalog = &metadata.manifest_git_blob;
                 format!(
-                    "{scenario_name} [{params}] commit={} dirty={dirty} catalog={}",
+                    "{scenario_name} [{}] commit={} dirty={dirty} catalog={}",
+                    if params.is_empty() { "none" } else { &params },
                     &commit[..commit.len().min(8)],
                     &catalog[..catalog.len().min(8)]
                 )
             }
-            "scenario" => scenarios
-                .and_then(|values| {
-                    values.iter().find_map(|value| {
-                        value
-                            .as_str()
-                            .filter(|scenario| report.scenarios.iter().any(|id| id == *scenario))
-                    })
-                })
-                .unwrap_or("scenario=unknown")
-                .to_owned(),
+            "scenario" => scenario_name.to_owned(),
             other => return Err(format!("unsupported report group_by {other:?}")),
         };
-        let frames = timeseries_frames(&summary);
+        let frames = timeseries_frames_view(&summary);
         groups
             .entry(group)
             .or_default()
@@ -616,43 +584,33 @@ mod projection_tests {
     }
 }
 
-pub(super) fn timeseries_events(summary: &serde_json::Value) -> Vec<EventRecord> {
-    let mut events: Vec<_> = summary["timeseries"]
-        .as_object()
-        .into_iter()
-        .flat_map(|series| series.iter())
+fn timeseries_events_view(summary: &session::SummaryView) -> Vec<EventRecord> {
+    let mut events: Vec<_> = summary
+        .timeseries
+        .iter()
         .filter(|(metric, _)| metric.starts_with("marker."))
         .flat_map(|(metric, points)| {
-            points
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(move |point| {
-                    Some(EventRecord {
-                        frame_id: point["frame_id"].as_u64()?,
-                        kind: "counter".into(),
-                        name: metric.clone(),
-                        value: Some(BenchValue::F64(point["value"].as_f64()?)),
-                        ..EventRecord::default()
-                    })
-                })
+            points.iter().map(move |point| EventRecord {
+                frame_id: point.frame_id,
+                kind: "counter".into(),
+                name: metric.clone(),
+                value: Some(BenchValue::F64(point.value)),
+                ..EventRecord::default()
+            })
         })
         .collect();
-    if let Some(metadata) = summary["metadata"].as_object() {
-        for (name, value) in metadata
+    events.extend(
+        summary
+            .metadata
             .iter()
             .filter(|(name, _)| name.starts_with("backend_"))
-        {
-            if let Ok(value) = serde_json::from_value::<BenchValue>(value.clone()) {
-                events.push(EventRecord {
-                    kind: "metadata".into(),
-                    name: name.clone(),
-                    value: Some(value),
-                    ..EventRecord::default()
-                });
-            }
-        }
-    }
+            .map(|(name, value)| EventRecord {
+                kind: "metadata".into(),
+                name: name.clone(),
+                value: Some(value.clone()),
+                ..EventRecord::default()
+            }),
+    );
     events
 }
 
@@ -670,6 +628,47 @@ pub(super) fn timeseries_frames(summary: &serde_json::Value) -> Vec<ReportFrame>
             else {
                 continue;
             };
+            let frame = frames.entry(frame_id).or_insert_with(|| ReportFrame {
+                record: FrameRecord {
+                    frame_id,
+                    ..FrameRecord::default()
+                },
+                metrics: BTreeMap::new(),
+            });
+            frame.metrics.insert(metric.clone(), value);
+            match metric.as_str() {
+                "frame.total_ns" => frame.record.total_ns = value as u64,
+                "frame.reactivity_ns" => frame.record.reactivity_ns = value as u64,
+                "frame.layout_ns" => frame.record.layout_ns = value as u64,
+                "frame.spatial_ns" => frame.record.spatial_ns = value as u64,
+                "frame.compile_ns" => frame.record.compile_ns = value as u64,
+                "frame.raster_ns" => frame.record.raster_ns = value as u64,
+                "frame.present_ns" => frame.record.present_ns = value as u64,
+                "frame.present_interval_ns" => {
+                    frame.record.present_interval_ns = Some(value as u64)
+                }
+                "frame.scene_build_ns" => frame.record.scene_build_ns = Some(value as u64),
+                "frame.upload_cpu_ns" => frame.record.upload_cpu_ns = Some(value as u64),
+                "frame.encode_submit_cpu_ns" => {
+                    frame.record.encode_submit_cpu_ns = Some(value as u64)
+                }
+                _ => {}
+            }
+        }
+    }
+    frames.into_values().collect()
+}
+
+fn timeseries_frames_view(summary: &session::SummaryView) -> Vec<ReportFrame> {
+    let mut frames = BTreeMap::<u64, ReportFrame>::new();
+    for (metric, points) in summary
+        .timeseries
+        .iter()
+        .filter(|(metric, _)| metric.starts_with("frame."))
+    {
+        for point in points {
+            let frame_id = point.frame_id;
+            let value = point.value;
             let frame = frames.entry(frame_id).or_insert_with(|| ReportFrame {
                 record: FrameRecord {
                     frame_id,

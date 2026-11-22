@@ -14,6 +14,7 @@
 
 use super::BenchStore;
 use crate::config::ParameterValue;
+use crate::stats::Distribution;
 use crate::{BenchValue, TreatmentActionSeries};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -109,13 +110,28 @@ pub(super) struct RunView {
     pub(super) metadata_value: OnceCell<Rc<serde_json::Value>>,
     pub(super) summary: OnceCell<Rc<SummaryView>>,
     pub(super) values: RefCell<BTreeMap<String, Rc<Vec<f64>>>>,
+    pub(super) distributions: RefCell<BTreeMap<String, Distribution>>,
     pub(super) frame_times: OnceCell<Rc<BTreeMap<String, BTreeMap<u64, f64>>>>,
-    pub(super) legacy_values: OnceCell<Rc<BTreeMap<String, Vec<f64>>>>,
+    pub(super) legacy_data: OnceCell<Rc<LegacyRunData>>,
     pub(super) counters: OnceCell<Rc<BTreeMap<String, Vec<f64>>>>,
     pub(super) actions: OnceCell<Rc<(BTreeMap<String, Vec<f64>>, BTreeMap<String, Vec<f64>>)>>,
     pub(super) treatment_actions: OnceCell<Rc<BTreeMap<(String, String, String), Vec<f64>>>>,
     pub(super) backend: OnceCell<Rc<BTreeMap<String, BenchValue>>>,
     pub(super) process_rss: OnceCell<Rc<Vec<f64>>>,
+    pub(super) shape: OnceCell<RunDataShape>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum RunDataShape {
+    SummaryOnly,
+    RawChunks,
+}
+
+pub(super) struct LegacyRunData {
+    pub(super) values: BTreeMap<String, Vec<f64>>,
+    pub(super) frame_times: BTreeMap<String, BTreeMap<u64, f64>>,
+    pub(super) counters: BTreeMap<String, Vec<f64>>,
+    pub(super) process_rss: Vec<f64>,
 }
 
 impl RunView {
@@ -125,13 +141,15 @@ impl RunView {
             metadata_value: OnceCell::new(),
             summary: OnceCell::new(),
             values: RefCell::new(BTreeMap::new()),
+            distributions: RefCell::new(BTreeMap::new()),
             frame_times: OnceCell::new(),
-            legacy_values: OnceCell::new(),
+            legacy_data: OnceCell::new(),
             counters: OnceCell::new(),
             actions: OnceCell::new(),
             treatment_actions: OnceCell::new(),
             backend: OnceCell::new(),
             process_rss: OnceCell::new(),
+            shape: OnceCell::new(),
         }
     }
 }
@@ -152,7 +170,7 @@ pub(super) struct MetadataView {
     pub(super) required_actions: Vec<String>,
     pub(super) demanded_markers: Vec<String>,
     pub(super) demanded_metrics: Vec<String>,
-    pub(super) timeseries: Vec<MetadataTimeseriesView>,
+    pub(super) timeseries: Option<Vec<MetadataTimeseriesView>>,
     pub(super) scenario_parameters: BTreeMap<String, ParameterValue>,
     pub(super) warmup_frames: u64,
     pub(super) sample_frames: u64,
@@ -239,7 +257,8 @@ impl StoreSession {
             return Ok(Rc::clone(summary));
         }
         let bytes = self.store()?.summary(run_id)?;
-        let parsed = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+        let parsed: SummaryView =
+            serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
         let _ = view.summary.set(Rc::new(parsed));
         Ok(Rc::clone(
             view.summary.get().expect("summary was just cached"),
@@ -252,7 +271,18 @@ impl StoreSession {
             return Ok(Rc::clone(metadata));
         }
         let bytes = self.store()?.metadata(run_id)?;
-        let parsed = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+        let parsed: MetadataView =
+            serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+        let shape = if parsed
+            .timeseries
+            .as_ref()
+            .is_some_and(|declarations| !declarations.is_empty())
+        {
+            RunDataShape::SummaryOnly
+        } else {
+            RunDataShape::RawChunks
+        };
+        let _ = view.shape.set(shape);
         let _ = view.metadata.set(Rc::new(parsed));
         Ok(Rc::clone(
             view.metadata.get().expect("metadata was just cached"),
