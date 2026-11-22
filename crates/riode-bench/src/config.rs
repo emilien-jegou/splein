@@ -131,6 +131,28 @@ pub(crate) enum MetricId {
     SystemProcessCpuUtilizationPct,
     #[serde(rename = "system.process_start_to_first_render_ns")]
     SystemProcessStartToFirstRenderNs,
+    #[serde(rename = "system.startup_logging_ns")]
+    SystemStartupLoggingNs,
+    #[serde(rename = "system.startup_window_ns")]
+    SystemStartupWindowNs,
+    #[serde(rename = "system.startup_ui_build_ns")]
+    SystemStartupUiBuildNs,
+    #[serde(rename = "system.startup_backend_ns")]
+    SystemStartupBackendNs,
+    #[serde(rename = "system.startup_hot_reload_ns")]
+    SystemStartupHotReloadNs,
+    #[serde(rename = "system.startup_wgpu_instance_surface_ns")]
+    SystemStartupWgpuInstanceSurfaceNs,
+    #[serde(rename = "system.startup_adapter_selection_ns")]
+    SystemStartupAdapterSelectionNs,
+    #[serde(rename = "system.startup_device_request_ns")]
+    SystemStartupDeviceRequestNs,
+    #[serde(rename = "system.startup_surface_setup_ns")]
+    SystemStartupSurfaceSetupNs,
+    #[serde(rename = "system.startup_renderer_pipelines_ns")]
+    SystemStartupRendererPipelinesNs,
+    #[serde(rename = "system.startup_renderer_resources_ns")]
+    SystemStartupRendererResourcesNs,
     #[serde(rename = "system.gpu_utilization_pct")]
     SystemGpuUtilizationPct,
 }
@@ -162,6 +184,17 @@ impl MetricId {
             "system.process_cpu_system_ns" => Self::SystemProcessCpuSystemNs,
             "system.process_cpu_utilization_pct" => Self::SystemProcessCpuUtilizationPct,
             "system.process_start_to_first_render_ns" => Self::SystemProcessStartToFirstRenderNs,
+            "system.startup_logging_ns" => Self::SystemStartupLoggingNs,
+            "system.startup_window_ns" => Self::SystemStartupWindowNs,
+            "system.startup_ui_build_ns" => Self::SystemStartupUiBuildNs,
+            "system.startup_backend_ns" => Self::SystemStartupBackendNs,
+            "system.startup_hot_reload_ns" => Self::SystemStartupHotReloadNs,
+            "system.startup_wgpu_instance_surface_ns" => Self::SystemStartupWgpuInstanceSurfaceNs,
+            "system.startup_adapter_selection_ns" => Self::SystemStartupAdapterSelectionNs,
+            "system.startup_device_request_ns" => Self::SystemStartupDeviceRequestNs,
+            "system.startup_surface_setup_ns" => Self::SystemStartupSurfaceSetupNs,
+            "system.startup_renderer_pipelines_ns" => Self::SystemStartupRendererPipelinesNs,
+            "system.startup_renderer_resources_ns" => Self::SystemStartupRendererResourcesNs,
             "system.gpu_utilization_pct" => Self::SystemGpuUtilizationPct,
             _ => return None,
         })
@@ -193,6 +226,17 @@ impl MetricId {
             Self::SystemProcessCpuSystemNs => "system.process_cpu_system_ns",
             Self::SystemProcessCpuUtilizationPct => "system.process_cpu_utilization_pct",
             Self::SystemProcessStartToFirstRenderNs => "system.process_start_to_first_render_ns",
+            Self::SystemStartupLoggingNs => "system.startup_logging_ns",
+            Self::SystemStartupWindowNs => "system.startup_window_ns",
+            Self::SystemStartupUiBuildNs => "system.startup_ui_build_ns",
+            Self::SystemStartupBackendNs => "system.startup_backend_ns",
+            Self::SystemStartupHotReloadNs => "system.startup_hot_reload_ns",
+            Self::SystemStartupWgpuInstanceSurfaceNs => "system.startup_wgpu_instance_surface_ns",
+            Self::SystemStartupAdapterSelectionNs => "system.startup_adapter_selection_ns",
+            Self::SystemStartupDeviceRequestNs => "system.startup_device_request_ns",
+            Self::SystemStartupSurfaceSetupNs => "system.startup_surface_setup_ns",
+            Self::SystemStartupRendererPipelinesNs => "system.startup_renderer_pipelines_ns",
+            Self::SystemStartupRendererResourcesNs => "system.startup_renderer_resources_ns",
             Self::SystemGpuUtilizationPct => "system.gpu_utilization_pct",
         }
     }
@@ -204,6 +248,17 @@ impl MetricId {
                 | Self::SystemProcessCpuSystemNs
                 | Self::SystemProcessCpuUtilizationPct
                 | Self::SystemProcessStartToFirstRenderNs
+                | Self::SystemStartupLoggingNs
+                | Self::SystemStartupWindowNs
+                | Self::SystemStartupUiBuildNs
+                | Self::SystemStartupBackendNs
+                | Self::SystemStartupHotReloadNs
+                | Self::SystemStartupWgpuInstanceSurfaceNs
+                | Self::SystemStartupAdapterSelectionNs
+                | Self::SystemStartupDeviceRequestNs
+                | Self::SystemStartupSurfaceSetupNs
+                | Self::SystemStartupRendererPipelinesNs
+                | Self::SystemStartupRendererResourcesNs
                 | Self::SystemGpuUtilizationPct
         )
     }
@@ -478,7 +533,18 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
         let valid_source = match metric.id {
             MetricId::SystemProcessCpuUserNs
             | MetricId::SystemProcessCpuSystemNs
-            | MetricId::SystemProcessStartToFirstRenderNs => {
+            | MetricId::SystemProcessStartToFirstRenderNs
+            | MetricId::SystemStartupLoggingNs
+            | MetricId::SystemStartupWindowNs
+            | MetricId::SystemStartupUiBuildNs
+            | MetricId::SystemStartupBackendNs
+            | MetricId::SystemStartupWgpuInstanceSurfaceNs
+            | MetricId::SystemStartupAdapterSelectionNs
+            | MetricId::SystemStartupDeviceRequestNs
+            | MetricId::SystemStartupSurfaceSetupNs
+            | MetricId::SystemStartupRendererPipelinesNs
+            | MetricId::SystemStartupRendererResourcesNs
+            | MetricId::SystemStartupHotReloadNs => {
                 metric.unit == "ns"
                     && metric.source == "system"
                     && metric.capability == "host_process"
@@ -1093,7 +1159,18 @@ fn finish_manifest(mut manifest: Manifest) -> Result<Manifest, String> {
                 }
                 MetricId::SystemProcessCpuUserNs
                 | MetricId::SystemProcessCpuSystemNs
-                | MetricId::SystemProcessStartToFirstRenderNs => ("ns", "lower", "host_process"),
+                | MetricId::SystemProcessStartToFirstRenderNs
+                | MetricId::SystemStartupLoggingNs
+                | MetricId::SystemStartupWindowNs
+                | MetricId::SystemStartupUiBuildNs
+                | MetricId::SystemStartupBackendNs
+                | MetricId::SystemStartupWgpuInstanceSurfaceNs
+                | MetricId::SystemStartupAdapterSelectionNs
+                | MetricId::SystemStartupDeviceRequestNs
+                | MetricId::SystemStartupSurfaceSetupNs
+                | MetricId::SystemStartupRendererPipelinesNs
+                | MetricId::SystemStartupRendererResourcesNs
+                | MetricId::SystemStartupHotReloadNs => ("ns", "lower", "host_process"),
                 _ => ("ns", "lower", "host_cpu"),
             };
             MetricDefinition {
@@ -1237,6 +1314,17 @@ fn all_metric_ids() -> Vec<MetricId> {
         SystemProcessCpuSystemNs,
         SystemProcessCpuUtilizationPct,
         SystemProcessStartToFirstRenderNs,
+        SystemStartupLoggingNs,
+        SystemStartupWindowNs,
+        SystemStartupUiBuildNs,
+        SystemStartupBackendNs,
+        SystemStartupHotReloadNs,
+        SystemStartupWgpuInstanceSurfaceNs,
+        SystemStartupAdapterSelectionNs,
+        SystemStartupDeviceRequestNs,
+        SystemStartupSurfaceSetupNs,
+        SystemStartupRendererPipelinesNs,
+        SystemStartupRendererResourcesNs,
         SystemGpuUtilizationPct,
     ]
 }
@@ -1350,10 +1438,13 @@ mod tests {
             "/../../bench/benchmark.ron"
         )))
         .unwrap();
-        assert_eq!(source_files.len(), 2);
+        assert_eq!(source_files.len(), 3);
         assert!(source_files
             .iter()
             .any(|path| path.ends_with("scroll_demo/defs.ron")));
+        assert!(source_files
+            .iter()
+            .any(|path| path.ends_with("startup/defs.ron")));
         let capture = |id: &str| {
             manifest
                 .capture_profiles

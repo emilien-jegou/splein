@@ -82,6 +82,24 @@ pub struct BackendStartupInfo {
     pub software_rendering: bool,
 }
 
+/// Fine-grained backend initialization interval.
+#[derive(Clone, Copy, Debug)]
+pub struct BackendStartupPhaseTiming {
+    pub phase: BackendStartupPhase,
+    pub elapsed: Duration,
+}
+
+/// Stable phase labels for backend startup attribution.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BackendStartupPhase {
+    WgpuInstanceSurface,
+    AdapterSelection,
+    DeviceRequest,
+    SurfaceSetup,
+    RendererPipelines,
+    RendererResources,
+}
+
 /// Presents compiled frames to an OS window surface.
 pub trait Backend {
     /// Resizes the surface and any retained rasterizer buffers.
@@ -97,6 +115,11 @@ pub trait Backend {
             renderer: self.tag().to_owned(),
             ..BackendStartupInfo::default()
         }
+    }
+
+    /// Fine-grained synchronous initialization intervals, when available.
+    fn startup_phases(&self) -> Vec<BackendStartupPhaseTiming> {
+        Vec::new()
     }
 
     /// Whether this backend can expose its framebuffer to a scanline post-process pass.

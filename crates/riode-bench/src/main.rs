@@ -1371,6 +1371,17 @@ fn print_scenario_stats(
     let mut system_values = BTreeMap::new();
     for metric in [
         "system.process_start_to_first_render_ns",
+        "system.startup_logging_ns",
+        "system.startup_window_ns",
+        "system.startup_ui_build_ns",
+        "system.startup_backend_ns",
+        "system.startup_hot_reload_ns",
+        "system.startup_wgpu_instance_surface_ns",
+        "system.startup_adapter_selection_ns",
+        "system.startup_device_request_ns",
+        "system.startup_surface_setup_ns",
+        "system.startup_renderer_pipelines_ns",
+        "system.startup_renderer_resources_ns",
         "system.process_cpu_user_ns",
         "system.process_cpu_system_ns",
         "system.process_cpu_utilization_pct",
@@ -1398,6 +1409,32 @@ fn print_scenario_stats(
             (
                 "system.process_start_to_first_render_ns",
                 "Process start → first render",
+            ),
+            ("system.startup_logging_ns", "Startup: logging"),
+            ("system.startup_window_ns", "Startup: event loop + window"),
+            ("system.startup_ui_build_ns", "Startup: initial UI build"),
+            ("system.startup_backend_ns", "Startup: backend init"),
+            ("system.startup_hot_reload_ns", "Startup: hot-reload setup"),
+            (
+                "system.startup_wgpu_instance_surface_ns",
+                "Startup: WGPU instance + surface",
+            ),
+            (
+                "system.startup_adapter_selection_ns",
+                "Startup: adapter selection",
+            ),
+            (
+                "system.startup_device_request_ns",
+                "Startup: device request",
+            ),
+            ("system.startup_surface_setup_ns", "Startup: surface setup"),
+            (
+                "system.startup_renderer_pipelines_ns",
+                "Startup: renderer pipelines",
+            ),
+            (
+                "system.startup_renderer_resources_ns",
+                "Startup: renderer resources",
             ),
             ("system.process_cpu_user_ns", "Process CPU user time"),
             ("system.process_cpu_system_ns", "Process CPU system time"),

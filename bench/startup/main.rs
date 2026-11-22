@@ -1,0 +1,52 @@
+mod view;
+
+use riode::prelude::*;
+
+fn main() {
+    let process_started_at = std::time::Instant::now();
+    let scenario = std::env::var("RIODE_BENCH_SCENARIO")
+        .expect("RIODE_BENCH_SCENARIO must be set by riode-bench");
+    let page = scenario
+        .rsplit('.')
+        .next()
+        .expect("scenario has a page selector")
+        .to_owned();
+    let config = App::config()
+        .title(format!("Riode startup benchmark: {page}"))
+        .size(800, 600)
+        .resizable(false)
+        .background(Color::WHITE)
+        .backend_factory(riode_engine_wgpu::create_backend);
+
+    let store_root = std::env::var("RIODE_BENCH_STORE").expect("benchmark store missing");
+    let run_id = std::env::var("RIODE_BENCH_RUN_ID").expect("benchmark run ID missing");
+    let warmup_frames = std::env::var("RIODE_BENCH_WARMUP_FRAMES")
+        .expect("warmup frame count missing")
+        .parse()
+        .expect("warmup frame count must be an integer");
+    let sample_frames = std::env::var("RIODE_BENCH_SAMPLE_FRAMES")
+        .expect("sample frame count missing")
+        .parse()
+        .expect("sample frame count must be an integer");
+    let (mut extension, handle) = riode_bench::BenchExtension::create_bounded(
+        store_root,
+        &run_id,
+        scenario,
+        warmup_frames,
+        sample_frames,
+    )
+    .expect("create startup benchmark recording");
+    extension.set_process_started_at(process_started_at);
+    handle
+        .set_metadata("startup_page", page)
+        .expect("record startup page");
+    handle
+        .set_metadata("startup_hot_reload", false)
+        .expect("record hot-reload policy");
+
+    config
+        .hot_reload(false)
+        .extension(extension)
+        .run(view::Page);
+    handle.finish();
+}

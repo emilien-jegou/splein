@@ -10,6 +10,7 @@ use crate::glyph::raster::GlyphRasterizer;
 use riode::foundation::{Color, DamageRegion, ResolvedRect};
 use riode::render::BackendError;
 use riode::scene::scene::Scene;
+use std::time::{Duration, Instant};
 use tracing::instrument;
 
 use crate::cache::{chunk_key, CachedChunk, ChunkCache};
@@ -172,11 +173,18 @@ impl WgpuRenderer {
     }
 
     pub fn new(gpu: WgpuContext) -> Self {
+        Self::new_profiled(gpu).0
+    }
+
+    pub(crate) fn new_profiled(gpu: WgpuContext) -> (Self, Duration, Duration) {
+        let phase_started = Instant::now();
         let pipes = create_pipelines(
             &gpu.device,
             wgpu::TextureFormat::Rgba8UnormSrgb,
             gpu.config.format,
         );
+        let pipelines_elapsed = phase_started.elapsed();
+        let phase_started = Instant::now();
         let buffers = StagingBuffers::new(
             &gpu.device,
             &pipes.ortho_layout,
@@ -218,7 +226,7 @@ impl WgpuRenderer {
             ],
         });
 
-        Self {
+        let renderer = Self {
             buffers,
             rect_upload_shadow: Vec::new(),
             glyph_upload_shadow: Vec::new(),
@@ -240,7 +248,8 @@ impl WgpuRenderer {
             materials: MaterialPipelineCache::default(),
             scroll_scratch,
             gpu,
-        }
+        };
+        (renderer, pipelines_elapsed, phase_started.elapsed())
     }
 
     pub fn set_scale(&mut self, dsf: f32) {

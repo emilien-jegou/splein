@@ -843,6 +843,19 @@ fn finish_process_cpu_measurement(
 }
 
 impl AppExtension for BenchExtension {
+    fn on_startup_phase(&mut self, phase: riode::app::StartupPhase, elapsed: std::time::Duration) {
+        let metric = match phase {
+            riode::app::StartupPhase::Logging => "system.startup_logging_ns",
+            riode::app::StartupPhase::Window => "system.startup_window_ns",
+            riode::app::StartupPhase::UiBuild => "system.startup_ui_build_ns",
+            riode::app::StartupPhase::Backend => "system.startup_backend_ns",
+            riode::app::StartupPhase::HotReload => "system.startup_hot_reload_ns",
+        };
+        if self.demanded_metrics.contains(metric) {
+            let _ = self.handle.counter(metric, duration_ns(elapsed));
+        }
+    }
+
     fn on_update(&mut self, _engine: &mut riode::runtime::Engine) -> bool {
         self.window.as_ref().is_some_and(|window| !window.stop)
     }
@@ -893,6 +906,35 @@ impl AppExtension for BenchExtension {
             ramp.requested = Some(size);
             let _ = window
                 .request_inner_size(winit::dpi::LogicalSize::new(size.0 as f64, size.1 as f64));
+        }
+    }
+
+    fn on_backend_startup_phase(
+        &mut self,
+        timing: riode::app::runner::backend::BackendStartupPhaseTiming,
+    ) {
+        let metric = match timing.phase {
+            riode::app::runner::backend::BackendStartupPhase::WgpuInstanceSurface => {
+                "system.startup_wgpu_instance_surface_ns"
+            }
+            riode::app::runner::backend::BackendStartupPhase::AdapterSelection => {
+                "system.startup_adapter_selection_ns"
+            }
+            riode::app::runner::backend::BackendStartupPhase::DeviceRequest => {
+                "system.startup_device_request_ns"
+            }
+            riode::app::runner::backend::BackendStartupPhase::SurfaceSetup => {
+                "system.startup_surface_setup_ns"
+            }
+            riode::app::runner::backend::BackendStartupPhase::RendererPipelines => {
+                "system.startup_renderer_pipelines_ns"
+            }
+            riode::app::runner::backend::BackendStartupPhase::RendererResources => {
+                "system.startup_renderer_resources_ns"
+            }
+        };
+        if self.demanded_metrics.contains(metric) {
+            let _ = self.handle.counter(metric, duration_ns(timing.elapsed));
         }
     }
 

@@ -1,6 +1,7 @@
 // Single responsibility: WGPU device, adapter, queue, and swapchain configuration.
 
 use std::sync::Arc;
+use std::time::Instant;
 use wgpu::{
     Adapter, Backends, CompositeAlphaMode, Device, DeviceDescriptor, Extent3d, Instance,
     InstanceDescriptor, InstanceFlags, PresentMode, Queue, Surface, SurfaceConfiguration, Texture,
@@ -19,6 +20,7 @@ pub struct WgpuContext {
     pub adapter_info: wgpu::AdapterInfo,
     pub persistent: Texture,
     pub persistent_view: TextureView,
+    pub startup_phases: Vec<riode::app::runner::backend::BackendStartupPhaseTiming>,
 }
 
 fn select_backends() -> Backends {
@@ -180,18 +182,39 @@ fn pick_present_mode(modes: &[PresentMode]) -> PresentMode {
 
 impl WgpuContext {
     pub async fn init(window: Arc<Window>, width: u32, height: u32) -> Result<Self, String> {
+        use riode::app::runner::backend::{
+            BackendStartupPhase as Phase, BackendStartupPhaseTiming,
+        };
+
+        let mut startup_phases = Vec::with_capacity(4);
+        let phase_started = Instant::now();
         let (instance, backends) = create_instance();
         let surface = instance
             .create_surface(Arc::clone(&window))
             .map_err(|e| format!("Failed to create WGPU surface: {e:?}"))?;
+        startup_phases.push(BackendStartupPhaseTiming {
+            phase: Phase::WgpuInstanceSurface,
+            elapsed: phase_started.elapsed(),
+        });
 
+        let phase_started = Instant::now();
         let adapter = select_best_adapter(&instance, Some(&surface), backends)?;
         let adapter_info = adapter.get_info();
+        startup_phases.push(BackendStartupPhaseTiming {
+            phase: Phase::AdapterSelection,
+            elapsed: phase_started.elapsed(),
+        });
 
+        let phase_started = Instant::now();
         let (device, queue) = create_device(&adapter).await?;
         let device = Arc::new(device);
         let queue = Arc::new(queue);
+        startup_phases.push(BackendStartupPhaseTiming {
+            phase: Phase::DeviceRequest,
+            elapsed: phase_started.elapsed(),
+        });
 
+        let phase_started = Instant::now();
         let caps = surface.get_capabilities(&adapter);
 
         // Fall back gracefully if capabilities query occurs before window is mapped
@@ -239,6 +262,10 @@ impl WgpuContext {
         };
         surface.configure(&device, &config);
         let (persistent, persistent_view) = make_persistent(&device, config.width, config.height);
+        startup_phases.push(BackendStartupPhaseTiming {
+            phase: Phase::SurfaceSetup,
+            elapsed: phase_started.elapsed(),
+        });
 
         Ok(Self {
             device,
@@ -248,6 +275,7 @@ impl WgpuContext {
             adapter_info,
             persistent,
             persistent_view,
+            startup_phases,
         })
     }
 
@@ -281,6 +309,7 @@ impl WgpuContext {
             adapter_info,
             persistent,
             persistent_view,
+            startup_phases: Vec::new(),
         })
     }
 

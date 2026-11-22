@@ -7,7 +7,7 @@ pub mod runner;
 pub mod telemetry;
 
 pub use config::AppConfig;
-pub use extension::{AppExtension, OverlayCaps};
+pub use extension::{AppExtension, OverlayCaps, StartupPhase};
 pub use painter::OverlayPainter;
 pub use runner::FpsLimit;
 
@@ -44,6 +44,7 @@ impl AppConfig {
     #[cfg(feature = "desktop")]
     pub fn run<E: IntoElement, F: Fn() -> E + 'static>(mut self, root_fn: F) {
         let startup_started = std::time::Instant::now();
+        let phase_started = std::time::Instant::now();
         let dev_console = self.dev_console.unwrap_or({
             if cfg!(debug_assertions) {
                 DevConsole::Normal
@@ -57,7 +58,13 @@ impl AppConfig {
             DevConsole::Verbose
         };
         crate::hot_reload::init_dev_logging(tracing_mode);
+        report_startup_phase(
+            &mut self.extensions,
+            StartupPhase::Logging,
+            phase_started.elapsed(),
+        );
 
+        let phase_started = std::time::Instant::now();
         let event_loop = EventLoopBuilder::with_user_event()
             .build()
             .unwrap_or_else(crate::app::runner::fail_display_init);
@@ -75,7 +82,13 @@ impl AppConfig {
                 .build(&event_loop)
                 .unwrap(),
         );
+        report_startup_phase(
+            &mut self.extensions,
+            StartupPhase::Window,
+            phase_started.elapsed(),
+        );
 
+        let phase_started = std::time::Instant::now();
         let runtime = self
             .runtime
             .take()
@@ -92,6 +105,11 @@ impl AppConfig {
         engine.set_background(self.background);
         engine.set_root_factory(Rc::clone(&root_factory));
         runtime.borrow_mut().end_build_window(true);
+        report_startup_phase(
+            &mut self.extensions,
+            StartupPhase::UiBuild,
+            phase_started.elapsed(),
+        );
 
         engine.runtime().borrow_mut().set_on_dirty(move || {
             let _ = proxy.send_event(());
@@ -100,9 +118,16 @@ impl AppConfig {
         let factory = self
             .backend_factory
             .expect("pass `riode_engine_wgpu::create_backend` via `AppConfig::backend_factory`");
+        let phase_started = std::time::Instant::now();
         let backend: Box<dyn Backend> = factory(Arc::clone(&window), pw, ph)
             .unwrap_or_else(|e| panic!("backend init failed: {e:?}"));
+        report_startup_phase(
+            &mut self.extensions,
+            StartupPhase::Backend,
+            phase_started.elapsed(),
+        );
 
+        let phase_started = std::time::Instant::now();
         let hot_reload = self.hot_reload_override.unwrap_or_else(|| {
             cfg!(debug_assertions) && !std::env::args().any(|arg| arg == "--no-hot")
         });
@@ -132,10 +157,20 @@ impl AppConfig {
                     dev_console,
                 )));
         }
+        report_startup_phase(
+            &mut self.extensions,
+            StartupPhase::HotReload,
+            phase_started.elapsed(),
+        );
 
         let backend_info = backend.startup_info();
         for extension in &mut self.extensions {
             extension.on_backend_startup(&backend_info);
+        }
+        for timing in backend.startup_phases() {
+            for extension in &mut self.extensions {
+                extension.on_backend_startup_phase(timing);
+            }
         }
         crate::hot_reload::console::startup(
             dev_console,
@@ -157,5 +192,16 @@ impl AppConfig {
             dev_console,
             hot_reload,
         );
+    }
+}
+
+#[cfg(feature = "desktop")]
+fn report_startup_phase(
+    extensions: &mut [Box<dyn AppExtension>],
+    phase: StartupPhase,
+    elapsed: std::time::Duration,
+) {
+    for extension in extensions {
+        extension.on_startup_phase(phase, elapsed);
     }
 }
