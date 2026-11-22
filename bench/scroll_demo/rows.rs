@@ -14,25 +14,25 @@ fn scenario() -> String {
     std::env::var("RIODE_BENCH_SCENARIO").unwrap_or_default()
 }
 
-fn selected_size() -> usize {
-    std::env::var("RIODE_BENCH_SIZE")
+fn selected_parameter(name: &str, default: usize) -> usize {
+    std::env::var(format!("RIODE_BENCH_PARAM_{}", name.to_ascii_uppercase()))
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
         .filter(|count| *count > 0)
-        .unwrap_or(VIRTUAL_ROW_COUNT)
+        .unwrap_or(default)
 }
 
 pub fn is_scrollview_scale() -> bool {
-    scenario() == "scroll-demo.scrollview_scale"
+    scenario() == "scroll.scenario.scrollview_scale"
 }
 
 pub fn is_virtual_scroll() -> bool {
-    scenario() == "scroll-demo.virtual_scroll"
+    scenario() == "scroll.scenario.virtual_scroll"
 }
 
 pub fn scrollview_row_count() -> usize {
     if is_scrollview_scale() {
-        selected_size()
+        selected_parameter("scrollview_logical_rows", SCROLL_VIEW_ROW_COUNT)
     } else {
         SCROLL_VIEW_ROW_COUNT
     }
@@ -42,7 +42,7 @@ pub fn virtual_row_count() -> usize {
     if is_scrollview_scale() {
         VIRTUAL_ROW_COUNT
     } else {
-        selected_size()
+        selected_parameter("virtual_logical_rows", VIRTUAL_ROW_COUNT)
     }
 }
 

@@ -7,7 +7,7 @@ mod report;
 mod stats;
 use stats::*;
 mod runner;
-use config::{Manifest, Report, Scenario, Target, TargetKind, load_manifest};
+use config::{load_manifest_file, Manifest, Report, Scenario, Target};
 use report::*;
 use std::{
     collections::BTreeMap,
@@ -26,55 +26,29 @@ fn run() -> Result<(), String> {
     } = cli;
     let store = store.unwrap_or_else(default_store_path);
     let manifest_file = manifest;
-    let source = fs::read_to_string(&manifest_file)
-        .map_err(|error| format!("cannot read {}: {error}", manifest_file.display()))?;
-    let manifest =
-        load_manifest(&source).map_err(|error| format!("{}: {error}", manifest_file.display()))?;
+    let manifest = load_manifest_file(&manifest_file)
+        .map_err(|error| format!("{}: {error}", manifest_file.display()))?;
     let directions = metric_directions(&manifest.metrics)?;
 
     match command {
         Command::List => {
             for target in &manifest.targets {
-                let runnable = target
-                    .binary
-                    .iter()
-                    .chain(target.other_binaries.iter())
-                    .cloned()
-                    .collect::<Vec<_>>();
-                println!(
-                    "{} [{}] — {}{}",
-                    target.id,
-                    target.kind,
-                    target.package,
-                    (!runnable.is_empty())
-                        .then(|| format!(" (runnable: {})", runnable.join(", ")))
-                        .unwrap_or_default()
-                );
+                println!("{} ({})", target.id, target.package);
                 for scenario in manifest
                     .scenarios
                     .iter()
                     .filter(|scenario| scenario.target == target.id)
                 {
                     println!(
-                        "  {} — {} (primary: {} {}; repetitions: {}, size ladder: {:?}, markers: [{}], metrics: [{}])",
+                        "  {} — {} (tags: [{}], parameters: {:?}, capture: {}, primary: {} {}; repetitions: {})",
                         scenario.id,
                         scenario.description,
+                        scenario.tags.join(", "),
+                        scenario.parameters,
+                        scenario.capture,
                         scenario.primary_metric.metric.id(),
                         scenario.primary_metric.statistic,
                         scenario.repetitions,
-                        scenario.size_ladder,
-                        scenario
-                            .demanded_markers
-                            .iter()
-                            .map(|marker| marker.id())
-                            .collect::<Vec<_>>()
-                            .join(", "),
-                        scenario
-                            .demanded_metrics
-                            .iter()
-                            .map(|metric| metric.id())
-                            .collect::<Vec<_>>()
-                            .join(", "),
                     );
                 }
             }
@@ -118,7 +92,8 @@ fn run() -> Result<(), String> {
                         .collect::<Vec<_>>()
                         .join(", ")
                 );
-                println!("  target parameters: {:?}", scenario.target_parameters);
+                println!("  tags: {:?}", scenario.tags);
+                println!("  workload parameters: {:?}", scenario.parameters);
             }
         }
         Command::Markers => {
@@ -141,138 +116,298 @@ fn run() -> Result<(), String> {
                 );
             }
         }
-        Command::Show { run, format } => show_run(&store, &run, format)?,
-        Command::Report { name, format } => {
-            let report = manifest
-                .reports
-                .iter()
-                .find(|report| report.id == name)
-                .ok_or_else(|| format!("unknown report {name:?}; use `list` to inspect targets"))?;
-            run_report(&store, report, format)?;
-        }
-        Command::Stats {
-            scenario,
-            size,
+        Command::Show {
+            path,
+            parameters,
+            tags,
+            json,
             diff,
             exploratory,
             noise_floor_percent,
             metrics,
             fail_on_regression,
         } => {
-            let scenario_definition = manifest
-                .scenarios
-                .iter()
-                .find(|item| item.id == scenario)
-                .ok_or_else(|| {
-                    format!("unknown scenario ID {scenario:?}; use `scenarios` to list scenarios")
-                })?;
-            let scenario_size = match size {
-                Some(size) if scenario_definition.size_ladder.contains(&size) => Some(size),
-                Some(size) => {
-                    return Err(format!(
-                        "size {size} is not configured for scenario {scenario:?}"
-                    ));
-                }
-                None if scenario_definition.size_ladder.is_empty() => None,
-                None if scenario_definition.size_ladder.len() == 1 => {
-                    scenario_definition.size_ladder.first().copied()
-                }
-                None => {
-                    return Err(format!(
-                        "scenario {scenario:?} has multiple configured sizes; specify --size"
-                    ));
-                }
-            };
-            let metrics = if metrics.is_empty() {
-                let mut defaults = vec![scenario_definition.primary_metric.metric.id().to_owned()];
-                let startup_metric = config::MetricId::SystemProcessStartToFirstRenderNs.id();
-                if scenario_definition
-                    .demanded_metrics
-                    .iter()
-                    .any(|metric| metric.id() == startup_metric)
-                {
-                    defaults.push(startup_metric.to_owned());
-                }
-                defaults
-            } else {
-                metrics
-            };
-            match diff.as_deref() {
-                None => {
-                    let groups = complete_scenario_run_groups(&store, &scenario, scenario_size)?;
-                    let latest = groups.last().ok_or_else(|| {
-                        format!("no complete repetition group found for scenario {scenario:?}")
-                    })?;
-                    print_scenario_stats(
+            let target = resolve_show_target(&path, &manifest, &store)?;
+            let target = match target {
+                ShowTarget::Run(run) => {
+                    show_run(
                         &store,
-                        &scenario,
-                        latest,
-                        &metrics,
-                        &scenario_definition.primary_metric,
-                        scenario_size,
+                        &run,
+                        if json {
+                            cli::OutputFormat::Json
+                        } else {
+                            cli::OutputFormat::Text
+                        },
                     )?;
+                    return Ok(());
                 }
-                Some("@last") => {
-                    let groups = complete_scenario_run_groups(&store, &scenario, scenario_size)?;
-                    if groups.len() < 2 {
+                target => target,
+            };
+            let target = match target {
+                ShowTarget::Report(report_id) => {
+                    let report = manifest
+                        .reports
+                        .iter()
+                        .find(|report| report.id == report_id)
+                        .expect("resolved report exists");
+                    run_report(
+                        &store,
+                        report,
+                        if json {
+                            cli::OutputFormat::Json
+                        } else {
+                            cli::OutputFormat::Text
+                        },
+                    )?;
+                    return Ok(());
+                }
+                target => target,
+            };
+            let (scenario, namespace, reports_only, include_reports) = match target {
+                ShowTarget::Reports(namespace) => (None, Some(namespace), true, true),
+                ShowTarget::View {
+                    scenario,
+                    namespace,
+                    include_reports,
+                } => (scenario, namespace, false, include_reports),
+                ShowTarget::Run(_) | ShowTarget::Report(_) => unreachable!(),
+            };
+            let action = || -> Result<(), String> {
+                if reports_only {
+                    let reports = reports_for_namespace(&manifest, namespace.as_deref());
+                    if reports.is_empty() {
                         return Err(format!(
+                            "no reports configured for namespace {:?}",
+                            namespace.as_deref().unwrap_or_default()
+                        ));
+                    }
+                    for report in reports {
+                        run_report(&store, report, cli::OutputFormat::Text)?;
+                    }
+                    return Ok(());
+                }
+                let requested_parameters = parse_parameter_selectors(&parameters)?;
+                let Some(scenario) = scenario.as_deref() else {
+                    let selected: Vec<_> = manifest
+                        .scenarios
+                        .iter()
+                        .filter(|item| {
+                            namespace.as_deref().is_none_or(|namespace| {
+                                item.namespace.as_deref() == Some(namespace)
+                            })
+                        })
+                        .filter(|item| {
+                            tags.iter()
+                                .all(|tag| item.tags.iter().any(|known| known == tag))
+                        })
+                        .filter(|item| {
+                            requested_parameters
+                                .keys()
+                                .all(|name| item.parameters.contains_key(name))
+                        })
+                        .cloned()
+                        .collect();
+                    if selected.is_empty() {
+                        return Err(format!("no scenarios match tags [{}]", tags.join(", ")));
+                    }
+                    if let Some(selector) = diff.as_deref() {
+                        if selector != "@last" {
+                            return Err(
+                            "suite-wide stats currently supports only `--diff @last`; compare a named scenario for a revision diff"
+                                .into(),
+                        );
+                        }
+                        print_all_stats_diff(
+                            &store,
+                            &selected,
+                            &requested_parameters,
+                            exploratory,
+                            noise_floor_percent,
+                            fail_on_regression,
+                            manifest.thresholds.critical_pct,
+                            &directions,
+                        )?;
+                    } else {
+                        print_all_stats(&store, &selected, &requested_parameters)?;
+                        if include_reports {
+                            let reports: Vec<_> =
+                                reports_for_namespace(&manifest, namespace.as_deref())
+                                    .into_iter()
+                                    .filter(|report| !report.overview_metrics.is_empty())
+                                    .collect();
+                            for report in reports {
+                                report::run_report_overview(&store, report)?;
+                            }
+                        }
+                    }
+                    return Ok(());
+                };
+                let metrics_were_selected = !metrics.is_empty();
+                let scenario_definition = manifest
+                    .scenarios
+                    .iter()
+                    .find(|item| item.id == scenario)
+                    .ok_or_else(|| {
+                        format!(
+                            "unknown scenario ID {scenario:?}; use `scenarios` to list scenarios"
+                        )
+                    })?;
+                if !tags
+                    .iter()
+                    .all(|tag| scenario_definition.tags.contains(tag))
+                {
+                    return Err(format!(
+                        "scenario {scenario:?} does not match all requested tags"
+                    ));
+                }
+                let parameter_combinations =
+                    selected_parameter_combinations(scenario_definition, &requested_parameters)?;
+                if parameter_combinations.len() != 1 {
+                    if !metrics.is_empty() {
+                        return Err(
+                        "selecting custom metrics is not supported in a multi-parameter overview"
+                            .into(),
+                    );
+                    }
+                    match diff.as_deref() {
+                        None => print_all_stats(
+                            &store,
+                            std::slice::from_ref(scenario_definition),
+                            &requested_parameters,
+                        )?,
+                        Some("@last") => print_all_stats_diff(
+                            &store,
+                            std::slice::from_ref(scenario_definition),
+                            &requested_parameters,
+                            exploratory,
+                            noise_floor_percent,
+                            fail_on_regression,
+                            manifest.thresholds.critical_pct,
+                            &directions,
+                        )?,
+                        Some(_) => {
+                            return Err(
+                            "multi-parameter scenario comparisons currently support only `--diff @last`"
+                                .into(),
+                        );
+                        }
+                    }
+                    return Ok(());
+                }
+                let scenario_parameters = parameter_combinations[0].clone();
+                let metrics = if metrics.is_empty() {
+                    let mut defaults =
+                        vec![scenario_definition.primary_metric.metric.id().to_owned()];
+                    let startup_metric = config::MetricId::SystemProcessStartToFirstRenderNs.id();
+                    if scenario_definition
+                        .demanded_metrics
+                        .iter()
+                        .any(|metric| metric.id() == startup_metric)
+                    {
+                        defaults.push(startup_metric.to_owned());
+                    }
+                    defaults
+                } else {
+                    metrics
+                };
+                match diff.as_deref() {
+                    None => {
+                        let groups =
+                            complete_scenario_run_groups(&store, &scenario, &scenario_parameters)?;
+                        let latest = groups.last().ok_or_else(|| {
+                            format!("no complete repetition group found for scenario {scenario:?}")
+                        })?;
+                        print_scenario_stats(
+                            &store,
+                            &scenario,
+                            latest,
+                            &metrics,
+                            &scenario_definition.primary_metric,
+                            &scenario_parameters,
+                            metrics_were_selected,
+                        )?;
+                    }
+                    Some("@last") => {
+                        let groups =
+                            complete_scenario_run_groups(&store, &scenario, &scenario_parameters)?;
+                        if groups.len() < 2 {
+                            return Err(format!(
                             "stats --diff @last needs two complete repetition groups for {scenario:?}; found {}",
                             groups.len()
                         ));
+                        }
+                        let candidate = groups[groups.len() - 1].clone();
+                        let baseline = groups[groups.len() - 2].clone();
+                        println!(
+                            "Scenario: {scenario} [{}] | primary metric {} ({})",
+                            display_parameters(&scenario_parameters),
+                            scenario_definition.primary_metric.metric.id(),
+                            scenario_definition.primary_metric.statistic
+                        );
+                        if candidate.len() >= 3 {
+                            compare_repeated_runs(
+                                &store,
+                                &baseline,
+                                &candidate,
+                                exploratory,
+                                noise_floor_percent,
+                                fail_on_regression,
+                                manifest.thresholds.critical_pct,
+                                &metrics,
+                                scenario_definition.primary_metric.statistic.as_str(),
+                                &directions,
+                            )?;
+                        } else {
+                            compare_small_run_groups(
+                                &store,
+                                &baseline,
+                                &candidate,
+                                exploratory,
+                                fail_on_regression,
+                                manifest.thresholds.critical_pct,
+                                &metrics,
+                                scenario_definition.primary_metric.statistic.as_str(),
+                                &directions,
+                            )?;
+                        }
                     }
-                    let candidate = groups[groups.len() - 1].clone();
-                    let baseline = groups[groups.len() - 2].clone();
-                    println!(
-                        "Scenario: {scenario}{} | primary metric {} ({})",
-                        scenario_size
-                            .map(|size| format!(" size={size}"))
-                            .unwrap_or_default(),
-                        scenario_definition.primary_metric.metric.id(),
-                        scenario_definition.primary_metric.statistic
-                    );
-                    if candidate.len() >= 3 {
-                        compare_repeated_runs(
+                    Some(other) => {
+                        compare_reference(
+                            &manifest,
+                            &directions,
+                            &manifest_file,
                             &store,
-                            &baseline,
-                            &candidate,
+                            other,
+                            &scenario,
                             exploratory,
                             noise_floor_percent,
                             fail_on_regression,
                             manifest.thresholds.critical_pct,
                             &metrics,
-                            &scenario_definition.primary_metric.statistic,
-                            &directions,
-                        )?;
-                    } else {
-                        compare_small_run_groups(
-                            &store,
-                            &baseline,
-                            &candidate,
-                            exploratory,
-                            fail_on_regression,
-                            manifest.thresholds.critical_pct,
-                            &metrics,
-                            &scenario_definition.primary_metric.statistic,
-                            &directions,
+                            Some(vec![scenario_parameters.clone()]),
                         )?;
                     }
                 }
-                Some(other) => {
-                    compare_reference(
-                        &manifest,
-                        &directions,
-                        &manifest_file,
-                        &store,
-                        other,
-                        &scenario,
-                        exploratory,
-                        noise_floor_percent,
-                        fail_on_regression,
-                        manifest.thresholds.critical_pct,
-                        &metrics,
-                        Some(vec![scenario_size]),
-                    )?;
+                Ok(())
+            };
+            if json {
+                let (_, output) = capture_stdout(action)?;
+                match serde_json::from_str::<serde_json::Value>(&output) {
+                    Ok(value) => println!(
+                        "{}",
+                        serde_json::to_string_pretty(&value).map_err(|error| error.to_string())?
+                    ),
+                    Err(_) => println!(
+                        "{}",
+                        serde_json::to_string_pretty(&serde_json::json!({
+                            "type": "riode-bench-stats-text",
+                            "output": output,
+                        }))
+                        .map_err(|error| error.to_string())?
+                    ),
                 }
+            } else {
+                action()?;
             }
         }
         Command::Prune { keep, apply } => {
@@ -381,11 +516,11 @@ fn run() -> Result<(), String> {
             &directions,
         )?,
         Command::Scale {
-            size_metadata,
+            parameter,
             metric,
             runs,
             exploratory,
-        } => scale_runs(&store, &size_metadata, &metric, &runs, exploratory)?,
+        } => scale_runs(&store, &parameter, &metric, &runs, exploratory)?,
     }
     Ok(())
 }
@@ -415,7 +550,7 @@ fn prune_candidates(store: &BenchStore, keep: usize) -> Result<Vec<String>, Stri
 fn complete_scenario_run_groups(
     store_root: &std::path::Path,
     scenario: &str,
-    size: Option<u64>,
+    parameters: &BTreeMap<String, config::ParameterValue>,
 ) -> Result<Vec<Vec<String>>, String> {
     let store = BenchStore::open(store_root)?;
     let mut groups: BTreeMap<String, (u64, serde_json::Value, BTreeMap<u64, String>)> =
@@ -432,18 +567,31 @@ fn complete_scenario_run_groups(
         {
             continue;
         }
-        if metadata["scenario_size"].as_u64() != size {
+        let repetition = metadata["repetition_index"]
+            .as_u64()
+            .ok_or_else(|| format!("run {run_id:?} has no repetition index"))?;
+        let serialized_parameters =
+            serde_json::to_value(parameters).map_err(|error| error.to_string())?;
+        let stored_parameters = metadata
+            .get("scenario_parameters")
+            .filter(|value| value.is_object())
+            .cloned()
+            .or_else(|| {
+                infer_legacy_scenario_parameters(&run_id, scenario, parameters, repetition)
+            });
+        let Some(stored_parameters) = stored_parameters else {
+            continue;
+        };
+        if stored_parameters != serialized_parameters {
             continue;
         }
         let started = metadata["started_unix_ns"]
             .as_u64()
             .ok_or_else(|| format!("run {run_id:?} has no valid started_unix_ns"))?;
-        let repetition = metadata["repetition_index"]
-            .as_u64()
-            .ok_or_else(|| format!("run {run_id:?} has no repetition index"))?;
         let mut key_metadata = metadata.clone();
         key_metadata["started_unix_ns"] = serde_json::Value::Null;
         key_metadata["repetition_index"] = serde_json::Value::Null;
+        key_metadata["scenario_parameters"] = stored_parameters;
         if metadata.get("run_group_id").is_none() {
             key_metadata["run_group_id"] = serde_json::Value::String(run_id.clone());
         }
@@ -472,53 +620,691 @@ fn complete_scenario_run_groups(
     Ok(complete.into_iter().map(|(_, runs)| runs).collect())
 }
 
+fn infer_legacy_scenario_parameters(
+    run_id: &str,
+    scenario: &str,
+    requested: &BTreeMap<String, config::ParameterValue>,
+    repetition: u64,
+) -> Option<serde_json::Value> {
+    if requested.is_empty() {
+        return Some(serde_json::json!({}));
+    }
+    if requested.len() != 1 {
+        return None;
+    }
+    let marker = format!("-{scenario}");
+    let start = run_id.rfind(&marker)?.checked_add(marker.len())?;
+    let suffix = run_id[start..].strip_suffix(&format!("-rep{repetition}"))?;
+    let raw_value = suffix.strip_prefix('-')?;
+    let (name, expected) = requested.iter().next()?;
+    let value = match expected {
+        config::ParameterValue::Bool(_) => serde_json::Value::Bool(raw_value.parse().ok()?),
+        config::ParameterValue::I64(_) => serde_json::Value::from(raw_value.parse::<i64>().ok()?),
+        config::ParameterValue::U64(_) => serde_json::Value::from(raw_value.parse::<u64>().ok()?),
+        config::ParameterValue::F64(_) => {
+            serde_json::Number::from_f64(raw_value.parse().ok()?).map(serde_json::Value::Number)?
+        }
+        config::ParameterValue::String(_) => serde_json::Value::String(raw_value.to_owned()),
+    };
+    Some(serde_json::json!({ name: value }))
+}
+
+#[derive(Default)]
+struct SuiteMarkerAggregate {
+    values_ns: Vec<f64>,
+    budget_percent: Vec<f64>,
+    work_percent: Vec<f64>,
+}
+
+fn aggregate_timing_rows(
+    aggregates: &BTreeMap<String, SuiteMarkerAggregate>,
+    active_only: bool,
+) -> Vec<Vec<String>> {
+    let mut rows = aggregates
+        .iter()
+        .filter_map(|(metric, aggregate)| {
+            if aggregate.values_ns.is_empty()
+                || (active_only && !aggregate.values_ns.iter().any(|value| *value != 0.0))
+            {
+                return None;
+            }
+            let stats = distribution(&aggregate.values_ns);
+            let unit = duration_unit(&[stats.max]);
+            let budget = (!aggregate.budget_percent.is_empty())
+                .then(|| distribution(&aggregate.budget_percent));
+            let work =
+                (!aggregate.work_percent.is_empty()).then(|| distribution(&aggregate.work_percent));
+            Some(vec![
+                metric.to_owned(),
+                aggregate.values_ns.len().to_string(),
+                format_duration_ns_with_unit(stats.mean, unit),
+                format_duration_ns_with_unit(stats.p50, unit),
+                format_duration_ns_with_unit(stats.p95, unit),
+                format_duration_ns_with_unit(stats.max, unit),
+                unit.label().to_owned(),
+                budget.map_or_else(|| "—".into(), |value| work_percent_cell(Some(value.p50))),
+                budget.map_or_else(|| "—".into(), |value| work_percent_cell(Some(value.p95))),
+                work.map_or_else(|| "—".into(), |value| work_percent_cell(Some(value.p50))),
+                work.map_or_else(|| "—".into(), |value| work_percent_cell(Some(value.p95))),
+            ])
+        })
+        .collect::<Vec<_>>();
+    rows.sort_by_key(|row| row.first().is_some_and(|metric| metric == "frame.total_ns"));
+    rows
+}
+
+fn parse_parameter_selectors(
+    selectors: &[String],
+) -> Result<BTreeMap<String, config::ParameterValue>, String> {
+    let mut result = BTreeMap::new();
+    for selector in selectors {
+        let (name, raw) = selector
+            .split_once('=')
+            .ok_or_else(|| format!("parameter selector must be NAME=VALUE, got {selector:?}"))?;
+        let parsed = serde_json::from_str::<serde_json::Value>(raw)
+            .unwrap_or_else(|_| serde_json::Value::String(raw.to_owned()));
+        let value = match parsed {
+            serde_json::Value::Bool(value) => config::ParameterValue::Bool(value),
+            serde_json::Value::Number(value) if value.is_u64() => {
+                config::ParameterValue::U64(value.as_u64().unwrap())
+            }
+            serde_json::Value::Number(value) if value.is_i64() => {
+                config::ParameterValue::I64(value.as_i64().unwrap())
+            }
+            serde_json::Value::Number(value) => {
+                config::ParameterValue::F64(value.as_f64().unwrap())
+            }
+            serde_json::Value::String(value) => config::ParameterValue::String(value),
+            _ => return Err(format!("unsupported parameter value in {selector:?}")),
+        };
+        if result.insert(name.to_owned(), value).is_some() {
+            return Err(format!("parameter {name:?} was selected more than once"));
+        }
+    }
+    Ok(result)
+}
+
+fn selected_parameter_combinations(
+    scenario: &Scenario,
+    requested: &BTreeMap<String, config::ParameterValue>,
+) -> Result<Vec<BTreeMap<String, config::ParameterValue>>, String> {
+    for (name, value) in requested {
+        let Some(values) = scenario.parameters.get(name) else {
+            return Err(format!(
+                "scenario {:?} has no workload parameter {name:?}",
+                scenario.id
+            ));
+        };
+        if !values.contains(value) {
+            return Err(format!(
+                "value {value} is not configured for parameter {name:?} in scenario {:?}",
+                scenario.id
+            ));
+        }
+    }
+    Ok(config::parameter_combinations(&scenario.parameters)
+        .into_iter()
+        .filter(|combination| {
+            requested
+                .iter()
+                .all(|(name, value)| combination.get(name) == Some(value))
+        })
+        .collect())
+}
+
+fn display_parameters(parameters: &BTreeMap<String, config::ParameterValue>) -> String {
+    if parameters.is_empty() {
+        return "no parameters".into();
+    }
+    parameters
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn print_all_stats_diff(
+    store_root: &std::path::Path,
+    scenarios: &[Scenario],
+    requested_parameters: &BTreeMap<String, config::ParameterValue>,
+    exploratory: bool,
+    noise_floor_percent: f64,
+    fail_on_regression: bool,
+    critical_pct: f64,
+    _directions: &BTreeMap<String, config::MetricDirection>,
+) -> Result<(), String> {
+    let mut compared = 0usize;
+    let mut missing = Vec::new();
+    let mut rows = Vec::new();
+    let mut critical_regression = false;
+    let mut startup_data_missing = false;
+    for scenario in scenarios
+        .iter()
+        .filter(|scenario| scenario.resize_ramp.is_none())
+    {
+        for parameters in selected_parameter_combinations(scenario, requested_parameters)? {
+            let groups = complete_scenario_run_groups(store_root, &scenario.id, &parameters)?;
+            if groups.len() < 2 {
+                missing.push(format!(
+                    "{}{}",
+                    scenario.id,
+                    format!(" [{}]", display_parameters(&parameters))
+                ));
+                continue;
+            }
+            let baseline = &groups[groups.len() - 2];
+            let candidate = &groups[groups.len() - 1];
+            let store = BenchStore::open(store_root)?;
+            let metric = "startup.frame_budget_pct";
+            let mut before_runs = Vec::new();
+            let mut after_runs = Vec::new();
+            for (before_id, after_id) in baseline.iter().zip(candidate) {
+                let before_run = load_run(&store, before_id)?;
+                let after_run = load_run(&store, after_id)?;
+                let mismatches = comparison_compatibility_mismatches(
+                    &store,
+                    before_id,
+                    after_id,
+                    &before_run,
+                    &after_run,
+                )?;
+                let dirty = before_run.metadata["dirty_tree"] == true
+                    || after_run.metadata["dirty_tree"] == true;
+                if (!mismatches.is_empty() || dirty) && !exploratory {
+                    return Err(if dirty {
+                        "dirty-tree recordings require --exploratory".into()
+                    } else {
+                        format!(
+                            "incompatible runs ({} differ); pass --exploratory to compare anyway",
+                            mismatches.join(", ")
+                        )
+                    });
+                }
+                before_runs.push(
+                    startup_frame_budget_percent(&store, before_id)?
+                        .into_iter()
+                        .collect(),
+                );
+                after_runs.push(
+                    startup_frame_budget_percent(&store, after_id)?
+                        .into_iter()
+                        .collect(),
+                );
+            }
+            let Some(summary) = paired_run_median_summary(
+                metric,
+                &before_runs,
+                &after_runs,
+                noise_floor_percent,
+                "mean",
+                config::MetricDirection::Lower,
+            ) else {
+                startup_data_missing = true;
+                missing.push(format!(
+                    "{}{}",
+                    scenario.id,
+                    format!(" [{}]", display_parameters(&parameters))
+                ));
+                continue;
+            };
+            let percent = if summary.baseline_p50 == 0.0 {
+                "n/a".to_owned()
+            } else {
+                format!("{:+.2}%", summary.delta_p50 / summary.baseline_p50 * 100.0)
+            };
+            let worsening_percent = if summary.baseline_p50 == 0.0 {
+                0.0
+            } else {
+                summary.delta_p50 / summary.baseline_p50 * 100.0
+            };
+            critical_regression |=
+                summary.assessment.starts_with("regression") && worsening_percent > critical_pct;
+            let delta_cell = format!("{:+.2} pp ({percent})", summary.delta_p50);
+            let delta_cell = if summary.assessment.starts_with("regression") {
+                paint(&delta_cell, "31")
+            } else if summary.assessment.starts_with("improvement") {
+                paint(&delta_cell, "32")
+            } else {
+                paint(&delta_cell, "33")
+            };
+            rows.push(vec![
+                scenario.id.clone(),
+                display_parameters(&parameters),
+                "Startup budget (mean first second)".into(),
+                format!("{:.2}%", summary.baseline_p50),
+                format!("{:.2}%", summary.candidate_p50),
+                delta_cell,
+                format!("{:+.2} … {:+.2} pp", summary.ci_low, summary.ci_high),
+            ]);
+            compared += 1;
+        }
+    }
+    if compared == 0 {
+        if startup_data_missing {
+            return Err(
+                "startup-frame samples are absent from these runs; re-record both groups with the updated benchmark recorder"
+                    .into(),
+            );
+        }
+        return Err(
+            "stats --diff @last found no workload tiers with two complete repetition groups".into(),
+        );
+    }
+    println!(
+        "Suite comparison: previous complete group → latest complete group{}",
+        if exploratory { " [exploratory]" } else { "" }
+    );
+    print_text_table(
+        &[
+            "Scenario".into(),
+            "Rows".into(),
+            "Metric".into(),
+            "Previous".into(),
+            "Latest".into(),
+            "Δ (change)".into(),
+            "95% CI".into(),
+        ],
+        &rows,
+    );
+    println!("\nCompared {compared} workload tiers.");
+    if fail_on_regression && critical_regression {
+        return Err("suite comparison found a critical regression".into());
+    }
+    if !missing.is_empty() {
+        println!("No prior complete group (omitted): {}", missing.join(", "));
+    }
+    Ok(())
+}
+
+fn startup_frame_budget_percent(store: &BenchStore, run_id: &str) -> Result<Option<f64>, String> {
+    let summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    let samples = summary["startup_frame_total_ns"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_f64)
+        .collect::<Vec<_>>();
+    if samples.is_empty() {
+        return Ok(None);
+    }
+    let run_metadata: serde_json::Value =
+        serde_json::from_slice(&store.metadata(run_id)?).map_err(|error| error.to_string())?;
+    let refresh_hz = summary["metadata"]["startup_frame_budget_hz"]
+        .as_f64()
+        .filter(|hz| *hz > 0.0)
+        .or_else(|| run_metadata["pacing_hz"].as_f64())
+        .filter(|hz| *hz > 0.0);
+    let Some(refresh_hz) = refresh_hz else {
+        return Ok(None);
+    };
+    let frame_budget_ns = 1_000_000_000.0 / refresh_hz;
+    let mean_frame_ns = samples.iter().sum::<f64>() / samples.len() as f64;
+    Ok(Some(mean_frame_ns / frame_budget_ns * 100.0))
+}
+
+fn print_all_stats(
+    store_root: &std::path::Path,
+    scenarios: &[Scenario],
+    requested_parameters: &BTreeMap<String, config::ParameterValue>,
+) -> Result<(), String> {
+    let mut rows = Vec::new();
+    let mut total_frames = 0u64;
+    let mut revisions = BTreeMap::<String, bool>::new();
+    let mut frame_metrics = BTreeMap::<String, SuiteMarkerAggregate>::new();
+    let mut markers = BTreeMap::<String, SuiteMarkerAggregate>::new();
+    let mut suite_cpu_user_ns = 0.0;
+    let mut suite_cpu_system_ns = 0.0;
+    let mut suite_rss_peak_bytes = 0u64;
+    let mut suite_rss_sum_bytes = 0.0;
+    let mut suite_rss_sample_count = 0u64;
+    let mut suite_gpu_utilization = Vec::new();
+    let mut host_header = None;
+    let mut workload_tiers = 0usize;
+    let mut evaluated_scenarios = std::collections::BTreeSet::new();
+
+    for scenario in scenarios
+        .iter()
+        .filter(|scenario| scenario.resize_ramp.is_none())
+    {
+        for parameters in selected_parameter_combinations(scenario, requested_parameters)? {
+            let groups = complete_scenario_run_groups(store_root, &scenario.id, &parameters)?;
+            let Some(run_ids) = groups.last() else {
+                continue;
+            };
+            let store = BenchStore::open(store_root)?;
+            let run_count = run_ids.len();
+            let first = load_run(&store, &run_ids[0])?;
+            let sample_frames = first.metadata["sample_frames"].as_u64().unwrap_or_default();
+            let pacing_hz = first.metadata["pacing_hz"].as_u64().unwrap_or_default();
+            total_frames = total_frames.saturating_add(run_count as u64 * sample_frames);
+            workload_tiers += 1;
+            evaluated_scenarios.insert(scenario.id.clone());
+            revisions.insert(
+                first.metadata["git_sha"]
+                    .as_str()
+                    .unwrap_or("unknown")
+                    .to_owned(),
+                first.metadata["dirty_tree"].as_bool().unwrap_or(false),
+            );
+
+            let backend = event_metadata_values(&store, &run_ids[0])?;
+            if host_header.is_none() {
+                let os = first.metadata["os"].as_str().unwrap_or("unknown OS");
+                let cpu = first.metadata["cpu_model"]
+                    .as_str()
+                    .unwrap_or("unknown CPU");
+                let backend_name = backend
+                    .get("backend_renderer")
+                    .map(report::bench_value_string)
+                    .unwrap_or_else(|| "unknown backend".into());
+                let device = backend
+                    .get("backend_device")
+                    .map(report::bench_value_string)
+                    .unwrap_or_default();
+                let surface = match (
+                    backend.get("backend_surface_width_px"),
+                    backend.get("backend_surface_height_px"),
+                ) {
+                    (Some(width), Some(height)) => format!(
+                        "{}x{}",
+                        report::bench_value_string(width),
+                        report::bench_value_string(height)
+                    ),
+                    _ => "unknown display".into(),
+                };
+                host_header = Some(format!(
+                    "Host: {os} / {cpu} | Display: {surface} @ {pacing_hz} Hz | Backend: {backend_name} {device}"
+                ));
+            }
+
+            let mut startup_budget_values = Vec::new();
+            let mut startup_values = Vec::new();
+            for run_id in run_ids {
+                if let Some(value) = startup_frame_budget_percent(&store, run_id)? {
+                    startup_budget_values.push(value);
+                }
+                startup_values.extend(metric_values(
+                    &store,
+                    run_id,
+                    "system.process_start_to_first_render_ns",
+                )?);
+                let summary: serde_json::Value = serde_json::from_slice(&store.summary(run_id)?)
+                    .map_err(|error| error.to_string())?;
+                let run_metadata: serde_json::Value =
+                    serde_json::from_slice(&store.metadata(run_id)?)
+                        .map_err(|error| error.to_string())?;
+                let pacing_hz = run_metadata["pacing_hz"].as_u64().unwrap_or_default();
+                let frame_times = run_frame_times(&store, run_id, &summary)?;
+                for metric in summary["metrics"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(metric, _)| metric)
+                    .filter(|metric| metric.ends_with("_ns"))
+                {
+                    let values = metric_values(&store, run_id, metric)?;
+                    let aggregate = frame_metrics.entry(metric.clone()).or_default();
+                    aggregate.values_ns.extend(values.iter().copied());
+                    if metric != "frame.present_interval_ns" && pacing_hz > 0 {
+                        aggregate.budget_percent.extend(
+                            values
+                                .iter()
+                                .filter_map(|value| budget_percent(*value, Some(pacing_hz))),
+                        );
+                    }
+                    aggregate
+                        .work_percent
+                        .extend(work_share_values(&frame_times, metric));
+                }
+                for metric in summary["semantic_metrics"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(metric, _)| metric)
+                {
+                    let values = metric_values(&store, run_id, metric)?;
+                    let aggregate = markers.entry(metric.clone()).or_default();
+                    aggregate.values_ns.extend(values.iter().copied());
+                    if pacing_hz > 0 {
+                        aggregate.budget_percent.extend(
+                            values
+                                .iter()
+                                .filter_map(|value| budget_percent(*value, Some(pacing_hz))),
+                        );
+                    }
+                    aggregate
+                        .work_percent
+                        .extend(work_share_values(&frame_times, metric));
+                }
+                for (metric, total) in [
+                    ("system.process_cpu_user_ns", &mut suite_cpu_user_ns),
+                    ("system.process_cpu_system_ns", &mut suite_cpu_system_ns),
+                ] {
+                    if let Some(value) = metric_values(&store, run_id, metric)?.first() {
+                        *total += *value;
+                    }
+                }
+                suite_gpu_utilization.extend(metric_values(
+                    &store,
+                    run_id,
+                    "system.gpu_utilization_pct",
+                )?);
+                suite_rss_peak_bytes = suite_rss_peak_bytes.max(
+                    summary["process_memory"]["peak_bytes"]
+                        .as_u64()
+                        .unwrap_or_default(),
+                );
+                let rss_samples = process_rss_samples(&store, run_id)?;
+                if !rss_samples.is_empty() {
+                    suite_rss_sum_bytes += rss_samples.iter().sum::<f64>();
+                    suite_rss_sample_count += rss_samples.len() as u64;
+                } else if let (Some(mean), Some(count)) = (
+                    summary["process_memory"]["mean_bytes"].as_f64(),
+                    summary["process_memory"]["sample_count"].as_u64(),
+                ) {
+                    suite_rss_sum_bytes += mean * count as f64;
+                    suite_rss_sample_count += count;
+                }
+            }
+            let startup_budget = if startup_budget_values.is_empty() {
+                "unavailable".to_owned()
+            } else {
+                format!("{:.2}%", distribution(&startup_budget_values).p50)
+            };
+            let startup = if startup_values.is_empty() {
+                "—".to_owned()
+            } else {
+                let summary = distribution(&startup_values);
+                let unit = duration_unit(&[summary.max]);
+                format!(
+                    "{}",
+                    format_metric_value(
+                        "system.process_start_to_first_render_ns",
+                        summary.p95,
+                        unit
+                    )
+                )
+            };
+            rows.push(vec![
+                scenario.id.clone(),
+                display_parameters(&parameters),
+                "Startup frame budget (mean)".into(),
+                startup_budget,
+                startup,
+            ]);
+        }
+    }
+
+    if rows.is_empty() {
+        println!("No complete benchmark repetition groups found.");
+        return Ok(());
+    }
+    let revision = if revisions.len() == 1 {
+        let (revision, dirty) = revisions.first_key_value().unwrap();
+        format!(
+            "{}{}",
+            &revision[..revision.len().min(8)],
+            if *dirty { " - dirty" } else { "" }
+        )
+    } else {
+        format!("{} revisions", revisions.len())
+    };
+    let displayed_scenarios = evaluated_scenarios.len();
+    println!("Revision: @current ({revision})");
+    println!(
+        "{}",
+        host_header.unwrap_or_else(|| "Host/display/backend: unavailable".into())
+    );
+    println!(
+        "Database: {} ({} scenarios / {} workload tiers evaluated; {} sampled frames; resize ramp excluded)",
+        report::display_database_path(&store_root.display().to_string()),
+        displayed_scenarios,
+        workload_tiers,
+        total_frames
+    );
+    println!(
+        "Startup budget: mean host frame time ÷ refresh budget, across the first display-rate frames."
+    );
+
+    println!("\n1. Executive Scenario Matrix");
+    print_text_table(
+        &[
+            "Scenario ID".into(),
+            "Rows".into(),
+            "Startup Metric".into(),
+            "Budget Used".into(),
+            "First Render p95".into(),
+        ],
+        &rows,
+    );
+
+    for (heading, aggregates, active_only) in [
+        ("2. Aggregate Frame Metrics", &frame_metrics, false),
+        ("3. Aggregate Semantic Markers", &markers, true),
+    ] {
+        let rows = aggregate_timing_rows(aggregates, active_only);
+        if rows.is_empty() {
+            continue;
+        }
+        println!("\n{heading}");
+        println!(
+            "Pooled samples from latest complete repetition groups across selected scenarios/workloads."
+        );
+        println!(
+            "B = pacing-budget share (normalized per run); W = same-frame share of frame.total_ns. Timings can overlap."
+        );
+        println!("Color bands: green <5%, cyan 5–20%, yellow 20–50%, red 50–100%, bold red >100%.");
+        TextTable::new([
+            "Metric", "Frames", "Mean", "p50", "p95", "Max", "Unit", "B.P50", "B.P95", "W.P50",
+            "W.P95",
+        ])
+        .rows(rows)
+        .print();
+    }
+
+    println!("\n4. Resource Footprint & System");
+    let resource_rows = vec![
+        vec![
+            "Peak RSS Memory".into(),
+            if suite_rss_peak_bytes > 0 {
+                format!("{:.1} MiB", suite_rss_peak_bytes as f64 / 1_048_576.0)
+            } else {
+                "unavailable".into()
+            },
+            "Peak".into(),
+        ],
+        vec![
+            "Average RSS Memory".into(),
+            if suite_rss_sample_count > 0 {
+                format!(
+                    "{:.1} MiB",
+                    suite_rss_sum_bytes / suite_rss_sample_count as f64 / 1_048_576.0
+                )
+            } else {
+                "unavailable".into()
+            },
+            "Sample mean".into(),
+        ],
+        vec![
+            "Host CPU (User / Sys)".into(),
+            format!(
+                "{:.2}s / {:.2}s",
+                suite_cpu_user_ns / 1_000_000_000.0,
+                suite_cpu_system_ns / 1_000_000_000.0
+            ),
+            "—".into(),
+        ],
+        vec![
+            "GPU Utilization (device-wide)".into(),
+            if suite_gpu_utilization.is_empty() {
+                "unavailable".into()
+            } else {
+                format!(
+                    "{:.2}%",
+                    suite_gpu_utilization.iter().sum::<f64>() / suite_gpu_utilization.len() as f64
+                )
+            },
+            "Informational".into(),
+        ],
+        vec![
+            "GPU Active Time / Frame".into(),
+            "not collected".into(),
+            "No process-attributed GPU timing".into(),
+        ],
+    ];
+    print_text_table(
+        &[
+            "Metric".into(),
+            "Observed Value".into(),
+            "Target / Scope".into(),
+        ],
+        &resource_rows,
+    );
+    println!(
+        "SUITE RESULT: VALID DATA ({displayed_scenarios}/{displayed_scenarios} scenarios; no absolute performance targets configured)"
+    );
+    Ok(())
+}
+
 fn print_scenario_stats(
     store_root: &std::path::Path,
     scenario: &str,
     run_ids: &[String],
     requested_metrics: &[String],
     primary_metric: &config::PrimaryMetric,
-    scenario_size: Option<u64>,
+    scenario_parameters: &BTreeMap<String, config::ParameterValue>,
+    metrics_were_selected: bool,
 ) -> Result<(), String> {
     let store = BenchStore::open(store_root)?;
     let grouped_runs = repeated_run_group(&store, run_ids)?;
     let ordered_run_ids = grouped_runs.values().cloned().collect::<Vec<_>>();
     let first = load_run(&store, &ordered_run_ids[0])?;
-    let mut metrics = first.metadata["demanded_metrics"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(serde_json::Value::as_str)
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    for marker in first.metadata["demanded_markers"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(serde_json::Value::as_str)
-        .map(|marker| format!("marker.{marker}"))
-    {
-        if !metrics.contains(&marker) {
-            metrics.push(marker);
-        }
-    }
-    if !requested_metrics.is_empty() {
+    if metrics_were_selected {
         for metric in requested_metrics {
             if config::MetricId::parse(metric).is_none() {
                 return Err(format!("unsupported metric ID {metric:?}"));
             }
         }
-        metrics = requested_metrics.to_vec();
     }
+    let repetitions = ordered_run_ids.len();
+    let sample_frames = first.metadata["sample_frames"].as_u64().unwrap_or_default();
+    let pacing_hz = first.metadata["pacing_hz"].as_u64().unwrap_or_default();
+    let sampled_frames = repetitions as u64 * sample_frames;
+    let vsync_budget_ns = (pacing_hz > 0).then(|| 1_000_000_000.0 / pacing_hz as f64);
     println!(
-        "Scenario: {scenario}{} ({} complete repetitions; across-run summaries)",
-        scenario_size
-            .map(|size| format!(" size={size}"))
-            .unwrap_or_default(),
-        ordered_run_ids.len()
+        "Scenario: {scenario} [{}]",
+        display_parameters(scenario_parameters)
     );
     println!(
-        "Primary metric: {} ({})",
+        "Runs: {repetitions} ({} sampled frames total) | Display V-Sync Target: {}",
+        sampled_frames,
+        vsync_budget_ns
+            .map(|budget| format!("{:.2} ms ({pacing_hz} Hz)", budget / 1_000_000.0))
+            .unwrap_or_else(|| "unavailable".into())
+    );
+    println!(
+        "Primary: {} ({})",
         primary_metric.metric.id(),
         primary_metric.statistic
     );
@@ -531,56 +1317,347 @@ fn print_scenario_stats(
             ""
         }
     );
-    for metric in metrics {
-        let mut run_p50 = Vec::new();
-        let mut run_p95 = Vec::new();
-        let mut run_primary = Vec::new();
+
+    let demanded: std::collections::HashSet<_> = first.metadata["demanded_metrics"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .collect();
+    let frame_candidates = [
+        "frame.total_ns",
+        "frame.raster_ns",
+        "frame.present_interval_ns",
+    ];
+    let frame_metrics = if metrics_were_selected {
+        requested_metrics
+            .iter()
+            .filter(|metric| frame_candidates.contains(&metric.as_str()))
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+    } else {
+        frame_candidates
+            .iter()
+            .copied()
+            .filter(|metric| demanded.contains(metric))
+            .collect()
+    };
+    if !frame_metrics.is_empty() {
+        println!("\n1. Frame Pacing & Display Latency");
+        print_distribution_table(
+            &store,
+            &ordered_run_ids,
+            &frame_metrics,
+            &[
+                ("frame.total_ns", "Total Frame Latency"),
+                ("frame.raster_ns", "Raster Host Time"),
+                ("frame.present_interval_ns", "Present Interval"),
+            ],
+        )?;
+    }
+    if let Some(budget) = vsync_budget_ns {
+        let mut intervals = Vec::new();
         for run_id in &ordered_run_ids {
-            let values = metric_values(&store, run_id, &metric)?;
-            if values.is_empty() {
-                let reason = metric_unavailable_reason_for_run(&store, run_id, &metric)?
-                    .map(|reason| format!(": {reason}"))
-                    .unwrap_or_default();
-                return Err(format!(
-                    "metric {metric:?} is unavailable in run {run_id:?}{reason}"
-                ));
-            }
-            let summary = distribution(&values);
-            run_p50.push(summary.p50);
-            run_p95.push(summary.p95);
-            if metric == primary_metric.metric.id() {
-                run_primary.push(distribution_value(&values, &primary_metric.statistic)?);
-            }
+            intervals.extend(metric_values(&store, run_id, "frame.present_interval_ns")?);
         }
-        if !run_primary.is_empty() {
-            let selected = distribution(&run_primary);
-            let unit = duration_unit(&[selected.p50, selected.min, selected.max]);
+        if !intervals.is_empty() {
+            let missed = intervals.iter().filter(|value| **value > budget).count();
+            let hard_limit = budget * 1.5;
+            let hard_jank = intervals
+                .iter()
+                .filter(|value| **value > hard_limit)
+                .count();
             println!(
-                "{:<26} run-{} median {} (across-run range {}–{}; n={})",
-                comparison_metric_name(&metric),
-                primary_metric.statistic,
-                format_metric_value(&metric, selected.p50, unit),
-                format_metric_value(&metric, selected.min, unit),
-                format_metric_value(&metric, selected.max, unit),
-                run_primary.len()
+                "Missed V-Sync (> {:.2} ms): {missed} frames ({:.2}%)",
+                budget / 1_000_000.0,
+                missed as f64 * 100.0 / sampled_frames.max(1) as f64
             );
-            continue;
+            println!(
+                "Hard Jank (> {:.2} ms): {hard_jank} frames ({:.2}%)",
+                hard_limit / 1_000_000.0,
+                hard_jank as f64 * 100.0 / sampled_frames.max(1) as f64
+            );
         }
-        let p50 = distribution(&run_p50);
-        let p95 = distribution(&run_p95);
-        let unit = duration_unit(&[p50.p50, p50.min, p50.max, p95.p50, p95.min, p95.max]);
-        println!(
-            "{:<26} p50 {} (across-run range {}–{}); p95 {} (across-run range {}–{})",
-            comparison_metric_name(&metric),
-            format_metric_value(&metric, p50.p50, unit),
-            format_metric_value(&metric, p50.min, unit),
-            format_metric_value(&metric, p50.max, unit),
-            format_metric_value(&metric, p95.p50, unit),
-            format_metric_value(&metric, p95.min, unit),
-            format_metric_value(&metric, p95.max, unit),
-        );
+    }
+
+    let demanded_markers: Vec<String> = first.metadata["demanded_markers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .map(|marker| format!("marker.{marker}"))
+        .collect();
+    let markers = if metrics_were_selected {
+        requested_metrics
+            .iter()
+            .filter(|metric| metric.starts_with("marker."))
+            .cloned()
+            .collect::<Vec<_>>()
+    } else {
+        demanded_markers
+    };
+    let mut marker_values = BTreeMap::new();
+    for metric in markers {
+        let mut values = Vec::new();
+        for run_id in &ordered_run_ids {
+            values.extend(metric_values(&store, run_id, &metric)?);
+        }
+        if values.iter().any(|value| *value != 0.0) {
+            marker_values.insert(metric, values);
+        }
+    }
+    if !marker_values.is_empty() {
+        println!("\n2. Demanded Semantic Markers");
+        print_named_distribution_table(&marker_values);
+    }
+
+    let mut system_values = BTreeMap::new();
+    for metric in [
+        "system.process_start_to_first_render_ns",
+        "system.process_cpu_user_ns",
+        "system.process_cpu_system_ns",
+        "system.process_cpu_utilization_pct",
+        "system.gpu_utilization_pct",
+    ] {
+        let mut values = Vec::new();
+        for run_id in &ordered_run_ids {
+            values.extend(metric_values(&store, run_id, metric)?);
+        }
+        if !values.is_empty() {
+            system_values.insert(metric.to_owned(), values);
+        }
+    }
+    let mut peak_rss = Vec::new();
+    for run_id in &ordered_run_ids {
+        let summary: serde_json::Value =
+            serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+        if let Some(value) = summary["process_memory"]["peak_bytes"].as_u64() {
+            peak_rss.push(value as f64);
+        }
+    }
+    if !system_values.is_empty() || !peak_rss.is_empty() {
+        println!("\n3. Hardware Footprint");
+        for (metric, label) in [
+            (
+                "system.process_start_to_first_render_ns",
+                "Process start → first render",
+            ),
+            ("system.process_cpu_user_ns", "Process CPU user time"),
+            ("system.process_cpu_system_ns", "Process CPU system time"),
+            (
+                "system.process_cpu_utilization_pct",
+                "Process CPU utilization",
+            ),
+            (
+                "system.gpu_utilization_pct",
+                "GPU utilization (device-wide)",
+            ),
+        ] {
+            let Some(values) = system_values.get(metric) else {
+                continue;
+            };
+            let stats = distribution(values);
+            let unit = if metric.ends_with("_pct") { "%" } else { "ms" };
+            let value = if unit == "%" {
+                format!("{:.2}%", stats.p50)
+            } else {
+                format!("{:.2} ms", stats.p50 / 1_000_000.0)
+            };
+            println!("{label:<34} {value}");
+        }
+        if !peak_rss.is_empty() {
+            let stats = distribution(&peak_rss);
+            println!(
+                "Peak RSS Memory                  {:.1} MiB",
+                stats.p50 / 1_048_576.0
+            );
+        }
     }
     Ok(())
+}
+
+fn print_distribution_table(
+    store: &BenchStore,
+    run_ids: &[String],
+    metrics: &[&str],
+    labels: &[(&str, &str)],
+) -> Result<(), String> {
+    let mut rows = Vec::new();
+    for metric in metrics {
+        let mut values = Vec::new();
+        for run_id in run_ids {
+            values.extend(metric_values(store, run_id, metric)?);
+        }
+        if values.is_empty() {
+            continue;
+        }
+        let summary = distribution(&values);
+        let unit = duration_unit(&[summary.max]);
+        let label = labels
+            .iter()
+            .find(|(id, _)| id == metric)
+            .map(|(_, label)| *label)
+            .unwrap_or(metric);
+        rows.push(vec![
+            label.to_owned(),
+            format_metric_value(metric, summary.p50, unit),
+            format_metric_value(metric, summary.p90, unit),
+            format_metric_value(metric, summary.p95, unit),
+            format_metric_value(metric, summary.p99, unit),
+            format_metric_value(metric, summary.max, unit),
+            unit.label().to_owned(),
+        ]);
+    }
+    print_text_table(
+        &[
+            "Metric".into(),
+            "p50".into(),
+            "p90".into(),
+            "p95".into(),
+            "p99".into(),
+            "Max".into(),
+            "Unit".into(),
+        ],
+        &rows,
+    );
+    Ok(())
+}
+
+fn print_named_distribution_table(metrics: &BTreeMap<String, Vec<f64>>) {
+    let rows: Vec<_> = metrics
+        .iter()
+        .map(|(metric, values)| {
+            let summary = distribution(values);
+            let unit = duration_unit(&[summary.max]);
+            vec![
+                metric.to_owned(),
+                format_metric_value(metric, summary.p50, unit),
+                format_metric_value(metric, summary.p90, unit),
+                format_metric_value(metric, summary.p95, unit),
+                format_metric_value(metric, summary.p99, unit),
+                format_metric_value(metric, summary.max, unit),
+                unit.label().to_owned(),
+            ]
+        })
+        .collect();
+    print_text_table(
+        &[
+            "Marker".into(),
+            "p50".into(),
+            "p90".into(),
+            "p95".into(),
+            "p99".into(),
+            "Max".into(),
+            "Unit".into(),
+        ],
+        &rows,
+    );
+}
+
+fn print_text_table(headings: &[String], rows: &[Vec<String>]) {
+    TextTable::new(headings.iter().cloned())
+        .rows(rows.iter().cloned())
+        .print();
+}
+
+/// Shared terminal table renderer. Commands provide column names and rows;
+/// width calculation, heading styling, and alignment stay centralized here.
+struct TextTable {
+    headings: Vec<String>,
+    rows: Vec<Vec<String>>,
+}
+
+impl TextTable {
+    fn new(headings: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self {
+            headings: headings.into_iter().map(Into::into).collect(),
+            rows: Vec::new(),
+        }
+    }
+
+    fn row(mut self, cells: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.rows.push(cells.into_iter().map(Into::into).collect());
+        self
+    }
+
+    fn rows(mut self, rows: impl IntoIterator<Item = Vec<String>>) -> Self {
+        for row in rows {
+            self = self.row(row);
+        }
+        self
+    }
+
+    fn print(&self) {
+        let widths: Vec<_> = self
+            .headings
+            .iter()
+            .enumerate()
+            .map(|(index, heading)| {
+                self.rows
+                    .iter()
+                    .filter_map(|row| row.get(index))
+                    .map(|cell| cell.chars().count())
+                    .fold(heading.chars().count(), usize::max)
+            })
+            .collect();
+        let rule_width = widths.iter().sum::<usize>() + widths.len().saturating_sub(1) * 2;
+        let rule = "─".repeat(rule_width);
+        println!("{}", paint(&rule, "90"));
+        self.print_row(
+            &self
+                .headings
+                .iter()
+                .map(|heading| paint(heading, "1;36"))
+                .collect::<Vec<_>>(),
+            &widths,
+        );
+        println!("{}", paint(&rule, "90"));
+        for row in &self.rows {
+            self.print_row(row, &widths);
+        }
+        println!("{}", paint(&rule, "90"));
+    }
+
+    fn print_row(&self, cells: &[String], widths: &[usize]) {
+        for (index, (cell, width)) in cells.iter().zip(widths).enumerate() {
+            if index > 0 {
+                print!("  ");
+            }
+            print!("{cell}");
+            let visible_width = strip_ansi(cell).chars().count();
+            if *width > visible_width {
+                print!("{:width$}", "", width = *width - visible_width);
+            }
+        }
+        println!();
+    }
+}
+
+fn paint(text: &str, style: &str) -> String {
+    use std::io::IsTerminal;
+    if std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none() {
+        format!("\x1b[{style}m{text}\x1b[0m")
+    } else {
+        text.to_owned()
+    }
+}
+
+fn strip_ansi(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' && chars.peek() == Some(&'[') {
+            chars.next();
+            for code in chars.by_ref() {
+                if ('@'..='~').contains(&code) {
+                    break;
+                }
+            }
+        } else {
+            plain.push(ch);
+        }
+    }
+    plain
 }
 
 fn show_run(
@@ -606,66 +1683,182 @@ fn show_run(
             .map_err(|error| error.to_string())?
         ),
         cli::OutputFormat::Text => {
+            let pacing_hz = metadata["pacing_hz"]
+                .as_u64()
+                .filter(|pacing_hz| *pacing_hz > 0);
+            let frame_times = run_frame_times(&store, run_id, &summary)?;
             println!("{run_id} [{}]", store.status(run_id)?);
             println!(
-                "target={} scenario={} revision={} dirty={}",
+                "Target: {} | Scenario: {} | Revision: {}{}",
                 metadata["target_id"].as_str().unwrap_or("unknown"),
                 metadata["scenarios"]
                     .as_array()
                     .map(|items| items
                         .iter()
                         .filter_map(serde_json::Value::as_str)
+                        .map(|scenario| scenario
+                            .strip_prefix("scroll.scenario.")
+                            .unwrap_or(scenario))
                         .collect::<Vec<_>>()
-                        .join(","))
+                        .join(", "))
                     .unwrap_or_else(|| "unknown".into()),
                 metadata["git_sha"].as_str().unwrap_or("unknown"),
-                metadata["dirty_tree"].as_bool().unwrap_or(false),
+                if metadata["dirty_tree"].as_bool().unwrap_or(false) {
+                    " (dirty)".to_owned()
+                } else {
+                    String::new()
+                },
             );
+            let mut metric_rows = Vec::new();
             for (metric, distribution) in summary["metrics"].as_object().into_iter().flatten() {
-                println!(
-                    "{metric}: count={} mean={} p50={} p95={} max={}",
-                    distribution["count"].as_u64().unwrap_or(0),
-                    distribution["mean"].as_f64().unwrap_or_default(),
-                    distribution["p50"].as_f64().unwrap_or_default(),
-                    distribution["p95"].as_f64().unwrap_or_default(),
-                    distribution["max"].as_f64().unwrap_or_default(),
-                );
+                let count = distribution["count"].as_u64().unwrap_or(0);
+                let mean = distribution["mean"].as_f64().unwrap_or_default();
+                let p50 = distribution["p50"].as_f64().unwrap_or_default();
+                let p95 = distribution["p95"].as_f64().unwrap_or_default();
+                let max = distribution["max"].as_f64().unwrap_or_default();
+                let unit = duration_unit(&[max]);
+                let work = work_share_distribution(&frame_times, metric);
+                let unit_label = if metric.ends_with("_ns") {
+                    unit.label()
+                } else if metric.ends_with("_pct") {
+                    "%"
+                } else {
+                    "value"
+                };
+                metric_rows.push(vec![
+                    metric.to_owned(),
+                    count.to_string(),
+                    format_run_metric_value(metric, mean, unit),
+                    format_run_metric_value(metric, p50, unit),
+                    format_run_metric_value(metric, p95, unit),
+                    format_run_metric_value(metric, max, unit),
+                    unit_label.to_owned(),
+                    budget_percent_cell(metric, p50, pacing_hz),
+                    budget_percent_cell(metric, p95, pacing_hz),
+                    work_percent_cell(work.map(|value| value.p50)),
+                    work_percent_cell(work.map(|value| value.p95)),
+                ]);
             }
-            for (milestone, details) in summary["milestones"].as_object().into_iter().flatten() {
-                println!(
-                    "{milestone}: {} ns (origin={})",
-                    details["elapsed_ns"].as_u64().unwrap_or_default(),
-                    details["origin"].as_str().unwrap_or("unknown"),
-                );
-            }
-            if summary["milestones"].get("window_appeared").is_none() {
-                if let Some(status) =
-                    summary["metadata"]["window_appeared_status"]["String"].as_str()
-                {
-                    println!("window_appeared: {status}");
+            metric_rows
+                .sort_by_key(|row| row.first().is_some_and(|metric| metric == "frame.total"));
+            if !metric_rows.is_empty() {
+                println!("\nFrame metrics");
+                if let Some(pacing_hz) = pacing_hz {
+                    println!(
+                        "B = percent of {:.2} ms pacing budget at {pacing_hz} Hz. W = action time / total frame CPU time, paired per frame.",
+                        1_000.0 / pacing_hz as f64
+                    );
+                    println!(
+                        "Color bands: green <5%, cyan 5–20%, yellow 20–50%, red 50–100%, bold red >100%."
+                    );
                 }
+                println!("Inclusive timings may overlap, so W percentages are per-action ratios and must not be summed.");
+                TextTable::new([
+                    "Metric", "Frames", "Mean", "p50", "p95", "Max", "Unit", "B.P50", "B.P95",
+                    "W.P50", "W.P95",
+                ])
+                .rows(metric_rows)
+                .print();
             }
+
+            let mut marker_rows = Vec::new();
             for (metric, details) in summary["semantic_metrics"]
                 .as_object()
                 .into_iter()
                 .flatten()
             {
                 let distribution = &details["distribution"];
-                println!(
-                    "{metric}: count={} mean={} p50={} p95={} max={} unit={}",
-                    distribution["count"].as_u64().unwrap_or(0),
-                    distribution["mean"].as_f64().unwrap_or_default(),
-                    distribution["p50"].as_f64().unwrap_or_default(),
-                    distribution["p95"].as_f64().unwrap_or_default(),
-                    distribution["max"].as_f64().unwrap_or_default(),
-                    details["unit"].as_str().unwrap_or("unknown"),
-                );
+                let count = distribution["count"].as_u64().unwrap_or(0);
+                let mean = distribution["mean"].as_f64().unwrap_or_default();
+                let p50 = distribution["p50"].as_f64().unwrap_or_default();
+                let p95 = distribution["p95"].as_f64().unwrap_or_default();
+                let max = distribution["max"].as_f64().unwrap_or_default();
+                let unit = duration_unit(&[max]);
+                let work = work_share_distribution(&frame_times, metric);
+                marker_rows.push(vec![
+                    metric.to_owned(),
+                    count.to_string(),
+                    format_duration_ns_with_unit(mean, unit),
+                    format_duration_ns_with_unit(p50, unit),
+                    format_duration_ns_with_unit(p95, unit),
+                    format_duration_ns_with_unit(max, unit),
+                    unit.label().to_owned(),
+                    budget_percent_cell("marker.duration_ns", p50, pacing_hz),
+                    budget_percent_cell("marker.duration_ns", p95, pacing_hz),
+                    work_percent_cell(work.map(|value| value.p50)),
+                    work_percent_cell(work.map(|value| value.p95)),
+                ]);
             }
-            for (metric, points) in summary["timeseries"].as_object().into_iter().flatten() {
-                println!(
-                    "{metric}: {} retained points",
-                    points.as_array().map_or(0, Vec::len)
-                );
+            if !marker_rows.is_empty() {
+                println!("\nSemantic markers");
+                if pacing_hz.is_some() {
+                    println!("B = pacing-budget share; W = same-frame marker time / frame.total_ns. Markers can overlap.");
+                }
+                TextTable::new([
+                    "Marker", "Frames", "Mean", "p50", "p95", "Max", "Unit", "B.P50", "B.P95",
+                    "W.P50", "W.P95",
+                ])
+                .rows(marker_rows)
+                .print();
+            }
+
+            let availability_rows = summary["marker_availability"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(marker, details)| {
+                    vec![
+                        marker.to_owned(),
+                        details["status"].as_str().unwrap_or("unknown").to_owned(),
+                        details["reason"].as_str().unwrap_or("—").to_owned(),
+                    ]
+                })
+                .collect::<Vec<_>>();
+            if !availability_rows.is_empty() {
+                println!("\nMarker availability");
+                TextTable::new(["Marker", "Status", "Details"])
+                    .rows(availability_rows)
+                    .print();
+            }
+
+            let mut milestone_rows = Vec::new();
+            for (milestone, details) in summary["milestones"].as_object().into_iter().flatten() {
+                let elapsed_ns = details["elapsed_ns"].as_u64().unwrap_or_default();
+                milestone_rows.push(vec![
+                    milestone.to_owned(),
+                    format_auto_duration_ns(elapsed_ns as f64),
+                    details["origin"].as_str().unwrap_or("unknown").to_owned(),
+                ]);
+            }
+            if summary["milestones"].get("window_appeared").is_none() {
+                if let Some(status) =
+                    summary["metadata"]["window_appeared_status"]["String"].as_str()
+                {
+                    milestone_rows.push(vec!["window_appeared".into(), "—".into(), status.into()]);
+                }
+            }
+            if !milestone_rows.is_empty() {
+                println!("\nMilestones");
+                TextTable::new(["Milestone", "Elapsed", "Origin / status"])
+                    .rows(milestone_rows)
+                    .print();
+            }
+            let timeseries_rows = summary["timeseries"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(metric, points)| {
+                    vec![
+                        metric.to_owned(),
+                        points.as_array().map_or(0, Vec::len).to_string(),
+                    ]
+                })
+                .collect::<Vec<_>>();
+            if !timeseries_rows.is_empty() {
+                println!("\nRetained time series");
+                TextTable::new(["Metric", "Points"])
+                    .rows(timeseries_rows)
+                    .print();
             }
         }
         cli::OutputFormat::Markdown => {
@@ -711,6 +1904,64 @@ fn show_run(
         }
     }
     Ok(())
+}
+
+fn run_frame_times(
+    store: &BenchStore,
+    run_id: &str,
+    summary: &serde_json::Value,
+) -> Result<BTreeMap<String, BTreeMap<u64, f64>>, String> {
+    let mut frame_times = BTreeMap::<String, BTreeMap<u64, f64>>::new();
+    for (metric, points) in summary["timeseries"].as_object().into_iter().flatten() {
+        for point in points.as_array().into_iter().flatten() {
+            if let (Some(frame_id), Some(value)) =
+                (point["frame_id"].as_u64(), point["value"].as_f64())
+            {
+                frame_times
+                    .entry(metric.clone())
+                    .or_default()
+                    .insert(frame_id, value);
+            }
+        }
+    }
+    for frame in store.frame_samples(run_id)? {
+        for metric in [
+            "frame.total_ns",
+            "frame.reactivity_ns",
+            "frame.layout_ns",
+            "frame.spatial_ns",
+            "frame.compile_ns",
+            "frame.raster_ns",
+            "frame.present_ns",
+            "frame.scene_build_ns",
+            "frame.upload_cpu_ns",
+            "frame.encode_submit_cpu_ns",
+        ] {
+            if let Some(value) = frame_timing_ns(&frame, metric) {
+                frame_times
+                    .entry(metric.to_owned())
+                    .or_default()
+                    .insert(frame.frame_id, value);
+            }
+        }
+    }
+    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
+        for event in chunk {
+            if event.kind == "counter"
+                && event.name.starts_with("marker.")
+                && !event.name.ends_with(".calls")
+            {
+                if let Some(value) = numeric_event_value(event.value.as_ref()) {
+                    frame_times
+                        .entry(event.name)
+                        .or_default()
+                        .insert(event.frame_id, value);
+                }
+            }
+        }
+        Ok(())
+    })?;
+    Ok(frame_times)
 }
 
 fn default_store_path() -> PathBuf {
@@ -1037,9 +2288,16 @@ fn comparison_metric_name(metric: &str) -> String {
         "frame.raster_ns" => "Frame raster".into(),
         "frame.present_ns" => "Frame present".into(),
         "frame.present_interval_ns" => "Present interval".into(),
+        "frame.scene_build_ns" => "Renderer scene build CPU".into(),
+        "frame.upload_cpu_ns" => "Renderer upload CPU".into(),
+        "frame.encode_submit_cpu_ns" => "Renderer encode/submit CPU".into(),
         "marker.text_cache" => "markers.text_cache".into(),
+        "marker.reactive_update" => "markers.reactive_update".into(),
         "marker.layout_resolve" => "markers.layout_resolve".into(),
+        "marker.ticker_advance" => "markers.ticker_advance".into(),
+        "marker.post_layout" => "markers.post_layout".into(),
         "marker.raster_batch" => "markers.raster_batch".into(),
+        "marker.glyph_raster" => "markers.glyph_raster".into(),
         "marker.gpu_upload" => "markers.gpu_upload".into(),
         "marker.event_dispatch" => "markers.event_dispatch".into(),
         other => other.to_owned(),
@@ -1051,6 +2309,16 @@ enum DurationUnit {
     Nanoseconds,
     Microseconds,
     Milliseconds,
+}
+
+impl DurationUnit {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Nanoseconds => "ns",
+            Self::Microseconds => "µs",
+            Self::Milliseconds => "ms",
+        }
+    }
 }
 
 fn duration_unit(values: &[f64]) -> DurationUnit {
@@ -1078,12 +2346,114 @@ fn format_duration_ns_with_unit(value: f64, unit: DurationUnit) -> String {
     }
 }
 
+fn format_auto_duration_ns(value: f64) -> String {
+    format_duration_ns_with_unit(value, duration_unit(&[value]))
+}
+
 fn format_metric_value(metric: &str, value: f64, duration_unit: DurationUnit) -> String {
     if metric.ends_with("_pct") || metric.ends_with("_utilization_pct") {
         format!("{value:.2}%")
     } else {
         format_duration_ns_with_unit(value, duration_unit)
     }
+}
+
+fn format_run_metric_value(metric: &str, value: f64, duration_unit: DurationUnit) -> String {
+    if metric.ends_with("_ns") {
+        format_duration_ns_with_unit(value, duration_unit)
+    } else if metric.ends_with("_pct") || metric.ends_with("_utilization_pct") {
+        format!("{value:.2}%")
+    } else {
+        format!("{value:.2}")
+    }
+}
+
+fn budget_percent_cell(metric: &str, duration_ns: f64, pacing_hz: Option<u64>) -> String {
+    if !metric.ends_with("_ns") || metric == "frame.present_interval_ns" {
+        return "—".into();
+    }
+    let Some(percent) = budget_percent(duration_ns, pacing_hz) else {
+        return "—".into();
+    };
+    let label = if percent > 0.0 && percent < 0.01 {
+        "<0.01%".to_owned()
+    } else {
+        format!("{percent:.2}%")
+    };
+    paint(&label, budget_percent_color(percent))
+}
+
+fn budget_percent_color(percent: f64) -> &'static str {
+    match percent {
+        p if p > 100.0 => "1;31",
+        p if p >= 50.0 => "31",
+        p if p >= 20.0 => "33",
+        p if p >= 5.0 => "36",
+        _ => "32",
+    }
+}
+
+fn budget_percent(duration_ns: f64, pacing_hz: Option<u64>) -> Option<f64> {
+    let pacing_hz = pacing_hz.filter(|pacing_hz| *pacing_hz > 0)?;
+    Some(duration_ns * pacing_hz as f64 / 10_000_000.0)
+}
+
+fn work_percent_cell(percent: Option<f64>) -> String {
+    let Some(percent) = percent else {
+        return "—".into();
+    };
+    let label = if percent > 0.0 && percent < 0.01 {
+        "<0.01%".to_owned()
+    } else {
+        format!("{percent:.2}%")
+    };
+    paint(&label, budget_percent_color(percent))
+}
+
+fn work_share_distribution(
+    frame_times: &BTreeMap<String, BTreeMap<u64, f64>>,
+    metric: &str,
+) -> Option<Distribution> {
+    let ratios = work_share_values(frame_times, metric);
+    (!ratios.is_empty()).then(|| distribution(&ratios))
+}
+
+fn work_share_values(frame_times: &BTreeMap<String, BTreeMap<u64, f64>>, metric: &str) -> Vec<f64> {
+    if metric == "frame.present_interval_ns" {
+        return Vec::new();
+    }
+    let Some(total_times) = frame_times.get("frame.total_ns") else {
+        return Vec::new();
+    };
+    let Some(action_times) = frame_times.get(metric) else {
+        return Vec::new();
+    };
+    let mut ratios = Vec::new();
+    for (frame_id, total_ns) in total_times {
+        if *total_ns <= 0.0 {
+            continue;
+        }
+        if let Some(action_ns) = action_times.get(frame_id) {
+            ratios.push(*action_ns * 100.0 / *total_ns);
+        }
+    }
+    ratios
+}
+
+fn frame_timing_ns(frame: &FrameRecord, metric: &str) -> Option<f64> {
+    Some(match metric {
+        "frame.total_ns" => frame.total_ns as f64,
+        "frame.reactivity_ns" => frame.reactivity_ns as f64,
+        "frame.layout_ns" => frame.layout_ns as f64,
+        "frame.spatial_ns" => frame.spatial_ns as f64,
+        "frame.compile_ns" => frame.compile_ns as f64,
+        "frame.raster_ns" => frame.raster_ns as f64,
+        "frame.present_ns" => frame.present_ns as f64,
+        "frame.scene_build_ns" => frame.scene_build_ns? as f64,
+        "frame.upload_cpu_ns" => frame.upload_cpu_ns? as f64,
+        "frame.encode_submit_cpu_ns" => frame.encode_submit_cpu_ns? as f64,
+        _ => return None,
+    })
 }
 
 fn resolve_metric_selection(
@@ -1482,11 +2852,10 @@ fn comparison_compatibility_mismatches(
         ("timeout_seconds", "timeout"),
         ("warmup_frames", "warmup"),
         ("sample_frames", "sample length"),
-        ("scenario_size", "scenario size"),
-        ("size_metadata", "scenario size metadata field"),
+        ("scenario_parameters", "scenario workload parameters"),
+        ("tags", "scenario tags"),
         ("repetitions", "repetition count"),
         ("repetition_index", "repetition index"),
-        ("target_parameters", "target workload parameters"),
         ("target_environment", "legacy target environment controls"),
     ];
     let mut mismatches: Vec<_> = compatibility
@@ -2089,7 +3458,7 @@ fn compare_reference(
     fail_on_regression: bool,
     critical_pct: f64,
     requested_metrics: &[String],
-    selected_sizes: Option<Vec<Option<u64>>>,
+    selected_parameters: Option<Vec<BTreeMap<String, config::ParameterValue>>>,
 ) -> Result<(), String> {
     validate_noise_floor(noise_floor_percent)?;
     let current_directory =
@@ -2100,13 +3469,6 @@ fn compare_reference(
     )?)
     .map_err(|error| format!("resolve repository root: {error}"))?;
     let (current_target, current_scenario) = find_scenario(current_manifest, scenario_id)?;
-    if current_target.kind != TargetKind::App {
-        return Err(format!(
-            "scenario {scenario_id:?} belongs to non-app target {:?}",
-            current_target.id
-        ));
-    }
-
     let current_manifest_absolute = fs::canonicalize(current_manifest_file)
         .map_err(|error| format!("resolve manifest path: {error}"))?;
     let manifest_relative = current_manifest_absolute
@@ -2155,21 +3517,9 @@ fn compare_reference(
     };
 
     let reference_manifest_file = worktree.join(&manifest_relative);
-    let reference_source = fs::read_to_string(&reference_manifest_file).map_err(|error| {
-        format!(
-            "read reference manifest {}: {error}",
-            reference_manifest_file.display()
-        )
-    })?;
-    let reference_manifest = load_manifest(&reference_source)
+    let reference_manifest = load_manifest_file(&reference_manifest_file)
         .map_err(|error| format!("invalid reference manifest: {error}"))?;
     let (reference_target, reference_scenario) = find_scenario(&reference_manifest, scenario_id)?;
-    if reference_target.kind != TargetKind::App {
-        return Err(format!(
-            "reference scenario {scenario_id:?} belongs to non-app target {:?}",
-            reference_target.id
-        ));
-    }
     if current_target.id != reference_target.id {
         return Err(format!(
             "scenario {scenario_id:?} maps to target {:?} at candidate and {:?} at reference",
@@ -2177,24 +3527,10 @@ fn compare_reference(
         ));
     }
     if !exploratory {
-        let current_manifest_blob = git_output_at(
-            &current_directory,
-            &[
-                "hash-object",
-                current_manifest_absolute
-                    .to_str()
-                    .ok_or("manifest path is not valid UTF-8")?,
-            ],
-        )?;
-        let reference_manifest_blob = git_output_at(
-            &worktree,
-            &[
-                "hash-object",
-                reference_manifest_file
-                    .to_str()
-                    .ok_or("reference manifest path is not valid UTF-8")?,
-            ],
-        )?;
+        let current_manifest_blob =
+            runner::manifest_git_fingerprint(&current_directory, &current_manifest_absolute)?;
+        let reference_manifest_blob =
+            runner::manifest_git_fingerprint(&worktree, &reference_manifest_file)?;
         if current_manifest_blob != reference_manifest_blob {
             return Err(
                 "reference and candidate manifests differ; pass --exploratory to compare".into(),
@@ -2215,27 +3551,9 @@ fn compare_reference(
     } else {
         current_directory.join(store_root)
     };
-    let sizes: Vec<Option<u64>> = selected_sizes.unwrap_or_else(|| {
-        if current_scenario.size_ladder.is_empty() {
-            vec![None]
-        } else {
-            current_scenario
-                .size_ladder
-                .iter()
-                .copied()
-                .map(Some)
-                .collect()
-        }
-    });
-    if sizes.iter().any(|size| match size {
-        Some(size) => !current_scenario.size_ladder.contains(size),
-        None => !current_scenario.size_ladder.is_empty(),
-    }) {
-        return Err(format!(
-            "requested workload size is not configured for scenario {scenario_id:?}"
-        ));
-    }
-    for size in sizes {
+    let parameters = selected_parameters
+        .unwrap_or_else(|| config::parameter_combinations(&current_scenario.parameters));
+    for scenario_parameters in parameters {
         let mut reference_runs = Vec::with_capacity(current_scenario.repetitions as usize);
         let mut candidate_runs = Vec::with_capacity(current_scenario.repetitions as usize);
         let group_nonce = SystemTime::now()
@@ -2246,9 +3564,8 @@ fn compare_reference(
         let candidate_group = format!("candidate-{group_nonce}");
         for repetition in 1..=current_scenario.repetitions {
             println!(
-                "Recording reference {reference_sha} in isolated worktree{} (repetition {repetition}/{})",
-                size.map(|size| format!(" at size {size}"))
-                    .unwrap_or_default(),
+                "Recording reference {reference_sha} in isolated worktree [{}] (repetition {repetition}/{})",
+                display_parameters(&scenario_parameters),
                 current_scenario.repetitions
             );
             let reference_run = runner::record_scenario(
@@ -2256,7 +3573,7 @@ fn compare_reference(
                 &reference_manifest_file,
                 reference_target,
                 reference_scenario,
-                size,
+                scenario_parameters.clone(),
                 repetition,
                 reference_group.clone(),
                 store_root.clone(),
@@ -2273,7 +3590,7 @@ fn compare_reference(
                 current_manifest_file,
                 current_target,
                 current_scenario,
-                size,
+                scenario_parameters.clone(),
                 repetition,
                 candidate_group.clone(),
                 store_root.clone(),
@@ -2292,7 +3609,7 @@ fn compare_reference(
                 fail_on_regression,
                 critical_pct,
                 requested_metrics,
-                &current_scenario.primary_metric.statistic,
+                current_scenario.primary_metric.statistic.as_str(),
                 directions,
             )?;
         } else {
@@ -2304,7 +3621,7 @@ fn compare_reference(
                 fail_on_regression,
                 critical_pct,
                 requested_metrics,
-                &current_scenario.primary_metric.statistic,
+                current_scenario.primary_metric.statistic.as_str(),
                 directions,
             )?;
         }
@@ -2334,6 +3651,115 @@ fn find_scenario<'a>(
     Ok((target, scenario))
 }
 
+fn find_report_selector<'a>(manifest: &'a Manifest, selector: &str) -> Option<&'a Report> {
+    manifest.reports.iter().find(|report| report.id == selector)
+}
+
+enum ShowTarget {
+    Run(String),
+    Report(String),
+    Reports(String),
+    View {
+        scenario: Option<String>,
+        namespace: Option<String>,
+        include_reports: bool,
+    },
+}
+
+fn reports_for_namespace<'a>(manifest: &'a Manifest, namespace: Option<&str>) -> Vec<&'a Report> {
+    manifest
+        .reports
+        .iter()
+        .filter(|report| {
+            namespace.is_none_or(|namespace| report.id.starts_with(&format!("{namespace}.report.")))
+        })
+        .collect()
+}
+
+fn resolve_show_target(
+    path: &[String],
+    manifest: &Manifest,
+    store: &std::path::Path,
+) -> Result<ShowTarget, String> {
+    match path {
+        [] => {
+            return Ok(ShowTarget::View {
+                scenario: None,
+                namespace: None,
+                include_reports: true,
+            });
+        }
+        [only] if only == "all" => {
+            return Ok(ShowTarget::View {
+                scenario: None,
+                namespace: None,
+                include_reports: true,
+            });
+        }
+        [run, id] if run == "run" => return Ok(ShowTarget::Run(id.clone())),
+        _ => {}
+    }
+    if let [only] = path {
+        if BenchStore::open(store)
+            .and_then(|bench_store| bench_store.status(only))
+            .is_ok()
+        {
+            return Ok(ShowTarget::Run(only.clone()));
+        }
+    }
+
+    if let [selector] = path {
+        if let Some(report) = find_report_selector(manifest, selector) {
+            return Ok(ShowTarget::Report(report.id.clone()));
+        }
+        if let Some(namespace) = selector.strip_suffix(".report") {
+            if namespace_exists(manifest, namespace) {
+                return Ok(ShowTarget::Reports(namespace.to_owned()));
+            }
+        }
+        if let Some(namespace) = selector.strip_suffix(".stats") {
+            if namespace_exists(manifest, namespace) {
+                return Ok(ShowTarget::View {
+                    scenario: None,
+                    namespace: Some(namespace.to_owned()),
+                    include_reports: false,
+                });
+            }
+        }
+        if namespace_exists(manifest, selector) {
+            return Ok(ShowTarget::View {
+                scenario: None,
+                namespace: Some(selector.clone()),
+                include_reports: true,
+            });
+        }
+        if manifest
+            .scenarios
+            .iter()
+            .any(|scenario| scenario.id == *selector)
+        {
+            return Ok(ShowTarget::View {
+                scenario: Some(selector.clone()),
+                namespace: selector.split('.').next().map(str::to_owned),
+                include_reports: false,
+            });
+        }
+    }
+
+    Err(format!(
+        "unknown show path {:?}; use `list` to inspect namespaces, scenarios, reports, and runs",
+        path.join(" ")
+    ))
+}
+
+fn namespace_exists(manifest: &Manifest, namespace: &str) -> bool {
+    manifest
+        .scenarios
+        .iter()
+        .any(|scenario| scenario.namespace.as_deref() == Some(namespace))
+        || !reports_for_namespace(manifest, Some(namespace)).is_empty()
+}
+
 struct WorktreeGuard {
     repository_root: PathBuf,
     path: PathBuf,
@@ -2351,7 +3777,7 @@ impl Drop for WorktreeGuard {
 
 fn scale_runs(
     store_root: &std::path::Path,
-    size_metadata: &str,
+    parameter: &str,
     metric: &str,
     run_ids: &[String],
     exploratory: bool,
@@ -2392,14 +3818,12 @@ fn scale_runs(
                 "cargo_lock_git_blob",
                 "profile",
                 "features",
-                "target_parameters",
                 "manifest_schema_version",
                 "manifest_git_blob",
                 "pacing_hz",
                 "warmup_frames",
                 "sample_frames",
                 "repetitions",
-                "size_metadata",
             ]
             .into_iter()
             .filter(|field| reference[*field] != metadata[*field])
@@ -2426,7 +3850,7 @@ fn scale_runs(
             reference_backend = Some(backend);
         }
 
-        let size = metadata_number(&store, run_id, size_metadata)?;
+        let size = scenario_parameter_number(&metadata, parameter)?;
         let values = metric_values(&store, run_id, metric)?;
         if values.is_empty() {
             return Err(format!(
@@ -2449,7 +3873,7 @@ fn scale_runs(
         .collect();
     let (slope, intercept) = fit_line(&coordinates)?;
     println!(
-        "Scalability curve: {metric} median vs {size_metadata}{}",
+        "Scalability curve: {metric} median vs parameter {parameter}{}",
         if exploratory { " [exploratory]" } else { "" }
     );
     println!(
@@ -2496,6 +3920,7 @@ fn fit_line(points: &[(f64, f64)]) -> Result<(f64, f64), String> {
     Ok((slope, mean_y - slope * mean_x))
 }
 
+#[cfg(test)]
 fn metadata_number(store: &BenchStore, run_id: &str, field: &str) -> Result<f64, String> {
     let mut found = None;
     store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
@@ -2523,6 +3948,12 @@ fn metadata_number(store: &BenchStore, run_id: &str, field: &str) -> Result<f64,
         Ok(())
     })?;
     found.ok_or_else(|| format!("run {run_id:?} has no metadata field {field:?}"))
+}
+
+fn scenario_parameter_number(metadata: &serde_json::Value, parameter: &str) -> Result<f64, String> {
+    metadata["scenario_parameters"][parameter]
+        .as_f64()
+        .ok_or_else(|| format!("scenario parameter {parameter:?} is missing or non-numeric"))
 }
 
 fn print_action_comparison(
@@ -2832,8 +4263,8 @@ fn event_metadata_values(
 fn counter_values(store: &BenchStore, run_id: &str) -> Result<BTreeMap<String, Vec<f64>>, String> {
     let summary: serde_json::Value =
         serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+    let mut counters = BTreeMap::new();
     if let Some(timeseries) = summary["timeseries"].as_object() {
-        let mut counters = BTreeMap::new();
         for (metric, points) in timeseries {
             if !metric.starts_with("marker.") {
                 continue;
@@ -2846,15 +4277,16 @@ fn counter_values(store: &BenchStore, run_id: &str) -> Result<BTreeMap<String, V
                 .collect::<Vec<_>>();
             counters.insert(metric.clone(), values);
         }
-        return Ok(counters);
     }
-    let mut counters = BTreeMap::<String, Vec<f64>>::new();
     store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
         for event in chunk {
             if event.kind != "counter" {
                 continue;
             }
             if event.name == "process_rss_bytes" {
+                continue;
+            }
+            if event.name.starts_with("marker.") && counters.contains_key(&event.name) {
                 continue;
             }
             let value = match event.value {
@@ -2932,6 +4364,9 @@ fn metric_values(store: &BenchStore, run_id: &str, metric: &str) -> Result<Vec<f
                 "raster_ns" => Some(frame.raster_ns as f64),
                 "present_ns" => Some(frame.present_ns as f64),
                 "present_interval_ns" => frame.present_interval_ns.map(|value| value as f64),
+                "scene_build_ns" => frame.scene_build_ns.map(|value| value as f64),
+                "upload_cpu_ns" => frame.upload_cpu_ns.map(|value| value as f64),
+                "encode_submit_cpu_ns" => frame.encode_submit_cpu_ns.map(|value| value as f64),
                 "renderer_uploaded_bytes" => {
                     frame.renderer_uploaded_bytes.map(|value| value as f64)
                 }
@@ -2958,6 +4393,25 @@ fn metric_values(store: &BenchStore, run_id: &str, metric: &str) -> Result<Vec<f
         Ok(())
     })?;
     Ok(values)
+}
+
+fn process_rss_samples(store: &BenchStore, run_id: &str) -> Result<Vec<f64>, String> {
+    let mut samples = Vec::new();
+    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
+        for event in chunk {
+            if event.kind == "counter" && event.name == "process_rss_bytes" {
+                let value = match event.value {
+                    Some(BenchValue::I64(value)) if value >= 0 => value as f64,
+                    Some(BenchValue::U64(value)) => value as f64,
+                    Some(BenchValue::F64(value)) if value.is_finite() && value >= 0.0 => value,
+                    _ => continue,
+                };
+                samples.push(value);
+            }
+        }
+        Ok(())
+    })?;
+    Ok(samples)
 }
 
 fn metric_unavailable_reason(metric: &str, renderer: Option<&BenchValue>) -> Option<&'static str> {
@@ -3037,6 +4491,9 @@ fn collect_frame_samples(frame: &FrameRecord, samples: &mut BTreeMap<&'static st
         };
     }
     collect_optional!(renderer_uploaded_bytes);
+    collect_optional!(scene_build_ns);
+    collect_optional!(upload_cpu_ns);
+    collect_optional!(encode_submit_cpu_ns);
     collect_optional!(renderer_chunk_cache_hits);
     collect_optional!(renderer_chunk_cache_misses);
     collect_optional!(renderer_scene_ops);
@@ -3253,12 +4710,15 @@ fn validate_run_in_store(
         validate_metadata_name_list(&metadata["demanded_markers"], "demanded_markers")?;
     let demanded_metrics =
         validate_metadata_name_list(&metadata["demanded_metrics"], "demanded_metrics")?;
-    let scenario_size = metadata["scenario_size"].as_u64();
-    let size_metadata = metadata["size_metadata"].as_str();
-    if scenario_size.is_some() != size_metadata.is_some() {
-        return Err(
-            "run metadata must declare both scenario_size and size_metadata, or neither".into(),
-        );
+    let scenario_parameters = metadata["scenario_parameters"]
+        .as_object()
+        .ok_or("run metadata has no scenario_parameters object")?;
+    for (name, value) in scenario_parameters {
+        if !config::is_canonical_id(name) || value.is_null() {
+            return Err(format!(
+                "run metadata has invalid workload parameter {name:?}"
+            ));
+        }
     }
     let mut observed_metadata = std::collections::HashSet::new();
     let mut observed_values = BTreeMap::<String, BenchValue>::new();
@@ -3511,23 +4971,14 @@ fn validate_run_in_store(
             }
         }
     }
-    if let (Some(expected), Some(field)) = (scenario_size, size_metadata) {
-        let value = observed_values
-            .get(field)
-            .ok_or_else(|| format!("run is missing size metadata field {field:?}"))?;
-        let actual = match value {
-            BenchValue::U64(value) => Some(*value),
-            BenchValue::I64(value) => u64::try_from(*value).ok(),
-            BenchValue::F64(value)
-                if value.is_finite() && *value >= 0.0 && value.fract() == 0.0 =>
-            {
-                Some(*value as u64)
-            }
-            _ => None,
-        };
-        if actual != Some(expected) {
+    for (name, expected) in scenario_parameters {
+        let actual = observed_values
+            .get(name)
+            .ok_or_else(|| format!("run is missing workload parameter metadata {name:?}"))?;
+        let actual = bench_value_json(actual);
+        if &actual != expected {
             return Err(format!(
-                "size metadata {field:?} is {actual:?}; expected scenario size {expected}"
+                "workload parameter metadata {name:?} is {actual}; expected {expected}"
             ));
         }
     }
@@ -3921,22 +5372,17 @@ fn validate_summary_only_run(
         &summary["timeseries"],
         &sampled_frame_ids,
     )?;
-    if let Some(size) = metadata["scenario_size"].as_u64() {
-        let field = metadata["size_metadata"]
-            .as_str()
-            .ok_or("run metadata size_metadata is missing")?;
-        let actual = summary["metadata"]
-            .get(field)
-            .and_then(|value| serde_json::from_value::<BenchValue>(value.clone()).ok())
-            .and_then(|value| match value {
-                BenchValue::U64(value) => Some(value),
-                _ => None,
-            })
-            .ok_or_else(|| format!("run is missing numeric size metadata {field:?}"))?;
-        if actual != size {
-            return Err(format!(
-                "size metadata {field:?} is {actual}; expected scenario size {size}"
-            ));
+    if let Some(parameters) = metadata["scenario_parameters"].as_object() {
+        for (name, expected) in parameters {
+            let actual = summary["metadata"]
+                .get(name)
+                .ok_or_else(|| format!("run summary is missing workload parameter {name:?}"))?;
+            let actual = canonical_metadata_value(actual);
+            if &actual != expected {
+                return Err(format!(
+                    "workload parameter metadata {name:?} is {actual}; expected {expected}"
+                ));
+            }
         }
     }
     if print_success {
@@ -3947,6 +5393,22 @@ fn validate_summary_only_run(
         );
     }
     Ok(())
+}
+
+fn bench_value_json(value: &BenchValue) -> serde_json::Value {
+    match value {
+        BenchValue::Bool(value) => serde_json::json!(value),
+        BenchValue::I64(value) => serde_json::json!(value),
+        BenchValue::U64(value) => serde_json::json!(value),
+        BenchValue::F64(value) => serde_json::json!(value),
+        BenchValue::String(value) => serde_json::json!(value),
+    }
+}
+
+fn canonical_metadata_value(value: &serde_json::Value) -> serde_json::Value {
+    serde_json::from_value::<BenchValue>(value.clone())
+        .map(|value| bench_value_json(&value))
+        .unwrap_or_else(|_| value.clone())
 }
 
 fn validate_declared_timeseries(
@@ -3987,17 +5449,22 @@ fn validate_declared_timeseries(
                 points.len()
             ));
         }
-        let mut expected_count =
+        let expected_count =
             (sampled_frame_ids.len() as u64 / every_frames).min(max_points as u64) as usize;
-        let missing_initial_present_interval =
-            metric == "frame.present_interval_ns" && every_frames == 1;
-        if missing_initial_present_interval {
-            expected_count = expected_count.saturating_sub(1);
-        }
-        if points.len() != expected_count {
+        // WGPU skips presents when a frame has no damage, so present intervals
+        // can be absent at any measured sample, not only the first one.
+        let sparse_present_intervals = metric == "frame.present_interval_ns" && every_frames == 1;
+        let valid_count = points.len() == expected_count
+            || (sparse_present_intervals && points.len() < expected_count);
+        if !valid_count {
             return Err(format!(
-                "stored timeseries {metric:?} has {} points; expected {expected_count} for its sampling resolution",
-                points.len()
+                "stored timeseries {metric:?} has {} points; expected {expected_count}{} for its sampling resolution",
+                points.len(),
+                if sparse_present_intervals {
+                    " or fewer".to_owned()
+                } else {
+                    String::new()
+                },
             ));
         }
         let mut previous_frame_id = None;
@@ -4005,12 +5472,15 @@ fn validate_declared_timeseries(
             let frame_id = point["frame_id"]
                 .as_u64()
                 .ok_or_else(|| format!("timeseries {metric:?} has invalid frame_id"))?;
-            let expected_sample_index = if missing_initial_present_interval {
-                index as u64 + 2
+            let sample_index = point["sample_index"]
+                .as_u64()
+                .ok_or_else(|| format!("timeseries {metric:?} has invalid sample_index"))?;
+            let valid_sample_index = if sparse_present_intervals {
+                (1..=expected_count as u64).contains(&sample_index)
             } else {
-                (index as u64 + 1) * every_frames
+                sample_index == (index as u64 + 1) * every_frames
             };
-            if point["sample_index"].as_u64() != Some(expected_sample_index) {
+            if !valid_sample_index {
                 return Err(format!(
                     "stored timeseries {metric:?} does not match its sampling resolution"
                 ));
@@ -4149,6 +5619,58 @@ mod tests {
     use super::*;
 
     #[test]
+    fn frame_budget_percent_uses_the_pacing_period() {
+        let percent = budget_percent(2_833_333.0, Some(60)).unwrap();
+        assert!((percent - 17.0).abs() < 0.001);
+        assert_eq!(budget_percent(1_000_000.0, Some(0)), None);
+        assert_eq!(budget_percent(1_000_000.0, None), None);
+        assert_eq!(budget_percent_color(4.99), "32");
+        assert_eq!(budget_percent_color(5.0), "36");
+        assert_eq!(budget_percent_color(20.0), "33");
+        assert_eq!(budget_percent_color(50.0), "31");
+        assert_eq!(budget_percent_color(100.0), "31");
+        assert_eq!(budget_percent_color(100.01), "1;31");
+    }
+
+    #[test]
+    fn work_share_uses_paired_frame_samples() {
+        let samples = BTreeMap::from([
+            (
+                "frame.total_ns".to_owned(),
+                BTreeMap::from([(1, 100.0), (2, 200.0)]),
+            ),
+            (
+                "frame.compile_ns".to_owned(),
+                BTreeMap::from([(1, 20.0), (2, 100.0)]),
+            ),
+            (
+                "marker.text_cache".to_owned(),
+                BTreeMap::from([(1, 30.0), (2, 0.0)]),
+            ),
+        ]);
+
+        let compile = work_share_distribution(&samples, "frame.compile_ns").unwrap();
+        assert_eq!(compile.p50, 20.0);
+        assert_eq!(compile.p95, 50.0);
+
+        let text = work_share_distribution(&samples, "marker.text_cache").unwrap();
+        assert_eq!(text.p50, 0.0);
+        assert_eq!(text.p95, 30.0);
+
+        let total = work_share_distribution(&samples, "frame.total_ns").unwrap();
+        assert_eq!(total.p50, 100.0);
+        assert_eq!(total.p95, 100.0);
+        assert!(work_share_values(&samples, "frame.present_interval_ns").is_empty());
+    }
+
+    #[test]
+    fn automatic_duration_format_scales_milestones() {
+        assert_eq!(format_auto_duration_ns(329_960_498.0), "329.96 ms");
+        assert_eq!(format_auto_duration_ns(12_500.0), "12.50 µs");
+        assert_eq!(format_auto_duration_ns(42.0), "42 ns");
+    }
+
+    #[test]
     fn summary_only_runs_validate_complete_and_reject_incomplete_status() {
         let root = std::env::temp_dir().join(format!(
             "riode-bench-summary-only-{}-{}",
@@ -4234,11 +5756,9 @@ mod tests {
             )
             .unwrap();
         drop(store);
-        assert!(
-            validate_run(&root, "summary-incomplete")
-                .unwrap_err()
-                .contains("not marked complete")
-        );
+        assert!(validate_run(&root, "summary-incomplete")
+            .unwrap_err()
+            .contains("not marked complete"));
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -4307,19 +5827,29 @@ mod tests {
             ("enabled".into(), config::ParameterValue::Bool(true)),
         ]);
         assert!(config::validate_target_parameters(&valid).is_ok());
-        assert!(
-            config::validate_target_parameters(&BTreeMap::from([(
-                "bad-name".into(),
-                config::ParameterValue::String("x".into())
-            )]))
-            .is_err()
-        );
-        assert!(
-            config::validate_target_parameters(&BTreeMap::from([(
-                "not_finite".into(),
-                config::ParameterValue::F64(f64::NAN)
-            )]))
-            .is_err()
+        assert!(config::validate_target_parameters(&BTreeMap::from([(
+            "bad-name".into(),
+            config::ParameterValue::String("x".into())
+        )]))
+        .is_err());
+        assert!(config::validate_target_parameters(&BTreeMap::from([(
+            "not_finite".into(),
+            config::ParameterValue::F64(f64::NAN)
+        )]))
+        .is_err());
+    }
+
+    #[test]
+    fn typed_benchmark_values_match_plain_workload_parameters() {
+        let expected = serde_json::json!(1000);
+        let event_value = BenchValue::U64(1000);
+        assert_eq!(bench_value_json(&event_value), expected);
+
+        let summary_value = serde_json::to_value(&event_value).unwrap();
+        assert_eq!(canonical_metadata_value(&summary_value), expected);
+        assert_eq!(
+            canonical_metadata_value(&serde_json::json!("virtual")),
+            serde_json::json!("virtual")
         );
     }
 
@@ -4346,11 +5876,12 @@ mod tests {
                 .unwrap_err()
                 .contains("invalid name")
         );
-        assert!(
-            validate_metadata_name_list(&serde_json::json!(["rows", "rows"]), "required_metadata")
-                .unwrap_err()
-                .contains("duplicate")
-        );
+        assert!(validate_metadata_name_list(
+            &serde_json::json!(["rows", "rows"]),
+            "required_metadata"
+        )
+        .unwrap_err()
+        .contains("duplicate"));
         assert!(validate_metadata_name_list(&serde_json::json!([""]), "required_actions").is_err());
     }
 
@@ -4375,6 +5906,35 @@ mod tests {
         });
         let sampled_frame_ids = (1..=60).collect();
         assert!(validate_declared_timeseries(&declarations, &stored, &sampled_frame_ids).is_ok());
+
+        let points = (1..=60)
+            .map(|sample_index| {
+                serde_json::json!({
+                    "sample_index": sample_index,
+                    "frame_id": sample_index + 10,
+                    "value": 16_000_000.0
+                })
+            })
+            .collect::<Vec<_>>();
+        let stored = serde_json::json!({
+            "frame.present_interval_ns": points
+        });
+        assert!(validate_declared_timeseries(&declarations, &stored, &sampled_frame_ids).is_ok());
+
+        let points = (1..=58)
+            .chain(std::iter::once(60))
+            .map(|sample_index| {
+                serde_json::json!({
+                    "sample_index": sample_index,
+                    "frame_id": sample_index + 10,
+                    "value": 16_000_000.0
+                })
+            })
+            .collect::<Vec<_>>();
+        let stored = serde_json::json!({
+            "frame.present_interval_ns": points
+        });
+        assert!(validate_declared_timeseries(&declarations, &stored, &sampled_frame_ids).is_ok());
     }
 
     #[test]
@@ -4397,8 +5957,13 @@ mod tests {
             "sample_frames": 1,
             "pacing_hz": 60,
             "started_unix_ns": 123,
-            "scenario_size": 250,
-            "size_metadata": "logical_rows",
+            "scenario_parameters": {"logical_rows": 250},
+            "tags": ["scale"],
+            "timeseries": [{
+                "metric": "marker.text_cache",
+                "every_frames": 1,
+                "max_points": 1
+            }],
             "timeout_seconds": 600,
             "repetitions": 1,
             "repetition_index": 1,
@@ -4495,6 +6060,8 @@ mod tests {
         ];
         store.write_event_chunk("test-run", 0, &events).unwrap();
         let action_summaries = BTreeMap::from([("scroll".to_owned(), vec![100.0])]);
+        let treatment_value =
+            serde_json::to_string(&Some(BenchValue::String("fine".into()))).unwrap();
         store
             .finish_run(
                 "test-run",
@@ -4503,9 +6070,21 @@ mod tests {
                     "dropped_records": 0,
                     "frame_count": 1,
                     "event_count": 11,
+                    "incomplete_actions": 0,
+                    "active_treatments": [],
+                    "scenarios_started": ["scene"],
+                    "scenarios_ended": ["scene"],
                     "metrics": frame_summary_json(&frame_samples),
                     "actions": named_summary_json(&action_summaries),
                     "action_to_present": named_summary_json(&action_summaries),
+                    "action_samples": {"scroll": [100.0]},
+                    "action_present_samples": {"scroll": [100.0]},
+                    "treatment_action_samples": [{
+                        "treatment": "rendering_strategy",
+                        "value": treatment_value,
+                        "action": "scroll",
+                        "samples": [100.0]
+                    }],
                     "semantic_metrics": {
                         "marker.text_cache": {
                             "unit": "ns",
@@ -4524,7 +6103,9 @@ mod tests {
                         }
                     },
                     "marker_availability": {"text_cache": {"status": "available"}},
-                    "milestones": {}
+                    "milestones": {},
+                    "timeseries": {"marker.text_cache": [{"sample_index": 1, "frame_id": 1, "value": 0.0}]},
+                    "metadata": {"logical_rows": 250}
                 }))
                 .unwrap(),
                 0,
@@ -4533,7 +6114,7 @@ mod tests {
         store.ensure_run("large-run").unwrap();
         let mut large_metadata = metadata.clone();
         large_metadata["started_unix_ns"] = serde_json::json!(456);
-        large_metadata["scenario_size"] = serde_json::json!(500);
+        large_metadata["scenario_parameters"]["logical_rows"] = serde_json::json!(500);
         store
             .put_metadata("large-run", &serde_json::to_vec(&large_metadata).unwrap())
             .unwrap();
@@ -4562,9 +6143,21 @@ mod tests {
                     "dropped_records": 0,
                     "frame_count": 1,
                     "event_count": 11,
+                    "incomplete_actions": 0,
+                    "active_treatments": [],
+                    "scenarios_started": ["scene"],
+                    "scenarios_ended": ["scene"],
                     "metrics": frame_summary_json(&large_frame_samples),
                     "actions": named_summary_json(&action_summaries),
                     "action_to_present": named_summary_json(&action_summaries),
+                    "action_samples": {"scroll": [100.0]},
+                    "action_present_samples": {"scroll": [100.0]},
+                    "treatment_action_samples": [{
+                        "treatment": "rendering_strategy",
+                        "value": "\"fine\"",
+                        "action": "scroll",
+                        "samples": [100.0]
+                    }],
                     "semantic_metrics": {
                         "marker.text_cache": {
                             "unit": "ns",
@@ -4583,7 +6176,9 @@ mod tests {
                         }
                     },
                     "marker_availability": {"text_cache": {"status": "available"}},
-                    "milestones": {}
+                    "milestones": {},
+                    "timeseries": {"marker.text_cache": [{"sample_index": 1, "frame_id": 1, "value": 0.0}]},
+                    "metadata": {"logical_rows": 500}
                 }))
                 .unwrap(),
                 0,
@@ -4593,8 +6188,6 @@ mod tests {
         assert_eq!(durations["scroll"], [100.0]);
         assert_eq!(present_latencies["scroll"], [100.0]);
         let treatment_samples = treatment_action_values(&store, "test-run").unwrap();
-        let treatment_value =
-            serde_json::to_string(&Some(BenchValue::String("fine".into()))).unwrap();
         assert_eq!(
             treatment_samples[&(
                 "rendering_strategy".into(),
@@ -4613,35 +6206,17 @@ mod tests {
         );
         drop(store);
 
-        assert!(validate_run(&run, "test-run").is_ok());
-        let store = BenchStore::open(&run).unwrap();
-        let mut unavailable_marker = events.clone();
-        unavailable_marker
-            .iter_mut()
-            .find(|event| event.name == "marker_status.text_cache")
-            .unwrap()
-            .value = Some(BenchValue::String("unavailable".into()));
-        store
-            .write_event_chunk("test-run", 0, &unavailable_marker)
-            .unwrap();
-        store.flush().unwrap();
-        drop(store);
-        assert!(
-            validate_run(&run, "test-run")
-                .unwrap_err()
-                .contains("was unavailable")
-        );
+        let validation = validate_run(&run, "test-run");
+        assert!(validation.is_ok(), "{validation:?}");
         let store = BenchStore::open(&run).unwrap();
         store.write_event_chunk("test-run", 0, &events).unwrap();
         store.flush().unwrap();
         drop(store);
         let comparison = compare_runs(&run, "test-run", "test-run", false, 5.0);
         assert!(comparison.is_ok(), "{comparison:?}");
-        assert!(
-            compare_runs(&run, "test-run", "large-run", false, 5.0)
-                .unwrap_err()
-                .contains("scenario size")
-        );
+        assert!(compare_runs(&run, "test-run", "large-run", false, 5.0)
+            .unwrap_err()
+            .contains("scenario workload parameters"));
         scale_runs(
             &run,
             "logical_rows",
@@ -4653,21 +6228,20 @@ mod tests {
         let store = BenchStore::open(&run).unwrap();
         drop(store);
         let store = BenchStore::open(&run).unwrap();
-        let mut mismatched_size_events = events.clone();
-        mismatched_size_events
-            .iter_mut()
-            .find(|event| event.kind == "metadata")
-            .unwrap()
-            .value = Some(BenchValue::U64(251));
+        let mut mismatched_parameter = metadata.clone();
+        mismatched_parameter["scenario_parameters"]["logical_rows"] = serde_json::json!(251);
         store
-            .write_event_chunk("test-run", 0, &mismatched_size_events)
+            .put_metadata(
+                "test-run",
+                &serde_json::to_vec(&mismatched_parameter).unwrap(),
+            )
             .unwrap();
         store.flush().unwrap();
         drop(store);
+        let mismatch_validation = validate_run(&run, "test-run").unwrap_err();
         assert!(
-            validate_run(&run, "test-run")
-                .unwrap_err()
-                .contains("expected scenario size 250")
+            mismatch_validation.contains("expected 251"),
+            "{mismatch_validation}"
         );
         let store = BenchStore::open(&run).unwrap();
         store.write_event_chunk("test-run", 0, &events).unwrap();
@@ -4678,27 +6252,25 @@ mod tests {
             .unwrap();
         store.flush().unwrap();
         drop(store);
-        assert!(
-            validate_run(&run, "test-run")
-                .unwrap_err()
-                .contains("absent_field")
-        );
+        assert!(validate_run(&run, "test-run")
+            .unwrap_err()
+            .contains("absent_field"));
         let store = BenchStore::open(&run).unwrap();
         store
             .put_metadata("test-run", &serde_json::to_vec(&metadata).unwrap())
             .unwrap();
         store.flush().unwrap();
         let mut unmet_action = metadata.clone();
-        unmet_action["required_actions"] = serde_json::json!(["missing_action"]);
+        unmet_action["required_actions"] = serde_json::json!(["scroll", "missing_action"]);
         store
             .put_metadata("test-run", &serde_json::to_vec(&unmet_action).unwrap())
             .unwrap();
         store.flush().unwrap();
         drop(store);
+        let action_validation = validate_run(&run, "test-run").unwrap_err();
         assert!(
-            validate_run(&run, "test-run")
-                .unwrap_err()
-                .contains("missing_action")
+            action_validation.contains("missing_action"),
+            "{action_validation}"
         );
         let store = BenchStore::open(&run).unwrap();
         store
@@ -4712,11 +6284,9 @@ mod tests {
             .unwrap();
         store.flush().unwrap();
         drop(store);
-        assert!(
-            compare_runs(&run, "test-run", "test-run", false, 5.0)
-                .unwrap_err()
-                .contains("dirty-tree")
-        );
+        assert!(compare_runs(&run, "test-run", "test-run", false, 5.0)
+            .unwrap_err()
+            .contains("dirty-tree"));
         assert!(compare_runs(&run, "test-run", "test-run", true, 5.0).is_ok());
         let store = BenchStore::open(&run).unwrap();
         store.ensure_run("partial-run").unwrap();
@@ -4735,11 +6305,9 @@ mod tests {
         assert_eq!(store.status("failed-run").unwrap(), "failed");
         store.remove_run("failed-run").unwrap();
         drop(store);
-        assert!(
-            validate_run(&run, "partial-run")
-                .unwrap_err()
-                .contains("not marked complete")
-        );
+        assert!(validate_run(&run, "partial-run")
+            .unwrap_err()
+            .contains("not marked complete"));
         fs::remove_dir_all(run).unwrap();
     }
 
@@ -4750,7 +6318,7 @@ mod tests {
             "compare",
             "--ref",
             "origin/main",
-            "scroll-demo.frame",
+            "scroll.scenario.frame",
         ])
         .unwrap();
         assert!(matches!(
@@ -4761,41 +6329,41 @@ mod tests {
                 ..
             } if git_ref == "origin/main"
                 && runs.len() == 1
-                && runs[0] == "scroll-demo.frame"
+                && runs[0] == "scroll.scenario.frame"
         ));
     }
 
     #[test]
     fn run_cli_is_primary_and_record_remains_a_compatibility_alias() {
         for spelling in ["run", "record"] {
-            let cli =
-                Cli::try_parse_from(["riode-bench", spelling, "scroll-demo.resize_ramp"]).unwrap();
+            let cli = Cli::try_parse_from(["riode-bench", spelling, "scroll.scenario.resize_ramp"])
+                .unwrap();
             assert!(matches!(
                 cli.command,
-                Command::Run { ref target } if target == "scroll-demo.resize_ramp"
+                Command::Run { ref target } if target == "scroll.scenario.resize_ramp"
             ));
         }
     }
 
     #[test]
-    fn stats_cli_accepts_scenario_diff_selector_and_failure_flag() {
+    fn show_cli_accepts_scenario_diff_selector_and_failure_flag() {
         let latest =
-            Cli::try_parse_from(["riode-bench", "stats", "scroll-demo.virtual_scroll"]).unwrap();
+            Cli::try_parse_from(["riode-bench", "show", "scroll.scenario.virtual_scroll"]).unwrap();
         assert!(matches!(
             latest.command,
-            Command::Stats {
-                ref scenario,
+            Command::Show {
+                ref path,
                 diff: None,
                 ..
-            } if scenario == "scroll-demo.virtual_scroll"
+            } if path == &["scroll.scenario.virtual_scroll"]
         ));
 
         let stats = Cli::try_parse_from([
             "riode-bench",
-            "stats",
-            "scroll-demo.virtual_scroll",
-            "--size",
-            "10000",
+            "show",
+            "scroll.scenario.virtual_scroll",
+            "--param",
+            "virtual_logical_rows=10000",
             "--diff",
             "@last",
             "--metric",
@@ -4805,32 +6373,110 @@ mod tests {
         .unwrap();
         assert!(matches!(
             stats.command,
-            Command::Stats {
-                ref scenario,
-                size: Some(10000),
+            Command::Show {
+                ref path,
+                ref parameters,
                 ref diff,
                 ref metrics,
                 fail_on_regression: true,
                 ..
-            } if scenario == "scroll-demo.virtual_scroll"
+            } if path == &["scroll.scenario.virtual_scroll"]
                 && diff.as_deref() == Some("@last")
+                && parameters == &["virtual_logical_rows=10000"]
                 && metrics == &["frame.total_ns"]
+        ));
+        let overview = Cli::try_parse_from(["riode-bench", "show"]).unwrap();
+        assert!(matches!(
+            overview.command,
+            Command::Show { ref path, .. } if path.is_empty()
+        ));
+        let json = Cli::try_parse_from(["riode-bench", "show", "--json"]).unwrap();
+        assert!(matches!(json.command, Command::Show { json: true, .. }));
+        let run = Cli::try_parse_from(["riode-bench", "show", "run", "run-1"]).unwrap();
+        assert!(matches!(
+            run.command,
+            Command::Show { ref path, .. } if path == &["run", "run-1"]
         ));
         let revision = Cli::try_parse_from([
             "riode-bench",
-            "stats",
-            "scroll-demo.virtual_scroll",
+            "show",
+            "scroll.scenario.virtual_scroll",
             "--diff",
             "origin/main",
         ])
         .unwrap();
         assert!(matches!(
             revision.command,
-            Command::Stats {
+            Command::Show {
                 ref diff,
                 ..
             } if diff.as_deref() == Some("origin/main")
         ));
+
+        for selector in ["scroll.report.frame_attribution"] {
+            let report = Cli::try_parse_from(["riode-bench", "show", selector]).unwrap();
+            assert!(matches!(
+                report.command,
+                Command::Show { ref path, .. }
+                    if path == &[selector]
+            ));
+        }
+    }
+
+    #[test]
+    fn namespaced_show_paths_resolve_to_scenarios_and_reports() {
+        let manifest = load_manifest_file(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../bench/benchmark.ron"
+        )))
+        .unwrap();
+        let store = std::env::temp_dir().join(format!(
+            "riode-bench-show-paths-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        for selector in ["scroll.report.frame_attribution"] {
+            assert_eq!(
+                find_report_selector(&manifest, selector).unwrap().id,
+                "scroll.report.frame_attribution"
+            );
+        }
+        assert!(matches!(
+            resolve_show_target(&["scroll".into()], &manifest, &store).unwrap(),
+            ShowTarget::View {
+                namespace: Some(namespace),
+                include_reports: true,
+                ..
+            } if namespace == "scroll"
+        ));
+        assert!(matches!(
+            resolve_show_target(&["scroll.stats".into()], &manifest, &store).unwrap(),
+            ShowTarget::View {
+                namespace: Some(namespace),
+                include_reports: false,
+                ..
+            } if namespace == "scroll"
+        ));
+        assert!(matches!(
+            resolve_show_target(&["scroll.report".into()], &manifest, &store).unwrap(),
+            ShowTarget::Reports(namespace) if namespace == "scroll"
+        ));
+        assert!(matches!(
+            resolve_show_target(
+                &["scroll.scenario.virtual_scroll".into()],
+                &manifest,
+                &store
+            )
+            .unwrap(),
+            ShowTarget::View {
+                scenario: Some(scenario),
+                ..
+            } if scenario == "scroll.scenario.virtual_scroll"
+        ));
+        std::fs::remove_dir_all(store).unwrap();
     }
 
     #[test]
@@ -4891,15 +6537,15 @@ mod tests {
     }
 
     #[test]
-    fn show_cli_accepts_structured_format() {
-        let cli =
-            Cli::try_parse_from(["riode-bench", "show", "run-1", "--format", "markdown"]).unwrap();
+    fn show_cli_accepts_legacy_run_path_and_json() {
+        let cli = Cli::try_parse_from(["riode-bench", "show", "run-1", "--json"]).unwrap();
         assert!(matches!(
             cli.command,
             Command::Show {
-                ref run,
-                format: cli::OutputFormat::Markdown,
-            } if run == "run-1"
+                ref path,
+                json: true,
+                ..
+            } if path == &["run-1"]
         ));
     }
 
@@ -5005,11 +6651,9 @@ mod tests {
         assert!(validate_frame_summary_samples(&summary, &samples).is_ok());
         let mut corrupted = summary;
         corrupted["frame.layout_ns"]["p50"] = serde_json::json!(999);
-        assert!(
-            validate_frame_summary_samples(&corrupted, &samples)
-                .unwrap_err()
-                .contains("does not match raw-record")
-        );
+        assert!(validate_frame_summary_samples(&corrupted, &samples)
+            .unwrap_err()
+            .contains("does not match raw-record"));
         let actions = BTreeMap::from([("scroll".to_owned(), vec![10.0, 20.0, 30.0])]);
         let action_summary = named_summary_json(&actions);
         assert!(validate_named_summary_samples(&action_summary, &actions, "actions").is_ok());
@@ -5027,11 +6671,9 @@ mod tests {
         let complete = BTreeMap::from([(1, "b1".into()), (2, "b2".into()), (3, "b3".into())]);
         assert!(require_complete_repetition_indices(&complete, 3).is_ok());
         let incomplete = BTreeMap::from([(1, "b1".into()), (3, "b3".into())]);
-        assert!(
-            require_complete_repetition_indices(&incomplete, 3)
-                .unwrap_err()
-                .contains("incomplete")
-        );
+        assert!(require_complete_repetition_indices(&incomplete, 3)
+            .unwrap_err()
+            .contains("incomplete"));
     }
 
     #[test]
@@ -5045,7 +6687,7 @@ mod tests {
                 .as_nanos()
         ));
         let store = BenchStore::open(&root).unwrap();
-        let add_run = |id: &str, group: &str, repetition: u64, started: u64, size: u64| {
+        let add_run = |id: &str, group: &str, repetition: u64, started: u64, rows: u64| {
             let metadata = serde_json::json!({
                 "schema_version": 3,
                 "scenarios": ["demo.scenario"],
@@ -5053,7 +6695,7 @@ mod tests {
                 "repetition_index": repetition,
                 "repetitions": 2,
                 "run_group_id": group,
-                "scenario_size": size,
+                "scenario_parameters": {"virtual_logical_rows": rows},
             });
             store.ensure_run(id).unwrap();
             store
@@ -5072,23 +6714,61 @@ mod tests {
         add_run("partial-1", "partial", 1, 40, 10000);
 
         drop(store);
-        let groups = complete_scenario_run_groups(&root, "demo.scenario", Some(10000)).unwrap();
+        let groups = complete_scenario_run_groups(
+            &root,
+            "demo.scenario",
+            &BTreeMap::from([(
+                "virtual_logical_rows".into(),
+                config::ParameterValue::U64(10000),
+            )]),
+        )
+        .unwrap();
         assert_eq!(groups, vec![vec!["old-1", "old-2"], vec!["new-1", "new-2"]]);
         std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
-    fn manifest_size_ladders_must_be_positive_and_strictly_increasing() {
-        let make_manifest = |size_ladder| Manifest {
-            schema_version: 3,
+    fn legacy_run_ids_recover_the_single_workload_parameter() {
+        let requested = BTreeMap::from([(
+            "virtual_logical_rows".to_owned(),
+            config::ParameterValue::U64(1000),
+        )]);
+        assert_eq!(
+            infer_legacy_scenario_parameters(
+                "1795308740263151553-scroll-demo-bench-scroll-demo.frame-1000-rep1",
+                "scroll-demo.frame",
+                &requested,
+                1,
+            ),
+            Some(serde_json::json!({ "virtual_logical_rows": 1000 }))
+        );
+        assert_eq!(
+            infer_legacy_scenario_parameters(
+                "run-scroll-demo.resize_ramp-rep1",
+                "scroll-demo.resize_ramp",
+                &BTreeMap::new(),
+                1
+            ),
+            Some(serde_json::json!({}))
+        );
+    }
+
+    #[test]
+    fn manifest_parameter_dimensions_must_be_nonempty_and_unique() {
+        let make_manifest = |values: Vec<u64>| Manifest {
+            schema_version: 6,
             thresholds: config::Thresholds {
                 noticeable_pct: 2.0,
                 critical_pct: 5.0,
             },
             markers: vec![
                 config::Marker::TextCache,
+                config::Marker::ReactiveUpdate,
                 config::Marker::LayoutResolve,
+                config::Marker::TickerAdvance,
+                config::Marker::PostLayout,
                 config::Marker::RasterBatch,
+                config::Marker::GlyphRaster,
                 config::Marker::GpuUpload,
                 config::Marker::EventDispatch,
             ],
@@ -5100,21 +6780,24 @@ mod tests {
                 source: "frame".into(),
                 capability: "host_cpu".into(),
             }],
+            capture_profiles: Vec::new(),
+            imports: Vec::new(),
+            namespace: String::new(),
             reports: Vec::new(),
             targets: vec![Target {
                 id: "demo".into(),
                 package: "demo".into(),
-                kind: TargetKind::App,
-                binary: None,
-                other_binaries: Vec::new(),
             }],
             scenarios: vec![Scenario {
                 id: "demo.scale".into(),
+                namespace: None,
                 target: "demo".into(),
                 description: "scale".into(),
+                tags: vec!["scale".into()],
+                capture: "frame".into(),
                 primary_metric: config::PrimaryMetric {
                     metric: config::MetricId::FrameTotalNs,
-                    statistic: "p50".into(),
+                    statistic: config::Statistic::P50,
                 },
                 warmup_frames: 1,
                 sample_frames: 2,
@@ -5130,15 +6813,19 @@ mod tests {
                 }],
                 required_metadata: vec!["rows".into()],
                 required_actions: Vec::new(),
-                size_ladder,
-                size_metadata: Some("rows".into()),
+                parameters: BTreeMap::from([(
+                    "rows".into(),
+                    values
+                        .into_iter()
+                        .map(config::ParameterValue::U64)
+                        .collect(),
+                )]),
                 resize_ramp: None,
-                target_parameters: BTreeMap::new(),
             }],
         };
         assert!(config::validate_manifest(&make_manifest(vec![100, 1_000, 10_000])).is_ok());
         assert!(config::validate_manifest(&make_manifest(vec![100, 100])).is_err());
-        assert!(config::validate_manifest(&make_manifest(vec![0, 100])).is_err());
+        assert!(config::validate_manifest(&make_manifest(vec![])).is_err());
     }
 
     #[test]
@@ -5162,40 +6849,32 @@ mod tests {
                 .unwrap()
         };
         assert!(git(&repository, &["init", "-q"]).status.success());
-        assert!(
-            git(&repository, &["config", "user.name", "Bench Test"])
-                .status
-                .success()
-        );
-        assert!(
-            git(
-                &repository,
-                &["config", "user.email", "bench@example.invalid"]
-            )
+        assert!(git(&repository, &["config", "user.name", "Bench Test"])
             .status
-            .success()
-        );
+            .success());
+        assert!(git(
+            &repository,
+            &["config", "user.email", "bench@example.invalid"]
+        )
+        .status
+        .success());
         fs::write(repository.join("tracked.txt"), "fixture").unwrap();
         assert!(git(&repository, &["add", "tracked.txt"]).status.success());
-        assert!(
-            git(&repository, &["commit", "-qm", "fixture"])
-                .status
-                .success()
-        );
-        assert!(
-            git(
-                &repository,
-                &[
-                    "worktree",
-                    "add",
-                    "--detach",
-                    worktree.to_str().unwrap(),
-                    "HEAD"
-                ]
-            )
+        assert!(git(&repository, &["commit", "-qm", "fixture"])
             .status
-            .success()
-        );
+            .success());
+        assert!(git(
+            &repository,
+            &[
+                "worktree",
+                "add",
+                "--detach",
+                worktree.to_str().unwrap(),
+                "HEAD"
+            ]
+        )
+        .status
+        .success());
 
         drop(WorktreeGuard {
             repository_root: repository.clone(),
@@ -5287,10 +6966,8 @@ mod tests {
     fn wgpu_present_duration_is_unavailable_not_zero() {
         let wgpu = BenchValue::String("wgpu".into());
         let other = BenchValue::String("other".into());
-        assert!(
-            metric_unavailable_reason("frame.present_ns", Some(&wgpu))
-                .is_some_and(|reason| reason.contains("does not measure"))
-        );
+        assert!(metric_unavailable_reason("frame.present_ns", Some(&wgpu))
+            .is_some_and(|reason| reason.contains("does not measure")));
         assert_eq!(
             metric_unavailable_reason("frame.present_ns", Some(&other)),
             None
@@ -5368,7 +7045,11 @@ mod tests {
 
     #[test]
     fn comparison_direction_is_loaded_from_the_metric_registry() {
-        let mut manifest = config::load_manifest(include_str!("../../../benchmark.ron")).unwrap();
+        let mut manifest = config::load_manifest_file(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../bench/benchmark.ron"
+        )))
+        .unwrap();
         manifest.metrics[0].direction = "higher".into();
         let directions = metric_directions(&manifest.metrics).unwrap();
         assert_eq!(
@@ -5388,11 +7069,9 @@ mod tests {
         assert_eq!(slope, 2_000.0);
         assert_eq!(intercept, 0.0);
         assert!((slope / 1_000.0 - 2.0).abs() < f64::EPSILON);
-        assert!(
-            fit_line(&[(1.0, 1.0), (1.0, 2.0)])
-                .unwrap_err()
-                .contains("distinct")
-        );
+        assert!(fit_line(&[(1.0, 1.0), (1.0, 2.0)])
+            .unwrap_err()
+            .contains("distinct"));
     }
 }
 
@@ -5409,143 +7088,137 @@ fn audit_workspace(manifest: &Manifest) -> Result<(), String> {
     }
     let metadata: serde_json::Value = serde_json::from_slice(&output.stdout)
         .map_err(|error| format!("could not parse cargo metadata: {error}"))?;
-    let members: std::collections::HashSet<_> = metadata["workspace_members"]
-        .as_array()
-        .ok_or("cargo metadata omitted workspace_members")?
-        .iter()
-        .filter_map(serde_json::Value::as_str)
-        .collect();
     let packages = metadata["packages"]
         .as_array()
         .ok_or("cargo metadata omitted packages")?;
-    let workspace_packages: Vec<_> = packages
-        .iter()
-        .filter(|package| {
-            package["id"]
-                .as_str()
-                .is_some_and(|id| members.contains(id))
-        })
-        .filter_map(|package| package["name"].as_str())
-        .collect();
-    let classified: std::collections::HashSet<_> = manifest
-        .targets
-        .iter()
-        .map(|target| target.package.as_str())
-        .collect();
-    let missing: Vec<_> = workspace_packages
-        .iter()
-        .filter(|package| !classified.contains(**package))
-        .copied()
-        .collect();
-    let unknown: Vec<_> = classified
-        .iter()
-        .filter(|package| !workspace_packages.contains(package))
-        .copied()
-        .collect();
-    if !missing.is_empty() || !unknown.is_empty() {
-        return Err(format!(
-            "workspace classification mismatch; unclassified: [{}], unknown: [{}]",
-            missing.join(", "),
-            unknown.join(", ")
-        ));
-    }
-    let runnable_targets: std::collections::HashSet<(String, String)> = packages
-        .iter()
-        .filter(|package| {
-            package["id"]
-                .as_str()
-                .is_some_and(|id| members.contains(id))
-        })
-        .flat_map(|package| {
-            let package_name = package["name"].as_str().unwrap_or_default().to_owned();
-            package["targets"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|target| {
-                    target["kind"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .any(|kind| matches!(kind.as_str(), Some("bin" | "example")))
-                })
-                .filter_map(move |target| {
-                    target["name"]
-                        .as_str()
-                        .map(|name| (package_name.clone(), name.to_owned()))
-                })
-        })
-        .collect();
-    let classified_runnable: std::collections::HashSet<(String, String)> = manifest
-        .targets
-        .iter()
-        .flat_map(|target| {
-            target
-                .binary
-                .iter()
-                .chain(target.other_binaries.iter())
-                .map(|binary| (target.package.clone(), binary.clone()))
-        })
-        .collect();
-    let missing_runnable: Vec<_> = runnable_targets
-        .difference(&classified_runnable)
-        .map(|(package, name)| format!("{package}/{name}"))
-        .collect();
-    let unknown_runnable: Vec<_> = classified_runnable
-        .difference(&runnable_targets)
-        .map(|(package, name)| format!("{package}/{name}"))
-        .collect();
-    if !missing_runnable.is_empty() || !unknown_runnable.is_empty() {
-        return Err(format!(
-            "runnable-target classification mismatch; unclassified: [{}], unknown: [{}]",
-            missing_runnable.join(", "),
-            unknown_runnable.join(", ")
-        ));
-    }
-    for target in &manifest.targets {
+    let mut used_packages = std::collections::BTreeSet::new();
+    let mut runnable_count = 0usize;
+    for package_name in manifest.scenarios.iter().map(|scenario| &scenario.target) {
+        if !used_packages.insert(package_name) {
+            continue;
+        }
         let package = packages
             .iter()
-            .find(|package| package["name"].as_str() == Some(target.package.as_str()))
+            .find(|package| package["name"].as_str() == Some(package_name.as_str()))
             .ok_or_else(|| {
-                format!(
-                    "manifest package {:?} is missing from Cargo metadata",
-                    target.package
-                )
+                format!("scenario target package {package_name:?} is missing from Cargo metadata")
             })?;
-        for binary in target.binary.iter().chain(target.other_binaries.iter()) {
-            let found = package["targets"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .any(|candidate| {
-                    candidate["name"].as_str() == Some(binary.as_str())
-                        && candidate["kind"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .any(|kind| matches!(kind.as_str(), Some("bin" | "example")))
-                });
-            if !found {
-                return Err(format!(
-                    "manifest target {:?} names binary/example {binary:?} not found in package {:?}",
-                    target.id, target.package
-                ));
-            }
+        let runnable = package["targets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|target| {
+                target["kind"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|kind| matches!(kind.as_str(), Some("bin" | "example")))
+            })
+            .collect::<Vec<_>>();
+        if runnable.is_empty() {
+            return Err(format!(
+                "scenario target package {package_name:?} has no Cargo binary or example target"
+            ));
         }
+        let default_run = package["default_run"].as_str();
+        if runnable.len() > 1
+            && !default_run.is_some_and(|default| {
+                runnable
+                    .iter()
+                    .any(|target| target["name"].as_str() == Some(default))
+            })
+        {
+            return Err(format!(
+                "scenario target package {package_name:?} has multiple runnable Cargo targets and no matching package default-run"
+            ));
+        }
+        runnable_count += if runnable.len() > 1 {
+            1
+        } else {
+            runnable.len()
+        };
     }
     println!(
-        "Benchmark manifest covers all {} workspace packages and {} runnable targets.",
-        workspace_packages.len(),
-        runnable_targets.len()
+        "Benchmark catalog resolves {} scenario packages to {runnable_count} runnable Cargo targets.",
+        used_packages.len()
     );
     Ok(())
+}
+
+#[cfg(unix)]
+fn capture_stdout<T>(action: impl FnOnce() -> Result<T, String>) -> Result<(T, String), String> {
+    use std::io::{Read, Write};
+    use std::os::fd::FromRawFd;
+
+    let mut pipe_fds = [0; 2];
+    if unsafe { libc::pipe(pipe_fds.as_mut_ptr()) } != 0 {
+        return Err(format!(
+            "create stdout capture pipe: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let saved_stdout = unsafe { libc::dup(libc::STDOUT_FILENO) };
+    if saved_stdout < 0 {
+        unsafe {
+            libc::close(pipe_fds[0]);
+            libc::close(pipe_fds[1]);
+        }
+        return Err(format!(
+            "duplicate stdout: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let reader = std::thread::spawn(move || {
+        let mut file = unsafe { std::fs::File::from_raw_fd(pipe_fds[0]) };
+        let mut output = String::new();
+        file.read_to_string(&mut output).map(|_| output)
+    });
+    let redirected = unsafe { libc::dup2(pipe_fds[1], libc::STDOUT_FILENO) };
+    unsafe {
+        libc::close(pipe_fds[1]);
+    }
+    if redirected < 0 {
+        unsafe {
+            libc::dup2(saved_stdout, libc::STDOUT_FILENO);
+            libc::close(saved_stdout);
+        }
+        let _ = reader.join();
+        return Err(format!(
+            "redirect stdout: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+
+    let result = action();
+    let _ = std::io::stdout().flush();
+    let restored = unsafe { libc::dup2(saved_stdout, libc::STDOUT_FILENO) };
+    unsafe {
+        libc::close(saved_stdout);
+    }
+    if restored < 0 {
+        let _ = reader.join();
+        return Err(format!(
+            "restore stdout: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let output = reader
+        .join()
+        .map_err(|_| "stdout capture thread panicked".to_owned())?
+        .map_err(|error| format!("read captured stdout: {error}"))?;
+    result.map(|value| (value, output))
+}
+
+#[cfg(not(unix))]
+fn capture_stdout<T>(_action: impl FnOnce() -> Result<T, String>) -> Result<(T, String), String> {
+    Err("JSON stats output is currently supported only on Unix".to_owned())
 }
 
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("riode-bench: {error}");
+            eprintln!("error: {error}");
             ExitCode::FAILURE
         }
     }

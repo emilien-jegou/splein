@@ -9,27 +9,35 @@ use std::{
     cell::Cell,
     marker::PhantomData,
     rc::Rc,
-    sync::atomic::{AtomicU8, Ordering},
+    sync::atomic::{AtomicU16, Ordering},
     time::Instant,
 };
 
-static DEMANDED_MARKERS: AtomicU8 = AtomicU8::new(0);
+static DEMANDED_MARKERS: AtomicU16 = AtomicU16::new(0);
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[repr(u8)]
 pub enum Marker {
     TextCache,
+    ReactiveUpdate,
     LayoutResolve,
+    TickerAdvance,
+    PostLayout,
     RasterBatch,
+    GlyphRaster,
     GpuUpload,
     EventDispatch,
 }
 
 impl Marker {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 9] = [
         Self::TextCache,
+        Self::ReactiveUpdate,
         Self::LayoutResolve,
+        Self::TickerAdvance,
+        Self::PostLayout,
         Self::RasterBatch,
+        Self::GlyphRaster,
         Self::GpuUpload,
         Self::EventDispatch,
     ];
@@ -37,8 +45,12 @@ impl Marker {
     pub const fn id(self) -> &'static str {
         match self {
             Self::TextCache => "text_cache",
+            Self::ReactiveUpdate => "reactive_update",
             Self::LayoutResolve => "layout_resolve",
+            Self::TickerAdvance => "ticker_advance",
+            Self::PostLayout => "post_layout",
             Self::RasterBatch => "raster_batch",
+            Self::GlyphRaster => "glyph_raster",
             Self::GpuUpload => "gpu_upload",
             Self::EventDispatch => "event_dispatch",
         }
@@ -84,7 +96,7 @@ thread_local! {
 pub fn set_demanded_markers(markers: &[Marker]) {
     let mask = markers
         .iter()
-        .fold(0_u8, |mask, marker| mask | (1 << (*marker as u8)));
+        .fold(0_u16, |mask, marker| mask | (1 << (*marker as u8)));
     DEMANDED_MARKERS.store(mask, Ordering::Relaxed);
 }
 
@@ -100,7 +112,7 @@ pub struct Probe {
 /// single relaxed atomic read and an inactive guard.
 #[inline]
 pub fn probe(marker: Marker) -> Probe {
-    let bit = 1_u8 << (marker as u8);
+    let bit = 1_u16 << (marker as u8);
     let active = DEMANDED_MARKERS.load(Ordering::Relaxed) & bit != 0;
     Probe {
         marker,
@@ -151,6 +163,17 @@ mod tests {
         assert!(samples.duration_ns(Marker::LayoutResolve).is_some());
         assert_eq!(samples.calls(Marker::TextCache), 0);
         assert_eq!(take_frame_samples(), MarkerSamples::default());
+
+        set_demanded_markers(&Marker::ALL);
+        for marker in Marker::ALL {
+            let _probe = probe(marker);
+        }
+        let samples = take_frame_samples();
+        for marker in Marker::ALL {
+            assert_eq!(samples.calls(marker), 1, "{}", marker.id());
+            assert_eq!(Marker::from_id(marker.id()), Some(marker));
+        }
+        assert_eq!(Marker::from_id("not_a_marker"), None);
         set_demanded_markers(&[]);
     }
 }

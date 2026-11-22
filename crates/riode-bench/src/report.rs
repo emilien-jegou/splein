@@ -14,6 +14,25 @@ pub(super) fn run_report(
     report: &Report,
     format: cli::OutputFormat,
 ) -> Result<(), String> {
+    run_report_mode(store_root, report, format, false)
+}
+
+pub(super) fn run_report_overview(
+    store_root: &std::path::Path,
+    report: &Report,
+) -> Result<(), String> {
+    if report.overview_metrics.is_empty() {
+        return Ok(());
+    }
+    run_report_mode(store_root, report, cli::OutputFormat::Text, true)
+}
+
+fn run_report_mode(
+    store_root: &std::path::Path,
+    report: &Report,
+    format: cli::OutputFormat,
+    overview: bool,
+) -> Result<(), String> {
     let store = BenchStore::open(store_root)?;
     let mut groups = BTreeMap::<String, Vec<(String, Vec<ReportFrame>, Vec<EventRecord>)>>::new();
     let mut excluded = Vec::new();
@@ -82,20 +101,36 @@ pub(super) fn run_report(
             })
             .unwrap_or("scenario=unknown");
         let group = match report.group_by.as_str() {
-            "scenario_size" => metadata["scenario_size"]
-                .as_u64()
-                .map(|size| format!("size={size}"))
-                .unwrap_or_else(|| "size=unspecified".into()),
+            "scenario_parameters" => {
+                let params = metadata["scenario_parameters"]
+                    .as_object()
+                    .map(|parameters| {
+                        parameters
+                            .iter()
+                            .map(|(name, value)| format!("{name}={value}"))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    })
+                    .filter(|parameters| !parameters.is_empty())
+                    .unwrap_or_else(|| "none".into());
+                format!("{scenario_name} [{params}]")
+            }
             "scenario_cohort" => {
-                let size = metadata["scenario_size"]
-                    .as_u64()
-                    .map(|size| format!("size={size}"))
-                    .unwrap_or_else(|| "size=unspecified".into());
+                let params = metadata["scenario_parameters"]
+                    .as_object()
+                    .map(|parameters| {
+                        parameters
+                            .iter()
+                            .map(|(name, value)| format!("{name}={value}"))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    })
+                    .unwrap_or_else(|| "none".into());
                 let commit = metadata["git_sha"].as_str().unwrap_or("unknown");
                 let dirty = metadata["dirty_tree"].as_bool().unwrap_or(false);
                 let catalog = metadata["manifest_git_blob"].as_str().unwrap_or("unknown");
                 format!(
-                    "{scenario_name} {size} commit={} dirty={dirty} catalog={}",
+                    "{scenario_name} [{params}] commit={} dirty={dirty} catalog={}",
                     &commit[..commit.len().min(8)],
                     &catalog[..catalog.len().min(8)]
                 )
@@ -121,6 +156,7 @@ pub(super) fn run_report(
 
     let projection = project_report(report, &groups, &excluded, store_root);
     match format {
+        cli::OutputFormat::Text if overview => render_report_overview(&projection, report),
         cli::OutputFormat::Text => render_report_text(&projection, report),
         cli::OutputFormat::Json => println!(
             "{}",
@@ -133,6 +169,7 @@ pub(super) fn run_report(
 
 #[derive(Serialize)]
 struct ReportProjection {
+    id: String,
     title: String,
     database: String,
     excluded_runs: Vec<ExcludedRunProjection>,
@@ -240,6 +277,7 @@ fn project_report(
         })
         .collect();
     ReportProjection {
+        id: report.id.clone(),
         title: report.title.clone(),
         database: store_root.display().to_string(),
         excluded_runs: excluded
@@ -254,13 +292,12 @@ fn project_report(
 }
 
 fn render_report_text(projection: &ReportProjection, report: &Report) {
-    println!("{}", projection.title);
-    println!("Database: {}", projection.database);
+    println!("\n{} — {}", projection.id, projection.title);
     if !projection.excluded_runs.is_empty() {
-        println!("Excluded matching runs:");
-        for excluded in &projection.excluded_runs {
-            println!("  {}: {}", excluded.run_id, excluded.reason);
-        }
+        println!(
+            "{} matching runs excluded by status, validation, or report filters.",
+            projection.excluded_runs.len()
+        );
     }
     if projection.groups.is_empty() {
         println!("No complete matching runs.");
@@ -268,68 +305,111 @@ fn render_report_text(projection: &ReportProjection, report: &Report) {
     }
     for group in &projection.groups {
         println!("\n{} — {} runs", group.group, group.run_ids.len());
-        for run_id in &group.run_ids {
-            println!("  run: {run_id}");
-        }
-        for metric in &group.metrics {
-            let duration_unit = report_duration_unit(metric);
-            if metric.sample_count == 0 {
-                println!("  {}: unavailable", metric.metric_id);
-                continue;
-            }
-            print!("  {}:", metric.metric_id);
-            for percentile in &report.percentiles {
-                let key = format!("p{percentile}");
-                if let Some(value) = metric.percentiles.get(&key) {
-                    print!(
-                        " {key}={}",
-                        format_report_value(&metric.metric_id, *value, duration_unit)
-                    );
-                }
-            }
-            println!(
-                " mean={} max={} samples={}",
-                metric.mean.map_or_else(
-                    || "unavailable".into(),
-                    |value| format_report_value(&metric.metric_id, value, duration_unit)
-                ),
-                metric.max.map_or_else(
-                    || "unavailable".into(),
-                    |value| format_report_value(&metric.metric_id, value, duration_unit)
-                ),
-                metric.sample_count
-            );
-            if !metric.frame_share_percentiles.is_empty()
-                && metric.metric_id != "frame.present_interval_ns"
-            {
-                println!(
-                    "    frame_share_p50={:.2}% frame_share_p95={:.2}% frame_share_mean={:.2}%",
-                    metric.frame_share_percentiles["p50"],
-                    metric.frame_share_percentiles["p95"],
-                    metric.frame_share_mean.unwrap_or_default()
+        let mut headings = vec!["Metric".to_owned(), "Samples".to_owned()];
+        headings.extend(
+            report
+                .percentiles
+                .iter()
+                .map(|percentile| format!("p{percentile}")),
+        );
+        headings.extend(["Mean".into(), "Max".into(), "Frame share".into()]);
+        let rows = group
+            .metrics
+            .iter()
+            .map(|metric| {
+                let duration_unit = report_duration_unit(metric);
+                let mut row = vec![metric.metric_id.clone(), metric.sample_count.to_string()];
+                row.extend(report.percentiles.iter().map(|percentile| {
+                    metric
+                        .percentiles
+                        .get(&format!("p{percentile}"))
+                        .map(|value| format_report_value(&metric.metric_id, *value, duration_unit))
+                        .unwrap_or_else(|| "—".into())
+                }));
+                row.push(metric.mean.map_or_else(
+                    || "—".into(),
+                    |value| format_report_value(&metric.metric_id, value, duration_unit),
+                ));
+                row.push(metric.max.map_or_else(
+                    || "—".into(),
+                    |value| format_report_value(&metric.metric_id, value, duration_unit),
+                ));
+                row.push(
+                    metric
+                        .frame_share_mean
+                        .map_or_else(|| "—".into(), |value| format!("{value:.2}%")),
                 );
-            }
-        }
+                row
+            })
+            .collect::<Vec<_>>();
+        super::print_text_table(&headings, &rows);
     }
 }
 
+fn render_report_overview(projection: &ReportProjection, report: &Report) {
+    let mut headings = vec![
+        "Scenario".to_owned(),
+        "Rows".to_owned(),
+        "Metric".to_owned(),
+    ];
+    headings.extend(
+        report
+            .overview_percentiles
+            .iter()
+            .map(|percentile| format!("p{percentile}")),
+    );
+    let rows = projection
+        .groups
+        .iter()
+        .flat_map(|group| {
+            group
+                .metrics
+                .iter()
+                .filter(|metric| report.overview_metrics.contains(&metric.metric_id))
+                .map(move |metric| {
+                    let unit = report_duration_unit(metric);
+                    let (scenario, rows) = overview_scenario_and_rows(&group.group);
+                    let mut row = vec![scenario, rows, metric.metric_id.clone()];
+                    row.extend(report.overview_percentiles.iter().map(|percentile| {
+                        metric
+                            .percentiles
+                            .get(&format!("p{percentile}"))
+                            .map_or_else(
+                                || "—".into(),
+                                |value| format_report_value(&metric.metric_id, *value, unit),
+                            )
+                    }));
+                    row
+                })
+        })
+        .collect::<Vec<_>>();
+    if rows.is_empty() {
+        return;
+    }
+    println!("\n4. Report — {} | {}", projection.id, projection.title);
+    super::print_text_table(&headings, &rows);
+}
+
+fn overview_scenario_and_rows(group: &str) -> (String, String) {
+    let Some((scenario, details)) = group.split_once(" [") else {
+        return (group.to_owned(), "—".into());
+    };
+    let rows = details
+        .split_once(']')
+        .map(|(parameters, _)| parameters)
+        .filter(|parameters| !parameters.is_empty() && *parameters != "none")
+        .unwrap_or("—");
+    (scenario.to_owned(), rows.to_owned())
+}
+
 fn render_report_markdown(projection: &ReportProjection) {
-    println!("# {}", projection.title);
+    println!("# {} — {}", projection.id, projection.title);
     println!("\nDatabase: `{}`", projection.database);
     for excluded in &projection.excluded_runs {
         println!("\nExcluded `{}`: {}", excluded.run_id, excluded.reason);
     }
     for group in &projection.groups {
         println!("\n## {} ({} runs)", group.group, group.run_ids.len());
-        println!(
-            "Runs: {}",
-            group
-                .run_ids
-                .iter()
-                .map(|id| format!("`{id}`"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
         println!("\n| Metric | Samples | Mean | Max | Percentiles | Frame share |");
         println!("|---|---:|---:|---:|---|---:|");
         for metric in &group.metrics {
@@ -367,6 +447,13 @@ fn render_report_markdown(projection: &ReportProjection) {
     }
 }
 
+pub(super) fn display_database_path(path: &str) -> String {
+    std::env::var_os("HOME")
+        .and_then(|home| std::path::Path::new(path).strip_prefix(home).ok())
+        .map(|relative| format!("~/{}", relative.display()))
+        .unwrap_or_else(|| path.to_owned())
+}
+
 #[cfg(test)]
 mod projection_tests {
     use super::*;
@@ -375,6 +462,23 @@ mod projection_tests {
     fn report_quantiles_follow_summary_nearest_rank_policy() {
         assert_eq!(quantile(&[1.0, 2.0, 3.0, 4.0], 0.50), 2.0);
         assert_eq!(quantile(&[1.0, 2.0, 3.0, 4.0], 0.95), 4.0);
+    }
+
+    #[test]
+    fn report_overview_separates_scenario_and_workload_rows() {
+        assert_eq!(
+            overview_scenario_and_rows(
+                "scroll.scenario.virtual_scroll [virtual_logical_rows=1000] commit=abc"
+            ),
+            (
+                "scroll.scenario.virtual_scroll".into(),
+                "virtual_logical_rows=1000".into()
+            )
+        );
+        assert_eq!(
+            overview_scenario_and_rows("scroll.scenario.frame [none]"),
+            ("scroll.scenario.frame".into(), "—".into())
+        );
     }
 
     #[test]
@@ -456,6 +560,8 @@ mod projection_tests {
             group_by: "scenario".into(),
             frame_metrics: vec!["frame.total_ns".into(), "frame.layout_ns".into()],
             counter_prefixes: vec![],
+            overview_metrics: vec![],
+            overview_percentiles: vec![],
             percentiles: vec![50, 95],
         };
         let runs = BTreeMap::from([(
@@ -579,6 +685,11 @@ pub(super) fn timeseries_frames(summary: &serde_json::Value) -> Vec<ReportFrame>
                 "frame.present_ns" => frame.record.present_ns = value as u64,
                 "frame.present_interval_ns" => {
                     frame.record.present_interval_ns = Some(value as u64)
+                }
+                "frame.scene_build_ns" => frame.record.scene_build_ns = Some(value as u64),
+                "frame.upload_cpu_ns" => frame.record.upload_cpu_ns = Some(value as u64),
+                "frame.encode_submit_cpu_ns" => {
+                    frame.record.encode_submit_cpu_ns = Some(value as u64)
                 }
                 _ => {}
             }

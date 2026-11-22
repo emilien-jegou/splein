@@ -6,8 +6,8 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(about = "Discover and run Riode performance benchmarks")]
 pub(super) struct Cli {
-    /// Benchmark manifest (defaults to benchmark.ron in the current directory).
-    #[arg(long, global = true, default_value = "benchmark.ron")]
+    /// Benchmark manifest (defaults to bench/benchmark.ron in the current directory).
+    #[arg(long, global = true, default_value = "bench/benchmark.ron")]
     pub(super) manifest: PathBuf,
     /// Fjall database directory for benchmark runs.
     #[arg(long, global = true)]
@@ -18,9 +18,9 @@ pub(super) struct Cli {
 
 #[derive(Subcommand)]
 pub(super) enum Command {
-    /// List classified targets and the scenarios they support.
+    /// List benchmark packages, their scenarios, and configured reports.
     List,
-    /// Check that every workspace package is classified exactly once.
+    /// Check that scenario packages resolve to runnable Cargo targets.
     Audit,
     /// List every configured benchmark scenario and its declared demand.
     Scenarios,
@@ -28,29 +28,20 @@ pub(super) enum Command {
     Markers,
     /// List run IDs and lifecycle status stored in Fjall.
     Runs,
-    /// Show a run's provenance and typed summary.
+    /// Show suite, namespace, scenario, report, or run data.
     Show {
-        /// Run ID from the benchmark store.
-        run: String,
-        /// Output representation.
-        #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
-        format: OutputFormat,
-    },
-    /// Run a named RON-defined analysis directly against the shared store.
-    Report {
-        /// Report ID from benchmark.ron.
-        name: String,
-        /// Output representation.
-        #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
-        format: OutputFormat,
-    },
-    /// Show the latest stored result for a scenario, optionally compared with its prior run.
-    Stats {
-        /// Scenario ID from benchmark.ron.
-        scenario: String,
-        /// Select a workload size when the scenario has a size ladder.
+        /// Optional path: namespace, namespace.stats, namespace.report.id, scenario, or run <id>.
+        #[arg(value_name = "PATH", num_args = 0..=2)]
+        path: Vec<String>,
+        /// Select workload dimensions as name=value (repeatable).
+        #[arg(long = "param")]
+        parameters: Vec<String>,
+        /// Filter scenarios by tag (repeatable; all tags must match).
+        #[arg(long = "tag")]
+        tags: Vec<String>,
+        /// Emit the selected result as JSON.
         #[arg(long)]
-        size: Option<u64>,
+        json: bool,
         /// Compare with the previous stored group (`@last`) or rerun a Git/Jujutsu revision.
         #[arg(long)]
         diff: Option<String>,
@@ -131,9 +122,9 @@ pub(super) enum Command {
     },
     /// Fit a latency-versus-size curve from compatible runs.
     Scale {
-        /// Numeric metadata field containing the workload size.
-        #[arg(long)]
-        size_metadata: String,
+        /// Workload parameter name to use as the independent variable.
+        #[arg(long = "by-param")]
+        parameter: String,
         /// Frame metric to summarize with the median.
         #[arg(long, default_value = "frame.total_ns")]
         metric: String,

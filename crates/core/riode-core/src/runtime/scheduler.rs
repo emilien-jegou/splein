@@ -77,7 +77,6 @@ impl FrameScheduler {
         window_constraints: Constraints,
         layout_result: &mut LayoutResult,
     ) -> FrameStats {
-        let _probe = crate::runtime::semantic_probe(crate::runtime::Marker::LayoutResolve);
         // No epoch bump here by design: the abs-tx memo stays valid across
         // frames until something actually mutates geometry (every mutation
         // path bumps — marks, placements, reparenting). A per-frame bump
@@ -139,6 +138,7 @@ impl FrameScheduler {
     }
 
     fn drain_reactive_mutations(&mut self) -> (DirtyFlags, usize) {
+        let _probe = crate::runtime::semantic_probe(crate::runtime::Marker::ReactiveUpdate);
         const MAX_DRAIN_PASSES: usize = 16;
         let mut frame_flags = DirtyFlags::NONE;
         let mut passes = 0;
@@ -338,6 +338,7 @@ impl FrameScheduler {
     /// Bounded like the main drain, for the same reason: a client that writes a bound signal from
     /// a post-layout callback would otherwise be able to spin here.
     pub fn drain_paint_after_layout(&mut self) -> (DirtyFlags, usize) {
+        let _probe = crate::runtime::semantic_probe(crate::runtime::Marker::ReactiveUpdate);
         const MAX_DRAIN_PASSES: usize = 8;
         let mut frame_flags = DirtyFlags::NONE;
         let mut passes = 0;
@@ -413,6 +414,7 @@ impl FrameScheduler {
         frame_flags: DirtyFlags,
         layout_result: &mut LayoutResult,
     ) -> bool {
+        let _probe = crate::runtime::semantic_probe(crate::runtime::Marker::LayoutResolve);
         const MAX_INDEPENDENT_SUBTREES: usize = 16;
         if root_needs_layout {
             layout_node_full(

@@ -15,7 +15,7 @@ Here is the complete, consolidated `benchmark.md` document incorporating all dis
 3. **Ergonomic CLI Operations**:
    Comparison across revisions (Git or Jujutsu) uses one-line commands with directional flags (`-l` and `-r`), time/rev shortcuts (`@last`, `@7d`), automated deviation coloring, and strict environment validation.
 4. **Unified Configuration**:
-   All benchmark configurations, scenario declarations, thresholds, and runner parameters reside exclusively in `benchmark.ron`.
+   The suite catalog and imported workload definitions reside under `bench/`, beginning with `bench/benchmark.ron`.
 
 Persist the declared distribution summaries and only explicitly declared,
 bounded timeseries. A timeseries declaration specifies metric, sampling
@@ -133,170 +133,85 @@ winit's Wayland backend returns `None`), the milestone remains absent and
 
 ---
 
-## 3. Configuration Specification (`benchmark.ron`)
+## 3. Configuration Specification (`bench/benchmark.ron`)
 
 ```ron
+// bench/benchmark.ron — suite defaults, metric rules, reports, and imports.
 (
-    schema_version: 3,
-    // Global sensitivity brackets
-    thresholds: (
-        // Any regression exceeding critical_pct is colored bold red (▲▲)
-        noticeable_pct: 2.0,  // Warning begins at an absolute cost delta of 2%
-        critical_pct: 5.0,    // Failure begins above a cost delta of 5%
-    ),
+    schema_version: 6,
+    imports: ["**/defs.ron"],
+    thresholds: (noticeable_pct: 2.0, critical_pct: 5.0),
+)
 
-    // Registered global semantic markers
-    markers: [
-        "text_cache",
-        "layout_resolve",
-        "raster_batch",
-        "gpu_upload",
-        "event_dispatch",
+// bench/scroll_demo/defs.ron — definitions are scoped by their namespace.
+(
+    namespace: "scroll",
+    capture_profiles: [
+        (id: "base", frames: ["frame.total_ns"], markers: [TextCache]),
+        (id: "paced", extends: Some("base"), frames: ["frame.present_interval_ns"]),
     ],
-    metrics: [
-        (id: "frame.total_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
-        (id: "frame.reactivity_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
-        (id: "frame.layout_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
-        (id: "frame.spatial_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
-        (id: "frame.compile_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
-        (id: "frame.raster_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
-        (id: "frame.present_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
-        (id: "frame.present_interval_ns", unit: "ns", aggregation: "distribution", direction: "lower", source: "frame", capability: "host_cpu"),
-        (id: "marker.layout_resolve", unit: "ns", aggregation: "distribution", direction: "lower", source: "marker", capability: "host_cpu"),
-        (id: "marker.text_cache", unit: "ns", aggregation: "distribution", direction: "lower", source: "marker", capability: "host_cpu"),
-        (id: "marker.raster_batch", unit: "ns", aggregation: "distribution", direction: "lower", source: "marker", capability: "host_cpu"),
-        (id: "marker.gpu_upload", unit: "ns", aggregation: "distribution", direction: "lower", source: "marker", capability: "host_cpu"),
-        (id: "marker.event_dispatch", unit: "ns", aggregation: "distribution", direction: "lower", source: "marker", capability: "host_cpu"),
-    ],
-    targets: [
-        (id: "table-bench", package: "table-bench", kind: "app", binary: Some("table_bench")),
-        (id: "scroll-bench", package: "scroll-bench", kind: "app", binary: Some("scroll_bench")),
-        (id: "resize-bench", package: "resize-bench", kind: "app", binary: Some("resize_bench")),
-    ],
-
-    // Declared scenario catalog
     scenarios: [
         (
-            id: "table.create-10k",
-            target: "table-bench",
-            description: "Create and lay out a table with 10,000 rows",
-            primary_metric: (metric: "frame.total_ns", statistic: "p50"),
-            warmup_frames: 30,
-            sample_frames: 300,
-            pacing_hz: 60,
-            repetitions: 3,
-            timeout_seconds: 300,
-            demanded_metrics: ["frame.total_ns", "frame.layout_ns", "marker.text_cache"],
-            demanded_markers: ["layout_resolve", "text_cache"],
-            target_parameters: { "row_count": 10000 },
-        ),
-        (
-            id: "table.append-1k",
-            target: "table-bench",
-            description: "Append 1,000 rows to the table",
-            primary_metric: (metric: "frame.total_ns", statistic: "p50"),
-            warmup_frames: 30,
-            sample_frames: 300,
-            pacing_hz: 60,
-            repetitions: 3,
-            timeout_seconds: 300,
-            demanded_metrics: ["frame.total_ns", "frame.layout_ns"],
-            demanded_markers: ["layout_resolve", "raster_batch"],
-        ),
-        (
-            id: "table.update-10th",
-            target: "table-bench",
-            description: "Update every tenth table row",
-            primary_metric: (metric: "frame.total_ns", statistic: "p50"),
-            warmup_frames: 30,
-            sample_frames: 300,
-            pacing_hz: 60,
-            repetitions: 3,
-            timeout_seconds: 300,
-            demanded_metrics: ["frame.total_ns", "frame.layout_ns"],
-            demanded_markers: ["layout_resolve", "raster_batch"],
-        ),
-        (
-            id: "table.swap-1",
-            target: "table-bench",
-            description: "Swap two table rows",
-            primary_metric: (metric: "frame.total_ns", statistic: "p50"),
-            warmup_frames: 30,
-            sample_frames: 300,
-            pacing_hz: 60,
-            repetitions: 3,
-            timeout_seconds: 300,
-            demanded_metrics: ["frame.total_ns"],
-            demanded_markers: ["layout_resolve"],
-            required_actions: ["row_swap"],
-        ),
-        (
-            id: "table.remove-1",
-            target: "table-bench",
-            description: "Remove one table row",
-            primary_metric: (metric: "frame.total_ns", statistic: "p50"),
-            warmup_frames: 30,
-            sample_frames: 300,
-            pacing_hz: 60,
-            repetitions: 3,
-            timeout_seconds: 300,
-            demanded_metrics: ["frame.total_ns"],
-            demanded_markers: ["layout_resolve"],
-        ),
-        (
-            id: "scroll.virtual",
-            target: "scroll-bench",
-            description: "Scroll a 100,000-row virtual list",
-            primary_metric: (metric: "frame.total_ns", statistic: "p50"),
+            id: "fixed",
+            target: "scroll-demo-bench",
+            description: "Fixed-step virtual-list scrolling",
+            tags: ["scroll", "virtual"],
+            capture: "paced",
+            primary_metric: (metric: "frame.present_interval_ns", statistic: P99),
             warmup_frames: 120,
             sample_frames: 600,
             pacing_hz: 60,
-            repetitions: 3,
-            timeout_seconds: 900,
-            demanded_metrics: ["frame.total_ns", "frame.present_interval_ns"],
-            demanded_markers: ["text_cache", "raster_batch", "gpu_upload"],
+            parameters: { "logical_rows": [1000, 10000] },
         ),
+    ],
+    reports: [
         (
-            id: "resize.large",
-            target: "resize-bench",
-            description: "Continuously resize a large window",
-            primary_metric: (metric: "frame.total_ns", statistic: "p50"),
-            // Resize scenarios self-declare their trajectory
-            resize_ramp: Some((
-                from: (800, 600),
-                to: (3840, 2160),
-                duration_secs: 4.0,
-            )),
-            warmup_frames: 0,
-            sample_frames: 576, // 4 seconds @ 144 Hz
-            pacing_hz: 144,
-            repetitions: 3,
-            timeout_seconds: 300,
-            demanded_metrics: ["frame.total_ns", "frame.present_interval_ns"],
-            demanded_markers: ["gpu_upload", "raster_batch"],
+            id: "frame_attribution",
+            title: "Scroll frame attribution",
+            scenarios: ["fixed"],
+            group_by: "scenario",
+            frame_metrics: ["frame.total_ns"],
+            percentiles: [50, 95, 99],
         ),
     ],
 )
 ```
 
-Runner controls (warmup/sample frames, pacing, repetitions, timeout) belong to
-each scenario; a second set of global defaults would make the effective values
-ambiguous. `metrics` is a top-level registry: each metric declares its ID, unit,
-aggregation, direction (`lower`, `higher`, or `informational`), source, and required
-capability. Scenario
-`demanded_metrics` and `demanded_markers` must resolve against these registries.
-Target-specific workload inputs are typed values in `target_parameters`, never
-environment-variable names. The runner transports them using a private
-mechanism; the target owns their interpretation and deterministic workload
-execution. The initial transport is `RIODE_BENCH_PARAM_<UPPER_SNAKE_CASE>`,
-but this generated variable name is an implementation detail; a target should
-consume the declared parameter name/type contract rather than reproduce the
-runner's naming logic. `targets` contains package/binary classification only;
-scenarios refer to a target by ID.
+Runner controls (warmup/sample frames, pacing, repetitions, timeout) are scenario
+settings. Metric IDs, units, aggregation, direction, source, and capability are
+provided by the client's built-in registry. The manifest does not restate
+metadata that is already known by the client.
 
-The current
-schema-version-1 manifest is not shape-compatible with this config and must be
-rejected with an actionable migration message, not partially deserialized.
+Scenarios reference a reusable `capture` profile instead of repeating demanded
+frame metrics, markers, and timeseries declarations. Profiles may `extend` a
+base profile and list only additional metrics or markers. A profile's bounded
+timeseries cadence is applied to its frame and marker metrics; the point limit
+is derived from `sample_frames`. Profile `system` metrics are recorded as
+system measurements, not per-frame series.
+
+The root catalog's `imports` paths are relative to its directory. Exact paths
+and `*`/`**` globs are supported; `**/defs.ron` discovers workload definitions
+recursively. Imports are sorted before merging, duplicate files and import
+cycles are rejected, and `..` path traversal is not allowed. Imported files are
+RON fragments declare a `namespace` and contain workload-owned
+`capture_profiles`, `scenarios`, and `reports`. Capture profile IDs are qualified
+with the namespace; scenario IDs are exposed under `<namespace>.scenario.*`,
+and report IDs under `<namespace>.report.*`. For example, use
+`riode-bench show scroll.report.frame_attribution`.
+Metric metadata is built in, so workload fragments need not declare defaults
+or overrides for it.
+
+`parameters` maps domain-specific argument names to their configured value
+sets. Each Cartesian combination creates a separate run; the selected typed
+values are recorded as `scenario_parameters` and transported to the target as
+`RIODE_BENCH_PARAM_<UPPER_SNAKE_CASE>`. `tags` are scenario labels for filtering
+and grouping, independent of IDs and parameter values. `scenario.target` is the
+Cargo package name; `cargo metadata` resolves its runnable binary. A package
+must have one runnable target or a matching `default-run`. No parallel target
+inventory or package classification list is maintained in RON.
+
+Earlier manifest schemas are not shape-compatible and must be rejected with an
+actionable migration message, not partially deserialized.
 Config fingerprints used for comparison are computed from the normalized
 effective scenario/runner configuration, excluding presentation-only settings.
 
@@ -320,10 +235,10 @@ from separate invocations to be distinguished.
 ## 4. CLI Interface & Syntax Reference
 
 Each configured scenario declares a `primary_metric` as a metric-registry ID
-and statistic, for example `(metric: "frame.total_ns", statistic: "p50")`.
-Units and cost direction come from the metric definition rather than being
-duplicated in the scenario declaration. The CLI supports `mean`, `p50`, `p95`,
-`p99`, and `max` as primary statistics. The registry direction controls
+and a Rust enum statistic, for example
+`(metric: "frame.total_ns", statistic: P50)`. Units and cost direction come
+from the built-in metric registry rather than repeated config. The enum
+supports `Mean`, `P50`, `P95`, `P99`, and `Max`. The registry direction controls
 regression classification and `--fail-on-regression`; informational metrics
 are never treated as regressions.
 
@@ -333,30 +248,51 @@ USAGE:
 
 SUBCOMMANDS:
     run <scenario|target|all>       Record configured scenarios
-    stats <scenario> [--size N]                  Summarize the latest complete group
-    stats <scenario> [--size N] --diff @last     Compare latest and preceding groups
-    stats <scenario> [--size N] --diff <REV>     Rerun a revision against current
+    show [<path>] [--param NAME=VALUE]          Suite, namespace, report, or scenario view
+    show <scenario> [--param NAME=VALUE] --diff @last
+                                                  Compare matching prior groups
+    show <scenario> --diff <REV>                Rerun a revision against current
+    show run <run-id>                           Inspect one recorded run
     compare <baseline> <candidate>  Compare explicit stored run IDs
     compare-repeated                Compare explicit paired repetition groups
-    show <run-id>                   Inspect one recorded run
-    report <report-id>              Render a manifest-defined report
     runs                            List recorded runs in the local database
-    scenarios                       List configured scenarios in benchmark.ron
+    scenarios                       List configured scenarios in the imported catalog
     markers                         List known global semantic markers
     prune                           Remove old benchmark records from local storage
 
-STATS OPTIONS:
+SHOW OPTIONS:
+    --param <NAME=VALUE>            Select configured workload parameter(s)
+    --tag <TAG>                     Filter suite scenarios by tag (repeatable)
+    --json                          Emit show output as JSON
     --metric <ID>                   Select qualified metrics (for example frame.total_ns)
     --exploratory                   Permit dirty-tree or incompatible comparisons
     --fail-on-regression            Exit nonzero when a selected metric regresses past critical_pct
 
-`stats <scenario> --diff @last` resolves the latest two complete repetition
+`show <scenario> --diff @last` resolves the latest two complete repetition
 groups for that scenario and compares paired repetition indices. `@last` is not
 a Git revision alias: it means the immediately preceding complete stored group.
-For a scenario with more than one configured workload size, `--size` is
-required so unlike workloads cannot be compared accidentally.
-For scenarios demanding `system.process_start_to_first_render_ns`, plain
-`stats` includes that startup metric alongside the declared primary metric.
+Without `--param`, a scenario with multiple parameter combinations shows one
+overview row per combination. Use the parameter's actual name, e.g.
+`show scroll.scenario.virtual_scroll --param virtual_logical_rows=10000`.
+Tags can filter the suite overview, e.g. `show --tag virtual`.
+Calling `show` without a path (or with `all`) prints an executive matrix over the latest
+complete repetition group for each configured workload tier, aggregated marker
+costs, process/system footprint, and first-render p50/p95. The resize ramp is
+excluded from this default overview. Reports can opt selected metrics into a
+compact highlights table; full report tables remain available through report
+selectors. Namespace paths control the view: `show scroll` combines that
+namespace's scorecard and compact report highlights, `show scroll.stats` shows
+only its stats, and `show scroll.report` shows full reports. Append an ID to select
+one item, for example `show scroll.report.frame_attribution` or
+`show scroll.scenario.virtual_scroll`. `VALID` means the recorded repetitions
+passed data validation; it is not a performance verdict. Since the manifest
+does not declare absolute performance budgets, the suite footer does not claim
+`PASS`/`FAIL`. `show <scenario>` remains the single-scenario drill-down.
+The suite matrix and `show --diff @last` use mean host frame time as a
+percentage of the effective display budget over the first display-rate frames
+after launch. The effective rate is the lower of configured pacing and the
+window monitor refresh rate (60 Hz on a 60 Hz display); older stored runs do
+not contain these startup-frame samples and must be re-recorded.
 Groups with one or two repetitions produce paired descriptive deltas without a
 confidence interval; groups with at least three repetitions use across-run
 bootstrap intervals.
@@ -370,12 +306,15 @@ compatibility checks unless `--exploratory` is supplied.
 
 ---
 
-## 5. Human Terminal Interface (TUI Mockups)
+## 5. Human Terminal Interface
 
-The following terminal layouts are aspirational report mockups, not output
-currently produced by the CLI. Scenario comparisons are invoked as
-`riode-bench stats <scenario> --diff <REV>`; the global suite overview requires
-multi-scenario aggregation and is not implemented yet.
+`show scroll.report.size_scaling` renders the declared frame metrics grouped
+by workload parameters. `show <scenario>` is a single-scenario summary; it is
+not the suite overview.
+
+The comparison layouts below define the intended presentation. A report layout
+is not evidence that every listed comparison workflow or metric is implemented;
+see each subsection's implementation status.
 
 ### 5.1 Global Suite Overview (future report)
 
@@ -434,7 +373,7 @@ OVERALL: 3 critical cost regressions shown; exit nonzero only with --fail-on-reg
 
 ---
 
-### 5.2 Scenario Drill-Down (`riode-bench stats scroll.virtual --diff zkno`)
+### 5.2 Scenario Drill-Down (`riode-bench show scroll.virtual --diff zkno`; target format)
 Targeting a single scenario filters out unrelated aggregates and reveals full statistical distributions, frame pacing percentiles, and scenario-specific markers.
 
 ```text
@@ -474,7 +413,7 @@ Result: OK (0 critical regressions)
 
 ---
 
-### 5.3 Dedicated Resize Scenario (`riode-bench stats resize.large --diff @last`)
+### 5.3 Dedicated Resize Scenario (`riode-bench show resize.large --diff @last`; target format)
 Resize performance is inspected through a dedicated scenario measuring framerate consistency, frame spikes, and surface reallocations during dynamic window resizing.
 
 ```text
@@ -497,16 +436,16 @@ Result: OK
 
 ---
 
-### 5.4 Explicit Run-ID Comparison (current low-level interface)
+### 5.4 Explicit Run-ID Comparison (current low-level interface; table is a target-format mockup)
 `compare` accepts stored run IDs. It does not check out revisions or resolve
 scenario names. Multi-revision scenario bake-offs remain a future workflow;
-revision-based scenario comparisons use `stats <scenario> --diff <REV>`.
+revision-based scenario comparisons use `show <scenario> --diff <REV>`.
 
 ```sh
     riode-bench compare <baseline-run-id> <candidate-run-id> [<candidate-run-id>...]
 ```
 
-Revision-based `stats --diff <REV>` accepts one Git/Jujutsu revision. `@last`
+Revision-based `show --diff <REV>` accepts one Git/Jujutsu revision. `@last`
 selects the preceding complete stored repetition group instead of a revision.
 `@current` is not a supported revision alias; the current checkout is always
 the candidate for revision-based stats comparisons.
@@ -561,7 +500,7 @@ For cost metrics:
 
 *(For throughput metrics such as FPS, the directional polarity and symbols are automatically inverted).*
 
-`stats --fail-on-regression` uses the scenario's declared primary statistic and
+`show --fail-on-regression` uses the scenario's declared primary statistic and
 the manifest's `critical_pct`: only a directionally worse change strictly
 greater than that boundary exits nonzero. Explicit run-ID comparisons continue to use p50. A zero
 baseline is not comparable and cannot trigger failure; a selected metric missing

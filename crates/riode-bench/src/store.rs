@@ -2,7 +2,7 @@ use fjall::{CompressionType, Database, Keyspace, KeyspaceCreateOptions, PersistM
 use serde::{de::DeserializeOwned, Serialize};
 use std::path::Path;
 
-const SCHEMA_VERSION: u32 = 3;
+const SCHEMA_VERSION: u32 = 4;
 const CHUNK_SIZE: usize = 256;
 
 /// Fjall-backed benchmark run store.
@@ -442,7 +442,7 @@ mod tests {
             Ok(_) => panic!("older database schema unexpectedly opened"),
             Err(error) => error,
         };
-        assert!(error.contains("unsupported; expected schema 3"));
+        assert!(error.contains("unsupported; expected schema 4"));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -1,10 +1,10 @@
 //! Target build/launch orchestration for recorded benchmark runs.
 
-use super::config::{Manifest, RunMetadata, Scenario, Target, TargetKind};
+use super::config::{Manifest, ParameterValue, RunMetadata, Scenario, Target};
 use super::*;
 use std::sync::{
-    Arc, OnceLock,
     atomic::{AtomicBool, Ordering},
+    Arc, OnceLock,
 };
 
 static CANCELLATION: OnceLock<Arc<AtomicBool>> = OnceLock::new();
@@ -34,7 +34,7 @@ struct RunPlan<'a> {
     package: String,
     binary: Option<String>,
     scenario: &'a Scenario,
-    scenario_size: Option<u64>,
+    scenario_parameters: BTreeMap<String, ParameterValue>,
     repetition_index: u64,
     timeout: Duration,
     environment: BTreeMap<String, String>,
@@ -70,12 +70,6 @@ pub(super) fn record_target(
         return record_target_scenarios(manifest, manifest_file, target, &scenarios, store_root);
     }
     let (target, scenario) = find_scenario(manifest, target_or_scenario_id)?;
-    if target.kind != TargetKind::App {
-        return Err(format!(
-            "scenario {target_or_scenario_id:?} belongs to target {:?}, classified as {:?}, not app",
-            target.id, target.kind
-        ));
-    }
     record_target_scenarios(
         manifest,
         manifest_file,
@@ -92,12 +86,6 @@ fn record_target_scenarios(
     scenarios: &[Scenario],
     store_root: PathBuf,
 ) -> Result<(), String> {
-    if target.kind != TargetKind::App {
-        return Err(format!(
-            "target {:?} is classified as {:?}, not app",
-            target.id, target.kind
-        ));
-    }
     if scenarios.is_empty() {
         return Err(format!("app target {:?} declares no scenarios", target.id));
     }
@@ -107,7 +95,7 @@ fn record_target_scenarios(
         .flat_map(|scenario| {
             expand_repetitions(scenario)
                 .into_iter()
-                .map(move |(size, repetition)| (scenario, size, repetition))
+                .map(move |(parameters, repetition)| (scenario, parameters, repetition))
         })
         .collect();
     let group_started = SystemTime::now()
@@ -115,13 +103,13 @@ fn record_target_scenarios(
         .map_err(|error| format!("system clock is before Unix epoch: {error}"))?
         .as_nanos();
     let run_group_id = format!("{}-{group_started}", target.id);
-    for (scenario, size, repetition) in plan_inputs {
+    for (scenario, parameters, repetition) in plan_inputs {
         record_scenario(
             manifest,
             manifest_file,
             target,
             scenario,
-            size,
+            parameters,
             repetition,
             run_group_id.clone(),
             store_root.clone(),
@@ -132,15 +120,12 @@ fn record_target_scenarios(
     Ok(())
 }
 
-fn expand_repetitions(scenario: &Scenario) -> Vec<(Option<u64>, u64)> {
-    let sizes: Vec<Option<u64>> = if scenario.size_ladder.is_empty() {
-        vec![None]
-    } else {
-        scenario.size_ladder.iter().copied().map(Some).collect()
-    };
-    sizes
+fn expand_repetitions(scenario: &Scenario) -> Vec<(BTreeMap<String, ParameterValue>, u64)> {
+    super::config::parameter_combinations(&scenario.parameters)
         .into_iter()
-        .flat_map(|size| (1..=scenario.repetitions).map(move |repetition| (size, repetition)))
+        .flat_map(|parameters| {
+            (1..=scenario.repetitions).map(move |repetition| (parameters.clone(), repetition))
+        })
         .collect()
 }
 
@@ -149,7 +134,7 @@ pub(super) fn record_scenario(
     manifest_file: &std::path::Path,
     target: &Target,
     scenario: &Scenario,
-    scenario_size: Option<u64>,
+    scenario_parameters: BTreeMap<String, ParameterValue>,
     repetition_index: u64,
     run_group_id: String,
     store_root: PathBuf,
@@ -160,14 +145,16 @@ pub(super) fn record_scenario(
     if cancellation.load(Ordering::Relaxed) {
         return Err("benchmark run cancelled before launch".into());
     }
+    let binary = Some(resolve_binary(&target.package, working_directory)?);
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|error| format!("system clock is before Unix epoch: {error}"))?;
-    let size_suffix = scenario_size
-        .map(|size| format!("-{size}"))
-        .unwrap_or_default();
+    let parameter_suffix = scenario_parameters
+        .iter()
+        .map(|(name, value)| format!("-{name}-{value}"))
+        .collect::<String>();
     let run_id = format!(
-        "{}-{}-{}{size_suffix}-rep{repetition_index}",
+        "{}-{}-{}{parameter_suffix}-rep{repetition_index}",
         now.as_nanos(),
         target.id,
         scenario.id
@@ -177,10 +164,7 @@ pub(super) fn record_scenario(
         git_branch: git_output_at(working_directory, &["branch", "--show-current"])?,
         dirty_tree: !git_output_at(working_directory, &["status", "--porcelain"])?.is_empty(),
         cargo_lock_git_blob: git_output_at(working_directory, &["hash-object", "Cargo.lock"])?,
-        manifest_git_blob: git_output_at(
-            working_directory,
-            &["hash-object", &manifest_file.display().to_string()],
-        )?,
+        manifest_git_blob: manifest_git_fingerprint(working_directory, manifest_file)?,
     };
     let mut environment = BTreeMap::new();
     environment.insert("profile".into(), "release".into());
@@ -209,9 +193,9 @@ pub(super) fn record_scenario(
     let plan = RunPlan {
         target_id: target.id.clone(),
         package: target.package.clone(),
-        binary: target.binary.clone(),
+        binary,
         scenario,
-        scenario_size,
+        scenario_parameters: scenario_parameters.clone(),
         repetition_index,
         timeout: Duration::from_secs(scenario.timeout_seconds),
         environment,
@@ -243,6 +227,7 @@ pub(super) fn record_scenario(
         package: plan.package.clone(),
         binary: plan.binary.clone(),
         scenarios: vec![plan.scenario.id.clone()],
+        tags: plan.scenario.tags.clone(),
         required_metadata: plan.scenario.required_metadata.clone(),
         required_actions: plan.scenario.required_actions.clone(),
         demanded_markers: plan
@@ -258,8 +243,7 @@ pub(super) fn record_scenario(
             .map(|metric| metric.id().to_owned())
             .collect(),
         timeseries: plan.scenario.timeseries.clone(),
-        scenario_size: plan.scenario_size,
-        size_metadata: plan.scenario.size_metadata.clone(),
+        scenario_parameters: plan.scenario_parameters.clone(),
         warmup_frames: plan.scenario.warmup_frames,
         sample_frames: plan.scenario.sample_frames,
         pacing_hz: plan.scenario.pacing_hz,
@@ -268,7 +252,6 @@ pub(super) fn record_scenario(
         run_group_id,
         timeout_seconds: plan.timeout.as_secs(),
         target_environment: plan.environment.clone(),
-        target_parameters: plan.scenario.target_parameters.clone(),
         started_unix_ns: now.as_nanos(),
         git_sha: plan.revision.git_sha.clone(),
         git_branch: plan.revision.git_branch.clone(),
@@ -371,12 +354,9 @@ pub(super) fn record_scenario(
         "RIODE_BENCH_TIMESERIES",
         serde_json::to_string(&plan.scenario.timeseries).map_err(|error| error.to_string())?,
     );
-    for (name, value) in &plan.scenario.target_parameters {
+    for (name, value) in &plan.scenario_parameters {
         let env_name = format!("RIODE_BENCH_PARAM_{}", name.to_ascii_uppercase());
         cargo.env(env_name, value.to_string());
-    }
-    if let Some(size) = plan.scenario_size {
-        cargo.env("RIODE_BENCH_SIZE", size.to_string());
     }
     cargo
         .env("RIODE_BENCH_REPETITION", plan.repetition_index.to_string())
@@ -462,6 +442,72 @@ pub(super) fn record_scenario(
     Ok(run_id)
 }
 
+fn resolve_binary(
+    package_name: &str,
+    working_directory: &std::path::Path,
+) -> Result<String, String> {
+    let output = ProcessCommand::new("cargo")
+        .current_dir(working_directory)
+        .args(["metadata", "--no-deps", "--format-version", "1"])
+        .output()
+        .map_err(|error| format!("failed to inspect Cargo targets: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "cargo metadata failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&output.stdout).map_err(|error| error.to_string())?;
+    let package = metadata["packages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|package| package["name"].as_str() == Some(package_name))
+        .ok_or_else(|| format!("Cargo package {package_name:?} is missing"))?;
+    let runnable = package["targets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|target| {
+            target["kind"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|kind| matches!(kind.as_str(), Some("bin" | "example")))
+        })
+        .filter_map(|target| target["name"].as_str())
+        .collect::<Vec<_>>();
+    if let Some(default_run) = package["default_run"].as_str() {
+        if runnable.contains(&default_run) {
+            return Ok(default_run.to_owned());
+        }
+    }
+    match runnable.as_slice() {
+        [binary] => Ok((*binary).to_owned()),
+        [] => Err(format!("Cargo package {package_name:?} has no binary/example target")),
+        _ => Err(format!(
+            "Cargo package {package_name:?} has multiple runnable targets and no matching default-run"
+        )),
+    }
+}
+
+pub(super) fn manifest_git_fingerprint(
+    working_directory: &std::path::Path,
+    manifest_file: &std::path::Path,
+) -> Result<String, String> {
+    super::config::manifest_source_files(manifest_file)?
+        .iter()
+        .map(|path| {
+            let path = path
+                .to_str()
+                .ok_or_else(|| format!("manifest path is not valid UTF-8: {}", path.display()))?;
+            git_output_at(working_directory, &["hash-object", path])
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(|hashes| hashes.join(":"))
+}
+
 fn terminate_child(child: &mut std::process::Child) {
     #[cfg(unix)]
     {
@@ -490,17 +536,7 @@ pub(super) fn record_all_targets(
     manifest_file: &std::path::Path,
     store_root: PathBuf,
 ) -> Result<(), String> {
-    let targets: Vec<_> = manifest
-        .targets
-        .iter()
-        .filter(|target| {
-            target.kind == TargetKind::App
-                && manifest
-                    .scenarios
-                    .iter()
-                    .any(|scenario| scenario.target == target.id)
-        })
-        .collect();
+    let targets: Vec<_> = manifest.targets.iter().collect();
     if targets.is_empty() {
         return Err("no app targets declare benchmark scenarios".into());
     }
@@ -516,23 +552,28 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn repetition_expansion_is_stable_size_then_repetition_order() {
-        let manifest =
-            super::super::config::load_manifest(include_str!("../../../benchmark.ron")).unwrap();
+    fn repetition_expansion_is_stable_parameter_then_repetition_order() {
+        let manifest = super::super::config::load_manifest_file(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../bench/benchmark.ron"
+        )))
+        .unwrap();
         let scenario = manifest
             .scenarios
             .iter()
-            .find(|scenario| !scenario.size_ladder.is_empty())
+            .find(|scenario| !scenario.parameters.is_empty())
             .unwrap();
         let expanded = expand_repetitions(scenario);
         assert_eq!(
             expanded.len(),
-            scenario.size_ladder.len() * scenario.repetitions as usize
+            scenario.parameters.values().next().unwrap().len() * scenario.repetitions as usize
         );
-        for (index, (size, repetition)) in expanded.iter().enumerate() {
+        let dimension_name = scenario.parameters.keys().next().unwrap();
+        let values = scenario.parameters.get(dimension_name).unwrap();
+        for (index, (parameters, repetition)) in expanded.iter().enumerate() {
             assert_eq!(
-                *size,
-                Some(scenario.size_ladder[index / scenario.repetitions as usize])
+                parameters[dimension_name],
+                values[index / scenario.repetitions as usize]
             );
             assert_eq!(
                 *repetition,

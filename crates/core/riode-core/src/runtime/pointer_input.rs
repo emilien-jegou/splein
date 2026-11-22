@@ -91,7 +91,6 @@ impl PointerInput {
         last_delta: f32,
         wall_delta: f32,
     ) -> Option<PointerOutcome> {
-        let _probe = crate::runtime::semantic_probe(crate::runtime::Marker::EventDispatch);
         // Pointer history advances on the frame's own delta, so a gesture measured in headless
         // stepping sees exactly the velocity it would in the app.
         self.router.advance_clock(last_delta);
@@ -115,6 +114,10 @@ impl PointerInput {
             );
         }
         last
+    }
+
+    pub(crate) fn has_queued(&self) -> bool {
+        !self.queued.is_empty()
     }
 
     /// Read-only access to the underlying router, for callers that need the full surface.

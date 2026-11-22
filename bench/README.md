@@ -6,10 +6,12 @@ benchmark environment switches.
 
 Each workload package is a workspace member and owns the minimal UI/data
 preparation it measures. Do not copy an example wholesale: expose only the
-content and state transitions needed for the measurement. Register its package and runnable target in the root
-`benchmark.ron`; scenario parameters, size ladders, and validation
-preconditions belong there. Generic recording, persistence, and analysis stay
-in `crates/riode-bench`.
+content and state transitions needed for the measurement. Put workload scenarios,
+capture profiles, and reports beside their target (for example
+`bench/scroll_demo/defs.ron`); `bench/benchmark.ron` imports those definitions
+and holds suite-wide policies. The target package and runnable binary are
+resolved from Cargo metadata, not duplicated in a target registry.
+Generic recording, persistence, and analysis stay in `crates/riode-bench`.
 
 Scroll workload windows request a fixed size and disable user resizing. A
 dedicated resize-ramp scenario is the intentional exception. Recorded surface
@@ -32,8 +34,8 @@ Run a named scenario and inspect it through the shared report projection:
 
 ```sh
 cargo run -p riode-bench -- scenarios
-cargo run -p riode-bench -- run scroll-demo.resize_ramp
-cargo run -p riode-bench -- report scroll.resize_ramp
+cargo run -p riode-bench -- run scroll.scenario.resize_ramp
+cargo run -p riode-bench -- show scroll.report.resize_ramp
 ```
 
 `record` remains an alias for `run` for compatibility. The default catalog

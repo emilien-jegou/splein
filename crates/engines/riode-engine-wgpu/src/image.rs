@@ -98,6 +98,8 @@ impl ImageCache {
             self.used.insert(key, self.clock);
             return Some(hit);
         }
+        let _upload_probe =
+            riode::runtime::semantic_probe(riode::runtime::Marker::GpuUpload);
         while self.map.len() >= MAX_CACHED_IMAGES || self.bytes >= MAX_IMAGE_BYTES {
             let before = self.map.len();
             self.evict_oldest();

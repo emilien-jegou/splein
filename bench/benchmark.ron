@@ -1,0 +1,9 @@
+// Suite-wide policies and imports. Workload data lives beside its benchmark.
+(
+    schema_version: 6,
+    thresholds: (
+        noticeable_pct: 2.0,
+        critical_pct: 5.0,
+    ),
+    imports: ["**/defs.ron"],
+)

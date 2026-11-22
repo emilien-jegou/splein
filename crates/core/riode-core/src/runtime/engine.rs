@@ -852,6 +852,10 @@ impl Engine {
 
     /// Drains queued pointer events, returning the state left behind by the last one.
     fn dispatch_queued_events(&mut self) -> Option<PointerOutcome> {
+        let _probe = (self.pointer.has_queued()
+            || !self.queued_keys.is_empty()
+            || !self.queued_wheels.is_empty())
+        .then(|| crate::runtime::semantic_probe(crate::runtime::Marker::EventDispatch));
         let last_delta = self.scheduler.clock.last_delta();
         let wall_delta = self.scheduler.clock.wall_delta();
         let outcome = self

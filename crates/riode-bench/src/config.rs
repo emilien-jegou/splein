@@ -5,19 +5,26 @@ use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
 pub(crate) struct Manifest {
+    #[serde(default)]
     pub(crate) schema_version: u32,
     #[serde(default)]
     pub(crate) thresholds: Thresholds,
     #[serde(default)]
     pub(crate) markers: Vec<Marker>,
-    #[serde(default)]
+    #[serde(skip)]
     pub(crate) metrics: Vec<MetricDefinition>,
     #[serde(default)]
-    pub(crate) reports: Vec<Report>,
+    pub(crate) capture_profiles: Vec<CaptureProfile>,
     #[serde(default)]
+    pub(crate) reports: Vec<Report>,
+    #[serde(skip)]
     pub(crate) targets: Vec<Target>,
     #[serde(default)]
     pub(crate) scenarios: Vec<Scenario>,
+    #[serde(default)]
+    pub(crate) imports: Vec<String>,
+    #[serde(default)]
+    pub(crate) namespace: String,
 }
 
 #[derive(Default, Deserialize)]
@@ -36,7 +43,7 @@ pub(crate) struct MetricDefinition {
     pub(crate) capability: String,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 pub(crate) enum MetricDirection {
     Lower,
     Higher,
@@ -54,36 +61,27 @@ impl MetricDirection {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
+impl Default for MetricDirection {
+    fn default() -> Self {
+        Self::Lower
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(rename_all(serialize = "snake_case", deserialize = "PascalCase"))]
 pub(crate) enum Marker {
     TextCache,
+    ReactiveUpdate,
     LayoutResolve,
+    TickerAdvance,
+    PostLayout,
     RasterBatch,
+    GlyphRaster,
     GpuUpload,
     EventDispatch,
 }
 
-impl<'de> Deserialize<'de> for Marker {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let value = String::deserialize(deserializer)?;
-        match value.as_str() {
-            "text_cache" => Ok(Self::TextCache),
-            "layout_resolve" => Ok(Self::LayoutResolve),
-            "raster_batch" => Ok(Self::RasterBatch),
-            "gpu_upload" => Ok(Self::GpuUpload),
-            "event_dispatch" => Ok(Self::EventDispatch),
-            _ => Err(serde::de::Error::custom(format!(
-                "unknown semantic marker {value:?}"
-            ))),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 pub(crate) enum MetricId {
     #[serde(rename = "frame.total_ns")]
     FrameTotalNs,
@@ -101,12 +99,26 @@ pub(crate) enum MetricId {
     FramePresentNs,
     #[serde(rename = "frame.present_interval_ns")]
     FramePresentIntervalNs,
+    #[serde(rename = "frame.scene_build_ns")]
+    FrameSceneBuildNs,
+    #[serde(rename = "frame.upload_cpu_ns")]
+    FrameUploadCpuNs,
+    #[serde(rename = "frame.encode_submit_cpu_ns")]
+    FrameEncodeSubmitCpuNs,
     #[serde(rename = "marker.text_cache")]
     MarkerTextCache,
+    #[serde(rename = "marker.reactive_update")]
+    MarkerReactiveUpdate,
     #[serde(rename = "marker.layout_resolve")]
     MarkerLayoutResolve,
+    #[serde(rename = "marker.ticker_advance")]
+    MarkerTickerAdvance,
+    #[serde(rename = "marker.post_layout")]
+    MarkerPostLayout,
     #[serde(rename = "marker.raster_batch")]
     MarkerRasterBatch,
+    #[serde(rename = "marker.glyph_raster")]
+    MarkerGlyphRaster,
     #[serde(rename = "marker.gpu_upload")]
     MarkerGpuUpload,
     #[serde(rename = "marker.event_dispatch")]
@@ -134,9 +146,16 @@ impl MetricId {
             "frame.raster_ns" => Self::FrameRasterNs,
             "frame.present_ns" => Self::FramePresentNs,
             "frame.present_interval_ns" => Self::FramePresentIntervalNs,
+            "frame.scene_build_ns" => Self::FrameSceneBuildNs,
+            "frame.upload_cpu_ns" => Self::FrameUploadCpuNs,
+            "frame.encode_submit_cpu_ns" => Self::FrameEncodeSubmitCpuNs,
             "marker.text_cache" => Self::MarkerTextCache,
+            "marker.reactive_update" => Self::MarkerReactiveUpdate,
             "marker.layout_resolve" => Self::MarkerLayoutResolve,
+            "marker.ticker_advance" => Self::MarkerTickerAdvance,
+            "marker.post_layout" => Self::MarkerPostLayout,
             "marker.raster_batch" => Self::MarkerRasterBatch,
+            "marker.glyph_raster" => Self::MarkerGlyphRaster,
             "marker.gpu_upload" => Self::MarkerGpuUpload,
             "marker.event_dispatch" => Self::MarkerEventDispatch,
             "system.process_cpu_user_ns" => Self::SystemProcessCpuUserNs,
@@ -158,9 +177,16 @@ impl MetricId {
             Self::FrameRasterNs => "frame.raster_ns",
             Self::FramePresentNs => "frame.present_ns",
             Self::FramePresentIntervalNs => "frame.present_interval_ns",
+            Self::FrameSceneBuildNs => "frame.scene_build_ns",
+            Self::FrameUploadCpuNs => "frame.upload_cpu_ns",
+            Self::FrameEncodeSubmitCpuNs => "frame.encode_submit_cpu_ns",
             Self::MarkerTextCache => "marker.text_cache",
+            Self::MarkerReactiveUpdate => "marker.reactive_update",
             Self::MarkerLayoutResolve => "marker.layout_resolve",
+            Self::MarkerTickerAdvance => "marker.ticker_advance",
+            Self::MarkerPostLayout => "marker.post_layout",
             Self::MarkerRasterBatch => "marker.raster_batch",
+            Self::MarkerGlyphRaster => "marker.glyph_raster",
             Self::MarkerGpuUpload => "marker.gpu_upload",
             Self::MarkerEventDispatch => "marker.event_dispatch",
             Self::SystemProcessCpuUserNs => "system.process_cpu_user_ns",
@@ -187,8 +213,12 @@ impl Marker {
     pub(crate) fn id(self) -> &'static str {
         match self {
             Self::TextCache => "text_cache",
+            Self::ReactiveUpdate => "reactive_update",
             Self::LayoutResolve => "layout_resolve",
+            Self::TickerAdvance => "ticker_advance",
+            Self::PostLayout => "post_layout",
             Self::RasterBatch => "raster_batch",
+            Self::GlyphRaster => "glyph_raster",
             Self::GpuUpload => "gpu_upload",
             Self::EventDispatch => "event_dispatch",
         }
@@ -207,43 +237,6 @@ impl<'de> Deserialize<'de> for MetricId {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum TargetKind {
-    App,
-    Microbenchmark,
-    BuildOnly,
-    NotApplicable,
-}
-
-impl<'de> Deserialize<'de> for TargetKind {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let value = String::deserialize(deserializer)?;
-        match value.as_str() {
-            "app" => Ok(Self::App),
-            "microbenchmark" => Ok(Self::Microbenchmark),
-            "build_only" => Ok(Self::BuildOnly),
-            "not_applicable" => Ok(Self::NotApplicable),
-            _ => Err(serde::de::Error::custom(format!(
-                "unknown target kind {value:?}"
-            ))),
-        }
-    }
-}
-
-impl std::fmt::Display for TargetKind {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(match self {
-            Self::App => "app",
-            Self::Microbenchmark => "microbenchmark",
-            Self::BuildOnly => "build_only",
-            Self::NotApplicable => "not_applicable",
-        })
-    }
-}
-
 #[derive(Deserialize)]
 pub(crate) struct Report {
     pub(crate) id: String,
@@ -255,25 +248,44 @@ pub(crate) struct Report {
     pub(crate) frame_metrics: Vec<String>,
     #[serde(default)]
     pub(crate) counter_prefixes: Vec<String>,
+    #[serde(default)]
+    pub(crate) overview_metrics: Vec<String>,
+    #[serde(default)]
+    pub(crate) overview_percentiles: Vec<u8>,
     pub(crate) percentiles: Vec<u8>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone)]
 pub(crate) struct Target {
     pub(crate) id: String,
     pub(crate) package: String,
-    pub(crate) kind: TargetKind,
+}
+
+#[derive(Clone, Deserialize)]
+pub(crate) struct CaptureProfile {
+    pub(crate) id: String,
     #[serde(default)]
-    pub(crate) binary: Option<String>,
+    pub(crate) extends: Option<String>,
     #[serde(default)]
-    pub(crate) other_binaries: Vec<String>,
+    pub(crate) frames: Vec<MetricId>,
+    #[serde(default)]
+    pub(crate) markers: Vec<Marker>,
+    #[serde(default)]
+    pub(crate) system: Vec<MetricId>,
+    #[serde(default = "default_capture_every")]
+    pub(crate) every_frames: u64,
 }
 
 #[derive(Clone, Deserialize)]
 pub(crate) struct Scenario {
     pub(crate) id: String,
+    #[serde(skip)]
+    pub(crate) namespace: Option<String>,
     pub(crate) target: String,
     pub(crate) description: String,
+    #[serde(default)]
+    pub(crate) tags: Vec<String>,
+    pub(crate) capture: String,
     pub(crate) primary_metric: PrimaryMetric,
     pub(crate) warmup_frames: u64,
     pub(crate) sample_frames: u64,
@@ -282,32 +294,54 @@ pub(crate) struct Scenario {
     pub(crate) repetitions: u64,
     #[serde(default = "default_timeout_seconds")]
     pub(crate) timeout_seconds: u64,
+    #[serde(skip)]
     pub(crate) demanded_markers: Vec<Marker>,
+    #[serde(skip)]
     pub(crate) demanded_metrics: Vec<MetricId>,
-    #[serde(default)]
+    #[serde(skip)]
     pub(crate) timeseries: Vec<TimeseriesDeclaration>,
     #[serde(default)]
     pub(crate) required_metadata: Vec<String>,
     #[serde(default)]
     pub(crate) required_actions: Vec<String>,
-    /// Optional target size parameter values; each value produces a separate run.
+    /// Named workload dimensions. Every Cartesian combination creates a run.
     #[serde(default)]
-    pub(crate) size_ladder: Vec<u64>,
-    /// Numeric client metadata field that must equal the selected ladder value.
-    #[serde(default)]
-    pub(crate) size_metadata: Option<String>,
+    pub(crate) parameters: BTreeMap<String, Vec<ParameterValue>>,
     #[serde(default)]
     pub(crate) resize_ramp: Option<ResizeRamp>,
-    /// Typed target workload inputs. The runner transports these as private
-    /// implementation details; scenario authors do not name environment keys.
-    #[serde(default)]
-    pub(crate) target_parameters: BTreeMap<String, ParameterValue>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct PrimaryMetric {
     pub(crate) metric: MetricId,
-    pub(crate) statistic: String,
+    pub(crate) statistic: Statistic,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub(crate) enum Statistic {
+    Mean,
+    P50,
+    P95,
+    P99,
+    Max,
+}
+
+impl Statistic {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Mean => "mean",
+            Self::P50 => "p50",
+            Self::P95 => "p95",
+            Self::P99 => "p99",
+            Self::Max => "max",
+        }
+    }
+}
+
+impl std::fmt::Display for Statistic {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str((*self).as_str())
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -346,6 +380,25 @@ impl std::fmt::Display for ParameterValue {
     }
 }
 
+pub(crate) fn parameter_combinations(
+    dimensions: &BTreeMap<String, Vec<ParameterValue>>,
+) -> Vec<BTreeMap<String, ParameterValue>> {
+    dimensions
+        .iter()
+        .fold(vec![BTreeMap::new()], |combinations, (name, values)| {
+            combinations
+                .into_iter()
+                .flat_map(|combination| {
+                    values.iter().cloned().map(move |value| {
+                        let mut expanded = combination.clone();
+                        expanded.insert(name.clone(), value);
+                        expanded
+                    })
+                })
+                .collect()
+        })
+}
+
 #[derive(Serialize)]
 pub(crate) struct RunMetadata {
     pub(crate) schema_version: u32,
@@ -355,13 +408,13 @@ pub(crate) struct RunMetadata {
     pub(crate) package: String,
     pub(crate) binary: Option<String>,
     pub(crate) scenarios: Vec<String>,
+    pub(crate) tags: Vec<String>,
     pub(crate) required_metadata: Vec<String>,
     pub(crate) required_actions: Vec<String>,
     pub(crate) demanded_markers: Vec<String>,
     pub(crate) demanded_metrics: Vec<String>,
     pub(crate) timeseries: Vec<TimeseriesDeclaration>,
-    pub(crate) scenario_size: Option<u64>,
-    pub(crate) size_metadata: Option<String>,
+    pub(crate) scenario_parameters: BTreeMap<String, ParameterValue>,
     pub(crate) warmup_frames: u64,
     pub(crate) sample_frames: u64,
     pub(crate) pacing_hz: u32,
@@ -370,7 +423,6 @@ pub(crate) struct RunMetadata {
     pub(crate) run_group_id: String,
     pub(crate) timeout_seconds: u64,
     pub(crate) target_environment: BTreeMap<String, String>,
-    pub(crate) target_parameters: BTreeMap<String, ParameterValue>,
     pub(crate) started_unix_ns: u128,
     pub(crate) git_sha: String,
     pub(crate) git_branch: String,
@@ -395,6 +447,10 @@ fn default_timeout_seconds() -> u64 {
 }
 
 fn default_repetitions() -> u64 {
+    1
+}
+
+fn default_capture_every() -> u64 {
     1
 }
 
@@ -455,58 +511,22 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
             ));
         }
     }
-    let mut target_ids = HashSet::new();
-    let mut package_names = HashSet::new();
-    let mut runnable_ids = HashSet::new();
-    for target in &manifest.targets {
-        if !is_canonical_id(&target.id) || target.package.trim().is_empty() {
-            return Err(format!(
-                "target ID {:?} or package name is invalid",
-                target.id
-            ));
-        }
-        if !target_ids.insert(&target.id) {
-            return Err(format!("duplicate target ID {:?}", target.id));
-        }
-        if !package_names.insert(&target.package) {
-            return Err(format!(
-                "workspace package {:?} is classified more than once",
-                target.package
-            ));
-        }
-        for binary in target.binary.iter().chain(target.other_binaries.iter()) {
-            if binary.trim().is_empty()
-                || !runnable_ids.insert((target.package.as_str(), binary.as_str()))
-            {
-                return Err(format!(
-                    "runnable target names must be non-empty and unique: {}/{}",
-                    target.package, binary
-                ));
-            }
-        }
-    }
     let mut scenario_ids = HashSet::new();
     for scenario in &manifest.scenarios {
-        if !is_canonical_id(&scenario.id) || !is_canonical_id(&scenario.target) {
+        if !is_canonical_id(&scenario.id)
+            || scenario.target.trim().is_empty()
+            || !scenario
+                .target
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        {
             return Err(format!(
-                "scenario ID/target must be canonical lowercase IDs: {:?}",
+                "scenario ID or Cargo package name is invalid: {:?}",
                 scenario.id
             ));
         }
         if !scenario_ids.insert(scenario.id.clone()) {
             return Err(format!("duplicate scenario ID {:?}", scenario.id));
-        }
-        let Some(target) = manifest.targets.iter().find(|t| t.id == scenario.target) else {
-            return Err(format!(
-                "scenario {:?} references unknown target {:?}",
-                scenario.id, scenario.target
-            ));
-        };
-        if target.kind != TargetKind::App && target.kind != TargetKind::Microbenchmark {
-            return Err(format!(
-                "scenario {:?} belongs to non-runnable target {:?}",
-                scenario.id, target.id
-            ));
         }
         if scenario.description.trim().is_empty() {
             return Err(format!(
@@ -514,8 +534,18 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                 scenario.id
             ));
         }
-        validate_target_parameters(&scenario.target_parameters)
-            .map_err(|error| format!("scenario {:?}: {error}", scenario.id))?;
+        for (name, values) in &scenario.parameters {
+            for value in values {
+                validate_target_parameters(&BTreeMap::from([(name.clone(), value.clone())]))
+                    .map_err(|error| format!("scenario {:?}: {error}", scenario.id))?;
+            }
+        }
+        if scenario.tags.iter().any(|tag| !is_canonical_id(tag)) {
+            return Err(format!(
+                "scenario {:?} has an invalid tag; tags must be canonical lowercase IDs",
+                scenario.id
+            ));
+        }
         if scenario.sample_frames == 0 || scenario.repetitions == 0 {
             return Err(format!(
                 "scenario {:?} must request positive samples and repetitions",
@@ -607,15 +637,6 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                 }
             }
         }
-        if !matches!(
-            scenario.primary_metric.statistic.as_str(),
-            "mean" | "p50" | "p95" | "p99" | "max"
-        ) {
-            return Err(format!(
-                "scenario {:?} uses unsupported primary statistic {:?}",
-                scenario.id, scenario.primary_metric.statistic
-            ));
-        }
         let primary_is_demanded = demanded_metrics.contains(&scenario.primary_metric.metric)
             || scenario
                 .primary_metric
@@ -695,16 +716,17 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                 ));
             }
         }
-        if scenario.size_ladder.iter().any(|size| *size == 0)
-            || scenario
-                .size_ladder
-                .windows(2)
-                .any(|pair| pair[0] >= pair[1])
-        {
-            return Err(format!(
-                "scenario {:?} size_ladder values must be positive and strictly increasing",
-                scenario.id
-            ));
+        for (name, values) in &scenario.parameters {
+            if values.is_empty()
+                || values
+                    .iter()
+                    .any(|value| values.iter().filter(|other| *other == value).count() > 1)
+            {
+                return Err(format!(
+                    "scenario {:?} parameter {name:?} must have non-empty unique values",
+                    scenario.id
+                ));
+            }
         }
     }
     let mut report_ids = HashSet::new();
@@ -721,7 +743,7 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
         }
         if !matches!(
             report.group_by.as_str(),
-            "scenario" | "scenario_size" | "scenario_cohort"
+            "scenario" | "scenario_parameters" | "scenario_cohort"
         ) {
             return Err(format!(
                 "report {:?} has unsupported group_by {:?}",
@@ -754,6 +776,9 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                         | MetricId::FrameRasterNs
                         | MetricId::FramePresentNs
                         | MetricId::FramePresentIntervalNs
+                        | MetricId::FrameSceneBuildNs
+                        | MetricId::FrameUploadCpuNs
+                        | MetricId::FrameEncodeSubmitCpuNs
                 ) || !registered_metrics.contains(&metric)
             }) {
                 return Err(format!(
@@ -762,21 +787,458 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                 ));
             }
         }
+        for metric in &report.overview_metrics {
+            if !report.frame_metrics.contains(metric)
+                && !report
+                    .counter_prefixes
+                    .iter()
+                    .any(|prefix| metric.starts_with(prefix))
+            {
+                return Err(format!(
+                    "report {:?} overview metric {:?} must be declared as a frame metric or match a counter prefix",
+                    report.id, metric
+                ));
+            }
+        }
+        if report
+            .overview_percentiles
+            .iter()
+            .any(|percentile| !report.percentiles.contains(percentile))
+        {
+            return Err(format!(
+                "report {:?} overview percentiles must be included in percentiles",
+                report.id
+            ));
+        }
     }
     Ok(())
 }
 
+#[cfg(test)]
 pub(super) fn load_manifest(source: &str) -> Result<Manifest, String> {
     let manifest: Manifest =
         ron::from_str(source).map_err(|error| format!("invalid benchmark config: {error}"))?;
-    if manifest.schema_version != 3 {
+    if !manifest.imports.is_empty() {
+        return Err("manifest imports require loading from a file path".into());
+    }
+    finish_manifest(manifest)
+}
+
+pub(super) fn load_manifest_file(path: &std::path::Path) -> Result<Manifest, String> {
+    let mut manifest =
+        load_manifest_tree(path, &mut Vec::new(), &mut std::collections::HashSet::new())?;
+    manifest.imports.clear();
+    finish_manifest(manifest)
+}
+
+pub(super) fn manifest_source_files(
+    path: &std::path::Path,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    fn collect(
+        path: &std::path::Path,
+        stack: &mut Vec<std::path::PathBuf>,
+        files: &mut std::collections::BTreeSet<std::path::PathBuf>,
+    ) -> Result<(), String> {
+        let absolute = std::fs::canonicalize(path)
+            .map_err(|error| format!("cannot resolve manifest {}: {error}", path.display()))?;
+        if stack.contains(&absolute) {
+            return Err(format!("manifest import cycle includes {}", path.display()));
+        }
+        stack.push(absolute.clone());
+        files.insert(absolute.clone());
+        let source = std::fs::read_to_string(&absolute)
+            .map_err(|error| format!("cannot read manifest {}: {error}", absolute.display()))?;
+        let manifest: Manifest = ron::from_str(&source)
+            .map_err(|error| format!("invalid benchmark config {}: {error}", absolute.display()))?;
+        let base = absolute
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."));
+        for pattern in manifest.imports {
+            if std::path::Path::new(&pattern).is_absolute()
+                || std::path::Path::new(&pattern)
+                    .components()
+                    .any(|component| component == std::path::Component::ParentDir)
+            {
+                return Err(format!(
+                    "manifest import must stay within its directory: {pattern:?}"
+                ));
+            }
+            let matches = expand_manifest_import(base, &pattern)?;
+            if matches.is_empty() {
+                return Err(format!("manifest import {pattern:?} matched no files"));
+            }
+            for imported in matches {
+                collect(&imported, stack, files)?;
+            }
+        }
+        stack.pop();
+        Ok(())
+    }
+
+    let mut files = std::collections::BTreeSet::new();
+    collect(path, &mut Vec::new(), &mut files)?;
+    Ok(files.into_iter().collect())
+}
+
+fn load_manifest_tree(
+    path: &std::path::Path,
+    stack: &mut Vec<std::path::PathBuf>,
+    loaded: &mut std::collections::HashSet<std::path::PathBuf>,
+) -> Result<Manifest, String> {
+    let absolute = std::fs::canonicalize(path)
+        .map_err(|error| format!("cannot resolve manifest {}: {error}", path.display()))?;
+    if stack.contains(&absolute) {
+        return Err(format!("manifest import cycle includes {}", path.display()));
+    }
+    if !loaded.insert(absolute.clone()) {
         return Err(format!(
-            "unsupported benchmark config schema {}; expected 3 (migrate the schema-1/2 scenario catalog and declare primary metrics)",
+            "manifest file imported more than once: {}",
+            path.display()
+        ));
+    }
+    stack.push(absolute.clone());
+    let source = std::fs::read_to_string(&absolute)
+        .map_err(|error| format!("cannot read manifest {}: {error}", absolute.display()))?;
+    let mut manifest: Manifest = ron::from_str(&source)
+        .map_err(|error| format!("invalid benchmark config {}: {error}", absolute.display()))?;
+    let imports = std::mem::take(&mut manifest.imports);
+    let namespace = std::mem::take(&mut manifest.namespace);
+    if !namespace.is_empty() && !imports.is_empty() {
+        return Err(format!(
+            "namespaced definition file {} may not import other files",
+            absolute.display()
+        ));
+    }
+    let base = absolute
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    for pattern in imports {
+        if std::path::Path::new(&pattern).is_absolute()
+            || std::path::Path::new(&pattern)
+                .components()
+                .any(|component| component == std::path::Component::ParentDir)
+        {
+            return Err(format!(
+                "manifest import must stay within its directory: {pattern:?}"
+            ));
+        }
+        let matches = expand_manifest_import(base, &pattern)?;
+        if matches.is_empty() {
+            return Err(format!("manifest import {pattern:?} matched no files"));
+        }
+        for imported_path in matches {
+            let imported = load_manifest_tree(&imported_path, stack, loaded)?;
+            merge_manifest_fragment(&mut manifest, imported)?;
+        }
+    }
+    if !namespace.is_empty() {
+        apply_namespace(&mut manifest, &namespace)?;
+    }
+    stack.pop();
+    Ok(manifest)
+}
+
+fn apply_namespace(manifest: &mut Manifest, namespace: &str) -> Result<(), String> {
+    if !is_canonical_id(namespace) || namespace.contains('.') {
+        return Err(format!(
+            "manifest namespace must be one canonical ID segment, got {namespace:?}"
+        ));
+    }
+    let qualify = |id: &str| {
+        if id.starts_with("scenario.") {
+            format!("{namespace}.{id}")
+        } else if id.contains('.') {
+            id.to_owned()
+        } else {
+            format!("{namespace}.{id}")
+        }
+    };
+    for profile in &mut manifest.capture_profiles {
+        profile.id = qualify(&profile.id);
+        profile.extends = profile.extends.as_deref().map(&qualify);
+    }
+    for scenario in &mut manifest.scenarios {
+        scenario.namespace = Some(namespace.to_owned());
+        scenario.id = if scenario.id.starts_with("scenario.") {
+            format!("{namespace}.{}", scenario.id)
+        } else {
+            format!("{namespace}.scenario.{}", scenario.id)
+        };
+        scenario.capture = qualify(&scenario.capture);
+    }
+    for report in &mut manifest.reports {
+        if report.id.contains('.') {
+            return Err(format!(
+                "report IDs in namespaced definitions must be local IDs, got {:?}",
+                report.id
+            ));
+        }
+        report.id = format!("{namespace}.report.{}", report.id);
+        for scenario in &mut report.scenarios {
+            *scenario = qualify(scenario);
+        }
+    }
+    Ok(())
+}
+
+fn merge_manifest_fragment(target: &mut Manifest, mut fragment: Manifest) -> Result<(), String> {
+    if fragment.schema_version != 0
+        || fragment.thresholds.noticeable_pct != 0.0
+        || fragment.thresholds.critical_pct != 0.0
+    {
+        return Err(
+            "imported benchmark definitions may not override root schema, thresholds, or metric defaults"
+                .into(),
+        );
+    }
+    target.markers.append(&mut fragment.markers);
+    target
+        .capture_profiles
+        .append(&mut fragment.capture_profiles);
+    target.reports.append(&mut fragment.reports);
+    target.scenarios.append(&mut fragment.scenarios);
+    Ok(())
+}
+
+fn expand_manifest_import(
+    base: &std::path::Path,
+    pattern: &str,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    fn matches_component(pattern: &str, value: &str) -> bool {
+        let (mut p, mut v, mut star, mut retry) = (0, 0, None, 0);
+        let p_bytes = pattern.as_bytes();
+        let v_bytes = value.as_bytes();
+        while v < v_bytes.len() {
+            if p < p_bytes.len() && p_bytes[p] == v_bytes[v] {
+                p += 1;
+                v += 1;
+            } else if p < p_bytes.len() && p_bytes[p] == b'*' {
+                star = Some(p);
+                p += 1;
+                retry = v;
+            } else if let Some(star_index) = star {
+                p = star_index + 1;
+                retry += 1;
+                v = retry;
+            } else {
+                return false;
+            }
+        }
+        while p < p_bytes.len() && p_bytes[p] == b'*' {
+            p += 1;
+        }
+        p == p_bytes.len()
+    }
+
+    fn walk(
+        current: &std::path::Path,
+        components: &[String],
+        index: usize,
+        results: &mut Vec<std::path::PathBuf>,
+    ) -> Result<(), String> {
+        if index == components.len() {
+            if current.is_file() {
+                results.push(current.to_path_buf());
+            }
+            return Ok(());
+        }
+        if components[index] == "**" {
+            walk(current, components, index + 1, results)?;
+            for entry in std::fs::read_dir(current)
+                .map_err(|error| format!("read import directory {}: {error}", current.display()))?
+            {
+                let entry = entry.map_err(|error| error.to_string())?;
+                if entry.path().is_dir() {
+                    walk(&entry.path(), components, index, results)?;
+                }
+            }
+            return Ok(());
+        }
+        for entry in std::fs::read_dir(current)
+            .map_err(|error| format!("read import directory {}: {error}", current.display()))?
+        {
+            let entry = entry.map_err(|error| error.to_string())?;
+            if matches_component(&components[index], &entry.file_name().to_string_lossy()) {
+                walk(&entry.path(), components, index + 1, results)?;
+            }
+        }
+        Ok(())
+    }
+
+    let components = pattern
+        .split('/')
+        .filter(|component| !component.is_empty() && *component != ".")
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    let mut matches = Vec::new();
+    walk(base, &components, 0, &mut matches)?;
+    matches.sort();
+    Ok(matches)
+}
+
+fn finish_manifest(mut manifest: Manifest) -> Result<Manifest, String> {
+    if manifest.schema_version != 6 {
+        return Err(format!(
+            "unsupported benchmark config schema {}; expected 6 (migrate earlier scenario catalogs)",
             manifest.schema_version
         ));
     }
+    manifest.metrics = all_metric_ids()
+        .into_iter()
+        .map(|id| {
+            let source = id.id().split('.').next().unwrap();
+            let (unit, direction, capability) = match id {
+                MetricId::SystemProcessCpuUtilizationPct | MetricId::SystemGpuUtilizationPct => {
+                    ("%", "informational", "system_telemetry")
+                }
+                MetricId::SystemProcessCpuUserNs
+                | MetricId::SystemProcessCpuSystemNs
+                | MetricId::SystemProcessStartToFirstRenderNs => ("ns", "lower", "host_process"),
+                _ => ("ns", "lower", "host_cpu"),
+            };
+            MetricDefinition {
+                id,
+                unit: unit.into(),
+                aggregation: "distribution".into(),
+                direction: direction.into(),
+                source: source.into(),
+                capability: capability.into(),
+            }
+        })
+        .collect();
+    let mut profile_ids = std::collections::HashSet::new();
+    for profile in &manifest.capture_profiles {
+        if !is_canonical_id(&profile.id)
+            || !profile_ids.insert(profile.id.clone())
+            || profile.every_frames == 0
+        {
+            return Err(format!(
+                "invalid or duplicate capture profile {:?}",
+                profile.id
+            ));
+        }
+    }
+    let unresolved_profiles = manifest.capture_profiles.clone();
+    for index in 0..manifest.capture_profiles.len() {
+        let mut visiting = std::collections::HashSet::new();
+        manifest.capture_profiles[index] =
+            resolve_capture_profile(index, &unresolved_profiles, &mut visiting)?;
+    }
+    for scenario in &mut manifest.scenarios {
+        let profile = manifest
+            .capture_profiles
+            .iter()
+            .find(|profile| profile.id == scenario.capture)
+            .ok_or_else(|| {
+                format!(
+                    "scenario {:?} references unknown capture profile {:?}",
+                    scenario.id, scenario.capture
+                )
+            })?;
+        scenario.demanded_markers = profile.markers.clone();
+        scenario.demanded_metrics = profile
+            .frames
+            .iter()
+            .chain(&profile.system)
+            .copied()
+            .collect();
+        let mut retained = profile.frames.clone();
+        retained.extend(
+            profile
+                .markers
+                .iter()
+                .filter_map(|marker| MetricId::parse(&format!("marker.{}", marker.id()))),
+        );
+        scenario.timeseries = retained
+            .into_iter()
+            .map(|metric| TimeseriesDeclaration {
+                metric,
+                every_frames: profile.every_frames,
+                max_points: (scenario.sample_frames / profile.every_frames).min(usize::MAX as u64)
+                    as usize,
+            })
+            .collect();
+    }
+    let packages = manifest
+        .scenarios
+        .iter()
+        .map(|scenario| scenario.target.clone())
+        .collect::<std::collections::BTreeSet<_>>();
+    manifest.targets = packages
+        .into_iter()
+        .map(|package| Target {
+            id: package.clone(),
+            package,
+        })
+        .collect();
     validate_manifest(&manifest)?;
     Ok(manifest)
+}
+
+fn resolve_capture_profile(
+    index: usize,
+    profiles: &[CaptureProfile],
+    visiting: &mut std::collections::HashSet<usize>,
+) -> Result<CaptureProfile, String> {
+    if !visiting.insert(index) {
+        return Err(format!(
+            "capture profile inheritance cycle at {:?}",
+            profiles[index].id
+        ));
+    }
+    let mut profile = profiles[index].clone();
+    if let Some(parent_id) = &profile.extends {
+        let parent_index = profiles
+            .iter()
+            .position(|candidate| &candidate.id == parent_id)
+            .ok_or_else(|| {
+                format!(
+                    "capture profile {:?} extends unknown profile {:?}",
+                    profile.id, parent_id
+                )
+            })?;
+        let parent = resolve_capture_profile(parent_index, profiles, visiting)?;
+        profile.frames = parent.frames.into_iter().chain(profile.frames).collect();
+        profile.markers = parent.markers.into_iter().chain(profile.markers).collect();
+        profile.system = parent.system.into_iter().chain(profile.system).collect();
+        if profile.every_frames == default_capture_every() {
+            profile.every_frames = parent.every_frames;
+        }
+        profile.extends = None;
+    }
+    visiting.remove(&index);
+    Ok(profile)
+}
+
+fn all_metric_ids() -> Vec<MetricId> {
+    use MetricId::*;
+    vec![
+        FrameTotalNs,
+        FrameReactivityNs,
+        FrameLayoutNs,
+        FrameSpatialNs,
+        FrameCompileNs,
+        FrameRasterNs,
+        FramePresentNs,
+        FramePresentIntervalNs,
+        FrameSceneBuildNs,
+        FrameUploadCpuNs,
+        FrameEncodeSubmitCpuNs,
+        MarkerTextCache,
+        MarkerReactiveUpdate,
+        MarkerLayoutResolve,
+        MarkerTickerAdvance,
+        MarkerPostLayout,
+        MarkerRasterBatch,
+        MarkerGlyphRaster,
+        MarkerGpuUpload,
+        MarkerEventDispatch,
+        SystemProcessCpuUserNs,
+        SystemProcessCpuSystemNs,
+        SystemProcessCpuUtilizationPct,
+        SystemProcessStartToFirstRenderNs,
+        SystemGpuUtilizationPct,
+    ]
 }
 
 pub(super) fn is_canonical_id(id: &str) -> bool {
@@ -831,129 +1293,183 @@ pub(super) fn validate_target_parameters(
 mod tests {
     use super::*;
 
-    const CATALOG: &str = include_str!("../../../benchmark.ron");
+    fn repository_manifest() -> Manifest {
+        load_manifest_file(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../bench/benchmark.ron"
+        )))
+        .unwrap()
+    }
 
     #[test]
-    fn repository_catalog_parses_and_validates_as_schema_three() {
-        let manifest = load_manifest(CATALOG).unwrap();
-        assert_eq!(manifest.schema_version, 3);
+    fn repository_catalog_parses_and_validates_as_schema_six() {
+        let manifest = repository_manifest();
+        assert_eq!(manifest.schema_version, 6);
+        let metric = |id| {
+            manifest
+                .metrics
+                .iter()
+                .find(|metric| metric.id.id() == id)
+                .unwrap()
+        };
+        let cpu_percent = metric("system.process_cpu_utilization_pct");
+        assert_eq!(cpu_percent.unit, "%");
+        assert_eq!(cpu_percent.direction, "informational");
+        assert_eq!(cpu_percent.capability, "system_telemetry");
+        let frame = metric("frame.total_ns");
+        assert_eq!(frame.unit, "ns");
+        assert_eq!(frame.direction, "lower");
+        assert_eq!(frame.capability, "host_cpu");
+        for id in [
+            "frame.scene_build_ns",
+            "frame.upload_cpu_ns",
+            "frame.encode_submit_cpu_ns",
+            "marker.reactive_update",
+            "marker.ticker_advance",
+            "marker.post_layout",
+            "marker.glyph_raster",
+        ] {
+            assert!(
+                manifest.metrics.iter().any(|metric| metric.id.id() == id),
+                "{id}"
+            );
+        }
+        for id in [
+            "reactive_update",
+            "ticker_advance",
+            "post_layout",
+            "glyph_raster",
+        ] {
+            assert!(
+                manifest.markers.iter().any(|marker| marker.id() == id),
+                "{id}"
+            );
+        }
+        let source_files = manifest_source_files(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../bench/benchmark.ron"
+        )))
+        .unwrap();
+        assert_eq!(source_files.len(), 2);
+        assert!(source_files
+            .iter()
+            .any(|path| path.ends_with("scroll_demo/defs.ron")));
+        let capture = |id: &str| {
+            manifest
+                .capture_profiles
+                .iter()
+                .find(|profile| profile.id == id)
+                .unwrap()
+        };
+        let base = capture("scroll.base");
+        let virtual_scroll = capture("scroll.virtual_scroll");
+        assert!(virtual_scroll.frames.contains(&MetricId::FrameTotalNs));
+        assert!(virtual_scroll
+            .frames
+            .contains(&MetricId::FramePresentIntervalNs));
+        assert!(virtual_scroll.frames.contains(&MetricId::FrameSceneBuildNs));
+        assert_eq!(virtual_scroll.system, base.system);
+        assert!(capture("scroll.frame_workload")
+            .frames
+            .contains(&MetricId::FrameTotalNs));
+        assert!(!capture("scroll.frame_workload")
+            .frames
+            .contains(&MetricId::FramePresentIntervalNs));
+        let resize_ramp = manifest
+            .scenarios
+            .iter()
+            .find(|scenario| scenario.id == "scroll.scenario.resize_ramp")
+            .unwrap();
+        assert_eq!(resize_ramp.capture, "scroll.resize_ramp");
+        assert_eq!(resize_ramp.primary_metric.metric, MetricId::FrameTotalNs);
+        assert!(!resize_ramp
+            .demanded_metrics
+            .contains(&MetricId::FramePresentIntervalNs));
+        assert!(manifest
+            .reports
+            .iter()
+            .any(|report| report.id == "scroll.report.frame_attribution"));
     }
 
     #[test]
     fn config_rejects_unknown_marker_metric_and_capability_ids() {
-        let unknown_marker = CATALOG.replacen("\"text_cache\"", "\"unknown_marker\"", 1);
-        assert!(ron::from_str::<Manifest>(&unknown_marker).is_err());
-
-        let unknown_metric = CATALOG.replacen("\"frame.total_ns\"", "\"frame.unknown_ns\"", 1);
-        assert!(ron::from_str::<Manifest>(&unknown_metric).is_err());
-
-        let unknown_capability =
-            CATALOG.replacen("capability: \"host_cpu\"", "capability: \"gpu_clock\"", 1);
-        let manifest: Manifest = ron::from_str(&unknown_capability).unwrap();
-        assert!(
-            validate_manifest(&manifest)
-                .unwrap_err()
-                .contains("capability")
-        );
+        let mut manifest = repository_manifest();
+        manifest.metrics[0].capability = "gpu_clock".into();
+        assert!(validate_manifest(&manifest)
+            .unwrap_err()
+            .contains("capability"));
     }
 
     #[test]
     fn metric_registry_accepts_directional_and_informational_metrics() {
         for direction in ["higher", "informational"] {
-            let catalog = CATALOG.replacen(
-                "direction: \"lower\"",
-                &format!("direction: \"{direction}\""),
-                1,
-            );
-            let manifest: Manifest = ron::from_str(&catalog).unwrap();
+            let mut manifest = repository_manifest();
+            for metric in manifest
+                .metrics
+                .iter_mut()
+                .filter(|metric| metric.source == "frame")
+            {
+                metric.direction = direction.into();
+            }
             assert!(validate_manifest(&manifest).is_ok());
         }
-        let invalid = CATALOG.replacen("direction: \"lower\"", "direction: \"faster\"", 1);
-        let manifest: Manifest = ron::from_str(&invalid).unwrap();
-        assert!(
-            validate_manifest(&manifest)
-                .unwrap_err()
-                .contains("direction")
-        );
+        let mut manifest = repository_manifest();
+        manifest.metrics[0].direction = "faster".into();
+        assert!(validate_manifest(&manifest)
+            .unwrap_err()
+            .contains("direction"));
     }
 
     #[test]
     fn config_rejects_invalid_thresholds_and_duplicate_markers() {
-        let invalid_threshold = CATALOG.replace("critical_pct: 5.0", "critical_pct: -1.0");
-        let manifest: Manifest = ron::from_str(&invalid_threshold).unwrap();
-        assert!(
-            validate_manifest(&manifest)
-                .unwrap_err()
-                .contains("thresholds")
-        );
+        let mut manifest = repository_manifest();
+        manifest.thresholds.critical_pct = -1.0;
+        assert!(validate_manifest(&manifest)
+            .unwrap_err()
+            .contains("thresholds"));
 
-        let duplicate_marker = CATALOG.replace("\"event_dispatch\",", "\"text_cache\",");
-        let manifest: Manifest = ron::from_str(&duplicate_marker).unwrap();
-        assert!(
-            validate_manifest(&manifest)
-                .unwrap_err()
-                .contains("duplicate marker")
-        );
+        let mut manifest = repository_manifest();
+        manifest.markers.push(Marker::TextCache);
+        assert!(validate_manifest(&manifest)
+            .unwrap_err()
+            .contains("duplicate marker"));
     }
 
     #[test]
     fn primary_metric_must_be_demanded_and_use_supported_statistic() {
-        let wrong_stat = CATALOG.replacen("statistic: \"p50\"", "statistic: \"p100\"", 1);
-        let manifest: Manifest = ron::from_str(&wrong_stat).unwrap();
         assert!(
-            validate_manifest(&manifest)
-                .unwrap_err()
-                .contains("unsupported primary statistic")
+            ron::from_str::<PrimaryMetric>("(metric: \"frame.total_ns\", statistic: P100)")
+                .is_err()
         );
 
-        let wrong_metric = CATALOG.replacen(
-            "primary_metric: (metric: \"frame.total_ns\", statistic: \"p50\")",
-            "primary_metric: (metric: \"marker.layout_resolve\", statistic: \"p50\")",
-            1,
-        );
-        let manifest: Manifest = ron::from_str(&wrong_metric).unwrap();
-        assert!(
-            validate_manifest(&manifest)
-                .unwrap_err()
-                .contains("primary metric")
-        );
+        let mut manifest = repository_manifest();
+        manifest.scenarios[0].primary_metric.metric = MetricId::MarkerLayoutResolve;
+        assert!(validate_manifest(&manifest)
+            .unwrap_err()
+            .contains("primary metric"));
     }
 
     #[test]
     fn config_bounds_and_requires_timeseries_for_demanded_metrics() {
-        let excessive_points = CATALOG.replacen(
-            "metric: \"frame.total_ns\", every_frames: 1, max_points: 600",
-            "metric: \"frame.total_ns\", every_frames: 1, max_points: 601",
-            1,
-        );
-        let manifest: Manifest = ron::from_str(&excessive_points).unwrap();
-        assert!(
-            validate_manifest(&manifest)
-                .unwrap_err()
-                .contains("exceeds the sampled window bound")
-        );
-
-        let missing_series = CATALOG.replacen(
-            "                        (metric: \"frame.total_ns\", every_frames: 1, max_points: 600),\n",
-            "",
-            1,
-        );
-        let manifest: Manifest = ron::from_str(&missing_series).unwrap();
-        assert!(
-            validate_manifest(&manifest)
-                .unwrap_err()
-                .contains("no bounded timeseries declaration")
-        );
+        let mut manifest = repository_manifest();
+        for scenario in &manifest.scenarios {
+            for series in &scenario.timeseries {
+                assert!(series.max_points as u64 <= scenario.sample_frames);
+                assert!(series.max_points > 0);
+            }
+        }
+        manifest.scenarios[0].timeseries[0].every_frames = 0;
+        assert!(validate_manifest(&manifest)
+            .unwrap_err()
+            .contains("requires positive every_frames"));
     }
 
     #[test]
     fn schema_one_gets_a_migration_error_before_current_schema_validation() {
         let old_shape = "(schema_version: 1, target: [])";
-        assert!(
-            load_manifest(old_shape)
-                .err()
-                .unwrap()
-                .contains("migrate the schema-1")
-        );
+        assert!(load_manifest(old_shape)
+            .err()
+            .unwrap()
+            .contains("migrate earlier scenario catalogs"));
     }
 }

@@ -32,6 +32,7 @@ const MAX_SUMMARY_SCENARIOS: usize = 64;
 
 enum Record {
     Frame(FrameRecord),
+    StartupFrame(u64),
     Event(EventRecord),
     Finish(SyncSender<()>),
 }
@@ -47,6 +48,9 @@ pub struct FrameRecord {
     pub raster_ns: u64,
     pub present_ns: u64,
     pub present_interval_ns: Option<u64>,
+    pub scene_build_ns: Option<u64>,
+    pub upload_cpu_ns: Option<u64>,
+    pub encode_submit_cpu_ns: Option<u64>,
     pub layout_nodes: u64,
     pub laid_out: bool,
     pub damage_rects: u64,
@@ -180,6 +184,8 @@ pub struct Summary {
     pub frame_count: usize,
     pub event_count: usize,
     pub metrics: BTreeMap<String, SummaryDistribution>,
+    #[serde(default)]
+    pub startup_frame_total_ns: Vec<u64>,
     pub actions: BTreeMap<String, SummaryDistribution>,
     pub action_to_present: BTreeMap<String, SummaryDistribution>,
     pub action_samples: BTreeMap<String, Vec<f64>>,
@@ -246,6 +252,7 @@ pub struct ProcessMemorySummary {
     pub source: &'static str,
     pub sample_count: usize,
     pub baseline_bytes: u64,
+    pub mean_bytes: f64,
     pub peak_bytes: u64,
     pub end_bytes: u64,
 }
@@ -569,6 +576,8 @@ pub struct BenchExtension {
     process_started_at: Option<Instant>,
     gpu_sampler: Option<NvidiaGpuSampler>,
     backend_device: Option<String>,
+    startup_frames_seen: u64,
+    startup_frame_limit: u64,
 }
 
 struct NvidiaGpuSampler {
@@ -688,6 +697,11 @@ impl BenchExtension {
             })
             .transpose()?;
         let demanded_metrics = demanded_metrics_from_environment()?;
+        let pacing_hz = std::env::var("RIODE_BENCH_PACING_HZ")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|value| *value > 0)
+            .unwrap_or(60);
         let extension_demanded_metrics = demanded_metrics.clone().unwrap_or_default();
         let retained_actions = retained_actions_from_environment()?;
         let action_limit = action_sample_limit_from_environment()?;
@@ -742,6 +756,8 @@ impl BenchExtension {
                 process_started_at: None,
                 gpu_sampler: None,
                 backend_device: None,
+                startup_frames_seen: 0,
+                startup_frame_limit: pacing_hz,
             },
             handle,
         ))
@@ -827,8 +843,31 @@ fn finish_process_cpu_measurement(
 }
 
 impl AppExtension for BenchExtension {
+    fn on_update(&mut self, _engine: &mut riode::runtime::Engine) -> bool {
+        self.window.as_ref().is_some_and(|window| !window.stop)
+    }
+
     fn on_window(&mut self, window: &winit::window::Window, _engine: &mut riode::runtime::Engine) {
         self.observe_window_visibility(window.is_visible());
+        if self.startup_frames_seen == 0 {
+            if let Some(refresh_millihz) = window
+                .current_monitor()
+                .and_then(|monitor| monitor.refresh_rate_millihertz())
+            {
+                let display_hz = (refresh_millihz as f64 / 1000.0).round().max(1.0);
+                let pacing_hz = std::env::var("RIODE_BENCH_PACING_HZ")
+                    .ok()
+                    .and_then(|value| value.parse::<f64>().ok())
+                    .filter(|value| *value > 0.0)
+                    .unwrap_or(display_hz);
+                let budget_hz = display_hz.min(pacing_hz);
+                self.startup_frame_limit = budget_hz.round() as u64;
+                let _ = self.handle.set_metadata("display_refresh_hz", display_hz);
+                let _ = self
+                    .handle
+                    .set_metadata("startup_frame_budget_hz", budget_hz);
+            }
+        }
         let Some(ramp) = self.resize_ramp.as_mut() else {
             return;
         };
@@ -897,6 +936,10 @@ impl AppExtension for BenchExtension {
         let frame_id = diagnostics.frame_index;
         let handle = &self.handle;
         handle.frame_id.store(frame_id, Ordering::Relaxed);
+        if self.startup_frames_seen < self.startup_frame_limit {
+            handle.send(Record::StartupFrame(duration_ns(diagnostics.timings.total)));
+            self.startup_frames_seen += 1;
+        }
         if diagnostics.presented && !self.first_render {
             if handle
                 .milestone(Milestone::FirstRender, MilestoneOrigin::Engine)
@@ -928,18 +971,18 @@ impl AppExtension for BenchExtension {
         // Always drain, including warmup frames, so warmup marker work cannot
         // leak into the measured interval.
         let marker_samples = riode::runtime::take_semantic_marker_samples();
-        self.observed_markers.extend(
-            self.demanded_markers
-                .iter()
-                .copied()
-                .filter(|marker| marker_samples.duration_ns(*marker).is_some()),
-        );
         let demands_process_cpu = self.demands_process_cpu();
         if let Some(window) = &mut self.window {
             window.frames_seen += 1;
             if window.frames_seen <= window.warmup_frames || window.stop {
                 return;
             }
+            self.observed_markers.extend(
+                self.demanded_markers
+                    .iter()
+                    .copied()
+                    .filter(|marker| marker_samples.duration_ns(*marker).is_some()),
+            );
             if !window.started {
                 handle.scenario_start(window.scenario_id.clone());
                 window.started = true;
@@ -990,6 +1033,12 @@ impl AppExtension for BenchExtension {
             }
             return;
         }
+        self.observed_markers.extend(
+            self.demanded_markers
+                .iter()
+                .copied()
+                .filter(|marker| marker_samples.duration_ns(*marker).is_some()),
+        );
         Self::send_frame(handle, diagnostics);
         Self::send_semantic_markers(handle, marker_samples, &self.demanded_markers);
         if frame_id == 1 || frame_id % RSS_SAMPLE_INTERVAL_FRAMES == 0 {
@@ -1199,6 +1248,9 @@ impl BenchExtension {
             raster_ns: duration_ns(timings.raster),
             present_ns: duration_ns(timings.present),
             present_interval_ns: timings.present_interval.map(duration_ns),
+            scene_build_ns: diagnostics.renderer.scene_build_ns,
+            upload_cpu_ns: diagnostics.renderer.upload_cpu_ns,
+            encode_submit_cpu_ns: diagnostics.renderer.encode_submit_cpu_ns,
             layout_nodes: layout.total_nodes as u64,
             laid_out: layout.laid_out,
             damage_rects: spatial.damaged_rects.len() as u64,
@@ -1236,6 +1288,7 @@ fn writer_loop(
     let mut frame_count = 0;
     let mut event_count = 0;
     let mut metric_samples: BTreeMap<&'static str, Vec<f64>> = BTreeMap::new();
+    let mut startup_frame_total_ns = Vec::new();
     let mut semantic_metric_samples = BTreeMap::<String, Vec<f64>>::new();
     let mut marker_availability = BTreeMap::<String, String>::new();
     let mut milestones = BTreeMap::<String, MilestoneSummary>::new();
@@ -1265,6 +1318,9 @@ fn writer_loop(
             "raster_ns",
             "present_ns",
             "present_interval_ns",
+            "scene_build_ns",
+            "upload_cpu_ns",
+            "encode_submit_cpu_ns",
             "layout_nodes",
             "damage_rects",
             "chunks",
@@ -1321,6 +1377,7 @@ fn writer_loop(
                     frames.clear();
                 }
             }
+            Record::StartupFrame(total_ns) => startup_frame_total_ns.push(total_ns),
             Record::Event(event) => {
                 event_count += 1;
                 if event.kind == "counter" && event.name == "process_rss_bytes" {
@@ -1573,6 +1630,7 @@ fn writer_loop(
                     frame_count,
                     event_count,
                     metric_samples,
+                    startup_frame_total_ns,
                     action_samples,
                     action_present_samples,
                     process_rss_samples,
@@ -1611,6 +1669,7 @@ fn writer_loop(
         frame_count,
         event_count,
         metric_samples,
+        startup_frame_total_ns,
         action_samples,
         action_present_samples,
         process_rss_samples,
@@ -1667,6 +1726,18 @@ fn collect_frame_metrics(
     demanded: Option<&BTreeSet<&'static str>>,
 ) {
     let wants = |name: &'static str| demanded.is_none_or(|demanded| demanded.contains(name));
+    macro_rules! collect_optional {
+        ($field:ident) => {
+            if wants(stringify!($field)) {
+                if let Some(value) = frame.$field {
+                    samples
+                        .entry(stringify!($field))
+                        .or_default()
+                        .push(value as f64);
+                }
+            }
+        };
+    }
     macro_rules! collect {
         ($field:ident) => {
             if wants(stringify!($field)) {
@@ -1690,6 +1761,9 @@ fn collect_frame_metrics(
             .or_default()
             .push(value as f64);
     }
+    collect_optional!(scene_build_ns);
+    collect_optional!(upload_cpu_ns);
+    collect_optional!(encode_submit_cpu_ns);
     collect!(layout_nodes);
     collect!(damage_rects);
     collect!(chunks);
@@ -1697,18 +1771,6 @@ fn collect_frame_metrics(
     collect!(cached_chunks);
     collect!(layers);
     collect!(material_draws);
-    macro_rules! collect_optional {
-        ($field:ident) => {
-            if wants(stringify!($field)) {
-                if let Some(value) = frame.$field {
-                    samples
-                        .entry(stringify!($field))
-                        .or_default()
-                        .push(value as f64);
-                }
-            }
-        };
-    }
     collect_optional!(renderer_uploaded_bytes);
     collect_optional!(renderer_chunk_cache_hits);
     collect_optional!(renderer_chunk_cache_misses);
@@ -1728,6 +1790,9 @@ fn frame_metric_value(frame: &FrameRecord, metric: &str) -> Option<f64> {
         "frame.raster_ns" => frame.raster_ns as f64,
         "frame.present_ns" => frame.present_ns as f64,
         "frame.present_interval_ns" => frame.present_interval_ns? as f64,
+        "frame.scene_build_ns" => frame.scene_build_ns? as f64,
+        "frame.upload_cpu_ns" => frame.upload_cpu_ns? as f64,
+        "frame.encode_submit_cpu_ns" => frame.encode_submit_cpu_ns? as f64,
         _ => return None,
     })
 }
@@ -1737,6 +1802,7 @@ fn make_summary(
     frame_count: usize,
     event_count: usize,
     samples: BTreeMap<&'static str, Vec<f64>>,
+    startup_frame_total_ns: Vec<u64>,
     action_samples: BTreeMap<String, Vec<f64>>,
     action_present_samples: BTreeMap<String, Vec<f64>>,
     process_rss_samples: Vec<u64>,
@@ -1807,6 +1873,7 @@ fn make_summary(
         frame_count,
         event_count,
         metrics,
+        startup_frame_total_ns,
         actions,
         action_to_present,
         action_samples: retained_action_samples,
@@ -1841,6 +1908,7 @@ fn summarize_process_memory(samples: &[u64]) -> Option<ProcessMemorySummary> {
         source: "Linux /proc/self/status VmRSS",
         sample_count: samples.len(),
         baseline_bytes: *samples.first()?,
+        mean_bytes: samples.iter().map(|value| *value as f64).sum::<f64>() / samples.len() as f64,
         peak_bytes: *samples.iter().max()?,
         end_bytes: *samples.last()?,
     })
@@ -2008,6 +2076,24 @@ mod tests {
     use super::*;
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn optional_renderer_timings_are_collected_only_when_available() {
+        let mut samples = BTreeMap::new();
+        collect_frame_metrics(
+            &FrameRecord {
+                scene_build_ns: Some(11),
+                upload_cpu_ns: Some(22),
+                encode_submit_cpu_ns: None,
+                ..Default::default()
+            },
+            &mut samples,
+            None,
+        );
+        assert_eq!(samples["scene_build_ns"], vec![11.0]);
+        assert_eq!(samples["upload_cpu_ns"], vec![22.0]);
+        assert!(!samples.contains_key("encode_submit_cpu_ns"));
+    }
 
     #[test]
     fn records_markers_frames_and_summary_without_losing_queued_records() {
@@ -2275,6 +2361,7 @@ mod tests {
             2,
             0,
             BTreeMap::new(),
+            Vec::new(),
             BTreeMap::new(),
             BTreeMap::new(),
             Vec::new(),
@@ -2457,6 +2544,7 @@ mod tests {
         let summary = summarize_process_memory(&[100, 140, 120]).unwrap();
         assert_eq!(summary.sample_count, 3);
         assert_eq!(summary.baseline_bytes, 100);
+        assert_eq!(summary.mean_bytes, 120.0);
         assert_eq!(summary.peak_bytes, 140);
         assert_eq!(summary.end_bytes, 120);
         assert!(summarize_process_memory(&[]).is_none());

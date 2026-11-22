@@ -133,6 +133,7 @@ impl GlyphRasterizer {
         scale: f32,
         f: impl FnOnce(Option<GlyphBitmap<'_>>) -> R,
     ) -> R {
+        let _probe = riode::runtime::semantic_probe(riode::runtime::Marker::GlyphRaster);
         let sq = quantize_raster_scale(scale);
         let (qx, qy) = Self::normalize_quanta(qx, qy);
         let size_bits = raster_size_bits(size);

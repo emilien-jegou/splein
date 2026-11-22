@@ -46,6 +46,7 @@ pub fn run_frame_passes(
     }
     let (steps, step) = scheduler.clock.animation_steps();
     {
+        let _probe = crate::runtime::semantic_probe(crate::runtime::Marker::TickerAdvance);
         let _span = tracing::info_span!("Pass::React", steps).entered();
         for _ in 0..steps {
             crate::reactive::tick(&scheduler.runtime, step);
@@ -75,6 +76,7 @@ pub fn run_frame_passes(
         // notice that its target moved. Without this, an animation triggered while time is
         // slowed or frozen is never observed as started, the engine reports itself idle, and
         // the animation simply never begins.
+        let _probe = crate::runtime::semantic_probe(crate::runtime::Marker::TickerAdvance);
         crate::reactive::tick(&scheduler.runtime, 0.0);
     }
 
@@ -124,6 +126,7 @@ pub fn run_frame_passes(
     // which the reactive layer resolves below — so the region computed here is the one this
     // frame's compile will actually use.
     {
+        let _probe = crate::runtime::semantic_probe(crate::runtime::Marker::PostLayout);
         let _span = tracing::info_span!("Pass::PostLayout").entered();
         crate::reactive::run_post_layout(&scheduler.runtime, post_dt);
     }

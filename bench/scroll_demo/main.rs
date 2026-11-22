@@ -12,7 +12,7 @@ fn main() {
     let config = App::config()
         .title("Scroll Benchmark")
         .size(800, 600)
-        .resizable(scenario == "scroll-demo.resize_ramp")
+        .resizable(scenario == "scroll.scenario.resize_ramp")
         .background(0x0E0E10)
         .backend_factory(riode_engine_wgpu::create_backend)
         .parse_cli();
