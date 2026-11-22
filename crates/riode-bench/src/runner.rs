@@ -430,7 +430,11 @@ pub(super) fn record_scenario(
         ));
     }
     drop(store);
-    if let Err(error) = super::validate_run(&store_root, &run_id) {
+    let validation = {
+        let session = super::session::StoreSession::new(store_root.clone());
+        super::validate_run(&session, &run_id)
+    };
+    if let Err(error) = validation {
         if let Ok(store) = BenchStore::open(&store_root) {
             let _ = store.fail_run(&run_id, &format!("run validation failed: {error}"));
         }

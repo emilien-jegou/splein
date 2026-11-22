@@ -10,38 +10,38 @@ pub(super) struct ReportFrame {
 }
 
 pub(super) fn run_report(
-    store_root: &std::path::Path,
+    session: &StoreSession,
     report: &Report,
     format: cli::OutputFormat,
 ) -> Result<(), String> {
-    run_report_mode(store_root, report, format, false)
+    run_report_mode(session, report, format, false)
 }
 
-pub(super) fn run_report_overview(
-    store_root: &std::path::Path,
-    report: &Report,
-) -> Result<(), String> {
+pub(super) fn run_report_overview(session: &StoreSession, report: &Report) -> Result<(), String> {
     if report.overview_metrics.is_empty() {
         return Ok(());
     }
-    run_report_mode(store_root, report, cli::OutputFormat::Text, true)
+    run_report_mode(session, report, cli::OutputFormat::Text, true)
 }
 
 fn run_report_mode(
-    store_root: &std::path::Path,
+    session: &StoreSession,
     report: &Report,
     format: cli::OutputFormat,
     overview: bool,
 ) -> Result<(), String> {
-    let store = BenchStore::open(store_root)?;
+    let store = session.store()?;
     let mut groups = BTreeMap::<String, Vec<(String, Vec<ReportFrame>, Vec<EventRecord>)>>::new();
     let mut excluded = Vec::new();
 
-    for run_id in store.list_runs()? {
+    for run_id in session.run_ids()?.iter() {
         let metadata: serde_json::Value =
-            serde_json::from_slice(&store.metadata(&run_id)?).map_err(|e| e.to_string())?;
+            serde_json::from_slice(&store.metadata(run_id)?).map_err(|e| e.to_string())?;
         if metadata["schema_version"].as_u64() != Some(3) {
-            excluded.push((run_id, "unsupported run schema; expected 3".into()));
+            excluded.push((
+                run_id.to_string(),
+                "unsupported run schema; expected 3".into(),
+            ));
             continue;
         }
         let scenarios = metadata["scenarios"].as_array();
@@ -55,17 +55,17 @@ fn run_report_mode(
         if !belongs {
             continue;
         }
-        let status = store.status(&run_id)?;
+        let status = store.status(run_id)?;
         if status != "complete" {
-            excluded.push((run_id, format!("status={status}")));
+            excluded.push((run_id.to_string(), format!("status={status}")));
             continue;
         }
-        if let Err(reason) = super::validate_run_in_store(&store, &run_id, false) {
-            excluded.push((run_id, format!("invalid run: {reason}")));
+        if let Err(reason) = super::validate_run_in_store(&store, run_id, false) {
+            excluded.push((run_id.to_string(), format!("invalid run: {reason}")));
             continue;
         }
         let summary: serde_json::Value =
-            serde_json::from_slice(&store.summary(&run_id)?).map_err(|error| error.to_string())?;
+            serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
         let events = timeseries_events(&summary);
         let mismatch = report
             .required_metadata
@@ -88,7 +88,10 @@ fn run_report_mode(
                 (!matches).then(|| format!("{name}={}", actual.unwrap_or_else(|| "missing".into())))
             });
         if let Some(reason) = mismatch {
-            excluded.push((run_id, format!("incompatible environment: {reason}")));
+            excluded.push((
+                run_id.to_string(),
+                format!("incompatible environment: {reason}"),
+            ));
             continue;
         }
         let scenario_name = scenarios
@@ -151,10 +154,10 @@ fn run_report_mode(
         groups
             .entry(group)
             .or_default()
-            .push((run_id, frames, events));
+            .push((run_id.to_string(), frames, events));
     }
 
-    let projection = project_report(report, &groups, &excluded, store_root);
+    let projection = project_report(report, &groups, &excluded, session.root());
     match format {
         cli::OutputFormat::Text if overview => render_report_overview(&projection, report),
         cli::OutputFormat::Text => render_report_text(&projection, report),
@@ -205,7 +208,7 @@ fn project_report(
     report: &Report,
     groups: &BTreeMap<String, Vec<(String, Vec<ReportFrame>, Vec<EventRecord>)>>,
     excluded: &[(String, String)],
-    store_root: &std::path::Path,
+    database: &std::path::Path,
 ) -> ReportProjection {
     let groups = groups
         .iter()
@@ -279,7 +282,7 @@ fn project_report(
     ReportProjection {
         id: report.id.clone(),
         title: report.title.clone(),
-        database: store_root.display().to_string(),
+        database: database.display().to_string(),
         excluded_runs: excluded
             .iter()
             .map(|(run_id, reason)| ExcludedRunProjection {

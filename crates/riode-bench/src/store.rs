@@ -1,9 +1,53 @@
 use fjall::{CompressionType, Database, Keyspace, KeyspaceCreateOptions, PersistMode};
 use serde::{de::DeserializeOwned, Serialize};
-use std::path::Path;
+use std::{
+    path::Path,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        OnceLock,
+    },
+};
 
 const SCHEMA_VERSION: u32 = 4;
 const CHUNK_SIZE: usize = 256;
+
+/// Process-wide operation counters for read-path analysis.
+///
+/// Enabled by `RIODE_BENCH_DEBUG_OPS=1`; cumulative totals are written to
+/// stderr whenever a `BenchStore` drops, so the last line of a command holds
+/// the full cost of that invocation. Counters are always incremented (two
+/// relaxed atomics per read) so enabling the env var never changes behavior.
+#[derive(Default)]
+struct OpCounters {
+    opens: AtomicU64,
+    drops: AtomicU64,
+    list_runs: AtomicU64,
+    status_reads: AtomicU64,
+    metadata_reads: AtomicU64,
+    summary_reads: AtomicU64,
+    frame_chunk_decodes: AtomicU64,
+    event_chunk_decodes: AtomicU64,
+}
+
+static OPS: OpCounters = OpCounters {
+    opens: AtomicU64::new(0),
+    drops: AtomicU64::new(0),
+    list_runs: AtomicU64::new(0),
+    status_reads: AtomicU64::new(0),
+    metadata_reads: AtomicU64::new(0),
+    summary_reads: AtomicU64::new(0),
+    frame_chunk_decodes: AtomicU64::new(0),
+    event_chunk_decodes: AtomicU64::new(0),
+};
+
+fn ops_debug_enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("RIODE_BENCH_DEBUG_OPS").as_deref() == Ok("1"))
+}
+
+fn count(counter: &AtomicU64) {
+    counter.fetch_add(1, Ordering::Relaxed);
+}
 
 /// Fjall-backed benchmark run store.
 ///
@@ -34,6 +78,7 @@ impl BenchStore {
             events,
         };
         store.initialize_schema()?;
+        count(&OPS.opens);
         Ok(store)
     }
 
@@ -91,19 +136,23 @@ impl BenchStore {
     }
 
     pub fn metadata(&self, run_id: &str) -> Result<Vec<u8>, String> {
+        count(&OPS.metadata_reads);
         self.get_run_value(run_id, b"metadata")
     }
 
     pub fn summary(&self, run_id: &str) -> Result<Vec<u8>, String> {
+        count(&OPS.summary_reads);
         self.get_run_value(run_id, b"summary")
     }
 
     pub fn status(&self, run_id: &str) -> Result<String, String> {
+        count(&OPS.status_reads);
         let value = self.get_run_value(run_id, b"status")?;
         String::from_utf8(value).map_err(|error| format!("invalid run status: {error}"))
     }
 
     pub fn list_runs(&self) -> Result<Vec<String>, String> {
+        count(&OPS.list_runs);
         let mut run_ids = Vec::new();
         for entry in self.runs.iter() {
             let key = entry.key().map_err(db_error)?;
@@ -239,6 +288,11 @@ impl BenchStore {
         let prefix = sample_prefix(run_id, kind);
         for guard in keyspace.prefix(prefix) {
             let value = guard.value().map_err(db_error)?;
+            count(if kind == b'F' {
+                &OPS.frame_chunk_decodes
+            } else {
+                &OPS.event_chunk_decodes
+            });
             let chunk = postcard::from_bytes::<Vec<T>>(&value)
                 .map_err(|error| format!("decode benchmark sample chunk: {error}"))?;
             visit(chunk)?;
@@ -307,6 +361,25 @@ impl BenchStore {
 
     pub fn flush(&self) -> Result<(), String> {
         self.db.persist(PersistMode::SyncAll).map_err(db_error)
+    }
+}
+
+impl Drop for BenchStore {
+    fn drop(&mut self) {
+        if !ops_debug_enabled() {
+            return;
+        }
+        let drops = OPS.drops.fetch_add(1, Ordering::Relaxed) + 1;
+        eprintln!(
+            "[bench-ops] drops={drops} opens={} list_runs={} status={} metadata={} summary={} frame_chunks={} event_chunks={}",
+            OPS.opens.load(Ordering::Relaxed),
+            OPS.list_runs.load(Ordering::Relaxed),
+            OPS.status_reads.load(Ordering::Relaxed),
+            OPS.metadata_reads.load(Ordering::Relaxed),
+            OPS.summary_reads.load(Ordering::Relaxed),
+            OPS.frame_chunk_decodes.load(Ordering::Relaxed),
+            OPS.event_chunk_decodes.load(Ordering::Relaxed),
+        );
     }
 }
 

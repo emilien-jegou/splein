@@ -4,7 +4,9 @@ use cli::{Cli, Command};
 use riode_bench::{BenchStore, BenchValue, EventRecord, FrameRecord, TreatmentActionSeries};
 mod config;
 mod report;
+mod session;
 mod stats;
+use session::StoreSession;
 use stats::*;
 mod runner;
 use config::{load_manifest_file, Manifest, Report, Scenario, Target};
@@ -24,7 +26,7 @@ fn run() -> Result<(), String> {
         store,
         command,
     } = cli;
-    let store = store.unwrap_or_else(default_store_path);
+    let session = StoreSession::new(store.unwrap_or_else(default_store_path));
     let manifest_file = manifest;
     let manifest = load_manifest_file(&manifest_file)
         .map_err(|error| format!("{}: {error}", manifest_file.display()))?;
@@ -102,11 +104,12 @@ fn run() -> Result<(), String> {
             }
         }
         Command::Runs => {
-            let store = BenchStore::open(&store)?;
-            for run_id in store.list_runs()? {
-                let status = store.status(&run_id).unwrap_or_else(|_| "unknown".into());
+            let run_ids = session.run_ids()?;
+            let store = session.store()?;
+            for run_id in run_ids.iter() {
+                let status = store.status(run_id).unwrap_or_else(|_| "unknown".into());
                 let metadata = store
-                    .metadata(&run_id)
+                    .metadata(run_id)
                     .ok()
                     .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
                     .unwrap_or_default();
@@ -127,11 +130,11 @@ fn run() -> Result<(), String> {
             metrics,
             fail_on_regression,
         } => {
-            let target = resolve_show_target(&path, &manifest, &store)?;
+            let target = resolve_show_target(&path, &manifest, &session)?;
             let target = match target {
                 ShowTarget::Run(run) => {
                     show_run(
-                        &store,
+                        &session,
                         &run,
                         if json {
                             cli::OutputFormat::Json
@@ -151,7 +154,7 @@ fn run() -> Result<(), String> {
                         .find(|report| report.id == report_id)
                         .expect("resolved report exists");
                     run_report(
-                        &store,
+                        &session,
                         report,
                         if json {
                             cli::OutputFormat::Json
@@ -182,7 +185,7 @@ fn run() -> Result<(), String> {
                         ));
                     }
                     for report in reports {
-                        run_report(&store, report, cli::OutputFormat::Text)?;
+                        run_report(&session, report, cli::OutputFormat::Text)?;
                     }
                     return Ok(());
                 }
@@ -218,7 +221,7 @@ fn run() -> Result<(), String> {
                         );
                         }
                         print_all_stats_diff(
-                            &store,
+                            &session,
                             &selected,
                             &requested_parameters,
                             exploratory,
@@ -228,7 +231,7 @@ fn run() -> Result<(), String> {
                             &directions,
                         )?;
                     } else {
-                        print_all_stats(&store, &selected, &requested_parameters)?;
+                        print_all_stats(&session, &selected, &requested_parameters)?;
                         if include_reports {
                             let reports: Vec<_> =
                                 reports_for_namespace(&manifest, namespace.as_deref())
@@ -236,7 +239,7 @@ fn run() -> Result<(), String> {
                                     .filter(|report| !report.overview_metrics.is_empty())
                                     .collect();
                             for report in reports {
-                                report::run_report_overview(&store, report)?;
+                                report::run_report_overview(&session, report)?;
                             }
                         }
                     }
@@ -271,12 +274,12 @@ fn run() -> Result<(), String> {
                     }
                     match diff.as_deref() {
                         None => print_all_stats(
-                            &store,
+                            &session,
                             std::slice::from_ref(scenario_definition),
                             &requested_parameters,
                         )?,
                         Some("@last") => print_all_stats_diff(
-                            &store,
+                            &session,
                             std::slice::from_ref(scenario_definition),
                             &requested_parameters,
                             exploratory,
@@ -312,13 +315,16 @@ fn run() -> Result<(), String> {
                 };
                 match diff.as_deref() {
                     None => {
-                        let groups =
-                            complete_scenario_run_groups(&store, &scenario, &scenario_parameters)?;
+                        let groups = complete_scenario_run_groups(
+                            &session,
+                            &scenario,
+                            &scenario_parameters,
+                        )?;
                         let latest = groups.last().ok_or_else(|| {
                             format!("no complete repetition group found for scenario {scenario:?}")
                         })?;
                         print_scenario_stats(
-                            &store,
+                            &session,
                             &scenario,
                             latest,
                             &metrics,
@@ -328,8 +334,11 @@ fn run() -> Result<(), String> {
                         )?;
                     }
                     Some("@last") => {
-                        let groups =
-                            complete_scenario_run_groups(&store, &scenario, &scenario_parameters)?;
+                        let groups = complete_scenario_run_groups(
+                            &session,
+                            &scenario,
+                            &scenario_parameters,
+                        )?;
                         if groups.len() < 2 {
                             return Err(format!(
                             "stats --diff @last needs two complete repetition groups for {scenario:?}; found {}",
@@ -346,7 +355,7 @@ fn run() -> Result<(), String> {
                         );
                         if candidate.len() >= 3 {
                             compare_repeated_runs(
-                                &store,
+                                &session,
                                 &baseline,
                                 &candidate,
                                 exploratory,
@@ -359,7 +368,7 @@ fn run() -> Result<(), String> {
                             )?;
                         } else {
                             compare_small_run_groups(
-                                &store,
+                                &session,
                                 &baseline,
                                 &candidate,
                                 exploratory,
@@ -376,7 +385,7 @@ fn run() -> Result<(), String> {
                             &manifest,
                             &directions,
                             &manifest_file,
-                            &store,
+                            &session,
                             other,
                             &scenario,
                             exploratory,
@@ -411,7 +420,7 @@ fn run() -> Result<(), String> {
             }
         }
         Command::Prune { keep, apply } => {
-            let store = BenchStore::open(&store)?;
+            let store = session.store()?;
             let candidates = prune_candidates(&store, keep)?;
             if candidates.is_empty() {
                 println!("No completed runs to prune.");
@@ -432,14 +441,14 @@ fn run() -> Result<(), String> {
             }
         }
         Command::Run { target } => {
-            let output = store;
+            let output = session.root().to_path_buf();
             if target == "all" {
                 runner::record_all_targets(&manifest, &manifest_file, output)?;
             } else {
                 runner::record_target(&manifest, &manifest_file, &target, output)?;
             }
         }
-        Command::Validate { run } => validate_run(&store, &run)?,
+        Command::Validate { run } => validate_run(&session, &run)?,
         Command::Compare {
             runs,
             git_ref,
@@ -452,7 +461,7 @@ fn run() -> Result<(), String> {
                 &manifest,
                 &directions,
                 &manifest_file,
-                &store,
+                &session,
                 &git_ref,
                 scenario,
                 exploratory,
@@ -468,7 +477,7 @@ fn run() -> Result<(), String> {
             (None, [baseline, candidates @ ..]) if !candidates.is_empty() => {
                 if candidates.len() == 1 {
                     compare_runs_selected(
-                        &store,
+                        &session,
                         baseline,
                         &candidates[0],
                         exploratory,
@@ -480,7 +489,7 @@ fn run() -> Result<(), String> {
                     )?;
                 } else {
                     compare_matrix(
-                        &store,
+                        &session,
                         baseline,
                         candidates,
                         exploratory,
@@ -504,7 +513,7 @@ fn run() -> Result<(), String> {
             metrics,
             fail_on_regression,
         } => compare_repeated_runs(
-            &store,
+            &session,
             &baseline,
             &candidate,
             exploratory,
@@ -520,7 +529,7 @@ fn run() -> Result<(), String> {
             metric,
             runs,
             exploratory,
-        } => scale_runs(&store, &parameter, &metric, &runs, exploratory)?,
+        } => scale_runs(&session, &parameter, &metric, &runs, exploratory)?,
     }
     Ok(())
 }
@@ -548,19 +557,19 @@ fn prune_candidates(store: &BenchStore, keep: usize) -> Result<Vec<String>, Stri
 }
 
 fn complete_scenario_run_groups(
-    store_root: &std::path::Path,
+    session: &StoreSession,
     scenario: &str,
     parameters: &BTreeMap<String, config::ParameterValue>,
 ) -> Result<Vec<Vec<String>>, String> {
-    let store = BenchStore::open(store_root)?;
+    let store = session.store()?;
     let mut groups: BTreeMap<String, (u64, serde_json::Value, BTreeMap<u64, String>)> =
         BTreeMap::new();
-    for run_id in store.list_runs()? {
-        if store.status(&run_id)? != "complete" {
+    for run_id in session.run_ids()?.iter() {
+        if store.status(run_id)? != "complete" {
             continue;
         }
         let metadata: serde_json::Value =
-            serde_json::from_slice(&store.metadata(&run_id)?).map_err(|e| e.to_string())?;
+            serde_json::from_slice(&store.metadata(run_id)?).map_err(|e| e.to_string())?;
         if !metadata["scenarios"]
             .as_array()
             .is_some_and(|items| items.iter().any(|item| item.as_str() == Some(scenario)))
@@ -576,9 +585,7 @@ fn complete_scenario_run_groups(
             .get("scenario_parameters")
             .filter(|value| value.is_object())
             .cloned()
-            .or_else(|| {
-                infer_legacy_scenario_parameters(&run_id, scenario, parameters, repetition)
-            });
+            .or_else(|| infer_legacy_scenario_parameters(run_id, scenario, parameters, repetition));
         let Some(stored_parameters) = stored_parameters else {
             continue;
         };
@@ -593,14 +600,14 @@ fn complete_scenario_run_groups(
         key_metadata["repetition_index"] = serde_json::Value::Null;
         key_metadata["scenario_parameters"] = stored_parameters;
         if metadata.get("run_group_id").is_none() {
-            key_metadata["run_group_id"] = serde_json::Value::String(run_id.clone());
+            key_metadata["run_group_id"] = serde_json::Value::String(run_id.to_string());
         }
         let key = serde_json::to_string(&key_metadata).map_err(|e| e.to_string())?;
         let entry = groups
             .entry(key)
             .or_insert_with(|| (started, metadata.clone(), BTreeMap::new()));
         entry.0 = entry.0.min(started);
-        if entry.2.insert(repetition, run_id.clone()).is_some() {
+        if entry.2.insert(repetition, run_id.to_string()).is_some() {
             return Err(format!(
                 "duplicate repetition {repetition} in a completed run group"
             ));
@@ -764,7 +771,7 @@ fn display_parameters(parameters: &BTreeMap<String, config::ParameterValue>) -> 
 }
 
 fn print_all_stats_diff(
-    store_root: &std::path::Path,
+    session: &StoreSession,
     scenarios: &[Scenario],
     requested_parameters: &BTreeMap<String, config::ParameterValue>,
     exploratory: bool,
@@ -783,7 +790,7 @@ fn print_all_stats_diff(
         .filter(|scenario| scenario.resize_ramp.is_none())
     {
         for parameters in selected_parameter_combinations(scenario, requested_parameters)? {
-            let groups = complete_scenario_run_groups(store_root, &scenario.id, &parameters)?;
+            let groups = complete_scenario_run_groups(session, &scenario.id, &parameters)?;
             if groups.len() < 2 {
                 missing.push(format!(
                     "{}{}",
@@ -794,13 +801,13 @@ fn print_all_stats_diff(
             }
             let baseline = &groups[groups.len() - 2];
             let candidate = &groups[groups.len() - 1];
-            let store = BenchStore::open(store_root)?;
+            let store = session.store()?;
             let metric = "startup.frame_budget_pct";
             let mut before_runs = Vec::new();
             let mut after_runs = Vec::new();
             for (before_id, after_id) in baseline.iter().zip(candidate) {
-                let before_run = load_run(&store, before_id)?;
-                let after_run = load_run(&store, after_id)?;
+                let before_run = load_run(session, before_id)?;
+                let after_run = load_run(session, after_id)?;
                 let mismatches = comparison_compatibility_mismatches(
                     &store,
                     before_id,
@@ -944,7 +951,7 @@ fn startup_frame_budget_percent(store: &BenchStore, run_id: &str) -> Result<Opti
 }
 
 fn print_all_stats(
-    store_root: &std::path::Path,
+    session: &StoreSession,
     scenarios: &[Scenario],
     requested_parameters: &BTreeMap<String, config::ParameterValue>,
 ) -> Result<(), String> {
@@ -968,13 +975,13 @@ fn print_all_stats(
         .filter(|scenario| scenario.resize_ramp.is_none())
     {
         for parameters in selected_parameter_combinations(scenario, requested_parameters)? {
-            let groups = complete_scenario_run_groups(store_root, &scenario.id, &parameters)?;
+            let groups = complete_scenario_run_groups(session, &scenario.id, &parameters)?;
             let Some(run_ids) = groups.last() else {
                 continue;
             };
-            let store = BenchStore::open(store_root)?;
+            let store = session.store()?;
             let run_count = run_ids.len();
-            let first = load_run(&store, &run_ids[0])?;
+            let first = load_run(session, &run_ids[0])?;
             let sample_frames = first.metadata["sample_frames"].as_u64().unwrap_or_default();
             let pacing_hz = first.metadata["pacing_hz"].as_u64().unwrap_or_default();
             total_frames = total_frames.saturating_add(run_count as u64 * sample_frames);
@@ -988,7 +995,7 @@ fn print_all_stats(
                 first.metadata["dirty_tree"].as_bool().unwrap_or(false),
             );
 
-            let backend = event_metadata_values(&store, &run_ids[0])?;
+            let backend = session_event_metadata_values(session, &store, &run_ids[0])?;
             if host_header.is_none() {
                 let os = first.metadata["os"].as_str().unwrap_or("unknown OS");
                 let cpu = first.metadata["cpu_model"]
@@ -1024,26 +1031,22 @@ fn print_all_stats(
                 if let Some(value) = startup_frame_budget_percent(&store, run_id)? {
                     startup_budget_values.push(value);
                 }
-                startup_values.extend(metric_values(
+                startup_values.extend(session_metric_values(
+                    session,
                     &store,
                     run_id,
                     "system.process_start_to_first_render_ns",
                 )?);
-                let summary: serde_json::Value = serde_json::from_slice(&store.summary(run_id)?)
-                    .map_err(|error| error.to_string())?;
-                let run_metadata: serde_json::Value =
-                    serde_json::from_slice(&store.metadata(run_id)?)
-                        .map_err(|error| error.to_string())?;
-                let pacing_hz = run_metadata["pacing_hz"].as_u64().unwrap_or_default();
-                let frame_times = run_frame_times(&store, run_id, &summary)?;
-                for metric in summary["metrics"]
-                    .as_object()
-                    .into_iter()
-                    .flatten()
-                    .map(|(metric, _)| metric)
+                let summary = session.summary(run_id)?;
+                let run_metadata = session.metadata(run_id)?;
+                let pacing_hz = run_metadata.pacing_hz;
+                let frame_times = run_frame_times(session, &store, run_id)?;
+                for metric in summary
+                    .metrics
+                    .keys()
                     .filter(|metric| metric.ends_with("_ns"))
                 {
-                    let values = metric_values(&store, run_id, metric)?;
+                    let values = session_metric_values(session, &store, run_id, metric)?;
                     let aggregate = frame_metrics.entry(metric.clone()).or_default();
                     aggregate.values_ns.extend(values.iter().copied());
                     if metric != "frame.present_interval_ns" && pacing_hz > 0 {
@@ -1057,13 +1060,8 @@ fn print_all_stats(
                         .work_percent
                         .extend(work_share_values(&frame_times, metric));
                 }
-                for metric in summary["semantic_metrics"]
-                    .as_object()
-                    .into_iter()
-                    .flatten()
-                    .map(|(metric, _)| metric)
-                {
-                    let values = metric_values(&store, run_id, metric)?;
+                for metric in summary.semantic_metrics.keys() {
+                    let values = session_metric_values(session, &store, run_id, metric)?;
                     let aggregate = markers.entry(metric.clone()).or_default();
                     aggregate.values_ns.extend(values.iter().copied());
                     if pacing_hz > 0 {
@@ -1081,28 +1079,32 @@ fn print_all_stats(
                     ("system.process_cpu_user_ns", &mut suite_cpu_user_ns),
                     ("system.process_cpu_system_ns", &mut suite_cpu_system_ns),
                 ] {
-                    if let Some(value) = metric_values(&store, run_id, metric)?.first() {
+                    if let Some(value) =
+                        session_metric_values(session, &store, run_id, metric)?.first()
+                    {
                         *total += *value;
                     }
                 }
-                suite_gpu_utilization.extend(metric_values(
+                suite_gpu_utilization.extend(session_metric_values(
+                    session,
                     &store,
                     run_id,
                     "system.gpu_utilization_pct",
                 )?);
                 suite_rss_peak_bytes = suite_rss_peak_bytes.max(
-                    summary["process_memory"]["peak_bytes"]
-                        .as_u64()
+                    summary
+                        .process_memory
+                        .as_ref()
+                        .map(|memory| memory.peak_bytes)
                         .unwrap_or_default(),
                 );
-                let rss_samples = process_rss_samples(&store, run_id)?;
+                let rss_samples = session_process_rss_samples(session, &store, run_id)?;
                 if !rss_samples.is_empty() {
                     suite_rss_sum_bytes += rss_samples.iter().sum::<f64>();
                     suite_rss_sample_count += rss_samples.len() as u64;
-                } else if let (Some(mean), Some(count)) = (
-                    summary["process_memory"]["mean_bytes"].as_f64(),
-                    summary["process_memory"]["sample_count"].as_u64(),
-                ) {
+                } else if let Some(memory) = summary.process_memory.as_ref() {
+                    let mean = memory.mean_bytes;
+                    let count = memory.sample_count as u64;
                     suite_rss_sum_bytes += mean * count as f64;
                     suite_rss_sample_count += count;
                 }
@@ -1158,7 +1160,7 @@ fn print_all_stats(
     );
     println!(
         "Database: {} ({} scenarios / {} workload tiers evaluated; {} sampled frames; resize ramp excluded)",
-        report::display_database_path(&store_root.display().to_string()),
+        report::display_database_path(&session.root().display().to_string()),
         displayed_scenarios,
         workload_tiers,
         total_frames
@@ -1268,7 +1270,7 @@ fn print_all_stats(
 }
 
 fn print_scenario_stats(
-    store_root: &std::path::Path,
+    session: &StoreSession,
     scenario: &str,
     run_ids: &[String],
     requested_metrics: &[String],
@@ -1276,10 +1278,10 @@ fn print_scenario_stats(
     scenario_parameters: &BTreeMap<String, config::ParameterValue>,
     metrics_were_selected: bool,
 ) -> Result<(), String> {
-    let store = BenchStore::open(store_root)?;
-    let grouped_runs = repeated_run_group(&store, run_ids)?;
+    let store = session.store()?;
+    let grouped_runs = repeated_run_group(session, run_ids)?;
     let ordered_run_ids = grouped_runs.values().cloned().collect::<Vec<_>>();
-    let first = load_run(&store, &ordered_run_ids[0])?;
+    let first = load_run(session, &ordered_run_ids[0])?;
     if metrics_were_selected {
         for metric in requested_metrics {
             if config::MetricId::parse(metric).is_none() {
@@ -1345,6 +1347,7 @@ fn print_scenario_stats(
     if !frame_metrics.is_empty() {
         println!("\n1. Frame Pacing & Display Latency");
         print_distribution_table(
+            session,
             &store,
             &ordered_run_ids,
             &frame_metrics,
@@ -1358,7 +1361,12 @@ fn print_scenario_stats(
     if let Some(budget) = vsync_budget_ns {
         let mut intervals = Vec::new();
         for run_id in &ordered_run_ids {
-            intervals.extend(metric_values(&store, run_id, "frame.present_interval_ns")?);
+            intervals.extend(session_metric_values(
+                session,
+                &store,
+                run_id,
+                "frame.present_interval_ns",
+            )?);
         }
         if !intervals.is_empty() {
             let missed = intervals.iter().filter(|value| **value > budget).count();
@@ -1400,7 +1408,7 @@ fn print_scenario_stats(
     for metric in markers {
         let mut values = Vec::new();
         for run_id in &ordered_run_ids {
-            values.extend(metric_values(&store, run_id, &metric)?);
+            values.extend(session_metric_values(session, &store, run_id, &metric)?);
         }
         if values.iter().any(|value| *value != 0.0) {
             marker_values.insert(metric, values);
@@ -1421,7 +1429,7 @@ fn print_scenario_stats(
     ] {
         let mut values = Vec::new();
         for run_id in &ordered_run_ids {
-            values.extend(metric_values(&store, run_id, metric)?);
+            values.extend(session_metric_values(session, &store, run_id, metric)?);
         }
         if !values.is_empty() {
             system_values.insert(metric.to_owned(), values);
@@ -1477,6 +1485,7 @@ fn print_scenario_stats(
 }
 
 fn print_distribution_table(
+    session: &StoreSession,
     store: &BenchStore,
     run_ids: &[String],
     metrics: &[&str],
@@ -1486,7 +1495,7 @@ fn print_distribution_table(
     for metric in metrics {
         let mut values = Vec::new();
         for run_id in run_ids {
-            values.extend(metric_values(store, run_id, metric)?);
+            values.extend(session_metric_values(session, store, run_id, metric)?);
         }
         if values.is_empty() {
             continue;
@@ -1660,13 +1669,9 @@ fn strip_ansi(text: &str) -> String {
     plain
 }
 
-fn show_run(
-    store_root: &std::path::Path,
-    run_id: &str,
-    format: cli::OutputFormat,
-) -> Result<(), String> {
-    validate_run_quiet(store_root, run_id)?;
-    let store = BenchStore::open(store_root)?;
+fn show_run(session: &StoreSession, run_id: &str, format: cli::OutputFormat) -> Result<(), String> {
+    validate_run_quiet(session, run_id)?;
+    let store = session.store()?;
     let metadata: serde_json::Value =
         serde_json::from_slice(&store.metadata(run_id)?).map_err(|error| error.to_string())?;
     let summary: serde_json::Value =
@@ -1686,7 +1691,7 @@ fn show_run(
             let pacing_hz = metadata["pacing_hz"]
                 .as_u64()
                 .filter(|pacing_hz| *pacing_hz > 0);
-            let frame_times = run_frame_times(&store, run_id, &summary)?;
+            let frame_times = run_frame_times(session, &store, run_id)?;
             println!("{run_id} [{}]", store.status(run_id)?);
             println!(
                 "Target: {} | Scenario: {} | Revision: {}{}",
@@ -1907,21 +1912,22 @@ fn show_run(
 }
 
 fn run_frame_times(
+    session: &StoreSession,
     store: &BenchStore,
     run_id: &str,
-    summary: &serde_json::Value,
 ) -> Result<BTreeMap<String, BTreeMap<u64, f64>>, String> {
+    let view = session.run_view(run_id);
+    if let Some(frame_times) = view.frame_times.get() {
+        return Ok(frame_times.as_ref().clone());
+    }
+    let summary = session.summary(run_id)?;
     let mut frame_times = BTreeMap::<String, BTreeMap<u64, f64>>::new();
-    for (metric, points) in summary["timeseries"].as_object().into_iter().flatten() {
-        for point in points.as_array().into_iter().flatten() {
-            if let (Some(frame_id), Some(value)) =
-                (point["frame_id"].as_u64(), point["value"].as_f64())
-            {
-                frame_times
-                    .entry(metric.clone())
-                    .or_default()
-                    .insert(frame_id, value);
-            }
+    for (metric, points) in &summary.timeseries {
+        for point in points {
+            frame_times
+                .entry(metric.clone())
+                .or_default()
+                .insert(point.frame_id, point.value);
         }
     }
     for frame in store.frame_samples(run_id)? {
@@ -1961,7 +1967,13 @@ fn run_frame_times(
         }
         Ok(())
     })?;
-    Ok(frame_times)
+    let _ = view.frame_times.set(std::rc::Rc::new(frame_times));
+    Ok(view
+        .frame_times
+        .get()
+        .expect("frame times were just cached")
+        .as_ref()
+        .clone())
 }
 
 fn default_store_path() -> PathBuf {
@@ -1987,14 +1999,14 @@ fn default_store_path() -> PathBuf {
 
 #[cfg(test)]
 fn compare_runs(
-    store_root: &std::path::Path,
+    session: &StoreSession,
     baseline_id: &str,
     candidate_id: &str,
     exploratory: bool,
     noise_floor_percent: f64,
 ) -> Result<(), String> {
     compare_runs_selected(
-        store_root,
+        session,
         baseline_id,
         candidate_id,
         exploratory,
@@ -2007,7 +2019,7 @@ fn compare_runs(
 }
 
 fn compare_runs_selected(
-    store_root: &std::path::Path,
+    session: &StoreSession,
     baseline_id: &str,
     candidate_id: &str,
     exploratory: bool,
@@ -2018,11 +2030,11 @@ fn compare_runs_selected(
     directions: &MetricDirections,
 ) -> Result<(), String> {
     validate_noise_floor(noise_floor_percent)?;
-    validate_run(store_root, baseline_id)?;
-    validate_run(store_root, candidate_id)?;
-    let store = BenchStore::open(store_root)?;
-    let baseline = load_run(&store, baseline_id)?;
-    let candidate = load_run(&store, candidate_id)?;
+    validate_run(session, baseline_id)?;
+    validate_run(session, candidate_id)?;
+    let store = session.store()?;
+    let baseline = load_run(session, baseline_id)?;
+    let candidate = load_run(session, candidate_id)?;
     let mismatches = comparison_compatibility_mismatches(
         &store,
         baseline_id,
@@ -2068,15 +2080,15 @@ fn compare_runs_selected(
         if !unique_metrics.insert(metric) {
             return Err(format!("metric {metric:?} was selected more than once"));
         }
-        let baseline_values = metric_values(&store, baseline_id, metric)?;
-        let candidate_values = metric_values(&store, candidate_id, metric)?;
+        let baseline_values = session_metric_values(session, &store, baseline_id, metric)?;
+        let candidate_values = session_metric_values(session, &store, candidate_id, metric)?;
         if baseline_values.is_empty() || candidate_values.is_empty() {
             let missing_run = if baseline_values.is_empty() {
                 baseline_id
             } else {
                 candidate_id
             };
-            let reason = metric_unavailable_reason_for_run(&store, missing_run, metric)?
+            let reason = session_metric_unavailable_reason(session, &store, missing_run, metric)?
                 .map(|reason| format!(": {reason}"))
                 .unwrap_or_default();
             return Err(format!(
@@ -2088,8 +2100,8 @@ fn compare_runs_selected(
         .iter()
         .filter(|metric| metric.starts_with("frame."))
     {
-        let baseline_values = metric_values(&store, baseline_id, metric)?;
-        let candidate_values = metric_values(&store, candidate_id, metric)?;
+        let baseline_values = session_metric_values(session, &store, baseline_id, metric)?;
+        let candidate_values = session_metric_values(session, &store, candidate_id, metric)?;
         if baseline_values.is_empty() || candidate_values.is_empty() {
             continue;
         }
@@ -2129,8 +2141,8 @@ fn compare_runs_selected(
             candidate_values.len(),
         );
     }
-    let baseline_counters = counter_values(&store, baseline_id)?;
-    let candidate_counters = counter_values(&store, candidate_id)?;
+    let baseline_counters = session_counter_values(session, &store, baseline_id)?;
+    let candidate_counters = session_counter_values(session, &store, candidate_id)?;
     for (name, before_values) in &baseline_counters {
         if name.starts_with("system.") {
             continue;
@@ -2166,16 +2178,18 @@ fn compare_runs_selected(
             after_values.len(),
         );
     }
-    let (baseline_durations, baseline_present) = action_values(&store, baseline_id)?;
-    let (candidate_durations, candidate_present) = action_values(&store, candidate_id)?;
+    let (baseline_durations, baseline_present) =
+        session_action_values(session, &store, baseline_id)?;
+    let (candidate_durations, candidate_present) =
+        session_action_values(session, &store, candidate_id)?;
     print_action_comparison("duration", &baseline_durations, &candidate_durations);
     print_action_comparison(
         "action-end → next-present latency",
         &baseline_present,
         &candidate_present,
     );
-    report_treatment_actions(&store, baseline_id)?;
-    report_treatment_actions(&store, candidate_id)?;
+    report_treatment_actions(session, &store, baseline_id)?;
+    report_treatment_actions(session, &store, candidate_id)?;
     let baseline_summary: serde_json::Value =
         serde_json::from_slice(&store.summary(baseline_id)?).map_err(|error| error.to_string())?;
     let candidate_summary: serde_json::Value =
@@ -2186,6 +2200,7 @@ fn compare_runs_selected(
     );
     if fail_on_regression {
         let critical = critical_regression_metrics(
+            session,
             &store,
             baseline_id,
             candidate_id,
@@ -2204,6 +2219,7 @@ fn compare_runs_selected(
 }
 
 fn critical_regression_metrics(
+    session: &StoreSession,
     store: &BenchStore,
     baseline_id: &str,
     candidate_id: &str,
@@ -2213,8 +2229,8 @@ fn critical_regression_metrics(
 ) -> Result<Vec<String>, String> {
     let mut critical = Vec::new();
     for metric in metrics {
-        let baseline = metric_values(store, baseline_id, metric)?;
-        let candidate = metric_values(store, candidate_id, metric)?;
+        let baseline = session_metric_values(session, store, baseline_id, metric)?;
+        let candidate = session_metric_values(session, store, candidate_id, metric)?;
         if baseline.is_empty() || candidate.is_empty() {
             return Err(format!("selected metric {metric:?} is unavailable"));
         }
@@ -2515,7 +2531,7 @@ fn resolve_metric_selection(
 }
 
 fn compare_matrix(
-    store_root: &std::path::Path,
+    session: &StoreSession,
     baseline_id: &str,
     candidate_ids: &[String],
     exploratory: bool,
@@ -2529,7 +2545,7 @@ fn compare_matrix(
     if candidate_ids.len() < 2 {
         return Err("candidate matrix requires at least two candidate runs".into());
     }
-    validate_run_quiet(store_root, baseline_id)?;
+    validate_run_quiet(session, baseline_id)?;
     let mut seen_runs = std::collections::HashSet::from([baseline_id]);
     for candidate_id in candidate_ids {
         if !seen_runs.insert(candidate_id.as_str()) {
@@ -2537,14 +2553,14 @@ fn compare_matrix(
                 "run {candidate_id:?} appears more than once in matrix"
             ));
         }
-        validate_run_quiet(store_root, candidate_id)?;
+        validate_run_quiet(session, candidate_id)?;
     }
-    let store = BenchStore::open(store_root)?;
-    let baseline = load_run(&store, baseline_id)?;
+    let store = session.store()?;
+    let baseline = load_run(session, baseline_id)?;
     let metrics = resolve_metric_selection(&baseline.metadata, requested_metrics)?;
     let mut candidates = Vec::with_capacity(candidate_ids.len());
     for candidate_id in candidate_ids {
-        let candidate = load_run(&store, candidate_id)?;
+        let candidate = load_run(session, candidate_id)?;
         let mismatches = comparison_compatibility_mismatches(
             &store,
             baseline_id,
@@ -2578,7 +2594,7 @@ fn compare_matrix(
         }
         let mut metric_distributions = BTreeMap::new();
         for metric in &metrics {
-            let values = metric_values(&store, candidate_id, metric)?;
+            let values = session_metric_values(session, &store, candidate_id, metric)?;
             if values.is_empty() {
                 return Err(format!(
                     "selected metric {metric:?} is missing from run {candidate_id:?}"
@@ -2590,7 +2606,7 @@ fn compare_matrix(
     }
     let mut baseline_distributions = BTreeMap::new();
     for metric in &metrics {
-        let values = metric_values(&store, baseline_id, metric)?;
+        let values = session_metric_values(session, &store, baseline_id, metric)?;
         if values.is_empty() {
             return Err(format!(
                 "selected metric {metric:?} is missing from baseline {baseline_id:?}"
@@ -2637,7 +2653,7 @@ fn compare_matrix(
 }
 
 fn compare_small_run_groups(
-    store_root: &std::path::Path,
+    session: &StoreSession,
     baseline_ids: &[String],
     candidate_ids: &[String],
     exploratory: bool,
@@ -2650,9 +2666,9 @@ fn compare_small_run_groups(
     if baseline_ids.is_empty() || baseline_ids.len() != candidate_ids.len() {
         return Err("small-run comparison requires equal, non-empty repetition groups".into());
     }
-    let store = BenchStore::open(store_root)?;
-    let baseline = repeated_run_group(&store, baseline_ids)?;
-    let candidate = repeated_run_group(&store, candidate_ids)?;
+    let store = session.store()?;
+    let baseline = repeated_run_group(session, baseline_ids)?;
+    let candidate = repeated_run_group(session, candidate_ids)?;
     if baseline.keys().ne(candidate.keys()) {
         return Err(
             "baseline and candidate groups must contain the same repetition indices".into(),
@@ -2662,8 +2678,8 @@ fn compare_small_run_groups(
     let mut dirty_tree = false;
     for (repetition, baseline_id) in &baseline {
         let candidate_id = &candidate[repetition];
-        let before = load_run(&store, baseline_id)?;
-        let after = load_run(&store, candidate_id)?;
+        let before = load_run(session, baseline_id)?;
+        let after = load_run(session, candidate_id)?;
         let mismatches = comparison_compatibility_mismatches(
             &store,
             baseline_id,
@@ -2700,7 +2716,7 @@ fn compare_small_run_groups(
 
     let metrics = if requested_metrics.is_empty() {
         load_run(
-            &store,
+            session,
             baseline.values().next().expect("group is non-empty"),
         )?
         .metadata["demanded_metrics"]
@@ -2723,10 +2739,14 @@ fn compare_small_run_groups(
         let mut deltas = Vec::with_capacity(baseline.len());
         for (repetition, baseline_id) in &baseline {
             let candidate_id = &candidate[repetition];
-            let before =
-                distribution_value(&metric_values(&store, baseline_id, metric)?, statistic)?;
-            let after =
-                distribution_value(&metric_values(&store, candidate_id, metric)?, statistic)?;
+            let before = distribution_value(
+                &session_metric_values(session, &store, baseline_id, metric)?,
+                statistic,
+            )?;
+            let after = distribution_value(
+                &session_metric_values(session, &store, candidate_id, metric)?,
+                statistic,
+            )?;
             baseline_stats.push(before);
             candidate_stats.push(after);
             deltas.push(after - before);
@@ -2874,7 +2894,7 @@ fn comparison_compatibility_mismatches(
 }
 
 fn compare_repeated_runs(
-    store_root: &std::path::Path,
+    session: &StoreSession,
     baseline_ids: &[String],
     candidate_ids: &[String],
     exploratory: bool,
@@ -2892,15 +2912,15 @@ fn compare_repeated_runs(
     if baseline_ids.len() != candidate_ids.len() {
         return Err("baseline and candidate repetition counts must match".into());
     }
-    let store = BenchStore::open(store_root)?;
-    let baseline = repeated_run_group(&store, baseline_ids)?;
-    let candidate = repeated_run_group(&store, candidate_ids)?;
+    let store = session.store()?;
+    let baseline = repeated_run_group(session, baseline_ids)?;
+    let candidate = repeated_run_group(session, candidate_ids)?;
     let baseline_indices: Vec<_> = baseline.keys().copied().collect();
     let candidate_indices: Vec<_> = candidate.keys().copied().collect();
     if baseline_indices != candidate_indices {
         return Err("baseline and candidate runs must contain the same repetition indices".into());
     }
-    let baseline_metadata = load_run(&store, &baseline[&baseline_indices[0]])?.metadata;
+    let baseline_metadata = load_run(session, &baseline[&baseline_indices[0]])?.metadata;
     let mut selected_metrics = if requested_metrics.is_empty() {
         let mut metrics = baseline_metadata["demanded_metrics"]
             .as_array()
@@ -2951,17 +2971,18 @@ fn compare_repeated_runs(
         }
         for (repetition, baseline_id) in &baseline {
             let candidate_id = &candidate[repetition];
-            let baseline_values = metric_values(&store, baseline_id, metric)?;
-            let candidate_values = metric_values(&store, candidate_id, metric)?;
+            let baseline_values = session_metric_values(session, &store, baseline_id, metric)?;
+            let candidate_values = session_metric_values(session, &store, candidate_id, metric)?;
             if baseline_values.is_empty() || candidate_values.is_empty() {
                 let missing_id = if baseline_values.is_empty() {
                     baseline_id
                 } else {
                     candidate_id
                 };
-                let reason = metric_unavailable_reason_for_run(&store, missing_id, metric)?
-                    .map(|reason| format!(": {reason}"))
-                    .unwrap_or_default();
+                let reason =
+                    session_metric_unavailable_reason(session, &store, missing_id, metric)?
+                        .map(|reason| format!(": {reason}"))
+                        .unwrap_or_default();
                 return Err(format!(
                     "selected metric {metric:?} is unavailable in repetition {repetition}{reason}"
                 ));
@@ -2974,8 +2995,8 @@ fn compare_repeated_runs(
     for repetition in &baseline_indices {
         let baseline_id = &baseline[repetition];
         let candidate_id = &candidate[repetition];
-        let before = load_run(&store, baseline_id)?;
-        let after = load_run(&store, candidate_id)?;
+        let before = load_run(session, baseline_id)?;
+        let after = load_run(session, candidate_id)?;
         let mismatches = comparison_compatibility_mismatches(
             &store,
             baseline_id,
@@ -3020,8 +3041,8 @@ fn compare_repeated_runs(
         let mut before_runs = Vec::with_capacity(baseline_indices.len());
         let mut after_runs = Vec::with_capacity(candidate_indices.len());
         for repetition in &baseline_indices {
-            let before = metric_values(&store, &baseline[repetition], metric)?;
-            let after = metric_values(&store, &candidate[repetition], metric)?;
+            let before = session_metric_values(session, &store, &baseline[repetition], metric)?;
+            let after = session_metric_values(session, &store, &candidate[repetition], metric)?;
             if before.is_empty() || after.is_empty() {
                 before_runs.clear();
                 break;
@@ -3042,11 +3063,11 @@ fn compare_repeated_runs(
     }
     let baseline_counters = baseline_indices
         .iter()
-        .map(|index| counter_values(&store, &baseline[index]))
+        .map(|index| session_counter_values(session, &store, &baseline[index]))
         .collect::<Result<Vec<_>, _>>()?;
     let candidate_counters = candidate_indices
         .iter()
-        .map(|index| counter_values(&store, &candidate[index]))
+        .map(|index| session_counter_values(session, &store, &candidate[index]))
         .collect::<Result<Vec<_>, _>>()?;
     if let Some(first) = baseline_counters.first() {
         for name in first.keys() {
@@ -3078,11 +3099,11 @@ fn compare_repeated_runs(
     }
     let baseline_actions = baseline_indices
         .iter()
-        .map(|index| action_values(&store, &baseline[index]))
+        .map(|index| session_action_values(session, &store, &baseline[index]))
         .collect::<Result<Vec<_>, _>>()?;
     let candidate_actions = candidate_indices
         .iter()
-        .map(|index| action_values(&store, &candidate[index]))
+        .map(|index| session_action_values(session, &store, &candidate[index]))
         .collect::<Result<Vec<_>, _>>()?;
     if let Some((baseline_durations, baseline_present)) = baseline_actions.first() {
         for action in baseline_durations.keys() {
@@ -3147,11 +3168,11 @@ fn compare_repeated_runs(
             let mut candidate_medians = Vec::with_capacity(candidate_indices.len());
             for repetition in &baseline_indices {
                 baseline_medians.push(distribution_value(
-                    &metric_values(&store, &baseline[repetition], metric)?,
+                    &session_metric_values(session, &store, &baseline[repetition], metric)?,
                     statistic,
                 )?);
                 candidate_medians.push(distribution_value(
-                    &metric_values(&store, &candidate[repetition], metric)?,
+                    &session_metric_values(session, &store, &candidate[repetition], metric)?,
                     statistic,
                 )?);
             }
@@ -3309,16 +3330,17 @@ fn paired_run_median_summary(
 }
 
 fn repeated_run_group(
-    store: &BenchStore,
+    session: &StoreSession,
     run_ids: &[String],
 ) -> Result<BTreeMap<u64, String>, String> {
+    let store = session.store()?;
     let mut runs = BTreeMap::new();
     let mut reference_metadata: Option<serde_json::Value> = None;
     let mut reference_backend: Option<BTreeMap<String, BenchValue>> = None;
     let mut expected_repetitions = None;
     for run_id in run_ids {
-        validate_run_in_store(store, run_id, false)?;
-        let metadata = load_run(store, run_id)?.metadata;
+        validate_run_with_output(session, run_id, false)?;
+        let metadata = load_run(session, run_id)?.metadata;
         let repetition = metadata["repetition_index"]
             .as_u64()
             .ok_or_else(|| format!("run {run_id:?} has no repetition index"))?;
@@ -3347,7 +3369,7 @@ fn repeated_run_group(
                 "runs in repetition group differ in workload or environment metadata at {run_id:?}"
             ));
         }
-        let backend = event_metadata_values(store, run_id)?;
+        let backend = session_event_metadata_values(session, &store, run_id)?;
         if reference_backend
             .as_ref()
             .is_some_and(|reference| reference != &backend)
@@ -3450,7 +3472,7 @@ fn compare_reference(
     current_manifest: &Manifest,
     directions: &MetricDirections,
     current_manifest_file: &std::path::Path,
-    store_root: &std::path::Path,
+    session: &StoreSession,
     git_ref: &str,
     scenario_id: &str,
     exploratory: bool,
@@ -3546,14 +3568,17 @@ fn compare_reference(
         }
     }
 
-    let store_root = if store_root.is_absolute() {
-        store_root.to_path_buf()
+    let store_root = if session.root().is_absolute() {
+        session.root().to_path_buf()
     } else {
-        current_directory.join(store_root)
+        current_directory.join(session.root())
     };
     let parameters = selected_parameters
         .unwrap_or_else(|| config::parameter_combinations(&current_scenario.parameters));
     for scenario_parameters in parameters {
+        // Recording opens its own `BenchStore` in this process; drop the
+        // session's exclusive handle before handing the store to the runner.
+        session.close();
         let mut reference_runs = Vec::with_capacity(current_scenario.repetitions as usize);
         let mut candidate_runs = Vec::with_capacity(current_scenario.repetitions as usize);
         let group_nonce = SystemTime::now()
@@ -3601,7 +3626,7 @@ fn compare_reference(
         }
         if current_scenario.repetitions >= 3 {
             compare_repeated_runs(
-                &store_root,
+                session,
                 &reference_runs,
                 &candidate_runs,
                 exploratory,
@@ -3614,7 +3639,7 @@ fn compare_reference(
             )?;
         } else {
             compare_small_run_groups(
-                &store_root,
+                session,
                 &reference_runs,
                 &candidate_runs,
                 exploratory,
@@ -3679,7 +3704,7 @@ fn reports_for_namespace<'a>(manifest: &'a Manifest, namespace: Option<&str>) ->
 fn resolve_show_target(
     path: &[String],
     manifest: &Manifest,
-    store: &std::path::Path,
+    session: &StoreSession,
 ) -> Result<ShowTarget, String> {
     match path {
         [] => {
@@ -3700,10 +3725,7 @@ fn resolve_show_target(
         _ => {}
     }
     if let [only] = path {
-        if BenchStore::open(store)
-            .and_then(|bench_store| bench_store.status(only))
-            .is_ok()
-        {
+        if session.status(only).is_ok() {
             return Ok(ShowTarget::Run(only.clone()));
         }
     }
@@ -3776,7 +3798,7 @@ impl Drop for WorktreeGuard {
 }
 
 fn scale_runs(
-    store_root: &std::path::Path,
+    session: &StoreSession,
     parameter: &str,
     metric: &str,
     run_ids: &[String],
@@ -3791,15 +3813,15 @@ fn scale_runs(
         return Err("scale requires at least two run IDs".into());
     }
     for run_id in run_ids {
-        validate_run(store_root, run_id)?;
+        validate_run(session, run_id)?;
     }
-    let store = BenchStore::open(store_root)?;
+    let store = session.store()?;
     let mut points = Vec::with_capacity(run_ids.len());
     let mut reference_metadata: Option<serde_json::Value> = None;
     let mut reference_backend: Option<BTreeMap<String, BenchValue>> = None;
     for run_id in run_ids {
-        let metadata = load_run(&store, run_id)?.metadata;
-        let backend = event_metadata_values(&store, run_id)?;
+        let metadata = load_run(session, run_id)?.metadata;
+        let backend = session_event_metadata_values(session, &store, run_id)?;
         if metadata["dirty_tree"] == true && !exploratory {
             return Err(format!("dirty-tree run {run_id:?} requires --exploratory"));
         }
@@ -3851,7 +3873,7 @@ fn scale_runs(
         }
 
         let size = scenario_parameter_number(&metadata, parameter)?;
-        let values = metric_values(&store, run_id, metric)?;
+        let values = session_metric_values(session, &store, run_id, metric)?;
         if values.is_empty() {
             return Err(format!(
                 "run {run_id:?} has no samples for frame metric {metric:?}"
@@ -4058,6 +4080,24 @@ fn action_values(
     Ok((durations, present_latencies))
 }
 
+fn session_action_values(
+    session: &StoreSession,
+    _store: &BenchStore,
+    run_id: &str,
+) -> Result<(BTreeMap<String, Vec<f64>>, BTreeMap<String, Vec<f64>>), String> {
+    let view = session.run_view(run_id);
+    if let Some(actions) = view.actions.get() {
+        return Ok(actions.as_ref().clone());
+    }
+    let summary = session.summary(run_id)?;
+    let values = (
+        summary.action_samples.clone(),
+        summary.action_present_samples.clone(),
+    );
+    let _ = view.actions.set(std::rc::Rc::new(values.clone()));
+    Ok(values)
+}
+
 type TreatmentActionSamples = BTreeMap<(String, String, String), Vec<f64>>;
 
 fn treatment_action_values(
@@ -4124,8 +4164,39 @@ fn treatment_action_values(
     Ok(samples)
 }
 
-fn report_treatment_actions(store: &BenchStore, run_id: &str) -> Result<(), String> {
-    let samples = treatment_action_values(store, run_id)?;
+fn session_treatment_action_values(
+    session: &StoreSession,
+    _store: &BenchStore,
+    run_id: &str,
+) -> Result<TreatmentActionSamples, String> {
+    let view = session.run_view(run_id);
+    if let Some(samples) = view.treatment_actions.get() {
+        return Ok(samples.as_ref().clone());
+    }
+    let summary = session.summary(run_id)?;
+    let mut samples = TreatmentActionSamples::new();
+    for retained in &summary.treatment_action_samples {
+        samples.insert(
+            (
+                retained.treatment.clone(),
+                retained.value.clone(),
+                retained.action.clone(),
+            ),
+            retained.samples.clone(),
+        );
+    }
+    let _ = view
+        .treatment_actions
+        .set(std::rc::Rc::new(samples.clone()));
+    Ok(samples)
+}
+
+fn report_treatment_actions(
+    session: &StoreSession,
+    store: &BenchStore,
+    run_id: &str,
+) -> Result<(), String> {
+    let samples = session_treatment_action_values(session, store, run_id)?;
     let mut levels = BTreeMap::<(String, String), Vec<(String, Vec<f64>)>>::new();
     for ((treatment, value, action), values) in samples {
         let stats = distribution(&values);
@@ -4260,10 +4331,30 @@ fn event_metadata_values(
     Ok(values)
 }
 
+fn session_event_metadata_values(
+    session: &StoreSession,
+    _store: &BenchStore,
+    run_id: &str,
+) -> Result<BTreeMap<String, BenchValue>, String> {
+    let view = session.run_view(run_id);
+    if let Some(backend) = view.backend.get() {
+        return Ok(backend.as_ref().clone());
+    }
+    let summary = session.summary(run_id)?;
+    let values: BTreeMap<String, BenchValue> = summary
+        .metadata
+        .iter()
+        .filter(|(name, _)| name.starts_with("backend_"))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect();
+    let _ = view.backend.set(std::rc::Rc::new(values.clone()));
+    Ok(values)
+}
+
 fn counter_values(store: &BenchStore, run_id: &str) -> Result<BTreeMap<String, Vec<f64>>, String> {
     let summary: serde_json::Value =
         serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
-    let mut counters = BTreeMap::new();
+    let mut counters = BTreeMap::<String, Vec<f64>>::new();
     if let Some(timeseries) = summary["timeseries"].as_object() {
         for (metric, points) in timeseries {
             if !metric.starts_with("marker.") {
@@ -4302,97 +4393,150 @@ fn counter_values(store: &BenchStore, run_id: &str) -> Result<BTreeMap<String, V
     Ok(counters)
 }
 
+fn session_counter_values(
+    session: &StoreSession,
+    store: &BenchStore,
+    run_id: &str,
+) -> Result<BTreeMap<String, Vec<f64>>, String> {
+    let view = session.run_view(run_id);
+    if let Some(counters) = view.counters.get() {
+        return Ok(counters.as_ref().clone());
+    }
+    let summary = session.summary(run_id)?;
+    let mut counters = BTreeMap::<String, Vec<f64>>::new();
+    for (metric, points) in &summary.timeseries {
+        if metric.starts_with("marker.") {
+            counters.insert(
+                metric.clone(),
+                points.iter().map(|point| point.value).collect(),
+            );
+        }
+    }
+    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
+        for event in chunk {
+            if event.kind != "counter" || event.name == "process_rss_bytes" {
+                continue;
+            }
+            if event.name.starts_with("marker.") && counters.contains_key(&event.name) {
+                continue;
+            }
+            let value = match event.value {
+                Some(BenchValue::I64(value)) => value as f64,
+                Some(BenchValue::U64(value)) => value as f64,
+                Some(BenchValue::F64(value)) if value.is_finite() => value,
+                _ => continue,
+            };
+            counters.entry(event.name).or_default().push(value);
+        }
+        Ok(())
+    })?;
+    let _ = view.counters.set(std::rc::Rc::new(counters));
+    Ok(view
+        .counters
+        .get()
+        .expect("counters were just cached")
+        .as_ref()
+        .clone())
+}
+
 struct LoadedRun {
     metadata: serde_json::Value,
 }
 
-fn load_run(store: &BenchStore, run_id: &str) -> Result<LoadedRun, String> {
-    let metadata: serde_json::Value =
-        serde_json::from_slice(&store.metadata(run_id)?).map_err(|error| error.to_string())?;
-    Ok(LoadedRun { metadata })
+fn load_run(session: &StoreSession, run_id: &str) -> Result<LoadedRun, String> {
+    Ok(LoadedRun {
+        metadata: session.metadata_value(run_id)?.as_ref().clone(),
+    })
 }
 
-fn metric_values(store: &BenchStore, run_id: &str, metric: &str) -> Result<Vec<f64>, String> {
-    let summary: serde_json::Value =
-        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
-    if metric.starts_with("system.") {
-        let values = summary["system_metrics"][metric]
-            .get("mean")
-            .and_then(serde_json::Value::as_f64)
-            .into_iter()
-            .collect::<Vec<_>>();
-        return Ok(values);
+/// Session-backed fast path for modern summaries. Values are copied into the
+/// per-run cache once and shared by subsequent statistics kernels.
+fn session_metric_values(
+    session: &StoreSession,
+    store: &BenchStore,
+    run_id: &str,
+    metric: &str,
+) -> Result<Vec<f64>, String> {
+    let view = session.run_view(run_id);
+    if let Some(values) = view.values.borrow().get(metric) {
+        return Ok(values.as_ref().clone());
     }
-    let metric = if metric.starts_with("frame.") || metric.starts_with("marker.") {
-        metric.to_owned()
+    let summary = session.summary(run_id)?;
+    let values = if metric.starts_with("system.") {
+        summary
+            .system_metrics
+            .get(metric)
+            .map(|distribution| vec![distribution.mean])
+            .unwrap_or_default()
     } else {
-        format!("frame.{metric}")
+        let key = if metric.starts_with("frame.") || metric.starts_with("marker.") {
+            metric.to_owned()
+        } else {
+            format!("frame.{metric}")
+        };
+        if key == "frame.present_ns"
+            && metric_unavailable_reason(
+                &key,
+                session_event_metadata_values(session, store, run_id)?.get("backend_renderer"),
+            )
+            .is_some()
+        {
+            Vec::new()
+        } else if let Some(points) = summary.timeseries.get(&key) {
+            points.iter().map(|point| point.value).collect()
+        } else {
+            let legacy = legacy_run_values(session, store, run_id)?;
+            legacy
+                .get(key.strip_prefix("frame.").unwrap_or(&key))
+                .cloned()
+                .unwrap_or_default()
+        }
     };
-    if metric_unavailable_reason_for_run(store, run_id, &metric)?.is_some() {
-        return Ok(Vec::new());
+    view.values
+        .borrow_mut()
+        .insert(metric.to_owned(), std::rc::Rc::new(values.clone()));
+    Ok(values)
+}
+
+/// Decode retained raw chunks once and retain every frame metric and marker
+/// counter needed by subsequent metric reads for this run.
+fn legacy_run_values(
+    session: &StoreSession,
+    store: &BenchStore,
+    run_id: &str,
+) -> Result<std::rc::Rc<BTreeMap<String, Vec<f64>>>, String> {
+    let view = session.run_view(run_id);
+    if let Some(values) = view.legacy_values.get() {
+        return Ok(std::rc::Rc::clone(values));
     }
-    if let Some(points) = summary["timeseries"][&metric].as_array() {
-        return Ok(points
-            .iter()
-            .filter_map(|point| point["value"].as_f64())
-            .collect());
-    }
-    if metric.starts_with("marker.") {
-        let mut values = Vec::new();
-        store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
-            for event in chunk {
-                if event.kind == "counter" && event.name == metric {
-                    if let Some(value) = numeric_event_value(event.value.as_ref()) {
-                        values.push(value);
-                    }
-                }
-            }
-            Ok(())
-        })?;
-        return Ok(values);
-    }
-    let field = metric.strip_prefix("frame.").unwrap_or(&metric);
-    let mut values = Vec::new();
+    let mut frames = BTreeMap::<&'static str, Vec<f64>>::new();
     store.for_each_frame_chunk::<FrameRecord>(run_id, |chunk| {
         for frame in chunk {
-            let value = match field {
-                "total_ns" => Some(frame.total_ns as f64),
-                "reactivity_ns" => Some(frame.reactivity_ns as f64),
-                "layout_ns" => Some(frame.layout_ns as f64),
-                "spatial_ns" => Some(frame.spatial_ns as f64),
-                "compile_ns" => Some(frame.compile_ns as f64),
-                "raster_ns" => Some(frame.raster_ns as f64),
-                "present_ns" => Some(frame.present_ns as f64),
-                "present_interval_ns" => frame.present_interval_ns.map(|value| value as f64),
-                "scene_build_ns" => frame.scene_build_ns.map(|value| value as f64),
-                "upload_cpu_ns" => frame.upload_cpu_ns.map(|value| value as f64),
-                "encode_submit_cpu_ns" => frame.encode_submit_cpu_ns.map(|value| value as f64),
-                "renderer_uploaded_bytes" => {
-                    frame.renderer_uploaded_bytes.map(|value| value as f64)
-                }
-                "renderer_chunk_cache_hits" => {
-                    frame.renderer_chunk_cache_hits.map(|value| value as f64)
-                }
-                "renderer_chunk_cache_misses" => {
-                    frame.renderer_chunk_cache_misses.map(|value| value as f64)
-                }
-                "renderer_scene_ops" => frame.renderer_scene_ops.map(|value| value as f64),
-                "renderer_rect_vertices" => frame.renderer_rect_vertices.map(|value| value as f64),
-                "renderer_glyph_vertices" => {
-                    frame.renderer_glyph_vertices.map(|value| value as f64)
-                }
-                "renderer_image_vertices" => {
-                    frame.renderer_image_vertices.map(|value| value as f64)
-                }
-                _ => None,
-            };
-            if let Some(value) = value {
-                values.push(value);
+            collect_frame_samples(&frame, &mut frames);
+        }
+        Ok(())
+    })?;
+    let mut values = frames
+        .into_iter()
+        .map(|(name, values)| (format!("frame.{name}"), values))
+        .collect::<BTreeMap<_, _>>();
+    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
+        for event in chunk {
+            if event.kind != "counter" || !event.name.starts_with("marker.") {
+                continue;
+            }
+            if let Some(value) = numeric_event_value(event.value.as_ref()) {
+                values.entry(event.name.clone()).or_default().push(value);
             }
         }
         Ok(())
     })?;
-    Ok(values)
+    let _ = view.legacy_values.set(std::rc::Rc::new(values));
+    Ok(std::rc::Rc::clone(
+        view.legacy_values
+            .get()
+            .expect("legacy values were just cached"),
+    ))
 }
 
 fn process_rss_samples(store: &BenchStore, run_id: &str) -> Result<Vec<f64>, String> {
@@ -4414,6 +4558,20 @@ fn process_rss_samples(store: &BenchStore, run_id: &str) -> Result<Vec<f64>, Str
     Ok(samples)
 }
 
+fn session_process_rss_samples(
+    session: &StoreSession,
+    store: &BenchStore,
+    run_id: &str,
+) -> Result<Vec<f64>, String> {
+    let view = session.run_view(run_id);
+    if let Some(samples) = view.process_rss.get() {
+        return Ok(samples.as_ref().clone());
+    }
+    let samples = process_rss_samples(store, run_id)?;
+    let _ = view.process_rss.set(std::rc::Rc::new(samples.clone()));
+    Ok(samples)
+}
+
 fn metric_unavailable_reason(metric: &str, renderer: Option<&BenchValue>) -> Option<&'static str> {
     match (metric, renderer) {
         ("frame.present_ns", Some(BenchValue::String(renderer))) if renderer == "wgpu" => {
@@ -4423,14 +4581,13 @@ fn metric_unavailable_reason(metric: &str, renderer: Option<&BenchValue>) -> Opt
     }
 }
 
-fn metric_unavailable_reason_for_run(
+fn session_metric_unavailable_reason(
+    session: &StoreSession,
     store: &BenchStore,
     run_id: &str,
     metric: &str,
 ) -> Result<Option<String>, String> {
     if metric.starts_with("system.") {
-        let summary: serde_json::Value =
-            serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
         let key = if metric == "system.gpu_utilization_pct" {
             "gpu_telemetry_status"
         } else if metric == "system.process_start_to_first_render_ns" {
@@ -4438,17 +4595,19 @@ fn metric_unavailable_reason_for_run(
         } else {
             "process_cpu_status"
         };
-        return Ok(summary["metadata"][key]
-            .get("String")
-            .and_then(serde_json::Value::as_str)
-            .or_else(|| summary["metadata"][key].as_str())
-            .map(str::to_owned));
+        let summary = session.summary(run_id)?;
+        return Ok(summary.metadata.get(key).and_then(|value| match value {
+            BenchValue::String(reason) => Some(reason.clone()),
+            _ => None,
+        }));
     }
-    if metric != "frame.present_ns" {
-        return Ok(None);
+    if metric == "frame.present_ns" {
+        let backend = session_event_metadata_values(session, store, run_id)?;
+        return Ok(
+            metric_unavailable_reason(metric, backend.get("backend_renderer")).map(str::to_owned),
+        );
     }
-    let backend = event_metadata_values(store, run_id)?;
-    Ok(metric_unavailable_reason(metric, backend.get("backend_renderer")).map(str::to_owned))
+    Ok(None)
 }
 
 fn collect_frame_samples(frame: &FrameRecord, samples: &mut BTreeMap<&'static str, Vec<f64>>) {
@@ -4609,20 +4768,20 @@ fn named_summary_json(samples: &BTreeMap<String, Vec<f64>>) -> serde_json::Value
     serde_json::Value::Object(entries)
 }
 
-fn validate_run(store_root: &std::path::Path, run_id: &str) -> Result<(), String> {
-    validate_run_with_output(store_root, run_id, true)
+fn validate_run(session: &StoreSession, run_id: &str) -> Result<(), String> {
+    validate_run_with_output(session, run_id, true)
 }
 
-fn validate_run_quiet(store_root: &std::path::Path, run_id: &str) -> Result<(), String> {
-    validate_run_with_output(store_root, run_id, false)
+fn validate_run_quiet(session: &StoreSession, run_id: &str) -> Result<(), String> {
+    validate_run_with_output(session, run_id, false)
 }
 
 fn validate_run_with_output(
-    store_root: &std::path::Path,
+    session: &StoreSession,
     run_id: &str,
     print_success: bool,
 ) -> Result<(), String> {
-    let store = BenchStore::open(store_root)?;
+    let store = session.store()?;
     validate_run_in_store(&store, run_id, print_success)
 }
 
@@ -5618,6 +5777,10 @@ fn git_output_at(directory: &std::path::Path, args: &[&str]) -> Result<String, S
 mod tests {
     use super::*;
 
+    fn session(root: &std::path::Path) -> StoreSession {
+        StoreSession::new(root.to_path_buf())
+    }
+
     #[test]
     fn frame_budget_percent_uses_the_pacing_period() {
         let percent = budget_percent(2_833_333.0, Some(60)).unwrap();
@@ -5736,7 +5899,8 @@ mod tests {
             )
             .unwrap();
         drop(store);
-        assert!(validate_run(&root, "summary-complete").is_ok());
+        let session = session(&root);
+        assert!(validate_run(&session, "summary-complete").is_ok());
 
         let store = BenchStore::open(&root).unwrap();
         store.ensure_run("summary-incomplete").unwrap();
@@ -5756,7 +5920,7 @@ mod tests {
             )
             .unwrap();
         drop(store);
-        assert!(validate_run(&root, "summary-incomplete")
+        assert!(validate_run(&session, "summary-incomplete")
             .unwrap_err()
             .contains("not marked complete"));
         std::fs::remove_dir_all(root).unwrap();
@@ -6206,19 +6370,20 @@ mod tests {
         );
         drop(store);
 
-        let validation = validate_run(&run, "test-run");
+        let session = session(&run);
+        let validation = validate_run(&session, "test-run");
         assert!(validation.is_ok(), "{validation:?}");
         let store = BenchStore::open(&run).unwrap();
         store.write_event_chunk("test-run", 0, &events).unwrap();
         store.flush().unwrap();
         drop(store);
-        let comparison = compare_runs(&run, "test-run", "test-run", false, 5.0);
+        let comparison = compare_runs(&session, "test-run", "test-run", false, 5.0);
         assert!(comparison.is_ok(), "{comparison:?}");
-        assert!(compare_runs(&run, "test-run", "large-run", false, 5.0)
+        assert!(compare_runs(&session, "test-run", "large-run", false, 5.0)
             .unwrap_err()
             .contains("scenario workload parameters"));
         scale_runs(
-            &run,
+            &session,
             "logical_rows",
             "frame.total_ns",
             &["test-run".into(), "large-run".into()],
@@ -6238,7 +6403,7 @@ mod tests {
             .unwrap();
         store.flush().unwrap();
         drop(store);
-        let mismatch_validation = validate_run(&run, "test-run").unwrap_err();
+        let mismatch_validation = validate_run(&session, "test-run").unwrap_err();
         assert!(
             mismatch_validation.contains("expected 251"),
             "{mismatch_validation}"
@@ -6252,7 +6417,7 @@ mod tests {
             .unwrap();
         store.flush().unwrap();
         drop(store);
-        assert!(validate_run(&run, "test-run")
+        assert!(validate_run(&session, "test-run")
             .unwrap_err()
             .contains("absent_field"));
         let store = BenchStore::open(&run).unwrap();
@@ -6267,7 +6432,7 @@ mod tests {
             .unwrap();
         store.flush().unwrap();
         drop(store);
-        let action_validation = validate_run(&run, "test-run").unwrap_err();
+        let action_validation = validate_run(&session, "test-run").unwrap_err();
         assert!(
             action_validation.contains("missing_action"),
             "{action_validation}"
@@ -6284,10 +6449,10 @@ mod tests {
             .unwrap();
         store.flush().unwrap();
         drop(store);
-        assert!(compare_runs(&run, "test-run", "test-run", false, 5.0)
+        assert!(compare_runs(&session, "test-run", "test-run", false, 5.0)
             .unwrap_err()
             .contains("dirty-tree"));
-        assert!(compare_runs(&run, "test-run", "test-run", true, 5.0).is_ok());
+        assert!(compare_runs(&session, "test-run", "test-run", true, 5.0).is_ok());
         let store = BenchStore::open(&run).unwrap();
         store.ensure_run("partial-run").unwrap();
         store
@@ -6305,7 +6470,7 @@ mod tests {
         assert_eq!(store.status("failed-run").unwrap(), "failed");
         store.remove_run("failed-run").unwrap();
         drop(store);
-        assert!(validate_run(&run, "partial-run")
+        assert!(validate_run(&session, "partial-run")
             .unwrap_err()
             .contains("not marked complete"));
         fs::remove_dir_all(run).unwrap();
@@ -6445,7 +6610,7 @@ mod tests {
             );
         }
         assert!(matches!(
-            resolve_show_target(&["scroll".into()], &manifest, &store).unwrap(),
+            resolve_show_target(&["scroll".into()], &manifest, &session(&store)).unwrap(),
             ShowTarget::View {
                 namespace: Some(namespace),
                 include_reports: true,
@@ -6453,7 +6618,7 @@ mod tests {
             } if namespace == "scroll"
         ));
         assert!(matches!(
-            resolve_show_target(&["scroll.stats".into()], &manifest, &store).unwrap(),
+            resolve_show_target(&["scroll.stats".into()], &manifest, &session(&store)).unwrap(),
             ShowTarget::View {
                 namespace: Some(namespace),
                 include_reports: false,
@@ -6461,14 +6626,14 @@ mod tests {
             } if namespace == "scroll"
         ));
         assert!(matches!(
-            resolve_show_target(&["scroll.report".into()], &manifest, &store).unwrap(),
+            resolve_show_target(&["scroll.report".into()], &manifest, &session(&store)).unwrap(),
             ShowTarget::Reports(namespace) if namespace == "scroll"
         ));
         assert!(matches!(
             resolve_show_target(
                 &["scroll.scenario.virtual_scroll".into()],
                 &manifest,
-                &store
+                &session(&store)
             )
             .unwrap(),
             ShowTarget::View {
@@ -6715,7 +6880,7 @@ mod tests {
 
         drop(store);
         let groups = complete_scenario_run_groups(
-            &root,
+            &session(&root),
             "demo.scenario",
             &BTreeMap::from([(
                 "virtual_logical_rows".into(),
