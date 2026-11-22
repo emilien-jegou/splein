@@ -561,53 +561,25 @@ fn complete_scenario_run_groups(
     scenario: &str,
     parameters: &BTreeMap<String, config::ParameterValue>,
 ) -> Result<Vec<Vec<String>>, String> {
-    let store = session.store()?;
-    let mut groups: BTreeMap<String, (u64, serde_json::Value, BTreeMap<u64, String>)> =
-        BTreeMap::new();
-    for run_id in session.run_ids()?.iter() {
-        if store.status(run_id)? != "complete" {
-            continue;
-        }
-        let metadata: serde_json::Value =
-            serde_json::from_slice(&store.metadata(run_id)?).map_err(|e| e.to_string())?;
-        if !metadata["scenarios"]
-            .as_array()
-            .is_some_and(|items| items.iter().any(|item| item.as_str() == Some(scenario)))
-        {
-            continue;
-        }
+    let parameter_key = serde_json::to_string(parameters).map_err(|error| error.to_string())?;
+    let ledger = session.run_ledger()?;
+    let selection = (scenario.to_owned(), parameter_key);
+    let entries = ledger.by_selection.get(&selection);
+    let mut groups =
+        BTreeMap::<String, (u64, std::rc::Rc<serde_json::Value>, BTreeMap<u64, String>)>::new();
+    for entry in entries.into_iter().flatten() {
+        let metadata = &entry.metadata;
         let repetition = metadata["repetition_index"]
             .as_u64()
-            .ok_or_else(|| format!("run {run_id:?} has no repetition index"))?;
-        let serialized_parameters =
-            serde_json::to_value(parameters).map_err(|error| error.to_string())?;
-        let stored_parameters = metadata
-            .get("scenario_parameters")
-            .filter(|value| value.is_object())
-            .cloned()
-            .or_else(|| infer_legacy_scenario_parameters(run_id, scenario, parameters, repetition));
-        let Some(stored_parameters) = stored_parameters else {
-            continue;
-        };
-        if stored_parameters != serialized_parameters {
-            continue;
-        }
+            .ok_or_else(|| format!("run {:?} has no repetition index", entry.run_id))?;
         let started = metadata["started_unix_ns"]
             .as_u64()
-            .ok_or_else(|| format!("run {run_id:?} has no valid started_unix_ns"))?;
-        let mut key_metadata = metadata.clone();
-        key_metadata["started_unix_ns"] = serde_json::Value::Null;
-        key_metadata["repetition_index"] = serde_json::Value::Null;
-        key_metadata["scenario_parameters"] = stored_parameters;
-        if metadata.get("run_group_id").is_none() {
-            key_metadata["run_group_id"] = serde_json::Value::String(run_id.to_string());
-        }
-        let key = serde_json::to_string(&key_metadata).map_err(|e| e.to_string())?;
-        let entry = groups
-            .entry(key)
-            .or_insert_with(|| (started, metadata.clone(), BTreeMap::new()));
-        entry.0 = entry.0.min(started);
-        if entry.2.insert(repetition, run_id.to_string()).is_some() {
+            .ok_or_else(|| format!("run {:?} has no valid started_unix_ns", entry.run_id))?;
+        let group = groups
+            .entry(entry.group_key.clone())
+            .or_insert_with(|| (started, std::rc::Rc::clone(metadata), BTreeMap::new()));
+        group.0 = group.0.min(started);
+        if group.2.insert(repetition, entry.run_id.clone()).is_some() {
             return Err(format!(
                 "duplicate repetition {repetition} in a completed run group"
             ));
@@ -615,45 +587,22 @@ fn complete_scenario_run_groups(
     }
 
     let mut complete = Vec::new();
-    for (_, (started, metadata, runs)) in groups {
+    for (group_key, (started, metadata, runs)) in groups {
         let expected = metadata["repetitions"]
             .as_u64()
             .ok_or_else(|| "scenario run metadata has no repetition count".to_owned())?;
         if runs.len() as u64 == expected && (1..=expected).all(|index| runs.contains_key(&index)) {
-            complete.push((started, runs.into_values().collect::<Vec<_>>()));
+            complete.push((
+                started,
+                group_key.clone(),
+                runs.into_values().collect::<Vec<_>>(),
+            ));
         }
     }
-    complete.sort_by_key(|(started, _)| *started);
-    Ok(complete.into_iter().map(|(_, runs)| runs).collect())
-}
-
-fn infer_legacy_scenario_parameters(
-    run_id: &str,
-    scenario: &str,
-    requested: &BTreeMap<String, config::ParameterValue>,
-    repetition: u64,
-) -> Option<serde_json::Value> {
-    if requested.is_empty() {
-        return Some(serde_json::json!({}));
-    }
-    if requested.len() != 1 {
-        return None;
-    }
-    let marker = format!("-{scenario}");
-    let start = run_id.rfind(&marker)?.checked_add(marker.len())?;
-    let suffix = run_id[start..].strip_suffix(&format!("-rep{repetition}"))?;
-    let raw_value = suffix.strip_prefix('-')?;
-    let (name, expected) = requested.iter().next()?;
-    let value = match expected {
-        config::ParameterValue::Bool(_) => serde_json::Value::Bool(raw_value.parse().ok()?),
-        config::ParameterValue::I64(_) => serde_json::Value::from(raw_value.parse::<i64>().ok()?),
-        config::ParameterValue::U64(_) => serde_json::Value::from(raw_value.parse::<u64>().ok()?),
-        config::ParameterValue::F64(_) => {
-            serde_json::Number::from_f64(raw_value.parse().ok()?).map(serde_json::Value::Number)?
-        }
-        config::ParameterValue::String(_) => serde_json::Value::String(raw_value.to_owned()),
-    };
-    Some(serde_json::json!({ name: value }))
+    // The grouped BTreeMap restores canonical-key tie order; stable sorting by
+    // start preserves that order for equal timestamps.
+    complete.sort_by_key(|(started, _, _)| *started);
+    Ok(complete.into_iter().map(|(_, _, runs)| runs).collect())
 }
 
 #[derive(Default)]
@@ -6741,12 +6690,44 @@ mod tests {
         let add_run = |id: &str, group: &str, repetition: u64, started: u64, rows: u64| {
             let metadata = serde_json::json!({
                 "schema_version": 3,
+                "manifest_schema_version": 6,
+                "manifest_git_blob": "manifest",
+                "target_id": "demo",
+                "package": "demo",
+                "binary": null,
                 "scenarios": ["demo.scenario"],
+                "tags": [],
+                "required_metadata": [],
+                "required_actions": [],
+                "demanded_markers": [],
+                "demanded_metrics": [],
+                "timeseries": [],
                 "started_unix_ns": started,
                 "repetition_index": repetition,
                 "repetitions": 2,
                 "run_group_id": group,
                 "scenario_parameters": {"virtual_logical_rows": rows},
+                "warmup_frames": 0,
+                "sample_frames": 1,
+                "pacing_hz": 60,
+                "timeout_seconds": 10,
+                "target_environment": {},
+                "git_sha": "commit",
+                "git_branch": "branch",
+                "dirty_tree": false,
+                "os": "test",
+                "kernel": null,
+                "arch": "test",
+                "cpu_model": null,
+                "logical_cpu_count": null,
+                "memory_total_bytes": null,
+                "rustc": "test",
+                "cargo_version": "test",
+                "target_triple": "test",
+                "cargo_lock_git_blob": "lock",
+                "profile": "test",
+                "features": "",
+                "launch": "test",
             });
             store.ensure_run(id).unwrap();
             store
@@ -6776,32 +6757,6 @@ mod tests {
         .unwrap();
         assert_eq!(groups, vec![vec!["old-1", "old-2"], vec!["new-1", "new-2"]]);
         std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn legacy_run_ids_recover_the_single_workload_parameter() {
-        let requested = BTreeMap::from([(
-            "virtual_logical_rows".to_owned(),
-            config::ParameterValue::U64(1000),
-        )]);
-        assert_eq!(
-            infer_legacy_scenario_parameters(
-                "1795308740263151553-scroll-demo-bench-scroll-demo.frame-1000-rep1",
-                "scroll-demo.frame",
-                &requested,
-                1,
-            ),
-            Some(serde_json::json!({ "virtual_logical_rows": 1000 }))
-        );
-        assert_eq!(
-            infer_legacy_scenario_parameters(
-                "run-scroll-demo.resize_ramp-rep1",
-                "scroll-demo.resize_ramp",
-                &BTreeMap::new(),
-                1
-            ),
-            Some(serde_json::json!({}))
-        );
     }
 
     #[test]

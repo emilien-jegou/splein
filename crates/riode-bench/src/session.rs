@@ -134,6 +134,16 @@ pub(super) struct LegacyRunData {
     pub(super) process_rss: Vec<f64>,
 }
 
+pub(super) struct LedgerRun {
+    pub(super) run_id: String,
+    pub(super) metadata: Rc<serde_json::Value>,
+    pub(super) group_key: String,
+}
+
+pub(super) struct RunLedger {
+    pub(super) by_selection: BTreeMap<(String, String), Vec<LedgerRun>>,
+}
+
 impl RunView {
     fn new() -> Self {
         Self {
@@ -212,6 +222,7 @@ pub(super) struct StoreSession {
     db: RefCell<Option<BenchStore>>,
     run_ids: RefCell<Option<Rc<Vec<String>>>>,
     run_views: RefCell<BTreeMap<String, Rc<RunView>>>,
+    ledger: RefCell<Option<Rc<RunLedger>>>,
 }
 
 impl StoreSession {
@@ -221,6 +232,7 @@ impl StoreSession {
             db: RefCell::new(None),
             run_ids: RefCell::new(None),
             run_views: RefCell::new(BTreeMap::new()),
+            ledger: RefCell::new(None),
         }
     }
 
@@ -310,10 +322,54 @@ impl StoreSession {
         Ok(ids)
     }
 
+    pub(super) fn run_ledger(&self) -> Result<Rc<RunLedger>, String> {
+        if let Some(ledger) = self.ledger.borrow().as_ref() {
+            return Ok(Rc::clone(ledger));
+        }
+        let mut by_selection = BTreeMap::<(String, String), Vec<LedgerRun>>::new();
+        for run_id in self.run_ids()?.iter() {
+            if self.status(run_id)? != "complete" {
+                continue;
+            }
+            let metadata = self.metadata_value(run_id)?;
+            let scenarios = metadata["scenarios"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(serde_json::Value::as_str);
+            let parameters = &metadata["scenario_parameters"];
+            let parameter_key =
+                serde_json::to_string(parameters).map_err(|error| error.to_string())?;
+            let mut key_metadata = metadata.as_ref().clone();
+            key_metadata["started_unix_ns"] = serde_json::Value::Null;
+            key_metadata["repetition_index"] = serde_json::Value::Null;
+            key_metadata["scenario_parameters"] = parameters.clone();
+            if metadata.get("run_group_id").is_none() {
+                key_metadata["run_group_id"] = serde_json::Value::String(run_id.to_owned());
+            }
+            let group_key =
+                serde_json::to_string(&key_metadata).map_err(|error| error.to_string())?;
+            for scenario in scenarios {
+                by_selection
+                    .entry((scenario.to_owned(), parameter_key.clone()))
+                    .or_default()
+                    .push(LedgerRun {
+                        run_id: run_id.to_owned(),
+                        metadata: Rc::clone(&metadata),
+                        group_key: group_key.clone(),
+                    });
+            }
+        }
+        let ledger = Rc::new(RunLedger { by_selection });
+        *self.ledger.borrow_mut() = Some(Rc::clone(&ledger));
+        Ok(ledger)
+    }
+
     /// Drops the cached handle and census before in-process recording.
     pub(super) fn close(&self) {
         *self.db.borrow_mut() = None;
         *self.run_ids.borrow_mut() = None;
         self.run_views.borrow_mut().clear();
+        *self.ledger.borrow_mut() = None;
     }
 }
