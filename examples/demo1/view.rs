@@ -184,6 +184,7 @@ fn conditional_visibility_compile_probe() {
                 clip=true
                 absolute=true
                 anchor="center"
+                aspect_ratio=1.5
                 col
             }
             if @level > 1 {

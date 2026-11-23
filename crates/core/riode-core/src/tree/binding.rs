@@ -37,6 +37,7 @@ pub struct DynamicGroupLayout {
     pub clip: bool,
     pub is_absolute: bool,
     pub anchor: Option<Anchor>,
+    pub aspect_ratio: Option<f32>,
 }
 
 impl DynamicBindings {
@@ -144,6 +145,7 @@ impl NodeBindings {
         clip: &mut bool,
         is_absolute: &mut bool,
         anchor: &mut Option<Anchor>,
+        aspect_ratio: &mut Option<f32>,
     ) -> bool {
         let Some(binding) = self
             .inner
@@ -176,6 +178,10 @@ impl NodeBindings {
         }
         if *anchor != fresh.anchor {
             *anchor = fresh.anchor;
+            changed = true;
+        }
+        if *aspect_ratio != fresh.aspect_ratio {
+            *aspect_ratio = fresh.aspect_ratio;
             changed = true;
         }
         changed

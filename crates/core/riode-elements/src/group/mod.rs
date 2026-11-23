@@ -326,6 +326,14 @@ impl GroupElement {
         });
         self
     }
+    pub fn aspect_ratio(mut self, ratio: impl Into<Option<f32>>) -> Self {
+        self.aspect_ratio = ratio.into();
+        self
+    }
+    pub fn aspect_ratio_when(mut self, condition: impl Fn() -> bool + 'static, ratio: f32) -> Self {
+        self.push_conditional_layout(condition, move |layout| layout.aspect_ratio = Some(ratio));
+        self
+    }
     pub fn z_index<P: IntoProp<i32>>(mut self, z: P) -> Self {
         self.z_index = Some(z.into_prop());
         self
@@ -762,6 +770,7 @@ impl GroupElement {
                 clip: self.clip,
                 is_absolute: self.is_absolute,
                 anchor: self.anchor,
+                aspect_ratio: self.aspect_ratio,
             };
             let conditional_layout = self.conditional_layout.clone();
             Rc::new(move || {

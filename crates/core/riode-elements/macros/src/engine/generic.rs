@@ -65,6 +65,7 @@ pub fn is_group_builtin(key: &str) -> bool {
             | "height"
             | "w"
             | "h"
+            | "aspect_ratio"
             | "transform"
             | "shape"
             | "material"
@@ -159,6 +160,7 @@ mod builtin_tests {
             "height",
             "w",
             "h",
+            "aspect_ratio",
             "transform",
             "shape",
             "material",
@@ -319,6 +321,7 @@ fn lower_conditional_attributes(
                             | "clip"
                             | "absolute"
                             | "anchor"
+                            | "aspect_ratio"
                             | "col"
                             | "row"
                             | "align"
@@ -436,6 +439,10 @@ fn lower_conditional_attributes(
                 }
                 if matches!(target, "g" | "group") && key == "anchor" {
                     lowered.push(quote! { .anchor_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "aspect_ratio" {
+                    lowered.push(quote! { .aspect_ratio_when(move || #condition, #value) });
                     continue;
                 }
                 if matches!(target, "g" | "group") && key == "col" {

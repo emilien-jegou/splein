@@ -192,6 +192,7 @@ impl GroupDef {
                 &mut n.style.clip,
                 &mut n.style.is_absolute,
                 &mut n.style.anchor,
+                &mut n.style.aspect_ratio,
             );
             let _ = b.update_presence(&mut n.state.core.presence);
             if m_sub.is_some() {
