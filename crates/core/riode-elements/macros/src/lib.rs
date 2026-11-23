@@ -5,11 +5,12 @@
 use proc_macro::TokenStream;
 use syn::{parse_macro_input, DeriveInput};
 
-mod preshape;
 mod engine;
+mod preshape;
 mod view_props;
 mod primitives {
     pub mod attr;
+    pub mod prop_syntax;
 }
 
 /// RSX over the element builder DSL.

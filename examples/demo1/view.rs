@@ -16,6 +16,11 @@ pub fn build_ui() -> GroupElement {
     let active = use_signal(false);
     let click_active = active.clone();
 
+    // Compile-only RSX probe for prop-owned literal parsing; not mounted.
+    if false {
+        let _ = view! { <g scroll="horizontal" /> };
+    }
+
     view! {
         <g
             col
@@ -189,7 +194,7 @@ fn conditional_visibility_compile_probe() {
                 overscroll=8.0
                 isolate_children=true
                 is_overlay=true
-                scroll={ScrollAxis::Vertical}
+                scroll="vertical"
                 col
             }
             if @level > 1 {
