@@ -16,10 +16,12 @@ pub fn Page() -> impl IntoElement {
 pub fn build_ui() -> GroupElement {
     let active = use_signal(false);
     let click_active = active.clone();
+    let background_color = Color::WHITE;
+    let layout_direction = riode::foundation::Direction::Vertical;
 
     // Compile-only RSX probe for prop-owned literal parsing; not mounted.
     if false {
-        let _ = view! { <g scroll="horizontal" /> };
+        let _ = view! { <g scroll=horizontal /> };
         let _ = view! {
             <g
                 width="50%"
@@ -27,18 +29,18 @@ pub fn build_ui() -> GroupElement {
                 margin="4px 8px"
                 padding="2px"
                 z="3"
-                direction="column"
-                alignment="stretch"
+                direction=column
+                alignment=stretch
                 distribution="space-between"
                 flow_wrap="wrap"
-                anchor="top-left"
+                anchor=center
                 hit_test="opaque"
                 clip="false"
                 gap="8px"
                 overscroll="12px"
                 layout_presence="placeholder"
-                fill="#336699"
-                blend="multiply"
+                fill=background_color
+                blend=multiply
                 opacity="0.5"
                 rounded="8px"
                 material={[Fill::solid(Color::WHITE)]}
@@ -46,11 +48,12 @@ pub fn build_ui() -> GroupElement {
                 effect={[]}
             />
         };
+        let _ = view! { <g direction=layout_direction /> };
         let _ = view! {
             <text
-                align="center"
-                wrap="balance"
-                overflow="ellipsis"
+                align=center
+                wrap=balance
+                overflow=ellipsis
                 decoration="underline | overline"
                 line_height="120%"
                 color="#336699"
@@ -59,7 +62,7 @@ pub fn build_ui() -> GroupElement {
                 max_lines="2"
             >"compile probe"</text>
         };
-        let _ = view! { <img fit="contain" /> };
+        let _ = view! { <img fit=contain /> };
     }
 
     view! {

@@ -2,7 +2,7 @@
 
 use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::quote;
-use rstml::node::KeyedAttribute;
+use rstml::node::{KVAttributeValue, KeyedAttribute, KeyedAttributeValue};
 
 type Parser = fn(&KeyedAttribute) -> syn::Result<Option<TokenStream2>>;
 
@@ -117,14 +117,42 @@ const IMAGE_DEFINITIONS: &[PropSyntax] = prop_syntax!(Image,
     "margin" => parse_margin,
 );
 
-fn literal_string(attr: &KeyedAttribute) -> Option<(String, Span)> {
-    match crate::primitives::attr::attr_expr(attr)? {
-        syn::Expr::Lit(syn::ExprLit {
-            lit: syn::Lit::Str(value),
-            ..
-        }) => Some((value.value(), value.span())),
-        _ => None,
+fn literal_value(attr: &KeyedAttribute) -> Option<(String, Span)> {
+    if let Some(syn::Expr::Lit(syn::ExprLit {
+        lit: syn::Lit::Str(value),
+        ..
+    })) = crate::primitives::attr::attr_expr(attr)
+    {
+        return Some((value.value(), value.span()));
     }
+    // A single bare keyword is convenient syntax (`scroll=vertical`). Only
+    // reinterpret a direct path token; braces and qualified Rust paths remain
+    // explicit Rust expressions.
+    let KeyedAttributeValue::Value(value) = &attr.possible_value else {
+        return None;
+    };
+    let KVAttributeValue::Expr(syn::Expr::Path(path)) = &value.value else {
+        return None;
+    };
+    if path.qself.is_some() || path.path.leading_colon.is_some() || path.path.segments.len() != 1 {
+        return None;
+    }
+    let ident = &path.path.segments[0].ident;
+    Some((ident.to_string(), ident.span()))
+}
+
+fn is_bare_path(attr: &KeyedAttribute) -> bool {
+    matches!(
+        &attr.possible_value,
+        KeyedAttributeValue::Value(value)
+            if matches!(
+                &value.value,
+                KVAttributeValue::Expr(syn::Expr::Path(path))
+                    if path.qself.is_none()
+                        && path.path.leading_colon.is_none()
+                        && path.path.segments.len() == 1
+            )
+    )
 }
 
 fn error(span: Span, prop: &str, input: &str, expected: &str) -> syn::Error {
@@ -146,7 +174,7 @@ fn parse_enum(
     variants: &[(&str, &[&str])],
     ty: TokenStream2,
 ) -> syn::Result<Option<TokenStream2>> {
-    let Some((input, span)) = literal_string(attr) else {
+    let Some((input, span)) = literal_value(attr) else {
         return Ok(None);
     };
     let normalized = input
@@ -300,7 +328,7 @@ fn parse_integer(
     min: i64,
     max: i64,
 ) -> syn::Result<Option<TokenStream2>> {
-    let Some((input, span)) = literal_string(attr) else {
+    let Some((input, span)) = literal_value(attr) else {
         return Ok(None);
     };
     let value = input
@@ -346,7 +374,7 @@ fn float_literal(value: f32, span: Span, prop: &str, input: &str) -> syn::Result
 }
 
 fn parse_number(attr: &KeyedAttribute) -> syn::Result<Option<TokenStream2>> {
-    let Some((input, span)) = literal_string(attr) else {
+    let Some((input, span)) = literal_value(attr) else {
         return Ok(None);
     };
     let value = input
@@ -357,7 +385,7 @@ fn parse_number(attr: &KeyedAttribute) -> syn::Result<Option<TokenStream2>> {
 }
 
 fn parse_px(attr: &KeyedAttribute) -> syn::Result<Option<TokenStream2>> {
-    let Some((input, span)) = literal_string(attr) else {
+    let Some((input, span)) = literal_value(attr) else {
         return Ok(None);
     };
     let value = input
@@ -371,7 +399,7 @@ fn parse_px(attr: &KeyedAttribute) -> syn::Result<Option<TokenStream2>> {
 }
 
 fn parse_size(attr: &KeyedAttribute) -> syn::Result<Option<TokenStream2>> {
-    let Some((input, span)) = literal_string(attr) else {
+    let Some((input, span)) = literal_value(attr) else {
         return Ok(None);
     };
     let value = input.trim();
@@ -416,7 +444,7 @@ fn parse_size(attr: &KeyedAttribute) -> syn::Result<Option<TokenStream2>> {
 }
 
 fn parse_ratio(attr: &KeyedAttribute) -> syn::Result<Option<TokenStream2>> {
-    let Some((input, span)) = literal_string(attr) else {
+    let Some((input, span)) = literal_value(attr) else {
         return Ok(None);
     };
     let ratio = if let Some((a, b)) = input.split_once('/').or_else(|| input.split_once(':')) {
@@ -431,7 +459,7 @@ fn parse_ratio(attr: &KeyedAttribute) -> syn::Result<Option<TokenStream2>> {
 }
 
 fn parse_bool(attr: &KeyedAttribute) -> syn::Result<Option<TokenStream2>> {
-    let Some((input, span)) = literal_string(attr) else {
+    let Some((input, span)) = literal_value(attr) else {
         return Ok(None);
     };
     match input.trim().to_ascii_lowercase().as_str() {
@@ -454,7 +482,7 @@ fn parse_box_spacing(
     name: &str,
     ty: TokenStream2,
 ) -> syn::Result<Option<TokenStream2>> {
-    let Some((input, span)) = literal_string(attr) else {
+    let Some((input, span)) = literal_value(attr) else {
         return Ok(None);
     };
     let values = input
@@ -483,7 +511,7 @@ fn parse_box_spacing(
 }
 
 fn parse_color(attr: &KeyedAttribute) -> syn::Result<Option<TokenStream2>> {
-    let Some((input, span)) = literal_string(attr) else {
+    let Some((input, span)) = literal_value(attr) else {
         return Ok(None);
     };
     let value = input.trim().to_ascii_lowercase();
@@ -590,7 +618,7 @@ fn parse_text_overflow(attr: &KeyedAttribute) -> syn::Result<Option<TokenStream2
 }
 
 fn parse_text_decoration(attr: &KeyedAttribute) -> syn::Result<Option<TokenStream2>> {
-    let Some((input, span)) = literal_string(attr) else {
+    let Some((input, span)) = literal_value(attr) else {
         return Ok(None);
     };
     if input.trim().eq_ignore_ascii_case("none") {
@@ -625,7 +653,7 @@ fn parse_text_decoration(attr: &KeyedAttribute) -> syn::Result<Option<TokenStrea
 }
 
 fn parse_line_height(attr: &KeyedAttribute) -> syn::Result<Option<TokenStream2>> {
-    let Some((input, span)) = literal_string(attr) else {
+    let Some((input, span)) = literal_value(attr) else {
         return Ok(None);
     };
     let text = input.trim();
@@ -736,16 +764,20 @@ pub fn lower_prop_value(
         "img" | "image" => Target::Image,
         _ => return Ok(None),
     };
-    GROUP_DEFINITIONS
+    let definition = GROUP_DEFINITIONS
         .iter()
         .find(|definition| definition.target == target && definition.name == name)
-        .map(|definition| (definition.parse)(attr))
         .or_else(|| {
             TEXT_DEFINITIONS
                 .iter()
                 .chain(IMAGE_DEFINITIONS)
                 .find(|definition| definition.target == target && definition.name == name)
-                .map(|definition| (definition.parse)(attr))
-        })
-        .unwrap_or(Ok(None))
+        });
+    let Some(definition) = definition else {
+        return Ok(None);
+    };
+    match (definition.parse)(attr) {
+        Err(_) if is_bare_path(attr) => Ok(None),
+        result => result,
+    }
 }
