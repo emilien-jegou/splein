@@ -1,5 +1,7 @@
 // Single responsibility: Generic dynamic property abstraction supporting values, signals, and computations.
 
+use crate::foundation::BlendMode;
+use crate::foundation::Color;
 use crate::reactive::computed::Computed;
 use crate::reactive::context::Ctx;
 use crate::reactive::signal::Signal;
@@ -129,6 +131,36 @@ impl IntoPropValue<bool> for bool {
     }
 }
 
+impl IntoPropValue<()> for () {
+    fn into_prop_value(self) -> Prop<()> {
+        Prop::Static(self)
+    }
+}
+
+impl IntoPropValue<Color> for Color {
+    fn into_prop_value(self) -> Prop<Color> {
+        Prop::Static(self)
+    }
+}
+
+impl IntoPropValue<Color> for u32 {
+    fn into_prop_value(self) -> Prop<Color> {
+        Prop::Static(Color::from(self))
+    }
+}
+
+impl IntoPropValue<Color> for i32 {
+    fn into_prop_value(self) -> Prop<Color> {
+        Prop::Static(Color::from(self))
+    }
+}
+
+impl IntoPropValue<BlendMode> for BlendMode {
+    fn into_prop_value(self) -> Prop<BlendMode> {
+        Prop::Static(self)
+    }
+}
+
 impl<T: Clone + 'static> IntoPropValue<T> for Signal<T> {
     fn into_prop_value(self) -> Prop<T> {
         Prop::Dynamic(Rc::new(move || self.get()))
@@ -156,6 +188,73 @@ impl<T: Clone + 'static> IntoPropValue<Option<T>> for Option<T> {
 impl<T: Clone + 'static, F: Fn() -> T + 'static> IntoPropValue<T> for F {
     fn into_prop_value(self) -> Prop<T> {
         Prop::Dynamic(Rc::new(self))
+    }
+}
+
+impl<A, B, IA, IB> IntoPropValue<(A, B)> for (IA, IB)
+where
+    A: Clone + 'static,
+    B: Clone + 'static,
+    IA: IntoPropValue<A>,
+    IB: IntoPropValue<B>,
+{
+    fn into_prop_value(self) -> Prop<(A, B)> {
+        let (a, b) = self;
+        let a = a.into_prop_value();
+        let b = b.into_prop_value();
+        match (a, b) {
+            (Prop::Static(a), Prop::Static(b)) => Prop::Static((a, b)),
+            (a, b) => Prop::Dynamic(Rc::new(move || (a.evaluate(), b.evaluate()))),
+        }
+    }
+}
+
+impl<A, B, C, IA, IB, IC> IntoPropValue<(A, B, C)> for (IA, IB, IC)
+where
+    A: Clone + 'static,
+    B: Clone + 'static,
+    C: Clone + 'static,
+    IA: IntoPropValue<A>,
+    IB: IntoPropValue<B>,
+    IC: IntoPropValue<C>,
+{
+    fn into_prop_value(self) -> Prop<(A, B, C)> {
+        let (a, b, c) = self;
+        let a = a.into_prop_value();
+        let b = b.into_prop_value();
+        let c = c.into_prop_value();
+        match (a, b, c) {
+            (Prop::Static(a), Prop::Static(b), Prop::Static(c)) => Prop::Static((a, b, c)),
+            (a, b, c) => Prop::Dynamic(Rc::new(move || (a.evaluate(), b.evaluate(), c.evaluate()))),
+        }
+    }
+}
+
+impl<A, B, C, D, IA, IB, IC, ID> IntoPropValue<(A, B, C, D)> for (IA, IB, IC, ID)
+where
+    A: Clone + 'static,
+    B: Clone + 'static,
+    C: Clone + 'static,
+    D: Clone + 'static,
+    IA: IntoPropValue<A>,
+    IB: IntoPropValue<B>,
+    IC: IntoPropValue<C>,
+    ID: IntoPropValue<D>,
+{
+    fn into_prop_value(self) -> Prop<(A, B, C, D)> {
+        let (a, b, c, d) = self;
+        let a = a.into_prop_value();
+        let b = b.into_prop_value();
+        let c = c.into_prop_value();
+        let d = d.into_prop_value();
+        match (a, b, c, d) {
+            (Prop::Static(a), Prop::Static(b), Prop::Static(c), Prop::Static(d)) => {
+                Prop::Static((a, b, c, d))
+            }
+            (a, b, c, d) => Prop::Dynamic(Rc::new(move || {
+                (a.evaluate(), b.evaluate(), c.evaluate(), d.evaluate())
+            })),
+        }
     }
 }
 
@@ -278,5 +377,25 @@ impl<T: Clone + 'static> IntoProp<T> for Ctx<T> {
 impl<T: 'static, F: Fn() -> T + 'static> IntoProp<T> for F {
     fn into_prop(self) -> Prop<T> {
         Prop::Dynamic(Rc::new(self))
+    }
+}
+
+#[cfg(test)]
+mod into_prop_value_tests {
+    use super::{IntoPropValue, Prop};
+    use crate::foundation::{BlendMode, Color};
+
+    #[test]
+    fn color_and_blend_constructor_arguments_become_static_props() {
+        let from_u32 = <u32 as IntoPropValue<Color>>::into_prop_value(0x336699);
+        let from_i32 = <i32 as IntoPropValue<Color>>::into_prop_value(0x336699);
+        let color = Color::from(0x336699);
+        let direct = <Color as IntoPropValue<Color>>::into_prop_value(color);
+        let blend = <BlendMode as IntoPropValue<BlendMode>>::into_prop_value(BlendMode::Screen);
+
+        assert!(matches!(from_u32, Prop::Static(value) if value == color));
+        assert!(matches!(from_i32, Prop::Static(value) if value == color));
+        assert!(matches!(direct, Prop::Static(value) if value == color));
+        assert!(matches!(blend, Prop::Static(BlendMode::Screen)));
     }
 }

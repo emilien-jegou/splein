@@ -17,3 +17,9 @@ impl<S: Into<String>> From<S> for Key {
         Self(s.into())
     }
 }
+
+impl std::fmt::Display for Key {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.0, f)
+    }
+}

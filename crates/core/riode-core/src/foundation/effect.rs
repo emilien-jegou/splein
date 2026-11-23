@@ -48,7 +48,7 @@ impl EffectStage for BlendMode {
 /// An ordered chain of post-processing effects and composite blends.
 #[derive(Clone)]
 pub struct Effect {
-    pub stages: Arc<Vec<Box<dyn EffectStage>>>,
+    pub stages: Arc<Vec<Arc<dyn EffectStage>>>,
 }
 
 impl Effect {
@@ -67,13 +67,23 @@ impl Effect {
             stages: Arc::new(
                 stages
                     .into_iter()
-                    .map(|s| Box::new(s) as Box<dyn EffectStage>)
+                    .map(|s| Arc::new(s) as Arc<dyn EffectStage>)
                     .collect(),
             ),
         }
     }
 
     pub fn from_boxes(stages: Vec<Box<dyn EffectStage>>) -> Self {
+        Self {
+            stages: Arc::new(stages.into_iter().map(Arc::from).collect()),
+        }
+    }
+
+    /// Returns a new effect chain with one additional stage while sharing its
+    /// existing immutable stages.
+    pub fn with_stage<S: EffectStage>(&self, stage: S) -> Self {
+        let mut stages = self.stages.as_ref().clone();
+        stages.push(Arc::new(stage));
         Self {
             stages: Arc::new(stages),
         }
@@ -83,7 +93,7 @@ impl Effect {
         self.stages.is_empty()
     }
 
-    pub fn stages(&self) -> &[Box<dyn EffectStage>] {
+    pub fn stages(&self) -> &[Arc<dyn EffectStage>] {
         &self.stages
     }
 
@@ -150,7 +160,7 @@ impl<T: EffectStage, const N: usize> From<[T; N]> for Effect {
             stages: Arc::new(
                 stages
                     .into_iter()
-                    .map(|s| Box::new(s) as Box<dyn EffectStage>)
+                    .map(|s| Arc::new(s) as Arc<dyn EffectStage>)
                     .collect(),
             ),
         }
@@ -163,9 +173,27 @@ impl<T: EffectStage> From<Vec<T>> for Effect {
             stages: Arc::new(
                 stages
                     .into_iter()
-                    .map(|s| Box::new(s) as Box<dyn EffectStage>)
+                    .map(|s| Arc::new(s) as Arc<dyn EffectStage>)
                     .collect(),
             ),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Effect;
+    use crate::foundation::BlendMode;
+    use std::sync::Arc;
+
+    #[test]
+    fn with_stage_appends_while_sharing_existing_effect_stages() {
+        let base = Effect::from(BlendMode::Multiply);
+        let first_stage = Arc::clone(&base.stages[0]);
+        let combined = base.with_stage(BlendMode::Screen);
+
+        assert_eq!(combined.stages.len(), 2);
+        assert!(Arc::ptr_eq(&first_stage, &combined.stages[0]));
+        assert_eq!(combined.composite_blend(), BlendMode::Screen);
     }
 }

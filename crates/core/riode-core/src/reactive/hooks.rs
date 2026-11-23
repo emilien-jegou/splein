@@ -139,7 +139,8 @@ impl Cx {
         self.enter_scope(instance, stable, body)
     }
 
-    /// Runs `body` as a component instance named `path`, so its hook state survives a rebuild.
+    /// Runs `body` in a stable child scope named by `key`, qualified by the
+    /// current scope when nested.
     ///
     /// This is what makes a component inside a reactive child list keep its state: the list is
     /// rebuilt by re-running its builder, and without a name the rebuild allocates fresh
@@ -147,7 +148,15 @@ impl Cx {
     /// not its position — a list that reorders must key by item identity, or a component
     /// would inherit the state of whichever item took its index.
     pub fn enter_keyed<R>(&self, key: impl AsRef<str>, body: impl FnOnce() -> R) -> R {
-        self.enter_scope(Rc::from(key.as_ref()), true, body)
+        let key = key.as_ref();
+        let instance = CURRENT.with(|stack| {
+            stack
+                .borrow()
+                .last()
+                .map(|parent| Rc::from(format!("{}#key:{}:{key}", parent.instance, key.len())))
+                .unwrap_or_else(|| Rc::from(key))
+        });
+        self.enter_scope(instance, true, body)
     }
 
     /// Runs `body` as a named component, combining [`Cx::enter_keyed`] stability

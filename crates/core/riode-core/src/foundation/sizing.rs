@@ -73,7 +73,9 @@ impl From<&str> for Size {
                 Some(pct) => Self::Percent(pct / 100.0),
                 None => match other.parse::<f32>() {
                     Ok(px) => Self::Fixed(px),
-                    Err(_) => Self::Fit,
+                    Err(_) => panic!(
+                        "invalid size `{other}`; use fill, fit, fold, a pixel value, or a percentage"
+                    ),
                 },
             },
         }
@@ -147,7 +149,8 @@ impl FromStr for AspectRatio {
 
 impl From<&str> for AspectRatio {
     fn from(s: &str) -> Self {
-        parse_aspect_ratio(s).unwrap_or(AspectRatio(1.0))
+        parse_aspect_ratio(s)
+            .unwrap_or_else(|| panic!("invalid aspect ratio `{s}`; use a number, `a/b`, or `a:b`"))
     }
 }
 

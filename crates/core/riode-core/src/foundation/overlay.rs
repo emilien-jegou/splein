@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct Overlay {
-    pub stages: Arc<Vec<Box<dyn Stage>>>,
+    pub stages: Arc<Vec<Arc<dyn Stage>>>,
 }
 
 impl Overlay {
@@ -27,7 +27,7 @@ impl Overlay {
             stages: Arc::new(
                 stages
                     .into_iter()
-                    .map(|s| Box::new(s) as Box<dyn Stage>)
+                    .map(|s| Arc::new(s) as Arc<dyn Stage>)
                     .collect(),
             ),
         }
@@ -35,7 +35,7 @@ impl Overlay {
 
     pub fn from_boxes(stages: Vec<Box<dyn Stage>>) -> Self {
         Self {
-            stages: Arc::new(stages),
+            stages: Arc::new(stages.into_iter().map(Arc::from).collect()),
         }
     }
 
@@ -43,8 +43,18 @@ impl Overlay {
         self.stages.is_empty()
     }
 
-    pub fn stages(&self) -> &[Box<dyn Stage>] {
+    pub fn stages(&self) -> &[Arc<dyn Stage>] {
         &self.stages
+    }
+
+    /// Returns a new overlay chain with one additional stage while sharing
+    /// its existing immutable stages.
+    pub fn with_stage<S: Stage>(&self, stage: S) -> Self {
+        let mut stages = self.stages.as_ref().clone();
+        stages.push(Arc::new(stage));
+        Self {
+            stages: Arc::new(stages),
+        }
     }
 
     pub fn ptr_eq(&self, other: &Self) -> bool {
@@ -90,7 +100,7 @@ impl<T: Stage, const N: usize> From<[T; N]> for Overlay {
             stages: Arc::new(
                 stages
                     .into_iter()
-                    .map(|s| Box::new(s) as Box<dyn Stage>)
+                    .map(|s| Arc::new(s) as Arc<dyn Stage>)
                     .collect(),
             ),
         }
@@ -103,7 +113,7 @@ impl<T: Stage> From<Vec<T>> for Overlay {
             stages: Arc::new(
                 stages
                     .into_iter()
-                    .map(|s| Box::new(s) as Box<dyn Stage>)
+                    .map(|s| Arc::new(s) as Arc<dyn Stage>)
                     .collect(),
             ),
         }

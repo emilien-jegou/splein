@@ -62,7 +62,7 @@ impl<S: Stage> StageExt for S {}
 /// are identity of the shared list, so a `Material` clones for free.
 #[derive(Clone)]
 pub struct Material {
-    pub stages: Arc<Vec<Box<dyn Stage>>>,
+    pub stages: Arc<Vec<Arc<dyn Stage>>>,
 }
 
 impl Material {
@@ -82,7 +82,7 @@ impl Material {
             stages: Arc::new(
                 stages
                     .into_iter()
-                    .map(|s| Box::new(s) as Box<dyn Stage>)
+                    .map(|s| Arc::new(s) as Arc<dyn Stage>)
                     .collect(),
             ),
         }
@@ -90,6 +90,17 @@ impl Material {
 
     /// Builds a chain from already-boxed stages (the `material=[…]` list form).
     pub fn from_boxes(stages: Vec<Box<dyn Stage>>) -> Self {
+        Self {
+            stages: Arc::new(stages.into_iter().map(Arc::from).collect()),
+        }
+    }
+
+    /// Returns a new chain with one additional stage, sharing all existing
+    /// stages. This lets independently-authored named props compose without
+    /// requiring shader stages to implement `Clone`.
+    pub fn with_stage<S: Stage>(&self, stage: S) -> Self {
+        let mut stages = self.stages.as_ref().clone();
+        stages.push(Arc::new(stage));
         Self {
             stages: Arc::new(stages),
         }
@@ -99,7 +110,7 @@ impl Material {
         self.stages.is_empty()
     }
 
-    pub fn stages(&self) -> &[Box<dyn Stage>] {
+    pub fn stages(&self) -> &[Arc<dyn Stage>] {
         &self.stages
     }
 
@@ -115,7 +126,7 @@ impl<T: Stage> From<Vec<T>> for Material {
             stages: Arc::new(
                 stages
                     .into_iter()
-                    .map(|s| Box::new(s) as Box<dyn Stage>)
+                    .map(|s| Arc::new(s) as Arc<dyn Stage>)
                     .collect(),
             ),
         }
@@ -128,7 +139,7 @@ impl<T: Stage, const N: usize> From<[T; N]> for Material {
             stages: Arc::new(
                 stages
                     .into_iter()
-                    .map(|s| Box::new(s) as Box<dyn Stage>)
+                    .map(|s| Arc::new(s) as Arc<dyn Stage>)
                     .collect(),
             ),
         }

@@ -103,19 +103,41 @@ pub fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> {
     });
     let builder_fields = fields.iter().map(|f| {
         let (n, t) = (&f.name, &f.ty);
-        quote! { #n: ::std::option::Option<#t> }
+        if f.is_children {
+            quote! { #n: ::std::option::Option<#t> }
+        } else {
+            let when = format_ident!("__when_{}", n);
+            let stored_ty = if f.optional {
+                let value_ty = strip_outer_option(t).unwrap();
+                quote! { ::std::option::Option<#value_ty> }
+            } else {
+                quote! { #t }
+            };
+            quote! {
+                #n: ::std::option::Option<#t>,
+                #when: ::std::vec::Vec<(::std::boxed::Box<dyn Fn() -> bool>, #stored_ty)>
+            }
+        }
     });
     let builder_inits = fields.iter().map(|f| {
         let n = &f.name;
-        quote! { #n: ::std::option::Option::None }
+        if f.is_children {
+            quote! { #n: ::std::option::Option::None }
+        } else {
+            let when = format_ident!("__when_{}", n);
+            quote! {
+                #n: ::std::option::Option::None,
+                #when: ::std::vec::Vec::new()
+            }
+        }
     });
 
-    let setters = fields.iter().map(|f| {
+    let setters = fields.iter().flat_map(|f| {
         let (n, t) = (&f.name, &f.ty);
         if f.is_children {
-            return quote! { pub fn #n(mut self, v: #t) -> Self { self.#n = Some(v); self } };
+            return vec![quote! { pub fn #n(mut self, v: #t) -> Self { self.#n = Some(v); self } }];
         }
-        if f.optional {
+        let setter = if f.optional {
             let inner = strip_outer_option(t).unwrap();
             quote! {
                 pub fn #n(mut self, v: impl ::std::convert::Into<#inner>) -> Self {
@@ -130,24 +152,66 @@ pub fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> {
                     self
                 }
             }
-        }
+        };
+        let when = format_ident!("__when_{}", n);
+        let conditional_setter = if f.optional {
+            let inner = strip_outer_option(t).unwrap();
+            quote! {
+                pub fn #when(
+                    mut self,
+                    condition: impl Fn() -> bool + 'static,
+                    v: impl ::std::convert::Into<#inner>,
+                ) -> Self {
+                    self.#when.push((::std::boxed::Box::new(condition), Some(v.into())));
+                    self
+                }
+            }
+        } else {
+            quote! {
+                pub fn #when(
+                    mut self,
+                    condition: impl Fn() -> bool + 'static,
+                    v: impl ::std::convert::Into<#t>,
+                ) -> Self {
+                    self.#when.push((::std::boxed::Box::new(condition), v.into()));
+                    self
+                }
+            }
+        };
+        vec![setter, conditional_setter]
     });
 
     let takes: Vec<TokenStream2> = fields
         .iter()
         .map(|f| {
             let (n, comp) = (&f.name, name.to_string());
-            if let Some(default_expr) = &f.default {
+            let base = if let Some(default_expr) = &f.default {
                 if f.optional {
-                    quote! { #n: self.#n.unwrap_or_else(|| ::std::option::Option::Some(#default_expr)) }
+                    quote! { self.#n.unwrap_or_else(|| ::std::option::Option::Some(#default_expr)) }
                 } else {
-                    quote! { #n: self.#n.unwrap_or_else(|| #default_expr) }
+                    quote! { self.#n.unwrap_or_else(|| #default_expr) }
                 }
             } else if f.optional {
-                quote! { #n: self.#n.unwrap_or(None) }
+                quote! { self.#n.unwrap_or(None) }
             } else {
                 let msg = format!("{comp}: missing required prop `{n}`");
-                quote! { #n: self.#n.expect(#msg) }
+                quote! { self.#n.expect(#msg) }
+            };
+            if f.is_children {
+                quote! { #n: #base }
+            } else {
+                let when = format_ident!("__when_{}", n);
+                quote! {
+                    #n: {
+                        let mut value = #base;
+                        for (condition, candidate) in self.#when {
+                            if condition() {
+                                value = candidate;
+                            }
+                        }
+                        value
+                    }
+                }
             }
         })
         .collect();
@@ -215,6 +279,10 @@ fn surface_setters(skip: &[String]) -> Vec<TokenStream2> {
     let px = quote! { impl ::riode::dsl::prop::Px };
     let f32_p = quote! { impl ::riode::reactive::prop::IntoProp<f32> };
     let i32_p = quote! { impl ::riode::reactive::prop::IntoProp<i32> };
+    let handler = |event: &str| {
+        let event = format_ident!("{event}");
+        quote! { impl Fn(&::riode::prelude::#event) + 'static }
+    };
 
     let defs: &[SetterDef] = &[
         (
@@ -291,6 +359,66 @@ fn surface_setters(skip: &[String]) -> Vec<TokenStream2> {
             "z",
             i32_p.clone(),
             |v| quote! { self.surface.z_index = Some(#v.into_prop()); self },
+        ),
+        (
+            "bind_ref",
+            quote! { ::riode::dsl::ElementRef },
+            |v| quote! { self.surface.bind_ref(#v); self },
+        ),
+        (
+            "on_click",
+            handler("ClickInfo"),
+            |v| quote! { self.surface.on_click(#v); self },
+        ),
+        (
+            "on_pointer_down",
+            handler("PointerEvent"),
+            |v| quote! { self.surface.on_pointer_down(#v); self },
+        ),
+        (
+            "on_pointer_up",
+            handler("PointerEvent"),
+            |v| quote! { self.surface.on_pointer_up(#v); self },
+        ),
+        (
+            "on_pointer_move",
+            handler("PointerEvent"),
+            |v| quote! { self.surface.on_pointer_move(#v); self },
+        ),
+        (
+            "on_pointer_enter",
+            handler("HoverInfo"),
+            |v| quote! { self.surface.on_pointer_enter(#v); self },
+        ),
+        (
+            "on_pointer_leave",
+            handler("HoverInfo"),
+            |v| quote! { self.surface.on_pointer_leave(#v); self },
+        ),
+        (
+            "on_drag_start",
+            handler("DragInfo"),
+            |v| quote! { self.surface.on_drag_start(#v); self },
+        ),
+        (
+            "on_drag_step",
+            handler("DragInfo"),
+            |v| quote! { self.surface.on_drag_step(#v); self },
+        ),
+        (
+            "on_drag_end",
+            handler("DragInfo"),
+            |v| quote! { self.surface.on_drag_end(#v); self },
+        ),
+        (
+            "on_wheel",
+            handler("WheelInfo"),
+            |v| quote! { self.surface.on_wheel(#v); self },
+        ),
+        (
+            "on_key",
+            handler("KeyEvent"),
+            |v| quote! { self.surface.on_key(#v); self },
         ),
     ];
 

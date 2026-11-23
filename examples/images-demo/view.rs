@@ -2,7 +2,7 @@
 
 use riode::dsl::GroupElement;
 use riode::prelude::*;
-use riode_shader::{Fill, Shape};
+use riode_shader::props::{fill, squircle};
 
 #[component(name = "images_demo::Page")]
 pub fn Page() -> GroupElement {
@@ -18,7 +18,7 @@ pub fn Page() -> GroupElement {
             <img
                 src="assets/pexels-valentin-ivantsov-2154772556-39599882.jpg"
                 absolute=true
-                w="full"
+                w="fill"
             />
 
             // SVGs have their natural viewBox dimensions inferred automatically:
@@ -29,8 +29,8 @@ pub fn Page() -> GroupElement {
                 gap=8.0
                 px=14.0
                 py=10.0
-                shape={Shape::squircle(16.0)}
-                material={Fill::solid(0x18181BCC)}
+                squircle=16.0
+                fill=0x18181BCC
                 alignment="center"
                 distribution="center"
             >

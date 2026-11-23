@@ -16,4 +16,4 @@ maio = { path = "../../../maio/maio", version = "0.1.0" }
 proc-macro2 = "1"
 quote = "1"
 syn = { version = "2", features = ["full"] }
-rstml = "0.12"
+rstml = { path = "../../rstml", version = "0.12.1-riode.1" }

@@ -5,7 +5,7 @@
 
 use crate::img;
 use riode::prelude::*;
-use riode_shader::Fill;
+use riode_shader::props::fill;
 
 pub const HOT_TITLE: &str = "Fixture — <img> override (contain, not cover)";
 pub const HOT_WIDTH: u32 = 560;
@@ -23,7 +23,7 @@ pub fn build_ui() -> impl IntoElement {
             direction="vertical"
             width="fill"
             height="fill"
-            material={Fill::solid(0x101014)}
+            fill=0x101014
             alignment="center"
             distribution="center"
             gap=12.0

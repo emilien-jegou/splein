@@ -220,6 +220,59 @@ impl TextLeaf {
     }
 }
 
+#[cfg(test)]
+mod named_prop_tests {
+    use super::TextLeaf;
+    use crate::text::{props::text_color, text};
+    use riode_core::foundation::Color;
+    use riode_core::tree::binding::NodeBindings;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    #[test]
+    fn reactive_text_color_updates_text_owned_config() {
+        let leaf = text("named text color")
+            .prop::<text_color>(|| Color::BLACK)
+            .into_leaf();
+        assert!(!leaf.dynamic);
+        assert!(leaf.paint_dynamic);
+        let bindings = NodeBindings::from_store(leaf.bindings.clone());
+
+        assert!(leaf.primitive.update_paint_bindings(&bindings));
+        let text_leaf = leaf
+            .primitive
+            .as_any()
+            .downcast_ref::<TextLeaf>()
+            .expect("text builder creates a TextLeaf");
+        assert_eq!(text_leaf.config.borrow().color, Color::BLACK);
+    }
+
+    #[test]
+    fn inactive_text_color_condition_restores_the_base_prop() {
+        let active = Rc::new(Cell::new(false));
+        let condition = Rc::clone(&active);
+        let leaf = text("conditional text color")
+            .prop::<text_color>(Color::WHITE)
+            .prop_when::<text_color>(move || condition.get(), Color::BLACK)
+            .into_leaf();
+        let bindings = NodeBindings::from_store(leaf.bindings.clone());
+        let text_leaf = leaf
+            .primitive
+            .as_any()
+            .downcast_ref::<TextLeaf>()
+            .expect("text builder creates a TextLeaf");
+
+        leaf.primitive.update_paint_bindings(&bindings);
+        assert_eq!(text_leaf.config.borrow().color, Color::WHITE);
+        active.set(true);
+        leaf.primitive.update_paint_bindings(&bindings);
+        assert_eq!(text_leaf.config.borrow().color, Color::BLACK);
+        active.set(false);
+        leaf.primitive.update_paint_bindings(&bindings);
+        assert_eq!(text_leaf.config.borrow().color, Color::WHITE);
+    }
+}
+
 impl Primitive for TextLeaf {
     fn measure(&self, style: &NodeStyle, state: &mut NodeState, ctx: &MeasureCtx) -> IntrinsicSize {
         let text = crate::text::shared_text();
@@ -321,6 +374,11 @@ impl Primitive for TextLeaf {
         bindings.update_content(&mut config.content)
     }
 
+    fn update_paint_bindings(&self, bindings: &NodeBindings) -> bool {
+        let mut config = self.config.borrow_mut();
+        bindings.update_primitive_paint(&mut *config)
+    }
+
     fn selectable(&self) -> bool {
         self.config.borrow().selectable
     }
@@ -417,8 +475,13 @@ impl Primitive for TextLeaf {
         let anchor = current.map(|s| s.anchor).unwrap_or(caret).min(len);
         let collapsed = current.is_none_or(|s| s.is_collapsed());
 
-        if matches!(event.code, KeyCode::Char(_)) && event.command_modifier() {
-            if let KeyCode::Char(c) = event.code {
+        if event.command_modifier() {
+            let command_char = match &event.code {
+                KeyCode::Char(c) => Some(*c),
+                KeyCode::Text(text) => text.chars().next(),
+                _ => None,
+            };
+            if let Some(c) = command_char {
                 match c.to_ascii_lowercase() {
                     'a' => {
                         return Some((
@@ -437,7 +500,7 @@ impl Primitive for TextLeaf {
         let shift = event.shift;
         let extend = |a: usize, f: usize| if shift { (a, f) } else { (f, f) };
         let mut keep_goal = false;
-        let next: Option<(usize, usize)> = match event.code {
+        let next: Option<(usize, usize)> = match &event.code {
             KeyCode::Escape => Some((caret, caret)),
             KeyCode::Left => {
                 if event.word_modifier() {
@@ -464,7 +527,7 @@ impl Primitive for TextLeaf {
                 }
             }
             KeyCode::Up | KeyCode::Down => {
-                let dir = if matches!(event.code, KeyCode::Up) {
+                let dir = if matches!(&event.code, KeyCode::Up) {
                     -1
                 } else {
                     1
@@ -479,7 +542,7 @@ impl Primitive for TextLeaf {
             }
             KeyCode::Home | KeyCode::End => {
                 let f = if event.word_modifier() {
-                    if matches!(event.code, KeyCode::Home) {
+                    if matches!(&event.code, KeyCode::Home) {
                         0
                     } else {
                         len
@@ -488,7 +551,7 @@ impl Primitive for TextLeaf {
                     let (line, _) = caret_line_col(&layout, &content, caret)?;
                     let ranges = line_byte_ranges(&layout, &content);
                     let (ls, le) = ranges[line];
-                    if matches!(event.code, KeyCode::Home) {
+                    if matches!(&event.code, KeyCode::Home) {
                         ls
                     } else {
                         le
@@ -497,7 +560,12 @@ impl Primitive for TextLeaf {
                 Some(extend(anchor, f))
             }
             KeyCode::PageUp | KeyCode::PageDown => return None,
-            KeyCode::Char(_) => return None,
+            KeyCode::Char(_)
+            | KeyCode::Text(_)
+            | KeyCode::Enter
+            | KeyCode::Backspace
+            | KeyCode::Delete
+            | KeyCode::Tab => return None,
         };
         if !keep_goal {
             return next.map(|(a, f)| {

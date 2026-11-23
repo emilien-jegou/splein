@@ -32,3 +32,5 @@ pub mod prop;
 pub mod reconcile_children;
 pub mod reconciler;
 pub mod surface;
+pub mod view_prop;
+pub use view_prop::{ApplyGroupProp, ExposedAttribute, GroupViewProp};

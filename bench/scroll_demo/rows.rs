@@ -1,7 +1,7 @@
 // Responsibility: Minimal scroll content used only by benchmark scenarios.
 
 use riode::prelude::*;
-use riode_shader::Fill;
+use riode_shader::props::fill;
 
 pub const SCROLL_VIEW_ROW_COUNT: usize = 24;
 pub const SCROLL_VIEW_ROW_HEIGHT: f32 = 48.0;
@@ -79,7 +79,7 @@ pub fn VirtualListWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoE
 pub fn LinearScrollRow(index: usize) -> impl IntoElement {
     let color = if index % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC };
     view! {
-        <g row w=1200.0 h={SCROLL_VIEW_ROW_HEIGHT} material={Fill::solid(color)}>
+        <g row w=1200.0 h={SCROLL_VIEW_ROW_HEIGHT} fill={color}>
             <text s=14 color={0x0A0A0A}>
                 {format!("row {index:05} — pack my box with five dozen liquor jugs")}
             </text>
@@ -91,7 +91,7 @@ pub fn LinearScrollRow(index: usize) -> impl IntoElement {
 pub fn VirtualScrollRow(index: usize) -> impl IntoElement {
     let color = if index % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC };
     view! {
-        <g row w="fill" h={VIRTUAL_ROW_HEIGHT} material={Fill::solid(color)}>
+        <g row w="fill" h={VIRTUAL_ROW_HEIGHT} fill={color}>
             <text s=14 color={0x0A0A0A}>
                 {format!("row {index:05} — pack my box with five dozen liquor jugs")}
             </text>

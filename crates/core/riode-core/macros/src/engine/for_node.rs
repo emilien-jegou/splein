@@ -7,6 +7,7 @@ use quote::quote;
 
 /// One extracted `<for>` node: parsed header + raw body tokens for recursive expansion.
 pub struct ForNode {
+    pub scope_id: usize,
     pub index: Option<syn::Ident>,
     pub item: syn::Ident,
     pub items: syn::Expr,
@@ -52,6 +53,7 @@ pub fn extract(tokens: TokenStream2, out_nodes: &mut Vec<ForNode>) -> TokenStrea
                 Ok((index, item, items, key)) => {
                     let n = out_nodes.len();
                     out_nodes.push(ForNode {
+                        scope_id: n,
                         index,
                         item,
                         items,
@@ -232,6 +234,7 @@ pub fn expand(node: &ForNode) -> TokenStream2 {
         Err(err) => return err.to_compile_error(),
     };
     let items = &node.items;
+    let scope_id = node.scope_id;
     let item = &node.item;
     let idx_pat = node
         .index
@@ -250,15 +253,35 @@ pub fn expand(node: &ForNode) -> TokenStream2 {
         ForKey::DotChain(chain) => {
             quote! {
                 {
-                    ::riode::internal::ChildSegment::keyed(#items, |__riode_it| __riode_it #chain, #row)
+                    ::riode::internal::ChildSegment::keyed(
+                        #items,
+                        |__riode_it| ::std::format!("for:{}:{}", #scope_id, __riode_it #chain),
+                        #row
+                    )
                 }
             }
         }
         ForKey::Closure(c) => {
-            quote! { { ::riode::internal::ChildSegment::keyed(#items, #c, #row) } }
+            quote! {
+                {
+                    ::riode::internal::ChildSegment::keyed(
+                        #items,
+                        |__riode_it| ::std::format!("for:{}:{}", #scope_id, (#c)(__riode_it)),
+                        #row
+                    )
+                }
+            }
         }
         ForKey::Path(p) => {
-            quote! { { ::riode::internal::ChildSegment::keyed(#items, #p, #row) } }
+            quote! {
+                {
+                    ::riode::internal::ChildSegment::keyed(
+                        #items,
+                        |__riode_it| ::std::format!("for:{}:{}", #scope_id, #p(__riode_it)),
+                        #row
+                    )
+                }
+            }
         }
     }
 }

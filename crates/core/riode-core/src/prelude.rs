@@ -5,7 +5,10 @@ pub use crate::anim::{
 };
 pub use crate::app::{App, AppConfig, AppExtension, FpsLimit, OverlayCaps, OverlayPainter};
 pub use crate::computed;
-pub use crate::dsl::{Component, Element, IntoElement, LeafBuilder, LeafProps, Provider};
+pub use crate::dsl::{
+    ApplyGroupProp, Component, Element, ExposedAttribute, GroupViewProp, IntoElement, LeafBuilder,
+    LeafProps, Provider,
+};
 pub use crate::foundation::content::ImageFit;
 pub use crate::foundation::*;
 pub use crate::hot_reload::*;
@@ -24,3 +27,4 @@ pub use crate::tree::Primitive;
 pub use crate::use_signal;
 pub use riode_macros::component;
 pub use riode_macros::view;
+pub use riode_macros::ViewProps;

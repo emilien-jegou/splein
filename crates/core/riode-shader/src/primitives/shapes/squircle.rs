@@ -1,4 +1,6 @@
-use riode::foundation::{Geo, Stage};
+use riode::dsl::ApplyGroupProp;
+use riode::foundation::{Geo, LayerPaint, ShapeContainer, Stage};
+use riode::prelude::ViewProps;
 
 pub const SQUIRCLE_WGSL: &str = r#"
 fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
@@ -24,7 +26,8 @@ fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
 }
 "#;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, ViewProps)]
+#[prop(name = squircle, order = 0, ctor = new, args = f32, exclusive = "shape")]
 pub struct Squircle {
     /// Logical corner radius
     pub radius: f32,
@@ -63,5 +66,11 @@ impl Stage for Squircle {
         for (i, val) in uniforms.iter().enumerate() {
             buffer[i * 4..(i + 1) * 4].copy_from_slice(&val.to_ne_bytes());
         }
+    }
+}
+
+impl ApplyGroupProp for Squircle {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        paint.shape = Some(ShapeContainer::new(self));
     }
 }

@@ -1,4 +1,6 @@
-use riode::foundation::{Geo, Stage};
+use riode::dsl::ApplyGroupProp;
+use riode::foundation::{Geo, LayerPaint, ShapeContainer, Stage};
+use riode::prelude::ViewProps;
 
 pub const ROUNDED_RECT_WGSL: &str = r#"
 fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
@@ -21,7 +23,8 @@ fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
 }
 "#;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, ViewProps)]
+#[prop(name = rounded, order = 0, ctor = rounded, args = f32, exclusive = "shape")]
 pub struct RoundedRect {
     pub radius: [f32; 4],
 }
@@ -57,5 +60,11 @@ impl Stage for RoundedRect {
         for (i, val) in self.radius.iter().enumerate() {
             buffer[i * 4..(i + 1) * 4].copy_from_slice(&val.to_ne_bytes());
         }
+    }
+}
+
+impl ApplyGroupProp for RoundedRect {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        paint.shape = Some(ShapeContainer::new(self));
     }
 }

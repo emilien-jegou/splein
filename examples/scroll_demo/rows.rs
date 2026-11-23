@@ -1,7 +1,7 @@
 // Responsibility: Scroll-demo row compositions — clock-driven drift, ScrollView, VirtualScrollView, and selection card.
 
 use riode::prelude::*;
-use riode_shader::Fill;
+use riode_shader::props::fill;
 
 use super::chrome::*;
 
@@ -20,7 +20,7 @@ pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
             <g w=96 h="fill" align="center">
                 <Eyebrow label={label} />
             </g>
-            <g w="fill" h="fill" material={Fill::solid(SURFACE)} clip>
+            <g w="fill" h="fill" fill={SURFACE} clip>
                 {children}
             </g>
         </g>
@@ -81,7 +81,7 @@ pub fn SelectionRow(label: &'static str) -> impl IntoElement {
             <g w=96 h="fill" align="center">
                 <Eyebrow label={label} />
             </g>
-            <g col w="fill" h="fill" p=18 gap=6 material={Fill::solid(SURFACE)}>
+            <g col w="fill" h="fill" p=18 gap=6 fill={SURFACE}>
                 <SelectionLine text="Drag across these lines — one highlight band per line, behind the glyphs." />
                 <SelectionLine text="Double-click a word for a whole-word grab; hold and sweep across nodes." />
                 <SelectionLine text="Release keeps the band; Ctrl+C reaches the OS clipboard; one click clears." />
@@ -114,7 +114,7 @@ pub fn VRow(index: usize) -> impl IntoElement {
     };
     let row_label = format!("vrow {index:05} — pack my box with five dozen liquor jugs");
     view! {
-        <g w="fill" h=36.0 material={Fill::solid(bg)}>
+        <g w="fill" h=36.0 fill={bg}>
             <text s=14 color={INK}>{row_label}</text>
         </g>
     }
@@ -128,7 +128,7 @@ pub fn ScrollContent(axis: &'static str) -> impl IntoElement {
                 <g
                     w=1200.0
                     h={SCROLL_VIEW_ROW_HEIGHT}
-                    material={Fill::solid(if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC })}
+                    fill={if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC }}
                 >
                     <text s=14 color={INK}>
                         {format!("{axis} · row {i:02} — pack my box with five dozen liquor jugs")}

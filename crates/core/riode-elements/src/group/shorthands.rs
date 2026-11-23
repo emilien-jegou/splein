@@ -29,7 +29,6 @@ pub trait GroupShorthands: Sized {
     fn mb(self, v: impl riode_core::dsl::prop::Px) -> Self;
     fn ml(self, v: impl riode_core::dsl::prop::Px) -> Self;
     fn mr(self, v: impl riode_core::dsl::prop::Px) -> Self;
-    fn opacity(self, o: f32) -> Self;
 }
 
 impl GroupElement {
@@ -127,10 +126,6 @@ impl GroupElement {
         self.margin = self.margin.merged(Margin::right(v.px()));
         self
     }
-    pub fn opacity(mut self, _o: f32) -> Self {
-        self.has_layer = true;
-        self
-    }
 }
 
 impl GroupShorthands for GroupElement {
@@ -205,8 +200,5 @@ impl GroupShorthands for GroupElement {
     }
     fn mr(self, v: impl riode_core::dsl::prop::Px) -> Self {
         self.mr(v)
-    }
-    fn opacity(self, o: f32) -> Self {
-        self.opacity(o)
     }
 }

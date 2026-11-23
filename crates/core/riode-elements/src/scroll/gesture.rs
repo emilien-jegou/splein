@@ -146,7 +146,7 @@ pub(crate) fn scroll_viewport_group(
                     (key_view.rect().map(|r| r.width).unwrap_or(800.0) - 48.0).max(64.0)
                 }
             };
-            let next = match (direction, key.code) {
+            let next = match (direction, &key.code) {
                 (Direction::Vertical, KeyCode::Up) => current - SCROLL_LINE,
                 (Direction::Vertical, KeyCode::Down) => current + SCROLL_LINE,
                 (Direction::Horizontal, KeyCode::Left) => current - SCROLL_LINE,
@@ -162,6 +162,11 @@ pub(crate) fn scroll_viewport_group(
                         current + page
                     }
                 }
+                (_, KeyCode::Text(_))
+                | (_, KeyCode::Enter)
+                | (_, KeyCode::Backspace)
+                | (_, KeyCode::Delete)
+                | (_, KeyCode::Tab) => return Propagation::Bubble,
                 _ => return Propagation::Bubble,
             };
             offset_key.set(next.clamp(0.0, max));

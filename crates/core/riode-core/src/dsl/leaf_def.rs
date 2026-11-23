@@ -5,6 +5,7 @@ use crate::dsl::core_props::{CoreProps, HasCoreProps};
 use crate::dsl::element::IntoElement;
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::leaf::{LeafBuilder, LeafProps};
+use crate::dsl::ExposedAttribute;
 use crate::foundation::{Size, ZIndex};
 use crate::reactive::{Observer, ReactiveRuntime};
 use crate::tree::binding::{DynamicBindings, NodeBindings};
@@ -20,6 +21,9 @@ pub struct LeafDef {
     pub props: LeafProps,
     pub primitive: Rc<dyn Primitive>,
     pub bindings: DynamicBindings,
+    pub exposed_attributes: Vec<ExposedAttribute>,
+    /// Whether a leaf-owned binding must be evaluated in the paint domain.
+    pub paint_dynamic: bool,
     pub dynamic: bool,
 }
 
@@ -29,6 +33,8 @@ impl LeafDef {
             props: LeafProps::default(),
             primitive: Rc::new(primitive),
             bindings: DynamicBindings::default(),
+            exposed_attributes: Vec::new(),
+            paint_dynamic: false,
             dynamic: false,
         }
     }
@@ -38,6 +44,8 @@ impl LeafDef {
             props: LeafProps::default(),
             primitive,
             bindings: DynamicBindings::default(),
+            exposed_attributes: Vec::new(),
+            paint_dynamic: false,
             dynamic: false,
         }
     }
@@ -81,6 +89,9 @@ impl ElementNode for LeafDef {
         let m_sub = self
             .dynamic
             .then(|| router.measure_sub(id, &mut runtime.borrow_mut()));
+        let p_sub = self
+            .paint_dynamic
+            .then(|| router.paint_sub(id, &mut runtime.borrow_mut()));
         let bindings = NodeBindings::from_store(self.bindings.clone());
         arena.get_mut(id).state.core.bindings = bindings.clone();
 
@@ -92,6 +103,13 @@ impl ElementNode for LeafDef {
         }
         fresh.update_bindings(&bindings);
         if m_sub.is_some() {
+            runtime.borrow_mut().pop_observer();
+        }
+        if let Some(sub) = p_sub {
+            runtime
+                .borrow_mut()
+                .push_observer(Observer::Subscriber(sub));
+            fresh.update_paint_bindings(&bindings);
             runtime.borrow_mut().pop_observer();
         }
 

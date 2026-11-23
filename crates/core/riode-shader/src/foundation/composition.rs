@@ -20,12 +20,12 @@ fn compose_surface_shader(
     shape: Option<&ShapeContainer>,
     chain: Option<&Material>,
 ) -> ComposedMaterialShader {
-    let mut stages: Vec<&Box<dyn Stage>> = Vec::new();
+    let mut stages: Vec<&dyn Stage> = Vec::new();
     if let Some(sh) = shape {
-        stages.extend(sh.stages());
+        stages.extend(sh.stages().iter().map(|stage| stage.as_ref()));
     }
     if let Some(mat) = chain {
-        stages.extend(mat.stages());
+        stages.extend(mat.stages().iter().map(|stage| stage.as_ref()));
     }
 
     let has_blends = stages.iter().any(|s| !s.blend_mode().is_normal());

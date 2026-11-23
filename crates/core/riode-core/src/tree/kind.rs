@@ -100,6 +100,13 @@ pub trait Primitive {
         false
     }
 
+    /// Paint phase: update leaf-owned paint values from reactive bindings.
+    /// Unlike `update_bindings`, this path must not invalidate measure/layout.
+    fn update_paint_bindings(&self, bindings: &NodeBindings) -> bool {
+        let _ = bindings;
+        false
+    }
+
     /// Input phase: whether this leaf hosts interactive content selection.
     fn selectable(&self) -> bool {
         false

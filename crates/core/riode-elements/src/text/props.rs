@@ -1,0 +1,27 @@
+//! Text-owned named properties.
+//!
+//! These properties target `TextConfig` and are intentionally separate from
+//! the group paint contract in core.
+
+use super::config::TextConfig;
+use riode_core::foundation::Color;
+
+/// A property capability implemented by the text element family.
+pub trait TextViewProp: 'static {
+    type Args: Clone + 'static;
+
+    /// Apply this property to text configuration.
+    fn apply(args: Self::Args, config: &mut TextConfig);
+}
+
+/// Foreground ink color for a text leaf.
+#[allow(non_camel_case_types)]
+pub struct text_color;
+
+impl TextViewProp for text_color {
+    type Args = Color;
+
+    fn apply(color: Self::Args, config: &mut TextConfig) {
+        config.color = color;
+    }
+}

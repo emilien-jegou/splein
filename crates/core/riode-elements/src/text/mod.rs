@@ -14,9 +14,10 @@ use std::sync::{Arc, OnceLock};
 use riode_core::dsl::core_props::{CoreProps, HasCoreProps};
 use riode_core::dsl::element::Element;
 use riode_core::dsl::leaf::{LeafBuilder, LeafProps};
+use riode_core::dsl::ExposedAttribute;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Color, Material};
-use riode_core::reactive::prop::{IntoProp, Prop};
+use riode_core::reactive::prop::{IntoProp, IntoPropValue, Prop};
 use riode_core::tree::binding::DynamicBindings;
 use std::rc::Rc;
 
@@ -36,6 +37,7 @@ pub mod layout;
 pub mod leaf;
 pub(crate) mod min_content;
 pub mod overflow;
+pub mod props;
 pub mod runs;
 pub mod selection;
 pub mod settle;
@@ -52,6 +54,7 @@ pub use fonts::{FontData, FontId, FontStyle, FontVariation};
 pub use glyph::{GlyphKey, ShapedGlyph, ShapedLine};
 pub use layout::TextLayout;
 pub use overflow::TextOverflow;
+pub use props::{text_color, TextViewProp};
 pub use selection::{
     caret_at_point, caret_line_col, caret_rect, expand_selection, grapheme_boundaries,
     is_word_char, line_byte_ranges, move_grapheme, offset_at_visual_line, selection_rects,
@@ -114,6 +117,13 @@ pub fn toggle_baseline_snap_y() -> bool {
 // ── TextElement: the authoring builder ───────────────────────────────────
 
 #[derive(Clone)]
+struct TextPropEntry {
+    dynamic: bool,
+    active: Option<Rc<dyn Fn() -> bool>>,
+    apply: Rc<dyn Fn(&mut TextConfig) -> bool>,
+}
+
+#[derive(Clone)]
 pub struct TextElement {
     pub props: LeafProps,
     pub content: Prop<String>,
@@ -134,6 +144,8 @@ pub struct TextElement {
     pub selectable: bool,
     pub selection_fill: Option<Material>,
     pub blend: riode_core::foundation::BlendMode,
+    text_prop_entries: Vec<TextPropEntry>,
+    exposed_attributes: Vec<ExposedAttribute>,
 }
 
 impl HasCoreProps for TextElement {
@@ -174,6 +186,8 @@ pub fn text<P: IntoProp<String>>(content: P) -> TextElement {
         selectable: false,
         selection_fill: None,
         blend: riode_core::foundation::BlendMode::Normal,
+        text_prop_entries: Vec::new(),
+        exposed_attributes: Vec::new(),
     }
 }
 
@@ -182,6 +196,52 @@ pub fn build() -> TextElement {
 }
 
 impl TextElement {
+    /// Applies a text-owned named property. Its marker is resolved by Rust;
+    /// group paint props cannot satisfy the `TextViewProp` bound.
+    pub fn prop<P: TextViewProp>(mut self, args: impl IntoPropValue<P::Args>) -> Self {
+        self.add_prop::<P>(args.into_prop_value(), None);
+        self
+    }
+
+    /// Applies a text-owned named property while its condition holds.
+    pub fn prop_when<P: TextViewProp>(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        args: impl IntoPropValue<P::Args>,
+    ) -> Self {
+        self.add_prop::<P>(args.into_prop_value(), Some(Rc::new(condition)));
+        self
+    }
+
+    fn add_prop<P: TextViewProp>(
+        &mut self,
+        args: Prop<P::Args>,
+        active: Option<Rc<dyn Fn() -> bool>>,
+    ) {
+        let dynamic = args.is_dynamic() || active.is_some();
+        let apply = Rc::new(move |config: &mut TextConfig| {
+            let before = config.clone();
+            P::apply(args.evaluate(), config);
+            *config != before
+        });
+        self.text_prop_entries.push(TextPropEntry {
+            dynamic,
+            active,
+            apply,
+        });
+    }
+
+    /// Exposes a typed value to this text element's conditional props.
+    pub fn expose<T: Clone + 'static>(
+        mut self,
+        name: impl Into<String>,
+        value: impl IntoPropValue<T>,
+    ) -> Self {
+        self.exposed_attributes
+            .push(ExposedAttribute::new(name, value.into_prop_value()));
+        self
+    }
+
     pub fn child<P: IntoProp<String>>(mut self, content: P) -> Self {
         self.content = content.into_prop();
         self
@@ -198,7 +258,7 @@ impl TextElement {
             Prop::Static(s) => s.clone(),
             _ => String::new(),
         };
-        let config = TextConfig {
+        let mut config = TextConfig {
             content: resolved,
             font_id: self.font_id,
             family: self.family,
@@ -217,14 +277,42 @@ impl TextElement {
             selectable: self.selectable,
             selection_fill: self.selection_fill,
         };
+        let paint_dynamic = self.text_prop_entries.iter().any(|entry| entry.dynamic);
+        if !paint_dynamic {
+            for entry in &self.text_prop_entries {
+                (entry.apply)(&mut config);
+            }
+        }
+        let primitive_binding = if !paint_dynamic {
+            None
+        } else {
+            let entries = self.text_prop_entries.clone();
+            let base_color = config.color;
+            Some(Rc::new(move |primitive: &mut dyn std::any::Any| {
+                let Some(config) = primitive.downcast_mut::<TextConfig>() else {
+                    return false;
+                };
+                let before = config.clone();
+                config.color = base_color;
+                for entry in &entries {
+                    if entry.active.as_ref().is_none_or(|active| active()) {
+                        (entry.apply)(config);
+                    }
+                }
+                *config != before
+            }) as Rc<dyn Fn(&mut dyn std::any::Any) -> bool>)
+        };
         riode_core::dsl::leaf_def::LeafDef {
             props: self.props,
             primitive: Rc::new(TextLeaf::new(config)),
             bindings: DynamicBindings {
                 content: self.content.dynamic_closure(),
+                primitive_paint: primitive_binding,
                 ..Default::default()
             },
             dynamic,
+            paint_dynamic,
+            exposed_attributes: self.exposed_attributes,
         }
     }
 }

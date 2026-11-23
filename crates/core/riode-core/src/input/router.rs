@@ -382,25 +382,40 @@ impl PointerRouter {
     }
 
     pub fn dispatch_key(&mut self, arena: &mut TreeArena, key: &KeyEvent) -> bool {
-        if matches!(
-            key.code,
-            KeyCode::PageUp | KeyCode::PageDown | KeyCode::Char(' ')
-        ) {
-            self.fire_key_chain(arena, key);
-        }
+        let route_to_handlers_first = matches!(
+            &key.code,
+            KeyCode::PageUp
+                | KeyCode::PageDown
+                | KeyCode::Char(' ')
+                | KeyCode::Text(_)
+                | KeyCode::Enter
+                | KeyCode::Backspace
+                | KeyCode::Delete
+                | KeyCode::Tab
+        );
+        let handler_fired = route_to_handlers_first && self.fire_key_chain(arena, key);
         let Some(node) = self
             .focused
             .filter(|n| arena.is_valid(*n) && selectable(arena, *n))
         else {
-            return self.fire_key_chain(arena, key);
+            return if route_to_handlers_first {
+                handler_fired
+            } else {
+                self.fire_key_chain(arena, key)
+            };
         };
 
         // Ctrl+C: the clipboard is engine state, so the copy reads the active
         // selection through the leaves' protocol here, before delegation.
         // (With no laid-out content no span can exist anywhere, so skipping
         // the old content/line gates for the copy path is behavior-identical.)
-        if matches!(key.code, KeyCode::Char(_)) && key.command_modifier() {
-            if let KeyCode::Char(c) = key.code {
+        if key.command_modifier() {
+            let command_char = match &key.code {
+                KeyCode::Char(c) => Some(*c),
+                KeyCode::Text(text) => text.chars().next(),
+                _ => None,
+            };
+            if let Some(c) = command_char {
                 if c.eq_ignore_ascii_case(&'c') {
                     if let Some(copied) = self.clipboard_content_for(arena) {
                         if !copied.is_empty() {

@@ -2,6 +2,7 @@
 
 pub mod foundation;
 pub mod primitives;
+pub mod props;
 
 pub use crate::foundation::composition::*;
 pub use crate::primitives::*;

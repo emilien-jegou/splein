@@ -1,6 +1,8 @@
 // Single responsibility: Solid fill shader stage conforming to the Section 3 RFC contract.
 
-use riode::foundation::{Color, Geo, Material, Stage};
+use riode::dsl::ApplyGroupProp;
+use riode::foundation::{Color, Geo, LayerPaint, Material, Stage};
+use riode::prelude::ViewProps;
 use riode::reactive::prop::{IntoProp, Prop};
 
 pub const FILL_WGSL: &str = r#"
@@ -15,7 +17,8 @@ fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
 }
 "#;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, ViewProps)]
+#[prop(name = fill, order = 100, ctor = solid, args = Color)]
 pub struct Fill {
     pub color: Color,
 }
@@ -64,6 +67,15 @@ impl Stage for Fill {
 
     fn requires_backdrop(&self) -> bool {
         false
+    }
+}
+
+impl ApplyGroupProp for Fill {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        paint.material = Some(match paint.material.take() {
+            Some(material) => material.with_stage(self),
+            None => Material::collect([self]),
+        });
     }
 }
 

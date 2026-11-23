@@ -1,6 +1,6 @@
 use riode::dsl::{GroupElement, IntoElement};
 use riode::prelude::*;
-use riode_shader::{Fill, Shape};
+use riode_shader::props::{fill, rounded, squircle};
 
 pub const HOT_TITLE: &str = "Aurora — Demo 1";
 pub const HOT_WIDTH: u32 = 500;
@@ -13,12 +13,15 @@ pub fn Page() -> impl IntoElement {
 }
 
 pub fn build_ui() -> GroupElement {
+    let active = use_signal(false);
+    let click_active = active.clone();
+
     view! {
         <g
             col
             width="fill"
             height="fill"
-            material={Fill::solid(Color::WHITE)}
+            fill=0xFFFFFF
             alignment="center"
             distribution="center"
         >
@@ -27,7 +30,7 @@ pub fn build_ui() -> GroupElement {
                 width={500.0}
                 height="fill"
                 margin={Margin::y(41.0)}
-                material={Fill::solid(0xCA6D60)}
+                fill=0xCA6D60
                 alignment="center"
                 distribution="center"
             >
@@ -35,7 +38,7 @@ pub fn build_ui() -> GroupElement {
                     col
                     width={460.0}
                     height={204.0}
-                    material={Fill::solid(0x336133)}
+                    fill=0x336133
                     gap={16.0}
                     alignment="center"
                     distribution="center"
@@ -44,19 +47,23 @@ pub fn build_ui() -> GroupElement {
                         col
                         width={127.0}
                         height={96.0}
-                        shape={Shape::squircle(999.0)}
-                        material=[Fill::new(0x0000FF)]
+                        squircle=999.0
+                        fill=0x0000FF
                         alignment="center"
                         distribution="center"
                     >
                         <text
+                            @active={active.clone()}
                             selectable={true}
                             size={16.0}
                             line_height={20.0}
-                            color={Color::WHITE}
+                            text_color=Color::WHITE
+                            if @active {
+                                text_color=Color::BLACK
+                            }
                         >"Hello you"</text>
                     </g>
-                    <g width={116.0} height={45.0} material={Fill::solid(0xFFFFFF)}>
+                    <g width={116.0} height={45.0} fill=0xFFFFFF>
                         <text
                             selectable={true}
                             size={12.0}
@@ -69,7 +76,7 @@ pub fn build_ui() -> GroupElement {
                         col
                         width={140.0}
                         height={144.0}
-                        material={Fill::solid(0xFF00FF)}
+                        fill=0xFF00FF
                         alignment="center"
                         distribution="center"
                     >
@@ -81,7 +88,50 @@ pub fn build_ui() -> GroupElement {
                         >"with radius"</text>
                     </g>
                 </g>
+                <g
+                    width={460.0}
+                    height={58.0}
+                    on_click={move |_| click_active.set(!click_active.get())}
+                    @active={active.clone()}
+                    rounded=12.0
+                    fill=0x182A38
+                    if @active {
+                        fill=0x0055FF
+                        squircle=22.0
+                        if @active {
+                            fill=0x666666
+                        }
+                    }
+                >
+                    <text
+                        size={14.0}
+                        line_height={18.0}
+                        color={Color::WHITE}
+                        anchor={Anchor::Center}
+                    >"Click to toggle nested conditional props"</text>
+                </g>
             </g>
         </g>
     }
+}
+
+#[component]
+fn ForwardingProbe(tone: Color, alternate: Option<Color>) -> impl IntoElement {
+    let _ = alternate;
+    view! { <g fill={tone} /> }
+}
+
+#[allow(dead_code)]
+fn component_conditional_forwarding_compile_probe() {
+    let active = use_signal(false);
+    let _ = view! {
+        <ForwardingProbe
+            tone={Color::WHITE}
+            alternate={Color::BLACK}
+            @active={active.clone()}
+            if @active {
+                alternate={Color::WHITE}
+            }
+        />
+    };
 }

@@ -1,6 +1,7 @@
 // Responsibility: Scroll-demo design-system chrome, color palette, labels, and outer shell framing.
 
 use riode::{dsl::GroupElement, prelude::*};
+use riode_shader::props::fill;
 use riode_shader::Fill;
 
 pub const PAGE: u32 = 0xF4F5F7;
@@ -12,7 +13,7 @@ pub const HAIRLINE: u32 = 0x08090C;
 
 pub fn hairline() -> GroupElement {
     view! {
-        <g w="fill" h=1 material={Fill::solid(Color::hex_alpha(HAIRLINE, 0.06))} />
+        <g w="fill" h=1 fill={Color::hex_alpha(HAIRLINE, 0.06)} />
     }
 }
 
@@ -75,7 +76,7 @@ pub fn Shell(
     children: Vec<Element>,
 ) -> impl IntoElement {
     view! {
-        <g col w="fill" h="fill" material={Fill::solid(PAGE)}>
+        <g col w="fill" h="fill" fill={PAGE}>
             <g col w="fill" gap=8 mx=28 mt=28 mb=20>
                 <Eyebrow label={eyebrow_label} />
                 <Heading title={title} />

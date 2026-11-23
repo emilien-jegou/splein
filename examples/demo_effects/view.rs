@@ -1,7 +1,7 @@
-use riode::dsl::IntoElement;
-use riode::foundation::{EffectStage, Geo, Stage};
+use riode::dsl::{ApplyGroupProp, IntoElement};
+use riode::foundation::{Effect, EffectStage, Geo, LayerPaint, Overlay, Stage};
 use riode::prelude::*;
-use riode_shader::{Blend, Fill, Shape};
+use riode_shader::props::{blend, fill, rounded, squircle};
 
 pub const HOT_TITLE: &str = "Riode — Post-Processing & Blending Showcase";
 pub const HOT_WIDTH: u32 = 760;
@@ -11,8 +11,24 @@ pub const HOT_BG: u32 = 0x11111B;
 // ============================================================================
 // 1. UNMISSABLE EFFECT: Inverts entire subtree (Blue -> Yellow, White -> Black)
 // ============================================================================
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, ViewProps)]
+#[prop(name = invert_glow, order = 600, ctor = new, args = ())]
 pub struct InvertGlowEffect;
+
+impl InvertGlowEffect {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl ApplyGroupProp for InvertGlowEffect {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        paint.effect = Some(match paint.effect.take() {
+            Some(effect) => effect.with_stage(self),
+            None => Effect::from(self),
+        });
+    }
+}
 
 pub const INVERT_EFFECT_WGSL: &str = r#"
 fn effect_apply_color(src_col: vec4<f32>, px: vec2<f32>, geo: ElementGeo) -> vec4<f32> {
@@ -43,8 +59,24 @@ impl EffectStage for InvertGlowEffect {
 // ============================================================================
 // 2. UNMISSABLE OVERLAY: Smooth Anti-Aliased 4px Gold Inner Border over Squircle
 // ============================================================================
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, ViewProps)]
+#[prop(name = gold_border, order = 900, ctor = new, args = ())]
 pub struct GoldBorderOverlay;
+
+impl GoldBorderOverlay {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl ApplyGroupProp for GoldBorderOverlay {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        paint.overlay = Some(match paint.overlay.take() {
+            Some(overlay) => overlay.with_stage(self),
+            None => Overlay::from(self),
+        });
+    }
+}
 
 pub const OVERLAY_WGSL: &str = r#"
 fn stage_apply(payload: ptr<function, FragmentPayload>) {
@@ -88,7 +120,7 @@ pub fn build_ui() -> impl IntoElement {
             direction="vertical"
             width="fill"
             height="fill"
-            material={Fill::solid(0x11111B)}
+            fill=0x11111B
             padding={Padding::all(28.0)}
             gap={24.0}
             alignment="center"
@@ -114,9 +146,9 @@ pub fn build_ui() -> impl IntoElement {
                     direction="vertical"
                     width={210.0}
                     height={240.0}
-                    shape={Shape::rounded(24.0)}
-                    material=[Fill::solid(0x0000FF)] // Pure Blue
-                    effect=[InvertGlowEffect]        // Inverts to Pure Yellow
+                    rounded=24.0
+                    fill=0x0000FF // Pure Blue
+                    invert_glow=()                   // Inverts to Pure Yellow
                     padding={Padding::all(20.0)}
                     alignment="center"
                     distribution="space_between"
@@ -137,13 +169,9 @@ pub fn build_ui() -> impl IntoElement {
                     direction="vertical"
                     width={210.0}
                     height={240.0}
-                    shape={Shape::squircle(32.0)}
-                    material=[
-                        Fill::solid(0x831843), // Berry pink surface
-                    ]
-                    overlay=[
-                        GoldBorderOverlay, // 4px Gold inner border contouring squircle
-                    ]
+                    squircle=32.0
+                    fill=0x831843 // Berry pink surface
+                    gold_border=() // 4px Gold inner border contouring squircle
                     padding={Padding::all(20.0)}
                     alignment="center"
                     distribution="space_between"
@@ -164,11 +192,9 @@ pub fn build_ui() -> impl IntoElement {
                     direction="vertical"
                     width={210.0}
                     height={240.0}
-                    shape={Shape::rounded(24.0)}
-                    material=[
-                        Fill::solid(0x064E3B), // Emerald green
-                    ]
-                    effect=[Blend::Screen]
+                    rounded=24.0
+                    fill=0x064E3B // Emerald green
+                    blend={BlendMode::Screen}
                     padding={Padding::all(20.0)}
                     alignment="center"
                     distribution="space_between"
@@ -188,8 +214,8 @@ pub fn build_ui() -> impl IntoElement {
 
             // Footer
             <g
-                shape={Shape::rounded(12.0)}
-                material={Fill::solid(0x1E1E2E)}
+                rounded=12.0
+                fill=0x1E1E2E
                 padding={Padding::symmetric(10.0, 20.0)}
             >
                 <text size={12.0} color={0x9399B2}>

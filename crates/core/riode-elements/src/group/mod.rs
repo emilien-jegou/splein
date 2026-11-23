@@ -12,12 +12,51 @@ use riode_core::dsl::core_props::CoreProps;
 use riode_core::dsl::element::{Element, IntoChildList, IntoElement};
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::group_def::GroupDef;
+use riode_core::dsl::{ExposedAttribute, GroupViewProp};
 use riode_core::foundation::*;
 use riode_core::input::{HandlerSet, HitTest};
-use riode_core::reactive::prop::{IntoProp, Prop};
+use riode_core::reactive::prop::{IntoProp, IntoPropValue, Prop};
 use riode_core::tree::binding::DynamicBindings;
 use riode_core::tree::pose::PoseBindings;
 use std::rc::Rc;
+
+#[derive(Clone)]
+struct GroupPropEntry {
+    order: u32,
+    name: &'static str,
+    exclusive: Option<&'static str>,
+    sequence: usize,
+    dynamic: bool,
+    active: Option<Rc<dyn Fn() -> bool>>,
+    apply: Rc<dyn Fn(&mut LayerPaint)>,
+}
+
+fn apply_prop_entries(entries: &[GroupPropEntry], paint: &mut LayerPaint) {
+    let active_entries = entries
+        .iter()
+        .map(|entry| entry.active.as_ref().is_none_or(|active| active()))
+        .collect::<Vec<_>>();
+
+    for (index, entry) in entries.iter().enumerate() {
+        if !active_entries[index] {
+            continue;
+        }
+        let replaced_later = entries
+            .iter()
+            .zip(&active_entries)
+            .any(|(later, is_active)| {
+                let same_identity = later.name == entry.name;
+                let same_exclusive_group =
+                    entry.exclusive.is_some() && entry.exclusive == later.exclusive;
+                (same_identity || same_exclusive_group)
+                    && later.sequence > entry.sequence
+                    && *is_active
+            });
+        if !replaced_later {
+            (entry.apply)(paint);
+        }
+    }
+}
 
 #[derive(Clone, Default)]
 pub struct GroupElement {
@@ -52,6 +91,8 @@ pub struct GroupElement {
     pub handlers: HandlerSet,
     pub hit_test: HitTest,
     pub child_segments: Vec<ChildSegment>,
+    prop_entries: Vec<GroupPropEntry>,
+    exposed_attributes: Vec<ExposedAttribute>,
 }
 
 pub fn group() -> GroupElement {
@@ -63,6 +104,17 @@ pub fn build() -> GroupElement {
 }
 
 impl GroupElement {
+    /// Exposes a user-defined value to inline conditions and inspection.
+    pub fn expose<T: Clone + 'static>(
+        mut self,
+        name: impl Into<String>,
+        value: impl IntoPropValue<T>,
+    ) -> Self {
+        self.exposed_attributes
+            .push(ExposedAttribute::new(name, value.into_prop_value()));
+        self
+    }
+
     pub fn key<K: Into<Key>>(mut self, k: K) -> Self {
         self.key = Some(k.into());
         self
@@ -93,6 +145,57 @@ impl GroupElement {
     }
     pub fn effect<P: IntoProp<Effect>>(mut self, e: P) -> Self {
         self.effect = Some(e.into_prop());
+        self
+    }
+    /// Adds a typed named property to this group.
+    ///
+    /// Properties are applied in `(ORDER, NAME)` order, independently of the
+    /// order of calls in the view source. The marker type is resolved by Rust,
+    /// so the macro does not need a registry of imported props.
+    pub fn prop<P: GroupViewProp>(self, args: impl IntoPropValue<P::Args>) -> Self {
+        self.prop_with::<P>(args.into_prop_value())
+    }
+
+    /// Adds a reactive named property. The argument producer is evaluated
+    /// under the group's paint subscriber when the runtime refreshes paint.
+    pub fn prop_dynamic<P: GroupViewProp>(self, args: Prop<P::Args>) -> Self {
+        self.prop_with::<P>(args)
+    }
+
+    /// Adds a named prop whose assignment is active while `condition` holds.
+    /// Later active assignments to the same prop replace earlier ones.
+    pub fn prop_when<P: GroupViewProp>(
+        self,
+        condition: impl Fn() -> bool + 'static,
+        args: impl IntoPropValue<P::Args>,
+    ) -> Self {
+        self.prop_with_condition::<P>(args.into_prop_value(), Some(Rc::new(condition)))
+    }
+
+    fn prop_with<P: GroupViewProp>(self, args: Prop<P::Args>) -> Self {
+        self.prop_with_condition::<P>(args, None)
+    }
+
+    fn prop_with_condition<P: GroupViewProp>(
+        mut self,
+        args: Prop<P::Args>,
+        active: Option<Rc<dyn Fn() -> bool>>,
+    ) -> Self {
+        let value = match args {
+            Prop::Static(args) => Prop::Static(P::build(args)),
+            Prop::Dynamic(f) => Prop::Dynamic(Rc::new(move || P::build(f()))),
+            Prop::Context(context) => Prop::Context(context.map(P::build)),
+        };
+        let dynamic = value.is_dynamic();
+        self.prop_entries.push(GroupPropEntry {
+            order: P::ORDER,
+            name: P::NAME,
+            exclusive: P::EXCLUSIVE,
+            sequence: self.prop_entries.len(),
+            dynamic: dynamic || active.is_some(),
+            active,
+            apply: Rc::new(move |paint| P::apply(value.evaluate(), paint)),
+        });
         self
     }
     pub fn margin(mut self, m: impl Into<Margin>) -> Self {
@@ -268,12 +371,15 @@ impl GroupElement {
             None => (LayoutPresence::Present, None),
         };
 
+        let mut prop_entries = self.prop_entries.clone();
+        prop_entries.sort_by_key(|entry| (entry.order, entry.name));
         let has_dyn_paint = self.material.as_ref().is_some_and(|p| p.is_dynamic())
             || self.shape.as_ref().is_some_and(|p| p.is_dynamic())
             || self.overlay.as_ref().is_some_and(|p| p.is_dynamic())
-            || self.effect.as_ref().is_some_and(|p| p.is_dynamic());
+            || self.effect.as_ref().is_some_and(|p| p.is_dynamic())
+            || prop_entries.iter().any(|entry| entry.dynamic);
 
-        let static_paint = LayerPaint {
+        let mut static_paint = LayerPaint {
             shape: self.shape.as_ref().and_then(|p| match p {
                 Prop::Static(s) => Some(s.clone()),
                 _ => None,
@@ -291,17 +397,24 @@ impl GroupElement {
                 _ => None,
             }),
         };
+        if !has_dyn_paint {
+            apply_prop_entries(&prop_entries, &mut static_paint);
+        }
 
         let dyn_paint: Option<Rc<dyn Fn() -> LayerPaint>> = if has_dyn_paint {
             let shape_p = self.shape.clone();
             let mat_p = self.material.clone();
             let overlay_p = self.overlay.clone();
             let effect_p = self.effect.clone();
-            Some(Rc::new(move || LayerPaint {
-                shape: shape_p.as_ref().map(|p| p.evaluate()),
-                material: mat_p.as_ref().map(|p| p.evaluate()),
-                overlay: overlay_p.as_ref().map(|p| p.evaluate()),
-                effect: effect_p.as_ref().map(|p| p.evaluate()),
+            Some(Rc::new(move || {
+                let mut paint = LayerPaint {
+                    shape: shape_p.as_ref().map(|p| p.evaluate()),
+                    material: mat_p.as_ref().map(|p| p.evaluate()),
+                    overlay: overlay_p.as_ref().map(|p| p.evaluate()),
+                    effect: effect_p.as_ref().map(|p| p.evaluate()),
+                };
+                apply_prop_entries(&prop_entries, &mut paint);
+                paint
             }))
         } else {
             None
@@ -329,6 +442,7 @@ impl GroupElement {
             width: dyn_w,
             height: dyn_h,
             content: None,
+            primitive_paint: None,
             transform: dyn_tf,
             paint: dyn_paint,
             presence: dyn_presence,
@@ -369,6 +483,7 @@ impl GroupElement {
             element_ref: self.element_ref,
             bindings,
             child_segments: self.child_segments,
+            exposed_attributes: self.exposed_attributes,
         }
     }
 }
@@ -376,5 +491,132 @@ impl GroupElement {
 impl IntoElement for GroupElement {
     fn into_element(self) -> Element {
         self.into_def().into_element()
+    }
+}
+
+#[cfg(test)]
+mod conditional_prop_tests {
+    use super::*;
+    use riode_core::dsl::ApplyGroupProp;
+    use std::cell::RefCell;
+
+    #[derive(Clone)]
+    struct BlendValue(BlendMode);
+
+    impl ApplyGroupProp for BlendValue {
+        fn apply_group(self, paint: &mut LayerPaint) {
+            paint.effect = Some(Effect::collect([self.0]));
+        }
+    }
+
+    #[allow(non_camel_case_types)]
+    struct base_shape;
+
+    impl GroupViewProp for base_shape {
+        const NAME: &'static str = "base_shape";
+        const ORDER: u32 = 10;
+        const EXCLUSIVE: Option<&'static str> = Some("shape");
+        type Args = BlendMode;
+        type Value = BlendValue;
+
+        fn build(mode: Self::Args) -> Self::Value {
+            BlendValue(mode)
+        }
+    }
+
+    #[allow(non_camel_case_types)]
+    struct alternate_shape;
+
+    impl GroupViewProp for alternate_shape {
+        const NAME: &'static str = "alternate_shape";
+        const ORDER: u32 = 10;
+        const EXCLUSIVE: Option<&'static str> = Some("shape");
+        type Args = BlendMode;
+        type Value = BlendValue;
+
+        fn build(mode: Self::Args) -> Self::Value {
+            BlendValue(mode)
+        }
+    }
+
+    #[allow(non_camel_case_types)]
+    struct first_order;
+
+    impl GroupViewProp for first_order {
+        const NAME: &'static str = "first_order";
+        const ORDER: u32 = 10;
+        type Args = BlendMode;
+        type Value = BlendValue;
+
+        fn build(mode: Self::Args) -> Self::Value {
+            BlendValue(mode)
+        }
+    }
+
+    #[allow(non_camel_case_types)]
+    struct later_order;
+
+    impl GroupViewProp for later_order {
+        const NAME: &'static str = "later_order";
+        const ORDER: u32 = 20;
+        type Args = BlendMode;
+        type Value = BlendValue;
+
+        fn build(mode: Self::Args) -> Self::Value {
+            BlendValue(mode)
+        }
+    }
+
+    fn composite_mode(group: &GroupElement) -> BlendMode {
+        let def = group.clone().into_def();
+        let paint = def
+            .bindings
+            .paint
+            .map(|evaluate| evaluate())
+            .unwrap_or(def.paint);
+        paint
+            .effect
+            .expect("test prop installs an effect")
+            .composite_blend()
+    }
+
+    #[test]
+    fn prop_paint_order_is_independent_of_declaration_order() {
+        let group = GroupElement::default()
+            .prop::<later_order>(Prop::Static(BlendMode::Screen))
+            .prop::<first_order>(Prop::Static(BlendMode::Multiply));
+
+        assert_eq!(composite_mode(&group), BlendMode::Screen);
+    }
+
+    #[test]
+    fn conditional_props_restore_base_and_replace_same_or_exclusive_prop() {
+        let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+        let _ambient = riode_core::reactive::ambient_guard(&runtime);
+        let active = riode_core::reactive::Signal::new(Rc::clone(&runtime), false);
+        let alternate = riode_core::reactive::Signal::new(runtime, false);
+        let active_for_prop = active.clone();
+        let alternate_for_prop = alternate.clone();
+
+        let group = GroupElement::default()
+            .prop::<base_shape>(Prop::Static(BlendMode::Multiply))
+            .prop_when::<base_shape>(
+                move || active_for_prop.get(),
+                Prop::Static(BlendMode::Lighten),
+            )
+            .prop_when::<alternate_shape>(
+                move || alternate_for_prop.get(),
+                Prop::Static(BlendMode::Screen),
+            );
+
+        assert_eq!(composite_mode(&group), BlendMode::Multiply);
+        active.set(true);
+        assert_eq!(composite_mode(&group), BlendMode::Lighten);
+        alternate.set(true);
+        assert_eq!(composite_mode(&group), BlendMode::Screen);
+        alternate.set(false);
+        assert_eq!(composite_mode(&group), BlendMode::Lighten);
+        active.set(false);
+        assert_eq!(composite_mode(&group), BlendMode::Multiply);
     }
 }

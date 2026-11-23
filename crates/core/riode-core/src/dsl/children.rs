@@ -10,6 +10,42 @@ pub enum ChildSegment {
 }
 
 impl ChildSegment {
+    /// Builds a dynamic keyed list. Each item's identity scopes component
+    /// hooks independently of its current position in the list.
+    pub fn keyed<S, R, K, KeyFn, F>(items: R, key_fn: KeyFn, row: F) -> Self
+    where
+        R: IntoItems<S> + 'static,
+        S: 'static,
+        K: ToString,
+        KeyFn: Fn(&S) -> K + 'static,
+        F: Fn(usize, S) -> Vec<ChildSegment> + 'static,
+    {
+        Self::Dynamic(Rc::new(move || {
+            items
+                .into_items()
+                .enumerate()
+                .flat_map(|(i, item)| {
+                    let identity = key_fn(&item).to_string();
+                    let segments = match crate::reactive::Cx::current() {
+                        Some(cx) => cx.enter_keyed(identity.clone(), || row(i, item)),
+                        None => row(i, item),
+                    };
+                    flatten_segments(&segments)
+                        .into_iter()
+                        .enumerate()
+                        .map(|(child_index, child)| {
+                            let child_key = child
+                                .key()
+                                .map(|key| key.0)
+                                .unwrap_or_else(|| child_index.to_string());
+                            child.with_key(format!("{identity}:child:{child_key}"))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect()
+        }))
+    }
+
     pub fn keyed_index<S, R, F>(items: R, row: F) -> Self
     where
         R: IntoItems<S> + 'static,

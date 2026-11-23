@@ -5,6 +5,7 @@ use crate::dsl::core_props::{CoreProps, HasCoreProps};
 use crate::dsl::element::{Element, ElementNode, IntoElement};
 use crate::dsl::element_ref::ElementRef;
 use crate::dsl::reconcile_children::reconcile_children;
+use crate::dsl::ExposedAttribute;
 use crate::foundation::*;
 use crate::input::handlers::NodeHandlers;
 use crate::input::{HandlerSet, HitTest};
@@ -43,6 +44,7 @@ pub struct GroupDef {
     pub element_ref: Option<ElementRef>,
     pub bindings: DynamicBindings,
     pub child_segments: Vec<ChildSegment>,
+    pub exposed_attributes: Vec<ExposedAttribute>,
 }
 
 impl HasCoreProps for GroupDef {
@@ -316,6 +318,7 @@ mod tests {
                     ..Default::default()
                 },
                 child_segments: Vec::new(),
+                exposed_attributes: Vec::new(),
             }
         };
 
@@ -387,6 +390,7 @@ mod tests {
                     ..Default::default()
                 },
                 child_segments: Vec::new(),
+                exposed_attributes: Vec::new(),
             })
         }
 
@@ -448,6 +452,7 @@ mod tests {
                     ..Default::default()
                 },
                 child_segments: Vec::new(),
+                exposed_attributes: Vec::new(),
             })
         }
 

@@ -208,7 +208,13 @@ impl FromStr for Color {
 
 impl From<&str> for Color {
     fn from(s: &str) -> Self {
-        Self::from_str(s).unwrap_or(Color::rgb(1.0, 0.0, 1.0))
+        Self::from_str(s).unwrap_or_else(|_| {
+            if cfg!(debug_assertions) {
+                Color::rgb(1.0, 0.0, 1.0)
+            } else {
+                Color::TRANSPARENT
+            }
+        })
     }
 }
 

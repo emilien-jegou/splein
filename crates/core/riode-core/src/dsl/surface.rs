@@ -4,6 +4,10 @@ use crate::dsl::core_props::CoreProps;
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::reconciler::evaluate_prop;
 use crate::foundation::{Anchor, Key, LayoutPresence, Margin, Size, Transform, ZIndex};
+use crate::input::{
+    ClickInfo, DragInfo, HandlerSet, HoverInfo, KeyEvent, NodeHandlers, PointerEvent, Propagation,
+    WheelInfo,
+};
 use crate::reactive::prop::Prop;
 use crate::reactive::ReactiveRuntime;
 use crate::tree::binding::NodeBindings;
@@ -22,6 +26,8 @@ pub struct SurfaceProps {
     pub is_absolute: bool,
     pub anchor: Option<Anchor>,
     pub presence: Option<Prop<LayoutPresence>>,
+    pub handlers: HandlerSet,
+    pub element_ref: Option<super::element_ref::ElementRef>,
 }
 
 impl SurfaceProps {
@@ -31,6 +37,77 @@ impl SurfaceProps {
 
     pub fn merge_margin(&mut self, m: Margin) {
         self.margin = Some(self.margin.unwrap_or(Margin::ZERO).merged(m));
+    }
+
+    pub fn bind_ref(&mut self, element_ref: super::element_ref::ElementRef) {
+        self.element_ref = Some(element_ref);
+    }
+
+    pub fn on_click(&mut self, f: impl Fn(&ClickInfo) + 'static) {
+        self.handlers.click = Some(std::rc::Rc::new(move |event| {
+            f(event);
+            Propagation::Bubble
+        }));
+    }
+    pub fn on_pointer_down(&mut self, f: impl Fn(&PointerEvent) + 'static) {
+        self.handlers.pointer_down = Some(std::rc::Rc::new(move |event| {
+            f(event);
+            Propagation::Bubble
+        }));
+    }
+    pub fn on_pointer_up(&mut self, f: impl Fn(&PointerEvent) + 'static) {
+        self.handlers.pointer_up = Some(std::rc::Rc::new(move |event| {
+            f(event);
+            Propagation::Bubble
+        }));
+    }
+    pub fn on_pointer_move(&mut self, f: impl Fn(&PointerEvent) + 'static) {
+        self.handlers.pointer_move = Some(std::rc::Rc::new(move |event| {
+            f(event);
+            Propagation::Bubble
+        }));
+    }
+    pub fn on_pointer_enter(&mut self, f: impl Fn(&HoverInfo) + 'static) {
+        self.handlers.pointer_enter = Some(std::rc::Rc::new(move |event| {
+            f(event);
+            Propagation::Bubble
+        }));
+    }
+    pub fn on_pointer_leave(&mut self, f: impl Fn(&HoverInfo) + 'static) {
+        self.handlers.pointer_leave = Some(std::rc::Rc::new(move |event| {
+            f(event);
+            Propagation::Bubble
+        }));
+    }
+    pub fn on_drag_start(&mut self, f: impl Fn(&DragInfo) + 'static) {
+        self.handlers.drag_start = Some(std::rc::Rc::new(move |event| {
+            f(event);
+            Propagation::Bubble
+        }));
+    }
+    pub fn on_drag_step(&mut self, f: impl Fn(&DragInfo) + 'static) {
+        self.handlers.drag_step = Some(std::rc::Rc::new(move |event| {
+            f(event);
+            Propagation::Bubble
+        }));
+    }
+    pub fn on_drag_end(&mut self, f: impl Fn(&DragInfo) + 'static) {
+        self.handlers.drag_end = Some(std::rc::Rc::new(move |event| {
+            f(event);
+            Propagation::Bubble
+        }));
+    }
+    pub fn on_wheel(&mut self, f: impl Fn(&WheelInfo) + 'static) {
+        self.handlers.wheel = Some(std::rc::Rc::new(move |event| {
+            f(event);
+            Propagation::Bubble
+        }));
+    }
+    pub fn on_key(&mut self, f: impl Fn(&KeyEvent) + 'static) {
+        self.handlers.key = Some(std::rc::Rc::new(move |event| {
+            f(event);
+            Propagation::Bubble
+        }));
     }
 
     /// Wraps the element so the surface properties apply when it reconciles.
@@ -60,6 +137,8 @@ impl SurfaceProps {
             && !self.is_absolute
             && self.anchor.is_none()
             && self.presence.is_none()
+            && self.handlers.is_empty()
+            && self.element_ref.is_none()
     }
 }
 
@@ -153,6 +232,15 @@ impl ElementNode for SurfaceElement {
             node.style.anchor = Some(a);
             node.style.is_absolute = true;
         }
+        if !p.handlers.is_empty() {
+            let node = arena.get_mut(id);
+            let mut handlers = node.state.input.handlers.get().cloned().unwrap_or_default();
+            overlay_handlers(&mut handlers, p.handlers.clone());
+            node.state.input.handlers = NodeHandlers::from_store(handlers);
+        }
+        if let Some(element_ref) = &p.element_ref {
+            element_ref.bind(id);
+        }
 
         // Static pose folds into the declared transform exactly like the
         // group reconcile does: the scheduler composes declared * pose *
@@ -170,6 +258,29 @@ impl ElementNode for SurfaceElement {
         );
         id
     }
+}
+
+fn overlay_handlers(target: &mut HandlerSet, source: HandlerSet) {
+    macro_rules! overlay {
+        ($($field:ident),+ $(,)?) => {
+            $(if source.$field.is_some() {
+                target.$field = source.$field;
+            })+
+        };
+    }
+    overlay!(
+        click,
+        pointer_down,
+        pointer_up,
+        pointer_move,
+        pointer_enter,
+        pointer_leave,
+        drag_start,
+        drag_step,
+        drag_end,
+        wheel,
+        key,
+    );
 }
 
 fn static_pose(p: &SurfaceProps) -> Option<Transform> {

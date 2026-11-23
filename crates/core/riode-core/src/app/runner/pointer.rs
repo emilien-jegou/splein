@@ -222,10 +222,14 @@ pub fn map_logical_key(key: &Key) -> Option<KeyCode> {
             NamedKey::PageUp => Some(KeyCode::PageUp),
             NamedKey::PageDown => Some(KeyCode::PageDown),
             NamedKey::Escape => Some(KeyCode::Escape),
+            NamedKey::Enter => Some(KeyCode::Enter),
+            NamedKey::Backspace => Some(KeyCode::Backspace),
+            NamedKey::Delete => Some(KeyCode::Delete),
+            NamedKey::Tab => Some(KeyCode::Tab),
             NamedKey::Space => Some(KeyCode::Char(' ')),
             _ => None,
         },
-        Key::Character(chars) => chars.chars().next().map(KeyCode::Char),
+        Key::Character(chars) if !chars.is_empty() => Some(KeyCode::Text(chars.to_string())),
         _ => None,
     }
 }

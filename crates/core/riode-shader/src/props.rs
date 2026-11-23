@@ -1,0 +1,96 @@
+//! Named props for the initial group paint API.
+//!
+//! Marker types are imported into scope and named by `view!`, e.g.
+//! `use riode_shader::props::*;`.
+
+use crate::primitives::stroke::Stroke;
+use crate::primitives::Blend;
+use crate::primitives::Fill;
+use crate::primitives::Squircle;
+use riode::dsl::ApplyGroupProp;
+use riode::foundation::{BlendMode, Color, Effect, LayerPaint, Overlay};
+use riode::prelude::ViewProps;
+
+pub use crate::primitives::fill::fill;
+pub use crate::primitives::shapes::rounded_rect::rounded;
+pub use crate::primitives::shapes::squircle::squircle;
+
+/// A subtree composite blend mode.
+#[derive(Clone, ViewProps)]
+#[prop(name = blend, order = 700, ctor = new, args = BlendMode)]
+pub struct BlendProp(Blend);
+
+impl BlendProp {
+    pub fn new(mode: BlendMode) -> Self {
+        Self(Blend::new(mode))
+    }
+}
+
+impl ApplyGroupProp for BlendProp {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        paint.effect = Some(match paint.effect.take() {
+            Some(effect) => effect.with_stage(self.0),
+            None => Effect::from(self.0),
+        });
+    }
+}
+
+/// A border stage applied above a group's children.
+#[derive(Clone, ViewProps)]
+#[prop(name = stroke, order = 900, ctor = new, args = (f32, Color))]
+pub struct StrokeProp(Stroke);
+
+impl StrokeProp {
+    pub fn new(width: f32, color: Color) -> Self {
+        Self(Stroke::new(width, color))
+    }
+}
+
+impl ApplyGroupProp for StrokeProp {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        paint.overlay = Some(match paint.overlay.take() {
+            Some(overlay) => overlay.with_stage(self.0),
+            None => Overlay::from(self.0),
+        });
+    }
+}
+
+/// A fill contribution with explicit alpha, exposed as `glass_tint`.
+#[derive(Clone, ViewProps)]
+#[prop(name = glass_tint, order = 200, ctor = new, args = (u32, f32))]
+pub struct GlassTint(Fill);
+
+impl GlassTint {
+    pub fn new(color: u32, alpha: f32) -> Self {
+        Self(Fill::new(Color::from(color).with_alpha(alpha)))
+    }
+}
+
+impl ApplyGroupProp for GlassTint {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        self.0.apply_group(paint);
+    }
+}
+
+/// Squircle geometry with an explicit superellipse exponent.
+#[derive(Clone, ViewProps)]
+#[prop(
+    name = superellipse,
+    order = 0,
+    ctor = new,
+    args = (f32, f32),
+    exclusive = "shape"
+)]
+pub struct Superellipse(Squircle);
+
+impl Superellipse {
+    pub fn new(radius: f32, exponent: f32) -> Self {
+        Self(Squircle::with_exponent(radius, exponent))
+    }
+}
+
+impl ApplyGroupProp for Superellipse {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        self.0.apply_group(paint);
+    }
+}

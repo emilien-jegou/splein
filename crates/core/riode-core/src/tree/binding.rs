@@ -1,6 +1,7 @@
 // Responsibility: Dynamic property evaluation closures on a layout node.
 
 use crate::foundation::{LayerPaint, LayoutPresence, Size, Transform};
+use std::any::Any;
 use std::rc::Rc;
 
 #[derive(Default, Clone)]
@@ -8,6 +9,9 @@ pub struct DynamicBindings {
     pub width: Option<Rc<dyn Fn() -> Size>>,
     pub height: Option<Rc<dyn Fn() -> Size>>,
     pub content: Option<Rc<dyn Fn() -> String>>,
+    /// Leaf-owned reactive bindings. Core passes the erased primitive state
+    /// through unchanged; each leaf implementation downcasts its own config.
+    pub primitive_paint: Option<Rc<dyn Fn(&mut dyn Any) -> bool>>,
     pub transform: Option<Rc<dyn Fn() -> Transform>>,
     pub paint: Option<Rc<dyn Fn() -> LayerPaint>>,
     pub presence: Option<Rc<dyn Fn() -> LayoutPresence>>,
@@ -29,6 +33,7 @@ impl DynamicBindings {
         self.width.is_none()
             && self.height.is_none()
             && self.content.is_none()
+            && self.primitive_paint.is_none()
             && self.transform.is_none()
             && self.paint.is_none()
             && self.presence.is_none()
@@ -170,6 +175,17 @@ impl NodeBindings {
             }
         }
         false
+    }
+
+    /// Updates leaf-owned state without teaching core the concrete leaf type.
+    pub fn update_primitive_paint(&self, primitive: &mut dyn Any) -> bool {
+        let b = match &self.inner {
+            Some(b) => b,
+            None => return false,
+        };
+        b.primitive_paint
+            .as_ref()
+            .is_some_and(|update| update(primitive))
     }
 
     pub fn update_presence(&self, presence: &mut LayoutPresence) -> bool {
