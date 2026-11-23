@@ -1,18 +1,5 @@
 // Responsibility: Declares group margin and padding literal properties.
 
-macro_rules! spacing_props {
-    ($($property:ident => $macro:ident : $name:literal, $ty:path),+ $(,)?) => {
-        $(define_literal_prop!(
-            $property, $macro, box_spacing { $name, $ty, }
-        );)+
-    };
-}
-
-spacing_props!(
-    margin => __riode_group_margin_prop: "margin", ::riode::foundation::Margin,
-    padding => __riode_group_padding_prop: "padding", ::riode::foundation::Padding,
-);
-
 macro_rules! px_props {
     ($($property:ident => $macro:ident : $name:literal),+ $(,)?) => {
         $(define_literal_prop!($property, $macro, px { $name, });)+

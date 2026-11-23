@@ -36,8 +36,8 @@ pub fn ScrollViewRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
             </g>
             <g w="fill" h="fill" clip>
                 <ScrollView
-                    width="fill"
-                    height="fill"
+                    w="fill"
+                    h="fill"
                     handle={handle}
                     thumb_fill={thumb_ink()}
                 >
@@ -61,8 +61,8 @@ pub fn VirtualScrollRow(
             </g>
             <g w="fill" h="fill" clip>
                 <VirtualScrollView
-                    width="fill"
-                    height="fill"
+                    w="fill"
+                    h="fill"
                     len={logical_rows}
                     row_height={VIRTUAL_ROW_HEIGHT}
                     handle={handle}
@@ -96,9 +96,9 @@ pub fn SelectionLine(text: &'static str) -> impl IntoElement {
     view! {
         <text
             s=14
-            line_height=20.0
+            lh=20.0
             color={INK}
-            width="fill"
+            w="fill"
             selectable
             selection_fill={selection_ink()}
         >{text}</text>

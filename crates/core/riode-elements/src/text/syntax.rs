@@ -86,7 +86,6 @@ property_macro!(
     }
 );
 
-property_macro!(__riode_text_size_prop, px { "size", });
 property_macro!(__riode_text_s_prop, px { "s", });
 property_macro!(
     __riode_text_margin_prop,
@@ -126,7 +125,6 @@ macro_rules! __riode_text_font_family_prop {
 
 crate::__private::define_color_prop!(__riode_text_color_prop, "color");
 crate::__private::define_color_prop!(__riode_text_color_named_prop, "text_color");
-line_height_property!(__riode_text_line_height_prop, "line_height");
 line_height_property!(__riode_text_lh_prop, "lh");
 
 mod aliases;

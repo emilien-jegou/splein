@@ -1,7 +1,7 @@
 // Responsibility: Inherent fluent typography and layout modifier methods on TextElement.
 
 use super::TextElement;
-use riode_core::foundation::{BlendMode, Color, Margin, Material};
+use riode_core::foundation::{BlendMode, Color, Material};
 
 impl TextElement {
     #[inline(always)]
@@ -11,24 +11,9 @@ impl TextElement {
     }
 
     #[inline(always)]
-    pub fn z_index(mut self, z: i32) -> Self {
-        self.props.core.z = z;
-        self
-    }
-
-    #[inline(always)]
-    pub fn margin(mut self, m: impl Into<Margin>) -> Self {
-        self.props.core.margin = self.props.core.margin.merged(m.into());
-        self
-    }
-
     pub fn s(mut self, size: impl riode_core::dsl::prop::Px) -> Self {
         self.size = size.px();
         self
-    }
-
-    pub fn size(self, size: impl riode_core::dsl::prop::Px) -> Self {
-        self.s(size)
     }
 
     pub fn weight(mut self, w: u16) -> Self {
@@ -49,10 +34,6 @@ impl TextElement {
     pub fn lh(mut self, height: impl Into<crate::text::LineHeight>) -> Self {
         self.line_height = height.into();
         self
-    }
-
-    pub fn line_height(self, height: impl Into<crate::text::LineHeight>) -> Self {
-        self.lh(height)
     }
 
     pub fn align(mut self, a: impl Into<crate::text::TextAlign>) -> Self {

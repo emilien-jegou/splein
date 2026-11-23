@@ -292,17 +292,7 @@ fn surface_setters(skip: &[String]) -> Vec<TokenStream2> {
             |v| quote! { self.surface.width = Some(#v.into_prop()); self },
         ),
         (
-            SizeProperty::Width.name(),
-            size.clone(),
-            |v| quote! { self.surface.width = Some(#v.into_prop()); self },
-        ),
-        (
             SizeProperty::H.name(),
-            size.clone(),
-            |v| quote! { self.surface.height = Some(#v.into_prop()); self },
-        ),
-        (
-            SizeProperty::Height.name(),
             size.clone(),
             |v| quote! { self.surface.height = Some(#v.into_prop()); self },
         ),

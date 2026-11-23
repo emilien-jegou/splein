@@ -2,13 +2,10 @@
 
 use crate::group::GroupElement;
 use riode_core::foundation::*;
-use riode_core::reactive::prop::IntoProp;
 
 pub trait GroupShorthands: Sized {
     fn col(self) -> Self;
     fn row(self) -> Self;
-    fn w<P: IntoProp<Size>>(self, p: P) -> Self;
-    fn h<P: IntoProp<Size>>(self, p: P) -> Self;
     fn align(self, a: impl Into<PhysAlign>) -> Self;
     fn align_h(self, a: impl Into<PhysAlign>) -> Self;
     fn align_v(self, a: impl Into<PhysAlign>) -> Self;
@@ -272,12 +269,6 @@ impl GroupElement {
         self.layout.direction = Direction::Horizontal;
         self
     }
-    pub fn w<P: IntoProp<Size>>(self, p: P) -> Self {
-        self.width(p)
-    }
-    pub fn h<P: IntoProp<Size>>(self, p: P) -> Self {
-        self.height(p)
-    }
     pub fn align_h(mut self, a: impl Into<PhysAlign>) -> Self {
         self.layout.distribution = a.into().as_distribution();
         self
@@ -366,12 +357,6 @@ impl GroupShorthands for GroupElement {
     }
     fn row(self) -> Self {
         self.row()
-    }
-    fn w<P: IntoProp<Size>>(self, p: P) -> Self {
-        self.w(p)
-    }
-    fn h<P: IntoProp<Size>>(self, p: P) -> Self {
-        self.h(p)
     }
     fn align_h(self, a: impl Into<PhysAlign>) -> Self {
         self.align_h(a)

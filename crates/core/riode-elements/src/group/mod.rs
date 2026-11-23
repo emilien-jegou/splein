@@ -141,17 +141,16 @@ impl GroupElement {
         self.key = Some(k.into());
         self
     }
-    pub fn width<P: IntoProp<Size>>(mut self, p: P) -> Self {
+    pub fn w<P: IntoProp<Size>>(mut self, p: P) -> Self {
         self.width = Some(p.into_prop());
         self
     }
-    pub fn height<P: IntoProp<Size>>(mut self, p: P) -> Self {
+    pub fn h<P: IntoProp<Size>>(mut self, p: P) -> Self {
         self.height = Some(p.into_prop());
         self
     }
-    /// Adds a conditional width assignment. Later active assignments win;
-    /// when none are active, the ordinary width (or `fit`) is retained.
-    pub fn width_when(
+    /// Adds a conditional `w` assignment. Later active assignments win.
+    pub fn w_when(
         mut self,
         condition: impl Fn() -> bool + 'static,
         width: impl IntoProp<Size>,
@@ -160,9 +159,8 @@ impl GroupElement {
             .push((Rc::new(condition), width.into_prop()));
         self
     }
-    /// Adds a conditional height assignment. Later active assignments win;
-    /// when none are active, the ordinary height (or `fit`) is retained.
-    pub fn height_when(
+    /// Adds a conditional `h` assignment. Later active assignments win.
+    pub fn h_when(
         mut self,
         condition: impl Fn() -> bool + 'static,
         height: impl IntoProp<Size>,
@@ -173,7 +171,7 @@ impl GroupElement {
     }
     /// Adds a conditional stacking-order assignment. Later active assignments
     /// win; when none are active, the ordinary z-index (or zero) is retained.
-    pub fn z_index_when(
+    pub fn z_when(
         mut self,
         condition: impl Fn() -> bool + 'static,
         z_index: impl IntoProp<i32>,
@@ -264,32 +262,6 @@ impl GroupElement {
         });
         self
     }
-    pub fn margin(mut self, m: impl Into<Margin>) -> Self {
-        self.margin = self.margin.merged(m.into());
-        self
-    }
-    pub fn margin_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        margin: impl Into<Margin>,
-    ) -> Self {
-        let margin = margin.into();
-        self.push_conditional_layout(condition, move |layout| layout.margin = margin);
-        self
-    }
-    pub fn padding(mut self, p: impl Into<Padding>) -> Self {
-        self.padding = self.padding.merged(p.into());
-        self
-    }
-    pub fn padding_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        padding: impl Into<Padding>,
-    ) -> Self {
-        let padding = padding.into();
-        self.push_conditional_layout(condition, move |layout| layout.padding = padding);
-        self
-    }
     pub fn clip(mut self, c: bool) -> Self {
         self.clip = c;
         self
@@ -343,12 +315,9 @@ impl GroupElement {
         self.push_conditional_layout(condition, move |layout| layout.aspect_ratio = Some(ratio));
         self
     }
-    pub fn z_index<P: IntoProp<i32>>(mut self, z: P) -> Self {
+    pub fn z<P: IntoProp<i32>>(mut self, z: P) -> Self {
         self.z_index = Some(z.into_prop());
         self
-    }
-    pub fn z<P: IntoProp<i32>>(self, z: P) -> Self {
-        self.z_index(z)
     }
     pub fn scroll_offset_x<P: IntoProp<f32>>(mut self, p: P) -> Self {
         self.scroll_offset_x = Some(p.into_prop());
@@ -458,47 +427,6 @@ impl GroupElement {
     /// when none are active, the ordinary y-position (or zero) is retained.
     pub fn y_when(mut self, condition: impl Fn() -> bool + 'static, y: impl IntoProp<f32>) -> Self {
         self.conditional_y.push((Rc::new(condition), y.into_prop()));
-        self
-    }
-    pub fn direction(mut self, d: impl Into<Direction>) -> Self {
-        self.layout.direction = d.into();
-        self
-    }
-    pub fn direction_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        direction: impl Into<Direction>,
-    ) -> Self {
-        let direction = direction.into();
-        self.push_conditional_layout(condition, move |layout| layout.layout.direction = direction);
-        self
-    }
-    pub fn alignment(mut self, a: impl Into<Alignment>) -> Self {
-        self.layout.alignment = a.into();
-        self
-    }
-    pub fn alignment_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        alignment: impl Into<Alignment>,
-    ) -> Self {
-        let alignment = alignment.into();
-        self.push_conditional_layout(condition, move |layout| layout.layout.alignment = alignment);
-        self
-    }
-    pub fn distribution(mut self, d: impl Into<Distribution>) -> Self {
-        self.layout.distribution = d.into();
-        self
-    }
-    pub fn distribution_when(
-        mut self,
-        condition: impl Fn() -> bool + 'static,
-        distribution: impl Into<Distribution>,
-    ) -> Self {
-        let distribution = distribution.into();
-        self.push_conditional_layout(condition, move |layout| {
-            layout.layout.distribution = distribution
-        });
         self
     }
     pub fn flow_wrap(mut self, w: impl Into<FlowWrap>) -> Self {

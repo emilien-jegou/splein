@@ -1,9 +1,10 @@
 // Responsibility: Responsive grid math calculation and declarative <AutoGrid> component.
 
-use crate::group::group;
+use crate::g;
+use crate::view;
 use riode_core::dsl::element::{Element, IntoElement};
 use riode_core::reactive::Signal;
-use std::rc::Rc;
+use riode_macros::component;
 
 pub fn columns_for(avail: f32, min_child: f32, gap: f32) -> (u32, f32) {
     let avail = if avail.is_finite() {
@@ -27,46 +28,23 @@ pub fn columns_for(avail: f32, min_child: f32, gap: f32) -> (u32, f32) {
     (cols, child_w)
 }
 
-#[allow(non_snake_case)]
+#[component]
 pub fn AutoGrid(
     width: Signal<f32>,
     min_child: f32,
     gap: f32,
     children: Vec<Element>,
 ) -> impl IntoElement {
-    let kids = Rc::new(children);
-    group()
-        .col()
-        .w(width)
-        .h("fit")
-        .gap(gap)
-        .child_segments(vec![riode_core::dsl::ChildSegment::Dynamic(Rc::new(
-            move || {
-                let w = width.get();
-                let (cols, child_w) = columns_for(w, min_child, gap);
-                kids.chunks(cols.max(1) as usize)
-                    .map(|chunk| {
-                        group()
-                            .row()
-                            .w("fill")
-                            .h("fit")
-                            .gap(gap)
-                            .children(
-                                chunk
-                                    .iter()
-                                    .map(|cell| {
-                                        group()
-                                            .w(child_w)
-                                            .h("fit")
-                                            .children([cell.clone()])
-                                            .into_element()
-                                    })
-                                    .collect::<Vec<_>>(),
-                            )
-                            .into_element()
-                    })
-                    .collect()
-            },
-        ))])
-        .into_element()
+    let (cols, child_w) = columns_for(width.get(), min_child, gap);
+    let rows: Vec<Element> = children
+        .chunks(cols.max(1) as usize)
+        .map(|chunk| {
+            let cells: Vec<Element> = chunk
+                .iter()
+                .map(|cell| view! { <g w={child_w} h="fit">{cell.clone()}</g> }.into_element())
+                .collect();
+            view! { <g row w="fill" h="fit" gap={gap}>{cells}</g> }.into_element()
+        })
+        .collect();
+    view! { <g col w={width} h="fit" gap={gap}>{rows}</g> }
 }

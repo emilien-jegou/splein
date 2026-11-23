@@ -50,9 +50,9 @@ pub fn Blurb(copy: &'static str) -> impl IntoElement {
     view! {
         <text
             s=13
-            line_height=20.0
+            lh=20.0
             color={BODY}
-            width="fill"
+            w="fill"
             selectable
             selection_fill={selection_ink()}
         >{copy}</text>

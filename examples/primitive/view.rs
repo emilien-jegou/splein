@@ -9,11 +9,11 @@ pub fn Page() -> impl IntoElement {
     let toggle_birth_date = birth_date;
     view! {
         <g
-            width="fill"
-            height="fill"
-            direction="vertical"
-            alignment="center"
-            distribution="center"
+            w="fill"
+            h="fill"
+            col
+            align_v="center"
+            align_h="center"
         >
             <hello name="John" birth_date="00-00-1990" />
             <hello name="John" birth_date="28yo" />

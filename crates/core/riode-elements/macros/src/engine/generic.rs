@@ -33,6 +33,16 @@ fn is_builtin_element(tag: &str) -> bool {
     matches!(tag, "g" | "group" | "text" | "img" | "image" | "svg")
 }
 
+fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn::Result<()> {
+    if let Some(short) = riode_property_schema::removed_longhand(target, name) {
+        return Err(syn::Error::new_spanned(
+            span,
+            format!("`{name}` is no longer a property; use `{short}`"),
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod builtin_tests {
     use super::is_group_builtin;
@@ -40,7 +50,7 @@ mod builtin_tests {
     #[test]
     fn builtin_and_custom_properties_remain_distinct() {
         assert!(is_group_builtin(
-            riode_property_schema::SizeProperty::Width.name()
+            riode_property_schema::SizeProperty::W.name()
         ));
         assert!(is_group_builtin("on_click"));
         assert!(!is_group_builtin("fill"));
@@ -95,6 +105,7 @@ fn lower_conditional_attributes(
         match attribute {
             NodeAttribute::Attribute(attr) => {
                 let key = node_name_string(&attr.key);
+                reject_longhand(target, &key, &attr.key)?;
                 if key.starts_with('@') {
                     return Err(syn::Error::new_spanned(
                         &attr.key,
@@ -177,6 +188,7 @@ pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
     for a in cx.el.attributes() {
         if let NodeAttribute::Attribute(attr) = a {
             let key = node_name_string(&attr.key);
+            reject_longhand(&tag, &key, &attr.key)?;
             if key.starts_with('@') {
                 if !matches!(tag.as_str(), "g" | "group" | "text") {
                     return Err(syn::Error::new_spanned(

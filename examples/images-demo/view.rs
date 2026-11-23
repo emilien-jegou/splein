@@ -8,11 +8,11 @@ use riode_primitives::props::{fill, squircle};
 pub fn Page() -> GroupElement {
     view! {
         <g
-            direction="vertical"
-            width="fill"
-            height="fill"
-            alignment="center"
-            distribution="start"
+            col
+            w="fill"
+            h="fill"
+            align_v="center"
+            align_h="start"
         >
             // Scales responsively to fill the width while preserving aspect ratio:
             <img
@@ -23,7 +23,7 @@ pub fn Page() -> GroupElement {
 
             // SVGs have their natural viewBox dimensions inferred automatically:
             <g
-                direction="horizontal"
+                row
                 z=1
                 mt=24.0
                 gap=8.0
@@ -31,8 +31,8 @@ pub fn Page() -> GroupElement {
                 py=10.0
                 squircle=16.0
                 fill=0x18181BCC
-                alignment="center"
-                distribution="center"
+                align_v="center"
+                align_h="center"
             >
                 <svg src="assets/Hugeicons1stBracketCircle.svg" />
                 <svg src="assets/Hugeicons3dRotate.svg" />

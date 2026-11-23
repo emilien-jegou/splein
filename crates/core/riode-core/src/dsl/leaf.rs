@@ -55,19 +55,11 @@ pub trait LeafBuilder: HasCoreProps + Sized {
         self
     }
 
-    fn width(self, w: impl IntoProp<Size>) -> Self {
-        self.w(w)
-    }
-
     fn h(mut self, h: impl IntoProp<Size>) -> Self {
         if let Prop::Static(s) = h.into_prop() {
             self.leaf().height = Some(s);
         }
         self
-    }
-
-    fn height(self, h: impl IntoProp<Size>) -> Self {
-        self.h(h)
     }
 
     fn ratio(mut self, ratio: impl Into<AspectRatio>) -> Self {

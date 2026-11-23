@@ -38,30 +38,24 @@ pub trait CoreElement: HasCoreProps + Sized {
     }
 
     #[inline(always)]
-    fn z_index(self, z: i32) -> Self {
-        self.z(z)
-    }
-
-    #[inline(always)]
-    fn margin(mut self, m: impl Into<Margin>) -> Self {
+    fn m(mut self, v: impl crate::dsl::prop::Px) -> Self {
         let p = self.core_props_mut();
-        p.margin = p.margin.merged(m.into());
+        p.margin = p.margin.merged(Margin::all(v.px()));
         self
     }
 
     #[inline(always)]
-    fn m(self, v: impl crate::dsl::prop::Px) -> Self {
-        self.margin(Margin::all(v.px()))
+    fn mx(mut self, v: impl crate::dsl::prop::Px) -> Self {
+        let p = self.core_props_mut();
+        p.margin = p.margin.merged(Margin::x(v.px()));
+        self
     }
 
     #[inline(always)]
-    fn mx(self, v: impl crate::dsl::prop::Px) -> Self {
-        self.margin(Margin::x(v.px()))
-    }
-
-    #[inline(always)]
-    fn my(self, v: impl crate::dsl::prop::Px) -> Self {
-        self.margin(Margin::y(v.px()))
+    fn my(mut self, v: impl crate::dsl::prop::Px) -> Self {
+        let p = self.core_props_mut();
+        p.margin = p.margin.merged(Margin::y(v.px()));
+        self
     }
 }
 

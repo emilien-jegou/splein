@@ -1,10 +1,10 @@
 // Single responsibility: Interaction handlers and scrollbar thumb rendering for scroll viewports.
 
-#![allow(clippy::too_many_arguments)] // Internal builders mirror the complete scroll configuration.
+#![allow(clippy::too_many_arguments)] // Scroll helper receives the complete interaction configuration.
 
 use super::clamp::ScrollGesture;
 use super::*;
-use crate::group::{group, GroupElement};
+use crate::g;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::IntoElement;
@@ -12,7 +12,9 @@ use riode_core::foundation::{Anchor, Direction, Material, Size};
 use riode_core::input::{
     ClickInfo, DragInfo, HoverInfo, KeyCode, KeyEvent, PointerEvent, Propagation, WheelInfo,
 };
+use riode_core::reactive::prop::IntoProp;
 use riode_core::reactive::Signal;
+use crate::view;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -33,7 +35,13 @@ pub(crate) fn scroll_viewport_group(
     bounce: bool,
     soft: &Rc<Cell<bool>>,
     hovered: &Rc<Cell<bool>>,
-) -> GroupElement {
+    children: Vec<Element>,
+) -> Element {
+    let vertical = if direction == Direction::Vertical {
+        "vertical"
+    } else {
+        "horizontal"
+    };
     let offset = *offset_sig;
     let fling_start = Rc::clone(fling);
     let held_start = Rc::clone(held);
@@ -56,25 +64,28 @@ pub(crate) fn scroll_viewport_group(
     let hover_move = Rc::clone(hovered);
     let hover_leave = Rc::clone(hovered);
 
-    group()
-        .width(width)
-        .height(height)
-        .clip(true)
-        .scrollable(true)
-        .overscroll(overscroll)
-        .direction(direction)
-        .bind_ref(viewport_ref)
-        .on_pointer_enter(move |_: &HoverInfo| hover_enter.set(true))
-        .on_pointer_move(move |_: &PointerEvent| hover_move.set(true))
-        .on_pointer_leave(move |_: &HoverInfo| hover_leave.set(false))
-        .on_drag_start_handled(move |_info: &DragInfo| {
+    view! {
+        <g
+            @vertical={vertical}
+            if @vertical == "vertical" { col }
+            if @vertical == "horizontal" { row }
+            w={width}
+            h={height}
+            clip=true
+            scrollable=true
+            overscroll={overscroll}
+            bind_ref={viewport_ref}
+            on_pointer_enter={move |_: &HoverInfo| hover_enter.set(true)}
+            on_pointer_move={move |_: &PointerEvent| hover_move.set(true)}
+            on_pointer_leave={move |_: &HoverInfo| hover_leave.set(false)}
+            on_drag_start_handled={move |_info: &DragInfo| {
             gesture_start.start.set(offset.get());
             gesture_start.locked_out.set(false);
             fling_start.set(0.0);
             held_start.set(true);
             Propagation::Stop
-        })
-        .on_drag_step_handled(move |info: &DragInfo| {
+        }}
+            on_drag_step_handled={move |info: &DragInfo| {
             if gesture_step.locked_out.get() {
                 return Propagation::Stop;
             }
@@ -95,8 +106,8 @@ pub(crate) fn scroll_viewport_group(
                 raw.clamp(0.0, max)
             });
             Propagation::Stop
-        })
-        .on_drag_end_handled(move |info: &DragInfo| {
+        }}
+            on_drag_end_handled={move |info: &DragInfo| {
             let locked_out = gesture_end.locked_out.get();
             gesture_end.locked_out.set(false);
             held_end.set(false);
@@ -108,8 +119,8 @@ pub(crate) fn scroll_viewport_group(
                 fling_end.set(vel.clamp(-FLING_MAX, FLING_MAX));
             }
             Propagation::Stop
-        })
-        .on_wheel_handled(move |wheel: &WheelInfo| {
+        }}
+            on_wheel_handled={move |wheel: &WheelInfo| {
             fling_wheel.set(0.0);
             let max = max_wheel.get();
             if max <= 0.0 {
@@ -133,8 +144,8 @@ pub(crate) fn scroll_viewport_group(
                 raw.clamp(0.0, max)
             });
             Propagation::Stop
-        })
-        .on_key_handled(move |key: &KeyEvent| {
+        }}
+            on_key_handled={move |key: &KeyEvent| {
             fling_key.set(0.0);
             let max = max_key.get().max(0.0);
             let current = offset_key.get();
@@ -171,8 +182,8 @@ pub(crate) fn scroll_viewport_group(
             };
             offset_key.set(next.clamp(0.0, max));
             Propagation::Stop
-        })
-        .on_click({
+        }}
+            on_click={ {
             let offset = *offset_sig;
             let max = *max_sig;
             let fling = Rc::clone(fling);
@@ -212,7 +223,11 @@ pub(crate) fn scroll_viewport_group(
                 };
                 offset.set(next.clamp(0.0, max));
             }
-        })
+        }}>
+            {children}
+        </g>
+    }
+    .into_element()
 }
 
 pub(crate) fn scroll_thumb(
@@ -249,35 +264,42 @@ pub(crate) fn scroll_thumb(
     let hover_thumb_enter = Rc::clone(hovered);
     let hover_thumb_move = Rc::clone(hovered);
 
-    let base = match direction {
-        Direction::Vertical => group()
-            .absolute(true)
-            .anchor(Anchor::TopRight)
-            .width(THUMB_WIDTH)
-            .height(*thumb_size)
-            .x(-THUMB_INSET)
-            .y(*thumb_pos),
-        Direction::Horizontal => group()
-            .absolute(true)
-            .anchor(Anchor::BottomLeft)
-            .height(THUMB_WIDTH)
-            .width(*thumb_size)
-            .y(-THUMB_INSET)
-            .x(*thumb_pos),
+    let (anchor, width, height, x, y) = match direction {
+        Direction::Vertical => (
+            Anchor::TopRight,
+            THUMB_WIDTH.into_prop(),
+            (*thumb_size).into_prop(),
+            (-THUMB_INSET).into_prop(),
+            (*thumb_pos).into_prop(),
+        ),
+        Direction::Horizontal => (
+            Anchor::BottomLeft,
+            (*thumb_size).into_prop(),
+            THUMB_WIDTH.into_prop(),
+            (*thumb_pos).into_prop(),
+            (-THUMB_INSET).into_prop(),
+        ),
     };
-
-    base.material_opt(thumb_fill)
-        .visible(move || max_visible.get() > 0.0 && op_visible.get() > 0.0)
-        .on_click_handled(move |_| Propagation::Stop)
-        .on_pointer_enter(move |_: &HoverInfo| hover_thumb_enter.set(true))
-        .on_pointer_move(move |_: &PointerEvent| hover_thumb_move.set(true))
-        .on_drag_start_handled(move |_info: &DragInfo| {
+    view! {
+        <g
+            absolute=true
+            anchor={anchor}
+            w={width}
+            h={height}
+            x={x}
+            y={y}
+            material_opt={thumb_fill}
+            visible={move || max_visible.get() > 0.0 && op_visible.get() > 0.0}
+            on_click_handled={move |_| Propagation::Stop}
+            on_pointer_enter={move |_: &HoverInfo| hover_thumb_enter.set(true)}
+            on_pointer_move={move |_: &PointerEvent| hover_thumb_move.set(true)}
+            on_drag_start_handled={move |_info: &DragInfo| {
             grab.set(offset.get());
             fling.set(0.0);
             held_start.set(true);
             Propagation::Stop
-        })
-        .on_drag_step_handled(move |info: &DragInfo| {
+        }}
+            on_drag_step_handled={move |info: &DragInfo| {
             let (travel, max) = (travel_step.get(), max_step.get());
             if travel > 0.0 && max > 0.0 {
                 let delta = match direction {
@@ -295,8 +317,8 @@ pub(crate) fn scroll_thumb(
                 });
             }
             Propagation::Stop
-        })
-        .on_drag_end_handled(move |info: &DragInfo| {
+        }}
+            on_drag_end_handled={move |info: &DragInfo| {
             held_end.set(false);
             let (travel, max) = (travel_end.get(), max_end.get());
             if travel > 0.0 && max > 0.0 {
@@ -307,6 +329,8 @@ pub(crate) fn scroll_thumb(
                 fling_end.set((vel / travel * max).clamp(-FLING_MAX, FLING_MAX));
             }
             Propagation::Stop
-        })
-        .into_element()
+        }}
+        />
+    }
+    .into_element()
 }

@@ -26,14 +26,15 @@ pub fn build_ui() -> GroupElement {
         let _ = view! { <g scroll="horizontal" /> };
         let _ = view! {
             <g
-                width="50%"
+                w="50%"
                 aspect_ratio="16:9"
-                margin="4px 8px"
-                padding="2px"
+                my="4px"
+                mx="8px"
+                p="2px"
                 z="3"
-                direction="column"
-                alignment="stretch"
-                distribution="space-between"
+                col
+                align_v="stretch"
+                align_h="space-between"
                 flow_wrap="wrap"
                 anchor="center"
                 hit_test="opaque"
@@ -56,7 +57,7 @@ pub fn build_ui() -> GroupElement {
                 wrap="balance"
                 overflow="ellipsis"
                 decoration="underline | overline"
-                line_height="120%"
+                lh="120%"
                 color="#336699"
                 selection_fill={[Fill::solid(Color::WHITE)]}
                 weight="700"
@@ -67,16 +68,17 @@ pub fn build_ui() -> GroupElement {
         let _ = view! {
             <img
                 fit="contain"
-                width="50%"
-                height="120px"
-                margin="4px 8px"
+                w="50%"
+                h="120px"
+                my="4px"
+                mx="8px"
             />
         };
         let _ = view! {
             <g
                 @active={active.clone()}
                 if @active {
-                    direction="column"
+                    col
                     fill="#112233"
                 }
             />
@@ -86,78 +88,78 @@ pub fn build_ui() -> GroupElement {
     view! {
         <g
             col
-            width="fill"
-            height="fill"
+            w="fill"
+            h="fill"
             fill=0xFFFFFF
-            alignment="center"
-            distribution="center"
+            align_v="center"
+            align_h="center"
         >
             <g
                 col
-                width={500.0}
-                height="fill"
-                margin={Margin::y(41.0)}
+                w={500.0}
+                h="fill"
+                my={41.0}
                 fill=0xCA6D60
-                alignment="center"
-                distribution="center"
+                align_v="center"
+                align_h="center"
             >
                 <g
                     col
-                    width={460.0}
-                    height={204.0}
+                    w={460.0}
+                    h={204.0}
                     fill=0x336133
                     gap={16.0}
-                    alignment="center"
-                    distribution="center"
+                    align_v="center"
+                    align_h="center"
                 >
                     <g
                         col
-                        width={127.0}
-                        height={96.0}
+                        w={127.0}
+                        h={96.0}
                         squircle=999.0
                         fill=0x0000FF
-                        alignment="center"
-                        distribution="center"
+                        align_v="center"
+                        align_h="center"
                     >
                         <text
                             @active={active.clone()}
                             selectable={true}
-                            size={16.0}
-                            line_height={20.0}
+                            s={16.0}
+                            lh={20.0}
                             text_color=Color::WHITE
                             if @active {
                                 text_color=Color::BLACK
                             }
                         >"Hello you"</text>
                     </g>
-                    <g width={116.0} height={45.0} fill=0xFFFFFF>
+                    <g w={116.0} h={45.0} fill=0xFFFFFF>
                         <text
                             selectable={true}
-                            size={12.0}
-                            line_height={16.0}
+                            s={12.0}
+                            lh={16.0}
                             color={Color::BLACK}
                             anchor={Anchor::BottomRight}
                         >"bottom-right"</text>
                     </g>
                     <g
                         col
-                        width={140.0}
-                        height={144.0}
+                        w={140.0}
+                        h={144.0}
                         fill=0xFF00FF
-                        alignment="center"
-                        distribution="center"
+                        align_v="center"
+                        align_h="center"
                     >
                         <text
-                            size={12.0}
+                            s={12.0}
                             selectable={true}
-                            line_height={16.0}
+                            lh={16.0}
                             color={Color::WHITE}
                         >"with radius"</text>
                     </g>
                 </g>
                 <g
-                    width={460.0}
-                    height={58.0}
+                    w={460.0}
+                    h={58.0}
                     on_click={move |_| click_active.set(!click_active.get())}
                     @active={active.clone()}
                     rounded=12.0
@@ -173,8 +175,8 @@ pub fn build_ui() -> GroupElement {
                     }
                 >
                     <text
-                        size={14.0}
-                        line_height={18.0}
+                        s={14.0}
+                        lh={18.0}
                         color={Color::WHITE}
                         anchor={Anchor::Center}
                     >"Click to toggle nested conditional props"</text>
@@ -216,25 +218,25 @@ fn conditional_visibility_compile_probe() {
             @enabled={enabled}
             @level={level}
             visible=true
-            width={120.0}
-            height={40.0}
+            w={120.0}
+            h={40.0}
             z={0}
             opacity=1.0
             if @active {
                 visible=false
-                width={200.0}
-                height={60.0}
+                w={200.0}
+                h={60.0}
                 z={1}
                 opacity=0.5
             }
             if @active && @enabled {
-                width={240.0}
+                w={240.0}
             }
             if @active == true || @enabled == false {
-                height={80.0}
+                h={80.0}
             }
-            if @level != 0 { width={250.0} }
-            if @level < 4 { height={70.0} }
+            if @level != 0 { w={250.0} }
+            if @level < 4 { h={70.0} }
             if @level <= 3 { z={2} }
             if @level > 2 { z={3} }
             if @level >= 3 { opacity=0.75 }
@@ -245,14 +247,15 @@ fn conditional_visibility_compile_probe() {
             if @level != 0 { scroll_offset_y={4.0} }
             if @level == 999 {
                 fill="#112233"
-                direction="row"
-                padding="4px 8px"
+                row
+                py="4px"
+                px="8px"
             }
             if @level == 3 {
-                margin={Margin::all(5.0)}
-                padding={Padding::all(6.0)}
-                alignment="center"
-                distribution="center"
+                m={5.0}
+                p={6.0}
+                align_v="center"
+                align_h="center"
                 clip=true
                 absolute=true
                 anchor="center"

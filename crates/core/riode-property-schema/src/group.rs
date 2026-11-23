@@ -36,7 +36,6 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("align", BUILTIN | LITERAL | CONDITIONAL),
     property!("align_h", BUILTIN | LITERAL | CONDITIONAL),
     property!("align_v", BUILTIN | LITERAL | CONDITIONAL),
-    property!("alignment", BUILTIN | LITERAL | CONDITIONAL),
     property!("anchor", BUILTIN | LITERAL | CONDITIONAL),
     property!("aspect_ratio", BUILTIN | LITERAL | CONDITIONAL),
     property!("attach", BUILTIN),
@@ -44,8 +43,6 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("blend", LITERAL),
     property!("clip", BUILTIN | LITERAL | CONDITIONAL),
     property!("col", BUILTIN | CONDITIONAL, "col", false),
-    property!("direction", BUILTIN | LITERAL | CONDITIONAL),
-    property!("distribution", BUILTIN | LITERAL | CONDITIONAL),
     property!("effect", BUILTIN | LITERAL),
     property!("fill", LITERAL),
     property!("flow_wrap", BUILTIN | LITERAL | CONDITIONAL),
@@ -58,7 +55,6 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("key", BUILTIN),
     property!("layout_presence", BUILTIN | LITERAL),
     property!("m", BUILTIN | LITERAL | CONDITIONAL),
-    property!("margin", BUILTIN | LITERAL | CONDITIONAL),
     property!("material", BUILTIN | LITERAL),
     property!("material_opt", BUILTIN),
     property!("mb", BUILTIN | LITERAL | CONDITIONAL),
@@ -93,7 +89,6 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("overlay", BUILTIN | LITERAL),
     property!("overscroll", BUILTIN | LITERAL | CONDITIONAL),
     property!("p", BUILTIN | LITERAL | CONDITIONAL),
-    property!("padding", BUILTIN | LITERAL | CONDITIONAL),
     property!("pb", BUILTIN | LITERAL | CONDITIONAL),
     property!("pl", BUILTIN | LITERAL | CONDITIONAL),
     property!("pr", BUILTIN | LITERAL | CONDITIONAL),
@@ -112,8 +107,7 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("visible", BUILTIN | LITERAL | CONDITIONAL),
     property!("x", BUILTIN | LITERAL | CONDITIONAL),
     property!("y", BUILTIN | LITERAL | CONDITIONAL),
-    property!("z", BUILTIN | LITERAL | CONDITIONAL, "z_index", true),
-    property!("z_index", BUILTIN | LITERAL | CONDITIONAL),
+    property!("z", BUILTIN | LITERAL | CONDITIONAL),
 ];
 
 #[derive(Clone, Copy, Debug)]

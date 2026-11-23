@@ -5,12 +5,13 @@
 use super::clamp::{ScrollClamp, ScrollGesture};
 use super::gesture::{scroll_thumb, scroll_viewport_group};
 use super::*;
-use crate::group::group;
+use crate::g;
+use crate::view;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Direction, Margin, Material, Size};
+use riode_core::foundation::{Direction, Material, Size};
 use riode_core::reactive::hooks::{
     current_scope, next_slot, no_scope, recall_value, remember_value,
 };
@@ -328,54 +329,63 @@ pub fn VirtualScrollView(
             }
         }
     }
-    let total_extent = len as f32 * row_size;
-    let window_sig = window;
-    let mut content_group = group()
-        .absolute(true)
-        .isolate_children(true)
-        .direction(direction);
-    content_group = match direction {
-        Direction::Vertical => content_group
-            .scroll_offset_y(offset_sig)
-            .width(Size::Percent(1.0))
-            .height(total_extent),
-        Direction::Horizontal => content_group
-            .scroll_offset_x(offset_sig)
-            .height(Size::Percent(1.0))
-            .width(total_extent),
-    };
-
-    content_group = content_group.bind_ref(content_ref).children_of(move || {
-        let (s, e) = window_sig.get();
-        (s..e)
-            .map(|i| {
-                let build = || match direction {
-                    Direction::Vertical => group()
-                        .key(format!("vrow-{i}"))
-                        .absolute(true)
-                        .width(Size::Percent(1.0))
-                        .height(row_size)
-                        .margin(Margin::top(i as f32 * row_size))
-                        .children([(row.0)(i)])
-                        .into_element(),
-                    Direction::Horizontal => group()
-                        .key(format!("vrow-{i}"))
-                        .absolute(true)
-                        .height(Size::Percent(1.0))
-                        .width(row_size)
-                        .margin(Margin::left(i as f32 * row_size))
-                        .children([(row.0)(i)])
-                        .into_element(),
-                };
-                match riode_core::reactive::Cx::current() {
-                    Some(cx) => cx.enter_keyed(format!("vrow-{i}"), build),
-                    None => build(),
+    let (start, end) = window.get();
+    let rows: Vec<Element> = (start..end)
+        .map(|i| {
+            let build = || {
+                let child = (row.0)(i);
+                match direction {
+                    Direction::Vertical => view! {
+                        <g key={format!("vrow-{i}")} absolute=true w={Size::Percent(1.0)}
+                            h={row_size} mt={i as f32 * row_size}>{child}</g>
+                    }
+                    .into_element(),
+                    Direction::Horizontal => view! {
+                        <g key={format!("vrow-{i}")} absolute=true h={Size::Percent(1.0)}
+                            w={row_size} ml={i as f32 * row_size}>{child}</g>
+                    }
+                    .into_element(),
                 }
-            })
-            .collect()
-    });
-
-    let viewport = scroll_viewport_group(
+            };
+            match riode_core::reactive::Cx::current() {
+                Some(cx) => cx.enter_keyed(format!("vrow-{i}"), build),
+                None => build(),
+            }
+        })
+        .collect();
+    let total_extent = len as f32 * row_size;
+    let content_group = match direction {
+        Direction::Vertical => view! {
+            <g absolute=true isolate_children=true col scroll_offset_y={offset_sig}
+                w={Size::Percent(1.0)} h={total_extent} bind_ref={content_ref}>{rows}</g>
+        },
+        Direction::Horizontal => view! {
+            <g absolute=true isolate_children=true row scroll_offset_x={offset_sig}
+                h={Size::Percent(1.0)} w={total_extent} bind_ref={content_ref}>{rows}</g>
+        },
+    };
+    let mut viewport_children = vec![content_group.into_element()];
+    if let Some(pinned) = sticky {
+        viewport_children.push(view! { <g absolute=true>{pinned}</g> }.into_element());
+    }
+    if scrollbar != Scrollbar::Hidden {
+        viewport_children.push(scroll_thumb(
+            direction,
+            &offset_sig,
+            &max_sig,
+            &fling,
+            &held,
+            thumb_fill,
+            &thumb_pos,
+            &thumb_size,
+            &thumb_travel,
+            &thumb_op,
+            bounce,
+            &soft,
+            &hovered,
+        ));
+    }
+    scroll_viewport_group(
         width,
         height,
         direction,
@@ -392,33 +402,6 @@ pub fn VirtualScrollView(
         bounce,
         &soft,
         &hovered,
+        viewport_children,
     )
-    .children([content_group.into_element()]);
-
-    let viewport = match sticky {
-        Some(pinned) => {
-            viewport.children([group().absolute(true).children([pinned]).into_element()])
-        }
-        None => viewport,
-    };
-    if scrollbar == Scrollbar::Hidden {
-        return viewport.into_element();
-    }
-    viewport
-        .children([scroll_thumb(
-            direction,
-            &offset_sig,
-            &max_sig,
-            &fling,
-            &held,
-            thumb_fill,
-            &thumb_pos,
-            &thumb_size,
-            &thumb_travel,
-            &thumb_op,
-            bounce,
-            &soft,
-            &hovered,
-        )])
-        .into_element()
 }

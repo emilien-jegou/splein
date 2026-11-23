@@ -117,95 +117,95 @@ pub fn Page() -> impl IntoElement {
 pub fn build_ui() -> impl IntoElement {
     view! {
         <g
-            direction="vertical"
-            width="fill"
-            height="fill"
+            col
+            w="fill"
+            h="fill"
             fill=0x11111B
-            padding={Padding::all(28.0)}
+            p={28.0}
             gap={24.0}
-            alignment="center"
-            distribution="center"
+            align_v="center"
+            align_h="center"
         >
             // Header
-            <g direction="vertical" alignment="center" gap={6.0}>
-                <text size={24.0} weight={700} color={Color::WHITE}>
+            <g col align_v="center" gap={6.0}>
+                <text s={24.0} weight={700} color={Color::WHITE}>
                     "Shader-Level Post-Processing & Blending"
                 </text>
-                <text size={13.0} color={0xA6ADC8}>
+                <text s={13.0} color={0xA6ADC8}>
                     "Live subtrees distorted by post-composite shaders and non-linear blend modes"
                 </text>
             </g>
 
             // Row of Cards
-            <g direction="horizontal" gap={28.0} alignment="center" distribution="center">
+            <g row gap={28.0} align_v="center" align_h="center">
 
                 // Card 1: Subtree Effect applied directly to the container
                 // Declared: Blue background + White text
                 // Expected with Effect: Bright Yellow background + Black text
                 <g
-                    direction="vertical"
-                    width={210.0}
-                    height={240.0}
+                    col
+                    w={210.0}
+                    h={240.0}
                     rounded=24.0
                     fill=0x0000FF // Pure Blue
                     invert_glow=()                   // Inverts to Pure Yellow
-                    padding={Padding::all(20.0)}
-                    alignment="center"
-                    distribution="space_between"
+                    p={20.0}
+                    align_v="center"
+                    align_h="space_between"
                 >
-                    <text size={12.0} weight={600} color={Color::WHITE}>
+                    <text s={12.0} weight={600} color={Color::WHITE}>
                         "POST-EFFECT"
                     </text>
-                    <text size={20.0} weight={700} color={Color::WHITE}>
+                    <text s={20.0} weight={700} color={Color::WHITE}>
                         "Inverted Card"
                     </text>
-                    <text size={12.0} color={Color::WHITE}>
+                    <text s={12.0} color={Color::WHITE}>
                         "Turned yellow by Effect"
                     </text>
                 </g>
 
                 // Card 2: Overlay running AFTER children, clipped to Squircle
                 <g
-                    direction="vertical"
-                    width={210.0}
-                    height={240.0}
+                    col
+                    w={210.0}
+                    h={240.0}
                     squircle=32.0
                     fill=0x831843 // Berry pink surface
                     gold_border=() // 4px Gold inner border contouring squircle
-                    padding={Padding::all(20.0)}
-                    alignment="center"
-                    distribution="space_between"
+                    p={20.0}
+                    align_v="center"
+                    align_h="space_between"
                 >
-                    <text size={12.0} weight={600} color={0xCDD6F4}>
+                    <text s={12.0} weight={600} color={0xCDD6F4}>
                         "SURFACE + OVERLAY"
                     </text>
-                    <text size={20.0} weight={700} color={Color::WHITE}>
+                    <text s={20.0} weight={700} color={Color::WHITE}>
                         "Squircle Card"
                     </text>
-                    <text size={12.0} color={0xF5C2E7}>
+                    <text s={12.0} color={0xF5C2E7}>
                         "Gold border overlay"
                     </text>
                 </g>
 
                 // Card 3: Subtree Screen Blend & Leaf Additive Glow
                 <g
-                    direction="vertical"
-                    width={210.0}
-                    height={240.0}
+                    col
+                    w={210.0}
+                    h={240.0}
                     rounded=24.0
                     fill=0x064E3B // Emerald green
                     blend={BlendMode::Screen}
-                    padding={Padding::all(20.0)}
-                    alignment="center"
-                    distribution="space_between"
+                    p={20.0}
+                    align_v="center"
+                    align_h="space_between"
                 >
-                    <text size={12.0} weight={600} color={0xA6E3A1}>
+                    <text s={12.0} weight={600} color={0xA6E3A1}>
                         "SUBTREE BLEND"
                     </text>
-                    <text size={20.0} weight={700} color={Color::WHITE}>
+                    <text s={20.0} weight={700} color={Color::WHITE}>
                         "Screen Composite"
                     </text>
-                    <text size={14.0} weight={700} color={0x94E2D5} blend={BlendMode::Additive}>
+                    <text s={14.0} weight={700} color={0x94E2D5} blend={BlendMode::Additive}>
                         "Additive Glow Text"
                     </text>
                 </g>
@@ -216,9 +216,10 @@ pub fn build_ui() -> impl IntoElement {
             <g
                 rounded=12.0
                 fill=0x1E1E2E
-                padding={Padding::symmetric(10.0, 20.0)}
+                py={10.0}
+                px={20.0}
             >
-                <text size={12.0} color={0x9399B2}>
+                <text s={12.0} color={0x9399B2}>
                     "Zero fixed-function GPU blend state permutations — 100% shader-evaluated"
                 </text>
             </g>

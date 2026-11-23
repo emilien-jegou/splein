@@ -23,7 +23,7 @@ pub fn Page() -> impl IntoElement {
         .into_iter()
         .map(|paragraph| {
             view! {
-                <text size={size} line_height={size * 1.5} color={Color::BLACK}>
+                <text s={size} lh={size * 1.5} color={Color::BLACK}>
                     {paragraph}
                 </text>
             }

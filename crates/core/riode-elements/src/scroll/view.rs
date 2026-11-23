@@ -5,7 +5,8 @@
 use super::clamp::{ScrollClamp, ScrollGesture};
 use super::gesture::{scroll_thumb, scroll_viewport_group};
 use super::*;
-use crate::group::group;
+use crate::g;
+use crate::view;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::IntoElement;
@@ -127,21 +128,38 @@ pub fn ScrollView(
             .register_post_layout(move |dt| cell.resolve(dt));
     }
 
-    let mut content_group = group()
-        .absolute(true)
-        .isolate_children(true)
-        .direction(direction);
-    content_group = match direction {
-        Direction::Vertical => content_group
-            .scroll_offset_y(offset_sig)
-            .width(Size::Percent(1.0)),
-        Direction::Horizontal => content_group
-            .scroll_offset_x(offset_sig)
-            .height(Size::Percent(1.0)),
+    let content_group = match direction {
+        Direction::Vertical => view! {
+            <g absolute=true isolate_children=true col scroll_offset_y={offset_sig}
+                w={Size::Percent(1.0)} bind_ref={content_ref}>{children}</g>
+        },
+        Direction::Horizontal => view! {
+            <g absolute=true isolate_children=true row scroll_offset_x={offset_sig}
+                h={Size::Percent(1.0)} bind_ref={content_ref}>{children}</g>
+        },
     };
-    content_group = content_group.bind_ref(content_ref).children(children);
-
-    let viewport = scroll_viewport_group(
+    let mut viewport_children = vec![content_group.into_element()];
+    if let Some(pinned) = sticky {
+        viewport_children.push(view! { <g absolute=true>{pinned}</g> }.into_element());
+    }
+    if scrollbar != Scrollbar::Hidden {
+        viewport_children.push(scroll_thumb(
+            direction,
+            &offset_sig,
+            &max_sig,
+            &fling,
+            &held,
+            thumb_fill,
+            &thumb_pos,
+            &thumb_size,
+            &thumb_travel,
+            &thumb_op,
+            bounce,
+            &soft,
+            &hovered,
+        ));
+    }
+    scroll_viewport_group(
         width,
         height,
         direction,
@@ -158,33 +176,6 @@ pub fn ScrollView(
         bounce,
         &soft,
         &hovered,
+        viewport_children,
     )
-    .children([content_group.into_element()]);
-
-    let viewport = match sticky {
-        Some(pinned) => {
-            viewport.children([group().absolute(true).children([pinned]).into_element()])
-        }
-        None => viewport,
-    };
-    if scrollbar == Scrollbar::Hidden {
-        return viewport.into_element();
-    }
-    viewport
-        .children([scroll_thumb(
-            direction,
-            &offset_sig,
-            &max_sig,
-            &fling,
-            &held,
-            thumb_fill,
-            &thumb_pos,
-            &thumb_size,
-            &thumb_travel,
-            &thumb_op,
-            bounce,
-            &soft,
-            &hovered,
-        )])
-        .into_element()
 }

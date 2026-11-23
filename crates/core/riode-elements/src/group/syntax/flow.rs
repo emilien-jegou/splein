@@ -28,48 +28,6 @@ enum_prop!(
 );
 
 enum_prop!(
-    direction,
-    __riode_group_direction_prop,
-    "direction",
-    "Use `row`/`horizontal` or `column`/`vertical`.",
-    {
-        "horizontal" => ::riode::foundation::Direction::Horizontal,
-        "row" => ::riode::foundation::Direction::Horizontal,
-        "x" => ::riode::foundation::Direction::Horizontal,
-        "vertical" => ::riode::foundation::Direction::Vertical,
-        "column" => ::riode::foundation::Direction::Vertical,
-        "col" => ::riode::foundation::Direction::Vertical,
-        "y" => ::riode::foundation::Direction::Vertical,
-    }
-);
-
-enum_prop!(
-    alignment,
-    __riode_group_alignment_prop,
-    "alignment",
-    "Use `start`, `center`, `end`, or `stretch`.",
-    {
-        "start" => ::riode::foundation::Alignment::Start,
-        "center" => ::riode::foundation::Alignment::Center,
-        "end" => ::riode::foundation::Alignment::End,
-        "stretch" => ::riode::foundation::Alignment::Stretch,
-    }
-);
-
-enum_prop!(
-    distribution,
-    __riode_group_distribution_prop,
-    "distribution",
-    "Use `start`, `center`, `end`, or `space-between`.",
-    {
-        "start" => ::riode::foundation::Distribution::Start,
-        "center" => ::riode::foundation::Distribution::Center,
-        "end" => ::riode::foundation::Distribution::End,
-        "space-between" => ::riode::foundation::Distribution::SpaceBetween,
-    }
-);
-
-enum_prop!(
     flow_wrap,
     __riode_group_flow_wrap_prop,
     "flow_wrap",

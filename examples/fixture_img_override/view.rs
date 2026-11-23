@@ -20,15 +20,15 @@ pub fn Page() -> impl IntoElement {
 pub fn build_ui() -> impl IntoElement {
     view! {
         <g
-            direction="vertical"
-            width="fill"
-            height="fill"
+            col
+            w="fill"
+            h="fill"
             fill=0x101014
-            alignment="center"
-            distribution="center"
+            align_v="center"
+            align_h="center"
             gap=12.0
         >
-            <text size={15.0} color={Color::WHITE}>"overridden <img> — letterboxed (contain), not cropped (cover)"</text>
+            <text s={15.0} color={Color::WHITE}>"overridden <img> — letterboxed (contain), not cropped (cover)"</text>
             <img
                 src={include_image!("../images-demo/assets/pexels-valentin-ivantsov-2154772556-39599882.jpg", 640, 427)}
                 w={400.0}

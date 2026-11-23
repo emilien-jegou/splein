@@ -8,6 +8,7 @@ pub use riode_core::foundation;
 pub use riode_core::internal;
 pub use riode_core::prelude;
 pub use riode_core::reactive;
+pub use riode_elements_macros::view;
 
 #[doc(hidden)]
 pub mod __private {

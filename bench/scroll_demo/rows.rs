@@ -49,7 +49,7 @@ pub fn virtual_row_count() -> usize {
 #[component]
 pub fn LinearScrollWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoElement {
     view! {
-        <ScrollView width="fill" height="fill" handle={handle}>
+        <ScrollView w="fill" h="fill" handle={handle}>
             <g col w=1200.0 h={row_count as f32 * SCROLL_VIEW_ROW_HEIGHT}>
                 <for index in 0..row_count>
                     <LinearScrollRow index={index} />
@@ -63,8 +63,8 @@ pub fn LinearScrollWorkload(handle: ScrollHandle, row_count: usize) -> impl Into
 pub fn VirtualListWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoElement {
     view! {
         <VirtualScrollView
-            width="fill"
-            height="fill"
+            w="fill"
+            h="fill"
             len={row_count}
             row_height={VIRTUAL_ROW_HEIGHT}
             handle={handle}
