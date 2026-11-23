@@ -85,6 +85,8 @@ pub struct GroupElement {
     conditional_z_index: Vec<(Rc<dyn Fn() -> bool>, Prop<i32>)>,
     pub x: Option<Prop<f32>>,
     pub y: Option<Prop<f32>>,
+    conditional_x: Vec<(Rc<dyn Fn() -> bool>, Prop<f32>)>,
+    conditional_y: Vec<(Rc<dyn Fn() -> bool>, Prop<f32>)>,
     pub scroll: Option<crate::scroll::ScrollAxis>,
     pub scrollable: bool,
     pub overscroll: f32,
@@ -297,6 +299,18 @@ impl GroupElement {
     }
     pub fn y<P: IntoProp<f32>>(mut self, v: P) -> Self {
         self.y = Some(v.into_prop());
+        self
+    }
+    /// Adds a conditional x-position assignment. Later active assignments win;
+    /// when none are active, the ordinary x-position (or zero) is retained.
+    pub fn x_when(mut self, condition: impl Fn() -> bool + 'static, x: impl IntoProp<f32>) -> Self {
+        self.conditional_x.push((Rc::new(condition), x.into_prop()));
+        self
+    }
+    /// Adds a conditional y-position assignment. Later active assignments win;
+    /// when none are active, the ordinary y-position (or zero) is retained.
+    pub fn y_when(mut self, condition: impl Fn() -> bool + 'static, y: impl IntoProp<f32>) -> Self {
+        self.conditional_y.push((Rc::new(condition), y.into_prop()));
         self
     }
     pub fn direction(mut self, d: impl Into<Direction>) -> Self {
@@ -540,9 +554,35 @@ impl GroupElement {
             .and_then(|p| p.dynamic_closure());
         // Pose position (x/y) is its own translation family — it lands in
         // `update_transform` behind the declared base, never in layout.
+        let mut pose_x = self.x.as_ref().and_then(|p| p.dynamic_closure());
+        if !self.conditional_x.is_empty() {
+            let base = self.x.clone();
+            let assignments = self.conditional_x.clone();
+            pose_x = Some(Rc::new(move || {
+                assignments
+                    .iter()
+                    .rev()
+                    .find(|(condition, _)| condition())
+                    .map(|(_, x)| x.evaluate())
+                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(0.0))
+            }));
+        }
+        let mut pose_y = self.y.as_ref().and_then(|p| p.dynamic_closure());
+        if !self.conditional_y.is_empty() {
+            let base = self.y.clone();
+            let assignments = self.conditional_y.clone();
+            pose_y = Some(Rc::new(move || {
+                assignments
+                    .iter()
+                    .rev()
+                    .find(|(condition, _)| condition())
+                    .map(|(_, y)| y.evaluate())
+                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(0.0))
+            }));
+        }
         let pose = PoseBindings {
-            x: self.x.as_ref().and_then(|p| p.dynamic_closure()),
-            y: self.y.as_ref().and_then(|p| p.dynamic_closure()),
+            x: pose_x,
+            y: pose_y,
             scale: None,
             rotation: None,
         };

@@ -171,6 +171,8 @@ fn conditional_visibility_compile_probe() {
             if @level <= 3 { z={2} }
             if @level > 2 { z={3} }
             if @level >= 3 { opacity=0.75 }
+            if @level == 3 { x={12.0} }
+            if @level != 0 { y={8.0} }
         />
     };
 }
