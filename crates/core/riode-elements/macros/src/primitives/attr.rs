@@ -52,45 +52,7 @@ pub fn attr_value(key: &str, attr: &KeyedAttribute) -> TokenStream2 {
             return quote! { move |_| (#base).#member() };
         }
     }
-    match key {
-        "material" => {
-            if let Some(list) = bracket_list(
-                attr,
-                &quote!(::riode::prelude::Material),
-                &quote!(::riode::prelude::Stage),
-            ) {
-                return list;
-            }
-            if let Some(syn::Expr::Closure(_)) = attr_expr(attr) {
-                let inner = attr_value_tokens(attr);
-                return quote! { ::riode::prelude::GeoFn(#inner) };
-            }
-            attr_value_tokens(attr)
-        }
-        "overlay" => {
-            if let Some(list) = bracket_list(
-                attr,
-                &quote!(::riode::prelude::Overlay),
-                &quote!(::riode::prelude::Stage),
-            ) {
-                return list;
-            }
-            attr_value_tokens(attr)
-        }
-        "effect" => {
-            // foundation::Effect, not prelude::Effect: the prelude also exports the
-            // reactive Effect observer, which shadows it there and has no `from_boxes`.
-            if let Some(list) = bracket_list(
-                attr,
-                &quote!(::riode::foundation::Effect),
-                &quote!(::riode::foundation::EffectStage),
-            ) {
-                return list;
-            }
-            attr_value_tokens(attr)
-        }
-        _ => attr_value_tokens(attr),
-    }
+    attr_value_tokens(attr)
 }
 
 pub fn attr_expr(attr: &KeyedAttribute) -> Option<syn::Expr> {
@@ -111,24 +73,4 @@ pub fn attr_expr(attr: &KeyedAttribute) -> Option<syn::Expr> {
         },
         _ => None,
     }
-}
-
-fn bracket_list(
-    attr: &KeyedAttribute,
-    ty: &TokenStream2,
-    tr: &TokenStream2,
-) -> Option<TokenStream2> {
-    let syn::Expr::Array(arr) = attr_expr(attr)? else {
-        return None;
-    };
-    if !arr.attrs.is_empty() {
-        return None;
-    }
-    if arr.elems.is_empty() {
-        return Some(quote! { #ty::empty() });
-    }
-    let items = arr.elems.into_iter();
-    Some(
-        quote! { #ty::from_boxes(::std::vec![#(::std::boxed::Box::new(#items) as ::std::boxed::Box<dyn #tr>),*]) },
-    )
 }

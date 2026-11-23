@@ -46,12 +46,12 @@ impl TextElement {
         self
     }
 
-    pub fn lh(mut self, height: impl riode_core::dsl::prop::Px) -> Self {
-        self.line_height = crate::text::LineHeight::Multiple(height.px() / self.size);
+    pub fn lh(mut self, height: impl Into<crate::text::LineHeight>) -> Self {
+        self.line_height = height.into();
         self
     }
 
-    pub fn line_height(self, height: impl riode_core::dsl::prop::Px) -> Self {
+    pub fn line_height(self, height: impl Into<crate::text::LineHeight>) -> Self {
         self.lh(height)
     }
 

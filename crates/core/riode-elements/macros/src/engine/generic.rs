@@ -21,45 +21,12 @@ fn extract_literal_str(attr: &rstml::node::KeyedAttribute) -> Option<String> {
     }
 }
 
-fn validate_size_literal(key: &str, value: &str) -> syn::Result<()> {
-    if key == "ratio" {
-        let value = value.trim();
-        let valid = if let Some((a, b)) = value.split_once('/').or_else(|| value.split_once(':')) {
-            a.trim().parse::<f32>().is_ok() && b.trim().parse::<f32>().is_ok_and(|b| b != 0.0)
-        } else {
-            value.parse::<f32>().is_ok()
-        };
-        if valid {
-            return Ok(());
-        }
-        return Err(syn::Error::new(
-            proc_macro2::Span::call_site(),
-            format!("view!: invalid aspect ratio `{value}`; use a number, `a/b`, or `a:b`"),
-        ));
-    }
-    if !matches!(key, "w" | "width" | "h" | "height") {
-        return Ok(());
-    }
-    let value = value.trim();
-    let valid = matches!(value, "fill" | "stretch" | "fit" | "fold")
-        || value.parse::<f32>().is_ok()
-        || value
-            .strip_suffix('%')
-            .is_some_and(|n| n.parse::<f32>().is_ok());
-    if valid {
-        Ok(())
-    } else {
-        Err(syn::Error::new(
-            proc_macro2::Span::call_site(),
-            format!(
-                "view!: invalid size `{value}`; use fill, fit, fold, a pixel value, or a percentage"
-            ),
-        ))
-    }
-}
-
-fn prop_value(key: &str, attr: &rstml::node::KeyedAttribute) -> syn::Result<TokenStream2> {
-    Ok(lower_prop_value(key, attr)?.unwrap_or_else(|| attr_value(key, attr)))
+fn prop_value(
+    target: &str,
+    key: &str,
+    attr: &rstml::node::KeyedAttribute,
+) -> syn::Result<TokenStream2> {
+    Ok(lower_prop_value(target, key, attr)?.unwrap_or_else(|| attr_value(key, attr)))
 }
 
 pub fn is_group_builtin(key: &str) -> bool {
@@ -375,7 +342,7 @@ fn lower_conditional_attributes(
                 if matches!(target, "g" | "group") && !is_conditional_layout {
                     prop_checks.push(prop_name_check(&prop));
                 }
-                let value = prop_value(&key, attr)?;
+                let value = prop_value(target, &key, attr)?;
                 let condition = parent_condition.as_ref().ok_or_else(|| {
                     syn::Error::new_spanned(attr, "view!: missing conditional predicate")
                 })?;
@@ -553,9 +520,6 @@ pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
                     prop_types.push(format_ident!("{}", key));
                 }
             }
-            if let Some(value) = extract_literal_str(attr) {
-                validate_size_literal(&key, &value)?;
-            }
             if matches!(key.as_str(), "src" | "source" | "graphic") {
                 if let Some(s) = extract_literal_str(attr) {
                     src_lit = Some(s);
@@ -644,13 +608,13 @@ pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
                     ));
                 }
                 let prop = format_ident!("{}", key);
-                let value = prop_value(&key, attr)?;
+                let value = prop_value(&tag, &key, attr)?;
                 out = quote! { #out.prop::<#prop>(#value) };
                 continue;
             }
             if tag == "text" && is_text_named_prop(&key) {
                 let prop = format_ident!("{}", key);
-                let value = prop_value(&key, attr)?;
+                let value = prop_value(&tag, &key, attr)?;
                 out = quote! { #out.prop::<#prop>(#value) };
                 continue;
             }
@@ -664,10 +628,10 @@ pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
                 if matches!(key.as_str(), "src" | "source" | "graphic") {
                     quote! { ::riode::bake_src!(#s) }
                 } else {
-                    prop_value(&key, attr)?
+                    prop_value(&tag, &key, attr)?
                 }
             } else {
-                prop_value(&key, attr)?
+                prop_value(&tag, &key, attr)?
             };
             if matches!(attr.possible_value, KeyedAttributeValue::None)
                 && matches!(key.as_str(), "col" | "row")

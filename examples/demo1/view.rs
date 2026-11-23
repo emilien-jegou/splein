@@ -1,6 +1,7 @@
 use riode::dsl::{GroupElement, IntoElement};
 use riode::prelude::*;
-use riode_primitives::props::{fill, opacity, rounded, squircle};
+use riode_primitives::primitives::fill::Fill;
+use riode_primitives::props::{blend, fill, opacity, rounded, squircle};
 
 pub const HOT_TITLE: &str = "Aurora — Demo 1";
 pub const HOT_WIDTH: u32 = 500;
@@ -19,6 +20,46 @@ pub fn build_ui() -> GroupElement {
     // Compile-only RSX probe for prop-owned literal parsing; not mounted.
     if false {
         let _ = view! { <g scroll="horizontal" /> };
+        let _ = view! {
+            <g
+                width="50%"
+                aspect_ratio="16:9"
+                margin="4px 8px"
+                padding="2px"
+                z="3"
+                direction="column"
+                alignment="stretch"
+                distribution="space-between"
+                flow_wrap="wrap"
+                anchor="top-left"
+                hit_test="opaque"
+                clip="false"
+                gap="8px"
+                overscroll="12px"
+                layout_presence="placeholder"
+                fill="#336699"
+                blend="multiply"
+                opacity="0.5"
+                rounded="8px"
+                material={[Fill::solid(Color::WHITE)]}
+                overlay={[Fill::solid(Color::WHITE)]}
+                effect={[]}
+            />
+        };
+        let _ = view! {
+            <text
+                align="center"
+                wrap="balance"
+                overflow="ellipsis"
+                decoration="underline | overline"
+                line_height="120%"
+                color="#336699"
+                selection_fill={[Fill::solid(Color::WHITE)]}
+                weight="700"
+                max_lines="2"
+            >"compile probe"</text>
+        };
+        let _ = view! { <img fit="contain" /> };
     }
 
     view! {
@@ -181,6 +222,11 @@ fn conditional_visibility_compile_probe() {
             if @level > 2 { transform={Transform::from_translation(1.0, 2.0)} }
             if @level == 3 { scroll_offset_x={2.0} }
             if @level != 0 { scroll_offset_y={4.0} }
+            if @level == 999 {
+                fill="#112233"
+                direction="row"
+                padding="4px 8px"
+            }
             if @level == 3 {
                 margin={Margin::all(5.0)}
                 padding={Padding::all(6.0)}
