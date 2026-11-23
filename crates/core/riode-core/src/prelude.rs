@@ -26,5 +26,3 @@ pub use crate::runtime::{Engine, FrameDiagnostics, FrameReport};
 pub use crate::tree::Primitive;
 pub use crate::use_signal;
 pub use riode_macros::component;
-pub use riode_macros::view;
-pub use riode_macros::ViewProps;

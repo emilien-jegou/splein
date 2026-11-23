@@ -9,5 +9,6 @@ readme = "README.md"
 
 [dependencies]
 riode = { package = "riode-core", path = "../riode-core", version = "0.2.0" }
+riode-elements-macros = { path = "../riode-elements/macros", version = "0.2.0" }
 smallvec = "1.16.1"
 rustc-hash = "2.1.3"

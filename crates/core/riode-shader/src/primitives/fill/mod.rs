@@ -2,7 +2,7 @@
 
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{Color, Geo, LayerPaint, Material, Stage};
-use riode::prelude::ViewProps;
+use riode_elements_macros::ViewProps;
 use riode::reactive::prop::{IntoProp, Prop};
 
 pub const FILL_WGSL: &str = r#"

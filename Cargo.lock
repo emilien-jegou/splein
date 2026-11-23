@@ -3418,6 +3418,7 @@ dependencies = [
  "proc-macro2",
  "quote",
  "resvg",
+ "rstml",
  "serde",
  "syn 2.0.119",
  "tiny-skia",
@@ -3447,7 +3448,6 @@ dependencies = [
  "maio-core",
  "proc-macro2",
  "quote",
- "rstml",
  "syn 2.0.119",
 ]
 
@@ -3456,6 +3456,7 @@ name = "riode-shader"
 version = "0.2.0"
 dependencies = [
  "riode-core",
+ "riode-elements-macros",
  "rustc-hash 2.1.3",
  "smallvec",
 ]

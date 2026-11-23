@@ -223,7 +223,7 @@ pub fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> {
 
     // Universal surface setters: every `#[component]` props builder carries a
     // `SurfaceProps`, and `SurfaceProps::apply` routes geometry, spacing, and
-    // position onto groups and leaves alike — no per-tag facet table.
+    // position onto container and leaf nodes alike — no per-tag facet table.
     let skip: Vec<String> = fields.iter().map(|f| f.name.to_string()).collect();
     let surface_setters = surface_setters(&skip);
 

@@ -3,7 +3,7 @@ name = "riode-elements-macros"
 version = "0.2.0"
 edition = "2021"
 publish = true
-description = "Build-time asset baking macros for the Aurora UI element crate (include_svg!, include_image!, bake_src!)"
+description = "Element-owned RSX and build-time asset macros for the Aurora UI"
 license = "OSL-3.0"
 
 [lib]
@@ -12,7 +12,8 @@ proc-macro = true
 [dependencies]
 proc-macro2 = "1"
 quote = "1"
-syn = "2"
+syn = { version = "2", features = ["full"] }
+rstml = { path = "../../rstml", version = "0.12.1-riode.1" }
 resvg = "0.42"
 tiny-skia = "0.11"
 image = { version = "0.25", default-features = true }

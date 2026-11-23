@@ -3,7 +3,7 @@ name = "riode-macros"
 version = "0.2.0"
 edition = "2021"
 publish = true
-description = "Engine-side view!/#[component] macros for the Aurora UI"
+description = "Component-scope and typed component-prop macros for the Aurora UI"
 license = "OSL-3.0"
 readme = "README.md"
 
@@ -16,4 +16,3 @@ maio = { path = "../../../maio/maio", version = "0.1.0" }
 proc-macro2 = "1"
 quote = "1"
 syn = { version = "2", features = ["full"] }
-rstml = { path = "../../rstml", version = "0.12.1-riode.1" }

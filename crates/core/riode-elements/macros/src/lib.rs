@@ -1,19 +1,35 @@
-// Single responsibility: Build-time asset baking macros for the element crate —
-// the compile-time half of the `img`/`svg` elements.
-//
-// Everything here is host-side: files are read, rasterized and shaped during
-// macro expansion, and the macros emit plain byte blobs that ride the runtime's
-// retained `ImageSource` path. No runtime SVG parsing, no runtime resvg.
-//
-// `bake_src!` is the bridge the generic `view!` lowering uses: a string-literal
-// `src=` on any lowercase tag expands to this macro (resolved through the
-// `riode` facade), so the engine macro stays free of asset code and tag names.
+// Responsibility: Exports the element-owned asset and RSX proc-macro entry points.
 
 #![feature(proc_macro_diagnostic)]
 
 use proc_macro::TokenStream;
+use syn::{parse_macro_input, DeriveInput};
 
 mod preshape;
+mod engine;
+mod view_props;
+mod primitives {
+    pub mod attr;
+}
+
+/// RSX over the element builder DSL.
+#[proc_macro]
+pub fn view(tokens: TokenStream) -> TokenStream {
+    match engine::view_expand(tokens.into()) {
+        Ok(tokens) => tokens.into(),
+        Err(error) => error.to_compile_error().into(),
+    }
+}
+
+/// Derives the marker type and constructor contract for an element-owned prop.
+#[proc_macro_derive(ViewProps, attributes(prop))]
+pub fn view_props(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    match view_props::expand(input) {
+        Ok(tokens) => tokens.into(),
+        Err(error) => error.to_compile_error().into(),
+    }
+}
 
 /// Build-time SVG rasterization: `include_svg!("icon.svg", 64, 64)`.
 #[proc_macro]

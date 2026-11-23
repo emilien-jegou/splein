@@ -9,7 +9,7 @@ use crate::primitives::Fill;
 use crate::primitives::Squircle;
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{BlendMode, Color, Effect, LayerPaint, Overlay};
-use riode::prelude::ViewProps;
+use riode_elements_macros::ViewProps;
 
 pub use crate::primitives::fill::fill;
 pub use crate::primitives::shapes::rounded_rect::rounded;

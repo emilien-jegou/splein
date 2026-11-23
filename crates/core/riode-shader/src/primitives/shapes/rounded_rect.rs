@@ -1,6 +1,6 @@
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{Geo, LayerPaint, ShapeContainer, Stage};
-use riode::prelude::ViewProps;
+use riode_elements_macros::ViewProps;
 
 pub const ROUNDED_RECT_WGSL: &str = r#"
 fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
