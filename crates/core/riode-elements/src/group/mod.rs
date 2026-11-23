@@ -79,6 +79,7 @@ pub struct GroupElement {
     pub aspect_ratio: Option<f32>,
     pub z_index: Option<Prop<i32>>,
     pub presence: Option<Prop<LayoutPresence>>,
+    conditional_visibility: Vec<(Rc<dyn Fn() -> bool>, Prop<bool>)>,
     pub x: Option<Prop<f32>>,
     pub y: Option<Prop<f32>>,
     pub scroll: Option<crate::scroll::ScrollAxis>,
@@ -297,6 +298,17 @@ impl GroupElement {
         });
         self
     }
+    /// Adds a conditional visibility assignment. Later active assignments win;
+    /// when none are active, the ordinary presence value is retained.
+    pub fn visible_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        visible: impl IntoPropValue<bool>,
+    ) -> Self {
+        self.conditional_visibility
+            .push((Rc::new(condition), visible.into_prop_value()));
+        self
+    }
     pub fn material_opt(mut self, e: Option<Material>) -> Self {
         if let Some(m) = e {
             self.material = Some(m.into_prop());
@@ -365,11 +377,34 @@ impl GroupElement {
             None => (Transform::IDENTITY, None),
         };
 
-        let (presence_val, dyn_presence) = match &self.presence {
+        let (mut presence_val, mut dyn_presence) = match &self.presence {
             Some(Prop::Static(p)) => (*p, None),
             Some(dyn_p) => (LayoutPresence::Present, dyn_p.dynamic_closure()),
             None => (LayoutPresence::Present, None),
         };
+        if !self.conditional_visibility.is_empty() {
+            let base = self.presence.clone();
+            let assignments = self.conditional_visibility.clone();
+            dyn_presence = Some(Rc::new(move || {
+                assignments
+                    .iter()
+                    .rev()
+                    .find(|(condition, _)| condition())
+                    .map(|(_, visible)| {
+                        if visible.evaluate() {
+                            LayoutPresence::Present
+                        } else {
+                            LayoutPresence::Absent
+                        }
+                    })
+                    .unwrap_or_else(|| {
+                        base.as_ref()
+                            .map(Prop::evaluate)
+                            .unwrap_or(LayoutPresence::Present)
+                    })
+            }));
+            presence_val = LayoutPresence::Present;
+        }
 
         let mut prop_entries = self.prop_entries.clone();
         prop_entries.sort_by_key(|entry| (entry.order, entry.name));

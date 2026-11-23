@@ -305,7 +305,7 @@ fn lower_conditional_attributes(
                         "view!: exposed attributes cannot be declared inside a conditional",
                     ));
                 }
-                if (matches!(target, "g" | "group") && is_group_builtin(&key))
+                if (matches!(target, "g" | "group") && is_group_builtin(&key) && key != "visible")
                     || (target == "text" && !is_text_named_prop(&key))
                 {
                     return Err(syn::Error::new_spanned(
@@ -320,13 +320,17 @@ fn lower_conditional_attributes(
                     ));
                 }
                 let prop = format_ident!("{}", key);
-                if matches!(target, "g" | "group") {
+                if matches!(target, "g" | "group") && key != "visible" {
                     prop_checks.push(prop_name_check(&prop));
                 }
                 let value = attr_value(&key, attr);
                 let condition = parent_condition.as_ref().ok_or_else(|| {
                     syn::Error::new_spanned(attr, "view!: missing conditional predicate")
                 })?;
+                if matches!(target, "g" | "group") && key == "visible" {
+                    lowered.push(quote! { .visible_when(move || #condition, #value) });
+                    continue;
+                }
                 lowered.push(quote! { .prop_when::<#prop>(move || #condition, #value) });
             }
             NodeAttribute::Conditional(conditional) => {

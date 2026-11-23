@@ -135,3 +135,17 @@ fn component_conditional_forwarding_compile_probe() {
         />
     };
 }
+
+#[allow(dead_code)]
+fn conditional_visibility_compile_probe() {
+    let active = use_signal(false);
+    let _ = view! {
+        <g
+            @active={active.clone()}
+            visible=true
+            if @active {
+                visible=false
+            }
+        />
+    };
+}
