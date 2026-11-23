@@ -94,6 +94,8 @@ pub struct GroupElement {
     pub isolate_children: bool,
     pub scroll_offset_x: Option<Prop<f32>>,
     pub scroll_offset_y: Option<Prop<f32>>,
+    conditional_scroll_offset_x: Vec<(Rc<dyn Fn() -> bool>, Prop<f32>)>,
+    conditional_scroll_offset_y: Vec<(Rc<dyn Fn() -> bool>, Prop<f32>)>,
     pub element_ref: Option<ElementRef>,
     pub handlers: HandlerSet,
     pub hit_test: HitTest,
@@ -287,6 +289,28 @@ impl GroupElement {
     }
     pub fn scroll_offset_y<P: IntoProp<f32>>(mut self, p: P) -> Self {
         self.scroll_offset_y = Some(p.into_prop());
+        self
+    }
+    /// Adds a conditional horizontal scroll-offset assignment. Later active
+    /// assignments win; otherwise the existing offset (or zero) is retained.
+    pub fn scroll_offset_x_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        offset: impl IntoProp<f32>,
+    ) -> Self {
+        self.conditional_scroll_offset_x
+            .push((Rc::new(condition), offset.into_prop()));
+        self
+    }
+    /// Adds a conditional vertical scroll-offset assignment. Later active
+    /// assignments win; otherwise the existing offset (or zero) is retained.
+    pub fn scroll_offset_y_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        offset: impl IntoProp<f32>,
+    ) -> Self {
+        self.conditional_scroll_offset_y
+            .push((Rc::new(condition), offset.into_prop()));
         self
     }
     pub fn scroll(mut self, axis: crate::scroll::ScrollAxis) -> Self {
@@ -573,14 +597,38 @@ impl GroupElement {
             None
         };
 
-        let dyn_scroll_x = self
+        let mut dyn_scroll_x = self
             .scroll_offset_x
             .as_ref()
             .and_then(|p| p.dynamic_closure());
-        let dyn_scroll_y = self
+        if !self.conditional_scroll_offset_x.is_empty() {
+            let base = self.scroll_offset_x.clone();
+            let assignments = self.conditional_scroll_offset_x.clone();
+            dyn_scroll_x = Some(Rc::new(move || {
+                assignments
+                    .iter()
+                    .rev()
+                    .find(|(condition, _)| condition())
+                    .map(|(_, offset)| offset.evaluate())
+                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(0.0))
+            }));
+        }
+        let mut dyn_scroll_y = self
             .scroll_offset_y
             .as_ref()
             .and_then(|p| p.dynamic_closure());
+        if !self.conditional_scroll_offset_y.is_empty() {
+            let base = self.scroll_offset_y.clone();
+            let assignments = self.conditional_scroll_offset_y.clone();
+            dyn_scroll_y = Some(Rc::new(move || {
+                assignments
+                    .iter()
+                    .rev()
+                    .find(|(condition, _)| condition())
+                    .map(|(_, offset)| offset.evaluate())
+                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(0.0))
+            }));
+        }
         // Pose position (x/y) is its own translation family — it lands in
         // `update_transform` behind the declared base, never in layout.
         let mut pose_x = self.x.as_ref().and_then(|p| p.dynamic_closure());

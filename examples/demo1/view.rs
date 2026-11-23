@@ -174,6 +174,8 @@ fn conditional_visibility_compile_probe() {
             if @level == 3 { x={12.0} }
             if @level != 0 { y={8.0} }
             if @level > 2 { transform={Transform::from_translation(1.0, 2.0)} }
+            if @level == 3 { scroll_offset_x={2.0} }
+            if @level != 0 { scroll_offset_y={4.0} }
         />
     };
 }
