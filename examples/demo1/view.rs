@@ -1,6 +1,6 @@
 use riode::dsl::{GroupElement, IntoElement};
 use riode::prelude::*;
-use riode_shader::props::{fill, rounded, squircle};
+use riode_shader::props::{fill, opacity, rounded, squircle};
 
 pub const HOT_TITLE: &str = "Aurora — Demo 1";
 pub const HOT_WIDTH: u32 = 500;
@@ -95,8 +95,10 @@ pub fn build_ui() -> GroupElement {
                     @active={active.clone()}
                     rounded=12.0
                     fill=0x182A38
+                    opacity=1.0
                     if @active {
                         fill=0x0055FF
+                        opacity=0.5
                         squircle=22.0
                         if @active {
                             fill=0x666666
@@ -148,11 +150,13 @@ fn conditional_visibility_compile_probe() {
             width={120.0}
             height={40.0}
             z={0}
+            opacity=1.0
             if @active {
                 visible=false
                 width={200.0}
                 height={60.0}
                 z={1}
+                opacity=0.5
             }
             if @active && @enabled {
                 width={240.0}

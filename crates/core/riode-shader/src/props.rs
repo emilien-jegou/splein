@@ -1,4 +1,5 @@
-//! Named props for the initial group paint API.
+// Responsibility: Defines shader-owned named props and maps them into paint chains.
+//! Named props for group paint and subtree composition.
 //!
 //! Marker types are imported into scope and named by `view!`, e.g.
 //! `use riode_shader::props::*;`.
@@ -6,6 +7,7 @@
 use crate::primitives::stroke::Stroke;
 use crate::primitives::Blend;
 use crate::primitives::Fill;
+use crate::primitives::Opacity;
 use crate::primitives::Squircle;
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{BlendMode, Color, Effect, LayerPaint, Overlay};
@@ -27,6 +29,26 @@ impl BlendProp {
 }
 
 impl ApplyGroupProp for BlendProp {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        paint.effect = Some(match paint.effect.take() {
+            Some(effect) => effect.with_stage(self.0),
+            None => Effect::from(self.0),
+        });
+    }
+}
+
+/// Multiplies the alpha of the completed subtree.
+#[derive(Clone, ViewProps)]
+#[prop(name = opacity, order = 800, ctor = new, args = f32)]
+pub struct OpacityProp(Opacity);
+
+impl OpacityProp {
+    pub fn new(value: f32) -> Self {
+        Self(Opacity::new(value))
+    }
+}
+
+impl ApplyGroupProp for OpacityProp {
     fn apply_group(self, paint: &mut LayerPaint) {
         paint.effect = Some(match paint.effect.take() {
             Some(effect) => effect.with_stage(self.0),

@@ -67,7 +67,6 @@ pub fn is_group_builtin(key: &str) -> bool {
             | "h"
             | "transform"
             | "shape"
-            | "opacity"
             | "material"
             | "overlay"
             | "effect"
@@ -156,7 +155,6 @@ mod builtin_tests {
     fn all_group_builder_and_shorthand_names_bypass_prop_resolution() {
         let names = [
             "key",
-            "opacity",
             "width",
             "height",
             "w",
@@ -293,12 +291,6 @@ fn lower_conditional_attributes(
         match attribute {
             NodeAttribute::Attribute(attr) => {
                 let key = node_name_string(&attr.key);
-                if target != "text" && key == "opacity" {
-                    return Err(syn::Error::new_spanned(
-                        &attr.key,
-                        "view!: `opacity` is reserved, but group opacity is not implemented yet",
-                    ));
-                }
                 if key.starts_with('@') {
                     return Err(syn::Error::new_spanned(
                         &attr.key,
@@ -514,12 +506,6 @@ pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
                 let value = attr_value(name, attr);
                 out = quote! { #out.expose(#name_lit, #value) };
                 continue;
-            }
-            if matches!(tag.as_str(), "g" | "group") && key == "opacity" {
-                return Err(syn::Error::new_spanned(
-                    &attr.key,
-                    "view!: `opacity` is reserved, but group opacity is not implemented yet",
-                ));
             }
             let method_name = attr_method(&key);
             let is_builtin = is_group_builtin(&key) || is_group_builtin(&method_name);

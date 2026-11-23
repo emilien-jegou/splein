@@ -2,6 +2,7 @@
 
 pub mod blend;
 pub mod blur;
+pub mod effects;
 pub mod fill;
 pub mod glass;
 pub mod shadow;
@@ -10,6 +11,7 @@ pub mod stroke;
 
 pub use blend::*;
 pub use blur::*;
+pub use effects::*;
 pub use fill::*;
 pub use glass::*;
 pub use shadow::*;

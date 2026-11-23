@@ -143,7 +143,7 @@ fn is_prop_ident(name: &str) -> bool {
 }
 
 fn is_reserved_prop_name(name: &str) -> bool {
-    crate::engine::generic::is_group_builtin(name) || name == "opacity"
+    crate::engine::generic::is_group_builtin(name)
 }
 
 #[cfg(test)]
@@ -185,4 +185,3 @@ mod view_props_tests {
         assert!(error.contains("`exclusive` group names must not be empty"));
     }
 }
-

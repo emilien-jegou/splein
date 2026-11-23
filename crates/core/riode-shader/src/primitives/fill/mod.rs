@@ -2,8 +2,8 @@
 
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{Color, Geo, LayerPaint, Material, Stage};
-use riode_elements_macros::ViewProps;
 use riode::reactive::prop::{IntoProp, Prop};
+use riode_elements_macros::ViewProps;
 
 pub const FILL_WGSL: &str = r#"
 fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
