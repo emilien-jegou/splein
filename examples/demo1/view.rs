@@ -142,10 +142,12 @@ fn component_conditional_forwarding_compile_probe() {
 fn conditional_visibility_compile_probe() {
     let active = use_signal(false);
     let enabled = use_signal(true);
+    let level = use_signal(3_i32);
     let _ = view! {
         <g
             @active={active.clone()}
             @enabled={enabled}
+            @level={level}
             visible=true
             width={120.0}
             height={40.0}
@@ -164,6 +166,11 @@ fn conditional_visibility_compile_probe() {
             if @active == true || @enabled == false {
                 height={80.0}
             }
+            if @level != 0 { width={250.0} }
+            if (@level < 4) { height={70.0} }
+            if (@level <= 3) { z={2} }
+            if (@level > 2) { z={3} }
+            if (@level >= 3) { opacity=0.75 }
         />
     };
 }

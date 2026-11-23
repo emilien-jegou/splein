@@ -16,8 +16,9 @@ mod parser_ext;
 mod raw_text;
 
 pub use attribute::{
-    AttributeValueExpr, ConditionalAttribute, ConditionalJoin, ConditionalPredicate, FnBinding,
-    KVAttributeValue, KeyedAttribute, KeyedAttributeValue, NodeAttribute,
+    AttributeValueExpr, ConditionalAttribute, ConditionalComparison, ConditionalJoin,
+    ConditionalPredicate, FnBinding, KVAttributeValue, KeyedAttribute, KeyedAttributeValue,
+    NodeAttribute,
 };
 pub use node_name::{NodeName, NodeNameFragment};
 pub use node_value::{InvalidBlock, NodeBlock};

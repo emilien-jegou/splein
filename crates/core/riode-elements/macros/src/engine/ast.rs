@@ -5,7 +5,8 @@ use super::flow::FlowTables;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use rstml::node::{
-    ConditionalAttribute, ConditionalJoin, Infallible, Node, NodeAttribute, NodeElement, NodeName,
+    ConditionalAttribute, ConditionalComparison, ConditionalJoin, Infallible, Node, NodeAttribute,
+    NodeElement, NodeName,
 };
 use std::collections::HashMap;
 
@@ -36,6 +37,7 @@ pub fn condition_expression(
 ) -> syn::Result<TokenStream2> {
     fn predicate(
         key: &NodeName,
+        comparison: Option<&ConditionalComparison>,
         expected: Option<&syn::Expr>,
         exposed: &HashMap<String, TokenStream2>,
     ) -> syn::Result<TokenStream2> {
@@ -49,29 +51,37 @@ pub fn condition_expression(
                 format!("view!: condition uses `@{name}` without an exposed binding"),
             )
         })?;
-        Ok(if let Some(expected) = expected {
-            quote! {
-                ::riode::reactive::prop::IntoPropValue::into_prop_value(
-                    (#binding).clone()
-                ).evaluate() == (#expected)
-            }
-        } else {
-            quote! {
-                ::riode::reactive::prop::IntoPropValue::<bool>::into_prop_value(
-                    (#binding).clone()
-                ).evaluate()
-            }
-        })
+        Ok(
+            if let (Some(comparison), Some(expected)) = (comparison, expected) {
+                quote! {
+                    ::riode::reactive::prop::IntoPropValue::into_prop_value(
+                        (#binding).clone()
+                    ).evaluate() #comparison (#expected)
+                }
+            } else {
+                quote! {
+                    ::riode::reactive::prop::IntoPropValue::<bool>::into_prop_value(
+                        (#binding).clone()
+                    ).evaluate()
+                }
+            },
+        )
     }
 
     let mut conjunction = predicate(
         &conditional.exposed_key,
+        conditional.comparison.as_ref(),
         conditional.expected.as_ref(),
         exposed,
     )?;
     let mut disjunctions = Vec::new();
     for (join, next) in &conditional.additional {
-        let next_expression = predicate(&next.exposed_key, next.expected.as_ref(), exposed)?;
+        let next_expression = predicate(
+            &next.exposed_key,
+            next.comparison.as_ref(),
+            next.expected.as_ref(),
+            exposed,
+        )?;
         match join {
             ConditionalJoin::And(_) => {
                 conjunction = quote! { (#conjunction) && (#next_expression) };

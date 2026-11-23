@@ -234,7 +234,7 @@ pub enum NodeAttribute {
 pub struct ConditionalAttribute {
     pub keyword_if: Ident,
     pub exposed_key: NodeName,
-    pub token_eq: Option<Token![==]>,
+    pub comparison: Option<ConditionalComparison>,
     pub expected: Option<Expr>,
     pub additional: Vec<(ConditionalJoin, ConditionalPredicate)>,
     pub attributes: Vec<NodeAttribute>,
@@ -247,15 +247,63 @@ pub enum ConditionalJoin {
 }
 
 #[derive(Clone, Debug)]
+pub enum ConditionalComparison {
+    Eq(Token![==]),
+    Ne(Token![!=]),
+    Lt(Token![<]),
+    Le(Token![<=]),
+    Gt(Token![>]),
+    Ge(Token![>=]),
+}
+
+#[derive(Clone, Debug)]
 pub struct ConditionalPredicate {
     pub exposed_key: NodeName,
-    pub token_eq: Option<Token![==]>,
+    pub comparison: Option<ConditionalComparison>,
     pub expected: Option<Expr>,
 }
 
 impl ConditionalAttribute {
     fn parse_recoverable(parser: &mut RecoverableContext, input: ParseStream) -> syn::Result<Self> {
         let keyword_if = input.call(Ident::parse_any)?;
+        let (exposed_key, comparison, expected, additional) = if input.peek(Paren) {
+            let content;
+            syn::parenthesized!(content in input);
+            let parsed = Self::parse_condition(&content)?;
+            if !content.is_empty() {
+                return Err(content.error("unexpected tokens after conditional expression"));
+            }
+            parsed
+        } else {
+            Self::parse_condition(input)?
+        };
+        let content;
+        syn::braced!(content in input);
+        let (attributes, _) = parser.parse_tokens_until_call(&content, |input| {
+            if input.is_empty() {
+                Ok(())
+            } else {
+                Err(input.error("expected end of conditional attribute body"))
+            }
+        });
+        Ok(Self {
+            keyword_if,
+            exposed_key,
+            comparison,
+            expected,
+            additional,
+            attributes,
+        })
+    }
+
+    fn parse_condition(
+        input: ParseStream,
+    ) -> syn::Result<(
+        NodeName,
+        Option<ConditionalComparison>,
+        Option<Expr>,
+        Vec<(ConditionalJoin, ConditionalPredicate)>,
+    )> {
         let exposed_key = NodeName::parse(input)?;
         if !matches!(exposed_key, NodeName::Exposed(_, _)) {
             return Err(syn::Error::new(
@@ -263,7 +311,7 @@ impl ConditionalAttribute {
                 "conditional attributes must test an exposed `@name`",
             ));
         }
-        let (token_eq, expected) = Self::parse_expected(input)?;
+        let (comparison, expected) = Self::parse_expected(input)?;
         let mut additional = Vec::new();
         loop {
             let join = if input.peek(Token![&&]) {
@@ -281,38 +329,38 @@ impl ConditionalAttribute {
                     "conditional attributes must test an exposed `@name`",
                 ));
             }
-            let (token_eq, expected) = Self::parse_expected(input)?;
+            let (comparison, expected) = Self::parse_expected(input)?;
             additional.push((
                 join,
                 ConditionalPredicate {
                     exposed_key,
-                    token_eq,
+                    comparison,
                     expected,
                 },
             ));
         }
-        let content;
-        syn::braced!(content in input);
-        let (attributes, _) = parser.parse_tokens_until_call(&content, |input| {
-            if input.is_empty() {
-                Ok(())
-            } else {
-                Err(input.error("expected end of conditional attribute body"))
-            }
-        });
-        Ok(Self {
-            keyword_if,
-            exposed_key,
-            token_eq,
-            expected,
-            additional,
-            attributes,
-        })
+        Ok((exposed_key, comparison, expected, additional))
     }
 
-    fn parse_expected(input: ParseStream) -> syn::Result<(Option<Token![==]>, Option<Expr>)> {
-        if input.peek(Token![==]) {
-            let token_eq = input.parse::<Token![==]>()?;
+    fn parse_expected(
+        input: ParseStream,
+    ) -> syn::Result<(Option<ConditionalComparison>, Option<Expr>)> {
+        let comparison = if input.peek(Token![==]) {
+            Some(ConditionalComparison::Eq(input.parse()?))
+        } else if input.peek(Token![!=]) {
+            Some(ConditionalComparison::Ne(input.parse()?))
+        } else if input.peek(Token![<=]) {
+            Some(ConditionalComparison::Le(input.parse()?))
+        } else if input.peek(Token![>=]) {
+            Some(ConditionalComparison::Ge(input.parse()?))
+        } else if input.peek(Token![<]) {
+            Some(ConditionalComparison::Lt(input.parse()?))
+        } else if input.peek(Token![>]) {
+            Some(ConditionalComparison::Gt(input.parse()?))
+        } else {
+            None
+        };
+        if let Some(comparison) = comparison {
             let fork = input.fork();
             let mut expected_tokens = TokenStream::new();
             while !fork.is_empty()
@@ -324,7 +372,7 @@ impl ConditionalAttribute {
             }
             let expected = syn::parse2::<Expr>(expected_tokens)?;
             input.advance_to(&fork);
-            Ok((Some(token_eq), Some(expected)))
+            Ok((Some(comparison), Some(expected)))
         } else {
             Ok((None, None))
         }
@@ -335,8 +383,8 @@ impl quote::ToTokens for ConditionalAttribute {
     fn to_tokens(&self, tokens: &mut TokenStream) {
         self.keyword_if.to_tokens(tokens);
         self.exposed_key.to_tokens(tokens);
-        if let Some(token_eq) = &self.token_eq {
-            token_eq.to_tokens(tokens);
+        if let Some(comparison) = &self.comparison {
+            comparison.to_tokens(tokens);
         }
         if let Some(expected) = &self.expected {
             expected.to_tokens(tokens);
@@ -347,8 +395,8 @@ impl quote::ToTokens for ConditionalAttribute {
                 ConditionalJoin::Or(token) => token.to_tokens(tokens),
             }
             predicate.exposed_key.to_tokens(tokens);
-            if let Some(token_eq) = &predicate.token_eq {
-                token_eq.to_tokens(tokens);
+            if let Some(comparison) = &predicate.comparison {
+                comparison.to_tokens(tokens);
             }
             if let Some(expected) = &predicate.expected {
                 expected.to_tokens(tokens);
@@ -359,6 +407,19 @@ impl quote::ToTokens for ConditionalAttribute {
             attribute.to_tokens(&mut content);
         }
         syn::token::Brace::default().surround(tokens, |tokens| tokens.extend(content));
+    }
+}
+
+impl quote::ToTokens for ConditionalComparison {
+    fn to_tokens(&self, tokens: &mut TokenStream) {
+        match self {
+            Self::Eq(token) => token.to_tokens(tokens),
+            Self::Ne(token) => token.to_tokens(tokens),
+            Self::Lt(token) => token.to_tokens(tokens),
+            Self::Le(token) => token.to_tokens(tokens),
+            Self::Gt(token) => token.to_tokens(tokens),
+            Self::Ge(token) => token.to_tokens(tokens),
+        }
     }
 }
 
@@ -533,7 +594,51 @@ mod exposed_attribute_tests {
         else {
             panic!("expected exposed binding and conditional declaration");
         };
-        assert!(conditional.token_eq.is_none());
+        assert!(conditional.comparison.is_none());
         assert!(conditional.expected.is_none());
+    }
+
+    #[test]
+    fn parses_comparison_operators() {
+        for (source, operator) in [
+            (
+                quote! { <g @value={value} if @value == 1 { fill=1 } /> },
+                "==",
+            ),
+            (
+                quote! { <g @value={value} if @value != 1 { fill=1 } /> },
+                "!=",
+            ),
+            (
+                quote! { <g @value={value} if (@value < 1) { fill=1 } /> },
+                "<",
+            ),
+            (
+                quote! { <g @value={value} if (@value <= 1) { fill=1 } /> },
+                "<=",
+            ),
+            (
+                quote! { <g @value={value} if (@value > 1) { fill=1 } /> },
+                ">",
+            ),
+            (
+                quote! { <g @value={value} if (@value >= 1) { fill=1 } /> },
+                ">=",
+            ),
+        ] {
+            let parsed = Parser::new(ParserConfig::default()).parse_recoverable(source);
+            let (nodes, errors) = parsed.split_vec();
+            assert!(errors.is_empty(), "operator {operator}: {errors:#?}");
+            let [Node::Element(group)] = nodes.as_slice() else {
+                panic!("expected one group element");
+            };
+            let [NodeAttribute::Attribute(_), NodeAttribute::Conditional(conditional)] =
+                group.attributes()
+            else {
+                panic!("expected exposed binding and conditional declaration");
+            };
+            assert!(conditional.comparison.is_some());
+            assert!(conditional.expected.is_some());
+        }
     }
 }
