@@ -16,8 +16,6 @@ pub fn Page() -> impl IntoElement {
 pub fn build_ui() -> GroupElement {
     let active = use_signal(false);
     let click_active = active.clone();
-    let background_color = Color::WHITE;
-    let layout_direction = riode::foundation::Direction::Vertical;
 
     // Compile-only RSX probe for prop-owned literal parsing; not mounted.
     if false {
@@ -39,7 +37,7 @@ pub fn build_ui() -> GroupElement {
                 gap="8px"
                 overscroll="12px"
                 layout_presence="placeholder"
-                fill=background_color
+                fill="#336699"
                 blend=multiply
                 opacity="0.5"
                 rounded="8px"
@@ -48,7 +46,6 @@ pub fn build_ui() -> GroupElement {
                 effect={[]}
             />
         };
-        let _ = view! { <g direction=layout_direction /> };
         let _ = view! {
             <text
                 align=center
