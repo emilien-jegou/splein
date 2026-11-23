@@ -80,6 +80,8 @@ pub struct GroupElement {
     pub z_index: Option<Prop<i32>>,
     pub presence: Option<Prop<LayoutPresence>>,
     conditional_visibility: Vec<(Rc<dyn Fn() -> bool>, Prop<bool>)>,
+    conditional_width: Vec<(Rc<dyn Fn() -> bool>, Prop<Size>)>,
+    conditional_height: Vec<(Rc<dyn Fn() -> bool>, Prop<Size>)>,
     pub x: Option<Prop<f32>>,
     pub y: Option<Prop<f32>>,
     pub scroll: Option<crate::scroll::ScrollAxis>,
@@ -126,6 +128,28 @@ impl GroupElement {
     }
     pub fn height<P: IntoProp<Size>>(mut self, p: P) -> Self {
         self.height = Some(p.into_prop());
+        self
+    }
+    /// Adds a conditional width assignment. Later active assignments win;
+    /// when none are active, the ordinary width (or `fit`) is retained.
+    pub fn width_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        width: impl IntoProp<Size>,
+    ) -> Self {
+        self.conditional_width
+            .push((Rc::new(condition), width.into_prop()));
+        self
+    }
+    /// Adds a conditional height assignment. Later active assignments win;
+    /// when none are active, the ordinary height (or `fit`) is retained.
+    pub fn height_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        height: impl IntoProp<Size>,
+    ) -> Self {
+        self.conditional_height
+            .push((Rc::new(condition), height.into_prop()));
         self
     }
     pub fn transform<P: IntoProp<Transform>>(mut self, t: P) -> Self {
@@ -359,17 +383,43 @@ impl GroupElement {
             None => (0, None),
         };
 
-        let (w_val, dyn_w) = match &self.width {
+        let (mut w_val, mut dyn_w) = match &self.width {
             Some(Prop::Static(w)) => (Some(*w), None),
             Some(dyn_p) => (None, dyn_p.dynamic_closure()),
             None => (None, None),
         };
+        if !self.conditional_width.is_empty() {
+            let base = self.width.clone();
+            let assignments = self.conditional_width.clone();
+            w_val = None;
+            dyn_w = Some(Rc::new(move || {
+                assignments
+                    .iter()
+                    .rev()
+                    .find(|(condition, _)| condition())
+                    .map(|(_, width)| width.evaluate())
+                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(Size::Fit))
+            }));
+        }
 
-        let (h_val, dyn_h) = match &self.height {
+        let (mut h_val, mut dyn_h) = match &self.height {
             Some(Prop::Static(h)) => (Some(*h), None),
             Some(dyn_p) => (None, dyn_p.dynamic_closure()),
             None => (None, None),
         };
+        if !self.conditional_height.is_empty() {
+            let base = self.height.clone();
+            let assignments = self.conditional_height.clone();
+            h_val = None;
+            dyn_h = Some(Rc::new(move || {
+                assignments
+                    .iter()
+                    .rev()
+                    .find(|(condition, _)| condition())
+                    .map(|(_, height)| height.evaluate())
+                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(Size::Fit))
+            }));
+        }
 
         let (tf_val, dyn_tf) = match &self.transform {
             Some(Prop::Static(t)) => (*t, None),

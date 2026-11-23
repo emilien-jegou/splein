@@ -305,7 +305,11 @@ fn lower_conditional_attributes(
                         "view!: exposed attributes cannot be declared inside a conditional",
                     ));
                 }
-                if (matches!(target, "g" | "group") && is_group_builtin(&key) && key != "visible")
+                let is_conditional_layout = matches!(target, "g" | "group")
+                    && matches!(key.as_str(), "visible" | "width" | "height");
+                if (matches!(target, "g" | "group")
+                    && is_group_builtin(&key)
+                    && !is_conditional_layout)
                     || (target == "text" && !is_text_named_prop(&key))
                 {
                     return Err(syn::Error::new_spanned(
@@ -320,7 +324,7 @@ fn lower_conditional_attributes(
                     ));
                 }
                 let prop = format_ident!("{}", key);
-                if matches!(target, "g" | "group") && key != "visible" {
+                if matches!(target, "g" | "group") && !is_conditional_layout {
                     prop_checks.push(prop_name_check(&prop));
                 }
                 let value = attr_value(&key, attr);
@@ -329,6 +333,14 @@ fn lower_conditional_attributes(
                 })?;
                 if matches!(target, "g" | "group") && key == "visible" {
                     lowered.push(quote! { .visible_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "width" {
+                    lowered.push(quote! { .width_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "height" {
+                    lowered.push(quote! { .height_when(move || #condition, #value) });
                     continue;
                 }
                 lowered.push(quote! { .prop_when::<#prop>(move || #condition, #value) });
