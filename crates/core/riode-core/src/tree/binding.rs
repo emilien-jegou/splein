@@ -38,6 +38,10 @@ pub struct DynamicGroupLayout {
     pub is_absolute: bool,
     pub anchor: Option<Anchor>,
     pub aspect_ratio: Option<f32>,
+    pub scrollable: bool,
+    pub overscroll: f32,
+    pub isolate_children: bool,
+    pub is_overlay: bool,
 }
 
 impl DynamicBindings {
@@ -146,6 +150,10 @@ impl NodeBindings {
         is_absolute: &mut bool,
         anchor: &mut Option<Anchor>,
         aspect_ratio: &mut Option<f32>,
+        scrollable: &mut bool,
+        overscroll: &mut f32,
+        isolate_children: &mut bool,
+        is_overlay: &mut bool,
     ) -> bool {
         let Some(binding) = self
             .inner
@@ -182,6 +190,22 @@ impl NodeBindings {
         }
         if *aspect_ratio != fresh.aspect_ratio {
             *aspect_ratio = fresh.aspect_ratio;
+            changed = true;
+        }
+        if *scrollable != fresh.scrollable {
+            *scrollable = fresh.scrollable;
+            changed = true;
+        }
+        if *overscroll != fresh.overscroll {
+            *overscroll = fresh.overscroll;
+            changed = true;
+        }
+        if *isolate_children != fresh.isolate_children {
+            *isolate_children = fresh.isolate_children;
+            changed = true;
+        }
+        if *is_overlay != fresh.is_overlay {
+            *is_overlay = fresh.is_overlay;
             changed = true;
         }
         changed

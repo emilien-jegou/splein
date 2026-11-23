@@ -301,6 +301,14 @@ impl GroupElement {
         self.is_overlay = on;
         self
     }
+    pub fn is_overlay_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        is_overlay: bool,
+    ) -> Self {
+        self.push_conditional_layout(condition, move |layout| layout.is_overlay = is_overlay);
+        self
+    }
     pub fn absolute(mut self, on: bool) -> Self {
         self.is_absolute = on;
         self
@@ -379,12 +387,33 @@ impl GroupElement {
         self.scrollable = s;
         self
     }
+    pub fn scrollable_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        scrollable: bool,
+    ) -> Self {
+        self.push_conditional_layout(condition, move |layout| layout.scrollable = scrollable);
+        self
+    }
     pub fn overscroll(mut self, px: f32) -> Self {
         self.overscroll = px.max(0.0);
         self
     }
+    pub fn overscroll_when(mut self, condition: impl Fn() -> bool + 'static, px: f32) -> Self {
+        let px = px.max(0.0);
+        self.push_conditional_layout(condition, move |layout| layout.overscroll = px);
+        self
+    }
     pub fn isolate_children(mut self, on: bool) -> Self {
         self.isolate_children = on;
+        self
+    }
+    pub fn isolate_children_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        isolate: bool,
+    ) -> Self {
+        self.push_conditional_layout(condition, move |layout| layout.isolate_children = isolate);
         self
     }
     pub fn x<P: IntoProp<f32>>(mut self, v: P) -> Self {
@@ -771,6 +800,10 @@ impl GroupElement {
                 is_absolute: self.is_absolute,
                 anchor: self.anchor,
                 aspect_ratio: self.aspect_ratio,
+                scrollable: self.scrollable,
+                overscroll: self.overscroll,
+                isolate_children: self.isolate_children,
+                is_overlay: self.is_overlay,
             };
             let conditional_layout = self.conditional_layout.clone();
             Rc::new(move || {

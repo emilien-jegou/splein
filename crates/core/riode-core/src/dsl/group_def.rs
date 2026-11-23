@@ -193,6 +193,10 @@ impl GroupDef {
                 &mut n.style.is_absolute,
                 &mut n.style.anchor,
                 &mut n.style.aspect_ratio,
+                &mut n.style.scrollable,
+                &mut n.style.overscroll,
+                &mut n.style.isolate_children,
+                &mut n.style.is_overlay,
             );
             let _ = b.update_presence(&mut n.state.core.presence);
             if m_sub.is_some() {

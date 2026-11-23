@@ -185,6 +185,10 @@ fn conditional_visibility_compile_probe() {
                 absolute=true
                 anchor="center"
                 aspect_ratio=1.5
+                scrollable=true
+                overscroll=8.0
+                isolate_children=true
+                is_overlay=true
                 col
             }
             if @level > 1 {
