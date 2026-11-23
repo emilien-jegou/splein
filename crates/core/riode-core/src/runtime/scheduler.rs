@@ -199,6 +199,14 @@ impl FrameScheduler {
                 let n = self.arena.get_mut(node);
                 let layout_changed =
                     bindings.update_layout(&mut n.style.width, &mut n.style.height);
+                let group_layout_changed = bindings.update_group_layout(
+                    &mut n.style.margin,
+                    &mut n.style.padding,
+                    &mut n.style.layout,
+                    &mut n.style.clip,
+                    &mut n.style.is_absolute,
+                    &mut n.style.anchor,
+                );
                 let content_changed = match n.kind.primitive() {
                     Some(p) => p.update_bindings(&bindings),
                     None => false,
@@ -210,8 +218,11 @@ impl FrameScheduler {
                 }
                 let presence_changed = bindings.update_presence(&mut n.state.core.presence);
 
-                if layout_changed || content_changed || presence_changed {
+                if layout_changed || group_layout_changed || content_changed || presence_changed {
                     effective.insert(flags & (DirtyFlags::MEASURE | DirtyFlags::LAYOUT));
+                    if group_layout_changed {
+                        effective.insert(DirtyFlags::PAINT);
+                    }
                     if content_changed {
                         // Glyph repaint is not implied by geometry: a same-box
                         // edit (a Fold run whose min-content is stable across

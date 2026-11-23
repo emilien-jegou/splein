@@ -1,6 +1,8 @@
 // Responsibility: Dynamic property evaluation closures on a layout node.
 
-use crate::foundation::{LayerPaint, LayoutPresence, Size, Transform};
+use crate::foundation::{
+    Anchor, LayerPaint, LayoutConfig, LayoutPresence, Margin, Padding, Size, Transform,
+};
 use std::any::Any;
 use std::rc::Rc;
 
@@ -19,13 +21,28 @@ pub struct DynamicBindings {
     pub pose: Option<crate::tree::pose::PoseBindings>,
     pub scroll_offset_x: Option<Rc<dyn Fn() -> f32>>,
     pub scroll_offset_y: Option<Rc<dyn Fn() -> f32>>,
+    /// Dynamic group-owned layout properties authored by the element layer.
+    pub group_layout: Option<Rc<dyn Fn() -> DynamicGroupLayout>>,
     pub children: Option<Vec<crate::dsl::children::ChildSegment>>,
+}
+
+/// Current dynamic value of group layout properties that share the measure /
+/// layout lifecycle. Core owns the storage and invalidation, elements own how
+/// conditional declarations resolve into this snapshot.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DynamicGroupLayout {
+    pub margin: Margin,
+    pub padding: Padding,
+    pub layout: LayoutConfig,
+    pub clip: bool,
+    pub is_absolute: bool,
+    pub anchor: Option<Anchor>,
 }
 
 impl DynamicBindings {
     #[inline(always)]
     pub fn has_dimension_bindings(&self) -> bool {
-        self.width.is_some() || self.height.is_some()
+        self.width.is_some() || self.height.is_some() || self.group_layout.is_some()
     }
 
     #[inline(always)]
@@ -41,6 +58,7 @@ impl DynamicBindings {
             && self.pose.as_ref().is_none_or(|p| !p.is_bound())
             && self.scroll_offset_x.is_none()
             && self.scroll_offset_y.is_none()
+            && self.group_layout.is_none()
             && self.children.is_none()
     }
 }
@@ -114,6 +132,51 @@ impl NodeBindings {
                 *height = f;
                 changed = true;
             }
+        }
+        changed
+    }
+
+    pub fn update_group_layout(
+        &self,
+        margin: &mut Margin,
+        padding: &mut Padding,
+        layout: &mut LayoutConfig,
+        clip: &mut bool,
+        is_absolute: &mut bool,
+        anchor: &mut Option<Anchor>,
+    ) -> bool {
+        let Some(binding) = self
+            .inner
+            .as_deref()
+            .and_then(|bindings| bindings.group_layout.as_ref())
+        else {
+            return false;
+        };
+        let fresh = binding();
+        let mut changed = false;
+        if *margin != fresh.margin {
+            *margin = fresh.margin;
+            changed = true;
+        }
+        if *padding != fresh.padding {
+            *padding = fresh.padding;
+            changed = true;
+        }
+        if *layout != fresh.layout {
+            *layout = fresh.layout;
+            changed = true;
+        }
+        if *clip != fresh.clip {
+            *clip = fresh.clip;
+            changed = true;
+        }
+        if *is_absolute != fresh.is_absolute {
+            *is_absolute = fresh.is_absolute;
+            changed = true;
+        }
+        if *anchor != fresh.anchor {
+            *anchor = fresh.anchor;
+            changed = true;
         }
         changed
     }

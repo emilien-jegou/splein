@@ -310,6 +310,37 @@ fn lower_conditional_attributes(
                             | "transform"
                             | "scroll_offset_x"
                             | "scroll_offset_y"
+                            | "margin"
+                            | "padding"
+                            | "direction"
+                            | "alignment"
+                            | "distribution"
+                            | "flow_wrap"
+                            | "clip"
+                            | "absolute"
+                            | "anchor"
+                            | "col"
+                            | "row"
+                            | "align"
+                            | "align_h"
+                            | "align_v"
+                            | "gap"
+                            | "gap_x"
+                            | "gap_y"
+                            | "p"
+                            | "px"
+                            | "py"
+                            | "pt"
+                            | "pb"
+                            | "pl"
+                            | "pr"
+                            | "m"
+                            | "mx"
+                            | "my"
+                            | "mt"
+                            | "mb"
+                            | "ml"
+                            | "mr"
                     );
                 if (matches!(target, "g" | "group")
                     && is_group_builtin(&key)
@@ -369,6 +400,56 @@ fn lower_conditional_attributes(
                 }
                 if matches!(target, "g" | "group") && key == "scroll_offset_y" {
                     lowered.push(quote! { .scroll_offset_y_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "margin" {
+                    lowered.push(quote! { .margin_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "padding" {
+                    lowered.push(quote! { .padding_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "direction" {
+                    lowered.push(quote! { .direction_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "alignment" {
+                    lowered.push(quote! { .alignment_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "distribution" {
+                    lowered.push(quote! { .distribution_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "flow_wrap" {
+                    lowered.push(quote! { .flow_wrap_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "clip" {
+                    lowered.push(quote! { .clip_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "absolute" {
+                    lowered.push(quote! { .absolute_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "anchor" {
+                    lowered.push(quote! { .anchor_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "col" {
+                    lowered.push(quote! { .col_when(move || #condition) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "row" {
+                    lowered.push(quote! { .row_when(move || #condition) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && is_conditional_layout {
+                    let method_name = attr_method(&key);
+                    let method = format_ident!("{}_when", method_name);
+                    lowered.push(quote! { .#method(move || #condition, #value) });
                     continue;
                 }
                 lowered.push(quote! { .prop_when::<#prop>(move || #condition, #value) });

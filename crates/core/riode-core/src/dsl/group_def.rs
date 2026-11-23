@@ -111,6 +111,7 @@ impl GroupDef {
         let has_dyn_measure = store.width.is_some()
             || store.height.is_some()
             || store.presence.is_some()
+            || store.group_layout.is_some()
             || self
                 .child_segments
                 .iter()
@@ -184,6 +185,14 @@ impl GroupDef {
             }
             let b = n.state.core.bindings.clone();
             let _ = b.update_layout(&mut n.style.width, &mut n.style.height);
+            let _ = b.update_group_layout(
+                &mut n.style.margin,
+                &mut n.style.padding,
+                &mut n.style.layout,
+                &mut n.style.clip,
+                &mut n.style.is_absolute,
+                &mut n.style.anchor,
+            );
             let _ = b.update_presence(&mut n.state.core.presence);
             if m_sub.is_some() {
                 runtime.borrow_mut().pop_observer();

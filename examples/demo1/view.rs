@@ -176,6 +176,25 @@ fn conditional_visibility_compile_probe() {
             if @level > 2 { transform={Transform::from_translation(1.0, 2.0)} }
             if @level == 3 { scroll_offset_x={2.0} }
             if @level != 0 { scroll_offset_y={4.0} }
+            if @level == 3 {
+                margin={Margin::all(5.0)}
+                padding={Padding::all(6.0)}
+                alignment="center"
+                distribution="center"
+                clip=true
+                absolute=true
+                anchor="center"
+                col
+            }
+            if @level > 1 {
+                mx=8
+                py=4
+                align_h="end"
+                align_v="start"
+                gap=10
+                gap_x=3
+                gap_y=2
+            }
         />
     };
 }

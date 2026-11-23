@@ -32,6 +32,238 @@ pub trait GroupShorthands: Sized {
 }
 
 impl GroupElement {
+    pub fn col_when(mut self, condition: impl Fn() -> bool + 'static) -> Self {
+        self.push_conditional_layout(condition, |layout| {
+            layout.layout.direction = Direction::Vertical
+        });
+        self
+    }
+    pub fn row_when(mut self, condition: impl Fn() -> bool + 'static) -> Self {
+        self.push_conditional_layout(condition, |layout| {
+            layout.layout.direction = Direction::Horizontal
+        });
+        self
+    }
+    pub fn align_h_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        alignment: impl Into<PhysAlign>,
+    ) -> Self {
+        let distribution = alignment.into().as_distribution();
+        self.push_conditional_layout(condition, move |layout| {
+            layout.layout.distribution = distribution
+        });
+        self
+    }
+    pub fn align_v_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        alignment: impl Into<PhysAlign>,
+    ) -> Self {
+        let alignment = alignment.into().as_alignment();
+        self.push_conditional_layout(condition, move |layout| layout.layout.alignment = alignment);
+        self
+    }
+    pub fn align_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        alignment: impl Into<PhysAlign>,
+    ) -> Self {
+        let alignment = alignment.into();
+        let distribution = alignment.as_distribution();
+        let alignment = alignment.as_alignment();
+        self.push_conditional_layout(condition, move |layout| {
+            layout.layout.distribution = distribution;
+            layout.layout.alignment = alignment;
+        });
+        self
+    }
+    pub fn gap_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        gap: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let gap = gap.px();
+        self.push_conditional_layout(condition, move |layout| layout.layout.gap = Gap::Fixed(gap));
+        self
+    }
+    pub fn gap_x_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        gap: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let gap = gap.px();
+        self.push_conditional_layout(condition, move |layout| {
+            layout.layout.gap = layout.layout.gap.with_main(gap)
+        });
+        self
+    }
+    pub fn gap_y_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        gap: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let gap = gap.px();
+        self.push_conditional_layout(condition, move |layout| {
+            layout.layout.gap = layout.layout.gap.with_cross(gap)
+        });
+        self
+    }
+    pub fn p_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        padding: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let padding = Padding::all(padding.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.padding = layout.padding.merged(padding)
+        });
+        self
+    }
+    pub fn px_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        padding: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let padding = Padding::x(padding.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.padding = layout.padding.merged(padding)
+        });
+        self
+    }
+    pub fn py_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        padding: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let padding = Padding::y(padding.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.padding = layout.padding.merged(padding)
+        });
+        self
+    }
+    pub fn pt_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        padding: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let padding = Padding::top(padding.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.padding = layout.padding.merged(padding)
+        });
+        self
+    }
+    pub fn pb_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        padding: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let padding = Padding::bottom(padding.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.padding = layout.padding.merged(padding)
+        });
+        self
+    }
+    pub fn pl_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        padding: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let padding = Padding::left(padding.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.padding = layout.padding.merged(padding)
+        });
+        self
+    }
+    pub fn pr_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        padding: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let padding = Padding::right(padding.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.padding = layout.padding.merged(padding)
+        });
+        self
+    }
+    pub fn m_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        margin: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let margin = Margin::all(margin.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.margin = layout.margin.merged(margin)
+        });
+        self
+    }
+    pub fn mx_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        margin: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let margin = Margin::x(margin.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.margin = layout.margin.merged(margin)
+        });
+        self
+    }
+    pub fn my_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        margin: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let margin = Margin::y(margin.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.margin = layout.margin.merged(margin)
+        });
+        self
+    }
+    pub fn mt_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        margin: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let margin = Margin::top(margin.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.margin = layout.margin.merged(margin)
+        });
+        self
+    }
+    pub fn mb_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        margin: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let margin = Margin::bottom(margin.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.margin = layout.margin.merged(margin)
+        });
+        self
+    }
+    pub fn ml_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        margin: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let margin = Margin::left(margin.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.margin = layout.margin.merged(margin)
+        });
+        self
+    }
+    pub fn mr_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        margin: impl riode_core::dsl::prop::Px,
+    ) -> Self {
+        let margin = Margin::right(margin.px());
+        self.push_conditional_layout(condition, move |layout| {
+            layout.margin = layout.margin.merged(margin)
+        });
+        self
+    }
+
     pub fn col(mut self) -> Self {
         self.layout.direction = Direction::Vertical;
         self

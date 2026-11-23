@@ -16,7 +16,7 @@ use riode_core::dsl::{ExposedAttribute, GroupViewProp};
 use riode_core::foundation::*;
 use riode_core::input::{HandlerSet, HitTest};
 use riode_core::reactive::prop::{IntoProp, IntoPropValue, Prop};
-use riode_core::tree::binding::DynamicBindings;
+use riode_core::tree::binding::{DynamicBindings, DynamicGroupLayout};
 use riode_core::tree::pose::PoseBindings;
 use std::rc::Rc;
 
@@ -30,6 +30,8 @@ struct GroupPropEntry {
     active: Option<Rc<dyn Fn() -> bool>>,
     apply: Rc<dyn Fn(&mut LayerPaint)>,
 }
+
+type ConditionalLayoutAction = (Rc<dyn Fn() -> bool>, Rc<dyn Fn(&mut DynamicGroupLayout)>);
 
 fn apply_prop_entries(entries: &[GroupPropEntry], paint: &mut LayerPaint) {
     let active_entries = entries
@@ -96,6 +98,7 @@ pub struct GroupElement {
     pub scroll_offset_y: Option<Prop<f32>>,
     conditional_scroll_offset_x: Vec<(Rc<dyn Fn() -> bool>, Prop<f32>)>,
     conditional_scroll_offset_y: Vec<(Rc<dyn Fn() -> bool>, Prop<f32>)>,
+    conditional_layout: Vec<ConditionalLayoutAction>,
     pub element_ref: Option<ElementRef>,
     pub handlers: HandlerSet,
     pub hit_test: HitTest,
@@ -113,6 +116,15 @@ pub fn build() -> GroupElement {
 }
 
 impl GroupElement {
+    pub(super) fn push_conditional_layout(
+        &mut self,
+        condition: impl Fn() -> bool + 'static,
+        apply: impl Fn(&mut DynamicGroupLayout) + 'static,
+    ) {
+        self.conditional_layout
+            .push((Rc::new(condition), Rc::new(apply)));
+    }
+
     /// Exposes a user-defined value to inline conditions and inspection.
     pub fn expose<T: Clone + 'static>(
         mut self,
@@ -255,12 +267,34 @@ impl GroupElement {
         self.margin = self.margin.merged(m.into());
         self
     }
+    pub fn margin_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        margin: impl Into<Margin>,
+    ) -> Self {
+        let margin = margin.into();
+        self.push_conditional_layout(condition, move |layout| layout.margin = margin);
+        self
+    }
     pub fn padding(mut self, p: impl Into<Padding>) -> Self {
         self.padding = self.padding.merged(p.into());
         self
     }
+    pub fn padding_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        padding: impl Into<Padding>,
+    ) -> Self {
+        let padding = padding.into();
+        self.push_conditional_layout(condition, move |layout| layout.padding = padding);
+        self
+    }
     pub fn clip(mut self, c: bool) -> Self {
         self.clip = c;
+        self
+    }
+    pub fn clip_when(mut self, condition: impl Fn() -> bool + 'static, clip: bool) -> Self {
+        self.push_conditional_layout(condition, move |layout| layout.clip = clip);
         self
     }
     pub fn is_overlay(mut self, on: bool) -> Self {
@@ -271,9 +305,25 @@ impl GroupElement {
         self.is_absolute = on;
         self
     }
+    pub fn absolute_when(mut self, condition: impl Fn() -> bool + 'static, absolute: bool) -> Self {
+        self.push_conditional_layout(condition, move |layout| layout.is_absolute = absolute);
+        self
+    }
     pub fn anchor(mut self, a: impl Into<Anchor>) -> Self {
         self.anchor = Some(a.into());
         self.is_absolute = true;
+        self
+    }
+    pub fn anchor_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        anchor: impl Into<Anchor>,
+    ) -> Self {
+        let anchor = anchor.into();
+        self.push_conditional_layout(condition, move |layout| {
+            layout.anchor = Some(anchor);
+            layout.is_absolute = true;
+        });
         self
     }
     pub fn z_index<P: IntoProp<i32>>(mut self, z: P) -> Self {
@@ -353,16 +403,54 @@ impl GroupElement {
         self.layout.direction = d.into();
         self
     }
+    pub fn direction_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        direction: impl Into<Direction>,
+    ) -> Self {
+        let direction = direction.into();
+        self.push_conditional_layout(condition, move |layout| layout.layout.direction = direction);
+        self
+    }
     pub fn alignment(mut self, a: impl Into<Alignment>) -> Self {
         self.layout.alignment = a.into();
+        self
+    }
+    pub fn alignment_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        alignment: impl Into<Alignment>,
+    ) -> Self {
+        let alignment = alignment.into();
+        self.push_conditional_layout(condition, move |layout| layout.layout.alignment = alignment);
         self
     }
     pub fn distribution(mut self, d: impl Into<Distribution>) -> Self {
         self.layout.distribution = d.into();
         self
     }
+    pub fn distribution_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        distribution: impl Into<Distribution>,
+    ) -> Self {
+        let distribution = distribution.into();
+        self.push_conditional_layout(condition, move |layout| {
+            layout.layout.distribution = distribution
+        });
+        self
+    }
     pub fn flow_wrap(mut self, w: impl Into<FlowWrap>) -> Self {
         self.layout.flow_wrap = w.into();
+        self
+    }
+    pub fn flow_wrap_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        flow_wrap: impl Into<FlowWrap>,
+    ) -> Self {
+        let flow_wrap = flow_wrap.into();
+        self.push_conditional_layout(condition, move |layout| layout.layout.flow_wrap = flow_wrap);
         self
     }
     pub fn layout_presence<P: IntoProp<LayoutPresence>>(mut self, p: P) -> Self {
@@ -665,6 +753,28 @@ impl GroupElement {
         };
         let pose = if pose.is_bound() { Some(pose) } else { None };
 
+        let has_conditional_group_layout = !self.conditional_layout.is_empty();
+        let group_layout = has_conditional_group_layout.then(|| {
+            let base = DynamicGroupLayout {
+                margin: self.margin,
+                padding: self.padding,
+                layout: self.layout,
+                clip: self.clip,
+                is_absolute: self.is_absolute,
+                anchor: self.anchor,
+            };
+            let conditional_layout = self.conditional_layout.clone();
+            Rc::new(move || {
+                let mut current = base.clone();
+                for (condition, apply) in &conditional_layout {
+                    if condition() {
+                        apply(&mut current);
+                    }
+                }
+                current
+            }) as Rc<dyn Fn() -> DynamicGroupLayout>
+        });
+
         let bindings = DynamicBindings {
             width: dyn_w,
             height: dyn_h,
@@ -677,6 +787,7 @@ impl GroupElement {
             pose,
             scroll_offset_x: dyn_scroll_x,
             scroll_offset_y: dyn_scroll_y,
+            group_layout,
             children: if has_dyn_kids {
                 Some(self.child_segments.clone())
             } else {
