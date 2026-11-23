@@ -145,10 +145,12 @@ fn conditional_visibility_compile_probe() {
             visible=true
             width={120.0}
             height={40.0}
+            z={0}
             if @active {
                 visible=false
                 width={200.0}
                 height={60.0}
+                z={1}
             }
         />
     };

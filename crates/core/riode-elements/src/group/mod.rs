@@ -82,6 +82,7 @@ pub struct GroupElement {
     conditional_visibility: Vec<(Rc<dyn Fn() -> bool>, Prop<bool>)>,
     conditional_width: Vec<(Rc<dyn Fn() -> bool>, Prop<Size>)>,
     conditional_height: Vec<(Rc<dyn Fn() -> bool>, Prop<Size>)>,
+    conditional_z_index: Vec<(Rc<dyn Fn() -> bool>, Prop<i32>)>,
     pub x: Option<Prop<f32>>,
     pub y: Option<Prop<f32>>,
     pub scroll: Option<crate::scroll::ScrollAxis>,
@@ -150,6 +151,17 @@ impl GroupElement {
     ) -> Self {
         self.conditional_height
             .push((Rc::new(condition), height.into_prop()));
+        self
+    }
+    /// Adds a conditional stacking-order assignment. Later active assignments
+    /// win; when none are active, the ordinary z-index (or zero) is retained.
+    pub fn z_index_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        z_index: impl IntoProp<i32>,
+    ) -> Self {
+        self.conditional_z_index
+            .push((Rc::new(condition), z_index.into_prop()));
         self
     }
     pub fn transform<P: IntoProp<Transform>>(mut self, t: P) -> Self {
@@ -377,11 +389,24 @@ impl GroupElement {
     pub fn into_def(self) -> GroupDef {
         let has_dyn_kids = self.has_dynamic_segments();
 
-        let (z_val, dyn_z) = match &self.z_index {
+        let (mut z_val, mut dyn_z) = match &self.z_index {
             Some(Prop::Static(z)) => (*z, None),
             Some(dyn_p) => (0, dyn_p.dynamic_closure()),
             None => (0, None),
         };
+        if !self.conditional_z_index.is_empty() {
+            let base = self.z_index.clone();
+            let assignments = self.conditional_z_index.clone();
+            z_val = 0;
+            dyn_z = Some(Rc::new(move || {
+                assignments
+                    .iter()
+                    .rev()
+                    .find(|(condition, _)| condition())
+                    .map(|(_, z_index)| z_index.evaluate())
+                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(0))
+            }));
+        }
 
         let (mut w_val, mut dyn_w) = match &self.width {
             Some(Prop::Static(w)) => (Some(*w), None),

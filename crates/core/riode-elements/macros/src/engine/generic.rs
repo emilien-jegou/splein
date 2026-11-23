@@ -306,7 +306,10 @@ fn lower_conditional_attributes(
                     ));
                 }
                 let is_conditional_layout = matches!(target, "g" | "group")
-                    && matches!(key.as_str(), "visible" | "width" | "height");
+                    && matches!(
+                        key.as_str(),
+                        "visible" | "width" | "height" | "z" | "z_index"
+                    );
                 if (matches!(target, "g" | "group")
                     && is_group_builtin(&key)
                     && !is_conditional_layout)
@@ -341,6 +344,12 @@ fn lower_conditional_attributes(
                 }
                 if matches!(target, "g" | "group") && key == "height" {
                     lowered.push(quote! { .height_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group")
+                    && matches!(key.as_str(), "z" | "z_index")
+                {
+                    lowered.push(quote! { .z_index_when(move || #condition, #value) });
                     continue;
                 }
                 lowered.push(quote! { .prop_when::<#prop>(move || #condition, #value) });
