@@ -383,6 +383,29 @@ impl GroupElement {
         self.scroll = Some(axis);
         self
     }
+    pub fn scroll_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        axis: crate::scroll::ScrollAxis,
+    ) -> Self {
+        self.push_conditional_layout(condition, move |layout| {
+            layout.clip = true;
+            layout.scrollable = true;
+            if layout.overscroll == 0.0 {
+                layout.overscroll = crate::scroll::DEFAULT_OVERSCROLL;
+            }
+            match axis {
+                crate::scroll::ScrollAxis::Vertical => {
+                    layout.layout.direction = Direction::Vertical;
+                }
+                crate::scroll::ScrollAxis::Horizontal => {
+                    layout.layout.direction = Direction::Horizontal;
+                }
+                crate::scroll::ScrollAxis::Both => {}
+            }
+        });
+        self
+    }
     pub fn scrollable(mut self, s: bool) -> Self {
         self.scrollable = s;
         self

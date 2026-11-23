@@ -323,6 +323,7 @@ fn lower_conditional_attributes(
                             | "anchor"
                             | "aspect_ratio"
                             | "scrollable"
+                            | "scroll"
                             | "overscroll"
                             | "isolate_children"
                             | "is_overlay"

@@ -8,7 +8,7 @@ pub use riode_core::prelude::*;
 pub use crate::App;
 pub use riode_elements::group::{GroupHandlers, GroupShorthands};
 pub use riode_elements::scroll::{
-    use_scroll, OnScroll, RowFn, ScrollHandle, ScrollView, ScrollViewProps, Scrollbar,
+    use_scroll, OnScroll, RowFn, ScrollAxis, ScrollHandle, ScrollView, ScrollViewProps, Scrollbar,
     VirtualScrollView, VirtualScrollViewProps,
 };
 pub use riode_elements::text::props::{text_color, TextViewProp};
