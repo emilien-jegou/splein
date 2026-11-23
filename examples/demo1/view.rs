@@ -16,8 +16,10 @@ pub fn Page() -> impl IntoElement {
 pub fn build_ui() -> GroupElement {
     let active = use_signal(false);
     let click_active = active.clone();
+    let center = riode::text::TextAlign::Center;
 
-    // Compile-only RSX probe for prop-owned literal parsing; not mounted.
+    // Compile-only RSX probes for prop parsing and typed-expression fallback;
+    // none of these builders is mounted.
     if false {
         let _ = view! { <g scroll="horizontal" /> };
         let _ = view! {
@@ -59,6 +61,7 @@ pub fn build_ui() -> GroupElement {
                 max_lines="2"
             >"compile probe"</text>
         };
+        let _ = view! { <text align=center>"typed expression"</text> };
         let _ = view! { <img fit="contain" /> };
     }
 
