@@ -6,7 +6,7 @@ members = [
   "crates/core/riode-elements",
   "crates/core/riode-elements/macros",
   "crates/core/riode-facade",
-  "crates/core/riode-shader",
+  "crates/core/riode-primitives",
   "crates/core/riode-core/macros",
   "crates/core/riode-shared",
   "crates/engines/riode-engine-wgpu",
@@ -21,7 +21,7 @@ members = [
 # Platform/shim crates are parked out of the default set until they are needed.
 default-members = [
   # The facade re-exports core + macros under the one name demos use.
-  "crates/core/riode-shader",
+  "crates/core/riode-primitives",
   "crates/core/riode-core",
   "crates/core/riode-facade",
   "crates/core/riode-core/macros",

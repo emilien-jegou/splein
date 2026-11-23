@@ -9,7 +9,7 @@ readme = "README.md"
 
 [dependencies]
 riode = { package = "riode-core", path = "../../core/riode-core", version = "0.2.0" }
-riode-shader = { path = "../../core/riode-shader", version = "0.2.0" }
+riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0" }
 swash = "0.2"
 wgpu = "0.20"
 pollster = "0.3"

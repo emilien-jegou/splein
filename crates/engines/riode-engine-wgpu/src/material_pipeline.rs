@@ -5,8 +5,8 @@ use rustc_hash::FxHashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-type MaterialComposition = Arc<riode_shader::ComposedMaterialShader>;
-type EffectComposition = Arc<riode_shader::ComposedEffectShader>;
+type MaterialComposition = Arc<riode_primitives::ComposedMaterialShader>;
+type EffectComposition = Arc<riode_primitives::ComposedEffectShader>;
 const MAX_COMPOSITIONS_PER_KIND: usize = 256;
 
 fn remember_composition<T>(
@@ -108,7 +108,7 @@ impl MaterialPipelineCache {
         {
             return cached;
         }
-        let composed = Arc::new(riode_shader::compose_material_shader(paint));
+        let composed = Arc::new(riode_primitives::compose_material_shader(paint));
         remember_composition(
             &mut self.material_compositions,
             &mut self.material_composition_count,
@@ -133,7 +133,7 @@ impl MaterialPipelineCache {
         {
             return cached;
         }
-        let composed = Arc::new(riode_shader::compose_overlay_shader(paint));
+        let composed = Arc::new(riode_primitives::compose_overlay_shader(paint));
         remember_composition(
             &mut self.overlay_compositions,
             &mut self.overlay_composition_count,
@@ -158,7 +158,7 @@ impl MaterialPipelineCache {
         {
             return cached;
         }
-        let composed = Arc::new(riode_shader::compose_effect_shader(paint));
+        let composed = Arc::new(riode_primitives::compose_effect_shader(paint));
         remember_composition(
             &mut self.effect_compositions,
             &mut self.effect_composition_count,

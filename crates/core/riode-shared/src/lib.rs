@@ -2,7 +2,7 @@
 
 pub use riode::*;
 pub use riode_engine_wgpu as wgpu;
-pub use riode_shader;
+pub use riode_primitives;
 
 pub mod host;
 pub mod selftest;

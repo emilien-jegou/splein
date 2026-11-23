@@ -2,7 +2,7 @@
 
 ## 1. Workspace Topography
 - `crates/core/riode/`: Layout, reactivity runtime, tree arena, scene graph, RSX macros. Strictly 0 lines of WGSL, zero wgpu references.
-- `crates/core/riode-shader/`: Single source of truth for all mathematical WGSL code, SDF shapes, materials, and shader composition.
+- `crates/core/riode-primitives/`: Single source of truth for all mathematical WGSL code, SDF shapes, materials, and shader composition.
 - `crates/engines/riode-engine-wgpu/`: Raw wgpu renderer, texture caches, dynamic uniform streaming, and material/effect pipeline execution.
 
 ## 2. Frame Execution Lifecycle

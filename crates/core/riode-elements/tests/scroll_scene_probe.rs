@@ -152,7 +152,7 @@ fn scroll_rows_stay_in_scene() {
         engine.advance(1.0 / 60.0);
         engine.frame();
         let (bg, glyphs) = rows_present(&engine, s);
-        // Expectations after de-coupling the probe from riode-shader: the
+        // Expectations after de-coupling the probe from riode-primitives: the
         // rows carry empty materials (no DrawMaterial stamp — that is the
         // raster probe's business, in the wgpu crate, against hand-built
         // scenes), so the instrument here is GLYPH presence per band.

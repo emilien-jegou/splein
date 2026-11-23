@@ -19,7 +19,7 @@ use riode::scene::scene::Scene;
 use riode_engine_wgpu::context::WgpuContext;
 use riode_engine_wgpu::renderer::readback::ReadbackBuffer;
 use riode_engine_wgpu::renderer::WgpuRenderer;
-use riode_shader::Fill;
+use riode_primitives::Fill;
 
 const W: u32 = 960;
 const H: u32 = 540;

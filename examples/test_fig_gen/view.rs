@@ -1,5 +1,5 @@
 use riode::prelude::*;
-use riode_shader::props::{fill, rounded};
+use riode_primitives::props::{fill, rounded};
 
 #[component]
 pub fn Page() -> GroupElement {

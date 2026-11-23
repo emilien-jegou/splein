@@ -2,7 +2,7 @@
 //! Named props for group paint and subtree composition.
 //!
 //! Marker types are imported into scope and named by `view!`, e.g.
-//! `use riode_shader::props::*;`.
+//! `use riode_primitives::props::*;`.
 
 use crate::primitives::stroke::Stroke;
 use crate::primitives::Blend;

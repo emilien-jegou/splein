@@ -8,7 +8,7 @@ use riode_shader_glue::transpile;
 
 const ABI_HEADER: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../crates/core/riode-shader/src/effect/effect_abi.wgsl"
+    "/../../crates/core/riode-primitives/src/effect/effect_abi.wgsl"
 ));
 
 fn main() {

@@ -5,7 +5,7 @@
 
 use crate::img;
 use riode::prelude::*;
-use riode_shader::props::fill;
+use riode_primitives::props::fill;
 
 pub const HOT_TITLE: &str = "Fixture — <img> override (contain, not cover)";
 pub const HOT_WIDTH: u32 = 560;

@@ -6,7 +6,7 @@
 
 use fixture_video_elements::video;
 use riode::prelude::*;
-use riode_shader::props::fill;
+use riode_primitives::props::fill;
 
 pub const HOT_TITLE: &str = "Fixture — third-party <video>";
 pub const HOT_WIDTH: u32 = 560;

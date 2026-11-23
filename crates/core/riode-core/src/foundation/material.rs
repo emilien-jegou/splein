@@ -3,7 +3,7 @@
 // `riode` owns only the *contract*: a material is an ordered list of stages,
 // a stage is something that can emit its WGSL fragment block and stream its
 // uniform bytes against a resolved [`Geo`]. Concrete stages (shape, fill,
-// shadow, stroke, frost, …) live in `riode-shader`, which depends on us.
+// shadow, stroke, frost, …) live in `riode-primitives`, which depends on us.
 
 #![allow(clippy::arc_with_non_send_sync)] // Immutable pipelines are shared but evaluated on the UI thread.
 

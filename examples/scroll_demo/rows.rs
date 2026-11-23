@@ -1,7 +1,7 @@
 // Responsibility: Scroll-demo row compositions — clock-driven drift, ScrollView, VirtualScrollView, and selection card.
 
 use riode::prelude::*;
-use riode_shader::props::fill;
+use riode_primitives::props::fill;
 
 use super::chrome::*;
 

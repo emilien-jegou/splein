@@ -1,7 +1,7 @@
 // Responsibility: Minimal scroll content used only by benchmark scenarios.
 
 use riode::prelude::*;
-use riode_shader::props::fill;
+use riode_primitives::props::fill;
 
 pub const SCROLL_VIEW_ROW_COUNT: usize = 24;
 pub const SCROLL_VIEW_ROW_HEIGHT: f32 = 48.0;

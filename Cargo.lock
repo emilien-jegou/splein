@@ -939,7 +939,7 @@ name = "demo-effects"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-shader",
+ "riode-primitives",
  "riode-shared",
 ]
 
@@ -948,7 +948,7 @@ name = "demo1"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-shader",
+ "riode-primitives",
  "riode-shared",
 ]
 
@@ -1189,7 +1189,7 @@ name = "fixture_img_override"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-shader",
+ "riode-primitives",
  "riode-shared",
 ]
 
@@ -1199,7 +1199,7 @@ version = "0.2.0"
 dependencies = [
  "fixture-video-elements",
  "riode-engine-wgpu",
- "riode-shader",
+ "riode-primitives",
  "riode-shared",
 ]
 
@@ -1819,7 +1819,7 @@ name = "images-demo"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-shader",
+ "riode-primitives",
  "riode-shared",
 ]
 
@@ -3432,7 +3432,7 @@ dependencies = [
  "bytemuck",
  "pollster",
  "riode-core",
- "riode-shader",
+ "riode-primitives",
  "rustc-hash 2.1.3",
  "swash",
  "tracing",
@@ -3452,7 +3452,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "riode-shader"
+name = "riode-primitives"
 version = "0.2.0"
 dependencies = [
  "riode-core",
@@ -3474,7 +3474,7 @@ version = "0.2.0"
 dependencies = [
  "riode",
  "riode-engine-wgpu",
- "riode-shader",
+ "riode-primitives",
 ]
 
 [[package]]
@@ -3615,7 +3615,7 @@ version = "0.2.0"
 dependencies = [
  "pollster",
  "riode-engine-wgpu",
- "riode-shader",
+ "riode-primitives",
  "riode-shared",
 ]
 
@@ -3625,7 +3625,7 @@ version = "0.1.0"
 dependencies = [
  "riode-bench",
  "riode-engine-wgpu",
- "riode-shader",
+ "riode-primitives",
  "riode-shared",
 ]
 
@@ -4000,7 +4000,7 @@ name = "test-fig-gen"
 version = "0.2.0"
 dependencies = [
  "riode-engine-wgpu",
- "riode-shader",
+ "riode-primitives",
  "riode-shared",
 ]
 

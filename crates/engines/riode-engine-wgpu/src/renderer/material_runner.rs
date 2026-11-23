@@ -65,7 +65,7 @@ impl<'a> MaterialRunner<'a> {
 
             let geo =
                 riode::foundation::Geo::new(region.width, region.height, [0.0; 4], self.scale);
-            riode_shader::write_material_uniforms(paint, &geo, &mut uniform_bytes);
+            riode_primitives::write_material_uniforms(paint, &geo, &mut uniform_bytes);
 
             self.gpu.queue.write_buffer(
                 &self.buffers.material_uniform_buf,
@@ -143,7 +143,7 @@ impl<'a> MaterialRunner<'a> {
 
             let geo =
                 riode::foundation::Geo::new(region.width, region.height, [0.0; 4], self.scale);
-            riode_shader::write_overlay_uniforms(paint, &geo, &mut uniform_bytes);
+            riode_primitives::write_overlay_uniforms(paint, &geo, &mut uniform_bytes);
 
             self.gpu.queue.write_buffer(
                 &self.buffers.material_uniform_buf,
@@ -218,7 +218,7 @@ impl<'a> MaterialRunner<'a> {
         let u_offset = self.buffers.alloc_uniform_offset(u_size);
         let mut uniform_bytes = vec![0u8; u_size];
         let geo = riode::foundation::Geo::new(region.width, region.height, [0.0; 4], self.scale);
-        riode_shader::write_effect_uniforms(paint, &geo, &mut uniform_bytes);
+        riode_primitives::write_effect_uniforms(paint, &geo, &mut uniform_bytes);
 
         self.gpu.queue.write_buffer(
             &self.buffers.material_uniform_buf,

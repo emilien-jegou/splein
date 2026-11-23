@@ -615,7 +615,7 @@ impl TextLeaf {
     ///
     /// Core contributes geometry only — one `DrawMaterial` stamp per
     /// overlapped line, carrying whatever material stages the caller authored
-    /// on `selection_fill` (concrete fill stages live in `riode-shader`). The
+    /// on `selection_fill` (concrete fill stages live in `riode-primitives`). The
     /// bands are plain normal-blend chains: no backdrop, no overlay, so they
     /// stamp directly into the current pass behind the glyphs. Decorations
     /// and the caret remain purged.

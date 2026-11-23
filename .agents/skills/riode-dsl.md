@@ -6,12 +6,12 @@ This is the definitive reference for the Riode declarative UI language (RSX and 
 
 ## 1. Module Imports & Crate Structure
 
-In Riode, visual primitives (`Fill`, `Shape`, `Glass`, `Blur`, `Shadow`, `Blend`) are imported from **`riode_shader`**. Foundation types and layout spacing (`Color`, `Padding`, `Margin`, `BlendMode`, `Effect`, `Anchor`, `Size`) are imported from **`riode::prelude::*`**.
+In Riode, visual primitives (`Fill`, `Shape`, `Glass`, `Blur`, `Shadow`, `Blend`) are imported from **`riode_primitives`**. Foundation types and layout spacing (`Color`, `Padding`, `Margin`, `BlendMode`, `Effect`, `Anchor`, `Size`) are imported from **`riode::prelude::*`**.
 
 ```rust
 use riode::dsl::IntoElement;
 use riode::prelude::*;
-use riode_shader::{Fill, Shape, Glass, Blur, Shadow, Effect, Blend};
+use riode_primitives::{Fill, Shape, Glass, Blur, Shadow, Effect, Blend};
 ```
 
 ---

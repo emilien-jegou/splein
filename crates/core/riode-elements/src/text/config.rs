@@ -155,7 +155,7 @@ pub struct TextConfig {
     pub selectable: bool,
     /// Highlight painted behind the selected range, one material layer per
     /// overlapped line. Stages are authored by the caller (concrete fill
-    /// stages live in `riode-shader`, see `foundation::material`); `None`
+    /// stages live in `riode-primitives`, see `foundation::material`); `None`
     /// highlights nothing.
     pub selection_fill: Option<Material>,
 }

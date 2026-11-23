@@ -1,9 +1,9 @@
 [package]
-name = "riode-shader"
+name = "riode-primitives"
 version = "0.2.0"
 edition = "2021"
 publish = true
-description = "Shader definitions and shading primitives for riode"
+description = "Reusable visual primitives and shader composition for Riode"
 license = "OSL-3.0"
 readme = "README.md"
 
