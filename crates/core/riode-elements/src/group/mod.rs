@@ -83,6 +83,7 @@ pub struct GroupElement {
     conditional_width: Vec<(Rc<dyn Fn() -> bool>, Prop<Size>)>,
     conditional_height: Vec<(Rc<dyn Fn() -> bool>, Prop<Size>)>,
     conditional_z_index: Vec<(Rc<dyn Fn() -> bool>, Prop<i32>)>,
+    conditional_transform: Vec<(Rc<dyn Fn() -> bool>, Prop<Transform>)>,
     pub x: Option<Prop<f32>>,
     pub y: Option<Prop<f32>>,
     conditional_x: Vec<(Rc<dyn Fn() -> bool>, Prop<f32>)>,
@@ -168,6 +169,17 @@ impl GroupElement {
     }
     pub fn transform<P: IntoProp<Transform>>(mut self, t: P) -> Self {
         self.transform = Some(t.into_prop());
+        self
+    }
+    /// Adds a conditional transform assignment. Later active assignments win;
+    /// when none are active, the ordinary transform (or identity) is retained.
+    pub fn transform_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        transform: impl IntoProp<Transform>,
+    ) -> Self {
+        self.conditional_transform
+            .push((Rc::new(condition), transform.into_prop()));
         self
     }
     pub fn shape<P: IntoProp<ShapeContainer>>(mut self, s: P) -> Self {
@@ -460,11 +472,28 @@ impl GroupElement {
             }));
         }
 
-        let (tf_val, dyn_tf) = match &self.transform {
+        let (mut tf_val, mut dyn_tf) = match &self.transform {
             Some(Prop::Static(t)) => (*t, None),
             Some(dyn_p) => (Transform::IDENTITY, dyn_p.dynamic_closure()),
             None => (Transform::IDENTITY, None),
         };
+        if !self.conditional_transform.is_empty() {
+            let base = self.transform.clone();
+            let assignments = self.conditional_transform.clone();
+            tf_val = Transform::IDENTITY;
+            dyn_tf = Some(Rc::new(move || {
+                assignments
+                    .iter()
+                    .rev()
+                    .find(|(condition, _)| condition())
+                    .map(|(_, transform)| transform.evaluate())
+                    .unwrap_or_else(|| {
+                        base.as_ref()
+                            .map(Prop::evaluate)
+                            .unwrap_or(Transform::IDENTITY)
+                    })
+            }));
+        }
 
         let (mut presence_val, mut dyn_presence) = match &self.presence {
             Some(Prop::Static(p)) => (*p, None),

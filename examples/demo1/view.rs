@@ -173,6 +173,7 @@ fn conditional_visibility_compile_probe() {
             if @level >= 3 { opacity=0.75 }
             if @level == 3 { x={12.0} }
             if @level != 0 { y={8.0} }
+            if @level > 2 { transform={Transform::from_translation(1.0, 2.0)} }
         />
     };
 }

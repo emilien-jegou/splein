@@ -300,7 +300,7 @@ fn lower_conditional_attributes(
                 let is_conditional_layout = matches!(target, "g" | "group")
                     && matches!(
                         key.as_str(),
-                        "visible" | "width" | "height" | "z" | "z_index" | "x" | "y"
+                        "visible" | "width" | "height" | "z" | "z_index" | "x" | "y" | "transform"
                     );
                 if (matches!(target, "g" | "group")
                     && is_group_builtin(&key)
@@ -348,6 +348,10 @@ fn lower_conditional_attributes(
                 }
                 if matches!(target, "g" | "group") && key == "y" {
                     lowered.push(quote! { .y_when(move || #condition, #value) });
+                    continue;
+                }
+                if matches!(target, "g" | "group") && key == "transform" {
+                    lowered.push(quote! { .transform_when(move || #condition, #value) });
                     continue;
                 }
                 lowered.push(quote! { .prop_when::<#prop>(move || #condition, #value) });
