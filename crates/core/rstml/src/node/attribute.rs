@@ -610,19 +610,19 @@ mod exposed_attribute_tests {
                 "!=",
             ),
             (
-                quote! { <g @value={value} if (@value < 1) { fill=1 } /> },
+                quote! { <g @value={value} if @value < 1 { fill=1 } /> },
                 "<",
             ),
             (
-                quote! { <g @value={value} if (@value <= 1) { fill=1 } /> },
+                quote! { <g @value={value} if @value <= 1 { fill=1 } /> },
                 "<=",
             ),
             (
-                quote! { <g @value={value} if (@value > 1) { fill=1 } /> },
+                quote! { <g @value={value} if @value > 1 { fill=1 } /> },
                 ">",
             ),
             (
-                quote! { <g @value={value} if (@value >= 1) { fill=1 } /> },
+                quote! { <g @value={value} if @value >= 1 { fill=1 } /> },
                 ">=",
             ),
         ] {

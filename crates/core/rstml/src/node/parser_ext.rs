@@ -123,9 +123,13 @@ impl RecoverableContext {
     /// ```ignore
     /// let tokens = quote!(some_expr_seperated + with - lt_gt * tokens <> other part);
     /// ```
-    /// In this example "<" can can be parsed as part of expression, but we want
-    /// to split tokens after "<>" was found. So instead of parsing all
-    /// input as expression, firstly we need to seperate it into two chunks.
+    /// In this example "<" can be parsed as part of an expression, but we want
+    /// to split tokens after "<>" is found. So instead of parsing all input as
+    /// one expression, first separate it into two chunks.
+    ///
+    /// Opening-tag parsing also tracks a conditional attribute as one syntactic
+    /// unit: `>` in its predicate is not an opening-tag terminator. The actual
+    /// tag ending is recognized again after the conditional body group.
     pub fn parse_tokens_with_conflicted_ending<T, F, U>(
         &mut self,
         input: ParseStream,
@@ -161,7 +165,39 @@ impl RecoverableContext {
             }
             collection
         };
-        self.parse_with_ending(input, parser, separator)
+        let mut tokens = TokenStream::new();
+        // `>` is both a valid relational operator and the opening-tag ending.
+        // Defer separator recognition from the `if` attribute keyword through
+        // its brace-delimited body; the attribute parser handles that unit.
+        let mut inside_conditional = false;
+        let res = loop {
+            let fork = input.fork();
+            if !inside_conditional {
+                if let Ok(end) = separator(&fork) {
+                    input.advance_to(&fork);
+                    break Some(end);
+                }
+            }
+
+            if input.is_empty() {
+                break None;
+            }
+
+            let next: TokenTree = self
+                .parse_simple(input)
+                .expect("TokenTree should always be parsable");
+            match &next {
+                TokenTree::Ident(ident) if ident == "if" => inside_conditional = true,
+                TokenTree::Group(group)
+                    if inside_conditional && group.delimiter() == proc_macro2::Delimiter::Brace =>
+                {
+                    inside_conditional = false
+                }
+                _ => {}
+            }
+            tokens.extend([next]);
+        };
+        (parser(self, tokens), res)
     }
 
     pub(crate) fn parse_with_ending<F, CNV, V, U>(

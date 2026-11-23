@@ -167,10 +167,10 @@ fn conditional_visibility_compile_probe() {
                 height={80.0}
             }
             if @level != 0 { width={250.0} }
-            if (@level < 4) { height={70.0} }
-            if (@level <= 3) { z={2} }
-            if (@level > 2) { z={3} }
-            if (@level >= 3) { opacity=0.75 }
+            if @level < 4 { height={70.0} }
+            if @level <= 3 { z={2} }
+            if @level > 2 { z={3} }
+            if @level >= 3 { opacity=0.75 }
         />
     };
 }
