@@ -2,6 +2,7 @@
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
+use riode_property_schema::SizeProperty;
 use syn::{FnArg, ItemFn, Pat, Type};
 
 struct Field {
@@ -286,22 +287,22 @@ fn surface_setters(skip: &[String]) -> Vec<TokenStream2> {
 
     let defs: &[SetterDef] = &[
         (
-            "w",
+            SizeProperty::W.name(),
             size.clone(),
             |v| quote! { self.surface.width = Some(#v.into_prop()); self },
         ),
         (
-            "width",
+            SizeProperty::Width.name(),
             size.clone(),
             |v| quote! { self.surface.width = Some(#v.into_prop()); self },
         ),
         (
-            "h",
+            SizeProperty::H.name(),
             size.clone(),
             |v| quote! { self.surface.height = Some(#v.into_prop()); self },
         ),
         (
-            "height",
+            SizeProperty::Height.name(),
             size.clone(),
             |v| quote! { self.surface.height = Some(#v.into_prop()); self },
         ),

@@ -2,8 +2,8 @@
 
 use super::ast::{condition_expression, node_name_string, EngineContext};
 use super::children::children_segments_vec;
+use super::prop_value::lower as lower_prop_value;
 use crate::primitives::attr::{attr_method, attr_value, strip_braces};
-use crate::primitives::prop_syntax::lower_prop_value;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use rstml::node::{KeyedAttributeValue, Node, NodeAttribute};
@@ -21,103 +21,16 @@ fn extract_literal_str(attr: &rstml::node::KeyedAttribute) -> Option<String> {
     }
 }
 
-fn prop_value(
-    target: &str,
-    key: &str,
-    attr: &rstml::node::KeyedAttribute,
-) -> syn::Result<TokenStream2> {
-    Ok(lower_prop_value(target, key, attr)?.unwrap_or_else(|| attr_value(key, attr)))
-}
-
 pub fn is_group_builtin(key: &str) -> bool {
-    matches!(
-        key,
-        "key"
-            | "width"
-            | "height"
-            | "w"
-            | "h"
-            | "aspect_ratio"
-            | "transform"
-            | "shape"
-            | "material"
-            | "overlay"
-            | "effect"
-            | "margin"
-            | "padding"
-            | "clip"
-            | "is_overlay"
-            | "absolute"
-            | "anchor"
-            | "z_index"
-            | "z"
-            | "scroll_offset_x"
-            | "scroll_offset_y"
-            | "scroll"
-            | "scrollable"
-            | "overscroll"
-            | "isolate_children"
-            | "x"
-            | "y"
-            | "direction"
-            | "alignment"
-            | "distribution"
-            | "flow_wrap"
-            | "layout_presence"
-            | "visible"
-            | "material_opt"
-            | "bind_ref"
-            | "hit_test"
-            | "attach"
-            | "col"
-            | "row"
-            | "align"
-            | "align_h"
-            | "align_v"
-            | "gap"
-            | "gap_x"
-            | "gap_y"
-            | "p"
-            | "px"
-            | "py"
-            | "pt"
-            | "pb"
-            | "pl"
-            | "pr"
-            | "m"
-            | "mx"
-            | "my"
-            | "mt"
-            | "mb"
-            | "ml"
-            | "mr"
-            | "on_click"
-            | "on_pointer_down"
-            | "on_pointer_up"
-            | "on_pointer_move"
-            | "on_pointer_enter"
-            | "on_pointer_leave"
-            | "on_drag_start"
-            | "on_drag_step"
-            | "on_drag_end"
-            | "on_wheel"
-            | "on_key"
-            | "on_click_handled"
-            | "on_pointer_down_handled"
-            | "on_pointer_up_handled"
-            | "on_pointer_move_handled"
-            | "on_pointer_enter_handled"
-            | "on_pointer_leave_handled"
-            | "on_drag_start_handled"
-            | "on_drag_step_handled"
-            | "on_drag_end_handled"
-            | "on_wheel_handled"
-            | "on_key_handled"
-    )
+    riode_property_schema::group_builtin(key)
 }
 
 fn is_text_named_prop(key: &str) -> bool {
     key.starts_with("text_")
+}
+
+fn is_builtin_element(tag: &str) -> bool {
+    matches!(tag, "g" | "group" | "text" | "img" | "image" | "svg")
 }
 
 #[cfg(test)]
@@ -125,96 +38,13 @@ mod builtin_tests {
     use super::is_group_builtin;
 
     #[test]
-    fn all_group_builder_and_shorthand_names_bypass_prop_resolution() {
-        let names = [
-            "key",
-            "width",
-            "height",
-            "w",
-            "h",
-            "aspect_ratio",
-            "transform",
-            "shape",
-            "material",
-            "overlay",
-            "effect",
-            "margin",
-            "padding",
-            "clip",
-            "is_overlay",
-            "absolute",
-            "anchor",
-            "z_index",
-            "z",
-            "scroll_offset_x",
-            "scroll_offset_y",
-            "scroll",
-            "scrollable",
-            "overscroll",
-            "isolate_children",
-            "x",
-            "y",
-            "direction",
-            "alignment",
-            "distribution",
-            "flow_wrap",
-            "layout_presence",
-            "visible",
-            "material_opt",
-            "bind_ref",
-            "hit_test",
-            "attach",
-            "col",
-            "row",
-            "align",
-            "align_h",
-            "align_v",
-            "gap",
-            "gap_x",
-            "gap_y",
-            "p",
-            "px",
-            "py",
-            "pt",
-            "pb",
-            "pl",
-            "pr",
-            "m",
-            "mx",
-            "my",
-            "mt",
-            "mb",
-            "ml",
-            "mr",
-            "on_click",
-            "on_pointer_down",
-            "on_pointer_up",
-            "on_pointer_move",
-            "on_pointer_enter",
-            "on_pointer_leave",
-            "on_drag_start",
-            "on_drag_step",
-            "on_drag_end",
-            "on_wheel",
-            "on_key",
-            "on_click_handled",
-            "on_pointer_down_handled",
-            "on_pointer_up_handled",
-            "on_pointer_move_handled",
-            "on_pointer_enter_handled",
-            "on_pointer_leave_handled",
-            "on_drag_start_handled",
-            "on_drag_step_handled",
-            "on_drag_end_handled",
-            "on_wheel_handled",
-            "on_key_handled",
-        ];
-        for name in names {
-            assert!(
-                is_group_builtin(name),
-                "missing built-in classification: {name}"
-            );
-        }
+    fn builtin_and_custom_properties_remain_distinct() {
+        assert!(is_group_builtin(
+            riode_property_schema::SizeProperty::Width.name()
+        ));
+        assert!(is_group_builtin("on_click"));
+        assert!(!is_group_builtin("fill"));
+        assert!(!is_group_builtin("custom_property"));
     }
 }
 
@@ -272,56 +102,7 @@ fn lower_conditional_attributes(
                     ));
                 }
                 let is_conditional_layout = matches!(target, "g" | "group")
-                    && matches!(
-                        key.as_str(),
-                        "visible"
-                            | "width"
-                            | "height"
-                            | "z"
-                            | "z_index"
-                            | "x"
-                            | "y"
-                            | "transform"
-                            | "scroll_offset_x"
-                            | "scroll_offset_y"
-                            | "margin"
-                            | "padding"
-                            | "direction"
-                            | "alignment"
-                            | "distribution"
-                            | "flow_wrap"
-                            | "clip"
-                            | "absolute"
-                            | "anchor"
-                            | "aspect_ratio"
-                            | "scrollable"
-                            | "scroll"
-                            | "overscroll"
-                            | "isolate_children"
-                            | "is_overlay"
-                            | "col"
-                            | "row"
-                            | "align"
-                            | "align_h"
-                            | "align_v"
-                            | "gap"
-                            | "gap_x"
-                            | "gap_y"
-                            | "p"
-                            | "px"
-                            | "py"
-                            | "pt"
-                            | "pb"
-                            | "pl"
-                            | "pr"
-                            | "m"
-                            | "mx"
-                            | "my"
-                            | "mt"
-                            | "mb"
-                            | "ml"
-                            | "mr"
-                    );
+                    && riode_property_schema::conditional_group_property(&key).is_some();
                 if (matches!(target, "g" | "group")
                     && is_group_builtin(&key)
                     && !is_conditional_layout)
@@ -342,99 +123,21 @@ fn lower_conditional_attributes(
                 if matches!(target, "g" | "group") && !is_conditional_layout {
                     prop_checks.push(prop_name_check(&prop));
                 }
-                let value = prop_value(target, &key, attr)?;
+                let value = lower_prop_value(target, &key, attr)?;
                 let condition = parent_condition.as_ref().ok_or_else(|| {
                     syn::Error::new_spanned(attr, "view!: missing conditional predicate")
                 })?;
-                if matches!(target, "g" | "group") && key == "visible" {
-                    lowered.push(quote! { .visible_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "width" {
-                    lowered.push(quote! { .width_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "height" {
-                    lowered.push(quote! { .height_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && matches!(key.as_str(), "z" | "z_index") {
-                    lowered.push(quote! { .z_index_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "x" {
-                    lowered.push(quote! { .x_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "y" {
-                    lowered.push(quote! { .y_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "transform" {
-                    lowered.push(quote! { .transform_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "scroll_offset_x" {
-                    lowered.push(quote! { .scroll_offset_x_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "scroll_offset_y" {
-                    lowered.push(quote! { .scroll_offset_y_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "margin" {
-                    lowered.push(quote! { .margin_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "padding" {
-                    lowered.push(quote! { .padding_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "direction" {
-                    lowered.push(quote! { .direction_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "alignment" {
-                    lowered.push(quote! { .alignment_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "distribution" {
-                    lowered.push(quote! { .distribution_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "flow_wrap" {
-                    lowered.push(quote! { .flow_wrap_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "clip" {
-                    lowered.push(quote! { .clip_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "absolute" {
-                    lowered.push(quote! { .absolute_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "anchor" {
-                    lowered.push(quote! { .anchor_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "aspect_ratio" {
-                    lowered.push(quote! { .aspect_ratio_when(move || #condition, #value) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "col" {
-                    lowered.push(quote! { .col_when(move || #condition) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && key == "row" {
-                    lowered.push(quote! { .row_when(move || #condition) });
-                    continue;
-                }
-                if matches!(target, "g" | "group") && is_conditional_layout {
-                    let method_name = attr_method(&key);
-                    let method = format_ident!("{}_when", method_name);
-                    lowered.push(quote! { .#method(move || #condition, #value) });
-                    continue;
+                if matches!(target, "g" | "group") {
+                    if let Some(property) = riode_property_schema::conditional_group_property(&key)
+                    {
+                        let method = format_ident!("{}_when", property.setter);
+                        if property.takes_value {
+                            lowered.push(quote! { .#method(move || #condition, #value) });
+                        } else {
+                            lowered.push(quote! { .#method(move || #condition) });
+                        }
+                        continue;
+                    }
                 }
                 lowered.push(quote! { .prop_when::<#prop>(move || #condition, #value) });
             }
@@ -608,13 +311,13 @@ pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
                     ));
                 }
                 let prop = format_ident!("{}", key);
-                let value = prop_value(&tag, &key, attr)?;
+                let value = lower_prop_value(&tag, &key, attr)?;
                 out = quote! { #out.prop::<#prop>(#value) };
                 continue;
             }
             if tag == "text" && is_text_named_prop(&key) {
                 let prop = format_ident!("{}", key);
-                let value = prop_value(&tag, &key, attr)?;
+                let value = lower_prop_value(&tag, &key, attr)?;
                 out = quote! { #out.prop::<#prop>(#value) };
                 continue;
             }
@@ -624,14 +327,26 @@ pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
                     "col" | "row" => quote! {},
                     _ => quote! { true },
                 }
+            } else if !is_builtin_element(&tag)
+                && matches!(
+                    crate::primitives::attr::attr_expr(attr),
+                    Some(syn::Expr::Lit(syn::ExprLit {
+                        lit: syn::Lit::Str(_),
+                        ..
+                    }))
+                )
+            {
+                let parser = format_ident!("__parse_{}", method);
+                let value = attr_value(&key, attr);
+                quote! { const { #tag_ident::Element::#parser(#value) } }
             } else if let Some(s) = &src_lit {
                 if matches!(key.as_str(), "src" | "source" | "graphic") {
                     quote! { ::riode::bake_src!(#s) }
                 } else {
-                    prop_value(&tag, &key, attr)?
+                    lower_prop_value(&tag, &key, attr)?
                 }
             } else {
-                prop_value(&tag, &key, attr)?
+                lower_prop_value(&tag, &key, attr)?
             };
             if matches!(attr.possible_value, KeyedAttributeValue::None)
                 && matches!(key.as_str(), "col" | "row")

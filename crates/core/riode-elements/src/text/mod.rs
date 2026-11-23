@@ -11,17 +11,15 @@ mod setters;
 
 use std::sync::{Arc, OnceLock};
 
-use riode_core::dsl::core_props::{CoreProps, HasCoreProps};
-use riode_core::dsl::element::Element;
-use riode_core::dsl::leaf::{LeafBuilder, LeafProps};
+use riode_core::dsl::leaf::LeafProps;
 use riode_core::dsl::ExposedAttribute;
-use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Color, Material};
 use riode_core::reactive::prop::{IntoProp, IntoPropValue, Prop};
 use riode_core::tree::binding::DynamicBindings;
 use std::rc::Rc;
 
 use crate::text::leaf::TextLeaf;
+use riode_elements_macros::LeafElement;
 
 // ── Public surface (long-form module map) ────────────────────────────────
 
@@ -42,6 +40,8 @@ pub mod runs;
 pub mod selection;
 pub mod settle;
 pub mod shape;
+#[doc(hidden)]
+pub mod syntax;
 pub mod wrap;
 
 pub use align::TextAlign;
@@ -123,7 +123,8 @@ struct TextPropEntry {
     apply: Rc<dyn Fn(&mut TextConfig) -> bool>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, LeafElement)]
+#[leaf_element(core = riode_core, build = false)]
 pub struct TextElement {
     pub props: LeafProps,
     pub content: Prop<String>,
@@ -146,23 +147,6 @@ pub struct TextElement {
     pub blend: riode_core::foundation::BlendMode,
     text_prop_entries: Vec<TextPropEntry>,
     exposed_attributes: Vec<ExposedAttribute>,
-}
-
-impl HasCoreProps for TextElement {
-    #[inline(always)]
-    fn core_props(&self) -> &CoreProps {
-        &self.props.core
-    }
-    #[inline(always)]
-    fn core_props_mut(&mut self) -> &mut CoreProps {
-        &mut self.props.core
-    }
-}
-
-impl LeafBuilder for TextElement {
-    fn leaf(&mut self) -> &mut LeafProps {
-        &mut self.props
-    }
 }
 
 pub fn text<P: IntoProp<String>>(content: P) -> TextElement {
@@ -314,12 +298,6 @@ impl TextElement {
             paint_dynamic,
             exposed_attributes: self.exposed_attributes,
         }
-    }
-}
-
-impl IntoElement for TextElement {
-    fn into_element(self) -> Element {
-        Element::new(self.into_leaf())
     }
 }
 

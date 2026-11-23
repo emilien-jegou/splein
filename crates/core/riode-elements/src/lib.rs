@@ -1,3 +1,4 @@
+// Responsibility: Exposes the element facade and shared syntax helpers.
 // Lets `#[component]`'s expansion resolve: the macro emits absolute `::riode::` paths, valid
 // only if this crate answers to the name `riode` from inside itself (same trick as riode-core).
 extern crate self as riode;
@@ -8,11 +9,20 @@ pub use riode_core::internal;
 pub use riode_core::prelude;
 pub use riode_core::reactive;
 
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::__riode_define_blend_prop as define_blend_prop;
+    pub use crate::__riode_define_color_prop as define_color_prop;
+    pub use riode_elements_macros::parse_prop;
+}
+
 pub mod config;
 pub mod gesture;
 pub mod grid;
 pub mod group;
 pub mod image;
+#[doc(hidden)]
+pub mod property_syntax;
 pub mod scroll;
 pub mod svg;
 pub mod text;

@@ -11,11 +11,7 @@ pub fn attr_method(key: &str) -> String {
     if let Some(ev) = key.strip_prefix("on:") {
         return format!("on_{}", ev.replace(['-', ':'], "_"));
     }
-    let normalized = match key {
-        "lh" | "line-height" => "line_height",
-        other => other,
-    };
-    normalized.replace(['-', ':'], "_")
+    key.replace(['-', ':'], "_")
 }
 
 pub fn attr_value_tokens(attr: &KeyedAttribute) -> TokenStream2 {

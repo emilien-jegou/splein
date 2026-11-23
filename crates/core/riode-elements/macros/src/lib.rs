@@ -6,11 +6,12 @@ use proc_macro::TokenStream;
 use syn::{parse_macro_input, DeriveInput};
 
 mod engine;
+mod leaf_element;
 mod preshape;
 mod view_props;
 mod primitives {
     pub mod attr;
-    pub mod prop_syntax;
+    pub mod value_parser;
 }
 
 /// RSX over the element builder DSL.
@@ -22,11 +23,30 @@ pub fn view(tokens: TokenStream) -> TokenStream {
     }
 }
 
+/// Generic literal-grammar backend called by property-owned macros.
+#[proc_macro]
+pub fn parse_prop(tokens: TokenStream) -> TokenStream {
+    match primitives::value_parser::expand(tokens.into()) {
+        Ok(tokens) => tokens.into(),
+        Err(error) => error.to_compile_error().into(),
+    }
+}
+
 /// Derives the marker type and constructor contract for an element-owned prop.
 #[proc_macro_derive(ViewProps, attributes(prop))]
 pub fn view_props(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     match view_props::expand(input) {
+        Ok(tokens) => tokens.into(),
+        Err(error) => error.to_compile_error().into(),
+    }
+}
+
+/// Derives common leaf-element builder plumbing and const literal parser entry points.
+#[proc_macro_derive(LeafElement, attributes(leaf_element, prop))]
+pub fn leaf_element(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    match leaf_element::expand(input) {
         Ok(tokens) => tokens.into(),
         Err(error) => error.to_compile_error().into(),
     }

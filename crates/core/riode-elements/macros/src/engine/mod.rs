@@ -10,6 +10,7 @@ pub mod generic;
 pub mod if_node;
 pub mod match_node;
 pub mod nested;
+mod prop_value;
 
 pub use ast::element_expr;
 pub use children::is_control_child;

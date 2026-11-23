@@ -8,8 +8,10 @@ license = "OSL-3.0"
 readme = "README.md"
 
 [dependencies]
+riode-property-schema = { path = "../riode-property-schema", version = "0.2.0" }
 riode-core = { path = "../riode-core", version = "0.2.0" }
 riode-macros = { path = "../riode-core/macros", version = "0.2.0" }
+riode-elements-macros = { path = "macros", version = "0.2.0" }
 maio = { path = "../../maio/maio", version = "0.1.0" }
 maio-core = { path = "../../maio/maio-core", version = "0.1.0" }
 maio-compiler = { path = "../../maio/maio-compiler", version = "0.1.0" }

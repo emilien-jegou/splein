@@ -2,6 +2,7 @@
 
 pub mod handlers;
 pub mod shorthands;
+pub mod syntax;
 
 pub use handlers::{Behavior, GroupHandlers};
 pub use shorthands::GroupShorthands;

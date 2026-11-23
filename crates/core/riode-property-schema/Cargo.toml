@@ -1,0 +1,10 @@
+[package]
+name = "riode-property-schema"
+version = "0.2.0"
+edition = "2021"
+publish = true
+description = "Canonical property-name and lowering metadata for Riode macros"
+license = "OSL-3.0"
+
+[lib]
+path = "src/lib.rs"

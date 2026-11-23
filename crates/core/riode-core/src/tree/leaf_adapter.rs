@@ -1,0 +1,149 @@
+// Responsibility: Adapts small shape/config leaf implementations to Primitive.
+
+use crate::foundation::{Direction, IntrinsicSize, ResolvedRect};
+use crate::scene::context::PaintContext;
+use crate::tree::binding::NodeBindings;
+use crate::tree::kind::{LeafChange, MeasureCtx, Primitive};
+use crate::tree::{DirtyFlags, NodeState, NodeStyle};
+use std::any::Any;
+use std::cell::RefCell;
+
+/// User-facing rendering behavior separated from the leaf's retained config.
+pub trait LeafShape: 'static {
+    type Config: Clone + PartialEq + 'static;
+
+    fn measure(
+        &self,
+        config: &Self::Config,
+        style: &NodeStyle,
+        state: &mut NodeState,
+        ctx: &MeasureCtx,
+    ) -> IntrinsicSize;
+
+    fn paint(
+        &self,
+        config: &Self::Config,
+        style: &NodeStyle,
+        state: &mut NodeState,
+        ctx: &mut PaintContext,
+        bounds: ResolvedRect,
+    );
+
+    fn min_content(&self, config: &Self::Config, style: &NodeStyle, axis: Direction) -> f32 {
+        let size = self.measure(
+            config,
+            style,
+            &mut NodeState::default(),
+            &MeasureCtx {
+                constraints: crate::foundation::Constraints::UNCONSTRAINED,
+                for_height: false,
+                resize_window: false,
+            },
+        );
+        if axis == Direction::Horizontal {
+            size.width
+        } else {
+            size.height
+        }
+    }
+
+    fn refit_to_width(
+        &self,
+        _config: &Self::Config,
+        _style: &NodeStyle,
+        _state: &mut NodeState,
+        _width: f32,
+        _resize_window: bool,
+    ) {
+    }
+
+    /// Updates config from measure/layout-domain bindings.
+    fn update_bindings(&self, _config: &mut Self::Config, _bindings: &NodeBindings) -> bool {
+        false
+    }
+
+    /// Updates config from paint-only bindings.
+    fn update_paint_bindings(&self, _config: &mut Self::Config, _bindings: &NodeBindings) -> bool {
+        false
+    }
+
+    fn reconcile(&self, old: &Self::Config, new: &Self::Config) -> LeafChange {
+        if old == new {
+            LeafChange::default()
+        } else {
+            LeafChange {
+                dirty: DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT,
+                ..LeafChange::default()
+            }
+        }
+    }
+}
+
+/// Concrete engine primitive generated around a `LeafShape` and its config.
+pub struct LeafAdapter<S: LeafShape> {
+    shape: S,
+    config: RefCell<S::Config>,
+}
+
+impl<S: LeafShape> LeafAdapter<S> {
+    pub fn new(shape: S, config: S::Config) -> Self {
+        Self {
+            shape,
+            config: RefCell::new(config),
+        }
+    }
+}
+
+impl<S: LeafShape> Primitive for LeafAdapter<S> {
+    fn measure(&self, style: &NodeStyle, state: &mut NodeState, ctx: &MeasureCtx) -> IntrinsicSize {
+        self.shape.measure(&self.config.borrow(), style, state, ctx)
+    }
+
+    fn min_content(&self, style: &NodeStyle, axis: Direction) -> f32 {
+        self.shape.min_content(&self.config.borrow(), style, axis)
+    }
+
+    fn refit_to_width(
+        &self,
+        style: &NodeStyle,
+        state: &mut NodeState,
+        width: f32,
+        resize_window: bool,
+    ) {
+        self.shape
+            .refit_to_width(&self.config.borrow(), style, state, width, resize_window);
+    }
+
+    fn paint(
+        &self,
+        style: &NodeStyle,
+        state: &mut NodeState,
+        ctx: &mut PaintContext,
+        bounds: ResolvedRect,
+    ) {
+        self.shape
+            .paint(&self.config.borrow(), style, state, ctx, bounds);
+    }
+
+    fn update_bindings(&self, bindings: &NodeBindings) -> bool {
+        self.shape
+            .update_bindings(&mut self.config.borrow_mut(), bindings)
+    }
+
+    fn update_paint_bindings(&self, bindings: &NodeBindings) -> bool {
+        self.shape
+            .update_paint_bindings(&mut self.config.borrow_mut(), bindings)
+    }
+
+    fn reconcile(&self, next: &dyn Primitive) -> Option<LeafChange> {
+        let next = next.as_any().downcast_ref::<Self>()?;
+        Some(
+            self.shape
+                .reconcile(&self.config.borrow(), &next.config.borrow()),
+        )
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}

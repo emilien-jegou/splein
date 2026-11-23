@@ -1,0 +1,154 @@
+// Responsibility: Defines group-property classification shared by macro crates.
+
+const BUILTIN: u8 = 1;
+const LITERAL: u8 = 2;
+const CONDITIONAL: u8 = 4;
+
+#[derive(Clone, Copy, Debug)]
+pub struct GroupProperty {
+    pub name: &'static str,
+    flags: u8,
+    setter: Option<&'static str>,
+    takes_value: bool,
+}
+
+macro_rules! property {
+    ($name:literal, $flags:expr) => {
+        GroupProperty {
+            name: $name,
+            flags: $flags,
+            setter: None,
+            takes_value: true,
+        }
+    };
+    ($name:literal, $flags:expr, $setter:literal, $takes_value:expr) => {
+        GroupProperty {
+            name: $name,
+            flags: $flags,
+            setter: Some($setter),
+            takes_value: $takes_value,
+        }
+    };
+}
+
+pub const GROUP_PROPERTIES: &[GroupProperty] = &[
+    property!("absolute", BUILTIN | LITERAL | CONDITIONAL),
+    property!("align", BUILTIN | LITERAL | CONDITIONAL),
+    property!("align_h", BUILTIN | LITERAL | CONDITIONAL),
+    property!("align_v", BUILTIN | LITERAL | CONDITIONAL),
+    property!("alignment", BUILTIN | LITERAL | CONDITIONAL),
+    property!("anchor", BUILTIN | LITERAL | CONDITIONAL),
+    property!("aspect_ratio", BUILTIN | LITERAL | CONDITIONAL),
+    property!("attach", BUILTIN),
+    property!("bind_ref", BUILTIN),
+    property!("blend", LITERAL),
+    property!("clip", BUILTIN | LITERAL | CONDITIONAL),
+    property!("col", BUILTIN | CONDITIONAL, "col", false),
+    property!("direction", BUILTIN | LITERAL | CONDITIONAL),
+    property!("distribution", BUILTIN | LITERAL | CONDITIONAL),
+    property!("effect", BUILTIN | LITERAL),
+    property!("fill", LITERAL),
+    property!("flow_wrap", BUILTIN | LITERAL | CONDITIONAL),
+    property!("gap", BUILTIN | LITERAL | CONDITIONAL),
+    property!("gap_x", BUILTIN | LITERAL | CONDITIONAL),
+    property!("gap_y", BUILTIN | LITERAL | CONDITIONAL),
+    property!("hit_test", BUILTIN | LITERAL),
+    property!("is_overlay", BUILTIN | LITERAL | CONDITIONAL),
+    property!("isolate_children", BUILTIN | LITERAL | CONDITIONAL),
+    property!("key", BUILTIN),
+    property!("layout_presence", BUILTIN | LITERAL),
+    property!("m", BUILTIN | LITERAL | CONDITIONAL),
+    property!("margin", BUILTIN | LITERAL | CONDITIONAL),
+    property!("material", BUILTIN | LITERAL),
+    property!("material_opt", BUILTIN),
+    property!("mb", BUILTIN | LITERAL | CONDITIONAL),
+    property!("ml", BUILTIN | LITERAL | CONDITIONAL),
+    property!("mr", BUILTIN | LITERAL | CONDITIONAL),
+    property!("mt", BUILTIN | LITERAL | CONDITIONAL),
+    property!("mx", BUILTIN | LITERAL | CONDITIONAL),
+    property!("my", BUILTIN | LITERAL | CONDITIONAL),
+    property!("on_click", BUILTIN),
+    property!("on_click_handled", BUILTIN),
+    property!("on_drag_end", BUILTIN),
+    property!("on_drag_end_handled", BUILTIN),
+    property!("on_drag_start", BUILTIN),
+    property!("on_drag_start_handled", BUILTIN),
+    property!("on_drag_step", BUILTIN),
+    property!("on_drag_step_handled", BUILTIN),
+    property!("on_key", BUILTIN),
+    property!("on_key_handled", BUILTIN),
+    property!("on_pointer_down", BUILTIN),
+    property!("on_pointer_down_handled", BUILTIN),
+    property!("on_pointer_enter", BUILTIN),
+    property!("on_pointer_enter_handled", BUILTIN),
+    property!("on_pointer_leave", BUILTIN),
+    property!("on_pointer_leave_handled", BUILTIN),
+    property!("on_pointer_move", BUILTIN),
+    property!("on_pointer_move_handled", BUILTIN),
+    property!("on_pointer_up", BUILTIN),
+    property!("on_pointer_up_handled", BUILTIN),
+    property!("on_wheel", BUILTIN),
+    property!("on_wheel_handled", BUILTIN),
+    property!("opacity", LITERAL),
+    property!("overlay", BUILTIN | LITERAL),
+    property!("overscroll", BUILTIN | LITERAL | CONDITIONAL),
+    property!("p", BUILTIN | LITERAL | CONDITIONAL),
+    property!("padding", BUILTIN | LITERAL | CONDITIONAL),
+    property!("pb", BUILTIN | LITERAL | CONDITIONAL),
+    property!("pl", BUILTIN | LITERAL | CONDITIONAL),
+    property!("pr", BUILTIN | LITERAL | CONDITIONAL),
+    property!("pt", BUILTIN | LITERAL | CONDITIONAL),
+    property!("px", BUILTIN | LITERAL | CONDITIONAL),
+    property!("py", BUILTIN | LITERAL | CONDITIONAL),
+    property!("rounded", LITERAL),
+    property!("row", BUILTIN | CONDITIONAL, "row", false),
+    property!("scroll", BUILTIN | LITERAL | CONDITIONAL),
+    property!("scroll_offset_x", BUILTIN | LITERAL | CONDITIONAL),
+    property!("scroll_offset_y", BUILTIN | LITERAL | CONDITIONAL),
+    property!("scrollable", BUILTIN | LITERAL | CONDITIONAL),
+    property!("shape", BUILTIN),
+    property!("squircle", LITERAL),
+    property!("transform", BUILTIN | CONDITIONAL),
+    property!("visible", BUILTIN | LITERAL | CONDITIONAL),
+    property!("x", BUILTIN | LITERAL | CONDITIONAL),
+    property!("y", BUILTIN | LITERAL | CONDITIONAL),
+    property!("z", BUILTIN | LITERAL | CONDITIONAL, "z_index", true),
+    property!("z_index", BUILTIN | LITERAL | CONDITIONAL),
+];
+
+#[derive(Clone, Copy, Debug)]
+pub struct ConditionalGroupProperty {
+    pub setter: &'static str,
+    pub takes_value: bool,
+}
+
+fn property(name: &str) -> Option<&'static GroupProperty> {
+    GROUP_PROPERTIES
+        .iter()
+        .find(|property| property.name == name)
+}
+
+pub fn group_builtin(name: &str) -> bool {
+    property(name).is_some_and(|property| property.flags & BUILTIN != 0)
+        || super::size_property(name).is_some()
+}
+
+pub fn group_literal_property(name: &str) -> bool {
+    property(name).is_some_and(|property| property.flags & LITERAL != 0)
+        || super::size_property(name).is_some()
+}
+
+pub fn conditional_group_property(name: &str) -> Option<ConditionalGroupProperty> {
+    if let Some(property) = property(name).filter(|property| property.flags & CONDITIONAL != 0) {
+        return Some(ConditionalGroupProperty {
+            setter: property.setter.unwrap_or(property.name),
+            takes_value: property.takes_value,
+        });
+    }
+    super::size_property(name)
+        .filter(|property| property.supports_conditional_layout())
+        .map(|property| ConditionalGroupProperty {
+            setter: property.conditional_setter().unwrap_or(property.name()),
+            takes_value: true,
+        })
+}

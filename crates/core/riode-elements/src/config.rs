@@ -3,9 +3,7 @@
 use riode_core::foundation::{Constraints, Direction, ImageFit, IntrinsicSize, ResolvedRect};
 use riode_core::scene::context::PaintContext;
 use riode_core::scene::image::ImageSource;
-use riode_core::tree::kind::{LeafChange, MeasureCtx, Primitive};
-use riode_core::tree::{DirtyFlags, NodeState, NodeStyle};
-use std::any::Any;
+use riode_core::tree::{LeafShape, MeasureCtx, NodeState, NodeStyle};
 
 /// Declarative image leaf data: source pixels and object-fit policy.
 #[derive(Clone, Debug, PartialEq)]
@@ -86,38 +84,33 @@ impl ImageConfig {
     }
 }
 
-impl Primitive for ImageConfig {
+pub struct ImageShape;
+
+impl LeafShape for ImageShape {
+    type Config = ImageConfig;
+
     fn measure(
         &self,
+        config: &Self::Config,
         _style: &NodeStyle,
         _state: &mut NodeState,
         ctx: &MeasureCtx,
     ) -> IntrinsicSize {
-        self.measure(ctx.constraints)
+        config.measure(ctx.constraints)
     }
 
-    fn min_content(&self, _style: &NodeStyle, axis: Direction) -> f32 {
-        ImageConfig::min_content(self, axis)
+    fn min_content(&self, config: &Self::Config, _style: &NodeStyle, axis: Direction) -> f32 {
+        config.min_content(axis)
     }
 
     fn paint(
         &self,
+        config: &Self::Config,
         _style: &NodeStyle,
         _state: &mut NodeState,
         ctx: &mut PaintContext,
         bounds: ResolvedRect,
     ) {
-        ImageConfig::paint(self, ctx, bounds);
-    }
-
-    fn reconcile(&self, _next: &dyn Primitive) -> Option<LeafChange> {
-        Some(LeafChange {
-            dirty: DirtyFlags::MEASURE | DirtyFlags::LAYOUT,
-            ..LeafChange::default()
-        })
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
+        config.paint(ctx, bounds);
     }
 }

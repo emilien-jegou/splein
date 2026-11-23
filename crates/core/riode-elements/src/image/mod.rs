@@ -3,41 +3,71 @@
 pub mod loader;
 pub mod raster;
 pub mod task;
+pub use crate::property_syntax::sizes::*;
+
+/// Literal syntax macro for the image `fit` property.
+#[doc(hidden)]
+pub mod fit {
+    pub use crate::__riode_img_fit_prop as __prop;
+}
+
+#[doc(hidden)]
+pub mod margin {
+    pub use crate::__riode_img_margin_prop as __prop;
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_img_fit_prop {
+    ($value:literal) => {
+        $crate::__private::parse_prop! {
+            enum {
+                "fit",
+                "Use `cover`, `center-crop`, `contain`, `fill`, or `none`.",
+                "cover" => ::riode::foundation::ImageFit::Cover,
+                "crop" => ::riode::foundation::ImageFit::Cover,
+                "center-crop" => ::riode::foundation::ImageFit::CenterCrop,
+                "center" => ::riode::foundation::ImageFit::CenterCrop,
+                "contain" => ::riode::foundation::ImageFit::Contain,
+                "fill" => ::riode::foundation::ImageFit::Fill,
+                "stretch" => ::riode::foundation::ImageFit::Fill,
+                "none" => ::riode::foundation::ImageFit::None,
+                "native" => ::riode::foundation::ImageFit::None,
+                ; $value
+            }
+        }
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_img_margin_prop {
+    ($value:literal) => {
+        $crate::__private::parse_prop! {
+            box_spacing { "margin", ::riode::foundation::Margin, ; $value }
+        }
+    };
+}
 
 pub use loader::load_asset;
 pub use raster::ImageProcessor;
 pub use task::{ImageTask, IMAGE_KIND};
 
 use crate::config::ImageConfig;
-use riode_core::dsl::core_props::{CoreProps, HasCoreProps};
-use riode_core::dsl::element::Element;
-use riode_core::dsl::leaf::{LeafBuilder, LeafProps};
-use riode_core::dsl::IntoElement;
+use riode_core::dsl::leaf::LeafProps;
 use riode_core::foundation::ImageFit;
 use riode_core::scene::image::ImageSource;
+use riode_core::tree::LeafAdapter;
+use riode_elements_macros::LeafElement;
 
-#[derive(Clone)]
+#[derive(Clone, LeafElement)]
+#[leaf_element(core = riode_core)]
 pub struct ImageElement {
     pub props: LeafProps,
+    #[prop(default = None)]
     pub source: Option<ImageSource>,
+    #[prop(default = ImageFit::Cover)]
     pub fit: ImageFit,
-}
-
-impl HasCoreProps for ImageElement {
-    #[inline(always)]
-    fn core_props(&self) -> &CoreProps {
-        &self.props.core
-    }
-    #[inline(always)]
-    fn core_props_mut(&mut self) -> &mut CoreProps {
-        &mut self.props.core
-    }
-}
-
-impl LeafBuilder for ImageElement {
-    fn leaf(&mut self) -> &mut LeafProps {
-        &mut self.props
-    }
 }
 
 pub fn image(source: ImageSource) -> ImageElement {
@@ -47,14 +77,6 @@ pub fn image(source: ImageSource) -> ImageElement {
             ..LeafProps::default()
         },
         source: Some(source),
-        fit: ImageFit::Cover,
-    }
-}
-
-pub fn build() -> ImageElement {
-    ImageElement {
-        props: LeafProps::default(),
-        source: None,
         fit: ImageFit::Cover,
     }
 }
@@ -82,14 +104,11 @@ impl ImageElement {
             image: self.source.clone().unwrap_or_else(ImageSource::empty),
             fit: self.fit,
         };
-        let mut def = riode_core::dsl::leaf_def::LeafDef::new(config);
+        let mut def = riode_core::dsl::leaf_def::LeafDef::new(LeafAdapter::new(
+            crate::config::ImageShape,
+            config,
+        ));
         def.props = self.props;
         def
-    }
-}
-
-impl IntoElement for ImageElement {
-    fn into_element(self) -> Element {
-        Element::new(self.into_leaf())
     }
 }

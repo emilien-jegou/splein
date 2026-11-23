@@ -21,6 +21,8 @@ pub fn build_ui() -> GroupElement {
     // Compile-only RSX probes for prop parsing and typed-expression fallback;
     // none of these builders is mounted.
     if false {
+        use riode::dsl::CoreElement;
+
         let _ = view! { <g scroll="horizontal" /> };
         let _ = view! {
             <g
@@ -62,7 +64,23 @@ pub fn build_ui() -> GroupElement {
             >"compile probe"</text>
         };
         let _ = view! { <text align=center>"typed expression"</text> };
-        let _ = view! { <img fit="contain" /> };
+        let _ = view! {
+            <img
+                fit="contain"
+                width="50%"
+                height="120px"
+                margin="4px 8px"
+            />
+        };
+        let _ = view! {
+            <g
+                @active={active.clone()}
+                if @active {
+                    direction="column"
+                    fill="#112233"
+                }
+            />
+        };
     }
 
     view! {
