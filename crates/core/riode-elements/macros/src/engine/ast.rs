@@ -4,7 +4,9 @@ use super::children::children_vec;
 use super::flow::FlowTables;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
-use rstml::node::{Infallible, Node, NodeAttribute, NodeElement, NodeName};
+use rstml::node::{
+    ConditionalAttribute, ConditionalJoin, Infallible, Node, NodeAttribute, NodeElement, NodeName,
+};
 use std::collections::HashMap;
 
 pub type Element = NodeElement<Infallible>;
@@ -26,6 +28,65 @@ pub fn node_name_string(name: &NodeName) -> String {
             .join("::"),
         other => other.to_string().trim().to_string(),
     }
+}
+
+pub fn condition_expression(
+    conditional: &ConditionalAttribute,
+    exposed: &HashMap<String, TokenStream2>,
+) -> syn::Result<TokenStream2> {
+    fn predicate(
+        key: &NodeName,
+        expected: Option<&syn::Expr>,
+        exposed: &HashMap<String, TokenStream2>,
+    ) -> syn::Result<TokenStream2> {
+        let name = node_name_string(key);
+        let name = name.strip_prefix('@').ok_or_else(|| {
+            syn::Error::new_spanned(key, "view!: conditions must test an exposed `@name`")
+        })?;
+        let binding = exposed.get(name).ok_or_else(|| {
+            syn::Error::new_spanned(
+                key,
+                format!("view!: condition uses `@{name}` without an exposed binding"),
+            )
+        })?;
+        Ok(if let Some(expected) = expected {
+            quote! {
+                ::riode::reactive::prop::IntoPropValue::into_prop_value(
+                    (#binding).clone()
+                ).evaluate() == (#expected)
+            }
+        } else {
+            quote! {
+                ::riode::reactive::prop::IntoPropValue::<bool>::into_prop_value(
+                    (#binding).clone()
+                ).evaluate()
+            }
+        })
+    }
+
+    let mut conjunction = predicate(
+        &conditional.exposed_key,
+        conditional.expected.as_ref(),
+        exposed,
+    )?;
+    let mut disjunctions = Vec::new();
+    for (join, next) in &conditional.additional {
+        let next_expression = predicate(&next.exposed_key, next.expected.as_ref(), exposed)?;
+        match join {
+            ConditionalJoin::And(_) => {
+                conjunction = quote! { (#conjunction) && (#next_expression) };
+            }
+            ConditionalJoin::Or(_) => {
+                disjunctions.push(conjunction);
+                conjunction = next_expression;
+            }
+        }
+    }
+    disjunctions.push(conjunction);
+    Ok(disjunctions
+        .into_iter()
+        .reduce(|left, right| quote! { (#left) || (#right) })
+        .expect("conditional expression always has its first predicate"))
 }
 
 pub fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<TokenStream2> {
@@ -124,32 +185,7 @@ fn lower_component_conditionals(
                 out.push(quote! { .#method(move || #condition, #value) });
             }
             NodeAttribute::Conditional(conditional) => {
-                let name = node_name_string(&conditional.exposed_key);
-                let name = name.strip_prefix('@').ok_or_else(|| {
-                    syn::Error::new_spanned(
-                        &conditional.exposed_key,
-                        "view!: conditions must test an exposed `@name` attribute",
-                    )
-                })?;
-                let binding = exposed.get(name).ok_or_else(|| {
-                    syn::Error::new_spanned(
-                        &conditional.exposed_key,
-                        format!("view!: condition uses `@{name}` without an exposed binding"),
-                    )
-                })?;
-                let own = if let Some(expected) = &conditional.expected {
-                    quote! {
-                        ::riode::reactive::prop::IntoPropValue::into_prop_value(
-                            (#binding).clone()
-                        ).evaluate() == (#expected)
-                    }
-                } else {
-                    quote! {
-                        ::riode::reactive::prop::IntoPropValue::<bool>::into_prop_value(
-                            (#binding).clone()
-                        ).evaluate()
-                    }
-                };
+                let own = condition_expression(conditional, exposed)?;
                 let condition = match &parent {
                     Some(parent) => quote! { (#parent) && (#own) },
                     None => own,

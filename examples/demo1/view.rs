@@ -139,9 +139,11 @@ fn component_conditional_forwarding_compile_probe() {
 #[allow(dead_code)]
 fn conditional_visibility_compile_probe() {
     let active = use_signal(false);
+    let enabled = use_signal(true);
     let _ = view! {
         <g
             @active={active.clone()}
+            @enabled={enabled}
             visible=true
             width={120.0}
             height={40.0}
@@ -151,6 +153,12 @@ fn conditional_visibility_compile_probe() {
                 width={200.0}
                 height={60.0}
                 z={1}
+            }
+            if @active && @enabled {
+                width={240.0}
+            }
+            if @active == true || @enabled == false {
+                height={80.0}
             }
         />
     };

@@ -1,6 +1,6 @@
 // Responsibility: Uniform lowering for every lowercase tag: `tag::build()` plus attribute setters and child wiring.
 
-use super::ast::{node_name_string, EngineContext};
+use super::ast::{condition_expression, node_name_string, EngineContext};
 use super::children::children_segments_vec;
 use crate::primitives::attr::{attr_method, attr_value, strip_braces};
 use proc_macro2::TokenStream as TokenStream2;
@@ -346,41 +346,14 @@ fn lower_conditional_attributes(
                     lowered.push(quote! { .height_when(move || #condition, #value) });
                     continue;
                 }
-                if matches!(target, "g" | "group")
-                    && matches!(key.as_str(), "z" | "z_index")
-                {
+                if matches!(target, "g" | "group") && matches!(key.as_str(), "z" | "z_index") {
                     lowered.push(quote! { .z_index_when(move || #condition, #value) });
                     continue;
                 }
                 lowered.push(quote! { .prop_when::<#prop>(move || #condition, #value) });
             }
             NodeAttribute::Conditional(conditional) => {
-                let name = node_name_string(&conditional.exposed_key);
-                let name = name.strip_prefix('@').ok_or_else(|| {
-                    syn::Error::new_spanned(
-                        &conditional.exposed_key,
-                        "view!: conditions must test an exposed `@name` attribute",
-                    )
-                })?;
-                let binding = exposed.get(name).ok_or_else(|| {
-                    syn::Error::new_spanned(
-                        &conditional.exposed_key,
-                        format!("view!: condition uses `@{name}` without an exposed binding"),
-                    )
-                })?;
-                let own_condition = if let Some(expected) = &conditional.expected {
-                    quote! {
-                        ::riode::reactive::prop::IntoPropValue::into_prop_value(
-                            (#binding).clone()
-                        ).evaluate() == (#expected)
-                    }
-                } else {
-                    quote! {
-                        ::riode::reactive::prop::IntoPropValue::<bool>::into_prop_value(
-                            (#binding).clone()
-                        ).evaluate()
-                    }
-                };
+                let own_condition = condition_expression(conditional, exposed)?;
                 let condition = match &parent_condition {
                     Some(parent) => quote! { (#parent) && (#own_condition) },
                     None => own_condition,

@@ -236,7 +236,21 @@ pub struct ConditionalAttribute {
     pub exposed_key: NodeName,
     pub token_eq: Option<Token![==]>,
     pub expected: Option<Expr>,
+    pub additional: Vec<(ConditionalJoin, ConditionalPredicate)>,
     pub attributes: Vec<NodeAttribute>,
+}
+
+#[derive(Clone, Debug)]
+pub enum ConditionalJoin {
+    And(Token![&&]),
+    Or(Token![||]),
+}
+
+#[derive(Clone, Debug)]
+pub struct ConditionalPredicate {
+    pub exposed_key: NodeName,
+    pub token_eq: Option<Token![==]>,
+    pub expected: Option<Expr>,
 }
 
 impl ConditionalAttribute {
@@ -249,19 +263,34 @@ impl ConditionalAttribute {
                 "conditional attributes must test an exposed `@name`",
             ));
         }
-        let (token_eq, expected) = if input.peek(Token![==]) {
-            let token_eq = input.parse::<Token![==]>()?;
-            let fork = input.fork();
-            let mut expected_tokens = TokenStream::new();
-            while !fork.is_empty() && !fork.peek(Brace) {
-                expected_tokens.extend([fork.parse::<proc_macro2::TokenTree>()?]);
+        let (token_eq, expected) = Self::parse_expected(input)?;
+        let mut additional = Vec::new();
+        loop {
+            let join = if input.peek(Token![&&]) {
+                Some(ConditionalJoin::And(input.parse()?))
+            } else if input.peek(Token![||]) {
+                Some(ConditionalJoin::Or(input.parse()?))
+            } else {
+                None
+            };
+            let Some(join) = join else { break };
+            let exposed_key = NodeName::parse(input)?;
+            if !matches!(exposed_key, NodeName::Exposed(_, _)) {
+                return Err(syn::Error::new(
+                    exposed_key.span(),
+                    "conditional attributes must test an exposed `@name`",
+                ));
             }
-            let expected = syn::parse2::<Expr>(expected_tokens)?;
-            input.advance_to(&fork);
-            (Some(token_eq), Some(expected))
-        } else {
-            (None, None)
-        };
+            let (token_eq, expected) = Self::parse_expected(input)?;
+            additional.push((
+                join,
+                ConditionalPredicate {
+                    exposed_key,
+                    token_eq,
+                    expected,
+                },
+            ));
+        }
         let content;
         syn::braced!(content in input);
         let (attributes, _) = parser.parse_tokens_until_call(&content, |input| {
@@ -276,8 +305,29 @@ impl ConditionalAttribute {
             exposed_key,
             token_eq,
             expected,
+            additional,
             attributes,
         })
+    }
+
+    fn parse_expected(input: ParseStream) -> syn::Result<(Option<Token![==]>, Option<Expr>)> {
+        if input.peek(Token![==]) {
+            let token_eq = input.parse::<Token![==]>()?;
+            let fork = input.fork();
+            let mut expected_tokens = TokenStream::new();
+            while !fork.is_empty()
+                && !fork.peek(Brace)
+                && !fork.peek(Token![&&])
+                && !fork.peek(Token![||])
+            {
+                expected_tokens.extend([fork.parse::<proc_macro2::TokenTree>()?]);
+            }
+            let expected = syn::parse2::<Expr>(expected_tokens)?;
+            input.advance_to(&fork);
+            Ok((Some(token_eq), Some(expected)))
+        } else {
+            Ok((None, None))
+        }
     }
 }
 
@@ -290,6 +340,19 @@ impl quote::ToTokens for ConditionalAttribute {
         }
         if let Some(expected) = &self.expected {
             expected.to_tokens(tokens);
+        }
+        for (join, predicate) in &self.additional {
+            match join {
+                ConditionalJoin::And(token) => token.to_tokens(tokens),
+                ConditionalJoin::Or(token) => token.to_tokens(tokens),
+            }
+            predicate.exposed_key.to_tokens(tokens);
+            if let Some(token_eq) = &predicate.token_eq {
+                token_eq.to_tokens(tokens);
+            }
+            if let Some(expected) = &predicate.expected {
+                expected.to_tokens(tokens);
+            }
         }
         let mut content = TokenStream::new();
         for attribute in &self.attributes {
