@@ -1,4 +1,4 @@
-// Single responsibility: Shader compilation and uniform layout resolution for surfaces, overlays, and effects.
+// Single responsibility: Shader composition and uniform layout for surface, after-children, and composite phases.
 
 use crate::primitives::blend::BLEND_LIBRARY_WGSL;
 use riode::foundation::{BlendMode, Geo, LayerPaint, Material, ShapeContainer, Stage};
@@ -10,7 +10,7 @@ pub struct ComposedMaterialShader {
 }
 
 pub fn compose_material_shader(paint: &LayerPaint) -> ComposedMaterialShader {
-    compose_surface_shader(paint.shape.as_ref(), paint.material.as_ref())
+    compose_surface_shader(paint.shape.as_ref(), paint.surface.as_ref())
 }
 
 /// Shape stages are prepended before `chain` — the surface fill — in one
@@ -56,7 +56,10 @@ struct ElementGeo {
     surface_w: f32,
     surface_h: f32,
     dpr: f32,
-    _pad: f32,
+    content_x: f32,
+    content_y: f32,
+    content_width: f32,
+    content_height: f32,
 };
 
 @group(0) @binding(0) var<uniform> geo: ElementGeo;
@@ -96,6 +99,7 @@ fn vs_main(@builtin(vertex_index) ix: u32) -> VertexOutput {
     // 2. Stage function declarations
     let mut total_uniform_size = 0;
     let mut requires_backdrop = false;
+    let mut declared_shadow_uniforms = false;
 
     for (idx, stage) in stages.iter().enumerate() {
         let size = stage.uniform_size();
@@ -106,9 +110,17 @@ fn vs_main(@builtin(vertex_index) ix: u32) -> VertexOutput {
         }
 
         wgsl.push_str(&format!("\n// --- Stage {} ---\n", idx));
-        let src = stage
-            .wgsl_source()
-            .replace("fn stage_apply", &format!("fn stage_{}_apply", idx));
+        let mut src = stage.wgsl_source().to_owned();
+        if src.contains("uniforms: ShadowUniforms") {
+            if !declared_shadow_uniforms {
+                wgsl.push_str(
+                    "\nstruct ShadowUniforms { color: vec4<f32>, params: vec4<f32>, radii: vec4<f32>, layers: array<vec4<f32>, 12>, };\n",
+                );
+                declared_shadow_uniforms = true;
+            }
+            src = src.replace("shadow_sd_round_box", &format!("shadow_sd_round_box_{idx}"));
+        }
+        src = src.replace("fn stage_apply", &format!("fn stage_{}_apply", idx));
         wgsl.push_str(&src);
     }
 
@@ -150,7 +162,18 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         }
 
         if size > 0 {
-            if stage.wgsl_source().contains("uniforms: StrokeUniforms") {
+            if stage.wgsl_source().contains("uniforms: ShadowUniforms") {
+                let base = vec4_offset;
+                let layers = (0..12)
+                    .map(|i| format!("uniforms.data[{}]", base + 3 + i))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                wgsl.push_str(&format!(
+                    "    let u_{idx} = ShadowUniforms(uniforms.data[{base}], uniforms.data[{}], uniforms.data[{}], array<vec4<f32>, 12>({layers}));\n    stage_{idx}_apply(&payload, u_{idx});\n",
+                    base + 1,
+                    base + 2,
+                ));
+            } else if stage.wgsl_source().contains("uniforms: StrokeUniforms") {
                 wgsl.push_str(&format!(
                     "    let u_{idx} = StrokeUniforms(uniforms.data[{vec4_offset}], uniforms.data[{}].x);\n    stage_{idx}_apply(&payload, u_{idx});\n",
                     vec4_offset + 1
@@ -198,7 +221,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 }
 
 pub fn write_material_uniforms(paint: &LayerPaint, geo: &Geo, buffer: &mut [u8]) -> usize {
-    write_surface_uniforms(paint.shape.as_ref(), paint.material.as_ref(), geo, buffer)
+    write_surface_uniforms(paint.shape.as_ref(), paint.surface.as_ref(), geo, buffer)
 }
 
 fn write_surface_uniforms(
@@ -231,13 +254,13 @@ fn write_surface_uniforms(
     offset
 }
 
-pub fn compose_overlay_shader(paint: &LayerPaint) -> ComposedMaterialShader {
-    let mat = paint.overlay.as_ref().map(|o| o.to_material());
+pub fn compose_after_children_shader(paint: &LayerPaint) -> ComposedMaterialShader {
+    let mat = paint.after_children.as_ref().map(|o| o.to_material());
     compose_surface_shader(paint.shape.as_ref(), mat.as_ref())
 }
 
-pub fn write_overlay_uniforms(paint: &LayerPaint, geo: &Geo, buffer: &mut [u8]) -> usize {
-    let mat = paint.overlay.as_ref().map(|o| o.to_material());
+pub fn write_after_children_uniforms(paint: &LayerPaint, geo: &Geo, buffer: &mut [u8]) -> usize {
+    let mat = paint.after_children.as_ref().map(|o| o.to_material());
     write_surface_uniforms(paint.shape.as_ref(), mat.as_ref(), geo, buffer)
 }
 
@@ -249,7 +272,7 @@ pub struct ComposedEffectShader {
 }
 
 pub fn compose_effect_shader(paint: &LayerPaint) -> ComposedEffectShader {
-    let effect = paint.effect.as_ref();
+    let effect = paint.composite.as_ref();
     let stages = effect.map(|e| e.stages()).unwrap_or(&[]);
     let blend_mode = effect
         .map(|e| e.composite_blend())
@@ -428,7 +451,7 @@ fn fs_main(in: Vout) -> @location(0) vec4<f32> {
 
 pub fn write_effect_uniforms(paint: &LayerPaint, geo: &Geo, buffer: &mut [u8]) -> usize {
     let mut offset = 0;
-    if let Some(eff) = paint.effect.as_ref() {
+    if let Some(eff) = paint.composite.as_ref() {
         for stage in eff.stages() {
             let size = stage.uniform_size();
             if size > 0 {

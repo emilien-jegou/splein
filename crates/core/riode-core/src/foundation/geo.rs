@@ -3,12 +3,12 @@
 // One struct, one home. Stamped at layout/tick from the node's actual
 // bounds; every per-frame restamp flows through the same invalidation
 // path as every other prop. Material closures read it —
-// `material=[|geo: &Geo| …]` — and compile GPU-uniform *data*; the
+// `surface=[|geo: &Geo| …]` — and compile GPU-uniform *data*; the
 // shader never changes per composition. Branching on geometry is a
 // plain Rust `if` inside the closure, not a value language:
 //
 // ```ignore
-// material=[|geo: &Geo| {
+// surface=[|geo: &Geo| {
 // }]
 // ```
 //

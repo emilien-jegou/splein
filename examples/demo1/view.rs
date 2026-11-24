@@ -46,9 +46,9 @@ pub fn build_ui() -> GroupElement {
                 blend="multiply"
                 opacity="0.5"
                 rounded="8px"
-                material={[Fill::solid(Color::WHITE)]}
-                overlay={[Fill::solid(Color::WHITE)]}
-                effect={[]}
+                surface={[Fill::solid(Color::WHITE)]}
+                after_children={[Fill::solid(Color::WHITE)]}
+                composite={riode::foundation::Effect::empty()}
             />
         };
         let _ = view! {
@@ -70,8 +70,6 @@ pub fn build_ui() -> GroupElement {
                 fit="contain"
                 w="50%"
                 h="120px"
-                my="4px"
-                mx="8px"
             />
         };
         let _ = view! {

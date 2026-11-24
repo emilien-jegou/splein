@@ -107,7 +107,7 @@ fn main() {
                 report.diagnostics.compile.chunks_emitted,
                 report.diagnostics.compile.cached_chunks,
                 report.diagnostics.compile.layers_opened,
-                report.diagnostics.compile.material_draws,
+                report.diagnostics.compile.surface_draws,
                 (inked * 100) / total.max(1),
             );
         }

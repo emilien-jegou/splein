@@ -10,11 +10,11 @@ crate::__private::define_blend_prop!(blend, __riode_group_blend_prop, "blend");
 
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __riode_group_material_prop {
+macro_rules! __riode_group_surface_prop {
     ($($value:tt)*) => {
         $crate::__private::parse_prop! {
             stage_list {
-                "material",
+                "surface",
                 ::riode::prelude::Material,
                 ::riode::prelude::Stage,
                 ::riode::prelude::GeoFn,
@@ -24,18 +24,38 @@ macro_rules! __riode_group_material_prop {
     };
 }
 
-pub mod material {
-    pub use __riode_group_material_prop as __prop;
+pub mod surface {
+    pub use __riode_group_surface_prop as __prop;
 }
 
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __riode_group_overlay_prop {
+macro_rules! __riode_group_underlay_prop {
     ($($value:tt)*) => {
         $crate::__private::parse_prop! {
             stage_list {
-                "overlay",
-                ::riode::prelude::Overlay,
+                "underlay",
+                ::riode::prelude::Material,
+                ::riode::prelude::Stage,
+                ::riode::prelude::GeoFn,
+                ; $($value)*
+            }
+        }
+    };
+}
+
+pub mod underlay {
+    pub use __riode_group_underlay_prop as __prop;
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_group_after_children_prop {
+    ($($value:tt)*) => {
+        $crate::__private::parse_prop! {
+            stage_list {
+                "after_children",
+                ::riode::prelude::AfterChildren,
                 ::riode::prelude::Stage,
                 ::core::convert::identity,
                 ; $($value)*
@@ -44,17 +64,17 @@ macro_rules! __riode_group_overlay_prop {
     };
 }
 
-pub mod overlay {
-    pub use __riode_group_overlay_prop as __prop;
+pub mod after_children {
+    pub use __riode_group_after_children_prop as __prop;
 }
 
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __riode_group_effect_prop {
+macro_rules! __riode_group_composite_prop {
     ($($value:tt)*) => {
         $crate::__private::parse_prop! {
             stage_list {
-                "effect",
+                "composite",
                 ::riode::foundation::Effect,
                 ::riode::foundation::EffectStage,
                 ::core::convert::identity,
@@ -64,6 +84,6 @@ macro_rules! __riode_group_effect_prop {
     };
 }
 
-pub mod effect {
-    pub use __riode_group_effect_prop as __prop;
+pub mod composite {
+    pub use __riode_group_composite_prop as __prop;
 }

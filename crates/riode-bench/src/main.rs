@@ -4488,7 +4488,7 @@ fn collect_frame_samples(frame: &FrameRecord, samples: &mut BTreeMap<&'static st
     collect!(commands);
     collect!(cached_chunks);
     collect!(layers);
-    collect!(material_draws);
+    collect!(surface_draws);
     if let Some(value) = frame.present_interval_ns {
         samples
             .entry("present_interval_ns")

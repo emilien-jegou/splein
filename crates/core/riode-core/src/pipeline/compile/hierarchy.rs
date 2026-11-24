@@ -48,7 +48,7 @@ pub fn compile_node_hierarchy(
             .multiply(&Transform::from_translation(painted.x, painted.y))
             .multiply(&node.effective_transform())
     };
-    let visual_screen = node.compute_visual_bounds(&own_tx, None);
+    let visual_screen = node.compute_paint_bounds(&own_tx, None);
     // A culled node keeps its flags (the early return skips the clear at the
     // end of this function), so culling a dirty node lets its parent replay
     // content that never included it — and nothing re-emits it on reveal.
@@ -111,7 +111,7 @@ pub fn compile_node_hierarchy(
     // (`has_layer`), or a paint chain whose own semantics demand offscreen
     // sampling (backdrop readers, overlays, effects —
     // `LayerPaint::requires_isolation`). Presence alone no longer opens a
-    // layer: a plain chain stamps as one `DrawMaterial` op into the parent
+    // layer: a plain chain stamps as one `DrawSurface` op into the parent
     // pass, which for normal blends is pixel-equal to the layer round trip
     // at a fraction of the cost.
     let needs_layer = node_has_layer || paint.requires_isolation();
@@ -119,7 +119,7 @@ pub fn compile_node_hierarchy(
     if needs_layer {
         counters.layers_opened += 1;
     } else if direct_paint {
-        counters.material_draws += 1;
+        counters.surface_draws += 1;
     }
 
     let content_rect = ResolvedRect::new(0.0, 0.0, painted.width, painted.height);

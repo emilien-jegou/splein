@@ -177,18 +177,19 @@ impl<'a> ScenePassExecutor<'a> {
                             ),
                         );
                     }
-                    Op::MaterialDirect {
+                    Op::SurfaceDirect {
                         region,
+                        underlay_region,
                         paint,
                         scissor,
                     } => {
                         riode::runtime::frame_trace::event(
                             "raster.op",
                             format_args!(
-                                "index={index} kind=material region={region:?} scissor={scissor:?} pixels={:?} shape={} material={}",
+                                "index={index} kind=surface region={region:?} underlay={underlay_region:?} scissor={scissor:?} pixels={:?} shape={} surface={}",
                                 scissor_rect(scissor, self.sw, self.sh),
                                 paint.shape.is_some(),
-                                paint.material.is_some(),
+                                paint.surface.is_some(),
                             ),
                         );
                     }
@@ -206,12 +207,17 @@ impl<'a> ScenePassExecutor<'a> {
                             ),
                         );
                     }
-                    Op::BeginLayer { region, paint } => {
+                    Op::BeginLayer {
+                        region,
+                        surface_region,
+                        paint,
+                    } => {
                         riode::runtime::frame_trace::event(
                             "raster.op",
                             format_args!(
-                                "index={index} kind=begin-layer region={region:?} material={}",
-                                paint.material.is_some(),
+                                "index={index} kind=begin-layer region={region:?} content={surface_region:?} underlay={} surface={}",
+                                paint.underlay.is_some(),
+                                paint.surface.is_some(),
                             ),
                         );
                     }
@@ -220,21 +226,26 @@ impl<'a> ScenePassExecutor<'a> {
                         count,
                         scissor,
                         region,
+                        surface_region,
                         paint,
                     } => {
                         riode::runtime::frame_trace::event(
                             "raster.op",
                             format_args!(
-                                "index={index} kind=end-layer start={start} count={count} region={region:?} scissor={scissor:?} pixels={:?} material={}",
+                                "index={index} kind=end-layer start={start} count={count} region={region:?} content={surface_region:?} scissor={scissor:?} pixels={:?} surface={}",
                                 scissor_rect(scissor, self.sw, self.sh),
-                                paint.material.is_some(),
+                                paint.surface.is_some(),
                             ),
                         );
                     }
                 }
             }
             match op {
-                Op::BeginLayer { region, paint } => {
+                Op::BeginLayer {
+                    region,
+                    surface_region,
+                    paint,
+                } => {
                     drop(pass.take());
                     self.execute_begin_layer(enc_ptr, &mut root_layer_regions, region, paint);
                     let slot = self.layers.stack.last().unwrap().slot;
@@ -256,7 +267,9 @@ impl<'a> ScenePassExecutor<'a> {
                         })
                     };
 
-                    if (paint.shape.is_some() || paint.material.is_some())
+                    if (paint.shape.is_some()
+                        || paint.surface.is_some()
+                        || paint.underlay.is_some())
                         && apply_scissor_cached(
                             &mut p,
                             &Some(*region),
@@ -265,7 +278,8 @@ impl<'a> ScenePassExecutor<'a> {
                             &mut last_scissor,
                         )
                     {
-                        runner.draw_material(self.materials, &mut p, region, paint);
+                        runner.draw_underlay(self.materials, &mut p, region, surface_region, paint);
+                        runner.draw_surface(self.materials, &mut p, surface_region, paint);
                     }
                     pass = Some(unsafe { erase_pass(p) });
                     last_scissor = None;
@@ -278,18 +292,23 @@ impl<'a> ScenePassExecutor<'a> {
                     count,
                     scissor,
                     region,
+                    surface_region,
                     paint,
                 } => {
-                    if paint.overlay.as_ref().is_some_and(|ov| !ov.is_empty()) {
+                    if paint
+                        .after_children
+                        .as_ref()
+                        .is_some_and(|phase| !phase.is_empty())
+                    {
                         let p = pass.as_mut().unwrap();
                         if apply_scissor_cached(
                             p,
-                            &Some(*region),
+                            &Some(*surface_region),
                             self.sw,
                             self.sh,
                             &mut last_scissor,
                         ) {
-                            runner.draw_overlay(self.materials, p, region, paint);
+                            runner.draw_after_children(self.materials, p, surface_region, paint);
                         }
                     }
                     drop(pass.take());
@@ -357,14 +376,16 @@ impl<'a> ScenePassExecutor<'a> {
                         }
                     }
                 }
-                Op::MaterialDirect {
+                Op::SurfaceDirect {
                     region,
+                    underlay_region,
                     paint,
                     scissor,
                 } => {
                     let p = pass.as_mut().unwrap();
                     if apply_scissor_cached(p, scissor, self.sw, self.sh, &mut last_scissor) {
-                        runner.draw_material(self.materials, p, region, paint);
+                        runner.draw_underlay(self.materials, p, underlay_region, region, paint);
+                        runner.draw_surface(self.materials, p, region, paint);
                         last_pipeline = None;
                         last_group0 = None;
                         last_group1 = None;
@@ -382,9 +403,16 @@ impl<'a> ScenePassExecutor<'a> {
         region: &ResolvedRect,
         paint: &riode::foundation::LayerPaint,
     ) {
-        let needs_bd = paint.effect.as_ref().is_some_and(|e| e.requires_backdrop())
+        let needs_bd = paint
+            .composite
+            .as_ref()
+            .is_some_and(|e| e.requires_backdrop())
             || paint
-                .material
+                .underlay
+                .as_ref()
+                .is_some_and(|m| m.stages().iter().any(|s| s.requires_backdrop()))
+            || paint
+                .surface
                 .as_ref()
                 .is_some_and(|m| m.stages().iter().any(|s| s.requires_backdrop()));
 
@@ -476,7 +504,7 @@ impl<'a> ScenePassExecutor<'a> {
 
         if apply_scissor(&mut p, scissor, self.sw, self.sh) {
             let layer_slot = &self.layers.pool[open.slot];
-            if paint.effect.as_ref().is_some_and(|e| !e.is_empty()) {
+            if paint.composite.as_ref().is_some_and(|e| !e.is_empty()) {
                 let bd_slot = open.slot + 1;
                 let bd_view = if bd_slot < self.layers.pool.len() {
                     &self.layers.pool[bd_slot].view

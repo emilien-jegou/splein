@@ -8,7 +8,7 @@ use crate::tree::LayoutNode;
 pub struct NodeLayer {
     pub needs_layer: bool,
     /// The node carries paint but needs no isolation: its bundle stamps as
-    /// one `DrawMaterial` op (children keep painting above it in the same
+    /// one `DrawSurface` op (children keep painting above it in the same
     /// pass). Mutually exclusive with `needs_layer` at construction.
     pub direct_paint: bool,
     pub rect: ResolvedRect,
@@ -53,7 +53,7 @@ pub fn enter_node_frame(
         // After the offset and the pose: the stamp box is the node's own
         // surface; children follow in the same destination — identical
         // paint order, no offscreen.
-        chunk.push(SceneCommand::DrawMaterial {
+        chunk.push(SceneCommand::DrawSurface {
             rect: layer.rect,
             paint: layer.paint.clone(),
         });

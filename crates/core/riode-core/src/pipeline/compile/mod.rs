@@ -27,10 +27,10 @@ pub struct CompileResult {
     /// Bounding rectangles of all stacking contexts.
     pub context_bounds: Vec<ResolvedRect>,
     /// Offscreen layers opened this frame (isolation only — plain material
-    /// chains stamp direct and appear in `material_draws` instead).
+    /// chains stamp direct and appear in `surface_draws` instead).
     pub layers_opened: usize,
-    /// Direct `DrawMaterial` stamps emitted this frame.
-    pub material_draws: usize,
+    /// Direct `DrawSurface` stamps emitted this frame.
+    pub surface_draws: usize,
 }
 
 impl CompileResult {
@@ -62,7 +62,7 @@ impl CompileResult {
             stacking_contexts_count,
             context_bounds,
             layers_opened: counters.layers_opened,
-            material_draws: counters.material_draws,
+            surface_draws: counters.surface_draws,
         }
     }
 }
@@ -116,7 +116,7 @@ pub fn compile_scene_instrumented(
         cached_chunks,
         new_commands,
         counters.layers_opened,
-        counters.material_draws,
+        counters.surface_draws,
         damage.rects().len(),
         damage.scroll_shifts().len(),
     );

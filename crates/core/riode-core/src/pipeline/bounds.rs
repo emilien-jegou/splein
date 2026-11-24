@@ -41,7 +41,7 @@ fn commit_node_painted_bounds(
     let node_abs = tx.transform_point(Point::new(0.0, 0.0));
     // Stored unclipped: a node that leaves its clip must still remember where it last
     // painted. Same union the damage pass used, so the two compare symmetrically.
-    let visual_bounds = node.compute_visual_bounds(&tx, None);
+    let visual_bounds = node.compute_paint_bounds(&tx, None);
     let next_clip = if node.style.clip {
         let box_rect = ResolvedRect::new(node_abs.x, node_abs.y, painted.width, painted.height);
         Some(active_clip.map_or(box_rect, |c| c.intersect(&box_rect)))

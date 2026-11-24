@@ -55,7 +55,7 @@ fn virtual_scroll_rows_and_thumb() {
             group()
                 .width(Size::Fill)
                 .height(ROW_H)
-                .material(Material::empty())
+                .surface(Material::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
                         .size(14.0)
@@ -241,7 +241,7 @@ fn virtual_scroll_sweep_stability() {
             group()
                 .width(Size::Fill)
                 .height(ROW_H)
-                .material(Material::empty())
+                .surface(Material::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
                         .size(14.0)
@@ -327,7 +327,7 @@ fn virtual_scroll_thumb_drag_lands_every_frame() {
             group()
                 .width(Size::Fill)
                 .height(ROW_H)
-                .material(Material::empty())
+                .surface(Material::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
                         .size(14.0)
@@ -413,7 +413,7 @@ fn virtual_scroll_wheel_damage_dissection() {
             group()
                 .width(Size::Fill)
                 .height(ROW_H)
-                .material(Material::empty())
+                .surface(Material::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
                         .size(14.0)
@@ -505,7 +505,7 @@ fn virtual_wheel_damage_coverage() {
             group()
                 .width(Size::Fill)
                 .height(ROW_H)
-                .material(Material::empty())
+                .surface(Material::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
                         .size(14.0)

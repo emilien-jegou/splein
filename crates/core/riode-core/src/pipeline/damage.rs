@@ -304,7 +304,7 @@ fn resolve_spatial_and_damage(
 
     let node_abs = node_tx.transform_point(Point::new(0.0, 0.0));
     // Unclipped occupancy drives damage: a node leaving its clip must still clear its old pixels.
-    let full_bounds = arena.get(id).compute_visual_bounds(&node_tx, None);
+    let full_bounds = arena.get(id).compute_paint_bounds(&node_tx, None);
     // Visible extent under the active clip: the unclipped box intersected.
     // is pure waste (N1) — intersect is a few comparisons.
     let visual_bounds = match active_clip {

@@ -2,6 +2,7 @@
 
 #![allow(clippy::arc_with_non_send_sync)] // Immutable pipelines are shared but evaluated on the UI thread.
 
+use crate::foundation::Geo;
 use crate::foundation::Stage;
 use std::fmt;
 use std::sync::Arc;
@@ -51,6 +52,12 @@ impl ShapeContainer {
 
     pub fn stages(&self) -> &[Box<dyn Stage>] {
         &self.stages
+    }
+
+    pub fn resolve_geo(&self, geo: &mut Geo) {
+        for stage in self.stages() {
+            stage.resolve_geo(geo);
+        }
     }
 }
 

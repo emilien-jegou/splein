@@ -68,9 +68,10 @@ pub struct GroupElement {
     pub height: Option<Prop<Size>>,
     pub transform: Option<Prop<Transform>>,
     pub shape: Option<Prop<ShapeContainer>>,
-    pub material: Option<Prop<Material>>,
-    pub overlay: Option<Prop<Overlay>>,
-    pub effect: Option<Prop<Effect>>,
+    pub underlay: Option<Prop<Material>>,
+    pub surface: Option<Prop<Material>>,
+    pub after_children: Option<Prop<AfterChildren>>,
+    pub composite: Option<Prop<Effect>>,
     pub layout: LayoutConfig,
     pub margin: Margin,
     pub padding: Padding,
@@ -199,16 +200,20 @@ impl GroupElement {
         self.shape = Some(s.into_prop());
         self
     }
-    pub fn material<P: IntoProp<Material>>(mut self, m: P) -> Self {
-        self.material = Some(m.into_prop());
+    pub fn underlay<P: IntoProp<Material>>(mut self, m: P) -> Self {
+        self.underlay = Some(m.into_prop());
         self
     }
-    pub fn overlay<P: IntoProp<Overlay>>(mut self, o: P) -> Self {
-        self.overlay = Some(o.into_prop());
+    pub fn surface<P: IntoProp<Material>>(mut self, m: P) -> Self {
+        self.surface = Some(m.into_prop());
         self
     }
-    pub fn effect<P: IntoProp<Effect>>(mut self, e: P) -> Self {
-        self.effect = Some(e.into_prop());
+    pub fn after_children<P: IntoProp<AfterChildren>>(mut self, o: P) -> Self {
+        self.after_children = Some(o.into_prop());
+        self
+    }
+    pub fn composite<P: IntoProp<Effect>>(mut self, e: P) -> Self {
+        self.composite = Some(e.into_prop());
         self
     }
     /// Adds a typed named property to this group.
@@ -472,9 +477,9 @@ impl GroupElement {
             .push((Rc::new(condition), visible.into_prop_value()));
         self
     }
-    pub fn material_opt(mut self, e: Option<Material>) -> Self {
+    pub fn surface_opt(mut self, e: Option<Material>) -> Self {
         if let Some(m) = e {
-            self.material = Some(m.into_prop());
+            self.surface = Some(m.into_prop());
         }
         self
     }
@@ -627,26 +632,31 @@ impl GroupElement {
 
         let mut prop_entries = self.prop_entries.clone();
         prop_entries.sort_by_key(|entry| (entry.order, entry.name));
-        let has_dyn_paint = self.material.as_ref().is_some_and(|p| p.is_dynamic())
+        let has_dyn_paint = self.underlay.as_ref().is_some_and(|p| p.is_dynamic())
+            || self.surface.as_ref().is_some_and(|p| p.is_dynamic())
             || self.shape.as_ref().is_some_and(|p| p.is_dynamic())
-            || self.overlay.as_ref().is_some_and(|p| p.is_dynamic())
-            || self.effect.as_ref().is_some_and(|p| p.is_dynamic())
+            || self.after_children.as_ref().is_some_and(|p| p.is_dynamic())
+            || self.composite.as_ref().is_some_and(|p| p.is_dynamic())
             || prop_entries.iter().any(|entry| entry.dynamic);
 
         let mut static_paint = LayerPaint {
+            underlay: self.underlay.as_ref().and_then(|p| match p {
+                Prop::Static(m) => Some(m.clone()),
+                _ => None,
+            }),
             shape: self.shape.as_ref().and_then(|p| match p {
                 Prop::Static(s) => Some(s.clone()),
                 _ => None,
             }),
-            material: self.material.as_ref().and_then(|p| match p {
+            surface: self.surface.as_ref().and_then(|p| match p {
                 Prop::Static(m) => Some(m.clone()),
                 _ => None,
             }),
-            overlay: self.overlay.as_ref().and_then(|p| match p {
+            after_children: self.after_children.as_ref().and_then(|p| match p {
                 Prop::Static(o) => Some(o.clone()),
                 _ => None,
             }),
-            effect: self.effect.as_ref().and_then(|p| match p {
+            composite: self.composite.as_ref().and_then(|p| match p {
                 Prop::Static(e) => Some(e.clone()),
                 _ => None,
             }),
@@ -657,15 +667,17 @@ impl GroupElement {
 
         let dyn_paint: Option<Rc<dyn Fn() -> LayerPaint>> = if has_dyn_paint {
             let shape_p = self.shape.clone();
-            let mat_p = self.material.clone();
-            let overlay_p = self.overlay.clone();
-            let effect_p = self.effect.clone();
+            let underlay_p = self.underlay.clone();
+            let surface_p = self.surface.clone();
+            let overlay_p = self.after_children.clone();
+            let effect_p = self.composite.clone();
             Some(Rc::new(move || {
                 let mut paint = LayerPaint {
+                    underlay: underlay_p.as_ref().map(|p| p.evaluate()),
                     shape: shape_p.as_ref().map(|p| p.evaluate()),
-                    material: mat_p.as_ref().map(|p| p.evaluate()),
-                    overlay: overlay_p.as_ref().map(|p| p.evaluate()),
-                    effect: effect_p.as_ref().map(|p| p.evaluate()),
+                    surface: surface_p.as_ref().map(|p| p.evaluate()),
+                    after_children: overlay_p.as_ref().map(|p| p.evaluate()),
+                    composite: effect_p.as_ref().map(|p| p.evaluate()),
                 };
                 apply_prop_entries(&prop_entries, &mut paint);
                 paint
@@ -837,7 +849,7 @@ mod conditional_prop_tests {
 
     impl ApplyGroupProp for BlendValue {
         fn apply_group(self, paint: &mut LayerPaint) {
-            paint.effect = Some(Effect::collect([self.0]));
+            paint.composite = Some(Effect::collect([self.0]));
         }
     }
 
@@ -907,7 +919,7 @@ mod conditional_prop_tests {
             .map(|evaluate| evaluate())
             .unwrap_or(def.paint);
         paint
-            .effect
+            .composite
             .expect("test prop installs an effect")
             .composite_blend()
     }

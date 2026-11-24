@@ -1,4 +1,4 @@
-// Single responsibility: Container overlay stage chain applied after children, clipped to shape.
+// Single responsibility: Draw-stage chain painted after a node's children.
 
 #![allow(clippy::arc_with_non_send_sync)] // Immutable pipelines are shared but evaluated on the UI thread.
 
@@ -7,11 +7,11 @@ use std::fmt;
 use std::sync::Arc;
 
 #[derive(Clone)]
-pub struct Overlay {
+pub struct AfterChildren {
     pub stages: Arc<Vec<Arc<dyn Stage>>>,
 }
 
-impl Overlay {
+impl AfterChildren {
     pub fn empty() -> Self {
         Self {
             stages: Arc::new(Vec::new()),
@@ -68,33 +68,33 @@ impl Overlay {
     }
 }
 
-impl PartialEq for Overlay {
+impl PartialEq for AfterChildren {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.stages, &other.stages)
     }
 }
 
-impl fmt::Debug for Overlay {
+impl fmt::Debug for AfterChildren {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Overlay")
+        f.debug_struct("AfterChildren")
             .field("stages", &self.stages.len())
             .finish()
     }
 }
 
-impl Default for Overlay {
+impl Default for AfterChildren {
     fn default() -> Self {
         Self::empty()
     }
 }
 
-impl<S: Stage> From<S> for Overlay {
+impl<S: Stage> From<S> for AfterChildren {
     fn from(stage: S) -> Self {
         Self::collect([stage])
     }
 }
 
-impl<T: Stage, const N: usize> From<[T; N]> for Overlay {
+impl<T: Stage, const N: usize> From<[T; N]> for AfterChildren {
     fn from(stages: [T; N]) -> Self {
         Self {
             stages: Arc::new(
@@ -107,7 +107,7 @@ impl<T: Stage, const N: usize> From<[T; N]> for Overlay {
     }
 }
 
-impl<T: Stage> From<Vec<T>> for Overlay {
+impl<T: Stage> From<Vec<T>> for AfterChildren {
     fn from(stages: Vec<T>) -> Self {
         Self {
             stages: Arc::new(
@@ -120,13 +120,13 @@ impl<T: Stage> From<Vec<T>> for Overlay {
     }
 }
 
-impl From<Vec<Box<dyn Stage>>> for Overlay {
+impl From<Vec<Box<dyn Stage>>> for AfterChildren {
     fn from(stages: Vec<Box<dyn Stage>>) -> Self {
         Self::from_boxes(stages)
     }
 }
 
-impl From<Box<dyn Stage>> for Overlay {
+impl From<Box<dyn Stage>> for AfterChildren {
     fn from(stage: Box<dyn Stage>) -> Self {
         Self::from_boxes(vec![stage])
     }

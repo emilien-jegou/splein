@@ -18,7 +18,7 @@ pub const BLEND_LIBRARY_WGSL: &str = concat!(
     include_str!("blend.wgsl"),
 );
 
-/// First-class Blend primitive. Can be used in `effect=[...]`, `material=[...]`, or on leaf props.
+/// First-class Blend primitive. Can be used in `composite=[...]`, a surface phase, or on leaf props.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Blend {
     pub mode: BlendMode,
@@ -83,7 +83,7 @@ impl Blend {
         Self::new(BlendMode::Luminosity)
     }
 
-    // Associated constants so <Group effect={Blend::Multiply}> works directly
+    // Associated constants so <Group composite={Blend::Multiply}> works directly
     pub const Normal: Self = Self::normal();
     pub const Multiply: Self = Self::multiply();
     pub const Screen: Self = Self::screen();
@@ -116,7 +116,7 @@ impl From<Blend> for BlendMode {
 }
 
 // 1. Blend as an EffectStage in subtree effect chains:
-// <Group effect={Blend::Multiply}> or <Group effect=[Effect::wave(..), Blend::Screen]>
+// <Group composite={Blend::Multiply}> or <Group composite=[Effect::wave(..), Blend::Screen]>
 impl EffectStage for Blend {
     fn wgsl_source(&self) -> &'static str {
         ""
@@ -134,7 +134,7 @@ impl EffectStage for Blend {
 }
 
 // 2. Blend as a Material Stage in surface/overlay chains:
-// material=[Fill::solid(...), Blend::color_dodge()]
+// surface=[Fill::solid(...), Blend::color_dodge()]
 impl Stage for Blend {
     fn wgsl_source(&self) -> &'static str {
         ""

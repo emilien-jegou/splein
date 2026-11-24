@@ -1,36 +1,56 @@
-// Single responsibility: The bundle of optional stage chains a node carries.
-//
-// `shape`, `material`, `overlay`, and `effect` always travel together — from
-// reconciliation through compile, the scene stream, and into the engine — and
-// every hop used to re-list them as four parallel `Option` fields, cloning
-// each one separately. They are one value with one identity, so they cross
-// every boundary as one field.
+// Single responsibility: The bundle of phase-ordered paint attached to a node.
 
-use crate::foundation::{Effect, Material, Overlay, ShapeContainer};
+use crate::foundation::{AfterChildren, Effect, Geo, Material, ShapeContainer};
 use std::fmt;
 
-/// What a node paints: the four optional stage chains, as one value.
+/// What a node paints, grouped by when each phase runs in the layer cycle.
 ///
 /// Equality is identity of the shared chains (each field compares by `Arc`
 /// pointer, see the field types), so a `LayerPaint` compares and clones as
-/// cheaply as its parts did — it just can no longer be partially copied or
-/// dropped at a pipeline boundary.
+/// cheaply as its parts did, and crosses pipeline boundaries as one value.
 #[derive(Clone, Default, PartialEq)]
 pub struct LayerPaint {
+    /// Drawn before the node's surface and children (e.g. a shadow).
+    pub underlay: Option<Material>,
+    /// The node's own shape and surface material.
     pub shape: Option<ShapeContainer>,
-    pub material: Option<Material>,
-    pub overlay: Option<Overlay>,
-    pub effect: Option<Effect>,
+    pub surface: Option<Material>,
+    /// Drawn after the node's children, within its isolated layer.
+    pub after_children: Option<AfterChildren>,
+    /// Post-process and blend work applied when the isolated layer is composited.
+    pub composite: Option<Effect>,
 }
 
 impl LayerPaint {
+    /// Maximum logical-pixel outsets declared by underlay stages.
+    pub fn underlay_outsets(&self, geo: &Geo) -> [f32; 4] {
+        let Some(underlay) = self.underlay.as_ref() else {
+            return [0.0; 4];
+        };
+        let mut outsets = [0.0f32; 4];
+        for stage in underlay.stages() {
+            for (slot, extent) in outsets.iter_mut().zip(stage.underlay_outsets(geo)) {
+                *slot = slot.max(extent.max(0.0));
+            }
+        }
+        outsets
+    }
+
+    pub fn resolve_shape_geo(&self, mut geo: Geo) -> Geo {
+        if let Some(shape) = self.shape.as_ref() {
+            shape.resolve_geo(&mut geo);
+        }
+        geo
+    }
+
     /// Whether any chain carries paint at all.
     #[inline(always)]
     pub fn is_empty(&self) -> bool {
         self.shape.as_ref().is_none_or(|s| s.is_empty())
-            && self.material.as_ref().is_none_or(|m| m.is_empty())
-            && self.overlay.as_ref().is_none_or(|o| o.is_empty())
-            && self.effect.as_ref().is_none_or(|e| e.is_empty())
+            && self.underlay.as_ref().is_none_or(|m| m.is_empty())
+            && self.surface.as_ref().is_none_or(|m| m.is_empty())
+            && self.after_children.as_ref().is_none_or(|o| o.is_empty())
+            && self.composite.as_ref().is_none_or(|e| e.is_empty())
     }
 
     /// Whether the bundle's own semantics demand offscreen isolation.
@@ -38,9 +58,9 @@ impl LayerPaint {
     /// Presence alone is not isolation. A plain chain — shapes, fills, whole
     /// premultiplied stage compositions — produces pixels equivalent to a
     /// layer stamped over transparent and composited back, so it paints
-    /// directly into its parent pass (`DrawMaterial`). Isolation is forced
-    /// only when the bundle reads beyond itself: the backdrop (`Effect`,
-    /// non-separable blend modes), an overlay pass drawn above the node's
+    /// directly into its parent pass (`DrawSurface`). Isolation is forced
+    /// only when the bundle reads beyond itself: the backdrop (`composite`,
+    /// non-separable blend modes), an after-children pass drawn above the node's
     /// children, or an author-declared isolation (`NodeStyle::has_layer`,
     /// checked by the compiler alongside this predicate).
     ///
@@ -49,24 +69,28 @@ impl LayerPaint {
     /// on the other's vocabulary.
     #[inline(always)]
     pub fn requires_isolation(&self) -> bool {
-        self.effect.as_ref().is_some_and(|e| !e.is_empty())
-            || self.overlay.is_some()
+        self.composite.as_ref().is_some_and(|e| !e.is_empty())
+            || self.after_children.is_some()
+            || self.underlay.as_ref().is_some_and(|m| {
+                !m.is_empty() && m.stages().iter().any(|st| st.requires_backdrop())
+            })
             || self
                 .shape
                 .as_ref()
                 .is_some_and(|s| !s.is_empty() && s.stages.iter().any(|st| st.requires_backdrop()))
-            || self.material.as_ref().is_some_and(|m| {
+            || self.surface.as_ref().is_some_and(|m| {
                 !m.is_empty() && m.stages().iter().any(|st| st.requires_backdrop())
             })
     }
 
-    /// Identity of all four chains, for cross-frame cache keys.
+    /// Identity of every phase chain, for cross-frame cache keys.
     #[inline]
     pub fn ptr_eq(&self, other: &Self) -> bool {
-        self.shape == other.shape
-            && self.material == other.material
-            && self.overlay == other.overlay
-            && self.effect == other.effect
+        self.underlay == other.underlay
+            && self.shape == other.shape
+            && self.surface == other.surface
+            && self.after_children == other.after_children
+            && self.composite == other.composite
     }
 }
 
@@ -74,9 +98,10 @@ impl fmt::Debug for LayerPaint {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("LayerPaint")
             .field("shape", &self.shape)
-            .field("material", &self.material)
-            .field("overlay", &self.overlay)
-            .field("effect", &self.effect)
+            .field("underlay", &self.underlay)
+            .field("surface", &self.surface)
+            .field("after_children", &self.after_children)
+            .field("composite", &self.composite)
             .finish()
     }
 }

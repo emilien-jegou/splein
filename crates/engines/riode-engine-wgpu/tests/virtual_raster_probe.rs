@@ -42,10 +42,10 @@ fn build_scene(offset: f32, rows: std::ops::Range<usize>) -> Scene {
     let mut scene = Scene::new();
 
     let mut page = scene.new_chunk(ResolvedRect::new(0.0, 0.0, W as f32, H as f32), Point::ZERO);
-    page.push(SceneCommand::DrawMaterial {
+    page.push(SceneCommand::DrawSurface {
         rect: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
         paint: riode::foundation::LayerPaint {
-            material: Some(Fill::solid(PAGE).into()),
+            surface: Some(Fill::solid(PAGE).into()),
             ..Default::default()
         },
     });
@@ -62,10 +62,10 @@ fn build_scene(offset: f32, rows: std::ops::Range<usize>) -> Scene {
             .intersect(&ResolvedRect::new(0.0, 0.0, W as f32, VIEW_H));
         let mut row = scene.new_chunk(bounds, Point::new(0.0, y));
         row.inherited_clips = clips.clone();
-        row.push(SceneCommand::DrawMaterial {
+        row.push(SceneCommand::DrawSurface {
             rect: ResolvedRect::new(0.0, 0.0, W as f32, ROW_H),
             paint: riode::foundation::LayerPaint {
-                material: Some(Fill::solid(bg_for(i)).into()),
+                surface: Some(Fill::solid(bg_for(i)).into()),
                 ..Default::default()
             },
         });

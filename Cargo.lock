@@ -953,6 +953,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "demo3"
+version = "0.2.0"
+dependencies = [
+ "riode-engine-wgpu",
+ "riode-primitives",
+ "riode-shared",
+ "tracing",
+]
+
+[[package]]
 name = "derive-where"
 version = "1.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2348,6 +2358,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "motion_accordion"
+version = "0.2.0"
+dependencies = [
+ "riode-engine-wgpu",
+ "riode-primitives",
+ "riode-shared",
+ "tracing",
+]
+
+[[package]]
+name = "motion_reorder"
+version = "0.2.0"
+dependencies = [
+ "riode-engine-wgpu",
+ "riode-primitives",
+ "riode-shared",
+ "tracing",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3709,6 +3739,16 @@ dependencies = [
  "byteorder-lite",
  "log",
  "xxhash-rust",
+]
+
+[[package]]
+name = "shadow_lab"
+version = "0.2.0"
+dependencies = [
+ "riode-engine-wgpu",
+ "riode-primitives",
+ "riode-shared",
+ "tracing",
 ]
 
 [[package]]

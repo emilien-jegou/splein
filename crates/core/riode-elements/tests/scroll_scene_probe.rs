@@ -39,7 +39,7 @@ fn row(index: usize) -> Element {
     group()
         .width(Size::Fill)
         .height(ROW_H)
-        .material(Material::empty())
+        .surface(Material::empty())
         .child(
             text(format!("row {index:02} — pack my box"))
                 .size(14.0)
@@ -153,7 +153,7 @@ fn scroll_rows_stay_in_scene() {
         engine.frame();
         let (bg, glyphs) = rows_present(&engine, s);
         // Expectations after de-coupling the probe from riode-primitives: the
-        // rows carry empty materials (no DrawMaterial stamp — that is the
+        // rows carry empty surfaces (no DrawSurface stamp — that is the
         // raster probe's business, in the wgpu crate, against hand-built
         // scenes), so the instrument here is GLYPH presence per band.
         // Glyphs must emit whenever the row's text line (~18px tall at the

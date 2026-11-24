@@ -2,7 +2,7 @@
 
 use crate::glyph::raster::GlyphRasterizer;
 use crate::glyph::{quantize_raster_scale, quantize_y};
-use riode::foundation::{Color, LayerPaint, Point, ResolvedRect, Transform};
+use riode::foundation::{Color, Geo, LayerPaint, Point, ResolvedRect, Transform};
 use riode::scene::command::SceneCommand;
 use riode::scene::{
     quantize_quarter, PlacedClip, PlacedGlyphs, PlacedImage, PlacedLayer, PlacedMaterial, SceneSink,
@@ -32,8 +32,9 @@ pub enum Op {
     /// A non-isolated material chain stamped as one composed-shader draw
     /// straight into the current pass. The layer pair (`BeginLayer`/
     /// `EndLayer`) is reserved for chains whose semantics demand isolation.
-    MaterialDirect {
+    SurfaceDirect {
         region: ResolvedRect,
+        underlay_region: ResolvedRect,
         paint: LayerPaint,
         scissor: Option<ResolvedRect>,
     },
@@ -48,6 +49,7 @@ pub enum Op {
     /// Opens an offscreen layer carrying the node's paint bundle.
     BeginLayer {
         region: ResolvedRect,
+        surface_region: ResolvedRect,
         paint: LayerPaint,
     },
     /// Closes the innermost layer: draws overlay before close, and
@@ -57,6 +59,7 @@ pub enum Op {
         count: u32,
         scissor: Option<ResolvedRect>,
         region: ResolvedRect,
+        surface_region: ResolvedRect,
         paint: LayerPaint,
     },
 }
@@ -69,6 +72,7 @@ pub enum Op {
 /// never composited — blanking every frame after the first.
 struct LayerStackEntry {
     region: ResolvedRect,
+    surface_region: ResolvedRect,
     paint: LayerPaint,
     empty: bool,
 }
@@ -487,7 +491,8 @@ impl SceneSink for WgpuSink<'_> {
 
     fn begin_layer(&mut self, layer: &PlacedLayer) {
         let t = self.batch.device_tx(&layer.transform);
-        let region = transform_region(t, &layer.rect);
+        let surface_region = transform_region(t, &layer.rect);
+        let region = underlay_region(t, &layer.rect, &layer.paint);
 
         // A degenerate (zero-area) layer paints nothing and cannot isolate
         // children meaningfully: emit no ops at all, but keep the stack entry
@@ -495,6 +500,7 @@ impl SceneSink for WgpuSink<'_> {
         if region.width <= 0.0 || region.height <= 0.0 {
             self.batch.layer_stack.push(LayerStackEntry {
                 region,
+                surface_region,
                 paint: layer.paint.clone(),
                 empty: true,
             });
@@ -503,10 +509,12 @@ impl SceneSink for WgpuSink<'_> {
 
         self.batch.ops.push(Op::BeginLayer {
             region,
+            surface_region,
             paint: layer.paint.clone(),
         });
         self.batch.layer_stack.push(LayerStackEntry {
             region,
+            surface_region,
             paint: layer.paint.clone(),
             empty: false,
         });
@@ -521,10 +529,11 @@ impl SceneSink for WgpuSink<'_> {
             return;
         }
         let region = entry.region;
+        let surface_region = entry.surface_region;
         let scissor = self.batch.clip.current();
 
         // Expand quad if an effect is present so distortions don't clip at layout edges
-        let margin = if entry.paint.effect.is_some() {
+        let margin = if entry.paint.composite.is_some() {
             32.0
         } else {
             0.0
@@ -548,6 +557,7 @@ impl SceneSink for WgpuSink<'_> {
             count,
             scissor,
             region: entry.region,
+            surface_region,
             paint: entry.paint,
         });
     }
@@ -562,6 +572,7 @@ impl SceneSink for WgpuSink<'_> {
     fn material(&mut self, m: &PlacedMaterial) {
         let t = self.batch.device_tx(&m.transform);
         let region = transform_region(t, &m.rect);
+        let underlay_region = underlay_region(t, &m.rect, &m.paint);
         // Degenerate region: nothing to stamp (mirrors the empty-layer rule).
         if region.width <= 0.0 || region.height <= 0.0 {
             return;
@@ -570,11 +581,12 @@ impl SceneSink for WgpuSink<'_> {
         // the stamp scissored to the region, composited scissored to the
         // ancestor clip — the visible result is the intersection.
         let scissor = match self.batch.clip.current() {
-            Some(clip) => Some(clip.intersect(&region)),
-            None => Some(region),
+            Some(clip) => Some(clip.intersect(&underlay_region)),
+            None => Some(underlay_region),
         };
-        self.batch.ops.push(Op::MaterialDirect {
+        self.batch.ops.push(Op::SurfaceDirect {
             region,
+            underlay_region,
             paint: m.paint.clone(),
             scissor,
         });
@@ -597,6 +609,18 @@ impl SceneSink for WgpuSink<'_> {
             1.0,
         );
     }
+}
+
+fn underlay_region(tx: Transform, rect: &ResolvedRect, paint: &LayerPaint) -> ResolvedRect {
+    let geo = Geo::new(rect.width, rect.height, [0.0; 4], 0.0);
+    let [left, top, right, bottom] = paint.underlay_outsets(&geo);
+    let expanded = ResolvedRect::new(
+        rect.x - left,
+        rect.y - top,
+        rect.width + left + right,
+        rect.height + top + bottom,
+    );
+    transform_region(tx, &expanded)
 }
 
 impl Default for Batch {

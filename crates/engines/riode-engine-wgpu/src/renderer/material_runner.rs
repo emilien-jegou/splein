@@ -18,15 +18,59 @@ pub struct MaterialRunner<'a> {
 
 #[bon]
 impl<'a> MaterialRunner<'a> {
-    pub fn draw_material(
+    /// Draws the underlay phase before a node's own surface.
+    pub fn draw_underlay(
+        &self,
+        materials: &mut MaterialPipelineCache,
+        pass: &mut wgpu::RenderPass<'_>,
+        draw_region: &ResolvedRect,
+        content_region: &ResolvedRect,
+        paint: &LayerPaint,
+    ) {
+        let Some(underlay) = paint.underlay.as_ref() else {
+            return;
+        };
+        let mut underlay_paint = LayerPaint::default();
+        underlay_paint.shape = paint.shape.clone();
+        underlay_paint.surface = Some(underlay.clone());
+        let dpr = self.scale.max(f32::EPSILON);
+        let stage_geo = paint.resolve_shape_geo(riode::foundation::Geo::new(
+            content_region.width / dpr,
+            content_region.height / dpr,
+            [0.0; 4],
+            0.0,
+        ));
+        self.draw_surface_with_geo(
+            materials,
+            pass,
+            draw_region,
+            &underlay_paint,
+            Some(stage_geo),
+            Some(content_region),
+        );
+    }
+
+    pub fn draw_surface(
         &self,
         materials: &mut MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
         region: &ResolvedRect,
         paint: &LayerPaint,
     ) {
+        self.draw_surface_with_geo(materials, pass, region, paint, None, None);
+    }
+
+    fn draw_surface_with_geo(
+        &self,
+        materials: &mut MaterialPipelineCache,
+        pass: &mut wgpu::RenderPass<'_>,
+        region: &ResolvedRect,
+        paint: &LayerPaint,
+        stage_geo: Option<riode::foundation::Geo>,
+        content_region: Option<&ResolvedRect>,
+    ) {
         let has_shape = paint.shape.as_ref().is_some_and(|s| !s.is_empty());
-        let has_material = paint.material.as_ref().is_some_and(|m| !m.is_empty());
+        let has_material = paint.surface.as_ref().is_some_and(|m| !m.is_empty());
         if !has_shape && !has_material {
             return;
         }
@@ -50,7 +94,10 @@ impl<'a> MaterialRunner<'a> {
             self.sw as f32,
             self.sh as f32,
             self.scale,
-            0.0f32,
+            content_region.map_or(0.0, |r| r.x - region.x),
+            content_region.map_or(0.0, |r| r.y - region.y),
+            content_region.map_or(region.width, |r| r.width),
+            content_region.map_or(region.height, |r| r.height),
         ];
         self.gpu.queue.write_buffer(
             &self.buffers.material_geo_buf,
@@ -63,8 +110,9 @@ impl<'a> MaterialRunner<'a> {
             let u_offset = self.buffers.alloc_uniform_offset(u_size);
             let mut uniform_bytes = vec![0u8; u_size];
 
-            let geo =
-                riode::foundation::Geo::new(region.width, region.height, [0.0; 4], self.scale);
+            let geo = stage_geo.unwrap_or_else(|| {
+                riode::foundation::Geo::new(region.width, region.height, [0.0; 4], self.scale)
+            });
             riode_primitives::write_material_uniforms(paint, &geo, &mut uniform_bytes);
 
             self.gpu.queue.write_buffer(
@@ -96,20 +144,20 @@ impl<'a> MaterialRunner<'a> {
         }
     }
 
-    pub fn draw_overlay(
+    pub fn draw_after_children(
         &self,
         materials: &mut MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
         region: &ResolvedRect,
         paint: &LayerPaint,
     ) {
-        let Some(overlay) = paint.overlay.as_ref() else {
+        let Some(after_children) = paint.after_children.as_ref() else {
             return;
         };
-        if overlay.is_empty() {
+        if after_children.is_empty() {
             return;
         }
-        let composed = materials.compose_overlay(paint);
+        let composed = materials.compose_after_children(paint);
         let entry = materials.get_or_create(
             &self.gpu.device,
             &self.buffers.material_geo_buf,
@@ -129,6 +177,9 @@ impl<'a> MaterialRunner<'a> {
             self.sh as f32,
             self.scale,
             0.0f32,
+            0.0f32,
+            region.width,
+            region.height,
         ];
         self.gpu.queue.write_buffer(
             &self.buffers.material_geo_buf,
@@ -143,7 +194,7 @@ impl<'a> MaterialRunner<'a> {
 
             let geo =
                 riode::foundation::Geo::new(region.width, region.height, [0.0; 4], self.scale);
-            riode_primitives::write_overlay_uniforms(paint, &geo, &mut uniform_bytes);
+            riode_primitives::write_after_children_uniforms(paint, &geo, &mut uniform_bytes);
 
             self.gpu.queue.write_buffer(
                 &self.buffers.material_uniform_buf,

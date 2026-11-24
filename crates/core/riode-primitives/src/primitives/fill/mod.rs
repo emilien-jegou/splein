@@ -72,7 +72,7 @@ impl Stage for Fill {
 
 impl ApplyGroupProp for Fill {
     fn apply_group(self, paint: &mut LayerPaint) {
-        paint.material = Some(match paint.material.take() {
+        paint.surface = Some(match paint.surface.take() {
             Some(material) => material.with_stage(self),
             None => Material::collect([self]),
         });

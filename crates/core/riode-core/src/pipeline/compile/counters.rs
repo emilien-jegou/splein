@@ -9,7 +9,7 @@ pub struct CompileCounters {
     /// layers the executor must realize (pass boundaries + full-surface
     /// clears per open on the wgpu path).
     pub layers_opened: usize,
-    /// `DrawMaterial` ops emitted this frame: direct material stamps
+    /// `DrawSurface` ops emitted this frame: direct surface stamps
     /// (no offscreen).
-    pub material_draws: usize,
+    pub surface_draws: usize,
 }

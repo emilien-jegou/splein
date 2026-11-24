@@ -27,10 +27,11 @@ fn read_boot_chrome(runner: &dyn BuildRunner) -> (HotWindowInfo, String) {
 }
 
 fn placeholder() -> impl IntoElement {
-    group()
-        .width(400.0)
-        .height(300.0)
-        .children([text::build().child("building hot-ui…").size(16.0)])
+    view! {
+        <g w={400.0} h={300.0}>
+            <text s={16.0}>"building hot-ui…"</text>
+        </g>
+    }
 }
 
 #[no_mangle]

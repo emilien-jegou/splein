@@ -288,7 +288,7 @@ pub(crate) fn scroll_thumb(
             h={height}
             x={x}
             y={y}
-            material_opt={thumb_fill}
+            surface_opt={thumb_fill}
             visible={move || max_visible.get() > 0.0 && op_visible.get() > 0.0}
             on_click_handled={move |_| Propagation::Stop}
             on_pointer_enter={move |_: &HoverInfo| hover_thumb_enter.set(true)}

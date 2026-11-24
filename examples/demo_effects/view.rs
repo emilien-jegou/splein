@@ -1,5 +1,5 @@
 use riode::dsl::{ApplyGroupProp, IntoElement};
-use riode::foundation::{Effect, EffectStage, Geo, LayerPaint, Overlay, Stage};
+use riode::foundation::{AfterChildren, Effect, EffectStage, Geo, LayerPaint, Stage};
 use riode::prelude::*;
 use riode_primitives::props::{blend, fill, rounded, squircle};
 
@@ -23,7 +23,7 @@ impl InvertGlowEffect {
 
 impl ApplyGroupProp for InvertGlowEffect {
     fn apply_group(self, paint: &mut LayerPaint) {
-        paint.effect = Some(match paint.effect.take() {
+        paint.composite = Some(match paint.composite.take() {
             Some(effect) => effect.with_stage(self),
             None => Effect::from(self),
         });
@@ -71,9 +71,9 @@ impl GoldBorderOverlay {
 
 impl ApplyGroupProp for GoldBorderOverlay {
     fn apply_group(self, paint: &mut LayerPaint) {
-        paint.overlay = Some(match paint.overlay.take() {
-            Some(overlay) => overlay.with_stage(self),
-            None => Overlay::from(self),
+        paint.after_children = Some(match paint.after_children.take() {
+            Some(after_children) => after_children.with_stage(self),
+            None => AfterChildren::from(self),
         });
     }
 }
@@ -164,7 +164,7 @@ pub fn build_ui() -> impl IntoElement {
                     </text>
                 </g>
 
-                // Card 2: Overlay running AFTER children, clipped to Squircle
+                // Card 2: after-children phase, clipped to the squircle
                 <g
                     col
                     w={210.0}

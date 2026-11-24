@@ -20,9 +20,9 @@ impl LayerId {
 
 /// Abstract display list drawing and state transformation commands.
 ///
-/// The purge removed `DrawRect`, `DrawShadow`, `PushOpacity`/`PopOpacity`
-/// and every `radius` field: a node paints exactly one thing, its
-/// [`Material`] layer, plus glyph-run/image/svg content. Clips are square.
+/// A node's phase-ordered paint travels with layer commands; direct surface
+/// draws use [`SceneCommand::DrawSurface`]. Glyph runs and images remain
+/// separate content commands. Clips are square.
 #[derive(Clone, Debug)]
 pub enum SceneCommand {
     PushTransform(Transform),
@@ -45,10 +45,10 @@ pub enum SceneCommand {
         rect: ResolvedRect,
         image: ImageSource,
     },
-    /// A material chain stamped as one direct draw (no isolation needed —
+    /// A surface chain stamped as one direct draw (no isolation needed —
     /// see [`LayerPaint::requires_isolation`]). Isolation chains keep
     /// `BeginLayer`/`EndLayer`.
-    DrawMaterial {
+    DrawSurface {
         rect: ResolvedRect,
         paint: LayerPaint,
     },
@@ -69,7 +69,7 @@ impl SceneCommand {
         matches!(
             self,
             SceneCommand::DrawImage { .. }
-                | SceneCommand::DrawMaterial { .. }
+                | SceneCommand::DrawSurface { .. }
                 | SceneCommand::DrawGlyphs { .. }
         )
     }
@@ -107,22 +107,24 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 8u8.hash(&mut h);
                 id.0.hash(&mut h);
                 rect_bits(rect).hash(&mut h);
+                hash_chain(paint.underlay.as_ref().map(|c| &c.stages), &mut h);
                 hash_chain(paint.shape.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.material.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.overlay.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.effect.as_ref().map(|c| &c.stages), &mut h);
+                hash_chain(paint.surface.as_ref().map(|c| &c.stages), &mut h);
+                hash_chain(paint.after_children.as_ref().map(|c| &c.stages), &mut h);
+                hash_chain(paint.composite.as_ref().map(|c| &c.stages), &mut h);
             }
             SceneCommand::EndLayer { id } => {
                 9u8.hash(&mut h);
                 id.0.hash(&mut h);
             }
-            SceneCommand::DrawMaterial { rect, paint } => {
+            SceneCommand::DrawSurface { rect, paint } => {
                 12u8.hash(&mut h);
                 rect_bits(rect).hash(&mut h);
+                hash_chain(paint.underlay.as_ref().map(|c| &c.stages), &mut h);
                 hash_chain(paint.shape.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.material.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.overlay.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.effect.as_ref().map(|c| &c.stages), &mut h);
+                hash_chain(paint.surface.as_ref().map(|c| &c.stages), &mut h);
+                hash_chain(paint.after_children.as_ref().map(|c| &c.stages), &mut h);
+                hash_chain(paint.composite.as_ref().map(|c| &c.stages), &mut h);
             }
             SceneCommand::DrawImage { rect, image } => {
                 11u8.hash(&mut h);

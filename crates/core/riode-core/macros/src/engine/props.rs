@@ -140,42 +140,92 @@ pub fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> {
         }
         let setter = if f.optional {
             let inner = strip_outer_option(t).unwrap();
-            quote! {
-                pub fn #n(mut self, v: impl ::std::convert::Into<#inner>) -> Self {
-                    self.#n = Some(Some(v.into()));
-                    self
+            if is_number_type(&inner) {
+                quote! {
+                    pub fn #n(mut self, v: impl ::riode::reactive::prop::IntoPropValue<#inner>) -> Self {
+                        self.#n = Some(Some(v.into_prop_value().evaluate()));
+                        self
+                    }
+                }
+            } else {
+                quote! {
+                    pub fn #n(mut self, v: impl ::std::convert::Into<#inner>) -> Self {
+                        self.#n = Some(Some(v.into()));
+                        self
+                    }
                 }
             }
         } else {
-            quote! {
-                pub fn #n(mut self, v: impl ::std::convert::Into<#t>) -> Self {
-                    self.#n = Some(v.into());
-                    self
+            if is_number_type(t) {
+                quote! {
+                    pub fn #n(mut self, v: impl ::riode::reactive::prop::IntoPropValue<#t>) -> Self {
+                        self.#n = Some(v.into_prop_value().evaluate());
+                        self
+                    }
+                }
+            } else {
+                quote! {
+                    pub fn #n(mut self, v: impl ::std::convert::Into<#t>) -> Self {
+                        self.#n = Some(v.into());
+                        self
+                    }
                 }
             }
         };
         let when = format_ident!("__when_{}", n);
         let conditional_setter = if f.optional {
             let inner = strip_outer_option(t).unwrap();
-            quote! {
-                pub fn #when(
-                    mut self,
-                    condition: impl Fn() -> bool + 'static,
-                    v: impl ::std::convert::Into<#inner>,
-                ) -> Self {
-                    self.#when.push((::std::boxed::Box::new(condition), Some(v.into())));
-                    self
+            if is_number_type(&inner) {
+                quote! {
+                    pub fn #when(
+                        mut self,
+                        condition: impl Fn() -> bool + 'static,
+                        v: impl ::riode::reactive::prop::IntoPropValue<#inner>,
+                    ) -> Self {
+                        self.#when.push((
+                            ::std::boxed::Box::new(condition),
+                            Some(v.into_prop_value().evaluate()),
+                        ));
+                        self
+                    }
+                }
+            } else {
+                quote! {
+                    pub fn #when(
+                        mut self,
+                        condition: impl Fn() -> bool + 'static,
+                        v: impl ::std::convert::Into<#inner>,
+                    ) -> Self {
+                        self.#when.push((::std::boxed::Box::new(condition), Some(v.into())));
+                        self
+                    }
                 }
             }
         } else {
-            quote! {
-                pub fn #when(
-                    mut self,
-                    condition: impl Fn() -> bool + 'static,
-                    v: impl ::std::convert::Into<#t>,
-                ) -> Self {
-                    self.#when.push((::std::boxed::Box::new(condition), v.into()));
-                    self
+            if is_number_type(t) {
+                quote! {
+                    pub fn #when(
+                        mut self,
+                        condition: impl Fn() -> bool + 'static,
+                        v: impl ::riode::reactive::prop::IntoPropValue<#t>,
+                    ) -> Self {
+                        self.#when.push((
+                            ::std::boxed::Box::new(condition),
+                            v.into_prop_value().evaluate(),
+                        ));
+                        self
+                    }
+                }
+            } else {
+                quote! {
+                    pub fn #when(
+                        mut self,
+                        condition: impl Fn() -> bool + 'static,
+                        v: impl ::std::convert::Into<#t>,
+                    ) -> Self {
+                        self.#when.push((::std::boxed::Box::new(condition), v.into()));
+                        self
+                    }
                 }
             }
         };
@@ -435,6 +485,21 @@ fn strip_outer_option(ty: &Type) -> Option<Type> {
         }
     }
     None
+}
+
+fn is_number_type(ty: &Type) -> bool {
+    let Type::Path(path) = ty else {
+        return false;
+    };
+    let Some(segment) = path.path.segments.last() else {
+        return false;
+    };
+    matches!(
+        segment.ident.to_string().as_str(),
+        "u8" | "u16" | "u32" | "u64" | "u128" | "usize" |
+        "i8" | "i16" | "i32" | "i64" | "i128" | "isize" |
+        "f32" | "f64"
+    ) && matches!(segment.arguments, syn::PathArguments::None)
 }
 
 fn type_has_elided_lifetime(ty: &Type) -> bool {

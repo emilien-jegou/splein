@@ -214,7 +214,7 @@ pub fn run_frame_passes(
             stacking_contexts_count: 0,
             context_bounds: Vec::new(),
             layers_opened: 0,
-            material_draws: 0,
+            surface_draws: 0,
         }
     } else {
         let _span = tracing::info_span!("Pass::Compile").entered();
@@ -236,7 +236,7 @@ pub fn run_frame_passes(
             comp.cached_chunks_reused,
             comp.new_commands_emitted,
             comp.layers_opened,
-            comp.material_draws,
+            comp.surface_draws,
         ),
     );
     let t_compile = t2.elapsed();
@@ -284,7 +284,7 @@ pub fn run_frame_passes(
             commands_emitted: comp.new_commands_emitted,
             context_bounds: comp.context_bounds,
             layers_opened: comp.layers_opened,
-            material_draws: comp.material_draws,
+            surface_draws: comp.surface_draws,
         },
         renderer: Default::default(),
         sink: crate::scene::sink_ignored_counts(),

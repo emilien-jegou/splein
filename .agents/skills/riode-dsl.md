@@ -48,8 +48,8 @@ All properties in Riode accept literals, static values, reactive signals (`Signa
 | :--- | :--- | :--- |
 | `width={100.0}` | `Prop::Static(Size::Fixed(100.0))` | None |
 | `width="fill"` | `Prop::Static(Size::Fill)` | None |
-| `material={Fill::solid(0xFFFFFF)}` | `Prop::Static(Material)` | None |
-| `material={my_signal}` | `Prop::Dynamic(Rc<dyn Fn() -> T>)` | Subscribes **Paint Observer** |
+| `surface={Fill::solid(0xFFFFFF)}` | `Prop::Static(Material)` | None |
+| `surface={my_signal}` | `Prop::Dynamic(Rc<dyn Fn() -> T>)` | Subscribes **Paint Observer** |
 | `width={my_width_signal}` | `Prop::Dynamic(Rc<dyn Fn() -> T>)` | Subscribes **Layout Observer** |
 
 *Optimization*: Layout observers invalidate measurement/geometry. Paint observers invalidate shaders/colors/uniforms. Changing a button's color or material never triggers layout recalculation.
@@ -64,7 +64,7 @@ Components are ordinary Rust functions annotated with `#[component]`. They gener
 #[component(name = "my_app::Card")]
 pub fn Card(title: String, children: Vec<Element>) -> impl IntoElement {
     view! {
-        <Group shape={Shape::rounded(12.0)} material={Fill::solid(0x313244)}>
+<Group shape={Shape::rounded(12.0)} surface={Fill::solid(0x313244)}>
             <Text>{title}</Text>
             {children}
         </Group>
@@ -122,22 +122,24 @@ view! {
 
 ---
 
-## 5. Container Visual Model: The 4 Properties
+## 5. Container Visual Model: Paint Phases
 
-Every layout container (`<Group>`) supports four distinct visual properties. All accept a single item or a collection list (`[...]`).
+Every layout container (`<Group>`) exposes paint by when it runs in the layer cycle. Draw phases accept a single item or a collection list (`[...]`).
 
 ```rust
 <Group
     shape={Shape::squircle(24.0)}
-    material=[
-        Shadow::drop(16.0, 8.0),
+    underlay=[
+        // Drawn before the surface; a shadow renderer can use this phase.
+    ]
+    surface=[
         Glass::frosted(12.0),
         Fill::solid(0xFF8800).blend(BlendMode::ColorDodge),
     ]
-    overlay=[
+    after_children=[
         GoldBorderOverlay,
     ]
-    effect={[
+    composite={[
         Effect::wave(10.0, 5.0),
         BlendMode::Screen,
     ]}
@@ -151,9 +153,10 @@ Every layout container (`<Group>`) supports four distinct visual properties. All
 | Prop | Execution Phase | Reads | Purpose & Operational Details |
 | :--- | :--- | :--- | :--- |
 | **`shape`** | Setup | Geometry / SDF | Defines mathematical boundaries as analytic Signed Distance Fields (SDF) with unit gradient ($|\nabla d| = 1$). Writes scalar distance to `FragmentPayload.dist` (`dist < 0` inside, `dist > 0` outside). Anti-aliasing is subpixel algebraic filtering (`clamp(0.5 - dist, 0.0, 1.0)`). Allocates 0 MSAA buffers. <br>• `Shape::rect()`<br>• `Shape::rounded(16.0)`<br>• `Shape::squircle(24.0)` |
-| **`material`** | Before Children | Backdrop + Shape | Renders what the container is *made of*. Evaluates `payload.dist` and accumulates **premultiplied linear RGBA** color into `payload.color`. Executes *before* children draw. Can sample underlying backdrop for glass/refraction. Re-collecting a list allocates an immutable `Arc` chain ($O(1)$ pointer-diffing). <br>• `Fill::solid(0x313244)`<br>• `Glass::frosted(12.0)`<br>• `Shadow::drop(16.0, 8.0)` |
-| **`overlay`** *(opt)* | After Children | Children + Shape | Renders *after* children have drawn, but is strictly **clipped to the container's `shape`** using subpixel anti-aliasing. Ideal for inner borders, mouse hover highlights, focus rings, or sheens. |
-| **`effect`** | Layer Composite | Flattened Subtree | Acts as a *lens* over the container and everything inside it. **Fused into a single pass** (zero intermediate offscreen passes). Executes stages sequentially (e.g., UV distortion $\rightarrow$ color grading $\rightarrow$ backdrop blend). |
+| **`underlay`** | Before Surface | Node shape | Draws before the node's own surface and children. Intended for content behind the node; outward shadows additionally need expanded bounds and a dedicated renderer. |
+| **`surface`** | Before Children | Backdrop + Shape | Renders what the container is *made of*. Evaluates `payload.dist` and accumulates **premultiplied linear RGBA** color into `payload.color`. Can sample underlying backdrop for glass/refraction. |
+| **`after_children`** | After Children | Children + Shape | Renders after children have drawn and is clipped to the node's shape. Useful for inner borders or sheens. |
+| **`composite`** | Layer Composite | Flattened Subtree / Backdrop | Runs post-processing and layer blend work as the isolated layer is composited back into its parent. |
 
 ---
 
@@ -165,14 +168,14 @@ Blending is computed in WGSL shaders, enabling non-linear modes (Overlay, SoftLi
 `Normal`, `Multiply`, `Screen`, `Overlay`, `Darken`, `Lighten`, `ColorDodge`, `ColorBurn`, `HardLight`, `SoftLight`, `Difference`, `Exclusion`, `Hue`, `Saturation`, `Color`, `Luminosity`, `Additive`.
 
 ### Usage Contexts
-1. **Surface Blending**: Attach `.blend(BlendMode::...)` to any material or overlay stage. Blends against the accumulated result of earlier stages in the stack (`payload.color`), falling back to backdrop if empty.
+1. **Surface Blending**: Attach `.blend(BlendMode::...)` to a surface or after-children stage. Blends against the accumulated result of earlier stages in the stack (`payload.color`), falling back to backdrop if empty.
    ```rust
    Fill::solid(0xFF8800).blend(BlendMode::ColorDodge)
    ```
-2. **Subtree / Effect Blending**: Pass a `BlendMode` directly into `effect[...]` to set how a flattened subtree mixes into its parent backdrop. Evaluated in authored order.
+2. **Subtree / Composite Blending**: Pass a `BlendMode` directly into `composite[...]` to set how a flattened subtree mixes into its parent backdrop. Evaluated in authored order.
    ```rust
-   <Group effect={BlendMode::Multiply}> ... </Group>
-   <Group effect={[Effect::wave(10.0, 5.0), BlendMode::Screen]}> ... </Group>
+    <Group composite={BlendMode::Multiply}> ... </Group>
+    <Group composite={[Effect::wave(10.0, 5.0), BlendMode::Screen]}> ... </Group>
    ```
 3. **Leaf Element Blending**: Text, Images, and SVGs accept a `blend` property.
    ```rust

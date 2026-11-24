@@ -286,28 +286,40 @@ impl ChunkCache {
             // non-rebaseable (`rebaseable_stream`), so `rebase_for`
             // rejects the chunk and it re-emits fresh. Pass through for
             // exhaustiveness; a stale params index is never read.
-            Op::BeginLayer { region, paint } => Op::BeginLayer { region, paint },
+            Op::BeginLayer {
+                region,
+                surface_region,
+                paint,
+            } => Op::BeginLayer {
+                region,
+                surface_region,
+                paint,
+            },
             Op::EndLayer {
                 start,
                 count,
                 scissor,
                 region,
+                surface_region,
                 paint,
             } => Op::EndLayer {
                 start,
                 count,
                 scissor,
                 region,
+                surface_region,
                 paint,
             },
             // Material stamps carry a generated quad (no buffer range) and
             // a self-contained paint bundle: nothing to rebase.
-            Op::MaterialDirect {
+            Op::SurfaceDirect {
                 region,
+                underlay_region,
                 paint,
                 scissor,
-            } => Op::MaterialDirect {
+            } => Op::SurfaceDirect {
                 region,
+                underlay_region,
                 paint,
                 scissor,
             },
@@ -350,26 +362,38 @@ impl ChunkCache {
                 scissor,
                 bind: bind - image_bind_base,
             },
-            Op::BeginLayer { region, paint } => Op::BeginLayer { region, paint },
+            Op::BeginLayer {
+                region,
+                surface_region,
+                paint,
+            } => Op::BeginLayer {
+                region,
+                surface_region,
+                paint,
+            },
             Op::EndLayer {
                 start,
                 count,
                 scissor,
                 region,
+                surface_region,
                 paint,
             } => Op::EndLayer {
                 start: start - rect_base,
                 count,
                 scissor,
                 region,
+                surface_region,
                 paint,
             },
-            Op::MaterialDirect {
+            Op::SurfaceDirect {
                 region,
+                underlay_region,
                 paint,
                 scissor,
-            } => Op::MaterialDirect {
+            } => Op::SurfaceDirect {
                 region,
+                underlay_region,
                 paint,
                 scissor,
             },

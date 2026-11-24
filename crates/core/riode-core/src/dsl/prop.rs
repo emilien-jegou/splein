@@ -1,8 +1,8 @@
 // Responsibility: Declarative UI conversions from foundation types into dynamic properties.
 
 use crate::foundation::{
-    Alignment, BlendMode, Color, Direction, Distribution, Effect, EffectStage, Gap, Geo, GeoFn,
-    LayoutPresence, Margin, Material, Overlay, ShapeContainer, Size, Stage, Transform,
+    AfterChildren, Alignment, BlendMode, Color, Direction, Distribution, Effect, EffectStage, Gap,
+    Geo, GeoFn, LayoutPresence, Margin, Material, ShapeContainer, Size, Stage, Transform,
 };
 use crate::reactive::computed::Computed;
 pub use crate::reactive::prop::{IntoProp, Prop};
@@ -135,15 +135,15 @@ impl IntoProp<ShapeContainer> for Vec<Box<dyn Stage>> {
     }
 }
 
-impl<T: Stage, const N: usize> IntoProp<Overlay> for [T; N] {
-    fn into_prop(self) -> Prop<Overlay> {
-        Prop::Static(Overlay::from(self))
+impl<T: Stage, const N: usize> IntoProp<AfterChildren> for [T; N] {
+    fn into_prop(self) -> Prop<AfterChildren> {
+        Prop::Static(AfterChildren::from(self))
     }
 }
 
-impl IntoProp<Overlay> for Vec<Box<dyn Stage>> {
-    fn into_prop(self) -> Prop<Overlay> {
-        Prop::Static(Overlay::from_boxes(self))
+impl IntoProp<AfterChildren> for Vec<Box<dyn Stage>> {
+    fn into_prop(self) -> Prop<AfterChildren> {
+        Prop::Static(AfterChildren::from_boxes(self))
     }
 }
 
@@ -177,8 +177,8 @@ impl IntoProp<Material> for Material {
     }
 }
 
-impl IntoProp<Overlay> for Overlay {
-    fn into_prop(self) -> Prop<Overlay> {
+impl IntoProp<AfterChildren> for AfterChildren {
+    fn into_prop(self) -> Prop<AfterChildren> {
         Prop::Static(self)
     }
 }

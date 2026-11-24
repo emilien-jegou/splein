@@ -58,7 +58,7 @@ pub struct FrameRecord {
     pub commands: u64,
     pub cached_chunks: u64,
     pub layers: u64,
-    pub material_draws: u64,
+    pub surface_draws: u64,
     pub renderer_uploaded_bytes: Option<u64>,
     pub renderer_chunk_cache_hits: Option<u64>,
     pub renderer_chunk_cache_misses: Option<u64>,
@@ -1300,7 +1300,7 @@ impl BenchExtension {
             commands: compile.commands_emitted as u64,
             cached_chunks: compile.cached_chunks as u64,
             layers: compile.layers_opened as u64,
-            material_draws: compile.material_draws as u64,
+            surface_draws: compile.surface_draws as u64,
             renderer_uploaded_bytes: diagnostics.renderer.uploaded_bytes,
             renderer_chunk_cache_hits: diagnostics.renderer.chunk_cache_hits,
             renderer_chunk_cache_misses: diagnostics.renderer.chunk_cache_misses,
@@ -1369,7 +1369,7 @@ fn writer_loop(
             "commands",
             "cached_chunks",
             "layers",
-            "material_draws",
+            "surface_draws",
             "renderer_uploaded_bytes",
             "renderer_chunk_cache_hits",
             "renderer_chunk_cache_misses",
@@ -1812,7 +1812,7 @@ fn collect_frame_metrics(
     collect!(commands);
     collect!(cached_chunks);
     collect!(layers);
-    collect!(material_draws);
+    collect!(surface_draws);
     collect_optional!(renderer_uploaded_bytes);
     collect_optional!(renderer_chunk_cache_hits);
     collect_optional!(renderer_chunk_cache_misses);

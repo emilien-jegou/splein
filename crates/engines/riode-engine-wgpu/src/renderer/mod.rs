@@ -507,7 +507,7 @@ impl WgpuRenderer {
                 let (materials, glyphs, images) = chunk.commands.iter().fold(
                     (0usize, 0usize, 0usize),
                     |(materials, glyphs, images), cmd| match cmd {
-                        riode::scene::SceneCommand::DrawMaterial { .. } => {
+                        riode::scene::SceneCommand::DrawSurface { .. } => {
                             (materials + 1, glyphs, images)
                         }
                         riode::scene::SceneCommand::DrawGlyphs { .. } => {

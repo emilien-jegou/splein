@@ -173,6 +173,42 @@ impl LayoutNode {
         }
     }
 
+    /// Painted bounds include underlay stages that extend beyond the node box.
+    /// Hit testing intentionally continues to use `compute_visual_bounds`.
+    pub fn compute_paint_bounds(
+        &self,
+        tx: &Transform,
+        active_clip: Option<ResolvedRect>,
+    ) -> ResolvedRect {
+        let geo = self.geo();
+        let [left, top, right, bottom] = self.style.paint.underlay_outsets(&geo);
+        let x = -left;
+        let y = -top;
+        let width = geo.width() + left + right;
+        let height = geo.height() + top + bottom;
+        let corners = [
+            Point::new(x, y),
+            Point::new(x + width, y),
+            Point::new(x, y + height),
+            Point::new(x + width, y + height),
+        ];
+        let (mut min_x, mut min_y, mut max_x, mut max_y) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for corner in corners {
+            let p = tx.transform_point(corner);
+            min_x = min_x.min(p.x);
+            min_y = min_y.min(p.y);
+            max_x = max_x.max(p.x);
+            max_y = max_y.max(p.y);
+        }
+        let bounds = ResolvedRect::new(
+            min_x - Self::AA_PAD,
+            min_y - Self::AA_PAD,
+            max_x - min_x + 2.0 * Self::AA_PAD,
+            max_y - min_y + 2.0 * Self::AA_PAD,
+        );
+        active_clip.map_or(bounds, |clip| bounds.intersect(&clip))
+    }
+
     fn project_aa(tx: &Transform, x: f32, y: f32, w: f32, h: f32, pad: f32) -> ResolvedRect {
         let corners = [
             Point::new(x, y),

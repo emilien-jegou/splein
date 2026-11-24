@@ -635,7 +635,7 @@ impl Engine {
                 diag.compile.commands_emitted,
                 diag.compile.cached_chunks,
                 diag.compile.layers_opened,
-                diag.compile.material_draws,
+                diag.compile.surface_draws,
                 report.duration.as_secs_f64() * 1000.0,
                 report
                     .error

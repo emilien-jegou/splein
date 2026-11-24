@@ -22,6 +22,14 @@ pub trait Stage: 'static {
     fn blend_mode(&self) -> crate::foundation::blend::BlendMode {
         crate::foundation::blend::BlendMode::Normal
     }
+    /// Logical-pixel underlay outsets in `[left, top, right, bottom]` order.
+    /// Stages that paint outside their node (for example box shadows) override
+    /// this so culling, damage, and the backend draw region include those pixels.
+    fn underlay_outsets(&self, _geo: &Geo) -> [f32; 4] {
+        [0.0; 4]
+    }
+    /// Applies shape-specific resolved geometry to a `Geo` snapshot.
+    fn resolve_geo(&self, _geo: &mut Geo) {}
 }
 
 /// A stage wrapper that attaches a shader-level blend mode.
@@ -45,6 +53,12 @@ impl<S: Stage> Stage for BlendedStage<S> {
     }
     fn blend_mode(&self) -> crate::foundation::blend::BlendMode {
         self.mode
+    }
+    fn underlay_outsets(&self, geo: &Geo) -> [f32; 4] {
+        self.stage.underlay_outsets(geo)
+    }
+    fn resolve_geo(&self, geo: &mut Geo) {
+        self.stage.resolve_geo(geo)
     }
 }
 
@@ -88,7 +102,7 @@ impl Material {
         }
     }
 
-    /// Builds a chain from already-boxed stages (the `material=[…]` list form).
+    /// Builds a chain from already-boxed stages (the `surface=[…]` list form).
     pub fn from_boxes(stages: Vec<Box<dyn Stage>>) -> Self {
         Self {
             stages: Arc::new(stages.into_iter().map(Arc::from).collect()),
@@ -184,7 +198,7 @@ impl<S: Stage> From<S> for Material {
     }
 }
 
-/// `material={|geo: &Geo| …}`: the macro wraps the closure so it re-evaluates
+/// `surface={|geo: &Geo| …}`: the macro wraps the closure so it re-evaluates
 /// per frame against the fresh `Geo`.
 pub struct GeoFn<F>(pub F);
 
@@ -207,5 +221,12 @@ where
 
     fn requires_backdrop(&self) -> bool {
         (self.0)(&Geo::default()).requires_backdrop()
+    }
+    fn underlay_outsets(&self, geo: &Geo) -> [f32; 4] {
+        (self.0)(geo).underlay_outsets(geo)
+    }
+
+    fn resolve_geo(&self, geo: &mut Geo) {
+        (self.0)(geo).resolve_geo(geo)
     }
 }

@@ -411,26 +411,122 @@ impl From<String> for Shadow {
     }
 }
 
+const SHADOW_STAGE_WGSL: &str = r#"
+fn shadow_sd_round_box(p: vec2<f32>, half_size: vec2<f32>, radii: vec4<f32>) -> f32 {
+    var radius = radii.x;
+    if (p.x >= 0.0 && p.y >= 0.0) {
+        radius = radii.z;
+    } else if (p.x >= 0.0) {
+        radius = radii.y;
+    } else if (p.y >= 0.0) {
+        radius = radii.w;
+    }
+    radius = clamp(radius, 0.0, min(half_size.x, half_size.y));
+    let q = abs(p) - half_size + vec2<f32>(radius);
+    return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+}
+
+fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: ShadowUniforms) {
+    if (uniforms.params.w > 0.5) {
+        return;
+    }
+    let dpr = geo.dpr;
+    let content_origin = vec2<f32>(geo.content_x, geo.content_y);
+    let content_size = vec2<f32>(geo.content_width, geo.content_height);
+    let center = content_origin + content_size * 0.5;
+    let spread = uniforms.params.x * dpr;
+    let half_size = max(content_size * 0.5 + vec2<f32>(spread), vec2<f32>(0.0));
+    let radii = max(uniforms.radii * dpr + vec4<f32>(spread), vec4<f32>(0.0));
+    let count = u32(clamp(uniforms.params.y, 0.0, 6.0));
+    var coverage = 0.0;
+    for (var i = 0u; i < 6u; i = i + 1u) {
+        if (i >= count) {
+            break;
+        }
+        let offset = uniforms.layers[i * 2u];
+        let details = uniforms.layers[i * 2u + 1u];
+        let point = (*payload).pos - center - offset.xy * dpr;
+        let distance = shadow_sd_round_box(point, half_size, radii);
+        let sigma = max(offset.z * dpr, 0.0);
+        var layer_coverage = clamp(0.5 - distance, 0.0, 1.0);
+        if (sigma > 0.0 && distance > 0.0) {
+            layer_coverage = exp(-0.5 * distance * distance / (sigma * sigma));
+        }
+        let layer_alpha = clamp(layer_coverage * details.x, 0.0, 1.0);
+        coverage = layer_alpha + coverage * (1.0 - layer_alpha);
+    }
+
+    if (uniforms.params.z > 0.5) {
+        let inside_distance = shadow_sd_round_box((*payload).pos - center, content_size * 0.5, uniforms.radii * dpr);
+        let interior = clamp(0.5 - inside_distance, 0.0, 1.0);
+        coverage = interior * (1.0 - coverage);
+    }
+
+    let alpha = clamp(coverage * uniforms.color.a, 0.0, 1.0);
+    (*payload).color = vec4<f32>(uniforms.color.rgb * alpha, alpha);
+}
+"#;
+
+const SHADOW_UNIFORM_BYTES: usize = 240;
+
 impl Stage for Shadow {
     fn wgsl_source(&self) -> &'static str {
-        crate::primitives::fill::FILL_WGSL
+        SHADOW_STAGE_WGSL
     }
 
     fn uniform_size(&self) -> usize {
-        16 // vec4<f32> (RGBA)
+        SHADOW_UNIFORM_BYTES
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        // Linear RGB (see fill::write_uniforms for the boundary contract).
+    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
+        let mut values = [0.0f32; SHADOW_UNIFORM_BYTES / 4];
         let lin = self.color.to_linear();
-        let c = [lin.r, lin.g, lin.b, lin.a];
-        for (i, val) in c.iter().enumerate() {
-            buffer[i * 4..(i + 1) * 4].copy_from_slice(&val.to_ne_bytes());
+        values[0..4].copy_from_slice(&[lin.r, lin.g, lin.b, lin.a]);
+        values[4..8].copy_from_slice(&[
+            self.spread,
+            self.layers.len().min(6) as f32,
+            if self.inset { 1.0 } else { 0.0 },
+            if self.shape == ShadowShape::Alpha {
+                1.0
+            } else {
+                0.0
+            },
+        ]);
+        values[8..12].copy_from_slice(&geo.corners);
+        for (index, layer) in self.layers.iter().take(6).enumerate() {
+            let (offset_x, offset_y) = self.layer_offset(&LightEnvironment::DEFAULT, layer);
+            let vector = 12 + index * 8;
+            values[vector..vector + 4].copy_from_slice(&[
+                offset_x,
+                offset_y,
+                layer.softness,
+                layer.extent,
+            ]);
+            values[vector + 4..vector + 8].copy_from_slice(&[layer.opacity, 0.0, 0.0, 0.0]);
+        }
+        for (index, value) in values.iter().enumerate() {
+            buffer[index * 4..(index + 1) * 4].copy_from_slice(&value.to_ne_bytes());
         }
     }
 
     fn requires_backdrop(&self) -> bool {
         false
+    }
+
+    fn underlay_outsets(&self, _geo: &Geo) -> [f32; 4] {
+        if self.inset || self.shape == ShadowShape::Alpha {
+            return [0.0; 4];
+        }
+        let mut outsets = [0.0f32; 4];
+        for layer in self.layers.iter().take(6) {
+            let (dx, dy) = self.layer_offset(&LightEnvironment::DEFAULT, layer);
+            let pad = (self.spread + layer.extent.max(3.0 * layer.softness.max(0.5))).max(0.0);
+            outsets[0] = outsets[0].max(pad - dx);
+            outsets[1] = outsets[1].max(pad - dy);
+            outsets[2] = outsets[2].max(pad + dx);
+            outsets[3] = outsets[3].max(pad + dy);
+        }
+        outsets
     }
 }
 

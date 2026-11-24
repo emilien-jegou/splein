@@ -613,7 +613,7 @@ impl Primitive for TextLeaf {
 impl TextLeaf {
     /// Emits a shaped run: selection highlight bands, then glyphs.
     ///
-    /// Core contributes geometry only — one `DrawMaterial` stamp per
+    /// Core contributes geometry only — one `DrawSurface` stamp per
     /// overlapped line, carrying whatever material stages the caller authored
     /// on `selection_fill` (concrete fill stages live in `riode-primitives`). The
     /// bands are plain normal-blend chains: no backdrop, no overlay, so they
@@ -634,10 +634,10 @@ impl TextLeaf {
                 focus: sel.focus,
             };
             for band in selection_rects(layout, &config.content, &text_sel) {
-                chunk_ctx.command(SceneCommand::DrawMaterial {
+                chunk_ctx.command(SceneCommand::DrawSurface {
                     rect: band,
                     paint: LayerPaint {
-                        material: Some(fill.clone()),
+                        surface: Some(fill.clone()),
                         ..LayerPaint::default()
                     },
                 });

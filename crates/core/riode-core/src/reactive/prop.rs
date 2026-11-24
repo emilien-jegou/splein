@@ -125,6 +125,20 @@ impl IntoPropValue<f32> for f32 {
     }
 }
 
+macro_rules! impl_integer_f32_prop_value {
+    ($($number:ty),* $(,)?) => {
+        $(
+            impl IntoPropValue<f32> for $number {
+                fn into_prop_value(self) -> Prop<f32> {
+                    Prop::Static(self as f32)
+                }
+            }
+        )*
+    };
+}
+
+impl_integer_f32_prop_value!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize);
+
 impl IntoPropValue<bool> for bool {
     fn into_prop_value(self) -> Prop<bool> {
         Prop::Static(self)
@@ -334,9 +348,23 @@ macro_rules! impl_int_prop_value {
 }
 
 impl_int_prop_value! {
-    i32 => u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize;
-    u32 => u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize;
+    i32 => u8, u16, u32, u64, u128, usize, i8, i16, i64, i128, isize;
+    u32 => u8, u16, u64, u128, usize, i8, i16, i32, i64, i128, isize;
 }
+
+macro_rules! impl_identity_int_prop_value {
+    ($($number:ty),* $(,)?) => {
+        $(
+            impl IntoPropValue<$number> for $number {
+                fn into_prop_value(self) -> Prop<$number> {
+                    Prop::Static(self)
+                }
+            }
+        )*
+    };
+}
+
+impl_identity_int_prop_value!(u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize);
 
 impl IntoProp<i32> for i32 {
     fn into_prop(self) -> Prop<i32> {

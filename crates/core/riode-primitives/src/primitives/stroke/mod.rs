@@ -1,6 +1,6 @@
 // Single responsibility: Stroke/border shader stage conforming to the Section 3 RFC contract.
 
-use riode::foundation::{Color, Geo, Material, Overlay, Stage};
+use riode::foundation::{AfterChildren, Color, Geo, Material, Stage};
 use riode::reactive::prop::{IntoProp, Prop};
 
 pub const STROKE_WGSL: &str = r#"
@@ -76,8 +76,8 @@ impl IntoProp<Material> for Stroke {
     }
 }
 
-impl IntoProp<Overlay> for Stroke {
-    fn into_prop(self) -> Prop<Overlay> {
-        Prop::Static(Overlay::collect([self]))
+impl IntoProp<AfterChildren> for Stroke {
+    fn into_prop(self) -> Prop<AfterChildren> {
+        Prop::Static(AfterChildren::collect([self]))
     }
 }

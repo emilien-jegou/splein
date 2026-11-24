@@ -10,7 +10,7 @@ use crate::primitives::Fill;
 use crate::primitives::Opacity;
 use crate::primitives::Squircle;
 use riode::dsl::ApplyGroupProp;
-use riode::foundation::{BlendMode, Color, Effect, LayerPaint, Overlay};
+use riode::foundation::{AfterChildren, BlendMode, Color, Effect, LayerPaint};
 use riode_elements_macros::ViewProps;
 
 pub use crate::primitives::fill::fill;
@@ -30,7 +30,7 @@ impl BlendProp {
 
 impl ApplyGroupProp for BlendProp {
     fn apply_group(self, paint: &mut LayerPaint) {
-        paint.effect = Some(match paint.effect.take() {
+        paint.composite = Some(match paint.composite.take() {
             Some(effect) => effect.with_stage(self.0),
             None => Effect::from(self.0),
         });
@@ -50,7 +50,7 @@ impl OpacityProp {
 
 impl ApplyGroupProp for OpacityProp {
     fn apply_group(self, paint: &mut LayerPaint) {
-        paint.effect = Some(match paint.effect.take() {
+        paint.composite = Some(match paint.composite.take() {
             Some(effect) => effect.with_stage(self.0),
             None => Effect::from(self.0),
         });
@@ -70,9 +70,9 @@ impl StrokeProp {
 
 impl ApplyGroupProp for StrokeProp {
     fn apply_group(self, paint: &mut LayerPaint) {
-        paint.overlay = Some(match paint.overlay.take() {
-            Some(overlay) => overlay.with_stage(self.0),
-            None => Overlay::from(self.0),
+        paint.after_children = Some(match paint.after_children.take() {
+            Some(after_children) => after_children.with_stage(self.0),
+            None => AfterChildren::from(self.0),
         });
     }
 }

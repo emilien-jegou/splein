@@ -61,6 +61,10 @@ impl Stage for RoundedRect {
             buffer[i * 4..(i + 1) * 4].copy_from_slice(&val.to_ne_bytes());
         }
     }
+
+    fn resolve_geo(&self, geo: &mut Geo) {
+        geo.corners = self.radius;
+    }
 }
 
 impl ApplyGroupProp for RoundedRect {

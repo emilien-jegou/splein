@@ -216,7 +216,7 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
                 image,
                 transform: stack.transform(),
             }),
-            SceneCommand::DrawMaterial { rect, paint } => {
+            SceneCommand::DrawSurface { rect, paint } => {
                 sink.material(&PlacedMaterial {
                     rect: *rect,
                     paint,

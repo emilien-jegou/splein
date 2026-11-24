@@ -42,22 +42,27 @@ fn paint_signature(paint: &LayerPaint) -> u64 {
     let mut hasher = rustc_hash::FxHasher::default();
     let pointers = [
         paint
+            .underlay
+            .as_ref()
+            .map(|chain| Arc::as_ptr(&chain.stages) as usize)
+            .unwrap_or(0),
+        paint
             .shape
             .as_ref()
             .map(|chain| Arc::as_ptr(&chain.stages) as usize)
             .unwrap_or(0),
         paint
-            .material
+            .surface
             .as_ref()
             .map(|chain| Arc::as_ptr(&chain.stages) as usize)
             .unwrap_or(0),
         paint
-            .overlay
+            .after_children
             .as_ref()
             .map(|chain| Arc::as_ptr(&chain.stages) as usize)
             .unwrap_or(0),
         paint
-            .effect
+            .composite
             .as_ref()
             .map(|chain| Arc::as_ptr(&chain.stages) as usize)
             .unwrap_or(0),
@@ -119,7 +124,7 @@ impl MaterialPipelineCache {
         composed
     }
 
-    pub fn compose_overlay(&mut self, paint: &LayerPaint) -> MaterialComposition {
+    pub fn compose_after_children(&mut self, paint: &LayerPaint) -> MaterialComposition {
         let signature = paint_signature(paint);
         if let Some(cached) = self
             .overlay_compositions
@@ -133,7 +138,7 @@ impl MaterialPipelineCache {
         {
             return cached;
         }
-        let composed = Arc::new(riode_primitives::compose_overlay_shader(paint));
+        let composed = Arc::new(riode_primitives::compose_after_children_shader(paint));
         remember_composition(
             &mut self.overlay_compositions,
             &mut self.overlay_composition_count,
@@ -239,7 +244,7 @@ fn create_material_pipeline(
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
                 has_dynamic_offset: true,
-                min_binding_size: wgpu::BufferSize::new(32),
+                min_binding_size: wgpu::BufferSize::new(48),
             },
             count: None,
         }],
@@ -253,7 +258,7 @@ fn create_material_pipeline(
             resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                 buffer: material_geo_buf,
                 offset: 0,
-                size: wgpu::BufferSize::new(32),
+                size: wgpu::BufferSize::new(48),
             }),
         }],
     });

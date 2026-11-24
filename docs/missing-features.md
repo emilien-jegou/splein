@@ -33,8 +33,8 @@ means a visual concept that has a Rust API and is consumed by the rasterizer.
 
 ## Shadows & Effects
 
-- **high** — ~~Inset box-shadow~~ — DONE: `Shadow::inset()` / `.inset_if()` + `inset` literal keyword; tiny-skia inverts interior coverage, wgpu masks in the shadow shader. CSS parity (positive offset_y darkens the top).
-- **high** — drop-shadow filter / true Alpha silhouette — IMPLEMENTED, AWAITING HUMAN EYES: Alpha shadows force a layer; engines stash `DrawShadow`, cast silhouette→blur→tint→offset onto the parent behind the content (`BeginLayer.shadow_pad`, `shadow_lab` circle row; inset/no-offscreen fall back to Box; spread ignored). `filter: drop-shadow()` literal not added.
+- **high** — Inset box-shadow — WGPU underlay path now carries the `Shadow` stage before the surface; inset coverage is included. Awaiting human visual validation.
+- **high** — Drop-shadow filter / true Alpha silhouette — WGPU Box underlays now expand compile, damage, and draw bounds and shade up to six shadow layers. The alpha-silhouette variant and CSS `filter: drop-shadow()` are not implemented. Awaiting human visual validation; do not treat build success as visual proof.
 - **high** — Layer blur / background blur — ~~layer blur~~ DONE via the filter chain (`Filter::blur`, both engines; wgpu blur visually OPEN, TEMP(diag) markers armed — magenta composite tint, on-change sigma prints, committed in `1e674cbf`); background blur (sampling behind the element) still open, see Backdrop filters.
 - **high** — CSS element filters — DONE: blur/saturate/brightness/contrast/hue-rotate, combined one-blur-one-matrix chain, `SceneCommand::BeginLayer` filter arg, `filter_lab` demo. tiny-skia validated by eye; wgpu color filters validated, wgpu blur under investigation.
 - **high** — Backdrop filters — `backdrop-filter: blur()` for frosted-glass effects that sample what's behind the element.
