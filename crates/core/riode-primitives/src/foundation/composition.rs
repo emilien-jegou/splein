@@ -399,7 +399,13 @@ fn fs_main(in: Vout) -> @location(0) vec4<f32> {
         let aligned_size = (size + 15) & !15;
         let src = stage.wgsl_source();
         if src.contains("effect_apply_color") {
-            if size > 0 {
+            if src.contains("uniforms: GlassUniforms") {
+                wgsl.push_str(&format!(
+                    "    let u_{idx} = GlassUniforms(uniforms.data[{vec4_offset}], uniforms.data[{}], uniforms.data[{}]);\n    src_col = effect_{idx}_apply_color(src_col, sample_pos, geo, u_{idx});\n",
+                    vec4_offset + 1,
+                    vec4_offset + 2,
+                ));
+            } else if size > 0 {
                 wgsl.push_str(&format!(
                     "    src_col = effect_{idx}_apply_color(src_col, sample_pos, geo, uniforms.data[{vec4_offset}]);\n"
                 ));
@@ -450,12 +456,13 @@ fn fs_main(in: Vout) -> @location(0) vec4<f32> {
 }
 
 pub fn write_effect_uniforms(paint: &LayerPaint, geo: &Geo, buffer: &mut [u8]) -> usize {
+    let resolved_geo = paint.resolve_shape_geo(*geo);
     let mut offset = 0;
     if let Some(eff) = paint.composite.as_ref() {
         for stage in eff.stages() {
             let size = stage.uniform_size();
             if size > 0 {
-                stage.write_uniforms(geo, &mut buffer[offset..offset + size]);
+                stage.write_uniforms(&resolved_geo, &mut buffer[offset..offset + size]);
                 let aligned = (size + 15) & !15;
                 offset += aligned;
             }

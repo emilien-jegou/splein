@@ -426,6 +426,25 @@ fn shadow_sd_round_box(p: vec2<f32>, half_size: vec2<f32>, radii: vec4<f32>) -> 
     return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - radius;
 }
 
+fn shadow_accumulate_layer(
+    point: vec2<f32>,
+    half_size: vec2<f32>,
+    radii: vec4<f32>,
+    offset: vec4<f32>,
+    details: vec4<f32>,
+    current: f32,
+    dpr: f32,
+) -> f32 {
+    let distance = shadow_sd_round_box(point - offset.xy * dpr, half_size, radii);
+    let sigma = max(offset.z * dpr, 0.0);
+    var layer_coverage = clamp(0.5 - distance, 0.0, 1.0);
+    if (sigma > 0.0 && distance > 0.0) {
+        layer_coverage = exp(-0.5 * distance * distance / (sigma * sigma));
+    }
+    let layer_alpha = clamp(layer_coverage * details.x, 0.0, 1.0);
+    return layer_alpha + current * (1.0 - layer_alpha);
+}
+
 fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: ShadowUniforms) {
     if (uniforms.params.w > 0.5) {
         return;
@@ -437,23 +456,25 @@ fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: ShadowUniforms
     let spread = uniforms.params.x * dpr;
     let half_size = max(content_size * 0.5 + vec2<f32>(spread), vec2<f32>(0.0));
     let radii = max(uniforms.radii * dpr + vec4<f32>(spread), vec4<f32>(0.0));
-    let count = u32(clamp(uniforms.params.y, 0.0, 6.0));
     var coverage = 0.0;
-    for (var i = 0u; i < 6u; i = i + 1u) {
-        if (i >= count) {
-            break;
-        }
-        let offset = uniforms.layers[i * 2u];
-        let details = uniforms.layers[i * 2u + 1u];
-        let point = (*payload).pos - center - offset.xy * dpr;
-        let distance = shadow_sd_round_box(point, half_size, radii);
-        let sigma = max(offset.z * dpr, 0.0);
-        var layer_coverage = clamp(0.5 - distance, 0.0, 1.0);
-        if (sigma > 0.0 && distance > 0.0) {
-            layer_coverage = exp(-0.5 * distance * distance / (sigma * sigma));
-        }
-        let layer_alpha = clamp(layer_coverage * details.x, 0.0, 1.0);
-        coverage = layer_alpha + coverage * (1.0 - layer_alpha);
+    let point = (*payload).pos - center;
+    if (uniforms.params.y > 0.0) {
+        coverage = shadow_accumulate_layer(point, half_size, radii, uniforms.layers[0], uniforms.layers[1], coverage, dpr);
+    }
+    if (uniforms.params.y > 1.0) {
+        coverage = shadow_accumulate_layer(point, half_size, radii, uniforms.layers[2], uniforms.layers[3], coverage, dpr);
+    }
+    if (uniforms.params.y > 2.0) {
+        coverage = shadow_accumulate_layer(point, half_size, radii, uniforms.layers[4], uniforms.layers[5], coverage, dpr);
+    }
+    if (uniforms.params.y > 3.0) {
+        coverage = shadow_accumulate_layer(point, half_size, radii, uniforms.layers[6], uniforms.layers[7], coverage, dpr);
+    }
+    if (uniforms.params.y > 4.0) {
+        coverage = shadow_accumulate_layer(point, half_size, radii, uniforms.layers[8], uniforms.layers[9], coverage, dpr);
+    }
+    if (uniforms.params.y > 5.0) {
+        coverage = shadow_accumulate_layer(point, half_size, radii, uniforms.layers[10], uniforms.layers[11], coverage, dpr);
     }
 
     if (uniforms.params.z > 0.5) {

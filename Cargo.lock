@@ -2140,6 +2140,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
+name = "liquid_glass"
+version = "0.2.0"
+dependencies = [
+ "riode-engine-wgpu",
+ "riode-primitives",
+ "riode-shared",
+ "tracing",
+]
+
+[[package]]
 name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3497,6 +3507,7 @@ dependencies = [
 name = "riode-primitives"
 version = "0.2.0"
 dependencies = [
+ "bon",
  "riode-core",
  "riode-elements-macros",
  "rustc-hash 2.1.3",

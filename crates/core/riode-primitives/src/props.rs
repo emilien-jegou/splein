@@ -14,6 +14,7 @@ use riode::foundation::{AfterChildren, BlendMode, Color, Effect, LayerPaint};
 use riode_elements_macros::ViewProps;
 
 pub use crate::primitives::fill::fill;
+pub use crate::primitives::glass::glass;
 pub use crate::primitives::shapes::rounded_rect::rounded;
 pub use crate::primitives::shapes::squircle::squircle;
 

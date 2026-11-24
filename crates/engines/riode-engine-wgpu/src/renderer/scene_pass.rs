@@ -247,7 +247,13 @@ impl<'a> ScenePassExecutor<'a> {
                     paint,
                 } => {
                     drop(pass.take());
-                    self.execute_begin_layer(enc_ptr, &mut root_layer_regions, region, paint);
+                    self.execute_begin_layer(
+                        enc_ptr,
+                        &mut root_layer_regions,
+                        region,
+                        surface_region,
+                        paint,
+                    );
                     let slot = self.layers.stack.last().unwrap().slot;
                     let layer_view = &self.layers.pool[slot].view;
                     let mut p = unsafe {
@@ -313,7 +319,14 @@ impl<'a> ScenePassExecutor<'a> {
                     }
                     drop(pass.take());
                     pass = self.execute_end_layer(
-                        enc_ptr, &runner, &mut kept, scissor, region, paint, *start, *count,
+                        enc_ptr,
+                        &runner,
+                        &mut kept,
+                        scissor,
+                        surface_region,
+                        paint,
+                        *start,
+                        *count,
                     );
                     last_scissor = None;
                     last_pipeline = None;
@@ -401,6 +414,7 @@ impl<'a> ScenePassExecutor<'a> {
         enc_ptr: *mut wgpu::CommandEncoder,
         root_layer_regions: &mut Vec<ResolvedRect>,
         region: &ResolvedRect,
+        surface_region: &ResolvedRect,
         paint: &riode::foundation::LayerPaint,
     ) {
         let needs_bd = paint
@@ -431,7 +445,8 @@ impl<'a> ScenePassExecutor<'a> {
                 None => &self.gpu.persistent,
             };
             let bd_slot = slot + 1;
-            let margin = 32.0f32;
+            let margin =
+                super::effect_backdrop_margin(paint, surface_region, self.scale);
             let rx = (region.x - margin).max(0.0).floor() as u32;
             let ry = (region.y - margin).max(0.0).floor() as u32;
             let rw = (((region.x + region.width + margin).ceil() as u32).saturating_sub(rx))
@@ -477,7 +492,7 @@ impl<'a> ScenePassExecutor<'a> {
         runner: &MaterialRunner<'_>,
         kept: &mut Vec<wgpu::BindGroup>,
         scissor: &Option<ResolvedRect>,
-        region: &ResolvedRect,
+        surface_region: &ResolvedRect,
         paint: &riode::foundation::LayerPaint,
         start: u32,
         count: u32,
@@ -516,7 +531,7 @@ impl<'a> ScenePassExecutor<'a> {
                     .materials(&mut *self.materials)
                     .pass(&mut p)
                     .kept(kept)
-                    .region(region)
+                    .region(surface_region)
                     .src_view(&layer_slot.view)
                     .dst_view(bd_view)
                     .paint(paint)

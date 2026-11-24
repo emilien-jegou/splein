@@ -8,6 +8,7 @@ license = "OSL-3.0"
 readme = "README.md"
 
 [dependencies]
+bon = "3.10.3"
 riode = { package = "riode-core", path = "../riode-core", version = "0.2.0" }
 riode-elements-macros = { path = "../riode-elements/macros", version = "0.2.0" }
 smallvec = "1.16.1"

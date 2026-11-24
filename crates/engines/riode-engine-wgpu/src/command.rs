@@ -435,6 +435,8 @@ impl Batch {
         queue: &wgpu::Queue,
         device: &wgpu::Device,
         images: &mut crate::image::ImageCache,
+        viewport_width: u32,
+        viewport_height: u32,
     ) {
         let mut sink = WgpuSink {
             batch: self,
@@ -443,6 +445,8 @@ impl Batch {
             queue,
             device,
             images,
+            viewport_width,
+            viewport_height,
         };
         riode::scene::lower_chunk(commands, base, &mut sink);
     }
@@ -455,6 +459,8 @@ pub struct WgpuSink<'a> {
     pub queue: &'a wgpu::Queue,
     pub device: &'a wgpu::Device,
     pub images: &'a mut crate::image::ImageCache,
+    pub viewport_width: u32,
+    pub viewport_height: u32,
 }
 
 /// Transforms a rect's four corners and returns their device-space bounding
@@ -532,17 +538,21 @@ impl SceneSink for WgpuSink<'_> {
         let surface_region = entry.surface_region;
         let scissor = self.batch.clip.current();
 
-        // Expand quad if an effect is present so distortions don't clip at layout edges
-        let margin = if entry.paint.composite.is_some() {
-            32.0
+        let (x0, y0, x1, y1) = if entry.paint.composite.is_some() {
+            (
+                0.0,
+                0.0,
+                self.viewport_width as f32,
+                self.viewport_height as f32,
+            )
         } else {
-            0.0
+            (
+                region.x,
+                region.y,
+                region.x + region.width,
+                region.y + region.height,
+            )
         };
-        let (x0, y0) = (region.x - margin, region.y - margin);
-        let (x1, y1) = (
-            region.x + region.width + margin,
-            region.y + region.height + margin,
-        );
 
         let start = self.batch.rect_verts.len() as u32;
         for (px, py) in [(x0, y0), (x1, y0), (x0, y1), (x1, y0), (x1, y1), (x0, y1)] {

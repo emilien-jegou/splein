@@ -26,6 +26,12 @@ pub trait EffectStage: 'static {
     fn requires_backdrop(&self) -> bool {
         self.blend_mode().is_some_and(|m| !m.is_normal())
     }
+
+    /// Logical-pixel radius needed around an isolated layer when this effect
+    /// samples the parent backdrop.
+    fn backdrop_outsets(&self, _geo: &Geo) -> f32 {
+        0.0
+    }
 }
 
 /// BlendMode acts as a first-class EffectStage:
@@ -108,6 +114,13 @@ impl Effect {
 
     pub fn requires_backdrop(&self) -> bool {
         self.stages.iter().any(|s| s.requires_backdrop())
+    }
+
+    pub fn backdrop_outsets(&self, geo: &Geo) -> f32 {
+        self.stages()
+            .iter()
+            .map(|stage| stage.backdrop_outsets(geo).max(0.0))
+            .fold(0.0, f32::max)
     }
 
     pub fn ptr_eq(&self, other: &Self) -> bool {

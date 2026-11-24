@@ -50,6 +50,7 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("gap", BUILTIN | LITERAL | CONDITIONAL),
     property!("gap_x", BUILTIN | LITERAL | CONDITIONAL),
     property!("gap_y", BUILTIN | LITERAL | CONDITIONAL),
+    property!("glass", LITERAL),
     property!("hit_test", BUILTIN | LITERAL),
     property!("is_overlay", BUILTIN | LITERAL | CONDITIONAL),
     property!("isolate_children", BUILTIN | LITERAL | CONDITIONAL),

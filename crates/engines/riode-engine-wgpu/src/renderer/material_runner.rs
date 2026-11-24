@@ -111,7 +111,13 @@ impl<'a> MaterialRunner<'a> {
             let mut uniform_bytes = vec![0u8; u_size];
 
             let geo = stage_geo.unwrap_or_else(|| {
-                riode::foundation::Geo::new(region.width, region.height, [0.0; 4], self.scale)
+                let dpr = self.scale.max(f32::EPSILON);
+                riode::foundation::Geo::new(
+                    region.width / dpr,
+                    region.height / dpr,
+                    [0.0; 4],
+                    0.0,
+                )
             });
             riode_primitives::write_material_uniforms(paint, &geo, &mut uniform_bytes);
 
@@ -192,8 +198,13 @@ impl<'a> MaterialRunner<'a> {
             let u_offset = self.buffers.alloc_uniform_offset(u_size);
             let mut uniform_bytes = vec![0u8; u_size];
 
-            let geo =
-                riode::foundation::Geo::new(region.width, region.height, [0.0; 4], self.scale);
+            let dpr = self.scale.max(f32::EPSILON);
+            let geo = riode::foundation::Geo::new(
+                region.width / dpr,
+                region.height / dpr,
+                [0.0; 4],
+                0.0,
+            );
             riode_primitives::write_after_children_uniforms(paint, &geo, &mut uniform_bytes);
 
             self.gpu.queue.write_buffer(
@@ -268,7 +279,15 @@ impl<'a> MaterialRunner<'a> {
         let u_size = composed.total_uniform_size.max(16);
         let u_offset = self.buffers.alloc_uniform_offset(u_size);
         let mut uniform_bytes = vec![0u8; u_size];
-        let geo = riode::foundation::Geo::new(region.width, region.height, [0.0; 4], self.scale);
+        // Geo is a logical-pixel layout snapshot; the effect shader's ElementGeo
+        // above remains device-pixel based for texture coordinates.
+        let dpr = self.scale.max(f32::EPSILON);
+        let geo = riode::foundation::Geo::new(
+            region.width / dpr,
+            region.height / dpr,
+            [0.0; 4],
+            0.0,
+        );
         riode_primitives::write_effect_uniforms(paint, &geo, &mut uniform_bytes);
 
         self.gpu.queue.write_buffer(

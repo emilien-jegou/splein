@@ -11,6 +11,7 @@ pub mod if_node;
 pub mod match_node;
 pub mod nested;
 mod prop_value;
+mod glass_props;
 
 pub use ast::element_expr;
 pub use children::is_control_child;
@@ -21,6 +22,7 @@ use quote::quote;
 use rstml::node::Node;
 
 pub fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
+    let tokens = glass_props::rewrite(tokens)?;
     let mut flow = flow::FlowTables::default();
     let rewritten = flow.extract(tokens);
     flow.warn();

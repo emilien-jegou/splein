@@ -25,6 +25,20 @@ use crate::renderer::layers::LayerPool;
 use crate::renderer::readback::ReadbackBuffer;
 use crate::renderer::scene_pass::ScenePassExecutor;
 
+pub(crate) fn effect_backdrop_margin(
+    paint: &riode::foundation::LayerPaint,
+    region: &ResolvedRect,
+    scale: f32,
+) -> f32 {
+    let Some(effect) = paint.composite.as_ref() else {
+        return 0.0;
+    };
+    let dpr = scale.max(f32::EPSILON);
+    let geo =
+        riode::foundation::Geo::new(region.width / dpr, region.height / dpr, [0.0; 4], 0.0);
+    (effect.backdrop_outsets(&geo) * dpr).ceil()
+}
+
 fn replay_cached_chunk(batch: &mut Batch, cached: &CachedChunk) {
     let rect_base = batch.rect_verts.len() as u32;
     let glyph_base = batch.glyph_verts.len() as u32;
@@ -575,6 +589,8 @@ impl WgpuRenderer {
                         &self.gpu.queue,
                         &self.gpu.device,
                         &mut self.images,
+                        self.gpu.config.width,
+                        self.gpu.config.height,
                     );
                     let cached = CachedChunk::new(
                         self.batch.rect_verts[rect_start..].to_vec(),

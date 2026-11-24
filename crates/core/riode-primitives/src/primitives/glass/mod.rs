@@ -22,9 +22,100 @@ pub const W_FROST: usize = 20;
 pub const W_BEER: usize = 28;
 pub const W_FILL: usize = 32;
 
-// Placeholder types moved from riode - glass logic moves to shader crate
-#[derive(Clone, Debug)]
-pub struct Glass;
+use riode::dsl::ApplyGroupProp;
+use riode::foundation::{Effect, EffectStage, Geo, LayerPaint};
+use riode_elements_macros::ViewProps;
+
+pub const FIGMA_GLASS_WGSL: &str = include_str!("figma_glass.wgsl");
+
+/// Figma Glass controls. Builder defaults match the Flutter package defaults.
+#[derive(Clone, Copy, Debug, PartialEq, bon::Builder)]
+pub struct Glass {
+    /// Light angle in degrees; 0° points down from the top, positive clockwise.
+    #[builder(default = -45.0)]
+    pub light_angle: f32,
+    /// Light intensity in 0..1 (Figma's 0..100%).
+    #[builder(default = 0.8)]
+    pub light_intensity: f32,
+    /// Refraction strength in Figma's 0..100 range.
+    #[builder(default = 0.0)]
+    pub refraction: f32,
+    /// Bevel depth in logical pixels, clamped to 0..100 and half the short side.
+    #[builder(default = 20.0)]
+    pub depth: f32,
+    /// RGB dispersion in Figma's 0..100 range.
+    #[builder(default = 0.0)]
+    pub dispersion: f32,
+    /// Frost blur amount in Figma's 0..100 range.
+    #[builder(default = 4.0)]
+    pub frost: f32,
+    /// Refraction spread in Figma's 0..100 range.
+    #[builder(default = 0.0)]
+    pub splay: f32,
+}
+
+impl EffectStage for Glass {
+    fn wgsl_source(&self) -> &'static str {
+        FIGMA_GLASS_WGSL
+    }
+
+    fn uniform_size(&self) -> usize {
+        48
+    }
+
+    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
+        let values = [
+            self.light_angle,
+            self.light_intensity.clamp(0.0, 1.0),
+            self.refraction.clamp(0.0, 100.0) / 100.0,
+            self.depth.clamp(0.0, 100.0),
+            self.dispersion.clamp(0.0, 100.0) / 100.0,
+            self.frost.clamp(0.0, 100.0),
+            self.splay.clamp(0.0, 100.0) / 100.0,
+            geo.exponent,
+            geo.corners[0],
+            geo.corners[1],
+            geo.corners[2],
+            geo.corners[3],
+        ];
+        for (index, value) in values.iter().enumerate() {
+            buffer[index * 4..(index + 1) * 4].copy_from_slice(&value.to_ne_bytes());
+        }
+    }
+
+    fn requires_backdrop(&self) -> bool {
+        true
+    }
+
+    fn backdrop_outsets(&self, geo: &Geo) -> f32 {
+        let bevel = self
+            .depth
+            .clamp(0.0, 100.0)
+            .min(geo.half_min())
+            .max(1.0);
+        // Match RenderGlass's crop pad: bevel reach plus three blur sigmas.
+        bevel + self.frost.clamp(0.0, 100.0) * 0.35 * 3.0 + 1.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, ViewProps)]
+#[prop(name = glass, order = 600, ctor = new, args = Glass)]
+pub struct GlassProp(Glass);
+
+impl GlassProp {
+    pub fn new(settings: Glass) -> Self {
+        Self(settings)
+    }
+}
+
+impl ApplyGroupProp for GlassProp {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        paint.composite = Some(match paint.composite.take() {
+            Some(effect) => effect.with_stage(self.0),
+            None => Effect::collect([self.0]),
+        });
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct GlassStyle;
