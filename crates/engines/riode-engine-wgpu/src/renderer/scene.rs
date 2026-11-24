@@ -1,0 +1,193 @@
+use riode::foundation::{Color, DamageRegion, ResolvedRect};
+use riode::render::BackendError;
+use riode::scene::scene::Scene;
+use tracing::instrument;
+
+use crate::renderer::scene_pass::ScenePassExecutor;
+
+use super::WgpuRenderer;
+
+fn to_wgpu(c: Color) -> wgpu::Color {
+    wgpu::Color {
+        r: c.r as f64,
+        g: c.g as f64,
+        b: c.b as f64,
+        a: c.a as f64,
+    }
+}
+
+/// Clear color for the sRGB-tagged persistent target. wgpu passes clear
+/// values raw to the backend, and Vulkan treats them as LINEAR on sRGB
+/// formats ("clear value being treated as linear if the image is sRGB") —
+/// so the author color converts here, once, like every other pipeline
+/// input. Rendered damage repaints agree (BaseQuads carry linear vertex
+/// colors).
+fn to_wgpu_clear(c: Color) -> wgpu::Color {
+    to_wgpu(c.to_linear())
+}
+
+impl WgpuRenderer {
+    #[instrument(skip_all, fields(clear = %self.clear_next, scale = %self.scale))]
+    pub fn render_scene_offscreen(
+        &mut self,
+        scene: &Scene,
+        base_color: Color,
+        damage: &DamageRegion,
+    ) -> Result<(), BackendError> {
+        self.render_scene_offscreen_inner(scene, base_color, damage, None)
+            .map(|_| ())
+    }
+    pub(super) fn render_scene_offscreen_inner(
+        &mut self,
+        scene: &Scene,
+        base_color: Color,
+        damage: &DamageRegion,
+        present_view: Option<&wgpu::TextureView>,
+    ) -> Result<riode::runtime::RendererCounters, BackendError> {
+        let _raster_batch_probe =
+            riode::runtime::semantic_probe(riode::runtime::Marker::RasterBatch);
+        let clear = if self.clear_next {
+            self.clear_next = false;
+            true
+        } else {
+            damage.is_empty() || std::env::var("RIODE_TEMP_FULL_CLEAR").is_ok()
+        };
+        riode::runtime::frame_trace::event(
+            "raster.begin",
+            format_args!(
+                "clear={clear} scale={:.3} damage={:?} scene_chunks={}",
+                self.scale,
+                damage.rects(),
+                scene.chunks.len(),
+            ),
+        );
+        let stale = std::mem::take(&mut self.layers.stale_root_layers);
+
+        self.buffers.reset_material_cursors();
+        self.atlas.next_frame();
+        self.chunks.next_frame();
+        let cache_hits_before = self.chunks.hits;
+        let cache_misses_before = self.chunks.misses;
+        self.images.next_frame();
+        self.batch.set_scale(self.scale);
+        self.batch
+            .set_viewport(self.gpu.config.width, self.gpu.config.height);
+        self.batch.reset();
+
+        if !clear {
+            self.batch.emit_damage_base(damage, self.scale, base_color);
+            for r in &stale {
+                self.batch.emit_base_rect_dev(r, base_color);
+            }
+        }
+        let mut repaint = DamageRegion::new();
+        for rect in damage.rects() {
+            repaint.push(*rect);
+        }
+        for rect in &stale {
+            repaint.push(ResolvedRect::new(
+                rect.x / self.scale,
+                rect.y / self.scale,
+                rect.width / self.scale,
+                rect.height / self.scale,
+            ));
+        }
+        let measure_renderer_timing = riode::runtime::renderer_timing_enabled();
+        let scene_build_ns = self.rasterize_chunks(
+            scene,
+            damage,
+            &stale,
+            clear,
+            &repaint,
+            measure_renderer_timing,
+        );
+
+        // Resolve the frame's batched atlas uploads before anything submits:
+        // every dirty glyph cell reaches the GPU in one write_texture.
+        let _gpu_upload_probe = riode::runtime::semantic_probe(riode::runtime::Marker::GpuUpload);
+        let upload_started = measure_renderer_timing.then(std::time::Instant::now);
+        self.atlas.flush(&self.gpu.queue);
+
+        let upload_bytes = self.upload_vertex_buffers();
+        drop(_gpu_upload_probe);
+        let upload_cpu_ns =
+            upload_started.map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64);
+
+        let encode_submit_started = measure_renderer_timing.then(std::time::Instant::now);
+        let mut enc = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("riode-frame"),
+            });
+        let load_op = if clear {
+            wgpu::LoadOp::Clear(to_wgpu_clear(base_color))
+        } else {
+            wgpu::LoadOp::Load
+        };
+
+        ScenePassExecutor {
+            gpu: &self.gpu,
+            pipes: &self.pipes,
+            batch: &self.batch,
+            buffers: &self.buffers,
+            layers: &mut self.layers,
+            materials: &mut self.materials,
+            glyph_bg_linear: &self.glyph_bg_linear,
+            glyph_bg_nearest: &self.glyph_bg_nearest,
+            scale: self.scale,
+            sw: self.gpu.config.width.max(1),
+            sh: self.gpu.config.height.max(1),
+        }
+        .execute(&mut enc, load_op);
+
+        if let Some(view) = present_view {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("blit-pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                occlusion_query_set: None,
+                timestamp_writes: None,
+            });
+            pass.set_pipeline(&self.pipes.blit_pipeline);
+            pass.set_bind_group(0, &self.blit_bg, &[]);
+            pass.draw(0..6, 0..1);
+        }
+
+        self.gpu.queue.submit(Some(enc.finish()));
+        let encode_submit_cpu_ns = encode_submit_started
+            .map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64);
+        riode::runtime::frame_trace::event(
+            "raster.end",
+            format_args!(
+                "ops={} rect_vertices={} glyph_vertices={} image_vertices={} upload_bytes={} chunk_cache_hits={} chunk_cache_misses={}",
+                self.batch.ops.len(),
+                self.batch.rect_verts.len(),
+                self.batch.glyph_verts.len(),
+                self.batch.image_verts.len(),
+                upload_bytes,
+                self.chunks.hits - cache_hits_before,
+                self.chunks.misses - cache_misses_before,
+            ),
+        );
+        Ok(riode::runtime::RendererCounters {
+            scene_build_ns,
+            upload_cpu_ns,
+            encode_submit_cpu_ns,
+            uploaded_bytes: Some(upload_bytes as u64),
+            chunk_cache_hits: Some((self.chunks.hits - cache_hits_before) as u64),
+            chunk_cache_misses: Some((self.chunks.misses - cache_misses_before) as u64),
+            scene_ops: Some(self.batch.ops.len() as u64),
+            rect_vertices: Some(self.batch.rect_verts.len() as u64),
+            glyph_vertices: Some(self.batch.glyph_verts.len() as u64),
+            image_vertices: Some(self.batch.image_verts.len() as u64),
+        })
+    }
+}

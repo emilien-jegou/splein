@@ -1,0 +1,249 @@
+use riode::foundation::ResolvedRect;
+use tracing::instrument;
+
+use crate::command::{Batch, Op};
+use crate::context::WgpuContext;
+use crate::material_pipeline::MaterialPipelineCache;
+use crate::pipeline::Pipelines;
+use crate::renderer::buffers::StagingBuffers;
+use crate::renderer::layers::LayerPool;
+use crate::renderer::material_runner::MaterialRunner;
+mod layer_ops;
+mod pass_state;
+mod trace;
+use pass_state::{
+    apply_bind_group_cached, apply_pipeline_cached, apply_scissor_cached, erase_pass,
+};
+pub use pass_state::{apply_scissor, scissor_rect};
+use trace::trace_op;
+
+pub struct ScenePassExecutor<'a> {
+    pub gpu: &'a WgpuContext,
+    pub pipes: &'a Pipelines,
+    pub batch: &'a Batch,
+    pub buffers: &'a StagingBuffers,
+    pub layers: &'a mut LayerPool,
+    pub materials: &'a mut MaterialPipelineCache,
+    pub glyph_bg_linear: &'a wgpu::BindGroup,
+    pub glyph_bg_nearest: &'a wgpu::BindGroup,
+    pub scale: f32,
+    pub sw: u32,
+    pub sh: u32,
+}
+
+impl<'a> ScenePassExecutor<'a> {
+    #[instrument(skip_all, fields(ops = %self.batch.ops.len(), sw = %self.sw, sh = %self.sh))]
+    pub fn execute(
+        mut self,
+        enc: &mut wgpu::CommandEncoder,
+        scene_load: wgpu::LoadOp<wgpu::Color>,
+    ) {
+        let mut root_layer_regions: Vec<ResolvedRect> = Vec::new();
+        let mut kept: Vec<wgpu::BindGroup> = Vec::new();
+        let runner = MaterialRunner {
+            gpu: self.gpu,
+            buffers: self.buffers,
+            effect_sampler: &self.pipes.effect_sampler,
+            scale: self.scale,
+            sw: self.sw,
+            sh: self.sh,
+        };
+
+        let enc_ptr: *mut wgpu::CommandEncoder = enc;
+        let init_pass = unsafe {
+            (&mut *enc_ptr).begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("riode-wgpu-scene"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &self.gpu.persistent_view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: scene_load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                occlusion_query_set: None,
+                timestamp_writes: None,
+            })
+        };
+
+        let mut pass = Some(unsafe { erase_pass(init_pass) });
+        let mut last_scissor = None;
+        let mut last_pipeline = None;
+        let mut last_group0 = None;
+        let mut last_group1 = None;
+
+        let trace_scene_ops = riode::runtime::frame_trace::enabled();
+        for (index, op) in self.batch.ops.iter().enumerate() {
+            if trace_scene_ops {
+                trace_op(index, op, self.sw, self.sh);
+            }
+            match op {
+                Op::BeginLayer {
+                    region,
+                    surface_region,
+                    paint,
+                } => {
+                    drop(pass.take());
+                    self.execute_begin_layer(
+                        enc_ptr,
+                        &mut root_layer_regions,
+                        region,
+                        surface_region,
+                        paint,
+                    );
+                    let slot = self.layers.stack.last().unwrap().slot;
+                    let layer_view = &self.layers.pool[slot].view;
+                    let mut p = unsafe {
+                        (&mut *enc_ptr).begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("riode-wgpu-layer"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view: layer_view,
+                                resolve_target: None,
+                                ops: wgpu::Operations {
+                                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                                    store: wgpu::StoreOp::Store,
+                                },
+                            })],
+                            depth_stencil_attachment: None,
+                            occlusion_query_set: None,
+                            timestamp_writes: None,
+                        })
+                    };
+
+                    if (paint.shape.is_some()
+                        || paint.surface.is_some()
+                        || paint.underlay.is_some())
+                        && apply_scissor_cached(
+                            &mut p,
+                            &Some(*region),
+                            self.sw,
+                            self.sh,
+                            &mut last_scissor,
+                        )
+                    {
+                        runner.draw_underlay(self.materials, &mut p, region, surface_region, paint);
+                        runner.draw_surface(self.materials, &mut p, surface_region, paint);
+                    }
+                    pass = Some(unsafe { erase_pass(p) });
+                    last_scissor = None;
+                    last_pipeline = None;
+                    last_group0 = None;
+                    last_group1 = None;
+                }
+                Op::EndLayer {
+                    start,
+                    count,
+                    scissor,
+                    region: _,
+                    surface_region,
+                    paint,
+                } => {
+                    if paint
+                        .after_children
+                        .as_ref()
+                        .is_some_and(|phase| !phase.is_empty())
+                    {
+                        let p = pass.as_mut().unwrap();
+                        if apply_scissor_cached(
+                            p,
+                            &Some(*surface_region),
+                            self.sw,
+                            self.sh,
+                            &mut last_scissor,
+                        ) {
+                            runner.draw_after_children(self.materials, p, surface_region, paint);
+                        }
+                    }
+                    drop(pass.take());
+                    pass = self.execute_end_layer(
+                        enc_ptr,
+                        &runner,
+                        &mut kept,
+                        scissor,
+                        surface_region,
+                        paint,
+                        *start,
+                        *count,
+                    );
+                    last_scissor = None;
+                    last_pipeline = None;
+                    last_group0 = None;
+                    last_group1 = None;
+                }
+                Op::BaseQuads { start, count } => {
+                    let p = pass.as_mut().unwrap();
+                    if last_scissor != Some((0, 0, self.sw, self.sh)) {
+                        p.set_scissor_rect(0, 0, self.sw, self.sh);
+                        last_scissor = Some((0, 0, self.sw, self.sh));
+                    }
+                    apply_pipeline_cached(p, &self.pipes.rect_replace_pipeline, &mut last_pipeline);
+                    apply_bind_group_cached(p, 0, &self.buffers.ortho_bg, &mut last_group0);
+                    p.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
+                    p.draw(*start..*start + *count, 0..1);
+                }
+                Op::Glyphs {
+                    start,
+                    count,
+                    scissor,
+                    linear,
+                } => {
+                    let p = pass.as_mut().unwrap();
+                    if apply_scissor_cached(p, scissor, self.sw, self.sh, &mut last_scissor) {
+                        apply_pipeline_cached(p, &self.pipes.glyph_pipeline, &mut last_pipeline);
+                        apply_bind_group_cached(p, 0, &self.buffers.ortho_bg, &mut last_group0);
+                        apply_bind_group_cached(
+                            p,
+                            1,
+                            if *linear {
+                                self.glyph_bg_linear
+                            } else {
+                                self.glyph_bg_nearest
+                            },
+                            &mut last_group1,
+                        );
+                        p.set_vertex_buffer(0, self.buffers.glyph_buf.slice(..));
+                        p.draw(*start..*start + *count, 0..1);
+                    }
+                }
+                Op::Images {
+                    start,
+                    count,
+                    scissor,
+                    bind,
+                } => {
+                    let p = pass.as_mut().unwrap();
+                    if apply_scissor_cached(p, scissor, self.sw, self.sh, &mut last_scissor) {
+                        if let Some(img) = self.batch.image_binds.get(*bind as usize) {
+                            apply_pipeline_cached(
+                                p,
+                                &self.pipes.image_pipeline,
+                                &mut last_pipeline,
+                            );
+                            apply_bind_group_cached(p, 0, &self.buffers.ortho_bg, &mut last_group0);
+                            apply_bind_group_cached(p, 1, &img.bind, &mut last_group1);
+                            p.set_vertex_buffer(0, self.buffers.image_buf.slice(..));
+                            p.draw(*start..*start + *count, 0..1);
+                        }
+                    }
+                }
+                Op::SurfaceDirect {
+                    region,
+                    underlay_region,
+                    paint,
+                    scissor,
+                } => {
+                    let p = pass.as_mut().unwrap();
+                    if apply_scissor_cached(p, scissor, self.sw, self.sh, &mut last_scissor) {
+                        runner.draw_underlay(self.materials, p, underlay_region, region, paint);
+                        runner.draw_surface(self.materials, p, region, paint);
+                        last_pipeline = None;
+                        last_group0 = None;
+                        last_group1 = None;
+                    }
+                }
+            }
+        }
+        self.layers.stale_root_layers = root_layer_regions;
+    }
+}

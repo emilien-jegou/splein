@@ -26,20 +26,17 @@ against that geometry.
   those shifts to the raster path. This demo has no scroll container, so it
   relies on flex layout and window resizing rather than scrolling.
 - The composite glass pass snapshots the parent backdrop around the isolated
-  group's region. Glass declares depth/frost outsets for that copy; it does not
-  change layout bounds. Its shader's texture coordinates remain device-space,
-  while SDF settings and radii are logical-space.
+  group's region. Glass declares its sample outsets; this changes neither
+  layout bounds nor the item's effect geometry. Texture coordinates are
+  device-space, while SDF settings and radii are logical-space.
 - In the WGPU path, `LayerPool` textures are viewport-sized, not cropped per
   group. `BeginLayer` clears the layer target, stamps the group's own surface
   within its region, then descendants draw into that target under the inherited
   clip stack. The group only adds its own clip when `clip=true`. `EndLayer`
-  composites under the remaining ancestor scissor.
-- There are two separate margins: backdrop-copy margin in
-  `scene_pass::execute_begin_layer` (max of 32 device px and effect-declared
-  outsets), and composite-quad margin in `command::end_layer` (fixed 32 device
-  px for any composite). The latter is not the backdrop sample boundary:
-  effect coverage is evaluated per pixel, and the glass SDF is zero-coverage
-  outside its silhouette. They must not be conflated when diagnosing a crop.
+  composites under the remaining ancestor scissor. Effect composites span the
+  viewport so overflowing descendants are not clipped to the group's bounds;
+  their effect geometry still uses the group's actual surface bounds. The
+  backdrop copy remains bounded by the declared effect sample outsets.
 
 Run with `cargo run -p liquid_glass`. Human visual inspection remains the
 authority for whether resize behavior and the rendered effect look right.

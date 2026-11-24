@@ -5,6 +5,7 @@ pub mod command;
 pub mod context;
 pub mod glyph;
 pub mod image;
+pub(crate) mod layer_geometry;
 pub mod material_pipeline;
 pub mod pipeline;
 pub mod renderer;
