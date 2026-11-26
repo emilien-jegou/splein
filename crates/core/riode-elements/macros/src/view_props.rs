@@ -148,11 +148,11 @@ fn is_reserved_prop_name(name: &str) -> bool {
 
 #[cfg(test)]
 mod view_props_tests {
-    use super::expand;
+    use super::expand as expand_impl;
     use syn::DeriveInput;
 
     fn expand(input: DeriveInput) -> Result<proc_macro2::TokenStream, String> {
-        expand(input).map_err(|error| error.to_string())
+        expand_impl(input).map_err(|error| error.to_string())
     }
 
     #[test]
