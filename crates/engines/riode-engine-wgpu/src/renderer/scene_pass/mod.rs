@@ -572,7 +572,7 @@ fn region_sized_layers(ops: &[Op], sw: u32, sh: u32) -> Vec<bool> {
             .composite
             .as_ref()
             .is_none_or(|effect| effect.composite_blend().is_normal());
-        out[index] = smaller && !complex[index] && !paint.reads_backdrop() && plain_composite;
+        out[index] = smaller && !complex[index] && plain_composite;
     }
     out
 }

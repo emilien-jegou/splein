@@ -157,13 +157,16 @@ impl<'a> ScenePassExecutor<'a> {
             src_origin_buf: &self.buffers.src_origin_buf,
         });
         if needs_backdrop {
+            // The snapshot keeps surface dimensions and origin: backdrop
+            // effects sample it in absolute device coordinates, while the
+            // content target may be region-sized.
             self.layers.ensure_backdrop(FilterSlotSpec {
                 device: &self.gpu.device,
                 filter_layout: &self.pipes.filter_layout,
                 slot,
-                sw,
-                sh,
-                origin: target.origin,
+                sw: self.sw,
+                sh: self.sh,
+                origin: Point::new(0.0, 0.0),
                 src_origin_buf: &self.buffers.src_origin_buf,
             });
         }
