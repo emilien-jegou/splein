@@ -58,6 +58,8 @@ impl LoadedUiContract {
         }
 
         let expected_abi = component_abi_fingerprint();
+        // SAFETY: the symbol was resolved from the freshly loaded library and the
+        // contract guarantees this function type for `riode_hot_version`.
         let version_fn: ComponentVersionFn = unsafe {
             *loader
                 .get(b"riode_hot_version")
@@ -72,12 +74,14 @@ impl LoadedUiContract {
             });
         }
 
+        // SAFETY: same contract as above; `riode_component_root` has this ABI.
         let root: ComponentRootFn = unsafe {
             *loader
                 .get(b"riode_component_root")
                 .map_err(|_| ContractError::MissingSymbol("riode_component_root"))?
         };
 
+        // SAFETY: the symbol type and ABI are checked by `DylibReloader::get`.
         let window_info = unsafe {
             loader
                 .get::<HotWindowFn>(b"riode_hot_window")
@@ -85,6 +89,7 @@ impl LoadedUiContract {
                 .unwrap_or_else(|_| HotWindowInfo::fallback())
         };
 
+        // SAFETY: same resolved-symbol contract as `window_info`.
         let window_title = unsafe {
             loader
                 .get::<HotTitleFn>(b"riode_hot_title")

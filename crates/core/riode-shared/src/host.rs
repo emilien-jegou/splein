@@ -9,6 +9,7 @@ use std::ffi::{c_char, CStr};
 use std::path::PathBuf;
 
 fn parse_c_str<'a>(ptr: *const c_char) -> &'a str {
+    // SAFETY: the host contract passes NUL-terminated strings valid for the run.
     unsafe { CStr::from_ptr(ptr).to_str().unwrap_or("") }
 }
 

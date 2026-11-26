@@ -1,10 +1,10 @@
 // Responsibility: Dispatches material, overlay, and post-effect passes using pre-cached persistent bind groups.
 
 mod imports {
-    pub(super) use riode::foundation::{LayerPaint, ResolvedRect};
     pub(super) use crate::context::WgpuContext;
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
     pub(super) use crate::renderer::buffers::StagingBuffers;
+    pub(super) use riode::foundation::{LayerPaint, ResolvedRect};
 }
 
 use self::imports::*;
@@ -66,6 +66,7 @@ impl<'a> MaterialRunner<'a> {
         self.draw_surface_with_geo(materials, pass, region, paint, None, None);
     }
 
+    #[allow(clippy::multiple_unsafe_ops_per_block)]
     fn draw_surface_with_geo(
         &self,
         materials: &mut MaterialPipelineCache,
@@ -136,6 +137,8 @@ impl<'a> MaterialRunner<'a> {
             None
         };
 
+        // SAFETY: lifetimes are erased so cached pipeline/bind-group handles can
+        // be rebound; every referent outlives this pass.
         unsafe {
             let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(pass);
             let pipe_dyn: &wgpu::RenderPipeline = std::mem::transmute(&entry.pipeline);
@@ -155,6 +158,7 @@ impl<'a> MaterialRunner<'a> {
         }
     }
 
+    #[allow(clippy::multiple_unsafe_ops_per_block)]
     pub(crate) fn draw_after_children(
         &self,
         materials: &mut MaterialPipelineCache,
@@ -222,6 +226,8 @@ impl<'a> MaterialRunner<'a> {
             None
         };
 
+        // SAFETY: lifetimes are erased so cached pipeline/bind-group handles can
+        // be rebound; every referent outlives this pass.
         unsafe {
             let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(pass);
             let pipe_dyn: &wgpu::RenderPipeline = std::mem::transmute(&entry.pipeline);

@@ -463,6 +463,7 @@ impl TreeArena {
             if local_tx != Transform::IDENTITY {
                 tx = tx.multiply(&local_tx);
             }
+            // SAFETY: `node_id` was validated above and no insert/remove occurs.
             let slot = unsafe { (*arena_ptr).get_mut(node_id) };
             slot.abs_tx = tx;
             slot.abs_tx_frame = frame;

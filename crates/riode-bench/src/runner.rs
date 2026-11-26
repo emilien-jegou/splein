@@ -516,6 +516,8 @@ fn terminate_child(child: &mut std::process::Child) {
     #[cfg(unix)]
     {
         let process_group = -(child.id() as libc::pid_t);
+        // SAFETY: `kill` with a negative pid targets the child's process group;
+        // the pid comes from a live `Child`.
         unsafe {
             libc::kill(process_group, libc::SIGTERM);
         }
@@ -524,6 +526,7 @@ fn terminate_child(child: &mut std::process::Child) {
             drop(child.try_wait());
             std::thread::sleep(Duration::from_millis(20));
         }
+        // SAFETY: same process group as the SIGTERM above.
         unsafe {
             libc::kill(process_group, libc::SIGKILL);
         }

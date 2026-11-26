@@ -315,11 +315,8 @@ fn run() -> Result<(), String> {
                 };
                 match diff.as_deref() {
                     None => {
-                        let groups = complete_scenario_run_groups(
-                            &session,
-                            scenario,
-                            &scenario_parameters,
-                        )?;
+                        let groups =
+                            complete_scenario_run_groups(&session, scenario, &scenario_parameters)?;
                         let latest = groups.last().ok_or_else(|| {
                             format!("no complete repetition group found for scenario {scenario:?}")
                         })?;
@@ -334,11 +331,8 @@ fn run() -> Result<(), String> {
                         )?;
                     }
                     Some("@last") => {
-                        let groups = complete_scenario_run_groups(
-                            &session,
-                            scenario,
-                            &scenario_parameters,
-                        )?;
+                        let groups =
+                            complete_scenario_run_groups(&session, scenario, &scenario_parameters)?;
                         if groups.len() < 2 {
                             return Err(format!(
                             "stats --diff @last needs two complete repetition groups for {scenario:?}; found {}",
@@ -1068,11 +1062,8 @@ fn print_all_stats(
             } else {
                 let summary = distribution(&startup_values);
                 let unit = duration_unit(&[summary.max]);
-                format_metric_value(
-                        "system.process_start_to_first_render_ns",
-                        summary.p95,
-                        unit
-                    ).to_string()
+                format_metric_value("system.process_start_to_first_render_ns", summary.p95, unit)
+                    .to_string()
             };
             rows.push(vec![
                 scenario.id.clone(),
@@ -2766,7 +2757,11 @@ fn compare_small_run_groups(
         let before = distribution(&baseline_stats).p50;
         let after = distribution(&candidate_stats).p50;
         let delta = distribution(&deltas).p50;
-        let percent = if before > 0.0 { format!("{:+.2}%", delta / before * 100.0) } else { "n/a".into() };
+        let percent = if before > 0.0 {
+            format!("{:+.2}%", delta / before * 100.0)
+        } else {
+            "n/a".into()
+        };
         let unit = duration_unit(&[before, after, delta]);
         println!(
             "{:<26} run-{statistic} median {} → {}; paired Δ {} ({percent})",
@@ -3794,11 +3789,13 @@ struct WorktreeGuard {
 
 impl Drop for WorktreeGuard {
     fn drop(&mut self) {
-        drop(ProcessCommand::new("git")
-            .current_dir(&self.repository_root)
-            .args(["worktree", "remove"])
-            .arg(&self.path)
-            .output());
+        drop(
+            ProcessCommand::new("git")
+                .current_dir(&self.repository_root)
+                .args(["worktree", "remove"])
+                .arg(&self.path)
+                .output(),
+        );
     }
 }
 
@@ -4071,9 +4068,10 @@ fn session_treatment_action_values(
             retained.samples.clone(),
         );
     }
-    drop(view
-        .treatment_actions
-        .set(std::rc::Rc::new(samples.clone())));
+    drop(
+        view.treatment_actions
+            .set(std::rc::Rc::new(samples.clone())),
+    );
     Ok(samples)
 }
 
@@ -7182,14 +7180,18 @@ fn capture_stdout<T>(action: impl FnOnce() -> Result<T, String>) -> Result<(T, S
     use std::os::fd::FromRawFd;
 
     let mut pipe_fds = [0; 2];
+    // SAFETY: `pipe_fds` is a valid two-element buffer for `pipe`.
     if unsafe { libc::pipe(pipe_fds.as_mut_ptr()) } != 0 {
         return Err(format!(
             "create stdout capture pipe: {}",
             std::io::Error::last_os_error()
         ));
     }
+    // SAFETY: duplicates the process's own stdout fd.
     let saved_stdout = unsafe { libc::dup(libc::STDOUT_FILENO) };
     if saved_stdout < 0 {
+        // SAFETY: both descriptors came from the successful `pipe` call.
+        #[allow(clippy::multiple_unsafe_ops_per_block)]
         unsafe {
             libc::close(pipe_fds[0]);
             libc::close(pipe_fds[1]);
@@ -7200,15 +7202,20 @@ fn capture_stdout<T>(action: impl FnOnce() -> Result<T, String>) -> Result<(T, S
         ));
     }
     let reader = std::thread::spawn(move || {
+        // SAFETY: the read end is owned by this thread and closed on drop.
         let mut file = unsafe { fs::File::from_raw_fd(pipe_fds[0]) };
         let mut output = String::new();
         file.read_to_string(&mut output).map(|_| output)
     });
+    // SAFETY: redirects the still-owned pipe write end onto stdout.
     let redirected = unsafe { libc::dup2(pipe_fds[1], libc::STDOUT_FILENO) };
+    // SAFETY: the duplicate write end is no longer needed after redirection.
     unsafe {
         libc::close(pipe_fds[1]);
     }
     if redirected < 0 {
+        // SAFETY: restores the previously saved stdout and releases it.
+        #[allow(clippy::multiple_unsafe_ops_per_block)]
         unsafe {
             libc::dup2(saved_stdout, libc::STDOUT_FILENO);
             libc::close(saved_stdout);
@@ -7222,7 +7229,9 @@ fn capture_stdout<T>(action: impl FnOnce() -> Result<T, String>) -> Result<(T, S
 
     let result = action();
     drop(std::io::stdout().flush());
+    // SAFETY: restores the saved stdout descriptor.
     let restored = unsafe { libc::dup2(saved_stdout, libc::STDOUT_FILENO) };
+    // SAFETY: the saved descriptor is no longer needed after restoration.
     unsafe {
         libc::close(saved_stdout);
     }

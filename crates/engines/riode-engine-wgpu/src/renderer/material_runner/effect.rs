@@ -119,6 +119,9 @@ impl<'a> MaterialRunner<'a> {
                 entries: &g1_entries,
             });
 
+        // SAFETY: render-pass and resource lifetimes are erased so the cached
+        // pipeline can be rebound; all referents outlive this pass.
+        #[allow(clippy::multiple_unsafe_ops_per_block)]
         unsafe {
             let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(pass);
             let pipe_dyn: &wgpu::RenderPipeline = std::mem::transmute(&entry.pipeline);

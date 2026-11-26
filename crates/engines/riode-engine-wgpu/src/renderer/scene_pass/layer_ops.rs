@@ -119,6 +119,8 @@ impl<'a> ScenePassExecutor<'a> {
                 margin: 0.0,
             });
         }
+        // SAFETY: `enc_ptr` is borrowed mutably for this call only; no other
+        // encoder reference is live at this point.
         unsafe {
             (&mut *enc_ptr).copy_texture_to_texture(
                 wgpu::ImageCopyTexture {
@@ -158,6 +160,8 @@ impl<'a> ScenePassExecutor<'a> {
         self.trace_composite(&open, paint, scissor, surface_region, start, count);
         let parent_view = self.layers.parent_view(&self.gpu.persistent_view);
 
+        // SAFETY: `enc_ptr` is exclusively borrowed for this call; the returned
+        // pass keeps the encoder alive by construction.
         let mut p = unsafe {
             (&mut *enc_ptr).begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("riode-wgpu-composite-pass"),
@@ -213,6 +217,7 @@ impl<'a> ScenePassExecutor<'a> {
                 p.draw(start..start + count, 0..1);
             }
         }
+        // SAFETY: the pass is finished with before the encoder is reused.
         Some(unsafe { erase_pass(p) })
     }
     fn trace_composite(

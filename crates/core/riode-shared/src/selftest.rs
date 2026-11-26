@@ -28,7 +28,10 @@ pub extern "Rust" fn devkit_selftest(version_fn: usize, root_fn: usize) -> i32 {
 }
 
 fn run_selftest(version_fn: usize, root_fn: usize) -> i32 {
+    // SAFETY: the addresses were produced by the component loader for these
+    // exact function types.
     let version_fn: ComponentVersionFn = unsafe { std::mem::transmute(version_fn) };
+    // SAFETY: same contract as `version_fn`.
     let root_fn: ComponentRootFn = unsafe { std::mem::transmute(root_fn) };
 
     let test = || -> Result<(), i32> {

@@ -66,6 +66,8 @@ impl DylibReloader {
             return false;
         }
 
+        // SAFETY: the copied file is the freshly built component dylib; loading
+        // it is the explicit purpose of the reloader.
         match unsafe { Library::new(&dest) } {
             Ok(lib) => {
                 if let Some(old) = self.lib.replace(lib) {
@@ -101,10 +103,12 @@ impl DylibReloader {
     /// The caller must use a type `T` matching the symbol's actual ABI and signature.
     pub unsafe fn get<T>(&self, symbol: &[u8]) -> Result<Symbol<'_, T>, DylibSymbolError> {
         let lib = self.lib.as_ref().ok_or(DylibSymbolError::NotLoaded)?;
+        // SAFETY: promoted from this function's contract; `T` matches the ABI.
         unsafe { lib.get(symbol).map_err(DylibSymbolError::Missing) }
     }
 
     pub fn bound_address(&self, symbol: &[u8]) -> Result<usize, DylibSymbolError> {
+        // SAFETY: pointer symbols are ABI-compatible with `*mut c_void`.
         let sym: Symbol<*mut std::ffi::c_void> = unsafe { self.get(symbol)? };
         Ok(*sym as usize)
     }

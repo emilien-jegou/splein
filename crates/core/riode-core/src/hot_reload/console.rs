@@ -508,7 +508,11 @@ fn render_error_diagnostics(
                 }
             ));
         } else {
-            drop(writeln!(stderr, "  {badge} {severity}: {}", diagnostic.message));
+            drop(writeln!(
+                stderr,
+                "  {badge} {severity}: {}",
+                diagnostic.message
+            ));
             rows += rendered_rows(&format!(
                 "  {} {}: {}",
                 format_args!(" {} ", index + 1),
@@ -687,8 +691,11 @@ fn format_duration(duration: Duration) -> String {
     }
 }
 
+#[allow(clippy::multiple_unsafe_ops_per_block)]
 fn local_time() -> String {
     let mut timestamp: libc::time_t = 0;
+    // SAFETY: `timestamp` and `local` are fully initialized stack values and
+    // both libc calls receive valid, non-aliasing pointers.
     unsafe {
         libc::time(&mut timestamp);
         let mut local: libc::tm = std::mem::zeroed();

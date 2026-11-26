@@ -43,8 +43,7 @@ pub(crate) struct MetricDefinition {
     pub(crate) capability: String,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
-#[derive(Default)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Default)]
 pub(crate) enum MetricDirection {
     #[default]
     Lower,
@@ -62,7 +61,6 @@ impl MetricDirection {
         }
     }
 }
-
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all(serialize = "snake_case", deserialize = "PascalCase"))]

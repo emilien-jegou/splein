@@ -3,11 +3,9 @@
   "counts": {
     "clippy::cognitive_complexity": 8,
     "clippy::large_enum_variant": 1,
-    "clippy::multiple_unsafe_ops_per_block": 10,
     "clippy::too_many_arguments": 54,
     "clippy::too_many_lines": 65,
-    "clippy::type_complexity": 15,
-    "clippy::undocumented_unsafe_blocks": 41
+    "clippy::type_complexity": 15
   },
-  "total": 194
+  "total": 143
 }

@@ -207,10 +207,13 @@ fn project_report(
                     let percentiles = report
                         .percentiles
                         .iter()
-                        .filter(|&_percentile| !values.is_empty()).map(|percentile| (
-                                    format!("p{percentile}"),
-                                    quantile(&values, *percentile as f64 / 100.0),
-                                ))
+                        .filter(|&_percentile| !values.is_empty())
+                        .map(|percentile| {
+                            (
+                                format!("p{percentile}"),
+                                quantile(&values, *percentile as f64 / 100.0),
+                            )
+                        })
                         .collect();
                     let unit = (metric_id.starts_with("frame.")
                         || metric_id.starts_with("marker."))

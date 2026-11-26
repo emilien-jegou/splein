@@ -2063,10 +2063,12 @@ fn process_cpu_times_ns() -> Option<(u64, u64)> {
     #[cfg(unix)]
     {
         let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
+        // SAFETY: `usage` is a valid MaybeUninit pointer for `getrusage`.
         let result = unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) };
         if result != 0 {
             return None;
         }
+        // SAFETY: `getrusage` succeeded, so `usage` is fully initialized.
         let usage = unsafe { usage.assume_init() };
         let to_ns = |time: libc::timeval| {
             (time.tv_sec.max(0) as u64)

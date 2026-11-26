@@ -114,47 +114,57 @@ pub struct riode_shader_glue_v1_api {
 ///
 /// # Safety
 /// `buf` must be valid for `cap` bytes.
-unsafe fn write_cstr(buf: *mut c_char, cap: usize, s: &str) -> bool { unsafe {
-    if buf.is_null() || cap == 0 {
-        return false;
+#[allow(clippy::multiple_unsafe_ops_per_block)]
+unsafe fn write_cstr(buf: *mut c_char, cap: usize, s: &str) -> bool {
+    // SAFETY: the caller guarantees `buf` is valid for `cap` bytes; writes stay
+    // within that region and append a NUL.
+    unsafe {
+        if buf.is_null() || cap == 0 {
+            return false;
+        }
+        let bytes = s.as_bytes();
+        let n = bytes.len().min(cap - 1);
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf.cast::<u8>(), n);
+        *buf.add(n) = 0;
+        n == bytes.len()
     }
-    let bytes = s.as_bytes();
-    let n = bytes.len().min(cap - 1);
-    std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf.cast::<u8>(), n);
-    *buf.add(n) = 0;
-    n == bytes.len()
-}}
+}
 
+#[allow(clippy::multiple_unsafe_ops_per_block)]
 unsafe extern "C" fn c_transpile(
     wgsl: *const c_char,
     glsl_buf: *mut c_char,
     glsl_cap: usize,
     err_buf: *mut c_char,
     err_cap: usize,
-) -> i32 { unsafe {
-    if wgsl.is_null() {
-        write_cstr(err_buf, err_cap, "null wgsl input");
-        return 0;
-    }
-    let Ok(src) = CStr::from_ptr(wgsl).to_str() else {
-        write_cstr(err_buf, err_cap, "wgsl input is not valid UTF-8");
-        return 0;
-    };
-    match transpile(src) {
-        Ok(glsl) => {
-            if write_cstr(glsl_buf, glsl_cap, &glsl) {
-                1
-            } else {
-                write_cstr(err_buf, err_cap, "glsl buffer too small");
+) -> i32 {
+    // SAFETY: the FFI contract requires non-null, valid buffers; each pointer is
+    // checked before use and `write_cstr` bounds every write.
+    unsafe {
+        if wgsl.is_null() {
+            write_cstr(err_buf, err_cap, "null wgsl input");
+            return 0;
+        }
+        let Ok(src) = CStr::from_ptr(wgsl).to_str() else {
+            write_cstr(err_buf, err_cap, "wgsl input is not valid UTF-8");
+            return 0;
+        };
+        match transpile(src) {
+            Ok(glsl) => {
+                if write_cstr(glsl_buf, glsl_cap, &glsl) {
+                    1
+                } else {
+                    write_cstr(err_buf, err_cap, "glsl buffer too small");
+                    0
+                }
+            }
+            Err(e) => {
+                write_cstr(err_buf, err_cap, &e);
                 0
             }
         }
-        Err(e) => {
-            write_cstr(err_buf, err_cap, &e);
-            0
-        }
     }
-}}
+}
 
 #[no_mangle]
 pub static riode_shader_glue_v1_api: riode_shader_glue_v1_api = riode_shader_glue_v1_api {

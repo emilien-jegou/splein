@@ -67,6 +67,8 @@ impl<'a> ScenePassExecutor<'a> {
         };
 
         let enc_ptr: *mut wgpu::CommandEncoder = enc;
+        // SAFETY: `enc_ptr` is exclusively borrowed; the pass ends before the
+        // encoder is touched again.
         let init_pass = unsafe {
             (&mut *enc_ptr).begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("riode-wgpu-scene"),
@@ -84,6 +86,8 @@ impl<'a> ScenePassExecutor<'a> {
             })
         };
 
+        // SAFETY: lifetimes are erased by design; the pass is dropped before
+        // the encoder is submitted.
         let mut pass = Some(unsafe { erase_pass(init_pass) });
         let mut last_scissor = None;
         let mut last_pipeline = None;
@@ -126,6 +130,7 @@ impl<'a> ScenePassExecutor<'a> {
                     );
                     let slot = self.layers.stack.last().unwrap().slot;
                     let layer_view = &self.layers.pool[slot].view;
+                    // SAFETY: exclusive access to `enc_ptr` for this pass.
                     let mut p = unsafe {
                         (&mut *enc_ptr).begin_render_pass(&wgpu::RenderPassDescriptor {
                             label: Some("riode-wgpu-layer"),
@@ -158,6 +163,7 @@ impl<'a> ScenePassExecutor<'a> {
                         runner.draw_underlay(self.materials, &mut p, region, surface_region, paint);
                         runner.draw_surface(self.materials, &mut p, surface_region, paint);
                     }
+                    // SAFETY: the pass is finished before the encoder is reused.
                     pass = Some(unsafe { erase_pass(p) });
                     last_scissor = None;
                     last_pipeline = None;

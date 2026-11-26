@@ -12,11 +12,15 @@ pub fn swizzle_rgba_to_bgra(dst: &mut [u32], src: &[u32]) {
     #[cfg(target_arch = "x86_64")]
     {
         if is_x86_feature_detected!("avx2") {
+            // SAFETY: runtime detection guarantees AVX2 support; `len` was
+            // clamped to both slices.
             unsafe {
                 return swizzle_avx2(dst, src, len);
             }
         }
         if is_x86_feature_detected!("ssse3") {
+            // SAFETY: runtime detection guarantees SSSE3 support; `len` was
+            // clamped to both slices.
             unsafe {
                 return swizzle_ssse3(dst, src, len);
             }
@@ -25,6 +29,7 @@ pub fn swizzle_rgba_to_bgra(dst: &mut [u32], src: &[u32]) {
 
     #[cfg(target_arch = "aarch64")]
     {
+        // SAFETY: NEON is mandatory on aarch64; `len` was clamped to both slices.
         unsafe {
             return swizzle_neon(dst, src, len);
         }
@@ -39,66 +44,76 @@ pub fn swizzle_rgba_to_bgra(dst: &mut [u32], src: &[u32]) {
 // -----------------------------------------------------------------------------
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
-unsafe fn swizzle_avx2(dst: &mut [u32], src: &[u32], len: usize) { unsafe {
-    use std::arch::x86_64::*;
+#[allow(clippy::multiple_unsafe_ops_per_block)]
+unsafe fn swizzle_avx2(dst: &mut [u32], src: &[u32], len: usize) {
+    // SAFETY: the caller enables AVX2; unaligned loads/stores stay within the
+    // clamped `len`, and the scalar tail handles the remainder.
+    unsafe {
+        use std::arch::x86_64::*;
 
-    let chunks = len / 8;
-    let remainder = len % 8;
+        let chunks = len / 8;
+        let remainder = len % 8;
 
-    // Swap Byte 0 and Byte 2 across each 4-byte pixel: [2, 1, 0, 3]
-    let mask = _mm256_setr_epi8(
-        2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15, 2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11,
-        14, 13, 12, 15,
-    );
+        // Swap Byte 0 and Byte 2 across each 4-byte pixel: [2, 1, 0, 3]
+        let mask = _mm256_setr_epi8(
+            2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15, 2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8,
+            11, 14, 13, 12, 15,
+        );
 
-    let mut src_ptr = src.as_ptr() as *const __m256i;
-    let mut dst_ptr = dst.as_mut_ptr() as *mut __m256i;
+        let mut src_ptr = src.as_ptr() as *const __m256i;
+        let mut dst_ptr = dst.as_mut_ptr() as *mut __m256i;
 
-    for _ in 0..chunks {
-        let pixels = _mm256_loadu_si256(src_ptr);
-        let swizzled = _mm256_shuffle_epi8(pixels, mask);
-        _mm256_storeu_si256(dst_ptr, swizzled);
+        for _ in 0..chunks {
+            let pixels = _mm256_loadu_si256(src_ptr);
+            let swizzled = _mm256_shuffle_epi8(pixels, mask);
+            _mm256_storeu_si256(dst_ptr, swizzled);
 
-        src_ptr = src_ptr.add(1);
-        dst_ptr = dst_ptr.add(1);
+            src_ptr = src_ptr.add(1);
+            dst_ptr = dst_ptr.add(1);
+        }
+
+        if remainder > 0 {
+            let offset = chunks * 8;
+            swizzle_scalar(&mut dst[offset..len], &src[offset..len], remainder);
+        }
     }
-
-    if remainder > 0 {
-        let offset = chunks * 8;
-        swizzle_scalar(&mut dst[offset..len], &src[offset..len], remainder);
-    }
-}}
+}
 
 // -----------------------------------------------------------------------------
 // SSSE3 Kernel: 4 pixels (16 bytes / 128 bits) per cycle with unaligned load/store
 // -----------------------------------------------------------------------------
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "ssse3")]
-unsafe fn swizzle_ssse3(dst: &mut [u32], src: &[u32], len: usize) { unsafe {
-    use std::arch::x86_64::*;
+#[allow(clippy::multiple_unsafe_ops_per_block)]
+unsafe fn swizzle_ssse3(dst: &mut [u32], src: &[u32], len: usize) {
+    // SAFETY: the caller enables SSSE3; unaligned loads/stores stay within the
+    // clamped `len`, and the scalar tail handles the remainder.
+    unsafe {
+        use std::arch::x86_64::*;
 
-    let chunks = len / 4;
-    let remainder = len % 4;
+        let chunks = len / 4;
+        let remainder = len % 4;
 
-    let mask = _mm_setr_epi8(2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15);
+        let mask = _mm_setr_epi8(2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15);
 
-    let mut src_ptr = src.as_ptr() as *const __m128i;
-    let mut dst_ptr = dst.as_mut_ptr() as *mut __m128i;
+        let mut src_ptr = src.as_ptr() as *const __m128i;
+        let mut dst_ptr = dst.as_mut_ptr() as *mut __m128i;
 
-    for _ in 0..chunks {
-        let pixels = _mm_loadu_si128(src_ptr);
-        let swizzled = _mm_shuffle_epi8(pixels, mask);
-        _mm_storeu_si128(dst_ptr, swizzled);
+        for _ in 0..chunks {
+            let pixels = _mm_loadu_si128(src_ptr);
+            let swizzled = _mm_shuffle_epi8(pixels, mask);
+            _mm_storeu_si128(dst_ptr, swizzled);
 
-        src_ptr = src_ptr.add(1);
-        dst_ptr = dst_ptr.add(1);
+            src_ptr = src_ptr.add(1);
+            dst_ptr = dst_ptr.add(1);
+        }
+
+        if remainder > 0 {
+            let offset = chunks * 4;
+            swizzle_scalar(&mut dst[offset..len], &src[offset..len], remainder);
+        }
     }
-
-    if remainder > 0 {
-        let offset = chunks * 4;
-        swizzle_scalar(&mut dst[offset..len], &src[offset..len], remainder);
-    }
-}}
+}
 
 // -----------------------------------------------------------------------------
 // ARM NEON Kernel (Apple Silicon / aarch64): 4 pixels (128 bits) per cycle
