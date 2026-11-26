@@ -255,8 +255,10 @@ pub(crate) fn create_pipelines(
         label: Some("riode-wgpu-glyph"),
         source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/glyph.wgsl").into()),
     });
-    let glyph_layout = glyph_bind_layout(device);
+    let glyph_layout = std::sync::Arc::new(glyph_bind_layout(device));
     let (glyph_sampler_linear, glyph_sampler_nearest, effect_sampler) = create_samplers(device);
+    let glyph_sampler_linear = std::sync::Arc::new(glyph_sampler_linear);
+    let glyph_sampler_nearest = std::sync::Arc::new(glyph_sampler_nearest);
 
     let glyph_pipeline = build_pipeline(
         device,
@@ -265,7 +267,7 @@ pub(crate) fn create_pipelines(
             pipe_label: "riode-wgpu-glyph-pipe-layout",
             shader: &glyph_shader,
             buffers: &[GlyphVertex::layout()],
-            layouts: &[&ortho_layout, &glyph_layout],
+            layouts: &[&ortho_layout, &*glyph_layout],
             format: target_format,
             blend: Some(wgpu::BlendState::ALPHA_BLENDING),
         },
@@ -287,7 +289,7 @@ pub(crate) fn create_pipelines(
             pipe_label: "riode-wgpu-image-pipe-layout",
             shader: &image_shader,
             buffers: &[ImageVertex::layout()],
-            layouts: &[&ortho_layout, &glyph_layout],
+            layouts: &[&ortho_layout, &*glyph_layout],
             format: target_format,
             blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
         },

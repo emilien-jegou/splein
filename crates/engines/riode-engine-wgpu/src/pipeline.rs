@@ -19,9 +19,9 @@ pub(crate) struct Pipelines {
     /// Swapchain format the current blit pipeline targets.
     pub blit_format: wgpu::TextureFormat,
     pub glyph_pipeline: wgpu::RenderPipeline,
-    pub glyph_layout: wgpu::BindGroupLayout,
-    pub glyph_sampler_linear: wgpu::Sampler,
-    pub glyph_sampler_nearest: wgpu::Sampler,
+    pub glyph_layout: std::sync::Arc<wgpu::BindGroupLayout>,
+    pub glyph_sampler_linear: std::sync::Arc<wgpu::Sampler>,
+    pub glyph_sampler_nearest: std::sync::Arc<wgpu::Sampler>,
     pub effect_sampler: wgpu::Sampler,
     pub image_pipeline: wgpu::RenderPipeline,
     /// Layer-composite layout: the layer source texture (textureLoad,

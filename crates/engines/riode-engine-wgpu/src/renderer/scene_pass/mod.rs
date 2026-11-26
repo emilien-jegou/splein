@@ -3,6 +3,7 @@
 mod imports {
     pub(super) use crate::command::{Batch, Op};
     pub(super) use crate::context::WgpuContext;
+    pub(super) use crate::glyph::atlas::GlyphAtlas;
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
     pub(super) use crate::pipeline::{GlyphVertex, Pipelines, RectVertex};
     pub(super) use crate::renderer::buffers::StagingBuffers;
@@ -330,12 +331,14 @@ impl<'a> ScenePassExecutor<'a> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn glyphs(
         &self,
         state: &mut DrawState<'a>,
         range: (u32, u32),
         scissor: &Option<ResolvedRect>,
         linear: bool,
+        page: u16,
     ) {
         let (start, count) = range;
         let pipes = self.pipes;
@@ -363,11 +366,7 @@ impl<'a> ScenePassExecutor<'a> {
             apply_bind_group_cached(
                 p,
                 1,
-                if linear {
-                    self.glyph_bg_linear
-                } else {
-                    self.glyph_bg_nearest
-                },
+                self.atlas.bind_group(page, linear),
                 &[],
                 &mut state.group1,
             );
@@ -503,8 +502,7 @@ pub(crate) struct ScenePassExecutor<'a> {
     pub(super) buffers: &'a StagingBuffers,
     pub(super) layers: &'a mut LayerPool,
     pub(super) materials: &'a mut MaterialPipelineCache,
-    pub(super) glyph_bg_linear: &'a wgpu::BindGroup,
-    pub(super) glyph_bg_nearest: &'a wgpu::BindGroup,
+    pub(super) atlas: &'a GlyphAtlas,
     pub(super) scale: f32,
     pub(super) sw: u32,
     pub(super) sh: u32,
@@ -632,7 +630,8 @@ impl<'a> ScenePassExecutor<'a> {
                     count,
                     scissor,
                     linear,
-                } => self.glyphs(state, (*start, *count), scissor, *linear),
+                    page,
+                } => self.glyphs(state, (*start, *count), scissor, *linear, *page),
                 Op::Images {
                     start,
                     count,

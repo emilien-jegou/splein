@@ -29,11 +29,13 @@ impl ChunkCache {
                 count,
                 scissor,
                 linear,
+                page,
             } => Op::Glyphs {
                 start: start + glyph_base,
                 count,
                 scissor,
                 linear,
+                page,
             },
             Op::Images {
                 start,
@@ -130,11 +132,13 @@ impl ChunkCache {
                 count,
                 scissor,
                 linear,
+                page,
             } => Op::Glyphs {
                 start: start - glyph_base,
                 count,
                 scissor,
                 linear,
+                page,
             },
             Op::Images {
                 start,

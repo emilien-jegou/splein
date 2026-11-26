@@ -13,6 +13,7 @@ impl Batch {
         color: Color,
         raster: &GlyphRasterizer,
         atlas: &mut GlyphAtlas,
+        device: &wgpu::Device,
         queue: &wgpu::Queue,
         t: Transform,
         op: f32,
@@ -44,6 +45,10 @@ impl Batch {
         self.text_motion
             .insert(run_id, (screen_origin_y, current_frame));
 
+        // One op per contiguous same-page segment, instead of one per glyph.
+        // `push_glyph_run` needs the vertex end to be the segment end, so a
+        // page change flushes before the next glyph's vertices are appended.
+        let mut segment: Option<(usize, u16)> = None;
         for line in run.lines.iter() {
             for g in line.glyphs.iter() {
                 let Some(font) = run.fonts.get(g.font as usize) else {
@@ -81,7 +86,8 @@ impl Batch {
                             }
                             let entry = atlas.get(atlas_key, phase, sq16).or_else(|| {
                                 atlas.insert_from_coverage(
-                                    queue, atlas_key, phase, sq16, b.width, b.height, b.data,
+                                    device, queue, atlas_key, phase, sq16, b.width, b.height,
+                                    b.data,
                                 )
                             })?;
                             Some((entry, b.left, b.top))
@@ -94,31 +100,53 @@ impl Batch {
                 let Some((e, bl, bt)) = rastered else {
                     continue;
                 };
-                self.atlas_slots.push((atlas_key.0, phase, sq16));
-                let (u0, v0) = (e.u0, e.v0);
-                let (u1, v1) = (e.u1, e.v1);
-                let (bw, bh) = (e.w as f32 / q, e.h as f32 / q);
-                let lx0 = pen_x + (bl as f32 - fx) / q;
-                let ly0 = pen_y - (bt as f32 + fy) / q;
-                let corners = [
-                    (lx0, ly0, u0, v0),
-                    (lx0 + bw, ly0, u1, v0),
-                    (lx0, ly0 + bh, u0, v1),
-                    (lx0 + bw, ly0 + bh, u1, v1),
-                ];
-                let q_pts: [([f32; 2], [f32; 2]); 4] = corners.map(|(x, y, u, v)| {
-                    let pt = t.transform_point(Point::new(x, y));
-                    ([pt.x, pt.y], [u, v])
-                });
-                for i in [0usize, 1, 2, 1, 3, 2] {
-                    self.glyph_verts.push(GlyphVertex {
-                        pos: q_pts[i].0,
-                        uv: q_pts[i].1,
-                        color: c,
-                    });
+                self.atlas_slots.push((e.page, atlas_key.0, phase, sq16));
+                let vert_start = self.glyph_verts.len();
+                if let Some((start, page)) = segment {
+                    if page != e.page {
+                        self.push_glyph_run((vert_start - start) as u32, true, page);
+                        segment = None;
+                    }
                 }
-                self.push_glyph_run(6, true);
+                if segment.is_none() {
+                    segment = Some((vert_start, e.page));
+                }
+                for (pos, uv) in glyph_quad(e, bl, bt, (pen_x, pen_y), (fx, fy), q, t) {
+                    self.glyph_verts.push(GlyphVertex { pos, uv, color: c });
+                }
             }
         }
+        if let Some((start, page)) = segment {
+            self.push_glyph_run((self.glyph_verts.len() - start) as u32, true, page);
+        }
     }
+}
+
+/// Builds the six vertices of one atlas glyph quad, in device space.
+#[allow(clippy::too_many_arguments)]
+fn glyph_quad(
+    entry: AtlasEntry,
+    left: i32,
+    top: i32,
+    pen: (f32, f32),
+    frac: (f32, f32),
+    scale: f32,
+    t: Transform,
+) -> [([f32; 2], [f32; 2]); 6] {
+    let (pen_x, pen_y) = pen;
+    let (fx, fy) = frac;
+    let (bw, bh) = (entry.w as f32 / scale, entry.h as f32 / scale);
+    let lx0 = pen_x + (left as f32 - fx) / scale;
+    let ly0 = pen_y - (top as f32 + fy) / scale;
+    let corners = [
+        (lx0, ly0, entry.u0, entry.v0),
+        (lx0 + bw, ly0, entry.u1, entry.v0),
+        (lx0, ly0 + bh, entry.u0, entry.v1),
+        (lx0 + bw, ly0 + bh, entry.u1, entry.v1),
+    ];
+    let q: [([f32; 2], [f32; 2]); 4] = corners.map(|(x, y, u, v)| {
+        let pt = t.transform_point(Point::new(x, y));
+        ([pt.x, pt.y], [u, v])
+    });
+    [q[0], q[1], q[2], q[1], q[3], q[2]]
 }

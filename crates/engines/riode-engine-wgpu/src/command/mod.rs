@@ -60,6 +60,8 @@ pub(crate) enum Op {
         /// True when the current transform needs bilinear filtering
         /// (scale/skew/rotation); translation-only uses nearest.
         linear: bool,
+        /// Glyph atlas page the vertices sample from.
+        page: u16,
     },
     /// Opens an offscreen layer carrying the node's paint bundle.
     BeginLayer {

@@ -21,11 +21,13 @@ pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
             count,
             scissor,
             linear,
+            page,
         } => Op::Glyphs {
             start,
             count,
             scissor: shift_opt(&scissor, t.x, t.y),
             linear,
+            page,
         },
         Op::Images {
             start,
@@ -106,11 +108,13 @@ pub(super) fn clip_op(op: Op, clip: Option<ResolvedRect>) -> Op {
             count,
             scissor,
             linear,
+            page,
         } => Op::Glyphs {
             start,
             count,
             scissor: narrower(scissor),
             linear,
+            page,
         },
         Op::Images {
             start,

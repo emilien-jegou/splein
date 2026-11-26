@@ -1,0 +1,225 @@
+// Responsibility: One shelf-packed glyph coverage texture page.
+
+use rustc_hash::FxHashMap;
+
+#[path = "page/shelf.rs"]
+mod shelf;
+
+#[path = "page/repack.rs"]
+mod repack;
+use shelf::{entry_for, gutter, ATLAS_SIZE, GUTTER, STALE_FRAMES};
+
+/// UV rect in a page (0..1), inset to the inner bitmap (gutter excluded).
+#[derive(Copy, Clone)]
+pub(crate) struct AtlasEntry {
+    pub u0: f32,
+    pub v0: f32,
+    pub u1: f32,
+    pub v1: f32,
+    pub w: u32,
+    pub h: u32,
+    /// Owning atlas page.
+    pub page: u16,
+}
+
+struct Cell {
+    entry: AtlasEntry,
+    /// Retained coverage bytes (without gutter) for repack re-upload.
+    data: Vec<u8>,
+    last_used: u64,
+}
+
+#[derive(Copy, Clone)]
+struct Cursor {
+    x: u32,
+    y: u32,
+    row_h: u32,
+}
+
+/// One dirty cell waiting for the frame's single GPU upload flush.
+struct PendingUpload {
+    x: u32,
+    y: u32,
+    cw: u32,
+    ch: u32,
+    data: Vec<u8>,
+}
+
+pub(super) struct AtlasPage {
+    pub(super) texture: wgpu::Texture,
+    pub(super) linear_bg: wgpu::BindGroup,
+    pub(super) nearest_bg: wgpu::BindGroup,
+    gpu: crate::report::GpuAllocation,
+    map: FxHashMap<(u64, u8, u16), Cell>,
+    cursor: Cursor,
+    pending: Vec<PendingUpload>,
+    staging: Vec<u8>,
+    index: u16,
+}
+
+impl AtlasPage {
+    pub(super) fn new(
+        device: &wgpu::Device,
+        index: u16,
+        layout: &wgpu::BindGroupLayout,
+        linear: &wgpu::Sampler,
+        nearest: &wgpu::Sampler,
+    ) -> Self {
+        let label = format!("riode-wgpu-coverage-glyph-atlas-{index}");
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(&label),
+            size: wgpu::Extent3d {
+                width: ATLAS_SIZE,
+                height: ATLAS_SIZE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let bind = |label: &str, sampler: &wgpu::Sampler| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some(label),
+                layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(sampler),
+                    },
+                ],
+            })
+        };
+        Self {
+            linear_bg: bind(&format!("{label}-linear"), linear),
+            nearest_bg: bind(&format!("{label}-nearest"), nearest),
+            texture,
+            gpu: crate::report::GpuAllocation::texture(crate::report::texture_bytes(
+                ATLAS_SIZE,
+                ATLAS_SIZE,
+                wgpu::TextureFormat::R8Unorm,
+            )),
+            map: FxHashMap::default(),
+            cursor: Cursor {
+                x: 0,
+                y: 0,
+                row_h: 0,
+            },
+            pending: Vec::new(),
+            staging: Vec::new(),
+            index,
+        }
+    }
+
+    #[must_use]
+    pub(super) fn bytes(&self) -> u64 {
+        self.gpu.bytes()
+    }
+
+    /// Non-mutating probe: where would a w×h bitmap go?
+    fn probe(&self, w: u32, h: u32) -> Option<(u32, u32, Cursor)> {
+        let (cw, ch) = (w + 2 * GUTTER, h + 2 * GUTTER);
+        if cw > ATLAS_SIZE || ch > ATLAS_SIZE {
+            return None;
+        }
+        let mut cur = self.cursor;
+        if cur.x + cw > ATLAS_SIZE {
+            cur.y += cur.row_h;
+            cur.x = 0;
+            cur.row_h = 0;
+        }
+        if cur.y + ch > ATLAS_SIZE {
+            return None;
+        }
+        let pos = (cur.x, cur.y);
+        cur.x += cw;
+        cur.row_h = cur.row_h.max(ch);
+        Some((pos.0, pos.1, cur))
+    }
+
+    #[must_use]
+    pub(super) fn fits(&self, w: u32, h: u32) -> bool {
+        self.probe(w, h).is_some()
+    }
+
+    pub(super) fn get(&mut self, slot: (u64, u8, u16), frame: u64) -> Option<AtlasEntry> {
+        self.map.get_mut(&slot).map(|cell| {
+            cell.last_used = frame;
+            cell.entry
+        })
+    }
+
+    pub(super) fn touch(&mut self, slot: (u64, u8, u16), frame: u64) {
+        if let Some(cell) = self.map.get_mut(&slot) {
+            cell.last_used = frame;
+        }
+    }
+
+    /// Flushes this page's dirty glyph cells to the GPU.
+    pub(super) fn flush(&mut self, queue: &wgpu::Queue) {
+        for upload in self.pending.drain(..) {
+            queue.write_texture(
+                wgpu::ImageCopyTexture {
+                    texture: &self.texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d {
+                        x: upload.x,
+                        y: upload.y,
+                        z: 0,
+                    },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &upload.data,
+                wgpu::ImageDataLayout {
+                    offset: 0,
+                    bytes_per_row: Some(upload.cw),
+                    rows_per_image: Some(upload.ch),
+                },
+                wgpu::Extent3d {
+                    width: upload.cw,
+                    height: upload.ch,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+    }
+
+    /// Inserts a coverage bitmap, queueing it for the frame's flush.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn insert(
+        &mut self,
+        _queue: &wgpu::Queue,
+        slot: (u64, u8, u16),
+        w: u32,
+        h: u32,
+        data: &[u8],
+        frame: u64,
+    ) -> Option<AtlasEntry> {
+        let (x, y, cursor) = self.probe(w, h)?;
+        self.cursor = cursor;
+        let entry = entry_for(self.index, x, y, w, h);
+        self.pending.push(PendingUpload {
+            x,
+            y,
+            cw: w + 2 * GUTTER,
+            ch: h + 2 * GUTTER,
+            data: gutter(w, h, data),
+        });
+        self.map.insert(
+            slot,
+            Cell {
+                entry,
+                data: data.to_vec(),
+                last_used: frame,
+            },
+        );
+        Some(entry)
+    }
+}

@@ -49,8 +49,6 @@ pub struct WgpuRenderer {
     glyph_upload_shadow: Vec<u8>,
     image_upload_shadow: Vec<u8>,
     ortho_upload_shadow: Vec<u8>,
-    pub(crate) glyph_bg_linear: wgpu::BindGroup,
-    pub(crate) glyph_bg_nearest: wgpu::BindGroup,
     blit_bg: wgpu::BindGroup,
     pub(crate) images: ImageCache,
     pub(crate) scale: f32,

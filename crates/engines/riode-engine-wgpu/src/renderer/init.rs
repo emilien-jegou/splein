@@ -79,7 +79,12 @@ impl WgpuRenderer {
         );
         let blit_bg =
             Self::create_blit_bind_group(&gpu.device, &pipes.blit_layout, &gpu.persistent_view);
-        let atlas = GlyphAtlas::new(&gpu.device);
+        let atlas = GlyphAtlas::new(
+            &gpu.device,
+            pipes.glyph_layout.clone(),
+            pipes.glyph_sampler_linear.clone(),
+            pipes.glyph_sampler_nearest.clone(),
+        );
         let scroll_scratch =
             Self::create_scroll_scratch(&gpu.device, gpu.config.width, gpu.config.height);
         let gpu_bytes = RendererGpuBytes {
@@ -89,36 +94,6 @@ impl WgpuRenderer {
                 wgpu::TextureFormat::Rgba8UnormSrgb,
             ))),
         };
-
-        let glyph_bg_linear = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("riode-wgpu-glyph-bg-linear"),
-            layout: &pipes.glyph_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&atlas.view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&pipes.glyph_sampler_linear),
-                },
-            ],
-        });
-        let glyph_bg_nearest = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("riode-wgpu-glyph-bg-nearest"),
-            layout: &pipes.glyph_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&atlas.view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&pipes.glyph_sampler_nearest),
-                },
-            ],
-        });
-
         let renderer = Self {
             buffers,
             rect_upload_shadow: Vec::new(),
@@ -129,8 +104,6 @@ impl WgpuRenderer {
             batch: Batch::new(),
             atlas,
             raster: GlyphRasterizer::new(),
-            glyph_bg_linear,
-            glyph_bg_nearest,
             blit_bg,
             images: ImageCache::new(&gpu.device),
             scale: 1.0,

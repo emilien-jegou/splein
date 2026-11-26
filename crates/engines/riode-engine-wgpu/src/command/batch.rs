@@ -157,7 +157,7 @@ impl Batch {
             )));
     }
 
-    pub(super) fn push_glyph_run(&mut self, count: u32, linear: bool) {
+    pub(super) fn push_glyph_run(&mut self, count: u32, linear: bool, page: u16) {
         let sc = self.clip.current();
         let fresh = std::mem::replace(&mut self.barrier, false);
         let extend = match self.ops.last_mut() {
@@ -165,8 +165,9 @@ impl Batch {
                 count: c,
                 scissor: s,
                 linear: l,
+                page: p,
                 ..
-            }) if *s == sc && *l == linear && !fresh => Some(c),
+            }) if *s == sc && *l == linear && *p == page && !fresh => Some(c),
             _ => None,
         };
         match extend {
@@ -176,6 +177,7 @@ impl Batch {
                 count,
                 scissor: sc,
                 linear,
+                page,
             }),
         }
     }
@@ -184,5 +186,50 @@ impl Batch {
 impl Default for Batch {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn glyph() -> GlyphVertex {
+        GlyphVertex {
+            pos: [0.0, 0.0],
+            uv: [0.0, 0.0],
+            color: [1.0; 4],
+        }
+    }
+
+    #[test]
+    fn glyph_runs_merge_within_a_page_and_split_across_pages() {
+        let mut batch = Batch::new();
+        batch.glyph_verts.extend([glyph(); 6]);
+        batch.push_glyph_run(6, true, 0);
+        batch.glyph_verts.extend([glyph(); 6]);
+        batch.push_glyph_run(6, true, 0);
+
+        assert_eq!(batch.ops.len(), 1, "same page must merge into one run");
+        match &batch.ops[0] {
+            Op::Glyphs { count, page, .. } => {
+                assert_eq!(*count, 12);
+                assert_eq!(*page, 0);
+            }
+            _ => panic!("expected glyphs op"),
+        }
+
+        batch.glyph_verts.extend([glyph(); 6]);
+        batch.push_glyph_run(6, true, 1);
+        assert_eq!(batch.ops.len(), 2, "page change must start a new run");
+        match &batch.ops[1] {
+            Op::Glyphs {
+                start, count, page, ..
+            } => {
+                assert_eq!(*start, 12);
+                assert_eq!(*count, 6);
+                assert_eq!(*page, 1);
+            }
+            _ => panic!("expected glyphs op"),
+        }
     }
 }

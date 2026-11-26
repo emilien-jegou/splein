@@ -204,6 +204,7 @@ impl SceneSink for WgpuSink<'_> {
             t.color,
             self.raster,
             self.atlas,
+            self.device,
             self.queue,
             tx,
             1.0,
