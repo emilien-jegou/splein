@@ -213,6 +213,73 @@ fn pick_present_mode(modes: &[PresentMode]) -> PresentMode {
     }
 }
 
+/// Builds the surface configuration from adapter capabilities.
+///
+/// Returns `needs_configure = true` when the window is not mapped yet and the
+/// capabilities list is empty: the fallback format is kept for pipeline
+/// creation, but `surface.configure` is deferred until formats appear.
+fn surface_configuration(
+    caps: &wgpu::SurfaceCapabilities,
+    width: u32,
+    height: u32,
+) -> (SurfaceConfiguration, bool) {
+    let formats_ready = !caps.formats.is_empty();
+    let format = if formats_ready {
+        pick_format(&caps.formats)
+    } else {
+        tracing::warn!("Surface exposed no formats (unmapped window); deferring configure.");
+        TextureFormat::Bgra8Unorm
+    };
+    let present_mode = pick_present_mode(&caps.present_modes);
+    let alpha_mode = pick_alpha_mode(caps);
+    let mut usage = TextureUsages::RENDER_ATTACHMENT;
+    if caps.usages.contains(TextureUsages::COPY_DST) {
+        usage |= TextureUsages::COPY_DST;
+    }
+    tracing::info!(
+        mode = ?present_mode,
+        available = ?caps.present_modes,
+        format = ?format,
+        "riode-wgpu swapchain configured",
+    );
+    (
+        SurfaceConfiguration {
+            usage,
+            format,
+            width: width.max(1),
+            height: height.max(1),
+            present_mode,
+            alpha_mode,
+            view_formats: vec![],
+            desired_maximum_frame_latency: 2,
+        },
+        !formats_ready,
+    )
+}
+
+fn headless_configuration(width: u32, height: u32) -> SurfaceConfiguration {
+    SurfaceConfiguration {
+        usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_DST,
+        format: TextureFormat::Rgba8Unorm,
+        width: width.max(1),
+        height: height.max(1),
+        present_mode: PresentMode::Fifo,
+        alpha_mode: CompositeAlphaMode::Auto,
+        view_formats: vec![],
+        desired_maximum_frame_latency: 2,
+    }
+}
+
+/// Creates the persistent scene target and books its GPU bytes.
+fn create_targets(
+    device: &Device,
+    config: &SurfaceConfiguration,
+) -> (Texture, TextureView, GpuAllocation) {
+    let (persistent, persistent_view) = make_persistent(device, config.width, config.height);
+    let persistent_gpu = book_persistent(config);
+    (persistent, persistent_view, persistent_gpu)
+}
+
 impl WgpuContext {
     pub async fn init(window: Arc<Window>, width: u32, height: u32) -> Result<Self, String> {
         use riode::app::runner::backend::{
@@ -249,52 +316,11 @@ impl WgpuContext {
 
         let phase_started = Instant::now();
         let caps = surface.get_capabilities(&adapter);
-
-        // Fall back gracefully if the capabilities query happens before the
-        // window is mapped: keep the fallback for pipeline creation, but do
-        // not call `configure` (wgpu hard-errors on an unsupported format).
-        let formats_ready = !caps.formats.is_empty();
-        let format = if formats_ready {
-            pick_format(&caps.formats)
-        } else {
-            tracing::warn!(
-                "Surface exposed no formats (unmapped window); deferring configure."
-            );
-            TextureFormat::Bgra8Unorm
-        };
-
-        let present_mode = pick_present_mode(&caps.present_modes);
-
-        let alpha_mode = pick_alpha_mode(&caps);
-
-        let mut usage = TextureUsages::RENDER_ATTACHMENT;
-        if caps.usages.contains(TextureUsages::COPY_DST) {
-            usage |= TextureUsages::COPY_DST;
-        }
-
-        tracing::info!(
-            mode = ?present_mode,
-            available = ?caps.present_modes,
-            format = ?format,
-            "riode-wgpu swapchain configured",
-        );
-
-        let config = SurfaceConfiguration {
-            usage,
-            format,
-            width: width.max(1),
-            height: height.max(1),
-            present_mode,
-            alpha_mode,
-            view_formats: vec![],
-            desired_maximum_frame_latency: 2,
-        };
-        let needs_configure = !formats_ready;
-        if formats_ready {
+        let (config, needs_configure) = surface_configuration(&caps, width, height);
+        if !needs_configure {
             surface.configure(&device, &config);
         }
-        let (persistent, persistent_view) = make_persistent(&device, config.width, config.height);
-        let persistent_gpu = book_persistent(&config);
+        let (persistent, persistent_view, persistent_gpu) = create_targets(&device, &config);
         startup_phases.push(BackendStartupPhaseTiming::timed(
             Phase::SurfaceSetup,
             phase_started.elapsed(),
@@ -326,18 +352,8 @@ impl WgpuContext {
         let device = Arc::new(device);
         let queue = Arc::new(queue);
 
-        let config = SurfaceConfiguration {
-            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_DST,
-            format: TextureFormat::Rgba8Unorm,
-            width: width.max(1),
-            height: height.max(1),
-            present_mode: PresentMode::Fifo,
-            alpha_mode: CompositeAlphaMode::Auto,
-            view_formats: vec![],
-            desired_maximum_frame_latency: 2,
-        };
-        let (persistent, persistent_view) = make_persistent(&device, config.width, config.height);
-        let persistent_gpu = book_persistent(&config);
+        let config = headless_configuration(width, height);
+        let (persistent, persistent_view, persistent_gpu) = create_targets(&device, &config);
 
         Ok(Self {
             instance: Arc::new(instance),
