@@ -16,7 +16,7 @@
 !Cargo.lock
 !Cargo.toml
 !clippy.toml
-!riode-project-lint.toml
+!riode-project-lint.ron
 !README.md
 !devenv.nix
 !AGENTS.md

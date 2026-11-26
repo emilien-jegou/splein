@@ -13,7 +13,7 @@ fn main() -> ExitCode {
         .to_path_buf();
     ExitCode::from(riode_lint::cli::run_with_base(
         root,
-        "riode-project-lint.toml",
+        "riode-project-lint.ron",
         riode_preset(),
     ))
 }

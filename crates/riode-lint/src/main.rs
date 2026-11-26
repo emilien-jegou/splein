@@ -1,4 +1,4 @@
-// Responsibility: Standalone riode-lint binary, configured by `riode-lint.toml`.
+// Responsibility: Standalone riode-lint binary, configured by `riode-lint.ron`.
 
 use std::process::ExitCode;
 
@@ -7,5 +7,5 @@ fn main() -> ExitCode {
         eprintln!("riode-lint: cannot resolve current directory: {error}");
         std::process::exit(2);
     });
-    ExitCode::from(riode_lint::cli::run(root, "riode-lint.toml"))
+    ExitCode::from(riode_lint::cli::run(root, "riode-lint.ron"))
 }

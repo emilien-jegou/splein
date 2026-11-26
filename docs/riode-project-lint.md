@@ -20,14 +20,16 @@ cargo lint --update
 
 The Riode preset is built into `riode-project-lint`: roots, exclusions,
 250-code-line budget, responsibility headers, and both baselines. The checked-in
-`riode-project-lint.toml` is only an override point and starts empty, so the
+`riode-project-lint.ron` is only a RON override point and starts empty, so the
 usual workflow has no configuration to read or maintain.
 
 If the workspace needs a deliberate exception, uncomment the relevant key:
 
-```toml
-# max_code_lines = 300
-# skip_dirs = ["target", "node_modules", "keep_dont_delete", "maio", "rstml", ".git"]
+```ron
+(
+    max_code_lines: 300,
+    // skip_dirs: ["target", "node_modules", "keep_dont_delete", "maio", "rstml", ".git"],
+)
 ```
 
 - `scripts/riode-project-lint-baseline.txt` — structural debt ratchet.

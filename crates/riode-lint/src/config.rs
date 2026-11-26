@@ -3,9 +3,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
-/// Policy knobs a consuming project supplies in `riode-lint.toml`.
+/// Policy knobs a consuming project supplies in `riode-lint.ron`.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Config {
     #[serde(default = "roots")]
@@ -44,13 +44,30 @@ impl Default for Config {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Patch {
+    #[serde(default, deserialize_with = "some")]
     roots: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "some")]
     skip_dirs: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "some")]
     max_code_lines: Option<usize>,
+    #[serde(default, deserialize_with = "some")]
     header_prefixes: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "some")]
     allow_module_doc: Option<bool>,
+    #[serde(default, deserialize_with = "some")]
     baseline: Option<String>,
+    #[serde(default, deserialize_with = "some")]
     clippy_baseline: Option<String>,
+}
+
+/// Accept a plain RON value for an optional field (`max_code_lines: 300`),
+/// while an omitted field stays `None`.
+fn some<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }
 
 impl Config {
@@ -63,7 +80,10 @@ impl Config {
         };
         let text = fs::read_to_string(&full)
             .map_err(|error| format!("cannot read {}: {error}", full.display()))?;
-        let patch: Patch = toml::from_str(&text)
+        if !has_content(&text) {
+            return Ok(base);
+        }
+        let patch: Patch = ron::from_str(&text)
             .map_err(|error| format!("invalid {}: {error}", full.display()))?;
         if let Some(roots) = patch.roots {
             base.roots = roots;
@@ -101,6 +121,34 @@ impl Config {
     pub fn clippy_baseline_path(&self, root: &Path) -> PathBuf {
         root.join(&self.clippy_baseline)
     }
+}
+
+/// True when the file has a value after RON line/block comments are removed.
+fn has_content(text: &str) -> bool {
+    let mut in_block = false;
+    for line in text.lines() {
+        let mut rest = line.trim();
+        loop {
+            if in_block {
+                match rest.find("*/") {
+                    Some(end) => {
+                        rest = rest[end + 2..].trim();
+                        in_block = false;
+                    }
+                    None => break,
+                }
+            } else if let Some(start) = rest.find("/*") {
+                rest = &rest[start..];
+                in_block = true;
+            } else {
+                break;
+            }
+        }
+        if !rest.is_empty() && !rest.starts_with("//") {
+            return true;
+        }
+    }
+    false
 }
 
 fn roots() -> Vec<String> {

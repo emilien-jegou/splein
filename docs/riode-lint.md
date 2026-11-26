@@ -5,7 +5,7 @@ stock Rust/Clippy lints cannot express, and ratchets Clippy warnings so new
 code cannot make the lint surface noisier.
 
 It is project-agnostic: paths, exclusions, the code-line budget, header
-prefixes, and baseline files come from a `riode-lint.toml` in the consuming
+prefixes, and baseline files come from a `riode-lint.ron` in the consuming
 project. The Riode workspace consumes it through `riode-project-lint`.
 
 ## Install / run
@@ -30,13 +30,13 @@ riode-lint [--config PATH] [--update|--report]
 - `--update`: rewrite both baselines (review the diff).
 - `--report`: print structural counts without failing.
 
-If `riode-lint.toml` is absent, the engine uses conservative defaults
+If `riode-lint.ron` is absent, the engine uses conservative defaults
 (`roots = ["src"]`, 250 code lines, no header rule).
 
 ## Configuration
 
 ```toml
-# riode-lint.toml
+# riode-lint.ron
 roots = ["src", "tests"]
 skip_dirs = ["target", "vendor", "node_modules", ".git"]
 max_code_lines = 250
@@ -232,7 +232,7 @@ dependency bans) can later be added as Dylint lints and orchestrated by
 
 ## Riode workspace
 
-Riode's concrete policy lives in `riode-project-lint.toml` and is run with:
+Riode's concrete policy lives in `riode-project-lint.ron` and is run with:
 
 ```bash
 cargo lint
