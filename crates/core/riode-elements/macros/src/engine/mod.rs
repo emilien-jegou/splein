@@ -1,27 +1,27 @@
 // Responsibility: Host-agnostic RSX compilation engine, token stream tree lowering, and primitive dispatch.
 
-pub mod ast;
-pub mod attr_node;
-pub mod children;
-pub mod flow;
-pub mod flow_util;
-pub mod for_node;
-pub mod generic;
+pub(crate) mod ast;
+pub(crate) mod attr_node;
+pub(crate) mod children;
+pub(crate) mod flow;
+pub(crate) mod flow_util;
+pub(crate) mod for_node;
+pub(crate) mod generic;
 mod glass_props;
-pub mod if_node;
-pub mod match_node;
-pub mod nested;
+pub(crate) mod if_node;
+pub(crate) mod match_node;
+pub(crate) mod nested;
 mod prop_value;
 
-pub use ast::element_expr;
-pub use children::is_control_child;
-pub use nested::nested_element_value;
+pub(crate) use ast::element_expr;
+pub(crate) use children::is_control_child;
+pub(crate) use nested::nested_element_value;
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use rstml::node::Node;
 
-pub fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
+pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
     let tokens = glass_props::rewrite(tokens)?;
     let mut flow = flow::FlowTables::default();
     let rewritten = flow.extract(tokens);

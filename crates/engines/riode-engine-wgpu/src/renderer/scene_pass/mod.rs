@@ -22,7 +22,7 @@ use pass_state::{
 };
 use trace::trace_op;
 
-pub struct ScenePassExecutor<'a> {
+pub(crate) struct ScenePassExecutor<'a> {
     pub(super) gpu: &'a WgpuContext,
     pub(super) pipes: &'a Pipelines,
     pub(super) batch: &'a Batch,
@@ -38,7 +38,7 @@ pub struct ScenePassExecutor<'a> {
 
 impl<'a> ScenePassExecutor<'a> {
     #[instrument(skip_all, fields(ops = %self.batch.ops.len(), sw = %self.sw, sh = %self.sh))]
-    pub fn execute(
+    pub(crate) fn execute(
         mut self,
         enc: &mut wgpu::CommandEncoder,
         scene_load: wgpu::LoadOp<wgpu::Color>,

@@ -6,7 +6,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use rstml::node::Node;
 
-pub fn nested_element_value(body: &TokenStream2) -> TokenStream2 {
+pub(crate) fn nested_element_value(body: &TokenStream2) -> TokenStream2 {
     let is_rsx = matches!(
         body.clone().into_iter().next(),
         Some(proc_macro2::TokenTree::Punct(p)) if p.as_char() == '<'

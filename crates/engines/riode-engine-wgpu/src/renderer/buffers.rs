@@ -31,7 +31,7 @@ fn make_buffer(
 }
 
 /// Dynamic GPU buffers for batch geometry and dynamic material uniform streams.
-pub struct StagingBuffers {
+pub(crate) struct StagingBuffers {
     /// Stable allocation: cached material/effect bind groups hold this buffer.
     pub ortho_buf: wgpu::Buffer,
     pub ortho_bg: wgpu::BindGroup,
@@ -53,7 +53,7 @@ pub struct StagingBuffers {
 }
 
 impl StagingBuffers {
-    pub fn new(
+    pub(crate) fn new(
         device: &wgpu::Device,
         ortho_layout: &wgpu::BindGroupLayout,
         w: u32,
@@ -136,7 +136,7 @@ impl StagingBuffers {
     /// GPU bytes held by the geometry and uniform buffers (the small ortho
     /// buffer excluded: it is a few hundred bytes and created inline).
     #[must_use]
-    pub fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
+    pub(crate) fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
         crate::report::GpuMemoryReport {
             allocated_bytes: self._gpu.bytes(),
             buffer_objects: 5,
@@ -144,7 +144,7 @@ impl StagingBuffers {
         }
     }
 
-    pub fn create_ortho(
+    pub(crate) fn create_ortho(
         device: &wgpu::Device,
         layout: &wgpu::BindGroupLayout,
         w: u32,
@@ -169,7 +169,7 @@ impl StagingBuffers {
     }
 
     /// Resets dynamic uniform ring offsets at the start of each frame.
-    pub fn reset_material_cursors(&self) {
+    pub(crate) fn reset_material_cursors(&self) {
         self.material_geo_cursor.set(0);
         self.material_uniform_cursor.set(0);
     }
@@ -179,7 +179,7 @@ impl StagingBuffers {
     /// `None` when the frame's draw count exceeds the ring. Callers must skip
     /// the draw: advancing past capacity previously wrote beyond the buffer,
     /// which is a wgpu validation error and drops the whole frame.
-    pub fn alloc_geo_offset(&self) -> Option<u32> {
+    pub(crate) fn alloc_geo_offset(&self) -> Option<u32> {
         let offset = self.material_geo_cursor.get();
         let next = offset.checked_add(256)?;
         if u64::from(next) > self.material_geo_cap {
@@ -191,7 +191,7 @@ impl StagingBuffers {
     }
 
     /// Allocates an offset into the dynamic Material uniform buffer (aligned to 256 bytes).
-    pub fn alloc_uniform_offset(&self, size: usize) -> Option<u32> {
+    pub(crate) fn alloc_uniform_offset(&self, size: usize) -> Option<u32> {
         let aligned = (size as u32).div_ceil(256) * 256;
         let offset = self.material_uniform_cursor.get();
         let next = offset.checked_add(aligned)?;
@@ -203,7 +203,7 @@ impl StagingBuffers {
         Some(offset)
     }
 
-    pub fn ensure_rect_cap(&mut self, device: &wgpu::Device, need: u64) -> bool {
+    pub(crate) fn ensure_rect_cap(&mut self, device: &wgpu::Device, need: u64) -> bool {
         if need <= self.vert_cap {
             return false;
         }
@@ -222,7 +222,7 @@ impl StagingBuffers {
         true
     }
 
-    pub fn ensure_glyph_cap(&mut self, device: &wgpu::Device, need: u64) -> bool {
+    pub(crate) fn ensure_glyph_cap(&mut self, device: &wgpu::Device, need: u64) -> bool {
         if need <= self.glyph_cap {
             return false;
         }
@@ -241,7 +241,7 @@ impl StagingBuffers {
         true
     }
 
-    pub fn ensure_image_cap(&mut self, device: &wgpu::Device, need: u64) -> bool {
+    pub(crate) fn ensure_image_cap(&mut self, device: &wgpu::Device, need: u64) -> bool {
         if need <= self.image_cap {
             return false;
         }

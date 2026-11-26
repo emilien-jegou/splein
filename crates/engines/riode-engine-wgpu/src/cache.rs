@@ -33,7 +33,7 @@ fn rect_key<H: Hasher>(r: &ResolvedRect, h: &mut H) {
 /// are part of identity because cached ops and vertices contain device-space
 /// geometry. (`scale_q16` alone is not enough: it quantizes for the glyph
 /// atlas slot but would let a DPR change inside one bucket reuse stale verts.)
-pub fn chunk_key(
+pub(crate) fn chunk_key(
     chunk: &SceneChunk,
     scale_q16: u16,
     scale: f32,
@@ -71,7 +71,7 @@ pub fn chunk_key(
     h.finish()
 }
 
-pub struct CachedChunk {
+pub(crate) struct CachedChunk {
     pub rects: Vec<RectVertex>,
     pub glyphs: Vec<GlyphVertex>,
     pub images: Vec<ImageVertex>,
@@ -90,7 +90,7 @@ pub struct CachedChunk {
 
 impl CachedChunk {
     #[allow(clippy::too_many_arguments)]
-    pub fn new(
+    pub(crate) fn new(
         rects: Vec<RectVertex>,
         glyphs: Vec<GlyphVertex>,
         images: Vec<ImageVertex>,
@@ -117,7 +117,7 @@ impl CachedChunk {
     ///
     /// Replay is exact-placement (see [`chunk_key`]), so no translation is
     /// applied: positions, scissors, and UVs are all valid as stored.
-    pub fn append(
+    pub(crate) fn append(
         &self,
         rects: &mut Vec<RectVertex>,
         glyphs: &mut Vec<GlyphVertex>,
@@ -135,7 +135,7 @@ impl CachedChunk {
 
 /// Content-addressed chunk vertex store.
 #[derive(Default)]
-pub struct ChunkCache {
+pub(crate) struct ChunkCache {
     map: FxHashMap<u64, CachedChunk>,
     frame: u64,
     pub hits: u64,
@@ -143,11 +143,11 @@ pub struct ChunkCache {
 }
 
 impl ChunkCache {
-    pub fn next_frame(&mut self) {
+    pub(crate) fn next_frame(&mut self) {
         self.frame += 1;
     }
 
-    pub fn get(&mut self, key: u64, atlas_gen: u64) -> Option<&CachedChunk> {
+    pub(crate) fn get(&mut self, key: u64, atlas_gen: u64) -> Option<&CachedChunk> {
         let f = self.frame;
         let e = self.map.get_mut(&key)?;
         if !e.is_live(atlas_gen) {
@@ -160,7 +160,7 @@ impl ChunkCache {
         Some(e)
     }
 
-    pub fn insert(&mut self, key: u64, mut chunk: CachedChunk) {
+    pub(crate) fn insert(&mut self, key: u64, mut chunk: CachedChunk) {
         chunk.last_frame = self.frame;
         self.map.insert(key, chunk);
         self.misses += 1;
@@ -179,21 +179,21 @@ impl ChunkCache {
 
     /// Drops all retained chunks (e.g. on resize: baked device-px verts
     /// are stale at the new size). Atlas and glyph state are unaffected.
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.map.clear();
     }
 
     /// Drops all glyph-bearing entries (e.g. after an atlas repack —
     /// normally handled lazily via `is_live`, this is the eager path).
-    pub fn clear_glyphs(&mut self) {
+    pub(crate) fn clear_glyphs(&mut self) {
         self.map.retain(|_, c| !c.has_glyphs);
     }
 
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.map.len()
     }
 
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.map.is_empty()
     }
 }

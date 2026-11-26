@@ -26,7 +26,7 @@ pub(crate) struct AnalyticBitmap {
 }
 
 impl AnalyticBitmap {
-    pub fn empty() -> Self {
+    pub(crate) fn empty() -> Self {
         Self {
             left: 0,
             top: 0,
@@ -36,7 +36,7 @@ impl AnalyticBitmap {
         }
     }
 
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.width == 0 || self.height == 0 || self.data.is_empty()
     }
 }
@@ -631,7 +631,7 @@ static STEM_DARKENING: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 /// are keyed independently of the flag; toggling does not re-key them, so
 /// existing entries keep their appearance until evicted — flip before
 /// warm-up for a clean A/B).
-pub fn set_stem_darkening(enabled: bool) {
+pub(crate) fn set_stem_darkening(enabled: bool) {
     STEM_DARKENING.store(enabled, std::sync::atomic::Ordering::Relaxed);
     tracing::info!(
         enabled,
@@ -641,7 +641,7 @@ pub fn set_stem_darkening(enabled: bool) {
 }
 
 /// Whether stem darkening is currently opted in.
-pub fn stem_darkening_enabled() -> bool {
+pub(crate) fn stem_darkening_enabled() -> bool {
     STEM_DARKENING.load(std::sync::atomic::Ordering::Relaxed)
 }
 

@@ -2,7 +2,7 @@
 
 use super::imports::*;
 
-pub fn scissor_rect(
+pub(super) fn scissor_rect(
     scissor: &Option<ResolvedRect>,
     sw: u32,
     sh: u32,
@@ -30,7 +30,7 @@ pub fn scissor_rect(
     }
 }
 
-pub fn apply_scissor(
+pub(super) fn apply_scissor(
     pass: &mut wgpu::RenderPass<'_>,
     scissor: &Option<ResolvedRect>,
     target: Option<usize>,

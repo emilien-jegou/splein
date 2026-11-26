@@ -50,7 +50,7 @@ struct Revision {
     cargo_lock_git_blob: String,
 }
 
-pub fn record_target(
+pub(crate) fn record_target(
     manifest: &Manifest,
     manifest_file: &std::path::Path,
     target_or_scenario_id: &str,
@@ -129,7 +129,7 @@ fn expand_repetitions(scenario: &Scenario) -> Vec<(BTreeMap<String, ParameterVal
         .collect()
 }
 
-pub fn record_scenario(
+pub(crate) fn record_scenario(
     manifest: &Manifest,
     manifest_file: &std::path::Path,
     target: &Target,
@@ -496,7 +496,7 @@ fn resolve_binary(
     }
 }
 
-pub fn manifest_git_fingerprint(
+pub(crate) fn manifest_git_fingerprint(
     working_directory: &std::path::Path,
     manifest_file: &std::path::Path,
 ) -> Result<String, String> {
@@ -535,7 +535,7 @@ fn terminate_child(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
-pub fn record_all_targets(
+pub(crate) fn record_all_targets(
     manifest: &Manifest,
     manifest_file: &std::path::Path,
     store_root: PathBuf,

@@ -4,7 +4,7 @@ use super::{attr_node, flow_util, for_node, if_node, match_node};
 use proc_macro2::TokenStream as TokenStream2;
 
 #[derive(Default)]
-pub struct FlowTables {
+pub(crate) struct FlowTables {
     pub for_nodes: Vec<for_node::ForNode>,
     pub if_nodes: Vec<if_node::IfNode>,
     pub match_nodes: Vec<match_node::MatchNode>,

@@ -118,7 +118,7 @@ impl GpuAllocation {
 
     /// Byte size this allocation contributes.
     #[must_use]
-    pub fn bytes(&self) -> u64 {
+    pub(crate) fn bytes(&self) -> u64 {
         self.bytes
     }
 }

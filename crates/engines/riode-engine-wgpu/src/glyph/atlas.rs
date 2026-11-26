@@ -7,7 +7,7 @@ use rustc_hash::FxHashMap;
 
 /// UV rect in atlas (0..1), inset to the inner bitmap (gutter excluded).
 #[derive(Copy, Clone)]
-pub struct AtlasEntry {
+pub(crate) struct AtlasEntry {
     pub u0: f32,
     pub v0: f32,
     pub u1: f32,
@@ -40,7 +40,7 @@ struct Cursor {
 
 /// Atlas slot key: glyph key + subpixel phase + quantized raster scale.
 /// Scaled coverage lives in distinct slots so 1x and 2x never share texels.
-pub type AtlasSlot = (u64, u8, u16);
+pub(crate) type AtlasSlot = (u64, u8, u16);
 
 /// One dirty atlas cell waiting for the frame's single GPU upload flush.
 struct PendingUpload {
@@ -60,7 +60,7 @@ struct PendingUpload {
 /// Incremental uploads are batched into a pending queue and flushed right
 /// before the render pass. Repack drops stale cells and re-uploads survivors
 /// in a single 2048x2048 write.
-pub struct GlyphAtlas {
+pub(crate) struct GlyphAtlas {
     pub texture: wgpu::Texture,
     pub view: wgpu::TextureView,
     /// GPU byte booking for the atlas texture above (see `crate::report`).
@@ -74,7 +74,7 @@ pub struct GlyphAtlas {
 }
 
 impl GlyphAtlas {
-    pub fn new(device: &wgpu::Device) -> Self {
+    pub(crate) fn new(device: &wgpu::Device) -> Self {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("riode-wgpu-coverage-glyph-atlas"),
             size: wgpu::Extent3d {
@@ -113,13 +113,13 @@ impl GlyphAtlas {
     /// Atlas content generation: bumped on every repack. Cached vertex
     /// ranges holding UVs are only replayable at the generation they were
     /// emitted against.
-    pub fn generation(&self) -> u64 {
+    pub(crate) fn generation(&self) -> u64 {
         self.gen
     }
 
     /// GPU bytes held by the atlas texture (one level, coverage only).
     #[must_use]
-    pub fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
+    pub(crate) fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
         crate::report::GpuMemoryReport {
             allocated_bytes: self.gpu.bytes(),
             texture_objects: 1,
@@ -128,20 +128,20 @@ impl GlyphAtlas {
     }
 
     /// Advances the LRU clock. Call once per frame.
-    pub fn next_frame(&mut self) {
+    pub(crate) fn next_frame(&mut self) {
         self.frame += 1;
     }
 
     /// Refreshes a slot's LRU clock without re-reading it. Used when a cached
     /// chunk replays glyph vertices: the atlas never sees `get`, so without
     /// this continuously visible text is dropped by a later repack.
-    pub fn touch(&mut self, slot: AtlasSlot) {
+    pub(crate) fn touch(&mut self, slot: AtlasSlot) {
         if let Some(cell) = self.map.get_mut(&slot) {
             cell.last_used = self.frame;
         }
     }
 
-    pub fn get(&mut self, key: GlyphKey, phase: u8, scale_q16: u16) -> Option<AtlasEntry> {
+    pub(crate) fn get(&mut self, key: GlyphKey, phase: u8, scale_q16: u16) -> Option<AtlasEntry> {
         let f = self.frame;
         self.map.get_mut(&(key.0, phase, scale_q16)).map(|c| {
             c.last_used = f;
@@ -203,7 +203,7 @@ impl GlyphAtlas {
     }
 
     /// Flushes all dirty glyph cells accumulated this frame to the GPU.
-    pub fn flush(&mut self, queue: &wgpu::Queue) {
+    pub(crate) fn flush(&mut self, queue: &wgpu::Queue) {
         if self.pending.is_empty() {
             return;
         }
@@ -306,7 +306,7 @@ impl GlyphAtlas {
 
     /// Inserts a coverage bitmap, queueing it for the frame's flush.
     #[allow(clippy::too_many_arguments)]
-    pub fn insert(
+    pub(crate) fn insert(
         &mut self,
         queue: &wgpu::Queue,
         key: GlyphKey,
@@ -350,7 +350,7 @@ impl GlyphAtlas {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn insert_from_coverage(
+    pub(crate) fn insert_from_coverage(
         &mut self,
         queue: &wgpu::Queue,
         key: GlyphKey,

@@ -6,7 +6,7 @@ impl ChunkCache {
     /// Rebase a cached op's vertex range onto the live buffer lengths.
     /// Image ops shift by both the vertex base and the bind base (the
     /// live batch's `image_binds` was extended before the ops).
-    pub fn rebased(
+    pub(crate) fn rebased(
         op: &Op,
         rect_base: u32,
         glyph_base: u32,
@@ -91,7 +91,7 @@ impl ChunkCache {
 
     /// Convert frame-global ranges captured on a cache miss to ranges local
     /// to this cached chunk. `rebased` applies the inverse when replaying.
-    pub fn localized(
+    pub(crate) fn localized(
         op: &Op,
         rect_base: u32,
         glyph_base: u32,

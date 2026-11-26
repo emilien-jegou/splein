@@ -21,7 +21,7 @@ fn extract_literal_str(attr: &rstml::node::KeyedAttribute) -> Option<String> {
     }
 }
 
-pub fn is_group_builtin(key: &str) -> bool {
+pub(crate) fn is_group_builtin(key: &str) -> bool {
     riode_property_schema::group_builtin(key)
 }
 
@@ -177,7 +177,7 @@ fn lower_conditional_attributes(
     Ok(lowered)
 }
 
-pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
+pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
     let tag = node_name_string(cx.el.name());
     let tag_ident = format_ident!("{}", tag);
 

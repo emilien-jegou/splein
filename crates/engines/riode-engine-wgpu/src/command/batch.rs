@@ -7,7 +7,7 @@ use super::imports::*;
 use super::{LayerStackEntry, Op};
 
 /// Emission context: batched verts + ordered ops.
-pub struct Batch {
+pub(crate) struct Batch {
     pub clip: ClipStack,
     pub rect_verts: Vec<RectVertex>,
     pub glyph_verts: Vec<GlyphVertex>,
@@ -27,7 +27,7 @@ pub struct Batch {
 }
 
 impl Batch {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             clip: ClipStack::default(),
             rect_verts: Vec::with_capacity(1024),
@@ -45,19 +45,19 @@ impl Batch {
         }
     }
 
-    pub fn set_scale(&mut self, dsf: f32) {
+    pub(crate) fn set_scale(&mut self, dsf: f32) {
         self.scale = dsf.clamp(0.5, 4.0);
     }
 
-    pub fn scale(&self) -> f32 {
+    pub(crate) fn scale(&self) -> f32 {
         self.scale
     }
 
-    pub fn set_viewport(&mut self, width: u32, height: u32) {
+    pub(crate) fn set_viewport(&mut self, width: u32, height: u32) {
         self.viewport = ResolvedRect::new(0.0, 0.0, width as f32, height as f32);
     }
 
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.frame += 1;
         let current_frame = self.frame;
         // Prune offscreen/dropped text runs older than 2 frames
@@ -81,7 +81,7 @@ impl Batch {
         }
     }
 
-    pub fn begin_chunk(&mut self) {
+    pub(crate) fn begin_chunk(&mut self) {
         self.barrier = true;
     }
 
@@ -89,7 +89,7 @@ impl Batch {
         Transform::from_scale(self.scale, self.scale).multiply(t)
     }
 
-    pub fn push_clip_device(&mut self, rect: &ResolvedRect) {
+    pub(crate) fn push_clip_device(&mut self, rect: &ResolvedRect) {
         let s = self.scale;
         self.clip.push(&ResolvedRect::new(
             rect.x * s,
@@ -99,7 +99,7 @@ impl Batch {
         ));
     }
 
-    pub fn push_clip_local(&mut self, rect: &ResolvedRect, t: Transform) {
+    pub(crate) fn push_clip_local(&mut self, rect: &ResolvedRect, t: Transform) {
         let mut x0 = f32::INFINITY;
         let mut y0 = f32::INFINITY;
         let mut x1 = f32::NEG_INFINITY;

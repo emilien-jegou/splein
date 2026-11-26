@@ -7,24 +7,24 @@ use riode_primitives::props::{fill, rounded};
 use riode_primitives::Stroke;
 
 /// Tinted application background.
-pub const PAGE: u32 = 0xF4F5F7;
+pub(super) const PAGE: u32 = 0xF4F5F7;
 /// Card surface.
-pub const SURFACE: u32 = 0xFFFFFF;
+pub(super) const SURFACE: u32 = 0xFFFFFF;
 /// Heading ink.
-pub const INK: u32 = 0x0A0A0A;
+pub(super) const INK: u32 = 0x0A0A0A;
 /// Body copy grey.
-pub const BODY: u32 = 0x7B7B7B;
+pub(super) const BODY: u32 = 0x7B7B7B;
 /// Secondary label grey.
-pub const MUTED: u32 = 0x999999;
+pub(super) const MUTED: u32 = 0x999999;
 /// Accent used for motion indicators.
-pub const ACCENT: u32 = 0x1019EC;
+pub(super) const ACCENT: u32 = 0x1019EC;
 /// Hairline source ink.
-pub const HAIRLINE: u32 = 0x08090C;
+pub(super) const HAIRLINE: u32 = 0x08090C;
 /// Dark chip and arena surface.
-pub const CHIP: u32 = 0x0A0A0A;
+pub(super) const CHIP: u32 = 0x0A0A0A;
 
 /// One-pixel separator in the shared hairline colour.
-pub fn hairline() -> Color {
+pub(super) fn hairline() -> Color {
     Color::hex_alpha(HAIRLINE, 0.06)
 }
 

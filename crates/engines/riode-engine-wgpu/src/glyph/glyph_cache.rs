@@ -11,9 +11,9 @@ use rustc_hash::FxHashMap;
 use std::sync::{Arc, Mutex};
 
 /// Floor of the adaptive cap: steady-state text is never evicted below this.
-pub const MIN_BUDGET_BYTES: usize = 4 << 20;
+pub(crate) const MIN_BUDGET_BYTES: usize = 4 << 20;
 /// Ceiling of the adaptive cap: worst-case memory stays provably bounded.
-pub const MAX_BUDGET_BYTES: usize = 64 << 20;
+pub(crate) const MAX_BUDGET_BYTES: usize = 64 << 20;
 /// Lookups per controller window: hit/eviction rates are evaluated at this cadence.
 const WINDOW_OPS: u64 = 2048;
 /// Evictions per window that justify growing the cap (working set exceeds it).
@@ -59,7 +59,7 @@ impl CachedBitmap {
 
 /// Adaptive budget policy for the glyph bitmap cache.
 #[derive(Copy, Clone, Debug)]
-pub struct GlyphCacheBudget {
+pub(crate) struct GlyphCacheBudget {
     /// Floor: the cap never shrinks below this.
     pub min_bytes: usize,
     /// Ceiling: the cap never grows above this.
@@ -77,7 +77,7 @@ impl Default for GlyphCacheBudget {
 
 /// Point-in-time telemetry snapshot for HUD/debug consumption.
 #[derive(Copy, Clone, Debug, Default)]
-pub struct GlyphCacheStats {
+pub(crate) struct GlyphCacheStats {
     /// Current resident bytes.
     pub bytes: usize,
     /// Current adaptive cap.
@@ -113,21 +113,21 @@ struct Inner {
 
 /// Retained thread-safe bitmap cache with an adaptive memory cap.
 #[derive(Clone)]
-pub struct GlyphBitmapCache {
+pub(crate) struct GlyphBitmapCache {
     inner: Arc<Mutex<Inner>>,
     budget: GlyphCacheBudget,
 }
 
 impl GlyphBitmapCache {
     /// Constructs a clean cache under the default budget.
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::with_budget(GlyphCacheBudget::default())
     }
 
     /// Constructs a clean cache under an explicit or fixed budget.
     ///
     /// A `min == max` budget pins the cap (deterministic/embedded targets).
-    pub fn with_budget(budget: GlyphCacheBudget) -> Self {
+    pub(crate) fn with_budget(budget: GlyphCacheBudget) -> Self {
         let cap = budget.min_bytes.max(1).min(budget.max_bytes.max(1));
         Self {
             inner: Arc::new(Mutex::new(Inner {
@@ -210,7 +210,7 @@ impl GlyphBitmapCache {
     /// Manual hook for embedders: the controller already decays unused room
     /// via quiet windows, so this is only needed when memory must drop
     /// immediately rather than over the next few windows.
-    pub fn trim(&self) {
+    pub(crate) fn trim(&self) {
         let mut inner = self.inner.lock().unwrap();
         inner.cap = self.budget.min_bytes.max(1);
         while inner.bytes > inner.cap {
@@ -222,7 +222,7 @@ impl GlyphBitmapCache {
     }
 
     /// Returns a telemetry snapshot.
-    pub fn stats(&self) -> GlyphCacheStats {
+    pub(crate) fn stats(&self) -> GlyphCacheStats {
         let inner = self.inner.lock().unwrap();
         GlyphCacheStats {
             bytes: inner.bytes,

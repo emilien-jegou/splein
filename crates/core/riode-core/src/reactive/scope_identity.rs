@@ -9,7 +9,7 @@ use std::rc::Rc;
 /// keys may contain any character without escaping rules leaking into identity. The rendered
 /// form exists only for diagnostics and the hot-reload registry.
 #[derive(Clone, Debug)]
-pub struct ScopeIdentity {
+pub(crate) struct ScopeIdentity {
     segments: Rc<[Segment]>,
     rendered: Rc<str>,
 }

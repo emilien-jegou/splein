@@ -50,7 +50,7 @@ impl Batch {
         });
     }
 
-    pub fn emit_damage_base(
+    pub(crate) fn emit_damage_base(
         &mut self,
         damage: &riode::foundation::DamageRegion,
         scale: f32,
@@ -85,7 +85,7 @@ impl Batch {
         }
     }
 
-    pub fn emit_base_rect_dev(&mut self, r: &ResolvedRect, base: Color) {
+    pub(crate) fn emit_base_rect_dev(&mut self, r: &ResolvedRect, base: Color) {
         let (x0, y0) = (r.x, r.y);
         let (x1, y1) = (r.x + r.width, r.y + r.height);
         if x1 <= x0 || y1 <= y0 {

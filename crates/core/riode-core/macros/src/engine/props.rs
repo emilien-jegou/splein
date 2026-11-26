@@ -13,7 +13,7 @@ struct Field {
     is_children: bool,
 }
 
-pub fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> {
+pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> {
     let name = &input.sig.ident;
     let type_stem = {
         let s = name.to_string();

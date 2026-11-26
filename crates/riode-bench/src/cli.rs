@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(about = "Discover and run Riode performance benchmarks")]
-pub struct Cli {
+pub(crate) struct Cli {
     /// Benchmark manifest (defaults to bench/benchmark.ron in the current directory).
     #[arg(long, global = true, default_value = "bench/benchmark.ron")]
     pub(super) manifest: PathBuf,
@@ -17,7 +17,7 @@ pub struct Cli {
 }
 
 #[derive(Subcommand)]
-pub enum Command {
+pub(crate) enum Command {
     /// List benchmark packages, their scenarios, and configured reports.
     List,
     /// Check that scenario packages resolve to runnable Cargo targets.
@@ -138,7 +138,7 @@ pub enum Command {
 }
 
 #[derive(Clone, Copy, Debug, Default, ValueEnum)]
-pub enum OutputFormat {
+pub(crate) enum OutputFormat {
     #[default]
     Text,
     Json,

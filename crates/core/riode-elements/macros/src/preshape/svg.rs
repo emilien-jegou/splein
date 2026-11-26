@@ -9,7 +9,7 @@ use super::util::{
     bytes_literal, empty_image_source, resolve_asset_path, warn_missing_asset, BakedAsset,
 };
 
-pub fn bake_svg(
+pub(crate) fn bake_svg(
     rel_path: &str,
     target_w: Option<f32>,
     target_h: Option<f32>,
@@ -80,7 +80,7 @@ pub fn bake_svg(
     Ok(BakedAsset { tokens })
 }
 
-pub fn include_svg_impl(input: proc_macro::TokenStream) -> syn::Result<TokenStream2> {
+pub(crate) fn include_svg_impl(input: proc_macro::TokenStream) -> syn::Result<TokenStream2> {
     let parser = Punctuated::<Lit, Token![,]>::parse_terminated;
     let args: Vec<Lit> = parser.parse(input)?.into_iter().collect();
     if args.len() != 3 {
@@ -118,7 +118,7 @@ pub fn include_svg_impl(input: proc_macro::TokenStream) -> syn::Result<TokenStre
 /// bridge emitted by the generic `view!` lowering. Extension-dispatched:
 /// `.svg` rasterizes, anything else decodes. Target dims are optional and
 /// only forwarded when the element declared literal `w` *and* `h`.
-pub fn bake_src_impl(tokens: proc_macro::TokenStream) -> syn::Result<TokenStream2> {
+pub(crate) fn bake_src_impl(tokens: proc_macro::TokenStream) -> syn::Result<TokenStream2> {
     let parser =
         |input: syn::parse::ParseStream| -> syn::Result<(syn::LitStr, Option<f32>, Option<f32>)> {
             let path: syn::LitStr = input.parse()?;

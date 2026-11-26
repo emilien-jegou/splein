@@ -3,7 +3,7 @@
 use quote::quote;
 use syn::DeriveInput;
 
-pub fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
+pub(crate) fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     use quote::format_ident;
     use syn::{LitInt, Path, Type};
 

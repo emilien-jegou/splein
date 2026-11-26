@@ -6,7 +6,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 
 /// One extracted `<for>` node: parsed header + raw body tokens for recursive expansion.
-pub struct ForNode {
+pub(crate) struct ForNode {
     pub scope_id: usize,
     pub index: Option<syn::Ident>,
     pub item: syn::Ident,
@@ -16,7 +16,7 @@ pub struct ForNode {
 }
 
 /// `key=` forms: omitted (index default), `.chain` shorthand, closure, or fn path.
-pub enum ForKey {
+pub(crate) enum ForKey {
     /// Omitted key= (warns if not a range)
     Default,
     /// Explicit positional index: `key=_` or `key={_}` (never warns)
@@ -27,7 +27,7 @@ pub enum ForKey {
 }
 
 /// Extracts top-level `<for>…</for>` ranges, replacing each with a `{placeholder}` block.
-pub fn extract(tokens: TokenStream2, out_nodes: &mut Vec<ForNode>) -> TokenStream2 {
+pub(crate) fn extract(tokens: TokenStream2, out_nodes: &mut Vec<ForNode>) -> TokenStream2 {
     let toks: Vec<proc_macro2::TokenTree> = tokens.into_iter().collect();
     let mut out: Vec<proc_macro2::TokenTree> = Vec::with_capacity(toks.len());
     let mut i = 0;
@@ -228,7 +228,7 @@ fn parse_key(val_ts: TokenStream2) -> syn::Result<ForKey> {
     Ok(ForKey::Closure(e))
 }
 
-pub fn expand(node: &ForNode) -> TokenStream2 {
+pub(crate) fn expand(node: &ForNode) -> TokenStream2 {
     let row_vec = match expand_children_vec(node.body.clone()) {
         Ok(v) => v,
         Err(err) => return err.to_compile_error(),

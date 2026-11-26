@@ -6,7 +6,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use rstml::node::Node;
 
-pub fn expand_children_vec(tokens: TokenStream2) -> syn::Result<TokenStream2> {
+pub(crate) fn expand_children_vec(tokens: TokenStream2) -> syn::Result<TokenStream2> {
     let mut flow = FlowTables::default();
     let rewritten = flow.extract(tokens);
     let config = rstml::ParserConfig::default().recover_block(true);
@@ -24,7 +24,7 @@ pub fn expand_children_vec(tokens: TokenStream2) -> syn::Result<TokenStream2> {
     Ok(quote! { { #error_out ::std::vec![#(#items),*] } })
 }
 
-pub fn children_vec(children: &[ViewNode], flow: &FlowTables) -> syn::Result<TokenStream2> {
+pub(crate) fn children_vec(children: &[ViewNode], flow: &FlowTables) -> syn::Result<TokenStream2> {
     let mut items = Vec::new();
     for c in children {
         items.push(child_expr(c, flow)?);
@@ -38,7 +38,7 @@ pub fn children_vec(children: &[ViewNode], flow: &FlowTables) -> syn::Result<Tok
     })
 }
 
-pub fn children_segments_vec(
+pub(crate) fn children_segments_vec(
     children: &[ViewNode],
     flow: &FlowTables,
 ) -> syn::Result<TokenStream2> {
@@ -49,7 +49,7 @@ pub fn children_segments_vec(
     Ok(quote! { ::std::vec![#(#items),*] })
 }
 
-pub fn child_segment(node: &ViewNode, flow: &FlowTables) -> syn::Result<TokenStream2> {
+pub(crate) fn child_segment(node: &ViewNode, flow: &FlowTables) -> syn::Result<TokenStream2> {
     if is_control_child(node) {
         let ident_ts: TokenStream2 = match node {
             Node::Block(rstml::node::NodeBlock::ValidBlock(b)) => quote! { #b },
@@ -62,7 +62,7 @@ pub fn child_segment(node: &ViewNode, flow: &FlowTables) -> syn::Result<TokenStr
     Ok(quote! { ::riode::internal::ChildSegment::Static(#e) })
 }
 
-pub fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<TokenStream2> {
+pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<TokenStream2> {
     match node {
         Node::Element(el) => {
             let e = element_expr(el, flow)?;
@@ -94,7 +94,7 @@ pub fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<TokenStream
     }
 }
 
-pub fn is_control_child(node: &ViewNode) -> bool {
+pub(crate) fn is_control_child(node: &ViewNode) -> bool {
     let Node::Block(rstml::node::NodeBlock::ValidBlock(inner)) = node else {
         return false;
     };

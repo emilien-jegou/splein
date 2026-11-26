@@ -8,7 +8,7 @@ use crate::engine::flow_util;
 
 /// Extracts top-level `<Tag>` headers' nested-RSX attr values, replacing each
 /// with a `{__riode_attr_N}` placeholder.
-pub fn extract(tokens: TokenStream2, attr_raw: &mut Vec<TokenStream2>) -> TokenStream2 {
+pub(crate) fn extract(tokens: TokenStream2, attr_raw: &mut Vec<TokenStream2>) -> TokenStream2 {
     let toks: Vec<proc_macro2::TokenTree> = tokens.into_iter().collect();
     let mut out: Vec<proc_macro2::TokenTree> = Vec::with_capacity(toks.len());
     let mut i = 0;
@@ -81,7 +81,7 @@ fn group_starts_with_tag(stream: TokenStream2) -> bool {
         && !matches!(toks.get(2), Some(Punct(p)) if p.as_char() == '/')
 }
 
-pub fn expand_attr(raw: &TokenStream2, outer: &FlowTables) -> syn::Result<TokenStream2> {
+pub(crate) fn expand_attr(raw: &TokenStream2, outer: &FlowTables) -> syn::Result<TokenStream2> {
     let mut flow = FlowTables::default();
     let rewritten = flow.extract(raw.clone());
     flow.warn();

@@ -74,7 +74,7 @@ fn paint_signature(paint: &LayerPaint) -> u64 {
     hasher.finish()
 }
 
-pub struct MaterialPipelineEntry {
+pub(crate) struct MaterialPipelineEntry {
     pub pipeline: wgpu::RenderPipeline,
     pub geo_bind_layout: wgpu::BindGroupLayout,
     pub geo_bind_group: wgpu::BindGroup,
@@ -82,7 +82,7 @@ pub struct MaterialPipelineEntry {
     pub uniform_bind_group: Option<wgpu::BindGroup>,
 }
 
-pub struct EffectPipelineEntry {
+pub(crate) struct EffectPipelineEntry {
     pub pipeline: wgpu::RenderPipeline,
     pub geo_bind_layout: wgpu::BindGroupLayout,
     pub geo_bind_group: wgpu::BindGroup,
@@ -90,7 +90,7 @@ pub struct EffectPipelineEntry {
 }
 
 #[derive(Default)]
-pub struct MaterialPipelineCache {
+pub(crate) struct MaterialPipelineCache {
     pipelines: FxHashMap<Arc<str>, MaterialPipelineEntry>,
     effects: FxHashMap<Arc<str>, EffectPipelineEntry>,
     material_compositions: FxHashMap<u64, Vec<(LayerPaint, MaterialComposition)>>,
@@ -102,7 +102,7 @@ pub struct MaterialPipelineCache {
 }
 
 impl MaterialPipelineCache {
-    pub fn compose_material(&mut self, paint: &LayerPaint) -> MaterialComposition {
+    pub(crate) fn compose_material(&mut self, paint: &LayerPaint) -> MaterialComposition {
         let signature = paint_signature(paint);
         if let Some(cached) = self
             .material_compositions
@@ -127,7 +127,7 @@ impl MaterialPipelineCache {
         composed
     }
 
-    pub fn compose_after_children(&mut self, paint: &LayerPaint) -> MaterialComposition {
+    pub(crate) fn compose_after_children(&mut self, paint: &LayerPaint) -> MaterialComposition {
         let signature = paint_signature(paint);
         if let Some(cached) = self
             .overlay_compositions
@@ -152,7 +152,7 @@ impl MaterialPipelineCache {
         composed
     }
 
-    pub fn compose_effect(&mut self, paint: &LayerPaint) -> EffectComposition {
+    pub(crate) fn compose_effect(&mut self, paint: &LayerPaint) -> EffectComposition {
         let signature = paint_signature(paint);
         if let Some(cached) = self
             .effect_compositions
@@ -177,7 +177,7 @@ impl MaterialPipelineCache {
         composed
     }
 
-    pub fn get_or_create(
+    pub(crate) fn get_or_create(
         &mut self,
         device: &wgpu::Device,
         material_geo_buf: &wgpu::Buffer,
@@ -202,7 +202,7 @@ impl MaterialPipelineCache {
             .expect("inserted material pipeline")
     }
 
-    pub fn get_or_create_effect(
+    pub(crate) fn get_or_create_effect(
         &mut self,
         device: &wgpu::Device,
         ortho_buf: &wgpu::Buffer,

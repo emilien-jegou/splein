@@ -8,21 +8,21 @@ use syn::parse::Parser;
 use crate::engine::children::expand_children_vec;
 
 /// One extracted `<match>` node: scrutinee + raw RSX bodies per arm.
-pub struct MatchArm {
+pub(crate) struct MatchArm {
     pub pat: syn::Pat,
     pub guard: Option<syn::Expr>,
     pub body: TokenStream2,
 }
 
 /// One extracted `<match>` node.
-pub struct MatchNode {
+pub(crate) struct MatchNode {
     pub scrut: syn::Expr,
     pub arms: Vec<MatchArm>,
 }
 
 /// Extracts top-level `<match>…</match>` ranges, replacing each with a
 /// placeholder. Mirrors [`crate::for_node::extract`].
-pub fn extract(tokens: TokenStream2, out_nodes: &mut Vec<MatchNode>) -> TokenStream2 {
+pub(crate) fn extract(tokens: TokenStream2, out_nodes: &mut Vec<MatchNode>) -> TokenStream2 {
     let toks: Vec<proc_macro2::TokenTree> = tokens.into_iter().collect();
     let mut out: Vec<proc_macro2::TokenTree> = Vec::with_capacity(toks.len());
     let mut i = 0;
@@ -184,7 +184,7 @@ fn parse_arm_shape(
     Ok((pat, guard))
 }
 
-pub fn expand(node: &MatchNode) -> syn::Result<TokenStream2> {
+pub(crate) fn expand(node: &MatchNode) -> syn::Result<TokenStream2> {
     let scrut = &node.scrut;
     let mut arms = Vec::new();
     for arm in &node.arms {

@@ -4,7 +4,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use rstml::node::{KVAttributeValue, KeyedAttribute, KeyedAttributeValue};
 
-pub fn attr_method(key: &str) -> String {
+pub(crate) fn attr_method(key: &str) -> String {
     if key == "ref" {
         return "bind_ref".to_string();
     }
@@ -14,7 +14,7 @@ pub fn attr_method(key: &str) -> String {
     key.replace(['-', ':'], "_")
 }
 
-pub fn attr_value_tokens(attr: &KeyedAttribute) -> TokenStream2 {
+pub(crate) fn attr_value_tokens(attr: &KeyedAttribute) -> TokenStream2 {
     match &attr.possible_value {
         KeyedAttributeValue::Binding(_) => {
             quote! { ::std::compile_error!("view!: closure bindings not supported") }
@@ -32,7 +32,7 @@ pub fn attr_value_tokens(attr: &KeyedAttribute) -> TokenStream2 {
     }
 }
 
-pub fn strip_braces(block: &syn::Block) -> TokenStream2 {
+pub(crate) fn strip_braces(block: &syn::Block) -> TokenStream2 {
     use quote::ToTokens;
     if block.stmts.len() == 1 {
         if let Some(syn::Stmt::Expr(e, None)) = block.stmts.first() {
@@ -42,7 +42,7 @@ pub fn strip_braces(block: &syn::Block) -> TokenStream2 {
     block.to_token_stream()
 }
 
-pub fn attr_value(key: &str, attr: &KeyedAttribute) -> TokenStream2 {
+pub(crate) fn attr_value(key: &str, attr: &KeyedAttribute) -> TokenStream2 {
     if key.starts_with("on:") {
         if let Some(syn::Expr::Field(syn::ExprField { base, member, .. })) = attr_expr(attr) {
             return quote! { move |_| (#base).#member() };
@@ -51,7 +51,7 @@ pub fn attr_value(key: &str, attr: &KeyedAttribute) -> TokenStream2 {
     attr_value_tokens(attr)
 }
 
-pub fn attr_expr(attr: &KeyedAttribute) -> Option<syn::Expr> {
+pub(crate) fn attr_expr(attr: &KeyedAttribute) -> Option<syn::Expr> {
     match &attr.possible_value {
         KeyedAttributeValue::Value(v) => match &v.value {
             KVAttributeValue::Expr(syn::Expr::Block(b))

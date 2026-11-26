@@ -7,7 +7,7 @@ use quote::quote;
 use crate::engine::children::expand_children_vec;
 
 /// One extracted `<if>` node: condition + raw RSX bodies per segment.
-pub struct IfNode {
+pub(crate) struct IfNode {
     pub cond: syn::Expr,
     pub then_body: TokenStream2,
     pub elifs: Vec<(syn::Expr, TokenStream2)>,
@@ -16,7 +16,7 @@ pub struct IfNode {
 
 /// Extracts top-level `<if>…</if>` ranges, replacing each with a placeholder.
 /// Mirrors [`crate::for_node::extract`]; bodies re-enter expansion on splice.
-pub fn extract(tokens: TokenStream2, out_nodes: &mut Vec<IfNode>) -> TokenStream2 {
+pub(crate) fn extract(tokens: TokenStream2, out_nodes: &mut Vec<IfNode>) -> TokenStream2 {
     let toks: Vec<proc_macro2::TokenTree> = tokens.into_iter().collect();
     let mut out: Vec<proc_macro2::TokenTree> = Vec::with_capacity(toks.len());
     let mut i = 0;
@@ -255,7 +255,7 @@ fn is_op_cont(toks: &[proc_macro2::TokenTree], j: usize) -> bool {
     )
 }
 
-pub fn expand(node: &IfNode) -> syn::Result<TokenStream2> {
+pub(crate) fn expand(node: &IfNode) -> syn::Result<TokenStream2> {
     let cond = &node.cond;
     let then_v = expand_children_vec(node.then_body.clone())?;
     let mut out = quote! { if #cond { #then_v } };

@@ -41,7 +41,7 @@ impl TargetTrace<'_> {
         self.texture(slot).size()
     }
 
-    pub fn begin(&self, trace: BeginLayerTrace<'_>) {
+    pub(super) fn begin(&self, trace: BeginLayerTrace<'_>) {
         let parent_slot = self.layers.stack.last().map(|layer| layer.slot);
         let parent_size = self.size(parent_slot);
         let target_size = self.size(Some(trace.slot));
@@ -61,7 +61,7 @@ impl TargetTrace<'_> {
         );
     }
 
-    pub fn backdrop_copy(&self, trace: BackdropCopyTrace) {
+    pub(super) fn backdrop_copy(&self, trace: BackdropCopyTrace) {
         let parent_slot = self.layers.stack.last().map(|layer| layer.slot);
         let parent_size = self.size(parent_slot);
         let backdrop_size = self.size(Some(trace.slot));
@@ -81,7 +81,7 @@ impl TargetTrace<'_> {
         );
     }
 
-    pub fn composite(&self, trace: CompositeTrace<'_>) {
+    pub(super) fn composite(&self, trace: CompositeTrace<'_>) {
         let parent_slot = self.layers.stack.last().map(|layer| layer.slot);
         let source_size = self.size(Some(trace.source_slot));
         let parent_size = self.size(parent_slot);

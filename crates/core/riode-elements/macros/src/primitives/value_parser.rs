@@ -9,6 +9,6 @@ mod model;
 mod numeric;
 mod scalar;
 
-pub fn expand(input: proc_macro2::TokenStream) -> syn::Result<proc_macro2::TokenStream> {
+pub(crate) fn expand(input: proc_macro2::TokenStream) -> syn::Result<proc_macro2::TokenStream> {
     expand::expand(input)
 }

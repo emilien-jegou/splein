@@ -9,7 +9,7 @@ pub(crate) use create::glyph_bind_layout;
 pub(crate) use create::RENDER_PIPELINE_COUNT;
 pub(crate) use vertex::{GlyphVertex, ImageVertex, RectVertex};
 
-pub struct Pipelines {
+pub(crate) struct Pipelines {
     /// Damage-base quads, blending disabled: they replace stale pixels
     /// instead of blending over.
     pub rect_replace_pipeline: wgpu::RenderPipeline,

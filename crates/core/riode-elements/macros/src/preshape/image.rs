@@ -22,7 +22,7 @@ impl TaskSpec for MacroImageTask {
     const KIND: &'static str = IMAGE_KIND;
 }
 
-pub fn bake_image(
+pub(crate) fn bake_image(
     rel_path: &str,
     target_w: Option<f32>,
     target_h: Option<f32>,
@@ -135,7 +135,7 @@ fn calculate_dimensions(orig_w: f32, orig_h: f32, tw: Option<f32>, th: Option<f3
     ((lw.round() as u32).max(1), (lh.round() as u32).max(1))
 }
 
-pub fn include_image_impl(input: proc_macro::TokenStream) -> syn::Result<TokenStream2> {
+pub(crate) fn include_image_impl(input: proc_macro::TokenStream) -> syn::Result<TokenStream2> {
     let parser = Punctuated::<Lit, Token![,]>::parse_terminated;
     let args: Vec<Lit> = parser.parse(input)?.into_iter().collect();
     if args.len() != 3 {

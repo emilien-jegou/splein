@@ -26,7 +26,7 @@ const MAX_CACHED_IMAGES: usize = 64;
 const MAX_IMAGE_BYTES: usize = 32 << 20;
 
 /// A retained GPU texture plus its view and prebuilt bind group.
-pub struct ImageGpu {
+pub(crate) struct ImageGpu {
     /// Kept alive so the wgpu resource outlives map eviction while a
     /// cached chunk still replays draws against the bind group.
     _texture: wgpu::Texture,
@@ -46,7 +46,7 @@ pub struct ImageGpu {
     _gpu: crate::report::GpuAllocation,
 }
 
-pub struct ImageCache {
+pub(crate) struct ImageCache {
     map: FxHashMap<usize, Arc<ImageGpu>>,
     /// Last-use clock per key (stalest evicted, never arbitrary).
     used: FxHashMap<usize, u64>,
@@ -57,7 +57,7 @@ pub struct ImageCache {
 }
 
 impl ImageCache {
-    pub fn new(device: &wgpu::Device) -> Self {
+    pub(crate) fn new(device: &wgpu::Device) -> Self {
         // Structurally identical to the glyph layout (texture + filtering
         // sampler); wgpu compares bind group layouts structurally, so the
         // image pipeline's group 1 accepts these bind groups.
@@ -82,13 +82,13 @@ impl ImageCache {
     }
 
     /// Advances the LRU clock. Call once per frame.
-    pub fn next_frame(&mut self) {
+    pub(crate) fn next_frame(&mut self) {
         self.clock += 1;
     }
 
     /// Returns the GPU texture for an image source, uploading (with a full
     /// CPU mip chain) on first use. `None` only for empty images.
-    pub fn get_or_insert(
+    pub(crate) fn get_or_insert(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -122,7 +122,7 @@ impl ImageCache {
     ///
     /// Counts distinct textures: two keys can share one `ImageGpu`.
     #[must_use]
-    pub fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
+    pub(crate) fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
         let mut seen = std::collections::HashSet::new();
         let mut report = crate::report::GpuMemoryReport::default();
         for gpu in self.map.values() {
@@ -143,7 +143,7 @@ impl ImageCache {
     }
 
     /// Refreshes the LRU clock for a texture held by a replayed chunk.
-    pub fn touch(&mut self, key: usize) {
+    pub(crate) fn touch(&mut self, key: usize) {
         if let Some(clock) = self.used.get_mut(&key) {
             *clock = self.clock;
         }

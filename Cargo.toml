@@ -92,6 +92,8 @@ multiple_unsafe_ops_per_block = "warn"
 missing_safety_doc = "warn"
 let_underscore_must_use = "warn"
 # API/visibility hygiene.
-redundant_pub_crate = "warn"
+# NOTE: redundant_pub_crate is intentionally not enabled. It asks for `pub`
+# inside private modules, which directly conflicts with unreachable_pub asking
+# for `pub(crate)` on the same items.
 large_enum_variant = "warn"
 needless_collect = "warn"

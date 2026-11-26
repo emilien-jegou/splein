@@ -8,7 +8,7 @@ use smallvec::SmallVec;
 /// Glyphs carry the byte index of the cluster they start, so segment widths come from a layout
 /// that was already shaped and cached, instead of re-shaping the string once per word. Assumes
 /// left-to-right runs; a bidirectional run may under- or over-report by one segment.
-pub fn min_inline_width(text: &str, lines: &[ShapedLine]) -> f32 {
+pub(crate) fn min_inline_width(text: &str, lines: &[ShapedLine]) -> f32 {
     let segments = segment_ranges(text);
     if segments.is_empty() {
         return 0.0;
@@ -39,7 +39,7 @@ pub fn min_inline_width(text: &str, lines: &[ShapedLine]) -> f32 {
 /// so the total width is the longest unbroken line — the ideal width with
 /// zero forced wrapping. Computed from the same unbounded layout the
 /// min-content probe already uses, so no extra shaping pass.
-pub fn max_inline_width(lines: &[ShapedLine]) -> f32 {
+pub(crate) fn max_inline_width(lines: &[ShapedLine]) -> f32 {
     let mut widest = 0.0_f32;
     for line in lines {
         let mut w = 0.0_f32;

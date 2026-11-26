@@ -22,12 +22,12 @@ mod draw;
 mod sink;
 mod text;
 
-pub use batch::Batch;
+pub(crate) use batch::Batch;
 pub(crate) use sink::ChunkResources;
 
 /// One draw op over the base, glyph, image, or layer-composite vertex buffers.
 #[derive(Clone)]
-pub enum Op {
+pub(crate) enum Op {
     /// Opaque base-color quads repainting the damaged area on partial
     /// frames. Always emitted first; drawn with blending disabled so they
     /// replace stale pixels instead of blending over them.

@@ -4,12 +4,12 @@ use super::*;
 use serde::Serialize;
 
 #[derive(Clone, Default)]
-pub struct ReportFrame {
+pub(crate) struct ReportFrame {
     pub(super) record: FrameRecord,
     pub(super) metrics: BTreeMap<String, f64>,
 }
 
-pub fn run_report(
+pub(crate) fn run_report(
     session: &StoreSession,
     report: &Report,
     format: cli::OutputFormat,
@@ -17,7 +17,7 @@ pub fn run_report(
     run_report_mode(session, report, format, false)
 }
 
-pub fn run_report_overview(session: &StoreSession, report: &Report) -> Result<(), String> {
+pub(crate) fn run_report_overview(session: &StoreSession, report: &Report) -> Result<(), String> {
     if report.overview_metrics.is_empty() {
         return Ok(());
     }
@@ -207,7 +207,7 @@ fn project_report(
                     let percentiles = report
                         .percentiles
                         .iter()
-                        .filter(|&percentile| (!values.is_empty())).map(|percentile| (
+                        .filter(|&_percentile| !values.is_empty()).map(|percentile| (
                                     format!("p{percentile}"),
                                     quantile(&values, *percentile as f64 / 100.0),
                                 ))
@@ -414,7 +414,7 @@ fn render_report_markdown(projection: &ReportProjection) {
     }
 }
 
-pub fn display_database_path(path: &str) -> String {
+pub(crate) fn display_database_path(path: &str) -> String {
     std::env::var_os("HOME")
         .and_then(|home| std::path::Path::new(path).strip_prefix(home).ok())
         .map(|relative| format!("~/{}", relative.display()))
@@ -610,7 +610,7 @@ fn timeseries_events_view(summary: &session::SummaryView) -> Vec<EventRecord> {
     events
 }
 
-pub fn timeseries_frames(summary: &serde_json::Value) -> Vec<ReportFrame> {
+pub(crate) fn timeseries_frames(summary: &serde_json::Value) -> Vec<ReportFrame> {
     let mut frames = BTreeMap::<u64, ReportFrame>::new();
     for (metric, points) in summary["timeseries"]
         .as_object()
@@ -696,7 +696,7 @@ fn timeseries_frames_view(summary: &session::SummaryView) -> Vec<ReportFrame> {
     frames.into_values().collect()
 }
 
-pub fn bench_value_string(value: &BenchValue) -> String {
+pub(crate) fn bench_value_string(value: &BenchValue) -> String {
     match value {
         BenchValue::Bool(value) => value.to_string(),
         BenchValue::I64(value) => value.to_string(),
@@ -706,7 +706,7 @@ pub fn bench_value_string(value: &BenchValue) -> String {
     }
 }
 
-pub fn report_metric_values(
+pub(crate) fn report_metric_values(
     metric: &str,
     runs: &[(String, Vec<ReportFrame>, Vec<EventRecord>)],
 ) -> (Vec<f64>, Vec<f64>) {
@@ -774,7 +774,7 @@ pub fn report_metric_values(
     (values, shares)
 }
 
-pub fn quantile(values: &[f64], q: f64) -> f64 {
+pub(crate) fn quantile(values: &[f64], q: f64) -> f64 {
     let mut values = values.to_vec();
     values.sort_by(f64::total_cmp);
     let index =

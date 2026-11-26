@@ -22,7 +22,7 @@ use swash::scale::{Render, ScaleContext, Source, StrikeWith};
 
 use riode::scene::glyph::{FontData, FontRef};
 
-pub use riode::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
+pub(crate) use riode::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
 
 use super::analytic;
 use super::glyph_cache::{
@@ -30,7 +30,7 @@ use super::glyph_cache::{
 };
 
 /// Rasterized pixel buffer and metrics for an individual glyph.
-pub struct GlyphBitmap<'a> {
+pub(crate) struct GlyphBitmap<'a> {
     pub left: i32,
     pub top: i32,
     pub width: u32,
@@ -40,10 +40,10 @@ pub struct GlyphBitmap<'a> {
 
 /// Font size at or below which outlines rasterize hinted (grid-fit stems
 /// carry small UI text; display type stays smooth).
-pub const SMALL_TEXT_HINT_CUTOFF_PX: f32 = 16.0;
+pub(crate) const SMALL_TEXT_HINT_CUTOFF_PX: f32 = 16.0;
 
 /// Layout size cap for the opt-in CFF stem-darkening pass.
-pub const STEM_DARKENING_MAX_PX: f32 = 14.0;
+pub(crate) const STEM_DARKENING_MAX_PX: f32 = 14.0;
 
 /// Raster size quantum: 1/64px, as raw bits for cache identity.
 ///
@@ -52,7 +52,7 @@ pub const STEM_DARKENING_MAX_PX: f32 = 14.0;
 /// size-sensitive so the quantum is finer than the shape cache's 1/16px,
 /// but 1/64px (0.016px) is far below visibility. Advances and positions
 /// keep full precision — only the raster identity is quantized.
-pub fn raster_size_bits(size: f32) -> u32 {
+pub(crate) fn raster_size_bits(size: f32) -> u32 {
     if !size.is_finite() || size <= 0.0 {
         return size.to_bits();
     }
@@ -60,7 +60,7 @@ pub fn raster_size_bits(size: f32) -> u32 {
 }
 
 /// Quantizes a device scale factor for raster-size identity.
-pub fn quantize_raster_scale(scale: f32) -> f32 {
+pub(crate) fn quantize_raster_scale(scale: f32) -> f32 {
     if !scale.is_finite() || scale <= 0.0 {
         return 1.0;
     }
@@ -72,7 +72,7 @@ pub fn quantize_raster_scale(scale: f32) -> f32 {
 const ANALYTIC_TAG: u64 = 0x616E616C79746963;
 
 /// Retained glyph rasterizer: the swash scale context plus the bitmap cache.
-pub struct GlyphRasterizer {
+pub(crate) struct GlyphRasterizer {
     scaler: Mutex<ScaleContext>,
     bitmaps: GlyphBitmapCache,
     /// Font backing stores whose allocation identity is baked into cache and
@@ -82,13 +82,13 @@ pub struct GlyphRasterizer {
 }
 
 impl GlyphRasterizer {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::with_budget(GlyphCacheBudget::default())
     }
 
     /// A rasterizer under an explicit bitmap budget. A `min == max` budget
     /// pins the cap (deterministic/embedded targets).
-    pub fn with_budget(budget: GlyphCacheBudget) -> Self {
+    pub(crate) fn with_budget(budget: GlyphCacheBudget) -> Self {
         Self {
             scaler: Mutex::new(ScaleContext::new()),
             bitmaps: GlyphBitmapCache::with_budget(budget),
@@ -113,12 +113,12 @@ impl GlyphRasterizer {
     }
 
     /// Overrides the bitmap budget on an existing rasterizer.
-    pub fn set_budget(&mut self, budget: GlyphCacheBudget) {
+    pub(crate) fn set_budget(&mut self, budget: GlyphCacheBudget) {
         self.bitmaps = GlyphBitmapCache::with_budget(budget);
     }
 
     /// Telemetry snapshot of the bitmap cache.
-    pub fn cache_stats(&self) -> GlyphCacheStats {
+    pub(crate) fn cache_stats(&self) -> GlyphCacheStats {
         self.bitmaps.stats()
     }
 
@@ -126,7 +126,7 @@ impl GlyphRasterizer {
     /// quantum, coords) — the same discriminator the raster cache uses,
     /// before the subpixel phase. Engines key their atlases on this plus
     /// the phase and quantized scale.
-    pub fn atlas_key(font: &FontRef, glyph_id: u32, size: f32) -> GlyphKey {
+    pub(crate) fn atlas_key(font: &FontRef, glyph_id: u32, size: f32) -> GlyphKey {
         GlyphKey(Self::base_key(font, glyph_id, raster_size_bits(size)))
     }
 
@@ -144,7 +144,7 @@ impl GlyphRasterizer {
     /// outlines, or outlines larger than the analytic cap fall back to the
     /// swash phase path at the matching phase, so behavior is total.
     #[allow(clippy::too_many_arguments)]
-    pub fn raster_exact_scaled<R>(
+    pub(crate) fn raster_exact_scaled<R>(
         &self,
         font: &FontRef,
         glyph_id: u32,
@@ -524,7 +524,7 @@ impl GlyphRasterizer {
     }
 
     /// Base discriminator: font identity + glyph + size quantum + coords.
-    pub fn base_key(font: &FontRef, glyph_id: u32, size_bits: u32) -> u64 {
+    pub(crate) fn base_key(font: &FontRef, glyph_id: u32, size_bits: u32) -> u64 {
         let mut h = FxHasher::default();
         (Arc::as_ptr(&font.data.bytes) as usize).hash(&mut h);
         font.data.index.hash(&mut h);
@@ -558,10 +558,10 @@ impl Default for GlyphRasterizer {
 /// Backend-agnostic glyph cache key (opaque). Derived by the rasterizer from
 /// run data; engines treat it as opaque slot identity.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
-pub struct GlyphKey(pub u64);
+pub(crate) struct GlyphKey(pub u64);
 
 impl GlyphKey {
-    pub fn new(v: u64) -> Self {
+    pub(crate) fn new(v: u64) -> Self {
         Self(v)
     }
 }

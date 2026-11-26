@@ -73,7 +73,7 @@ pub(crate) struct LayerPool {
 }
 
 impl LayerPool {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             pool: Vec::new(),
             backdrops: Vec::new(),
@@ -84,7 +84,7 @@ impl LayerPool {
         }
     }
 
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.pool.clear();
         self.backdrops.clear();
         self.stack.clear();
@@ -93,7 +93,7 @@ impl LayerPool {
         self.backdrop_booked.clear();
     }
 
-    pub fn ensure_slot(
+    pub(crate) fn ensure_slot(
         &mut self,
         device: &wgpu::Device,
         filter_layout: &wgpu::BindGroupLayout,
@@ -121,7 +121,7 @@ impl LayerPool {
     }
 
     /// Ensures a backdrop snapshot target exists at `slot`.
-    pub fn ensure_backdrop(
+    pub(crate) fn ensure_backdrop(
         &mut self,
         device: &wgpu::Device,
         filter_layout: &wgpu::BindGroupLayout,
@@ -150,11 +150,11 @@ impl LayerPool {
     }
 
     /// Backdrop target at `slot`, if it has been created.
-    pub fn backdrop(&self, slot: usize) -> Option<&LayerSlot> {
+    pub(crate) fn backdrop(&self, slot: usize) -> Option<&LayerSlot> {
         self.backdrops.get(slot)
     }
 
-    pub fn parent_view<'a>(&'a self, persistent: &'a wgpu::TextureView) -> &'a wgpu::TextureView {
+    pub(crate) fn parent_view<'a>(&'a self, persistent: &'a wgpu::TextureView) -> &'a wgpu::TextureView {
         match self.stack.last() {
             Some(l) => &self.pool[l.slot].view,
             None => persistent,
@@ -165,7 +165,7 @@ impl LayerPool {
 impl LayerPool {
     /// GPU bytes held by retained filter targets.
     #[must_use]
-    pub fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
+    pub(crate) fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
         let mut report = crate::report::GpuMemoryReport {
             texture_objects: self.booked.len() + self.backdrop_booked.len(),
             ..crate::report::GpuMemoryReport::default()

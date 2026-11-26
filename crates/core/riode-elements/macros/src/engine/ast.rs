@@ -10,15 +10,15 @@ use rstml::node::{
 };
 use std::collections::HashMap;
 
-pub type Element = NodeElement<Infallible>;
-pub type ViewNode = Node<Infallible>;
+pub(crate) type Element = NodeElement<Infallible>;
+pub(crate) type ViewNode = Node<Infallible>;
 
-pub struct EngineContext<'a> {
+pub(crate) struct EngineContext<'a> {
     pub el: &'a Element,
     pub flow: &'a FlowTables,
 }
 
-pub fn node_name_string(name: &NodeName) -> String {
+pub(crate) fn node_name_string(name: &NodeName) -> String {
     match name {
         NodeName::Path(p) => p
             .path
@@ -31,7 +31,7 @@ pub fn node_name_string(name: &NodeName) -> String {
     }
 }
 
-pub fn condition_expression(
+pub(crate) fn condition_expression(
     conditional: &ConditionalAttribute,
     exposed: &HashMap<String, TokenStream2>,
 ) -> syn::Result<TokenStream2> {
@@ -99,7 +99,7 @@ pub fn condition_expression(
         .expect("conditional expression always has its first predicate"))
 }
 
-pub fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<TokenStream2> {
+pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<TokenStream2> {
     let tag = node_name_string(el.name());
     if tag.contains("::") {
         return Err(syn::Error::new(

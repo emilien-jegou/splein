@@ -6,7 +6,7 @@ use super::MaterialRunner;
 #[bon]
 impl<'a> MaterialRunner<'a> {
     #[builder]
-    pub fn draw_effect(
+    pub(crate) fn draw_effect(
         &self,
         materials: &mut MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,

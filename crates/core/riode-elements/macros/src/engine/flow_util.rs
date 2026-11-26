@@ -11,7 +11,7 @@
 use proc_macro2::TokenStream as TokenStream2;
 
 /// `<` `tag` not followed by `/`.
-pub fn is_open(toks: &[proc_macro2::TokenTree], i: usize, tag: &str) -> bool {
+pub(crate) fn is_open(toks: &[proc_macro2::TokenTree], i: usize, tag: &str) -> bool {
     use proc_macro2::TokenTree::*;
     matches!(
         toks.get(i),
@@ -26,7 +26,7 @@ pub fn is_open(toks: &[proc_macro2::TokenTree], i: usize, tag: &str) -> bool {
 }
 
 /// `<` `/` `tag`.
-pub fn is_close(toks: &[proc_macro2::TokenTree], i: usize, tag: &str) -> bool {
+pub(crate) fn is_close(toks: &[proc_macro2::TokenTree], i: usize, tag: &str) -> bool {
     use proc_macro2::TokenTree::*;
     matches!(
         toks.get(i),
@@ -47,7 +47,7 @@ pub fn is_close(toks: &[proc_macro2::TokenTree], i: usize, tag: &str) -> bool {
 /// `>=`/`<=`/shifts in header expressions don't terminate the scan early.
 /// A *lone* `<`/`>` comparison (`a < b`) is still ambiguous with tags — use
 /// [`refine_header_end`] after the enclosing close is known, or parenthesize.
-pub fn find_header_end(toks: &[proc_macro2::TokenTree], start: usize) -> Option<usize> {
+pub(crate) fn find_header_end(toks: &[proc_macro2::TokenTree], start: usize) -> Option<usize> {
     use proc_macro2::TokenTree::*;
     let mut depth_angle = 0i32;
     let mut j = start;
@@ -85,7 +85,7 @@ fn next_is(toks: &[proc_macro2::TokenTree], j: usize, chars: &[char]) -> bool {
 /// This resolves lone-`>` comparisons (`<case Ok(x) if x > 0>`, `<if a > b>`)
 /// that angle-counting cannot: the longest fully-parsing prefix wins, and a
 /// `>` inside body RSX never yields a valid header parse (`<` breaks exprs).
-pub fn refine_header_end<F>(
+pub(crate) fn refine_header_end<F>(
     toks: &[proc_macro2::TokenTree],
     start: usize,
     bound_lt: usize,
@@ -118,7 +118,7 @@ where
 
 /// `(body_end, close_end)` for the `</tag>` matching the header ending before
 /// `from`. Tallies same-tag nesting; `close_end` is the `>` ending the close tag.
-pub fn find_close(
+pub(crate) fn find_close(
     toks: &[proc_macro2::TokenTree],
     from: usize,
     tag: &str,
@@ -156,7 +156,7 @@ pub fn find_close(
 /// (and closers) track depth so operators like `>=` (whose `>` is a Punct)
 /// never confuse header parsing — callers only invoke this on header slices,
 /// where a stray `<`/`>` is already a parse error downstream.
-pub fn find_ident_depth0(toks: &[proc_macro2::TokenTree], want: &str) -> Option<usize> {
+pub(crate) fn find_ident_depth0(toks: &[proc_macro2::TokenTree], want: &str) -> Option<usize> {
     use proc_macro2::TokenTree::*;
     let mut depth = 0i32;
     for (idx, t) in toks.iter().enumerate() {
@@ -176,7 +176,7 @@ pub fn find_ident_depth0(toks: &[proc_macro2::TokenTree], want: &str) -> Option<
 }
 
 /// Strips one `{…}` layer: `key={…}` / header values arrive as a Brace group.
-pub fn unbrace(val_ts: &TokenStream2) -> TokenStream2 {
+pub(crate) fn unbrace(val_ts: &TokenStream2) -> TokenStream2 {
     let toks: Vec<proc_macro2::TokenTree> = val_ts.clone().into_iter().collect();
     if toks.len() == 1 {
         if let proc_macro2::TokenTree::Group(g) = &toks[0] {
@@ -190,7 +190,7 @@ pub fn unbrace(val_ts: &TokenStream2) -> TokenStream2 {
 
 /// Builds a `{placeholder}` splice group for side-table index `n` of `kind`
 /// (`"for"` | `"if"` | `"match"`).
-pub fn placeholder(kind: &str, n: usize) -> proc_macro2::TokenTree {
+pub(crate) fn placeholder(kind: &str, n: usize) -> proc_macro2::TokenTree {
     let ident = quote::format_ident!(
         "__riode_{}_{}",
         kind,
@@ -204,11 +204,11 @@ pub fn placeholder(kind: &str, n: usize) -> proc_macro2::TokenTree {
 }
 
 /// Resolves one placeholder ident to expansion tokens.
-pub type Resolver<'a> = &'a dyn Fn(&str, usize, proc_macro2::Span) -> syn::Result<TokenStream2>;
+pub(crate) type Resolver<'a> = &'a dyn Fn(&str, usize, proc_macro2::Span) -> syn::Result<TokenStream2>;
 
 /// Walks generated code, replacing every `{__riode_<kind>_N}` ident via
 /// `resolve(kind, n, span)`. Unknown prefixes pass through untouched.
-pub fn splice_with(out: TokenStream2, resolve: Resolver) -> syn::Result<TokenStream2> {
+pub(crate) fn splice_with(out: TokenStream2, resolve: Resolver) -> syn::Result<TokenStream2> {
     let toks: Vec<proc_macro2::TokenTree> = out.into_iter().collect();
     Ok(splice_stream(toks, resolve)?.into_iter().collect())
 }
@@ -255,7 +255,7 @@ fn splice_stream(
 /// Whether an identifier names a control-flow placeholder (`__riode_for_N`,
 /// `__riode_if_N`, `__riode_match_N`). Attr placeholders (`__riode_attr_N`)
 /// resolve to plain elements and are not control flow.
-pub fn is_control_placeholder(name: &str) -> bool {
+pub(crate) fn is_control_placeholder(name: &str) -> bool {
     let Some(rest) = name.strip_prefix("__riode_") else {
         return false;
     };

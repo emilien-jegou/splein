@@ -10,8 +10,8 @@ mod leaf_element;
 mod preshape;
 mod view_props;
 mod primitives {
-    pub mod attr;
-    pub mod value_parser;
+    pub(crate) mod attr;
+    pub(crate) mod value_parser;
 }
 
 /// RSX over the element builder DSL.

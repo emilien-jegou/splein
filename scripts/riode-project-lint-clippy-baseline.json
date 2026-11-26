@@ -14,7 +14,6 @@
     "clippy::needless_collect": 2,
     "clippy::ptr_arg": 3,
     "clippy::redundant_locals": 6,
-    "clippy::redundant_pub_crate": 64,
     "clippy::too_many_arguments": 54,
     "clippy::too_many_lines": 66,
     "clippy::type_complexity": 18,
@@ -22,11 +21,8 @@
     "clippy::unnecessary_cast": 2,
     "dead_code": 13,
     "trivial_numeric_casts": 4,
-    "unreachable_pub": 379,
     "unused_imports": 1,
-    "unused_parens": 1,
-    "unused_qualifications": 48,
-    "unused_variables": 1
+    "unused_qualifications": 48
   },
-  "total": 889
+  "total": 444
 }

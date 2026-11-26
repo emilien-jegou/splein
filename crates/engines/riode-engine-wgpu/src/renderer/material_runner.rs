@@ -12,7 +12,7 @@ use self::imports::*;
 #[path = "material_runner/effect.rs"]
 mod effect;
 
-pub struct MaterialRunner<'a> {
+pub(crate) struct MaterialRunner<'a> {
     pub gpu: &'a WgpuContext,
     pub buffers: &'a StagingBuffers,
     pub effect_sampler: &'a wgpu::Sampler,
@@ -23,7 +23,7 @@ pub struct MaterialRunner<'a> {
 
 impl<'a> MaterialRunner<'a> {
     /// Draws the underlay phase before a node's own surface.
-    pub fn draw_underlay(
+    pub(crate) fn draw_underlay(
         &self,
         materials: &mut MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
@@ -54,7 +54,7 @@ impl<'a> MaterialRunner<'a> {
         );
     }
 
-    pub fn draw_surface(
+    pub(crate) fn draw_surface(
         &self,
         materials: &mut MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
@@ -153,7 +153,7 @@ impl<'a> MaterialRunner<'a> {
         }
     }
 
-    pub fn draw_after_children(
+    pub(crate) fn draw_after_children(
         &self,
         materials: &mut MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
