@@ -769,13 +769,15 @@ fn display_parameters(parameters: &BTreeMap<String, config::ParameterValue>) -> 
         .join(", ")
 }
 
+type MetricRuns = (Vec<Vec<f64>>, Vec<Vec<f64>>);
+
 fn startup_pair_runs(
     session: &StoreSession,
     store: &BenchStore,
     baseline: &[String],
     candidate: &[String],
     exploratory: bool,
-) -> Result<(Vec<Vec<f64>>, Vec<Vec<f64>>), String> {
+) -> Result<MetricRuns, String> {
     let mut before_runs = Vec::new();
     let mut after_runs = Vec::new();
     for (before_id, after_id) in baseline.iter().zip(candidate) {
@@ -1911,7 +1913,7 @@ fn run_metric_rows(
     frame_times: &BTreeMap<String, BTreeMap<u64, f64>>,
     pacing_hz: Option<u64>,
 ) -> Vec<Vec<String>> {
-    let mut rows = Vec::new();
+    let rows = Vec::new();
     let mut metric_rows = Vec::new();
     for (metric, distribution) in summary["metrics"].as_object().into_iter().flatten() {
         let count = distribution["count"].as_u64().unwrap_or(0);
@@ -1920,7 +1922,7 @@ fn run_metric_rows(
         let p95 = distribution["p95"].as_f64().unwrap_or_default();
         let max = distribution["max"].as_f64().unwrap_or_default();
         let unit = duration_unit(&[max]);
-        let work = work_share_distribution(&frame_times, metric);
+        let work = work_share_distribution(frame_times, metric);
         let unit_label = if metric.ends_with("_ns") {
             unit.label()
         } else if metric.ends_with("_pct") {
@@ -1952,7 +1954,7 @@ fn run_marker_rows(
     frame_times: &BTreeMap<String, BTreeMap<u64, f64>>,
     pacing_hz: Option<u64>,
 ) -> Vec<Vec<String>> {
-    let mut rows = Vec::new();
+    let rows = Vec::new();
     let mut marker_rows = Vec::new();
     for (metric, details) in summary["semantic_metrics"]
         .as_object()
@@ -1966,7 +1968,7 @@ fn run_marker_rows(
         let p95 = distribution["p95"].as_f64().unwrap_or_default();
         let max = distribution["max"].as_f64().unwrap_or_default();
         let unit = duration_unit(&[max]);
-        let work = work_share_distribution(&frame_times, metric);
+        let work = work_share_distribution(frame_times, metric);
         marker_rows.push(vec![
             metric.to_owned(),
             count.to_string(),
@@ -2402,17 +2404,17 @@ fn print_run_tail(tail: RunTail<'_>) -> Result<(), String> {
         directions,
     } = tail;
     let (baseline_durations, baseline_present) =
-        session_action_values(session, &store, baseline_id)?;
+        session_action_values(session, store, baseline_id)?;
     let (candidate_durations, candidate_present) =
-        session_action_values(session, &store, candidate_id)?;
+        session_action_values(session, store, candidate_id)?;
     print_action_comparison("duration", &baseline_durations, &candidate_durations);
     print_action_comparison(
         "action-end → next-present latency",
         &baseline_present,
         &candidate_present,
     );
-    report_treatment_actions(session, &store, baseline_id)?;
-    report_treatment_actions(session, &store, candidate_id)?;
+    report_treatment_actions(session, store, baseline_id)?;
+    report_treatment_actions(session, store, candidate_id)?;
     let baseline_summary: serde_json::Value =
         serde_json::from_slice(&store.summary(baseline_id)?).map_err(|error| error.to_string())?;
     let candidate_summary: serde_json::Value =
@@ -2424,12 +2426,12 @@ fn print_run_tail(tail: RunTail<'_>) -> Result<(), String> {
     if fail_on_regression {
         let critical = critical_regression_metrics(
             session,
-            &store,
+            store,
             RunPair {
                 baseline: baseline_id,
                 candidate: candidate_id,
             },
-            &selected_metrics,
+            selected_metrics,
             CriticalPolicy {
                 critical_pct,
                 directions,
@@ -4011,20 +4013,20 @@ fn record_reference_runs(runs: ReferenceRuns<'_>) -> Result<(Vec<String>, Vec<St
     for repetition in 1..=current_scenario.repetitions {
         println!(
                 "Recording reference {reference_sha} in isolated worktree [{}] (repetition {repetition}/{})",
-                display_parameters(&scenario_parameters),
+                display_parameters(scenario_parameters),
                 current_scenario.repetitions
             );
         let reference_run = runner::record_scenario(runner::ScenarioRun {
-            manifest: &reference_manifest,
-            manifest_file: &reference_manifest_file,
+            manifest: reference_manifest,
+            manifest_file: reference_manifest_file,
             target: reference_target,
             scenario: reference_scenario,
             scenario_parameters: scenario_parameters.clone(),
             repetition_index: repetition,
             run_group_id: reference_group.clone(),
             store_root: store_root.to_path_buf(),
-            working_directory: &worktree,
-            cargo_target_dir: Some(&reference_target_dir),
+            working_directory: worktree,
+            cargo_target_dir: Some(reference_target_dir),
         })?;
         reference_runs.push(reference_run.clone());
         println!(
@@ -4040,8 +4042,8 @@ fn record_reference_runs(runs: ReferenceRuns<'_>) -> Result<(Vec<String>, Vec<St
             repetition_index: repetition,
             run_group_id: candidate_group.clone(),
             store_root: store_root.to_path_buf(),
-            working_directory: &current_directory,
-            cargo_target_dir: Some(&current_target_dir),
+            working_directory: current_directory,
+            cargo_target_dir: Some(current_target_dir),
         })?;
         candidate_runs.push(candidate_run.clone());
     }
@@ -4049,12 +4051,12 @@ fn record_reference_runs(runs: ReferenceRuns<'_>) -> Result<(Vec<String>, Vec<St
 }
 
 struct ReferenceSetup {
-    current_directory: std::path::PathBuf,
-    worktree: std::path::PathBuf,
-    reference_target_dir: std::path::PathBuf,
-    current_target_dir: std::path::PathBuf,
+    current_directory: PathBuf,
+    worktree: PathBuf,
+    reference_target_dir: PathBuf,
+    current_target_dir: PathBuf,
     reference_sha: String,
-    reference_manifest_file: std::path::PathBuf,
+    reference_manifest_file: PathBuf,
     reference_manifest: Manifest,
     guard: WorktreeGuard,
 }
@@ -4088,8 +4090,8 @@ fn compare_recorded_reference(compare: ReferenceCompare<'_>) -> Result<(), Strin
     if scenario.repetitions >= 3 {
         compare_repeated_runs(CompareRequest {
             session,
-            baseline_ids: &reference_runs,
-            candidate_ids: &candidate_runs,
+            baseline_ids: reference_runs,
+            candidate_ids: candidate_runs,
             exploratory,
             noise_floor_percent,
             fail_on_regression,
@@ -4101,8 +4103,8 @@ fn compare_recorded_reference(compare: ReferenceCompare<'_>) -> Result<(), Strin
     } else {
         compare_small_run_groups(
             session,
-            &reference_runs,
-            &candidate_runs,
+            reference_runs,
+            candidate_runs,
             ComparePolicy {
                 thresholds: CompareThresholds {
                     exploratory,
@@ -4128,16 +4130,16 @@ fn check_reference_consistency(
 ) -> Result<(), String> {
     if !exploratory {
         let current_manifest_blob =
-            runner::manifest_git_fingerprint(&current_directory, &current_manifest_absolute)?;
+            runner::manifest_git_fingerprint(current_directory, current_manifest_absolute)?;
         let reference_manifest_blob =
-            runner::manifest_git_fingerprint(&worktree, &reference_manifest_file)?;
+            runner::manifest_git_fingerprint(worktree, reference_manifest_file)?;
         if current_manifest_blob != reference_manifest_blob {
             return Err(
                 "reference and candidate manifests differ; pass --exploratory to compare".into(),
             );
         }
-        let current_lock = git_output_at(&current_directory, &["hash-object", "Cargo.lock"])?;
-        let reference_lock = git_output_at(&worktree, &["hash-object", "Cargo.lock"])?;
+        let current_lock = git_output_at(current_directory, &["hash-object", "Cargo.lock"])?;
+        let reference_lock = git_output_at(worktree, &["hash-object", "Cargo.lock"])?;
         if current_lock != reference_lock {
             return Err(
                 "reference and candidate Cargo.lock files differ; pass --exploratory to compare"
@@ -4250,7 +4252,7 @@ fn compare_reference(request: ReferenceRequest<'_>) -> Result<(), String> {
         directions,
         current_manifest_file,
         session,
-        git_ref,
+        git_ref: _,
         scenario_id,
         exploratory,
         noise_floor_percent,
