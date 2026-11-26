@@ -12,7 +12,9 @@ mod scroll;
 mod upload;
 
 mod imports {
-    pub(super) use crate::cache::{chunk_key, CachedChunk, ChunkCache};
+    pub(super) use crate::cache::{
+        chunk_key, chunk_translation, CachedChunk, ChunkBases, ChunkCache,
+    };
     pub(super) use crate::command::{Batch, ChunkResources};
     pub(super) use crate::context::WgpuContext;
     pub(super) use crate::glyph::atlas::GlyphAtlas;
@@ -26,7 +28,7 @@ mod imports {
     pub(super) use crate::renderer::layers::LayerPool;
     pub(super) use crate::renderer::scene_pass::ScenePassExecutor;
     pub(super) use crate::report::{texture_bytes, GpuAllocation, GpuMemoryReport};
-    pub(super) use riode::foundation::{Color, DamageRegion, ResolvedRect};
+    pub(super) use riode::foundation::{Color, DamageRegion, Point, ResolvedRect};
     pub(super) use riode::render::BackendError;
     pub(super) use riode::scene::scene::Scene;
     pub(super) use riode::scene::SceneCommand;

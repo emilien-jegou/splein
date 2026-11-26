@@ -5,9 +5,7 @@ use super::imports::*;
 #[path = "scene_build/damage.rs"]
 mod damage;
 use super::WgpuRenderer;
-use crate::cache::{chunk_translation, ChunkBases};
 use damage::{damage_hits, repaint_clips, trace_chunk, ChunkTrace};
-use riode::foundation::Point;
 
 fn replay_cached_chunk(
     batch: &mut Batch,

@@ -1,7 +1,6 @@
 // Responsibility: Spatial rebasing of cached chunk ops under translation.
 
-use crate::command::Op;
-use riode::foundation::{Point, ResolvedRect};
+use super::imports::*;
 
 fn shift_rect(rect: ResolvedRect, dx: f32, dy: f32) -> ResolvedRect {
     ResolvedRect::new(rect.x + dx, rect.y + dy, rect.width, rect.height)

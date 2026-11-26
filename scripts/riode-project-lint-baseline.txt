@@ -111,7 +111,6 @@ internal-path	crates/core/riode-elements/src/text/overflow.rs
 internal-path	crates/core/riode-elements/src/text/runs.rs
 internal-path	crates/core/riode-elements/src/text/selection.rs
 internal-path	crates/core/riode-elements/src/text/shape.rs
-internal-path	crates/engines/riode-engine-wgpu/src/cache/ops.rs
 mod-imports	crates/core/riode-core/src/app/mod.rs
 mod-imports	crates/core/riode-core/src/app/runner/mod.rs
 mod-imports	crates/core/riode-core/src/pipeline/compile/mod.rs
@@ -207,9 +206,7 @@ module-import	crates/core/riode-primitives/src/primitives/shadow/raster.rs
 module-import	crates/core/riode-primitives/src/primitives/shadow/rasterizer.rs
 module-import	crates/core/riode-primitives/src/primitives/shadow/shadow_ext.rs
 module-import	crates/core/riode-primitives/src/primitives/shadow/types.rs
-module-import	crates/engines/riode-engine-wgpu/src/cache/translate.rs
 module-import	crates/engines/riode-engine-wgpu/src/renderer/material_runner.rs
-module-import	crates/engines/riode-engine-wgpu/src/renderer/scene_build.rs
 responsibility	bench/startup/main.rs
 responsibility	bench/startup/view.rs
 responsibility	crates/core/riode-core/src/foundation/alignment.rs

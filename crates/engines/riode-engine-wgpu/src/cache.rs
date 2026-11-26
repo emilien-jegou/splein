@@ -6,15 +6,21 @@
 // atlas generation: an atlas repack rewrites UVs, so stale glyph ranges are
 // dropped while rect-only ranges survive.
 
-use riode::foundation::{Point, ResolvedRect};
-use riode::scene::chunk::SceneChunk;
-use riode::scene::chunk_base;
-use riode::scene::command::{hash_commands, transform_bits};
-use rustc_hash::FxHashMap;
-use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+#[allow(unused_imports)]
+mod imports {
+    pub(super) use crate::command::Op;
+    pub(super) use crate::image::ImageGpu;
+    pub(super) use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
+    pub(super) use riode::foundation::{Point, ResolvedRect};
+    pub(super) use riode::scene::chunk::SceneChunk;
+    pub(super) use riode::scene::chunk_base;
+    pub(super) use riode::scene::command::{hash_commands, transform_bits};
+    pub(super) use rustc_hash::FxHashMap;
+    pub(super) use std::hash::{Hash, Hasher};
+    pub(super) use std::sync::Arc;
+}
 
-use crate::command::Op;
+use self::imports::*;
 
 #[path = "cache/translate.rs"]
 mod translate;
