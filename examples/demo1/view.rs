@@ -13,11 +13,33 @@ pub fn Page() -> impl IntoElement {
     build_ui()
 }
 
-pub fn build_ui() -> GroupElement {
-    let active = use_signal(false);
-    let click_active = active;
-    let center = text::TextAlign::Center;
+fn hello_text(active: Signal<bool>) -> impl IntoElement {
+    view! {
+                    <g
+                        col
+                        w={127.0}
+                        h={96.0}
+                        squircle=999.0
+                        fill=0x0000FF
+                        align_v="center"
+                        align_h="center"
+                    >
+                        <text
+                            @active={active.clone()}
+                            selectable={true}
+                            s={16.0}
+                            lh={20.0}
+                            text_color=Color::WHITE
+                            if @active {
+                                text_color=Color::BLACK
+                            }
+                        >"Hello you"</text>
+                    </g>
+    }
+}
 
+fn compile_only_probes(active: Signal<bool>) {
+    let center = text::TextAlign::Center;
     // Compile-only RSX probes for prop parsing and typed-expression fallback;
     // none of these builders is mounted.
     if false {
@@ -80,6 +102,13 @@ pub fn build_ui() -> GroupElement {
             />
         };
     }
+}
+
+pub fn build_ui() -> GroupElement {
+    let active = use_signal(false);
+    let click_active = active;
+
+    compile_only_probes(active);
 
     view! {
         <g
@@ -108,26 +137,7 @@ pub fn build_ui() -> GroupElement {
                     align_v="center"
                     align_h="center"
                 >
-                    <g
-                        col
-                        w={127.0}
-                        h={96.0}
-                        squircle=999.0
-                        fill=0x0000FF
-                        align_v="center"
-                        align_h="center"
-                    >
-                        <text
-                            @active={active.clone()}
-                            selectable={true}
-                            s={16.0}
-                            lh={20.0}
-                            text_color=Color::WHITE
-                            if @active {
-                                text_color=Color::BLACK
-                            }
-                        >"Hello you"</text>
-                    </g>
+                    {hello_text(active)}
                     <g w={116.0} h={45.0} fill=0xFFFFFF>
                         <text
                             selectable={true}
