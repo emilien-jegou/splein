@@ -4,9 +4,9 @@ use super::imports::*;
 
 pub(super) fn scissor_rect(
     scissor: &Option<ResolvedRect>,
-    sw: u32,
-    sh: u32,
+    target: LayerTarget,
 ) -> Option<(u32, u32, u32, u32)> {
+    let (sw, sh) = (target.width, target.height);
     match scissor {
         Some(r) => {
             // A scissor must never be *smaller* than the requested rect:
@@ -15,10 +15,13 @@ pub(super) fn scissor_rect(
             // and material stamps), leaving thin seams that travel with
             // moving content. Floor the origin and ceil the far edge; the
             // clip stack's integerized rects are unaffected.
-            let x = r.x.max(0.0).floor() as u32;
-            let y = r.y.max(0.0).floor() as u32;
-            let xe = (r.x + r.width).max(0.0).ceil() as u32;
-            let ye = (r.y + r.height).max(0.0).ceil() as u32;
+            //
+            // Rects arrive in device space; subtract the target origin so a
+            // region-sized layer scissor lands in its own texel space.
+            let x = (r.x - target.origin.x).max(0.0).floor() as u32;
+            let y = (r.y - target.origin.y).max(0.0).floor() as u32;
+            let xe = (r.x + r.width - target.origin.x).max(0.0).ceil() as u32;
+            let ye = (r.y + r.height - target.origin.y).max(0.0).ceil() as u32;
             let w = xe.saturating_sub(x).min(sw.saturating_sub(x.min(sw)));
             let h = ye.saturating_sub(y).min(sh.saturating_sub(y.min(sh)));
             if w == 0 || h == 0 {
@@ -33,19 +36,19 @@ pub(super) fn scissor_rect(
 pub(super) fn apply_scissor(
     pass: &mut wgpu::RenderPass<'_>,
     scissor: &Option<ResolvedRect>,
-    target: Option<usize>,
-    sw: u32,
-    sh: u32,
+    slot: Option<usize>,
+    target: LayerTarget,
 ) -> bool {
+    let (sw, sh) = (target.width, target.height);
     let requested = scissor.map(|rect| (rect.x, rect.y, rect.width, rect.height));
-    let pixels = scissor_rect(scissor, sw, sh);
+    let pixels = scissor_rect(scissor, target);
     match pixels {
         Some((x, y, w, h)) => {
             pass.set_scissor_rect(x, y, w, h);
             riode::runtime::frame_trace::event(
                 "raster.scissor",
                 format_args!(
-                    "target={target:?} requested={requested:?} viewport=({sw}, {sh}) pixels=({x}, {y}, {w}, {h}) emitted=true effective=({x}, {y}, {w}, {h})",
+                    "target={slot:?} requested={requested:?} viewport=({sw}, {sh}) pixels=({x}, {y}, {w}, {h}) emitted=true effective=({x}, {y}, {w}, {h})",
                 ),
             );
             true
@@ -54,7 +57,7 @@ pub(super) fn apply_scissor(
             riode::runtime::frame_trace::event(
                 "raster.scissor",
                 format_args!(
-                    "target={target:?} requested={requested:?} viewport=({sw}, {sh}) pixels=None emitted=false",
+                    "target={slot:?} requested={requested:?} viewport=({sw}, {sh}) pixels=None emitted=false",
                 ),
             );
             false
@@ -63,20 +66,24 @@ pub(super) fn apply_scissor(
 }
 
 pub(super) struct ScissorState<'a> {
-    pub sw: u32,
-    pub sh: u32,
+    pub target: LayerTarget,
+    pub slot: Option<usize>,
     pub previous: &'a mut Option<(u32, u32, u32, u32)>,
 }
 
 pub(super) fn apply_scissor_cached(
     pass: &mut wgpu::RenderPass<'_>,
     scissor: &Option<ResolvedRect>,
-    target: Option<usize>,
     state: ScissorState<'_>,
 ) -> bool {
-    let ScissorState { sw, sh, previous } = state;
+    let ScissorState {
+        target,
+        slot,
+        previous,
+    } = state;
+    let (sw, sh) = (target.width, target.height);
     let requested = scissor.map(|rect| (rect.x, rect.y, rect.width, rect.height));
-    let pixels = scissor_rect(scissor, sw, sh);
+    let pixels = scissor_rect(scissor, target);
     match pixels {
         Some(rect) => {
             let cached_before = *previous;
@@ -88,7 +95,7 @@ pub(super) fn apply_scissor_cached(
             riode::runtime::frame_trace::event(
                 "raster.scissor",
                 format_args!(
-                    "target={target:?} requested={requested:?} viewport=({sw}, {sh}) pixels={rect:?} cached_before={:?} emitted={emitted} effective={:?}",
+                    "target={slot:?} requested={requested:?} viewport=({sw}, {sh}) pixels={rect:?} cached_before={:?} emitted={emitted} effective={:?}",
                     cached_before,
                     *previous,
                 ),
@@ -99,7 +106,7 @@ pub(super) fn apply_scissor_cached(
             riode::runtime::frame_trace::event(
                 "raster.scissor",
                 format_args!(
-                    "target={target:?} requested={requested:?} viewport=({sw}, {sh}) pixels=None emitted=false effective={:?}",
+                    "target={slot:?} requested={requested:?} viewport=({sw}, {sh}) pixels=None emitted=false effective={:?}",
                     *previous,
                 ),
             );
@@ -124,11 +131,12 @@ pub(super) fn apply_bind_group_cached<'a>(
     pass: &mut wgpu::RenderPass<'a>,
     index: u32,
     bind_group: &'a wgpu::BindGroup,
+    offsets: &[u32],
     previous: &mut Option<*const wgpu::BindGroup>,
 ) {
     let current = bind_group as *const _;
     if *previous != Some(current) {
-        pass.set_bind_group(index, bind_group, &[]);
+        pass.set_bind_group(index, bind_group, offsets);
         *previous = Some(current);
     }
 }

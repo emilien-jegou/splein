@@ -43,7 +43,7 @@ fn effect_geo_bind_group(
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                     buffer: ortho_buf,
                     offset: 0,
-                    size: None,
+                    size: wgpu::BufferSize::new(256),
                 }),
             },
             wgpu::BindGroupEntry {

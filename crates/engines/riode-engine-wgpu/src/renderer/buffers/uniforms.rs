@@ -1,0 +1,120 @@
+// Responsibility: Dynamic ortho and composite source-origin uniform rings.
+
+use super::*;
+
+impl StagingBuffers {
+    pub(super) fn create_ortho(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        w: u32,
+        h: u32,
+    ) -> (wgpu::Buffer, wgpu::BindGroup) {
+        let _ = (w, h);
+        let buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("riode-wgpu-ortho-ring"),
+            size: 256 * 1024,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("riode-wgpu-ortho-bg"),
+            layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: &buf,
+                    offset: 0,
+                    size: wgpu::BufferSize::new(256),
+                }),
+            }],
+        });
+        (buf, bg)
+    }
+
+    /// Resets dynamic uniform ring offsets at the start of each frame.
+    pub(crate) fn reset_material_cursors(&self, width: u32, height: u32) {
+        self.material_geo_cursor.set(0);
+        self.material_uniform_cursor.set(0);
+        self.src_origin_cursor.set(0);
+        // Slot 0 is the surface ortho. Cached material/effect bind groups read
+        // a fixed slice at offset 0, and the main scene pass uses offset 0.
+        let data = [width as f32, height as f32, 0.0, 0.0];
+        let mut shadow = self.ortho_shadow.borrow_mut();
+        shadow[..16].copy_from_slice(bytemuck::cast_slice(&data));
+        self.ortho_cursor.set(256);
+    }
+
+    /// Allocates an offset into the dynamic Geo uniform buffer (aligned to 256 bytes).
+    ///
+    /// `None` when the frame's draw count exceeds the ring. Callers must skip
+    /// the draw: advancing past capacity previously wrote beyond the buffer,
+    /// which is a wgpu validation error and drops the whole frame.
+    pub(crate) fn alloc_geo_offset(&self) -> Option<u32> {
+        let offset = self.material_geo_cursor.get();
+        let next = offset.checked_add(256)?;
+        if u64::from(next) > self.material_geo_cap {
+            warn_ring_overflow("geo", self.material_geo_cap);
+            return None;
+        }
+        self.material_geo_cursor.set(next);
+        Some(offset)
+    }
+
+    /// Allocates an offset into the dynamic Material uniform buffer (aligned to 256 bytes).
+    pub(crate) fn alloc_uniform_offset(&self, size: usize) -> Option<u32> {
+        let aligned = (size as u32).div_ceil(256) * 256;
+        let offset = self.material_uniform_cursor.get();
+        let next = offset.checked_add(aligned)?;
+        if u64::from(next) > self.material_uniform_cap {
+            warn_ring_overflow("uniform", self.material_uniform_cap);
+            return None;
+        }
+        self.material_uniform_cursor.set(next);
+        Some(offset)
+    }
+
+    /// Allocates a 256-byte ortho slot for a `width × height` target whose
+    /// device-space origin is `origin`. Returns `None` when the ring is full
+    /// (the caller then falls back to slot 0, i.e. surface coordinates).
+    pub(crate) fn alloc_ortho(&self, width: u32, height: u32, origin: Point) -> Option<u32> {
+        let offset = self.ortho_cursor.get();
+        let next = offset.checked_add(256)?;
+        if next as usize > self.ortho_shadow.borrow().len() {
+            return None;
+        }
+        let data = [width as f32, height as f32, origin.x, origin.y];
+        let mut shadow = self.ortho_shadow.borrow_mut();
+        shadow[offset as usize..offset as usize + 16].copy_from_slice(bytemuck::cast_slice(&data));
+        self.ortho_cursor.set(next);
+        Some(offset)
+    }
+
+    /// Allocates a 256-byte source-origin slot.
+    pub(crate) fn alloc_src_origin(&self, origin: Point) -> Option<u32> {
+        let offset = self.src_origin_cursor.get();
+        let next = offset.checked_add(256)?;
+        if next as usize > self.src_origin_shadow.borrow().len() {
+            return None;
+        }
+        let data = [origin.x, origin.y];
+        let mut shadow = self.src_origin_shadow.borrow_mut();
+        shadow[offset as usize..offset as usize + 8].copy_from_slice(bytemuck::cast_slice(&data));
+        self.src_origin_cursor.set(next);
+        Some(offset)
+    }
+
+    /// Uploads used ortho/source-origin slots in one write each.
+    pub(crate) fn flush_layer_uniforms(&self, queue: &wgpu::Queue) -> u64 {
+        let ortho_used = self.ortho_cursor.get() as usize;
+        let src_used = self.src_origin_cursor.get() as usize;
+        if ortho_used > 0 {
+            let shadow = self.ortho_shadow.borrow();
+            queue.write_buffer(&self.ortho_buf, 0, &shadow[..ortho_used]);
+        }
+        if src_used > 0 {
+            let shadow = self.src_origin_shadow.borrow();
+            queue.write_buffer(&self.src_origin_buf, 0, &shadow[..src_used]);
+        }
+        (ortho_used + src_used) as u64
+    }
+}

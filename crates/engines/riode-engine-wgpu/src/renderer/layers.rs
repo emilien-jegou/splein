@@ -6,13 +6,17 @@ pub(crate) struct LayerSlot {
     pub(crate) texture: wgpu::Texture,
     pub(crate) view: wgpu::TextureView,
     pub(crate) composite_bg: wgpu::BindGroup,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn make_filter_slot(
     device: &wgpu::Device,
     filter_layout: &wgpu::BindGroupLayout,
     w: u32,
     h: u32,
+    src_origin_buf: &wgpu::Buffer,
     label: &str,
 ) -> LayerSlot {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -36,16 +40,47 @@ fn make_filter_slot(
     let composite_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some(&format!("{label}-composite-bg")),
         layout: filter_layout,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: wgpu::BindingResource::TextureView(&view),
-        }],
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: src_origin_buf,
+                    offset: 0,
+                    size: wgpu::BufferSize::new(8),
+                }),
+            },
+        ],
     });
 
     LayerSlot {
         texture,
         view,
         composite_bg,
+        width: w.max(1),
+        height: h.max(1),
+    }
+}
+
+/// Framebuffer geometry of a layer's render target.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LayerTarget {
+    /// Device-space position of the target's (0,0) texel.
+    pub(crate) origin: Point,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+}
+
+impl LayerTarget {
+    pub(crate) fn surface(sw: u32, sh: u32) -> Self {
+        Self {
+            origin: Point::new(0.0, 0.0),
+            width: sw,
+            height: sh,
+        }
     }
 }
 
@@ -56,6 +91,9 @@ pub(crate) struct OpenLayer {
     /// Stored rather than derived (`slot + 1`) so a nested layer can never
     /// alias the parent's snapshot.
     pub(crate) backdrop: Option<usize>,
+    /// Size and device origin of the content target. Region-sized layers
+    /// render into a `region`-sized texture with this origin.
+    pub(crate) target: LayerTarget,
 }
 
 pub(crate) struct LayerPool {
@@ -80,6 +118,7 @@ pub(crate) struct FilterSlotSpec<'a> {
     pub slot: usize,
     pub sw: u32,
     pub sh: u32,
+    pub src_origin_buf: &'a wgpu::Buffer,
 }
 
 impl LayerPool {
@@ -110,21 +149,34 @@ impl LayerPool {
             slot,
             sw,
             sh,
+            src_origin_buf,
         } = spec;
-        while self.pool.len() <= slot {
-            let i = self.pool.len();
-            self.pool.push(make_filter_slot(
+        let make = |i: usize| {
+            make_filter_slot(
                 device,
                 filter_layout,
                 sw,
                 sh,
+                src_origin_buf,
                 &format!("riode-wgpu-layer-{i}"),
-            ));
+            )
+        };
+        while self.pool.len() <= slot {
+            let i = self.pool.len();
+            self.pool.push(make(i));
             self.booked.push(GpuAllocation::texture(texture_bytes(
                 sw.max(1),
                 sh.max(1),
                 wgpu::TextureFormat::Rgba8UnormSrgb,
             )));
+        }
+        if self.pool[slot].width != sw.max(1) || self.pool[slot].height != sh.max(1) {
+            self.pool[slot] = make(slot);
+            self.booked[slot] = GpuAllocation::texture(texture_bytes(
+                sw.max(1),
+                sh.max(1),
+                wgpu::TextureFormat::Rgba8UnormSrgb,
+            ));
         }
     }
 
@@ -136,22 +188,35 @@ impl LayerPool {
             slot,
             sw,
             sh,
+            src_origin_buf,
         } = spec;
-        while self.backdrops.len() <= slot {
-            let i = self.backdrops.len();
-            self.backdrops.push(make_filter_slot(
+        let make = |i: usize| {
+            make_filter_slot(
                 device,
                 filter_layout,
                 sw,
                 sh,
+                src_origin_buf,
                 &format!("riode-wgpu-backdrop-{i}"),
-            ));
+            )
+        };
+        while self.backdrops.len() <= slot {
+            let i = self.backdrops.len();
+            self.backdrops.push(make(i));
             self.backdrop_booked
                 .push(GpuAllocation::texture(texture_bytes(
                     sw.max(1),
                     sh.max(1),
                     wgpu::TextureFormat::Rgba8UnormSrgb,
                 )));
+        }
+        if self.backdrops[slot].width != sw.max(1) || self.backdrops[slot].height != sh.max(1) {
+            self.backdrops[slot] = make(slot);
+            self.backdrop_booked[slot] = GpuAllocation::texture(texture_bytes(
+                sw.max(1),
+                sh.max(1),
+                wgpu::TextureFormat::Rgba8UnormSrgb,
+            ));
         }
     }
 

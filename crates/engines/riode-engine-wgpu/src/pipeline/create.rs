@@ -4,12 +4,13 @@ fn ortho_bind_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("riode-wgpu-ortho-layout"),
         entries: &[wgpu::BindGroupLayoutEntry {
-            visibility: wgpu::ShaderStages::VERTEX,
+            // Composite sampling reads the parent origin in the fragment stage.
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
             binding: 0,
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
-                has_dynamic_offset: false,
-                min_binding_size: None,
+                has_dynamic_offset: true,
+                min_binding_size: wgpu::BufferSize::new(16),
             },
             count: None,
         }],
@@ -190,6 +191,34 @@ fn texture_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {
     })
 }
 
+fn filter_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("riode-wgpu-filter-layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                binding: 0,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                binding: 1,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: true,
+                    min_binding_size: wgpu::BufferSize::new(8),
+                },
+                count: None,
+            },
+        ],
+    })
+}
+
 pub(crate) fn create_pipelines(
     device: &wgpu::Device,
     target_format: wgpu::TextureFormat,
@@ -270,7 +299,7 @@ pub(crate) fn create_pipelines(
         label: Some("riode-wgpu-composite"),
         source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/composite.wgsl").into()),
     });
-    let filter_layout = texture_layout(device, "riode-wgpu-filter-layout");
+    let filter_layout = filter_layout(device);
     let composite_pipeline = build_pipeline(
         device,
         PipelineDesc {

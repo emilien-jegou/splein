@@ -6,9 +6,9 @@ mod imports {
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
     pub(super) use crate::pipeline::{GlyphVertex, Pipelines, RectVertex};
     pub(super) use crate::renderer::buffers::StagingBuffers;
-    pub(super) use crate::renderer::layers::{FilterSlotSpec, LayerPool, OpenLayer};
+    pub(super) use crate::renderer::layers::{FilterSlotSpec, LayerPool, LayerTarget, OpenLayer};
     pub(super) use crate::renderer::material_runner::{MaterialRunner, UnderlayDraw};
-    pub(super) use riode::foundation::{LayerPaint, ResolvedRect};
+    pub(super) use riode::foundation::{LayerPaint, Point, ResolvedRect};
 }
 
 use self::imports::*;
@@ -27,6 +27,7 @@ fn begin_scene_pass<'a>(
     enc_ptr: *mut wgpu::CommandEncoder,
     view: &'a wgpu::TextureView,
     load: wgpu::LoadOp<wgpu::Color>,
+    ortho_offset: u32,
 ) -> DrawState<'a> {
     // SAFETY: `enc_ptr` is exclusively borrowed; the pass ends before the
     // encoder is touched again.
@@ -55,6 +56,7 @@ fn begin_scene_pass<'a>(
         pipeline: None,
         group0: None,
         group1: None,
+        ortho_offset,
     }
 }
 
@@ -67,6 +69,8 @@ struct LayerBegin<'a> {
     fresh: bool,
     clear_start: u32,
     clear_count: u32,
+    /// Allocate a `region`-sized target instead of a surface-sized one.
+    region_sized: bool,
 }
 
 struct OverlayOp<'a> {
@@ -87,6 +91,8 @@ struct DrawState<'a> {
     pipeline: Option<*const wgpu::RenderPipeline>,
     group0: Option<*const wgpu::BindGroup>,
     group1: Option<*const wgpu::BindGroup>,
+    /// Dynamic-offset slot of the current target's ortho uniform.
+    ortho_offset: u32,
 }
 
 impl<'a> DrawState<'a> {
@@ -114,10 +120,11 @@ impl<'a> ScenePassExecutor<'a> {
             fresh,
             clear_start,
             clear_count,
+            region_sized,
         } = begin;
         drop(state.pass.take());
         state.reset_caches();
-        let needs_backdrop = self.execute_begin_layer(
+        let (needs_backdrop, target) = self.execute_begin_layer(
             enc_ptr,
             root_layer_regions,
             LayerRegions {
@@ -126,11 +133,15 @@ impl<'a> ScenePassExecutor<'a> {
                 fresh,
             },
             paint,
+            region_sized,
         );
         let slot = self.layers.stack.last().unwrap().slot;
         let layer_view = &self.layers.pool[slot].view;
-        let previous = &mut state.scissor;
-        let (sw, sh) = (self.sw, self.sh);
+        let ortho = self
+            .buffers
+            .alloc_ortho(target.width, target.height, target.origin)
+            .unwrap_or(0);
+        state.ortho_offset = ortho;
         // SAFETY: exclusive access to `enc_ptr` for this pass.
         let mut p = unsafe {
             (&mut *enc_ptr).begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -149,29 +160,21 @@ impl<'a> ScenePassExecutor<'a> {
             })
         };
         if clear_count > 0 && !needs_backdrop {
-            let (x0, y0) = (region.x.max(0.0), region.y.max(0.0));
-            let (x1, y1) = (
-                (region.x + region.width).max(0.0),
-                (region.y + region.height).max(0.0),
-            );
-            let x0 = x0.min(self.sw as f32) as u32;
-            let y0 = y0.min(self.sh as f32) as u32;
-            let x1 = x1.min(self.sw as f32) as u32;
-            let y1 = y1.min(self.sh as f32) as u32;
-            if x1 > x0 && y1 > y0 {
-                p.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
-                p.set_pipeline(&self.pipes.rect_replace_pipeline);
-                p.set_bind_group(0, &self.buffers.ortho_bg, &[]);
-                p.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
-                p.draw(clear_start..clear_start + clear_count, 0..1);
-            }
+            p.set_scissor_rect(0, 0, target.width, target.height);
+            p.set_pipeline(&self.pipes.rect_replace_pipeline);
+            p.set_bind_group(0, &self.buffers.ortho_bg, &[ortho]);
+            p.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
+            p.draw(clear_start..clear_start + clear_count, 0..1);
         }
         if (paint.shape.is_some() || paint.surface.is_some() || paint.underlay.is_some())
             && apply_scissor_cached(
                 &mut p,
                 &Some(*region),
-                Some(slot),
-                ScissorState { sw, sh, previous },
+                ScissorState {
+                    target,
+                    slot: Some(slot),
+                    previous: &mut state.scissor,
+                },
             )
         {
             runner.draw_underlay(
@@ -188,6 +191,14 @@ impl<'a> ScenePassExecutor<'a> {
         // SAFETY: the pass is finished before the encoder is reused.
         state.pass = Some(unsafe { erase_pass(p) });
         state.reset_caches();
+    }
+
+    /// Target of the pass currently open (surface when no layer is open).
+    fn current_target(&self) -> LayerTarget {
+        self.layers.stack.last().map_or_else(
+            || LayerTarget::surface(self.sw, self.sh),
+            |layer| layer.target,
+        )
     }
 
     fn trace(&self, state: &DrawState<'a>, index: usize, op: &Op) {
@@ -227,20 +238,23 @@ impl<'a> ScenePassExecutor<'a> {
             .as_ref()
             .is_some_and(|phase| !phase.is_empty())
         {
+            let target = self.current_target();
             let previous = &mut state.scissor;
-            let (sw, sh) = (self.sw, self.sh);
             let p = state.pass.as_mut().unwrap();
             if apply_scissor_cached(
                 p,
                 &Some(*surface_region),
-                self.layers.stack.last().map(|layer| layer.slot),
-                ScissorState { sw, sh, previous },
+                ScissorState {
+                    target,
+                    slot: self.layers.stack.last().map(|layer| layer.slot),
+                    previous,
+                },
             ) {
                 runner.draw_after_children(self.materials, p, surface_region, paint);
             }
         }
         drop(state.pass.take());
-        state.pass = self.execute_end_layer(
+        if let Some((pass, parent_ortho)) = self.execute_end_layer(
             enc_ptr,
             runner,
             kept,
@@ -249,20 +263,31 @@ impl<'a> ScenePassExecutor<'a> {
             paint,
             start,
             count,
-        );
+        ) {
+            state.pass = Some(pass);
+            state.ortho_offset = parent_ortho;
+        }
         state.reset_caches();
     }
 
     fn base_quads(&self, state: &mut DrawState<'a>, start: u32, count: u32) {
         let pipes = self.pipes;
         let buffers = self.buffers;
+        let target = self.current_target();
         let p = state.pass.as_mut().unwrap();
-        if state.scissor != Some((0, 0, self.sw, self.sh)) {
-            p.set_scissor_rect(0, 0, self.sw, self.sh);
-            state.scissor = Some((0, 0, self.sw, self.sh));
+        let full = (0, 0, target.width, target.height);
+        if state.scissor != Some(full) {
+            p.set_scissor_rect(full.0, full.1, full.2, full.3);
+            state.scissor = Some(full);
         }
         apply_pipeline_cached(p, &pipes.rect_replace_pipeline, &mut state.pipeline);
-        apply_bind_group_cached(p, 0, &buffers.ortho_bg, &mut state.group0);
+        apply_bind_group_cached(
+            p,
+            0,
+            &buffers.ortho_bg,
+            &[state.ortho_offset],
+            &mut state.group0,
+        );
         p.set_vertex_buffer(0, buffers.vert_buf.slice(..));
         p.draw(start..start + count, 0..1);
     }
@@ -278,14 +303,17 @@ impl<'a> ScenePassExecutor<'a> {
             paint,
             scissor,
         } = op;
+        let target = self.current_target();
         let previous = &mut state.scissor;
-        let (sw, sh) = (self.sw, self.sh);
         let p = state.pass.as_mut().unwrap();
         if apply_scissor_cached(
             p,
             scissor,
-            self.layers.stack.last().map(|layer| layer.slot),
-            ScissorState { sw, sh, previous },
+            ScissorState {
+                target,
+                slot: self.layers.stack.last().map(|layer| layer.slot),
+                previous,
+            },
         ) {
             runner.draw_after_children(self.materials, p, region, paint);
             state.pipeline = None;
@@ -304,17 +332,26 @@ impl<'a> ScenePassExecutor<'a> {
         let (start, count) = range;
         let pipes = self.pipes;
         let buffers = self.buffers;
+        let target = self.current_target();
         let previous = &mut state.scissor;
-        let (sw, sh) = (self.sw, self.sh);
         let p = state.pass.as_mut().unwrap();
         if apply_scissor_cached(
             p,
             scissor,
-            self.layers.stack.last().map(|layer| layer.slot),
-            ScissorState { sw, sh, previous },
+            ScissorState {
+                target,
+                slot: self.layers.stack.last().map(|layer| layer.slot),
+                previous,
+            },
         ) {
             apply_pipeline_cached(p, &pipes.glyph_pipeline, &mut state.pipeline);
-            apply_bind_group_cached(p, 0, &buffers.ortho_bg, &mut state.group0);
+            apply_bind_group_cached(
+                p,
+                0,
+                &buffers.ortho_bg,
+                &[state.ortho_offset],
+                &mut state.group0,
+            );
             apply_bind_group_cached(
                 p,
                 1,
@@ -323,6 +360,7 @@ impl<'a> ScenePassExecutor<'a> {
                 } else {
                     self.glyph_bg_nearest
                 },
+                &[],
                 &mut state.group1,
             );
             p.set_vertex_buffer(0, buffers.glyph_buf.slice(..));
@@ -340,19 +378,28 @@ impl<'a> ScenePassExecutor<'a> {
         let (start, count) = range;
         let pipes = self.pipes;
         let buffers = self.buffers;
+        let target = self.current_target();
         let previous = &mut state.scissor;
-        let (sw, sh) = (self.sw, self.sh);
         let p = state.pass.as_mut().unwrap();
         if apply_scissor_cached(
             p,
             scissor,
-            self.layers.stack.last().map(|layer| layer.slot),
-            ScissorState { sw, sh, previous },
+            ScissorState {
+                target,
+                slot: self.layers.stack.last().map(|layer| layer.slot),
+                previous,
+            },
         ) {
             if let Some(img) = self.batch.image_binds.get(bind as usize) {
                 apply_pipeline_cached(p, &pipes.image_pipeline, &mut state.pipeline);
-                apply_bind_group_cached(p, 0, &buffers.ortho_bg, &mut state.group0);
-                apply_bind_group_cached(p, 1, &img.bind, &mut state.group1);
+                apply_bind_group_cached(
+                    p,
+                    0,
+                    &buffers.ortho_bg,
+                    &[state.ortho_offset],
+                    &mut state.group0,
+                );
+                apply_bind_group_cached(p, 1, &img.bind, &[], &mut state.group1);
                 p.set_vertex_buffer(0, buffers.image_buf.slice(..));
                 p.draw(start..start + count, 0..1);
             }
@@ -371,14 +418,17 @@ impl<'a> ScenePassExecutor<'a> {
             underlay: underlay_region,
             paint,
         } = op;
+        let target = self.current_target();
         let previous = &mut state.scissor;
-        let (sw, sh) = (self.sw, self.sh);
         let p = state.pass.as_mut().unwrap();
         if apply_scissor_cached(
             p,
             scissor,
-            self.layers.stack.last().map(|layer| layer.slot),
-            ScissorState { sw, sh, previous },
+            ScissorState {
+                target,
+                slot: self.layers.stack.last().map(|layer| layer.slot),
+                previous,
+            },
         ) {
             runner.draw_underlay(
                 self.materials,
@@ -395,6 +445,62 @@ impl<'a> ScenePassExecutor<'a> {
             state.group1 = None;
         }
     }
+}
+
+/// Whether a paint bundle is plain isolation: rect/glyph/image content only,
+/// with no material, effect, backdrop, or overlay pass that assumes surface
+/// coordinates.
+fn paint_is_simple(paint: &LayerPaint) -> bool {
+    paint.underlay.is_none()
+        && paint.shape.is_none()
+        && paint.surface.is_none()
+        && paint.after_children.is_none()
+        && paint.composite.is_none()
+}
+
+/// Decide, per `BeginLayer`, whether it can render into a region-sized target.
+///
+/// Only leaf layers with plain content qualify: a nested layer would composite
+/// into this target with surface-sized assumptions, and a material/effect pass
+/// samples with absolute coordinates. Sibling layers of equal region still get
+/// distinct pool entries, but each target is content-sized, so the clear and
+/// composite bandwidth scale with the layer rather than the window.
+fn region_sized_layers(ops: &[Op], sw: u32, sh: u32) -> Vec<bool> {
+    // A layer stays surface-sized when it contains a nested layer or a direct
+    // material stamp: those passes use surface coordinates and would land
+    // offset inside a region target.
+    let mut complex = vec![false; ops.len()];
+    let mut stack: Vec<usize> = Vec::new();
+    for (index, op) in ops.iter().enumerate() {
+        match op {
+            Op::BeginLayer { .. } => {
+                if let Some(&outer) = stack.last() {
+                    complex[outer] = true;
+                }
+                stack.push(index);
+            }
+            Op::EndLayer { .. } => {
+                stack.pop();
+            }
+            Op::SurfaceDirect { .. } | Op::AfterChildren { .. } => {
+                if let Some(&top) = stack.last() {
+                    complex[top] = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = vec![false; ops.len()];
+    for (index, op) in ops.iter().enumerate() {
+        let Op::BeginLayer { region, paint, .. } = op else {
+            continue;
+        };
+        let width = region.width.ceil().max(0.0) as u32;
+        let height = region.height.ceil().max(0.0) as u32;
+        let smaller = width < sw || height < sh;
+        out[index] = smaller && !complex[index] && paint_is_simple(paint);
+    }
+    out
 }
 
 pub(crate) struct ScenePassExecutor<'a> {
@@ -446,10 +552,32 @@ impl<'a> ScenePassExecutor<'a> {
             sh: self.sh,
         };
         let enc_ptr: *mut wgpu::CommandEncoder = enc;
+        let region_sized = region_sized_layers(&self.batch.ops, self.sw, self.sh);
         let mut state: DrawState<'a> =
-            begin_scene_pass(enc_ptr, &self.gpu.persistent_view, scene_load);
+            begin_scene_pass(enc_ptr, &self.gpu.persistent_view, scene_load, 0);
+        self.run_ops(
+            &mut state,
+            enc_ptr,
+            &mut root_layer_regions,
+            &mut kept,
+            &region_sized,
+            &runner,
+        );
+        self.layers.stale_root_layers = root_layer_regions;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_ops(
+        &mut self,
+        state: &mut DrawState<'a>,
+        enc_ptr: *mut wgpu::CommandEncoder,
+        root_layer_regions: &mut Vec<ResolvedRect>,
+        kept: &mut Vec<wgpu::BindGroup>,
+        region_sized: &[bool],
+        runner: &MaterialRunner<'_>,
+    ) {
         for (index, op) in self.batch.ops.iter().enumerate() {
-            self.trace(&state, index, op);
+            self.trace(state, index, op);
             match op {
                 Op::BeginLayer {
                     region,
@@ -459,18 +587,19 @@ impl<'a> ScenePassExecutor<'a> {
                     clear_start,
                     clear_count,
                 } => self.begin_layer(
-                    &mut state,
+                    state,
                     LayerBegin {
                         enc_ptr,
-                        root_layer_regions: &mut root_layer_regions,
+                        root_layer_regions,
                         region,
                         surface_region,
                         paint,
                         fresh: *fresh,
                         clear_start: *clear_start,
                         clear_count: *clear_count,
+                        region_sized: region_sized[index],
                     },
-                    &runner,
+                    runner,
                 ),
                 Op::EndLayer {
                     start,
@@ -480,59 +609,58 @@ impl<'a> ScenePassExecutor<'a> {
                     surface_region,
                     paint,
                 } => self.end_layer(
-                    &mut state,
+                    state,
                     enc_ptr,
-                    &mut kept,
+                    kept,
                     scissor,
                     surface_region,
                     paint,
                     *start,
                     *count,
-                    &runner,
+                    runner,
                 ),
-                Op::BaseQuads { start, count } => self.base_quads(&mut state, *start, *count),
+                Op::BaseQuads { start, count } => self.base_quads(state, *start, *count),
                 Op::AfterChildren {
                     region,
                     paint,
                     scissor,
                 } => self.after_children(
-                    &mut state,
+                    state,
                     OverlayOp {
                         region,
                         paint,
                         scissor,
                     },
-                    &runner,
+                    runner,
                 ),
                 Op::Glyphs {
                     start,
                     count,
                     scissor,
                     linear,
-                } => self.glyphs(&mut state, (*start, *count), scissor, *linear),
+                } => self.glyphs(state, (*start, *count), scissor, *linear),
                 Op::Images {
                     start,
                     count,
                     scissor,
                     bind,
-                } => self.images(&mut state, (*start, *count), scissor, *bind),
+                } => self.images(state, (*start, *count), scissor, *bind),
                 Op::SurfaceDirect {
                     region,
                     underlay_region,
                     paint,
                     scissor,
                 } => self.surface_direct(
-                    &mut state,
+                    state,
                     SurfaceOp {
                         region,
                         underlay: underlay_region,
                         paint,
                     },
                     scissor,
-                    &runner,
+                    runner,
                 ),
             }
         }
-        self.layers.stale_root_layers = root_layer_regions;
     }
 }

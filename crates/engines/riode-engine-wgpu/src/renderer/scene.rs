@@ -136,7 +136,8 @@ impl WgpuRenderer {
         );
 
         let stale = std::mem::take(&mut self.layers.stale_root_layers);
-        self.buffers.reset_material_cursors();
+        self.buffers
+            .reset_material_cursors(self.gpu.config.width, self.gpu.config.height);
         self.atlas.next_frame();
         self.chunks.next_frame();
         self.images.next_frame();
@@ -241,6 +242,7 @@ impl WgpuRenderer {
         }
 
         self.buffers.flush_material(&self.gpu.queue);
+        self.buffers.flush_layer_uniforms(&self.gpu.queue);
         self.gpu.queue.submit(Some(enc.finish()));
         encode_submit_started
             .map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64)

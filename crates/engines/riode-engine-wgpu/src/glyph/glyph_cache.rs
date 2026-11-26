@@ -264,6 +264,15 @@ impl Inner {
 }
 
 #[cfg(test)]
+impl GlyphBitmapCache {
+    /// `(hits, misses, entries, bytes, evictions)` for test assertions.
+    fn stats(&self) -> (u64, u64, usize, usize, u64) {
+        let i = self.inner.lock().unwrap();
+        (i.hits, i.misses, i.entries.len(), i.bytes, i.evictions)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -282,7 +291,7 @@ mod tests {
         // Phases are distinct entries: same glyph, other phase misses.
         assert!(cache.get(&GlyphKey(1), 1).is_none());
         let stats = cache.stats();
-        assert_eq!((stats.hits, stats.misses), (1, 1));
+        assert_eq!((stats.0, stats.1), (1, 1));
     }
 
     #[test]
@@ -301,8 +310,8 @@ mod tests {
         assert!(cache.get(&GlyphKey(1), 0).is_some());
         assert!(cache.get(&GlyphKey(3), 0).is_some());
         let stats = cache.stats();
-        assert!(stats.bytes <= 176, "must respect the cap");
-        assert!(stats.evictions >= 1);
+        assert!(stats.3 <= 176, "must respect the cap");
+        assert!(stats.4 >= 1);
     }
 
     #[test]
@@ -312,6 +321,6 @@ mod tests {
             max_bytes: 128,
         });
         cache.store(GlyphKey(9), 0, bitmap(64, 64));
-        assert_eq!(cache.stats().entries, 0);
+        assert_eq!(cache.stats().2, 0);
     }
 }

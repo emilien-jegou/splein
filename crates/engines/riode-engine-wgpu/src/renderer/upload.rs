@@ -91,19 +91,6 @@ impl WgpuRenderer {
                 grew,
             );
         }
-        let wh = [
-            self.gpu.config.width as f32,
-            self.gpu.config.height as f32,
-            0.0,
-            0.0,
-        ];
-        uploaded += write_dirty_bytes(
-            &self.gpu.queue,
-            &self.buffers.ortho_buf,
-            &mut self.ortho_upload_shadow,
-            bytemuck::cast_slice(&wh),
-            false,
-        );
         uploaded
     }
 }

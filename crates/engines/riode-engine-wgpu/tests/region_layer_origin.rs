@@ -1,0 +1,94 @@
+// Responsibility: Guards region-sized layer targets against origin offset regressions.
+
+use riode::foundation::{Color, DamageRegion, LayerPaint, Point, ResolvedRect};
+use riode::scene::command::{LayerId, SceneCommand};
+use riode::scene::image::ImageSource;
+use riode::scene::scene::Scene;
+use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
+
+const WIDTH: u32 = 320;
+const HEIGHT: u32 = 200;
+fn layer() -> ResolvedRect {
+    ResolvedRect::new(80.0, 50.0, 120.0, 80.0)
+}
+
+fn solid_image() -> ImageSource {
+    let pixels = [255u8, 0, 0, 255].repeat(4 * 4);
+    ImageSource::from_rgba8(4, 4, pixels)
+}
+
+fn scene_with_image_layer() -> Scene {
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        Point::ZERO,
+    );
+    chunk.push(SceneCommand::BeginLayer {
+        id: LayerId(1),
+        rect: layer(),
+        // Plain isolation: no material, effect, or overlay pass, so the
+        // renderer may size the target to the layer region.
+        paint: LayerPaint::default(),
+    });
+    chunk.push(SceneCommand::DrawImage {
+        rect: layer(),
+        image: solid_image(),
+    });
+    chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
+    scene.push_chunk(chunk);
+    scene
+}
+
+fn full_damage() -> DamageRegion {
+    let mut damage = DamageRegion::new();
+    damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+    damage
+}
+
+fn pixel(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
+    let slice = &pixels[(y * WIDTH as usize + x) * 4..][..4];
+    [slice[0], slice[1], slice[2], slice[3]]
+}
+
+#[test]
+fn region_layer_keeps_content_at_its_device_origin() {
+    pollster::block_on(async {
+        let gpu = WgpuContext::init_headless(WIDTH, HEIGHT)
+            .await
+            .expect("headless WGPU context");
+        let mut renderer = WgpuRenderer::new(gpu);
+        let mut readback = ReadbackBuffer::new();
+
+        renderer
+            .render_scene_offscreen(
+                &scene_with_image_layer(),
+                Color::hex(0x000000),
+                &full_damage(),
+            )
+            .expect("render");
+        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+
+        // Inside the layer: the red image must land at the layer's absolute
+        // position, not at the region-local origin or a surface-normalized one.
+        let inside = pixel(&pixels, 100, 70);
+        assert!(
+            inside[0] > 200 && inside[1] < 20 && inside[2] < 20,
+            "layer content should cover (100,70); got {inside:?}"
+        );
+
+        // Outside the layer stays on the cleared background.
+        let outside = pixel(&pixels, 10, 10);
+        assert!(
+            outside[0] < 20 && outside[1] < 20 && outside[2] < 20,
+            "outside the layer should stay background; got {outside:?}"
+        );
+
+        // Near the layer's far corner, proving the target covers the whole
+        // region rather than a truncated/offset slice.
+        let corner = pixel(&pixels, 190, 120);
+        assert!(
+            corner[0] > 200 && corner[1] < 20 && corner[2] < 20,
+            "layer content should cover (190,120); got {corner:?}"
+        );
+    });
+}

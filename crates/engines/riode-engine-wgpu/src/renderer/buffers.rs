@@ -5,6 +5,9 @@ use std::cell::{Cell, RefCell};
 #[path = "buffers/staging.rs"]
 mod staging;
 
+#[path = "buffers/uniforms.rs"]
+mod uniforms;
+
 use super::imports::*;
 
 fn warn_ring_overflow(what: &str, cap: u64) {
@@ -38,6 +41,11 @@ pub(crate) struct StagingBuffers {
     /// Stable allocation: cached material/effect bind groups hold this buffer.
     pub ortho_buf: wgpu::Buffer,
     pub ortho_bg: wgpu::BindGroup,
+    ortho_cursor: Cell<u32>,
+    ortho_shadow: RefCell<Vec<u8>>,
+    pub src_origin_buf: wgpu::Buffer,
+    src_origin_cursor: Cell<u32>,
+    src_origin_shadow: RefCell<Vec<u8>>,
     pub vert_buf: wgpu::Buffer,
     pub vert_cap: u64,
     pub glyph_buf: wgpu::Buffer,
@@ -105,6 +113,16 @@ impl StagingBuffers {
         Self {
             ortho_buf,
             ortho_bg,
+            ortho_cursor: Cell::new(0),
+            ortho_shadow: RefCell::new(vec![0; 256 * 1024]),
+            src_origin_buf: make_buffer(
+                device,
+                "riode-wgpu-src-origin-ring",
+                256 * 1024,
+                wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            ),
+            src_origin_cursor: Cell::new(0),
+            src_origin_shadow: RefCell::new(vec![0; 256 * 1024]),
             vert_buf,
             vert_cap,
             glyph_buf,
@@ -149,65 +167,6 @@ impl StagingBuffers {
             buffer_objects: 5,
             ..GpuMemoryReport::default()
         }
-    }
-
-    pub(crate) fn create_ortho(
-        device: &wgpu::Device,
-        layout: &wgpu::BindGroupLayout,
-        w: u32,
-        h: u32,
-    ) -> (wgpu::Buffer, wgpu::BindGroup) {
-        use wgpu::util::DeviceExt;
-        let data = [w.max(1) as f32, h.max(1) as f32, 0.0, 0.0];
-        let buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("riode-wgpu-ortho"),
-            contents: bytemuck::cast_slice(&data),
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        });
-        let bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("riode-wgpu-ortho-bg"),
-            layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: buf.as_entire_binding(),
-            }],
-        });
-        (buf, bg)
-    }
-
-    /// Resets dynamic uniform ring offsets at the start of each frame.
-    pub(crate) fn reset_material_cursors(&self) {
-        self.material_geo_cursor.set(0);
-        self.material_uniform_cursor.set(0);
-    }
-
-    /// Allocates an offset into the dynamic Geo uniform buffer (aligned to 256 bytes).
-    ///
-    /// `None` when the frame's draw count exceeds the ring. Callers must skip
-    /// the draw: advancing past capacity previously wrote beyond the buffer,
-    /// which is a wgpu validation error and drops the whole frame.
-    pub(crate) fn alloc_geo_offset(&self) -> Option<u32> {
-        let offset = self.material_geo_cursor.get();
-        let next = offset.checked_add(256)?;
-        if u64::from(next) > self.material_geo_cap {
-            warn_ring_overflow("geo", self.material_geo_cap);
-            return None;
-        }
-        self.material_geo_cursor.set(next);
-        Some(offset)
-    }
-
-    /// Allocates an offset into the dynamic Material uniform buffer (aligned to 256 bytes).
-    pub(crate) fn alloc_uniform_offset(&self, size: usize) -> Option<u32> {
-        let aligned = (size as u32).div_ceil(256) * 256;
-        let offset = self.material_uniform_cursor.get();
-        let next = offset.checked_add(aligned)?;
-        if u64::from(next) > self.material_uniform_cap {
-            warn_ring_overflow("uniform", self.material_uniform_cap);
-            return None;
-        }
-        self.material_uniform_cursor.set(next);
-        Some(offset)
     }
 
     pub(crate) fn ensure_rect_cap(&mut self, device: &wgpu::Device, need: u64) -> bool {

@@ -56,7 +56,7 @@ fn rect_vertex_positions(start: u32, count: u32, vertices: &[RectVertex]) -> Vec
 
 fn scissor_details(scissor: &Option<ResolvedRect>, sw: u32, sh: u32) -> String {
     let requested = scissor.map(|rect| (rect.x, rect.y, rect.width, rect.height));
-    let pixels = scissor_rect(scissor, sw, sh);
+    let pixels = scissor_rect(scissor, LayerTarget::surface(sw, sh));
     format!("requested={requested:?} viewport=({sw}, {sh}) pixels={pixels:?}")
 }
 
