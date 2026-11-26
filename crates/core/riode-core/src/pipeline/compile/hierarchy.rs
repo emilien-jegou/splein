@@ -9,6 +9,17 @@ use crate::scene::{LayerId, SceneChunk};
 use crate::tree::{DirtyFlags, NodeId};
 use crate::tree::{LayoutNode, TreeArena};
 
+fn note_unsettled_content(arena: &mut TreeArena, id: NodeId) {
+    let unsettled = arena
+        .get(id)
+        .kind
+        .primitive()
+        .is_some_and(|primitive| !primitive.content_settled(&arena.get(id).state));
+    if unsettled {
+        arena.mark_unsettled_content();
+    }
+}
+
 fn layer_decision(
     paint: &LayerPaint,
     node_has_layer: bool,
@@ -174,14 +185,7 @@ pub fn compile_node_hierarchy(
         );
         emit_node_content(node_mut, chunk, resize_window, abs_origin.y);
     }
-    let unsettled = arena
-        .get(id)
-        .kind
-        .primitive()
-        .is_some_and(|primitive| !primitive.content_settled(&arena.get(id).state));
-    if unsettled {
-        arena.mark_unsettled_content();
-    }
+    note_unsettled_content(arena, id);
     // Hoisted single copy: per-index `children()` calls rebuild the whole
     // child list N+1 times per node per frame.
     let child_count = kids.len();
