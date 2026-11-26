@@ -2,7 +2,7 @@
 
 #![allow(clippy::too_many_arguments)] // Component props intentionally expose virtual-scroll configuration.
 
-use super::clamp::{ScrollClamp, ScrollGesture};
+use super::clamp::ScrollGesture;
 use super::gesture::{scroll_thumb, scroll_viewport_group};
 use super::view::{install_clamp, ClampArgs, ThumbArgs};
 use super::*;

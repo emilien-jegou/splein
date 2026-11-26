@@ -299,7 +299,7 @@ fn select_all_on_command(event: &KeyEvent, len: usize) -> Option<ContentSpan> {
         _ => None,
     };
     let c = command_char?;
-    (c.to_ascii_lowercase() == 'a').then_some(ContentSpan {
+    c.eq_ignore_ascii_case(&'a').then_some(ContentSpan {
         anchor: 0,
         focus: len,
     })
@@ -328,7 +328,6 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
     let len = content.len();
     let shift = event.shift;
     let extend = |a: usize, f: usize| if shift { (a, f) } else { (f, f) };
-    let mut keep_goal = false;
     let mut keep_goal = false;
     let next: Option<(usize, usize)> = match &event.code {
         KeyCode::Escape => Some((caret, caret)),
@@ -613,8 +612,6 @@ impl Primitive for TextLeaf {
             return Some((span, None));
         }
 
-        let shift = event.shift;
-        let extend = |a: usize, f: usize| if shift { (a, f) } else { (f, f) };
         let (next, keep_goal) = next_span(NavInput {
             layout: &layout,
             content: &content,

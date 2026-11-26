@@ -16,29 +16,7 @@ pub fn compose_material_shader(paint: &LayerPaint) -> ComposedMaterialShader {
 /// Shape stages are prepended before `chain` — the surface fill — in one
 /// shader. Both public composers funnel through here so the bundle is only
 /// taken apart at the point where the ordering actually matters.
-fn compose_surface_shader(
-    shape: Option<&ShapeContainer>,
-    chain: Option<&Material>,
-) -> ComposedMaterialShader {
-    let mut stages: Vec<&dyn Stage> = Vec::new();
-    if let Some(sh) = shape {
-        stages.extend(sh.stages().iter().map(|stage| stage.as_ref()));
-    }
-    if let Some(mat) = chain {
-        stages.extend(mat.stages().iter().map(|stage| stage.as_ref()));
-    }
-
-    let has_blends = stages.iter().any(|s| !s.blend_mode().is_normal());
-    let mut wgsl = String::with_capacity(2048);
-
-    if has_blends {
-        wgsl.push_str(BLEND_LIBRARY_WGSL);
-        wgsl.push_str("\n");
-    }
-
-    // 1. Unified ABI: FragmentPayload & ElementGeo
-    wgsl.push_str(
-        r#"
+const SURFACE_PRELUDE: &str = r#"
 struct FragmentPayload {
     color: vec4<f32>,     // Accumulated premultiplied linear color
     dist: f32,            // Signed distance to element edge (SDF)
@@ -93,48 +71,9 @@ fn vs_main(@builtin(vertex_index) ix: u32) -> VertexOutput {
     out.uv = u;
     return out;
 }
-"#,
-    );
+"#;
 
-    // 2. Stage function declarations
-    let mut total_uniform_size = 0;
-    let mut requires_backdrop = false;
-    let mut declared_shadow_uniforms = false;
-
-    for (idx, stage) in stages.iter().enumerate() {
-        let size = stage.uniform_size();
-        let aligned_size = (size + 15) & !15;
-        total_uniform_size += aligned_size;
-        if stage.requires_backdrop() {
-            requires_backdrop = true;
-        }
-
-        wgsl.push_str(&format!("\n// --- Stage {} ---\n", idx));
-        let mut src = stage.wgsl_source().to_owned();
-        if src.contains("uniforms: ShadowUniforms") {
-            if !declared_shadow_uniforms {
-                wgsl.push_str(
-                    "\nstruct ShadowUniforms { color: vec4<f32>, params: vec4<f32>, radii: vec4<f32>, layers: array<vec4<f32>, 12>, };\n",
-                );
-                declared_shadow_uniforms = true;
-            }
-            src = src.replace("shadow_sd_round_box", &format!("shadow_sd_round_box_{idx}"));
-        }
-        src = src.replace("fn stage_apply", &format!("fn stage_{}_apply", idx));
-        wgsl.push_str(&src);
-    }
-
-    if total_uniform_size > 0 {
-        let num_vec4 = total_uniform_size / 16;
-        wgsl.push_str(&format!(
-            "\nstruct MaterialUniforms {{\n    data: array<vec4<f32>, {}>,\n}};\n@group(1) @binding(0) var<uniform> uniforms: MaterialUniforms;\n",
-            num_vec4
-        ));
-    }
-
-    // 3. Fragment entry point with stage blending
-    wgsl.push_str(
-        r#"
+const SURFACE_FRAGMENT_PRELUDE: &str = r#"
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     var payload: FragmentPayload;
@@ -148,19 +87,45 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let p = payload.pos - half_dim;
     let d = abs(p) - half_dim;
     payload.dist = length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0);
-"#,
-    );
+"#;
 
+fn push_surface_declarations(wgsl: &mut String, stages: &[&dyn Stage]) -> (usize, bool) {
+    let mut total_uniform_size = 0;
+    let mut requires_backdrop = false;
+    let mut declared_shadow_uniforms = false;
+    for (idx, stage) in stages.iter().enumerate() {
+        let size = stage.uniform_size();
+        let aligned_size = (size + 15) & !15;
+        total_uniform_size += aligned_size;
+        if stage.requires_backdrop() {
+            requires_backdrop = true;
+        }
+        wgsl.push_str(&format!("\n// --- Stage {idx} ---\n"));
+        let mut src = stage.wgsl_source().to_owned();
+        if src.contains("uniforms: ShadowUniforms") {
+            if !declared_shadow_uniforms {
+                wgsl.push_str(
+                    "\nstruct ShadowUniforms { color: vec4<f32>, params: vec4<f32>, radii: vec4<f32>, layers: array<vec4<f32>, 12>, };\n",
+                );
+                declared_shadow_uniforms = true;
+            }
+            src = src.replace("shadow_sd_round_box", &format!("shadow_sd_round_box_{idx}"));
+        }
+        src = src.replace("fn stage_apply", &format!("fn stage_{idx}_apply"));
+        wgsl.push_str(&src);
+    }
+    (total_uniform_size, requires_backdrop)
+}
+
+fn push_surface_stages(wgsl: &mut String, stages: &[&dyn Stage]) {
     let mut vec4_offset = 0;
     for (idx, stage) in stages.iter().enumerate() {
         let size = stage.uniform_size();
         let aligned_size = (size + 15) & !15;
         let mode = stage.blend_mode();
-
         if !mode.is_normal() {
             wgsl.push_str("    let prev_color = payload.color;\n");
         }
-
         if size > 0 {
             if stage.wgsl_source().contains("uniforms: ShadowUniforms") {
                 let base = vec4_offset;
@@ -187,7 +152,6 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
         } else {
             wgsl.push_str(&format!("    stage_{idx}_apply(&payload);\n"));
         }
-
         if !mode.is_normal() {
             let mode_id = mode as u8;
             wgsl.push_str(&format!(
@@ -205,6 +169,43 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
             ));
         }
     }
+}
+
+fn compose_surface_shader(
+    shape: Option<&ShapeContainer>,
+    chain: Option<&Material>,
+) -> ComposedMaterialShader {
+    let mut stages: Vec<&dyn Stage> = Vec::new();
+    if let Some(sh) = shape {
+        stages.extend(sh.stages().iter().map(|stage| stage.as_ref()));
+    }
+    if let Some(mat) = chain {
+        stages.extend(mat.stages().iter().map(|stage| stage.as_ref()));
+    }
+
+    let has_blends = stages.iter().any(|s| !s.blend_mode().is_normal());
+    let mut wgsl = String::with_capacity(2048);
+
+    if has_blends {
+        wgsl.push_str(BLEND_LIBRARY_WGSL);
+        wgsl.push_str("\n");
+    }
+
+    wgsl.push_str(SURFACE_PRELUDE);
+
+    let (total_uniform_size, requires_backdrop) = push_surface_declarations(&mut wgsl, &stages);
+
+    if total_uniform_size > 0 {
+        let num_vec4 = total_uniform_size / 16;
+        wgsl.push_str(&format!(
+            "\nstruct MaterialUniforms {{\n    data: array<vec4<f32>, {}>,\n}};\n@group(1) @binding(0) var<uniform> uniforms: MaterialUniforms;\n",
+            num_vec4
+        ));
+    }
+
+    wgsl.push_str(SURFACE_FRAGMENT_PRELUDE);
+
+    push_surface_stages(&mut wgsl, &stages);
 
     wgsl.push_str(
         r#"
@@ -271,24 +272,7 @@ pub struct ComposedEffectShader {
     pub blend_mode: BlendMode,
 }
 
-pub fn compose_effect_shader(paint: &LayerPaint) -> ComposedEffectShader {
-    let effect = paint.composite.as_ref();
-    let stages = effect.map(|e| e.stages()).unwrap_or(&[]);
-    let blend_mode = effect
-        .map(|e| e.composite_blend())
-        .unwrap_or(BlendMode::Normal);
-    let requires_backdrop =
-        effect.is_some_and(|e| e.requires_backdrop()) || !blend_mode.is_normal();
-
-    let mut wgsl = String::with_capacity(2048);
-
-    if requires_backdrop {
-        wgsl.push_str(BLEND_LIBRARY_WGSL);
-        wgsl.push_str("\n");
-    }
-
-    wgsl.push_str(
-        r#"
+const EFFECT_HEADER: &str = r#"
 struct Ortho {
     w: f32,
     h: f32,
@@ -310,33 +294,9 @@ struct ElementGeo {
 @group(1) @binding(0) var src_tex: texture_2d<f32>;
 @group(1) @binding(1) var dst_tex: texture_2d<f32>;
 @group(1) @binding(2) var effect_sampler: sampler;
-"#,
-    );
+"#;
 
-    let mut total_uniform_size = 0;
-    for (idx, stage) in stages.iter().enumerate() {
-        let size = stage.uniform_size();
-        let aligned_size = (size + 15) & !15;
-        total_uniform_size += aligned_size;
-
-        let src = stage.wgsl_source();
-        if !src.is_empty() {
-            wgsl.push_str(&format!("\n// --- Effect Stage {} ---\n", idx));
-            let replaced = src.replace("fn effect_apply", &format!("fn effect_{}_apply", idx));
-            wgsl.push_str(&replaced);
-        }
-    }
-
-    if total_uniform_size > 0 {
-        let num_vec4 = total_uniform_size / 16;
-        wgsl.push_str(&format!(
-            "\nstruct EffectUniforms {{\n    data: array<vec4<f32>, {}>,\n}};\n@group(1) @binding(3) var<uniform> uniforms: EffectUniforms;\n",
-            num_vec4
-        ));
-    }
-
-    wgsl.push_str(
-        r#"
+const EFFECT_VERTEX_PRELUDE: &str = r#"
 struct Vin {
     @location(0) pos: vec2<f32>,
     @location(1) color: vec4<f32>,
@@ -362,8 +322,61 @@ fn vs_main(in: Vin) -> Vout {
 fn fs_main(in: Vout) -> @location(0) vec4<f32> {
     var sample_pos = in.pos.xy;
     let size = vec2<f32>(textureDimensions(src_tex, 0));
-"#,
-    );
+"#;
+
+const EFFECT_SAMPLE_PRELUDE: &str = r#"
+    let uv_sample = sample_pos / size;
+    var src_col = textureSampleLevel(src_tex, effect_sampler, uv_sample, 0.0);
+"#;
+
+fn push_effect_declarations(
+    wgsl: &mut String,
+    stages: &[std::sync::Arc<dyn riode::foundation::EffectStage>],
+) -> usize {
+    let mut total_uniform_size = 0;
+    for (idx, stage) in stages.iter().enumerate() {
+        let size = stage.uniform_size();
+        let aligned_size = (size + 15) & !15;
+        total_uniform_size += aligned_size;
+        let src = stage.wgsl_source();
+        if !src.is_empty() {
+            wgsl.push_str(&format!("\n// --- Effect Stage {idx} ---\n"));
+            let replaced = src.replace("fn effect_apply", &format!("fn effect_{idx}_apply"));
+            wgsl.push_str(&replaced);
+        }
+    }
+    total_uniform_size
+}
+
+pub fn compose_effect_shader(paint: &LayerPaint) -> ComposedEffectShader {
+    let effect = paint.composite.as_ref();
+    let stages = effect.map(|e| e.stages()).unwrap_or(&[]);
+    let blend_mode = effect
+        .map(|e| e.composite_blend())
+        .unwrap_or(BlendMode::Normal);
+    let requires_backdrop =
+        effect.is_some_and(|e| e.requires_backdrop()) || !blend_mode.is_normal();
+
+    let mut wgsl = String::with_capacity(2048);
+
+    if requires_backdrop {
+        wgsl.push_str(BLEND_LIBRARY_WGSL);
+        wgsl.push_str("\n");
+    }
+
+    wgsl.push_str(EFFECT_HEADER);
+
+    let total_uniform_size = push_effect_declarations(&mut wgsl, stages);
+
+    if total_uniform_size > 0 {
+        let num_vec4 = total_uniform_size / 16;
+        wgsl.push_str(&format!(
+            "\nstruct EffectUniforms {{\n    data: array<vec4<f32>, {}>,\n}};\n@group(1) @binding(3) var<uniform> uniforms: EffectUniforms;\n",
+            num_vec4
+        ));
+    }
+
+    wgsl.push_str(EFFECT_VERTEX_PRELUDE);
 
     let mut vec4_offset = 0;
     for (idx, stage) in stages.iter().enumerate() {
@@ -386,12 +399,7 @@ fn fs_main(in: Vout) -> @location(0) vec4<f32> {
         }
     }
 
-    wgsl.push_str(
-        r#"
-    let uv_sample = sample_pos / size;
-    var src_col = textureSampleLevel(src_tex, effect_sampler, uv_sample, 0.0);
-"#,
-    );
+    wgsl.push_str(EFFECT_SAMPLE_PRELUDE);
 
     vec4_offset = 0;
     for (idx, stage) in stages.iter().enumerate() {
