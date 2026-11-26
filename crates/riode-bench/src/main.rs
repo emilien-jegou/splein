@@ -5830,6 +5830,27 @@ fn validate_summary_only_run(
     metadata: &serde_json::Value,
     print_success: bool,
 ) -> Result<(), String> {
+    let (summary, expected_frames) = validate_summary_header(store, run_id, metadata)?;
+    let required_actions = validate_summary_progress(metadata, &summary)?;
+    validate_summary_actions(&summary, expected_frames, &required_actions)?;
+    validate_summary_markers_metrics(metadata, &summary, expected_frames)?;
+    validate_summary_timeseries(metadata, &summary, expected_frames)?;
+    validate_summary_parameters(metadata, &summary)?;
+    if print_success {
+        println!(
+            "Valid run {run_id}: {expected_frames} frames, {} events summarized, commit {}",
+            summary["event_count"].as_u64().unwrap_or(0),
+            metadata["git_sha"].as_str().unwrap_or("unknown")
+        );
+    }
+    Ok(())
+}
+
+fn validate_summary_header(
+    store: &BenchStore,
+    run_id: &str,
+    metadata: &serde_json::Value,
+) -> Result<(serde_json::Value, u64), String> {
     if metadata["schema_version"].as_u64() != Some(3) {
         return Err("bounded-timeseries retention requires run metadata schema 3".into());
     }
@@ -5872,6 +5893,13 @@ fn validate_summary_only_run(
     {
         return Err("run has unfinished treatment markers".into());
     }
+    Ok((summary, expected_frames))
+}
+
+fn validate_summary_progress<'a>(
+    metadata: &'a serde_json::Value,
+    summary: &serde_json::Value,
+) -> Result<std::collections::HashSet<&'a str>, String> {
     let scenarios = validate_metadata_name_list(&metadata["scenarios"], "scenarios")?;
     let started = summary["scenarios_started"]
         .as_array()
@@ -5895,8 +5923,14 @@ fn validate_summary_only_run(
             return Err(format!("run is missing required metadata {name:?}"));
         }
     }
-    let required_actions =
-        validate_metadata_name_list(&metadata["required_actions"], "required_actions")?;
+    validate_metadata_name_list(&metadata["required_actions"], "required_actions")
+}
+
+fn validate_summary_actions(
+    summary: &serde_json::Value,
+    expected_frames: u64,
+    required_actions: &std::collections::HashSet<&str>,
+) -> Result<(), String> {
     let action_samples = summary["action_samples"]
         .as_object()
         .ok_or("summary has no bounded action_samples object")?;
@@ -5916,14 +5950,12 @@ fn validate_summary_only_run(
     }) {
         return Err("treatment action samples exceed their retention bound".into());
     }
-    let required_action_names: std::collections::HashSet<_> =
-        required_actions.iter().copied().collect();
     if action_samples
         .keys()
-        .any(|action| !required_action_names.contains(action.as_str()))
+        .any(|action| !required_actions.contains(action.as_str()))
         || action_present_samples
             .keys()
-            .any(|action| !required_action_names.contains(action.as_str()))
+            .any(|action| !required_actions.contains(action.as_str()))
     {
         return Err("summary contains undeclared action timeseries".into());
     }
@@ -5965,7 +5997,7 @@ fn validate_summary_only_run(
             return Err(format!("run is missing required action {action:?}"));
         }
         let values = action_samples
-            .get(action)
+            .get(*action)
             .and_then(serde_json::Value::as_array)
             .ok_or_else(|| format!("run has no bounded samples for required action {action:?}"))?;
         if values.is_empty() || values.len() as u64 > expected_frames {
@@ -5979,6 +6011,14 @@ fn validate_summary_only_run(
             Some(values.len() as u64)
         );
     }
+    Ok(())
+}
+
+fn validate_summary_markers_metrics(
+    metadata: &serde_json::Value,
+    summary: &serde_json::Value,
+    expected_frames: u64,
+) -> Result<(), String> {
     let demanded_markers =
         validate_metadata_name_list(&metadata["demanded_markers"], "demanded_markers")?;
     for marker in demanded_markers {
@@ -6029,6 +6069,14 @@ fn validate_summary_only_run(
             return Err(format!("run is missing demanded metric {metric:?}"));
         }
     }
+    Ok(())
+}
+
+fn validate_summary_timeseries(
+    metadata: &serde_json::Value,
+    summary: &serde_json::Value,
+    expected_frames: u64,
+) -> Result<(), String> {
     let declared_timeseries: std::collections::HashSet<_> = metadata["timeseries"]
         .as_array()
         .into_iter()
@@ -6063,7 +6111,13 @@ fn validate_summary_only_run(
         &metadata["timeseries"],
         &summary["timeseries"],
         &sampled_frame_ids,
-    )?;
+    )
+}
+
+fn validate_summary_parameters(
+    metadata: &serde_json::Value,
+    summary: &serde_json::Value,
+) -> Result<(), String> {
     if let Some(parameters) = metadata["scenario_parameters"].as_object() {
         for (name, expected) in parameters {
             let actual = summary["metadata"]
@@ -6076,13 +6130,6 @@ fn validate_summary_only_run(
                 ));
             }
         }
-    }
-    if print_success {
-        println!(
-            "Valid run {run_id}: {expected_frames} frames, {} events summarized, commit {}",
-            summary["event_count"].as_u64().unwrap_or(0),
-            metadata["git_sha"].as_str().unwrap_or("unknown")
-        );
     }
     Ok(())
 }
