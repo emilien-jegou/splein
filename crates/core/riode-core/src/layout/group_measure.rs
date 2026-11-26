@@ -10,6 +10,54 @@ use crate::tree::TreeArena;
 ///
 /// `for_height` propagates to children: height probes wrap nested paragraphs at the
 /// offer, item probes keep max-content (the content leaf's wrap-width policy).
+struct ChildIntrinsic<'a> {
+    arena: &'a mut TreeArena,
+    children: &'a [NodeId],
+    constraints: Constraints,
+    refs: (Option<f32>, Option<f32>),
+    for_height: bool,
+    dir: Direction,
+}
+
+fn measure_child_mains(input: ChildIntrinsic<'_>) -> (Vec<f32>, Vec<f32>, f32, f32) {
+    let ChildIntrinsic {
+        arena,
+        children,
+        constraints,
+        refs,
+        for_height,
+        dir,
+    } = input;
+    let (ref_w, ref_h) = refs;
+    let mut mains = Vec::with_capacity(children.len());
+    let mut crosses = Vec::with_capacity(children.len());
+    let mut main_total = 0.0f32;
+    let mut cross_max = 0.0f32;
+    for &child in children {
+        let child_desired = if for_height {
+            compute_child_desired_for_height(arena, child, constraints, ref_w, ref_h)
+        } else {
+            compute_child_desired(arena, child, constraints, ref_w, ref_h)
+        };
+        let child_node = arena.get(child);
+        let (main_d, cross_d) = match dir {
+            Direction::Horizontal => (
+                child_desired.width + child_node.style.margin.horizontal(),
+                child_desired.height + child_node.style.margin.vertical(),
+            ),
+            Direction::Vertical => (
+                child_desired.height + child_node.style.margin.vertical(),
+                child_desired.width + child_node.style.margin.horizontal(),
+            ),
+        };
+        mains.push(main_d);
+        crosses.push(cross_d);
+        main_total += main_d;
+        cross_max = cross_max.max(cross_d);
+    }
+    (mains, crosses, main_total, cross_max)
+}
+
 pub fn measure_group_intrinsic(
     arena: &mut TreeArena,
     group_id: NodeId,
@@ -43,44 +91,22 @@ pub fn measure_group_intrinsic(
         };
     }
 
-    let mut main_total = 0.0f32;
-    let mut cross_max = 0.0f32;
-
-    let ref_w = if constraints.max_width.is_finite() {
-        Some(constraints.max_width)
-    } else {
-        None
-    };
-    let ref_h = if constraints.max_height.is_finite() {
-        Some(constraints.max_height)
-    } else {
-        None
-    };
-
-    let mut mains: Vec<f32> = Vec::with_capacity(children.len());
-    let mut crosses: Vec<f32> = Vec::with_capacity(children.len());
-    for &child in &children {
-        let child_desired = if for_height {
-            compute_child_desired_for_height(arena, child, constraints, ref_w, ref_h)
-        } else {
-            compute_child_desired(arena, child, constraints, ref_w, ref_h)
-        };
-        let child_node = arena.get(child);
-        let (main_d, cross_d) = match dir {
-            Direction::Horizontal => (
-                child_desired.width + child_node.style.margin.horizontal(),
-                child_desired.height + child_node.style.margin.vertical(),
-            ),
-            Direction::Vertical => (
-                child_desired.height + child_node.style.margin.vertical(),
-                child_desired.width + child_node.style.margin.horizontal(),
-            ),
-        };
-        mains.push(main_d);
-        crosses.push(cross_d);
-        main_total += main_d;
-        cross_max = cross_max.max(cross_d);
-    }
+    let ref_w = constraints
+        .max_width
+        .is_finite()
+        .then_some(constraints.max_width);
+    let ref_h = constraints
+        .max_height
+        .is_finite()
+        .then_some(constraints.max_height);
+    let (mains, crosses, mut main_total, cross_max) = measure_child_mains(ChildIntrinsic {
+        arena,
+        children: &children,
+        constraints,
+        refs: (ref_w, ref_h),
+        for_height,
+        dir,
+    });
 
     let gap_main = gap.main_px();
     let gap_cross = gap.cross_px();

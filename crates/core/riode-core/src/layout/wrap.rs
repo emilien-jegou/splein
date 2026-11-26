@@ -238,7 +238,7 @@ fn horizontal_band(
 ) -> (f32, SmallVec<[f32; 8]>) {
     let mut band_outer = 0.0_f32;
     let mut intrinsics: SmallVec<[f32; 8]> = SmallVec::with_capacity(e - s);
-    for k in 0..e - s {
+    for (k, size) in sizes.iter().enumerate().take(e - s) {
         let idx = s + k;
         let child = layout.normal[idx];
         let (m_top, m_bottom, height_intent) = {
@@ -246,7 +246,7 @@ fn horizontal_band(
             (c.style.margin.top, c.style.margin.bottom, c.style.height)
         };
         let intrinsic = if height_intent.is_fit() {
-            let assigned_w = (sizes[k] - layout.margins[idx]).max(0.0);
+            let assigned_w = (*size - layout.margins[idx]).max(0.0);
             compute_child_desired(
                 arena,
                 child,
@@ -277,7 +277,7 @@ fn vertical_band(
     layout: WrapLayout<'_>,
     s: usize,
     e: usize,
-    sizes: &[f32],
+    _sizes: &[f32],
 ) -> (f32, SmallVec<[f32; 8]>) {
     let mut band_outer = 0.0_f32;
     let mut intrinsics: SmallVec<[f32; 8]> = SmallVec::with_capacity(e - s);

@@ -10,6 +10,59 @@ use crate::tree::TreeArena;
 
 /// Recursively compiles hierarchical stacking contexts in strict painter's z-order.
 #[allow(clippy::too_many_arguments, clippy::only_used_in_recursion)]
+struct ReplayState {
+    replay: Option<crate::scene::chunk::SceneChunk>,
+    clean: bool,
+    clips_match: bool,
+    stale: bool,
+    complete: bool,
+}
+
+fn resolve_replay(arena: &TreeArena, ctx: &StackingContext, viewport: ResolvedRect) -> ReplayState {
+    let node_state = &arena.get(ctx.node_id).state;
+    let clean = !node_state.core.dirty.contains(DirtyFlags::SUBTREE_DIRTY);
+    let clips_match = node_state
+        .scene
+        .retained_chunk
+        .as_ref()
+        .is_some_and(|c| c.inherited_clips == ctx.inherited_clips);
+    let stale = node_state
+        .scene
+        .retained_chunk
+        .as_ref()
+        .is_some_and(|cached| {
+            cached.has_glyph_runs && (ctx.abs_origin != cached.abs_origin || !cached.settled)
+        });
+    let complete = node_state
+        .scene
+        .retained_chunk
+        .as_ref()
+        .is_none_or(|cached| cached.content_complete);
+    let replay = if clean && clips_match && !stale && complete {
+        node_state
+            .scene
+            .retained_chunk
+            .as_ref()
+            .map(|cached| {
+                let mut replay = cached.clone();
+                replay.abs_origin = ctx.abs_origin;
+                replay.bounds = node_state.paint.subtree_bounds;
+                replay.fresh = false;
+                replay
+            })
+            .filter(|replay| replay.bounds.overlaps(&viewport))
+    } else {
+        None
+    };
+    ReplayState {
+        replay,
+        clean,
+        clips_match,
+        stale,
+        complete,
+    }
+}
+
 pub fn compile_stacking_context(
     arena: &mut TreeArena,
     ctx: &StackingContext,
@@ -21,71 +74,8 @@ pub fn compile_stacking_context(
     resize_window: bool,
     counters: &mut CompileCounters,
 ) {
-    let node_state = &arena.get(ctx.node_id).state;
-    let is_clean = !node_state.core.dirty.contains(DirtyFlags::SUBTREE_DIRTY);
-
-    // A chunk replayed from cache carries the ancestor clips it was compiled with, so a
-    // parent whose box moved or resized invalidates it even when this subtree is clean.
-    let clips_match = node_state
-        .scene
-        .retained_chunk
-        .as_ref()
-        .is_some_and(|c| c.inherited_clips == ctx.inherited_clips);
-
-    // Damage overlap deliberately does NOT gate re-encoding: damage decides
-    // what gets re-rasterized downstream, while content validity is fully
-    // described by the conditions below (docs/retention.md §4). Recompiling
-    // byte-identical commands because pixels got dirty is the conflation
-    // this branch exists to prevent.
-    //
-    // A replayed own chunk must NOT skip the negative_z/positive_z
-    // recursion below: stacking descendants live in separate chunks that
-    // only those loops emit. Returning early here drops them from the
-    // frame's scene entirely — harmless for retained-canvas damage-tile
-    // rendering (stale pixels persist), but a hole for any backend that
-    // repaints the scene (fullscreen shade, or clear-on-full-damage).
-    //
-    // Content settle coherence: the settle offset is baked into the cached
-    // stream, so a chunk whose origin moved since the bake or any content
-    // inside hasn't settled, forces a fresh emit (re-observing on live
-    // positions) instead of replaying a dead nudge.
-    let stale = node_state
-        .scene
-        .retained_chunk
-        .as_ref()
-        .is_some_and(|cached| {
-            cached.has_glyph_runs && (ctx.abs_origin != cached.abs_origin || !cached.settled)
-        });
-    // A bake that culled descendants is incomplete: the cull read the
-    // bake-time viewport, but a replay moves the stream (scrolled ancestor,
-    // moved parent) without re-evaluating it. Content the cull left out would
-    // stay missing forever once it enters the viewport, so only a cull-free
-    // bake may replay.
-    let replay_complete = node_state
-        .scene
-        .retained_chunk
-        .as_ref()
-        .is_none_or(|cached| cached.content_complete);
-    let replay = if is_clean && clips_match && !stale && replay_complete {
-        node_state
-            .scene
-            .retained_chunk
-            .as_ref()
-            .map(|cached| {
-                // Content is origin-relative, so any origin replays. Cull and
-                // emit with the LIVE subtree bounds (recomputed by the damage
-                // pass just before compile), never the retained ones, which
-                // describe where the chunk was last frame.
-                let mut replay = cached.clone();
-                replay.abs_origin = ctx.abs_origin;
-                replay.bounds = node_state.paint.subtree_bounds;
-                replay.fresh = false;
-                replay
-            })
-            .filter(|replay| replay.bounds.overlaps(&viewport))
-    } else {
-        None
-    };
+    let replay_state = resolve_replay(arena, ctx, viewport);
+    let replay = replay_state.replay;
     if crate::runtime::frame_trace::enabled() {
         let key = arena
             .get(ctx.node_id)
@@ -100,11 +90,11 @@ pub fn compile_stacking_context(
                 ctx.node_id.packed(),
                 key,
                 replay.is_some(),
-                is_clean,
-                clips_match,
-                stale,
-                replay_complete,
-                node_state.paint.subtree_bounds,
+                replay_state.clean,
+                replay_state.clips_match,
+                replay_state.stale,
+                replay_state.complete,
+                arena.get(ctx.node_id).state.paint.subtree_bounds,
             ),
         );
     }

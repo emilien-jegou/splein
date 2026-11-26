@@ -173,6 +173,32 @@ impl FrameScheduler {
         (frame_flags, passes)
     }
 
+    fn rebuild_segments(
+        runtime: &Rc<RefCell<crate::reactive::ReactiveRuntime>>,
+        segments: Vec<crate::dsl::children::ChildSegment>,
+    ) -> (
+        Option<(Vec<crate::dsl::element::Element>, Vec<Option<Key>>)>,
+        usize,
+    ) {
+        let runtime = Rc::clone(runtime);
+        runtime.borrow_mut().begin_build_window();
+        let note_mark = crate::hot_reload::registry::pending_note_len();
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            crate::reactive::Cx::new(Rc::clone(&runtime))
+                .enter(|| crate::dsl::children::flatten_segments(&segments))
+        }));
+        match outcome {
+            Ok(spec) => {
+                let keys: Vec<Option<Key>> = spec.iter().map(|e| e.key()).collect();
+                (Some((spec, keys)), note_mark)
+            }
+            Err(payload) => {
+                runtime.borrow_mut().end_build_window(false);
+                std::panic::resume_unwind(payload);
+            }
+        }
+    }
+
     fn apply_node_binding(
         &mut self,
         node: NodeId,
@@ -251,33 +277,11 @@ impl FrameScheduler {
                 // after reconciliation below, sweeping only rebuilt scopes (see below).
                 if flags.contains(DirtyFlags::MEASURE) || flags.contains(DirtyFlags::LAYOUT) {
                     if let Some(segments) = bindings.children_builder().cloned() {
-                        // Entered here for the same reason as in `reconcile_group`: a list is
-                        // rebuilt during a frame rather than at mount, so nothing has installed
-                        // a hook scope for a `#[component]` child to allocate its signals on.
-                        // Entering it is what lets a reactive list contain components at all.
-                        let runtime = Rc::clone(&self.runtime);
-                        runtime.borrow_mut().begin_build_window();
-                        note_mark = crate::hot_reload::registry::pending_note_len();
-                        // Reads track against the outer subscriber guard (unchanged):
-                        // the window only tags registrations, never observations.
-                        let outcome =
-                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                crate::reactive::Cx::new(Rc::clone(&runtime))
-                                    .enter(|| crate::dsl::children::flatten_segments(&segments))
-                            }));
-                        match outcome {
-                            Ok(spec) => {
-                                let keys: Vec<Option<Key>> = spec.iter().map(|e| e.key()).collect();
-                                pending_children = Some((spec, keys));
-                                rebuild_open = true;
-                            }
-                            Err(payload) => {
-                                // Close with prejudice (drops this build's partial
-                                // registrations) and preserve the existing propagation:
-                                // frame-boundary recovery, not silent recovery.
-                                self.runtime.borrow_mut().end_build_window(false);
-                                std::panic::resume_unwind(payload);
-                            }
+                        let (pending, mark) = Self::rebuild_segments(&self.runtime, segments);
+                        note_mark = mark;
+                        if pending.is_some() {
+                            pending_children = pending;
+                            rebuild_open = true;
                         }
                     }
                 }

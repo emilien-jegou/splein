@@ -6,11 +6,46 @@ use crate::pipeline::compile::emit::{
     emit_node_content, enter_node_frame, exit_node_frame, NodeLayer,
 };
 use crate::scene::{LayerId, SceneChunk};
-use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId};
+use crate::tree::{LayoutNode, TreeArena};
 
 /// Recursively traverses a node hierarchy and emits commands into the current scene chunk.
 #[allow(clippy::too_many_arguments)]
+fn should_cull(
+    node: &LayoutNode,
+    id: NodeId,
+    visual_screen: ResolvedRect,
+    viewport: ResolvedRect,
+    is_stacking_root: bool,
+) -> bool {
+    let dirty = node.state.core.dirty;
+    let subtree_settled = !dirty.contains(DirtyFlags::SUBTREE_DIRTY)
+        && !dirty.contains(
+            DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT | DirtyFlags::SCROLL,
+        );
+    if visual_screen.overlaps(&viewport)
+        || node.style.has_layer
+        || is_stacking_root
+        || !subtree_settled
+    {
+        return false;
+    }
+    if crate::runtime::frame_trace::enabled() {
+        let key = node.key.as_ref().map(|key| key.0.as_str()).unwrap_or("-");
+        crate::runtime::frame_trace::event(
+            "compile.cull",
+            format_args!(
+                "node={} key={} visual={:?} viewport={:?} reason=offscreen-settled",
+                id.packed(),
+                key,
+                visual_screen,
+                viewport,
+            ),
+        );
+    }
+    true
+}
+
 pub fn compile_node_hierarchy(
     arena: &mut TreeArena,
     id: NodeId,
@@ -55,38 +90,7 @@ pub fn compile_node_hierarchy(
     // Only settled subtrees cull: a dirty offscreen node encodes (once,
     // cheap) and clears together with its parent, so reveal always replays
     // complete content.
-    let dirty = node.state.core.dirty;
-    let subtree_settled = !dirty.contains(DirtyFlags::SUBTREE_DIRTY)
-        && !dirty.contains(
-            DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT | DirtyFlags::SCROLL,
-        );
-    if !visual_screen.overlaps(&viewport)
-        && !node.style.has_layer
-        && !is_stacking_root
-        && subtree_settled
-    {
-        if crate::runtime::frame_trace::enabled() {
-            let key = node.key.as_ref().map(|key| key.0.as_str()).unwrap_or("-");
-            crate::runtime::frame_trace::event(
-                "compile.cull",
-                format_args!(
-                    "node={} key={} visual={:?} viewport={:?} reason=offscreen-settled",
-                    id.packed(),
-                    key,
-                    visual_screen,
-                    viewport,
-                ),
-            );
-        }
-        // The cull verdict is valid only for the position the node was baked
-        // at. A replay translates this chunk without re-running the cull, so
-        // the bake must be marked incomplete: an ancestor's transform (a
-        // scroll offset) can carry this node into view, and a replayed stream
-        // that left it out would keep it invisible forever — the row's content
-        // baked below a scroll viewport is exactly that case. The replay gate
-        // (compile/context.rs) refuses incomplete bakes; the next fresh emit
-        // either culls again (still hidden) or bakes complete and clears the
-        // flag by replacement.
+    if should_cull(node, id, visual_screen, viewport, is_stacking_root) {
         chunk.content_complete = false;
         return;
     }
