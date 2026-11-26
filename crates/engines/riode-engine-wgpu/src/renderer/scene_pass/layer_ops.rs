@@ -158,22 +158,7 @@ impl<'a> ScenePassExecutor<'a> {
         count: u32,
     ) -> Option<wgpu::RenderPass<'static>> {
         let open = self.layers.stack.pop()?;
-        if riode::runtime::frame_trace::enabled() {
-            TargetTrace {
-                layers: self.layers,
-                persistent: &self.gpu.persistent,
-                sw: self.sw,
-                sh: self.sh,
-            }
-            .composite(CompositeTrace {
-                source_slot: open.slot,
-                backdrop_slot: open.backdrop,
-                paint,
-                scissor,
-                content: surface_region,
-                vertices: (start, count),
-            });
-        }
+        self.trace_composite(&open, paint, scissor, surface_region, start, count);
         let parent_view = self.layers.parent_view(&self.gpu.persistent_view);
 
         let mut p = unsafe {
@@ -233,4 +218,32 @@ impl<'a> ScenePassExecutor<'a> {
         }
         Some(unsafe { erase_pass(p) })
     }
+    fn trace_composite(
+        &self,
+        open: &OpenLayer,
+        paint: &riode::foundation::LayerPaint,
+        scissor: &Option<ResolvedRect>,
+        content: &ResolvedRect,
+        start: u32,
+        count: u32,
+    ) {
+        if !riode::runtime::frame_trace::enabled() {
+            return;
+        }
+        TargetTrace {
+            layers: self.layers,
+            persistent: &self.gpu.persistent,
+            sw: self.sw,
+            sh: self.sh,
+        }
+        .composite(CompositeTrace {
+            source_slot: open.slot,
+            backdrop_slot: open.backdrop,
+            paint,
+            scissor,
+            content,
+            vertices: (start, count),
+        });
+    }
+
 }
