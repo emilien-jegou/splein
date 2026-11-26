@@ -48,8 +48,9 @@ fn begin_scene_pass<'a>(
     };
     // SAFETY: lifetimes are erased by design; the pass is dropped before the
     // encoder is submitted.
+    let pass = unsafe { erase_pass(init_pass) };
     DrawState {
-        pass: Some(unsafe { erase_pass(init_pass) }),
+        pass: Some(pass),
         scissor: None,
         pipeline: None,
         group0: None,
@@ -86,14 +87,6 @@ impl<'a> DrawState<'a> {
         self.group0 = None;
         self.group1 = None;
     }
-
-    fn scissor_state<'s>(&'s mut self, sw: u32, sh: u32) -> ScissorState<'s> {
-        ScissorState {
-            sw,
-            sh,
-            previous: &mut self.scissor,
-        }
-    }
 }
 
 impl<'a> ScenePassExecutor<'a> {
@@ -123,9 +116,9 @@ impl<'a> ScenePassExecutor<'a> {
         );
         let slot = self.layers.stack.last().unwrap().slot;
         let layer_view = &self.layers.pool[slot].view;
-        // SAFETY: exclusive access to `enc_ptr` for this pass.
         let previous = &mut state.scissor;
         let (sw, sh) = (self.sw, self.sh);
+        // SAFETY: exclusive access to `enc_ptr` for this pass.
         let mut p = unsafe {
             (&mut *enc_ptr).begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("riode-wgpu-layer"),
