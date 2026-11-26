@@ -79,6 +79,7 @@ pub use semantic_markers::{
 };
 
 pub mod boundary;
+pub(crate) mod callback_budget;
 pub(crate) mod component_metrics;
 pub mod diagnostics;
 pub mod engine;

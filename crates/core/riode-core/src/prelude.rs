@@ -17,10 +17,11 @@ pub use crate::input::{
     PointerEvent, PointerPhase, Propagation, WheelInfo,
 };
 pub use crate::reactive::{
-    ambient_guard, batch, computed, use_effect, use_effect_post_layout, use_frame_clock,
-    use_interval, use_interval_toggle, use_playback, use_signal, use_signal_keyed, use_timeout,
-    AmbientGuard, Computed, Context, Ctx, Cx, Effect, IntoPropValue, PostLayoutId, Prop,
-    PropDefault, Provided, Signal, SignalRead,
+    ambient_guard, batch, computed, pump_tasks, spawn_task, use_async, use_effect,
+    use_effect_post_layout, use_frame_clock, use_interval, use_interval_toggle, use_playback,
+    use_signal, use_signal_keyed, use_timeout, AmbientGuard, AsyncValue, Computed, Context, Ctx,
+    Cx, Effect, IntoPropValue, PostLayoutId, Prop, PropDefault, Provided, Signal, SignalRead,
+    TaskHandle,
 };
 pub use crate::runtime::{Engine, FrameDiagnostics, FrameReport};
 pub use crate::tree::{LeafAdapter, LeafShape, Primitive};

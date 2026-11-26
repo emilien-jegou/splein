@@ -21,7 +21,7 @@ impl Effect {
             let rt = Rc::clone(&runtime);
             Rc::new(move || {
                 rt.borrow_mut().push_observer(Observer::Effect(id));
-                act();
+                crate::runtime::callback_budget::measure("effect", || act());
                 rt.borrow_mut().pop_observer();
             })
         };
@@ -31,7 +31,7 @@ impl Effect {
         // creating body sweeps the twin instead of running beside it.
         runtime.borrow_mut().tag_effect(id);
         runtime.borrow_mut().push_observer(Observer::Effect(id));
-        action_rc();
+        crate::runtime::callback_budget::measure("effect", || action_rc());
         runtime.borrow_mut().pop_observer();
 
         Self {

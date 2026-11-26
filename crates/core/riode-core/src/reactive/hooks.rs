@@ -885,6 +885,51 @@ where
     }
 }
 
+/// Runs `work` on a worker thread and exposes its result as [`AsyncValue`].
+///
+/// `work` must be `Send + 'static` and must not touch signals or tree state. The
+/// result is applied on the UI thread when [`crate::reactive::pump_tasks`] runs,
+/// then written into the returned signal. Re-running the owning component
+/// cancels the previous task and starts the new one; unmount cancels it.
+///
+/// ```ignore
+/// let user = use_async(move || fetch_user(id));
+/// match user.get() {
+///     AsyncValue::Loading => view! { <Spinner /> },
+///     AsyncValue::Ready(user) => view! { <Profile user=user /> },
+///     AsyncValue::Failed(error) => view! { <Error message=error /> },
+/// }
+/// ```
+pub fn use_async<T, F>(work: F) -> Signal<crate::reactive::task::AsyncValue<T>>
+where
+    T: Clone + Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    let state = use_signal(crate::reactive::task::AsyncValue::Loading);
+    let Some(scope) = current_scope() else {
+        no_scope()
+    };
+    let runtime = scope.runtime();
+    let pending = Rc::new(RefCell::new(Some(work)));
+    use_effect(move || {
+        let Some(work) = pending.borrow_mut().take() else {
+            return Box::new(|| {}) as Teardown;
+        };
+        let set = state;
+        let handle = crate::reactive::spawn_task_with(&runtime, work, move |value| {
+            set.set(crate::reactive::task::AsyncValue::Ready(value));
+        });
+        let slot = Rc::new(RefCell::new(Some(handle)));
+        let teardown_slot = Rc::clone(&slot);
+        Box::new(move || {
+            if let Some(handle) = teardown_slot.borrow_mut().take() {
+                handle.cancel();
+            }
+        }) as Teardown
+    });
+    state
+}
+
 /// [`use_effect`]'s post-layout slot: `frame` runs once per frame, after layout has produced
 /// the boxes and before the frame is compiled.
 ///

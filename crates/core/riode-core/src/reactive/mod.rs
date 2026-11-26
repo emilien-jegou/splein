@@ -87,6 +87,7 @@ pub mod readable;
 pub mod runtime;
 pub(crate) mod scope_identity;
 pub mod signal;
+pub mod task;
 pub mod ticker;
 
 pub use ambient::{guard as ambient_guard, AmbientGuard};
@@ -95,8 +96,9 @@ pub use computed::Computed;
 pub use context::{Context, Ctx, Provided};
 pub use effect::Effect;
 pub use hooks::{
-    use_effect, use_effect_post_layout, use_frame_clock, use_interval, use_interval_toggle,
-    use_playback, use_signal, use_signal_keyed, use_timeout, use_transition, Cx, Teardown,
+    use_async, use_effect, use_effect_post_layout, use_frame_clock, use_interval,
+    use_interval_toggle, use_playback, use_signal, use_signal_keyed, use_timeout, use_transition,
+    Cx, Teardown,
 };
 pub use id::{SignalId, SubscriberId};
 pub use observer::Observer;
@@ -104,4 +106,5 @@ pub use prop::{computed, IntoProp, IntoPropValue, Prop, PropDefault};
 pub use readable::{Readable, SignalRead};
 pub use runtime::{run_post_layout, tick, PostLayoutId, ReactiveRuntime};
 pub use signal::Signal;
+pub use task::{pump_tasks, spawn_task, spawn_task_with, AsyncValue, TaskHandle, TaskId};
 pub use ticker::Ticker;

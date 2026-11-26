@@ -256,7 +256,7 @@ impl PointerRouter {
             };
             if let Some(f) = slot {
                 let _eval_node = crate::reactive::context::enter_node(n, &*arena);
-                f(key);
+                crate::runtime::callback_budget::measure("input:key", || f(key));
                 return true;
             }
             id = arena.parent(n);
@@ -495,7 +495,8 @@ fn fire(
     match arena.get(id).state.input.handlers.get() {
         Some(handlers) => {
             let _eval_node = crate::reactive::context::enter_node(id, arena);
-            let propagation = invoke(handlers);
+            let propagation =
+                crate::runtime::callback_budget::measure("input:pointer", || invoke(handlers));
             (true, propagation == Propagation::Stop)
         }
         None => (false, false),

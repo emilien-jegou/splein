@@ -69,6 +69,17 @@ pub(crate) fn record_creation(runtime: &Rc<RefCell<ReactiveRuntime>>) {
 /// record serves external access. Every failure mode panics with the remedy:
 /// cross-engine use names both epochs, dropped runtimes name the drop, and a
 /// missing record means no runtime was ever created on this thread.
+/// Returns the current ambient runtime, if any.
+///
+/// Used by APIs that run outside a driven region but still need to attach work
+/// to the active engine (task spawning from an event handler).
+pub(crate) fn current_runtime() -> Option<Rc<RefCell<ReactiveRuntime>>> {
+    if let Some(top) = STACK.with(|stack| stack.borrow().last().cloned()) {
+        return Some(top);
+    }
+    LAST.with(|last| last.borrow().as_ref().and_then(|(_, weak)| weak.upgrade()))
+}
+
 pub(crate) fn resolve(epoch: u64) -> Rc<RefCell<ReactiveRuntime>> {
     // Fast path first and short: the stack is almost always non-empty inside
     // driven regions, which is where the overwhelming majority of accesses land.

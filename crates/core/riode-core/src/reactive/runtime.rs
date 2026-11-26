@@ -181,6 +181,13 @@ pub struct ReactiveRuntime {
     /// are ordinary client code: the engine runs them in a defined order because that order is
     /// part of the frame's contract, not because it wants to know what they do.
     post_layout: RefCell<PostLayout>,
+    /// Results sent by worker tasks, drained by [`crate::reactive::pump_tasks`].
+    task_tx: std::sync::mpsc::Sender<crate::reactive::task::TaskResult>,
+    pub(crate) task_rx: std::sync::mpsc::Receiver<crate::reactive::task::TaskResult>,
+    /// Main-thread appliers for in-flight tasks, keyed by task id.
+    pub(crate) task_appliers:
+        FxHashMap<crate::reactive::task::TaskId, crate::reactive::task::TaskApply>,
+    pub(crate) next_task_id: u64,
 }
 
 /// Post-layout callbacks, each under a handle so its owner can take it back out.
@@ -219,6 +226,7 @@ impl PostLayout {
 
 impl ReactiveRuntime {
     pub fn new() -> Self {
+        let (task_tx, task_rx) = std::sync::mpsc::channel();
         Self {
             epoch: NEXT_EPOCH.fetch_add(1, Ordering::Relaxed),
             values: Vec::new(),
@@ -254,7 +262,15 @@ impl ReactiveRuntime {
             snapshot: GeometrySnapshot::new(),
             watched: FxHashSet::default(),
             post_layout: RefCell::new(PostLayout::new()),
+            task_tx: task_tx.clone(),
+            task_rx,
+            task_appliers: FxHashMap::default(),
+            next_task_id: 0,
         }
+    }
+
+    pub(crate) fn task_sender(&self) -> std::sync::mpsc::Sender<crate::reactive::task::TaskResult> {
+        self.task_tx.clone()
     }
 
     /// The frame's geometry table, shared with every element handle on this runtime.
@@ -961,7 +977,7 @@ pub fn run_post_layout(runtime: &Rc<RefCell<ReactiveRuntime>>, dt: f32) {
     // a `RefCell` the caller is still holding.
     let work = runtime.borrow().post_layout_snapshot();
     for entry in work {
-        entry(dt);
+        crate::runtime::callback_budget::measure("post_layout", || entry(dt));
     }
 }
 
@@ -973,7 +989,7 @@ pub fn run_post_layout(runtime: &Rc<RefCell<ReactiveRuntime>>, dt: f32) {
 pub fn tick(runtime: &Rc<RefCell<ReactiveRuntime>>, dt: f32) {
     let mut tickers = runtime.borrow_mut().take_tickers();
     if !tickers.is_empty() {
-        tickers.tick(dt);
+        crate::runtime::callback_budget::measure("ticker", || tickers.tick(dt));
         runtime.borrow_mut().restore_tickers(tickers);
     }
     runtime.borrow_mut().frame_seconds += dt.max(0.0);

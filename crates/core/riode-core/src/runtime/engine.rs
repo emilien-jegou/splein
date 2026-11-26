@@ -625,6 +625,10 @@ impl Engine {
         // Pointer handlers run before any pass so a write they make is picked up by this
         // frame's layout and damage, rather than landing one frame late.
         self.dispatch_queued_events();
+        // Task results land after input handlers and before layout: a handler
+        // that spawned work sees it applied by the next frame, and results that
+        // arrived between frames are visible before this frame's tree compiles.
+        crate::reactive::pump_tasks(&self.runtime());
         crate::runtime::frame_trace::event("input", format_args!("dispatch complete"));
         self.damage.clear();
         for rect in self.pending_damage.rects() {
