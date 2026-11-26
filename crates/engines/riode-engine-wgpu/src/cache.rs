@@ -1,8 +1,9 @@
 // Single responsibility: Retained per-chunk vertex cache for static content.
 //
-// Chunks whose content hash, placement, clips, and raster scale are unchanged
-// replay previously emitted vertices instead of re-walking commands and
-// re-rasterizing glyphs. Glyph-bearing entries are additionally tied to the
+// Chunks whose content hash, clips, and raster scale are unchanged replay
+// previously emitted vertices instead of re-walking commands and
+// re-rasterizing glyphs. Translation-only chunks are stored relative to their
+// base and shifted on replay. Glyph-bearing entries are additionally tied to the
 // atlas generation: an atlas repack rewrites UVs, so stale glyph ranges are
 // dropped while rect-only ranges survive.
 
@@ -37,12 +38,15 @@ fn rect_key<H: Hasher>(r: &ResolvedRect, h: &mut H) {
     r.height.to_bits().hash(h);
 }
 
-/// Identity of a chunk's emitted output: content + placement + clips + scale.
+/// Identity of a chunk's emitted output: content + clips + scale, plus the
+/// residual placement when it is not translation-only.
 ///
-/// Replay is exact-placement: origin, repaint clip, and the exact device scale
-/// are part of identity because cached ops and vertices contain device-space
-/// geometry. (`scale_q16` alone is not enough: it quantizes for the glyph
-/// atlas slot but would let a DPR change inside one bucket reuse stale verts.)
+/// Translation-only chunks normalize their base translation out of the key and
+/// store geometry relative to it; replay adds the live translation back. Other
+/// placements stay in the key because cached ops and vertices contain
+/// device-space geometry. (`scale_q16` alone is not enough: it quantizes for
+/// the glyph atlas slot but would let a DPR change inside one bucket reuse
+/// stale verts.)
 pub(crate) fn chunk_key(
     chunk: &SceneChunk,
     scale_q16: u16,
@@ -171,10 +175,8 @@ impl CachedChunk {
         }
     }
 
-    /// Appends the cached verts at their baked device positions.
-    ///
-    /// Replay is exact-placement (see [`chunk_key`]), so no translation is
-    /// applied: positions, scissors, and UVs are all valid as stored.
+    /// Appends the cached verts, shifting translation-normalized entries back
+    /// into live device space.
     pub(crate) fn append(
         &self,
         rects: &mut Vec<RectVertex>,
