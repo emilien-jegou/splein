@@ -48,6 +48,7 @@
 //! | [`command`] | [`SceneCommand`], [`command::LayerId`], `hash_commands` (allocation-identity content hashing for chunk reuse) |
 //! | [`context`] | [`PaintContext`]: the emit API custom primitives see |
 //! | [`image`] | [`ImageSource`]: the retained asset handle |
+//! | [`tiles`] | [`tiles::TileMask`] / [`tiles::TileChunkIndex`]: tile damage mask and chunk spatial index |
 //!
 //! # Pitfalls
 //!
@@ -69,6 +70,7 @@ pub mod settle;
 pub mod sink;
 pub mod snap;
 pub mod stack;
+pub mod tiles;
 
 pub use chunk::SceneChunk;
 pub use command::{LayerId, SceneCommand};

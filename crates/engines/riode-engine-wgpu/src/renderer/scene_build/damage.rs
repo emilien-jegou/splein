@@ -2,33 +2,6 @@
 
 use super::super::imports::*;
 
-/// Whether a chunk intersects the frame's damage or the previous root layers.
-pub(super) fn damage_hits(
-    chunk: &riode::scene::SceneChunk,
-    damage: &DamageRegion,
-    stale: &[ResolvedRect],
-    scale: f32,
-    clear: bool,
-) -> (bool, bool) {
-    if clear {
-        return (false, false);
-    }
-    let hits_damage = damage
-        .rects()
-        .iter()
-        .any(|rect| chunk.bounds.overlaps(rect));
-    let hits_stale = stale.iter().any(|rect| {
-        let logical = ResolvedRect::new(
-            rect.x / scale,
-            rect.y / scale,
-            rect.width / scale,
-            rect.height / scale,
-        );
-        chunk.bounds.overlaps(&logical)
-    });
-    (hits_damage, hits_stale)
-}
-
 /// A backdrop-reading layer samples its parent target, which on a partial
 /// frame holds only the repaint clip. Such a chunk is rebuilt whole so nested
 /// effects see a complete backdrop.

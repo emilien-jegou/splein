@@ -5,7 +5,7 @@ use super::imports::*;
 #[path = "scene_build/damage.rs"]
 mod damage;
 use super::WgpuRenderer;
-use damage::{damage_hits, repaint_clips, trace_chunk, ChunkTrace};
+use damage::{repaint_clips, trace_chunk, ChunkTrace};
 
 fn replay_cached_chunk(
     batch: &mut Batch,
@@ -74,6 +74,58 @@ impl WgpuRenderer {
             self.gpu.config.height as f32 / self.scale,
         );
         let scene_build_started = measure_renderer_timing.then(Instant::now);
+
+        // Tile index: chunks that survive viewport culling are bucketed by
+        // screen tile, so damage selection queries a few tiles instead of
+        // testing every chunk against every damage rect. Tile hits are
+        // conservative; each candidate is then probed precisely.
+        let mut hits_damage = vec![false; scene.chunks.len()];
+        let mut hits_stale = vec![false; scene.chunks.len()];
+        if !clear {
+            let tile_index = TileChunkIndex::build(
+                scene
+                    .chunks
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, chunk)| chunk.bounds.overlaps(&viewport))
+                    .map(|(index, chunk)| (index as u32, chunk.bounds)),
+            );
+            let stale_logical: Vec<ResolvedRect> = stale
+                .iter()
+                .map(|rect| {
+                    ResolvedRect::new(
+                        rect.x / self.scale,
+                        rect.y / self.scale,
+                        rect.width / self.scale,
+                        rect.height / self.scale,
+                    )
+                })
+                .collect();
+            let damage_tiles = TileMask::from_rects(damage.rects().iter().copied());
+            let stale_tiles = TileMask::from_rects(stale_logical.iter().copied());
+            let mut candidates = Vec::new();
+            tile_index.query_into(&damage_tiles, &mut candidates);
+            for &chunk in &candidates {
+                let chunk = chunk as usize;
+                if !hits_damage[chunk] {
+                    hits_damage[chunk] = damage
+                        .rects()
+                        .iter()
+                        .any(|rect| scene.chunks[chunk].bounds.overlaps(rect));
+                }
+            }
+            candidates.clear();
+            tile_index.query_into(&stale_tiles, &mut candidates);
+            for chunk in candidates {
+                let chunk = chunk as usize;
+                if !hits_stale[chunk] {
+                    hits_stale[chunk] = stale_logical
+                        .iter()
+                        .any(|rect| scene.chunks[chunk].bounds.overlaps(rect));
+                }
+            }
+        }
+
         for (index, chunk) in scene.chunks.iter().enumerate() {
             if !chunk.bounds.overlaps(&viewport) {
                 riode::runtime::frame_trace::event(
@@ -85,16 +137,17 @@ impl WgpuRenderer {
                 );
                 continue;
             }
-            let (hits_damage, hits_stale) = damage_hits(chunk, damage, stale, self.scale, clear);
-            let selected = clear || hits_damage || hits_stale;
+            let hit_damage = hits_damage[index];
+            let hit_stale = hits_stale[index];
+            let selected = clear || hit_damage || hit_stale;
             trace_chunk(
                 index,
                 chunk,
                 ChunkTrace {
                     selected,
                     clear,
-                    hits_damage,
-                    hits_stale,
+                    hits_damage: hit_damage,
+                    hits_stale: hit_stale,
                 },
             );
             if !selected {

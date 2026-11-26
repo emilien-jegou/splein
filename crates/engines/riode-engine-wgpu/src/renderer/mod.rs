@@ -31,6 +31,7 @@ mod imports {
     pub(super) use riode::foundation::{Color, DamageRegion, Point, ResolvedRect};
     pub(super) use riode::render::BackendError;
     pub(super) use riode::scene::scene::Scene;
+    pub(super) use riode::scene::tiles::{TileChunkIndex, TileMask};
     pub(super) use riode::scene::SceneCommand;
 }
 
