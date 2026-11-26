@@ -72,7 +72,7 @@ pub(crate) struct ScrollClamp {
 }
 
 impl ScrollClamp {
-    pub fn ensure_ticker(self: &Rc<Self>, force: bool) {
+    pub(crate) fn ensure_ticker(self: &Rc<Self>, force: bool) {
         let runtime = self.offset.runtime();
         let generation = runtime.borrow().current_build_gen();
         if !force && self.ticker_generation.get() == generation {
@@ -121,7 +121,7 @@ impl ScrollClamp {
         self.was_beyond.set(settled < 0.0 || settled > max);
     }
 
-    pub fn resolve(&self, dt: f32) {
+    pub(crate) fn resolve(&self, dt: f32) {
         let dt = dt.min(1.0 / 20.0);
         let (Some(view), Some(content)) = (self.viewport.rect(), self.content.rect()) else {
             return;

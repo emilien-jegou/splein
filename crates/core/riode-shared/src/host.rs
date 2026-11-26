@@ -40,7 +40,7 @@ pub extern "Rust" fn devkit_run(
     example: *const c_char,
     workspace_root: *const c_char,
 ) {
-    riode::hot_reload::init_dev_logging(riode::hot_reload::DevConsole::Normal);
+    init_dev_logging(DevConsole::Normal);
     let example_raw = parse_c_str(example);
     let example = (!example_raw.is_empty()).then(|| example_raw.to_string());
     let package = parse_c_str(package).to_string();
@@ -78,7 +78,7 @@ pub extern "Rust" fn devkit_run(
     App::config()
         .title(title)
         .size(info.width.max(1), info.height.max(1))
-        .font("Inter", riode::text::DEFAULT_FONT)
+        .font("Inter", text::DEFAULT_FONT)
         .background(Color::hex(info.background))
         .backend_factory(crate::wgpu::create_backend)
         .hot_reload_with(runner)

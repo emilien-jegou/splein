@@ -4,7 +4,7 @@ use riode::foundation::Transform;
 use riode::prelude::*;
 
 /// Sums two vertical offsets into the one transform a row is drawn with.
-pub fn offset(
+pub(super) fn offset(
     flip: impl SignalRead<Transform> + 'static,
     follow: impl SignalRead<Transform> + 'static,
 ) -> Computed<Transform> {

@@ -5,7 +5,7 @@ use crate::app::runner::backend::FramePostProcess;
 use crate::foundation::DamageRegion;
 
 /// Runs the scanline extension hook across every registered application extension.
-pub struct ExtensionScanline<'e> {
+pub(super) struct ExtensionScanline<'e> {
     /// Registered application extensions.
     extensions: &'e mut [Box<dyn AppExtension>],
 }
@@ -13,7 +13,7 @@ pub struct ExtensionScanline<'e> {
 impl<'e> ExtensionScanline<'e> {
     /// Wraps the extension list for framebuffer post-processing.
     #[inline(always)]
-    pub fn new(extensions: &'e mut [Box<dyn AppExtension>]) -> Self {
+    pub(super) fn new(extensions: &'e mut [Box<dyn AppExtension>]) -> Self {
         Self { extensions }
     }
 }

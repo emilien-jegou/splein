@@ -8,7 +8,7 @@
 /// PSS (shared pages split between mappers) and `unique` is USS (private pages
 /// only) — the two numbers that make cross-process sharing measurable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ProcessMemorySample {
+pub(crate) struct ProcessMemorySample {
     pub resident_bytes: u64,
     pub proportional_bytes: u64,
     pub unique_bytes: u64,
@@ -21,7 +21,7 @@ pub struct ProcessMemorySample {
 /// USS then mirror RSS, which is conservative rather than wrong (it overstates
 /// private cost and never hides a saving).
 #[must_use]
-pub fn sample() -> Option<ProcessMemorySample> {
+pub(crate) fn sample() -> Option<ProcessMemorySample> {
     if let Some(sample) = read_smaps_rollup() {
         return Some(sample);
     }
@@ -44,7 +44,7 @@ fn read_smaps_rollup() -> Option<ProcessMemorySample> {
 ///
 /// Kept separate from I/O so the arithmetic is testable without `/proc`.
 #[must_use]
-pub fn parse_smaps_rollup(contents: &str) -> Option<ProcessMemorySample> {
+pub(crate) fn parse_smaps_rollup(contents: &str) -> Option<ProcessMemorySample> {
     let pss = field_kib(contents, "Pss:")?;
     let rss = field_kib(contents, "Rss:")?;
     let private = field_kib(contents, "Private_Clean:").unwrap_or(0)

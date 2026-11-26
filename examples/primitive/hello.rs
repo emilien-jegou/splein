@@ -62,7 +62,7 @@ impl Element {
         let config = shape::default_config(greeting(&current_name(&self.name), initial_birth_date));
         let mut leaf = LeafDef::new(LeafAdapter::new(
             shape::HelloShape {
-                shaping: riode::text::context::TextContext::new(),
+                shaping: text::context::TextContext::new(),
             },
             config,
         ));

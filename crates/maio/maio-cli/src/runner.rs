@@ -70,8 +70,8 @@ fn run_build(db: &Maiodb, root: &Path, args: BuildArgs) -> Result<(), Box<dyn st
 fn run_list(db: &Maiodb, args: ListArgs) -> Result<(), Box<dyn std::error::Error>> {
     let snap = db.snapshot()?;
     println!(
-        "{:<10} {:<16} {:<10} {:<10} {:<32} {}",
-        "ID", "KIND", "STATUS", "SIZE", "CALLSITE", "SOURCE"
+        "{:<10} {:<16} {:<10} {:<10} {:<32} SOURCE",
+        "ID", "KIND", "STATUS", "SIZE", "CALLSITE"
     );
     println!("{}", "-".repeat(100));
 

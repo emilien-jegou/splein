@@ -14,7 +14,7 @@ pub fn Page() -> impl IntoElement {
     let scrollview_direction = use_signal(1.0f32);
     if scrollview_mode {
         let scrollview = scrollview.clone();
-        let direction = scrollview_direction.clone();
+        let direction = scrollview_direction;
         use_interval(1.0 / AUTO_SCROLL_HZ as f32, move || {
             let (offset, max) = (scrollview.offset.get(), scrollview.max.get());
             if offset >= max {

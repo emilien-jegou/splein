@@ -6,7 +6,7 @@
 
 use riode::dsl::core_props::{CoreProps, HasCoreProps};
 use riode::dsl::{Element, IntoElement, LeafBuilder, LeafDef, LeafProps};
-use riode::foundation::{Constraints, IntrinsicSize, ResolvedRect};
+use riode::foundation::{IntrinsicSize, ResolvedRect};
 use riode::prelude::Primitive;
 use riode::scene::image::ImageSource;
 use riode::scene::PaintContext;

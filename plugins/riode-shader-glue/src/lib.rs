@@ -114,7 +114,7 @@ pub struct riode_shader_glue_v1_api {
 ///
 /// # Safety
 /// `buf` must be valid for `cap` bytes.
-unsafe fn write_cstr(buf: *mut c_char, cap: usize, s: &str) -> bool {
+unsafe fn write_cstr(buf: *mut c_char, cap: usize, s: &str) -> bool { unsafe {
     if buf.is_null() || cap == 0 {
         return false;
     }
@@ -123,7 +123,7 @@ unsafe fn write_cstr(buf: *mut c_char, cap: usize, s: &str) -> bool {
     std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf.cast::<u8>(), n);
     *buf.add(n) = 0;
     n == bytes.len()
-}
+}}
 
 unsafe extern "C" fn c_transpile(
     wgsl: *const c_char,
@@ -131,7 +131,7 @@ unsafe extern "C" fn c_transpile(
     glsl_cap: usize,
     err_buf: *mut c_char,
     err_cap: usize,
-) -> i32 {
+) -> i32 { unsafe {
     if wgsl.is_null() {
         write_cstr(err_buf, err_cap, "null wgsl input");
         return 0;
@@ -154,7 +154,7 @@ unsafe extern "C" fn c_transpile(
             0
         }
     }
-}
+}}
 
 #[no_mangle]
 pub static riode_shader_glue_v1_api: riode_shader_glue_v1_api = riode_shader_glue_v1_api {

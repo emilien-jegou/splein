@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
-pub(crate) struct Manifest {
+pub struct Manifest {
     #[serde(default)]
     pub(crate) schema_version: u32,
     #[serde(default)]
@@ -28,13 +28,13 @@ pub(crate) struct Manifest {
 }
 
 #[derive(Default, Deserialize)]
-pub(crate) struct Thresholds {
+pub struct Thresholds {
     pub(crate) noticeable_pct: f64,
     pub(crate) critical_pct: f64,
 }
 
 #[derive(Deserialize)]
-pub(crate) struct MetricDefinition {
+pub struct MetricDefinition {
     pub(crate) id: MetricId,
     pub(crate) unit: String,
     pub(crate) aggregation: String,
@@ -44,7 +44,9 @@ pub(crate) struct MetricDefinition {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
-pub(crate) enum MetricDirection {
+#[derive(Default)]
+pub enum MetricDirection {
+    #[default]
     Lower,
     Higher,
     Informational,
@@ -61,15 +63,10 @@ impl MetricDirection {
     }
 }
 
-impl Default for MetricDirection {
-    fn default() -> Self {
-        Self::Lower
-    }
-}
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all(serialize = "snake_case", deserialize = "PascalCase"))]
-pub(crate) enum Marker {
+pub enum Marker {
     TextCache,
     ReactiveUpdate,
     LayoutResolve,
@@ -82,7 +79,7 @@ pub(crate) enum Marker {
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
-pub(crate) enum MetricId {
+pub enum MetricId {
     #[serde(rename = "frame.total_ns")]
     FrameTotalNs,
     #[serde(rename = "frame.reactivity_ns")]
@@ -316,7 +313,7 @@ impl<'de> Deserialize<'de> for MetricId {
 }
 
 #[derive(Deserialize)]
-pub(crate) struct Report {
+pub struct Report {
     pub(crate) id: String,
     pub(crate) title: String,
     pub(crate) scenarios: Vec<String>,
@@ -334,13 +331,13 @@ pub(crate) struct Report {
 }
 
 #[derive(Clone)]
-pub(crate) struct Target {
+pub struct Target {
     pub(crate) id: String,
     pub(crate) package: String,
 }
 
 #[derive(Clone, Deserialize)]
-pub(crate) struct CaptureProfile {
+pub struct CaptureProfile {
     pub(crate) id: String,
     #[serde(default)]
     pub(crate) extends: Option<String>,
@@ -355,7 +352,7 @@ pub(crate) struct CaptureProfile {
 }
 
 #[derive(Clone, Deserialize)]
-pub(crate) struct Scenario {
+pub struct Scenario {
     pub(crate) id: String,
     #[serde(skip)]
     pub(crate) namespace: Option<String>,
@@ -390,13 +387,13 @@ pub(crate) struct Scenario {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-pub(crate) struct PrimaryMetric {
+pub struct PrimaryMetric {
     pub(crate) metric: MetricId,
     pub(crate) statistic: Statistic,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
-pub(crate) enum Statistic {
+pub enum Statistic {
     Mean,
     P50,
     P95,
@@ -423,14 +420,14 @@ impl std::fmt::Display for Statistic {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-pub(crate) struct TimeseriesDeclaration {
+pub struct TimeseriesDeclaration {
     pub(crate) metric: MetricId,
     pub(crate) every_frames: u64,
     pub(crate) max_points: usize,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-pub(crate) struct ResizeRamp {
+pub struct ResizeRamp {
     pub(crate) from: (u32, u32),
     pub(crate) to: (u32, u32),
     pub(crate) duration_secs: f64,
@@ -438,7 +435,7 @@ pub(crate) struct ResizeRamp {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(untagged)]
-pub(crate) enum ParameterValue {
+pub enum ParameterValue {
     Bool(bool),
     I64(i64),
     U64(u64),
@@ -458,7 +455,7 @@ impl std::fmt::Display for ParameterValue {
     }
 }
 
-pub(crate) fn parameter_combinations(
+pub fn parameter_combinations(
     dimensions: &BTreeMap<String, Vec<ParameterValue>>,
 ) -> Vec<BTreeMap<String, ParameterValue>> {
     dimensions
@@ -478,7 +475,7 @@ pub(crate) fn parameter_combinations(
 }
 
 #[derive(Serialize)]
-pub(crate) struct RunMetadata {
+pub struct RunMetadata {
     pub(crate) schema_version: u32,
     pub(crate) manifest_schema_version: u32,
     pub(crate) manifest_git_blob: String,
@@ -532,7 +529,7 @@ fn default_capture_every() -> u64 {
     1
 }
 
-pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
+pub fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
     use std::collections::HashSet;
 
     if !manifest.thresholds.noticeable_pct.is_finite()
@@ -921,14 +918,14 @@ pub(super) fn load_manifest(source: &str) -> Result<Manifest, String> {
     finish_manifest(manifest)
 }
 
-pub(super) fn load_manifest_file(path: &std::path::Path) -> Result<Manifest, String> {
+pub fn load_manifest_file(path: &std::path::Path) -> Result<Manifest, String> {
     let mut manifest =
         load_manifest_tree(path, &mut Vec::new(), &mut std::collections::HashSet::new())?;
     manifest.imports.clear();
     finish_manifest(manifest)
 }
 
-pub(super) fn manifest_source_files(
+pub fn manifest_source_files(
     path: &std::path::Path,
 ) -> Result<Vec<std::path::PathBuf>, String> {
     fn collect(
@@ -1052,7 +1049,7 @@ fn apply_namespace(manifest: &mut Manifest, namespace: &str) -> Result<(), Strin
     };
     for profile in &mut manifest.capture_profiles {
         profile.id = qualify(&profile.id);
-        profile.extends = profile.extends.as_deref().map(&qualify);
+        profile.extends = profile.extends.as_deref().map(qualify);
     }
     for scenario in &mut manifest.scenarios {
         scenario.namespace = Some(namespace.to_owned());
@@ -1366,7 +1363,7 @@ fn all_metric_ids() -> Vec<MetricId> {
     ]
 }
 
-pub(super) fn is_canonical_id(id: &str) -> bool {
+pub fn is_canonical_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 128
         && id.split('.').all(|segment| {
@@ -1387,7 +1384,7 @@ pub(super) fn is_canonical_id(id: &str) -> bool {
         })
 }
 
-pub(super) fn validate_target_parameters(
+pub fn validate_target_parameters(
     parameters: &BTreeMap<String, ParameterValue>,
 ) -> Result<(), String> {
     for (name, value) in parameters {

@@ -9,24 +9,24 @@ pub struct Shape;
 
 impl Shape {
     pub fn rect() -> riode::foundation::ShapeContainer {
-        riode::foundation::ShapeContainer::new(rounded_rect::RoundedRect::rect())
+        riode::foundation::ShapeContainer::new(RoundedRect::rect())
     }
 
     pub fn rounded(r: f32) -> riode::foundation::ShapeContainer {
-        riode::foundation::ShapeContainer::new(rounded_rect::RoundedRect::rounded(r))
+        riode::foundation::ShapeContainer::new(RoundedRect::rounded(r))
     }
 
     pub fn corners(tl: f32, tr: f32, br: f32, bl: f32) -> riode::foundation::ShapeContainer {
-        riode::foundation::ShapeContainer::new(rounded_rect::RoundedRect::corners(tl, tr, br, bl))
+        riode::foundation::ShapeContainer::new(RoundedRect::corners(tl, tr, br, bl))
     }
 
     /// Standard iOS-style squircle (superellipse corner with exponent $n = 4.0$).
     pub fn squircle(r: f32) -> riode::foundation::ShapeContainer {
-        riode::foundation::ShapeContainer::new(squircle::Squircle::new(r))
+        riode::foundation::ShapeContainer::new(Squircle::new(r))
     }
 
     /// Squircle with parametric exponent $n$ (2.0 = circle, 4.0 = classic squircle, 5.0+ = flatter sides).
     pub fn superellipse(r: f32, exponent: f32) -> riode::foundation::ShapeContainer {
-        riode::foundation::ShapeContainer::new(squircle::Squircle::with_exponent(r, exponent))
+        riode::foundation::ShapeContainer::new(Squircle::with_exponent(r, exponent))
     }
 }

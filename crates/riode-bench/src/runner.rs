@@ -50,7 +50,7 @@ struct Revision {
     cargo_lock_git_blob: String,
 }
 
-pub(super) fn record_target(
+pub fn record_target(
     manifest: &Manifest,
     manifest_file: &std::path::Path,
     target_or_scenario_id: &str,
@@ -121,7 +121,7 @@ fn record_target_scenarios(
 }
 
 fn expand_repetitions(scenario: &Scenario) -> Vec<(BTreeMap<String, ParameterValue>, u64)> {
-    super::config::parameter_combinations(&scenario.parameters)
+    config::parameter_combinations(&scenario.parameters)
         .into_iter()
         .flat_map(|parameters| {
             (1..=scenario.repetitions).map(move |repetition| (parameters.clone(), repetition))
@@ -129,7 +129,7 @@ fn expand_repetitions(scenario: &Scenario) -> Vec<(BTreeMap<String, ParameterVal
         .collect()
 }
 
-pub(super) fn record_scenario(
+pub fn record_scenario(
     manifest: &Manifest,
     manifest_file: &std::path::Path,
     target: &Target,
@@ -431,8 +431,8 @@ pub(super) fn record_scenario(
     }
     drop(store);
     let validation = {
-        let session = super::session::StoreSession::new(store_root.clone());
-        super::validate_run(&session, &run_id)
+        let session = StoreSession::new(store_root.clone());
+        validate_run(&session, &run_id)
     };
     if let Err(error) = validation {
         if let Ok(store) = BenchStore::open(&store_root) {
@@ -496,11 +496,11 @@ fn resolve_binary(
     }
 }
 
-pub(super) fn manifest_git_fingerprint(
+pub fn manifest_git_fingerprint(
     working_directory: &std::path::Path,
     manifest_file: &std::path::Path,
 ) -> Result<String, String> {
-    super::config::manifest_source_files(manifest_file)?
+    config::manifest_source_files(manifest_file)?
         .iter()
         .map(|path| {
             let path = path
@@ -535,7 +535,7 @@ fn terminate_child(child: &mut std::process::Child) {
     let _ = child.wait();
 }
 
-pub(super) fn record_all_targets(
+pub fn record_all_targets(
     manifest: &Manifest,
     manifest_file: &std::path::Path,
     store_root: PathBuf,

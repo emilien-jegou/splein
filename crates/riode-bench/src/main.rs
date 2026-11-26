@@ -239,7 +239,7 @@ fn run() -> Result<(), String> {
                                     .filter(|report| !report.overview_metrics.is_empty())
                                     .collect();
                             for report in reports {
-                                report::run_report_overview(&session, report)?;
+                                run_report_overview(&session, report)?;
                             }
                         }
                     }
@@ -317,7 +317,7 @@ fn run() -> Result<(), String> {
                     None => {
                         let groups = complete_scenario_run_groups(
                             &session,
-                            &scenario,
+                            scenario,
                             &scenario_parameters,
                         )?;
                         let latest = groups.last().ok_or_else(|| {
@@ -325,7 +325,7 @@ fn run() -> Result<(), String> {
                         })?;
                         print_scenario_stats(
                             &session,
-                            &scenario,
+                            scenario,
                             latest,
                             &metrics,
                             &scenario_definition.primary_metric,
@@ -336,7 +336,7 @@ fn run() -> Result<(), String> {
                     Some("@last") => {
                         let groups = complete_scenario_run_groups(
                             &session,
-                            &scenario,
+                            scenario,
                             &scenario_parameters,
                         )?;
                         if groups.len() < 2 {
@@ -387,7 +387,7 @@ fn run() -> Result<(), String> {
                             &manifest_file,
                             &session,
                             other,
-                            &scenario,
+                            scenario,
                             exploratory,
                             noise_floor_percent,
                             fail_on_regression,
@@ -952,11 +952,11 @@ fn print_all_stats(
                     .unwrap_or("unknown CPU");
                 let backend_name = backend
                     .get("backend_renderer")
-                    .map(report::bench_value_string)
+                    .map(bench_value_string)
                     .unwrap_or_else(|| "unknown backend".into());
                 let device = backend
                     .get("backend_device")
-                    .map(report::bench_value_string)
+                    .map(bench_value_string)
                     .unwrap_or_default();
                 let surface = match (
                     backend.get("backend_surface_width_px"),
@@ -964,8 +964,8 @@ fn print_all_stats(
                 ) {
                     (Some(width), Some(height)) => format!(
                         "{}x{}",
-                        report::bench_value_string(width),
-                        report::bench_value_string(height)
+                        bench_value_string(width),
+                        bench_value_string(height)
                     ),
                     _ => "unknown display".into(),
                 };
@@ -1068,14 +1068,11 @@ fn print_all_stats(
             } else {
                 let summary = distribution(&startup_values);
                 let unit = duration_unit(&[summary.max]);
-                format!(
-                    "{}",
-                    format_metric_value(
+                format_metric_value(
                         "system.process_start_to_first_render_ns",
                         summary.p95,
                         unit
-                    )
-                )
+                    ).to_string()
             };
             rows.push(vec![
                 scenario.id.clone(),
@@ -1109,7 +1106,7 @@ fn print_all_stats(
     );
     println!(
         "Database: {} ({} scenarios / {} workload tiers evaluated; {} sampled frames; resize ramp excluded)",
-        report::display_database_path(&session.root().display().to_string()),
+        display_database_path(&session.root().display().to_string()),
         displayed_scenarios,
         workload_tiers,
         total_frames
@@ -2122,7 +2119,7 @@ fn compare_runs_selected(
             ci_low,
             ci_high,
             noise_floor_percent,
-            direction_for_metric(&directions, metric),
+            direction_for_metric(directions, metric),
         );
         let unit = duration_unit(&[
             before.p50, after.p50, delta, before.p95, after.p95, ci_low, ci_high,
@@ -2769,9 +2766,7 @@ fn compare_small_run_groups(
         let before = distribution(&baseline_stats).p50;
         let after = distribution(&candidate_stats).p50;
         let delta = distribution(&deltas).p50;
-        let percent = (before > 0.0)
-            .then(|| format!("{:+.2}%", delta / before * 100.0))
-            .unwrap_or_else(|| "n/a".into());
+        let percent = if before > 0.0 { format!("{:+.2}%", delta / before * 100.0) } else { "n/a".into() };
         let unit = duration_unit(&[before, after, delta]);
         println!(
             "{:<26} run-{statistic} median {} → {}; paired Δ {} ({percent})",
@@ -4708,7 +4703,7 @@ fn validate_run_in_store(
     let metadata: serde_json::Value =
         serde_json::from_slice(&store.metadata(run_id)?).map_err(|error| error.to_string())?;
     if metadata["timeseries"].is_array() {
-        return validate_summary_only_run(&store, run_id, &metadata, print_success);
+        return validate_summary_only_run(store, run_id, &metadata, print_success);
     }
     if metadata["schema_version"].as_u64() != Some(3) {
         return Err("unsupported or missing run schema_version; expected 3".into());
@@ -5178,7 +5173,7 @@ fn validate_run_in_store(
             )?;
         }
     }
-    let (action_durations, action_present_latencies) = action_values(&store, run_id)?;
+    let (action_durations, action_present_latencies) = action_values(store, run_id)?;
     validate_named_summary_samples(&summary["actions"], &action_durations, "actions")?;
     validate_named_summary_samples(
         &summary["action_to_present"],
@@ -7268,7 +7263,7 @@ fn capture_stdout<T>(action: impl FnOnce() -> Result<T, String>) -> Result<(T, S
         ));
     }
     let reader = std::thread::spawn(move || {
-        let mut file = unsafe { std::fs::File::from_raw_fd(pipe_fds[0]) };
+        let mut file = unsafe { fs::File::from_raw_fd(pipe_fds[0]) };
         let mut output = String::new();
         file.read_to_string(&mut output).map(|_| output)
     });

@@ -12,18 +12,18 @@ pub struct FlowTables {
 }
 
 impl FlowTables {
-    pub fn extract(&mut self, tokens: TokenStream2) -> TokenStream2 {
+    pub(crate) fn extract(&mut self, tokens: TokenStream2) -> TokenStream2 {
         let t = for_node::extract(tokens, &mut self.for_nodes);
         let t = if_node::extract(t, &mut self.if_nodes);
         let t = match_node::extract(t, &mut self.match_nodes);
         attr_node::extract(t, &mut self.attr_raw)
     }
 
-    pub fn splice(&self, body: TokenStream2) -> syn::Result<TokenStream2> {
+    pub(crate) fn splice(&self, body: TokenStream2) -> syn::Result<TokenStream2> {
         flow_util::splice_with(body, &|kind, n, span| self.resolve(kind, n, span))
     }
 
-    pub fn splice_attr_ref(
+    pub(crate) fn splice_attr_ref(
         &self,
         body: TokenStream2,
         outer: &FlowTables,
@@ -67,7 +67,7 @@ impl FlowTables {
         }
     }
 
-    pub fn warn(&self) {
+    pub(crate) fn warn(&self) {
         for n in self
             .for_nodes
             .iter()

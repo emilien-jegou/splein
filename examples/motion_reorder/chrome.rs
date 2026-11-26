@@ -7,16 +7,16 @@ use riode_primitives::Stroke;
 use crate::motion_ui::EyebrowProps;
 
 /// Vercel page background.
-pub const VERCEL_BG: u32 = 0x000000;
+pub(super) const VERCEL_BG: u32 = 0x000000;
 /// Vercel card surface.
-pub const VERCEL_SURFACE: u32 = 0x0A0A0A;
+pub(super) const VERCEL_SURFACE: u32 = 0x0A0A0A;
 /// Vercel secondary text.
-pub const VERCEL_GRAY: u32 = 0xA1A1A1;
+pub(super) const VERCEL_GRAY: u32 = 0xA1A1A1;
 /// Vercel row pill.
-pub const VERCEL_PILL: u32 = 0x171717;
+pub(super) const VERCEL_PILL: u32 = 0x171717;
 
 /// Hairline border for dark surfaces.
-pub fn hairline_dark() -> Color {
+pub(super) fn hairline_dark() -> Color {
     Color::white_alpha(0.12)
 }
 

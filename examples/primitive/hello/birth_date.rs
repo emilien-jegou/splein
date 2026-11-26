@@ -29,7 +29,7 @@ const fn digits(bytes: &[u8], start: usize, end: usize) -> Option<u32> {
 }
 
 const fn leap_year(year: u32) -> bool {
-    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
 }
 
 const fn valid_month_day(month: u32, day: u32, year: u32) -> bool {
@@ -44,7 +44,7 @@ const fn valid_month_day(month: u32, day: u32, year: u32) -> bool {
 }
 
 /// Parses `Nyo`, `MM-DD-YYYY`, or `00-00-YYYY` in a const context.
-pub const fn parse_birth_date(input: &str) -> BirthDateSpec {
+pub(super) const fn parse_birth_date(input: &str) -> BirthDateSpec {
     let bytes = input.as_bytes();
     if bytes.len() >= 3 && bytes[bytes.len() - 2] == b'y' && bytes[bytes.len() - 1] == b'o' {
         return match digits(bytes, 0, bytes.len() - 2) {

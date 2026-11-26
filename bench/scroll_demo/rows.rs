@@ -3,12 +3,12 @@
 use riode::prelude::*;
 use riode_primitives::props::fill;
 
-pub const SCROLL_VIEW_ROW_COUNT: usize = 24;
-pub const SCROLL_VIEW_ROW_HEIGHT: f32 = 48.0;
-pub const VIRTUAL_ROW_COUNT: usize = 100_000;
-pub const VIRTUAL_ROW_HEIGHT: f32 = 36.0;
-pub const AUTO_SCROLL_HZ: u32 = 120;
-pub const AUTO_SCROLL_STEP_PX: f32 = 2.0;
+pub(crate) const SCROLL_VIEW_ROW_COUNT: usize = 24;
+pub(crate) const SCROLL_VIEW_ROW_HEIGHT: f32 = 48.0;
+pub(crate) const VIRTUAL_ROW_COUNT: usize = 100_000;
+pub(crate) const VIRTUAL_ROW_HEIGHT: f32 = 36.0;
+pub(crate) const AUTO_SCROLL_HZ: u32 = 120;
+pub(crate) const AUTO_SCROLL_STEP_PX: f32 = 2.0;
 
 fn scenario() -> String {
     std::env::var("RIODE_BENCH_SCENARIO").unwrap_or_default()
@@ -22,15 +22,15 @@ fn selected_parameter(name: &str, default: usize) -> usize {
         .unwrap_or(default)
 }
 
-pub fn is_scrollview_scale() -> bool {
+pub(crate) fn is_scrollview_scale() -> bool {
     scenario() == "scroll.scenario.scrollview_scale"
 }
 
-pub fn is_virtual_scroll() -> bool {
+pub(crate) fn is_virtual_scroll() -> bool {
     scenario() == "scroll.scenario.virtual_scroll"
 }
 
-pub fn scrollview_row_count() -> usize {
+pub(crate) fn scrollview_row_count() -> usize {
     if is_scrollview_scale() {
         selected_parameter("scrollview_logical_rows", SCROLL_VIEW_ROW_COUNT)
     } else {
@@ -38,7 +38,7 @@ pub fn scrollview_row_count() -> usize {
     }
 }
 
-pub fn virtual_row_count() -> usize {
+pub(crate) fn virtual_row_count() -> usize {
     if is_scrollview_scale() {
         VIRTUAL_ROW_COUNT
     } else {
@@ -77,7 +77,7 @@ pub fn VirtualListWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoE
 
 #[component(name = "scroll_bench::LinearScrollRow")]
 pub fn LinearScrollRow(index: usize) -> impl IntoElement {
-    let color = if index % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC };
+    let color = if index.is_multiple_of(2) { 0xEDEFF3 } else { 0xE2E5EC };
     view! {
         <g row w=1200.0 h={SCROLL_VIEW_ROW_HEIGHT} fill={color}>
             <text s=14 color={0x0A0A0A}>
@@ -89,7 +89,7 @@ pub fn LinearScrollRow(index: usize) -> impl IntoElement {
 
 #[component(name = "scroll_bench::VirtualScrollRow")]
 pub fn VirtualScrollRow(index: usize) -> impl IntoElement {
-    let color = if index % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC };
+    let color = if index.is_multiple_of(2) { 0xEDEFF3 } else { 0xE2E5EC };
     view! {
         <g row w="fill" h={VIRTUAL_ROW_HEIGHT} fill={color}>
             <text s=14 color={0x0A0A0A}>

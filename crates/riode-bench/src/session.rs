@@ -27,7 +27,7 @@ use std::{
 /// Strict read-side copy of the current schema-2 summary.
 #[derive(Clone, Debug, Deserialize)]
 #[allow(dead_code)]
-pub(super) struct SummaryView {
+pub struct SummaryView {
     pub(super) schema_version: u32,
     pub(super) dropped_records: u64,
     pub(super) frame_count: usize,
@@ -54,13 +54,13 @@ pub(super) struct SummaryView {
 
 #[derive(Clone, Debug, Deserialize)]
 #[allow(dead_code)]
-pub(super) struct SemanticMetricView {
+pub struct SemanticMetricView {
     pub(super) distribution: DistributionView,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[allow(dead_code)]
-pub(super) struct DistributionView {
+pub struct DistributionView {
     pub(super) count: usize,
     pub(super) mean: f64,
     pub(super) min: f64,
@@ -73,7 +73,7 @@ pub(super) struct DistributionView {
 
 #[derive(Clone, Debug, Deserialize)]
 #[allow(dead_code)]
-pub(super) struct TimeseriesView {
+pub struct TimeseriesView {
     pub(super) sample_index: u64,
     pub(super) frame_id: u64,
     pub(super) value: f64,
@@ -81,7 +81,7 @@ pub(super) struct TimeseriesView {
 
 #[derive(Clone, Debug, Deserialize)]
 #[allow(dead_code)]
-pub(super) struct ProcessMemoryView {
+pub struct ProcessMemoryView {
     pub(super) source: String,
     pub(super) sample_count: usize,
     pub(super) baseline_bytes: u64,
@@ -93,19 +93,19 @@ pub(super) struct ProcessMemoryView {
 #[derive(Clone, Debug, Deserialize)]
 #[allow(dead_code)]
 #[serde(tag = "status", rename_all = "snake_case")]
-pub(super) enum MarkerAvailabilityView {
+pub enum MarkerAvailabilityView {
     Available,
     Unavailable { reason: String },
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[allow(dead_code)]
-pub(super) struct MilestoneView {
+pub struct MilestoneView {
     pub(super) elapsed_ns: u64,
     pub(super) origin: String,
 }
 
-pub(super) struct RunView {
+pub struct RunView {
     pub(super) metadata: OnceCell<Rc<MetadataView>>,
     pub(super) metadata_value: OnceCell<Rc<serde_json::Value>>,
     pub(super) summary: OnceCell<Rc<SummaryView>>,
@@ -122,25 +122,25 @@ pub(super) struct RunView {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum RunDataShape {
+pub enum RunDataShape {
     SummaryOnly,
     RawChunks,
 }
 
-pub(super) struct LegacyRunData {
+pub struct LegacyRunData {
     pub(super) values: BTreeMap<String, Vec<f64>>,
     pub(super) frame_times: BTreeMap<String, BTreeMap<u64, f64>>,
     pub(super) counters: BTreeMap<String, Vec<f64>>,
     pub(super) process_rss: Vec<f64>,
 }
 
-pub(super) struct LedgerRun {
+pub struct LedgerRun {
     pub(super) run_id: String,
     pub(super) metadata: Rc<serde_json::Value>,
     pub(super) group_key: String,
 }
 
-pub(super) struct RunLedger {
+pub struct RunLedger {
     pub(super) by_selection: BTreeMap<(String, String), Vec<LedgerRun>>,
 }
 
@@ -167,7 +167,7 @@ impl RunView {
 /// Typed read-side copy of the recorder's metadata schema.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[allow(dead_code)]
-pub(super) struct MetadataView {
+pub struct MetadataView {
     pub(super) schema_version: u32,
     pub(super) manifest_schema_version: u32,
     pub(super) manifest_git_blob: String,
@@ -211,13 +211,13 @@ pub(super) struct MetadataView {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[allow(dead_code)]
-pub(super) struct MetadataTimeseriesView {
+pub struct MetadataTimeseriesView {
     pub(super) metric: String,
     pub(super) every_frames: u64,
     pub(super) max_points: usize,
 }
 
-pub(super) struct StoreSession {
+pub struct StoreSession {
     root: PathBuf,
     db: RefCell<Option<BenchStore>>,
     run_ids: RefCell<Option<Rc<Vec<String>>>>,

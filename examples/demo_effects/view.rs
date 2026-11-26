@@ -21,6 +21,12 @@ impl InvertGlowEffect {
     }
 }
 
+impl Default for InvertGlowEffect {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ApplyGroupProp for InvertGlowEffect {
     fn apply_group(self, paint: &mut LayerPaint) {
         paint.composite = Some(match paint.composite.take() {
@@ -66,6 +72,12 @@ pub struct GoldBorderOverlay;
 impl GoldBorderOverlay {
     pub fn new() -> Self {
         Self
+    }
+}
+
+impl Default for GoldBorderOverlay {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

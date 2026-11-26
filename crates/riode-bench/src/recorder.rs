@@ -862,7 +862,7 @@ fn finish_process_cpu_measurement(
 }
 
 impl AppExtension for BenchExtension {
-    fn on_startup_phase(&mut self, phase: riode::app::StartupPhase, elapsed: std::time::Duration) {
+    fn on_startup_phase(&mut self, phase: riode::app::StartupPhase, elapsed: Duration) {
         let metric = match phase {
             riode::app::StartupPhase::Logging => "system.startup_logging_ns",
             riode::app::StartupPhase::Window => "system.startup_window_ns",
@@ -903,7 +903,7 @@ impl AppExtension for BenchExtension {
         let Some(ramp) = self.resize_ramp.as_mut() else {
             return;
         };
-        let sample_window_open = self.window.as_ref().map_or(true, |frame_window| {
+        let sample_window_open = self.window.as_ref().is_none_or(|frame_window| {
             frame_window.frames_seen >= frame_window.warmup_frames
         });
         if !sample_window_open {
@@ -1017,8 +1017,8 @@ impl AppExtension for BenchExtension {
             handle.send(Record::StartupFrame(duration_ns(diagnostics.timings.total)));
             self.startup_frames_seen += 1;
         }
-        if diagnostics.presented && !self.first_render {
-            if handle
+        if diagnostics.presented && !self.first_render
+            && handle
                 .milestone(Milestone::FirstRender, MilestoneOrigin::Engine)
                 .is_ok()
             {
@@ -1044,7 +1044,6 @@ impl AppExtension for BenchExtension {
                     }
                 }
             }
-        }
         // Always drain, including warmup frames, so warmup marker work cannot
         // leak into the measured interval.
         let marker_samples = riode::runtime::take_semantic_marker_samples();
@@ -1119,7 +1118,7 @@ impl AppExtension for BenchExtension {
         );
         Self::send_frame(handle, diagnostics);
         Self::send_semantic_markers(handle, marker_samples, &self.demanded_markers);
-        if frame_id == 1 || frame_id % RSS_SAMPLE_INTERVAL_FRAMES == 0 {
+        if frame_id == 1 || frame_id.is_multiple_of(RSS_SAMPLE_INTERVAL_FRAMES) {
             record_process_memory(handle);
             record_gpu_bytes(handle, diagnostics);
         }
@@ -1430,7 +1429,7 @@ fn writer_loop(
                 collect_frame_metrics(&frame, &mut metric_samples, demanded_frame_metrics.as_ref());
                 for policy in &timeseries_policy {
                     if policy.metric.starts_with("frame.")
-                        && frame_count as u64 % policy.every_frames == 0
+                        && (frame_count as u64).is_multiple_of(policy.every_frames)
                     {
                         if let Some(value) = frame_metric_value(&frame, &policy.metric) {
                             let points = timeseries.entry(policy.metric.clone()).or_default();
@@ -1476,8 +1475,8 @@ fn writer_loop(
                         process_uss_samples.push(*bytes);
                     }
                 }
-                if event.kind == "counter" && event.name.starts_with("system.") {
-                    if demanded_metrics
+                if event.kind == "counter" && event.name.starts_with("system.")
+                    && demanded_metrics
                         .as_ref()
                         .is_none_or(|metrics| metrics.contains(&event.name))
                     {
@@ -1488,7 +1487,6 @@ fn writer_loop(
                                 .push(value);
                         }
                     }
-                }
                 let demanded_marker_counter =
                     if event.kind == "counter" && event.name.starts_with("marker.") {
                         let base_id = event
@@ -1514,7 +1512,7 @@ fn writer_loop(
                         }
                         for policy in &timeseries_policy {
                             if policy.metric == event.name
-                                && frame_count as u64 % policy.every_frames == 0
+                                && (frame_count as u64).is_multiple_of(policy.every_frames)
                             {
                                 let points = timeseries.entry(policy.metric.clone()).or_default();
                                 if points.len() < policy.max_points {

@@ -15,7 +15,7 @@ use crate::tree::TreeArena;
 
 #[derive(Default, Debug)]
 pub struct PointerOutcome {
-    pub hovered: Option<crate::foundation::Key>,
+    pub hovered: Option<Key>,
     pub captured: Option<NodeId>,
     pub dragging: bool,
     pub handled: bool,

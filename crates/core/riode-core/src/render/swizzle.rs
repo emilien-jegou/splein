@@ -39,7 +39,7 @@ pub fn swizzle_rgba_to_bgra(dst: &mut [u32], src: &[u32]) {
 // -----------------------------------------------------------------------------
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
-unsafe fn swizzle_avx2(dst: &mut [u32], src: &[u32], len: usize) {
+unsafe fn swizzle_avx2(dst: &mut [u32], src: &[u32], len: usize) { unsafe {
     use std::arch::x86_64::*;
 
     let chunks = len / 8;
@@ -67,14 +67,14 @@ unsafe fn swizzle_avx2(dst: &mut [u32], src: &[u32], len: usize) {
         let offset = chunks * 8;
         swizzle_scalar(&mut dst[offset..len], &src[offset..len], remainder);
     }
-}
+}}
 
 // -----------------------------------------------------------------------------
 // SSSE3 Kernel: 4 pixels (16 bytes / 128 bits) per cycle with unaligned load/store
 // -----------------------------------------------------------------------------
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "ssse3")]
-unsafe fn swizzle_ssse3(dst: &mut [u32], src: &[u32], len: usize) {
+unsafe fn swizzle_ssse3(dst: &mut [u32], src: &[u32], len: usize) { unsafe {
     use std::arch::x86_64::*;
 
     let chunks = len / 4;
@@ -98,7 +98,7 @@ unsafe fn swizzle_ssse3(dst: &mut [u32], src: &[u32], len: usize) {
         let offset = chunks * 4;
         swizzle_scalar(&mut dst[offset..len], &src[offset..len], remainder);
     }
-}
+}}
 
 // -----------------------------------------------------------------------------
 // ARM NEON Kernel (Apple Silicon / aarch64): 4 pixels (128 bits) per cycle

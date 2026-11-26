@@ -33,6 +33,6 @@ pub use ext_bridge::*;
 pub mod rasterizer;
 pub use rasterizer::*;
 pub mod shadow_ext;
-pub use shadow_ext::*;
+pub(crate) use shadow_ext::*;
 pub use shape::ShadowShape as ShadowShapeGeom;
 pub use types::ShadowShape;

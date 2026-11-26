@@ -1,7 +1,7 @@
 //! Distribution and deterministic bootstrap calculations.
 
 #[derive(Clone, Copy)]
-pub(super) struct Distribution {
+pub(crate) struct Distribution {
     pub(super) mean: f64,
     pub(super) min: f64,
     pub(super) p50: f64,
@@ -11,7 +11,7 @@ pub(super) struct Distribution {
     pub(super) max: f64,
 }
 
-pub(super) fn distribution(values: &[f64]) -> Distribution {
+pub(crate) fn distribution(values: &[f64]) -> Distribution {
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
     let percentile = |p: f64| {
@@ -33,7 +33,7 @@ pub(super) fn distribution(values: &[f64]) -> Distribution {
 ///
 /// The interval reflects within-run temporal variation, not machine-to-machine
 /// or run-to-run variance. Callers should not treat it as a regression gate.
-pub(super) fn bootstrap_median_delta_ci(
+pub(crate) fn bootstrap_median_delta_ci(
     baseline: &[f64],
     candidate: &[f64],
     metric: &str,
@@ -62,7 +62,7 @@ pub(super) fn bootstrap_median_delta_ci(
 }
 
 /// Paired bootstrap over independent run-level median deltas, not frame samples.
-pub(super) fn bootstrap_paired_run_median_ci(deltas: &[f64], metric: &str) -> (f64, f64) {
+pub(crate) fn bootstrap_paired_run_median_ci(deltas: &[f64], metric: &str) -> (f64, f64) {
     const RESAMPLES: usize = 10_000;
     let mut seed = 0x517cc1b727220a95_u64;
     for byte in metric.bytes() {
@@ -86,7 +86,7 @@ pub(super) fn bootstrap_paired_run_median_ci(deltas: &[f64], metric: &str) -> (f
     (percentile(0.025), percentile(0.975))
 }
 
-pub(super) fn sample_blocks(
+pub(crate) fn sample_blocks(
     values: &[f64],
     block_len: usize,
     rng: &mut BootstrapRng,
@@ -104,12 +104,12 @@ pub(super) fn sample_blocks(
     }
 }
 
-pub(super) fn median(values: &mut Vec<f64>) -> f64 {
+pub(crate) fn median(values: &mut Vec<f64>) -> f64 {
     values.sort_by(f64::total_cmp);
     values[(values.len() - 1) / 2]
 }
 
-pub(super) struct BootstrapRng(pub(super) u64);
+pub(crate) struct BootstrapRng(pub(super) u64);
 
 impl BootstrapRng {
     fn index(&mut self, len: usize) -> usize {

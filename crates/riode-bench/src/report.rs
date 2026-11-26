@@ -4,12 +4,12 @@ use super::*;
 use serde::Serialize;
 
 #[derive(Clone, Default)]
-pub(super) struct ReportFrame {
+pub struct ReportFrame {
     pub(super) record: FrameRecord,
     pub(super) metrics: BTreeMap<String, f64>,
 }
 
-pub(super) fn run_report(
+pub fn run_report(
     session: &StoreSession,
     report: &Report,
     format: cli::OutputFormat,
@@ -17,7 +17,7 @@ pub(super) fn run_report(
     run_report_mode(session, report, format, false)
 }
 
-pub(super) fn run_report_overview(session: &StoreSession, report: &Report) -> Result<(), String> {
+pub fn run_report_overview(session: &StoreSession, report: &Report) -> Result<(), String> {
     if report.overview_metrics.is_empty() {
         return Ok(());
     }
@@ -55,7 +55,7 @@ fn run_report_mode(
             excluded.push((run_id.to_string(), format!("status={status}")));
             continue;
         }
-        if let Err(reason) = super::validate_run_in_store(&store, run_id, false) {
+        if let Err(reason) = validate_run_in_store(&store, run_id, false) {
             excluded.push((run_id.to_string(), format!("invalid run: {reason}")));
             continue;
         }
@@ -207,14 +207,10 @@ fn project_report(
                     let percentiles = report
                         .percentiles
                         .iter()
-                        .filter_map(|percentile| {
-                            (!values.is_empty()).then(|| {
-                                (
+                        .filter(|&percentile| (!values.is_empty())).map(|percentile| (
                                     format!("p{percentile}"),
                                     quantile(&values, *percentile as f64 / 100.0),
-                                )
-                            })
-                        })
+                                ))
                         .collect();
                     let unit = (metric_id.starts_with("frame.")
                         || metric_id.starts_with("marker."))
@@ -313,7 +309,7 @@ fn render_report_text(projection: &ReportProjection, report: &Report) {
                 row
             })
             .collect::<Vec<_>>();
-        super::print_text_table(&headings, &rows);
+        print_text_table(&headings, &rows);
     }
 }
 
@@ -358,7 +354,7 @@ fn render_report_overview(projection: &ReportProjection, report: &Report) {
         return;
     }
     println!("\n4. Report — {} | {}", projection.id, projection.title);
-    super::print_text_table(&headings, &rows);
+    print_text_table(&headings, &rows);
 }
 
 fn overview_scenario_and_rows(group: &str) -> (String, String) {
@@ -418,7 +414,7 @@ fn render_report_markdown(projection: &ReportProjection) {
     }
 }
 
-pub(super) fn display_database_path(path: &str) -> String {
+pub fn display_database_path(path: &str) -> String {
     std::env::var_os("HOME")
         .and_then(|home| std::path::Path::new(path).strip_prefix(home).ok())
         .map(|relative| format!("~/{}", relative.display()))
@@ -614,7 +610,7 @@ fn timeseries_events_view(summary: &session::SummaryView) -> Vec<EventRecord> {
     events
 }
 
-pub(super) fn timeseries_frames(summary: &serde_json::Value) -> Vec<ReportFrame> {
+pub fn timeseries_frames(summary: &serde_json::Value) -> Vec<ReportFrame> {
     let mut frames = BTreeMap::<u64, ReportFrame>::new();
     for (metric, points) in summary["timeseries"]
         .as_object()
@@ -700,7 +696,7 @@ fn timeseries_frames_view(summary: &session::SummaryView) -> Vec<ReportFrame> {
     frames.into_values().collect()
 }
 
-pub(super) fn bench_value_string(value: &BenchValue) -> String {
+pub fn bench_value_string(value: &BenchValue) -> String {
     match value {
         BenchValue::Bool(value) => value.to_string(),
         BenchValue::I64(value) => value.to_string(),
@@ -710,7 +706,7 @@ pub(super) fn bench_value_string(value: &BenchValue) -> String {
     }
 }
 
-pub(super) fn report_metric_values(
+pub fn report_metric_values(
     metric: &str,
     runs: &[(String, Vec<ReportFrame>, Vec<EventRecord>)],
 ) -> (Vec<f64>, Vec<f64>) {
@@ -721,7 +717,7 @@ pub(super) fn report_metric_values(
         if let Some(field) = frame_metric {
             let renderer = events.iter().find_map(|event| {
                 (event.kind == "metadata" && event.name == "backend_renderer")
-                    .then(|| match event.value.as_ref() {
+                    .then_some(match event.value.as_ref() {
                         Some(BenchValue::String(value)) => Some(value.as_str()),
                         _ => None,
                     })
@@ -778,7 +774,7 @@ pub(super) fn report_metric_values(
     (values, shares)
 }
 
-pub(super) fn quantile(values: &[f64], q: f64) -> f64 {
+pub fn quantile(values: &[f64], q: f64) -> f64 {
     let mut values = values.to_vec();
     values.sort_by(f64::total_cmp);
     let index =
@@ -787,13 +783,13 @@ pub(super) fn quantile(values: &[f64], q: f64) -> f64 {
 }
 
 fn report_duration_unit(metric: &ReportMetricProjection) -> Option<DurationUnit> {
-    (metric.unit == Some("ns")).then(|| super::duration_unit(&[metric.max.unwrap_or_default()]))
+    (metric.unit == Some("ns")).then(|| duration_unit(&[metric.max.unwrap_or_default()]))
 }
 
 fn format_report_value(metric: &str, value: f64, duration_unit: Option<DurationUnit>) -> String {
     if metric.ends_with("_ns") || metric.starts_with("marker.") {
         if let Some(unit) = duration_unit {
-            super::format_duration_ns_with_unit(value, unit)
+            format_duration_ns_with_unit(value, unit)
         } else {
             format!("{value:.2} ns")
         }

@@ -15,8 +15,8 @@ pub fn Page() -> impl IntoElement {
 
 pub fn build_ui() -> GroupElement {
     let active = use_signal(false);
-    let click_active = active.clone();
-    let center = riode::text::TextAlign::Center;
+    let click_active = active;
+    let center = text::TextAlign::Center;
 
     // Compile-only RSX probes for prop parsing and typed-expression fallback;
     // none of these builders is mounted.

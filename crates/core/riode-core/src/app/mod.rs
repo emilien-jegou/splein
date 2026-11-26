@@ -67,7 +67,7 @@ impl AppConfig {
         let phase_started = std::time::Instant::now();
         let event_loop = EventLoopBuilder::with_user_event()
             .build()
-            .unwrap_or_else(crate::app::runner::fail_display_init);
+            .unwrap_or_else(runner::fail_display_init);
         let proxy = event_loop.create_proxy();
         let window = Arc::new(
             WindowBuilder::new()

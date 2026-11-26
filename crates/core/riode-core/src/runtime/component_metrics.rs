@@ -11,7 +11,7 @@ static ENABLED: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     static FRAME: RefCell<BTreeMap<&'static str, Accumulator>> =
-        RefCell::new(BTreeMap::new());
+        const { RefCell::new(BTreeMap::new()) };
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -46,17 +46,17 @@ pub fn set_component_build_metrics_enabled(enabled: bool) {
     }
 }
 
-pub(crate) fn enabled() -> bool {
+pub fn enabled() -> bool {
     ENABLED.load(Ordering::Relaxed)
 }
 
-pub(crate) fn begin_frame() {
+pub fn begin_frame() {
     if enabled() {
         FRAME.with(|frame| frame.borrow_mut().clear());
     }
 }
 
-pub(crate) fn record(name: &'static str, duration: Duration) {
+pub fn record(name: &'static str, duration: Duration) {
     if !enabled() {
         return;
     }
@@ -70,7 +70,7 @@ pub(crate) fn record(name: &'static str, duration: Duration) {
     });
 }
 
-pub(crate) fn finish_frame() -> Vec<ComponentBuildMetric> {
+pub fn finish_frame() -> Vec<ComponentBuildMetric> {
     if !enabled() {
         return Vec::new();
     }

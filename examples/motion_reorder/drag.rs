@@ -8,18 +8,18 @@ use riode::prelude::*;
 
 /// The state the gesture needs, shared by every row.
 #[derive(Clone)]
-pub struct RowSpec {
+pub(super) struct RowSpec {
     pub label: String,
     pub drag: Rc<Drag>,
 }
 
 impl RowSpec {
-    pub fn new(label: String, drag: Rc<Drag>) -> Self {
+    pub(super) fn new(label: String, drag: Rc<Drag>) -> Self {
         Self { label, drag }
     }
 }
 
-pub struct Drag {
+pub(super) struct Drag {
     pub order: Signal<Vec<String>>,
     pub revision: Signal<u32>,
     pub held: Signal<Option<String>>,
@@ -36,7 +36,7 @@ pub struct Drag {
 
 impl Drag {
     /// Moves a row and bumps the revision each row's FLIP watches.
-    pub fn move_row(&self, from: usize, to: usize) {
+    pub(super) fn move_row(&self, from: usize, to: usize) {
         if from == to {
             return;
         }
@@ -48,7 +48,7 @@ impl Drag {
     }
 
     /// A row's current slot.
-    pub fn slot_of(&self, label: &str) -> usize {
+    pub(super) fn slot_of(&self, label: &str) -> usize {
         self.order
             .get()
             .iter()
@@ -57,12 +57,12 @@ impl Drag {
     }
 
     /// Every row's box this frame, in slot order.
-    pub fn slots(&self) -> Vec<ResolvedRect> {
+    pub(super) fn slots(&self) -> Vec<ResolvedRect> {
         self.list.child_rects()
     }
 
     /// The slot the pointer is asking for, by measuring rather than by arithmetic.
-    pub fn target_slot(&self, centre: f32) -> Option<usize> {
+    pub(super) fn target_slot(&self, centre: f32) -> Option<usize> {
         self.slots()
             .iter()
             .enumerate()

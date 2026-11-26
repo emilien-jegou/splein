@@ -189,14 +189,13 @@ pub fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
         if let NodeAttribute::Attribute(attr) = a {
             let key = node_name_string(&attr.key);
             reject_longhand(&tag, &key, &attr.key)?;
-            if key.starts_with('@') {
+            if let Some(name) = key.strip_prefix('@') {
                 if !matches!(tag.as_str(), "g" | "group" | "text") {
                     return Err(syn::Error::new_spanned(
                         &attr.key,
                         "view!: exposed attributes are unsupported on this element",
                     ));
                 }
-                let name = &key[1..];
                 if !is_prop_name(name) {
                     return Err(syn::Error::new_spanned(
                         &attr.key,

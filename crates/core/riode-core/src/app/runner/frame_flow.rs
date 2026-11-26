@@ -17,7 +17,7 @@ use crate::runtime::{Engine, FrameDiagnostics};
 ///
 /// `resize_to` overrides the viewport when the window geometry changed. Returns the
 /// wall-clock duration of the frame so the caller can keep pacing its frame budget.
-pub fn present_one(
+pub(crate) fn present_one(
     engine: &mut Engine,
     backend: &mut dyn Backend,
     extensions: &mut [Box<dyn AppExtension>],

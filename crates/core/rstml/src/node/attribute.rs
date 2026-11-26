@@ -133,11 +133,10 @@ impl KeyedAttribute {
     pub fn value(&self) -> Option<&Expr> {
         self.possible_value
             .to_value()
-            .map(|v| match &v.value {
+            .and_then(|v| match &v.value {
                 KVAttributeValue::Expr(expr) => Some(expr),
                 KVAttributeValue::InvalidBraced(_) => None,
             })
-            .flatten()
     }
 
     // Checks if error is about eof.

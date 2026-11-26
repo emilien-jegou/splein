@@ -49,16 +49,16 @@ impl Parse for Grammar {
             content.parse::<Token![,]>()?;
             content.parse::<Token![;]>()?;
             let value = content.parse()?;
-            super::model::Grammar::BoxSpacing { prop, ty, value }
+            Grammar::BoxSpacing { prop, ty, value }
         } else if grammar == "px" || grammar == "number" || grammar == "bool" {
             let prop = content.parse()?;
             content.parse::<Token![,]>()?;
             content.parse::<Token![;]>()?;
             let value = content.parse()?;
             match grammar.to_string().as_str() {
-                "px" => super::model::Grammar::Px { prop, value },
-                "number" => super::model::Grammar::Number { prop, value },
-                _ => super::model::Grammar::Boolean { prop, value },
+                "px" => Grammar::Px { prop, value },
+                "number" => Grammar::Number { prop, value },
+                _ => Grammar::Boolean { prop, value },
             }
         } else if grammar == "integer" {
             let prop = content.parse()?;
@@ -114,7 +114,7 @@ impl Parse for Grammar {
             content.parse::<Token![,]>()?;
             content.parse::<Token![;]>()?;
             let value = content.parse()?;
-            super::model::Grammar::Ratio { prop, value }
+            Grammar::Ratio { prop, value }
         } else if grammar == "numeric_unit" {
             let prop = content.parse()?;
             content.parse::<Token![,]>()?;
@@ -171,7 +171,7 @@ impl Parse for Grammar {
                 value,
             }
         } else if grammar == "passthrough" {
-            super::model::Grammar::Passthrough(content.parse()?)
+            Grammar::Passthrough(content.parse()?)
         } else {
             return Err(syn::Error::new(grammar.span(), "unknown literal grammar"));
         };

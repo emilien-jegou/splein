@@ -132,7 +132,7 @@ pub fn bake_src_impl(tokens: proc_macro::TokenStream) -> syn::Result<TokenStream
             }
             Ok((path, target_w, target_h))
         };
-    let (path, target_w, target_h) = syn::parse::Parser::parse2(parser, tokens.into())?;
+    let (path, target_w, target_h) = Parser::parse2(parser, tokens.into())?;
 
     let baked = if path.value().to_ascii_lowercase().ends_with(".svg") {
         bake_svg(&path.value(), target_w, target_h)?

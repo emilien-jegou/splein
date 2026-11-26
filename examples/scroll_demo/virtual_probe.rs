@@ -78,7 +78,7 @@ fn main() {
         renderer
             .render_scene_offscreen(engine.scene(), base, engine.current_damage())
             .expect("render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
 
         // Weigh the virtual row's band: how much of it is NOT background.
         let (x0, x1) = ((110.0 * scale) as usize, (w as f32 - 24.0 * scale) as usize);

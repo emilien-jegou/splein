@@ -8,7 +8,7 @@ use super::drag::{Drag, RowSpec};
 use super::row::RowProps;
 
 /// The list, whose rows are rebuilt whenever the order signal changes.
-pub fn list(drag: Rc<Drag>) -> impl IntoElement {
+pub(super) fn list(drag: Rc<Drag>) -> impl IntoElement {
     let rows = drag.order;
     let items = rows.map({
         let drag = Rc::clone(&drag);

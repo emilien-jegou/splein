@@ -7,4 +7,4 @@ pub mod view;
 pub use view::Page;
 
 // Emits `riode_component_root` and `riode_hot_version` for dynamic library loading
-riode::define_hot_ui!(view::Page);
+riode::define_hot_ui!(Page);
