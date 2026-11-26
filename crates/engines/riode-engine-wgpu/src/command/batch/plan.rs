@@ -16,7 +16,7 @@ use key::op_key;
 pub(crate) struct PlanStats {
     pub draws_before: usize,
     pub draws_after: usize,
-    pub reordered: usize,
+    pub merged: usize,
 }
 
 struct Item {
@@ -195,6 +195,11 @@ impl Batch {
     /// Second phase: partition draws into runs whose members are pairwise
     /// disjoint, sort each run by pipeline/clip key, and merge compatible
     /// draws into one range. Overlapping draws act as order barriers.
+    ///
+    /// Safety invariant: members of a run have disjoint (one-pixel-padded)
+    /// device bounds, so drawing them in any order produces identical pixels.
+    /// Runs are emitted in their original sequence, preserving painter order
+    /// across any overlap and across layer/target barriers.
     pub(crate) fn plan(&mut self) -> PlanStats {
         let ops = std::mem::take(&mut self.ops);
         let before = ops.len();
@@ -240,7 +245,7 @@ impl Batch {
         PlanStats {
             draws_before: before,
             draws_after: self.ops.len(),
-            reordered: merged,
+            merged,
         }
     }
 }

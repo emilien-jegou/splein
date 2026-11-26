@@ -81,7 +81,7 @@ impl WgpuRenderer {
             "raster.plan",
             format_args!(
                 "draws_before={} draws_after={} merged={}",
-                plan.draws_before, plan.draws_after, plan.reordered
+                plan.draws_before, plan.draws_after, plan.merged
             ),
         );
         let (upload_bytes, upload_cpu_ns) = self.flush_uploads(measure_renderer_timing);

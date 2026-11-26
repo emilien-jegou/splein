@@ -17,7 +17,31 @@ fn vert_bounds(positions: impl Iterator<Item = [f32; 2]>) -> ResolvedRect {
     ResolvedRect::new(min[0], min[1], max[0] - min[0], max[1] - min[1])
 }
 
+/// Conservative one-device-pixel outset. Two quads that only touch at an
+/// edge can still share a rasterized sample along that edge; inflating keeps
+/// them ordered.
+fn padded(rect: ResolvedRect) -> ResolvedRect {
+    if rect.is_empty() {
+        return rect;
+    }
+    ResolvedRect::new(
+        rect.x - 1.0,
+        rect.y - 1.0,
+        rect.width + 2.0,
+        rect.height + 2.0,
+    )
+}
+
 pub(super) fn op_bounds(
+    op: &Op,
+    rect: &[RectVertex],
+    glyph: &[GlyphVertex],
+    image: &[ImageVertex],
+) -> ResolvedRect {
+    padded(raw_bounds(op, rect, glyph, image))
+}
+
+fn raw_bounds(
     op: &Op,
     rect: &[RectVertex],
     glyph: &[GlyphVertex],

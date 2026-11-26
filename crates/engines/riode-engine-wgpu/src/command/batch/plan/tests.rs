@@ -132,3 +132,84 @@ fn layer_ops_are_barriers_and_vertex_ranges_are_remapped() {
     }
     assert_eq!(batch.rect_verts.len(), 2);
 }
+
+#[test]
+fn edge_touching_quads_stay_ordered() {
+    let mut batch = Batch::new();
+    push_glyph_quad(&mut batch, 0.0, 0.0, None);
+    push_glyph_quad(&mut batch, 10.0, 0.0, None);
+    batch.plan();
+    assert_eq!(
+        batch.ops.len(),
+        2,
+        "edge-sharing quads must not be reordered across a shared raster sample"
+    );
+}
+
+#[test]
+fn overlapping_quads_never_change_relative_order() {
+    let mut batch = Batch::new();
+    let mut rects = Vec::new();
+    let mut state = 0x9E3779B97F4A7C15u64;
+    let mut next = |limit: f32| {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((state >> 33) as f32 / (u32::MAX >> 1) as f32) * limit
+    };
+    for id in 0..40u32 {
+        let x = next(180.0);
+        let y = next(140.0);
+        let w = 8.0 + next(30.0);
+        let h = 8.0 + next(30.0);
+        rects.push(ResolvedRect::new(x, y, w, h));
+        let start = batch.glyph_verts.len() as u32;
+        for [dx, dy] in [[0.0, 0.0], [w, 0.0], [0.0, h], [w, 0.0], [w, h], [0.0, h]] {
+            batch.glyph_verts.push(GlyphVertex {
+                pos: [x + dx, y + dy],
+                uv: [0.0, 0.0],
+                color: [id as f32, 0.0, 0.0, 1.0],
+            });
+        }
+        batch.ops.push(Op::Glyphs {
+            start,
+            count: 6,
+            scissor: None,
+            linear: true,
+            page: 0,
+        });
+    }
+    batch.plan();
+
+    // Recover the original quad id of every output vertex block.
+    let mut output_order = Vec::new();
+    let mut index = 0;
+    while index < batch.glyph_verts.len() {
+        output_order.push(batch.glyph_verts[index].color[0] as usize);
+        index += 6;
+    }
+    assert_eq!(output_order.len(), 40, "every quad must survive");
+    let mut seen = [false; 40];
+    for id in &output_order {
+        assert!(!seen[*id], "quad emitted twice");
+        seen[*id] = true;
+    }
+
+    let position: Vec<usize> = {
+        let mut p = vec![0usize; 40];
+        for (slot, id) in output_order.iter().enumerate() {
+            p[*id] = slot;
+        }
+        p
+    };
+    for i in 0..40 {
+        for j in (i + 1)..40 {
+            if rects[i].intersects(&rects[j]) {
+                assert!(
+                    position[i] < position[j],
+                    "overlapping quads {i},{j} were reordered"
+                );
+            }
+        }
+    }
+}
