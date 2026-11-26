@@ -38,7 +38,13 @@ pub enum HitTest {
 pub fn hit_chain(arena: &TreeArena, root: NodeId, point: Point) -> Vec<HitNode> {
     let mut out = Vec::new();
     if arena.is_valid(root) {
-        collect(arena, root, Transform::IDENTITY, None, point, &mut out);
+        collect(
+            arena,
+            root,
+            Transform::IDENTITY,
+            HitQuery { point, clip: None },
+            &mut out,
+        );
     }
     out
 }
@@ -62,14 +68,22 @@ fn contains_clipped(bounds: &ResolvedRect, clip: Option<ResolvedRect>, point: Po
 /// when one of its descendants was hit, because the point has to lie inside the ancestor for
 /// the descendant to be visible at all; that is what makes the result a chain rather than a
 /// single node, and it is what lets a press bubble.
+struct HitQuery {
+    point: Point,
+    clip: Option<ResolvedRect>,
+}
+
 fn collect(
     arena: &TreeArena,
     id: NodeId,
     parent_tx: Transform,
-    active_clip: Option<ResolvedRect>,
-    point: Point,
+    query: HitQuery,
     out: &mut Vec<HitNode>,
 ) -> bool {
+    let HitQuery {
+        point,
+        clip: active_clip,
+    } = query;
     // Passthrough nodes are invisible to collision themselves, but their children
     // are still hittable: the node never joins the chain, so it can neither
     // swallow input nor observe it (DOM `pointer-events: none` semantics).
@@ -121,14 +135,32 @@ fn collect(
     let mut deepest: Option<(NodeId, ResolvedRect)> = None;
 
     for (_, child_id) in above {
-        if collect(arena, child_id, child_tx, next_clip, point, out) {
+        if collect(
+            arena,
+            child_id,
+            child_tx,
+            HitQuery {
+                point,
+                clip: next_clip,
+            },
+            out,
+        ) {
             deepest = out.first().map(|h| (h.id, h.bounds));
             break;
         }
     }
     if deepest.is_none() {
         for child_id in flow.into_iter().rev() {
-            if collect(arena, child_id, child_tx, next_clip, point, out) {
+            if collect(
+                arena,
+                child_id,
+                child_tx,
+                HitQuery {
+                    point,
+                    clip: next_clip,
+                },
+                out,
+            ) {
                 deepest = out.first().map(|h| (h.id, h.bounds));
                 break;
             }
@@ -136,7 +168,16 @@ fn collect(
     }
     if deepest.is_none() {
         for (_, child_id) in below {
-            if collect(arena, child_id, child_tx, next_clip, point, out) {
+            if collect(
+                arena,
+                child_id,
+                child_tx,
+                HitQuery {
+                    point,
+                    clip: next_clip,
+                },
+                out,
+            ) {
                 deepest = out.first().map(|h| (h.id, h.bounds));
                 break;
             }

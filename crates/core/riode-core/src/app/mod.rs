@@ -184,15 +184,15 @@ impl AppConfig {
                 extension.on_backend_startup_phase(timing);
             }
         }
-        crate::hot_reload::console::startup(
-            dev_console,
-            &self.title,
+        crate::hot_reload::console::startup(crate::hot_reload::console::StartupInfo {
+            mode: dev_console,
+            title: &self.title,
             build_engine,
-            &backend_info,
-            watch_dir.as_deref(),
+            backend: &backend_info,
+            watching: watch_dir.as_deref(),
             hot_reload,
-            startup_started.elapsed(),
-        );
+            elapsed: startup_started.elapsed(),
+        });
 
         run_event_loop(
             event_loop,

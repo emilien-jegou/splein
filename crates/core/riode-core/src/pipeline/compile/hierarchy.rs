@@ -144,14 +144,7 @@ pub fn compile_node_hierarchy(
             Some(paint),
             &layer,
         );
-        emit_node_content(
-            node_mut,
-            chunk,
-            resize_window,
-            abs_origin.y,
-            Some(paint),
-            &layer,
-        );
+        emit_node_content(node_mut, chunk, resize_window, abs_origin.y);
     }
     // Hoisted single copy (see bounds.rs): per-index `children()` calls
     // rebuild the whole child list N+1 times per node per frame.

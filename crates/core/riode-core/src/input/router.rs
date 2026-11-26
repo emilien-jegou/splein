@@ -39,6 +39,12 @@ pub struct PointerRouter {
     pub(crate) root: Option<NodeId>,
 }
 
+#[derive(Clone, Copy)]
+struct DeliverState {
+    position: Point,
+    held: bool,
+}
+
 impl PointerRouter {
     pub fn new() -> Self {
         Self {
@@ -194,8 +200,10 @@ impl PointerRouter {
                         &*arena,
                         captured,
                         |h, info| h.drag_step.as_ref().map(|f| f(info)),
-                        event.position,
-                        true,
+                        DeliverState {
+                            position: event.position,
+                            held: true,
+                        },
                     );
                     self.extend_active_selection(arena, event.position);
                 }
@@ -205,8 +213,10 @@ impl PointerRouter {
                     &*arena,
                     captured,
                     |h, info| h.drag_start.as_ref().map(|f| f(info)),
-                    event.position,
-                    true,
+                    DeliverState {
+                        position: event.position,
+                        held: true,
+                    },
                 );
                 self.pending_collapse = None;
                 self.extend_active_selection(arena, event.position);
@@ -216,8 +226,10 @@ impl PointerRouter {
                     &*arena,
                     captured,
                     |h, info| h.drag_step.as_ref().map(|f| f(info)),
-                    event.position,
-                    true,
+                    DeliverState {
+                        position: event.position,
+                        held: true,
+                    },
                 );
                 self.extend_active_selection(arena, event.position);
             }
@@ -251,8 +263,10 @@ impl PointerRouter {
                     &*arena,
                     captured,
                     |h, info| h.drag_end.as_ref().map(|f| f(info)),
-                    position,
-                    false,
+                    DeliverState {
+                        position,
+                        held: false,
+                    },
                 );
                 self.press_chain.clear();
                 self.pending_collapse = None;
@@ -323,9 +337,9 @@ impl PointerRouter {
             &crate::input::handlers::HandlerSet,
             &crate::input::event::DragInfo,
         ) -> Option<Propagation>,
-        position: Point,
-        held: bool,
+        state: DeliverState,
     ) -> bool {
+        let DeliverState { position, held } = state;
         let Some(target) = target else {
             return false;
         };

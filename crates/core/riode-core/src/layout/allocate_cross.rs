@@ -7,15 +7,26 @@ use crate::foundation::{Alignment, Size};
 /// The cross axis is orthogonal to flex distribution: for a vertical container it is
 /// width (which governs content wrapping), for a horizontal container it is height. The
 /// returned content size excludes margins; the offset includes the start margin.
+#[derive(Clone, Copy)]
+pub struct CrossMargins {
+    pub start: f32,
+    pub end: f32,
+}
+
+#[derive(Clone, Copy)]
+pub struct CrossFlags {
+    pub fixed: bool,
+    pub fill: bool,
+}
+
 pub fn resolve_child_cross(
     alignment: Alignment,
     parent_cross: f32,
     cross_size: Size,
     intrinsic_cross: f32,
-    m_start: f32,
-    m_end: f32,
+    margins: CrossMargins,
 ) -> (f32, f32) {
-    let m_total = m_start + m_end;
+    let m_total = margins.start + margins.end;
     let is_fill = cross_size.is_fill();
     let is_fixed = matches!(cross_size, Size::Fixed(_) | Size::Percent(_));
     // Fold assigns like Fill (take the parent's content width, then fold
@@ -35,10 +46,11 @@ pub fn resolve_child_cross(
         alignment,
         parent_cross,
         content + m_total,
-        m_start,
-        m_end,
-        is_fixed,
-        stretches,
+        margins,
+        CrossFlags {
+            fixed: is_fixed,
+            fill: stretches,
+        },
     );
     ((alloc - m_total).max(0.0), offset)
 }
@@ -48,11 +60,17 @@ pub fn resolve_cross_axis(
     alignment: Alignment,
     parent_cross: f32,
     child_outer_cross: f32,
-    m_start: f32,
-    m_end: f32,
-    child_is_fixed: bool,
-    child_is_fill: bool,
+    margins: CrossMargins,
+    flags: CrossFlags,
 ) -> (f32, f32) {
+    let CrossMargins {
+        start: m_start,
+        end: m_end,
+    } = margins;
+    let CrossFlags {
+        fixed: child_is_fixed,
+        fill: child_is_fill,
+    } = flags;
     if child_is_fill && parent_cross.is_finite() {
         return (parent_cross, m_start);
     }

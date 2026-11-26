@@ -2,7 +2,7 @@
 
 use crate::foundation::{Constraints, DamageRegion, ResolvedRect};
 use crate::layout::LayoutResult;
-use crate::pipeline::{commit_painted_bounds, CompileResult, DamagePlan};
+use crate::pipeline::{commit_painted_bounds, CompileResult, DamageOptions, DamagePlan};
 use crate::runtime::scheduler::FrameScheduler;
 use crate::runtime::{
     CompileDiagnostics, FrameDiagnostics, FrameTimings, InvalidationDiagnostics, LayoutDiagnostics,
@@ -159,8 +159,10 @@ pub fn run_frame_passes(
             root,
             removed.clone(),
             &scheduler.dirty_nodes_this_frame,
-            stats.laid_out,
-            scale_factor,
+            DamageOptions {
+                laid_out: stats.laid_out,
+                scale_factor,
+            },
         );
         for rect in plan.region.rects() {
             frame_damage.push(*rect);
@@ -225,8 +227,10 @@ pub fn run_frame_passes(
             root,
             scene,
             frame_damage,
-            viewport,
-            resize_window,
+            crate::pipeline::compile::CompileView {
+                viewport,
+                resize_window,
+            },
         )
     };
     crate::runtime::frame_trace::event(

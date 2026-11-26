@@ -33,6 +33,21 @@ use std::sync::Arc;
 
 /// Shaping-adjacent helpers on the declarative config: pure functions of the
 /// config plus a shaping context, shared by the leaf's measure/refit paths.
+/// Paint-time shaping intent.
+#[derive(Clone, Copy)]
+pub struct PaintShape {
+    pub fit_width: bool,
+    pub resolved_width: f32,
+    pub resize_window: bool,
+}
+
+/// Measure-time width flags.
+#[derive(Clone, Copy)]
+pub struct WrapFlags {
+    pub for_height: bool,
+    pub resize_window: bool,
+}
+
 impl TextConfig {
     /// Shapes this run under constraints, returning its intrinsic size and layout.
     pub fn measure(
@@ -68,20 +83,18 @@ impl TextConfig {
         &self,
         rt: &crate::text::TextContext,
         cached: Option<Arc<TextLayout>>,
-        fit_width: bool,
-        resolved_width: f32,
-        resize_window: bool,
+        shape: PaintShape,
     ) -> Arc<TextLayout> {
         cached.unwrap_or_else(|| {
-            let max_w = if fit_width {
+            let max_w = if shape.fit_width {
                 f32::INFINITY
             } else {
-                resolved_width.max(1.0)
+                shape.resolved_width.max(1.0)
             };
             rt.shape_config(
                 self,
                 Constraints::loose(max_w, f32::INFINITY),
-                resize_window,
+                shape.resize_window,
             )
         })
     }
@@ -156,9 +169,12 @@ impl TextLeaf {
         style_width: Size,
         rt: &crate::text::TextContext,
         constraints: Constraints,
-        for_height: bool,
-        resize_window: bool,
+        flags: WrapFlags,
     ) -> f32 {
+        let WrapFlags {
+            for_height,
+            resize_window,
+        } = flags;
         // When the width is already resolved (tight), reuse it directly instead of
         // re-applying the sizing intent, which would double-count Fill/Percent and
         // ignore a wrapped cross size.
@@ -283,8 +299,10 @@ impl Primitive for TextLeaf {
             style.width,
             text.as_ref(),
             ctx.constraints,
-            ctx.for_height,
-            ctx.resize_window,
+            WrapFlags {
+                for_height: ctx.for_height,
+                resize_window: ctx.resize_window,
+            },
         );
         let effective = Constraints {
             min_width: 0.0,
@@ -341,9 +359,11 @@ impl Primitive for TextLeaf {
         let layout = config.resolve_paint_layout(
             crate::text::shared_text().as_ref(),
             slot.borrow().cached_layout.clone(),
-            style.width.is_fit(),
-            (bounds.width - style.padding.horizontal()).max(0.0),
-            ctx.resize_window(),
+            PaintShape {
+                fit_width: style.width.is_fit(),
+                resolved_width: (bounds.width - style.padding.horizontal()).max(0.0),
+                resize_window: ctx.resize_window(),
+            },
         );
 
         let pad = style.padding;

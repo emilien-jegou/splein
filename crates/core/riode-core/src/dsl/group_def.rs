@@ -11,7 +11,7 @@ use crate::input::handlers::NodeHandlers;
 use crate::input::{HandlerSet, HitTest};
 use crate::reactive::Observer;
 use crate::reactive::ReactiveRuntime;
-use crate::tree::binding::{DynamicBindings, NodeBindings};
+use crate::tree::binding::{DynamicBindings, GroupLayoutTarget, NodeBindings};
 use crate::tree::{DirtyFlags, LayoutNode, NodeId, NodeKind, SubscriberRouter, TreeArena};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -185,19 +185,19 @@ impl GroupDef {
             }
             let b = n.state.core.bindings.clone();
             let _ = b.update_layout(&mut n.style.width, &mut n.style.height);
-            let _ = b.update_group_layout(
-                &mut n.style.margin,
-                &mut n.style.padding,
-                &mut n.style.layout,
-                &mut n.style.clip,
-                &mut n.style.is_absolute,
-                &mut n.style.anchor,
-                &mut n.style.aspect_ratio,
-                &mut n.style.scrollable,
-                &mut n.style.overscroll,
-                &mut n.style.isolate_children,
-                &mut n.style.is_overlay,
-            );
+            let _ = b.update_group_layout(&mut GroupLayoutTarget {
+                margin: &mut n.style.margin,
+                padding: &mut n.style.padding,
+                layout: &mut n.style.layout,
+                clip: &mut n.style.clip,
+                is_absolute: &mut n.style.is_absolute,
+                anchor: &mut n.style.anchor,
+                aspect_ratio: &mut n.style.aspect_ratio,
+                scrollable: &mut n.style.scrollable,
+                overscroll: &mut n.style.overscroll,
+                isolate_children: &mut n.style.isolate_children,
+                is_overlay: &mut n.style.is_overlay,
+            });
             let _ = b.update_presence(&mut n.state.core.presence);
             if m_sub.is_some() {
                 runtime.borrow_mut().pop_observer();

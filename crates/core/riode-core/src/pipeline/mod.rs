@@ -49,4 +49,4 @@ pub mod damage;
 
 pub use bounds::commit_painted_bounds;
 pub use compile::{compile_scene_instrumented, CompileResult};
-pub use damage::DamagePlan;
+pub use damage::{DamageOptions, DamagePlan};

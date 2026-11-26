@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::dsl::element::Element;
 use crate::dsl::reconciler::reconcile;
-use crate::dsl::reconciler::replace_child;
+use crate::dsl::reconciler::{replace_child, ChildSlot};
 use crate::dsl::IntoElement;
 use crate::foundation::{Color, DamageRegion, Key, Point, ResolvedRect, Transform};
 use crate::hot_reload::{HotReload, HotReloadStats, ReloadReport, SharedFactory};
@@ -433,8 +433,7 @@ impl Engine {
                 &self.scheduler.runtime,
                 &mut self.scheduler.arena,
                 &mut self.scheduler.router,
-                parent,
-                slot,
+                ChildSlot { parent, slot },
                 element,
             )
         }));

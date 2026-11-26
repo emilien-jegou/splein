@@ -179,8 +179,7 @@ pub fn compute_child_desired(
         arena,
         child_id,
         constraints,
-        parent_width,
-        parent_height,
+        (parent_width, parent_height),
         false,
     )
 }
@@ -196,8 +195,7 @@ pub(crate) fn compute_child_desired_for_height(
         arena,
         child_id,
         constraints,
-        parent_width,
-        parent_height,
+        (parent_width, parent_height),
         true,
     )
 }
@@ -206,10 +204,10 @@ fn compute_child_desired_inner(
     arena: &mut TreeArena,
     child_id: NodeId,
     constraints: Constraints,
-    parent_width: Option<f32>,
-    parent_height: Option<f32>,
+    parent: (Option<f32>, Option<f32>),
     for_height: bool,
 ) -> DesiredSize {
+    let (parent_width, parent_height) = parent;
     if arena.get(child_id).state.core.presence == LayoutPresence::Absent {
         return DesiredSize {
             width: 0.0,

@@ -10,7 +10,7 @@ use smallvec::SmallVec;
 
 use crate::foundation::Constraints;
 use crate::foundation::{Alignment, Distribution, Gap, Padding, Point, ResolvedRect};
-use crate::layout::allocate_cross::resolve_child_cross;
+use crate::layout::allocate_cross::{resolve_child_cross, CrossMargins};
 use crate::layout::allocate_main::{allocate_main_axis, MainAxisItems};
 use crate::layout::engine::layout_node_full;
 use crate::layout::measure::{compute_child_desired, compute_child_desired_for_height};
@@ -207,8 +207,16 @@ pub(crate) fn layout_wrapped_horizontal(
                 crate::foundation::Size::Percent(_) => content_h,
                 _ => band_outer,
             };
-            let (content, offset) =
-                resolve_child_cross(align, parent, height_intent, intrinsics[k], m_top, m_bottom);
+            let (content, offset) = resolve_child_cross(
+                align,
+                parent,
+                height_intent,
+                intrinsics[k],
+                CrossMargins {
+                    start: m_top,
+                    end: m_bottom,
+                },
+            );
             let rect = ResolvedRect::new(
                 pad.left + cursor + m_start,
                 pad.top + line_y + offset,
@@ -337,8 +345,16 @@ pub(crate) fn layout_wrapped_vertical(
             };
             // `resolve_child_cross` is axis-agnostic: parent band, intent,
             // intrinsic, margins in axis order.
-            let (content, offset) =
-                resolve_child_cross(align, parent, width_intent, intrinsics[k], m_left, m_right);
+            let (content, offset) = resolve_child_cross(
+                align,
+                parent,
+                width_intent,
+                intrinsics[k],
+                CrossMargins {
+                    start: m_left,
+                    end: m_right,
+                },
+            );
             let rect = ResolvedRect::new(
                 pad.left + col_x + offset,
                 pad.top + cursor + m_top,

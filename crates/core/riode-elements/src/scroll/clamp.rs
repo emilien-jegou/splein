@@ -17,6 +17,15 @@ pub(crate) struct ScrollPump {
     pub cell: Weak<ScrollClamp>,
 }
 
+#[derive(Clone, Copy)]
+struct ThumbMetrics {
+    view_extent: f32,
+    content_extent: f32,
+    max: f32,
+    current: f32,
+    dt: f32,
+}
+
 impl ScrollPump {
     fn live(cell: &ScrollClamp) -> bool {
         if cell.fling.get() != 0.0 {
@@ -180,18 +189,24 @@ impl ScrollClamp {
             self.idle.set(self.idle.get() + dt);
         }
         if self.thumbs {
-            self.update_thumbs(view_extent, content_extent, max, current, dt);
+            self.update_thumbs(ThumbMetrics {
+                view_extent,
+                content_extent,
+                max,
+                current,
+                dt,
+            });
         }
     }
 
-    fn update_thumbs(
-        &self,
-        view_extent: f32,
-        content_extent: f32,
-        max: f32,
-        current: f32,
-        dt: f32,
-    ) {
+    fn update_thumbs(&self, metrics: ThumbMetrics) {
+        let ThumbMetrics {
+            view_extent,
+            content_extent,
+            max,
+            current,
+            dt,
+        } = metrics;
         let lane = (view_extent - 2.0 * THUMB_EDGE).max(0.0);
         // Total by construction: `f32::clamp` PANICS on inverted bounds, and a
         // resize transient can hand this a viewport smaller than THUMB_MIN

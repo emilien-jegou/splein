@@ -6,7 +6,7 @@ use crate::foundation::{
     Constraints, Direction, Distribution, FlowWrap, Point, ResolvedRect, Size,
 };
 use crate::layout::allocate_absolute::resolve_absolute_child;
-use crate::layout::allocate_cross::resolve_child_cross;
+use crate::layout::allocate_cross::{resolve_child_cross, CrossMargins};
 use crate::layout::allocate_main::{allocate_main_axis, MainAxisItems};
 use crate::layout::measure::{
     compute_child_desired, compute_intrinsic, compute_intrinsic_with_constraints,
@@ -191,8 +191,10 @@ fn perform_node_layout(
                     content_w,
                     width_intent,
                     intrinsic_cross,
-                    m.left,
-                    m.right,
+                    CrossMargins {
+                        start: m.left,
+                        end: m.right,
+                    },
                 );
                 cross_content.push(content);
                 cross_offset.push(pad.left + offset);
@@ -338,8 +340,10 @@ fn perform_node_layout(
                     content_h,
                     height_intent,
                     intrinsic_cross,
-                    m.top,
-                    m.bottom,
+                    CrossMargins {
+                        start: m.top,
+                        end: m.bottom,
+                    },
                 );
                 cross_content[i] = content;
                 cross_offset[i] = pad.top + offset;

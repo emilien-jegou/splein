@@ -89,10 +89,7 @@ pub fn emit_node_content(
     chunk: &mut SceneChunk,
     resize_window: bool,
     abs_origin_y: f32,
-    paint: Option<ResolvedRect>,
-    _layer: &NodeLayer,
 ) {
-    let _ = paint;
     if !node.kind.is_leaf() {
         return;
     }

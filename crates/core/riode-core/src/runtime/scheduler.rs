@@ -9,6 +9,7 @@ use crate::foundation::{Constraints, Key, Point};
 use crate::layout::{layout_node_full, LayoutResult};
 use crate::reactive::{Observer, ReactiveRuntime, SubscriberId};
 use crate::runtime::boundary::{collect_layout_boundaries, prune_nested_boundaries};
+use crate::tree::binding::GroupLayoutTarget;
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId, SubscriberRouter};
 
@@ -199,19 +200,19 @@ impl FrameScheduler {
                 let n = self.arena.get_mut(node);
                 let layout_changed =
                     bindings.update_layout(&mut n.style.width, &mut n.style.height);
-                let group_layout_changed = bindings.update_group_layout(
-                    &mut n.style.margin,
-                    &mut n.style.padding,
-                    &mut n.style.layout,
-                    &mut n.style.clip,
-                    &mut n.style.is_absolute,
-                    &mut n.style.anchor,
-                    &mut n.style.aspect_ratio,
-                    &mut n.style.scrollable,
-                    &mut n.style.overscroll,
-                    &mut n.style.isolate_children,
-                    &mut n.style.is_overlay,
-                );
+                let group_layout_changed = bindings.update_group_layout(&mut GroupLayoutTarget {
+                    margin: &mut n.style.margin,
+                    padding: &mut n.style.padding,
+                    layout: &mut n.style.layout,
+                    clip: &mut n.style.clip,
+                    is_absolute: &mut n.style.is_absolute,
+                    anchor: &mut n.style.anchor,
+                    aspect_ratio: &mut n.style.aspect_ratio,
+                    scrollable: &mut n.style.scrollable,
+                    overscroll: &mut n.style.overscroll,
+                    isolate_children: &mut n.style.isolate_children,
+                    is_overlay: &mut n.style.is_overlay,
+                });
                 let content_changed = match n.kind.primitive() {
                     Some(p) => p.update_bindings(&bindings),
                     None => false,

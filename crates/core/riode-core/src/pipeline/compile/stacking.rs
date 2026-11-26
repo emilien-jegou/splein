@@ -53,15 +53,28 @@ fn clips_imposed_by(
 }
 
 /// Recursively builds the stacking context tree and sorts negative/positive contexts.
+#[derive(Clone, Copy)]
+pub struct StackFrame<'a> {
+    pub parent_tx: Transform,
+    pub inherited: &'a crate::scene::chunk::InheritedClips,
+}
+
+pub struct StackWalk<'a> {
+    pub count: &'a mut usize,
+    pub bounds: &'a mut Vec<ResolvedRect>,
+}
+
 pub fn build_stacking_tree(
     arena: &TreeArena,
     parent_id: NodeId,
     current_ctx: &mut StackingContext,
-    parent_tx: Transform,
-    inherited: &crate::scene::chunk::InheritedClips,
-    count: &mut usize,
-    context_bounds: &mut Vec<ResolvedRect>,
+    frame: StackFrame<'_>,
+    walk: &mut StackWalk<'_>,
 ) {
+    let StackFrame {
+        parent_tx,
+        inherited,
+    } = frame;
     // This node's own clip applies to every descendant chunk spawned below it.
     let mut child_inherited = inherited.clone();
     {
@@ -90,7 +103,7 @@ pub fn build_stacking_tree(
         // keeps painter's order exactly: tree order, stable sort below.
         let own_window = child.style.clip || child.style.is_absolute;
         if child.creates_stacking_context() || isolate || own_window {
-            *count += 1;
+            *walk.count += 1;
             // The chunk origin is the child's rendered box origin, before its own transform.
             let child_origin = child_tx.transform_point(Point::ZERO);
             let abs_rect = ResolvedRect::new(
@@ -99,7 +112,7 @@ pub fn build_stacking_tree(
                 painted.width,
                 painted.height,
             );
-            context_bounds.push(abs_rect);
+            walk.bounds.push(abs_rect);
 
             let effective_z = child.paint_layer().z();
             let mut child_ctx = StackingContext::new(child_id, effective_z, child_origin);
@@ -108,10 +121,11 @@ pub fn build_stacking_tree(
                 arena,
                 child_id,
                 &mut child_ctx,
-                child_tx.multiply(&child.effective_transform()),
-                &child_inherited,
-                count,
-                context_bounds,
+                StackFrame {
+                    parent_tx: child_tx.multiply(&child.effective_transform()),
+                    inherited: &child_inherited,
+                },
+                walk,
             );
 
             if child.paint_layer() == crate::tree::node::PaintLayer::Below(effective_z) {
@@ -130,10 +144,11 @@ pub fn build_stacking_tree(
                 arena,
                 child_id,
                 current_ctx,
-                child_tx.multiply(&child.effective_transform()),
-                &child_inherited,
-                count,
-                context_bounds,
+                StackFrame {
+                    parent_tx: child_tx.multiply(&child.effective_transform()),
+                    inherited: &child_inherited,
+                },
+                walk,
             );
         }
     }

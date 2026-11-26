@@ -208,32 +208,105 @@ fn source_summary(paths: &[PathBuf], fallback: &Path) -> String {
     summary
 }
 
-pub(crate) fn startup(
-    mode: DevConsole,
-    title: &str,
-    build_engine: Option<&str>,
-    backend: &BackendStartupInfo,
-    watching: Option<&Path>,
-    hot_reload: bool,
-    elapsed: Duration,
-) {
+pub(crate) struct StartupInfo<'a> {
+    pub mode: DevConsole,
+    pub title: &'a str,
+    pub build_engine: Option<&'a str>,
+    pub backend: &'a BackendStartupInfo,
+    pub watching: Option<&'a Path>,
+    pub hot_reload: bool,
+    pub elapsed: Duration,
+}
+
+fn reset_session(elapsed: Duration) {
+    let mut state = spinner_state()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    state.session_started = Some(
+        Instant::now()
+            .checked_sub(elapsed)
+            .unwrap_or_else(Instant::now),
+    );
+    state.reloads = 0;
+    state.failed_builds = 0;
+    state.compact_errors = false;
+    state.last_failure = None;
+}
+
+fn print_backend_details(stderr: &mut impl Write, backend: &BackendStartupInfo) {
+    let mut stderr = stderr;
+    drop(writeln!(
+        stderr,
+        "  {} {}",
+        styled("36", &format!("{:<13}", "Renderer")),
+        backend.renderer
+    ));
+    if let Some(device) = backend.device.as_deref() {
+        drop(writeln!(
+            stderr,
+            "  {} {}",
+            styled("36", &format!("{:<13}", "Device")),
+            device
+        ));
+    }
+    if let Some(surface) = backend.surface.as_deref() {
+        drop(writeln!(
+            stderr,
+            "  {} {}",
+            styled("36", &format!("{:<13}", "Surface")),
+            surface
+        ));
+    }
+    if backend.software_rendering {
+        drop(writeln!(
+            stderr,
+            "{}",
+            styled("1;33", "⚠ Software rendering active · CPU device selected")
+        ));
+    }
+}
+
+fn print_watching(stderr: &mut impl Write, path: &Path, hot_reload: bool) {
+    let mut stderr = stderr;
+    drop(writeln!(
+        stderr,
+        "  {} {}{}",
+        styled("36", &format!("{:<13}", "Watching")),
+        relative_path(path),
+        if hot_reload {
+            styled("2", " (hot-reload)")
+        } else {
+            String::new()
+        }
+    ));
+}
+
+fn print_key_hints(stderr: &mut impl Write, hot_reload: bool) {
+    let mut stderr = stderr;
+    let hints = if hot_reload {
+        "r force reload · s compact/expand errors · q quit"
+    } else {
+        "s compact/expand errors · q quit"
+    };
+    if input_available() {
+        drop(writeln!(stderr, "  {}", styled("2", hints)));
+    }
+}
+
+pub(crate) fn startup(info: StartupInfo<'_>) {
+    let StartupInfo {
+        mode,
+        title,
+        build_engine,
+        backend,
+        watching,
+        hot_reload,
+        elapsed,
+    } = info;
     if !mode.enabled() {
         return;
     }
-    {
-        let mut state = spinner_state()
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        state.session_started = Some(
-            Instant::now()
-                .checked_sub(elapsed)
-                .unwrap_or_else(Instant::now),
-        );
-        state.reloads = 0;
-        state.failed_builds = 0;
-        state.compact_errors = false;
-        state.last_failure = None;
-    }
+    reset_session(elapsed);
     let mut stderr = io::stderr().lock();
     drop(writeln!(
         stderr,
@@ -261,61 +334,11 @@ pub(crate) fn startup(
             styled("36", &format!("{:<13}", "Build engine"))
         ));
     }
-    drop(writeln!(
-        stderr,
-        "  {} {}",
-        styled("36", &format!("{:<13}", "Renderer")),
-        backend.renderer
-    ));
-    if let Some(device) = backend.device.as_deref() {
-        drop(writeln!(
-            stderr,
-            "  {} {}",
-            styled("36", &format!("{:<13}", "Device")),
-            device
-        ));
-    }
-    if let Some(surface) = backend.surface.as_deref() {
-        drop(writeln!(
-            stderr,
-            "  {} {}",
-            styled("36", &format!("{:<13}", "Surface")),
-            surface
-        ));
-    }
+    print_backend_details(&mut stderr, backend);
     if let Some(path) = watching {
-        drop(writeln!(
-            stderr,
-            "  {} {}{}",
-            styled("36", &format!("{:<13}", "Watching")),
-            relative_path(path),
-            if hot_reload {
-                styled("2", " (hot-reload)")
-            } else {
-                String::new()
-            }
-        ));
+        print_watching(&mut stderr, path, hot_reload);
     }
-    if backend.software_rendering {
-        drop(writeln!(
-            stderr,
-            "{}",
-            styled("1;33", "⚠ Software rendering active · CPU device selected")
-        ));
-    }
-    if input_available() && hot_reload {
-        drop(writeln!(
-            stderr,
-            "  {}",
-            styled("2", "r force reload · s compact/expand errors · q quit")
-        ));
-    } else if input_available() {
-        drop(writeln!(
-            stderr,
-            "  {}",
-            styled("2", "s compact/expand errors · q quit")
-        ));
-    }
+    print_key_hints(&mut stderr, hot_reload);
     drop(writeln!(
         stderr,
         "\n{}  {} {}",

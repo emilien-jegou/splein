@@ -209,12 +209,12 @@ impl LayoutNode {
         active_clip.map_or(bounds, |clip| bounds.intersect(&clip))
     }
 
-    fn project_aa(tx: &Transform, x: f32, y: f32, w: f32, h: f32, pad: f32) -> ResolvedRect {
+    fn project_aa(tx: &Transform, rect: ResolvedRect, pad: f32) -> ResolvedRect {
         let corners = [
-            Point::new(x, y),
-            Point::new(x + w, y),
-            Point::new(x, y + h),
-            Point::new(x + w, y + h),
+            Point::new(rect.x, rect.y),
+            Point::new(rect.x + rect.width, rect.y),
+            Point::new(rect.x, rect.y + rect.height),
+            Point::new(rect.x + rect.width, rect.y + rect.height),
         ];
         let (mut min_x, mut min_y) = (f32::MAX, f32::MAX);
         let (mut max_x, mut max_y) = (f32::MIN, f32::MIN);
@@ -235,7 +235,7 @@ impl LayoutNode {
 
     pub fn compute_layout_bounds(&self, tx: &Transform) -> ResolvedRect {
         let (w, h) = (self.resolved_rect.width, self.resolved_rect.height);
-        Self::project_aa(tx, 0.0, 0.0, w, h, 0.0)
+        Self::project_aa(tx, ResolvedRect::new(0.0, 0.0, w, h), 0.0)
     }
 
     pub fn geo(&self) -> Geo {

@@ -13,7 +13,7 @@ use crate::tree::NodeId;
 use crate::tree::TreeArena;
 use context::compile_stacking_context;
 use counters::CompileCounters;
-use stacking::{build_stacking_tree, StackingContext};
+use stacking::{build_stacking_tree, StackFrame, StackWalk, StackingContext};
 
 /// Result of display list compilation detailing new work vs cached work.
 #[derive(Clone, Debug, Default)]
@@ -33,6 +33,13 @@ pub struct CompileResult {
     pub surface_draws: usize,
 }
 
+/// Viewport intent for a compilation pass.
+#[derive(Clone, Copy)]
+pub struct CompileView {
+    pub viewport: ResolvedRect,
+    pub resize_window: bool,
+}
+
 impl CompileResult {
     /// Compiles tree arena state into display list scene chunks.
     ///
@@ -45,8 +52,7 @@ impl CompileResult {
         root: NodeId,
         scene: &mut Scene,
         damage: &DamageRegion,
-        viewport: ResolvedRect,
-        resize_window: bool,
+        view: CompileView,
     ) -> Self {
         let (
             stacking_contexts_count,
@@ -54,7 +60,7 @@ impl CompileResult {
             cached_chunks_reused,
             context_bounds,
             counters,
-        ) = compile_scene_instrumented(arena, root, scene, damage, viewport, resize_window);
+        ) = compile_scene_instrumented(arena, root, scene, damage, view);
 
         Self {
             new_commands_emitted,
@@ -73,9 +79,12 @@ pub fn compile_scene_instrumented(
     root: NodeId,
     scene: &mut Scene,
     damage: &DamageRegion,
-    viewport: ResolvedRect,
-    resize_window: bool,
+    view: CompileView,
 ) -> (usize, usize, usize, Vec<ResolvedRect>, CompileCounters) {
+    let CompileView {
+        viewport,
+        resize_window,
+    } = view;
     scene.clear();
     let root_z = arena.get(root).style.z_index.level();
     let mut root_stack = StackingContext::new(root, root_z, Point::ZERO);
@@ -89,10 +98,14 @@ pub fn compile_scene_instrumented(
         arena,
         root,
         &mut root_stack,
-        root_tx,
-        &root_clips,
-        &mut stacking_contexts,
-        &mut context_bounds,
+        StackFrame {
+            parent_tx: root_tx,
+            inherited: &root_clips,
+        },
+        &mut StackWalk {
+            count: &mut stacking_contexts,
+            bounds: &mut context_bounds,
+        },
     );
     let (mut new_commands, mut cached_chunks) = (0, 0);
 

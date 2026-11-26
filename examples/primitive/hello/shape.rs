@@ -1,11 +1,10 @@
 // Responsibility: Measures and paints the hello primitive's text config.
 
-use riode::foundation::{Color, Constraints, IntrinsicSize, Point, ResolvedRect};
-use riode::scene::context::PaintContext;
+use riode::foundation::{Color, Constraints, IntrinsicSize, Point};
 use riode::text::config::TextConfig;
 use riode::text::context::TextContext;
 use riode::tree::binding::NodeBindings;
-use riode::tree::{LeafShape, MeasureCtx, NodeState, NodeStyle};
+use riode::tree::{LeafPaint, LeafShape, MeasureCtx, NodeState, NodeStyle};
 
 pub(super) struct HelloShape {
     pub shaping: TextContext,
@@ -26,14 +25,8 @@ impl LeafShape for HelloShape {
             .total_size
     }
 
-    fn paint(
-        &self,
-        config: &Self::Config,
-        _style: &NodeStyle,
-        _state: &mut NodeState,
-        ctx: &mut PaintContext,
-        bounds: ResolvedRect,
-    ) {
+    fn paint(&self, config: &Self::Config, input: LeafPaint<'_, '_, '_, '_>) {
+        let bounds = input.bounds;
         let constraints = Constraints {
             min_width: 0.0,
             max_width: bounds.width,
@@ -42,9 +35,9 @@ impl LeafShape for HelloShape {
         };
         let layout = self
             .shaping
-            .shape_config(config, constraints, ctx.resize_window());
-        ctx.mark_has_glyph_runs();
-        ctx.draw_glyphs(
+            .shape_config(config, constraints, input.ctx.resize_window());
+        input.ctx.mark_has_glyph_runs();
+        input.ctx.draw_glyphs(
             Point::new(bounds.x, bounds.y),
             layout.run.clone(),
             config.color,

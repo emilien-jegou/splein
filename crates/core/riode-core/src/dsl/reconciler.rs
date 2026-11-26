@@ -24,14 +24,20 @@ pub fn reconcile(
 ///
 /// The surgical primitive behind component-scoped reloads: only the named slot is
 /// re-reconciled, so siblings keep their `NodeId`s, layout caches, and state.
+#[derive(Clone, Copy)]
+pub struct ChildSlot {
+    pub parent: NodeId,
+    pub slot: usize,
+}
+
 pub fn replace_child(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
     arena: &mut TreeArena,
     router: &mut SubscriberRouter,
-    parent: NodeId,
-    slot: usize,
+    slot: ChildSlot,
     element: Element,
 ) -> NodeId {
+    let ChildSlot { parent, slot } = slot;
     let key = element.key();
     let mut children: Vec<NodeId> = arena.children(parent).into_iter().collect();
     let child = if slot < children.len() {

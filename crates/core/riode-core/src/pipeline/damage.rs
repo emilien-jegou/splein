@@ -13,6 +13,13 @@ pub struct DamagePlan {
     pub removed_rects: Vec<ResolvedRect>,
 }
 
+/// Frame-level inputs for damage resolution.
+#[derive(Clone, Copy)]
+pub struct DamageOptions {
+    pub laid_out: bool,
+    pub scale_factor: f32,
+}
+
 impl DamagePlan {
     /// Computes damage regions, skipping un-mutated subtrees in O(M) when layout is clean.
     #[tracing::instrument(skip_all)]
@@ -21,9 +28,12 @@ impl DamagePlan {
         root: NodeId,
         removed_bounds: Vec<ResolvedRect>,
         dirty_nodes: &[NodeId],
-        laid_out: bool,
-        scale_factor: f32,
+        options: DamageOptions,
     ) -> Self {
+        let DamageOptions {
+            laid_out,
+            scale_factor,
+        } = options;
         let mut plan = Self {
             region: DamageRegion::new(),
             removed_rects: removed_bounds,
@@ -56,10 +66,12 @@ impl DamagePlan {
                     arena,
                     id,
                     parent_tx,
-                    root_clip,
-                    root_viewport,
-                    false,
-                    scale_factor,
+                    SpatialContext {
+                        clip: root_clip,
+                        viewport: root_viewport,
+                        ancestor_shifted: false,
+                        scale_factor,
+                    },
                     &mut plan.region,
                 );
             }
@@ -122,10 +134,12 @@ impl DamagePlan {
             arena,
             root,
             Transform::IDENTITY,
-            root_clip,
-            root_viewport,
-            false,
-            scale_factor,
+            SpatialContext {
+                clip: root_clip,
+                viewport: root_viewport,
+                ancestor_shifted: false,
+                scale_factor,
+            },
             &mut plan.region,
         );
         expand_nested_shifts(&mut plan);
@@ -316,19 +330,185 @@ fn ancestor_clipping(
     (clip, viewport)
 }
 
+#[derive(Clone, Copy)]
+struct SpatialContext {
+    clip: Option<ResolvedRect>,
+    viewport: Option<ResolvedRect>,
+    ancestor_shifted: bool,
+    scale_factor: f32,
+}
+
+fn frozen_subtree(arena: &TreeArena, id: NodeId, full: ResolvedRect, flow: ResolvedRect) -> bool {
+    let node = arena.get(id);
+    if node.state.core.subtree_static != Some(true) {
+        return false;
+    }
+    if node.state.core.dirty.intersects(
+        DirtyFlags::MEASURE
+            | DirtyFlags::LAYOUT
+            | DirtyFlags::PAINT
+            | DirtyFlags::SCROLL
+            | DirtyFlags::SUBTREE_DIRTY,
+    ) {
+        return false;
+    }
+    if node.state.paint.last_painted_bounds != Some(full) {
+        return false;
+    }
+    if node.state.paint.last_painted_flow != Some(flow) {
+        return false;
+    }
+    for child in arena.each_child(id) {
+        if arena.get(child).state.core.subtree_static != Some(true) {
+            return false;
+        }
+    }
+    true
+}
+
+fn resolve_shift(
+    arena: &mut TreeArena,
+    id: NodeId,
+    full: ResolvedRect,
+    context: SpatialContext,
+    damage: &mut DamageRegion,
+) -> bool {
+    let node = arena.get(id);
+    let dirty = node.state.core.dirty;
+    let transform_only = dirty.contains(DirtyFlags::SCROLL)
+        && !dirty.contains(DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT);
+    let old = node.state.paint.last_painted_bounds;
+    let (true, Some(raw_viewport), Some(old)) = (transform_only, context.viewport, old) else {
+        return false;
+    };
+    let viewport = match context.clip {
+        Some(clip) => raw_viewport.intersect(&clip),
+        None => raw_viewport,
+    };
+    if viewport.is_empty() {
+        return false;
+    }
+    let (dx, dy) = (full.x - old.x, full.y - old.y);
+    let integral = |delta: f32| {
+        let device = delta * context.scale_factor;
+        (device - device.round()).abs() <= 1.0e-3
+    };
+    if dx == 0.0 && dy == 0.0 {
+        return false;
+    }
+    if !integral(dx) || !integral(dy) {
+        damage.push(viewport);
+        return true;
+    }
+    let covered = viewport.intersect(&viewport.shifted_by(Point::new(dx, dy)));
+    let mut exposed_any = false;
+    for strip in viewport.subtract(&covered) {
+        let padded = strip.expand(1.0).intersect(&viewport);
+        if !padded.is_empty() {
+            damage.push(padded);
+            exposed_any = true;
+        }
+    }
+    if exposed_any {
+        damage.push_scroll_shift(viewport, Point::new(dx, dy));
+        if let Some(vp) = scroll_viewport_node(arena, id, context.viewport) {
+            repair_scroll_overlays(arena, id, vp, Point::new(dx, dy), damage);
+        }
+    }
+    true
+}
+
+struct DamageAccum<'a> {
+    full: ResolvedRect,
+    flow: ResolvedRect,
+    clip: Option<ResolvedRect>,
+    shifted: bool,
+    ancestor_shifted: bool,
+    subtree: ResolvedRect,
+    has_children: bool,
+    damage: &'a mut DamageRegion,
+}
+
+fn accumulate_own_damage(node: &mut crate::tree::node::LayoutNode, acc: &mut DamageAccum<'_>) {
+    let old_bounds = node.state.paint.last_painted_bounds;
+    let old_flow = node.state.paint.last_painted_flow;
+    let is_leaf_mutation = node.kind.is_leaf()
+        && (node.state.core.dirty.contains(DirtyFlags::MEASURE)
+            || node.state.core.dirty.contains(DirtyFlags::LAYOUT));
+
+    let Some(old) = old_bounds else {
+        acc.damage.push(acc.full);
+        return;
+    };
+    let self_changed = node
+        .state
+        .core
+        .dirty
+        .contains(DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT);
+    if !acc.shifted
+        && (!acc.ancestor_shifted || self_changed)
+        && (old != acc.full || old_flow != Some(acc.flow))
+    {
+        match acc.clip {
+            Some(clip) => {
+                acc.damage.push(old.intersect(&clip));
+                acc.damage.push(acc.full.intersect(&clip));
+            }
+            None => {
+                acc.damage.push(old);
+                acc.damage.push(acc.full);
+            }
+        }
+    } else if !acc.shifted
+        && (node.state.core.dirty.contains(DirtyFlags::PAINT)
+            || node.state.core.dirty.contains(DirtyFlags::SCROLL)
+            || is_leaf_mutation
+            || (acc.ancestor_shifted && self_changed))
+    {
+        let damage_target = if acc.has_children {
+            acc.subtree
+        } else {
+            acc.full
+        };
+        match acc.clip {
+            Some(clip) => acc.damage.push(damage_target.intersect(&clip)),
+            None => acc.damage.push(damage_target),
+        }
+    }
+}
+
+fn mark_static_proof(arena: &mut TreeArena, id: NodeId) -> bool {
+    let own_static = {
+        let n = arena.get(id);
+        n.state.core.bindings.is_static() && n.state.core.provided.is_none()
+    };
+    let mut proven = own_static;
+    if proven {
+        for child in arena.each_child(id) {
+            if arena.get(child).state.core.subtree_static != Some(true) {
+                proven = false;
+                break;
+            }
+        }
+    }
+    proven
+}
+
 fn resolve_spatial_and_damage(
     arena: &mut TreeArena,
     id: NodeId,
     parent_tx: Transform,
-    active_clip: Option<ResolvedRect>,
-    scroll_viewport: Option<ResolvedRect>,
-    ancestor_shifted: bool,
-    scale_factor: f32,
+    context: SpatialContext,
     damage: &mut DamageRegion,
 ) -> ResolvedRect {
+    let SpatialContext {
+        clip: active_clip,
+        viewport: scroll_viewport,
+        ancestor_shifted,
+        scale_factor,
+    } = context;
     let (node_tx, is_clip, is_scroll_viewport, painted) = {
         let node = arena.get(id);
-        // Origin comes from the render box so damage follows what is on screen.
         let painted = node.resolved_rect;
         let mut tx = parent_tx.multiply(&Transform::from_translation(painted.x, painted.y));
         let local_tx = node.effective_transform();
@@ -343,67 +523,16 @@ fn resolve_spatial_and_damage(
         )
     };
 
-    // Light overrides were purged with the legacy paint path.
-
     let node_abs = node_tx.transform_point(Point::new(0.0, 0.0));
-    // Unclipped occupancy drives damage: a node leaving its clip must still clear its old pixels.
     let full_bounds = arena.get(id).compute_paint_bounds(&node_tx, None);
-    // Visible extent under the active clip: the unclipped box intersected.
-    // is pure waste (N1) — intersect is a few comparisons.
     let visual_bounds = match active_clip {
         Some(clip) => full_bounds.intersect(&clip),
         None => full_bounds,
     };
     let mut subtree_bounds = visual_bounds;
-    // Flow bounds are computed from the same render box with the same pads
-    // (`bounds_sized` over `resolved_rect` == `compute_visual_bounds`
-    // inputs): provably identical to `visual_bounds`, so copy instead of
-    // re-projecting a third time (N1). The stored/compared flow history
-    // keeps working — both sides of every comparison change together.
     let flow_bounds = visual_bounds;
 
-    // [S2-2] Static-subtree freeze: a proven-static, clean subtree whose own
-    // occupancy, flow, and resolved light are all identical to last frame
-    // cannot contribute damage — and neither can its descendants, whose
-    // positions derive from this node's transform plus their own unchanged
-    // rects. Full-bounds equality is the complete proof: it folds the entire
-    // ancestor chain (any ancestor move shifts these bounds and voids the
-    // skip), and the ambient check folds the light chain (an ancestor light
-    // change with no movement would otherwise leave stale stashed lights).
-    // Children's *stored* subtree bounds are still current (same argument,
-    // inductively), so the union below equals a full recompute.
-    //
-    // The memo + all child memos must be present: any missed invalidation
-    // leaves `None` somewhere on the path and forces the full walk, which
-    // recomputes the proofs bottom-up. Stale-`true` can never skip.
-    let frozen = (|| {
-        let node = arena.get(id);
-        if node.state.core.subtree_static != Some(true) {
-            return false;
-        }
-        if node.state.core.dirty.intersects(
-            DirtyFlags::MEASURE
-                | DirtyFlags::LAYOUT
-                | DirtyFlags::PAINT
-                | DirtyFlags::SCROLL
-                | DirtyFlags::SUBTREE_DIRTY,
-        ) {
-            return false;
-        }
-        if node.state.paint.last_painted_bounds != Some(full_bounds) {
-            return false;
-        }
-        if node.state.paint.last_painted_flow != Some(flow_bounds) {
-            return false;
-        }
-        for child in arena.each_child(id) {
-            if arena.get(child).state.core.subtree_static != Some(true) {
-                return false;
-            }
-        }
-        true
-    })();
-    if frozen {
+    if frozen_subtree(arena, id, full_bounds, flow_bounds) {
         for child in arena.each_child(id) {
             subtree_bounds = subtree_bounds.union(&arena.get(child).state.paint.subtree_bounds);
         }
@@ -411,68 +540,7 @@ fn resolve_spatial_and_damage(
         return subtree_bounds;
     }
 
-    // Scroll fast path, decided before descending: a transform-only
-    // SCROLL-dirty node inside a scroll viewport moved by a pure
-    // translation. Damage is the newly-exposed strip only (plus a 1px seam
-    // pad for the blit's device rounding); the backend moves the covered
-    // bulk via the recorded shift. Descendants inherit `shifted` as
-    // `ancestor_shifted`: their old/new positions are already covered by
-    // this shift, so they stay silent unless they changed themselves.
-    let shifted = {
-        let node = arena.get(id);
-        let dirty = node.state.core.dirty;
-        let transform_only = dirty.contains(DirtyFlags::SCROLL)
-            && !dirty.contains(DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT);
-        let old = node.state.paint.last_painted_bounds;
-        match (transform_only, scroll_viewport, old) {
-            (true, Some(raw_viewport), Some(old)) => {
-                // A blit only ever moves whole device pixels, but this path
-                // reasons in logical pixels. If the delta is not integral at
-                // the device scale the blit would round and drift (or not move
-                // at all for sub-half-pixel deltas) while the covered interior
-                // is excluded from damage. Fall back to a full visible-viewport
-                // repaint for that frame.
-                let viewport = match active_clip {
-                    Some(clip) => raw_viewport.intersect(&clip),
-                    None => raw_viewport,
-                };
-                if viewport.is_empty() {
-                    false
-                } else {
-                    let (dx, dy) = (full_bounds.x - old.x, full_bounds.y - old.y);
-                    let integral = |delta: f32| {
-                        let device = delta * scale_factor;
-                        (device - device.round()).abs() <= 1.0e-3
-                    };
-                    if dx == 0.0 && dy == 0.0 {
-                        false
-                    } else if !integral(dx) || !integral(dy) {
-                        damage.push(viewport);
-                        true
-                    } else {
-                        let covered = viewport.intersect(&viewport.shifted_by(Point::new(dx, dy)));
-                        let mut exposed_any = false;
-                        for strip in viewport.subtract(&covered) {
-                            let padded = strip.expand(1.0).intersect(&viewport);
-                            if !padded.is_empty() {
-                                damage.push(padded);
-                                exposed_any = true;
-                            }
-                        }
-                        if exposed_any {
-                            damage.push_scroll_shift(viewport, Point::new(dx, dy));
-                            // The blit also moves non-moving overlays' pixels.
-                            if let Some(vp) = scroll_viewport_node(arena, id, scroll_viewport) {
-                                repair_scroll_overlays(arena, id, vp, Point::new(dx, dy), damage);
-                            }
-                        }
-                        true
-                    }
-                }
-            }
-            _ => false,
-        }
-    };
+    let shifted = resolve_shift(arena, id, full_bounds, context, damage);
 
     let next_clip = if is_clip {
         let box_rect = ResolvedRect::new(node_abs.x, node_abs.y, painted.width, painted.height);
@@ -480,8 +548,6 @@ fn resolve_spatial_and_damage(
     } else {
         active_clip
     };
-    // The viewport box threads down like the clip; a nested scroll viewport
-    // overwrites it for its own subtree (contain: shifts never escape it).
     let next_viewport = if is_scroll_viewport {
         let box_rect = ResolvedRect::new(node_abs.x, node_abs.y, painted.width, painted.height);
         Some(box_rect)
@@ -489,103 +555,40 @@ fn resolve_spatial_and_damage(
         scroll_viewport
     };
 
-    // Hoisted single copy (see bounds.rs): per-index `children()` calls
-    // rebuild the whole child list N+1 times per node per frame.
     let kids = arena.children(id);
     let child_count = kids.len();
     for i in 0..child_count {
-        let child = kids[i];
         let child_subtree = resolve_spatial_and_damage(
             arena,
-            child,
+            kids[i],
             node_tx,
-            next_clip,
-            next_viewport,
-            ancestor_shifted || shifted,
-            scale_factor,
+            SpatialContext {
+                clip: next_clip,
+                viewport: next_viewport,
+                ancestor_shifted: ancestor_shifted || shifted,
+                scale_factor,
+            },
             damage,
         );
         subtree_bounds = subtree_bounds.union(&child_subtree);
     }
 
     let node = arena.get_mut(id);
-    let old_bounds = node.state.paint.last_painted_bounds;
-    let old_flow = node.state.paint.last_painted_flow;
-    let is_leaf_mutation = node.kind.is_leaf()
-        && (node.state.core.dirty.contains(DirtyFlags::MEASURE)
-            || node.state.core.dirty.contains(DirtyFlags::LAYOUT));
+    accumulate_own_damage(
+        node,
+        &mut DamageAccum {
+            full: full_bounds,
+            flow: flow_bounds,
+            clip: active_clip,
+            shifted,
+            ancestor_shifted,
+            subtree: subtree_bounds,
+            has_children: child_count > 0,
+            damage,
+        },
+    );
 
-    if let Some(old) = old_bounds {
-        // Either the box moved or the interior re-flowed: both vacate pixels.
-        //
-        // Clipped to the active clip: paint outside it never happened (compile culls
-        // there), so there is nothing to clear beyond it — including for a node that
-        // moved, whose old painted pixels were inside the clip it was painted under.
-        //
-        // A node whose move an ancestor shift already covers stays silent
-        // unless it changed itself (measure/layout/paint): the ancestor's
-        // blit moved its old pixels and the strip covers the rest.
-        let self_changed = node
-            .state
-            .core
-            .dirty
-            .contains(DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT);
-        if !shifted
-            && (!ancestor_shifted || self_changed)
-            && (old != full_bounds || old_flow != Some(flow_bounds))
-        {
-            match active_clip {
-                Some(clip) => {
-                    damage.push(old.intersect(&clip));
-                    damage.push(full_bounds.intersect(&clip));
-                }
-                None => {
-                    damage.push(old);
-                    damage.push(full_bounds);
-                }
-            }
-        // A shifted node needs no repaint on top: the blit moved the covered
-        // bulk and the strip above covers the rest. Without this guard the
-        // branch below re-adds the whole clipped subtree on every scroll tick.
-        } else if !shifted
-            && (node.state.core.dirty.contains(DirtyFlags::PAINT)
-                || node.state.core.dirty.contains(DirtyFlags::SCROLL)
-                || is_leaf_mutation
-                || (ancestor_shifted && self_changed))
-        {
-            let damage_target = if child_count > 0 {
-                subtree_bounds
-            } else {
-                full_bounds
-            };
-            // New paint never escapes the active clip (compile culls it there), so
-            // clip it: a blinking cursor at a clipped edge must not damage
-            // outside the clip.
-            match active_clip {
-                Some(clip) => damage.push(damage_target.intersect(&clip)),
-                None => damage.push(damage_target),
-            }
-        }
-    } else {
-        damage.push(full_bounds);
-    }
-
-    // [S2-2] Bottom-up static proof (free: this walk already visited the
-    // children, whose memos are current). Skipped subtrees keep their proven
-    // memo; anything else recomputes here.
-    let own_static = {
-        let n = arena.get(id);
-        n.state.core.bindings.is_static() && n.state.core.provided.is_none()
-    };
-    let mut proven = own_static;
-    if proven {
-        for child in arena.each_child(id) {
-            if arena.get(child).state.core.subtree_static != Some(true) {
-                proven = false;
-                break;
-            }
-        }
-    }
+    let proven = mark_static_proof(arena, id);
     let n = arena.get_mut(id);
     n.state.paint.subtree_bounds = subtree_bounds;
     n.state.core.subtree_static = Some(proven);

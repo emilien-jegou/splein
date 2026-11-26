@@ -48,6 +48,21 @@ pub struct DynamicGroupLayout {
     pub is_overlay: bool,
 }
 
+/// Mutable style fields written by a group-layout binding.
+pub struct GroupLayoutTarget<'a> {
+    pub margin: &'a mut Margin,
+    pub padding: &'a mut Padding,
+    pub layout: &'a mut LayoutConfig,
+    pub clip: &'a mut bool,
+    pub is_absolute: &'a mut bool,
+    pub anchor: &'a mut Option<Anchor>,
+    pub aspect_ratio: &'a mut Option<f32>,
+    pub scrollable: &'a mut bool,
+    pub overscroll: &'a mut f32,
+    pub isolate_children: &'a mut bool,
+    pub is_overlay: &'a mut bool,
+}
+
 impl DynamicBindings {
     #[inline(always)]
     pub fn has_dimension_bindings(&self) -> bool {
@@ -145,20 +160,7 @@ impl NodeBindings {
         changed
     }
 
-    pub fn update_group_layout(
-        &self,
-        margin: &mut Margin,
-        padding: &mut Padding,
-        layout: &mut LayoutConfig,
-        clip: &mut bool,
-        is_absolute: &mut bool,
-        anchor: &mut Option<Anchor>,
-        aspect_ratio: &mut Option<f32>,
-        scrollable: &mut bool,
-        overscroll: &mut f32,
-        isolate_children: &mut bool,
-        is_overlay: &mut bool,
-    ) -> bool {
+    pub fn update_group_layout(&self, target: &mut GroupLayoutTarget<'_>) -> bool {
         let Some(binding) = self
             .inner
             .as_deref()
@@ -168,48 +170,48 @@ impl NodeBindings {
         };
         let fresh = binding();
         let mut changed = false;
-        if *margin != fresh.margin {
-            *margin = fresh.margin;
+        if *target.margin != fresh.margin {
+            *target.margin = fresh.margin;
             changed = true;
         }
-        if *padding != fresh.padding {
-            *padding = fresh.padding;
+        if *target.padding != fresh.padding {
+            *target.padding = fresh.padding;
             changed = true;
         }
-        if *layout != fresh.layout {
-            *layout = fresh.layout;
+        if *target.layout != fresh.layout {
+            *target.layout = fresh.layout;
             changed = true;
         }
-        if *clip != fresh.clip {
-            *clip = fresh.clip;
+        if *target.clip != fresh.clip {
+            *target.clip = fresh.clip;
             changed = true;
         }
-        if *is_absolute != fresh.is_absolute {
-            *is_absolute = fresh.is_absolute;
+        if *target.is_absolute != fresh.is_absolute {
+            *target.is_absolute = fresh.is_absolute;
             changed = true;
         }
-        if *anchor != fresh.anchor {
-            *anchor = fresh.anchor;
+        if *target.anchor != fresh.anchor {
+            *target.anchor = fresh.anchor;
             changed = true;
         }
-        if *aspect_ratio != fresh.aspect_ratio {
-            *aspect_ratio = fresh.aspect_ratio;
+        if *target.aspect_ratio != fresh.aspect_ratio {
+            *target.aspect_ratio = fresh.aspect_ratio;
             changed = true;
         }
-        if *scrollable != fresh.scrollable {
-            *scrollable = fresh.scrollable;
+        if *target.scrollable != fresh.scrollable {
+            *target.scrollable = fresh.scrollable;
             changed = true;
         }
-        if *overscroll != fresh.overscroll {
-            *overscroll = fresh.overscroll;
+        if *target.overscroll != fresh.overscroll {
+            *target.overscroll = fresh.overscroll;
             changed = true;
         }
-        if *isolate_children != fresh.isolate_children {
-            *isolate_children = fresh.isolate_children;
+        if *target.isolate_children != fresh.isolate_children {
+            *target.isolate_children = fresh.isolate_children;
             changed = true;
         }
-        if *is_overlay != fresh.is_overlay {
-            *is_overlay = fresh.is_overlay;
+        if *target.is_overlay != fresh.is_overlay {
+            *target.is_overlay = fresh.is_overlay;
             changed = true;
         }
         changed

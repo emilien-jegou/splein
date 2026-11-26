@@ -8,6 +8,22 @@ use crate::tree::{DirtyFlags, NodeState, NodeStyle};
 use std::any::Any;
 use std::cell::RefCell;
 
+/// Paint-phase inputs shared by every leaf shape.
+pub struct LeafPaint<'a, 'b, 'c, 'd> {
+    pub style: &'a NodeStyle,
+    pub state: &'b mut NodeState,
+    pub ctx: &'c mut PaintContext<'d>,
+    pub bounds: ResolvedRect,
+}
+
+/// Width-refit inputs for leaves whose content reflows.
+pub struct LeafRefit<'a> {
+    pub style: &'a NodeStyle,
+    pub state: &'a mut NodeState,
+    pub width: f32,
+    pub resize_window: bool,
+}
+
 /// User-facing rendering behavior separated from the leaf's retained config.
 pub trait LeafShape: 'static {
     type Config: Clone + PartialEq + 'static;
@@ -20,14 +36,7 @@ pub trait LeafShape: 'static {
         ctx: &MeasureCtx,
     ) -> IntrinsicSize;
 
-    fn paint(
-        &self,
-        config: &Self::Config,
-        style: &NodeStyle,
-        state: &mut NodeState,
-        ctx: &mut PaintContext,
-        bounds: ResolvedRect,
-    );
+    fn paint(&self, config: &Self::Config, input: LeafPaint<'_, '_, '_, '_>);
 
     fn min_content(&self, config: &Self::Config, style: &NodeStyle, axis: Direction) -> f32 {
         let size = self.measure(
@@ -47,15 +56,7 @@ pub trait LeafShape: 'static {
         }
     }
 
-    fn refit_to_width(
-        &self,
-        _config: &Self::Config,
-        _style: &NodeStyle,
-        _state: &mut NodeState,
-        _width: f32,
-        _resize_window: bool,
-    ) {
-    }
+    fn refit_to_width(&self, _config: &Self::Config, _input: LeafRefit<'_>) {}
 
     /// Updates config from measure/layout-domain bindings.
     fn update_bindings(&self, _config: &mut Self::Config, _bindings: &NodeBindings) -> bool {
@@ -110,8 +111,15 @@ impl<S: LeafShape> Primitive for LeafAdapter<S> {
         width: f32,
         resize_window: bool,
     ) {
-        self.shape
-            .refit_to_width(&self.config.borrow(), style, state, width, resize_window);
+        self.shape.refit_to_width(
+            &self.config.borrow(),
+            LeafRefit {
+                style,
+                state,
+                width,
+                resize_window,
+            },
+        );
     }
 
     fn paint(
@@ -121,8 +129,15 @@ impl<S: LeafShape> Primitive for LeafAdapter<S> {
         ctx: &mut PaintContext,
         bounds: ResolvedRect,
     ) {
-        self.shape
-            .paint(&self.config.borrow(), style, state, ctx, bounds);
+        self.shape.paint(
+            &self.config.borrow(),
+            LeafPaint {
+                style,
+                state,
+                ctx,
+                bounds,
+            },
+        );
     }
 
     fn update_bindings(&self, bindings: &NodeBindings) -> bool {

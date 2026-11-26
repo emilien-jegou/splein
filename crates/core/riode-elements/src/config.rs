@@ -3,7 +3,7 @@
 use riode_core::foundation::{Constraints, Direction, ImageFit, IntrinsicSize, ResolvedRect};
 use riode_core::scene::context::PaintContext;
 use riode_core::scene::image::ImageSource;
-use riode_core::tree::{LeafShape, MeasureCtx, NodeState, NodeStyle};
+use riode_core::tree::{LeafPaint, LeafShape, MeasureCtx, NodeState, NodeStyle};
 
 /// Declarative image leaf data: source pixels and object-fit policy.
 #[derive(Clone, Debug, PartialEq)]
@@ -103,14 +103,7 @@ impl LeafShape for ImageShape {
         config.min_content(axis)
     }
 
-    fn paint(
-        &self,
-        config: &Self::Config,
-        _style: &NodeStyle,
-        _state: &mut NodeState,
-        ctx: &mut PaintContext,
-        bounds: ResolvedRect,
-    ) {
-        config.paint(ctx, bounds);
+    fn paint(&self, config: &Self::Config, input: LeafPaint<'_, '_, '_, '_>) {
+        config.paint(input.ctx, input.bounds);
     }
 }
