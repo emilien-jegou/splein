@@ -14,6 +14,9 @@ use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId, SubscriberRouter};
 
 /// Execution summary of reactive updates and layout recalculations.
+/// Reactive segments produced by a rebuild plus the note mark to close.
+type RebuiltChildren = Option<(Vec<crate::dsl::element::Element>, Vec<Option<Key>>)>;
+
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct FrameStats {
     pub flags: DirtyFlags,
@@ -174,12 +177,9 @@ impl FrameScheduler {
     }
 
     fn rebuild_segments(
-        runtime: &Rc<RefCell<crate::reactive::ReactiveRuntime>>,
+        runtime: &Rc<RefCell<ReactiveRuntime>>,
         segments: Vec<crate::dsl::children::ChildSegment>,
-    ) -> (
-        Option<(Vec<crate::dsl::element::Element>, Vec<Option<Key>>)>,
-        usize,
-    ) {
+    ) -> (RebuiltChildren, usize) {
         let runtime = Rc::clone(runtime);
         runtime.borrow_mut().begin_build_window();
         let note_mark = crate::hot_reload::registry::pending_note_len();

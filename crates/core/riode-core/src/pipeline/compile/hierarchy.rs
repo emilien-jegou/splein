@@ -9,8 +9,6 @@ use crate::scene::{LayerId, SceneChunk};
 use crate::tree::{DirtyFlags, NodeId};
 use crate::tree::{LayoutNode, TreeArena};
 
-/// Recursively traverses a node hierarchy and emits commands into the current scene chunk.
-#[allow(clippy::too_many_arguments)]
 fn should_cull(
     node: &LayoutNode,
     id: NodeId,
@@ -46,6 +44,8 @@ fn should_cull(
     true
 }
 
+/// Recursively traverses a node hierarchy and emits commands into the current scene chunk.
+#[allow(clippy::too_many_arguments)]
 pub fn compile_node_hierarchy(
     arena: &mut TreeArena,
     id: NodeId,

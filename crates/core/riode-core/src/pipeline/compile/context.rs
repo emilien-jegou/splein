@@ -8,8 +8,6 @@ use crate::scene::Scene;
 use crate::tree::DirtyFlags;
 use crate::tree::TreeArena;
 
-/// Recursively compiles hierarchical stacking contexts in strict painter's z-order.
-#[allow(clippy::too_many_arguments, clippy::only_used_in_recursion)]
 struct ReplayState {
     replay: Option<crate::scene::chunk::SceneChunk>,
     clean: bool,
@@ -63,6 +61,8 @@ fn resolve_replay(arena: &TreeArena, ctx: &StackingContext, viewport: ResolvedRe
     }
 }
 
+/// Recursively compiles hierarchical stacking contexts in strict painter's z-order.
+#[allow(clippy::too_many_arguments, clippy::only_used_in_recursion)]
 pub fn compile_stacking_context(
     arena: &mut TreeArena,
     ctx: &StackingContext,
