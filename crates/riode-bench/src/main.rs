@@ -2218,6 +2218,233 @@ fn compare_runs(
     )
 }
 
+struct FrameCompare<'a> {
+    session: &'a StoreSession,
+    store: &'a BenchStore,
+    baseline_id: &'a str,
+    candidate_id: &'a str,
+    metrics: &'a [String],
+    noise_floor_percent: f64,
+    directions: &'a MetricDirections,
+}
+
+fn print_frame_metrics(compare: FrameCompare<'_>) {
+    let FrameCompare {
+        session,
+        store,
+        baseline_id,
+        candidate_id,
+        metrics,
+        noise_floor_percent,
+        directions,
+    } = compare;
+    for metric in metrics.iter().filter(|metric| metric.starts_with("frame.")) {
+        let baseline_values = match session_metric_values(session, store, baseline_id, metric) {
+            Ok(values) => values,
+            Err(_) => continue,
+        };
+        let candidate_values = match session_metric_values(session, store, candidate_id, metric) {
+            Ok(values) => values,
+            Err(_) => continue,
+        };
+        if baseline_values.is_empty() || candidate_values.is_empty() {
+            continue;
+        }
+        let before = match session_metric_distribution(session, store, baseline_id, metric) {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        let after = match session_metric_distribution(session, store, candidate_id, metric) {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        let delta = after.p50 - before.p50;
+        let (ci_low, ci_high) =
+            bootstrap_median_delta_ci(&baseline_values, &candidate_values, metric);
+        let percent = if before.p50 != 0.0 {
+            format!("{:+.2}%", delta / before.p50 * 100.0)
+        } else {
+            "n/a".to_owned()
+        };
+        let assessment = metric_assessment(
+            delta,
+            (before.p50 != 0.0).then_some(delta / before.p50 * 100.0),
+            (ci_low, ci_high),
+            StatisticPolicy {
+                noise_floor_percent,
+                statistic: "p50",
+                direction: direction_for_metric(directions, metric),
+            },
+        );
+        let unit = duration_unit(&[
+            before.p50, after.p50, delta, before.p95, after.p95, ci_low, ci_high,
+        ]);
+        println!(
+            "{:<26} p50 {} → {} | Δ {} ({percent}) | p95 {} → {} | 95% within-run CI [{}, {}] ({assessment}; noise floor {:.2}%) | n={} → {}",
+            comparison_metric_name(metric),
+            format_metric_value(metric, before.p50, unit),
+            format_metric_value(metric, after.p50, unit),
+            format_metric_value(metric, delta, unit),
+            format_metric_value(metric, before.p95, unit),
+            format_metric_value(metric, after.p95, unit),
+            format_metric_value(metric, ci_low, unit),
+            format_metric_value(metric, ci_high, unit),
+            noise_floor_percent,
+            baseline_values.len(),
+            candidate_values.len(),
+        );
+    }
+}
+
+fn validate_compare_metrics(
+    session: &StoreSession,
+    store: &BenchStore,
+    baseline_id: &str,
+    candidate_id: &str,
+    metrics: &[String],
+) -> Result<(), String> {
+    let mut unique = std::collections::HashSet::new();
+    for metric in metrics {
+        if config::MetricId::parse(metric).is_none() {
+            return Err(format!(
+                "unsupported metric ID {metric:?}; use a qualified ID such as frame.total_ns"
+            ));
+        }
+        if !unique.insert(metric) {
+            return Err(format!("metric {metric:?} was selected more than once"));
+        }
+        let baseline_values = session_metric_values(session, store, baseline_id, metric)?;
+        let candidate_values = session_metric_values(session, store, candidate_id, metric)?;
+        if baseline_values.is_empty() || candidate_values.is_empty() {
+            let missing_run = if baseline_values.is_empty() {
+                baseline_id
+            } else {
+                candidate_id
+            };
+            let reason = session_metric_unavailable_reason(session, missing_run, metric)?
+                .map(|reason| format!(": {reason}"))
+                .unwrap_or_default();
+            return Err(format!(
+                "selected metric {metric:?} is unavailable in run {missing_run:?}{reason}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn print_counter_metrics(
+    session: &StoreSession,
+    store: &BenchStore,
+    baseline_id: &str,
+    candidate_id: &str,
+    selected_metrics: &[String],
+) {
+    let Ok(baseline_counters) = session_counter_values(session, store, baseline_id) else {
+        return;
+    };
+    let Ok(candidate_counters) = session_counter_values(session, store, candidate_id) else {
+        return;
+    };
+    for (name, before_values) in &baseline_counters {
+        if name.starts_with("system.") || !selected_metrics.contains(name) {
+            continue;
+        }
+        let Some(after_values) = candidate_counters.get(name) else {
+            continue;
+        };
+        if before_values.is_empty() || after_values.is_empty() {
+            continue;
+        }
+        let before = distribution(before_values);
+        let after = distribution(after_values);
+        let delta = after.p50 - before.p50;
+        let (ci_low, ci_high) =
+            bootstrap_median_delta_ci(before_values, after_values, &format!("counter:{name}"));
+        let unit = duration_unit(&[
+            before.p50, after.p50, delta, before.p95, after.p95, ci_low, ci_high,
+        ]);
+        println!(
+            "{:<26} p50 {} → {} | Δ {} | p95 {} → {} | 95% within-run CI [{}, {}] | n={} → {}",
+            comparison_metric_name(name),
+            format_duration_ns_with_unit(before.p50, unit),
+            format_duration_ns_with_unit(after.p50, unit),
+            format_duration_ns_with_unit(delta, unit),
+            format_duration_ns_with_unit(before.p95, unit),
+            format_duration_ns_with_unit(after.p95, unit),
+            format_duration_ns_with_unit(ci_low, unit),
+            format_duration_ns_with_unit(ci_high, unit),
+            before_values.len(),
+            after_values.len(),
+        );
+    }
+}
+
+struct RunTail<'a> {
+    session: &'a StoreSession,
+    store: &'a BenchStore,
+    baseline_id: &'a str,
+    candidate_id: &'a str,
+    selected_metrics: &'a [String],
+    fail_on_regression: bool,
+    critical_pct: f64,
+    directions: &'a MetricDirections,
+}
+
+fn print_run_tail(tail: RunTail<'_>) -> Result<(), String> {
+    let RunTail {
+        session,
+        store,
+        baseline_id,
+        candidate_id,
+        selected_metrics,
+        fail_on_regression,
+        critical_pct,
+        directions,
+    } = tail;
+    let (baseline_durations, baseline_present) =
+        session_action_values(session, &store, baseline_id)?;
+    let (candidate_durations, candidate_present) =
+        session_action_values(session, &store, candidate_id)?;
+    print_action_comparison("duration", &baseline_durations, &candidate_durations);
+    print_action_comparison(
+        "action-end → next-present latency",
+        &baseline_present,
+        &candidate_present,
+    );
+    report_treatment_actions(session, &store, baseline_id)?;
+    report_treatment_actions(session, &store, candidate_id)?;
+    let baseline_summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(baseline_id)?).map_err(|error| error.to_string())?;
+    let candidate_summary: serde_json::Value =
+        serde_json::from_slice(&store.summary(candidate_id)?).map_err(|error| error.to_string())?;
+    print_process_memory_comparison(
+        &baseline_summary["process_memory"],
+        &candidate_summary["process_memory"],
+    );
+    if fail_on_regression {
+        let critical = critical_regression_metrics(
+            session,
+            &store,
+            RunPair {
+                baseline: baseline_id,
+                candidate: candidate_id,
+            },
+            &selected_metrics,
+            CriticalPolicy {
+                critical_pct,
+                directions,
+            },
+        )?;
+        if !critical.is_empty() {
+            return Err(format!(
+                "critical regression threshold exceeded for {}",
+                critical.join(", ")
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn compare_runs_selected(
     session: &StoreSession,
     baseline_id: &str,
@@ -2277,157 +2504,39 @@ fn compare_runs_selected(
     );
 
     let selected_metrics = resolve_metric_selection(&baseline.metadata, requested_metrics)?;
-    let mut unique_metrics = std::collections::HashSet::new();
-    for metric in &selected_metrics {
-        if config::MetricId::parse(metric).is_none() {
-            return Err(format!(
-                "unsupported metric ID {metric:?}; use a qualified ID such as frame.total_ns"
-            ));
-        }
-        if !unique_metrics.insert(metric) {
-            return Err(format!("metric {metric:?} was selected more than once"));
-        }
-        let baseline_values = session_metric_values(session, &store, baseline_id, metric)?;
-        let candidate_values = session_metric_values(session, &store, candidate_id, metric)?;
-        if baseline_values.is_empty() || candidate_values.is_empty() {
-            let missing_run = if baseline_values.is_empty() {
-                baseline_id
-            } else {
-                candidate_id
-            };
-            let reason = session_metric_unavailable_reason(session, missing_run, metric)?
-                .map(|reason| format!(": {reason}"))
-                .unwrap_or_default();
-            return Err(format!(
-                "selected metric {metric:?} is unavailable in run {missing_run:?}{reason}"
-            ));
-        }
-    }
-    for metric in selected_metrics
-        .iter()
-        .filter(|metric| metric.starts_with("frame."))
-    {
-        let baseline_values = session_metric_values(session, &store, baseline_id, metric)?;
-        let candidate_values = session_metric_values(session, &store, candidate_id, metric)?;
-        if baseline_values.is_empty() || candidate_values.is_empty() {
-            continue;
-        }
-        let before = session_metric_distribution(session, &store, baseline_id, metric)?;
-        let after = session_metric_distribution(session, &store, candidate_id, metric)?;
-        let delta = after.p50 - before.p50;
-        let (ci_low, ci_high) =
-            bootstrap_median_delta_ci(&baseline_values, &candidate_values, metric);
-        let percent = if before.p50 != 0.0 {
-            format!("{:+.2}%", delta / before.p50 * 100.0)
-        } else {
-            "n/a".to_owned()
-        };
-        let assessment = metric_assessment(
-            delta,
-            (before.p50 != 0.0).then_some(delta / before.p50 * 100.0),
-            (ci_low, ci_high),
-            StatisticPolicy {
-                noise_floor_percent,
-                statistic: "p50",
-                direction: direction_for_metric(directions, metric),
-            },
-        );
-        let unit = duration_unit(&[
-            before.p50, after.p50, delta, before.p95, after.p95, ci_low, ci_high,
-        ]);
-        println!(
-            "{:<26} p50 {} → {} | Δ {} ({percent}) | p95 {} → {} | 95% within-run CI [{}, {}] ({assessment}; noise floor {:.2}%) | n={} → {}",
-            comparison_metric_name(metric),
-            format_metric_value(metric, before.p50, unit),
-            format_metric_value(metric, after.p50, unit),
-            format_metric_value(metric, delta, unit),
-            format_metric_value(metric, before.p95, unit),
-            format_metric_value(metric, after.p95, unit),
-            format_metric_value(metric, ci_low, unit),
-            format_metric_value(metric, ci_high, unit),
-            noise_floor_percent,
-            baseline_values.len(),
-            candidate_values.len(),
-        );
-    }
-    let baseline_counters = session_counter_values(session, &store, baseline_id)?;
-    let candidate_counters = session_counter_values(session, &store, candidate_id)?;
-    for (name, before_values) in &baseline_counters {
-        if name.starts_with("system.") {
-            continue;
-        }
-        if !selected_metrics.contains(name) {
-            continue;
-        }
-        let Some(after_values) = candidate_counters.get(name) else {
-            continue;
-        };
-        if before_values.is_empty() || after_values.is_empty() {
-            continue;
-        }
-        let before = distribution(before_values);
-        let after = distribution(after_values);
-        let delta = after.p50 - before.p50;
-        let (ci_low, ci_high) =
-            bootstrap_median_delta_ci(before_values, after_values, &format!("counter:{name}"));
-        let unit = duration_unit(&[
-            before.p50, after.p50, delta, before.p95, after.p95, ci_low, ci_high,
-        ]);
-        println!(
-            "{:<26} p50 {} → {} | Δ {} | p95 {} → {} | 95% within-run CI [{}, {}] | n={} → {}",
-            comparison_metric_name(name),
-            format_duration_ns_with_unit(before.p50, unit),
-            format_duration_ns_with_unit(after.p50, unit),
-            format_duration_ns_with_unit(delta, unit),
-            format_duration_ns_with_unit(before.p95, unit),
-            format_duration_ns_with_unit(after.p95, unit),
-            format_duration_ns_with_unit(ci_low, unit),
-            format_duration_ns_with_unit(ci_high, unit),
-            before_values.len(),
-            after_values.len(),
-        );
-    }
-    let (baseline_durations, baseline_present) =
-        session_action_values(session, &store, baseline_id)?;
-    let (candidate_durations, candidate_present) =
-        session_action_values(session, &store, candidate_id)?;
-    print_action_comparison("duration", &baseline_durations, &candidate_durations);
-    print_action_comparison(
-        "action-end → next-present latency",
-        &baseline_present,
-        &candidate_present,
+    validate_compare_metrics(
+        session,
+        &store,
+        baseline_id,
+        candidate_id,
+        &selected_metrics,
+    )?;
+    print_frame_metrics(FrameCompare {
+        session,
+        store: &store,
+        baseline_id,
+        candidate_id,
+        metrics: &selected_metrics,
+        noise_floor_percent,
+        directions,
+    });
+    print_counter_metrics(
+        session,
+        &store,
+        baseline_id,
+        candidate_id,
+        &selected_metrics,
     );
-    report_treatment_actions(session, &store, baseline_id)?;
-    report_treatment_actions(session, &store, candidate_id)?;
-    let baseline_summary: serde_json::Value =
-        serde_json::from_slice(&store.summary(baseline_id)?).map_err(|error| error.to_string())?;
-    let candidate_summary: serde_json::Value =
-        serde_json::from_slice(&store.summary(candidate_id)?).map_err(|error| error.to_string())?;
-    print_process_memory_comparison(
-        &baseline_summary["process_memory"],
-        &candidate_summary["process_memory"],
-    );
-    if fail_on_regression {
-        let critical = critical_regression_metrics(
-            session,
-            &store,
-            RunPair {
-                baseline: baseline_id,
-                candidate: candidate_id,
-            },
-            &selected_metrics,
-            CriticalPolicy {
-                critical_pct,
-                directions,
-            },
-        )?;
-        if !critical.is_empty() {
-            return Err(format!(
-                "critical regression threshold exceeded for {}",
-                critical.join(", ")
-            ));
-        }
-    }
+    print_run_tail(RunTail {
+        session,
+        store: &store,
+        baseline_id,
+        candidate_id,
+        selected_metrics: &selected_metrics,
+        fail_on_regression,
+        critical_pct,
+        directions,
+    })?;
     Ok(())
 }
 
