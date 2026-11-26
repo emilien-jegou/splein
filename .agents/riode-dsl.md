@@ -37,6 +37,3 @@ against that geometry.
   viewport so overflowing descendants are not clipped to the group's bounds;
   their effect geometry still uses the group's actual surface bounds. The
   backdrop copy remains bounded by the declared effect sample outsets.
-
-Run with `cargo run -p liquid_glass`. Human visual inspection remains the
-authority for whether resize behavior and the rendered effect look right.

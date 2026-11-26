@@ -1,3 +1,5 @@
+// Responsibility: Executes ordered scene operations through WGPU render passes.
+
 use riode::foundation::ResolvedRect;
 use tracing::instrument;
 
@@ -9,6 +11,7 @@ use crate::renderer::buffers::StagingBuffers;
 use crate::renderer::layers::LayerPool;
 use crate::renderer::material_runner::MaterialRunner;
 mod layer_ops;
+mod layer_trace;
 mod pass_state;
 mod trace;
 use pass_state::{
@@ -38,6 +41,18 @@ impl<'a> ScenePassExecutor<'a> {
         enc: &mut wgpu::CommandEncoder,
         scene_load: wgpu::LoadOp<wgpu::Color>,
     ) {
+        // Emission clears its own stack each frame; the executor's must not
+        // outlive a frame. An unbalanced op stream (a scene bug or an early
+        // return mid-frame) would otherwise route this frame's draws into a
+        // stale layer, and a later stray EndLayer would leave `pass` as
+        // `None` for the next op's unwrap.
+        if !self.layers.stack.is_empty() {
+            tracing::warn!(
+                open = self.layers.stack.len(),
+                "riode-wgpu: unclosed layer(s) at frame start; resetting executor stack"
+            );
+            self.layers.stack.clear();
+        }
         let mut root_layer_regions: Vec<ResolvedRect> = Vec::new();
         let mut kept: Vec<wgpu::BindGroup> = Vec::new();
         let runner = MaterialRunner {
@@ -76,7 +91,19 @@ impl<'a> ScenePassExecutor<'a> {
         let trace_scene_ops = riode::runtime::frame_trace::enabled();
         for (index, op) in self.batch.ops.iter().enumerate() {
             if trace_scene_ops {
-                trace_op(index, op, self.sw, self.sh);
+                trace_op(
+                    index,
+                    op,
+                    trace::RasterTrace {
+                        sw: self.sw,
+                        sh: self.sh,
+                        active_layer: self.layers.stack.last().map(|layer| layer.slot),
+                        next_layer: self.layers.stack.len(),
+                        applied_scissor: last_scissor,
+                        rect_vertices: &self.batch.rect_verts,
+                        glyph_vertices: &self.batch.glyph_verts,
+                    },
+                );
             }
             match op {
                 Op::BeginLayer {
@@ -85,6 +112,9 @@ impl<'a> ScenePassExecutor<'a> {
                     paint,
                 } => {
                     drop(pass.take());
+                    // A render pass starts with a full-target scissor; the parent pass's
+                    // cached rectangle does not describe this newly opened layer pass.
+                    last_scissor = None;
                     self.execute_begin_layer(
                         enc_ptr,
                         &mut root_layer_regions,
@@ -117,6 +147,7 @@ impl<'a> ScenePassExecutor<'a> {
                         && apply_scissor_cached(
                             &mut p,
                             &Some(*region),
+                            Some(slot),
                             self.sw,
                             self.sh,
                             &mut last_scissor,
@@ -148,6 +179,7 @@ impl<'a> ScenePassExecutor<'a> {
                         if apply_scissor_cached(
                             p,
                             &Some(*surface_region),
+                            self.layers.stack.last().map(|layer| layer.slot),
                             self.sw,
                             self.sh,
                             &mut last_scissor,
@@ -189,7 +221,14 @@ impl<'a> ScenePassExecutor<'a> {
                     linear,
                 } => {
                     let p = pass.as_mut().unwrap();
-                    if apply_scissor_cached(p, scissor, self.sw, self.sh, &mut last_scissor) {
+                    if apply_scissor_cached(
+                        p,
+                        scissor,
+                        self.layers.stack.last().map(|layer| layer.slot),
+                        self.sw,
+                        self.sh,
+                        &mut last_scissor,
+                    ) {
                         apply_pipeline_cached(p, &self.pipes.glyph_pipeline, &mut last_pipeline);
                         apply_bind_group_cached(p, 0, &self.buffers.ortho_bg, &mut last_group0);
                         apply_bind_group_cached(
@@ -213,7 +252,14 @@ impl<'a> ScenePassExecutor<'a> {
                     bind,
                 } => {
                     let p = pass.as_mut().unwrap();
-                    if apply_scissor_cached(p, scissor, self.sw, self.sh, &mut last_scissor) {
+                    if apply_scissor_cached(
+                        p,
+                        scissor,
+                        self.layers.stack.last().map(|layer| layer.slot),
+                        self.sw,
+                        self.sh,
+                        &mut last_scissor,
+                    ) {
                         if let Some(img) = self.batch.image_binds.get(*bind as usize) {
                             apply_pipeline_cached(
                                 p,
@@ -234,7 +280,14 @@ impl<'a> ScenePassExecutor<'a> {
                     scissor,
                 } => {
                     let p = pass.as_mut().unwrap();
-                    if apply_scissor_cached(p, scissor, self.sw, self.sh, &mut last_scissor) {
+                    if apply_scissor_cached(
+                        p,
+                        scissor,
+                        self.layers.stack.last().map(|layer| layer.slot),
+                        self.sw,
+                        self.sh,
+                        &mut last_scissor,
+                    ) {
                         runner.draw_underlay(self.materials, p, underlay_region, region, paint);
                         runner.draw_surface(self.materials, p, region, paint);
                         last_pipeline = None;

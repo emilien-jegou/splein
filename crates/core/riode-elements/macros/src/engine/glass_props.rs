@@ -66,7 +66,8 @@ fn rewrite_header(header: &mut [TokenTree]) -> syn::Result<()> {
     let mut index = 2;
     while index + 2 < header.len() {
         let is_glass_key = matches!(&header[index], TokenTree::Ident(name) if name == "glass");
-        let is_assignment = matches!(header.get(index + 1), Some(TokenTree::Punct(p)) if p.as_char() == '=');
+        let is_assignment =
+            matches!(header.get(index + 1), Some(TokenTree::Punct(p)) if p.as_char() == '=');
         if is_glass_key && is_assignment {
             if let Some(TokenTree::Group(outer)) = header.get(index + 2) {
                 if outer.delimiter() == Delimiter::Brace {

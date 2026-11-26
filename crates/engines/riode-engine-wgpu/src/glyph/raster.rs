@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use rustc_hash::FxHasher;
 use swash::scale::{Render, ScaleContext, Source, StrikeWith};
 
-use riode::scene::glyph::FontRef;
+use riode::scene::glyph::{FontData, FontRef};
 
 pub use riode::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
 
@@ -75,6 +75,10 @@ const ANALYTIC_TAG: u64 = 0x616E616C79746963;
 pub struct GlyphRasterizer {
     scaler: Mutex<ScaleContext>,
     bitmaps: GlyphBitmapCache,
+    /// Font backing stores whose allocation identity is baked into cache and
+    /// atlas keys. Retaining them prevents a dropped/reloaded font from
+    /// reusing a pointer and serving another font's cached glyphs.
+    retained_fonts: Mutex<Vec<Arc<FontData>>>,
 }
 
 impl GlyphRasterizer {
@@ -88,6 +92,23 @@ impl GlyphRasterizer {
         Self {
             scaler: Mutex::new(ScaleContext::new()),
             bitmaps: GlyphBitmapCache::with_budget(budget),
+            retained_fonts: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Keeps `font`'s backing bytes alive for the lifetime of this rasterizer,
+    /// so pointer-based cache keys can never be reused by another font.
+    fn retain_font(&self, font: &FontRef) {
+        let bytes = Arc::as_ptr(&font.data.bytes) as usize;
+        let mut fonts = self
+            .retained_fonts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !fonts
+            .iter()
+            .any(|retained| Arc::as_ptr(&retained.bytes) as usize == bytes)
+        {
+            fonts.push(Arc::clone(&font.data));
         }
     }
 
@@ -134,6 +155,7 @@ impl GlyphRasterizer {
         f: impl FnOnce(Option<GlyphBitmap<'_>>) -> R,
     ) -> R {
         let _probe = riode::runtime::semantic_probe(riode::runtime::Marker::GlyphRaster);
+        self.retain_font(font);
         let sq = quantize_raster_scale(scale);
         let (qx, qy) = Self::normalize_quanta(qx, qy);
         let size_bits = raster_size_bits(size);

@@ -85,7 +85,7 @@ pub fn run_event_loop(
                 last_activity = Instant::now();
                 // Input is forwarded before the extension hook so a demo's own handler and
                 // the engine's hit testing see events in the order they happened.
-                if pointer.dispatch(&win_event, &mut engine) {
+                if pointer.dispatch(&win_event, &mut engine, window.scale_factor()) {
                     redraw_pending = true;
                 }
                 // The I-beam follows hover over selectable content; syncing only on
@@ -115,6 +115,14 @@ pub fn run_event_loop(
                         pending_resize = Some((size.width.max(1), size.height.max(1)));
                         redraw_pending = true;
                     }
+                    WindowEvent::ScaleFactorChanged { .. } => {
+                        // Physical size may be unchanged while the ratio moves
+                        // (dragging between same-resolution monitors). Recompute
+                        // the logical viewport and force a present.
+                        let size = window.inner_size();
+                        pending_resize = Some((size.width.max(1), size.height.max(1)));
+                        redraw_pending = true;
+                    }
                     WindowEvent::RedrawRequested => {
                         let mut wants_redraw = false;
                         for ext in extensions.iter_mut() {
@@ -128,6 +136,7 @@ pub fn run_event_loop(
                             &mut *backend,
                             &mut extensions,
                             pending_resize.take(),
+                            window.scale_factor(),
                         );
                         if extensions.iter().any(|ext| ext.should_exit()) {
                             elwt.exit();

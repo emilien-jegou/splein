@@ -183,7 +183,7 @@ impl MaterialPipelineCache {
         material_geo_buf: &wgpu::Buffer,
         material_uniform_buf: &wgpu::Buffer,
         wgsl: &str,
-        has_uniforms: bool,
+        uniform_size: usize,
         target_format: wgpu::TextureFormat,
     ) -> &MaterialPipelineEntry {
         if !self.pipelines.contains_key(wgsl) {
@@ -192,7 +192,7 @@ impl MaterialPipelineCache {
                 material_geo_buf,
                 material_uniform_buf,
                 wgsl,
-                has_uniforms,
+                uniform_size,
                 target_format,
             );
             self.pipelines.insert(Arc::from(wgsl), entry);
@@ -208,7 +208,7 @@ impl MaterialPipelineCache {
         ortho_buf: &wgpu::Buffer,
         material_geo_buf: &wgpu::Buffer,
         wgsl: &str,
-        has_uniforms: bool,
+        uniform_size: usize,
         target_format: wgpu::TextureFormat,
     ) -> &EffectPipelineEntry {
         if !self.effects.contains_key(wgsl) {
@@ -217,7 +217,7 @@ impl MaterialPipelineCache {
                 ortho_buf,
                 material_geo_buf,
                 wgsl,
-                has_uniforms,
+                uniform_size,
                 target_format,
             );
             self.effects.insert(Arc::from(wgsl), entry);

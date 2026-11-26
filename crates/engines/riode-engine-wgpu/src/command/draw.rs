@@ -60,7 +60,8 @@ impl Batch {
         base: Color,
     ) {
         let lin = base.to_linear();
-        let c = [lin.r, lin.g, lin.b, lin.a];
+        // Persistent target is premultiplied linear.
+        let c = [lin.r * lin.a, lin.g * lin.a, lin.b * lin.a, lin.a];
         for r in damage.rects() {
             let (x0, y0) = (r.x * scale, r.y * scale);
             let (x1, y1) = ((r.x + r.width) * scale, (r.y + r.height) * scale);
@@ -94,7 +95,7 @@ impl Batch {
             return;
         }
         let lin = base.to_linear();
-        let c = [lin.r, lin.g, lin.b, lin.a];
+        let c = [lin.r * lin.a, lin.g * lin.a, lin.b * lin.a, lin.a];
         for (px, py) in [(x0, y0), (x1, y0), (x0, y1), (x1, y0), (x1, y1), (x0, y1)] {
             self.rect_verts.push(RectVertex {
                 pos: [px, py],

@@ -153,6 +153,12 @@ pub(crate) enum MetricId {
     SystemStartupRendererPipelinesNs,
     #[serde(rename = "system.startup_renderer_resources_ns")]
     SystemStartupRendererResourcesNs,
+    #[serde(rename = "system.startup_renderer_pipelines_gpu_bytes")]
+    SystemStartupRendererPipelinesGpuBytes,
+    #[serde(rename = "system.startup_renderer_resources_gpu_bytes")]
+    SystemStartupRendererResourcesGpuBytes,
+    #[serde(rename = "system.process_gpu_bytes")]
+    SystemProcessGpuBytes,
     #[serde(rename = "system.gpu_utilization_pct")]
     SystemGpuUtilizationPct,
 }
@@ -195,6 +201,13 @@ impl MetricId {
             "system.startup_surface_setup_ns" => Self::SystemStartupSurfaceSetupNs,
             "system.startup_renderer_pipelines_ns" => Self::SystemStartupRendererPipelinesNs,
             "system.startup_renderer_resources_ns" => Self::SystemStartupRendererResourcesNs,
+            "system.startup_renderer_pipelines_gpu_bytes" => {
+                Self::SystemStartupRendererPipelinesGpuBytes
+            }
+            "system.startup_renderer_resources_gpu_bytes" => {
+                Self::SystemStartupRendererResourcesGpuBytes
+            }
+            "system.process_gpu_bytes" => Self::SystemProcessGpuBytes,
             "system.gpu_utilization_pct" => Self::SystemGpuUtilizationPct,
             _ => return None,
         })
@@ -237,6 +250,13 @@ impl MetricId {
             Self::SystemStartupSurfaceSetupNs => "system.startup_surface_setup_ns",
             Self::SystemStartupRendererPipelinesNs => "system.startup_renderer_pipelines_ns",
             Self::SystemStartupRendererResourcesNs => "system.startup_renderer_resources_ns",
+            Self::SystemStartupRendererPipelinesGpuBytes => {
+                "system.startup_renderer_pipelines_gpu_bytes"
+            }
+            Self::SystemStartupRendererResourcesGpuBytes => {
+                "system.startup_renderer_resources_gpu_bytes"
+            }
+            Self::SystemProcessGpuBytes => "system.process_gpu_bytes",
             Self::SystemGpuUtilizationPct => "system.gpu_utilization_pct",
         }
     }
@@ -259,6 +279,9 @@ impl MetricId {
                 | Self::SystemStartupSurfaceSetupNs
                 | Self::SystemStartupRendererPipelinesNs
                 | Self::SystemStartupRendererResourcesNs
+                | Self::SystemStartupRendererPipelinesGpuBytes
+                | Self::SystemStartupRendererResourcesGpuBytes
+                | Self::SystemProcessGpuBytes
                 | Self::SystemGpuUtilizationPct
         )
     }
@@ -548,6 +571,14 @@ pub(super) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                 metric.unit == "ns"
                     && metric.source == "system"
                     && metric.capability == "host_process"
+                    && metric.direction == "lower"
+            }
+            MetricId::SystemProcessGpuBytes
+            | MetricId::SystemStartupRendererPipelinesGpuBytes
+            | MetricId::SystemStartupRendererResourcesGpuBytes => {
+                metric.unit == "B"
+                    && metric.source == "system"
+                    && metric.capability == "engine_gpu"
                     && metric.direction == "lower"
             }
             MetricId::SystemProcessCpuUtilizationPct | MetricId::SystemGpuUtilizationPct => {
@@ -1171,6 +1202,9 @@ fn finish_manifest(mut manifest: Manifest) -> Result<Manifest, String> {
                 | MetricId::SystemStartupRendererPipelinesNs
                 | MetricId::SystemStartupRendererResourcesNs
                 | MetricId::SystemStartupHotReloadNs => ("ns", "lower", "host_process"),
+                MetricId::SystemProcessGpuBytes
+                | MetricId::SystemStartupRendererPipelinesGpuBytes
+                | MetricId::SystemStartupRendererResourcesGpuBytes => ("B", "lower", "engine_gpu"),
                 _ => ("ns", "lower", "host_cpu"),
             };
             MetricDefinition {
@@ -1325,6 +1359,9 @@ fn all_metric_ids() -> Vec<MetricId> {
         SystemStartupSurfaceSetupNs,
         SystemStartupRendererPipelinesNs,
         SystemStartupRendererResourcesNs,
+        SystemStartupRendererPipelinesGpuBytes,
+        SystemStartupRendererResourcesGpuBytes,
+        SystemProcessGpuBytes,
         SystemGpuUtilizationPct,
     ]
 }

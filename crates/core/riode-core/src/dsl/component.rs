@@ -111,12 +111,9 @@ pub fn component_scope_named<T: IntoElement>(
     let instance_for_body = Rc::clone(&instance);
     let scoped = || {
         if let Some(scope) = crate::reactive::hooks::current_scope() {
-            *instance_for_body.borrow_mut() = Some(Rc::clone(&scope.instance));
-            crate::hot_reload::registry::note_build(
-                Box::<str>::from(&*scope.instance),
-                path,
-                source_file,
-            );
+            let rendered = scope.instance.to_rc_str();
+            *instance_for_body.borrow_mut() = Some(Rc::clone(&rendered));
+            crate::hot_reload::registry::note_build(Box::from(&*rendered), path, source_file);
         }
         body()
     };

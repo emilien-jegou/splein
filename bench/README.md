@@ -24,11 +24,33 @@ but adds a parent compositor. Pin the Weston version, output mode/scale, GPU
 renderer, and driver on the cloud runner, and verify that WGPU did not fall
 back to llvmpipe before accepting a run.
 
+On Hyprland, keep the benchmark window floating and disable rounding so the
+compositor does not tile/resize it. The memory benchmark window title starts
+with `Forcefloat` for this rule:
+
+```lua
+hl.window_rule({ match = { title = "^Forcefloat.*" }, float = true, rounding = 0 })
+```
+
 Current workload in `scroll_demo/`:
 
 - deterministic virtual-list frame and scrolling scenarios;
 - non-virtual `ScrollView` size scaling;
 - a viewport resize ramp from 640×480 to 1280×960.
+
+`startup/` also provides steady-state process-memory scenarios: an empty page,
+16px and 32px lorem ipsum pages, and a page mixing 12px, 16px, 24px, and 32px
+text in the same view. Each uses 120 warmup frames, 600 sampled frames, and
+five repetitions. The recorder reports per-run RSS baseline, mean, peak, and
+end values; compare these summaries with:
+
+```sh
+cargo run -p riode-bench -- run startup.scenario.memory_empty
+cargo run -p riode-bench -- run startup.scenario.memory_lorem_16
+cargo run -p riode-bench -- run startup.scenario.memory_lorem_32
+cargo run -p riode-bench -- run startup.scenario.memory_lorem_mixed
+cargo run -p riode-bench -- show startup
+```
 
 Run a named scenario and inspect it through the shared report projection:
 

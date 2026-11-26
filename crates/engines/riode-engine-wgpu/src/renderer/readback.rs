@@ -5,11 +5,31 @@ use riode::render::BackendError;
 
 pub struct ReadbackBuffer {
     cached: Option<(u32, u32, wgpu::Buffer)>,
+    /// GPU byte booking for `cached` (present only with a cached buffer).
+    _gpu: Option<crate::report::GpuAllocation>,
+}
+
+impl ReadbackBuffer {
+    /// GPU bytes held by the readback staging buffer.
+    #[must_use]
+    pub fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
+        match &self._gpu {
+            Some(gpu) => crate::report::GpuMemoryReport {
+                allocated_bytes: gpu.bytes(),
+                buffer_objects: 1,
+                ..crate::report::GpuMemoryReport::default()
+            },
+            None => crate::report::GpuMemoryReport::default(),
+        }
+    }
 }
 
 impl ReadbackBuffer {
     pub fn new() -> Self {
-        Self { cached: None }
+        Self {
+            cached: None,
+            _gpu: None,
+        }
     }
 
     pub fn readback_rgba8(&mut self, gpu: &WgpuContext) -> Result<Vec<u8>, BackendError> {
@@ -27,6 +47,7 @@ impl ReadbackBuffer {
                     mapped_at_creation: false,
                 });
                 self.cached = Some((w, h, b));
+                self._gpu = Some(crate::report::GpuAllocation::buffer(size.max(256)));
                 &self.cached.as_ref().unwrap().2
             }
         };

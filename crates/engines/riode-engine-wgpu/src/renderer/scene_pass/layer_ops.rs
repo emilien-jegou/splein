@@ -1,8 +1,11 @@
+// Responsibility: Opens layer render targets and executes their WGPU composites.
+
 use riode::foundation::ResolvedRect;
 
 use crate::renderer::layers::OpenLayer;
 use crate::renderer::material_runner::MaterialRunner;
 
+use super::layer_trace::{BackdropCopyTrace, BeginLayerTrace, CompositeTrace, TargetTrace};
 use super::pass_state::{apply_scissor, erase_pass};
 use super::ScenePassExecutor;
 
@@ -28,49 +31,85 @@ impl<'a> ScenePassExecutor<'a> {
                 .as_ref()
                 .is_some_and(|m| m.stages().iter().any(|s| s.requires_backdrop()));
 
-        let slot = self.layers.stack.len();
+        // Content slots and backdrop snapshots live in separate pools, each
+        // indexed by depth. They used to share one pool (`depth` / `depth+1`),
+        // so a nested layer's content overwrote its parent's backdrop.
+        let depth = self.layers.stack.len();
+        let slot = depth;
+        let backdrop_slot = depth;
         self.layers.ensure_slot(
             &self.gpu.device,
             &self.pipes.filter_layout,
-            slot + 1,
+            slot,
             self.sw,
             self.sh,
         );
 
+        if riode::runtime::frame_trace::enabled() {
+            TargetTrace {
+                layers: self.layers,
+                persistent: &self.gpu.persistent,
+                sw: self.sw,
+                sh: self.sh,
+            }
+            .begin(BeginLayerTrace {
+                slot,
+                needs_backdrop: needs_bd,
+                region,
+                content: surface_region,
+            });
+        }
+
+        let mut backdrop = None;
         if needs_bd {
+            // Snapshot the whole parent target. The effect's output quad spans
+            // the viewport (`composite_output_bounds`), and its children can
+            // paint outside the node rect into the layer texture, so a
+            // region-clamped copy leaves sampled texels uninitialised. Both
+            // targets are full-size, so this copy is always in bounds.
+            self.layers.ensure_backdrop(
+                &self.gpu.device,
+                &self.pipes.filter_layout,
+                backdrop_slot,
+                self.sw,
+                self.sh,
+            );
+            backdrop = Some(backdrop_slot);
             let parent_tex = match self.layers.stack.last() {
                 Some(l) => &self.layers.pool[l.slot].texture,
                 None => &self.gpu.persistent,
             };
-            let bd_slot = slot + 1;
-            let margin =
-                crate::layer_geometry::effect_backdrop_margin(paint, surface_region, self.scale);
-            let rx = (region.x - margin).max(0.0).floor() as u32;
-            let ry = (region.y - margin).max(0.0).floor() as u32;
-            let rw = (((region.x + region.width + margin).ceil() as u32).saturating_sub(rx))
-                .min(self.sw.saturating_sub(rx))
-                .max(1);
-            let rh = (((region.y + region.height + margin).ceil() as u32).saturating_sub(ry))
-                .min(self.sh.saturating_sub(ry))
-                .max(1);
-
+            if riode::runtime::frame_trace::enabled() {
+                TargetTrace {
+                    layers: self.layers,
+                    persistent: &self.gpu.persistent,
+                    sw: self.sw,
+                    sh: self.sh,
+                }
+                .backdrop_copy(BackdropCopyTrace {
+                    slot: backdrop_slot,
+                    origin: (0, 0),
+                    extent: (self.sw, self.sh),
+                    margin: 0.0,
+                });
+            }
             unsafe {
                 (&mut *enc_ptr).copy_texture_to_texture(
                     wgpu::ImageCopyTexture {
                         texture: parent_tex,
                         mip_level: 0,
-                        origin: wgpu::Origin3d { x: rx, y: ry, z: 0 },
+                        origin: wgpu::Origin3d { x: 0, y: 0, z: 0 },
                         aspect: wgpu::TextureAspect::All,
                     },
                     wgpu::ImageCopyTexture {
-                        texture: &self.layers.pool[bd_slot].texture,
+                        texture: &self.layers.backdrops[backdrop_slot].texture,
                         mip_level: 0,
-                        origin: wgpu::Origin3d { x: rx, y: ry, z: 0 },
+                        origin: wgpu::Origin3d { x: 0, y: 0, z: 0 },
                         aspect: wgpu::TextureAspect::All,
                     },
                     wgpu::Extent3d {
-                        width: rw,
-                        height: rh,
+                        width: self.sw,
+                        height: self.sh,
                         depth_or_array_layers: 1,
                     },
                 );
@@ -80,7 +119,7 @@ impl<'a> ScenePassExecutor<'a> {
         if self.layers.stack.is_empty() {
             root_layer_regions.push(*region);
         }
-        self.layers.stack.push(OpenLayer { slot });
+        self.layers.stack.push(OpenLayer { slot, backdrop });
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -96,6 +135,22 @@ impl<'a> ScenePassExecutor<'a> {
         count: u32,
     ) -> Option<wgpu::RenderPass<'static>> {
         let open = self.layers.stack.pop()?;
+        if riode::runtime::frame_trace::enabled() {
+            TargetTrace {
+                layers: self.layers,
+                persistent: &self.gpu.persistent,
+                sw: self.sw,
+                sh: self.sh,
+            }
+            .composite(CompositeTrace {
+                source_slot: open.slot,
+                backdrop_slot: open.backdrop,
+                paint,
+                scissor,
+                content: surface_region,
+                vertices: (start, count),
+            });
+        }
         let parent_view = self.layers.parent_view(&self.gpu.persistent_view);
 
         let mut p = unsafe {
@@ -115,14 +170,23 @@ impl<'a> ScenePassExecutor<'a> {
             })
         };
 
-        if apply_scissor(&mut p, scissor, self.sw, self.sh) {
+        if apply_scissor(
+            &mut p,
+            scissor,
+            self.layers.stack.last().map(|layer| layer.slot),
+            self.sw,
+            self.sh,
+        ) {
             let layer_slot = &self.layers.pool[open.slot];
             if paint.composite.as_ref().is_some_and(|e| !e.is_empty()) {
-                let bd_slot = open.slot + 1;
-                let bd_view = if bd_slot < self.layers.pool.len() {
-                    &self.layers.pool[bd_slot].view
-                } else {
-                    &layer_slot.view
+                // Use the snapshot this layer actually owns. Deriving it as
+                // `slot + 1` let a nested layer overwrite the parent's copy.
+                let bd_view = match open.backdrop {
+                    Some(bd_slot) => self
+                        .layers
+                        .backdrop(bd_slot)
+                        .map_or(&layer_slot.view, |slot| &slot.view),
+                    None => &layer_slot.view,
                 };
                 runner
                     .draw_effect()

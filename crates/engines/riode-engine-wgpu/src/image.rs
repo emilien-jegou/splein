@@ -39,6 +39,11 @@ pub struct ImageGpu {
     /// Source dimensions (byte budget accounting after eviction).
     pub w: u32,
     pub h: u32,
+    /// Allocation-identity key, so a replay can refresh the LRU without
+    /// re-looking the image up by source.
+    pub key: usize,
+    /// GPU byte booking for the texture and its mip chain.
+    _gpu: crate::report::GpuAllocation,
 }
 
 pub struct ImageCache {
@@ -98,8 +103,7 @@ impl ImageCache {
             self.used.insert(key, self.clock);
             return Some(hit);
         }
-        let _upload_probe =
-            riode::runtime::semantic_probe(riode::runtime::Marker::GpuUpload);
+        let _upload_probe = riode::runtime::semantic_probe(riode::runtime::Marker::GpuUpload);
         while self.map.len() >= MAX_CACHED_IMAGES || self.bytes >= MAX_IMAGE_BYTES {
             let before = self.map.len();
             self.evict_oldest();
@@ -107,11 +111,42 @@ impl ImageCache {
                 break;
             }
         }
-        let gpu = Arc::new(upload(device, queue, &self.layout, &self.sampler, image));
+        let gpu = Arc::new(upload(device, queue, &self.layout, &self.sampler, image, key));
         self.bytes += image.data.len();
         self.map.insert(key, gpu.clone());
         self.used.insert(key, self.clock);
         Some(gpu)
+    }
+
+    /// GPU bytes held by retained image textures and their mip chains.
+    ///
+    /// Counts distinct textures: two keys can share one `ImageGpu`.
+    #[must_use]
+    pub fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
+        let mut seen = std::collections::HashSet::new();
+        let mut report = crate::report::GpuMemoryReport::default();
+        for gpu in self.map.values() {
+            if !seen.insert(Arc::as_ptr(gpu) as usize) {
+                continue;
+            }
+            report.allocated_bytes =
+                report
+                    .allocated_bytes
+                    .saturating_add(crate::report::mip_chain_bytes(
+                        gpu.w,
+                        gpu.h,
+                        wgpu::TextureFormat::Rgba8Unorm,
+                    ));
+            report.texture_objects += 1;
+        }
+        report
+    }
+
+    /// Refreshes the LRU clock for a texture held by a replayed chunk.
+    pub fn touch(&mut self, key: usize) {
+        if let Some(clock) = self.used.get_mut(&key) {
+            *clock = self.clock;
+        }
     }
 
     fn evict_oldest(&mut self) {
@@ -136,6 +171,7 @@ fn upload(
     layout: &wgpu::BindGroupLayout,
     sampler: &wgpu::Sampler,
     image: &ImageSource,
+    key: usize,
 ) -> ImageGpu {
     let (w, h) = (image.width, image.height);
     let mip_count = (w.max(h) as f32).log2().floor() as u32 + 1;
@@ -203,8 +239,14 @@ fn upload(
         _source: Arc::clone(&image.data),
         view,
         bind,
-        w,
-        h,
+        w: image.width,
+        h: image.height,
+        key,
+        _gpu: crate::report::GpuAllocation::texture(crate::report::mip_chain_bytes(
+            image.width,
+            image.height,
+            wgpu::TextureFormat::Rgba8Unorm,
+        )),
     }
 }
 

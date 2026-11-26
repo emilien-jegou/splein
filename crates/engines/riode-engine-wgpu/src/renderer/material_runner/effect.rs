@@ -26,11 +26,13 @@ impl<'a> MaterialRunner<'a> {
             &self.buffers.ortho_buf,
             &self.buffers.material_geo_buf,
             &composed.wgsl,
-            composed.total_uniform_size > 0,
+            composed.total_uniform_size,
             wgpu::TextureFormat::Rgba8UnormSrgb,
         );
 
-        let geo_offset = self.buffers.alloc_geo_offset();
+        let Some(geo_offset) = self.buffers.alloc_geo_offset() else {
+            return;
+        };
         let geo_data = [
             region.x,
             region.y,
@@ -39,7 +41,7 @@ impl<'a> MaterialRunner<'a> {
             self.sw as f32,
             self.sh as f32,
             self.scale,
-            0.0f32,
+            0.0,
         ];
         self.gpu.queue.write_buffer(
             &self.buffers.material_geo_buf,
@@ -48,13 +50,32 @@ impl<'a> MaterialRunner<'a> {
         );
 
         let u_size = composed.total_uniform_size.max(16);
-        let u_offset = self.buffers.alloc_uniform_offset(u_size);
+        let Some(u_offset) = self.buffers.alloc_uniform_offset(u_size) else {
+            return;
+        };
         let mut uniform_bytes = vec![0u8; u_size];
         // Geo is a logical-pixel layout snapshot; the effect shader's ElementGeo
         // above remains device-pixel based for texture coordinates.
         let dpr = self.scale.max(f32::EPSILON);
         let geo =
             riode::foundation::Geo::new(region.width / dpr, region.height / dpr, [0.0; 4], 0.0);
+        if riode::runtime::frame_trace::enabled() {
+            riode::runtime::frame_trace::event(
+                "raster.effect-geometry",
+                format_args!(
+                    "region_device={region:?} element_geo_device=({}, {}, {}, {}) viewport_device=({}, {}) dpr={} element_geo_logical=({}, {}) quad_vertices=({start}, {count})",
+                    geo_data[0],
+                    geo_data[1],
+                    geo_data[2],
+                    geo_data[3],
+                    geo_data[4],
+                    geo_data[5],
+                    geo_data[6],
+                    geo.width(),
+                    geo.height(),
+                ),
+            );
+        }
         riode_primitives::write_effect_uniforms(paint, &geo, &mut uniform_bytes);
 
         self.gpu.queue.write_buffer(
@@ -84,7 +105,9 @@ impl<'a> MaterialRunner<'a> {
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                     buffer: &self.buffers.material_uniform_buf,
                     offset: 0,
-                    size: wgpu::BufferSize::new(256),
+                    size: wgpu::BufferSize::new(
+                        composed.total_uniform_size.max(16).next_multiple_of(16) as u64,
+                    ),
                 }),
             });
         }

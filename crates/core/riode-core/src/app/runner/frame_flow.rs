@@ -19,14 +19,23 @@ pub fn present_one(
     backend: &mut dyn Backend,
     extensions: &mut [Box<dyn AppExtension>],
     resize_to: Option<(u32, u32)>,
+    scale_factor: f64,
 ) -> Duration {
     let t_start = Instant::now();
     let _profile_frame = crate::runtime::frame_profile::enter(engine.next_frame_index());
     let _frame_span = tracing::info_span!("frame", bench_label = "frame").entered();
-    let (w, h) = resize_to.unwrap_or_else(|| engine.logical_size());
-    if (w, h) != engine.logical_size() {
-        backend.resize(w, h);
-        engine.resize(w, h);
+    let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    };
+    engine.set_scale_factor(scale as f32);
+    if let Some((pw, ph)) = resize_to {
+        // Winit reports the surface in physical pixels; layout and input live
+        // in logical pixels. The backend keeps the physical size.
+        let logical = |value: u32| ((value as f64 / scale).round() as u32).max(1);
+        backend.resize(pw.max(1), ph.max(1));
+        engine.resize(logical(pw), logical(ph));
     }
 
     let mut diag = {
@@ -46,8 +55,19 @@ pub fn present_one(
         background: engine.background(),
     };
 
+    // Drop last frame's injected overlays before recording this frame's. Idle
+    // frames reuse the compiled scene, so appending without this accumulates
+    // duplicate overlay chunks.
+    engine.begin_overlay();
     for ext in extensions.iter_mut() {
         ext.render_overlay(&mut OverlayPainter::new(engine.scene_mut()), &caps, &diag);
+    }
+
+    // A pass panic leaves a suspect (possibly half-rebuilt) tree; presenting
+    // this frame would show it for one frame. The engine already scheduled a
+    // full repaint for the next clean frame.
+    if engine.last_frame_error().is_some() {
+        return t_start.elapsed();
     }
 
     let extra_damage: SmallVec<[ResolvedRect; 4]> = extensions
@@ -70,8 +90,8 @@ pub fn present_one(
             extra_damage: &extra_damage,
             surface: SurfaceRequest {
                 background: engine.background(),
-                width: w,
-                height: h,
+                width: lw,
+                height: lh,
             },
             damage_resolver: &mut resolver,
             post_process: scanline

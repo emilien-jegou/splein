@@ -70,6 +70,9 @@ System metrics are scenario-level observations and are not per-frame timeseries.
 | `system.process_cpu_system_ns` | ns | Process system CPU time over the measured scenario window. | Same process-wide scope and platform caveat as user CPU time. |
 | `system.process_cpu_utilization_pct` | % | `(user CPU time + system CPU time) / wall time × 100`. | Percent of one logical CPU; can exceed 100% for a multithreaded process. |
 | `system.process_start_to_first_render_ns` | ns | Time from the client-supplied process-entry instant to the first successful presentation. | Requires `BenchExtension::set_process_started_at`; excludes Cargo build and loader time before `main`. |
+| `system.process_gpu_bytes` | B | Live engine-owned GPU bytes at the sample point: textures and buffers the renderer created, process-wide. | Sampled with process memory, not per frame. wgpu exposes object counts but no byte API, so this is a manual sum: exact for riode-owned resources, excluding driver heaps, alignment, and swapchain allocation. Unsupported backends report nothing. |
+| `system.startup_renderer_pipelines_gpu_bytes` | B | GPU bytes the renderer pipeline-construction phase left allocated. | Only emitted when the backend accounts for the phase; currently the WGPU backend. Does not include pipeline object sizes, which wgpu does not expose. |
+| `system.startup_renderer_resources_gpu_bytes` | B | GPU bytes the renderer resource-construction phase left allocated (atlas, staging buffers, scroll scratch). | Same accounting and caveats as the pipeline-phase bytes; the context's persistent target is booked before this phase. |
 | `system.gpu_utilization_pct` | % | Mean device utilization from the NVIDIA telemetry collector. | Sampled asynchronously with `nvidia-smi`; device-wide, not attributable to this process. Unavailable without a supported collector/device. |
 
 Unsupported system collectors are marked unavailable with a reason; the
@@ -87,9 +90,27 @@ Some useful output is derived or summarized without a `MetricId`:
   `system.*` metrics. The extension observes native window visibility and a
   successful first presentation; only the client can define a real
   visual-settled condition.
-- **Process memory:** the summary reports baseline, mean, peak, and end RSS
-  samples. These values are not members of the selectable built-in metric
-  registry.
+- **Process memory:** the summary reports baseline, mean, peak, and end samples for
+  three series. These are not members of the selectable built-in metric registry;
+  all three are sampled together, periodically during the scenario. Use a
+  sustained workload (not a one-frame startup scenario) when comparing memory.
+  - `resident_bytes` — RSS, `/proc/self/status` `VmRSS` (or `smaps_rollup` `Rss`).
+    Sums shared pages once per process, so it *cannot* show a saving from sharing.
+  - `proportional_*_bytes` — PSS, `/proc/self/smaps_rollup` `Pss`. Shared pages are
+    divided among mappers, so summing PSS across processes approximates physical
+    use. **Use this to compare alternative process topologies.**
+  - `unique_*_bytes` — USS, `Private_Clean + Private_Dirty`. Private pages only:
+    exactly the memory that moving code into a shared process can eliminate.
+
+  On a kernel without `smaps_rollup`, PSS and USS fall back to RSS (conservative:
+  it overstates private cost and never fabricates a saving). The `source` field
+  records which path was taken.
+- **GPU memory:** `system.process_gpu_bytes` (live) and the startup-phase byte
+  metrics are bookkeeping, not driver reports. They cover riode-owned textures
+  and buffers at the moment they are created and released; they deliberately do
+  not guess driver-side overhead. Use them with PSS: together, engine-owned
+  bytes and the process's proportional footprint describe GPU cost without
+  double-counting.
 
 Marker availability is backend/workload dependent. Renderer markers are only
 probed by the WGPU backend. A marker with no probe during the sample window is

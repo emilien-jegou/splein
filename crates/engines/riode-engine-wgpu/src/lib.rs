@@ -9,6 +9,7 @@ pub(crate) mod layer_geometry;
 pub mod material_pipeline;
 pub mod pipeline;
 pub mod renderer;
+pub mod report;
 
 pub use backend::WgpuBackend;
 

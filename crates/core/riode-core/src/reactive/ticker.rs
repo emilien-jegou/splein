@@ -42,8 +42,8 @@ impl TickerRegistry {
                 let (epoch, owner, ticker) = &mut self.entries[index];
                 let owner = owner
                     .as_ref()
-                    .map(|owner| owner.instance.as_ref())
-                    .unwrap_or("unowned");
+                    .map(|owner| owner.instance.to_string())
+                    .unwrap_or_else(|| "unowned".into());
                 let label = format!("ticker:{owner}:{}:epoch={epoch}", ticker.trace_name());
                 let _span = tracing::info_span!("ticker", bench_label = label.as_str()).entered();
                 ticker.advance(dt)

@@ -63,6 +63,8 @@ struct PendingUpload {
 pub struct GlyphAtlas {
     pub texture: wgpu::Texture,
     pub view: wgpu::TextureView,
+    /// GPU byte booking for the atlas texture above (see `crate::report`).
+    gpu: crate::report::GpuAllocation,
     map: FxHashMap<AtlasSlot, Cell>,
     cursor: Cursor,
     pending: Vec<PendingUpload>,
@@ -90,6 +92,11 @@ impl GlyphAtlas {
         Self {
             view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
             texture,
+            gpu: crate::report::GpuAllocation::texture(crate::report::texture_bytes(
+                ATLAS_SIZE,
+                ATLAS_SIZE,
+                wgpu::TextureFormat::R8Unorm,
+            )),
             map: FxHashMap::default(),
             cursor: Cursor {
                 x: 0,
@@ -110,9 +117,28 @@ impl GlyphAtlas {
         self.gen
     }
 
+    /// GPU bytes held by the atlas texture (one level, coverage only).
+    #[must_use]
+    pub fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
+        crate::report::GpuMemoryReport {
+            allocated_bytes: self.gpu.bytes(),
+            texture_objects: 1,
+            ..crate::report::GpuMemoryReport::default()
+        }
+    }
+
     /// Advances the LRU clock. Call once per frame.
     pub fn next_frame(&mut self) {
         self.frame += 1;
+    }
+
+    /// Refreshes a slot's LRU clock without re-reading it. Used when a cached
+    /// chunk replays glyph vertices: the atlas never sees `get`, so without
+    /// this continuously visible text is dropped by a later repack.
+    pub fn touch(&mut self, slot: AtlasSlot) {
+        if let Some(cell) = self.map.get_mut(&slot) {
+            cell.last_used = self.frame;
+        }
     }
 
     pub fn get(&mut self, key: GlyphKey, phase: u8, scale_q16: u16) -> Option<AtlasEntry> {

@@ -5,9 +5,14 @@ pub(crate) fn create_material_pipeline(
     material_geo_buf: &wgpu::Buffer,
     material_uniform_buf: &wgpu::Buffer,
     wgsl: &str,
-    has_uniforms: bool,
+    uniform_size: usize,
     target_format: wgpu::TextureFormat,
 ) -> MaterialPipelineEntry {
+    let has_uniforms = uniform_size > 0;
+    // The generated shader declares `array<vec4<f32>, total/16>`, so the
+    // binding must expose the whole composed struct, not a fixed 256 bytes
+    // (a shadow alone is ~240 B and any second stage overflows it).
+    let uniform_size = uniform_size.max(16).next_multiple_of(16) as u64;
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("riode-material-module"),
         source: wgpu::ShaderSource::Wgsl(wgsl.into()),
@@ -49,7 +54,7 @@ pub(crate) fn create_material_pipeline(
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: true,
-                    min_binding_size: wgpu::BufferSize::new(256),
+                    min_binding_size: wgpu::BufferSize::new(uniform_size),
                 },
                 count: None,
             }],
@@ -62,7 +67,7 @@ pub(crate) fn create_material_pipeline(
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                     buffer: material_uniform_buf,
                     offset: 0,
-                    size: wgpu::BufferSize::new(256),
+                    size: wgpu::BufferSize::new(uniform_size),
                 }),
             }],
         });

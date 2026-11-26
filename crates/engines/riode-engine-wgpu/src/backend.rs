@@ -56,15 +56,22 @@ impl WgpuBackend {
             scale_factor: Some(window.scale_factor()),
             software_rendering: gpu.adapter_info.device_type == wgpu::DeviceType::Cpu,
         };
-        let (mut renderer, pipelines_elapsed, resources_elapsed) = WgpuRenderer::new_profiled(gpu);
-        startup_phases.push(BackendStartupPhaseTiming {
-            phase: BackendStartupPhase::RendererPipelines,
-            elapsed: pipelines_elapsed,
-        });
-        startup_phases.push(BackendStartupPhaseTiming {
-            phase: BackendStartupPhase::RendererResources,
-            elapsed: resources_elapsed,
-        });
+        let build = WgpuRenderer::new_profiled(gpu);
+        startup_phases.push(
+            BackendStartupPhaseTiming::timed(
+                BackendStartupPhase::RendererPipelines,
+                build.pipelines.elapsed,
+            )
+            .with_allocated_bytes(build.pipelines.allocated_bytes),
+        );
+        startup_phases.push(
+            BackendStartupPhaseTiming::timed(
+                BackendStartupPhase::RendererResources,
+                build.resources.elapsed,
+            )
+            .with_allocated_bytes(build.resources.allocated_bytes),
+        );
+        let mut renderer = build.renderer;
         renderer.set_scale(window.scale_factor() as f32);
         Ok(Self {
             window,
@@ -101,8 +108,35 @@ impl Backend for WgpuBackend {
     fn present(&mut self, frame: Present<'_>) -> Result<PresentReport, BackendError> {
         let _frame_trace = riode::runtime::frame_trace::enter(frame.frame_index);
         self.present_interval = None;
-        if frame.damage.is_empty() && frame.extra_damage.is_empty() && !self.needs_present {
-            self.renderer_counters = Default::default();
+        if !self.renderer.ensure_swapchain() {
+            // Window not mapped yet: no surface formats. Try again next frame.
+            self.needs_present = true;
+            return Ok(PresentReport {
+                raster: Duration::ZERO,
+                present: Duration::ZERO,
+            });
+        }
+        let scale = self.window.scale_factor() as f32;
+        if (scale - self.renderer.scale).abs() > f32::EPSILON {
+            // Same physical size can still mean a new ratio (monitor swap).
+            // Device-space caches and the persisted canvas assume the old one.
+            self.needs_present = true;
+            self.renderer.clear_next = true;
+            self.renderer.chunks.clear();
+            self.renderer.layers.clear();
+        }
+        self.renderer.set_scale(scale);
+        if frame.damage.is_empty()
+            && frame.extra_damage.is_empty()
+            && frame.damage.scroll_shifts().is_empty()
+            && !self.needs_present
+        {
+            // A skipped frame has no renderer work, but live GPU bytes are a
+            // process property, not a per-frame one: keep sampling them.
+            self.renderer_counters = riode::runtime::RendererCounters {
+                gpu_bytes: self.renderer_counters.gpu_bytes,
+                ..Default::default()
+            };
             riode::runtime::frame_trace::event("present.skip", format_args!("no damage"));
             return Ok(PresentReport {
                 raster: Duration::ZERO,
@@ -110,7 +144,6 @@ impl Backend for WgpuBackend {
             });
         }
         let t = Instant::now();
-        self.renderer.set_scale(self.window.scale_factor() as f32);
         riode::runtime::frame_trace::event(
             "present.begin",
             format_args!(
@@ -123,12 +156,14 @@ impl Backend for WgpuBackend {
             ),
         );
 
-        self.renderer
-            .apply_scroll_shifts(frame.damage.scroll_shifts());
-
         let mut cull = riode::foundation::DamageRegion::new();
         for r in frame.damage.rects().iter().chain(frame.extra_damage.iter()) {
             cull.push(*r);
+        }
+        // Carry the shifts through: `render_frame` applies them after the
+        // surface texture is acquired, so a failed acquire moves nothing.
+        for shift in frame.damage.scroll_shifts() {
+            cull.push_scroll_shift(shift.clip, shift.delta);
         }
 
         self.renderer_counters =

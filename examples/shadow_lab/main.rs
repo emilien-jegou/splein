@@ -1,6 +1,5 @@
 use riode::prelude::*;
 
-
 fn main() {
     App::config()
         .title(shadow_lab::view::HOT_TITLE)

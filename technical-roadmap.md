@@ -124,7 +124,51 @@ capacity policy during this baseline.
 glyph emission or atlas repacks are material. Metrics establish cost, not visual
 correctness.
 
-### Phase 1 — quality-preserving resident glyph fast path
+### Phase 1 — capability-driven text pipeline and subrun selection
+
+Design the rendering decision system before adding isolated glyph modes. The
+goal is not to reproduce Ganesh's classes, but to give Riode an explicit,
+inspectable policy that partitions shaped text into compatible drawing units
+and selects a rendering path based on inputs that affect correctness and cost.
+
+Define:
+
+- **Selection granularity:** when glyphs in one shaped run must split because
+  they differ in representation, font/strike identity, paint/effects,
+  transform compatibility, scale, or GPU support.
+- **Path candidates:** current coverage masks; color glyph imagery;
+  transform-compatible cached masks; and, where justified, path or
+  distance-field rendering. Each candidate must state eligibility, quality and
+  performance tradeoffs, resource needs, and fallback.
+- **Subrun identity and reuse:** which data is stable across frames, which
+  transform changes remain reusable, and when a subrun must be rebuilt. Keep
+  this separate from shaped-layout identity, raster-bitmap identity, atlas
+  locator validity, and scene-chunk reuse.
+- **Paint/effect handling:** which properties affect stored raster pixels and
+  belong in raster keys, versus which can be applied at draw time.
+- **Batching and ordering:** how compatible subruns share draw calls, atlas
+  pages, and uploads without changing text compositing order or semantics.
+- **Fallback behavior:** unsupported glyph formats, transforms, paint, GPU
+  limits, atlas pressure, and oversized glyphs must each have a defined path.
+- **Diagnostics:** expose selected mode and fallback reason per subrun so
+  workload traces can explain decisions.
+
+Use Ganesh's subrun partitioning as strong prior evidence that selection should
+account for glyph, paint, matrix, and GPU capability. Use Impeller's separate
+alpha/color atlases and frame preparation as evidence for distinct
+representations and explicit preparation. Preserve the current coverage path
+as the default for ordinary monochrome text.
+
+**Deliverable:** a written decision table and data-flow sketch covering
+shaping → subrun selection → resource preparation → atlas/path resolution →
+drawing → cache/lifetime invalidation. Distinguish Riode-specific contracts
+from upstream-specific machinery.
+
+**Gate:** review the architecture and required cases before implementing new
+rendering modes. The current coverage path must remain a valid fallback
+throughout the migration.
+
+### Phase 2 — quality-preserving resident glyph fast path
 
 Proceed only if baseline data shows meaningful emitted-glyph work on frames
 that miss chunk replay and a useful share of those glyphs are already resident
@@ -151,7 +195,7 @@ positions, multiple sizes, and atlas repack before adding tests. If placement or
 coverage differs, reopen this phase; do not proceed on the assumption that the
 optimization is visually neutral.
 
-### Phase 2 — plot-based atlas with GPU-safe eviction
+### Phase 3 — plot-based atlas with GPU-safe eviction
 
 Adopt Ganesh's plot/page atlas with GPU-safe eviction as the target capacity
 architecture. Its ability to reclaim small regions without rewriting one
@@ -178,7 +222,7 @@ requirement.
 implementation. Measure allocation churn, uploads, evictions, and re-emission
 on large/changing workloads. Human review if output or invalidation changes.
 
-### Phase 3 — color glyph representation
+### Phase 4 — color glyph representation
 
 The current coverage path cannot preserve color pixels. Add a distinct color
 representation and rendering path rather than forcing color into the R8
@@ -200,7 +244,7 @@ Keep ordinary monochrome glyphs on the existing coverage path.
 unsupported-source fallback. Source availability alone does not establish
 correct color rendering.
 
-### Phase 4 — transform-scale policy
+### Phase 5 — transform-scale policy
 
 Define expected behavior independently for translation, device scale, uniform
 scale, non-uniform scale, rotation, shear, and perspective (where supported).
@@ -219,7 +263,7 @@ its selection is conditional on configuration, GPU support, paint, and matrix.
 and large sizes. A passing test or code-derived prediction cannot close the
 visual question.
 
-### Phase 5 — text strokes and mask filters (scope decision)
+### Phase 6 — text strokes and mask filters (scope decision)
 
 Decide whether text stroke and mask filters are requirements. If so, define
 effect semantics, coordinate space, scope (glyph/run/block), clipping and
@@ -233,9 +277,10 @@ GPUs.
 **Gate:** implement only after the effect contract and required use cases are
 approved; human review determines visual correctness.
 
-### Phase 6 — capability-aware selection and final workload tuning
+### Phase 7 — capability integration and final workload tuning
 
-Once representations are defined, build a capability table mapping GPU
+Once representations are defined, integrate the selection policy with a
+capability table mapping GPU
 features/limits to preferred paths and fallbacks. Keep the baseline coverage
 path available wherever it is supported. Verify resource creation against
 actual device limits instead of assuming a fixed atlas dimension is universal.
@@ -247,7 +292,7 @@ Keep visual review separate from performance benchmarking.
 ## Further questions from Ganesh and Flutter
 
 These capabilities/policies complement the target capabilities above and
-should be assessed in Phase 0.
+should be assessed in Phases 0 and 1.
 
 ### Font fallback, shaping, and script correctness
 

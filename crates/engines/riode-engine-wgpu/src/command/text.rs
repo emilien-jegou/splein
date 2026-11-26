@@ -100,6 +100,7 @@ impl Batch {
                 let Some((e, bl, bt)) = rastered else {
                     continue;
                 };
+                self.atlas_slots.push((atlas_key.0, phase, sq16));
                 let (u0, v0) = (e.u0, e.v0);
                 let (u1, v1) = (e.u1, e.v1);
                 let (bw, bh) = (e.w as f32 / q, e.h as f32 / q);

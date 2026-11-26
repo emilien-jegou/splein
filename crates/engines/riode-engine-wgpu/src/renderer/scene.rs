@@ -23,7 +23,15 @@ fn to_wgpu(c: Color) -> wgpu::Color {
 /// input. Rendered damage repaints agree (BaseQuads carry linear vertex
 /// colors).
 fn to_wgpu_clear(c: Color) -> wgpu::Color {
-    to_wgpu(c.to_linear())
+    // The persistent target stores PREMULTIPLIED linear color (see the blit
+    // shader), so the clear and the repaint base quads must premultiply too.
+    let linear = c.to_linear();
+    to_wgpu(Color {
+        r: linear.r * linear.a,
+        g: linear.g * linear.a,
+        b: linear.b * linear.a,
+        a: linear.a,
+    })
 }
 
 impl WgpuRenderer {
@@ -188,6 +196,7 @@ impl WgpuRenderer {
             rect_vertices: Some(self.batch.rect_verts.len() as u64),
             glyph_vertices: Some(self.batch.glyph_verts.len() as u64),
             image_vertices: Some(self.batch.image_verts.len() as u64),
+            gpu_bytes: Some(crate::report::process_gpu_bytes()),
         })
     }
 }

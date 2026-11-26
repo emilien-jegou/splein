@@ -40,6 +40,65 @@ pub(crate) fn glyph_bind_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout 
     })
 }
 
+/// Render pipelines created by [`create_pipelines`]. Kept beside the creation
+/// code so adding or removing one is a one-line change, and asserted by the
+/// registry-backed test in `tests/gpu_memory.rs`.
+pub(crate) const RENDER_PIPELINE_COUNT: usize = 5;
+
+/// Builds the fullscreen blit pipeline for one swapchain format.
+///
+/// Kept separate so a deferred surface configuration (window not mapped at
+/// init) can rebuild it if the supported format differs from the fallback.
+pub(crate) fn create_blit_pipeline(
+    device: &wgpu::Device,
+    blit_layout: &wgpu::BindGroupLayout,
+    swapchain_format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
+    let blit_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("riode-wgpu-blit"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/solid.wgsl").into()),
+    });
+    let blit_pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("riode-wgpu-blit-pipe-layout"),
+        bind_group_layouts: &[&blit_layout],
+        push_constant_ranges: &[],
+    });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("riode-wgpu-blit-pipeline"),
+        layout: Some(&blit_pipe_layout),
+        vertex: wgpu::VertexState {
+            module: &blit_shader,
+            entry_point: "vs_main",
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &blit_shader,
+            entry_point: "fs_main",
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &std::collections::HashMap::from([(
+                    "SRGB_ENCODE".to_string(),
+                    if swapchain_format.is_srgb() { 0.0 } else { 1.0 },
+                )]),
+                ..Default::default()
+            },
+            targets: &[Some(wgpu::ColorTargetState {
+                format: swapchain_format,
+                // Premultiplied blend: the shader output is already
+                // premultiplied RGB + straight alpha. Opaque windows are
+                // pixel-identical to the old replace (srcA = 1); on a
+                // transparent window the alpha channel reaches the compositor.
+                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview: None,
+    })
+}
+
 pub(crate) fn create_pipelines(
     device: &wgpu::Device,
     target_format: wgpu::TextureFormat,
@@ -82,10 +141,6 @@ pub(crate) fn create_pipelines(
         multiview: None,
     });
 
-    let blit_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("riode-wgpu-blit"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/solid.wgsl").into()),
-    });
     let blit_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("riode-wgpu-blit-layout"),
         entries: &[wgpu::BindGroupLayoutEntry {
@@ -99,45 +154,7 @@ pub(crate) fn create_pipelines(
             count: None,
         }],
     });
-    let blit_pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("riode-wgpu-blit-pipe-layout"),
-        bind_group_layouts: &[&blit_layout],
-        push_constant_ranges: &[],
-    });
-    let blit_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("riode-wgpu-blit-pipeline"),
-        layout: Some(&blit_pipe_layout),
-        vertex: wgpu::VertexState {
-            module: &blit_shader,
-            entry_point: "vs_main",
-            compilation_options: Default::default(),
-            buffers: &[],
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &blit_shader,
-            entry_point: "fs_main",
-            compilation_options: wgpu::PipelineCompilationOptions {
-                constants: &std::collections::HashMap::from([(
-                    "SRGB_ENCODE".to_string(),
-                    if swapchain_format.is_srgb() { 0.0 } else { 1.0 },
-                )]),
-                ..Default::default()
-            },
-            targets: &[Some(wgpu::ColorTargetState {
-                format: swapchain_format,
-                // Premultiplied blend: the shader output is already
-                // premultiplied RGB + straight alpha. Opaque windows are
-                // pixel-identical to the old replace (srcA = 1); on a
-                // transparent window the alpha channel reaches the compositor.
-                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
-        multiview: None,
-    });
+    let blit_pipeline = create_blit_pipeline(device, &blit_layout, swapchain_format);
 
     // Glyph pipeline (coverage atlas -> persistent target).
     //
@@ -292,6 +309,7 @@ pub(crate) fn create_pipelines(
         ortho_layout,
         blit_layout,
         blit_pipeline,
+        blit_format: swapchain_format,
         glyph_pipeline,
         glyph_layout,
         glyph_sampler_linear,

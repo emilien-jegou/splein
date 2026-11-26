@@ -22,6 +22,7 @@ impl DamagePlan {
         removed_bounds: Vec<ResolvedRect>,
         dirty_nodes: &[NodeId],
         laid_out: bool,
+        scale_factor: f32,
     ) -> Self {
         let mut plan = Self {
             region: DamageRegion::new(),
@@ -58,9 +59,16 @@ impl DamagePlan {
                     root_clip,
                     root_viewport,
                     false,
+                    scale_factor,
                     &mut plan.region,
                 );
             }
+            // Paint-only walk only visits dirty subtrees; ancestors were
+            // marked SUBTREE_DIRTY and will recompile, but their
+            // `subtree_bounds` memo (chunk bounds) would otherwise stay stale
+            // until the next layout. Growth past the old bounds would then be
+            // culled or clipped from the repaint.
+            refresh_ancestor_bounds(arena, dirty_nodes);
             expand_nested_shifts(&mut plan);
             // Same line contract as the layout path below: per-frame damage
             // ground truth. The paint-only fast path was silent, so a
@@ -117,6 +125,7 @@ impl DamagePlan {
             root_clip,
             root_viewport,
             false,
+            scale_factor,
             &mut plan.region,
         );
         expand_nested_shifts(&mut plan);
@@ -214,7 +223,40 @@ fn repair_scroll_overlays(
         }
         let old = subtree_old_bounds(arena, child);
         if !old.is_empty() {
+            // Destination: where the blit copied this overlay's pixels to.
             damage.push(old.shifted_by(delta));
+            // Source: the blit may have overwritten the overlay at its own
+            // position with pixels from `P - delta`; repaint it there too.
+            damage.push(old);
+        }
+    }
+}
+
+/// Recomputes `subtree_bounds` for every ancestor of the dirty roots.
+///
+/// The paint-only damage path updates only the dirty subtrees, but compile
+/// re-emits their ancestors (SUBTREE_DIRTY) using this memo as the chunk's
+/// spatial index. Growth past the old memo would be culled from the viewport
+/// and clipped out of the repaint.
+fn refresh_ancestor_bounds(arena: &mut TreeArena, dirty_nodes: &[NodeId]) {
+    for &id in dirty_nodes {
+        let mut current = arena.parent(id);
+        while let Some(parent) = current {
+            if !arena.is_valid(parent) {
+                break;
+            }
+            let tx = arena.node_absolute_transform(parent);
+            let own = arena.get(parent).compute_paint_bounds(&tx, None);
+            let mut bounds = own;
+            let kids = arena.children(parent);
+            for child in kids {
+                bounds = bounds.union(&arena.get(child).state.paint.subtree_bounds);
+            }
+            let node = arena.get_mut(parent);
+            node.state.paint.subtree_bounds = bounds;
+            // The static proof was not re-derived this frame.
+            node.state.core.subtree_static = None;
+            current = arena.parent(parent);
         }
     }
 }
@@ -281,6 +323,7 @@ fn resolve_spatial_and_damage(
     active_clip: Option<ResolvedRect>,
     scroll_viewport: Option<ResolvedRect>,
     ancestor_shifted: bool,
+    scale_factor: f32,
     damage: &mut DamageRegion,
 ) -> ResolvedRect {
     let (node_tx, is_clip, is_scroll_viewport, painted) = {
@@ -382,29 +425,50 @@ fn resolve_spatial_and_damage(
             && !dirty.contains(DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT);
         let old = node.state.paint.last_painted_bounds;
         match (transform_only, scroll_viewport, old) {
-            (true, Some(viewport), Some(old)) => {
-                let (dx, dy) = (full_bounds.x - old.x, full_bounds.y - old.y);
-                if dx == 0.0 && dy == 0.0 {
+            (true, Some(raw_viewport), Some(old)) => {
+                // A blit only ever moves whole device pixels, but this path
+                // reasons in logical pixels. If the delta is not integral at
+                // the device scale the blit would round and drift (or not move
+                // at all for sub-half-pixel deltas) while the covered interior
+                // is excluded from damage. Fall back to a full visible-viewport
+                // repaint for that frame.
+                let viewport = match active_clip {
+                    Some(clip) => raw_viewport.intersect(&clip),
+                    None => raw_viewport,
+                };
+                if viewport.is_empty() {
                     false
                 } else {
-                    let covered = viewport.intersect(&viewport.shifted_by(Point::new(dx, dy)));
-                    let mut exposed_any = false;
-                    for strip in viewport.subtract(&covered) {
-                        let padded = strip.expand(1.0).intersect(&viewport);
-                        if !padded.is_empty() {
-                            damage.push(padded);
-                            exposed_any = true;
+                    let (dx, dy) = (full_bounds.x - old.x, full_bounds.y - old.y);
+                    let integral = |delta: f32| {
+                        let device = delta * scale_factor;
+                        (device - device.round()).abs() <= 1.0e-3
+                    };
+                    if dx == 0.0 && dy == 0.0 {
+                        false
+                    } else if !integral(dx) || !integral(dy) {
+                        damage.push(viewport);
+                        true
+                    } else {
+                        let covered =
+                            viewport.intersect(&viewport.shifted_by(Point::new(dx, dy)));
+                        let mut exposed_any = false;
+                        for strip in viewport.subtract(&covered) {
+                            let padded = strip.expand(1.0).intersect(&viewport);
+                            if !padded.is_empty() {
+                                damage.push(padded);
+                                exposed_any = true;
+                            }
                         }
-                    }
-                    if exposed_any {
-                        damage.push_scroll_shift(viewport, Point::new(dx, dy));
-                        // The blit moves overlay pixels (thumb, sticky) that
-                        // do not move with content — repair their destinations.
-                        if let Some(vp) = scroll_viewport_node(arena, id, scroll_viewport) {
-                            repair_scroll_overlays(arena, id, vp, Point::new(dx, dy), damage);
+                        if exposed_any {
+                            damage.push_scroll_shift(viewport, Point::new(dx, dy));
+                            // The blit also moves non-moving overlays' pixels.
+                            if let Some(vp) = scroll_viewport_node(arena, id, scroll_viewport) {
+                                repair_scroll_overlays(arena, id, vp, Point::new(dx, dy), damage);
+                            }
                         }
+                        true
                     }
-                    true
                 }
             }
             _ => false,
@@ -439,6 +503,7 @@ fn resolve_spatial_and_damage(
             next_clip,
             next_viewport,
             ancestor_shifted || shifted,
+            scale_factor,
             damage,
         );
         subtree_bounds = subtree_bounds.union(&child_subtree);

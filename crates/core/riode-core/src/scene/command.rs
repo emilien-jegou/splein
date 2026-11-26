@@ -155,6 +155,12 @@ pub fn transform_bits(t: &Transform) -> [u32; 6] {
 }
 
 /// Presence + allocation identity of one stage chain, for cache keys.
+///
+/// Pointer identity is safe here because every consumer of this hash retains
+/// the chain: `SceneChunk` (retained chunks) keeps the command stream, and the
+/// material/effect caches keep a `LayerPaint` clone. A live cached entry pins
+/// its pointer, so a different chain can never be allocated at that address
+/// while the entry exists (no ABA).
 fn hash_chain<T>(chain: Option<&Arc<Vec<T>>>, h: &mut impl Hasher) {
     match chain {
         None => 0u8.hash(h),

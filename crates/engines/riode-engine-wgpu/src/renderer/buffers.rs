@@ -3,6 +3,18 @@
 use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
 use std::cell::Cell;
 
+fn warn_ring_overflow(what: &str, cap: u64) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    if !WARNED.swap(true, Ordering::Relaxed) {
+        tracing::warn!(
+            ring = what,
+            cap,
+            "riode-wgpu: dynamic uniform ring exhausted; skipping further material draws this frame"
+        );
+    }
+}
+
 fn make_buffer(
     device: &wgpu::Device,
     label: &str,
@@ -19,6 +31,7 @@ fn make_buffer(
 
 /// Dynamic GPU buffers for batch geometry and dynamic material uniform streams.
 pub struct StagingBuffers {
+    /// Stable allocation: cached material/effect bind groups hold this buffer.
     pub ortho_buf: wgpu::Buffer,
     pub ortho_bg: wgpu::BindGroup,
     pub vert_buf: wgpu::Buffer,
@@ -34,6 +47,8 @@ pub struct StagingBuffers {
     pub material_uniform_buf: wgpu::Buffer,
     pub material_uniform_cap: u64,
     pub material_uniform_cursor: Cell<u32>,
+    /// GPU byte booking for all buffers above.
+    _gpu: crate::report::GpuAllocation,
 }
 
 impl StagingBuffers {
@@ -96,6 +111,35 @@ impl StagingBuffers {
             material_uniform_buf,
             material_uniform_cap,
             material_uniform_cursor: Cell::new(0),
+            _gpu: crate::report::GpuAllocation::buffer(
+                (vert_cap * std::mem::size_of::<RectVertex>() as u64).max(256)
+                    + (glyph_cap * std::mem::size_of::<GlyphVertex>() as u64).max(256)
+                    + (image_cap * std::mem::size_of::<ImageVertex>() as u64).max(256)
+                    + material_geo_cap.max(256)
+                    + material_uniform_cap.max(256),
+            ),
+        }
+    }
+
+    /// Re-books the buffers' total after a capacity change. The `_gpu` token
+    /// is a running process total, so it must be replaced, never added to.
+    fn rebook(&mut self) {
+        let bytes = (self.vert_cap * std::mem::size_of::<RectVertex>() as u64).max(256)
+            + (self.glyph_cap * std::mem::size_of::<GlyphVertex>() as u64).max(256)
+            + (self.image_cap * std::mem::size_of::<ImageVertex>() as u64).max(256)
+            + self.material_geo_cap.max(256)
+            + self.material_uniform_cap.max(256);
+        self._gpu = crate::report::GpuAllocation::buffer(bytes);
+    }
+
+    /// GPU bytes held by the geometry and uniform buffers (the small ortho
+    /// buffer excluded: it is a few hundred bytes and created inline).
+    #[must_use]
+    pub fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
+        crate::report::GpuMemoryReport {
+            allocated_bytes: self._gpu.bytes(),
+            buffer_objects: 5,
+            ..crate::report::GpuMemoryReport::default()
         }
     }
 
@@ -130,18 +174,32 @@ impl StagingBuffers {
     }
 
     /// Allocates an offset into the dynamic Geo uniform buffer (aligned to 256 bytes).
-    pub fn alloc_geo_offset(&self) -> u32 {
+    ///
+    /// `None` when the frame's draw count exceeds the ring. Callers must skip
+    /// the draw: advancing past capacity previously wrote beyond the buffer,
+    /// which is a wgpu validation error and drops the whole frame.
+    pub fn alloc_geo_offset(&self) -> Option<u32> {
         let offset = self.material_geo_cursor.get();
-        self.material_geo_cursor.set(offset + 256);
-        offset
+        let next = offset.checked_add(256)?;
+        if u64::from(next) > self.material_geo_cap {
+            warn_ring_overflow("geo", self.material_geo_cap);
+            return None;
+        }
+        self.material_geo_cursor.set(next);
+        Some(offset)
     }
 
     /// Allocates an offset into the dynamic Material uniform buffer (aligned to 256 bytes).
-    pub fn alloc_uniform_offset(&self, size: usize) -> u32 {
+    pub fn alloc_uniform_offset(&self, size: usize) -> Option<u32> {
         let aligned = (size as u32).div_ceil(256) * 256;
         let offset = self.material_uniform_cursor.get();
-        self.material_uniform_cursor.set(offset + aligned);
-        offset
+        let next = offset.checked_add(aligned)?;
+        if u64::from(next) > self.material_uniform_cap {
+            warn_ring_overflow("uniform", self.material_uniform_cap);
+            return None;
+        }
+        self.material_uniform_cursor.set(next);
+        Some(offset)
     }
 
     pub fn ensure_rect_cap(&mut self, device: &wgpu::Device, need: u64) -> bool {
@@ -159,6 +217,7 @@ impl StagingBuffers {
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         );
         self.vert_cap = cap;
+        self.rebook();
         true
     }
 
@@ -177,6 +236,7 @@ impl StagingBuffers {
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         );
         self.glyph_cap = cap;
+        self.rebook();
         true
     }
 
@@ -195,6 +255,7 @@ impl StagingBuffers {
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         );
         self.image_cap = cap;
+        self.rebook();
         true
     }
 }

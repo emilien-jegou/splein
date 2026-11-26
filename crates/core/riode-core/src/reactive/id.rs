@@ -1,5 +1,7 @@
 // Single responsibility: Strongly-typed identifiers for reactive signals and subscribers.
 
+use crate::reactive::scope_identity::ScopeIdentity;
+
 /// Unique identifier for a reactive signal storage slot.
 ///
 /// Generational: `index` names the slot, `generation` names the era. A slot
@@ -35,9 +37,9 @@ pub struct SubscriberId(pub usize);
 /// always safe to sweep). Registrations made outside any reload build carry no tag and
 /// are never swept.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BuildTag {
-    /// Component scope ambient at registration (`file!()::Name`, possibly anonymous).
-    pub instance: std::rc::Rc<str>,
+pub(crate) struct BuildTag {
+    /// Component scope ambient at registration (a structural scope identity).
+    pub instance: ScopeIdentity,
     /// Reload build generation that produced this registration.
     pub gen: u64,
     /// Whether the scope's hook state survives rebuilds.

@@ -2,7 +2,9 @@
 
 use smallvec::SmallVec;
 
-use crate::foundation::{Constraints, Direction, Distribution, FlowWrap, Point, ResolvedRect, Size};
+use crate::foundation::{
+    Constraints, Direction, Distribution, FlowWrap, Point, ResolvedRect, Size,
+};
 use crate::layout::allocate_absolute::resolve_absolute_child;
 use crate::layout::allocate_cross::resolve_child_cross;
 use crate::layout::allocate_main::{allocate_main_axis, MainAxisItems};
@@ -18,13 +20,7 @@ use crate::tree::{DirtyFlags, NodeId};
 
 pub fn layout_node(arena: &mut TreeArena, node_id: NodeId, constraints: Constraints) {
     let mut result = LayoutResult::default();
-    layout_node_full(
-        arena,
-        node_id,
-        constraints,
-        &mut result,
-        Point::ZERO,
-    );
+    layout_node_full(arena, node_id, constraints, &mut result, Point::ZERO);
 }
 
 /// Assigns a child's slot rect, marking it for layout when the slot changed.
@@ -144,13 +140,7 @@ fn perform_node_layout(
 
     let (dir, gap, align, dist, flow_wrap) = {
         let l = arena.get(node_id).style.layout;
-        (
-            l.direction,
-            l.gap,
-            l.alignment,
-            l.distribution,
-            l.flow_wrap,
-        )
+        (l.direction, l.gap, l.alignment, l.distribution, l.flow_wrap)
     };
     let gap_main = gap.main_px();
     let gap_cross = gap.cross_px();
@@ -196,8 +186,14 @@ fn perform_node_layout(
                 } else {
                     0.0
                 };
-                let (content, offset) =
-                    resolve_child_cross(align, content_w, width_intent, intrinsic_cross, m.left, m.right);
+                let (content, offset) = resolve_child_cross(
+                    align,
+                    content_w,
+                    width_intent,
+                    intrinsic_cross,
+                    m.left,
+                    m.right,
+                );
                 cross_content.push(content);
                 cross_offset.push(pad.left + offset);
 
@@ -337,8 +333,14 @@ fn perform_node_layout(
                 } else {
                     0.0
                 };
-            let (content, offset) =
-                resolve_child_cross(align, content_h, height_intent, intrinsic_cross, m.top, m.bottom);
+                let (content, offset) = resolve_child_cross(
+                    align,
+                    content_h,
+                    height_intent,
+                    intrinsic_cross,
+                    m.top,
+                    m.bottom,
+                );
                 cross_content[i] = content;
                 cross_offset[i] = pad.top + offset;
             }
@@ -412,13 +414,7 @@ fn perform_node_layout(
         // rather than vanish; with no second box there is nothing to clip against, so a collapse
         // is a real collapse.
         let (cw, ch) = (0.0, 0.0);
-        layout_node_full(
-            arena,
-            child,
-            Constraints::tight(cw, ch),
-            result,
-            node_abs,
-        );
+        layout_node_full(arena, child, Constraints::tight(cw, ch), result, node_abs);
     }
 
     for &child in &absolute {
@@ -429,15 +425,11 @@ fn perform_node_layout(
             Some(content_w),
             Some(content_h),
         );
-        let slot = resolve_absolute_child(arena.get(child), content_w, content_h, d.width, d.height);
+        let slot =
+            resolve_absolute_child(arena.get(child), content_w, content_h, d.width, d.height);
         // Absolute children anchor to the padding box: the slot resolves in
         // content space, then shifts by the padding origin.
-        let rect = ResolvedRect::new(
-            pad.left + slot.x,
-            pad.top + slot.y,
-            slot.width,
-            slot.height,
-        );
+        let rect = ResolvedRect::new(pad.left + slot.x, pad.top + slot.y, slot.width, slot.height);
         place_child(arena, child, rect);
         layout_node_full(
             arena,
@@ -461,11 +453,7 @@ fn perform_node_layout(
     }
     let root = arena.get_mut(node_id);
     root.absolute_rect = abs_rect;
-    tracing::debug!(
-        "riode: layout computed {:?} rect={:?}",
-        node_id,
-        final_rect,
-    );
+    tracing::debug!("riode: layout computed {:?} rect={:?}", node_id, final_rect,);
     root.state.core.cache.store_layout(constraints, final_rect);
     root.state.core.dirty.remove(DirtyFlags::LAYOUT);
     root.state.core.dirty.remove(DirtyFlags::MEASURE);
@@ -516,7 +504,9 @@ fn resolve_node_bounds(
         // occurred and the item probe's height is final — this keeps
         // non-wrapping layouts at exactly one shaping pass, as before.
         if h_size.is_fit() {
-            let reused = width_intrinsic.filter(|i| i.width <= w + 0.01).map(|i| i.height);
+            let reused = width_intrinsic
+                .filter(|i| i.width <= w + 0.01)
+                .map(|i| i.height);
             match reused {
                 Some(h_full) => {
                     h = h_full.min(constraints.max_height);
@@ -528,8 +518,7 @@ fn resolve_node_bounds(
                         min_height: 0.0,
                         max_height: constraints.max_height,
                     };
-                    let wrapped =
-                        compute_intrinsic(arena, node_id, height_constraints, true);
+                    let wrapped = compute_intrinsic(arena, node_id, height_constraints, true);
                     h = wrapped.height.min(constraints.max_height);
                 }
             }

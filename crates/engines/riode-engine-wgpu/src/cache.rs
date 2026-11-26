@@ -6,7 +6,7 @@
 // atlas generation: an atlas repack rewrites UVs, so stale glyph ranges are
 // dropped while rect-only ranges survive.
 
-use riode::foundation::{Point, ResolvedRect};
+use riode::foundation::ResolvedRect;
 use riode::scene::chunk::SceneChunk;
 use riode::scene::command::{hash_commands, transform_bits, SceneCommand};
 use rustc_hash::FxHashMap;
@@ -29,11 +29,16 @@ fn rect_key<H: Hasher>(r: &ResolvedRect, h: &mut H) {
 
 /// Identity of a chunk's emitted output: content + placement + clips + scale.
 ///
-/// This first replay path is exact-placement: origin and repaint clip are part
-/// of identity because cached ops contain device-space regions and scissors.
-/// [`CachedChunk::rebase_for`] supports future translated vertex replay, but
-/// translated op fields must be rebased before origin can leave the key.
-pub fn chunk_key(chunk: &SceneChunk, scale_q16: u16, repaint_clip: Option<&ResolvedRect>) -> u64 {
+/// Replay is exact-placement: origin, repaint clip, and the exact device scale
+/// are part of identity because cached ops and vertices contain device-space
+/// geometry. (`scale_q16` alone is not enough: it quantizes for the glyph
+/// atlas slot but would let a DPR change inside one bucket reuse stale verts.)
+pub fn chunk_key(
+    chunk: &SceneChunk,
+    scale_q16: u16,
+    scale: f32,
+    repaint_clip: Option<&ResolvedRect>,
+) -> u64 {
     let mut h = rustc_hash::FxHasher::default();
     // Memoized at chunk finalization (N4); the fallback covers hand-built
     // chunks that bypassed `push_chunk` (tests, ad-hoc scenes).
@@ -48,6 +53,7 @@ pub fn chunk_key(chunk: &SceneChunk, scale_q16: u16, repaint_clip: Option<&Resol
     chunk.abs_origin.x.to_bits().hash(&mut h);
     chunk.abs_origin.y.to_bits().hash(&mut h);
     scale_q16.hash(&mut h);
+    scale.to_bits().hash(&mut h);
     // NOTE: the old key mixed the baseline Y-snap flag in here. Under the
     // split, that policy lives in the shaping stack and reaches the renderer
     // THROUGH the commanded offsets — which the content hash above already
@@ -65,26 +71,6 @@ pub fn chunk_key(chunk: &SceneChunk, scale_q16: u16, repaint_clip: Option<&Resol
     h.finish()
 }
 
-/// Whether a command stream replays translated.
-///
-/// Only streams with no local frames qualify: no clips, transforms, or
-/// layers. Their baked device geometry (scissors, glyph phases) moves with
-/// content in ways a pure translation cannot reproduce. Everything else —
-/// inherited clips (viewport-anchored, static across scrolls), offsets,
-/// opacity, draws — is translation-invariant: inherited clips bound the
-/// replay to the same viewport, offsets are origin-relative structure, and
-/// opacity rides the verts unchanged.
-pub fn rebaseable_stream(commands: &[SceneCommand]) -> bool {
-    commands.iter().all(|c| {
-        !matches!(
-            c,
-            SceneCommand::PushClip { .. }
-                | SceneCommand::PushTransform(_)
-                | SceneCommand::BeginLayer { .. }
-        )
-    })
-}
-
 pub struct CachedChunk {
     pub rects: Vec<RectVertex>,
     pub glyphs: Vec<GlyphVertex>,
@@ -96,13 +82,10 @@ pub struct CachedChunk {
     pub ops: Vec<Op>,
     pub atlas_gen: u64,
     pub has_glyphs: bool,
+    /// Atlas slots referenced by this chunk, touched on replay so copied text
+    /// stays hot in the glyph atlas LRU.
+    pub atlas_slots: Vec<crate::glyph::atlas::AtlasSlot>,
     last_frame: u64,
-    /// Logical origin the verts were baked at; replay translates from here.
-    origin: Point,
-    /// Device scale at bake time; a scale change re-emits (never rebases).
-    scale: f32,
-    /// Whether the stream replays translated (see [`rebaseable_stream`]).
-    rebaseable: bool,
 }
 
 impl CachedChunk {
@@ -114,9 +97,7 @@ impl CachedChunk {
         image_binds: Vec<Arc<ImageGpu>>,
         ops: Vec<Op>,
         atlas_gen: u64,
-        origin: Point,
-        scale: f32,
-        rebaseable: bool,
+        atlas_slots: Vec<crate::glyph::atlas::AtlasSlot>,
     ) -> Self {
         let has_glyphs = !glyphs.is_empty();
         Self {
@@ -127,53 +108,24 @@ impl CachedChunk {
             ops,
             atlas_gen,
             has_glyphs,
+            atlas_slots,
             last_frame: 0,
-            origin,
-            scale,
-            rebaseable,
         }
     }
 
-    /// Device-space translation from the baked origin to `live`, or `None`
-    /// when replay must fall back to fresh emission.
-    pub fn rebase_for(&self, live: Point, scale: f32) -> Option<(f32, f32)> {
-        if !self.rebaseable || self.scale != scale {
-            return None;
-        }
-        let dx = (live.x - self.origin.x) * scale;
-        let dy = (live.y - self.origin.y) * scale;
-        if dx == 0.0 && dy == 0.0 {
-            return Some((0.0, 0.0));
-        }
-        if self.has_glyphs && dx.fract() != 0.0 {
-            return None;
-        }
-        Some((dx, dy))
-    }
-
-    /// Appends translated copies of the cached verts. Scissors and UVs replay
-    /// untouched: scissors are inherited (viewport-anchored, static) whenever
-    /// `rebaseable` holds, and UV validity is enforced by `rebase_for`.
-    pub fn append_rebased(
+    /// Appends the cached verts at their baked device positions.
+    ///
+    /// Replay is exact-placement (see [`chunk_key`]), so no translation is
+    /// applied: positions, scissors, and UVs are all valid as stored.
+    pub fn append(
         &self,
-        dx: f32,
-        dy: f32,
         rects: &mut Vec<RectVertex>,
         glyphs: &mut Vec<GlyphVertex>,
         images: &mut Vec<ImageVertex>,
     ) {
-        rects.extend(self.rects.iter().map(|v| RectVertex {
-            pos: [v.pos[0] + dx, v.pos[1] + dy],
-            ..*v
-        }));
-        glyphs.extend(self.glyphs.iter().map(|v| GlyphVertex {
-            pos: [v.pos[0] + dx, v.pos[1] + dy],
-            ..*v
-        }));
-        images.extend(self.images.iter().map(|v| ImageVertex {
-            pos: [v.pos[0] + dx, v.pos[1] + dy],
-            ..*v
-        }));
+        rects.extend_from_slice(&self.rects);
+        glyphs.extend_from_slice(&self.glyphs);
+        images.extend_from_slice(&self.images);
     }
 
     fn is_live(&self, atlas_gen: u64) -> bool {

@@ -5,9 +5,11 @@ pub(crate) fn create_effect_pipeline(
     ortho_buf: &wgpu::Buffer,
     material_geo_buf: &wgpu::Buffer,
     wgsl: &str,
-    has_uniforms: bool,
+    uniform_size: usize,
     target_format: wgpu::TextureFormat,
 ) -> EffectPipelineEntry {
+    let has_uniforms = uniform_size > 0;
+    let uniform_size = uniform_size.max(16).next_multiple_of(16) as u64;
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("riode-effect-module"),
         source: wgpu::ShaderSource::Wgsl(wgsl.into()),
@@ -98,7 +100,7 @@ pub(crate) fn create_effect_pipeline(
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
                 has_dynamic_offset: true,
-                min_binding_size: wgpu::BufferSize::new(256),
+                min_binding_size: wgpu::BufferSize::new(uniform_size),
             },
             count: None,
         });

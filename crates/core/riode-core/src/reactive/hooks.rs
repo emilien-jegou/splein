@@ -11,6 +11,7 @@ use crate::reactive::computed::Computed;
 use crate::reactive::effect::Effect;
 use crate::reactive::readable::Readable;
 use crate::reactive::runtime::ReactiveRuntime;
+use crate::reactive::scope_identity::ScopeIdentity;
 use crate::reactive::signal::Signal;
 use crate::reactive::ticker::Ticker;
 
@@ -27,6 +28,14 @@ thread_local! {
     static ANON_SEQ: Cell<usize> = const { Cell::new(0) };
 }
 
+fn next_anonymous() -> usize {
+    ANON_SEQ.with(|sequence| {
+        let current = sequence.get();
+        sequence.set(current + 1);
+        current
+    })
+}
+
 /// One entry of the ambient hook scope stack.
 ///
 /// `#[doc(hidden)]` cross-crate plumbing for `riode-dsl` (FLIP hooks allocate hook
@@ -35,7 +44,7 @@ thread_local! {
 pub struct HookScope {
     pub(crate) inner: Rc<RefCell<Inner>>,
     /// Identity this scope's hook state is filed under.
-    pub(crate) instance: Rc<str>,
+    pub(crate) instance: ScopeIdentity,
     /// Next hook slot to hand out. Reset per scope, so a component's hooks are numbered
     /// from zero every time its body runs.
     next_slot: Cell<usize>,
@@ -120,41 +129,36 @@ impl Cx {
                 Some(parent) if parent.stable => {
                     let n = parent.children.get();
                     parent.children.set(n + 1);
-                    let mut name = String::with_capacity(parent.instance.len() + 8);
-                    name.push_str(parent.instance.as_ref());
-                    name.push('#');
-                    name.push_str(&n.to_string());
-                    (Rc::from(name), true)
+                    (parent.instance.with_position(n), true)
                 }
-                _ => {
-                    let seq = ANON_SEQ.with(|c| {
-                        let n = c.get();
-                        c.set(n + 1);
-                        n
-                    });
-                    (Rc::from(format!("anon#{seq}")), false)
-                }
+                _ => (ScopeIdentity::anonymous(next_anonymous()), false),
             }
         });
         self.enter_scope(instance, stable, body)
     }
 
     /// Runs `body` in a stable child scope named by `key`, qualified by the
-    /// current scope when nested.
+    /// current scope when that scope is itself stable.
     ///
     /// This is what makes a component inside a reactive child list keep its state: the list is
     /// rebuilt by re-running its builder, and without a name the rebuild allocates fresh
     /// signals and the component silently starts over. `key` must identify the *instance*,
     /// not its position — a list that reorders must key by item identity, or a component
     /// would inherit the state of whichever item took its index.
+    ///
+    /// The parent is deliberately ignored when it is unstable. Reactive child lists are
+    /// flattened outside a component body under a fresh anonymous scope, so its identity
+    /// changes on every rebuild; qualifying the key by it would hand every row a new identity
+    /// each time and silently reset its hooks (FLIP included). An unstable parent promises no
+    /// recall anyway, so the key alone is the strongest identity available.
     pub fn enter_keyed<R>(&self, key: impl AsRef<str>, body: impl FnOnce() -> R) -> R {
         let key = key.as_ref();
         let instance = CURRENT.with(|stack| {
-            stack
-                .borrow()
-                .last()
-                .map(|parent| Rc::from(format!("{}#key:{}:{key}", parent.instance, key.len())))
-                .unwrap_or_else(|| Rc::from(key))
+            let stack = stack.borrow();
+            match stack.last() {
+                Some(parent) if parent.stable => parent.instance.with_key(key),
+                _ => ScopeIdentity::keyed(key),
+            }
         });
         self.enter_scope(instance, true, body)
     }
@@ -164,13 +168,13 @@ impl Cx {
     /// expands to (with `path` = `file!()::Name`).
     ///
     /// Identity rules, in order:
-    /// - Under a stable parent: `{parent}#{child_index}={path}` — positional
-    ///   like `enter` (so same-name siblings never alias), stable like
-    ///   `enter_keyed`. The path suffix is debuggability, not identity.
-    /// - At the root (no parent): `path` verbatim — the component declares its
-    ///   own stability, which cascades positionally to its whole subtree.
-    /// - Under an *unstable* parent: `{path}#{child_index}`, unique within this
-    ///   build but not recalled later (an unstable parent promises nothing).
+    /// - Under a stable parent: the parent's positional child identity, plus the
+    ///   component path for diagnostics. Same-name siblings never alias, and the
+    ///   identity is stable like [`Cx::enter_keyed`].
+    /// - At the root (no parent): the component path alone — the component declares
+    ///   its own stability, which cascades positionally to its whole subtree.
+    /// - Under an *unstable* parent: path and position, unique within this build but
+    ///   not recalled later (an unstable parent promises nothing).
     pub fn enter_named<R>(&self, path: &'static str, body: impl FnOnce() -> R) -> R {
         let (instance, stable) = CURRENT.with(|stack| {
             let mut stack = stack.borrow_mut();
@@ -178,20 +182,20 @@ impl Cx {
                 Some(parent) if parent.stable => {
                     let n = parent.children.get();
                     parent.children.set(n + 1);
-                    (Rc::from(format!("{}#{n}={path}", parent.instance)), true)
+                    (parent.instance.named_child(n, path), true)
                 }
                 Some(parent) => {
                     let n = parent.children.get();
                     parent.children.set(n + 1);
-                    (Rc::from(format!("{path}#{n}")), false)
+                    (ScopeIdentity::detached_named(path, n), false)
                 }
-                None => (Rc::from(path), true),
+                None => (ScopeIdentity::named(path), true),
             }
         });
         self.enter_scope(instance, stable, body)
     }
 
-    fn enter_scope<R>(&self, instance: Rc<str>, stable: bool, body: impl FnOnce() -> R) -> R {
+    fn enter_scope<R>(&self, instance: ScopeIdentity, stable: bool, body: impl FnOnce() -> R) -> R {
         CURRENT.with(|stack| {
             stack.borrow_mut().push(HookScope {
                 inner: Rc::clone(&self.0),
@@ -309,7 +313,7 @@ pub fn current_scope() -> Option<HookScope> {
     CURRENT.with(|stack| {
         stack.borrow().last().map(|scope| HookScope {
             inner: Rc::clone(&scope.inner),
-            instance: Rc::clone(&scope.instance),
+            instance: scope.instance.clone(),
             next_slot: Cell::new(scope.next_slot.get()),
             children: Cell::new(scope.children.get()),
             keyed_used: RefCell::new(FxHashSet::default()),
@@ -393,7 +397,7 @@ pub fn remember_value<T: Clone + 'static>(scope: &HookScope, slot: usize, value:
     let mut borrow = runtime.borrow_mut();
     let states = borrow
         .hook_states
-        .entry(Rc::clone(&scope.instance))
+        .entry(scope.instance.clone())
         .or_default();
     if states.len() <= slot {
         states.resize_with(slot + 1, || None);
@@ -413,17 +417,18 @@ pub fn remember_value<T: Clone + 'static>(scope: &HookScope, slot: usize, value:
 /// released — a teardown may read or write signals, and `Effect::drop` disposes through this
 /// same runtime.
 ///
-/// `root` is the `enter_keyed` scope name (the `key_of` value). Descendants are filed under
-/// `{root}#{…}`, so the match is exact-or-`{root}#`-prefixed, never a bare string prefix:
-/// a row keyed `"a"` must not sweep a sibling keyed `"ab"`.
-pub(crate) fn drop_instance_subtree_state(runtime: &Rc<RefCell<ReactiveRuntime>>, root: &str) {
-    let prefix = format!("{root}#");
+/// `root` is the `enter_keyed` scope identity. Structural identity makes the match exactly
+/// "root or descendant": a row keyed `"a"` can never sweep a sibling keyed `"ab"`.
+pub(crate) fn drop_instance_subtree_state(
+    runtime: &Rc<RefCell<ReactiveRuntime>>,
+    root: &ScopeIdentity,
+) {
     let removed = {
         let mut rt = runtime.borrow_mut();
-        let doomed: Vec<Rc<str>> = rt
+        let doomed: Vec<ScopeIdentity> = rt
             .hook_states
             .keys()
-            .filter(|k| k.as_ref() == root || k.as_ref().starts_with(&prefix))
+            .filter(|key| key.is_descendant_of(root))
             .cloned()
             .collect();
         let mut taken = Vec::with_capacity(doomed.len());
@@ -638,7 +643,7 @@ fn remember_keyed<T: Clone + 'static>(scope: &HookScope, key: &'static str, valu
     let mut borrow = runtime.borrow_mut();
     let slots = borrow
         .keyed_hook_states
-        .entry(Rc::clone(&scope.instance))
+        .entry(scope.instance.clone())
         .or_default();
     slots.insert(
         key,

@@ -16,6 +16,9 @@ pub struct Batch {
     pub glyph_verts: Vec<GlyphVertex>,
     pub image_verts: Vec<ImageVertex>,
     pub image_binds: Vec<Arc<ImageGpu>>,
+    /// Atlas slots referenced by glyphs emitted this frame, per chunk. Replay
+    /// touches them so copied text does not age out of the atlas LRU.
+    pub atlas_slots: Vec<crate::glyph::atlas::AtlasSlot>,
     pub ops: Vec<Op>,
     pub(super) scale: f32,
     pub(super) barrier: bool,
@@ -34,6 +37,7 @@ impl Batch {
             glyph_verts: Vec::with_capacity(1024),
             image_verts: Vec::with_capacity(256),
             image_binds: Vec::new(),
+            atlas_slots: Vec::new(),
             ops: Vec::new(),
             scale: 1.0,
             barrier: false,
@@ -68,6 +72,7 @@ impl Batch {
         self.glyph_verts.clear();
         self.image_verts.clear();
         self.image_binds.clear();
+        self.atlas_slots.clear();
         self.ops.clear();
         self.barrier = false;
         if !self.layer_stack.is_empty() {

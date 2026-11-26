@@ -3,8 +3,10 @@
 mod create;
 mod vertex;
 
+pub(crate) use create::create_blit_pipeline;
 pub(crate) use create::create_pipelines;
 pub(crate) use create::glyph_bind_layout;
+pub(crate) use create::RENDER_PIPELINE_COUNT;
 pub(crate) use vertex::{GlyphVertex, ImageVertex, RectVertex};
 
 pub struct Pipelines {
@@ -14,6 +16,8 @@ pub struct Pipelines {
     pub ortho_layout: wgpu::BindGroupLayout,
     pub blit_layout: wgpu::BindGroupLayout,
     pub blit_pipeline: wgpu::RenderPipeline,
+    /// Swapchain format the current blit pipeline targets.
+    pub blit_format: wgpu::TextureFormat,
     pub glyph_pipeline: wgpu::RenderPipeline,
     pub glyph_layout: wgpu::BindGroupLayout,
     pub glyph_sampler_linear: wgpu::Sampler,

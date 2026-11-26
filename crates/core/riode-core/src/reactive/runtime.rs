@@ -4,6 +4,7 @@ use crate::foundation::snapshot::GeometrySnapshot;
 use crate::foundation::Key;
 use crate::reactive::id::{BuildTag, SignalId, SubscriberId};
 use crate::reactive::observer::Observer;
+use crate::reactive::scope_identity::ScopeIdentity;
 use crate::reactive::ticker::{Ticker, TickerRegistry};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::any::Any;
@@ -130,14 +131,14 @@ pub struct ReactiveRuntime {
     /// Keyed by the instance identity a scope was entered under, then by hook call order.
     /// A component body always calls its hooks in the same order, so the index is a stable
     /// name for "the second signal this component allocates" across rebuilds.
-    pub(crate) hook_states: FxHashMap<Rc<str>, Vec<Option<Rc<dyn Any>>>>,
+    pub(crate) hook_states: FxHashMap<ScopeIdentity, Vec<Option<Rc<dyn Any>>>>,
     /// Call-site-keyed hook state, for hooks that must survive conditional execution.
     ///
     /// Same instance keying as [`Self::hook_states`], but the second key is the hook's
     /// call-site identity (`file:line` or an explicit name) rather than its ordinal.
     /// A hook skipped on one build simply leaves its entry untouched, so later hooks
     /// never shift slots when an earlier one is conditional.
-    pub(crate) keyed_hook_states: FxHashMap<Rc<str>, FxHashMap<&'static str, KeyedSlot>>,
+    pub(crate) keyed_hook_states: FxHashMap<ScopeIdentity, FxHashMap<&'static str, KeyedSlot>>,
     /// Bridge from a reconciliation key back to the hook instance its row filed state under.
     ///
     /// A row's hooks live under the `enter_keyed` scope name (the `key_of` value, e.g. `"b"`),
@@ -146,7 +147,7 @@ pub struct ReactiveRuntime {
     /// without this pairing there is no way to go from "that node left the tree" to "that
     /// instance's hook state must go". Written by `children_labels_keyed`, read and cleared by
     /// the purge path. One entry per live keyed row.
-    element_hook_instance: FxHashMap<Key, Rc<str>>,
+    element_hook_instance: FxHashMap<Key, ScopeIdentity>,
     /// Where every element holding a geometry handle ended up this frame.
     ///
     /// The one place the reactive layer touches geometry. It is a plain table rather than a
@@ -471,25 +472,22 @@ impl ReactiveRuntime {
         self.tickers.retain_owned(|owner| match owner {
             None => true,
             Some(tag) => {
-                let key: &str = &tag.instance;
-                !(tag.gen != gen && (rebuilt.contains(key) || !tag.stable))
+                !(tag.gen != gen && (rebuilt.contains(tag.instance.as_str()) || !tag.stable))
             }
         });
-        let mut dropped_unstable: FxHashSet<Box<str>> = FxHashSet::default();
+        let mut dropped_unstable: FxHashSet<ScopeIdentity> = FxHashSet::default();
         let stale_effects: Vec<SubscriberId> = self
             .effect_owners
             .iter()
             .filter(|(_, tag)| {
-                let key: &str = &tag.instance;
-                tag.gen != gen && (rebuilt.contains(key) || !tag.stable)
+                tag.gen != gen && (rebuilt.contains(tag.instance.as_str()) || !tag.stable)
             })
             .map(|(id, _)| *id)
             .collect();
         for id in stale_effects {
             if let Some(tag) = self.effect_owners.get(&id) {
                 if !tag.stable {
-                    let key: &str = &tag.instance;
-                    dropped_unstable.insert(key.into());
+                    dropped_unstable.insert(tag.instance.clone());
                 }
             }
             self.dispose_effect(id);
@@ -498,24 +496,21 @@ impl ReactiveRuntime {
             .listener_owners
             .iter()
             .filter(|(_, tag)| {
-                let key: &str = &tag.instance;
-                tag.gen != gen && (rebuilt.contains(key) || !tag.stable)
+                tag.gen != gen && (rebuilt.contains(tag.instance.as_str()) || !tag.stable)
             })
             .map(|(id, _)| *id)
             .collect();
         for id in stale_listeners {
             if let Some(tag) = self.listener_owners.get(&id) {
                 if !tag.stable {
-                    let key: &str = &tag.instance;
-                    dropped_unstable.insert(key.into());
+                    dropped_unstable.insert(tag.instance.clone());
                 }
             }
             self.dispose_subscriber(id);
         }
         for instance in dropped_unstable {
-            let key: &str = &instance;
-            self.hook_states.remove(key);
-            self.keyed_hook_states.remove(key);
+            self.hook_states.remove(&instance);
+            self.keyed_hook_states.remove(&instance);
         }
     }
 
@@ -564,7 +559,7 @@ impl ReactiveRuntime {
     }
 
     /// The hook instance a reconciliation key's row filed its state under, if it was linked.
-    pub(crate) fn element_hook_instance(&self, key: &Key) -> Option<Rc<str>> {
+    pub(crate) fn element_hook_instance(&self, key: &Key) -> Option<ScopeIdentity> {
         self.element_hook_instance.get(key).cloned()
     }
 

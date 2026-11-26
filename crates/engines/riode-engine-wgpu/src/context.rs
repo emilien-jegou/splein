@@ -9,8 +9,16 @@ use wgpu::{
 };
 use winit::window::Window;
 
+use crate::report::{texture_bytes, GpuAllocation};
+
 /// Retained GPU adapter, device, and surface swapchain container.
 pub struct WgpuContext {
+    /// Instance handle. Kept for allocation reporting (`generate_report`) and
+    /// future device sharing; the adapter/device alone cannot enumerate totals.
+    pub instance: Arc<Instance>,
+    /// Retained adapter, so a surface whose capabilities were unavailable at
+    /// init (window not mapped) can be configured once it is.
+    pub adapter: wgpu::Adapter,
     pub device: Arc<Device>,
     pub queue: Arc<Queue>,
     /// Native window presentation surface. `None` for headless (quad-combine)
@@ -20,7 +28,14 @@ pub struct WgpuContext {
     pub adapter_info: wgpu::AdapterInfo,
     pub persistent: Texture,
     pub persistent_view: TextureView,
+    /// Owns the persistent target in the process-wide GPU byte total. The
+    /// renderer reads the size back from `config` instead of booking again:
+    /// one texture, one booking.
+    persistent_gpu: GpuAllocation,
     pub startup_phases: Vec<riode::app::runner::backend::BackendStartupPhaseTiming>,
+    /// True when the window surface was not configured at init because the
+    /// adapter exposed no formats yet.
+    pub needs_configure: bool,
 }
 
 fn select_backends() -> Backends {
@@ -168,6 +183,24 @@ fn pick_format(formats: &[TextureFormat]) -> TextureFormat {
     picked
 }
 
+fn pick_alpha_mode(caps: &wgpu::SurfaceCapabilities) -> CompositeAlphaMode {
+    if caps
+        .alpha_modes
+        .contains(&CompositeAlphaMode::PreMultiplied)
+    {
+        // The blit emits premultiplied color, matching the compositor's
+        // expected convention on translucent windows.
+        CompositeAlphaMode::PreMultiplied
+    } else if caps.alpha_modes.contains(&CompositeAlphaMode::Auto) {
+        CompositeAlphaMode::Auto
+    } else {
+        caps.alpha_modes
+            .first()
+            .copied()
+            .unwrap_or(CompositeAlphaMode::Opaque)
+    }
+}
+
 fn pick_present_mode(modes: &[PresentMode]) -> PresentMode {
     if modes.contains(&PresentMode::Mailbox) {
         PresentMode::Mailbox
@@ -192,51 +225,47 @@ impl WgpuContext {
         let surface = instance
             .create_surface(Arc::clone(&window))
             .map_err(|e| format!("Failed to create WGPU surface: {e:?}"))?;
-        startup_phases.push(BackendStartupPhaseTiming {
-            phase: Phase::WgpuInstanceSurface,
-            elapsed: phase_started.elapsed(),
-        });
+        startup_phases.push(BackendStartupPhaseTiming::timed(
+            Phase::WgpuInstanceSurface,
+            phase_started.elapsed(),
+        ));
 
         let phase_started = Instant::now();
         let adapter = select_best_adapter(&instance, Some(&surface), backends)?;
         let adapter_info = adapter.get_info();
-        startup_phases.push(BackendStartupPhaseTiming {
-            phase: Phase::AdapterSelection,
-            elapsed: phase_started.elapsed(),
-        });
+        startup_phases.push(BackendStartupPhaseTiming::timed(
+            Phase::AdapterSelection,
+            phase_started.elapsed(),
+        ));
 
         let phase_started = Instant::now();
         let (device, queue) = create_device(&adapter).await?;
         let device = Arc::new(device);
         let queue = Arc::new(queue);
-        startup_phases.push(BackendStartupPhaseTiming {
-            phase: Phase::DeviceRequest,
-            elapsed: phase_started.elapsed(),
-        });
+        startup_phases.push(BackendStartupPhaseTiming::timed(
+            Phase::DeviceRequest,
+            phase_started.elapsed(),
+        ));
 
         let phase_started = Instant::now();
         let caps = surface.get_capabilities(&adapter);
 
-        // Fall back gracefully if capabilities query occurs before window is mapped
-        let format = if caps.formats.is_empty() {
+        // Fall back gracefully if the capabilities query happens before the
+        // window is mapped: keep the fallback for pipeline creation, but do
+        // not call `configure` (wgpu hard-errors on an unsupported format).
+        let formats_ready = !caps.formats.is_empty();
+        let format = if formats_ready {
+            pick_format(&caps.formats)
+        } else {
             tracing::warn!(
-                "Surface exposed no formats (unmapped window). Falling back to Bgra8Unorm."
+                "Surface exposed no formats (unmapped window); deferring configure."
             );
             TextureFormat::Bgra8Unorm
-        } else {
-            pick_format(&caps.formats)
         };
 
         let present_mode = pick_present_mode(&caps.present_modes);
 
-        let alpha_mode = if caps.alpha_modes.contains(&CompositeAlphaMode::Auto) {
-            CompositeAlphaMode::Auto
-        } else {
-            caps.alpha_modes
-                .first()
-                .copied()
-                .unwrap_or(CompositeAlphaMode::Opaque)
-        };
+        let alpha_mode = pick_alpha_mode(&caps);
 
         let mut usage = TextureUsages::RENDER_ATTACHMENT;
         if caps.usages.contains(TextureUsages::COPY_DST) {
@@ -260,14 +289,20 @@ impl WgpuContext {
             view_formats: vec![],
             desired_maximum_frame_latency: 2,
         };
-        surface.configure(&device, &config);
+        let needs_configure = !formats_ready;
+        if formats_ready {
+            surface.configure(&device, &config);
+        }
         let (persistent, persistent_view) = make_persistent(&device, config.width, config.height);
-        startup_phases.push(BackendStartupPhaseTiming {
-            phase: Phase::SurfaceSetup,
-            elapsed: phase_started.elapsed(),
-        });
+        let persistent_gpu = book_persistent(&config);
+        startup_phases.push(BackendStartupPhaseTiming::timed(
+            Phase::SurfaceSetup,
+            phase_started.elapsed(),
+        ));
 
         Ok(Self {
+            instance: Arc::new(instance),
+            adapter,
             device,
             queue,
             surface: Some(surface),
@@ -275,7 +310,9 @@ impl WgpuContext {
             adapter_info,
             persistent,
             persistent_view,
+            persistent_gpu,
             startup_phases,
+            needs_configure,
         })
     }
 
@@ -300,8 +337,11 @@ impl WgpuContext {
             desired_maximum_frame_latency: 2,
         };
         let (persistent, persistent_view) = make_persistent(&device, config.width, config.height);
+        let persistent_gpu = book_persistent(&config);
 
         Ok(Self {
+            instance: Arc::new(instance),
+            adapter,
             device,
             queue,
             surface: None,
@@ -309,22 +349,77 @@ impl WgpuContext {
             adapter_info,
             persistent,
             persistent_view,
+            persistent_gpu,
             startup_phases: Vec::new(),
+            needs_configure: false,
         })
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
         let (nw, nh) = (width.max(1), height.max(1));
-        if self.config.width == nw && self.config.height == nh {
+        let size_changed = self.config.width != nw || self.config.height != nh;
+        if !size_changed && !self.needs_configure {
             return;
         }
-        self.config.width = nw;
-        self.config.height = nh;
-        if let Some(surface) = &self.surface {
+        if size_changed {
+            self.config.width = nw;
+            self.config.height = nh;
+        }
+        if self.needs_configure {
+            let _ = self.ensure_configured();
+        } else if let Some(surface) = &self.surface {
             surface.configure(&self.device, &self.config);
         }
-        let (persistent, persistent_view) = make_persistent(&self.device, nw, nh);
-        self.persistent = persistent;
-        self.persistent_view = persistent_view;
+        if size_changed {
+            let (persistent, persistent_view) = make_persistent(&self.device, nw, nh);
+            self.persistent = persistent;
+            self.persistent_view = persistent_view;
+            self.persistent_gpu = book_persistent(&self.config);
+        }
     }
+
+    /// Configures a surface that was left unconfigured at init.
+    ///
+    /// Returns false while the window still exposes no formats (not mapped).
+    /// Also refreshes the format/present/alpha choice from the now-available
+    /// capabilities.
+    pub fn ensure_configured(&mut self) -> bool {
+        if !self.needs_configure {
+            return true;
+        }
+        let Some(surface) = self.surface.as_ref() else {
+            self.needs_configure = false;
+            return true;
+        };
+        let caps = surface.get_capabilities(&self.adapter);
+        if caps.formats.is_empty() {
+            return false;
+        }
+        self.config.format = pick_format(&caps.formats);
+        self.config.present_mode = pick_present_mode(&caps.present_modes);
+        self.config.alpha_mode = pick_alpha_mode(&caps);
+        surface.configure(&self.device, &self.config);
+        self.needs_configure = false;
+        true
+    }
+
+    /// Bytes the persistent target occupies, mirrored in the process total by
+    /// `persistent_gpu`. The renderer reports this figure rather than booking
+    /// the texture a second time.
+    #[must_use]
+    pub fn persistent_bytes(&self) -> u64 {
+        self.persistent_gpu.bytes()
+    }
+}
+
+/// Books a persistent target of the configuration's size. A replacement
+/// booking releases the previous one when it is assigned over it.
+fn book_persistent(config: &SurfaceConfiguration) -> GpuAllocation {
+    // The persistent target is always Rgba8UnormSrgb (`make_persistent`),
+    // independent of the swapchain format.
+    GpuAllocation::texture(texture_bytes(
+        config.width,
+        config.height,
+        TextureFormat::Rgba8UnormSrgb,
+    ))
 }

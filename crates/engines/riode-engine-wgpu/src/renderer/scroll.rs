@@ -18,10 +18,14 @@ impl WgpuRenderer {
         for shift in shifts {
             let dx = (shift.delta.x * self.scale).round() as i32;
             let dy = (shift.delta.y * self.scale).round() as i32;
-            let clip_x = (shift.clip.x * self.scale).round() as i32;
-            let clip_y = (shift.clip.y * self.scale).round() as i32;
-            let clip_w = (shift.clip.width * self.scale).round() as i32;
-            let clip_h = (shift.clip.height * self.scale).round() as i32;
+            // Outward-rounded clip: the moved block must cover every touched
+            // device pixel; the damage plan padded the exposed strips.
+            let clip_x = (shift.clip.x * self.scale).floor() as i32;
+            let clip_y = (shift.clip.y * self.scale).floor() as i32;
+            let clip_x1 = ((shift.clip.x + shift.clip.width) * self.scale).ceil() as i32;
+            let clip_y1 = ((shift.clip.y + shift.clip.height) * self.scale).ceil() as i32;
+            let clip_w = clip_x1 - clip_x;
+            let clip_h = clip_y1 - clip_y;
             let (src_x, dst_x, copy_w) = if dx >= 0 {
                 (clip_x, clip_x + dx, clip_w - dx)
             } else {
@@ -32,16 +36,21 @@ impl WgpuRenderer {
             } else {
                 (clip_y - dy, clip_y, clip_h + dy)
             };
-            let copy_valid = copy_w > 0
-                && copy_h > 0
-                && src_x >= 0
-                && src_y >= 0
-                && src_x + copy_w <= sw
-                && src_y + copy_h <= sh
-                && dst_x >= 0
-                && dst_y >= 0
-                && dst_x + copy_w <= sw
-                && dst_y + copy_h <= sh;
+
+            // Clip the copy to the target on both source and destination
+            // instead of all-or-nothing: a partially offscreen scroll
+            // viewport must still move the onscreen portion.
+            let mut start_x = 0i32;
+            let mut end_x = copy_w;
+            start_x = start_x.max(-src_x).max(-dst_x);
+            end_x = end_x.min(sw - src_x).min(sw - dst_x);
+            let mut start_y = 0i32;
+            let mut end_y = copy_h;
+            start_y = start_y.max(-src_y).max(-dst_y);
+            end_y = end_y.min(sh - src_y).min(sh - dst_y);
+            let copy_valid = end_x > start_x && end_y > start_y;
+            let (src_x, dst_x, copy_w) = (src_x + start_x, dst_x + start_x, end_x - start_x);
+            let (src_y, dst_y, copy_h) = (src_y + start_y, dst_y + start_y, end_y - start_y);
 
             riode::runtime::frame_trace::event(
                 "raster.scroll_shift",

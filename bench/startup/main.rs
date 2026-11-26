@@ -12,7 +12,7 @@ fn main() {
         .expect("scenario has a page selector")
         .to_owned();
     let config = App::config()
-        .title(format!("Riode startup benchmark: {page}"))
+        .title(format!("Forcefloat Riode memory benchmark: {page}"))
         .size(800, 600)
         .resizable(false)
         .background(Color::WHITE)

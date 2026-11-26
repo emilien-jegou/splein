@@ -20,7 +20,11 @@ impl WgpuRenderer {
             .expect("render_frame requires a presentation surface");
         let frame = match surface.get_current_texture() {
             Ok(t) => t,
-            Err(wgpu::SurfaceError::Outdated | wgpu::SurfaceError::Lost) => {
+            Err(wgpu::SurfaceError::Outdated | wgpu::SurfaceError::Lost | wgpu::SurfaceError::Timeout) => {
+                // Reconfigure and retry once. Timeout is often transient, but
+                // retrying is safe; doing so before touching the persistent
+                // target keeps scroll blits from being applied to a frame
+                // that never presents.
                 surface.configure(&self.gpu.device, &self.gpu.config);
                 surface
                     .get_current_texture()
@@ -28,6 +32,10 @@ impl WgpuRenderer {
             }
             Err(e) => return Err(BackendError::surface(format!("acquire failed: {e:?}"))),
         };
+
+        // Retained-pixel scroll moves belong to this acquired frame: if the
+        // acquire above failed, nothing was moved.
+        self.apply_scroll_shifts(damage.scroll_shifts());
 
         let view = frame
             .texture

@@ -87,6 +87,31 @@ pub struct BackendStartupInfo {
 pub struct BackendStartupPhaseTiming {
     pub phase: BackendStartupPhase,
     pub elapsed: Duration,
+    /// Bytes the phase left allocated, when the backend can account for them.
+    /// Startup-phase *memory* attribution: a phase can be fast and expensive, and
+    /// only the pair tells you whether moving work into a shared runtime pays.
+    pub allocated_bytes: Option<u64>,
+}
+
+impl BackendStartupPhaseTiming {
+    /// Timing with no memory attribution (phases whose cost is not allocator-driven).
+    #[must_use]
+    pub fn timed(phase: BackendStartupPhase, elapsed: Duration) -> Self {
+        Self {
+            phase,
+            elapsed,
+            allocated_bytes: None,
+        }
+    }
+
+    /// Timing with the GPU bytes the phase left allocated.
+    #[must_use]
+    pub fn with_allocated_bytes(self, allocated_bytes: u64) -> Self {
+        Self {
+            allocated_bytes: Some(allocated_bytes),
+            ..self
+        }
+    }
 }
 
 /// Stable phase labels for backend startup attribution.

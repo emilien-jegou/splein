@@ -53,6 +53,29 @@ impl LayerPaint {
             && self.composite.as_ref().is_none_or(|e| e.is_empty())
     }
 
+    /// Whether any phase samples the backdrop (not just its own content).
+    ///
+    /// A backdrop-reading layer must be rebuilt over its whole extent on
+    /// partial-repaint frames: its source is the parent target, which is only
+    /// populated inside the current repaint clip.
+    pub fn reads_backdrop(&self) -> bool {
+        self.composite
+            .as_ref()
+            .is_some_and(|e| e.requires_backdrop())
+            || self
+                .underlay
+                .as_ref()
+                .is_some_and(|m| m.stages().iter().any(|s| s.requires_backdrop()))
+            || self
+                .shape
+                .as_ref()
+                .is_some_and(|s| !s.is_empty() && s.stages.iter().any(|st| st.requires_backdrop()))
+            || self
+                .surface
+                .as_ref()
+                .is_some_and(|m| m.stages().iter().any(|s| s.requires_backdrop()))
+    }
+
     /// Whether the bundle's own semantics demand offscreen isolation.
     ///
     /// Presence alone is not isolation. A plain chain — shapes, fills, whole

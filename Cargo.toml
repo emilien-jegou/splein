@@ -17,6 +17,8 @@ members = [
   "bench/*",
   "examples/*",
 ]
+# Shared source modules mounted by path into individual examples; not a crate.
+exclude = ["examples/common"]
 
 # The purge target: everything that must compile for a demo to build and run.
 # Platform/shim crates are parked out of the default set until they are needed.

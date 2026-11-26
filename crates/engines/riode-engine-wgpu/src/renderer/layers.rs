@@ -50,28 +50,47 @@ pub fn make_filter_slot(
 }
 
 pub struct OpenLayer {
+    /// Content target for this layer.
     pub slot: usize,
+    /// Backdrop snapshot target, present only for backdrop-reading layers.
+    /// Stored rather than derived (`slot + 1`) so a nested layer can never
+    /// alias the parent's snapshot.
+    pub backdrop: Option<usize>,
 }
 
 pub struct LayerPool {
     pub pool: Vec<LayerSlot>,
+    /// Backdrop snapshots, indexed by nesting depth. Kept separate from
+    /// content slots so a nested layer can never overwrite its parent's
+    /// snapshot, and so non-effect layers allocate no extra texture.
+    pub backdrops: Vec<LayerSlot>,
     pub stack: Vec<OpenLayer>,
     pub stale_root_layers: Vec<ResolvedRect>,
+    /// GPU byte booking per slot, parallel to the pools (slots are never
+    /// replaced, only appended and cleared, so they stay aligned).
+    booked: Vec<crate::report::GpuAllocation>,
+    backdrop_booked: Vec<crate::report::GpuAllocation>,
 }
 
 impl LayerPool {
     pub fn new() -> Self {
         Self {
             pool: Vec::new(),
+            backdrops: Vec::new(),
             stack: Vec::new(),
             stale_root_layers: Vec::new(),
+            booked: Vec::new(),
+            backdrop_booked: Vec::new(),
         }
     }
 
     pub fn clear(&mut self) {
         self.pool.clear();
+        self.backdrops.clear();
         self.stack.clear();
         self.stale_root_layers.clear();
+        self.booked.clear();
+        self.backdrop_booked.clear();
     }
 
     pub fn ensure_slot(
@@ -91,7 +110,48 @@ impl LayerPool {
                 sh,
                 &format!("riode-wgpu-layer-{i}"),
             ));
+            self.booked.push(crate::report::GpuAllocation::texture(
+                crate::report::texture_bytes(
+                    sw.max(1),
+                    sh.max(1),
+                    wgpu::TextureFormat::Rgba8UnormSrgb,
+                ),
+            ));
         }
+    }
+
+    /// Ensures a backdrop snapshot target exists at `slot`.
+    pub fn ensure_backdrop(
+        &mut self,
+        device: &wgpu::Device,
+        filter_layout: &wgpu::BindGroupLayout,
+        slot: usize,
+        sw: u32,
+        sh: u32,
+    ) {
+        while self.backdrops.len() <= slot {
+            let i = self.backdrops.len();
+            self.backdrops.push(make_filter_slot(
+                device,
+                filter_layout,
+                sw,
+                sh,
+                &format!("riode-wgpu-backdrop-{i}"),
+            ));
+            self.backdrop_booked
+                .push(crate::report::GpuAllocation::texture(
+                    crate::report::texture_bytes(
+                        sw.max(1),
+                        sh.max(1),
+                        wgpu::TextureFormat::Rgba8UnormSrgb,
+                    ),
+                ));
+        }
+    }
+
+    /// Backdrop target at `slot`, if it has been created.
+    pub fn backdrop(&self, slot: usize) -> Option<&LayerSlot> {
+        self.backdrops.get(slot)
     }
 
     pub fn parent_view<'a>(&'a self, persistent: &'a wgpu::TextureView) -> &'a wgpu::TextureView {
@@ -99,6 +159,21 @@ impl LayerPool {
             Some(l) => &self.pool[l.slot].view,
             None => persistent,
         }
+    }
+}
+
+impl LayerPool {
+    /// GPU bytes held by retained filter targets.
+    #[must_use]
+    pub fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
+        let mut report = crate::report::GpuMemoryReport {
+            texture_objects: self.booked.len() + self.backdrop_booked.len(),
+            ..crate::report::GpuMemoryReport::default()
+        };
+        for allocation in self.booked.iter().chain(self.backdrop_booked.iter()) {
+            report.allocated_bytes = report.allocated_bytes.saturating_add(allocation.bytes());
+        }
+        report
     }
 }
 

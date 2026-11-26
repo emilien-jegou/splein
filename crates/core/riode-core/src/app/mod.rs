@@ -100,8 +100,20 @@ impl AppConfig {
         let root = cx.enter_keyed("root", || root_factory()).into_element();
         let physical = window.inner_size();
         let (pw, ph) = (physical.width.max(1), physical.height.max(1));
+        let scale = window.scale_factor();
+        let scale = if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        };
+        // Layout is logical; the backend owns the physical surface.
+        let (lw, lh) = (
+            ((pw as f64 / scale).round() as u32).max(1),
+            ((ph as f64 / scale).round() as u32).max(1),
+        );
 
-        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, pw, ph);
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, lw, lh);
+        engine.set_scale_factor(scale as f32);
         engine.set_background(self.background);
         engine.set_root_factory(Rc::clone(&root_factory));
         runtime.borrow_mut().end_build_window(true);

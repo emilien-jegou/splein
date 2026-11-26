@@ -61,6 +61,10 @@ pub struct RendererCounters {
     pub rect_vertices: Option<u64>,
     pub glyph_vertices: Option<u64>,
     pub image_vertices: Option<u64>,
+    /// Engine-reported live GPU bytes for the process. Optional: only backends
+    /// that account for their allocations can report it, and the value covers
+    /// the whole process rather than this frame.
+    pub gpu_bytes: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default)]

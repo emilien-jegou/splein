@@ -6,11 +6,11 @@
 // (Vulkan/WebGPU decode sRGB formats on every sampled read, fetch included)
 // and alpha untouched.
 //
-// Transfer: this is the one encode point of the pipeline. The shader
-// premultiplies (persistent stores straight alpha; the swapchain/compositor
-// expects premultiplied RGB) and encodes linear -> sRGB on a plain Unorm
-// swapchain. On an sRGB swapchain fallback the hardware OETF encodes on
-// store, so SRGB_ENCODE stays off and the store nets the same encode.
+// Transfer: the persistent target already holds PREMULTIPLIED linear color
+// (base quads, glyphs, materials, and composites all write premultiplied).
+// The shader only encodes linear -> sRGB on a plain Unorm swapchain. On an
+// sRGB swapchain fallback the hardware OETF encodes on store, so SRGB_ENCODE
+// stays off and the store nets the same encode.
 override SRGB_ENCODE: bool = false;
 
 @vertex
@@ -37,9 +37,8 @@ fn linear_to_srgb(c: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let px = textureLoad(src_tex, vec2<i32>(pos.xy), 0);
-    // Persistent target stores straight linear alpha; swapchain expects
-    // premultiplied encoded RGB.
-    var rgb = px.rgb * px.a;
+    // Already premultiplied by every producer into the persistent target.
+    var rgb = px.rgb;
     if (SRGB_ENCODE) {
         rgb = linear_to_srgb(rgb);
     }

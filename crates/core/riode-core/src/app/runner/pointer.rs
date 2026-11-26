@@ -55,10 +55,20 @@ impl PointerBridge {
     /// Anything that changes what the user sees returns true so the caller can request a
     /// redraw; a hover with no view under it deliberately does not, because an idle app
     /// should not repaint just because the pointer moved across empty page background.
-    pub fn dispatch(&mut self, event: &WindowEvent, engine: &mut Engine) -> bool {
+    pub fn dispatch(
+        &mut self,
+        event: &WindowEvent,
+        engine: &mut Engine,
+        scale_factor: f64,
+    ) -> bool {
+        let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
+            scale_factor
+        } else {
+            1.0
+        };
         match event {
             WindowEvent::CursorMoved { position, .. } => {
-                let p = to_logical(*position);
+                let p = to_logical(*position, scale);
                 self.position = Some(p);
                 // The engine decides between Move and Drag from its own threshold state.
                 engine.queue_pointer_move(p.x, p.y);
@@ -122,7 +132,11 @@ impl PointerBridge {
                 // (touchpads). A line scrolls about three content rows.
                 let (dx, dy) = match delta {
                     MouseScrollDelta::LineDelta(x, y) => (x * 48.0, y * 48.0),
-                    MouseScrollDelta::PixelDelta(pos) => (pos.x as f32, pos.y as f32),
+                    // PixelDelta arrives in physical pixels; wheel handling and
+                    // scroll extents are logical.
+                    MouseScrollDelta::PixelDelta(pos) => {
+                        ((pos.x / scale) as f32, (pos.y / scale) as f32)
+                    }
                 };
                 if dx == 0.0 && dy == 0.0 {
                     return false;
@@ -236,10 +250,11 @@ pub fn map_logical_key(key: &Key) -> Option<KeyCode> {
 
 /// Converts a physical position into the engine's window coordinate space.
 ///
-/// The engine's viewport is set from `WindowEvent::Resized`, which winit also reports in
-/// physical pixels, so input deliberately stays in that same space. Dividing by the scale
-/// factor here without also dividing the viewport would aim clicks at half the window on a
-/// HiDPI display, which is worse than a UI that is sized in physical pixels throughout.
-fn to_logical(position: winit::dpi::PhysicalPosition<f64>) -> Point {
-    Point::new(position.x as f32, position.y as f32)
+/// The engine lays out in logical pixels (`physical / dpr`); winit reports
+/// pointer positions in physical pixels, so they are divided here to match.
+fn to_logical(position: winit::dpi::PhysicalPosition<f64>, scale: f64) -> Point {
+    Point::new(
+        (position.x / scale) as f32,
+        (position.y / scale) as f32,
+    )
 }

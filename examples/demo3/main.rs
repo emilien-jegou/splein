@@ -1,6 +1,5 @@
 use riode::prelude::*;
 
-
 fn main() {
     App::config()
         .title(demo3::view::HOT_TITLE)

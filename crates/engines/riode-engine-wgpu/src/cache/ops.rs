@@ -40,10 +40,9 @@ impl ChunkCache {
                 scissor,
                 bind: bind + image_bind_base,
             },
-            // Filter layers never replay: BeginLayer makes the stream
-            // non-rebaseable (`rebaseable_stream`), so `rebase_for`
-            // rejects the chunk and it re-emits fresh. Pass through for
-            // exhaustiveness; a stale params index is never read.
+            // Layer regions, scissors, and paint are device-space values
+            // captured at bake time; `chunk_key` pins placement, origin, and
+            // scale, so an exact-placement replay reproduces them unchanged.
             Op::BeginLayer {
                 region,
                 surface_region,
@@ -53,6 +52,12 @@ impl ChunkCache {
                 surface_region,
                 paint,
             },
+            // `start` indexes `rect_verts` (the composite quad written by
+            // `end_layer`), so it must shift back exactly like `BaseQuads`.
+            // `localized` subtracted the frame-global base on insertion;
+            // without the matching add here a replayed layer samples an
+            // unrelated earlier quad (the damage base fill), which is visible
+            // as wrong/ghosted layer composites on every cache hit.
             Op::EndLayer {
                 start,
                 count,
@@ -61,7 +66,7 @@ impl ChunkCache {
                 surface_region,
                 paint,
             } => Op::EndLayer {
-                start,
+                start: start + rect_base,
                 count,
                 scissor,
                 region,

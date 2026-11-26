@@ -1,8 +1,8 @@
 // Single responsibility: Pluggable application extension trait contracts.
 
 use crate::app::painter::OverlayPainter;
-use crate::app::runner::BackendStartupInfo;
 use crate::app::runner::backend::BackendStartupPhaseTiming;
+use crate::app::runner::BackendStartupInfo;
 use crate::foundation::{Color, DamageRegion, ResolvedRect};
 use crate::runtime::{Engine, FrameDiagnostics};
 use std::time::Duration;

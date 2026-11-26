@@ -1382,6 +1382,9 @@ fn print_scenario_stats(
         "system.startup_surface_setup_ns",
         "system.startup_renderer_pipelines_ns",
         "system.startup_renderer_resources_ns",
+        "system.startup_renderer_pipelines_gpu_bytes",
+        "system.startup_renderer_resources_gpu_bytes",
+        "system.process_gpu_bytes",
         "system.process_cpu_user_ns",
         "system.process_cpu_system_ns",
         "system.process_cpu_utilization_pct",
@@ -1396,11 +1399,19 @@ fn print_scenario_stats(
         }
     }
     let mut peak_rss = Vec::new();
+    let mut peak_pss = Vec::new();
+    let mut end_uss = Vec::new();
     for run_id in &ordered_run_ids {
         let summary: serde_json::Value =
             serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
         if let Some(value) = summary["process_memory"]["peak_bytes"].as_u64() {
             peak_rss.push(value as f64);
+        }
+        if let Some(value) = summary["process_memory"]["proportional_peak_bytes"].as_u64() {
+            peak_pss.push(value as f64);
+        }
+        if let Some(value) = summary["process_memory"]["unique_end_bytes"].as_u64() {
+            end_uss.push(value as f64);
         }
     }
     if !system_values.is_empty() || !peak_rss.is_empty() {
@@ -1436,6 +1447,15 @@ fn print_scenario_stats(
                 "system.startup_renderer_resources_ns",
                 "Startup: renderer resources",
             ),
+            (
+                "system.startup_renderer_pipelines_gpu_bytes",
+                "Startup GPU: renderer pipelines",
+            ),
+            (
+                "system.startup_renderer_resources_gpu_bytes",
+                "Startup GPU: renderer resources",
+            ),
+            ("system.process_gpu_bytes", "Live GPU bytes"),
             ("system.process_cpu_user_ns", "Process CPU user time"),
             ("system.process_cpu_system_ns", "Process CPU system time"),
             (
@@ -1451,13 +1471,33 @@ fn print_scenario_stats(
                 continue;
             };
             let stats = distribution(values);
-            let unit = if metric.ends_with("_pct") { "%" } else { "ms" };
+            let unit = if metric.ends_with("_pct") {
+                "%"
+            } else if metric.ends_with("_bytes") {
+                "B"
+            } else {
+                "ms"
+            };
             let value = if unit == "%" {
                 format!("{:.2}%", stats.p50)
+            } else if unit == "B" {
+                format!("{:.1} MiB", stats.p50 / 1_048_576.0)
             } else {
                 format!("{:.2} ms", stats.p50 / 1_000_000.0)
             };
             println!("{label:<34} {value}");
+        }
+        if !peak_pss.is_empty() {
+            println!(
+                "Peak PSS Memory                  {:.1} MiB",
+                distribution(&peak_pss).p50 / 1_048_576.0
+            );
+        }
+        if !end_uss.is_empty() {
+            println!(
+                "End USS Memory                   {:.1} MiB",
+                distribution(&end_uss).p50 / 1_048_576.0
+            );
         }
         if !peak_rss.is_empty() {
             let stats = distribution(&peak_rss);
@@ -1713,6 +1753,8 @@ fn show_run(session: &StoreSession, run_id: &str, format: cli::OutputFormat) -> 
                     unit.label()
                 } else if metric.ends_with("_pct") {
                     "%"
+                } else if metric.ends_with("_bytes") {
+                    "bytes"
                 } else {
                     "value"
                 };
@@ -2328,6 +2370,8 @@ fn format_auto_duration_ns(value: f64) -> String {
 fn format_metric_value(metric: &str, value: f64, duration_unit: DurationUnit) -> String {
     if metric.ends_with("_pct") || metric.ends_with("_utilization_pct") {
         format!("{value:.2}%")
+    } else if metric.ends_with("_bytes") {
+        format_memory_bytes(value)
     } else {
         format_duration_ns_with_unit(value, duration_unit)
     }
@@ -2338,8 +2382,20 @@ fn format_run_metric_value(metric: &str, value: f64, duration_unit: DurationUnit
         format_duration_ns_with_unit(value, duration_unit)
     } else if metric.ends_with("_pct") || metric.ends_with("_utilization_pct") {
         format!("{value:.2}%")
+    } else if metric.ends_with("_bytes") {
+        format_memory_bytes(value)
     } else {
         format!("{value:.2}")
+    }
+}
+
+fn format_memory_bytes(value: f64) -> String {
+    if value.abs() >= 1_048_576.0 {
+        format!("{:.1} MiB", value / 1_048_576.0)
+    } else if value.abs() >= 1024.0 {
+        format!("{:.1} KiB", value / 1024.0)
+    } else {
+        format!("{value:.0} B")
     }
 }
 

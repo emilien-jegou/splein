@@ -36,8 +36,8 @@ pub fn ScrollViewRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
             </g>
             <g w="fill" h="fill" clip>
                 <ScrollView
-                    w="fill"
-                    h="fill"
+                    width="fill"
+                    height="fill"
                     handle={handle}
                     thumb_fill={thumb_ink()}
                 >
@@ -61,8 +61,8 @@ pub fn VirtualScrollRow(
             </g>
             <g w="fill" h="fill" clip>
                 <VirtualScrollView
-                    w="fill"
-                    h="fill"
+                    width="fill"
+                    height="fill"
                     len={logical_rows}
                     row_height={VIRTUAL_ROW_HEIGHT}
                     handle={handle}

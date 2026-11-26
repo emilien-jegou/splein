@@ -82,11 +82,13 @@ impl<'a> MaterialRunner<'a> {
             &self.buffers.material_geo_buf,
             &self.buffers.material_uniform_buf,
             &composed.wgsl,
-            composed.total_uniform_size > 0,
+            composed.total_uniform_size,
             wgpu::TextureFormat::Rgba8UnormSrgb,
         );
 
-        let geo_offset = self.buffers.alloc_geo_offset();
+        let Some(geo_offset) = self.buffers.alloc_geo_offset() else {
+            return;
+        };
         let geo_data = [
             region.x,
             region.y,
@@ -108,7 +110,9 @@ impl<'a> MaterialRunner<'a> {
 
         let u_offset = if entry.uniform_bind_group.is_some() {
             let u_size = composed.total_uniform_size.max(16);
-            let u_offset = self.buffers.alloc_uniform_offset(u_size);
+            let Some(u_offset) = self.buffers.alloc_uniform_offset(u_size) else {
+                return;
+            };
             let mut uniform_bytes = vec![0u8; u_size];
 
             let geo = stage_geo.unwrap_or_else(|| {
@@ -165,11 +169,13 @@ impl<'a> MaterialRunner<'a> {
             &self.buffers.material_geo_buf,
             &self.buffers.material_uniform_buf,
             &composed.wgsl,
-            composed.total_uniform_size > 0,
+            composed.total_uniform_size,
             wgpu::TextureFormat::Rgba8UnormSrgb,
         );
 
-        let geo_offset = self.buffers.alloc_geo_offset();
+        let Some(geo_offset) = self.buffers.alloc_geo_offset() else {
+            return;
+        };
         let geo_data = [
             region.x,
             region.y,
@@ -191,7 +197,9 @@ impl<'a> MaterialRunner<'a> {
 
         let u_offset = if entry.uniform_bind_group.is_some() {
             let u_size = composed.total_uniform_size.max(16);
-            let u_offset = self.buffers.alloc_uniform_offset(u_size);
+            let Some(u_offset) = self.buffers.alloc_uniform_offset(u_size) else {
+                return;
+            };
             let mut uniform_bytes = vec![0u8; u_size];
 
             let dpr = self.scale.max(f32::EPSILON);

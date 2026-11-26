@@ -32,6 +32,14 @@ pub struct Engine {
     damage_ring: DamageRing,
     pending_damage: DamageRegion,
     frame_counter: u64,
+    /// Device pixel ratio of the presentation window. Layout runs in logical
+    /// pixels; backends scale by this. Damage decisions that must match a
+    /// device-space blit (scroll shifts) need it too.
+    scale_factor: f32,
+    /// Scene chunk count at the end of the last compiled frame. Extension
+    /// overlay chunks are appended after that; truncating to this mark keeps
+    /// idle frames from accumulating stale overlay copies.
+    overlay_base: usize,
     pending_preserved_canvas_rect: Option<ResolvedRect>,
     /// Pointer routing: hit resolution, press capture, gesture recognition, and the queue
     /// of events waiting for the next frame.
@@ -96,6 +104,8 @@ impl Engine {
             damage_ring: DamageRing::new(),
             pending_damage: DamageRegion::new(),
             frame_counter: 0,
+            scale_factor: 1.0,
+            overlay_base: 0,
             pending_preserved_canvas_rect: None,
             pointer: PointerInput::new(),
             queued_keys: Vec::new(),
@@ -144,7 +154,51 @@ impl Engine {
 
     /// Configures the base background clear color.
     pub fn set_background(&mut self, color: Color) {
-        self.background = color;
+        if self.background != color {
+            self.background = color;
+            // The persistent canvas keeps undamaged pixels; a new background
+            // must repaint every pixel or the change only shows where content
+            // happens to change later.
+            let (w, h) = self.logical_size;
+            self.pending_damage
+                .push(ResolvedRect::new(0.0, 0.0, w as f32, h as f32));
+        }
+    }
+
+    /// Sets the window device pixel ratio used by the active backend.
+    ///
+    /// The engine itself lays out in logical pixels; this is only consumed by
+    /// damage decisions that have to agree with device-space backend work.
+    pub fn set_scale_factor(&mut self, scale_factor: f32) {
+        let next = if scale_factor.is_finite() && scale_factor > 0.0 {
+            scale_factor
+        } else {
+            1.0
+        };
+        if (next - self.scale_factor).abs() > f32::EPSILON {
+            self.scale_factor = next;
+            // Cached device-space geometry and the retained canvas are stale
+            // at the new ratio.
+            let (w, h) = self.logical_size;
+            self.pending_damage
+                .push(ResolvedRect::new(0.0, 0.0, w as f32, h as f32));
+        }
+    }
+
+    /// The window device pixel ratio last reported by the platform.
+    #[inline(always)]
+    pub fn scale_factor(&self) -> f32 {
+        self.scale_factor
+    }
+
+    /// Drops overlay chunks injected by extensions in the previous frame.
+    ///
+    /// Idle frames reuse the compiled scene instead of recompiling it, so
+    /// without this an overlay appended every present would accumulate
+    /// duplicate (and possibly stale) copies.
+    pub fn begin_overlay(&mut self) {
+        let base = self.overlay_base.min(self.scene.chunks.len());
+        self.scene.chunks.truncate(base);
     }
 
     /// Current background clear color.
@@ -569,6 +623,7 @@ impl Engine {
                 frame_damage,
                 self.pending_preserved_canvas_rect.take(),
                 resize_window,
+                self.scale_factor,
             )
         }));
         let (stats, diag) = match outcome {
@@ -645,6 +700,10 @@ impl Engine {
             );
             self.hot_reload.record_report(&report);
         }
+
+        // Everything present now is compiled content; extension overlays are
+        // appended after this call and dropped by `begin_overlay` next frame.
+        self.overlay_base = self.scene.chunks.len();
 
         FrameReport {
             stats,

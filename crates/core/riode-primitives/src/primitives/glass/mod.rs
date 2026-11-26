@@ -88,11 +88,7 @@ impl EffectStage for Glass {
     }
 
     fn backdrop_outsets(&self, geo: &Geo) -> f32 {
-        let bevel = self
-            .depth
-            .clamp(0.0, 100.0)
-            .min(geo.half_min())
-            .max(1.0);
+        let bevel = self.depth.clamp(0.0, 100.0).min(geo.half_min()).max(1.0);
         // Match RenderGlass's crop pad: bevel reach plus three blur sigmas.
         bevel + self.frost.clamp(0.0, 100.0) * 0.35 * 3.0 + 1.0
     }

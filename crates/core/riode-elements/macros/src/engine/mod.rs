@@ -7,11 +7,11 @@ pub mod flow;
 pub mod flow_util;
 pub mod for_node;
 pub mod generic;
+mod glass_props;
 pub mod if_node;
 pub mod match_node;
 pub mod nested;
 mod prop_value;
-mod glass_props;
 
 pub use ast::element_expr;
 pub use children::is_control_child;

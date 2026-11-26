@@ -1,7 +1,9 @@
+// Responsibility: Defines the liquid-glass demo view and its window metadata.
+
 use riode::prelude::*;
 use riode_primitives::props::{fill, glass, opacity, rounded};
 
-pub const HOT_TITLE: &str = "Riode — Figma Glass";
+pub const HOT_TITLE: &str = "Forcefloat — Riode Figma Glass";
 pub const HOT_WIDTH: u32 = 820;
 pub const HOT_HEIGHT: u32 = 520;
 pub const HOT_BG: u32 = 0x11131C;

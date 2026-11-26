@@ -5,6 +5,7 @@
 use super::clamp::ScrollGesture;
 use super::*;
 use crate::g;
+use crate::view;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::IntoElement;
@@ -14,7 +15,6 @@ use riode_core::input::{
 };
 use riode_core::reactive::prop::IntoProp;
 use riode_core::reactive::Signal;
-use crate::view;
 use std::cell::Cell;
 use std::rc::Rc;
 

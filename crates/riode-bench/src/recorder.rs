@@ -14,9 +14,9 @@ use std::{
     path::Path,
     process::Command,
     sync::{
-        Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, SyncSender, TrySendError},
+        Arc, Mutex,
     },
     thread,
     time::{Duration, Instant},
@@ -255,6 +255,25 @@ pub struct ProcessMemorySummary {
     pub mean_bytes: f64,
     pub peak_bytes: u64,
     pub end_bytes: u64,
+    /// PSS series: shared pages split between mappers, summed across processes
+    /// this approximates physical use. The headline cross-process number.
+    #[serde(default)]
+    pub proportional_baseline_bytes: u64,
+    #[serde(default)]
+    pub proportional_mean_bytes: f64,
+    #[serde(default)]
+    pub proportional_peak_bytes: u64,
+    #[serde(default)]
+    pub proportional_end_bytes: u64,
+    /// USS series: private pages only — what sharing can actually eliminate.
+    #[serde(default)]
+    pub unique_baseline_bytes: u64,
+    #[serde(default)]
+    pub unique_mean_bytes: f64,
+    #[serde(default)]
+    pub unique_peak_bytes: u64,
+    #[serde(default)]
+    pub unique_end_bytes: u64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -936,6 +955,22 @@ impl AppExtension for BenchExtension {
         if self.demanded_metrics.contains(metric) {
             let _ = self.handle.counter(metric, duration_ns(timing.elapsed));
         }
+        // Bytes are recorded only when the backend accounted for the phase; the
+        // byte metric is independent of the duration metric being demanded.
+        if let Some(bytes) = timing.allocated_bytes {
+            let bytes_metric = match timing.phase {
+                riode::app::runner::backend::BackendStartupPhase::RendererPipelines => {
+                    "system.startup_renderer_pipelines_gpu_bytes"
+                }
+                riode::app::runner::backend::BackendStartupPhase::RendererResources => {
+                    "system.startup_renderer_resources_gpu_bytes"
+                }
+                _ => return,
+            };
+            if self.demanded_metrics.contains(bytes_metric) {
+                let _ = self.handle.counter(bytes_metric, bytes);
+            }
+        }
     }
 
     fn on_backend_startup(&mut self, info: &riode::app::runner::BackendStartupInfo) {
@@ -1058,7 +1093,8 @@ impl AppExtension for BenchExtension {
             Self::send_frame(handle, diagnostics);
             Self::send_semantic_markers(handle, marker_samples, &self.demanded_markers);
             if sample_rss {
-                record_process_rss(handle);
+                record_process_memory(handle);
+                record_gpu_bytes(handle, diagnostics);
             }
             window.measured_frames += 1;
             if window.measured_frames == window.sample_frames {
@@ -1084,7 +1120,8 @@ impl AppExtension for BenchExtension {
         Self::send_frame(handle, diagnostics);
         Self::send_semantic_markers(handle, marker_samples, &self.demanded_markers);
         if frame_id == 1 || frame_id % RSS_SAMPLE_INTERVAL_FRAMES == 0 {
-            record_process_rss(handle);
+            record_process_memory(handle);
+            record_gpu_bytes(handle, diagnostics);
         }
     }
 
@@ -1347,6 +1384,8 @@ fn writer_loop(
     let mut pending_action_presents = Vec::<(String, u64, u64)>::new();
     let mut action_present_samples = BTreeMap::<String, Vec<f64>>::new();
     let mut process_rss_samples = Vec::<u64>::new();
+    let mut process_pss_samples = Vec::<u64>::new();
+    let mut process_uss_samples = Vec::<u64>::new();
     let mut system_metric_samples = BTreeMap::<String, Vec<f64>>::new();
     let mut frames = Vec::with_capacity(256);
     let mut events = Vec::with_capacity(256);
@@ -1425,6 +1464,16 @@ fn writer_loop(
                 if event.kind == "counter" && event.name == "process_rss_bytes" {
                     if let Some(BenchValue::U64(bytes)) = event.value.as_ref() {
                         process_rss_samples.push(*bytes);
+                    }
+                }
+                if event.kind == "counter" && event.name == "process_pss_bytes" {
+                    if let Some(BenchValue::U64(bytes)) = event.value.as_ref() {
+                        process_pss_samples.push(*bytes);
+                    }
+                }
+                if event.kind == "counter" && event.name == "process_uss_bytes" {
+                    if let Some(BenchValue::U64(bytes)) = event.value.as_ref() {
+                        process_uss_samples.push(*bytes);
                     }
                 }
                 if event.kind == "counter" && event.name.starts_with("system.") {
@@ -1676,6 +1725,8 @@ fn writer_loop(
                     action_samples,
                     action_present_samples,
                     process_rss_samples,
+                    process_pss_samples,
+                    process_uss_samples,
                     system_metric_samples,
                     semantic_metric_samples,
                     marker_availability,
@@ -1715,6 +1766,8 @@ fn writer_loop(
         action_samples,
         action_present_samples,
         process_rss_samples,
+        process_pss_samples,
+        process_uss_samples,
         system_metric_samples,
         semantic_metric_samples,
         marker_availability,
@@ -1848,6 +1901,8 @@ fn make_summary(
     action_samples: BTreeMap<String, Vec<f64>>,
     action_present_samples: BTreeMap<String, Vec<f64>>,
     process_rss_samples: Vec<u64>,
+    process_pss_samples: Vec<u64>,
+    process_uss_samples: Vec<u64>,
     system_metric_samples: BTreeMap<String, Vec<f64>>,
     semantic_metric_samples: BTreeMap<String, Vec<f64>>,
     marker_availability: BTreeMap<String, String>,
@@ -1920,7 +1975,18 @@ fn make_summary(
         action_to_present,
         action_samples: retained_action_samples,
         action_present_samples: retained_action_present_samples,
-        process_memory: summarize_process_memory(&process_rss_samples),
+        process_memory: summarize_process_memory(&process_rss_samples).map(|mut summary| {
+            summary.proportional_baseline_bytes = process_pss_samples.first().copied().unwrap_or(0);
+            summary.proportional_mean_bytes = mean_bytes(&process_pss_samples);
+            summary.proportional_peak_bytes =
+                process_pss_samples.iter().copied().max().unwrap_or(0);
+            summary.proportional_end_bytes = process_pss_samples.last().copied().unwrap_or(0);
+            summary.unique_baseline_bytes = process_uss_samples.first().copied().unwrap_or(0);
+            summary.unique_mean_bytes = mean_bytes(&process_uss_samples);
+            summary.unique_peak_bytes = process_uss_samples.iter().copied().max().unwrap_or(0);
+            summary.unique_end_bytes = process_uss_samples.last().copied().unwrap_or(0);
+            summary
+        }),
         system_metrics,
         semantic_metrics,
         marker_availability,
@@ -1953,7 +2019,40 @@ fn summarize_process_memory(samples: &[u64]) -> Option<ProcessMemorySummary> {
         mean_bytes: samples.iter().map(|value| *value as f64).sum::<f64>() / samples.len() as f64,
         peak_bytes: *samples.iter().max()?,
         end_bytes: *samples.last()?,
+        proportional_baseline_bytes: 0,
+        proportional_mean_bytes: 0.0,
+        proportional_peak_bytes: 0,
+        proportional_end_bytes: 0,
+        unique_baseline_bytes: 0,
+        unique_mean_bytes: 0.0,
+        unique_peak_bytes: 0,
+        unique_end_bytes: 0,
     })
+}
+
+fn mean_bytes(samples: &[u64]) -> f64 {
+    samples.iter().map(|value| *value as f64).sum::<f64>() / samples.len().max(1) as f64
+}
+
+/// Records live engine-owned GPU bytes when the active backend accounts for
+/// them. Unlike the startup bytes, this is the steady-state total.
+fn record_gpu_bytes(handle: &BenchHandle, diagnostics: &FrameDiagnostics) {
+    if let Some(bytes) = diagnostics.renderer.gpu_bytes {
+        let _ = handle.counter("system.process_gpu_bytes", bytes);
+    }
+}
+
+/// Records one memory sample. On Linux this carries RSS plus PSS/USS; elsewhere
+/// it degrades to RSS so the existing series keep working.
+fn record_process_memory(handle: &BenchHandle) {
+    #[cfg(target_os = "linux")]
+    if let Some(sample) = crate::memory::sample() {
+        let _ = handle.counter("process_rss_bytes", sample.resident_bytes);
+        let _ = handle.counter("process_pss_bytes", sample.proportional_bytes);
+        let _ = handle.counter("process_uss_bytes", sample.unique_bytes);
+        return;
+    }
+    record_process_rss(handle);
 }
 
 fn record_process_rss(handle: &BenchHandle) {
@@ -2341,19 +2440,15 @@ mod tests {
         handle
             .milestone(Milestone::WindowAppeared, MilestoneOrigin::Backend)
             .unwrap();
-        assert!(
-            handle
-                .milestone(Milestone::WindowAppeared, MilestoneOrigin::Backend)
-                .is_err()
-        );
+        assert!(handle
+            .milestone(Milestone::WindowAppeared, MilestoneOrigin::Backend)
+            .is_err());
         handle
             .milestone(Milestone::FirstRender, MilestoneOrigin::Engine)
             .unwrap();
-        assert!(
-            handle
-                .milestone(Milestone::WindowAppeared, MilestoneOrigin::Client)
-                .is_err()
-        );
+        assert!(handle
+            .milestone(Milestone::WindowAppeared, MilestoneOrigin::Client)
+            .is_err());
         handle
             .milestone(Milestone::VisualSettled, MilestoneOrigin::Client)
             .unwrap();
@@ -2407,6 +2502,8 @@ mod tests {
             BTreeMap::new(),
             BTreeMap::new(),
             Vec::new(),
+            Vec::new(),
+            Vec::new(),
             BTreeMap::new(),
             BTreeMap::from([("marker.text_cache".into(), vec![0.0, 25.0])]),
             BTreeMap::from([
@@ -2454,11 +2551,9 @@ mod tests {
             json["marker_availability"]["gpu_upload"]["status"],
             "unavailable"
         );
-        assert!(
-            json["marker_availability"]["gpu_upload"]["reason"]
-                .as_str()
-                .is_some()
-        );
+        assert!(json["marker_availability"]["gpu_upload"]["reason"]
+            .as_str()
+            .is_some());
         assert_eq!(json["milestones"]["window_appeared"]["origin"], "backend");
         assert_eq!(json["timeseries"]["frame.total_ns"][0]["frame_id"], 4);
     }
@@ -2565,18 +2660,14 @@ mod tests {
                 {"sample_index": 2, "frame_id": 12, "value": 20.0}
             ])
         );
-        assert!(
-            store
-                .read_frame_chunks::<FrameRecord>("series-run")
-                .unwrap()
-                .is_empty()
-        );
-        assert!(
-            store
-                .read_event_chunks::<EventRecord>("series-run")
-                .unwrap()
-                .is_empty()
-        );
+        assert!(store
+            .read_frame_chunks::<FrameRecord>("series-run")
+            .unwrap()
+            .is_empty());
+        assert!(store
+            .read_event_chunks::<EventRecord>("series-run")
+            .unwrap()
+            .is_empty());
         drop(store);
         std::fs::remove_dir_all(root).unwrap();
     }
