@@ -19,8 +19,8 @@ command = ["cargo", "test", "-p", "aurora", "--lib"]
 watch = ["crates/"]
 
 
-[jobs.guardrails]
-command = ["cargo", "xtask", "guardrails", "check"]
+[jobs.riode-lint]
+command = ["cargo", "riode-project-lint", "check"]
 watch = ["crates/", "examples/", "bench/", "plugins/", "scripts/"]
 kill = ["SIGTERM"]
 
@@ -29,8 +29,8 @@ command = ["cargo", "clippy", "--workspace", "--all-targets"]
 watch = ["crates/", "examples/", "bench/", "plugins/"]
 kill = ["SIGTERM"]
 
-[jobs.clippy-ratchet]
-command = ["cargo", "xtask", "clippy", "check"]
+[jobs.riode-lint-clippy]
+command = ["cargo", "riode-project-lint", "clippy", "check"]
 watch = ["crates/", "examples/", "bench/", "plugins/", "scripts/"]
 kill = ["SIGTERM"]
 

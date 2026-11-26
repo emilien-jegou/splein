@@ -1,27 +1,64 @@
-# Engineering guardrails
+# riode-lint — distributable Rust coding-practice linter
 
-These rules turn the standards in `.agents/coding-style.md` and the findings in
-`architectural-research.md` into checks. Some are compiler/Clippy lints, some
-are a structural script because Rust has no lint for them.
+`riode-lint` is the reusable engine. It enforces structural practices that
+stock Rust/Clippy lints cannot express, and ratchets Clippy warnings so new
+code cannot make the lint surface noisier.
 
-Run locally:
+It is project-agnostic: paths, exclusions, the code-line budget, header
+prefixes, and baseline files come from a `riode-lint.toml` in the consuming
+project. The Riode workspace consumes it through `riode-project-lint`.
+
+## Install / run
 
 ```bash
-cargo clippy --workspace --all-targets
-cargo xtask guardrails check
-cargo xtask clippy check
+# from this repository
+cargo run -p riode-lint -- --help
+cargo run -p riode-lint -- check
+
+# once published / installed
+cargo install --path crates/riode-lint
+riode-lint check
 ```
 
-`scripts/guardrails-baseline.txt` records the existing structural debt.
-`--check` fails only on **new** violations; remove an entry when its file is
-fixed. Update it deliberately with
-`cargo xtask guardrails update` (review the diff — it is an
-architectural decision, not a formality).
+Commands:
 
-`scripts/clippy-baseline.json` is the same ratchet for lint counts:
-`cargo xtask clippy check` runs workspace Clippy, counts every lint code, and fails if
-any code got noisier. It lets the 1k existing warnings be burned down without
-blocking work, while new violations fail immediately.
+```text
+riode-lint [--config PATH] [check|update|report]
+riode-lint [--config PATH] policy [check|update|report]
+riode-lint [--config PATH] clippy [check|update]
+```
+
+- `check` runs the structural policy checks **and** the Clippy ratchet.
+- `update` rewrites both baselines. Review the diff.
+- `report` prints structural counts without failing.
+- `policy` / `clippy` select one half.
+
+If `riode-lint.toml` is absent, the engine uses conservative defaults
+(`roots = ["src"]`, 250 code lines, no header rule).
+
+## Configuration
+
+```toml
+# riode-lint.toml
+roots = ["src", "tests"]
+skip_dirs = ["target", "vendor", "node_modules", ".git"]
+max_code_lines = 250
+header_prefixes = ["// Responsibility:"]
+allow_module_doc = true
+baseline = "riode-lint-baseline.txt"
+clippy_baseline = "riode-lint-clippy-baseline.json"
+```
+
+All fields are optional. `header_prefixes = []` disables the header check.
+
+## Baselines
+
+Both baselines are plain files owned by the consuming project:
+
+- `riode-lint-baseline.txt` — `check<TAB>path` structural entries.
+- `riode-lint-clippy-baseline.json` — total and per-lint warning counts.
+
+`--update` regenerates them. Never raise a baseline without a review note.
 
 ## Automated rules
 
@@ -34,13 +71,13 @@ Every `.rs` file starts with:
 ```
 
 (or a `//!` module doc for module roots). Enforced by
-`cargo xtask guardrails check: responsibility`.
+`cargo riode-lint policy check: responsibility`.
 
 ### R2 — hard 250-code-line file limit
 
 A file over 250 **code** lines is procedural spillover (blank lines, `//`
 comments and `///`/`//!` doc comments are excluded). Split along the domain
-boundaries, not by line count. Enforced by `cargo xtask guardrails check: file-length`.
+boundaries, not by line count. Enforced by `cargo riode-lint policy check: file-length`.
 When a file must stay (generated code, data tables), baseline it with a reason
 in review.
 
@@ -75,7 +112,7 @@ For a module folder `foo/` with `foo/mod.rs`:
   dependency from outside `foo/` (and `super::sibling` for siblings, not
   `crate::foo::sibling`).
 
-Enforced by `cargo xtask guardrails check: module-import, mod-imports, internal-path`.
+Enforced by `cargo riode-lint policy check: module-import, mod-imports, internal-path`.
 `use super::imports::*` is deliberate; `clippy::wildcard_imports` is not
 enabled.
 
@@ -110,8 +147,8 @@ should be named or boxed.
 
 ### R16 — clippy ratchet
 
-`cargo xtask clippy check` fails if any lint code produces more
-warnings than `scripts/clippy-baseline.json`. Burn down the baseline; never
+`cargo riode-lint clippy check` fails if any lint code produces more
+warnings than `scripts/riode-lint-clippy-baseline.json`. Burn down the baseline; never
 raise it without a review note. This covers the enabled lints in R3/R4/R7/R8
 and the default `clippy::all` set.
 
@@ -184,3 +221,25 @@ New module checklist:
 5. Does every public item need `pub`, or is `pub(super)`/`pub(crate)` enough?
 6. Any function with 5+ parameters → `bon` builder.
 7. Any unsafe block → SAFETY comment, one op.
+
+## Relationship to Clippy and Dylint
+
+`riode-lint` does not replace Clippy: Clippy provides the standard compiler
+lints (`too_many_arguments`, `too_many_lines`, unsafe hygiene, visibility,
+performance), and the ratchet makes new warnings fail. The structural checks
+are repository policy, not item-level compiler diagnostics.
+
+Semantic rules that need resolved paths (private sibling imports, domain
+dependency bans) can later be added as Dylint lints and orchestrated by
+`riode-lint`; the baseline/CLI layer stays here.
+
+## Riode workspace
+
+Riode's concrete policy lives in `riode-project-lint.toml` and is run with:
+
+```bash
+cargo riode-project-lint check
+```
+
+See `docs/riode-project-lint.md` for the workspace-specific rules and
+baselines.

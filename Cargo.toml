@@ -12,7 +12,8 @@ members = [
   "crates/core/riode-shared",
   "crates/engines/riode-engine-wgpu",
   "crates/riode-bench",
-  "crates/xtask",
+  "crates/riode-lint",
+  "crates/riode-project-lint",
   "crates/maio/*",
   "plugins/riode-shader-glue",
   "bench/*",
@@ -50,6 +51,7 @@ fjall = "3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+toml = "0.8"
 image = "0.25"
 rayon = "1.12"
 crc32fast = "1.5"
@@ -65,7 +67,7 @@ codegen-units = 1
 strip = true
 panic = "abort"
 
-# Engineering guardrails. See docs/guardrails.md.
+# Engineering checks. See docs/riode-lint.md.
 # Warnings are ratchets: CI runs Clippy and the structural script; new
 # violations must be fixed or explicitly baselined with a reason.
 [workspace.lints.rust]

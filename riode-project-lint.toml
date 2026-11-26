@@ -1,0 +1,8 @@
+# Riode workspace policy for riode-lint.
+roots = ["crates", "examples", "bench", "plugins"]
+skip_dirs = ["target", "node_modules", "keep_dont_delete", "maio", "rstml", ".git"]
+max_code_lines = 250
+header_prefixes = ["// Responsibility:", "// Single responsibility:"]
+allow_module_doc = true
+baseline = "scripts/riode-project-lint-baseline.txt"
+clippy_baseline = "scripts/riode-project-lint-clippy-baseline.json"
