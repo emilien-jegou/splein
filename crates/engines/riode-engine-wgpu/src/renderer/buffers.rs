@@ -1,7 +1,8 @@
 // Single responsibility: Dynamic vertex, glyph, image, and uniform ring buffers.
 
-use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
 use std::cell::Cell;
+
+use super::imports::*;
 
 fn warn_ring_overflow(what: &str, cap: u64) {
     use std::sync::atomic::{AtomicBool, Ordering};

@@ -1,10 +1,6 @@
-use riode::foundation::{Color, DamageRegion, ResolvedRect};
-use riode::render::BackendError;
-use riode::scene::scene::Scene;
 use tracing::instrument;
 
-use crate::renderer::scene_pass::ScenePassExecutor;
-
+use super::imports::*;
 use super::WgpuRenderer;
 
 fn to_wgpu(c: Color) -> wgpu::Color {

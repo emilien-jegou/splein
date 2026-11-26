@@ -2,20 +2,8 @@
 
 use std::time::{Duration, Instant};
 
-use crate::cache::ChunkCache;
-use crate::command::Batch;
-use crate::context::WgpuContext;
-use crate::glyph::atlas::GlyphAtlas;
-use crate::glyph::raster::GlyphRasterizer;
-use crate::image::ImageCache;
-use crate::material_pipeline::MaterialPipelineCache;
-use crate::pipeline::create_pipelines;
-use crate::renderer::buffers::StagingBuffers;
-use crate::renderer::layers::LayerPool;
-use crate::renderer::readback::ReadbackBuffer;
-use crate::report::{texture_bytes, GpuAllocation};
-
-use super::{RendererGpuBytes, WgpuRenderer};
+use super::imports::*;
+use super::{ReadbackBuffer, RendererGpuBytes, WgpuRenderer};
 
 /// Cost of one renderer-construction phase: how long it took and what GPU
 /// bytes it left allocated.

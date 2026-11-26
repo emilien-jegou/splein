@@ -11,18 +11,29 @@ mod scene_build;
 mod scroll;
 mod upload;
 
-use crate::cache::ChunkCache;
-use crate::command::Batch;
-use crate::context::WgpuContext;
-use crate::glyph::atlas::GlyphAtlas;
-use crate::glyph::raster::GlyphRasterizer;
-use crate::image::ImageCache;
-use crate::material_pipeline::MaterialPipelineCache;
-use crate::pipeline::Pipelines;
-use crate::renderer::buffers::StagingBuffers;
-use crate::renderer::layers::LayerPool;
+mod imports {
+    pub(super) use riode::foundation::{Color, DamageRegion, ResolvedRect};
+    pub(super) use riode::render::BackendError;
+    pub(super) use riode::scene::scene::Scene;
+    pub(super) use riode::scene::SceneCommand;
+    pub(super) use crate::cache::{chunk_key, CachedChunk, ChunkCache};
+    pub(super) use crate::command::{Batch, ChunkResources};
+    pub(super) use crate::context::WgpuContext;
+    pub(super) use crate::glyph::atlas::GlyphAtlas;
+    pub(super) use crate::glyph::raster::GlyphRasterizer;
+    pub(super) use crate::image::ImageCache;
+    pub(super) use crate::material_pipeline::MaterialPipelineCache;
+    pub(super) use crate::pipeline::{
+        create_pipelines, GlyphVertex, ImageVertex, Pipelines, RectVertex,
+    };
+    pub(super) use crate::report::{texture_bytes, GpuAllocation, GpuMemoryReport};
+    pub(super) use crate::renderer::buffers::StagingBuffers;
+    pub(super) use crate::renderer::layers::LayerPool;
+    pub(super) use crate::renderer::scene_pass::ScenePassExecutor;
+}
+
+use self::imports::*;
 pub use readback::ReadbackBuffer;
-use crate::report::{GpuAllocation, GpuMemoryReport};
 
 pub struct WgpuRenderer {
     pub(crate) gpu: WgpuContext,

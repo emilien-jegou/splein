@@ -1,4 +1,4 @@
-use crate::renderer::WgpuRenderer;
+use super::WgpuRenderer;
 
 /// Writes changed, 4-byte-aligned spans. Small equal gaps are coalesced to
 /// avoid turning scattered vertex changes into excessive queue calls.

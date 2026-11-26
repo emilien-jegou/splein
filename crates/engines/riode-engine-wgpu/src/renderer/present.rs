@@ -1,8 +1,6 @@
-use riode::foundation::{Color, DamageRegion};
-use riode::render::BackendError;
-use riode::scene::scene::Scene;
 use tracing::instrument;
 
+use super::imports::*;
 use super::WgpuRenderer;
 
 impl WgpuRenderer {

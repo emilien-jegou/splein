@@ -1,6 +1,6 @@
 // Responsibility: Manages retained offscreen filter texture targets, composite bindings, and nesting stack.
 
-use riode::foundation::ResolvedRect;
+use super::imports::*;
 
 pub(crate) struct LayerSlot {
     pub(crate) texture: wgpu::Texture,
