@@ -1,9 +1,6 @@
 use std::sync::Arc;
 
-use riode::foundation::{Color, Point, ResolvedRect, Transform};
-
-use crate::image::ImageGpu;
-use crate::pipeline::{ImageVertex, RectVertex};
+use super::imports::*;
 
 use super::{Batch, Op};
 

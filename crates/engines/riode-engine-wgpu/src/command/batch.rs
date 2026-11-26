@@ -1,11 +1,8 @@
 use std::sync::Arc;
 
-use riode::foundation::{Point, ResolvedRect, Transform};
 use rustc_hash::FxHashMap;
 
-use crate::clip::ClipStack;
-use crate::image::ImageGpu;
-use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
+use super::imports::*;
 
 use super::{LayerStackEntry, Op};
 
