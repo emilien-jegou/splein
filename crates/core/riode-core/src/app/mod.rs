@@ -96,11 +96,10 @@ impl AppConfig {
         let hot_reload = self.hot_reload_override.unwrap_or_else(|| {
             cfg!(debug_assertions) && !std::env::args().any(|arg| arg == "--no-hot")
         });
-        let mut build_engine = None;
-        let mut watch_dir = None;
         if !hot_reload {
             return (false, None, None);
         }
+        let mut build_engine = None;
         let runner: Box<dyn BuildRunner> = if let Some(runner) = self.hot_reload_runner.take() {
             build_engine = Some("Custom");
             runner
@@ -117,7 +116,7 @@ impl AppConfig {
                 Box::new(CargoRunner::auto_detect())
             }
         };
-        watch_dir = Some(runner.watch_dir());
+        let watch_dir = Some(runner.watch_dir());
         self.extensions
             .push(Box::new(ComponentReloadExtension::with_console(
                 runner,

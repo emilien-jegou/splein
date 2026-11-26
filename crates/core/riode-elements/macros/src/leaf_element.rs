@@ -4,54 +4,10 @@ use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{parse_quote, Data, DeriveInput, Fields, Path};
 
-pub(crate) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
-    let name = &input.ident;
-    let mut core_path: Path = parse_quote!(::riode);
-    let mut generate_build = true;
-    for attr in input
-        .attrs
-        .iter()
-        .filter(|attr| attr.path().is_ident("leaf_element"))
-    {
-        attr.parse_nested_meta(|meta| {
-            if meta.path.is_ident("core") {
-                core_path = meta.value()?.parse()?;
-                Ok(())
-            } else if meta.path.is_ident("build") {
-                generate_build = meta.value()?.parse::<syn::LitBool>()?.value;
-                Ok(())
-            } else {
-                Err(meta.error("expected `core = path` or `build = bool`"))
-            }
-        })?;
-    }
-
-    let fields = match &input.data {
-        Data::Struct(data) => match &data.fields {
-            Fields::Named(fields) => &fields.named,
-            _ => {
-                return Err(syn::Error::new_spanned(
-                    name,
-                    "LeafElement requires a struct with named fields",
-                ))
-            }
-        },
-        _ => {
-            return Err(syn::Error::new_spanned(
-                name,
-                "LeafElement only supports structs",
-            ))
-        }
-    };
-
-    let props = fields
-        .iter()
-        .find(|field| field.ident.as_ref().is_some_and(|ident| ident == "props"))
-        .ok_or_else(|| {
-            syn::Error::new_spanned(name, "LeafElement requires a `props: LeafProps` field")
-        })?;
-    let props_ident = props.ident.as_ref().expect("named field");
-
+fn collect_field_outputs(
+    fields: &syn::punctuated::Punctuated<syn::Field, syn::Token![,]>,
+    generate_build: bool,
+) -> syn::Result<(Vec<proc_macro2::TokenStream>, Vec<proc_macro2::TokenStream>)> {
     let mut defaults = Vec::new();
     let mut parsers = Vec::new();
     for field in fields {
@@ -105,6 +61,58 @@ pub(crate) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             },
         });
     }
+    Ok((defaults, parsers))
+}
+
+pub(crate) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
+    let name = &input.ident;
+    let mut core_path: Path = parse_quote!(::riode);
+    let mut generate_build = true;
+    for attr in input
+        .attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident("leaf_element"))
+    {
+        attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("core") {
+                core_path = meta.value()?.parse()?;
+                Ok(())
+            } else if meta.path.is_ident("build") {
+                generate_build = meta.value()?.parse::<syn::LitBool>()?.value;
+                Ok(())
+            } else {
+                Err(meta.error("expected `core = path` or `build = bool`"))
+            }
+        })?;
+    }
+
+    let fields = match &input.data {
+        Data::Struct(data) => match &data.fields {
+            Fields::Named(fields) => &fields.named,
+            _ => {
+                return Err(syn::Error::new_spanned(
+                    name,
+                    "LeafElement requires a struct with named fields",
+                ))
+            }
+        },
+        _ => {
+            return Err(syn::Error::new_spanned(
+                name,
+                "LeafElement only supports structs",
+            ))
+        }
+    };
+
+    let props = fields
+        .iter()
+        .find(|field| field.ident.as_ref().is_some_and(|ident| ident == "props"))
+        .ok_or_else(|| {
+            syn::Error::new_spanned(name, "LeafElement requires a `props: LeafProps` field")
+        })?;
+    let props_ident = props.ident.as_ref().expect("named field");
+
+    let (defaults, parsers) = collect_field_outputs(fields, generate_build)?;
 
     let build = generate_build.then(|| {
         quote! {

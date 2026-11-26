@@ -92,20 +92,17 @@ fn parse_header_shape(header: &[proc_macro2::TokenTree]) -> syn::Result<syn::Exp
 type ElseIfBranch = (syn::Expr, TokenStream2);
 type SplitBranches = (TokenStream2, Vec<ElseIfBranch>, Option<TokenStream2>);
 
-fn split_branches(body: TokenStream2) -> syn::Result<SplitBranches> {
-    let toks: Vec<proc_macro2::TokenTree> = body.into_iter().collect();
-    // Phase 1: depth-0 `<else…>` *open* positions (closes excluded by the
-    // `!/'` guard; nested `<if>` ranges skipped by tally).
+fn find_else_opens(toks: &[proc_macro2::TokenTree]) -> Vec<usize> {
     let mut opens: Vec<usize> = Vec::new();
     let mut depth = 0i32;
     let mut j = 0;
     while j < toks.len() {
-        if flow_util::is_open(&toks, j, "if") {
+        if flow_util::is_open(toks, j, "if") {
             depth += 1;
             j += 1;
             continue;
         }
-        if flow_util::is_close(&toks, j, "if") {
+        if flow_util::is_close(toks, j, "if") {
             depth -= 1;
             j += 1;
             continue;
@@ -119,10 +116,13 @@ fn split_branches(body: TokenStream2) -> syn::Result<SplitBranches> {
         }
         j += 1;
     }
-    let then_body: TokenStream2 = toks[..opens.first().copied().unwrap_or(toks.len())]
-        .iter()
-        .cloned()
-        .collect();
+    opens
+}
+
+fn parse_else_branches(
+    toks: &[proc_macro2::TokenTree],
+    opens: &[usize],
+) -> syn::Result<(Vec<(syn::Expr, TokenStream2)>, Option<TokenStream2>)> {
     let mut elifs = Vec::new();
     let mut else_body = None;
     let mut seen_else = false;
@@ -213,6 +213,17 @@ fn split_branches(body: TokenStream2) -> syn::Result<SplitBranches> {
             ));
         }
     }
+    Ok((elifs, else_body))
+}
+
+fn split_branches(body: TokenStream2) -> syn::Result<SplitBranches> {
+    let toks: Vec<proc_macro2::TokenTree> = body.into_iter().collect();
+    let opens = find_else_opens(&toks);
+    let then_body: TokenStream2 = toks[..opens.first().copied().unwrap_or(toks.len())]
+        .iter()
+        .cloned()
+        .collect();
+    let (elifs, else_body) = parse_else_branches(&toks, &opens)?;
     Ok((then_body, elifs, else_body))
 }
 

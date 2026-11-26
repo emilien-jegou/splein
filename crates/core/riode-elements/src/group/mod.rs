@@ -120,6 +120,141 @@ pub fn build() -> GroupElement {
     group()
 }
 
+struct VisualProps {
+    z: i32,
+    dyn_z: Option<Rc<dyn Fn() -> i32>>,
+    width: Option<Size>,
+    dyn_w: Option<Rc<dyn Fn() -> Size>>,
+    height: Option<Size>,
+    dyn_h: Option<Rc<dyn Fn() -> Size>>,
+    transform: Transform,
+    dyn_tf: Option<Rc<dyn Fn() -> Transform>>,
+    presence: LayoutPresence,
+    dyn_presence: Option<Rc<dyn Fn() -> LayoutPresence>>,
+}
+
+struct AuxBindings {
+    pose: Option<PoseBindings>,
+    scroll_x: Option<Rc<dyn Fn() -> f32>>,
+    scroll_y: Option<Rc<dyn Fn() -> f32>>,
+    group_layout: Option<Rc<dyn Fn() -> DynamicGroupLayout>>,
+}
+
+fn resolve_prop<T>(
+    base: Option<Prop<T>>,
+    assignments: &Conditional<T>,
+    default: T,
+) -> (Option<T>, Option<Rc<dyn Fn() -> T>>)
+where
+    T: Clone + 'static,
+{
+    if !assignments.is_empty() {
+        let assignments = assignments.clone();
+        let dynamic: Rc<dyn Fn() -> T> = Rc::new(move || {
+            assignments
+                .iter()
+                .rev()
+                .find(|(condition, _)| condition())
+                .map(|(_, value)| value.evaluate())
+                .unwrap_or_else(|| {
+                    base.as_ref()
+                        .map(Prop::evaluate)
+                        .unwrap_or_else(|| default.clone())
+                })
+        });
+        return (None, Some(dynamic));
+    }
+    match base {
+        Some(Prop::Static(value)) => (Some(value), None),
+        Some(dynamic) => (None, dynamic.dynamic_closure()),
+        None => (None, None),
+    }
+}
+
+fn resolve_presence(
+    base: Option<Prop<LayoutPresence>>,
+    assignments: &Conditional<bool>,
+) -> (
+    Option<LayoutPresence>,
+    Option<Rc<dyn Fn() -> LayoutPresence>>,
+) {
+    if !assignments.is_empty() {
+        let assignments = assignments.clone();
+        let dynamic: Rc<dyn Fn() -> LayoutPresence> = Rc::new(move || {
+            assignments
+                .iter()
+                .rev()
+                .find(|(condition, _)| condition())
+                .map(|(_, visible)| {
+                    if visible.evaluate() {
+                        LayoutPresence::Present
+                    } else {
+                        LayoutPresence::Absent
+                    }
+                })
+                .unwrap_or_else(|| {
+                    base.as_ref()
+                        .map(Prop::evaluate)
+                        .unwrap_or(LayoutPresence::Present)
+                })
+        });
+        return (None, Some(dynamic));
+    }
+    match base {
+        Some(Prop::Static(value)) => (Some(value), None),
+        Some(dynamic) => (None, dynamic.dynamic_closure()),
+        None => (None, None),
+    }
+}
+
+struct PaintProps<'a> {
+    underlay: &'a Option<Prop<Material>>,
+    shape: &'a Option<Prop<ShapeContainer>>,
+    surface: &'a Option<Prop<Material>>,
+    after_children: &'a Option<Prop<AfterChildren>>,
+    composite: &'a Option<Prop<Effect>>,
+}
+
+fn static_paint(
+    props: PaintProps<'_>,
+    prop_entries: &[GroupPropEntry],
+    has_dyn_paint: bool,
+) -> LayerPaint {
+    let PaintProps {
+        underlay,
+        shape,
+        surface,
+        after_children,
+        composite,
+    } = props;
+    let mut paint = LayerPaint {
+        underlay: underlay.as_ref().and_then(|p| match p {
+            Prop::Static(m) => Some(m.clone()),
+            _ => None,
+        }),
+        shape: shape.as_ref().and_then(|p| match p {
+            Prop::Static(s) => Some(s.clone()),
+            _ => None,
+        }),
+        surface: surface.as_ref().and_then(|p| match p {
+            Prop::Static(m) => Some(m.clone()),
+            _ => None,
+        }),
+        after_children: after_children.as_ref().and_then(|p| match p {
+            Prop::Static(o) => Some(o.clone()),
+            _ => None,
+        }),
+        composite: composite.as_ref().and_then(|p| match p {
+            Prop::Static(e) => Some(e.clone()),
+            _ => None,
+        }),
+    };
+    if !has_dyn_paint {
+        apply_prop_entries(prop_entries, &mut paint);
+    }
+    paint
+}
+
 impl GroupElement {
     pub(super) fn push_conditional_layout(
         &mut self,
@@ -523,116 +658,85 @@ impl GroupElement {
 
     pub fn into_def(self) -> GroupDef {
         let has_dyn_kids = self.has_dynamic_segments();
-
-        let (mut z_val, mut dyn_z) = match &self.z_index {
-            Some(Prop::Static(z)) => (*z, None),
-            Some(dyn_p) => (0, dyn_p.dynamic_closure()),
-            None => (0, None),
+        let visuals = self.resolve_visuals();
+        let (static_paint, dyn_paint) = self.resolve_paint();
+        let aux = self.resolve_aux();
+        let bindings = DynamicBindings {
+            width: visuals.dyn_w,
+            height: visuals.dyn_h,
+            content: None,
+            primitive_paint: None,
+            transform: visuals.dyn_tf,
+            paint: dyn_paint,
+            presence: visuals.dyn_presence,
+            z_index: visuals.dyn_z,
+            pose: aux.pose,
+            scroll_offset_x: aux.scroll_x,
+            scroll_offset_y: aux.scroll_y,
+            group_layout: aux.group_layout,
+            children: if has_dyn_kids {
+                Some(self.child_segments.clone())
+            } else {
+                None
+            },
         };
-        if !self.conditional_z_index.is_empty() {
-            let base = self.z_index.clone();
-            let assignments = self.conditional_z_index.clone();
-            z_val = 0;
-            dyn_z = Some(Rc::new(move || {
-                assignments
-                    .iter()
-                    .rev()
-                    .find(|(condition, _)| condition())
-                    .map(|(_, z_index)| z_index.evaluate())
-                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(0))
-            }));
+        GroupDef {
+            key: self.key,
+            core: CoreProps {
+                z: visuals.z,
+                margin: self.margin,
+            },
+            width: visuals.width,
+            height: visuals.height,
+            transform: visuals.transform,
+            paint: static_paint,
+            layout: self.layout,
+            padding: self.padding,
+            clip: self.clip,
+            is_absolute: self.is_absolute,
+            is_overlay: self.is_overlay,
+            has_layer: self.has_layer,
+            scrollable: self.scrollable,
+            isolate_children: self.isolate_children,
+            anchor: self.anchor,
+            aspect_ratio: self.aspect_ratio,
+            presence: visuals.presence,
+            hit_test: self.hit_test,
+            handlers: self.handlers,
+            element_ref: self.element_ref,
+            bindings,
+            child_segments: self.child_segments,
+            exposed_attributes: self.exposed_attributes,
         }
+    }
 
-        let (mut w_val, mut dyn_w) = match &self.width {
-            Some(Prop::Static(w)) => (Some(*w), None),
-            Some(dyn_p) => (None, dyn_p.dynamic_closure()),
-            None => (None, None),
-        };
-        if !self.conditional_width.is_empty() {
-            let base = self.width.clone();
-            let assignments = self.conditional_width.clone();
-            w_val = None;
-            dyn_w = Some(Rc::new(move || {
-                assignments
-                    .iter()
-                    .rev()
-                    .find(|(condition, _)| condition())
-                    .map(|(_, width)| width.evaluate())
-                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(Size::Fit))
-            }));
+    fn resolve_visuals(&self) -> VisualProps {
+        let (z, dyn_z) = resolve_prop(self.z_index.clone(), &self.conditional_z_index, 0);
+        let (width, dyn_w) = resolve_prop(self.width.clone(), &self.conditional_width, Size::Fit);
+        let (height, dyn_h) =
+            resolve_prop(self.height.clone(), &self.conditional_height, Size::Fit);
+        let (transform, dyn_tf) = resolve_prop(
+            self.transform.clone(),
+            &self.conditional_transform,
+            Transform::IDENTITY,
+        );
+        let (presence, dyn_presence) =
+            resolve_presence(self.presence.clone(), &self.conditional_visibility);
+        VisualProps {
+            z: z.unwrap_or(0),
+            dyn_z,
+            width,
+            dyn_w,
+            height,
+            dyn_h,
+            transform: transform.unwrap_or(Transform::IDENTITY),
+            dyn_tf,
+            presence: presence.unwrap_or(LayoutPresence::Present),
+            dyn_presence,
         }
+    }
 
-        let (mut h_val, mut dyn_h) = match &self.height {
-            Some(Prop::Static(h)) => (Some(*h), None),
-            Some(dyn_p) => (None, dyn_p.dynamic_closure()),
-            None => (None, None),
-        };
-        if !self.conditional_height.is_empty() {
-            let base = self.height.clone();
-            let assignments = self.conditional_height.clone();
-            h_val = None;
-            dyn_h = Some(Rc::new(move || {
-                assignments
-                    .iter()
-                    .rev()
-                    .find(|(condition, _)| condition())
-                    .map(|(_, height)| height.evaluate())
-                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(Size::Fit))
-            }));
-        }
-
-        let (mut tf_val, mut dyn_tf) = match &self.transform {
-            Some(Prop::Static(t)) => (*t, None),
-            Some(dyn_p) => (Transform::IDENTITY, dyn_p.dynamic_closure()),
-            None => (Transform::IDENTITY, None),
-        };
-        if !self.conditional_transform.is_empty() {
-            let base = self.transform.clone();
-            let assignments = self.conditional_transform.clone();
-            tf_val = Transform::IDENTITY;
-            dyn_tf = Some(Rc::new(move || {
-                assignments
-                    .iter()
-                    .rev()
-                    .find(|(condition, _)| condition())
-                    .map(|(_, transform)| transform.evaluate())
-                    .unwrap_or_else(|| {
-                        base.as_ref()
-                            .map(Prop::evaluate)
-                            .unwrap_or(Transform::IDENTITY)
-                    })
-            }));
-        }
-
-        let (mut presence_val, mut dyn_presence) = match &self.presence {
-            Some(Prop::Static(p)) => (*p, None),
-            Some(dyn_p) => (LayoutPresence::Present, dyn_p.dynamic_closure()),
-            None => (LayoutPresence::Present, None),
-        };
-        if !self.conditional_visibility.is_empty() {
-            let base = self.presence.clone();
-            let assignments = self.conditional_visibility.clone();
-            dyn_presence = Some(Rc::new(move || {
-                assignments
-                    .iter()
-                    .rev()
-                    .find(|(condition, _)| condition())
-                    .map(|(_, visible)| {
-                        if visible.evaluate() {
-                            LayoutPresence::Present
-                        } else {
-                            LayoutPresence::Absent
-                        }
-                    })
-                    .unwrap_or_else(|| {
-                        base.as_ref()
-                            .map(Prop::evaluate)
-                            .unwrap_or(LayoutPresence::Present)
-                    })
-            }));
-            presence_val = LayoutPresence::Present;
-        }
-
+    fn resolve_paint(&self) -> (LayerPaint, Option<Rc<dyn Fn() -> LayerPaint>>) {
         let mut prop_entries = self.prop_entries.clone();
         prop_entries.sort_by_key(|entry| (entry.order, entry.name));
         let has_dyn_paint = self.underlay.as_ref().is_some_and(|p| p.is_dynamic())
@@ -641,40 +745,24 @@ impl GroupElement {
             || self.after_children.as_ref().is_some_and(|p| p.is_dynamic())
             || self.composite.as_ref().is_some_and(|p| p.is_dynamic())
             || prop_entries.iter().any(|entry| entry.dynamic);
-
-        let mut static_paint = LayerPaint {
-            underlay: self.underlay.as_ref().and_then(|p| match p {
-                Prop::Static(m) => Some(m.clone()),
-                _ => None,
-            }),
-            shape: self.shape.as_ref().and_then(|p| match p {
-                Prop::Static(s) => Some(s.clone()),
-                _ => None,
-            }),
-            surface: self.surface.as_ref().and_then(|p| match p {
-                Prop::Static(m) => Some(m.clone()),
-                _ => None,
-            }),
-            after_children: self.after_children.as_ref().and_then(|p| match p {
-                Prop::Static(o) => Some(o.clone()),
-                _ => None,
-            }),
-            composite: self.composite.as_ref().and_then(|p| match p {
-                Prop::Static(e) => Some(e.clone()),
-                _ => None,
-            }),
-        };
-        if !has_dyn_paint {
-            apply_prop_entries(&prop_entries, &mut static_paint);
-        }
-
-        let dyn_paint: Option<Rc<dyn Fn() -> LayerPaint>> = if has_dyn_paint {
+        let static_paint = static_paint(
+            PaintProps {
+                underlay: &self.underlay,
+                shape: &self.shape,
+                surface: &self.surface,
+                after_children: &self.after_children,
+                composite: &self.composite,
+            },
+            &prop_entries,
+            has_dyn_paint,
+        );
+        let dyn_paint = has_dyn_paint.then(|| {
             let shape_p = self.shape.clone();
             let underlay_p = self.underlay.clone();
             let surface_p = self.surface.clone();
             let overlay_p = self.after_children.clone();
             let effect_p = self.composite.clone();
-            Some(Rc::new(move || {
+            Rc::new(move || {
                 let mut paint = LayerPaint {
                     underlay: underlay_p.as_ref().map(|p| p.evaluate()),
                     shape: shape_p.as_ref().map(|p| p.evaluate()),
@@ -684,81 +772,32 @@ impl GroupElement {
                 };
                 apply_prop_entries(&prop_entries, &mut paint);
                 paint
-            }))
-        } else {
-            None
-        };
+            }) as Rc<dyn Fn() -> LayerPaint>
+        });
+        (static_paint, dyn_paint)
+    }
 
-        let mut dyn_scroll_x = self
-            .scroll_offset_x
-            .as_ref()
-            .and_then(|p| p.dynamic_closure());
-        if !self.conditional_scroll_offset_x.is_empty() {
-            let base = self.scroll_offset_x.clone();
-            let assignments = self.conditional_scroll_offset_x.clone();
-            dyn_scroll_x = Some(Rc::new(move || {
-                assignments
-                    .iter()
-                    .rev()
-                    .find(|(condition, _)| condition())
-                    .map(|(_, offset)| offset.evaluate())
-                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(0.0))
-            }));
-        }
-        let mut dyn_scroll_y = self
-            .scroll_offset_y
-            .as_ref()
-            .and_then(|p| p.dynamic_closure());
-        if !self.conditional_scroll_offset_y.is_empty() {
-            let base = self.scroll_offset_y.clone();
-            let assignments = self.conditional_scroll_offset_y.clone();
-            dyn_scroll_y = Some(Rc::new(move || {
-                assignments
-                    .iter()
-                    .rev()
-                    .find(|(condition, _)| condition())
-                    .map(|(_, offset)| offset.evaluate())
-                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(0.0))
-            }));
-        }
-        // Pose position (x/y) is its own translation family — it lands in
-        // `update_transform` behind the declared base, never in layout.
-        let mut pose_x = self.x.as_ref().and_then(|p| p.dynamic_closure());
-        if !self.conditional_x.is_empty() {
-            let base = self.x.clone();
-            let assignments = self.conditional_x.clone();
-            pose_x = Some(Rc::new(move || {
-                assignments
-                    .iter()
-                    .rev()
-                    .find(|(condition, _)| condition())
-                    .map(|(_, x)| x.evaluate())
-                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(0.0))
-            }));
-        }
-        let mut pose_y = self.y.as_ref().and_then(|p| p.dynamic_closure());
-        if !self.conditional_y.is_empty() {
-            let base = self.y.clone();
-            let assignments = self.conditional_y.clone();
-            pose_y = Some(Rc::new(move || {
-                assignments
-                    .iter()
-                    .rev()
-                    .find(|(condition, _)| condition())
-                    .map(|(_, y)| y.evaluate())
-                    .unwrap_or_else(|| base.as_ref().map(Prop::evaluate).unwrap_or(0.0))
-            }));
-        }
+    fn resolve_aux(&self) -> AuxBindings {
+        let (_, scroll_x) = resolve_prop(
+            self.scroll_offset_x.clone(),
+            &self.conditional_scroll_offset_x,
+            0.0,
+        );
+        let (_, scroll_y) = resolve_prop(
+            self.scroll_offset_y.clone(),
+            &self.conditional_scroll_offset_y,
+            0.0,
+        );
+        let (_, pose_x) = resolve_prop(self.x.clone(), &self.conditional_x, 0.0);
+        let (_, pose_y) = resolve_prop(self.y.clone(), &self.conditional_y, 0.0);
         let pose = PoseBindings {
             x: pose_x,
             y: pose_y,
             scale: None,
             rotation: None,
         };
-        let pose = if pose.is_bound() { Some(pose) } else { None };
-
-        let has_conditional_group_layout = !self.conditional_layout.is_empty();
-        let group_layout = has_conditional_group_layout.then(|| {
+        let pose = pose.is_bound().then_some(pose);
+        let group_layout = (!self.conditional_layout.is_empty()).then(|| {
             let base = DynamicGroupLayout {
                 margin: self.margin,
                 padding: self.padding,
@@ -783,54 +822,11 @@ impl GroupElement {
                 current
             }) as Rc<dyn Fn() -> DynamicGroupLayout>
         });
-
-        let bindings = DynamicBindings {
-            width: dyn_w,
-            height: dyn_h,
-            content: None,
-            primitive_paint: None,
-            transform: dyn_tf,
-            paint: dyn_paint,
-            presence: dyn_presence,
-            z_index: dyn_z,
+        AuxBindings {
             pose,
-            scroll_offset_x: dyn_scroll_x,
-            scroll_offset_y: dyn_scroll_y,
+            scroll_x,
+            scroll_y,
             group_layout,
-            children: if has_dyn_kids {
-                Some(self.child_segments.clone())
-            } else {
-                None
-            },
-        };
-
-        GroupDef {
-            key: self.key,
-            core: CoreProps {
-                z: z_val,
-                margin: self.margin,
-            },
-            width: w_val,
-            height: h_val,
-            transform: tf_val,
-            paint: static_paint,
-            layout: self.layout,
-            padding: self.padding,
-            clip: self.clip,
-            is_absolute: self.is_absolute,
-            is_overlay: self.is_overlay,
-            has_layer: self.has_layer,
-            scrollable: self.scrollable,
-            isolate_children: self.isolate_children,
-            anchor: self.anchor,
-            aspect_ratio: self.aspect_ratio,
-            presence: presence_val,
-            hit_test: self.hit_test,
-            handlers: self.handlers,
-            element_ref: self.element_ref,
-            bindings,
-            child_segments: self.child_segments,
-            exposed_attributes: self.exposed_attributes,
         }
     }
 }

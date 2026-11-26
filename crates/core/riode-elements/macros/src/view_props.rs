@@ -3,45 +3,54 @@
 use quote::quote;
 use syn::DeriveInput;
 
-pub(crate) fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
-    use quote::format_ident;
+struct PropAttrs {
+    name: Option<syn::Ident>,
+    order: Option<syn::LitInt>,
+    ctor: Option<syn::Path>,
+    args: Option<syn::Type>,
+    exclusive: Option<syn::LitStr>,
+}
+
+fn parse_prop_attrs(input: &DeriveInput) -> syn::Result<PropAttrs> {
     use syn::{LitInt, Path, Type};
 
-    let mut name = None;
-    let mut order = None;
-    let mut ctor: Option<Path> = None;
-    let mut args: Option<Type> = None;
-    let mut exclusive = None;
+    let mut attrs = PropAttrs {
+        name: None,
+        order: None,
+        ctor: None,
+        args: None,
+        exclusive: None,
+    };
     for attr in &input.attrs {
         if !attr.path().is_ident("prop") {
             continue;
         }
         attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("name") {
-                if name.is_some() {
+                if attrs.name.is_some() {
                     return Err(meta.error("`name` may only be specified once"));
                 }
-                name = Some(meta.value()?.parse::<syn::Ident>()?);
+                attrs.name = Some(meta.value()?.parse::<syn::Ident>()?);
             } else if meta.path.is_ident("order") {
-                if order.is_some() {
+                if attrs.order.is_some() {
                     return Err(meta.error("`order` may only be specified once"));
                 }
-                order = Some(meta.value()?.parse::<LitInt>()?);
+                attrs.order = Some(meta.value()?.parse::<LitInt>()?);
             } else if meta.path.is_ident("ctor") {
-                if ctor.is_some() {
+                if attrs.ctor.is_some() {
                     return Err(meta.error("`ctor` may only be specified once"));
                 }
-                ctor = Some(meta.value()?.parse::<Path>()?);
+                attrs.ctor = Some(meta.value()?.parse::<Path>()?);
             } else if meta.path.is_ident("args") {
-                if args.is_some() {
+                if attrs.args.is_some() {
                     return Err(meta.error("`args` may only be specified once"));
                 }
-                args = Some(meta.value()?.parse::<Type>()?);
+                attrs.args = Some(meta.value()?.parse::<Type>()?);
             } else if meta.path.is_ident("exclusive") {
-                if exclusive.is_some() {
+                if attrs.exclusive.is_some() {
                     return Err(meta.error("`exclusive` may only be specified once"));
                 }
-                exclusive = Some(meta.value()?.parse::<syn::LitStr>()?);
+                attrs.exclusive = Some(meta.value()?.parse::<syn::LitStr>()?);
             } else {
                 return Err(meta.error(
                     "unsupported prop option; expected name, order, ctor, args, or exclusive",
@@ -50,6 +59,19 @@ pub(crate) fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream
             Ok(())
         })?;
     }
+    Ok(attrs)
+}
+
+pub(crate) fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
+    use quote::format_ident;
+    use syn::{LitInt, Path, Type};
+
+    let attrs = parse_prop_attrs(&input)?;
+    let name = attrs.name;
+    let order = attrs.order;
+    let ctor = attrs.ctor;
+    let args = attrs.args;
+    let exclusive = attrs.exclusive;
 
     if !input.generics.params.is_empty() {
         return Err(syn::Error::new_spanned(

@@ -322,7 +322,7 @@ fn place_single_line(
     } else {
         0.0
     };
-    let mut cursor = match dist {
+    let cursor = match dist {
         Distribution::Center if avail_main.is_finite() => {
             ((avail_main - total_used) * 0.5).max(0.0)
         }
