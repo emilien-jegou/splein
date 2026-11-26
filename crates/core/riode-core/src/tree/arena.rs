@@ -62,6 +62,9 @@ pub struct TreeArena {
     /// Frame stamp for `LayoutNode::abs_tx` caching [STAGE1 #15].
     /// See `bump_tx_frame` for the invalidation discipline.
     pub tx_frame: u64,
+    /// Set when compile observed unfinished content glide; gates the idle
+    /// settle walk so idle frames do not scan the whole arena.
+    has_unsettled_content: bool,
     /// Frames remaining in the viewport-resize window. While non-zero,
     /// content measures against nearby size buckets instead of cold-shaping
     /// at every new width (see `MeasureCtx::resize_window`).
@@ -78,6 +81,7 @@ impl TreeArena {
             keys: KeyRegistry::new(),
             dirty_outbox: SmallVec::new(),
             tx_frame: 1,
+            has_unsettled_content: false,
             resize_window: 0,
         }
     }
@@ -219,7 +223,11 @@ impl TreeArena {
     /// converges in a frame or two, then this reports nothing and idle
     /// stays idle. Regions are the last painted bounds expanded by the
     /// max single-frame nudge, covering old and new pixels.
-    pub fn unsettled_content_bounds(&self) -> SmallVec<[ResolvedRect; 4]> {
+    pub fn unsettled_content_bounds(&mut self) -> SmallVec<[ResolvedRect; 4]> {
+        if !self.has_unsettled_content {
+            return SmallVec::new();
+        }
+        self.has_unsettled_content = false;
         let mut out = SmallVec::new();
         for slot in &self.slots {
             if !slot.is_active {
@@ -238,6 +246,16 @@ impl TreeArena {
             }
         }
         out
+    }
+
+    /// Records that compilation left a content glide in flight.
+    pub fn mark_unsettled_content(&mut self) {
+        self.has_unsettled_content = true;
+    }
+
+    /// Clears the settle hint at the start of a compile pass.
+    pub fn clear_unsettled_content(&mut self) {
+        self.has_unsettled_content = false;
     }
 
     /// Checks if a node handle refers to an active, non-stale arena slot.

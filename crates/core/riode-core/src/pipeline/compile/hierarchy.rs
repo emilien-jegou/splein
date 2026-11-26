@@ -174,6 +174,14 @@ pub fn compile_node_hierarchy(
         );
         emit_node_content(node_mut, chunk, resize_window, abs_origin.y);
     }
+    let unsettled = arena
+        .get(id)
+        .kind
+        .primitive()
+        .is_some_and(|primitive| !primitive.content_settled(&arena.get(id).state));
+    if unsettled {
+        arena.mark_unsettled_content();
+    }
     // Hoisted single copy: per-index `children()` calls rebuild the whole
     // child list N+1 times per node per frame.
     let child_count = kids.len();

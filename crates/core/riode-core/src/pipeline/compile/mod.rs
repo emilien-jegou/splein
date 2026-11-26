@@ -86,6 +86,7 @@ pub fn compile_scene_instrumented(
         resize_window,
     } = view;
     scene.clear();
+    arena.clear_unsettled_content();
     let root_z = arena.get(root).style.z_index.level();
     let mut root_stack = StackingContext::new(root, root_z, Point::ZERO);
     let mut stacking_contexts: usize = 1;
