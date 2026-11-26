@@ -1,10 +1,13 @@
 // Responsibility: Dispatches material, overlay, and post-effect passes using pre-cached persistent bind groups.
 
-use riode::foundation::{LayerPaint, ResolvedRect};
+mod imports {
+    pub(super) use riode::foundation::{LayerPaint, ResolvedRect};
+    pub(super) use crate::context::WgpuContext;
+    pub(super) use crate::material_pipeline::MaterialPipelineCache;
+    pub(super) use crate::renderer::buffers::StagingBuffers;
+}
 
-use crate::context::WgpuContext;
-use crate::material_pipeline::MaterialPipelineCache;
-use crate::renderer::buffers::StagingBuffers;
+use self::imports::*;
 
 #[path = "material_runner/effect.rs"]
 mod effect;

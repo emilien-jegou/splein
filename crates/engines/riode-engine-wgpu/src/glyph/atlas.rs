@@ -2,7 +2,7 @@
 // Exact coverage bitmap from the analytic rasterizer -- no distance transform approximation.
 // 4x less memory than MSDF (1 byte/px vs 4), enabling more subpixel variants.
 
-use crate::glyph::raster::GlyphKey;
+use super::raster::GlyphKey;
 use rustc_hash::FxHashMap;
 
 /// UV rect in atlas (0..1), inset to the inner bitmap (gutter excluded).

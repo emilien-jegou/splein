@@ -24,8 +24,8 @@ use riode::scene::glyph::{FontData, FontRef};
 
 pub use riode::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
 
-use crate::glyph::analytic;
-use crate::glyph::glyph_cache::{
+use super::analytic;
+use super::glyph_cache::{
     CachedBitmap, GlyphBitmapCache, GlyphCacheBudget, GlyphCacheStats,
 };
 
