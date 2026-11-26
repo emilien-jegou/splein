@@ -64,7 +64,7 @@ fn parse_prop_attrs(input: &DeriveInput) -> syn::Result<PropAttrs> {
 
 pub(crate) fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
     use quote::format_ident;
-    use syn::{LitInt, Path, Type};
+    use syn::Type;
 
     let attrs = parse_prop_attrs(&input)?;
     let name = attrs.name;

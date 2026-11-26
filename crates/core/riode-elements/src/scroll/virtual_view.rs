@@ -4,6 +4,7 @@
 
 use super::clamp::{ScrollClamp, ScrollGesture};
 use super::gesture::{scroll_thumb, scroll_viewport_group};
+use super::view::{install_clamp, ClampArgs, ThumbArgs};
 use super::*;
 use crate::g;
 use crate::view;
@@ -13,7 +14,7 @@ use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Direction, Material, Size};
 use riode_core::reactive::hooks::{
-    current_scope, next_slot, no_scope, recall_value, remember_value,
+    current_scope, next_slot, no_scope, recall_value, remember_value, HookScope,
 };
 use riode_core::reactive::Readable;
 use riode_core::reactive::{use_signal, Signal};
@@ -163,6 +164,116 @@ impl WindowTracker {
     }
 }
 
+macro_rules! memo_cell {
+    ($scope:expr, $t:ty, $init:expr) => {{
+        let slot = next_slot(&$scope);
+        $scope
+            .is_stable()
+            .then(|| recall_value::<$t>(&$scope, slot))
+            .flatten()
+            .unwrap_or_else(|| {
+                let fresh = $init;
+                if $scope.is_stable() {
+                    remember_value(&$scope, slot, &fresh);
+                }
+                fresh
+            })
+    }};
+}
+
+fn initial_window(
+    direction: Direction,
+    size: (Size, Size),
+    overscroll: f32,
+    row_size: f32,
+    len: usize,
+) -> (Signal<(usize, usize)>, usize) {
+    let (width, height) = size;
+    let overscan = ((overscroll / row_size).ceil() as usize).max(2);
+    let initial_end = match (direction, width, height) {
+        (Direction::Vertical, _, Size::Fixed(h)) => {
+            ((h / row_size).ceil() as usize + overscan).min(len)
+        }
+        (Direction::Horizontal, Size::Fixed(w), _) => {
+            ((w / row_size).ceil() as usize + overscan).min(len)
+        }
+        _ => (overscan * 2).min(len),
+    };
+    (use_signal((0usize, initial_end)), overscan)
+}
+
+struct ScrollState {
+    offset: Signal<f32>,
+    max: Signal<f32>,
+    viewport: ElementRef,
+    content: ElementRef,
+    thumb_pos: Signal<f32>,
+    thumb_size: Signal<f32>,
+    thumb_travel: Signal<f32>,
+    thumb_op: Signal<f32>,
+}
+
+fn scroll_state(offset: Option<Signal<f32>>, handle: Option<ScrollHandle>) -> ScrollState {
+    let owned = use_scroll(0.0);
+    let offset = offset
+        .or_else(|| handle.clone().map(|h| h.offset))
+        .unwrap_or(owned.offset);
+    ScrollState {
+        offset,
+        max: handle.map(|h| h.max).unwrap_or_else(|| owned.max),
+        viewport: use_ref(),
+        content: use_ref(),
+        thumb_pos: use_signal(0.0f32),
+        thumb_size: use_signal(0.0f32),
+        thumb_travel: use_signal(0.0f32),
+        thumb_op: use_signal(0.0f32),
+    }
+}
+
+struct GestureCells {
+    fling: Rc<Cell<f32>>,
+    gesture: Rc<ScrollGesture>,
+    held: Rc<Cell<bool>>,
+    soft: Rc<Cell<bool>>,
+    hovered: Rc<Cell<bool>>,
+}
+
+struct ScrollConfig {
+    direction: Direction,
+    bounce: bool,
+    scrollbar: Scrollbar,
+    on_scroll: Option<OnScroll>,
+}
+
+fn install_view_clamp(
+    scope: &HookScope,
+    state: &ScrollState,
+    cells: &GestureCells,
+    config: ScrollConfig,
+) {
+    install_clamp(
+        scope,
+        ClampArgs {
+            direction: config.direction,
+            offset: state.offset,
+            max: state.max,
+            fling: &cells.fling,
+            held: &cells.held,
+            bounce: config.bounce,
+            viewport: &state.viewport,
+            content: &state.content,
+            thumb_pos: state.thumb_pos,
+            thumb_size: state.thumb_size,
+            thumb_travel: state.thumb_travel,
+            thumb_op: state.thumb_op,
+            scrollbar: config.scrollbar,
+            on_scroll: config.on_scroll,
+            soft: &cells.soft,
+            hovered: &cells.hovered,
+        },
+    );
+}
+
 #[component]
 pub fn VirtualScrollView(
     width: Size,
@@ -185,152 +296,157 @@ pub fn VirtualScrollView(
     let scrollbar = scrollbar.unwrap_or(Scrollbar::Auto);
     let bounce = bounce.unwrap_or(true);
     let row_size = row_height.max(1.0);
-
-    let owned = use_scroll(0.0);
-    let offset_sig = offset
-        .or_else(|| handle.clone().map(|h| h.offset))
-        .unwrap_or(owned.offset);
-    let max_sig = handle.map(|h| h.max).unwrap_or_else(|| owned.max);
-    let viewport_ref = use_ref();
-    let content_ref = use_ref();
-    let thumb_pos = use_signal(0.0f32);
-    let thumb_size = use_signal(0.0f32);
-    let thumb_travel = use_signal(0.0f32);
-    let thumb_op = use_signal(0.0f32);
-    let overscan = ((overscroll / row_size).ceil() as usize).max(2);
-
-    let initial_end = match (direction, width, height) {
-        (Direction::Vertical, _, Size::Fixed(h)) => {
-            ((h / row_size).ceil() as usize + overscan).min(len)
-        }
-        (Direction::Horizontal, Size::Fixed(w), _) => {
-            ((w / row_size).ceil() as usize + overscan).min(len)
-        }
-        _ => (overscan * 2).min(len),
-    };
-    let window = use_signal((0usize, initial_end));
-
+    let state = scroll_state(offset, handle);
+    let (window, overscan) = initial_window(direction, (width, height), overscroll, row_size, len);
     let Some(scope) = current_scope() else {
         no_scope()
     };
-    macro_rules! memo {
-        ($t:ty, $init:expr) => {{
-            let slot = next_slot(&scope);
-            scope
-                .is_stable()
-                .then(|| recall_value::<$t>(&scope, slot))
-                .flatten()
-                .unwrap_or_else(|| {
-                    let fresh = $init;
-                    if scope.is_stable() {
-                        remember_value(&scope, slot, &fresh);
-                    }
-                    fresh
-                })
-        }};
-    }
-    let fling: Rc<Cell<f32>> = memo!(Rc<Cell<f32>>, Rc::new(Cell::new(0.0f32)));
-    let gesture: Rc<ScrollGesture> = memo!(
-        Rc<ScrollGesture>,
-        Rc::new(ScrollGesture {
-            start: Cell::new(0.0),
-            locked_out: Cell::new(false)
-        })
-    );
-    let held: Rc<Cell<bool>> = memo!(Rc<Cell<bool>>, Rc::new(Cell::new(false)));
-    let soft: Rc<Cell<bool>> = memo!(Rc<Cell<bool>>, Rc::new(Cell::new(false)));
-    let hovered: Rc<Cell<bool>> = memo!(Rc<Cell<bool>>, Rc::new(Cell::new(false)));
-
-    let clamp_slot = next_slot(&scope);
-    let existing_clamp = scope
-        .is_stable()
-        .then(|| recall_value::<Rc<ScrollClamp>>(&scope, clamp_slot))
-        .flatten();
-    if let Some(cell) = existing_clamp {
-        cell.ensure_ticker(false);
-    } else {
-        let cell = Rc::new(ScrollClamp {
+    let cells = GestureCells {
+        fling: memo_cell!(scope, Rc<Cell<f32>>, Rc::new(Cell::new(0.0f32))),
+        gesture: memo_cell!(
+            scope,
+            Rc<ScrollGesture>,
+            Rc::new(ScrollGesture {
+                start: Cell::new(0.0),
+                locked_out: Cell::new(false)
+            })
+        ),
+        held: memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false))),
+        soft: memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false))),
+        hovered: memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false))),
+    };
+    install_view_clamp(
+        &scope,
+        &state,
+        &cells,
+        ScrollConfig {
             direction,
-            offset: offset_sig,
-            max: max_sig,
-            fling: Rc::clone(&fling),
-            held: Rc::clone(&held),
             bounce,
-            viewport: viewport_ref.clone(),
-            content: content_ref.clone(),
-            thumb_pos,
-            thumb_size,
-            thumb_travel,
-            thumb_op,
-            idle: Cell::new(f32::INFINITY),
-            thumbs: scrollbar != Scrollbar::Hidden,
+            scrollbar,
             on_scroll,
-            last_emitted: Cell::new(f32::NAN),
-            last_max: Cell::new(0.0),
-            last_op: Cell::new(0.0),
-            reveal: Cell::new(0.0),
-            primed: Cell::new(false),
-            was_beyond: Cell::new(false),
-            soft: Rc::clone(&soft),
-            hovered: Rc::clone(&hovered),
-            ticker_generation: Cell::new(None),
-        });
-        if scope.is_stable() {
-            remember_value(&scope, clamp_slot, &cell);
-        }
-        cell.ensure_ticker(true);
-        scope
-            .runtime()
-            .borrow_mut()
-            .register_post_layout(move |dt| cell.resolve(dt));
-    }
-
-    let tracker_slot = next_slot(&scope);
-    let existing_tracker = scope
-        .is_stable()
-        .then(|| recall_value::<Rc<WindowTracker>>(&scope, tracker_slot))
-        .flatten();
-    if let Some(tracker) = existing_tracker {
-        tracker.ensure_ticker(false);
-    } else {
-        let tracker = Rc::new(WindowTracker {
+        },
+    );
+    install_tracker(
+        &scope,
+        TrackerArgs {
             direction,
-            offset: offset_sig,
-            view: viewport_ref.clone(),
+            offset: state.offset,
+            viewport: &state.viewport,
             window,
             len,
             row_size,
             overscan,
-            ticker_generation: Cell::new(None),
-        });
-        if scope.is_stable() {
-            remember_value(&scope, tracker_slot, &tracker);
-        }
-        // Resolve on the clock path, not post-layout: tick runs before this
-        // frame's drain, so an offset written since the last frame (input,
-        // gesture, interval) rebuilds the row window IN the same frame. The
-        // old post-layout registration set the window after layout, and the
-        // segment drain only picked it up a frame later — one frame of
-        // empty viewport per fast scroll/fling step, and at thumb-drag
-        // speeds (huge px-per-event) that lag reads as rows appearing and
-        // instantly vanishing.
-        tracker.ensure_ticker(true);
-        // Reproduction knob (read once, no cost unless armed): drive this
-        // list like a wheel — `RIODE_VIRTUAL_WHEEL_PX` px per tick. Lets the
-        // human and headless probes sweep a REAL list through the exact
-        // pointer path without touching input devices.
-        if let Some(px) = std::env::var("RIODE_VIRTUAL_WHEEL_PX")
-            .ok()
-            .and_then(|v| v.parse::<f32>().ok())
-        {
-            if px != 0.0 {
-                let sig = offset_sig;
-                offset_sig.attach(Box::new(ReproWheel { sig, px }));
-            }
+        },
+    );
+
+    let (start, end) = window.get();
+    let rows = build_rows(start, end, direction, row_size, &row);
+    let total_extent = len as f32 * row_size;
+    let viewport_children = build_virtual_viewport(VirtualViewport {
+        direction,
+        offset: state.offset,
+        content_ref: &state.content,
+        rows,
+        total_extent,
+        sticky,
+        scrollbar,
+        thumb: ThumbArgs {
+            offset: state.offset,
+            max: state.max,
+            fling: &cells.fling,
+            held: &cells.held,
+            thumb_fill,
+            pos: &state.thumb_pos,
+            size: &state.thumb_size,
+            travel: &state.thumb_travel,
+            op: &state.thumb_op,
+            bounce,
+            soft: &cells.soft,
+            hovered: &cells.hovered,
+        },
+    });
+    scroll_viewport_group(
+        width,
+        height,
+        direction,
+        overscroll,
+        state.viewport.clone(),
+        &state.offset,
+        &state.max,
+        &cells.fling,
+        &cells.held,
+        &cells.gesture,
+        &state.viewport,
+        &state.thumb_pos,
+        &state.thumb_size,
+        bounce,
+        &cells.soft,
+        &cells.hovered,
+        viewport_children,
+    )
+}
+
+struct TrackerArgs<'a> {
+    direction: Direction,
+    offset: Signal<f32>,
+    viewport: &'a ElementRef,
+    window: Signal<(usize, usize)>,
+    len: usize,
+    row_size: f32,
+    overscan: usize,
+}
+
+fn install_tracker(scope: &HookScope, args: TrackerArgs<'_>) {
+    let TrackerArgs {
+        direction,
+        offset,
+        viewport,
+        window,
+        len,
+        row_size,
+        overscan,
+    } = args;
+    let slot = next_slot(scope);
+    let existing = scope
+        .is_stable()
+        .then(|| recall_value::<Rc<WindowTracker>>(scope, slot))
+        .flatten();
+    if let Some(tracker) = existing {
+        tracker.ensure_ticker(false);
+        return;
+    }
+    let tracker = Rc::new(WindowTracker {
+        direction,
+        offset,
+        view: viewport.clone(),
+        window,
+        len,
+        row_size,
+        overscan,
+        ticker_generation: Cell::new(None),
+    });
+    if scope.is_stable() {
+        remember_value(scope, slot, &tracker);
+    }
+    tracker.ensure_ticker(true);
+    if let Some(px) = std::env::var("RIODE_VIRTUAL_WHEEL_PX")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+    {
+        if px != 0.0 {
+            offset.attach(Box::new(ReproWheel { sig: offset, px }));
         }
     }
-    let (start, end) = window.get();
-    let rows: Vec<Element> = (start..end)
+}
+
+fn build_rows(
+    start: usize,
+    end: usize,
+    direction: Direction,
+    row_size: f32,
+    row: &RowFn,
+) -> Vec<Element> {
+    (start..end)
         .map(|i| {
             let build = || {
                 let child = (row.0)(i);
@@ -352,16 +468,39 @@ pub fn VirtualScrollView(
                 None => build(),
             }
         })
-        .collect();
-    let total_extent = len as f32 * row_size;
+        .collect()
+}
+
+struct VirtualViewport<'a> {
+    direction: Direction,
+    offset: Signal<f32>,
+    content_ref: &'a ElementRef,
+    rows: Vec<Element>,
+    total_extent: f32,
+    sticky: Option<Element>,
+    scrollbar: Scrollbar,
+    thumb: ThumbArgs<'a>,
+}
+
+fn build_virtual_viewport(args: VirtualViewport<'_>) -> Vec<Element> {
+    let VirtualViewport {
+        direction,
+        offset,
+        content_ref,
+        rows,
+        total_extent,
+        sticky,
+        scrollbar,
+        thumb,
+    } = args;
     let content_group = match direction {
         Direction::Vertical => view! {
-            <g absolute=true isolate_children=true col scroll_offset_y={offset_sig}
-                w={Size::Percent(1.0)} h={total_extent} bind_ref={content_ref}>{rows}</g>
+            <g absolute=true isolate_children=true col scroll_offset_y={offset}
+                w={Size::Percent(1.0)} h={total_extent} bind_ref={content_ref.clone()}>{rows}</g>
         },
         Direction::Horizontal => view! {
-            <g absolute=true isolate_children=true row scroll_offset_x={offset_sig}
-                h={Size::Percent(1.0)} w={total_extent} bind_ref={content_ref}>{rows}</g>
+            <g absolute=true isolate_children=true row scroll_offset_x={offset}
+                h={Size::Percent(1.0)} w={total_extent} bind_ref={content_ref.clone()}>{rows}</g>
         },
     };
     let mut viewport_children = vec![content_group.into_element()];
@@ -371,37 +510,19 @@ pub fn VirtualScrollView(
     if scrollbar != Scrollbar::Hidden {
         viewport_children.push(scroll_thumb(
             direction,
-            &offset_sig,
-            &max_sig,
-            &fling,
-            &held,
-            thumb_fill,
-            &thumb_pos,
-            &thumb_size,
-            &thumb_travel,
-            &thumb_op,
-            bounce,
-            &soft,
-            &hovered,
+            &thumb.offset,
+            &thumb.max,
+            thumb.fling,
+            thumb.held,
+            thumb.thumb_fill,
+            thumb.pos,
+            thumb.size,
+            thumb.travel,
+            thumb.op,
+            thumb.bounce,
+            thumb.soft,
+            thumb.hovered,
         ));
     }
-    scroll_viewport_group(
-        width,
-        height,
-        direction,
-        overscroll,
-        viewport_ref.clone(),
-        &offset_sig,
-        &max_sig,
-        &fling,
-        &held,
-        &gesture,
-        &viewport_ref,
-        &thumb_pos,
-        &thumb_size,
-        bounce,
-        &soft,
-        &hovered,
-        viewport_children,
-    )
+    viewport_children
 }

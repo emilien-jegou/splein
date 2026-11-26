@@ -289,6 +289,120 @@ mod named_prop_tests {
     }
 }
 
+fn select_all_on_command(event: &KeyEvent, len: usize) -> Option<ContentSpan> {
+    if !event.command_modifier() {
+        return None;
+    }
+    let command_char = match &event.code {
+        KeyCode::Char(c) => Some(*c),
+        KeyCode::Text(text) => text.chars().next(),
+        _ => None,
+    };
+    let c = command_char?;
+    (c.to_ascii_lowercase() == 'a').then_some(ContentSpan {
+        anchor: 0,
+        focus: len,
+    })
+}
+
+struct NavInput<'a> {
+    layout: &'a TextLayout,
+    content: &'a str,
+    caret: usize,
+    anchor: usize,
+    event: &'a KeyEvent,
+    collapsed: bool,
+    goal_x: Option<f32>,
+}
+
+fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
+    let NavInput {
+        layout,
+        content,
+        caret,
+        anchor,
+        event,
+        collapsed,
+        goal_x,
+    } = input;
+    let len = content.len();
+    let shift = event.shift;
+    let extend = |a: usize, f: usize| if shift { (a, f) } else { (f, f) };
+    let mut keep_goal = false;
+    let mut keep_goal = false;
+    let next: Option<(usize, usize)> = match &event.code {
+        KeyCode::Escape => Some((caret, caret)),
+        KeyCode::Left => {
+            if event.word_modifier() {
+                let f = word_edge(content, caret, -1);
+                Some(extend(anchor, f))
+            } else if !shift && !collapsed {
+                let c = anchor.min(caret);
+                Some((c, c))
+            } else {
+                let f = move_grapheme(content, caret, -1);
+                Some(extend(anchor, f))
+            }
+        }
+        KeyCode::Right => {
+            if event.word_modifier() {
+                let f = word_edge(content, caret, 1);
+                Some(extend(anchor, f))
+            } else if !shift && !collapsed {
+                let c = anchor.max(caret);
+                Some((c, c))
+            } else {
+                let f = move_grapheme(content, caret, 1);
+                Some(extend(anchor, f))
+            }
+        }
+        KeyCode::Up | KeyCode::Down => {
+            let dir = if matches!(&event.code, KeyCode::Up) {
+                -1
+            } else {
+                1
+            };
+            let v = caret_line_col(layout, content, caret)?;
+            let (line, x) = v;
+            let gx = goal_x.unwrap_or(x);
+            let target = (line as i32 + dir).clamp(0, layout.lines.len() as i32 - 1) as usize;
+            let f = offset_at_visual_line(layout, content, target, gx)?;
+            keep_goal = true;
+            Some(extend(anchor, f))
+        }
+        KeyCode::Home | KeyCode::End => {
+            let f = if event.word_modifier() {
+                if matches!(&event.code, KeyCode::Home) {
+                    0
+                } else {
+                    len
+                }
+            } else {
+                let (line, _) = caret_line_col(layout, content, caret)?;
+                let ranges = line_byte_ranges(layout, content);
+                let (ls, le) = ranges[line];
+                if matches!(&event.code, KeyCode::Home) {
+                    ls
+                } else {
+                    le
+                }
+            };
+            Some(extend(anchor, f))
+        }
+        KeyCode::PageUp | KeyCode::PageDown => return Some((None, false)),
+        KeyCode::Char(_)
+        | KeyCode::Text(_)
+        | KeyCode::Enter
+        | KeyCode::Backspace
+        | KeyCode::Delete
+        | KeyCode::Tab => return Some((None, false)),
+    };
+    if !keep_goal {
+        return Some((next, false));
+    }
+    Some((next, keep_goal))
+}
+
 impl Primitive for TextLeaf {
     fn measure(&self, style: &NodeStyle, state: &mut NodeState, ctx: &MeasureCtx) -> IntrinsicSize {
         let text = crate::text::shared_text();
@@ -495,98 +609,21 @@ impl Primitive for TextLeaf {
         let anchor = current.map(|s| s.anchor).unwrap_or(caret).min(len);
         let collapsed = current.is_none_or(|s| s.is_collapsed());
 
-        if event.command_modifier() {
-            let command_char = match &event.code {
-                KeyCode::Char(c) => Some(*c),
-                KeyCode::Text(text) => text.chars().next(),
-                _ => None,
-            };
-            if let Some(c) = command_char {
-                match c.to_ascii_lowercase() {
-                    'a' => {
-                        return Some((
-                            ContentSpan {
-                                anchor: 0,
-                                focus: len,
-                            },
-                            None,
-                        ))
-                    }
-                    _ => return None,
-                }
-            }
+        if let Some(span) = select_all_on_command(event, len) {
+            return Some((span, None));
         }
 
         let shift = event.shift;
         let extend = |a: usize, f: usize| if shift { (a, f) } else { (f, f) };
-        let mut keep_goal = false;
-        let next: Option<(usize, usize)> = match &event.code {
-            KeyCode::Escape => Some((caret, caret)),
-            KeyCode::Left => {
-                if event.word_modifier() {
-                    let f = word_edge(&content, caret, -1);
-                    Some(extend(anchor, f))
-                } else if !shift && !collapsed {
-                    let c = anchor.min(caret);
-                    Some((c, c))
-                } else {
-                    let f = move_grapheme(&content, caret, -1);
-                    Some(extend(anchor, f))
-                }
-            }
-            KeyCode::Right => {
-                if event.word_modifier() {
-                    let f = word_edge(&content, caret, 1);
-                    Some(extend(anchor, f))
-                } else if !shift && !collapsed {
-                    let c = anchor.max(caret);
-                    Some((c, c))
-                } else {
-                    let f = move_grapheme(&content, caret, 1);
-                    Some(extend(anchor, f))
-                }
-            }
-            KeyCode::Up | KeyCode::Down => {
-                let dir = if matches!(&event.code, KeyCode::Up) {
-                    -1
-                } else {
-                    1
-                };
-                let v = caret_line_col(&layout, &content, caret)?;
-                let (line, x) = v;
-                let gx = goal_x.unwrap_or(x);
-                let target = (line as i32 + dir).clamp(0, layout.lines.len() as i32 - 1) as usize;
-                let f = offset_at_visual_line(&layout, &content, target, gx)?;
-                keep_goal = true;
-                Some(extend(anchor, f))
-            }
-            KeyCode::Home | KeyCode::End => {
-                let f = if event.word_modifier() {
-                    if matches!(&event.code, KeyCode::Home) {
-                        0
-                    } else {
-                        len
-                    }
-                } else {
-                    let (line, _) = caret_line_col(&layout, &content, caret)?;
-                    let ranges = line_byte_ranges(&layout, &content);
-                    let (ls, le) = ranges[line];
-                    if matches!(&event.code, KeyCode::Home) {
-                        ls
-                    } else {
-                        le
-                    }
-                };
-                Some(extend(anchor, f))
-            }
-            KeyCode::PageUp | KeyCode::PageDown => return None,
-            KeyCode::Char(_)
-            | KeyCode::Text(_)
-            | KeyCode::Enter
-            | KeyCode::Backspace
-            | KeyCode::Delete
-            | KeyCode::Tab => return None,
-        };
+        let (next, keep_goal) = next_span(NavInput {
+            layout: &layout,
+            content: &content,
+            caret,
+            anchor,
+            event,
+            collapsed,
+            goal_x,
+        })?;
         if !keep_goal {
             return next.map(|(a, f)| {
                 (

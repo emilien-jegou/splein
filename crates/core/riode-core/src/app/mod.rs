@@ -99,7 +99,7 @@ impl AppConfig {
         if !hot_reload {
             return (false, None, None);
         }
-        let mut build_engine = None;
+        let build_engine;
         let runner: Box<dyn BuildRunner> = if let Some(runner) = self.hot_reload_runner.take() {
             build_engine = Some("Custom");
             runner

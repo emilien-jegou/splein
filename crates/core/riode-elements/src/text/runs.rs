@@ -27,6 +27,74 @@ struct PendingKey {
 /// Runs inside a Parley line are merged: selection, decoration, and ellipsis
 /// code all treat a visual line as one glyph sequence keyed by cluster bytes.
 #[cfg(feature = "text-runtime")]
+fn flush_keys(engine: &ParleyEngine, pending: Vec<PendingKey>) {
+    if pending.is_empty() {
+        return;
+    }
+    let mut key_map = engine.key_map.lock().unwrap();
+    for p in pending {
+        key_map.entry(p.key).or_insert_with(|| RasterKey {
+            font: p.font,
+            coords: p.coords,
+            last_used: key_epoch(),
+        });
+    }
+    if key_map.len() > KEY_MAP_SWEEP_THRESHOLD {
+        let now = key_epoch();
+        let before = key_map.len();
+        key_map.retain(|_, rk| now.saturating_sub(rk.last_used) <= KEY_MAP_SWEEP_FRAMES);
+        let swept = before - key_map.len();
+        if swept > 0 {
+            tracing::info!(swept, remaining = key_map.len(), "key_map epoch sweep");
+        }
+    }
+}
+
+fn collapse_blank_lines(
+    lines: Vec<ShapedLine>,
+    line_height: f32,
+    text: &str,
+) -> (Vec<ShapedLine>, f32) {
+    let ends_with_break = text.ends_with('\n');
+    let mut kept: Vec<ShapedLine> = Vec::with_capacity(lines.len());
+    let mut kept_off: Vec<f32> = Vec::with_capacity(lines.len());
+    let mut prev_empty = false;
+    for line in lines {
+        let empty = line.glyphs.is_empty();
+        let base_off = line_off(line_height, &line);
+        if empty {
+            if prev_empty {
+                continue;
+            }
+            prev_empty = true;
+        } else {
+            prev_empty = false;
+        }
+        kept_off.push(base_off);
+        kept.push(line);
+    }
+    if !ends_with_break {
+        while kept.last().is_some_and(|l| l.glyphs.is_empty()) {
+            kept.pop();
+            kept_off.pop();
+        }
+    }
+    for (idx, (line, off)) in kept.iter_mut().zip(kept_off.iter()).enumerate() {
+        let new_top = idx as f32 * line_height;
+        let old_top = line.baseline - off;
+        let dy = new_top - old_top;
+        if dy != 0.0 {
+            for g in &mut line.glyphs {
+                g.point.y += dy;
+            }
+        }
+        line.baseline = new_top + off;
+        line.height = line_height;
+    }
+    let max_line_w = kept.iter().fold(0.0f32, |m, l| m.max(l.width));
+    (kept, max_line_w)
+}
+
 pub(crate) fn extract_lines(
     engine: &ParleyEngine,
     layout: &Layout<()>,
@@ -127,34 +195,7 @@ pub(crate) fn extract_lines(
         ));
     }
 
-    // Single batch flush: the same key always maps to the same entry, and
-    // `or_insert_with` keeps the first writer's value. Every insert stamps
-    // the current frame epoch, so the sweep below can age entries out.
-    if !pending.is_empty() {
-        let mut key_map = engine.key_map.lock().unwrap();
-        for p in pending {
-            key_map.entry(p.key).or_insert_with(|| RasterKey {
-                font: p.font,
-                coords: p.coords,
-                last_used: key_epoch(),
-            });
-        }
-        // Generational sweep: once the map crosses the sweep threshold,
-        // entries unused for more than the stale window are dropped.
-        // Layouts hold `GlyphKey`s; a still-cached layout rasterizing an
-        // evicted key skips the glyph until the next reshape, which
-        // re-inserts deterministically through `or_insert_with` above —
-        // the epoch clock is the only ref-counting needed.
-        if key_map.len() > KEY_MAP_SWEEP_THRESHOLD {
-            let now = key_epoch();
-            let before = key_map.len();
-            key_map.retain(|_, rk| now.saturating_sub(rk.last_used) <= KEY_MAP_SWEEP_FRAMES);
-            let swept = before - key_map.len();
-            if swept > 0 {
-                tracing::info!(swept, remaining = key_map.len(), "key_map epoch sweep");
-            }
-        }
-    }
+    flush_keys(engine, pending);
 
     // Collapse phantom blank lines: Parley can emit an empty visual line
     // around explicit breaks, so one `\n` in the source paints as two line
@@ -163,48 +204,8 @@ pub(crate) fn extract_lines(
     // lines (all non-empty) are untouched. Re-stack on kept index so
     // selection math (`y / line_height`) stays exact; per-line baseline
     // offsets are preserved via the `baselines` side table.
-    {
-        let ends_with_break = text.ends_with('\n');
-        let mut kept: Vec<ShapedLine> = Vec::with_capacity(lines.len());
-        let mut kept_off: Vec<f32> = Vec::with_capacity(lines.len());
-        let mut prev_empty = false;
-        for line in lines.into_iter() {
-            let empty = line.glyphs.is_empty();
-            // Baseline offset within its uniform box, captured before filter.
-            let base_off = line_off(line_height, &line);
-            if empty {
-                if prev_empty {
-                    continue;
-                }
-                prev_empty = true;
-            } else {
-                prev_empty = false;
-            }
-            kept_off.push(base_off);
-            kept.push(line);
-        }
-        if !ends_with_break {
-            while kept.last().is_some_and(|l| l.glyphs.is_empty()) {
-                kept.pop();
-                kept_off.pop();
-            }
-        }
-        for (idx, (line, off)) in kept.iter_mut().zip(kept_off.iter()).enumerate() {
-            let new_top = idx as f32 * line_height;
-            let old_top = line.baseline - off;
-            let dy = new_top - old_top;
-            if dy != 0.0 {
-                for g in &mut line.glyphs {
-                    g.point.y += dy;
-                }
-            }
-            line.baseline = new_top + off;
-            line.height = line_height;
-        }
-        // Recompute max width after filtering (unchanged for wrapped text).
-        max_line_w = kept.iter().fold(0.0f32, |m, l| m.max(l.width));
-        lines = kept;
-    }
+    let (lines, collapsed_width) = collapse_blank_lines(lines, line_height, text);
+    max_line_w = collapsed_width;
 
     (lines, max_line_w)
 }

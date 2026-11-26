@@ -140,11 +140,14 @@ struct AuxBindings {
     group_layout: Option<Rc<dyn Fn() -> DynamicGroupLayout>>,
 }
 
+type DynamicClosure<T> = Option<Rc<dyn Fn() -> T>>;
+type ResolvedProp<T> = (Option<T>, DynamicClosure<T>);
+
 fn resolve_prop<T>(
     base: Option<Prop<T>>,
     assignments: &Conditional<T>,
     default: T,
-) -> (Option<T>, Option<Rc<dyn Fn() -> T>>)
+) -> ResolvedProp<T>
 where
     T: Clone + 'static,
 {
@@ -174,10 +177,7 @@ where
 fn resolve_presence(
     base: Option<Prop<LayoutPresence>>,
     assignments: &Conditional<bool>,
-) -> (
-    Option<LayoutPresence>,
-    Option<Rc<dyn Fn() -> LayoutPresence>>,
-) {
+) -> ResolvedProp<LayoutPresence> {
     if !assignments.is_empty() {
         let assignments = assignments.clone();
         let dynamic: Rc<dyn Fn() -> LayoutPresence> = Rc::new(move || {

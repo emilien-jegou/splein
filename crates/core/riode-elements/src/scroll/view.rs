@@ -12,12 +12,181 @@ use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::IntoElement;
 use riode_core::foundation::{Direction, Material, Size};
 use riode_core::reactive::hooks::{
-    current_scope, next_slot, no_scope, recall_value, remember_value,
+    current_scope, next_slot, no_scope, recall_value, remember_value, HookScope,
 };
 use riode_core::reactive::use_signal;
 use riode_macros::component;
 use std::cell::Cell;
 use std::rc::Rc;
+
+macro_rules! memo_cell {
+    ($scope:expr, $t:ty, $init:expr) => {{
+        let slot = next_slot(&$scope);
+        $scope
+            .is_stable()
+            .then(|| recall_value::<$t>(&$scope, slot))
+            .flatten()
+            .unwrap_or_else(|| {
+                let fresh = $init;
+                if $scope.is_stable() {
+                    remember_value(&$scope, slot, &fresh);
+                }
+                fresh
+            })
+    }};
+}
+
+pub(super) struct ClampArgs<'a> {
+    pub(super) direction: Direction,
+    pub(super) offset: riode_core::reactive::Signal<f32>,
+    pub(super) max: riode_core::reactive::Signal<f32>,
+    pub(super) fling: &'a Rc<Cell<f32>>,
+    pub(super) held: &'a Rc<Cell<bool>>,
+    pub(super) bounce: bool,
+    pub(super) viewport: &'a riode_core::dsl::ElementRef,
+    pub(super) content: &'a riode_core::dsl::ElementRef,
+    pub(super) thumb_pos: riode_core::reactive::Signal<f32>,
+    pub(super) thumb_size: riode_core::reactive::Signal<f32>,
+    pub(super) thumb_travel: riode_core::reactive::Signal<f32>,
+    pub(super) thumb_op: riode_core::reactive::Signal<f32>,
+    pub(super) scrollbar: Scrollbar,
+    pub(super) on_scroll: Option<OnScroll>,
+    pub(super) soft: &'a Rc<Cell<bool>>,
+    pub(super) hovered: &'a Rc<Cell<bool>>,
+}
+
+pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
+    let ClampArgs {
+        direction,
+        offset,
+        max,
+        fling,
+        held,
+        bounce,
+        viewport,
+        content,
+        thumb_pos,
+        thumb_size,
+        thumb_travel,
+        thumb_op,
+        scrollbar,
+        on_scroll,
+        soft,
+        hovered,
+    } = args;
+    let slot = next_slot(scope);
+    let existing = scope
+        .is_stable()
+        .then(|| recall_value::<Rc<ScrollClamp>>(scope, slot))
+        .flatten();
+    if let Some(cell) = existing {
+        cell.ensure_ticker(false);
+        return;
+    }
+    let cell = Rc::new(ScrollClamp {
+        direction,
+        offset,
+        max,
+        fling: Rc::clone(fling),
+        held: Rc::clone(held),
+        bounce,
+        viewport: viewport.clone(),
+        content: content.clone(),
+        thumb_pos,
+        thumb_size,
+        thumb_travel,
+        thumb_op,
+        idle: Cell::new(f32::INFINITY),
+        thumbs: scrollbar != Scrollbar::Hidden,
+        on_scroll,
+        last_emitted: Cell::new(f32::NAN),
+        last_max: Cell::new(0.0),
+        last_op: Cell::new(0.0),
+        reveal: Cell::new(0.0),
+        primed: Cell::new(false),
+        was_beyond: Cell::new(false),
+        soft: Rc::clone(soft),
+        hovered: Rc::clone(hovered),
+        ticker_generation: Cell::new(None),
+    });
+    if scope.is_stable() {
+        remember_value(scope, slot, &cell);
+    }
+    cell.ensure_ticker(true);
+    scope
+        .runtime()
+        .borrow_mut()
+        .register_post_layout(move |dt| cell.resolve(dt));
+}
+
+pub(super) struct ThumbArgs<'a> {
+    pub(super) offset: riode_core::reactive::Signal<f32>,
+    pub(super) max: riode_core::reactive::Signal<f32>,
+    pub(super) fling: &'a Rc<Cell<f32>>,
+    pub(super) held: &'a Rc<Cell<bool>>,
+    pub(super) thumb_fill: Option<Material>,
+    pub(super) pos: &'a riode_core::reactive::Signal<f32>,
+    pub(super) size: &'a riode_core::reactive::Signal<f32>,
+    pub(super) travel: &'a riode_core::reactive::Signal<f32>,
+    pub(super) op: &'a riode_core::reactive::Signal<f32>,
+    pub(super) bounce: bool,
+    pub(super) soft: &'a Rc<Cell<bool>>,
+    pub(super) hovered: &'a Rc<Cell<bool>>,
+}
+
+pub(super) struct ViewportArgs<'a> {
+    pub(super) direction: Direction,
+    pub(super) offset: riode_core::reactive::Signal<f32>,
+    pub(super) content_ref: &'a riode_core::dsl::ElementRef,
+    pub(super) children: Vec<Element>,
+    pub(super) sticky: Option<Element>,
+    pub(super) scrollbar: Scrollbar,
+    pub(super) thumb: ThumbArgs<'a>,
+}
+
+pub(super) fn build_viewport(args: ViewportArgs<'_>) -> Vec<Element> {
+    let ViewportArgs {
+        direction,
+        offset,
+        content_ref,
+        children,
+        sticky,
+        scrollbar,
+        thumb,
+    } = args;
+    let content_group = match direction {
+        Direction::Vertical => view! {
+            <g absolute=true isolate_children=true col scroll_offset_y={offset}
+                w={Size::Percent(1.0)} bind_ref={content_ref.clone()}>{children}</g>
+        },
+        Direction::Horizontal => view! {
+            <g absolute=true isolate_children=true row scroll_offset_x={offset}
+                h={Size::Percent(1.0)} bind_ref={content_ref.clone()}>{children}</g>
+        },
+    };
+    let mut viewport_children = vec![content_group.into_element()];
+    if let Some(pinned) = sticky {
+        viewport_children.push(view! { <g absolute=true>{pinned}</g> }.into_element());
+    }
+    if scrollbar != Scrollbar::Hidden {
+        viewport_children.push(scroll_thumb(
+            direction,
+            &thumb.offset,
+            &thumb.max,
+            thumb.fling,
+            thumb.held,
+            thumb.thumb_fill,
+            thumb.pos,
+            thumb.size,
+            thumb.travel,
+            thumb.op,
+            thumb.bounce,
+            thumb.soft,
+            thumb.hovered,
+        ));
+    }
+    viewport_children
+}
 
 #[component]
 pub fn ScrollView(
@@ -38,7 +207,6 @@ pub fn ScrollView(
     let overscroll = overscroll.unwrap_or(DEFAULT_OVERSCROLL);
     let scrollbar = scrollbar.unwrap_or(Scrollbar::Auto);
     let bounce = bounce.unwrap_or(true);
-
     let owned = use_scroll(0.0);
     let offset_sig = offset
         .or_else(|| handle.clone().map(|h| h.offset))
@@ -50,115 +218,67 @@ pub fn ScrollView(
     let thumb_size = use_signal(0.0f32);
     let thumb_travel = use_signal(0.0f32);
     let thumb_op = use_signal(0.0f32);
-
     let Some(scope) = current_scope() else {
         no_scope()
     };
 
-    macro_rules! memo {
-        ($t:ty, $init:expr) => {{
-            let slot = next_slot(&scope);
-            scope
-                .is_stable()
-                .then(|| recall_value::<$t>(&scope, slot))
-                .flatten()
-                .unwrap_or_else(|| {
-                    let fresh = $init;
-                    if scope.is_stable() {
-                        remember_value(&scope, slot, &fresh);
-                    }
-                    fresh
-                })
-        }};
-    }
-
-    let fling: Rc<Cell<f32>> = memo!(Rc<Cell<f32>>, Rc::new(Cell::new(0.0f32)));
-    let gesture: Rc<ScrollGesture> = memo!(
+    let fling: Rc<Cell<f32>> = memo_cell!(scope, Rc<Cell<f32>>, Rc::new(Cell::new(0.0f32)));
+    let gesture: Rc<ScrollGesture> = memo_cell!(
+        scope,
         Rc<ScrollGesture>,
         Rc::new(ScrollGesture {
             start: Cell::new(0.0),
             locked_out: Cell::new(false)
         })
     );
-    let held: Rc<Cell<bool>> = memo!(Rc<Cell<bool>>, Rc::new(Cell::new(false)));
-    let soft: Rc<Cell<bool>> = memo!(Rc<Cell<bool>>, Rc::new(Cell::new(false)));
-    let hovered: Rc<Cell<bool>> = memo!(Rc<Cell<bool>>, Rc::new(Cell::new(false)));
+    let held: Rc<Cell<bool>> = memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false)));
+    let soft: Rc<Cell<bool>> = memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false)));
+    let hovered: Rc<Cell<bool>> = memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false)));
 
-    let slot = next_slot(&scope);
-    let existing = scope
-        .is_stable()
-        .then(|| recall_value::<Rc<ScrollClamp>>(&scope, slot))
-        .flatten();
-    if let Some(cell) = existing {
-        cell.ensure_ticker(false);
-    } else {
-        let cell = Rc::new(ScrollClamp {
+    install_clamp(
+        &scope,
+        ClampArgs {
             direction,
             offset: offset_sig,
             max: max_sig,
-            fling: Rc::clone(&fling),
-            held: Rc::clone(&held),
+            fling: &fling,
+            held: &held,
             bounce,
-            viewport: viewport_ref.clone(),
-            content: content_ref.clone(),
+            viewport: &viewport_ref,
+            content: &content_ref,
             thumb_pos,
             thumb_size,
             thumb_travel,
             thumb_op,
-            idle: Cell::new(f32::INFINITY),
-            thumbs: scrollbar != Scrollbar::Hidden,
+            scrollbar,
             on_scroll,
-            last_emitted: Cell::new(f32::NAN),
-            last_max: Cell::new(0.0),
-            last_op: Cell::new(0.0),
-            reveal: Cell::new(0.0),
-            primed: Cell::new(false),
-            was_beyond: Cell::new(false),
-            soft: Rc::clone(&soft),
-            hovered: Rc::clone(&hovered),
-            ticker_generation: Cell::new(None),
-        });
-        if scope.is_stable() {
-            remember_value(&scope, slot, &cell);
-        }
-        cell.ensure_ticker(true);
-        scope
-            .runtime()
-            .borrow_mut()
-            .register_post_layout(move |dt| cell.resolve(dt));
-    }
+            soft: &soft,
+            hovered: &hovered,
+        },
+    );
 
-    let content_group = match direction {
-        Direction::Vertical => view! {
-            <g absolute=true isolate_children=true col scroll_offset_y={offset_sig}
-                w={Size::Percent(1.0)} bind_ref={content_ref}>{children}</g>
-        },
-        Direction::Horizontal => view! {
-            <g absolute=true isolate_children=true row scroll_offset_x={offset_sig}
-                h={Size::Percent(1.0)} bind_ref={content_ref}>{children}</g>
-        },
-    };
-    let mut viewport_children = vec![content_group.into_element()];
-    if let Some(pinned) = sticky {
-        viewport_children.push(view! { <g absolute=true>{pinned}</g> }.into_element());
-    }
-    if scrollbar != Scrollbar::Hidden {
-        viewport_children.push(scroll_thumb(
-            direction,
-            &offset_sig,
-            &max_sig,
-            &fling,
-            &held,
+    let viewport_children = build_viewport(ViewportArgs {
+        direction,
+        offset: offset_sig,
+        content_ref: &content_ref,
+        children,
+        sticky,
+        scrollbar,
+        thumb: ThumbArgs {
+            offset: offset_sig,
+            max: max_sig,
+            fling: &fling,
+            held: &held,
             thumb_fill,
-            &thumb_pos,
-            &thumb_size,
-            &thumb_travel,
-            &thumb_op,
+            pos: &thumb_pos,
+            size: &thumb_size,
+            travel: &thumb_travel,
+            op: &thumb_op,
             bounce,
-            &soft,
-            &hovered,
-        ));
-    }
+            soft: &soft,
+            hovered: &hovered,
+        },
+    });
     scroll_viewport_group(
         width,
         height,

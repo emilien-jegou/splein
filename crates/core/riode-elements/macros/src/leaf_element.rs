@@ -7,7 +7,7 @@ use syn::{parse_quote, Data, DeriveInput, Fields, Path};
 fn collect_field_outputs(
     fields: &syn::punctuated::Punctuated<syn::Field, syn::Token![,]>,
     generate_build: bool,
-) -> syn::Result<(Vec<proc_macro2::TokenStream>, Vec<proc_macro2::TokenStream>)> {
+) -> syn::Result<(Vec<TokenStream>, Vec<TokenStream>)> {
     let mut defaults = Vec::new();
     let mut parsers = Vec::new();
     for field in fields {

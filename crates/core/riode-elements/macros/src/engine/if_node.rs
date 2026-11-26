@@ -119,10 +119,12 @@ fn find_else_opens(toks: &[proc_macro2::TokenTree]) -> Vec<usize> {
     opens
 }
 
+type ElseBranches = (Vec<(syn::Expr, TokenStream2)>, Option<TokenStream2>);
+
 fn parse_else_branches(
     toks: &[proc_macro2::TokenTree],
     opens: &[usize],
-) -> syn::Result<(Vec<(syn::Expr, TokenStream2)>, Option<TokenStream2>)> {
+) -> syn::Result<ElseBranches> {
     let mut elifs = Vec::new();
     let mut else_body = None;
     let mut seen_else = false;
@@ -148,7 +150,7 @@ fn parse_else_branches(
         let seg_start = if kind == 1 {
             open + 3
         } else {
-            elif_cond_end(&toks, open + 3, bound)
+            elif_cond_end(toks, open + 3, bound)
                 .map(|gt| gt + 1)
                 .ok_or_else(|| {
                     syn::Error::new(
@@ -158,7 +160,7 @@ fn parse_else_branches(
                 })?
         };
         // Balanced `</else>` from the segment start (nested `<if>` elses tally).
-        let Some((seg_lt, close_gt)) = flow_util::find_close(&toks, seg_start, "else") else {
+        let Some((seg_lt, close_gt)) = flow_util::find_close(toks, seg_start, "else") else {
             return Err(syn::Error::new(
                 proc_macro2::Span::call_site(),
                 "view!: `<else…>` needs a matching `</else>`",
