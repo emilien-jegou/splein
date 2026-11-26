@@ -147,6 +147,7 @@ pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipe
         device,
         ortho_buf,
         material_geo_buf,
+        signature: _,
         wgsl,
         uniform_size,
         target_format,

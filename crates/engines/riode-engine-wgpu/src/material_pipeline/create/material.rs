@@ -117,6 +117,7 @@ pub(crate) fn create_material_pipeline(spec: MaterialPipelineSpec<'_>) -> Materi
         device,
         material_geo_buf,
         material_uniform_buf,
+        signature: _,
         wgsl,
         uniform_size,
         target_format,

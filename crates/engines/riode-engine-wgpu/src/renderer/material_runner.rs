@@ -122,11 +122,12 @@ impl<'a> MaterialRunner<'a> {
             return;
         }
 
-        let composed = materials.compose_material(paint);
+        let (signature, composed) = materials.compose_material(paint);
         let entry = materials.get_or_create(MaterialPipelineSpec {
             device: &self.gpu.device,
             material_geo_buf: &self.buffers.material_geo_buf,
             material_uniform_buf: &self.buffers.material_uniform_buf,
+            signature,
             wgsl: &composed.wgsl,
             uniform_size: composed.total_uniform_size,
             target_format: wgpu::TextureFormat::Rgba8UnormSrgb,
@@ -207,11 +208,12 @@ impl<'a> MaterialRunner<'a> {
         if after_children.is_empty() {
             return;
         }
-        let composed = materials.compose_after_children(paint);
+        let (signature, composed) = materials.compose_after_children(paint);
         let entry = materials.get_or_create(MaterialPipelineSpec {
             device: &self.gpu.device,
             material_geo_buf: &self.buffers.material_geo_buf,
             material_uniform_buf: &self.buffers.material_uniform_buf,
+            signature,
             wgsl: &composed.wgsl,
             uniform_size: composed.total_uniform_size,
             target_format: wgpu::TextureFormat::Rgba8UnormSrgb,

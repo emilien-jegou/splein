@@ -20,11 +20,12 @@ impl<'a> MaterialRunner<'a> {
         /// Device-space origin of the source layer target.
         src_origin: Point,
     ) {
-        let composed = materials.compose_effect(paint);
+        let (signature, composed) = materials.compose_effect(paint);
         let entry = materials.get_or_create_effect(EffectPipelineSpec {
             device: &self.gpu.device,
             ortho_buf: &self.buffers.ortho_buf,
             material_geo_buf: &self.buffers.material_geo_buf,
+            signature,
             wgsl: &composed.wgsl,
             uniform_size: composed.total_uniform_size,
             target_format: wgpu::TextureFormat::Rgba8UnormSrgb,
