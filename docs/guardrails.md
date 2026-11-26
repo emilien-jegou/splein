@@ -36,9 +36,10 @@ Every `.rs` file starts with:
 (or a `//!` module doc for module roots). Enforced by
 `guardrails.py:responsibility`.
 
-### R2 — hard 200-line file limit
+### R2 — hard 250-code-line file limit
 
-A file over 200 lines is procedural spillover. Split along the domain
+A file over 250 **code** lines is procedural spillover (blank lines, `//`
+comments and `///`/`//!` doc comments are excluded). Split along the domain
 boundaries, not by line count. Enforced by `guardrails.py:file-length`.
 When a file must stay (generated code, data tables), baseline it with a reason
 in review.
@@ -177,7 +178,7 @@ use super::data::Foo; // sibling via super, not crate::foo
 New module checklist:
 
 1. Does it have one responsibility? Write the header first.
-2. Is it under 200 lines? If not, split by domain.
+2. Is it under 250 code lines (comments/doc comments excluded)? If not, split by domain.
 3. Does `mod.rs` own its external imports in `mod imports`?
 4. Are submodules private, with a curated `pub use`?
 5. Does every public item need `pub`, or is `pub(super)`/`pub(crate)` enough?

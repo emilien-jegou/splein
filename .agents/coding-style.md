@@ -10,7 +10,7 @@ Find fundamental, structural API and design smells in this codebase that lead to
 - Be harshly critical. Drastic refactors are allowed.
 
 # Rules of Thumb
-- **Hard 200 LOC Limit:** A file over 200 lines of code is a sign of unclean procedural code.
+- **Hard 250 Code-Line Limit:** A file over 250 code lines is a sign of unclean procedural code. Blank lines, `//` comments, and `///`/`//!` doc comments are excluded.
 - **Analyze Before Splitting:** Split the code before proposing any workaround. Before dividing the code into files, analyze the domain model carefully.
 - **Single Responsibility Header:** Every single source file **must** start with a one-line comment stating its single responsibility:
   ```rust

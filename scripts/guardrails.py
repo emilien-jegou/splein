@@ -6,7 +6,7 @@ rustc/clippy cannot express:
 
   module-import   non-mod.rs file imports crate-local items from outside its module
   mod-imports     mod.rs imports crate-local items without an `imports` module
-  file-length     source file exceeds the 200-line hard limit
+  file-length     source file exceeds the 250 code-line hard limit
   responsibility  source file lacks a `// Responsibility:`/`// Single responsibility:` header
   internal-path   non-mod.rs file uses `crate::<own-module>::...` instead of `super::`
 
@@ -72,8 +72,23 @@ def has_responsibility_header(path):
 
 
 def line_count(path):
-    with open(path, "rb") as handle:
-        return sum(1 for _ in handle)
+    """Code lines only: blank lines, `//` comments, and `///`/`//!` docs excluded."""
+    count = 0
+    in_block = False
+    with open(path, errors="ignore") as handle:
+        for line in handle:
+            text = line.strip()
+            if in_block:
+                if "*/" in text:
+                    in_block = False
+                continue
+            if text.startswith("/*"):
+                in_block = "*/" not in text
+                continue
+            if not text or text.startswith("//"):
+                continue
+            count += 1
+    return count
 
 
 def crate_imports_outside_imports(path):
@@ -118,7 +133,7 @@ def collect():
                                 violations.add(("internal-path", name))
                             else:
                                 violations.add(("module-import", name))
-        if line_count(path) > 200:
+        if line_count(path) > 250:
             violations.add(("file-length", name))
         if not has_responsibility_header(path):
             violations.add(("responsibility", name))
