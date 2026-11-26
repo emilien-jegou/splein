@@ -1,19 +1,22 @@
+use crate::cache::ChunkBases;
 use crate::command::Op;
+use riode::foundation::{Point, ResolvedRect};
 
+use super::translate::translate_op;
 use super::ChunkCache;
 
 impl ChunkCache {
     /// Rebase a cached op's vertex range onto the live buffer lengths.
     /// Image ops shift by both the vertex base and the bind base (the
     /// live batch's `image_binds` was extended before the ops).
-    pub(crate) fn rebased(
-        op: &Op,
-        rect_base: u32,
-        glyph_base: u32,
-        image_base: u32,
-        image_bind_base: u32,
-    ) -> Op {
-        match op.clone() {
+    pub(crate) fn rebased(op: &Op, bases: ChunkBases, translation: Option<Point>) -> Op {
+        let ChunkBases {
+            rect: rect_base,
+            glyph: glyph_base,
+            image: image_base,
+            image_bind: image_bind_base,
+        } = bases;
+        let out = match op.clone() {
             Op::BaseQuads { start, count } => Op::BaseQuads {
                 start: start + rect_base,
                 count,
@@ -101,19 +104,20 @@ impl ChunkCache {
                 paint,
                 scissor,
             },
-        }
+        };
+        translate_op(out, translation)
     }
 
     /// Convert frame-global ranges captured on a cache miss to ranges local
     /// to this cached chunk. `rebased` applies the inverse when replaying.
-    pub(crate) fn localized(
-        op: &Op,
-        rect_base: u32,
-        glyph_base: u32,
-        image_base: u32,
-        image_bind_base: u32,
-    ) -> Op {
-        match op.clone() {
+    pub(crate) fn localized(op: &Op, bases: ChunkBases, translation: Option<Point>) -> Op {
+        let ChunkBases {
+            rect: rect_base,
+            glyph: glyph_base,
+            image: image_base,
+            image_bind: image_bind_base,
+        } = bases;
+        let out = match op.clone() {
             Op::BaseQuads { start, count } => Op::BaseQuads {
                 start: start - rect_base,
                 count,
@@ -190,6 +194,7 @@ impl ChunkCache {
                 paint,
                 scissor,
             },
-        }
+        };
+        translate_op(out, translation.map(|t| Point::new(-t.x, -t.y)))
     }
 }

@@ -6,14 +6,18 @@
 // atlas generation: an atlas repack rewrites UVs, so stale glyph ranges are
 // dropped while rect-only ranges survive.
 
-use riode::foundation::ResolvedRect;
+use riode::foundation::{Point, ResolvedRect};
 use riode::scene::chunk::SceneChunk;
+use riode::scene::chunk_base;
 use riode::scene::command::{hash_commands, transform_bits};
 use rustc_hash::FxHashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use crate::command::Op;
+
+#[path = "cache/translate.rs"]
+mod translate;
 use crate::image::ImageGpu;
 use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
 
@@ -46,12 +50,16 @@ pub(crate) fn chunk_key(
         .content_hash
         .unwrap_or_else(|| hash_commands(&chunk.commands))
         .hash(&mut h);
-    transform_bits(&chunk.placement).hash(&mut h);
-    // Ops include device-space regions and scissors (notably material draws),
-    // so this first replay path is placement-specific. Translation rebasing
-    // can be enabled only after every op's spatial fields are rebased too.
-    chunk.abs_origin.x.to_bits().hash(&mut h);
-    chunk.abs_origin.y.to_bits().hash(&mut h);
+    let translation = chunk_translation(chunk);
+    if translation.is_some() {
+        // Translation-only placement: content and relative geometry identify
+        // the cache entry. Replay adds the live translation back.
+        0x5Au8.hash(&mut h);
+    } else {
+        transform_bits(&chunk.placement).hash(&mut h);
+        chunk.abs_origin.x.to_bits().hash(&mut h);
+        chunk.abs_origin.y.to_bits().hash(&mut h);
+    }
     scale_q16.hash(&mut h);
     scale.to_bits().hash(&mut h);
     // NOTE: the old key mixed the baseline Y-snap flag in here. Under the
@@ -62,13 +70,39 @@ pub(crate) fn chunk_key(
     // verts differ.
     chunk.inherited_clips.len().hash(&mut h);
     for clip in chunk.inherited_clips.iter() {
-        rect_key(&clip.rect, &mut h);
+        let rect = translation.map_or(clip.rect, |t| shift_rect(clip.rect, -t.x, -t.y));
+        rect_key(&rect, &mut h);
     }
     repaint_clip.is_some().hash(&mut h);
     if let Some(clip) = repaint_clip {
-        rect_key(clip, &mut h);
+        let rect = translation.map_or(*clip, |t| shift_rect(*clip, -t.x, -t.y));
+        rect_key(&rect, &mut h);
     }
     h.finish()
+}
+
+/// Frame-global buffer bases captured when a chunk is lowered.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ChunkBases {
+    pub rect: u32,
+    pub glyph: u32,
+    pub image: u32,
+    pub image_bind: u32,
+}
+
+/// Device-space translation of a chunk when its base is translation-only.
+pub(crate) fn chunk_translation(chunk: &SceneChunk) -> Option<Point> {
+    let base = chunk_base(chunk);
+    base.is_translation().then(|| Point::new(base.tx, base.ty))
+}
+
+fn shift_rect(rect: ResolvedRect, dx: f32, dy: f32) -> ResolvedRect {
+    ResolvedRect::new(rect.x + dx, rect.y + dy, rect.width, rect.height)
+}
+
+fn shift_vertex(v: &mut [f32; 2], dx: f32, dy: f32) {
+    v[0] += dx;
+    v[1] += dy;
 }
 
 pub(crate) struct CachedChunk {
@@ -85,6 +119,8 @@ pub(crate) struct CachedChunk {
     /// Atlas slots referenced by this chunk, touched on replay so copied text
     /// stays hot in the glyph atlas LRU.
     pub atlas_slots: Vec<crate::glyph::atlas::AtlasSlot>,
+    /// Base translation when the entry stores translation-independent verts.
+    translation: Option<Point>,
     last_frame: u64,
 }
 
@@ -98,8 +134,23 @@ impl CachedChunk {
         ops: Vec<Op>,
         atlas_gen: u64,
         atlas_slots: Vec<crate::glyph::atlas::AtlasSlot>,
+        translation: Option<Point>,
     ) -> Self {
         let has_glyphs = !glyphs.is_empty();
+        let mut rects = rects;
+        let mut glyphs = glyphs;
+        let mut images = images;
+        if let Some(t) = translation {
+            for v in &mut rects {
+                shift_vertex(&mut v.pos, -t.x, -t.y);
+            }
+            for v in &mut glyphs {
+                shift_vertex(&mut v.pos, -t.x, -t.y);
+            }
+            for v in &mut images {
+                shift_vertex(&mut v.pos, -t.x, -t.y);
+            }
+        }
         Self {
             rects,
             glyphs,
@@ -109,6 +160,7 @@ impl CachedChunk {
             atlas_gen,
             has_glyphs,
             atlas_slots,
+            translation,
             last_frame: 0,
         }
     }
@@ -122,10 +174,27 @@ impl CachedChunk {
         rects: &mut Vec<RectVertex>,
         glyphs: &mut Vec<GlyphVertex>,
         images: &mut Vec<ImageVertex>,
+        translation: Option<Point>,
     ) {
-        rects.extend_from_slice(&self.rects);
-        glyphs.extend_from_slice(&self.glyphs);
-        images.extend_from_slice(&self.images);
+        let t = match self.translation {
+            Some(_) => translation.unwrap_or(Point::new(0.0, 0.0)),
+            None => Point::new(0.0, 0.0),
+        };
+        for v in &self.rects {
+            let mut v = *v;
+            shift_vertex(&mut v.pos, t.x, t.y);
+            rects.push(v);
+        }
+        for v in &self.glyphs {
+            let mut v = *v;
+            shift_vertex(&mut v.pos, t.x, t.y);
+            glyphs.push(v);
+        }
+        for v in &self.images {
+            let mut v = *v;
+            shift_vertex(&mut v.pos, t.x, t.y);
+            images.push(v);
+        }
     }
 
     fn is_live(&self, atlas_gen: u64) -> bool {
