@@ -18,10 +18,10 @@ pub fn Page() -> impl IntoElement {
         "lorem_many" => (48, 16.0),
         _ => (0, 16.0),
     };
-    let content = (0..paragraphs)
-        .map(|index| (index, LOREM.repeat(8)))
-        .collect::<Vec<_>>();
+    let content = (0..paragraphs).map(|index| (index, LOREM.repeat(8)));
 
+    // `view!` needs a concrete child list, not a lazy iterator.
+    #[allow(clippy::needless_collect)]
     let children = content
         .into_iter()
         .map(|(index, paragraph)| {

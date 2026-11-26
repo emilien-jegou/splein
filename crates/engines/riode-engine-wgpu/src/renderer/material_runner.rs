@@ -34,9 +34,11 @@ impl<'a> MaterialRunner<'a> {
         let Some(underlay) = paint.underlay.as_ref() else {
             return;
         };
-        let mut underlay_paint = LayerPaint::default();
-        underlay_paint.shape = paint.shape.clone();
-        underlay_paint.surface = Some(underlay.clone());
+        let underlay_paint = LayerPaint {
+            shape: paint.shape.clone(),
+            surface: Some(underlay.clone()),
+            ..LayerPaint::default()
+        };
         let dpr = self.scale.max(f32::EPSILON);
         let stage_geo = paint.resolve_shape_geo(riode::foundation::Geo::new(
             content_region.width / dpr,

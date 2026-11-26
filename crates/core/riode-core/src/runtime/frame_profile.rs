@@ -229,7 +229,7 @@ impl Visit for LabelVisitor {
     }
 }
 
-fn record_span(active: ActiveSpan, elapsed: u64, stack: &mut Vec<ActiveSpan>) {
+fn record_span(active: ActiveSpan, elapsed: u64, stack: &mut [ActiveSpan]) {
     if let Some(parent) = stack
         .iter_mut()
         .rev()

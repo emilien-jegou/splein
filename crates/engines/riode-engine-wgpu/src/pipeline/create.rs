@@ -60,7 +60,7 @@ pub(crate) fn create_blit_pipeline(
     });
     let blit_pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("riode-wgpu-blit-pipe-layout"),
-        bind_group_layouts: &[&blit_layout],
+        bind_group_layouts: &[blit_layout],
         push_constant_ranges: &[],
     });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {

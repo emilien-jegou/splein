@@ -94,7 +94,13 @@ macro_rules! impl_px {
     };
 }
 
-impl_px!(f32, i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
+impl Px for f32 {
+    fn px(self) -> f32 {
+        self
+    }
+}
+
+impl_px!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
 
 pub trait Count {
     fn count(self) -> u32;
@@ -106,7 +112,13 @@ macro_rules! impl_count {
     };
 }
 
-impl_count!(f32, i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
+impl Count for u32 {
+    fn count(self) -> u32 {
+        self
+    }
+}
+
+impl_count!(f32, i8, i16, i32, i64, isize, u8, u16, u64, usize);
 impl<T: Stage, const N: usize> IntoProp<Material> for [T; N] {
     fn into_prop(self) -> Prop<Material> {
         Prop::Static(Material::from(self))

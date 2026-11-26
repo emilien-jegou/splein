@@ -35,8 +35,6 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
     // This row's paint level, taken from the shared high-water mark on every grab.
     let z_mine = use_signal(0i32);
     use_effect_post_layout({
-        let landing = landing;
-        let z_mine = z_mine;
         let flip_handle = flip_handle.clone();
         move |_| {
             if landing.get() && !flip_handle.is_running() {
@@ -58,8 +56,6 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
     });
     let elevation = computed!({
         let is_held = is_held.clone();
-        let landing = landing;
-        let z_mine = z_mine;
         move || {
             if is_held.get() || landing.get() {
                 z_mine.get()
@@ -74,7 +70,6 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
     let displayed_sig = use_signal(Transform::IDENTITY);
     use_effect_post_layout({
         let displayed = displayed.clone();
-        let displayed_sig = displayed_sig;
         move |_dt| {
             displayed_sig.set_if_changed(displayed.get());
         }
@@ -95,8 +90,7 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
                 let label = label.clone();
                 let follow_handle = follow_handle;
                 let displayed = displayed;
-                let landing = landing;
-                let flip_handle = flip_handle.clone();
+                        let flip_handle = flip_handle.clone();
                 Drag::start(drag.gesture_at)
                     .grab({
                         let drag = drag.clone();

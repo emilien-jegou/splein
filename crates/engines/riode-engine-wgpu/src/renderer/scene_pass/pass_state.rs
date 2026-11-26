@@ -130,5 +130,7 @@ pub(super) fn apply_bind_group_cached<'a>(
 
 #[inline(always)]
 pub(super) unsafe fn erase_pass<'p, 'q>(p: wgpu::RenderPass<'p>) -> wgpu::RenderPass<'q> {
-    std::mem::transmute(p)
+    // SAFETY: render-pass lifetimes are erased by design; the caller guarantees
+    // the pass does not outlive the resources it borrows.
+    unsafe { std::mem::transmute(p) }
 }

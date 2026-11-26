@@ -73,7 +73,7 @@ impl SceneSink for WgpuSink<'_> {
     fn begin_layer(&mut self, layer: &PlacedLayer) {
         let t = self.batch.device_tx(&layer.transform);
         let surface_region = transform_region(t, &layer.rect);
-        let region = underlay_region(t, &layer.rect, &layer.paint);
+        let region = underlay_region(t, &layer.rect, layer.paint);
 
         // A degenerate (zero-area) layer paints nothing and cannot isolate
         // children meaningfully: emit no ops at all, but keep the stack entry
@@ -149,7 +149,7 @@ impl SceneSink for WgpuSink<'_> {
     fn material(&mut self, m: &PlacedMaterial) {
         let t = self.batch.device_tx(&m.transform);
         let region = transform_region(t, &m.rect);
-        let underlay_region = underlay_region(t, &m.rect, &m.paint);
+        let underlay_region = underlay_region(t, &m.rect, m.paint);
         // Degenerate region: nothing to stamp (mirrors the empty-layer rule).
         if region.width <= 0.0 || region.height <= 0.0 {
             return;

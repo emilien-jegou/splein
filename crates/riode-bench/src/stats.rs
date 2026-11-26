@@ -104,7 +104,7 @@ pub(crate) fn sample_blocks(
     }
 }
 
-pub(crate) fn median(values: &mut Vec<f64>) -> f64 {
+pub(crate) fn median(values: &mut [f64]) -> f64 {
     values.sort_by(f64::total_cmp);
     values[(values.len() - 1) / 2]
 }

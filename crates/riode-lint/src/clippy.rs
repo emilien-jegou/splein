@@ -12,7 +12,7 @@ use crate::Config;
 type Counts = BTreeMap<String, u64>;
 
 pub(crate) fn check(root: &Path, config: &Config) -> u8 {
-    let counts = match counts_from_clippy(root) {
+    let counts = match counts_from_clippy(root, config) {
         Ok(counts) => counts,
         Err(message) => {
             eprintln!("{message}");
@@ -43,7 +43,7 @@ pub(crate) fn check(root: &Path, config: &Config) -> u8 {
 }
 
 pub(crate) fn update(root: &Path, config: &Config) -> u8 {
-    let counts = match counts_from_clippy(root) {
+    let counts = match counts_from_clippy(root, config) {
         Ok(counts) => counts,
         Err(message) => {
             eprintln!("{message}");
@@ -57,7 +57,7 @@ pub(crate) fn update(root: &Path, config: &Config) -> u8 {
     0
 }
 
-fn counts_from_clippy(root: &Path) -> Result<Counts, String> {
+fn counts_from_clippy(root: &Path, config: &Config) -> Result<Counts, String> {
     let output = Command::new("cargo")
         .args(["clippy", "--workspace", "--message-format=json"])
         .current_dir(root)
@@ -70,10 +70,10 @@ fn counts_from_clippy(root: &Path) -> Result<Counts, String> {
         ));
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
-    Ok(count_warnings(stdout.lines()))
+    Ok(count_warnings(stdout.lines(), config))
 }
 
-fn count_warnings<'a>(lines: impl Iterator<Item = &'a str>) -> Counts {
+fn count_warnings<'a>(lines: impl Iterator<Item = &'a str>, config: &Config) -> Counts {
     let mut counts = Counts::new();
     for line in lines {
         let Ok(message) = serde_json::from_str::<Value>(line.trim()) else {
@@ -86,10 +86,27 @@ fn count_warnings<'a>(lines: impl Iterator<Item = &'a str>) -> Counts {
         if body.get("level").and_then(Value::as_str) != Some("warning") {
             continue;
         }
+        if is_skipped(body, config) {
+            continue;
+        }
         let code = body["code"]["code"].as_str().unwrap_or("rustc::warning");
         *counts.entry(code.to_owned()).or_default() += 1;
     }
     counts
+}
+
+/// Warnings in excluded trees (vendored/forked code, generated output) do not
+/// belong to this project's ratchet, mirroring the structural policy scope.
+fn is_skipped(body: &Value, config: &Config) -> bool {
+    let Some(file) = body["spans"]
+        .as_array()
+        .and_then(|spans| spans.first())
+        .and_then(|span| span["file_name"].as_str())
+    else {
+        return false;
+    };
+    file.split(['/', '\\'])
+        .any(|component| config.skip_dirs.iter().any(|skip| skip == component))
 }
 
 fn read_baseline(path: &Path) -> Counts {

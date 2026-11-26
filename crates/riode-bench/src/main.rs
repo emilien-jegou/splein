@@ -742,9 +742,9 @@ fn print_all_stats_diff(
             let groups = complete_scenario_run_groups(session, &scenario.id, &parameters)?;
             if groups.len() < 2 {
                 missing.push(format!(
-                    "{}{}",
+                    "{} [{}]",
                     scenario.id,
-                    format!(" [{}]", display_parameters(&parameters))
+                    display_parameters(&parameters)
                 ));
                 continue;
             }
@@ -797,9 +797,9 @@ fn print_all_stats_diff(
             ) else {
                 startup_data_missing = true;
                 missing.push(format!(
-                    "{}{}",
+                    "{} [{}]",
                     scenario.id,
-                    format!(" [{}]", display_parameters(&parameters))
+                    display_parameters(&parameters)
                 ));
                 continue;
             };
@@ -3030,17 +3030,14 @@ fn compare_repeated_runs(
     exploratory_differences.sort_unstable();
     exploratory_differences.dedup();
     println!(
-        "Across-run comparison: {} paired independent repetitions; confidence intervals resample run-level statistics.{}",
+        "Across-run comparison: {} paired independent repetitions; confidence intervals resample run-level statistics.{}{}",
         baseline_indices.len(),
-        format!(
-            "{}{}",
-            if exploratory_differences.is_empty() {
-                String::new()
-            } else {
-                format!(" [exploratory: {}]", exploratory_differences.join(", "))
-            },
-            if dirty_run { " [dirty-tree]" } else { "" }
-        )
+        if exploratory_differences.is_empty() {
+            String::new()
+        } else {
+            format!(" [exploratory: {}]", exploratory_differences.join(", "))
+        },
+        if dirty_run { " [dirty-tree]" } else { "" }
     );
 
     for metric in selected_metrics

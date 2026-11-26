@@ -21,8 +21,6 @@ pub fn build_ui() -> GroupElement {
     // Compile-only RSX probes for prop parsing and typed-expression fallback;
     // none of these builders is mounted.
     if false {
-        use riode::dsl::CoreElement;
-
         let _ = view! { <g scroll="horizontal" /> };
         let _ = view! {
             <g

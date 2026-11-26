@@ -35,18 +35,21 @@ If `riode-lint.ron` is absent, the engine uses conservative defaults
 
 ## Configuration
 
-```toml
-# riode-lint.ron
-roots = ["src", "tests"]
-skip_dirs = ["target", "vendor", "node_modules", ".git"]
-max_code_lines = 250
-header_prefixes = ["// Responsibility:"]
-allow_module_doc = true
-baseline = "riode-lint-baseline.txt"
-clippy_baseline = "riode-lint-clippy-baseline.json"
+```ron
+(
+    roots: ["src", "tests"],
+    skip_dirs: ["target", "vendor", "node_modules", ".git"],
+    max_code_lines: 250,
+    header_prefixes: ["// Responsibility:"],
+    allow_module_doc: true,
+    baseline: "riode-lint-baseline.txt",
+    clippy_baseline: "riode-lint-clippy-baseline.json",
+)
 ```
 
-All fields are optional. `header_prefixes = []` disables the header check.
+All fields are optional. `header_prefixes: []` disables the header check.
+`skip_dirs` scopes both the structural checks and the Clippy ratchet, so
+vendored or forked trees do not pollute the project's debt counts.
 
 ## Baselines
 
@@ -144,10 +147,11 @@ should be named or boxed.
 
 ### R16 — clippy ratchet
 
-`cargo riode-lint` fails if any lint code produces more
-warnings than `scripts/riode-lint-clippy-baseline.json`. Burn down the baseline; never
-raise it without a review note. This covers the enabled lints in R3/R4/R7/R8
-and the default `clippy::all` set.
+`cargo riode-lint` fails if any lint code produces more warnings than
+`scripts/riode-lint-clippy-baseline.json`. Burn down the baseline; never raise
+it without a review note. This covers the enabled lints in R3/R4/R7/R8 and the
+default `clippy::all` set, and ignores warnings whose primary span is inside a
+`skip_dirs` tree.
 
 ## Review rules (not yet mechanically enforceable)
 

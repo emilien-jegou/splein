@@ -221,12 +221,10 @@ impl ParleyEngine {
                 }
             }
         }
-        let first: Vec<String> = fcx
-            .collection
+        fcx.collection
             .family_names()
             .map(|name| name.to_string())
-            .collect();
-        first.into_iter().next()
+            .next()
     }
 
     /// The resolved family's `opsz` (optical size) axis range, cached per
