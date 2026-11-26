@@ -124,7 +124,7 @@ impl AppConfig {
         );
 
         engine.runtime().borrow_mut().set_on_dirty(move || {
-            let _ = proxy.send_event(());
+            _ = proxy.send_event(());
         });
 
         let factory = self

@@ -8,7 +8,6 @@
     "clippy::field_reassign_with_default": 1,
     "clippy::format_in_format_args": 3,
     "clippy::large_enum_variant": 7,
-    "clippy::let_underscore_must_use": 117,
     "clippy::multiple_unsafe_ops_per_block": 10,
     "clippy::needless_borrow": 3,
     "clippy::needless_collect": 2,
@@ -24,5 +23,5 @@
     "unused_imports": 1,
     "unused_qualifications": 48
   },
-  "total": 444
+  "total": 327
 }

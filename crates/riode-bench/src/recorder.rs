@@ -479,7 +479,7 @@ impl BenchHandle {
     pub fn finish(self) {
         let (ack, finished) = mpsc::sync_channel(0);
         if self.sender.send(Record::Finish(ack)).is_ok() {
-            let _ = finished.recv();
+            _ = finished.recv();
         }
     }
 
@@ -564,7 +564,7 @@ impl BenchAction<'_> {
     fn close(&mut self) {
         if self.active {
             if let Some(token) = self.token.take() {
-                let _ = self.handle.action_end(token);
+                drop(self.handle.action_end(token));
             }
             self.active = false;
         }
@@ -627,7 +627,7 @@ impl Drop for NvidiaGpuSampler {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
         if let Some(worker) = self.thread.take() {
-            let _ = worker.join();
+            drop(worker.join());
         }
     }
 }
@@ -814,15 +814,15 @@ impl BenchExtension {
                     ),
                 };
                 self.window_appearance_status_recorded = true;
-                let _ = self.handle.set_metadata("window_appeared_status", status);
+                drop(self.handle.set_metadata("window_appeared_status", status));
             }
             Some(false) => {}
             None => {
                 self.window_appearance_status_recorded = true;
-                let _ = self.handle.set_metadata(
+                drop(self.handle.set_metadata(
                     "window_appeared_status",
                     "unavailable: platform does not expose native window visibility",
-                );
+                ));
             }
         }
     }
@@ -837,7 +837,7 @@ fn finish_process_cpu_measurement(
         return;
     };
     let Some((user_end, system_end)) = process_cpu_times_ns() else {
-        let _ = handle.set_metadata("process_cpu_status", "unavailable: getrusage failed");
+        drop(handle.set_metadata("process_cpu_status", "unavailable: getrusage failed"));
         return;
     };
     let wall_ns = duration_ns(started.elapsed());
@@ -849,16 +849,16 @@ fn finish_process_cpu_measurement(
         ("system.process_cpu_system_ns", system_ns),
     ] {
         if demanded_metrics.contains(metric) {
-            let _ = handle.counter(metric, value);
+            drop(handle.counter(metric, value));
         }
     }
     if demanded_metrics.contains("system.process_cpu_utilization_pct") && wall_ns > 0 {
-        let _ = handle.counter(
+        drop(handle.counter(
             "system.process_cpu_utilization_pct",
             total_cpu_ns as f64 / wall_ns as f64 * 100.0,
-        );
+        ));
     }
-    let _ = handle.set_metadata("process_cpu_status", "available: getrusage(RUSAGE_SELF)");
+    drop(handle.set_metadata("process_cpu_status", "available: getrusage(RUSAGE_SELF)"));
 }
 
 impl AppExtension for BenchExtension {
@@ -871,7 +871,7 @@ impl AppExtension for BenchExtension {
             riode::app::StartupPhase::HotReload => "system.startup_hot_reload_ns",
         };
         if self.demanded_metrics.contains(metric) {
-            let _ = self.handle.counter(metric, duration_ns(elapsed));
+            drop(self.handle.counter(metric, duration_ns(elapsed)));
         }
     }
 
@@ -894,10 +894,10 @@ impl AppExtension for BenchExtension {
                     .unwrap_or(display_hz);
                 let budget_hz = display_hz.min(pacing_hz);
                 self.startup_frame_limit = budget_hz.round() as u64;
-                let _ = self.handle.set_metadata("display_refresh_hz", display_hz);
-                let _ = self
+                drop(self.handle.set_metadata("display_refresh_hz", display_hz));
+                drop(self
                     .handle
-                    .set_metadata("startup_frame_budget_hz", budget_hz);
+                    .set_metadata("startup_frame_budget_hz", budget_hz));
             }
         }
         let Some(ramp) = self.resize_ramp.as_mut() else {
@@ -923,7 +923,7 @@ impl AppExtension for BenchExtension {
         );
         if ramp.requested != Some(size) {
             ramp.requested = Some(size);
-            let _ = window
+            _ = window
                 .request_inner_size(winit::dpi::LogicalSize::new(size.0 as f64, size.1 as f64));
         }
     }
@@ -953,7 +953,7 @@ impl AppExtension for BenchExtension {
             }
         };
         if self.demanded_metrics.contains(metric) {
-            let _ = self.handle.counter(metric, duration_ns(timing.elapsed));
+            drop(self.handle.counter(metric, duration_ns(timing.elapsed)));
         }
         // Bytes are recorded only when the backend accounted for the phase; the
         // byte metric is independent of the duration metric being demanded.
@@ -968,44 +968,44 @@ impl AppExtension for BenchExtension {
                 _ => return,
             };
             if self.demanded_metrics.contains(bytes_metric) {
-                let _ = self.handle.counter(bytes_metric, bytes);
+                drop(self.handle.counter(bytes_metric, bytes));
             }
         }
     }
 
     fn on_backend_startup(&mut self, info: &riode::app::runner::BackendStartupInfo) {
-        let _ = self
+        drop(self
             .handle
-            .set_metadata("backend_renderer", info.renderer.as_str());
+            .set_metadata("backend_renderer", info.renderer.as_str()));
         if let Some(device) = &info.device {
-            let _ = self.handle.set_metadata("backend_device", device.as_str());
+            drop(self.handle.set_metadata("backend_device", device.as_str()));
         }
         if let Some(driver) = &info.device_driver {
-            let _ = self
+            drop(self
                 .handle
-                .set_metadata("backend_device_driver", driver.as_str());
+                .set_metadata("backend_device_driver", driver.as_str()));
         }
         if let Some(surface) = &info.surface {
-            let _ = self
+            drop(self
                 .handle
-                .set_metadata("backend_surface", surface.as_str());
+                .set_metadata("backend_surface", surface.as_str()));
         }
         if let Some(width) = info.surface_width_px {
-            let _ = self.handle.set_metadata("backend_surface_width_px", width);
+            drop(self.handle.set_metadata("backend_surface_width_px", width));
         }
         if let Some(height) = info.surface_height_px {
-            let _ = self
+            drop(self
                 .handle
-                .set_metadata("backend_surface_height_px", height);
+                .set_metadata("backend_surface_height_px", height));
         }
         if let Some(scale_factor) = info.scale_factor {
-            let _ = self
+            drop(self
                 .handle
-                .set_metadata("backend_scale_factor", scale_factor);
+                .set_metadata("backend_scale_factor", scale_factor));
         }
-        let _ = self
+        drop(self
             .handle
-            .set_metadata("backend_software_rendering", info.software_rendering);
+            .set_metadata("backend_software_rendering", info.software_rendering));
         self.backend_device = info.device.clone();
     }
 
@@ -1028,19 +1028,19 @@ impl AppExtension for BenchExtension {
                     .contains("system.process_start_to_first_render_ns")
                 {
                     if let Some(started_at) = self.process_started_at.take() {
-                        let _ = handle.counter(
+                        drop(handle.counter(
                             "system.process_start_to_first_render_ns",
                             duration_ns(started_at.elapsed()),
-                        );
-                        let _ = handle.set_metadata(
+                        ));
+                        drop(handle.set_metadata(
                             "process_startup_status",
                             "available: process main entry to successful presentation",
-                        );
+                        ));
                     } else {
-                        let _ = handle.set_metadata(
+                        drop(handle.set_metadata(
                             "process_startup_status",
                             "unavailable: client did not supply process main-entry instant",
-                        );
+                        ));
                     }
                 }
             }
@@ -1066,10 +1066,10 @@ impl AppExtension for BenchExtension {
                     self.process_cpu_start =
                         process_cpu_times_ns().map(|(user, system)| (Instant::now(), user, system));
                     if self.process_cpu_start.is_none() {
-                        let _ = self.handle.set_metadata(
+                        drop(self.handle.set_metadata(
                             "process_cpu_status",
                             "unavailable: platform process CPU accounting is unsupported",
-                        );
+                        ));
                     }
                 }
                 if self.demanded_metrics.contains("system.gpu_utilization_pct")
@@ -1078,10 +1078,10 @@ impl AppExtension for BenchExtension {
                     self.gpu_sampler =
                         NvidiaGpuSampler::start(self.handle.clone(), self.backend_device.clone());
                     if self.gpu_sampler.is_none() {
-                        let _ = self.handle.set_metadata(
+                        drop(self.handle.set_metadata(
                             "gpu_telemetry_status",
                             "unavailable: could not start the telemetry worker",
-                        );
+                        ));
                     }
                 }
             }
@@ -1132,20 +1132,20 @@ impl AppExtension for BenchExtension {
 impl Drop for BenchExtension {
     fn drop(&mut self) {
         if !self.window_appearance_status_recorded {
-            let _ = self.handle.set_metadata(
+            drop(self.handle.set_metadata(
                 "window_appeared_status",
                 "unavailable: native API did not report the window visible",
-            );
+            ));
         }
         if self
             .demanded_metrics
             .contains("system.process_start_to_first_render_ns")
             && !self.first_render
         {
-            let _ = self.handle.set_metadata(
+            drop(self.handle.set_metadata(
                 "process_startup_status",
                 "unavailable: no successful presentation was observed",
-            );
+            ));
         }
         for marker in &self.demanded_markers {
             let status = if self.observed_markers.contains(marker) {
@@ -1153,9 +1153,9 @@ impl Drop for BenchExtension {
             } else {
                 "unavailable"
             };
-            let _ = self
+            drop(self
                 .handle
-                .set_metadata(format!("marker_status.{}", marker.id()), status);
+                .set_metadata(format!("marker_status.{}", marker.id()), status));
         }
         riode::runtime::set_renderer_timing_enabled(false);
         riode::runtime::set_demanded_markers(&[]);
@@ -1299,14 +1299,14 @@ impl BenchExtension {
             // Zero calls in this frame is a measured zero. Run-level support
             // remains separate in marker_status and requires at least one
             // actual probe invocation during the sample window.
-            let _ = handle.counter(
+            drop(handle.counter(
                 format!("marker.{}", marker.id()),
                 samples.duration_ns(*marker).unwrap_or(0),
-            );
-            let _ = handle.counter(
+            ));
+            drop(handle.counter(
                 format!("marker.{}.calls", marker.id()),
                 samples.calls(*marker),
-            );
+            ));
         }
     }
 
@@ -1738,8 +1738,8 @@ fn writer_loop(
                     treatment_action_samples,
                 );
                 let summary = serde_json::to_vec(&summary).unwrap_or_default();
-                let _ = store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed));
-                let _ = ack.send(());
+                drop(store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed)));
+                _ = ack.send(());
                 return;
             }
         }
@@ -1779,7 +1779,7 @@ fn writer_loop(
         treatment_action_samples,
     );
     let summary = serde_json::to_vec(&summary).unwrap_or_default();
-    let _ = store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed));
+    drop(store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed)));
 }
 
 fn flush_chunks(
@@ -2036,7 +2036,7 @@ fn mean_bytes(samples: &[u64]) -> f64 {
 /// them. Unlike the startup bytes, this is the steady-state total.
 fn record_gpu_bytes(handle: &BenchHandle, diagnostics: &FrameDiagnostics) {
     if let Some(bytes) = diagnostics.renderer.gpu_bytes {
-        let _ = handle.counter("system.process_gpu_bytes", bytes);
+        drop(handle.counter("system.process_gpu_bytes", bytes));
     }
 }
 
@@ -2045,9 +2045,9 @@ fn record_gpu_bytes(handle: &BenchHandle, diagnostics: &FrameDiagnostics) {
 fn record_process_memory(handle: &BenchHandle) {
     #[cfg(target_os = "linux")]
     if let Some(sample) = crate::memory::sample() {
-        let _ = handle.counter("process_rss_bytes", sample.resident_bytes);
-        let _ = handle.counter("process_pss_bytes", sample.proportional_bytes);
-        let _ = handle.counter("process_uss_bytes", sample.unique_bytes);
+        drop(handle.counter("process_rss_bytes", sample.resident_bytes));
+        drop(handle.counter("process_pss_bytes", sample.proportional_bytes));
+        drop(handle.counter("process_uss_bytes", sample.unique_bytes));
         return;
     }
     record_process_rss(handle);
@@ -2055,7 +2055,7 @@ fn record_process_memory(handle: &BenchHandle) {
 
 fn record_process_rss(handle: &BenchHandle) {
     if let Some(bytes) = process_rss_bytes() {
-        let _ = handle.counter("process_rss_bytes", bytes);
+        drop(handle.counter("process_rss_bytes", bytes));
     }
 }
 
@@ -2126,21 +2126,21 @@ fn gpu_telemetry_loop(
     match read_device_utilization() {
         Ok(value) => {
             if stop.load(Ordering::Relaxed) {
-                let _ = handle.set_metadata(
+                drop(handle.set_metadata(
                     "gpu_telemetry_status",
                     "unavailable: sample window ended before the first GPU sample",
-                );
+                ));
                 return;
             }
-            let _ = handle.set_metadata(
+            drop(handle.set_metadata(
                 "gpu_telemetry_source",
                 "nvidia-smi device-global utilization",
-            );
-            let _ = handle.set_metadata("gpu_telemetry_status", "available");
-            let _ = handle.counter("system.gpu_utilization_pct", value);
+            ));
+            drop(handle.set_metadata("gpu_telemetry_status", "available"));
+            drop(handle.counter("system.gpu_utilization_pct", value));
         }
         Err(reason) => {
-            let _ = handle.set_metadata("gpu_telemetry_status", format!("unavailable: {reason}"));
+            drop(handle.set_metadata("gpu_telemetry_status", format!("unavailable: {reason}")));
             return;
         }
     }
@@ -2153,12 +2153,11 @@ fn gpu_telemetry_loop(
         match read_device_utilization() {
             Ok(value) => {
                 if !stop.load(Ordering::Relaxed) {
-                    let _ = handle.counter("system.gpu_utilization_pct", value);
+                    drop(handle.counter("system.gpu_utilization_pct", value));
                 }
             }
             Err(reason) => {
-                let _ =
-                    handle.set_metadata("gpu_telemetry_status", format!("interrupted: {reason}"));
+                drop(handle.set_metadata("gpu_telemetry_status", format!("interrupted: {reason}")));
                 break;
             }
         }

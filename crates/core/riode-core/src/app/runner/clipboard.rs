@@ -47,7 +47,7 @@ impl OsClipboardSync {
                 // Errors (denied serial, lost focus, …) are transient far more
                 // often than fatal, so the handle is kept and the next new
                 // selection retries.
-                let _ = clipboard.set_text(payload);
+                drop(clipboard.set_text(payload));
             }
         }
     }

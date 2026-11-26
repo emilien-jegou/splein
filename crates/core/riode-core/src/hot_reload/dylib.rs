@@ -18,7 +18,7 @@ pub struct DylibReloader {
 impl DylibReloader {
     pub fn new(path: impl Into<PathBuf>) -> Self {
         let staging_dir = std::env::temp_dir().join(format!("riode-hot-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&staging_dir);
+        drop(std::fs::create_dir_all(&staging_dir));
         Self {
             source_path: path.into(),
             loaded_mtime: None,
@@ -72,9 +72,9 @@ impl DylibReloader {
                     self.retired.push(old);
                 }
                 if gen >= 2 {
-                    let _ = std::fs::remove_file(
+                    drop(std::fs::remove_file(
                         self.staging_dir.join(format!("libhot_{}.so", gen - 2)),
-                    );
+                    ));
                 }
                 self.generation += 1;
                 self.loaded_mtime = Some(mtime);
@@ -86,7 +86,7 @@ impl DylibReloader {
                 true
             }
             Err(e) => {
-                let _ = std::fs::remove_file(&dest);
+                drop(std::fs::remove_file(&dest));
                 tracing::warn!("riode: hot-reload library not loadable yet: {e}");
                 false
             }
@@ -112,7 +112,7 @@ impl DylibReloader {
 
 impl Drop for DylibReloader {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.staging_dir);
+        drop(std::fs::remove_dir_all(&self.staging_dir));
     }
 }
 

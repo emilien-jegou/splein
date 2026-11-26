@@ -372,7 +372,7 @@ pub(crate) fn record_scenario(
         Ok(child) => child,
         Err(error) => {
             if let Ok(store) = BenchStore::open(&store_root) {
-                let _ = store.fail_run(&run_id, &format!("could not launch cargo: {error}"));
+                drop(store.fail_run(&run_id, &format!("could not launch cargo: {error}")));
             }
             return Err(format!("could not launch cargo: {error}"));
         }
@@ -385,7 +385,7 @@ pub(crate) fn record_scenario(
                 terminate_child(&mut child);
                 let message = "benchmark run cancelled by interrupt".to_owned();
                 if let Ok(store) = BenchStore::open(&store_root) {
-                    let _ = store.fail_run(&run_id, &message);
+                    drop(store.fail_run(&run_id, &message));
                 }
                 return Err(message);
             }
@@ -399,7 +399,7 @@ pub(crate) fn record_scenario(
                     plan.timeout.as_secs()
                 );
                 if let Ok(store) = BenchStore::open(&store_root) {
-                    let _ = store.fail_run(&run_id, &message);
+                    drop(store.fail_run(&run_id, &message));
                 }
                 return Err(message);
             }
@@ -407,7 +407,7 @@ pub(crate) fn record_scenario(
                 terminate_child(&mut child);
                 let message = format!("could not wait for benchmark target: {error}");
                 if let Ok(store) = BenchStore::open(&store_root) {
-                    let _ = store.fail_run(&run_id, &message);
+                    drop(store.fail_run(&run_id, &message));
                 }
                 return Err(message);
             }
@@ -415,7 +415,7 @@ pub(crate) fn record_scenario(
     };
     if !status.success() {
         if let Ok(store) = BenchStore::open(&store_root) {
-            let _ = store.fail_run(&run_id, &format!("target exited with status {status}"));
+            drop(store.fail_run(&run_id, &format!("target exited with status {status}")));
         }
         return Err(format!("benchmark target exited with status {}", status));
     }
@@ -436,7 +436,7 @@ pub(crate) fn record_scenario(
     };
     if let Err(error) = validation {
         if let Ok(store) = BenchStore::open(&store_root) {
-            let _ = store.fail_run(&run_id, &format!("run validation failed: {error}"));
+            drop(store.fail_run(&run_id, &format!("run validation failed: {error}")));
         }
         return Err(format!(
             "run {run_id:?} was recorded but is invalid: {error}"
@@ -521,7 +521,7 @@ fn terminate_child(child: &mut std::process::Child) {
         }
         let grace = Instant::now() + Duration::from_millis(500);
         while Instant::now() < grace {
-            let _ = child.try_wait();
+            drop(child.try_wait());
             std::thread::sleep(Duration::from_millis(20));
         }
         unsafe {
@@ -532,7 +532,7 @@ fn terminate_child(child: &mut std::process::Child) {
     {
         let _ = child.kill();
     }
-    let _ = child.wait();
+    drop(child.wait());
 }
 
 pub(crate) fn record_all_targets(

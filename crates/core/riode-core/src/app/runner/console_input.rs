@@ -64,9 +64,9 @@ impl ConsoleInput {
                     keys.lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
                         .push_back(command);
-                    let _ = proxy.send_event(());
+                    _ = proxy.send_event(());
                 }
-                let _ = disable_raw_mode();
+                drop(disable_raw_mode());
             }))
         } else {
             None
@@ -87,7 +87,7 @@ impl Drop for ConsoleInput {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
         if let Some(worker) = self.worker.take() {
-            let _ = worker.join();
+            drop(worker.join());
         }
     }
 }

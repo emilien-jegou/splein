@@ -63,5 +63,5 @@ pub fn init_dev_logging(mode: DevConsole) {
     let subscriber = tracing_subscriber::registry()
         .with(crate::runtime::frame_profile::layer())
         .with(formatting);
-    let _ = subscriber.try_init();
+    drop(subscriber.try_init());
 }

@@ -46,17 +46,17 @@ fn line(mark: &str, heading: &str, detail: Option<String>) {
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut stderr = io::stderr().lock();
     if spinner.active && spinner.interactive {
-        let _ = write!(stderr, "\r\x1b[2K");
+        drop(write!(stderr, "\r\x1b[2K"));
     }
     spinner.active = false;
     let detail = detail.unwrap_or_default();
-    let _ = writeln!(
+    drop(writeln!(
         stderr,
         "{}  {mark} {heading}{}{}",
         local_time(),
         if detail.is_empty() { "" } else { " · " },
         detail
-    );
+    ));
 }
 
 fn erase_build_display(state: &mut SpinnerState, stderr: &mut io::StderrLock<'_>) {
@@ -65,21 +65,21 @@ fn erase_build_display(state: &mut SpinnerState, stderr: &mut io::StderrLock<'_>
     if terminal_ui {
         if state.active && state.interactive {
             if state.diagnostic_rows > 0 {
-                let _ = write!(stderr, "\x1b[{}A", state.diagnostic_rows);
+                drop(write!(stderr, "\x1b[{}A", state.diagnostic_rows));
             }
-            let _ = write!(
+            drop(write!(
                 stderr,
                 "\r\x1b[{}M\x1b[?25h",
                 state.diagnostic_rows.saturating_add(1)
-            );
+            ));
         } else if state.diagnostic_rows > 0 {
-            let _ = write!(
+            drop(write!(
                 stderr,
                 "\x1b[{}A\r\x1b[{}M",
                 state.diagnostic_rows, state.diagnostic_rows
-            );
+            ));
         }
-        let _ = stderr.flush();
+        drop(stderr.flush());
     }
     state.active = false;
     state.diagnostic_rows = 0;
@@ -93,13 +93,13 @@ fn completed_line(mark: &str, heading: &str, detail: Option<String>) {
     let mut stderr = io::stderr().lock();
     erase_build_display(&mut state, &mut stderr);
     let detail = detail.unwrap_or_default();
-    let _ = writeln!(
+    drop(writeln!(
         stderr,
         "{}  {mark} {heading}{}{}",
         local_time(),
         if detail.is_empty() { "" } else { " · " },
         detail
-    );
+    ));
 }
 
 struct SpinnerState {
@@ -161,8 +161,8 @@ fn paint_spinner(stderr: &mut io::StderrLock<'_>, state: &SpinnerState, clear_li
         styled("1;33", state.building_label),
         elapsed
     );
-    let _ = stderr.write_all(line.as_bytes());
-    let _ = stderr.flush();
+    drop(stderr.write_all(line.as_bytes()));
+    drop(stderr.flush());
 }
 
 pub(crate) fn finish_spinner() {
@@ -171,8 +171,8 @@ pub(crate) fn finish_spinner() {
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     if state.active && state.interactive {
         let mut stderr = io::stderr().lock();
-        let _ = write!(stderr, "\r\x1b[2K\x1b[?25h");
-        let _ = stderr.flush();
+        drop(write!(stderr, "\r\x1b[2K\x1b[?25h"));
+        drop(stderr.flush());
     }
     state.active = false;
 }
@@ -235,7 +235,7 @@ pub(crate) fn startup(
         state.last_failure = None;
     }
     let mut stderr = io::stderr().lock();
-    let _ = writeln!(
+    drop(writeln!(
         stderr,
         "{} {}",
         styled("1;36", "◆ RIODE"),
@@ -247,44 +247,44 @@ pub(crate) fn startup(
                 "· production mode"
             }
         )
-    );
-    let _ = writeln!(
+    ));
+    drop(writeln!(
         stderr,
         "  {} {}",
         styled("1", &format!("{:<13}", "Title")),
         styled("1;34", title)
-    );
+    ));
     if let Some(engine) = build_engine {
-        let _ = writeln!(
+        drop(writeln!(
             stderr,
             "  {} {engine}",
             styled("36", &format!("{:<13}", "Build engine"))
-        );
+        ));
     }
-    let _ = writeln!(
+    drop(writeln!(
         stderr,
         "  {} {}",
         styled("36", &format!("{:<13}", "Renderer")),
         backend.renderer
-    );
+    ));
     if let Some(device) = backend.device.as_deref() {
-        let _ = writeln!(
+        drop(writeln!(
             stderr,
             "  {} {}",
             styled("36", &format!("{:<13}", "Device")),
             device
-        );
+        ));
     }
     if let Some(surface) = backend.surface.as_deref() {
-        let _ = writeln!(
+        drop(writeln!(
             stderr,
             "  {} {}",
             styled("36", &format!("{:<13}", "Surface")),
             surface
-        );
+        ));
     }
     if let Some(path) = watching {
-        let _ = writeln!(
+        drop(writeln!(
             stderr,
             "  {} {}{}",
             styled("36", &format!("{:<13}", "Watching")),
@@ -294,35 +294,35 @@ pub(crate) fn startup(
             } else {
                 String::new()
             }
-        );
+        ));
     }
     if backend.software_rendering {
-        let _ = writeln!(
+        drop(writeln!(
             stderr,
             "{}",
             styled("1;33", "⚠ Software rendering active · CPU device selected")
-        );
+        ));
     }
     if input_available() && hot_reload {
-        let _ = writeln!(
+        drop(writeln!(
             stderr,
             "  {}",
             styled("2", "r force reload · s compact/expand errors · q quit")
-        );
+        ));
     } else if input_available() {
-        let _ = writeln!(
+        drop(writeln!(
             stderr,
             "  {}",
             styled("2", "s compact/expand errors · q quit")
-        );
+        ));
     }
-    let _ = writeln!(
+    drop(writeln!(
         stderr,
         "\n{}  {} {}",
         local_time(),
         styled("1;32", "✓ Ready"),
         styled("1;33", &format!("· {}", format_duration(elapsed)))
-    );
+    ));
 }
 
 pub(crate) fn input_available() -> bool {
@@ -355,10 +355,10 @@ pub(crate) fn toggle_summary_mode() {
     }
     let mut stderr = io::stderr().lock();
     if io::stderr().is_terminal() && std::env::var("TERM").map_or(true, |term| term != "dumb") {
-        let _ = write!(stderr, "\x1b[{old_rows}A\r\x1b[{old_rows}M");
+        drop(write!(stderr, "\x1b[{old_rows}A\r\x1b[{old_rows}M"));
     }
     state.diagnostic_rows = render_error_diagnostics(&mut stderr, &diagnostics, compact_errors);
-    let _ = stderr.flush();
+    drop(stderr.flush());
 }
 
 pub(crate) fn build_started(
@@ -395,7 +395,7 @@ pub(crate) fn build_started(
     if interactive {
         paint_spinner(&mut stderr, &state, true);
     } else {
-        let _ = writeln!(
+        drop(writeln!(
             stderr,
             "{}  {}{}",
             state.timestamp,
@@ -405,7 +405,7 @@ pub(crate) fn build_started(
             } else {
                 format!(" {}", state.source)
             }
-        );
+        ));
     }
 }
 
@@ -491,11 +491,11 @@ fn render_error_diagnostics(
             } else {
                 format!(" {} {}", styled("2", "·"), styled("36", &locations))
             };
-            let _ = writeln!(
+            drop(writeln!(
                 stderr,
                 "  {badge} {severity}: {}{suffix}",
                 diagnostic.message
-            );
+            ));
             rows += rendered_rows(&format!(
                 "  {} {}: {}{}",
                 format_args!(" {} ", index + 1),
@@ -508,7 +508,7 @@ fn render_error_diagnostics(
                 }
             ));
         } else {
-            let _ = writeln!(stderr, "  {badge} {severity}: {}", diagnostic.message);
+            drop(writeln!(stderr, "  {badge} {severity}: {}", diagnostic.message));
             rows += rendered_rows(&format!(
                 "  {} {}: {}",
                 format_args!(" {} ", index + 1),
@@ -516,12 +516,12 @@ fn render_error_diagnostics(
                 diagnostic.message
             ));
             for location in &diagnostic.locations {
-                let _ = writeln!(
+                drop(writeln!(
                     stderr,
                     "       {} {}",
                     styled("36", "-->"),
                     styled("2", location)
-                );
+                ));
                 rows += rendered_rows(&format!("       --> {location}"));
             }
         }

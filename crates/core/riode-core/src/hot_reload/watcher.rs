@@ -16,7 +16,7 @@ impl FileWatcher {
         let (tx, rx) = mpsc::channel();
         let watcher = RecommendedWatcher::new(
             move |res| {
-                let _ = tx.send(res);
+                drop(tx.send(res));
             },
             Config::default(),
         )

@@ -1965,7 +1965,7 @@ fn run_frame_times(
         }
         None => unreachable!("metadata read did not classify the run shape"),
     };
-    let _ = view.frame_times.set(std::rc::Rc::new(frame_times));
+    drop(view.frame_times.set(std::rc::Rc::new(frame_times)));
     Ok(view
         .frame_times
         .get()
@@ -2804,9 +2804,9 @@ fn format_comparison_matrix(
         "Candidate comparison matrix (p50; Δ vs baseline; noise floor {noise_floor_percent:.2}%)\n"
     );
     use std::fmt::Write as _;
-    let _ = write!(output, "metric | {baseline_id}");
+    _ = write!(output, "metric | {baseline_id}");
     for (candidate_id, _) in candidates {
-        let _ = write!(output, " | {candidate_id}");
+        _ = write!(output, " | {candidate_id}");
     }
     output.push('\n');
     for metric in metrics {
@@ -2819,7 +2819,7 @@ fn format_comparison_matrix(
         durations.extend(values.iter().copied());
         durations.extend(values.iter().map(|value| value - base));
         let unit = duration_unit(&durations);
-        let _ = write!(
+        _ = write!(
             output,
             "{metric} | {}",
             format_metric_value(metric, base, unit)
@@ -2829,7 +2829,7 @@ fn format_comparison_matrix(
             let value = format_metric_value(metric, value, unit);
             let delta = format_metric_value(metric, delta_value, unit);
             if base == 0.0 {
-                let _ = write!(output, " | {value} (Δ {delta}; % n/a)");
+                _ = write!(output, " | {value} (Δ {delta}; % n/a)");
             } else {
                 let percent = delta_value / base * 100.0;
                 let floor_annotation = if percent.abs() < noise_floor_percent {
@@ -2837,7 +2837,7 @@ fn format_comparison_matrix(
                 } else {
                     ""
                 };
-                let _ = write!(
+                _ = write!(
                     output,
                     " | {value} (Δ {delta}; {percent:+.2}%{floor_annotation})"
                 );
@@ -3797,11 +3797,11 @@ struct WorktreeGuard {
 
 impl Drop for WorktreeGuard {
     fn drop(&mut self) {
-        let _ = ProcessCommand::new("git")
+        drop(ProcessCommand::new("git")
             .current_dir(&self.repository_root)
             .args(["worktree", "remove"])
             .arg(&self.path)
-            .output();
+            .output());
     }
 }
 
@@ -4047,7 +4047,7 @@ fn session_action_values(
         summary.action_samples.clone(),
         summary.action_present_samples.clone(),
     );
-    let _ = view.actions.set(std::rc::Rc::new(values.clone()));
+    drop(view.actions.set(std::rc::Rc::new(values.clone())));
     Ok(values)
 }
 
@@ -4092,9 +4092,9 @@ fn session_treatment_action_values(
             retained.samples.clone(),
         );
     }
-    let _ = view
+    drop(view
         .treatment_actions
-        .set(std::rc::Rc::new(samples.clone()));
+        .set(std::rc::Rc::new(samples.clone())));
     Ok(samples)
 }
 
@@ -4213,7 +4213,7 @@ fn session_event_metadata_values(
         .filter(|(name, _)| name.starts_with("backend_"))
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
-    let _ = view.backend.set(std::rc::Rc::new(values.clone()));
+    drop(view.backend.set(std::rc::Rc::new(values.clone())));
     Ok(values)
 }
 
@@ -4287,7 +4287,7 @@ fn session_counter_values(
             counters.entry(name.clone()).or_default().extend(values);
         }
     }
-    let _ = view.counters.set(std::rc::Rc::new(counters));
+    drop(view.counters.set(std::rc::Rc::new(counters)));
     Ok(view
         .counters
         .get()
@@ -4455,7 +4455,7 @@ fn legacy_run_data(
         counters,
         process_rss,
     });
-    let _ = view.legacy_data.set(data);
+    drop(view.legacy_data.set(data));
     Ok(std::rc::Rc::clone(
         view.legacy_data.get().expect("legacy data was just cached"),
     ))
@@ -4476,7 +4476,7 @@ fn session_process_rss_samples(
     } else {
         Vec::new()
     };
-    let _ = view.process_rss.set(std::rc::Rc::new(samples.clone()));
+    drop(view.process_rss.set(std::rc::Rc::new(samples.clone())));
     Ok(samples)
 }
 
@@ -7276,7 +7276,7 @@ fn capture_stdout<T>(action: impl FnOnce() -> Result<T, String>) -> Result<(T, S
             libc::dup2(saved_stdout, libc::STDOUT_FILENO);
             libc::close(saved_stdout);
         }
-        let _ = reader.join();
+        drop(reader.join());
         return Err(format!(
             "redirect stdout: {}",
             std::io::Error::last_os_error()
@@ -7284,13 +7284,13 @@ fn capture_stdout<T>(action: impl FnOnce() -> Result<T, String>) -> Result<(T, S
     }
 
     let result = action();
-    let _ = std::io::stdout().flush();
+    drop(std::io::stdout().flush());
     let restored = unsafe { libc::dup2(saved_stdout, libc::STDOUT_FILENO) };
     unsafe {
         libc::close(saved_stdout);
     }
     if restored < 0 {
-        let _ = reader.join();
+        drop(reader.join());
         return Err(format!(
             "restore stdout: {}",
             std::io::Error::last_os_error()

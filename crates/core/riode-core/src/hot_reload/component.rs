@@ -98,7 +98,7 @@ impl AppExtension for ComponentReloadExtension {
             let clamped = info.with_clamped_size(1, 1);
             engine.set_background(Color::hex(clamped.background));
             window.set_title(&title);
-            let _ = window
+            _ = window
                 .request_inner_size(winit::dpi::LogicalSize::new(clamped.width, clamped.height));
             window.set_visible(true);
             self.applied_chrome = Some((info, title));

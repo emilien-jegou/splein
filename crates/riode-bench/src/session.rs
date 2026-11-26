@@ -271,7 +271,7 @@ impl StoreSession {
         let bytes = self.store()?.summary(run_id)?;
         let parsed: SummaryView =
             serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
-        let _ = view.summary.set(Rc::new(parsed));
+        drop(view.summary.set(Rc::new(parsed)));
         Ok(Rc::clone(
             view.summary.get().expect("summary was just cached"),
         ))
@@ -290,8 +290,8 @@ impl StoreSession {
         } else {
             RunDataShape::RawChunks
         };
-        let _ = view.shape.set(shape);
-        let _ = view.metadata.set(Rc::new(parsed));
+        _ = view.shape.set(shape);
+        drop(view.metadata.set(Rc::new(parsed)));
         Ok(Rc::clone(
             view.metadata.get().expect("metadata was just cached"),
         ))
@@ -304,7 +304,7 @@ impl StoreSession {
         }
         let typed = self.metadata(run_id)?;
         let value = serde_json::to_value(&*typed).map_err(|error| error.to_string())?;
-        let _ = view.metadata_value.set(Rc::new(value));
+        drop(view.metadata_value.set(Rc::new(value)));
         Ok(Rc::clone(
             view.metadata_value
                 .get()

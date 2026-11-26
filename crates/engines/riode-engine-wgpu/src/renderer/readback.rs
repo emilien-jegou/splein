@@ -82,7 +82,7 @@ impl ReadbackBuffer {
         let slice = buf.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
         slice.map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
+            drop(tx.send(r));
         });
         gpu.device.poll(wgpu::Maintain::Wait);
         rx.recv()
