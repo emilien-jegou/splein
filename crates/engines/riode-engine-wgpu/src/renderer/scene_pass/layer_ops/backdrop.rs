@@ -15,10 +15,29 @@ impl<'a> ScenePassExecutor<'a> {
             Some(layer) => &self.layers.pool[layer.slot].texture,
             None => &self.gpu.persistent,
         };
-        let x = region.x.max(0.0).min(self.sw as f32) as u32;
-        let y = region.y.max(0.0).min(self.sh as f32) as u32;
-        let width = (region.width.max(0.0) as u32).min(self.sw.saturating_sub(x));
-        let height = (region.height.max(0.0) as u32).min(self.sh.saturating_sub(y));
+        let parent = self.layers.stack.last().map_or_else(
+            || LayerTarget::surface(self.sw, self.sh),
+            |layer| layer.target,
+        );
+        let backdrop = &self.layers.backdrops[backdrop_slot];
+        let sx = (region.x - parent.origin.x)
+            .max(0.0)
+            .min(parent.width as f32) as u32;
+        let sy = (region.y - parent.origin.y)
+            .max(0.0)
+            .min(parent.height as f32) as u32;
+        let dx = (region.x - backdrop.origin.x)
+            .max(0.0)
+            .min(backdrop.width as f32) as u32;
+        let dy = (region.y - backdrop.origin.y)
+            .max(0.0)
+            .min(backdrop.height as f32) as u32;
+        let width = (region.width.max(0.0) as u32)
+            .min(parent.width.saturating_sub(sx))
+            .min(backdrop.width.saturating_sub(dx));
+        let height = (region.height.max(0.0) as u32)
+            .min(parent.height.saturating_sub(sy))
+            .min(backdrop.height.saturating_sub(dy));
         if width == 0 || height == 0 {
             return;
         }
@@ -31,7 +50,7 @@ impl<'a> ScenePassExecutor<'a> {
             }
             .backdrop_copy(BackdropCopyTrace {
                 slot: backdrop_slot,
-                origin: (x, y),
+                origin: (dx, dy),
                 extent: (width, height),
                 margin: 0.0,
             });
@@ -43,13 +62,13 @@ impl<'a> ScenePassExecutor<'a> {
                 wgpu::ImageCopyTexture {
                     texture: parent_tex,
                     mip_level: 0,
-                    origin: wgpu::Origin3d { x, y, z: 0 },
+                    origin: wgpu::Origin3d { x: sx, y: sy, z: 0 },
                     aspect: wgpu::TextureAspect::All,
                 },
                 wgpu::ImageCopyTexture {
                     texture: &self.layers.backdrops[backdrop_slot].texture,
                     mip_level: 0,
-                    origin: wgpu::Origin3d { x, y, z: 0 },
+                    origin: wgpu::Origin3d { x: dx, y: dy, z: 0 },
                     aspect: wgpu::TextureAspect::All,
                 },
                 wgpu::Extent3d {

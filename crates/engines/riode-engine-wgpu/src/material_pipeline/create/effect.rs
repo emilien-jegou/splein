@@ -20,7 +20,7 @@ fn effect_geo_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: true,
-                    min_binding_size: wgpu::BufferSize::new(32),
+                    min_binding_size: wgpu::BufferSize::new(48),
                 },
                 count: None,
             },
@@ -51,7 +51,7 @@ fn effect_geo_bind_group(
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                     buffer: material_geo_buf,
                     offset: 0,
-                    size: wgpu::BufferSize::new(32),
+                    size: wgpu::BufferSize::new(48),
                 }),
             },
         ],

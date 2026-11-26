@@ -6,13 +6,17 @@ mod imports {
         EffectPipelineEntry, EffectPipelineSpec, MaterialPipelineCache, MaterialPipelineSpec,
     };
     pub(super) use crate::renderer::buffers::StagingBuffers;
-    pub(super) use riode::foundation::{LayerPaint, ResolvedRect};
+    pub(super) use crate::renderer::layers::LayerTarget;
+    pub(super) use riode::foundation::{LayerPaint, Point, ResolvedRect};
 }
 
 use self::imports::*;
 
 #[path = "material_runner/effect.rs"]
 mod effect;
+
+#[path = "material_runner/target.rs"]
+mod target;
 
 /// Draw inputs for the underlay phase.
 pub(crate) struct UnderlayDraw<'a> {
@@ -36,6 +40,8 @@ pub(crate) struct MaterialRunner<'a> {
     pub scale: f32,
     pub sw: u32,
     pub sh: u32,
+    /// Device-space origin of the active render target.
+    pub origin: Point,
 }
 
 impl<'a> MaterialRunner<'a> {
@@ -141,6 +147,8 @@ impl<'a> MaterialRunner<'a> {
             content_region.map_or(0.0, |r| r.y - region.y),
             content_region.map_or(region.width, |r| r.width),
             content_region.map_or(region.height, |r| r.height),
+            self.origin.x,
+            self.origin.y,
         ];
         self.buffers
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));
@@ -224,6 +232,8 @@ impl<'a> MaterialRunner<'a> {
             0.0f32,
             region.width,
             region.height,
+            self.origin.x,
+            self.origin.y,
         ];
         self.buffers
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));

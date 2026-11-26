@@ -17,6 +17,8 @@ impl<'a> MaterialRunner<'a> {
         paint: &LayerPaint,
         start: u32,
         count: u32,
+        /// Device-space origin of the source layer target.
+        src_origin: Point,
     ) {
         let composed = materials.compose_effect(paint);
         let entry = materials.get_or_create_effect(EffectPipelineSpec {
@@ -29,7 +31,7 @@ impl<'a> MaterialRunner<'a> {
         });
 
         let Some((geo_offset, u_offset)) =
-            self.upload_effect_data(region, paint, &composed, (start, count))
+            self.upload_effect_data(region, paint, &composed, (start, count), src_origin)
         else {
             return;
         };
@@ -59,12 +61,14 @@ impl<'a> MaterialRunner<'a> {
         // Keep the bind group alive until the end of the frame!
         kept.push(g1_bg);
     }
+    #[allow(clippy::too_many_arguments)]
     fn upload_effect_data(
         &self,
         region: &ResolvedRect,
         paint: &LayerPaint,
         composed: &riode_primitives::ComposedEffectShader,
         quads: (u32, u32),
+        src_origin: Point,
     ) -> Option<(u32, u32)> {
         let (start, count) = quads;
         let geo_offset = self.buffers.alloc_geo_offset()?;
@@ -77,6 +81,8 @@ impl<'a> MaterialRunner<'a> {
             self.sh as f32,
             self.scale,
             0.0,
+            src_origin.x,
+            src_origin.y,
         ];
         self.buffers
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));

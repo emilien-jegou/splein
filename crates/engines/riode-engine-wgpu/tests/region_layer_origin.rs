@@ -1,10 +1,11 @@
 // Responsibility: Guards region-sized layer targets against origin offset regressions.
 
-use riode::foundation::{Color, DamageRegion, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Color, DamageRegion, Effect, LayerPaint, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::image::ImageSource;
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
+use riode_primitives::{effects::Opacity, Fill};
 
 const WIDTH: u32 = 320;
 const HEIGHT: u32 = 200;
@@ -33,6 +34,49 @@ fn scene_with_image_layer() -> Scene {
     chunk.push(SceneCommand::DrawImage {
         rect: layer(),
         image: solid_image(),
+    });
+    chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
+    scene.push_chunk(chunk);
+    scene
+}
+
+fn scene_with_material_layer() -> Scene {
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        Point::ZERO,
+    );
+    chunk.push(SceneCommand::BeginLayer {
+        id: LayerId(1),
+        rect: layer(),
+        paint: LayerPaint::default(),
+    });
+    chunk.push(SceneCommand::DrawSurface {
+        rect: layer(),
+        paint: LayerPaint {
+            surface: Some(Fill::solid(0x00FF00).into()),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
+    scene.push_chunk(chunk);
+    scene
+}
+
+fn scene_with_effect_layer() -> Scene {
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        Point::ZERO,
+    );
+    chunk.push(SceneCommand::BeginLayer {
+        id: LayerId(1),
+        rect: layer(),
+        paint: LayerPaint {
+            surface: Some(Fill::solid(0xFF0000).into()),
+            composite: Some(Effect::from(Opacity::new(1.0))),
+            ..LayerPaint::default()
+        },
     });
     chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
     scene.push_chunk(chunk);
@@ -89,6 +133,73 @@ fn region_layer_keeps_content_at_its_device_origin() {
         assert!(
             corner[0] > 200 && corner[1] < 20 && corner[2] < 20,
             "layer content should cover (190,120); got {corner:?}"
+        );
+    });
+}
+
+#[test]
+fn region_layer_rebases_material_geometry() {
+    pollster::block_on(async {
+        let gpu = WgpuContext::init_headless(WIDTH, HEIGHT)
+            .await
+            .expect("headless WGPU context");
+        let mut renderer = WgpuRenderer::new(gpu);
+        let mut readback = ReadbackBuffer::new();
+
+        renderer
+            .render_scene_offscreen(
+                &scene_with_material_layer(),
+                Color::hex(0x000000),
+                &full_damage(),
+            )
+            .expect("render");
+        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+
+        let inside = pixel(&pixels, 100, 70);
+        assert!(
+            inside[1] > 200 && inside[0] < 20 && inside[2] < 20,
+            "material layer content should cover (100,70); got {inside:?}"
+        );
+        let outside = pixel(&pixels, 10, 10);
+        assert!(
+            outside[0] < 20 && outside[1] < 20 && outside[2] < 20,
+            "outside the layer should stay background; got {outside:?}"
+        );
+    });
+}
+
+#[test]
+fn region_effect_layer_rebases_composite_sampling() {
+    pollster::block_on(async {
+        let gpu = WgpuContext::init_headless(WIDTH, HEIGHT)
+            .await
+            .expect("headless WGPU context");
+        let mut renderer = WgpuRenderer::new(gpu);
+        let mut readback = ReadbackBuffer::new();
+
+        renderer
+            .render_scene_offscreen(
+                &scene_with_effect_layer(),
+                Color::hex(0x000000),
+                &full_damage(),
+            )
+            .expect("render");
+        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+
+        let inside = pixel(&pixels, 100, 70);
+        assert!(
+            inside[0] > 200 && inside[1] < 20 && inside[2] < 20,
+            "effect layer content should cover (100,70); got {inside:?}"
+        );
+        let corner = pixel(&pixels, 190, 120);
+        assert!(
+            corner[0] > 200 && corner[1] < 20 && corner[2] < 20,
+            "effect layer content should cover (190,120); got {corner:?}"
+        );
+        let outside = pixel(&pixels, 10, 10);
+        assert!(
+            outside[0] < 20 && outside[1] < 20 && outside[2] < 20,
+            "outside the layer should stay background; got {outside:?}"
         );
     });
 }

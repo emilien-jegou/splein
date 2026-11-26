@@ -177,7 +177,8 @@ impl<'a> ScenePassExecutor<'a> {
                 },
             )
         {
-            runner.draw_underlay(
+            let layer_runner = runner.for_target(target);
+            layer_runner.draw_underlay(
                 self.materials,
                 &mut p,
                 UnderlayDraw {
@@ -186,7 +187,7 @@ impl<'a> ScenePassExecutor<'a> {
                     paint,
                 },
             );
-            runner.draw_surface(self.materials, &mut p, surface_region, paint);
+            layer_runner.draw_surface(self.materials, &mut p, surface_region, paint);
         }
         // SAFETY: the pass is finished before the encoder is reused.
         state.pass = Some(unsafe { erase_pass(p) });
@@ -250,7 +251,12 @@ impl<'a> ScenePassExecutor<'a> {
                     previous,
                 },
             ) {
-                runner.draw_after_children(self.materials, p, surface_region, paint);
+                runner.for_target(target).draw_after_children(
+                    self.materials,
+                    p,
+                    surface_region,
+                    paint,
+                );
             }
         }
         drop(state.pass.take());
@@ -315,7 +321,9 @@ impl<'a> ScenePassExecutor<'a> {
                 previous,
             },
         ) {
-            runner.draw_after_children(self.materials, p, region, paint);
+            runner
+                .for_target(target)
+                .draw_after_children(self.materials, p, region, paint);
             state.pipeline = None;
             state.group0 = None;
             state.group1 = None;
@@ -430,7 +438,8 @@ impl<'a> ScenePassExecutor<'a> {
                 previous,
             },
         ) {
-            runner.draw_underlay(
+            let target_runner = runner.for_target(target);
+            target_runner.draw_underlay(
                 self.materials,
                 p,
                 UnderlayDraw {
@@ -439,7 +448,7 @@ impl<'a> ScenePassExecutor<'a> {
                     paint,
                 },
             );
-            runner.draw_surface(self.materials, p, region, paint);
+            target_runner.draw_surface(self.materials, p, region, paint);
             state.pipeline = None;
             state.group0 = None;
             state.group1 = None;
@@ -447,45 +456,25 @@ impl<'a> ScenePassExecutor<'a> {
     }
 }
 
-/// Whether a paint bundle is plain isolation: rect/glyph/image content only,
-/// with no material, effect, backdrop, or overlay pass that assumes surface
-/// coordinates.
-fn paint_is_simple(paint: &LayerPaint) -> bool {
-    paint.underlay.is_none()
-        && paint.shape.is_none()
-        && paint.surface.is_none()
-        && paint.after_children.is_none()
-        && paint.composite.is_none()
-}
-
 /// Decide, per `BeginLayer`, whether it can render into a region-sized target.
 ///
-/// Only leaf layers with plain content qualify: a nested layer would composite
-/// into this target with surface-sized assumptions, and a material/effect pass
-/// samples with absolute coordinates. Sibling layers of equal region still get
-/// distinct pool entries, but each target is content-sized, so the clear and
-/// composite bandwidth scale with the layer rather than the window.
+/// Nested layers are excluded because their composite pass assumes a
+/// surface-sized parent, and backdrop readers keep surface coordinates for
+/// their snapshot copies. Material and overlay content is allowed: their
+/// composed WGSL subtracts the target origin.
 fn region_sized_layers(ops: &[Op], sw: u32, sh: u32) -> Vec<bool> {
-    // A layer stays surface-sized when it contains a nested layer or a direct
-    // material stamp: those passes use surface coordinates and would land
-    // offset inside a region target.
-    let mut complex = vec![false; ops.len()];
+    let mut nested = vec![false; ops.len()];
     let mut stack: Vec<usize> = Vec::new();
     for (index, op) in ops.iter().enumerate() {
         match op {
             Op::BeginLayer { .. } => {
                 if let Some(&outer) = stack.last() {
-                    complex[outer] = true;
+                    nested[outer] = true;
                 }
                 stack.push(index);
             }
             Op::EndLayer { .. } => {
                 stack.pop();
-            }
-            Op::SurfaceDirect { .. } | Op::AfterChildren { .. } => {
-                if let Some(&top) = stack.last() {
-                    complex[top] = true;
-                }
             }
             _ => {}
         }
@@ -498,7 +487,11 @@ fn region_sized_layers(ops: &[Op], sw: u32, sh: u32) -> Vec<bool> {
         let width = region.width.ceil().max(0.0) as u32;
         let height = region.height.ceil().max(0.0) as u32;
         let smaller = width < sw || height < sh;
-        out[index] = smaller && !complex[index] && paint_is_simple(paint);
+        let plain_composite = paint
+            .composite
+            .as_ref()
+            .is_none_or(|effect| effect.composite_blend().is_normal());
+        out[index] = smaller && !nested[index] && !paint.reads_backdrop() && plain_composite;
     }
     out
 }
@@ -550,6 +543,7 @@ impl<'a> ScenePassExecutor<'a> {
             scale: self.scale,
             sw: self.sw,
             sh: self.sh,
+            origin: Point::new(0.0, 0.0),
         };
         let enc_ptr: *mut wgpu::CommandEncoder = enc;
         let region_sized = region_sized_layers(&self.batch.ops, self.sw, self.sh);

@@ -8,6 +8,8 @@ pub(crate) struct LayerSlot {
     pub(crate) composite_bg: wgpu::BindGroup,
     pub(crate) width: u32,
     pub(crate) height: u32,
+    /// Device-space origin of the slot's (0,0) texel.
+    pub(crate) origin: Point,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -16,6 +18,7 @@ fn make_filter_slot(
     filter_layout: &wgpu::BindGroupLayout,
     w: u32,
     h: u32,
+    origin: Point,
     src_origin_buf: &wgpu::Buffer,
     label: &str,
 ) -> LayerSlot {
@@ -62,6 +65,7 @@ fn make_filter_slot(
         composite_bg,
         width: w.max(1),
         height: h.max(1),
+        origin,
     }
 }
 
@@ -118,6 +122,7 @@ pub(crate) struct FilterSlotSpec<'a> {
     pub slot: usize,
     pub sw: u32,
     pub sh: u32,
+    pub origin: Point,
     pub src_origin_buf: &'a wgpu::Buffer,
 }
 
@@ -149,6 +154,7 @@ impl LayerPool {
             slot,
             sw,
             sh,
+            origin,
             src_origin_buf,
         } = spec;
         let make = |i: usize| {
@@ -157,6 +163,7 @@ impl LayerPool {
                 filter_layout,
                 sw,
                 sh,
+                origin,
                 src_origin_buf,
                 &format!("riode-wgpu-layer-{i}"),
             )
@@ -188,6 +195,7 @@ impl LayerPool {
             slot,
             sw,
             sh,
+            origin,
             src_origin_buf,
         } = spec;
         let make = |i: usize| {
@@ -196,6 +204,7 @@ impl LayerPool {
                 filter_layout,
                 sw,
                 sh,
+                origin,
                 src_origin_buf,
                 &format!("riode-wgpu-backdrop-{i}"),
             )

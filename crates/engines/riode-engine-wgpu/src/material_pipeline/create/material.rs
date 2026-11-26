@@ -20,7 +20,7 @@ fn material_bind_groups<'a>(
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
                 has_dynamic_offset: true,
-                min_binding_size: wgpu::BufferSize::new(48),
+                min_binding_size: wgpu::BufferSize::new(64),
             },
             count: None,
         }],
@@ -33,7 +33,7 @@ fn material_bind_groups<'a>(
             resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                 buffer: geo_buf,
                 offset: 0,
-                size: wgpu::BufferSize::new(48),
+                size: wgpu::BufferSize::new(64),
             }),
         }],
     });

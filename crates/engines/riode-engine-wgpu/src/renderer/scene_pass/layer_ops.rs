@@ -112,6 +112,7 @@ impl<'a> ScenePassExecutor<'a> {
             slot,
             sw,
             sh,
+            origin: target.origin,
             src_origin_buf: &self.buffers.src_origin_buf,
         });
         if needs_backdrop {
@@ -121,6 +122,7 @@ impl<'a> ScenePassExecutor<'a> {
                 slot,
                 sw,
                 sh,
+                origin: target.origin,
                 src_origin_buf: &self.buffers.src_origin_buf,
             });
         }
@@ -235,6 +237,7 @@ impl<'a> ScenePassExecutor<'a> {
                     .paint(paint)
                     .start(start)
                     .count(count)
+                    .src_origin(child_target.origin)
                     .call();
             } else {
                 p.set_pipeline(&self.pipes.composite_pipeline);

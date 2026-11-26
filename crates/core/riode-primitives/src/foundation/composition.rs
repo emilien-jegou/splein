@@ -38,6 +38,10 @@ struct ElementGeo {
     content_y: f32,
     content_width: f32,
     content_height: f32,
+    // Device-space origin of the render target. Region-sized layer targets
+    // render into their own texel space, so absolute positions subtract it.
+    origin_x: f32,
+    origin_y: f32,
 };
 
 @group(0) @binding(0) var<uniform> geo: ElementGeo;
@@ -58,8 +62,8 @@ fn vs_main(@builtin(vertex_index) ix: u32) -> VertexOutput {
         vec2<f32>(0.0, 1.0)
     );
     let u = uvs[ix];
-    let px = geo.x + u.x * geo.width;
-    let py = geo.y + u.y * geo.height;
+    let px = geo.x + u.x * geo.width - geo.origin_x;
+    let py = geo.y + u.y * geo.height - geo.origin_y;
 
     var out: VertexOutput;
     out.position = vec4<f32>(
@@ -276,6 +280,8 @@ const EFFECT_HEADER: &str = r#"
 struct Ortho {
     w: f32,
     h: f32,
+    ox: f32,
+    oy: f32,
 };
 struct ElementGeo {
     x: f32,
@@ -286,6 +292,9 @@ struct ElementGeo {
     surface_h: f32,
     dpr: f32,
     time: f32,
+    // Device-space origin of the source layer target (region-sized layers).
+    origin_x: f32,
+    origin_y: f32,
 };
 
 @group(0) @binding(0) var<uniform> ortho: Ortho;
@@ -310,8 +319,8 @@ struct Vout {
 @vertex
 fn vs_main(in: Vin) -> Vout {
     var out: Vout;
-    let nx = (in.pos.x / ortho.w) * 2.0 - 1.0;
-    let ny = 1.0 - (in.pos.y / ortho.h) * 2.0;
+    let nx = ((in.pos.x - ortho.ox) / ortho.w) * 2.0 - 1.0;
+    let ny = 1.0 - ((in.pos.y - ortho.oy) / ortho.h) * 2.0;
     out.pos = vec4<f32>(nx, ny, 0.0, 1.0);
     out.color = in.color;
     out.uv = in.pos / vec2<f32>(ortho.w, ortho.h);
@@ -325,7 +334,14 @@ fn fs_main(in: Vout) -> @location(0) vec4<f32> {
 "#;
 
 const EFFECT_SAMPLE_PRELUDE: &str = r#"
-    let uv_sample = sample_pos / size;
+    let src_sample = sample_pos - vec2<f32>(geo.origin_x, geo.origin_y);
+    // A region-sized source must not clamp-sample its edge across the rest of
+    // the (larger) output quad; outside the source is transparent.
+    if (src_sample.x < 0.0 || src_sample.y < 0.0
+        || src_sample.x >= size.x || src_sample.y >= size.y) {
+        return vec4<f32>(0.0);
+    }
+    let uv_sample = src_sample / size;
     var src_col = textureSampleLevel(src_tex, effect_sampler, uv_sample, 0.0);
 "#;
 
@@ -432,7 +448,7 @@ pub fn compose_effect_shader(paint: &LayerPaint) -> ComposedEffectShader {
         let mode_id = blend_mode as u8;
         wgsl.push_str(&format!(
             r#"
-    let bd = textureLoad(dst_tex, vec2<i32>(floor(in.pos.xy)), 0);
+    let bd = textureLoad(dst_tex, vec2<i32>(floor(in.pos.xy - vec2<f32>(geo.origin_x, geo.origin_y))), 0);
     if (src_col.a <= 0.0) {{ return vec4<f32>(0.0); }}
     if (bd.a <= 0.0) {{ return src_col * in.color; }}
     let cb = bd.rgb / bd.a;
