@@ -93,6 +93,7 @@ impl ScenePassExecutor<'_> {
                     .start(start)
                     .count(count)
                     .src_origin(child_target.origin)
+                    .parent_ortho(parent_ortho)
                     .call();
             } else {
                 p.set_pipeline(&self.pipes.composite_pipeline);

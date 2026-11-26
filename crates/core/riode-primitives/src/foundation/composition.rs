@@ -334,7 +334,8 @@ fn fs_main(in: Vout) -> @location(0) vec4<f32> {
 "#;
 
 const EFFECT_SAMPLE_PRELUDE: &str = r#"
-    let src_sample = sample_pos - vec2<f32>(geo.origin_x, geo.origin_y);
+    let src_sample = sample_pos + vec2<f32>(ortho.ox, ortho.oy)
+        - vec2<f32>(geo.origin_x, geo.origin_y);
     // A region-sized source must not clamp-sample its edge across the rest of
     // the (larger) output quad; outside the source is transparent.
     if (src_sample.x < 0.0 || src_sample.y < 0.0
@@ -448,7 +449,7 @@ pub fn compose_effect_shader(paint: &LayerPaint) -> ComposedEffectShader {
         let mode_id = blend_mode as u8;
         wgsl.push_str(&format!(
             r#"
-    let bd = textureLoad(dst_tex, vec2<i32>(floor(in.pos.xy - vec2<f32>(geo.origin_x, geo.origin_y))), 0);
+    let bd = textureLoad(dst_tex, vec2<i32>(floor(in.pos.xy + vec2<f32>(ortho.ox, ortho.oy) - vec2<f32>(geo.origin_x, geo.origin_y))), 0);
     if (src_col.a <= 0.0) {{ return vec4<f32>(0.0); }}
     if (bd.a <= 0.0) {{ return src_col * in.color; }}
     let cb = bd.rgb / bd.a;

@@ -533,13 +533,24 @@ impl<'a> ScenePassExecutor<'a> {
 /// their snapshot copies. Material and overlay content is allowed: their
 /// composed WGSL subtracts the target origin.
 fn region_sized_layers(ops: &[Op], sw: u32, sh: u32) -> Vec<bool> {
-    let mut nested = vec![false; ops.len()];
+    // A region-sized parent may contain nested layers: their composites are
+    // rebased by the parent's ortho origin. Only children that snapshot the
+    // parent (backdrop readers) or use a non-normal blend force the parent
+    // back to a surface-sized target.
+    let mut complex = vec![false; ops.len()];
     let mut stack: Vec<usize> = Vec::new();
     for (index, op) in ops.iter().enumerate() {
         match op {
-            Op::BeginLayer { .. } => {
-                if let Some(&outer) = stack.last() {
-                    nested[outer] = true;
+            Op::BeginLayer { paint, .. } => {
+                let child_complex = paint.reads_backdrop()
+                    || paint
+                        .composite
+                        .as_ref()
+                        .is_some_and(|effect| !effect.composite_blend().is_normal());
+                if child_complex {
+                    if let Some(&outer) = stack.last() {
+                        complex[outer] = true;
+                    }
                 }
                 stack.push(index);
             }
@@ -561,7 +572,7 @@ fn region_sized_layers(ops: &[Op], sw: u32, sh: u32) -> Vec<bool> {
             .composite
             .as_ref()
             .is_none_or(|effect| effect.composite_blend().is_normal());
-        out[index] = smaller && !nested[index] && !paint.reads_backdrop() && plain_composite;
+        out[index] = smaller && !complex[index] && !paint.reads_backdrop() && plain_composite;
     }
     out
 }

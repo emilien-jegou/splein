@@ -83,6 +83,39 @@ fn scene_with_effect_layer() -> Scene {
     scene
 }
 
+fn scene_with_nested_effect_layer() -> Scene {
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        Point::ZERO,
+    );
+    let inner = ResolvedRect::new(96.0, 60.0, 48.0, 32.0);
+    chunk.push(SceneCommand::BeginLayer {
+        id: LayerId(1),
+        rect: layer(),
+        paint: LayerPaint::default(),
+    });
+    chunk.push(SceneCommand::BeginLayer {
+        id: LayerId(2),
+        rect: inner,
+        paint: LayerPaint {
+            composite: Some(Effect::from(Opacity::new(1.0))),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::DrawSurface {
+        rect: inner,
+        paint: LayerPaint {
+            surface: Some(Fill::solid(0x00FF00).into()),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::EndLayer { id: LayerId(2) });
+    chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
+    scene.push_chunk(chunk);
+    scene
+}
+
 fn full_damage() -> DamageRegion {
     let mut damage = DamageRegion::new();
     damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
@@ -201,5 +234,38 @@ fn region_effect_layer_rebases_composite_sampling() {
             outside[0] < 20 && outside[1] < 20 && outside[2] < 20,
             "outside the layer should stay background; got {outside:?}"
         );
+    });
+}
+
+#[test]
+fn nested_effect_layer_inside_region_parent_keeps_its_origin() {
+    pollster::block_on(async {
+        let gpu = WgpuContext::init_headless(WIDTH, HEIGHT)
+            .await
+            .expect("headless WGPU context");
+        let mut renderer = WgpuRenderer::new(gpu);
+        let mut readback = ReadbackBuffer::new();
+
+        renderer
+            .render_scene_offscreen(
+                &scene_with_nested_effect_layer(),
+                Color::hex(0x000000),
+                &full_damage(),
+            )
+            .expect("render");
+        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+
+        let inside = pixel(&pixels, 120, 76);
+        assert!(
+            inside[1] > 200 && inside[0] < 20 && inside[2] < 20,
+            "nested effect content should cover (120,76); got {inside:?}"
+        );
+        for (x, y) in [(10, 10), (205, 150)] {
+            let outside = pixel(&pixels, x, y);
+            assert!(
+                outside[0] < 20 && outside[1] < 20 && outside[2] < 20,
+                "({x},{y}) should stay background; got {outside:?}"
+            );
+        }
     });
 }

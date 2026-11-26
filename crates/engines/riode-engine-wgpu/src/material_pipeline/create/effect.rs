@@ -5,12 +5,12 @@ fn effect_geo_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         label: Some("riode-effect-geo-layout"),
         entries: &[
             wgpu::BindGroupLayoutEntry {
-                visibility: wgpu::ShaderStages::VERTEX,
+                visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
                 binding: 0,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+                    has_dynamic_offset: true,
+                    min_binding_size: wgpu::BufferSize::new(16),
                 },
                 count: None,
             },

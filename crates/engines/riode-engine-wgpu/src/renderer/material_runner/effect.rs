@@ -19,6 +19,8 @@ impl<'a> MaterialRunner<'a> {
         count: u32,
         /// Device-space origin of the source layer target.
         src_origin: Point,
+        /// Dynamic ortho slot for the parent target.
+        parent_ortho: u32,
     ) {
         let (signature, composed) = materials.compose_effect(paint);
         let entry = materials.get_or_create_effect(EffectPipelineSpec {
@@ -49,7 +51,7 @@ impl<'a> MaterialRunner<'a> {
 
             pass_dyn.set_pipeline(pipe_dyn);
             pass_dyn.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
-            pass_dyn.set_bind_group(0, g0_dyn, &[geo_offset]);
+            pass_dyn.set_bind_group(0, g0_dyn, &[parent_ortho, geo_offset]);
             if composed.total_uniform_size > 0 {
                 pass_dyn.set_bind_group(1, g1_dyn, &[u_offset]);
             } else {
