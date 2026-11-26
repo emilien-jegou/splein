@@ -1829,59 +1829,48 @@ fn collect_frame_metrics(
     samples: &mut BTreeMap<&'static str, Vec<f64>>,
     demanded: Option<&BTreeSet<&'static str>>,
 ) {
-    let wants = |name: &'static str| demanded.is_none_or(|demanded| demanded.contains(name));
-    macro_rules! collect_optional {
-        ($field:ident) => {
-            if wants(stringify!($field)) {
-                if let Some(value) = frame.$field {
-                    samples
-                        .entry(stringify!($field))
-                        .or_default()
-                        .push(value as f64);
-                }
-            }
-        };
-    }
-    macro_rules! collect {
-        ($field:ident) => {
-            if wants(stringify!($field)) {
-                samples
-                    .entry(stringify!($field))
-                    .or_default()
-                    .push(frame.$field as f64);
-            }
-        };
-    }
-    collect!(total_ns);
-    collect!(reactivity_ns);
-    collect!(layout_ns);
-    collect!(spatial_ns);
-    collect!(compile_ns);
-    collect!(raster_ns);
-    collect!(present_ns);
+    let mut record = |name: &'static str, value: f64| {
+        if demanded.is_none_or(|demanded| demanded.contains(name)) {
+            samples.entry(name).or_default().push(value);
+        }
+    };
+    record("total_ns", frame.total_ns as f64);
+    record("reactivity_ns", frame.reactivity_ns as f64);
+    record("layout_ns", frame.layout_ns as f64);
+    record("spatial_ns", frame.spatial_ns as f64);
+    record("compile_ns", frame.compile_ns as f64);
+    record("raster_ns", frame.raster_ns as f64);
+    record("present_ns", frame.present_ns as f64);
     if let Some(value) = frame.present_interval_ns {
-        samples
-            .entry("present_interval_ns")
-            .or_default()
-            .push(value as f64);
+        record("present_interval_ns", value as f64);
     }
-    collect_optional!(scene_build_ns);
-    collect_optional!(upload_cpu_ns);
-    collect_optional!(encode_submit_cpu_ns);
-    collect!(layout_nodes);
-    collect!(damage_rects);
-    collect!(chunks);
-    collect!(commands);
-    collect!(cached_chunks);
-    collect!(layers);
-    collect!(surface_draws);
-    collect_optional!(renderer_uploaded_bytes);
-    collect_optional!(renderer_chunk_cache_hits);
-    collect_optional!(renderer_chunk_cache_misses);
-    collect_optional!(renderer_scene_ops);
-    collect_optional!(renderer_rect_vertices);
-    collect_optional!(renderer_glyph_vertices);
-    collect_optional!(renderer_image_vertices);
+    let optional = [
+        ("scene_build_ns", frame.scene_build_ns),
+        ("upload_cpu_ns", frame.upload_cpu_ns),
+        ("encode_submit_cpu_ns", frame.encode_submit_cpu_ns),
+        ("renderer_uploaded_bytes", frame.renderer_uploaded_bytes),
+        ("renderer_chunk_cache_hits", frame.renderer_chunk_cache_hits),
+        (
+            "renderer_chunk_cache_misses",
+            frame.renderer_chunk_cache_misses,
+        ),
+        ("renderer_scene_ops", frame.renderer_scene_ops),
+        ("renderer_rect_vertices", frame.renderer_rect_vertices),
+        ("renderer_glyph_vertices", frame.renderer_glyph_vertices),
+        ("renderer_image_vertices", frame.renderer_image_vertices),
+    ];
+    for (name, value) in optional {
+        if let Some(value) = value {
+            record(name, value as f64);
+        }
+    }
+    record("layout_nodes", frame.layout_nodes as f64);
+    record("damage_rects", frame.damage_rects as f64);
+    record("chunks", frame.chunks as f64);
+    record("commands", frame.commands as f64);
+    record("cached_chunks", frame.cached_chunks as f64);
+    record("layers", frame.layers as f64);
+    record("surface_draws", frame.surface_draws as f64);
 }
 
 fn frame_metric_value(frame: &FrameRecord, metric: &str) -> Option<f64> {
