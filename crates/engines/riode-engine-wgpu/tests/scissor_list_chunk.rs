@@ -1,0 +1,78 @@
+// Responsibility: Guards one-emission-per-chunk replay under multiple damage scissors.
+
+use riode::foundation::{Color, DamageRegion, LayerPaint, Point, ResolvedRect};
+use riode::scene::command::SceneCommand;
+use riode::scene::scene::Scene;
+use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
+use riode_primitives::Fill;
+
+const WIDTH: u32 = 160;
+const HEIGHT: u32 = 96;
+
+fn scene_solid(color: u32) -> Scene {
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        Point::ZERO,
+    );
+    chunk.push(SceneCommand::DrawSurface {
+        rect: ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        paint: LayerPaint {
+            surface: Some(Fill::solid(color).into()),
+            ..LayerPaint::default()
+        },
+    });
+    scene.push_chunk(chunk);
+    scene
+}
+
+fn pixel(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
+    let slice = &pixels[(y * WIDTH as usize + x) * 4..][..4];
+    [slice[0], slice[1], slice[2], slice[3]]
+}
+
+#[test]
+fn one_chunk_repaints_each_damage_scissor_without_union_bleed() {
+    pollster::block_on(async {
+        let gpu = WgpuContext::init_headless(WIDTH, HEIGHT)
+            .await
+            .expect("headless WGPU context");
+        let mut renderer = WgpuRenderer::new(gpu);
+        let mut readback = ReadbackBuffer::new();
+
+        let full = {
+            let mut damage = DamageRegion::new();
+            damage.push(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32));
+            damage
+        };
+        renderer
+            .render_scene_offscreen(&scene_solid(0xFF0000), Color::hex(0x000000), &full)
+            .expect("first render");
+
+        // Two disjoint damage rects inside the same chunk. Emitting the chunk
+        // once and replaying under both scissors must touch exactly those two
+        // rects; the gap between them keeps the previous frame's red.
+        let mut scissors = DamageRegion::new();
+        scissors.push(ResolvedRect::new(0.0, 0.0, 32.0, 32.0));
+        scissors.push(ResolvedRect::new(64.0, 0.0, 32.0, 32.0));
+        renderer
+            .render_scene_offscreen(&scene_solid(0x0000FF), Color::hex(0x000000), &scissors)
+            .expect("scissored render");
+        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+
+        assert_eq!(pixel(&pixels, 16, 16), [0, 0, 255, 255], "first scissor");
+        assert_eq!(pixel(&pixels, 80, 16), [0, 0, 255, 255], "second scissor");
+        assert_eq!(
+            pixel(&pixels, 48, 16),
+            [255, 0, 0, 255],
+            "the gap between damage rects must not be repainted"
+        );
+
+        // Full damage adopts the new color everywhere.
+        renderer
+            .render_scene_offscreen(&scene_solid(0x0000FF), Color::hex(0x000000), &full)
+            .expect("full render");
+        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        assert_eq!(pixel(&pixels, 48, 16), [0, 0, 255, 255]);
+    });
+}

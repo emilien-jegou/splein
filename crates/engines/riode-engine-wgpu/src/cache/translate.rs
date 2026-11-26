@@ -90,3 +90,74 @@ pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
         },
     }
 }
+
+/// Narrows every cached draw's scissor to the frame's repaint clip. A cached
+/// stream is clip-free (one emission serves every damage rect), so replay is
+/// where the per-clip scissor list is applied.
+pub(super) fn clip_op(op: Op, clip: Option<ResolvedRect>) -> Op {
+    let Some(clip) = clip else {
+        return op;
+    };
+    let narrower =
+        |scissor: Option<ResolvedRect>| Some(scissor.map_or(clip, |rect| rect.intersect(&clip)));
+    match op {
+        Op::Glyphs {
+            start,
+            count,
+            scissor,
+            linear,
+        } => Op::Glyphs {
+            start,
+            count,
+            scissor: narrower(scissor),
+            linear,
+        },
+        Op::Images {
+            start,
+            count,
+            scissor,
+            bind,
+        } => Op::Images {
+            start,
+            count,
+            scissor: narrower(scissor),
+            bind,
+        },
+        Op::SurfaceDirect {
+            region,
+            underlay_region,
+            paint,
+            scissor,
+        } => Op::SurfaceDirect {
+            region,
+            underlay_region,
+            paint,
+            scissor: narrower(scissor),
+        },
+        Op::AfterChildren {
+            region,
+            paint,
+            scissor,
+        } => Op::AfterChildren {
+            region,
+            paint,
+            scissor: narrower(scissor),
+        },
+        Op::EndLayer {
+            start,
+            count,
+            scissor,
+            region,
+            surface_region,
+            paint,
+        } => Op::EndLayer {
+            start,
+            count,
+            scissor: narrower(scissor),
+            region,
+            surface_region,
+            paint,
+        },
+        other => other,
+    }
+}

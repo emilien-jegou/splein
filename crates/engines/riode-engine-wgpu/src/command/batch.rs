@@ -27,6 +27,17 @@ pub(crate) struct Batch {
     pub(super) current_chunk_fresh: bool,
 }
 
+/// Append cursors captured by [`Batch::checkpoint`].
+#[derive(Copy, Clone, Debug)]
+pub(crate) struct BatchCheckpoint {
+    rect: usize,
+    glyph: usize,
+    image: usize,
+    image_bind: usize,
+    ops: usize,
+    atlas: usize,
+}
+
 impl Batch {
     pub(crate) fn new() -> Self {
         Self {
@@ -77,6 +88,28 @@ impl Batch {
             );
             self.layer_stack.clear();
         }
+    }
+
+    /// Snapshot of every append cursor, so a speculative chunk emission can be
+    /// rolled back before replaying the cached stream for each damage clip.
+    pub(crate) fn checkpoint(&self) -> BatchCheckpoint {
+        BatchCheckpoint {
+            rect: self.rect_verts.len(),
+            glyph: self.glyph_verts.len(),
+            image: self.image_verts.len(),
+            image_bind: self.image_binds.len(),
+            ops: self.ops.len(),
+            atlas: self.atlas_slots.len(),
+        }
+    }
+
+    pub(crate) fn truncate(&mut self, checkpoint: BatchCheckpoint) {
+        self.rect_verts.truncate(checkpoint.rect);
+        self.glyph_verts.truncate(checkpoint.glyph);
+        self.image_verts.truncate(checkpoint.image);
+        self.image_binds.truncate(checkpoint.image_bind);
+        self.ops.truncate(checkpoint.ops);
+        self.atlas_slots.truncate(checkpoint.atlas);
     }
 
     pub(crate) fn begin_chunk(&mut self, fresh: bool) {

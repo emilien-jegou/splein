@@ -1,5 +1,5 @@
 use super::imports::*;
-use super::translate::translate_op;
+use super::translate::{clip_op, translate_op};
 use super::ChunkBases;
 use super::ChunkCache;
 
@@ -7,7 +7,12 @@ impl ChunkCache {
     /// Rebase a cached op's vertex range onto the live buffer lengths.
     /// Image ops shift by both the vertex base and the bind base (the
     /// live batch's `image_binds` was extended before the ops).
-    pub(crate) fn rebased(op: &Op, bases: ChunkBases, translation: Option<Point>) -> Op {
+    pub(crate) fn rebased(
+        op: &Op,
+        bases: ChunkBases,
+        translation: Option<Point>,
+        clip: Option<ResolvedRect>,
+    ) -> Op {
         let ChunkBases {
             rect: rect_base,
             glyph: glyph_base,
@@ -103,7 +108,7 @@ impl ChunkCache {
                 scissor,
             },
         };
-        translate_op(out, translation)
+        clip_op(translate_op(out, translation), clip)
     }
 
     /// Convert frame-global ranges captured on a cache miss to ranges local

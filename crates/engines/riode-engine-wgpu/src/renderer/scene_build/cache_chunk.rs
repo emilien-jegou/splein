@@ -1,0 +1,66 @@
+// Responsibility: Emits one chunk and retains its localized vertex/op stream.
+
+use super::super::imports::*;
+use super::super::WgpuRenderer;
+
+impl WgpuRenderer {
+    pub(crate) fn emit_and_cache_chunk(
+        &mut self,
+        chunk: &riode::scene::SceneChunk,
+        key: u64,
+        translation: Option<Point>,
+    ) -> bool {
+        let rect_start = self.batch.rect_verts.len();
+        let glyph_start = self.batch.glyph_verts.len();
+        let image_start = self.batch.image_verts.len();
+        let bind_start = self.batch.image_binds.len();
+        let op_start = self.batch.ops.len();
+        let atlas_start = self.batch.atlas_slots.len();
+        // A repack can happen mid-emission (`insert` when the atlas shelf is
+        // full) and moves every live cell, invalidating UVs already baked into
+        // this chunk's vertices. The chunk is still drawn this frame (nothing
+        // can rewrite it), but it must not be retained under the post-repack
+        // generation: replaying it later would serve dead UVs forever.
+        let atlas_gen = self.atlas.generation();
+        self.batch.emit_chunk(
+            &riode::scene::chunk_base(chunk),
+            &chunk.commands,
+            ChunkResources {
+                raster: &self.raster,
+                atlas: &mut self.atlas,
+                queue: &self.gpu.queue,
+                device: &self.gpu.device,
+                images: &mut self.images,
+            },
+        );
+        if self.atlas.generation() != atlas_gen {
+            return false;
+        }
+        let cached = CachedChunk::new(
+            self.batch.rect_verts[rect_start..].to_vec(),
+            self.batch.glyph_verts[glyph_start..].to_vec(),
+            self.batch.image_verts[image_start..].to_vec(),
+            self.batch.image_binds[bind_start..].to_vec(),
+            self.batch.ops[op_start..]
+                .iter()
+                .map(|op| {
+                    ChunkCache::localized(
+                        op,
+                        ChunkBases {
+                            rect: rect_start as u32,
+                            glyph: glyph_start as u32,
+                            image: image_start as u32,
+                            image_bind: bind_start as u32,
+                        },
+                        translation,
+                    )
+                })
+                .collect(),
+            atlas_gen,
+            self.batch.atlas_slots[atlas_start..].to_vec(),
+            translation,
+        );
+        self.chunks.insert(key, cached);
+        true
+    }
+}
