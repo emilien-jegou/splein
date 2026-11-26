@@ -17,8 +17,8 @@ use crate::runtime::diagnostics::EngineDiagnostics;
 use crate::runtime::frame::run_frame_passes;
 use crate::runtime::node_query::NodeQuery;
 use crate::runtime::pointer_input::PointerInput;
-use crate::runtime::scheduler::FrameScheduler;
-use crate::runtime::FrameReport;
+use crate::runtime::scheduler::{FrameScheduler, FrameStats};
+use crate::runtime::{FrameDiagnostics, FrameReport};
 use crate::scene::{LayerId, Scene};
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId, SubscriberRouter};
@@ -67,6 +67,13 @@ pub struct Engine {
     /// the same `frame()` call. Applied after the pass outcome so it wins over the clean
     /// slate, then clears on the next clean frame like any other frame error.
     staged_reload_error: Option<String>,
+}
+
+/// Inputs captured at frame start that the pass and finish sections need.
+struct FrameContext {
+    w: u32,
+    h: u32,
+    pending_report: Option<ReloadReport>,
 }
 
 impl Engine {
@@ -581,19 +588,35 @@ impl Engine {
         // callbacks, scheduler rebuilds, and component bodies. Nested guards
         // (dispatch pushes its own below) resolve to the same runtime.
         let _ambient = crate::reactive::ambient_guard(&self.runtime());
-        let (w, h) = self.logical_size;
         self.frame_counter = self.frame_counter.wrapping_add(1);
         let _frame_trace = crate::runtime::frame_trace::enter(self.frame_counter);
         let _frame_profile = crate::runtime::frame_profile::enter(self.frame_counter);
+
+        let context = self.begin_frame();
+        self.pump_input_and_damage();
+        let (stats, diagnostics) = self.run_passes(&context);
+        self.finish_frame(context, stats, diagnostics)
+    }
+
+    /// Frame inputs that outlive the pass section.
+    fn begin_frame(&mut self) -> FrameContext {
+        let (w, h) = self.logical_size;
         crate::runtime::frame_trace::event("frame.begin", format_args!("size={}x{}", w, h));
         // Age the resize window once per frame (see resize()).
         self.scheduler.arena.tick_resize_window();
-
         // Hot-reload rebuilds land before anything else: the new tree is reconciled first,
         // so this frame's tick, input, react, and layout passes all see it at once. A
         // returned report is completed from the pass stats below and recorded there.
         let pending_report = self.drain_hot_reload();
+        FrameContext {
+            w,
+            h,
+            pending_report,
+        }
+    }
 
+    /// Advances the clock, dispatches queued input, and seeds frame damage.
+    fn pump_input_and_damage(&mut self) {
         // The clock ticks before input dispatch, so queued events advance
         // against this frame's own deltas: pointer velocity measures the
         // frame it arrives in, and the click burst sees an idle stretch in
@@ -605,11 +628,13 @@ impl Engine {
         self.dispatch_queued_events();
         crate::runtime::frame_trace::event("input", format_args!("dispatch complete"));
         let frame_damage = self.damage_ring.advance();
-        for r in self.pending_damage.rects() {
-            frame_damage.push(*r);
+        for rect in self.pending_damage.rects() {
+            frame_damage.push(*rect);
         }
         self.pending_damage.clear();
+    }
 
+    fn run_passes(&mut self, context: &FrameContext) -> (FrameStats, FrameDiagnostics) {
         let root = self.scheduler.root;
         let resize_window = self.scheduler.arena.resize_window_active();
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -617,16 +642,16 @@ impl Engine {
                 &mut self.scheduler,
                 root,
                 &mut self.scene,
-                w,
-                h,
+                context.w,
+                context.h,
                 self.frame_counter,
-                frame_damage,
+                self.damage_ring.current_mut(),
                 self.pending_preserved_canvas_rect.take(),
                 resize_window,
                 self.scale_factor,
             )
         }));
-        let (stats, diag) = match outcome {
+        match outcome {
             Ok(ok) => {
                 self.last_frame_error = None;
                 ok
@@ -640,19 +665,31 @@ impl Engine {
                 self.last_frame_error = Some(msg);
                 // The tree may hold partial pass state; repaint everything
                 // next frame so recovery starts from a consistent tree.
-                self.pending_damage
-                    .push(ResolvedRect::new(0.0, 0.0, w as f32, h as f32));
+                self.pending_damage.push(ResolvedRect::new(
+                    0.0,
+                    0.0,
+                    context.w as f32,
+                    context.h as f32,
+                ));
                 Default::default()
             }
-        };
+        }
+    }
+
+    fn finish_frame(
+        &mut self,
+        context: FrameContext,
+        stats: FrameStats,
+        diagnostics: FrameDiagnostics,
+    ) -> FrameReport {
         crate::runtime::frame_trace::event(
             "frame.report",
             format_args!(
                 "damage_rects={} scene_chunks={} new_commands={} cached_chunks={} error={}",
-                diag.spatial.damaged_rects.len(),
-                diag.compile.chunks_emitted,
-                diag.compile.commands_emitted,
-                diag.compile.cached_chunks,
+                diagnostics.spatial.damaged_rects.len(),
+                diagnostics.compile.chunks_emitted,
+                diagnostics.compile.commands_emitted,
+                diagnostics.compile.cached_chunks,
                 self.last_frame_error.is_some(),
             ),
         );
@@ -667,19 +704,12 @@ impl Engine {
             self.scheduler.runtime.try_borrow_mut().is_ok(),
             "frame passes leaked a runtime borrow across unwind"
         );
-        // Complete a reload executed at frame start with what the passes actually did.
-        // A panicking pass leaves zeros (the tree state is suspect; impact is meaningless).
-        if let Some(mut report) = pending_report {
+        if let Some(mut report) = context.pending_report {
             if self.last_frame_error.is_none() {
                 report.laid_out = stats.laid_out;
                 report.nodes_dirtied = stats.nodes_dirtied;
-                report.damage_rects = diag.spatial.damaged_rects.len();
+                report.damage_rects = diagnostics.spatial.damaged_rects.len();
             }
-            // One line per reload frame saying what the engine actually did with the
-            // new tree: `new_cmds`/`cached` tells whether compile re-emitted content
-            // or replayed retained chunks; `damage` tells whether the repaint was
-            // even requested. A changed fill with `new_cmds=0` means the scene kept
-            // stale commands; `damage=0` means the backend was never asked.
             tracing::info!(
                 "riode: hot-reload frame [{}] laid_out={} dirtied={} damage={} \
                  new_cmds={} cached_chunks={} layers={} mat_draws={} in {:.1}ms{}",
@@ -687,10 +717,10 @@ impl Engine {
                 report.laid_out,
                 report.nodes_dirtied,
                 report.damage_rects,
-                diag.compile.commands_emitted,
-                diag.compile.cached_chunks,
-                diag.compile.layers_opened,
-                diag.compile.surface_draws,
+                diagnostics.compile.commands_emitted,
+                diagnostics.compile.cached_chunks,
+                diagnostics.compile.layers_opened,
+                diagnostics.compile.surface_draws,
                 report.duration.as_secs_f64() * 1000.0,
                 report
                     .error
@@ -700,7 +730,6 @@ impl Engine {
             );
             self.hot_reload.record_report(&report);
         }
-
         // Everything present now is compiled content; extension overlays are
         // appended after this call and dropped by `begin_overlay` next frame.
         self.overlay_base = self.scene.chunks.len();
@@ -708,7 +737,7 @@ impl Engine {
         FrameReport {
             stats,
             layers: self.collect_dirtied_layers(),
-            diagnostics: diag,
+            diagnostics,
         }
     }
 
