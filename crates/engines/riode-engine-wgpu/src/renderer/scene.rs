@@ -76,6 +76,14 @@ impl WgpuRenderer {
                 measure_renderer_timing,
             },
         );
+        let plan = self.batch.plan();
+        riode::runtime::frame_trace::event(
+            "raster.plan",
+            format_args!(
+                "draws_before={} draws_after={} merged={}",
+                plan.draws_before, plan.draws_after, plan.reordered
+            ),
+        );
         let (upload_bytes, upload_cpu_ns) = self.flush_uploads(measure_renderer_timing);
         let encode_submit_cpu_ns = self.encode_scene(
             base_color,

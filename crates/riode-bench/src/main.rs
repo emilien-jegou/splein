@@ -340,301 +340,292 @@ fn run_show(
         metrics,
         fail_on_regression,
     } = options;
-            let target = resolve_show_target(&path, manifest, session)?;
-            let target = match target {
-                ShowTarget::Run(run) => {
-                    show_run(
-                        session,
-                        &run,
-                        if json {
-                            cli::OutputFormat::Json
-                        } else {
-                            cli::OutputFormat::Text
-                        },
-                    )?;
-                    return Ok(());
-                }
-                target => target,
-            };
-            let target = match target {
-                ShowTarget::Report(report_id) => {
-                    let report = manifest
-                        .reports
-                        .iter()
-                        .find(|report| report.id == report_id)
-                        .expect("resolved report exists");
-                    run_report(
-                        session,
-                        report,
-                        if json {
-                            cli::OutputFormat::Json
-                        } else {
-                            cli::OutputFormat::Text
-                        },
-                    )?;
-                    return Ok(());
-                }
-                target => target,
-            };
-            let (scenario, namespace, reports_only, include_reports) = match target {
-                ShowTarget::Reports(namespace) => (None, Some(namespace), true, true),
-                ShowTarget::View {
-                    scenario,
-                    namespace,
-                    include_reports,
-                } => (scenario, namespace, false, include_reports),
-                ShowTarget::Run(_) | ShowTarget::Report(_) => unreachable!(),
-            };
-            let action = || -> Result<(), String> {
-                if reports_only {
-                    let reports = reports_for_namespace(manifest, namespace.as_deref());
-                    if reports.is_empty() {
-                        return Err(format!(
-                            "no reports configured for namespace {:?}",
-                            namespace.as_deref().unwrap_or_default()
-                        ));
-                    }
-                    for report in reports {
-                        run_report(session, report, cli::OutputFormat::Text)?;
-                    }
-                    return Ok(());
-                }
-                let requested_parameters = parse_parameter_selectors(&parameters)?;
-                let Some(scenario) = scenario.as_deref() else {
-                    let selected: Vec<_> = manifest
-                        .scenarios
-                        .iter()
-                        .filter(|item| {
-                            namespace.as_deref().is_none_or(|namespace| {
-                                item.namespace.as_deref() == Some(namespace)
-                            })
-                        })
-                        .filter(|item| {
-                            tags.iter()
-                                .all(|tag| item.tags.iter().any(|known| known == tag))
-                        })
-                        .filter(|item| {
-                            requested_parameters
-                                .keys()
-                                .all(|name| item.parameters.contains_key(name))
-                        })
-                        .cloned()
-                        .collect();
-                    if selected.is_empty() {
-                        return Err(format!("no scenarios match tags [{}]", tags.join(", ")));
-                    }
-                    if let Some(selector) = diff.as_deref() {
-                        if selector != "@last" {
-                            return Err(
+    let target = resolve_show_target(&path, manifest, session)?;
+    let target = match target {
+        ShowTarget::Run(run) => {
+            show_run(
+                session,
+                &run,
+                if json {
+                    cli::OutputFormat::Json
+                } else {
+                    cli::OutputFormat::Text
+                },
+            )?;
+            return Ok(());
+        }
+        target => target,
+    };
+    let target = match target {
+        ShowTarget::Report(report_id) => {
+            let report = manifest
+                .reports
+                .iter()
+                .find(|report| report.id == report_id)
+                .expect("resolved report exists");
+            run_report(
+                session,
+                report,
+                if json {
+                    cli::OutputFormat::Json
+                } else {
+                    cli::OutputFormat::Text
+                },
+            )?;
+            return Ok(());
+        }
+        target => target,
+    };
+    let (scenario, namespace, reports_only, include_reports) = match target {
+        ShowTarget::Reports(namespace) => (None, Some(namespace), true, true),
+        ShowTarget::View {
+            scenario,
+            namespace,
+            include_reports,
+        } => (scenario, namespace, false, include_reports),
+        ShowTarget::Run(_) | ShowTarget::Report(_) => unreachable!(),
+    };
+    let action = || -> Result<(), String> {
+        if reports_only {
+            let reports = reports_for_namespace(manifest, namespace.as_deref());
+            if reports.is_empty() {
+                return Err(format!(
+                    "no reports configured for namespace {:?}",
+                    namespace.as_deref().unwrap_or_default()
+                ));
+            }
+            for report in reports {
+                run_report(session, report, cli::OutputFormat::Text)?;
+            }
+            return Ok(());
+        }
+        let requested_parameters = parse_parameter_selectors(&parameters)?;
+        let Some(scenario) = scenario.as_deref() else {
+            let selected: Vec<_> = manifest
+                .scenarios
+                .iter()
+                .filter(|item| {
+                    namespace
+                        .as_deref()
+                        .is_none_or(|namespace| item.namespace.as_deref() == Some(namespace))
+                })
+                .filter(|item| {
+                    tags.iter()
+                        .all(|tag| item.tags.iter().any(|known| known == tag))
+                })
+                .filter(|item| {
+                    requested_parameters
+                        .keys()
+                        .all(|name| item.parameters.contains_key(name))
+                })
+                .cloned()
+                .collect();
+            if selected.is_empty() {
+                return Err(format!("no scenarios match tags [{}]", tags.join(", ")));
+            }
+            if let Some(selector) = diff.as_deref() {
+                if selector != "@last" {
+                    return Err(
                             "suite-wide stats currently supports only `--diff @last`; compare a named scenario for a revision diff"
                                 .into(),
                         );
-                        }
-                        print_all_stats_diff(
-                            session,
-                            &selected,
-                            &requested_parameters,
-                            CompareThresholds {
-                                exploratory,
-                                noise_floor_percent,
-                                fail_on_regression,
-                                critical_pct: manifest.thresholds.critical_pct,
-                            },
-                            directions,
-                        )?;
-                    } else {
-                        print_all_stats(session, &selected, &requested_parameters)?;
-                        if include_reports {
-                            let reports: Vec<_> =
-                                reports_for_namespace(manifest, namespace.as_deref())
-                                    .into_iter()
-                                    .filter(|report| !report.overview_metrics.is_empty())
-                                    .collect();
-                            for report in reports {
-                                run_report_overview(session, report)?;
-                            }
-                        }
-                    }
-                    return Ok(());
-                };
-                let metrics_were_selected = !metrics.is_empty();
-                let scenario_definition = manifest
-                    .scenarios
-                    .iter()
-                    .find(|item| item.id == scenario)
-                    .ok_or_else(|| {
-                        format!(
-                            "unknown scenario ID {scenario:?}; use `scenarios` to list scenarios"
-                        )
-                    })?;
-                if !tags
-                    .iter()
-                    .all(|tag| scenario_definition.tags.contains(tag))
-                {
-                    return Err(format!(
-                        "scenario {scenario:?} does not match all requested tags"
-                    ));
                 }
-                let parameter_combinations =
-                    selected_parameter_combinations(scenario_definition, &requested_parameters)?;
-                if parameter_combinations.len() != 1 {
-                    if !metrics.is_empty() {
-                        return Err(
-                        "selecting custom metrics is not supported in a multi-parameter overview"
-                            .into(),
-                    );
+                print_all_stats_diff(
+                    session,
+                    &selected,
+                    &requested_parameters,
+                    CompareThresholds {
+                        exploratory,
+                        noise_floor_percent,
+                        fail_on_regression,
+                        critical_pct: manifest.thresholds.critical_pct,
+                    },
+                    directions,
+                )?;
+            } else {
+                print_all_stats(session, &selected, &requested_parameters)?;
+                if include_reports {
+                    let reports: Vec<_> = reports_for_namespace(manifest, namespace.as_deref())
+                        .into_iter()
+                        .filter(|report| !report.overview_metrics.is_empty())
+                        .collect();
+                    for report in reports {
+                        run_report_overview(session, report)?;
                     }
-                    match diff.as_deref() {
-                        None => print_all_stats(
-                            session,
-                            std::slice::from_ref(scenario_definition),
-                            &requested_parameters,
-                        )?,
-                        Some("@last") => print_all_stats_diff(
-                            session,
-                            std::slice::from_ref(scenario_definition),
-                            &requested_parameters,
-                            CompareThresholds {
-                                exploratory,
-                                noise_floor_percent,
-                                fail_on_regression,
-                                critical_pct: manifest.thresholds.critical_pct,
-                            },
-                            directions,
-                        )?,
-                        Some(_) => {
-                            return Err(
+                }
+            }
+            return Ok(());
+        };
+        let metrics_were_selected = !metrics.is_empty();
+        let scenario_definition = manifest
+            .scenarios
+            .iter()
+            .find(|item| item.id == scenario)
+            .ok_or_else(|| {
+                format!("unknown scenario ID {scenario:?}; use `scenarios` to list scenarios")
+            })?;
+        if !tags
+            .iter()
+            .all(|tag| scenario_definition.tags.contains(tag))
+        {
+            return Err(format!(
+                "scenario {scenario:?} does not match all requested tags"
+            ));
+        }
+        let parameter_combinations =
+            selected_parameter_combinations(scenario_definition, &requested_parameters)?;
+        if parameter_combinations.len() != 1 {
+            if !metrics.is_empty() {
+                return Err(
+                    "selecting custom metrics is not supported in a multi-parameter overview"
+                        .into(),
+                );
+            }
+            match diff.as_deref() {
+                None => print_all_stats(
+                    session,
+                    std::slice::from_ref(scenario_definition),
+                    &requested_parameters,
+                )?,
+                Some("@last") => print_all_stats_diff(
+                    session,
+                    std::slice::from_ref(scenario_definition),
+                    &requested_parameters,
+                    CompareThresholds {
+                        exploratory,
+                        noise_floor_percent,
+                        fail_on_regression,
+                        critical_pct: manifest.thresholds.critical_pct,
+                    },
+                    directions,
+                )?,
+                Some(_) => {
+                    return Err(
                             "multi-parameter scenario comparisons currently support only `--diff @last`"
                                 .into(),
                         );
-                        }
-                    }
-                    return Ok(());
                 }
-                let scenario_parameters = parameter_combinations[0].clone();
-                let metrics = if metrics.is_empty() {
-                    let mut defaults =
-                        vec![scenario_definition.primary_metric.metric.id().to_owned()];
-                    let startup_metric = config::MetricId::SystemProcessStartToFirstRenderNs.id();
-                    if scenario_definition
-                        .demanded_metrics
-                        .iter()
-                        .any(|metric| metric.id() == startup_metric)
-                    {
-                        defaults.push(startup_metric.to_owned());
-                    }
-                    defaults
-                } else {
-                    metrics
-                };
-                match diff.as_deref() {
-                    None => {
-                        let groups =
-                            complete_scenario_run_groups(session, scenario, &scenario_parameters)?;
-                        let latest = groups.last().ok_or_else(|| {
-                            format!("no complete repetition group found for scenario {scenario:?}")
-                        })?;
-                        print_scenario_stats(ScenarioReport {
-                            session,
-                            scenario,
-                            run_ids: latest,
-                            requested_metrics: &metrics,
-                            primary_metric: &scenario_definition.primary_metric,
-                            scenario_parameters: &scenario_parameters,
-                            metrics_were_selected,
-                        })?;
-                    }
-                    Some("@last") => {
-                        let groups =
-                            complete_scenario_run_groups(session, scenario, &scenario_parameters)?;
-                        if groups.len() < 2 {
-                            return Err(format!(
+            }
+            return Ok(());
+        }
+        let scenario_parameters = parameter_combinations[0].clone();
+        let metrics = if metrics.is_empty() {
+            let mut defaults = vec![scenario_definition.primary_metric.metric.id().to_owned()];
+            let startup_metric = config::MetricId::SystemProcessStartToFirstRenderNs.id();
+            if scenario_definition
+                .demanded_metrics
+                .iter()
+                .any(|metric| metric.id() == startup_metric)
+            {
+                defaults.push(startup_metric.to_owned());
+            }
+            defaults
+        } else {
+            metrics
+        };
+        match diff.as_deref() {
+            None => {
+                let groups = complete_scenario_run_groups(session, scenario, &scenario_parameters)?;
+                let latest = groups.last().ok_or_else(|| {
+                    format!("no complete repetition group found for scenario {scenario:?}")
+                })?;
+                print_scenario_stats(ScenarioReport {
+                    session,
+                    scenario,
+                    run_ids: latest,
+                    requested_metrics: &metrics,
+                    primary_metric: &scenario_definition.primary_metric,
+                    scenario_parameters: &scenario_parameters,
+                    metrics_were_selected,
+                })?;
+            }
+            Some("@last") => {
+                let groups = complete_scenario_run_groups(session, scenario, &scenario_parameters)?;
+                if groups.len() < 2 {
+                    return Err(format!(
                             "stats --diff @last needs two complete repetition groups for {scenario:?}; found {}",
                             groups.len()
                         ));
-                        }
-                        let candidate = groups[groups.len() - 1].clone();
-                        let baseline = groups[groups.len() - 2].clone();
-                        println!(
-                            "Scenario: {scenario} [{}] | primary metric {} ({})",
-                            display_parameters(&scenario_parameters),
-                            scenario_definition.primary_metric.metric.id(),
-                            scenario_definition.primary_metric.statistic
-                        );
-                        if candidate.len() >= 3 {
-                            compare_repeated_runs(CompareRequest {
-                                session,
-                                baseline_ids: &baseline,
-                                candidate_ids: &candidate,
+                }
+                let candidate = groups[groups.len() - 1].clone();
+                let baseline = groups[groups.len() - 2].clone();
+                println!(
+                    "Scenario: {scenario} [{}] | primary metric {} ({})",
+                    display_parameters(&scenario_parameters),
+                    scenario_definition.primary_metric.metric.id(),
+                    scenario_definition.primary_metric.statistic
+                );
+                if candidate.len() >= 3 {
+                    compare_repeated_runs(CompareRequest {
+                        session,
+                        baseline_ids: &baseline,
+                        candidate_ids: &candidate,
+                        exploratory,
+                        noise_floor_percent,
+                        fail_on_regression,
+                        critical_pct: manifest.thresholds.critical_pct,
+                        requested_metrics: &metrics,
+                        statistic: scenario_definition.primary_metric.statistic.as_str(),
+                        directions,
+                    })?;
+                } else {
+                    compare_small_run_groups(
+                        session,
+                        &baseline,
+                        &candidate,
+                        ComparePolicy {
+                            thresholds: CompareThresholds {
                                 exploratory,
                                 noise_floor_percent,
                                 fail_on_regression,
                                 critical_pct: manifest.thresholds.critical_pct,
-                                requested_metrics: &metrics,
-                                statistic: scenario_definition.primary_metric.statistic.as_str(),
-                                directions,
-                            })?;
-                        } else {
-                            compare_small_run_groups(
-                                session,
-                                &baseline,
-                                &candidate,
-                                ComparePolicy {
-                                    thresholds: CompareThresholds {
-                                        exploratory,
-                                        noise_floor_percent,
-                                        fail_on_regression,
-                                        critical_pct: manifest.thresholds.critical_pct,
-                                    },
-                                    statistic: scenario_definition
-                                        .primary_metric
-                                        .statistic
-                                        .as_str(),
-                                    directions,
-                                },
-                                &metrics,
-                            )?;
-                        }
-                    }
-                    Some(other) => {
-                        compare_reference(ReferenceRequest {
-                            current_manifest: manifest,
+                            },
+                            statistic: scenario_definition.primary_metric.statistic.as_str(),
                             directions,
-                            current_manifest_file: manifest_file,
-                            session,
-                            git_ref: other,
-                            scenario_id: scenario,
-                            exploratory,
-                            noise_floor_percent,
-                            fail_on_regression,
-                            critical_pct: manifest.thresholds.critical_pct,
-                            requested_metrics: &metrics,
-                            selected_parameters: Some(vec![scenario_parameters.clone()]),
-                        })?;
-                    }
+                        },
+                        &metrics,
+                    )?;
                 }
-                Ok(())
-            };
-            if json {
-                let (_, output) = capture_stdout(action)?;
-                match serde_json::from_str::<serde_json::Value>(&output) {
-                    Ok(value) => println!(
-                        "{}",
-                        serde_json::to_string_pretty(&value).map_err(|error| error.to_string())?
-                    ),
-                    Err(_) => println!(
-                        "{}",
-                        serde_json::to_string_pretty(&serde_json::json!({
-                            "type": "riode-bench-stats-text",
-                            "output": output,
-                        }))
-                        .map_err(|error| error.to_string())?
-                    ),
-                }
-            } else {
-                action()?;
             }
-        
+            Some(other) => {
+                compare_reference(ReferenceRequest {
+                    current_manifest: manifest,
+                    directions,
+                    current_manifest_file: manifest_file,
+                    session,
+                    git_ref: other,
+                    scenario_id: scenario,
+                    exploratory,
+                    noise_floor_percent,
+                    fail_on_regression,
+                    critical_pct: manifest.thresholds.critical_pct,
+                    requested_metrics: &metrics,
+                    selected_parameters: Some(vec![scenario_parameters.clone()]),
+                })?;
+            }
+        }
+        Ok(())
+    };
+    if json {
+        let (_, output) = capture_stdout(action)?;
+        match serde_json::from_str::<serde_json::Value>(&output) {
+            Ok(value) => println!(
+                "{}",
+                serde_json::to_string_pretty(&value).map_err(|error| error.to_string())?
+            ),
+            Err(_) => println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "type": "riode-bench-stats-text",
+                    "output": output,
+                }))
+                .map_err(|error| error.to_string())?
+            ),
+        }
+    } else {
+        action()?;
+    }
+
     Ok(())
 }
 

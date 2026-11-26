@@ -6,6 +6,9 @@ use super::imports::*;
 
 use super::{LayerStackEntry, Op};
 
+#[path = "batch/plan.rs"]
+mod plan;
+
 /// Emission context: batched verts + ordered ops.
 pub(crate) struct Batch {
     pub clip: ClipStack,
