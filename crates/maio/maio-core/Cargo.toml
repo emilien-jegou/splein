@@ -12,3 +12,5 @@ blake3 = { workspace = true }
 postcard = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
+
+[lints]

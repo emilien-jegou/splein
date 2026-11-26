@@ -96,3 +96,5 @@ rawtext-stable-hack-module = []
 level = "allow"
 priority = 0
 check-cfg = ["cfg(rstml_signal_nightly)"]
+
+[lints]

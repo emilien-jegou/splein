@@ -20,7 +20,7 @@ watch = ["crates/"]
 
 
 [jobs.guardrails]
-command = ["python3", "scripts/guardrails.py", "--check"]
+command = ["cargo", "xtask", "guardrails", "check"]
 watch = ["crates/", "examples/", "bench/", "plugins/", "scripts/"]
 kill = ["SIGTERM"]
 
@@ -30,7 +30,7 @@ watch = ["crates/", "examples/", "bench/", "plugins/"]
 kill = ["SIGTERM"]
 
 [jobs.clippy-ratchet]
-command = ["python3", "scripts/clippy-ratchet.py", "--check"]
+command = ["cargo", "xtask", "clippy", "check"]
 watch = ["crates/", "examples/", "bench/", "plugins/", "scripts/"]
 kill = ["SIGTERM"]
 

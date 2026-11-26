@@ -15,6 +15,7 @@
 !.gitignore
 !Cargo.lock
 !Cargo.toml
+!clippy.toml
 !README.md
 !devenv.nix
 !AGENTS.md

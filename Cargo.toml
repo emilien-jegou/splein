@@ -12,6 +12,7 @@ members = [
   "crates/core/riode-shared",
   "crates/engines/riode-engine-wgpu",
   "crates/riode-bench",
+  "crates/xtask",
   "crates/maio/*",
   "plugins/riode-shader-glue",
   "bench/*",

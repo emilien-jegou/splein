@@ -1,0 +1,11 @@
+# Workspace-wide Clippy thresholds. These encode the engineering standards in
+# .agents/coding-style.md and the module/SLAP audit in architectural-research.md.
+#
+# Functions with 5+ parameters must take a `bon` builder instead.
+too-many-arguments-threshold = 5
+# A function over 100 lines is mixing abstraction levels; split it.
+too-many-lines-threshold = 100
+# Cognitive complexity grows faster than line count in nested orchestration.
+cognitive-complexity-threshold = 25
+# Type complexity: prefer a named builder/DTO over nested generics/tuples.
+type-complexity-threshold = 250

@@ -8,18 +8,18 @@ Run locally:
 
 ```bash
 cargo clippy --workspace --all-targets
-python3 scripts/guardrails.py --check
-python3 scripts/clippy-ratchet.py --check
+cargo xtask guardrails check
+cargo xtask clippy check
 ```
 
 `scripts/guardrails-baseline.txt` records the existing structural debt.
 `--check` fails only on **new** violations; remove an entry when its file is
 fixed. Update it deliberately with
-`python3 scripts/guardrails.py --update-baseline` (review the diff — it is an
+`cargo xtask guardrails update` (review the diff — it is an
 architectural decision, not a formality).
 
 `scripts/clippy-baseline.json` is the same ratchet for lint counts:
-`clippy-ratchet.py` runs workspace Clippy, counts every lint code, and fails if
+`cargo xtask clippy check` runs workspace Clippy, counts every lint code, and fails if
 any code got noisier. It lets the 1k existing warnings be burned down without
 blocking work, while new violations fail immediately.
 
@@ -34,13 +34,13 @@ Every `.rs` file starts with:
 ```
 
 (or a `//!` module doc for module roots). Enforced by
-`guardrails.py:responsibility`.
+`cargo xtask guardrails check: responsibility`.
 
 ### R2 — hard 250-code-line file limit
 
 A file over 250 **code** lines is procedural spillover (blank lines, `//`
 comments and `///`/`//!` doc comments are excluded). Split along the domain
-boundaries, not by line count. Enforced by `guardrails.py:file-length`.
+boundaries, not by line count. Enforced by `cargo xtask guardrails check: file-length`.
 When a file must stay (generated code, data tables), baseline it with a reason
 in review.
 
@@ -75,7 +75,7 @@ For a module folder `foo/` with `foo/mod.rs`:
   dependency from outside `foo/` (and `super::sibling` for siblings, not
   `crate::foo::sibling`).
 
-Enforced by `guardrails.py:module-import`, `mod-imports`, and `internal-path`.
+Enforced by `cargo xtask guardrails check: module-import, mod-imports, internal-path`.
 `use super::imports::*` is deliberate; `clippy::wildcard_imports` is not
 enabled.
 
@@ -110,7 +110,7 @@ should be named or boxed.
 
 ### R16 — clippy ratchet
 
-`scripts/clippy-ratchet.py --check` fails if any lint code produces more
+`cargo xtask clippy check` fails if any lint code produces more
 warnings than `scripts/clippy-baseline.json`. Burn down the baseline; never
 raise it without a review note. This covers the enabled lints in R3/R4/R7/R8
 and the default `clippy::all` set.

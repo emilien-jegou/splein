@@ -13,3 +13,5 @@ rayon = { workspace = true }
 blake3 = { workspace = true }
 tracing = { workspace = true }
 thiserror = { workspace = true }
+
+[lints]
