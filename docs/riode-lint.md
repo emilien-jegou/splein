@@ -13,25 +13,22 @@ project. The Riode workspace consumes it through `riode-project-lint`.
 ```bash
 # from this repository
 cargo run -p riode-lint -- --help
-cargo run -p riode-lint -- check
+cargo run -p riode-lint --
 
 # once published / installed
 cargo install --path crates/riode-lint
-riode-lint check
+riode-lint
 ```
 
-Commands:
+One command:
 
 ```text
-riode-lint [--config PATH] [check|update|report]
-riode-lint [--config PATH] policy [check|update|report]
-riode-lint [--config PATH] clippy [check|update]
+riode-lint [--config PATH] [--update|--report]
 ```
 
-- `check` runs the structural policy checks **and** the Clippy ratchet.
-- `update` rewrites both baselines. Review the diff.
-- `report` prints structural counts without failing.
-- `policy` / `clippy` select one half.
+- no flag: run the structural policy checks **and** the Clippy ratchet.
+- `--update`: rewrite both baselines (review the diff).
+- `--report`: print structural counts without failing.
 
 If `riode-lint.toml` is absent, the engine uses conservative defaults
 (`roots = ["src"]`, 250 code lines, no header rule).
@@ -71,13 +68,13 @@ Every `.rs` file starts with:
 ```
 
 (or a `//!` module doc for module roots). Enforced by
-`cargo riode-lint policy check: responsibility`.
+riode-lint: responsibility.
 
 ### R2 — hard 250-code-line file limit
 
 A file over 250 **code** lines is procedural spillover (blank lines, `//`
 comments and `///`/`//!` doc comments are excluded). Split along the domain
-boundaries, not by line count. Enforced by `cargo riode-lint policy check: file-length`.
+boundaries, not by line count. Enforced by riode-lint: file-length.
 When a file must stay (generated code, data tables), baseline it with a reason
 in review.
 
@@ -112,7 +109,7 @@ For a module folder `foo/` with `foo/mod.rs`:
   dependency from outside `foo/` (and `super::sibling` for siblings, not
   `crate::foo::sibling`).
 
-Enforced by `cargo riode-lint policy check: module-import, mod-imports, internal-path`.
+Enforced by riode-lint: module-import, mod-imports, internal-path.
 `use super::imports::*` is deliberate; `clippy::wildcard_imports` is not
 enabled.
 
@@ -147,7 +144,7 @@ should be named or boxed.
 
 ### R16 — clippy ratchet
 
-`cargo riode-lint clippy check` fails if any lint code produces more
+`cargo riode-lint` fails if any lint code produces more
 warnings than `scripts/riode-lint-clippy-baseline.json`. Burn down the baseline; never
 raise it without a review note. This covers the enabled lints in R3/R4/R7/R8
 and the default `clippy::all` set.
@@ -238,7 +235,7 @@ dependency bans) can later be added as Dylint lints and orchestrated by
 Riode's concrete policy lives in `riode-project-lint.toml` and is run with:
 
 ```bash
-cargo riode-project-lint check
+cargo riode-project-lint
 ```
 
 See `docs/riode-project-lint.md` for the workspace-specific rules and

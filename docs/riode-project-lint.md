@@ -7,16 +7,13 @@ only supplies the Riode policy and the two baselines.
 Run:
 
 ```bash
-cargo riode-project-lint check          # policy + Clippy ratchet
-cargo riode-project-lint policy check   # structural policy only
-cargo riode-project-lint clippy check   # Clippy ratchet only
+cargo riode-project-lint          # policy + Clippy ratchet
 ```
 
-Update baselines deliberately (review the diff):
+Update both baselines deliberately (review the diff):
 
 ```bash
-cargo riode-project-lint policy update
-cargo riode-project-lint clippy update
+cargo riode-project-lint --update
 ```
 
 ## Policy

@@ -20,18 +20,13 @@ watch = ["crates/"]
 
 
 [jobs.riode-lint]
-command = ["cargo", "riode-project-lint", "check"]
+command = ["cargo", "riode-project-lint"]
 watch = ["crates/", "examples/", "bench/", "plugins/", "scripts/"]
 kill = ["SIGTERM"]
 
 [jobs.clippy]
 command = ["cargo", "clippy", "--workspace", "--all-targets"]
 watch = ["crates/", "examples/", "bench/", "plugins/"]
-kill = ["SIGTERM"]
-
-[jobs.riode-lint-clippy]
-command = ["cargo", "riode-project-lint", "clippy", "check"]
-watch = ["crates/", "examples/", "bench/", "plugins/", "scripts/"]
 kill = ["SIGTERM"]
 
 [keybindings]

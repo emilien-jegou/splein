@@ -8,7 +8,7 @@ Find fundamental, structural API and design smells in this codebase that lead to
 
 Automated enforcement lives in **`riode-lint`** (distributable engine) and
 **`riode-project-lint`** (the Riode workspace policy/config). Run
-`cargo riode-project-lint check` before handing work back.
+`cargo riode-project-lint` before handing work back.
 
 - Pay particular attention to interface choices. Catch early any interface that invites confusion or produces a weird, clunky API.
 - Be harshly critical. Drastic refactors are allowed.
