@@ -60,6 +60,24 @@ fn scissor_details(scissor: &Option<ResolvedRect>, sw: u32, sh: u32) -> String {
     format!("requested={requested:?} viewport=({sw}, {sh}) pixels={pixels:?}")
 }
 
+fn trace_after_children(
+    index: usize,
+    region: &ResolvedRect,
+    scissor: &Option<ResolvedRect>,
+    trace: &RasterTrace<'_>,
+) {
+    let target = trace.target();
+    let target_size = format!("{}x{}", trace.sw, trace.sh);
+    riode::runtime::frame_trace::event(
+        "raster.op",
+        format_args!(
+            "index={index} kind=after_children target={target} target_size={target_size} region={region:?} scissor={scissor:?} {} applied_scissor={:?}",
+            scissor_details(scissor, trace.sw, trace.sh),
+            trace.applied_scissor,
+        ),
+    );
+}
+
 pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
     let target = trace.target();
     let target_size = format!("{}x{}", trace.sw, trace.sh);
@@ -104,16 +122,7 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
         }
         Op::AfterChildren {
             region, scissor, ..
-        } => {
-            riode::runtime::frame_trace::event(
-                "raster.op",
-                format_args!(
-                    "index={index} kind=after_children target={target} target_size={target_size} region={region:?} scissor={scissor:?} {} applied_scissor={:?}",
-                    scissor_details(scissor, trace.sw, trace.sh),
-                    trace.applied_scissor,
-                ),
-            );
-        }
+        } => trace_after_children(index, region, scissor, &trace),
         Op::Glyphs {
             start,
             count,

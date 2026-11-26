@@ -66,6 +66,12 @@ struct LayerBegin<'a> {
     paint: &'a LayerPaint,
 }
 
+struct OverlayOp<'a> {
+    region: &'a ResolvedRect,
+    paint: &'a LayerPaint,
+    scissor: &'a Option<ResolvedRect>,
+}
+
 struct SurfaceOp<'a> {
     region: &'a ResolvedRect,
     underlay: &'a ResolvedRect,
@@ -239,11 +245,14 @@ impl<'a> ScenePassExecutor<'a> {
     fn after_children(
         &mut self,
         state: &mut DrawState<'a>,
-        region: &ResolvedRect,
-        paint: &LayerPaint,
-        scissor: &Option<ResolvedRect>,
+        op: OverlayOp<'_>,
         runner: &MaterialRunner<'_>,
     ) {
+        let OverlayOp {
+            region,
+            paint,
+            scissor,
+        } = op;
         let previous = &mut state.scissor;
         let (sw, sh) = (self.sw, self.sh);
         let p = state.pass.as_mut().unwrap();
@@ -450,7 +459,15 @@ impl<'a> ScenePassExecutor<'a> {
                     region,
                     paint,
                     scissor,
-                } => self.after_children(&mut state, region, paint, scissor, &runner),
+                } => self.after_children(
+                    &mut state,
+                    OverlayOp {
+                        region,
+                        paint,
+                        scissor,
+                    },
+                    &runner,
+                ),
                 Op::Glyphs {
                     start,
                     count,

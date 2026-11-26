@@ -1,6 +1,6 @@
 // Single responsibility: Node tree visual bounds evaluation, framing, and command emission.
 
-use crate::foundation::{Point, ResolvedRect, Transform};
+use crate::foundation::{LayerPaint, Point, ResolvedRect, Transform};
 use crate::pipeline::compile::counters::CompileCounters;
 use crate::pipeline::compile::emit::{
     emit_node_content, enter_node_frame, exit_node_frame, NodeLayer,
@@ -8,6 +8,23 @@ use crate::pipeline::compile::emit::{
 use crate::scene::{LayerId, SceneChunk};
 use crate::tree::{DirtyFlags, NodeId};
 use crate::tree::{LayoutNode, TreeArena};
+
+fn layer_decision(
+    paint: &LayerPaint,
+    node_has_layer: bool,
+    has_context_child: bool,
+) -> (bool, bool, Option<LayerPaint>) {
+    let has_overlay = paint.after_children.is_some();
+    // `after_children` can stay in-pass only when every child is emitted
+    // inline: a separate child chunk would paint after this overlay.
+    let needs_layer =
+        node_has_layer || paint.requires_isolation() || (has_overlay && has_context_child);
+    let mut enter_paint = paint.clone();
+    enter_paint.after_children = None;
+    let direct_paint = !needs_layer && !enter_paint.is_empty();
+    let overlay = (has_overlay && !needs_layer).then(|| paint.clone());
+    (needs_layer, direct_paint, overlay)
+}
 
 fn should_cull(
     node: &LayoutNode,
@@ -124,15 +141,8 @@ pub fn compile_node_hierarchy(
         let child = arena.get(child_id);
         child.creates_stacking_context() || isolates || child.style.clip || child.style.is_absolute
     });
-    let has_overlay = paint.after_children.is_some();
-    // `after_children` can stay in-pass only when every child is emitted
-    // inline: a separate child chunk would paint after this overlay.
-    let needs_layer =
-        node_has_layer || paint.requires_isolation() || (has_overlay && has_context_child);
-    let mut enter_paint = paint.clone();
-    enter_paint.after_children = None;
-    let direct_paint = !needs_layer && !enter_paint.is_empty();
-    let overlay = (has_overlay && !needs_layer).then(|| paint.clone());
+    let (needs_layer, direct_paint, overlay) =
+        layer_decision(&paint, node_has_layer, has_context_child);
     if needs_layer {
         counters.layers_opened += 1;
     } else if direct_paint {
