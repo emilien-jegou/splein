@@ -390,6 +390,17 @@ pub(crate) struct ScenePassExecutor<'a> {
 }
 
 impl<'a> ScenePassExecutor<'a> {
+    fn reset_layer_stack(&mut self) {
+        if self.layers.stack.is_empty() {
+            return;
+        }
+        tracing::warn!(
+            open = self.layers.stack.len(),
+            "riode-wgpu: unclosed layer(s) at frame start; resetting executor stack"
+        );
+        self.layers.stack.clear();
+    }
+
     #[instrument(skip_all, fields(ops = %self.batch.ops.len(), sw = %self.sw, sh = %self.sh))]
     pub(crate) fn execute(
         mut self,
@@ -401,13 +412,7 @@ impl<'a> ScenePassExecutor<'a> {
         // return mid-frame) would otherwise route this frame's draws into a
         // stale layer, and a later stray EndLayer would leave `pass` as
         // `None` for the next op's unwrap.
-        if !self.layers.stack.is_empty() {
-            tracing::warn!(
-                open = self.layers.stack.len(),
-                "riode-wgpu: unclosed layer(s) at frame start; resetting executor stack"
-            );
-            self.layers.stack.clear();
-        }
+        self.reset_layer_stack();
         let mut root_layer_regions: Vec<ResolvedRect> = Vec::new();
         let mut kept: Vec<wgpu::BindGroup> = Vec::new();
         let runner = MaterialRunner {
