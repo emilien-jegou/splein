@@ -48,23 +48,23 @@ fn report(label: &str, now: Mem, before: Mem) {
 
 fn main() {
     let base = sample().expect("smaps_rollup");
-    let gpu = pollster::block_on(riode_engine_wgpu::context::WgpuContext::init_headless(
+    let gpu = pollster::block_on(riode_engine_wgpu::WgpuContext::init_headless(
         800, 600,
     ))
     .expect("headless context");
     let context = sample().expect("smaps_rollup");
     println!(
         "adapter          {} ({:?}, {:?})",
-        gpu.adapter_info.name, gpu.adapter_info.backend, gpu.adapter_info.device_type
+        gpu.adapter_info().name, gpu.adapter_info().backend, gpu.adapter_info().device_type
     );
     report("before context", base, base);
     report("context", context, base);
-    let renderer = riode_engine_wgpu::renderer::WgpuRenderer::new(gpu);
+    let renderer = riode_engine_wgpu::WgpuRenderer::new(gpu);
     let renderer_mem = sample().expect("smaps_rollup");
     report("renderer", renderer_mem, context);
     println!(
         "engine GPU bytes: {:.1} MiB",
-        mib(riode_engine_wgpu::report::process_gpu_bytes())
+        mib(riode_engine_wgpu::process_gpu_bytes())
     );
     if let Ok(seconds) = std::env::var("RIODE_PROBE_SLEEP") {
         let seconds = seconds.parse::<u64>().unwrap_or(0);

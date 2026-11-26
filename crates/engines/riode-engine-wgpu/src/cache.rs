@@ -8,7 +8,7 @@
 
 use riode::foundation::ResolvedRect;
 use riode::scene::chunk::SceneChunk;
-use riode::scene::command::{hash_commands, transform_bits, SceneCommand};
+use riode::scene::command::{hash_commands, transform_bits};
 use rustc_hash::FxHashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;

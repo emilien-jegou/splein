@@ -1,8 +1,8 @@
-pub mod buffers;
-pub mod layers;
-pub mod material_runner;
-pub mod readback;
-pub mod scene_pass;
+pub(crate) mod buffers;
+pub(crate) mod layers;
+pub(crate) mod material_runner;
+pub(crate) mod readback;
+pub(crate) mod scene_pass;
 
 mod init;
 mod present;
@@ -21,30 +21,30 @@ use crate::material_pipeline::MaterialPipelineCache;
 use crate::pipeline::Pipelines;
 use crate::renderer::buffers::StagingBuffers;
 use crate::renderer::layers::LayerPool;
-use crate::renderer::readback::ReadbackBuffer;
+pub use readback::ReadbackBuffer;
 use crate::report::{GpuAllocation, GpuMemoryReport};
 
 pub struct WgpuRenderer {
-    pub gpu: WgpuContext,
-    pub pipes: Pipelines,
-    pub batch: Batch,
-    pub atlas: GlyphAtlas,
-    pub raster: GlyphRasterizer,
-    pub buffers: StagingBuffers,
+    pub(crate) gpu: WgpuContext,
+    pub(crate) pipes: Pipelines,
+    pub(crate) batch: Batch,
+    pub(crate) atlas: GlyphAtlas,
+    pub(crate) raster: GlyphRasterizer,
+    pub(crate) buffers: StagingBuffers,
     rect_upload_shadow: Vec<u8>,
     glyph_upload_shadow: Vec<u8>,
     image_upload_shadow: Vec<u8>,
     ortho_upload_shadow: Vec<u8>,
-    pub glyph_bg_linear: wgpu::BindGroup,
-    pub glyph_bg_nearest: wgpu::BindGroup,
+    pub(crate) glyph_bg_linear: wgpu::BindGroup,
+    pub(crate) glyph_bg_nearest: wgpu::BindGroup,
     blit_bg: wgpu::BindGroup,
-    pub images: ImageCache,
-    pub scale: f32,
-    pub chunks: ChunkCache,
-    pub clear_next: bool,
-    pub readback: ReadbackBuffer,
-    pub layers: LayerPool,
-    pub materials: MaterialPipelineCache,
+    pub(crate) images: ImageCache,
+    pub(crate) scale: f32,
+    pub(crate) chunks: ChunkCache,
+    pub(crate) clear_next: bool,
+    pub(crate) readback: ReadbackBuffer,
+    pub(crate) layers: LayerPool,
+    pub(crate) materials: MaterialPipelineCache,
     scroll_scratch: wgpu::Texture,
     /// GPU byte booking for the texture whose handle this struct owns. Driver
     /// objects still belong to wgpu; the booking only keeps the process total
@@ -59,6 +59,18 @@ struct RendererGpuBytes {
 }
 
 impl WgpuRenderer {
+    /// Context for readback/diagnostics (device, queue, target size).
+    #[must_use]
+    pub fn gpu(&self) -> &WgpuContext {
+        &self.gpu
+    }
+
+    /// Current device scale factor used by the renderer.
+    #[must_use]
+    pub fn scale(&self) -> f32 {
+        self.scale
+    }
+
     /// GPU bytes this renderer holds right now: every texture, buffer, and
     /// pipeline it created, persistent target and scroll scratch included.
     #[must_use]

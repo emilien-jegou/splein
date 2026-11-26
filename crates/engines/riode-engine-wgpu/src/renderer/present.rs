@@ -7,7 +7,7 @@ use super::WgpuRenderer;
 
 impl WgpuRenderer {
     #[instrument(skip_all)]
-    pub fn render_frame(
+    pub(crate) fn render_frame(
         &mut self,
         scene: &Scene,
         base_color: Color,

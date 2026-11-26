@@ -17,21 +17,20 @@ mod trace;
 use pass_state::{
     apply_bind_group_cached, apply_pipeline_cached, apply_scissor_cached, erase_pass,
 };
-pub use pass_state::{apply_scissor, scissor_rect};
 use trace::trace_op;
 
 pub struct ScenePassExecutor<'a> {
-    pub gpu: &'a WgpuContext,
-    pub pipes: &'a Pipelines,
-    pub batch: &'a Batch,
-    pub buffers: &'a StagingBuffers,
-    pub layers: &'a mut LayerPool,
-    pub materials: &'a mut MaterialPipelineCache,
-    pub glyph_bg_linear: &'a wgpu::BindGroup,
-    pub glyph_bg_nearest: &'a wgpu::BindGroup,
-    pub scale: f32,
-    pub sw: u32,
-    pub sh: u32,
+    pub(super) gpu: &'a WgpuContext,
+    pub(super) pipes: &'a Pipelines,
+    pub(super) batch: &'a Batch,
+    pub(super) buffers: &'a StagingBuffers,
+    pub(super) layers: &'a mut LayerPool,
+    pub(super) materials: &'a mut MaterialPipelineCache,
+    pub(super) glyph_bg_linear: &'a wgpu::BindGroup,
+    pub(super) glyph_bg_nearest: &'a wgpu::BindGroup,
+    pub(super) scale: f32,
+    pub(super) sw: u32,
+    pub(super) sh: u32,
 }
 
 impl<'a> ScenePassExecutor<'a> {

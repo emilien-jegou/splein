@@ -55,12 +55,12 @@ fn main() {
     let vsc_top: f32 = 28.0 + 96.0 + 20.0 + 8.0 + 24.0 + 110.0 * 4.0 + 16.0 * 4.0;
     let vsc_h: f32 = 110.0;
 
-    let mut renderer = riode_engine_wgpu::renderer::WgpuRenderer::new(
-        pollster::block_on(riode_engine_wgpu::context::WgpuContext::init_headless(w, h))
+    let mut renderer = riode_engine_wgpu::WgpuRenderer::new(
+        pollster::block_on(riode_engine_wgpu::WgpuContext::init_headless(w, h))
             .expect("headless gpu"),
     );
     renderer.set_scale(scale);
-    let mut readback = riode_engine_wgpu::renderer::readback::ReadbackBuffer::new();
+    let mut readback = riode_engine_wgpu::ReadbackBuffer::new();
 
     let base = engine.background();
     let base_rgb = [
@@ -78,7 +78,7 @@ fn main() {
         renderer
             .render_scene_offscreen(engine.scene(), base, engine.current_damage())
             .expect("render");
-        let pixels = readback.readback_rgba8(&renderer.gpu).expect("readback");
+        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
 
         // Weigh the virtual row's band: how much of it is NOT background.
         let (x0, x1) = ((110.0 * scale) as usize, (w as f32 - 24.0 * scale) as usize);

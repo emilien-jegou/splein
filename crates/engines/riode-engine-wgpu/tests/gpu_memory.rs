@@ -4,9 +4,9 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use riode_engine_wgpu::context::WgpuContext;
-use riode_engine_wgpu::renderer::WgpuRenderer;
-use riode_engine_wgpu::report::process_gpu_bytes;
+use riode_engine_wgpu::WgpuContext;
+use riode_engine_wgpu::WgpuRenderer;
+use riode_engine_wgpu::process_gpu_bytes;
 
 /// Serializes GPU-creating tests: they compete for the same driver and the
 /// process-wide byte total.
@@ -36,8 +36,8 @@ fn renderer_report_matches_wgpu_registry_counts() {
         eprintln!("no usable GPU adapter; skipping");
         return;
     };
-    let instance = Arc::clone(&gpu.instance);
-    let backend = gpu.adapter_info.backend;
+    let instance = Arc::clone(&gpu.instance());
+    let backend = gpu.adapter_info().backend;
 
     // Counting starts once the context exists: report counts allocations
     // made from here on, so renderer differences are exactly what it counts.
@@ -87,10 +87,10 @@ fn context_books_its_persistent_target() {
         return;
     };
     let booked = process_gpu_bytes() - live_before;
-    let expected = riode_engine_wgpu::report::texture_bytes(
-        gpu.config.width,
-        gpu.config.height,
-        gpu.config.format,
+    let expected = riode_engine_wgpu::texture_bytes(
+        gpu.config().width,
+        gpu.config().height,
+        gpu.config().format,
     );
     assert_eq!(booked, expected, "context books its own persistent target");
     drop(gpu);

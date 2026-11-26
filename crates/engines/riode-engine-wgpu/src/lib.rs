@@ -1,17 +1,20 @@
-pub mod backend;
-pub mod cache;
-pub mod clip;
-pub mod command;
-pub mod context;
-pub mod glyph;
-pub mod image;
+mod backend;
+mod cache;
+mod clip;
+mod command;
+mod context;
+mod glyph;
+mod image;
+mod material_pipeline;
+mod pipeline;
+mod renderer;
+mod report;
 pub(crate) mod layer_geometry;
-pub mod material_pipeline;
-pub mod pipeline;
-pub mod renderer;
-pub mod report;
 
 pub use backend::WgpuBackend;
+pub use context::WgpuContext;
+pub use renderer::{ReadbackBuffer, WgpuRenderer};
+pub use report::{process_gpu_bytes, texture_bytes, GpuMemoryReport};
 
 use riode::render::BackendError;
 use std::sync::Arc;

@@ -2,13 +2,13 @@
 
 use riode::foundation::ResolvedRect;
 
-pub struct LayerSlot {
-    pub texture: wgpu::Texture,
-    pub view: wgpu::TextureView,
-    pub composite_bg: wgpu::BindGroup,
+pub(crate) struct LayerSlot {
+    pub(crate) texture: wgpu::Texture,
+    pub(crate) view: wgpu::TextureView,
+    pub(crate) composite_bg: wgpu::BindGroup,
 }
 
-pub fn make_filter_slot(
+fn make_filter_slot(
     device: &wgpu::Device,
     filter_layout: &wgpu::BindGroupLayout,
     w: u32,
@@ -49,23 +49,23 @@ pub fn make_filter_slot(
     }
 }
 
-pub struct OpenLayer {
+pub(crate) struct OpenLayer {
     /// Content target for this layer.
-    pub slot: usize,
+    pub(crate) slot: usize,
     /// Backdrop snapshot target, present only for backdrop-reading layers.
     /// Stored rather than derived (`slot + 1`) so a nested layer can never
     /// alias the parent's snapshot.
-    pub backdrop: Option<usize>,
+    pub(crate) backdrop: Option<usize>,
 }
 
-pub struct LayerPool {
-    pub pool: Vec<LayerSlot>,
+pub(crate) struct LayerPool {
+    pub(crate) pool: Vec<LayerSlot>,
     /// Backdrop snapshots, indexed by nesting depth. Kept separate from
     /// content slots so a nested layer can never overwrite its parent's
     /// snapshot, and so non-effect layers allocate no extra texture.
-    pub backdrops: Vec<LayerSlot>,
-    pub stack: Vec<OpenLayer>,
-    pub stale_root_layers: Vec<ResolvedRect>,
+    pub(crate) backdrops: Vec<LayerSlot>,
+    pub(crate) stack: Vec<OpenLayer>,
+    pub(crate) stale_root_layers: Vec<ResolvedRect>,
     /// GPU byte booking per slot, parallel to the pools (slots are never
     /// replaced, only appended and cleared, so they stay aligned).
     booked: Vec<crate::report::GpuAllocation>,

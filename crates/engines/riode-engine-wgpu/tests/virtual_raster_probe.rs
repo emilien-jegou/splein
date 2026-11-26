@@ -16,9 +16,9 @@ use riode::foundation::{Color, DamageRegion, Point, ResolvedRect, ScrollShift};
 use riode::scene::chunk::{InheritedClip, InheritedClips};
 use riode::scene::command::SceneCommand;
 use riode::scene::scene::Scene;
-use riode_engine_wgpu::context::WgpuContext;
-use riode_engine_wgpu::renderer::readback::ReadbackBuffer;
-use riode_engine_wgpu::renderer::WgpuRenderer;
+use riode_engine_wgpu::WgpuContext;
+use riode_engine_wgpu::ReadbackBuffer;
+use riode_engine_wgpu::WgpuRenderer;
 use riode_primitives::Fill;
 
 const W: u32 = 960;
@@ -77,10 +77,10 @@ fn build_scene(offset: f32, rows: std::ops::Range<usize>) -> Scene {
 /// Verbatim replica of WgpuBackend::apply_scroll_shifts (backend.rs:34-88)
 /// operating on the persistent canvas.
 fn shift_frame(renderer: &mut WgpuRenderer, shift: ScrollShift) {
-    let gpu = &renderer.gpu;
-    let scale = renderer.scale;
-    let sw = gpu.config.width as i32;
-    let sh = gpu.config.height as i32;
+    let gpu = &renderer.gpu();
+    let scale = renderer.scale();
+    let sw = gpu.config().width as i32;
+    let sh = gpu.config().height as i32;
     let dx = (shift.delta.x * scale).round() as i32;
     let dy = (shift.delta.y * scale).round() as i32;
     let clip_x = (shift.clip.x * scale).round() as i32;
@@ -109,13 +109,13 @@ fn shift_frame(renderer: &mut WgpuRenderer, shift: ScrollShift) {
         && dst_y + copy_h <= sh
     {
         let mut enc = gpu
-            .device
+            .device()
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("probe-shift"),
             });
         enc.copy_texture_to_texture(
             wgpu::ImageCopyTexture {
-                texture: &gpu.persistent,
+                texture: gpu.persistent(),
                 mip_level: 0,
                 origin: wgpu::Origin3d {
                     x: src_x as u32,
@@ -125,7 +125,7 @@ fn shift_frame(renderer: &mut WgpuRenderer, shift: ScrollShift) {
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::ImageCopyTexture {
-                texture: &gpu.persistent,
+                texture: gpu.persistent(),
                 mip_level: 0,
                 origin: wgpu::Origin3d {
                     x: dst_x as u32,
@@ -140,7 +140,7 @@ fn shift_frame(renderer: &mut WgpuRenderer, shift: ScrollShift) {
                 depth_or_array_layers: 1,
             },
         );
-        gpu.queue.submit(Some(enc.finish()));
+        gpu.queue().submit(Some(enc.finish()));
     }
 }
 
@@ -197,7 +197,7 @@ fn virtual_raster_rows_vanish() {
         renderer
             .render_scene_offscreen(&scene, base, &full)
             .expect("render");
-        let _ = readback.readback_rgba8(&renderer.gpu).expect("readback");
+        let _ = readback.readback_rgba8(&renderer.gpu()).expect("readback");
 
         // Wheel cadence from the measured wheel probe: +80px per frame; the
         // window rebuilds on laid frames (~every 3rd), the others walk the
@@ -245,7 +245,7 @@ fn virtual_raster_rows_vanish() {
             renderer
                 .render_scene_offscreen(&scene, base, &cull)
                 .expect("render");
-            let pixels = readback.readback_rgba8(&renderer.gpu).expect("readback");
+            let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
 
             let mut line = format!(
                 "step={step:>2} off={s:>6.0} laid={laid} chunks={}",

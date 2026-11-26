@@ -15,27 +15,27 @@ use crate::report::{texture_bytes, GpuAllocation};
 pub struct WgpuContext {
     /// Instance handle. Kept for allocation reporting (`generate_report`) and
     /// future device sharing; the adapter/device alone cannot enumerate totals.
-    pub instance: Arc<Instance>,
+    pub(crate) instance: Arc<Instance>,
     /// Retained adapter, so a surface whose capabilities were unavailable at
     /// init (window not mapped) can be configured once it is.
-    pub adapter: wgpu::Adapter,
-    pub device: Arc<Device>,
-    pub queue: Arc<Queue>,
+    pub(crate) adapter: wgpu::Adapter,
+    pub(crate) device: Arc<Device>,
+    pub(crate) queue: Arc<Queue>,
     /// Native window presentation surface. `None` for headless (quad-combine)
     /// contexts, which shade into the persistent target and read back.
-    pub surface: Option<Surface<'static>>,
-    pub config: SurfaceConfiguration,
-    pub adapter_info: wgpu::AdapterInfo,
-    pub persistent: Texture,
-    pub persistent_view: TextureView,
+    pub(crate) surface: Option<Surface<'static>>,
+    pub(crate) config: SurfaceConfiguration,
+    pub(crate) adapter_info: wgpu::AdapterInfo,
+    pub(crate) persistent: Texture,
+    pub(crate) persistent_view: TextureView,
     /// Owns the persistent target in the process-wide GPU byte total. The
     /// renderer reads the size back from `config` instead of booking again:
     /// one texture, one booking.
     persistent_gpu: GpuAllocation,
-    pub startup_phases: Vec<riode::app::runner::backend::BackendStartupPhaseTiming>,
+    pub(crate) startup_phases: Vec<riode::app::runner::backend::BackendStartupPhaseTiming>,
     /// True when the window surface was not configured at init because the
     /// adapter exposed no formats yet.
-    pub needs_configure: bool,
+    pub(crate) needs_configure: bool,
 }
 
 fn select_backends() -> Backends {
@@ -355,7 +355,7 @@ impl WgpuContext {
         })
     }
 
-    pub fn resize(&mut self, width: u32, height: u32) {
+    pub(crate) fn resize(&mut self, width: u32, height: u32) {
         let (nw, nh) = (width.max(1), height.max(1));
         let size_changed = self.config.width != nw || self.config.height != nh;
         if !size_changed && !self.needs_configure {
@@ -383,7 +383,7 @@ impl WgpuContext {
     /// Returns false while the window still exposes no formats (not mapped).
     /// Also refreshes the format/present/alpha choice from the now-available
     /// capabilities.
-    pub fn ensure_configured(&mut self) -> bool {
+    pub(crate) fn ensure_configured(&mut self) -> bool {
         if !self.needs_configure {
             return true;
         }
@@ -401,6 +401,48 @@ impl WgpuContext {
         surface.configure(&self.device, &self.config);
         self.needs_configure = false;
         true
+    }
+
+    /// GPU device.
+    #[must_use]
+    pub fn device(&self) -> &wgpu::Device {
+        &self.device
+    }
+
+    /// GPU queue.
+    #[must_use]
+    pub fn queue(&self) -> &wgpu::Queue {
+        &self.queue
+    }
+
+    /// Persistent scene target.
+    #[must_use]
+    pub fn persistent(&self) -> &Texture {
+        &self.persistent
+    }
+
+    /// View over the persistent scene target.
+    #[must_use]
+    pub fn persistent_view(&self) -> &TextureView {
+        &self.persistent_view
+    }
+
+    /// Retained instance handle (for diagnostics/tests).
+    #[must_use]
+    pub fn instance(&self) -> &Arc<Instance> {
+        &self.instance
+    }
+
+    /// Adapter facts (name, backend, device type).
+    #[must_use]
+    pub fn adapter_info(&self) -> &wgpu::AdapterInfo {
+        &self.adapter_info
+    }
+
+    /// Active surface configuration (physical pixels).
+    #[must_use]
+    pub fn config(&self) -> &SurfaceConfiguration {
+        &self.config
     }
 
     /// Bytes the persistent target occupies, mirrored in the process total by

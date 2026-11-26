@@ -56,7 +56,7 @@ pub fn texture_bytes(width: u32, height: u32, format: TextureFormat) -> u64 {
 /// GPU byte size of a full mip chain, each level strictly smaller than the last
 /// (`max(1)` per axis), which is the chain riode uploads for images.
 #[must_use]
-pub fn mip_chain_bytes(mut width: u32, mut height: u32, format: TextureFormat) -> u64 {
+pub(crate) fn mip_chain_bytes(mut width: u32, mut height: u32, format: TextureFormat) -> u64 {
     let mut total = 0u64;
     loop {
         total = total.saturating_add(texture_bytes(width, height, format));
@@ -82,7 +82,7 @@ static PROCESS_BUFFERS: AtomicU64 = AtomicU64::new(0);
 /// A token, not a handle: it keeps the byte total accurate for the process
 /// (what memory measurement needs) without tracking which driver object it
 /// describes (which the driver and wgpu already do).
-pub struct GpuAllocation {
+pub(crate) struct GpuAllocation {
     object: GpuObject,
     bytes: u64,
 }
@@ -96,7 +96,7 @@ enum GpuObject {
 impl GpuAllocation {
     /// Records a texture of `bytes` that now lives on the GPU.
     #[must_use]
-    pub fn texture(bytes: u64) -> Self {
+    pub(crate) fn texture(bytes: u64) -> Self {
         PROCESS_GPU_BYTES.fetch_add(bytes, Ordering::Relaxed);
         PROCESS_TEXTURES.fetch_add(1, Ordering::Relaxed);
         Self {
@@ -107,7 +107,7 @@ impl GpuAllocation {
 
     /// Records a buffer of `bytes` that now lives on the GPU.
     #[must_use]
-    pub fn buffer(bytes: u64) -> Self {
+    pub(crate) fn buffer(bytes: u64) -> Self {
         PROCESS_GPU_BYTES.fetch_add(bytes, Ordering::Relaxed);
         PROCESS_BUFFERS.fetch_add(1, Ordering::Relaxed);
         Self {
