@@ -528,8 +528,6 @@ fn default_capture_every() -> u64 {
 }
 
 pub(crate) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
-    use std::collections::HashSet;
-
     if !manifest.thresholds.noticeable_pct.is_finite()
         || !manifest.thresholds.critical_pct.is_finite()
         || manifest.thresholds.noticeable_pct < 0.0
@@ -537,6 +535,22 @@ pub(crate) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
     {
         return Err("thresholds must be finite with 0 <= noticeable_pct < critical_pct".into());
     }
+    let (registered_markers, registered_metrics) = validate_metrics(manifest)?;
+    let scenario_ids = validate_scenarios(manifest, &registered_markers, &registered_metrics)?;
+    validate_reports(manifest, &scenario_ids, &registered_metrics)?;
+    Ok(())
+}
+
+fn validate_metrics(
+    manifest: &Manifest,
+) -> Result<
+    (
+        std::collections::HashSet<Marker>,
+        std::collections::HashSet<MetricId>,
+    ),
+    String,
+> {
+    use std::collections::HashSet;
     let mut registered_markers = HashSet::new();
     for marker in &manifest.markers {
         if !registered_markers.insert(*marker) {
@@ -603,135 +617,197 @@ pub(crate) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
             ));
         }
     }
-    let mut scenario_ids = HashSet::new();
+    Ok((registered_markers, registered_metrics))
+}
+
+fn validate_scenarios(
+    manifest: &Manifest,
+    registered_markers: &std::collections::HashSet<Marker>,
+    registered_metrics: &std::collections::HashSet<MetricId>,
+) -> Result<std::collections::HashSet<String>, String> {
+    let mut scenario_ids = std::collections::HashSet::new();
     for scenario in &manifest.scenarios {
-        if !is_canonical_id(&scenario.id)
-            || scenario.target.trim().is_empty()
-            || !scenario
-                .target
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-        {
-            return Err(format!(
-                "scenario ID or Cargo package name is invalid: {:?}",
-                scenario.id
-            ));
-        }
         if !scenario_ids.insert(scenario.id.clone()) {
             return Err(format!("duplicate scenario ID {:?}", scenario.id));
         }
-        if scenario.description.trim().is_empty() {
+        validate_scenario_basics(scenario)?;
+        validate_scenario_requirements(scenario, registered_markers, registered_metrics)?;
+    }
+    Ok(scenario_ids)
+}
+
+fn validate_scenario_basics(scenario: &Scenario) -> Result<(), String> {
+    if !is_canonical_id(&scenario.id)
+        || scenario.target.trim().is_empty()
+        || !scenario
+            .target
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    {
+        return Err(format!(
+            "scenario ID or Cargo package name is invalid: {:?}",
+            scenario.id
+        ));
+    }
+    if scenario.description.trim().is_empty() {
+        return Err(format!(
+            "scenario {:?} requires a non-empty description",
+            scenario.id
+        ));
+    }
+    for (name, values) in &scenario.parameters {
+        for value in values {
+            validate_target_parameters(&BTreeMap::from([(name.clone(), value.clone())]))
+                .map_err(|error| format!("scenario {:?}: {error}", scenario.id))?;
+        }
+    }
+    if scenario.tags.iter().any(|tag| !is_canonical_id(tag)) {
+        return Err(format!(
+            "scenario {:?} has an invalid tag; tags must be canonical lowercase IDs",
+            scenario.id
+        ));
+    }
+    if scenario.sample_frames == 0 || scenario.repetitions == 0 {
+        return Err(format!(
+            "scenario {:?} must request positive samples and repetitions",
+            scenario.id
+        ));
+    }
+    if scenario.pacing_hz == 0 || scenario.timeout_seconds == 0 {
+        return Err(format!(
+            "scenario {:?} must request positive pacing_hz and timeout_seconds",
+            scenario.id
+        ));
+    }
+    if let Some(ramp) = &scenario.resize_ramp {
+        if ramp.from.0 == 0
+            || ramp.from.1 == 0
+            || ramp.to.0 == 0
+            || ramp.to.1 == 0
+            || !ramp.duration_secs.is_finite()
+            || ramp.duration_secs <= 0.0
+        {
             return Err(format!(
-                "scenario {:?} requires a non-empty description",
+                "scenario {:?} has an invalid resize_ramp trajectory",
                 scenario.id
             ));
         }
-        for (name, values) in &scenario.parameters {
-            for value in values {
-                validate_target_parameters(&BTreeMap::from([(name.clone(), value.clone())]))
-                    .map_err(|error| format!("scenario {:?}: {error}", scenario.id))?;
-            }
-        }
-        if scenario.tags.iter().any(|tag| !is_canonical_id(tag)) {
+    }
+    Ok(())
+}
+
+fn validate_scenario_requirements(
+    scenario: &Scenario,
+    registered_markers: &std::collections::HashSet<Marker>,
+    registered_metrics: &std::collections::HashSet<MetricId>,
+) -> Result<(), String> {
+    let demanded_metrics =
+        validate_scenario_demands(scenario, registered_markers, registered_metrics)?;
+    validate_scenario_series(scenario, &demanded_metrics)
+}
+
+fn validate_scenario_demands(
+    scenario: &Scenario,
+    registered_markers: &std::collections::HashSet<Marker>,
+    registered_metrics: &std::collections::HashSet<MetricId>,
+) -> Result<std::collections::HashSet<MetricId>, String> {
+    use std::collections::HashSet;
+    let mut required_metadata = HashSet::new();
+    for name in &scenario.required_metadata {
+        if name.trim().is_empty() || name.contains('\0') || !required_metadata.insert(name) {
             return Err(format!(
-                "scenario {:?} has an invalid tag; tags must be canonical lowercase IDs",
+                "scenario {:?} has an invalid or duplicate required metadata name",
                 scenario.id
             ));
         }
-        if scenario.sample_frames == 0 || scenario.repetitions == 0 {
+    }
+    let mut action_names = HashSet::new();
+    for action in &scenario.required_actions {
+        if action.is_empty() || action.len() > 128 || !action_names.insert(action) {
             return Err(format!(
-                "scenario {:?} must request positive samples and repetitions",
+                "scenario {:?} required_actions must contain unique names of 1..=128 bytes",
                 scenario.id
             ));
         }
-        if scenario.pacing_hz == 0 || scenario.timeout_seconds == 0 {
+    }
+    let mut demanded_markers = HashSet::new();
+    for marker in &scenario.demanded_markers {
+        if !registered_markers.contains(marker) || !demanded_markers.insert(marker) {
             return Err(format!(
-                "scenario {:?} must request positive pacing_hz and timeout_seconds",
-                scenario.id
+                "scenario {:?} demands an unregistered or duplicate marker {:?}",
+                scenario.id, marker
             ));
         }
-        if let Some(ramp) = &scenario.resize_ramp {
-            if ramp.from.0 == 0
-                || ramp.from.1 == 0
-                || ramp.to.0 == 0
-                || ramp.to.1 == 0
-                || !ramp.duration_secs.is_finite()
-                || ramp.duration_secs <= 0.0
+    }
+    let mut demanded_metrics = HashSet::new();
+    for metric in &scenario.demanded_metrics {
+        if !registered_metrics.contains(metric) {
+            return Err(format!(
+                "scenario {:?} demands undefined metric {}",
+                scenario.id,
+                metric.id()
+            ));
+        }
+        if !demanded_metrics.insert(*metric) {
+            return Err(format!(
+                "scenario {:?} repeats demanded metric {}",
+                scenario.id,
+                metric.id()
+            ));
+        }
+        if matches!(
+            metric,
+            MetricId::MarkerTextCache
+                | MetricId::MarkerLayoutResolve
+                | MetricId::MarkerRasterBatch
+                | MetricId::MarkerGpuUpload
+                | MetricId::MarkerEventDispatch
+        ) {
+            let marker_id = metric.id().strip_prefix("marker.").unwrap();
+            if !scenario
+                .demanded_markers
+                .iter()
+                .any(|m| m.id() == marker_id)
             {
                 return Err(format!(
-                    "scenario {:?} has an invalid resize_ramp trajectory",
-                    scenario.id
-                ));
-            }
-        }
-        let mut required_metadata = HashSet::new();
-        for name in &scenario.required_metadata {
-            if name.trim().is_empty() || name.contains('\0') || !required_metadata.insert(name) {
-                return Err(format!(
-                    "scenario {:?} has an invalid or duplicate required metadata name",
-                    scenario.id
-                ));
-            }
-        }
-        let mut action_names = HashSet::new();
-        for action in &scenario.required_actions {
-            if action.is_empty() || action.len() > 128 || !action_names.insert(action) {
-                return Err(format!(
-                    "scenario {:?} required_actions must contain unique names of 1..=128 bytes",
-                    scenario.id
-                ));
-            }
-        }
-        let mut demanded_markers = HashSet::new();
-        for marker in &scenario.demanded_markers {
-            if !registered_markers.contains(marker) || !demanded_markers.insert(marker) {
-                return Err(format!(
-                    "scenario {:?} demands an unregistered or duplicate marker {:?}",
-                    scenario.id, marker
-                ));
-            }
-        }
-        let mut demanded_metrics = HashSet::new();
-        for metric in &scenario.demanded_metrics {
-            if !registered_metrics.contains(metric) {
-                return Err(format!(
-                    "scenario {:?} demands undefined metric {}",
+                    "scenario {:?} demands {} without demanding its marker",
                     scenario.id,
                     metric.id()
                 ));
             }
-            if !demanded_metrics.insert(*metric) {
-                return Err(format!(
-                    "scenario {:?} repeats demanded metric {}",
-                    scenario.id,
-                    metric.id()
-                ));
-            }
-            if matches!(
-                metric,
-                MetricId::MarkerTextCache
-                    | MetricId::MarkerLayoutResolve
-                    | MetricId::MarkerRasterBatch
-                    | MetricId::MarkerGpuUpload
-                    | MetricId::MarkerEventDispatch
-            ) {
-                let marker_id = metric.id().strip_prefix("marker.").unwrap();
-                if !scenario
+        }
+    }
+    Ok(demanded_metrics)
+}
+
+fn validate_scenario_series(
+    scenario: &Scenario,
+    demanded_metrics: &std::collections::HashSet<MetricId>,
+) -> Result<(), String> {
+    use std::collections::HashSet;
+    let primary_is_demanded = demanded_metrics.contains(&scenario.primary_metric.metric)
+        || scenario
+            .primary_metric
+            .metric
+            .id()
+            .strip_prefix("marker.")
+            .is_some_and(|marker_id| {
+                scenario
                     .demanded_markers
                     .iter()
-                    .any(|m| m.id() == marker_id)
-                {
-                    return Err(format!(
-                        "scenario {:?} demands {} without demanding its marker",
-                        scenario.id,
-                        metric.id()
-                    ));
-                }
-            }
-        }
-        let primary_is_demanded = demanded_metrics.contains(&scenario.primary_metric.metric)
-            || scenario
-                .primary_metric
+                    .any(|marker| marker.id() == marker_id)
+            });
+    if !primary_is_demanded {
+        return Err(format!(
+            "scenario {:?} primary metric {} must be demanded",
+            scenario.id,
+            scenario.primary_metric.metric.id()
+        ));
+    }
+    let mut retained_metrics = HashSet::new();
+    for series in &scenario.timeseries {
+        let metric_is_demanded = demanded_metrics.contains(&series.metric)
+            || series
                 .metric
                 .id()
                 .strip_prefix("marker.")
@@ -741,86 +817,74 @@ pub(crate) fn validate_manifest(manifest: &Manifest) -> Result<(), String> {
                         .iter()
                         .any(|marker| marker.id() == marker_id)
                 });
-        if !primary_is_demanded {
+        if !metric_is_demanded {
             return Err(format!(
-                "scenario {:?} primary metric {} must be demanded",
+                "scenario {:?} retains undeclared metric {}",
                 scenario.id,
-                scenario.primary_metric.metric.id()
+                series.metric.id()
             ));
         }
-        let mut retained_metrics = HashSet::new();
-        for series in &scenario.timeseries {
-            let metric_is_demanded = demanded_metrics.contains(&series.metric)
-                || series
-                    .metric
-                    .id()
-                    .strip_prefix("marker.")
-                    .is_some_and(|marker_id| {
-                        scenario
-                            .demanded_markers
-                            .iter()
-                            .any(|marker| marker.id() == marker_id)
-                    });
-            if !metric_is_demanded {
-                return Err(format!(
-                    "scenario {:?} retains undeclared metric {}",
-                    scenario.id,
-                    series.metric.id()
-                ));
-            }
-            if series.every_frames == 0 || series.max_points == 0 {
-                return Err(format!(
-                    "scenario {:?} timeseries {} requires positive every_frames and max_points",
-                    scenario.id,
-                    series.metric.id()
-                ));
-            }
-            let maximum_possible =
-                (scenario.sample_frames / series.every_frames).min(usize::MAX as u64) as usize;
-            if series.max_points > maximum_possible {
-                return Err(format!(
-                    "scenario {:?} timeseries {} max_points {} exceeds the sampled window bound {}",
-                    scenario.id,
-                    series.metric.id(),
-                    series.max_points,
-                    maximum_possible
-                ));
-            }
-            if !retained_metrics.insert(series.metric) {
-                return Err(format!(
-                    "scenario {:?} repeats timeseries metric {}",
-                    scenario.id,
-                    series.metric.id()
-                ));
-            }
+        if series.every_frames == 0 || series.max_points == 0 {
+            return Err(format!(
+                "scenario {:?} timeseries {} requires positive every_frames and max_points",
+                scenario.id,
+                series.metric.id()
+            ));
         }
-        for metric in demanded_metrics.iter().copied().chain(
-            scenario
-                .demanded_markers
-                .iter()
-                .map(|marker| MetricId::parse(&format!("marker.{}", marker.id())).unwrap()),
-        ) {
-            if metric.requires_timeseries() && !retained_metrics.contains(&metric) {
-                return Err(format!(
-                    "scenario {:?} demands {} but has no bounded timeseries declaration",
-                    scenario.id,
-                    metric.id()
-                ));
-            }
+        let maximum_possible =
+            (scenario.sample_frames / series.every_frames).min(usize::MAX as u64) as usize;
+        if series.max_points > maximum_possible {
+            return Err(format!(
+                "scenario {:?} timeseries {} max_points {} exceeds the sampled window bound {}",
+                scenario.id,
+                series.metric.id(),
+                series.max_points,
+                maximum_possible
+            ));
         }
-        for (name, values) in &scenario.parameters {
-            if values.is_empty()
-                || values
-                    .iter()
-                    .any(|value| values.iter().filter(|other| *other == value).count() > 1)
-            {
-                return Err(format!(
-                    "scenario {:?} parameter {name:?} must have non-empty unique values",
-                    scenario.id
-                ));
-            }
+        if !retained_metrics.insert(series.metric) {
+            return Err(format!(
+                "scenario {:?} repeats timeseries metric {}",
+                scenario.id,
+                series.metric.id()
+            ));
         }
     }
+    for metric in demanded_metrics.iter().copied().chain(
+        scenario
+            .demanded_markers
+            .iter()
+            .map(|marker| MetricId::parse(&format!("marker.{}", marker.id())).unwrap()),
+    ) {
+        if metric.requires_timeseries() && !retained_metrics.contains(&metric) {
+            return Err(format!(
+                "scenario {:?} demands {} but has no bounded timeseries declaration",
+                scenario.id,
+                metric.id()
+            ));
+        }
+    }
+    for (name, values) in &scenario.parameters {
+        if values.is_empty()
+            || values
+                .iter()
+                .any(|value| values.iter().filter(|other| *other == value).count() > 1)
+        {
+            return Err(format!(
+                "scenario {:?} parameter {name:?} must have non-empty unique values",
+                scenario.id
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_reports(
+    manifest: &Manifest,
+    scenario_ids: &std::collections::HashSet<String>,
+    registered_metrics: &std::collections::HashSet<MetricId>,
+) -> Result<(), String> {
+    use std::collections::HashSet;
     let mut report_ids = HashSet::new();
     for report in &manifest.reports {
         if !is_canonical_id(&report.id)
