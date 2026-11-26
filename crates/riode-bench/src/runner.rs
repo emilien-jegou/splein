@@ -39,6 +39,7 @@ struct RunPlan<'a> {
     timeout: Duration,
     environment: BTreeMap<String, String>,
     revision: Revision,
+    working_directory: &'a std::path::Path,
 }
 
 #[derive(Clone, Debug)]
@@ -142,44 +143,20 @@ pub(crate) struct ScenarioRun<'a> {
     pub cargo_target_dir: Option<&'a std::path::Path>,
 }
 
-pub(crate) fn record_scenario(run: ScenarioRun<'_>) -> Result<String, String> {
-    let ScenarioRun {
-        manifest,
-        manifest_file,
-        target,
-        scenario,
-        scenario_parameters,
-        repetition_index,
-        run_group_id,
-        store_root,
-        working_directory,
-        cargo_target_dir,
-    } = run;
-    let cancellation = cancellation_flag()?;
-    if cancellation.load(Ordering::Relaxed) {
-        return Err("benchmark run cancelled before launch".into());
-    }
-    let binary = Some(resolve_binary(&target.package, working_directory)?);
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| format!("system clock is before Unix epoch: {error}"))?;
-    let parameter_suffix = scenario_parameters
-        .iter()
-        .map(|(name, value)| format!("-{name}-{value}"))
-        .collect::<String>();
-    let run_id = format!(
-        "{}-{}-{}{parameter_suffix}-rep{repetition_index}",
-        now.as_nanos(),
-        target.id,
-        scenario.id
-    );
-    let revision = Revision {
+fn build_revision(
+    working_directory: &std::path::Path,
+    manifest_file: &std::path::Path,
+) -> Result<Revision, String> {
+    Ok(Revision {
         git_sha: git_output_at(working_directory, &["rev-parse", "HEAD"])?,
         git_branch: git_output_at(working_directory, &["branch", "--show-current"])?,
         dirty_tree: !git_output_at(working_directory, &["status", "--porcelain"])?.is_empty(),
         cargo_lock_git_blob: git_output_at(working_directory, &["hash-object", "Cargo.lock"])?,
         manifest_git_blob: manifest_git_fingerprint(working_directory, manifest_file)?,
-    };
+    })
+}
+
+fn build_environment(cargo_target_dir: Option<&std::path::Path>) -> BTreeMap<String, String> {
     let mut environment = BTreeMap::new();
     environment.insert("profile".into(), "release".into());
     environment.insert("features".into(), "Cargo defaults".into());
@@ -204,17 +181,15 @@ pub(crate) fn record_scenario(run: ScenarioRun<'_>) -> Result<String, String> {
     if let Some(target_dir) = cargo_target_dir {
         environment.insert("CARGO_TARGET_DIR".into(), target_dir.display().to_string());
     }
-    let plan = RunPlan {
-        target_id: target.id.clone(),
-        package: target.package.clone(),
-        binary,
-        scenario,
-        scenario_parameters: scenario_parameters.clone(),
-        repetition_index,
-        timeout: Duration::from_secs(scenario.timeout_seconds),
-        environment,
-        revision,
-    };
+    environment
+}
+
+fn build_metadata(
+    manifest: &Manifest,
+    plan: &RunPlan,
+    run_group_id: String,
+    now: Duration,
+) -> Result<RunMetadata, String> {
     let rustc = ProcessCommand::new("rustc")
         .arg("-vV")
         .output()
@@ -233,7 +208,7 @@ pub(crate) fn record_scenario(run: ScenarioRun<'_>) -> Result<String, String> {
         .unwrap_or("unknown")
         .to_owned();
     let target_triple = std::env::var("CARGO_BUILD_TARGET").unwrap_or(host_triple);
-    let metadata = RunMetadata {
+    Ok(RunMetadata {
         schema_version: 3,
         manifest_schema_version: manifest.schema_version,
         manifest_git_blob: plan.revision.manifest_git_blob.clone(),
@@ -290,26 +265,22 @@ pub(crate) fn record_scenario(run: ScenarioRun<'_>) -> Result<String, String> {
                 .map(|binary| format!(" --bin {binary}"))
                 .unwrap_or_default()
         ),
-    };
-    let metadata_bytes = serde_json::to_vec(&metadata).map_err(|error| error.to_string())?;
-    let store = BenchStore::open(&store_root)?;
-    store.ensure_run(&run_id)?;
-    store.put_metadata(&run_id, &metadata_bytes)?;
-    store.flush()?;
-    drop(store);
+    })
+}
 
-    println!(
-        "Recording {} as {run_id} in {}",
-        target.id,
-        store_root.display()
-    );
+fn launch_cargo(
+    plan: &RunPlan,
+    store_root: &std::path::Path,
+    run_id: &str,
+    cargo_target_dir: Option<&std::path::Path>,
+) -> Result<std::process::Child, String> {
     let mut cargo = ProcessCommand::new("cargo");
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         cargo.process_group(0);
     }
-    cargo.current_dir(working_directory).args([
+    cargo.current_dir(plan.working_directory).args([
         "run",
         "--locked",
         "--release",
@@ -320,8 +291,8 @@ pub(crate) fn record_scenario(run: ScenarioRun<'_>) -> Result<String, String> {
         cargo.args(["--bin", binary]);
     }
     cargo
-        .env("RIODE_BENCH_STORE", &store_root)
-        .env("RIODE_BENCH_RUN_ID", &run_id)
+        .env("RIODE_BENCH_STORE", store_root)
+        .env("RIODE_BENCH_RUN_ID", run_id)
         .env("RIODE_BENCH_SCENARIO", &plan.scenario.id)
         .env(
             "RIODE_BENCH_METRICS",
@@ -381,25 +352,27 @@ pub(crate) fn record_scenario(run: ScenarioRun<'_>) -> Result<String, String> {
     if let Some(target_dir) = cargo_target_dir {
         cargo.env("CARGO_TARGET_DIR", target_dir);
     }
-    let child = cargo.spawn();
-    let mut child = match child {
-        Ok(child) => child,
-        Err(error) => {
-            if let Ok(store) = BenchStore::open(&store_root) {
-                drop(store.fail_run(&run_id, &format!("could not launch cargo: {error}")));
-            }
-            return Err(format!("could not launch cargo: {error}"));
-        }
-    };
-    let deadline = Instant::now() + plan.timeout;
-    let status = loop {
+    cargo
+        .spawn()
+        .map_err(|error| format!("could not launch cargo: {error}"))
+}
+
+fn wait_for_child(
+    child: &mut std::process::Child,
+    timeout: Duration,
+    run_id: &str,
+    store_root: &std::path::Path,
+) -> Result<std::process::ExitStatus, String> {
+    let cancellation = cancellation_flag()?;
+    let deadline = Instant::now() + timeout;
+    loop {
         match child.try_wait() {
-            Ok(Some(status)) => break status,
+            Ok(Some(status)) => return Ok(status),
             Ok(None) if cancellation.load(Ordering::Relaxed) => {
-                terminate_child(&mut child);
+                terminate_child(child);
                 let message = "benchmark run cancelled by interrupt".to_owned();
-                if let Ok(store) = BenchStore::open(&store_root) {
-                    drop(store.fail_run(&run_id, &message));
+                if let Ok(store) = BenchStore::open(store_root) {
+                    drop(store.fail_run(run_id, &message));
                 }
                 return Err(message);
             }
@@ -407,26 +380,96 @@ pub(crate) fn record_scenario(run: ScenarioRun<'_>) -> Result<String, String> {
                 std::thread::sleep(Duration::from_millis(100));
             }
             Ok(None) => {
-                terminate_child(&mut child);
+                terminate_child(child);
                 let message = format!(
                     "benchmark target exceeded {} second timeout",
-                    plan.timeout.as_secs()
+                    timeout.as_secs()
                 );
-                if let Ok(store) = BenchStore::open(&store_root) {
-                    drop(store.fail_run(&run_id, &message));
+                if let Ok(store) = BenchStore::open(store_root) {
+                    drop(store.fail_run(run_id, &message));
                 }
                 return Err(message);
             }
             Err(error) => {
-                terminate_child(&mut child);
+                terminate_child(child);
                 let message = format!("could not wait for benchmark target: {error}");
-                if let Ok(store) = BenchStore::open(&store_root) {
-                    drop(store.fail_run(&run_id, &message));
+                if let Ok(store) = BenchStore::open(store_root) {
+                    drop(store.fail_run(run_id, &message));
                 }
                 return Err(message);
             }
         }
+    }
+}
+
+pub(crate) fn record_scenario(run: ScenarioRun<'_>) -> Result<String, String> {
+    let ScenarioRun {
+        manifest,
+        manifest_file,
+        target,
+        scenario,
+        scenario_parameters,
+        repetition_index,
+        run_group_id,
+        store_root,
+        working_directory,
+        cargo_target_dir,
+    } = run;
+    let cancellation = cancellation_flag()?;
+    if cancellation.load(Ordering::Relaxed) {
+        return Err("benchmark run cancelled before launch".into());
+    }
+    let binary = Some(resolve_binary(&target.package, working_directory)?);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| format!("system clock is before Unix epoch: {error}"))?;
+    let parameter_suffix = scenario_parameters
+        .iter()
+        .map(|(name, value)| format!("-{name}-{value}"))
+        .collect::<String>();
+    let run_id = format!(
+        "{}-{}-{}{parameter_suffix}-rep{repetition_index}",
+        now.as_nanos(),
+        target.id,
+        scenario.id
+    );
+    let revision = build_revision(working_directory, manifest_file)?;
+    let environment = build_environment(cargo_target_dir);
+    let plan = RunPlan {
+        target_id: target.id.clone(),
+        package: target.package.clone(),
+        binary,
+        scenario,
+        scenario_parameters: scenario_parameters.clone(),
+        repetition_index,
+        timeout: Duration::from_secs(scenario.timeout_seconds),
+        environment,
+        revision,
+        working_directory,
     };
+    let metadata = build_metadata(manifest, &plan, run_group_id, now)?;
+    let metadata_bytes = serde_json::to_vec(&metadata).map_err(|error| error.to_string())?;
+    let store = BenchStore::open(&store_root)?;
+    store.ensure_run(&run_id)?;
+    store.put_metadata(&run_id, &metadata_bytes)?;
+    store.flush()?;
+    drop(store);
+
+    println!(
+        "Recording {} as {run_id} in {}",
+        target.id,
+        store_root.display()
+    );
+    let mut child = match launch_cargo(&plan, &store_root, &run_id, cargo_target_dir) {
+        Ok(child) => child,
+        Err(error) => {
+            if let Ok(store) = BenchStore::open(&store_root) {
+                drop(store.fail_run(&run_id, &error));
+            }
+            return Err(error);
+        }
+    };
+    let status = wait_for_child(&mut child, plan.timeout, &run_id, &store_root)?;
     if !status.success() {
         if let Ok(store) = BenchStore::open(&store_root) {
             drop(store.fail_run(&run_id, &format!("target exited with status {status}")));
