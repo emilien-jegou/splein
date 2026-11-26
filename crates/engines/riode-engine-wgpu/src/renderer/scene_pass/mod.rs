@@ -6,8 +6,8 @@ mod imports {
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
     pub(super) use crate::pipeline::{GlyphVertex, Pipelines, RectVertex};
     pub(super) use crate::renderer::buffers::StagingBuffers;
-    pub(super) use crate::renderer::layers::{LayerPool, OpenLayer};
-    pub(super) use crate::renderer::material_runner::MaterialRunner;
+    pub(super) use crate::renderer::layers::{FilterSlotSpec, LayerPool, OpenLayer};
+    pub(super) use crate::renderer::material_runner::{MaterialRunner, UnderlayDraw};
     pub(super) use riode::foundation::{LayerPaint, ResolvedRect};
 }
 
@@ -17,8 +17,9 @@ mod layer_ops;
 mod layer_trace;
 mod pass_state;
 mod trace;
+use layer_ops::LayerRegions;
 use pass_state::{
-    apply_bind_group_cached, apply_pipeline_cached, apply_scissor_cached, erase_pass,
+    apply_bind_group_cached, apply_pipeline_cached, apply_scissor_cached, erase_pass, ScissorState,
 };
 use trace::trace_op;
 
@@ -124,8 +125,10 @@ impl<'a> ScenePassExecutor<'a> {
                     self.execute_begin_layer(
                         enc_ptr,
                         &mut root_layer_regions,
-                        region,
-                        surface_region,
+                        LayerRegions {
+                            region,
+                            surface_region,
+                        },
                         paint,
                     );
                     let slot = self.layers.stack.last().unwrap().slot;
@@ -155,12 +158,22 @@ impl<'a> ScenePassExecutor<'a> {
                             &mut p,
                             &Some(*region),
                             Some(slot),
-                            self.sw,
-                            self.sh,
-                            &mut last_scissor,
+                            ScissorState {
+                                sw: self.sw,
+                                sh: self.sh,
+                                previous: &mut last_scissor,
+                            },
                         )
                     {
-                        runner.draw_underlay(self.materials, &mut p, region, surface_region, paint);
+                        runner.draw_underlay(
+                            self.materials,
+                            &mut p,
+                            UnderlayDraw {
+                                draw: region,
+                                content: surface_region,
+                                paint,
+                            },
+                        );
                         runner.draw_surface(self.materials, &mut p, surface_region, paint);
                     }
                     // SAFETY: the pass is finished before the encoder is reused.
@@ -188,9 +201,11 @@ impl<'a> ScenePassExecutor<'a> {
                             p,
                             &Some(*surface_region),
                             self.layers.stack.last().map(|layer| layer.slot),
-                            self.sw,
-                            self.sh,
-                            &mut last_scissor,
+                            ScissorState {
+                                sw: self.sw,
+                                sh: self.sh,
+                                previous: &mut last_scissor,
+                            },
                         ) {
                             runner.draw_after_children(self.materials, p, surface_region, paint);
                         }
@@ -233,9 +248,11 @@ impl<'a> ScenePassExecutor<'a> {
                         p,
                         scissor,
                         self.layers.stack.last().map(|layer| layer.slot),
-                        self.sw,
-                        self.sh,
-                        &mut last_scissor,
+                        ScissorState {
+                            sw: self.sw,
+                            sh: self.sh,
+                            previous: &mut last_scissor,
+                        },
                     ) {
                         apply_pipeline_cached(p, &self.pipes.glyph_pipeline, &mut last_pipeline);
                         apply_bind_group_cached(p, 0, &self.buffers.ortho_bg, &mut last_group0);
@@ -264,9 +281,11 @@ impl<'a> ScenePassExecutor<'a> {
                         p,
                         scissor,
                         self.layers.stack.last().map(|layer| layer.slot),
-                        self.sw,
-                        self.sh,
-                        &mut last_scissor,
+                        ScissorState {
+                            sw: self.sw,
+                            sh: self.sh,
+                            previous: &mut last_scissor,
+                        },
                     ) {
                         if let Some(img) = self.batch.image_binds.get(*bind as usize) {
                             apply_pipeline_cached(
@@ -292,11 +311,21 @@ impl<'a> ScenePassExecutor<'a> {
                         p,
                         scissor,
                         self.layers.stack.last().map(|layer| layer.slot),
-                        self.sw,
-                        self.sh,
-                        &mut last_scissor,
+                        ScissorState {
+                            sw: self.sw,
+                            sh: self.sh,
+                            previous: &mut last_scissor,
+                        },
                     ) {
-                        runner.draw_underlay(self.materials, p, underlay_region, region, paint);
+                        runner.draw_underlay(
+                            self.materials,
+                            p,
+                            UnderlayDraw {
+                                draw: underlay_region,
+                                content: region,
+                                paint,
+                            },
+                        );
                         runner.draw_surface(self.materials, p, region, paint);
                         last_pipeline = None;
                         last_group0 = None;

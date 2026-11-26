@@ -74,6 +74,28 @@ fn paint_signature(paint: &LayerPaint) -> u64 {
     hasher.finish()
 }
 
+/// Inputs for creating or retrieving a material pipeline.
+#[derive(Clone, Copy)]
+pub(crate) struct MaterialPipelineSpec<'a> {
+    pub device: &'a wgpu::Device,
+    pub material_geo_buf: &'a wgpu::Buffer,
+    pub material_uniform_buf: &'a wgpu::Buffer,
+    pub wgsl: &'a str,
+    pub uniform_size: usize,
+    pub target_format: wgpu::TextureFormat,
+}
+
+/// Inputs for creating or retrieving an effect pipeline.
+#[derive(Clone, Copy)]
+pub(crate) struct EffectPipelineSpec<'a> {
+    pub device: &'a wgpu::Device,
+    pub ortho_buf: &'a wgpu::Buffer,
+    pub material_geo_buf: &'a wgpu::Buffer,
+    pub wgsl: &'a str,
+    pub uniform_size: usize,
+    pub target_format: wgpu::TextureFormat,
+}
+
 pub(crate) struct MaterialPipelineEntry {
     pub pipeline: wgpu::RenderPipeline,
     pub geo_bind_group: wgpu::BindGroup,
@@ -176,49 +198,27 @@ impl MaterialPipelineCache {
 
     pub(crate) fn get_or_create(
         &mut self,
-        device: &wgpu::Device,
-        material_geo_buf: &wgpu::Buffer,
-        material_uniform_buf: &wgpu::Buffer,
-        wgsl: &str,
-        uniform_size: usize,
-        target_format: wgpu::TextureFormat,
+        spec: MaterialPipelineSpec<'_>,
     ) -> &MaterialPipelineEntry {
-        if !self.pipelines.contains_key(wgsl) {
-            let entry = create_material_pipeline(
-                device,
-                material_geo_buf,
-                material_uniform_buf,
-                wgsl,
-                uniform_size,
-                target_format,
-            );
-            self.pipelines.insert(Arc::from(wgsl), entry);
+        if !self.pipelines.contains_key(spec.wgsl) {
+            let entry = create_material_pipeline(spec);
+            self.pipelines.insert(Arc::from(spec.wgsl), entry);
         }
         self.pipelines
-            .get(wgsl)
+            .get(spec.wgsl)
             .expect("inserted material pipeline")
     }
 
     pub(crate) fn get_or_create_effect(
         &mut self,
-        device: &wgpu::Device,
-        ortho_buf: &wgpu::Buffer,
-        material_geo_buf: &wgpu::Buffer,
-        wgsl: &str,
-        uniform_size: usize,
-        target_format: wgpu::TextureFormat,
+        spec: EffectPipelineSpec<'_>,
     ) -> &EffectPipelineEntry {
-        if !self.effects.contains_key(wgsl) {
-            let entry = create_effect_pipeline(
-                device,
-                ortho_buf,
-                material_geo_buf,
-                wgsl,
-                uniform_size,
-                target_format,
-            );
-            self.effects.insert(Arc::from(wgsl), entry);
+        if !self.effects.contains_key(spec.wgsl) {
+            let entry = create_effect_pipeline(spec);
+            self.effects.insert(Arc::from(spec.wgsl), entry);
         }
-        self.effects.get(wgsl).expect("inserted effect pipeline")
+        self.effects
+            .get(spec.wgsl)
+            .expect("inserted effect pipeline")
     }
 }

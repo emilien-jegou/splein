@@ -62,14 +62,19 @@ pub(super) fn apply_scissor(
     }
 }
 
+pub(super) struct ScissorState<'a> {
+    pub sw: u32,
+    pub sh: u32,
+    pub previous: &'a mut Option<(u32, u32, u32, u32)>,
+}
+
 pub(super) fn apply_scissor_cached(
     pass: &mut wgpu::RenderPass<'_>,
     scissor: &Option<ResolvedRect>,
     target: Option<usize>,
-    sw: u32,
-    sh: u32,
-    previous: &mut Option<(u32, u32, u32, u32)>,
+    state: ScissorState<'_>,
 ) -> bool {
+    let ScissorState { sw, sh, previous } = state;
     let requested = scissor.map(|rect| (rect.x, rect.y, rect.width, rect.height));
     let pixels = scissor_rect(scissor, sw, sh);
     match pixels {

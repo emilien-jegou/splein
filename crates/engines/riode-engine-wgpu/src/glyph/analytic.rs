@@ -134,7 +134,13 @@ pub(crate) fn rasterize_layer(
             buf_a,
             buf_b,
         } = &mut *s;
-        flatten_into(points, verbs, tx, -ty, flatten_tol(scale), arena);
+        flatten_into(
+            points,
+            verbs,
+            Point::new(tx, -ty),
+            flatten_tol(scale),
+            arena,
+        );
         // Font y-up → bitmap y-down. (Translation was pre-negated so the flip
         // lands it on the correct side.)
         for q in &mut arena.points {
@@ -383,14 +389,13 @@ fn shoelace(poly: &[[f32; 2]]) -> f32 {
 /// `(tx, ty)`. The arena is cleared first; its point/contour/bounds
 /// capacity is reused across calls (the caller owns a persistent scratch).
 /// `tol` is the scale-aware flattening tolerance ([`flatten_tol`]).
-fn flatten_into(
-    points: &[Point],
-    verbs: &[Verb],
-    tx: f32,
-    ty: f32,
+struct Flattener<'a> {
     tol: f32,
-    out: &mut ContourArena,
-) {
+    out: &'a mut Vec<[f32; 2]>,
+}
+
+fn flatten_into(points: &[Point], verbs: &[Verb], origin: Point, tol: f32, out: &mut ContourArena) {
+    let (tx, ty) = (origin.x, origin.y);
     out.points.clear();
     out.contours.clear();
     out.bounds.clear();
@@ -444,7 +449,13 @@ fn flatten_into(
                     malformed = true;
                     break;
                 };
-                flatten_cubic(pen, q0, q1, q2, tol, &mut out.points);
+                flatten_cubic(
+                    [pen, q0, q1, q2],
+                    &mut Flattener {
+                        tol,
+                        out: &mut out.points,
+                    },
+                );
                 pen = q2;
             }
             Verb::Close => {
@@ -493,19 +504,12 @@ fn flatten_quad(p0: [f32; 2], p1: [f32; 2], p2: [f32; 2], tol: f32, out: &mut Ve
         out.push(p2);
         return;
     }
-    subdivide_quad(p0, p1, p2, tol, out, 0);
+    subdivide_quad(p0, p1, p2, &mut Flattener { tol, out }, 0);
 }
 
-fn subdivide_quad(
-    p0: [f32; 2],
-    p1: [f32; 2],
-    p2: [f32; 2],
-    tol: f32,
-    out: &mut Vec<[f32; 2]>,
-    d: u8,
-) {
+fn subdivide_quad(p0: [f32; 2], p1: [f32; 2], p2: [f32; 2], flat: &mut Flattener<'_>, d: u8) {
     if d >= FLAT_DEPTH {
-        out.push(p2);
+        flat.out.push(p2);
         return;
     }
     let m01 = [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5];
@@ -517,28 +521,21 @@ fn subdivide_quad(
     // deviation is <= this; subdividing while it exceeds tolerance is exact.
     let dx = m[0] - mx;
     let dy = m[1] - my;
-    if dx * dx + dy * dy <= tol * tol {
-        out.push(m);
-        out.push(p2);
+    if dx * dx + dy * dy <= flat.tol * flat.tol {
+        flat.out.push(m);
+        flat.out.push(p2);
         return;
     }
-    subdivide_quad(p0, m01, m, tol, out, d + 1);
-    subdivide_quad(m, m12, p2, tol, out, d + 1);
+    subdivide_quad(p0, m01, m, flat, d + 1);
+    subdivide_quad(m, m12, p2, flat, d + 1);
 }
 
-fn flatten_cubic(
-    p0: [f32; 2],
-    p1: [f32; 2],
-    p2: [f32; 2],
-    p3: [f32; 2],
-    tol: f32,
-    out: &mut Vec<[f32; 2]>,
-) {
-    if out.len() > 1 << 16 {
-        out.push(p3);
+fn flatten_cubic(ctrl: [[f32; 2]; 4], flat: &mut Flattener<'_>) {
+    if flat.out.len() > 1 << 16 {
+        flat.out.push(ctrl[3]);
         return;
     }
-    subdivide_cubic(p0, p1, p2, p3, tol, out, 0);
+    subdivide_cubic(ctrl, flat, 0);
 }
 
 fn dist_to_chord(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
@@ -551,20 +548,13 @@ fn dist_to_chord(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     ((dy * p[0] - dx * p[1] + b[0] * a[1] - b[1] * a[0]).abs()) / len2.sqrt()
 }
 
-fn subdivide_cubic(
-    p0: [f32; 2],
-    p1: [f32; 2],
-    p2: [f32; 2],
-    p3: [f32; 2],
-    tol: f32,
-    out: &mut Vec<[f32; 2]>,
-    d: u8,
-) {
+fn subdivide_cubic(ctrl: [[f32; 2]; 4], flat: &mut Flattener<'_>, d: u8) {
+    let [p0, p1, p2, p3] = ctrl;
     // Flat when both inner controls sit on the chord: a cubic with
     // collinear controls is a straight segment.
-    let flat = dist_to_chord(p1, p0, p3) <= tol && dist_to_chord(p2, p0, p3) <= tol;
-    if flat || d >= FLAT_DEPTH {
-        out.push(p3);
+    let is_flat = dist_to_chord(p1, p0, p3) <= flat.tol && dist_to_chord(p2, p0, p3) <= flat.tol;
+    if is_flat || d >= FLAT_DEPTH {
+        flat.out.push(p3);
         return;
     }
     let m01 = [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5];
@@ -573,8 +563,8 @@ fn subdivide_cubic(
     let m012 = [(m01[0] + m12[0]) * 0.5, (m01[1] + m12[1]) * 0.5];
     let m123 = [(m12[0] + m23[0]) * 0.5, (m12[1] + m23[1]) * 0.5];
     let m = [(m012[0] + m123[0]) * 0.5, (m012[1] + m123[1]) * 0.5];
-    subdivide_cubic(p0, m01, m012, m, tol, out, d + 1);
-    subdivide_cubic(m, m123, m23, p3, tol, out, d + 1);
+    subdivide_cubic([p0, m01, m012, m], flat, d + 1);
+    subdivide_cubic([m, m123, m23, p3], flat, d + 1);
 }
 
 /// Trims all-zero borders, adjusting bearings.

@@ -1,13 +1,14 @@
-use super::super::MaterialPipelineEntry;
+use super::super::{MaterialPipelineEntry, MaterialPipelineSpec};
 
-pub(crate) fn create_material_pipeline(
-    device: &wgpu::Device,
-    material_geo_buf: &wgpu::Buffer,
-    material_uniform_buf: &wgpu::Buffer,
-    wgsl: &str,
-    uniform_size: usize,
-    target_format: wgpu::TextureFormat,
-) -> MaterialPipelineEntry {
+pub(crate) fn create_material_pipeline(spec: MaterialPipelineSpec<'_>) -> MaterialPipelineEntry {
+    let MaterialPipelineSpec {
+        device,
+        material_geo_buf,
+        material_uniform_buf,
+        wgsl,
+        uniform_size,
+        target_format,
+    } = spec;
     let has_uniforms = uniform_size > 0;
     // The generated shader declares `array<vec4<f32>, total/16>`, so the
     // binding must expose the whole composed struct, not a fixed 256 bytes

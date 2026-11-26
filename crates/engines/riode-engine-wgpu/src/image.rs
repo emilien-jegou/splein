@@ -111,10 +111,12 @@ impl ImageCache {
             }
         }
         let gpu = Arc::new(upload(
-            device,
-            queue,
-            &self.layout,
-            &self.sampler,
+            UploadTarget {
+                device,
+                queue,
+                layout: &self.layout,
+                sampler: &self.sampler,
+            },
             image,
             key,
         ));
@@ -171,14 +173,20 @@ impl ImageCache {
 /// Creates the texture with a full mip chain, uploads every level, and
 /// builds the bind group. Mips are a CPU box filter over premultiplied
 /// bytes (averaging premultiplied channels is the correct filter order).
-fn upload(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    layout: &wgpu::BindGroupLayout,
-    sampler: &wgpu::Sampler,
-    image: &ImageSource,
-    key: usize,
-) -> ImageGpu {
+struct UploadTarget<'a> {
+    device: &'a wgpu::Device,
+    queue: &'a wgpu::Queue,
+    layout: &'a wgpu::BindGroupLayout,
+    sampler: &'a wgpu::Sampler,
+}
+
+fn upload(target: UploadTarget<'_>, image: &ImageSource, key: usize) -> ImageGpu {
+    let UploadTarget {
+        device,
+        queue,
+        layout,
+        sampler,
+    } = target;
     let (w, h) = (image.width, image.height);
     let mip_count = (w.max(h) as f32).log2().floor() as u32 + 1;
     let texture = device.create_texture(&wgpu::TextureDescriptor {

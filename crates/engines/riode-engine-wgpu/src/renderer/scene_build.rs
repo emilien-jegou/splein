@@ -93,14 +93,20 @@ fn repaint_clips(
         .collect()
 }
 
-fn trace_chunk(
-    index: usize,
-    chunk: &riode::scene::SceneChunk,
+struct ChunkTrace {
     selected: bool,
     clear: bool,
     hits_damage: bool,
     hits_stale: bool,
-) {
+}
+
+fn trace_chunk(index: usize, chunk: &riode::scene::SceneChunk, trace: ChunkTrace) {
+    let ChunkTrace {
+        selected,
+        clear,
+        hits_damage,
+        hits_stale,
+    } = trace;
     if !riode::runtime::frame_trace::enabled() {
         return;
     }
@@ -125,16 +131,26 @@ fn trace_chunk(
     );
 }
 
+/// Frame-level rasterization intent.
+pub(super) struct RasterOptions<'a> {
+    pub clear: bool,
+    pub repaint: &'a DamageRegion,
+    pub measure_renderer_timing: bool,
+}
+
 impl WgpuRenderer {
     pub(super) fn rasterize_chunks(
         &mut self,
         scene: &Scene,
         damage: &DamageRegion,
         stale: &[ResolvedRect],
-        clear: bool,
-        repaint: &DamageRegion,
-        measure_renderer_timing: bool,
+        options: RasterOptions<'_>,
     ) -> Option<u64> {
+        let RasterOptions {
+            clear,
+            repaint,
+            measure_renderer_timing,
+        } = options;
         let viewport = ResolvedRect::new(
             0.0,
             0.0,
@@ -155,7 +171,16 @@ impl WgpuRenderer {
             }
             let (hits_damage, hits_stale) = damage_hits(chunk, damage, stale, self.scale, clear);
             let selected = clear || hits_damage || hits_stale;
-            trace_chunk(index, chunk, selected, clear, hits_damage, hits_stale);
+            trace_chunk(
+                index,
+                chunk,
+                ChunkTrace {
+                    selected,
+                    clear,
+                    hits_damage,
+                    hits_stale,
+                },
+            );
             if !selected {
                 continue;
             }

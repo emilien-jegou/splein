@@ -19,14 +19,14 @@ impl<'a> MaterialRunner<'a> {
         count: u32,
     ) {
         let composed = materials.compose_effect(paint);
-        let entry = materials.get_or_create_effect(
-            &self.gpu.device,
-            &self.buffers.ortho_buf,
-            &self.buffers.material_geo_buf,
-            &composed.wgsl,
-            composed.total_uniform_size,
-            wgpu::TextureFormat::Rgba8UnormSrgb,
-        );
+        let entry = materials.get_or_create_effect(EffectPipelineSpec {
+            device: &self.gpu.device,
+            ortho_buf: &self.buffers.ortho_buf,
+            material_geo_buf: &self.buffers.material_geo_buf,
+            wgsl: &composed.wgsl,
+            uniform_size: composed.total_uniform_size,
+            target_format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        });
 
         let Some(geo_offset) = self.buffers.alloc_geo_offset() else {
             return;

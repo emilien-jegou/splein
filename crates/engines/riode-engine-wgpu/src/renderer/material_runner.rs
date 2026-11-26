@@ -2,7 +2,9 @@
 
 mod imports {
     pub(super) use crate::context::WgpuContext;
-    pub(super) use crate::material_pipeline::MaterialPipelineCache;
+    pub(super) use crate::material_pipeline::{
+        EffectPipelineSpec, MaterialPipelineCache, MaterialPipelineSpec,
+    };
     pub(super) use crate::renderer::buffers::StagingBuffers;
     pub(super) use riode::foundation::{LayerPaint, ResolvedRect};
 }
@@ -11,6 +13,21 @@ use self::imports::*;
 
 #[path = "material_runner/effect.rs"]
 mod effect;
+
+/// Draw inputs for the underlay phase.
+pub(crate) struct UnderlayDraw<'a> {
+    pub draw: &'a ResolvedRect,
+    pub content: &'a ResolvedRect,
+    pub paint: &'a LayerPaint,
+}
+
+/// Draw inputs shared by material and overlay surfaces.
+pub(crate) struct SurfaceDraw<'a> {
+    pub region: &'a ResolvedRect,
+    pub paint: &'a LayerPaint,
+    pub stage_geo: Option<riode::foundation::Geo>,
+    pub content_region: Option<&'a ResolvedRect>,
+}
 
 pub(crate) struct MaterialRunner<'a> {
     pub gpu: &'a WgpuContext,
@@ -27,10 +44,13 @@ impl<'a> MaterialRunner<'a> {
         &self,
         materials: &mut MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
-        draw_region: &ResolvedRect,
-        content_region: &ResolvedRect,
-        paint: &LayerPaint,
+        input: UnderlayDraw<'_>,
     ) {
+        let UnderlayDraw {
+            draw: draw_region,
+            content: content_region,
+            paint,
+        } = input;
         let Some(underlay) = paint.underlay.as_ref() else {
             return;
         };
@@ -49,10 +69,12 @@ impl<'a> MaterialRunner<'a> {
         self.draw_surface_with_geo(
             materials,
             pass,
-            draw_region,
-            &underlay_paint,
-            Some(stage_geo),
-            Some(content_region),
+            SurfaceDraw {
+                region: draw_region,
+                paint: &underlay_paint,
+                stage_geo: Some(stage_geo),
+                content_region: Some(content_region),
+            },
         );
     }
 
@@ -63,7 +85,16 @@ impl<'a> MaterialRunner<'a> {
         region: &ResolvedRect,
         paint: &LayerPaint,
     ) {
-        self.draw_surface_with_geo(materials, pass, region, paint, None, None);
+        self.draw_surface_with_geo(
+            materials,
+            pass,
+            SurfaceDraw {
+                region,
+                paint,
+                stage_geo: None,
+                content_region: None,
+            },
+        );
     }
 
     #[allow(clippy::multiple_unsafe_ops_per_block)]
@@ -71,11 +102,14 @@ impl<'a> MaterialRunner<'a> {
         &self,
         materials: &mut MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
-        region: &ResolvedRect,
-        paint: &LayerPaint,
-        stage_geo: Option<riode::foundation::Geo>,
-        content_region: Option<&ResolvedRect>,
+        draw: SurfaceDraw<'_>,
     ) {
+        let SurfaceDraw {
+            region,
+            paint,
+            stage_geo,
+            content_region,
+        } = draw;
         let has_shape = paint.shape.as_ref().is_some_and(|s| !s.is_empty());
         let has_material = paint.surface.as_ref().is_some_and(|m| !m.is_empty());
         if !has_shape && !has_material {
@@ -83,14 +117,14 @@ impl<'a> MaterialRunner<'a> {
         }
 
         let composed = materials.compose_material(paint);
-        let entry = materials.get_or_create(
-            &self.gpu.device,
-            &self.buffers.material_geo_buf,
-            &self.buffers.material_uniform_buf,
-            &composed.wgsl,
-            composed.total_uniform_size,
-            wgpu::TextureFormat::Rgba8UnormSrgb,
-        );
+        let entry = materials.get_or_create(MaterialPipelineSpec {
+            device: &self.gpu.device,
+            material_geo_buf: &self.buffers.material_geo_buf,
+            material_uniform_buf: &self.buffers.material_uniform_buf,
+            wgsl: &composed.wgsl,
+            uniform_size: composed.total_uniform_size,
+            target_format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        });
 
         let Some(geo_offset) = self.buffers.alloc_geo_offset() else {
             return;
@@ -173,14 +207,14 @@ impl<'a> MaterialRunner<'a> {
             return;
         }
         let composed = materials.compose_after_children(paint);
-        let entry = materials.get_or_create(
-            &self.gpu.device,
-            &self.buffers.material_geo_buf,
-            &self.buffers.material_uniform_buf,
-            &composed.wgsl,
-            composed.total_uniform_size,
-            wgpu::TextureFormat::Rgba8UnormSrgb,
-        );
+        let entry = materials.get_or_create(MaterialPipelineSpec {
+            device: &self.gpu.device,
+            material_geo_buf: &self.buffers.material_geo_buf,
+            material_uniform_buf: &self.buffers.material_uniform_buf,
+            wgsl: &composed.wgsl,
+            uniform_size: composed.total_uniform_size,
+            target_format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        });
 
         let Some(geo_offset) = self.buffers.alloc_geo_offset() else {
             return;

@@ -72,6 +72,16 @@ pub(crate) struct LayerPool {
     backdrop_booked: Vec<GpuAllocation>,
 }
 
+/// Inputs for lazily growing a filter-target pool.
+#[derive(Clone, Copy)]
+pub(crate) struct FilterSlotSpec<'a> {
+    pub device: &'a wgpu::Device,
+    pub filter_layout: &'a wgpu::BindGroupLayout,
+    pub slot: usize,
+    pub sw: u32,
+    pub sh: u32,
+}
+
 impl LayerPool {
     pub(crate) fn new() -> Self {
         Self {
@@ -93,14 +103,14 @@ impl LayerPool {
         self.backdrop_booked.clear();
     }
 
-    pub(crate) fn ensure_slot(
-        &mut self,
-        device: &wgpu::Device,
-        filter_layout: &wgpu::BindGroupLayout,
-        slot: usize,
-        sw: u32,
-        sh: u32,
-    ) {
+    pub(crate) fn ensure_slot(&mut self, spec: FilterSlotSpec<'_>) {
+        let FilterSlotSpec {
+            device,
+            filter_layout,
+            slot,
+            sw,
+            sh,
+        } = spec;
         while self.pool.len() <= slot {
             let i = self.pool.len();
             self.pool.push(make_filter_slot(
@@ -119,14 +129,14 @@ impl LayerPool {
     }
 
     /// Ensures a backdrop snapshot target exists at `slot`.
-    pub(crate) fn ensure_backdrop(
-        &mut self,
-        device: &wgpu::Device,
-        filter_layout: &wgpu::BindGroupLayout,
-        slot: usize,
-        sw: u32,
-        sh: u32,
-    ) {
+    pub(crate) fn ensure_backdrop(&mut self, spec: FilterSlotSpec<'_>) {
+        let FilterSlotSpec {
+            device,
+            filter_layout,
+            slot,
+            sw,
+            sh,
+        } = spec;
         while self.backdrops.len() <= slot {
             let i = self.backdrops.len();
             self.backdrops.push(make_filter_slot(

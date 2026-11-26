@@ -1,6 +1,7 @@
 use tracing::instrument;
 
 use super::imports::*;
+use super::scene_build::RasterOptions;
 use super::WgpuRenderer;
 
 fn to_wgpu(c: Color) -> wgpu::Color {
@@ -69,9 +70,11 @@ impl WgpuRenderer {
             scene,
             damage,
             &setup.stale,
-            setup.clear,
-            &setup.repaint,
-            measure_renderer_timing,
+            RasterOptions {
+                clear: setup.clear,
+                repaint: &setup.repaint,
+                measure_renderer_timing,
+            },
         );
         let (upload_bytes, upload_cpu_ns) = self.flush_uploads(measure_renderer_timing);
         let encode_submit_cpu_ns = self.encode_scene(

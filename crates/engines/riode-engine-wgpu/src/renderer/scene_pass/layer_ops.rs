@@ -6,15 +6,32 @@ use super::layer_trace::{BackdropCopyTrace, BeginLayerTrace, CompositeTrace, Tar
 use super::pass_state::{apply_scissor, erase_pass};
 use super::ScenePassExecutor;
 
+/// Region pair carried through layer begin/composite.
+pub(super) struct LayerRegions<'a> {
+    pub region: &'a ResolvedRect,
+    pub surface_region: &'a ResolvedRect,
+}
+
+/// Draw range and scissor for a composite pass.
+pub(super) struct CompositeRange<'a> {
+    pub scissor: &'a Option<ResolvedRect>,
+    pub content: &'a ResolvedRect,
+    pub start: u32,
+    pub count: u32,
+}
+
 impl<'a> ScenePassExecutor<'a> {
     pub(super) fn execute_begin_layer(
         &mut self,
         enc_ptr: *mut wgpu::CommandEncoder,
         root_layer_regions: &mut Vec<ResolvedRect>,
-        region: &ResolvedRect,
-        surface_region: &ResolvedRect,
+        regions: LayerRegions<'_>,
         paint: &LayerPaint,
     ) {
+        let LayerRegions {
+            region,
+            surface_region,
+        } = regions;
         let needs_backdrop = Self::layer_needs_backdrop(paint);
         let slot = self.layers.stack.len();
         self.ensure_layer_slot(slot, needs_backdrop);
@@ -53,21 +70,21 @@ impl<'a> ScenePassExecutor<'a> {
     /// indexed by depth. They used to share one pool (`depth` / `depth+1`),
     /// so a nested layer's content overwrote its parent's backdrop.
     fn ensure_layer_slot(&mut self, slot: usize, needs_backdrop: bool) {
-        self.layers.ensure_slot(
-            &self.gpu.device,
-            &self.pipes.filter_layout,
+        self.layers.ensure_slot(FilterSlotSpec {
+            device: &self.gpu.device,
+            filter_layout: &self.pipes.filter_layout,
             slot,
-            self.sw,
-            self.sh,
-        );
+            sw: self.sw,
+            sh: self.sh,
+        });
         if needs_backdrop {
-            self.layers.ensure_backdrop(
-                &self.gpu.device,
-                &self.pipes.filter_layout,
+            self.layers.ensure_backdrop(FilterSlotSpec {
+                device: &self.gpu.device,
+                filter_layout: &self.pipes.filter_layout,
                 slot,
-                self.sw,
-                self.sh,
-            );
+                sw: self.sw,
+                sh: self.sh,
+            });
         }
     }
 
@@ -157,7 +174,16 @@ impl<'a> ScenePassExecutor<'a> {
         count: u32,
     ) -> Option<wgpu::RenderPass<'static>> {
         let open = self.layers.stack.pop()?;
-        self.trace_composite(&open, paint, scissor, surface_region, start, count);
+        self.trace_composite(
+            &open,
+            paint,
+            CompositeRange {
+                scissor,
+                content: surface_region,
+                start,
+                count,
+            },
+        );
         let parent_view = self.layers.parent_view(&self.gpu.persistent_view);
 
         // SAFETY: `enc_ptr` is exclusively borrowed for this call; the returned
@@ -220,15 +246,13 @@ impl<'a> ScenePassExecutor<'a> {
         // SAFETY: the pass is finished with before the encoder is reused.
         Some(unsafe { erase_pass(p) })
     }
-    fn trace_composite(
-        &self,
-        open: &OpenLayer,
-        paint: &LayerPaint,
-        scissor: &Option<ResolvedRect>,
-        content: &ResolvedRect,
-        start: u32,
-        count: u32,
-    ) {
+    fn trace_composite(&self, open: &OpenLayer, paint: &LayerPaint, range: CompositeRange<'_>) {
+        let CompositeRange {
+            scissor,
+            content,
+            start,
+            count,
+        } = range;
         if !riode::runtime::frame_trace::enabled() {
             return;
         }

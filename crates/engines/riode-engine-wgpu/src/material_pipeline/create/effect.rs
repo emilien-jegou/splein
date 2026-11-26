@@ -1,13 +1,14 @@
-use super::super::EffectPipelineEntry;
+use super::super::{EffectPipelineEntry, EffectPipelineSpec};
 
-pub(crate) fn create_effect_pipeline(
-    device: &wgpu::Device,
-    ortho_buf: &wgpu::Buffer,
-    material_geo_buf: &wgpu::Buffer,
-    wgsl: &str,
-    uniform_size: usize,
-    target_format: wgpu::TextureFormat,
-) -> EffectPipelineEntry {
+pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipelineEntry {
+    let EffectPipelineSpec {
+        device,
+        ortho_buf,
+        material_geo_buf,
+        wgsl,
+        uniform_size,
+        target_format,
+    } = spec;
     let has_uniforms = uniform_size > 0;
     let uniform_size = uniform_size.max(16).next_multiple_of(16) as u64;
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
