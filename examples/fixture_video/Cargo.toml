@@ -19,3 +19,6 @@ riode = { package = "riode-shared", path = "../../crates/core/riode-shared", ver
 fixture-video-elements = { path = "../fixture_video_elements", version = "0.2.0" }
 riode-primitives = { path = "../../crates/core/riode-primitives", version = "0.2.0" }
 riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0" }
+
+[lints]
+workspace = true

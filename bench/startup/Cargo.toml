@@ -12,3 +12,6 @@ path = "main.rs"
 riode = { package = "riode-shared", path = "../../crates/core/riode-shared", version = "0.2.0" }
 riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0" }
 riode-bench = { path = "../../crates/riode-bench" }
+
+[lints]
+workspace = true

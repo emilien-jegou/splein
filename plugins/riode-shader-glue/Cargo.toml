@@ -17,3 +17,6 @@ path = "src/main.rs"
 
 [dependencies]
 naga = { version = "0.20", features = ["wgsl-in", "glsl-out"] }
+
+[lints]
+workspace = true

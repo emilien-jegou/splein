@@ -21,3 +21,6 @@ tracy = ["riode/tracy"]
 riode = { path = "../riode-facade", version = "0.2.0" }
 riode-primitives = { path = "../riode-primitives", version = "0.2.0" }
 riode-engine-wgpu = { path = "../../engines/riode-engine-wgpu", version = "0.2.0" }
+
+[lints]
+workspace = true

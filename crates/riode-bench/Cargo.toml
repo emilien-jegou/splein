@@ -23,3 +23,6 @@ signal-hook = "0.3.18"
 libc = "0.2"
 riode = { package = "riode-core", path = "../core/riode-core", version = "0.2.0", default-features = false, features = ["desktop"] }
 winit = { version = "0.29", default-features = false, features = ["rwh_06", "x11", "wayland"] }
+
+[lints]
+workspace = true

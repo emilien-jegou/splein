@@ -45,3 +45,6 @@ libloading = "0.8"
 
 [dev-dependencies]
 ntest = "0.9"
+
+[lints]
+workspace = true

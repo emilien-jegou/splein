@@ -8,3 +8,6 @@ license = "OSL-3.0"
 
 [lib]
 path = "src/lib.rs"
+
+[lints]
+workspace = true

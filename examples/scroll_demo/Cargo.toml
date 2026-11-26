@@ -26,3 +26,6 @@ pollster = "0.3"
 test = false
 name = "virtual_probe"
 path = "virtual_probe.rs"
+
+[lints]
+workspace = true

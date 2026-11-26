@@ -18,6 +18,17 @@ watch = ["crates/", "examples/"]
 command = ["cargo", "test", "-p", "aurora", "--lib"]
 watch = ["crates/"]
 
+
+[jobs.guardrails]
+command = ["python3", "scripts/guardrails.py", "--check"]
+watch = ["crates/", "examples/", "bench/", "plugins/", "scripts/"]
+kill = ["SIGTERM"]
+
+[jobs.clippy]
+command = ["cargo", "clippy", "--workspace", "--all-targets"]
+watch = ["crates/", "examples/", "bench/", "plugins/"]
+kill = ["SIGTERM"]
+
 [keybindings]
 r = "job:run-view"
 p = "job:run-press"

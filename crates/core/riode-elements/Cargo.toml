@@ -30,3 +30,6 @@ default = ["text-runtime"]
 # Runtime text shaping (parley/fontique). Off = stub engine: content
 # measures empty. The kill-switch for display-less or embedded builds.
 text-runtime = ["dep:parley", "dep:fontique"]
+
+[lints]
+workspace = true
