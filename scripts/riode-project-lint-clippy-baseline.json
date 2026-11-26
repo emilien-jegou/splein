@@ -20,8 +20,7 @@
     "clippy::unnecessary_cast": 2,
     "dead_code": 13,
     "trivial_numeric_casts": 4,
-    "unused_imports": 1,
-    "unused_qualifications": 48
+    "unused_imports": 1
   },
-  "total": 327
+  "total": 279
 }

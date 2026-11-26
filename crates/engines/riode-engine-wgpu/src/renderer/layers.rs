@@ -68,8 +68,8 @@ pub(crate) struct LayerPool {
     pub(crate) stale_root_layers: Vec<ResolvedRect>,
     /// GPU byte booking per slot, parallel to the pools (slots are never
     /// replaced, only appended and cleared, so they stay aligned).
-    booked: Vec<crate::report::GpuAllocation>,
-    backdrop_booked: Vec<crate::report::GpuAllocation>,
+    booked: Vec<GpuAllocation>,
+    backdrop_booked: Vec<GpuAllocation>,
 }
 
 impl LayerPool {
@@ -110,8 +110,8 @@ impl LayerPool {
                 sh,
                 &format!("riode-wgpu-layer-{i}"),
             ));
-            self.booked.push(crate::report::GpuAllocation::texture(
-                crate::report::texture_bytes(
+            self.booked.push(GpuAllocation::texture(
+                texture_bytes(
                     sw.max(1),
                     sh.max(1),
                     wgpu::TextureFormat::Rgba8UnormSrgb,
@@ -139,8 +139,8 @@ impl LayerPool {
                 &format!("riode-wgpu-backdrop-{i}"),
             ));
             self.backdrop_booked
-                .push(crate::report::GpuAllocation::texture(
-                    crate::report::texture_bytes(
+                .push(GpuAllocation::texture(
+                    texture_bytes(
                         sw.max(1),
                         sh.max(1),
                         wgpu::TextureFormat::Rgba8UnormSrgb,
@@ -165,10 +165,10 @@ impl LayerPool {
 impl LayerPool {
     /// GPU bytes held by retained filter targets.
     #[must_use]
-    pub(crate) fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
-        let mut report = crate::report::GpuMemoryReport {
+    pub(crate) fn gpu_memory_report(&self) -> GpuMemoryReport {
+        let mut report = GpuMemoryReport {
             texture_objects: self.booked.len() + self.backdrop_booked.len(),
-            ..crate::report::GpuMemoryReport::default()
+            ..GpuMemoryReport::default()
         };
         for allocation in self.booked.iter().chain(self.backdrop_booked.iter()) {
             report.allocated_bytes = report.allocated_bytes.saturating_add(allocation.bytes());

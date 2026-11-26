@@ -49,7 +49,7 @@ pub(crate) struct StagingBuffers {
     pub material_uniform_cap: u64,
     pub material_uniform_cursor: Cell<u32>,
     /// GPU byte booking for all buffers above.
-    _gpu: crate::report::GpuAllocation,
+    _gpu: GpuAllocation,
 }
 
 impl StagingBuffers {
@@ -69,19 +69,19 @@ impl StagingBuffers {
         let vert_buf = make_buffer(
             device,
             "riode-wgpu-verts",
-            vert_cap * std::mem::size_of::<RectVertex>() as u64,
+            vert_cap * size_of::<RectVertex>() as u64,
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         );
         let glyph_buf = make_buffer(
             device,
             "riode-wgpu-glyphs",
-            glyph_cap * std::mem::size_of::<GlyphVertex>() as u64,
+            glyph_cap * size_of::<GlyphVertex>() as u64,
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         );
         let image_buf = make_buffer(
             device,
             "riode-wgpu-images",
-            image_cap * std::mem::size_of::<ImageVertex>() as u64,
+            image_cap * size_of::<ImageVertex>() as u64,
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         );
         let material_geo_buf = make_buffer(
@@ -112,10 +112,10 @@ impl StagingBuffers {
             material_uniform_buf,
             material_uniform_cap,
             material_uniform_cursor: Cell::new(0),
-            _gpu: crate::report::GpuAllocation::buffer(
-                (vert_cap * std::mem::size_of::<RectVertex>() as u64).max(256)
-                    + (glyph_cap * std::mem::size_of::<GlyphVertex>() as u64).max(256)
-                    + (image_cap * std::mem::size_of::<ImageVertex>() as u64).max(256)
+            _gpu: GpuAllocation::buffer(
+                (vert_cap * size_of::<RectVertex>() as u64).max(256)
+                    + (glyph_cap * size_of::<GlyphVertex>() as u64).max(256)
+                    + (image_cap * size_of::<ImageVertex>() as u64).max(256)
                     + material_geo_cap.max(256)
                     + material_uniform_cap.max(256),
             ),
@@ -125,22 +125,22 @@ impl StagingBuffers {
     /// Re-books the buffers' total after a capacity change. The `_gpu` token
     /// is a running process total, so it must be replaced, never added to.
     fn rebook(&mut self) {
-        let bytes = (self.vert_cap * std::mem::size_of::<RectVertex>() as u64).max(256)
-            + (self.glyph_cap * std::mem::size_of::<GlyphVertex>() as u64).max(256)
-            + (self.image_cap * std::mem::size_of::<ImageVertex>() as u64).max(256)
+        let bytes = (self.vert_cap * size_of::<RectVertex>() as u64).max(256)
+            + (self.glyph_cap * size_of::<GlyphVertex>() as u64).max(256)
+            + (self.image_cap * size_of::<ImageVertex>() as u64).max(256)
             + self.material_geo_cap.max(256)
             + self.material_uniform_cap.max(256);
-        self._gpu = crate::report::GpuAllocation::buffer(bytes);
+        self._gpu = GpuAllocation::buffer(bytes);
     }
 
     /// GPU bytes held by the geometry and uniform buffers (the small ortho
     /// buffer excluded: it is a few hundred bytes and created inline).
     #[must_use]
-    pub(crate) fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
-        crate::report::GpuMemoryReport {
+    pub(crate) fn gpu_memory_report(&self) -> GpuMemoryReport {
+        GpuMemoryReport {
             allocated_bytes: self._gpu.bytes(),
             buffer_objects: 5,
-            ..crate::report::GpuMemoryReport::default()
+            ..GpuMemoryReport::default()
         }
     }
 
@@ -214,7 +214,7 @@ impl StagingBuffers {
         self.vert_buf = make_buffer(
             device,
             "riode-wgpu-verts",
-            cap * std::mem::size_of::<RectVertex>() as u64,
+            cap * size_of::<RectVertex>() as u64,
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         );
         self.vert_cap = cap;
@@ -233,7 +233,7 @@ impl StagingBuffers {
         self.glyph_buf = make_buffer(
             device,
             "riode-wgpu-glyphs",
-            cap * std::mem::size_of::<GlyphVertex>() as u64,
+            cap * size_of::<GlyphVertex>() as u64,
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         );
         self.glyph_cap = cap;
@@ -252,7 +252,7 @@ impl StagingBuffers {
         self.image_buf = make_buffer(
             device,
             "riode-wgpu-images",
-            cap * std::mem::size_of::<ImageVertex>() as u64,
+            cap * size_of::<ImageVertex>() as u64,
             wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         );
         self.image_cap = cap;

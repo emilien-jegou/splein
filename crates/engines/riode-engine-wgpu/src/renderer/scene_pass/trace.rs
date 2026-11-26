@@ -25,7 +25,7 @@ fn glyph_bounds(
     start: u32,
     count: u32,
     vertices: &[GlyphVertex],
-) -> Option<riode::foundation::ResolvedRect> {
+) -> Option<ResolvedRect> {
     let end = start.checked_add(count)? as usize;
     let vertices = vertices.get(start as usize..end)?;
     let (x0, y0, x1, y1) = vertices.iter().fold(
@@ -44,7 +44,7 @@ fn glyph_bounds(
             )
         },
     );
-    Some(riode::foundation::ResolvedRect::new(
+    Some(ResolvedRect::new(
         x0,
         y0,
         x1 - x0,
@@ -63,7 +63,7 @@ fn rect_vertex_positions(start: u32, count: u32, vertices: &[RectVertex]) -> Vec
         .collect()
 }
 
-fn scissor_details(scissor: &Option<riode::foundation::ResolvedRect>, sw: u32, sh: u32) -> String {
+fn scissor_details(scissor: &Option<ResolvedRect>, sw: u32, sh: u32) -> String {
     let requested = scissor.map(|rect| (rect.x, rect.y, rect.width, rect.height));
     let pixels = scissor_rect(scissor, sw, sh);
     format!("requested={requested:?} viewport=({sw}, {sh}) pixels={pixels:?}")
@@ -151,7 +151,7 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
             paint,
         } => {
             let viewport =
-                riode::foundation::ResolvedRect::new(0.0, 0.0, trace.sw as f32, trace.sh as f32);
+                ResolvedRect::new(0.0, 0.0, trace.sw as f32, trace.sh as f32);
             let output = crate::layer_geometry::composite_output_bounds(paint, region, &viewport);
             riode::runtime::frame_trace::event(
                 "raster.op",

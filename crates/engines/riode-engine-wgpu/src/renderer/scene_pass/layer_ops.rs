@@ -13,7 +13,7 @@ impl<'a> ScenePassExecutor<'a> {
         root_layer_regions: &mut Vec<ResolvedRect>,
         region: &ResolvedRect,
         surface_region: &ResolvedRect,
-        paint: &riode::foundation::LayerPaint,
+        paint: &LayerPaint,
     ) {
         let needs_backdrop = Self::layer_needs_backdrop(paint);
         let slot = self.layers.stack.len();
@@ -33,7 +33,7 @@ impl<'a> ScenePassExecutor<'a> {
         self.layers.stack.push(OpenLayer { slot, backdrop });
     }
 
-    fn layer_needs_backdrop(paint: &riode::foundation::LayerPaint) -> bool {
+    fn layer_needs_backdrop(paint: &LayerPaint) -> bool {
         let composite = paint
             .composite
             .as_ref()
@@ -150,7 +150,7 @@ impl<'a> ScenePassExecutor<'a> {
         kept: &mut Vec<wgpu::BindGroup>,
         scissor: &Option<ResolvedRect>,
         surface_region: &ResolvedRect,
-        paint: &riode::foundation::LayerPaint,
+        paint: &LayerPaint,
         start: u32,
         count: u32,
     ) -> Option<wgpu::RenderPass<'static>> {
@@ -218,7 +218,7 @@ impl<'a> ScenePassExecutor<'a> {
     fn trace_composite(
         &self,
         open: &OpenLayer,
-        paint: &riode::foundation::LayerPaint,
+        paint: &LayerPaint,
         scissor: &Option<ResolvedRect>,
         content: &ResolvedRect,
         start: u32,

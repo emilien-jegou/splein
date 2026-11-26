@@ -5,20 +5,20 @@ use super::imports::*;
 pub struct ReadbackBuffer {
     cached: Option<(u32, u32, wgpu::Buffer)>,
     /// GPU byte booking for `cached` (present only with a cached buffer).
-    _gpu: Option<crate::report::GpuAllocation>,
+    _gpu: Option<GpuAllocation>,
 }
 
 impl ReadbackBuffer {
     /// GPU bytes held by the readback staging buffer.
     #[must_use]
-    pub fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {
+    pub fn gpu_memory_report(&self) -> GpuMemoryReport {
         match &self._gpu {
-            Some(gpu) => crate::report::GpuMemoryReport {
+            Some(gpu) => GpuMemoryReport {
                 allocated_bytes: gpu.bytes(),
                 buffer_objects: 1,
-                ..crate::report::GpuMemoryReport::default()
+                ..GpuMemoryReport::default()
             },
-            None => crate::report::GpuMemoryReport::default(),
+            None => GpuMemoryReport::default(),
         }
     }
 }
@@ -46,7 +46,7 @@ impl ReadbackBuffer {
                     mapped_at_creation: false,
                 });
                 self.cached = Some((w, h, b));
-                self._gpu = Some(crate::report::GpuAllocation::buffer(size.max(256)));
+                self._gpu = Some(GpuAllocation::buffer(size.max(256)));
                 &self.cached.as_ref().unwrap().2
             }
         };

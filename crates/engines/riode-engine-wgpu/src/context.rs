@@ -18,7 +18,7 @@ pub struct WgpuContext {
     pub(crate) instance: Arc<Instance>,
     /// Retained adapter, so a surface whose capabilities were unavailable at
     /// init (window not mapped) can be configured once it is.
-    pub(crate) adapter: wgpu::Adapter,
+    pub(crate) adapter: Adapter,
     pub(crate) device: Arc<Device>,
     pub(crate) queue: Arc<Queue>,
     /// Native window presentation surface. `None` for headless (quad-combine)
@@ -421,13 +421,13 @@ impl WgpuContext {
 
     /// GPU device.
     #[must_use]
-    pub fn device(&self) -> &wgpu::Device {
+    pub fn device(&self) -> &Device {
         &self.device
     }
 
     /// GPU queue.
     #[must_use]
-    pub fn queue(&self) -> &wgpu::Queue {
+    pub fn queue(&self) -> &Queue {
         &self.queue
     }
 

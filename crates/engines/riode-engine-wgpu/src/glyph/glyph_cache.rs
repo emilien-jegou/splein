@@ -53,7 +53,7 @@ impl CachedBitmap {
 
     /// Heap footprint of the entry for budget accounting.
     fn bytes(&self) -> usize {
-        self.data.len() + std::mem::size_of::<Self>()
+        self.data.len() + size_of::<Self>()
     }
 }
 
