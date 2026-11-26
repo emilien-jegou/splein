@@ -104,18 +104,18 @@ fn record_target_scenarios(
         .as_nanos();
     let run_group_id = format!("{}-{group_started}", target.id);
     for (scenario, parameters, repetition) in plan_inputs {
-        record_scenario(
+        record_scenario(ScenarioRun {
             manifest,
             manifest_file,
             target,
             scenario,
-            parameters,
-            repetition,
-            run_group_id.clone(),
-            store_root.clone(),
-            std::path::Path::new("."),
-            None,
-        )?;
+            scenario_parameters: parameters,
+            repetition_index: repetition,
+            run_group_id: run_group_id.clone(),
+            store_root: store_root.clone(),
+            working_directory: std::path::Path::new("."),
+            cargo_target_dir: None,
+        })?;
     }
     Ok(())
 }
@@ -129,18 +129,32 @@ fn expand_repetitions(scenario: &Scenario) -> Vec<(BTreeMap<String, ParameterVal
         .collect()
 }
 
-pub(crate) fn record_scenario(
-    manifest: &Manifest,
-    manifest_file: &std::path::Path,
-    target: &Target,
-    scenario: &Scenario,
-    scenario_parameters: BTreeMap<String, ParameterValue>,
-    repetition_index: u64,
-    run_group_id: String,
-    store_root: PathBuf,
-    working_directory: &std::path::Path,
-    cargo_target_dir: Option<&std::path::Path>,
-) -> Result<String, String> {
+pub(crate) struct ScenarioRun<'a> {
+    pub manifest: &'a Manifest,
+    pub manifest_file: &'a std::path::Path,
+    pub target: &'a Target,
+    pub scenario: &'a Scenario,
+    pub scenario_parameters: BTreeMap<String, ParameterValue>,
+    pub repetition_index: u64,
+    pub run_group_id: String,
+    pub store_root: PathBuf,
+    pub working_directory: &'a std::path::Path,
+    pub cargo_target_dir: Option<&'a std::path::Path>,
+}
+
+pub(crate) fn record_scenario(run: ScenarioRun<'_>) -> Result<String, String> {
+    let ScenarioRun {
+        manifest,
+        manifest_file,
+        target,
+        scenario,
+        scenario_parameters,
+        repetition_index,
+        run_group_id,
+        store_root,
+        working_directory,
+        cargo_target_dir,
+    } = run;
     let cancellation = cancellation_flag()?;
     if cancellation.load(Ordering::Relaxed) {
         return Err("benchmark run cancelled before launch".into());

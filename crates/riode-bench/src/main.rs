@@ -19,6 +19,40 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+#[derive(Clone, Copy)]
+struct CompareThresholds {
+    exploratory: bool,
+    noise_floor_percent: f64,
+    fail_on_regression: bool,
+    critical_pct: f64,
+}
+
+#[derive(Clone, Copy)]
+struct ComparePolicy<'a> {
+    thresholds: CompareThresholds,
+    statistic: &'a str,
+    directions: &'a MetricDirections,
+}
+
+#[derive(Clone, Copy)]
+struct StatisticPolicy<'a> {
+    noise_floor_percent: f64,
+    statistic: &'a str,
+    direction: config::MetricDirection,
+}
+
+#[derive(Clone, Copy)]
+struct RunPair<'a> {
+    baseline: &'a str,
+    candidate: &'a str,
+}
+
+#[derive(Clone, Copy)]
+struct CriticalPolicy<'a> {
+    critical_pct: f64,
+    directions: &'a MetricDirections,
+}
+
 fn run() -> Result<(), String> {
     let cli = Cli::parse();
     let Cli {
@@ -224,10 +258,12 @@ fn run() -> Result<(), String> {
                             &session,
                             &selected,
                             &requested_parameters,
-                            exploratory,
-                            noise_floor_percent,
-                            fail_on_regression,
-                            manifest.thresholds.critical_pct,
+                            CompareThresholds {
+                                exploratory,
+                                noise_floor_percent,
+                                fail_on_regression,
+                                critical_pct: manifest.thresholds.critical_pct,
+                            },
                             &directions,
                         )?;
                     } else {
@@ -282,10 +318,12 @@ fn run() -> Result<(), String> {
                             &session,
                             std::slice::from_ref(scenario_definition),
                             &requested_parameters,
-                            exploratory,
-                            noise_floor_percent,
-                            fail_on_regression,
-                            manifest.thresholds.critical_pct,
+                            CompareThresholds {
+                                exploratory,
+                                noise_floor_percent,
+                                fail_on_regression,
+                                critical_pct: manifest.thresholds.critical_pct,
+                            },
                             &directions,
                         )?,
                         Some(_) => {
@@ -365,30 +403,38 @@ fn run() -> Result<(), String> {
                                 &session,
                                 &baseline,
                                 &candidate,
-                                exploratory,
-                                fail_on_regression,
-                                manifest.thresholds.critical_pct,
+                                ComparePolicy {
+                                    thresholds: CompareThresholds {
+                                        exploratory,
+                                        noise_floor_percent,
+                                        fail_on_regression,
+                                        critical_pct: manifest.thresholds.critical_pct,
+                                    },
+                                    statistic: scenario_definition
+                                        .primary_metric
+                                        .statistic
+                                        .as_str(),
+                                    directions: &directions,
+                                },
                                 &metrics,
-                                scenario_definition.primary_metric.statistic.as_str(),
-                                &directions,
                             )?;
                         }
                     }
                     Some(other) => {
-                        compare_reference(
-                            &manifest,
-                            &directions,
-                            &manifest_file,
-                            &session,
-                            other,
-                            scenario,
+                        compare_reference(ReferenceRequest {
+                            current_manifest: &manifest,
+                            directions: &directions,
+                            current_manifest_file: &manifest_file,
+                            session: &session,
+                            git_ref: other,
+                            scenario_id: scenario,
                             exploratory,
                             noise_floor_percent,
                             fail_on_regression,
-                            manifest.thresholds.critical_pct,
-                            &metrics,
-                            Some(vec![scenario_parameters.clone()]),
-                        )?;
+                            critical_pct: manifest.thresholds.critical_pct,
+                            requested_metrics: &metrics,
+                            selected_parameters: Some(vec![scenario_parameters.clone()]),
+                        })?;
                     }
                 }
                 Ok(())
@@ -451,20 +497,20 @@ fn run() -> Result<(), String> {
             metrics,
             fail_on_regression,
         } => match (git_ref, runs.as_slice()) {
-            (Some(git_ref), [scenario]) => compare_reference(
-                &manifest,
-                &directions,
-                &manifest_file,
-                &session,
-                &git_ref,
-                scenario,
+            (Some(git_ref), [scenario]) => compare_reference(ReferenceRequest {
+                current_manifest: &manifest,
+                directions: &directions,
+                current_manifest_file: &manifest_file,
+                session: &session,
+                git_ref: &git_ref,
+                scenario_id: scenario,
                 exploratory,
                 noise_floor_percent,
                 fail_on_regression,
-                manifest.thresholds.critical_pct,
-                &metrics,
-                None,
-            )?,
+                critical_pct: manifest.thresholds.critical_pct,
+                requested_metrics: &metrics,
+                selected_parameters: None,
+            })?,
             (Some(_), _) => {
                 return Err("compare --ref requires exactly one scenario ID".into());
             }
@@ -474,24 +520,34 @@ fn run() -> Result<(), String> {
                         &session,
                         baseline,
                         &candidates[0],
-                        exploratory,
-                        noise_floor_percent,
-                        fail_on_regression,
-                        manifest.thresholds.critical_pct,
+                        ComparePolicy {
+                            thresholds: CompareThresholds {
+                                exploratory,
+                                noise_floor_percent,
+                                fail_on_regression,
+                                critical_pct: manifest.thresholds.critical_pct,
+                            },
+                            statistic: "p50",
+                            directions: &directions,
+                        },
                         &metrics,
-                        &directions,
                     )?;
                 } else {
                     compare_matrix(
                         &session,
                         baseline,
                         candidates,
-                        exploratory,
-                        noise_floor_percent,
-                        fail_on_regression,
-                        manifest.thresholds.critical_pct,
+                        ComparePolicy {
+                            thresholds: CompareThresholds {
+                                exploratory,
+                                noise_floor_percent,
+                                fail_on_regression,
+                                critical_pct: manifest.thresholds.critical_pct,
+                            },
+                            statistic: "p50",
+                            directions: &directions,
+                        },
                         &metrics,
-                        &directions,
                     )?;
                 }
             }
@@ -717,12 +773,15 @@ fn print_all_stats_diff(
     session: &StoreSession,
     scenarios: &[Scenario],
     requested_parameters: &BTreeMap<String, config::ParameterValue>,
-    exploratory: bool,
-    noise_floor_percent: f64,
-    fail_on_regression: bool,
-    critical_pct: f64,
+    thresholds: CompareThresholds,
     _directions: &BTreeMap<String, config::MetricDirection>,
 ) -> Result<(), String> {
+    let CompareThresholds {
+        exploratory,
+        noise_floor_percent,
+        fail_on_regression,
+        critical_pct,
+    } = thresholds;
     let mut compared = 0usize;
     let mut missing = Vec::new();
     let mut rows = Vec::new();
@@ -785,9 +844,11 @@ fn print_all_stats_diff(
                 metric,
                 &before_runs,
                 &after_runs,
-                noise_floor_percent,
-                "mean",
-                config::MetricDirection::Lower,
+                StatisticPolicy {
+                    noise_floor_percent,
+                    statistic: "mean",
+                    direction: config::MetricDirection::Lower,
+                },
             ) else {
                 startup_data_missing = true;
                 missing.push(format!(
@@ -2089,12 +2150,17 @@ fn compare_runs(
         session,
         baseline_id,
         candidate_id,
-        exploratory,
-        noise_floor_percent,
-        false,
-        5.0,
+        ComparePolicy {
+            thresholds: CompareThresholds {
+                exploratory,
+                noise_floor_percent,
+                fail_on_regression: false,
+                critical_pct: 5.0,
+            },
+            statistic: "p50",
+            directions: &MetricDirections::new(),
+        },
         &[],
-        &MetricDirections::new(),
     )
 }
 
@@ -2102,13 +2168,20 @@ fn compare_runs_selected(
     session: &StoreSession,
     baseline_id: &str,
     candidate_id: &str,
-    exploratory: bool,
-    noise_floor_percent: f64,
-    fail_on_regression: bool,
-    critical_pct: f64,
+    policy: ComparePolicy<'_>,
     requested_metrics: &[String],
-    directions: &MetricDirections,
 ) -> Result<(), String> {
+    let ComparePolicy {
+        thresholds,
+        statistic,
+        directions,
+    } = policy;
+    let CompareThresholds {
+        exploratory,
+        noise_floor_percent,
+        fail_on_regression,
+        critical_pct,
+    } = thresholds;
     validate_noise_floor(noise_floor_percent)?;
     validate_run(session, baseline_id)?;
     validate_run(session, candidate_id)?;
@@ -2198,10 +2271,12 @@ fn compare_runs_selected(
         let assessment = metric_assessment(
             delta,
             (before.p50 != 0.0).then_some(delta / before.p50 * 100.0),
-            ci_low,
-            ci_high,
-            noise_floor_percent,
-            direction_for_metric(directions, metric),
+            (ci_low, ci_high),
+            StatisticPolicy {
+                noise_floor_percent,
+                statistic: "p50",
+                direction: direction_for_metric(directions, metric),
+            },
         );
         let unit = duration_unit(&[
             before.p50, after.p50, delta, before.p95, after.p95, ci_low, ci_high,
@@ -2282,11 +2357,15 @@ fn compare_runs_selected(
         let critical = critical_regression_metrics(
             session,
             &store,
-            baseline_id,
-            candidate_id,
+            RunPair {
+                baseline: baseline_id,
+                candidate: candidate_id,
+            },
             &selected_metrics,
-            critical_pct,
-            directions,
+            CriticalPolicy {
+                critical_pct,
+                directions,
+            },
         )?;
         if !critical.is_empty() {
             return Err(format!(
@@ -2301,12 +2380,18 @@ fn compare_runs_selected(
 fn critical_regression_metrics(
     session: &StoreSession,
     store: &BenchStore,
-    baseline_id: &str,
-    candidate_id: &str,
+    pair: RunPair<'_>,
     metrics: &[String],
-    critical_pct: f64,
-    directions: &MetricDirections,
+    policy: CriticalPolicy<'_>,
 ) -> Result<Vec<String>, String> {
+    let RunPair {
+        baseline: baseline_id,
+        candidate: candidate_id,
+    } = pair;
+    let CriticalPolicy {
+        critical_pct,
+        directions,
+    } = policy;
     let mut critical = Vec::new();
     for metric in metrics {
         let baseline = session_metric_values(session, store, baseline_id, metric)?;
@@ -2628,13 +2713,20 @@ fn compare_matrix(
     session: &StoreSession,
     baseline_id: &str,
     candidate_ids: &[String],
-    exploratory: bool,
-    noise_floor_percent: f64,
-    fail_on_regression: bool,
-    critical_pct: f64,
+    policy: ComparePolicy<'_>,
     requested_metrics: &[String],
-    directions: &MetricDirections,
 ) -> Result<(), String> {
+    let ComparePolicy {
+        thresholds,
+        statistic,
+        directions,
+    } = policy;
+    let CompareThresholds {
+        exploratory,
+        noise_floor_percent,
+        fail_on_regression,
+        critical_pct,
+    } = thresholds;
     validate_noise_floor(noise_floor_percent)?;
     if candidate_ids.len() < 2 {
         return Err("candidate matrix requires at least two candidate runs".into());
@@ -2750,13 +2842,20 @@ fn compare_small_run_groups(
     session: &StoreSession,
     baseline_ids: &[String],
     candidate_ids: &[String],
-    exploratory: bool,
-    fail_on_regression: bool,
-    critical_pct: f64,
+    policy: ComparePolicy<'_>,
     requested_metrics: &[String],
-    statistic: &str,
-    directions: &MetricDirections,
 ) -> Result<(), String> {
+    let ComparePolicy {
+        thresholds,
+        statistic,
+        directions,
+    } = policy;
+    let CompareThresholds {
+        exploratory,
+        fail_on_regression,
+        critical_pct,
+        ..
+    } = thresholds;
     if baseline_ids.is_empty() || baseline_ids.len() != candidate_ids.len() {
         return Err("small-run comparison requires equal, non-empty repetition groups".into());
     }
@@ -3169,9 +3268,11 @@ impl Comparer<'_> {
                     metric,
                     &before_runs,
                     &after_runs,
-                    self.noise_floor_percent,
-                    self.statistic,
-                    direction_for_metric(self.directions, metric),
+                    StatisticPolicy {
+                        noise_floor_percent: self.noise_floor_percent,
+                        statistic: self.statistic,
+                        direction: direction_for_metric(self.directions, metric),
+                    },
                 );
             }
         }
@@ -3205,9 +3306,11 @@ impl Comparer<'_> {
                 name,
                 &before_runs,
                 &after_runs,
-                self.noise_floor_percent,
-                self.statistic,
-                direction_for_metric(self.directions, name),
+                StatisticPolicy {
+                    noise_floor_percent: self.noise_floor_percent,
+                    statistic: self.statistic,
+                    direction: direction_for_metric(self.directions, name),
+                },
             );
         }
         Ok(())
@@ -3249,9 +3352,11 @@ impl Comparer<'_> {
                 &format!("action.{action}.duration_ns"),
                 &before_runs,
                 &after_runs,
-                self.noise_floor_percent,
-                "p50",
-                config::MetricDirection::Lower,
+                StatisticPolicy {
+                    noise_floor_percent: self.noise_floor_percent,
+                    statistic: "p50",
+                    direction: config::MetricDirection::Lower,
+                },
             );
         }
         for action in present.keys() {
@@ -3276,9 +3381,11 @@ impl Comparer<'_> {
                 &format!("action.{action}.end_to_present_ns"),
                 &before_runs,
                 &after_runs,
-                self.noise_floor_percent,
-                "p50",
-                config::MetricDirection::Lower,
+                StatisticPolicy {
+                    noise_floor_percent: self.noise_floor_percent,
+                    statistic: "p50",
+                    direction: config::MetricDirection::Lower,
+                },
             );
         }
         Ok(())
@@ -3398,17 +3505,22 @@ fn report_paired_run_medians(
     name: &str,
     before_runs: &[Vec<f64>],
     after_runs: &[Vec<f64>],
-    noise_floor_percent: f64,
-    statistic: &str,
-    direction: config::MetricDirection,
+    policy: StatisticPolicy<'_>,
 ) {
+    let StatisticPolicy {
+        noise_floor_percent,
+        statistic,
+        direction,
+    } = policy;
     let summary = paired_run_median_summary(
         name,
         before_runs,
         after_runs,
-        noise_floor_percent,
-        statistic,
-        direction,
+        StatisticPolicy {
+            noise_floor_percent,
+            statistic,
+            direction,
+        },
     );
     let Some(summary) = summary else {
         return;
@@ -3465,10 +3577,13 @@ fn paired_run_median_summary(
     name: &str,
     before_runs: &[Vec<f64>],
     after_runs: &[Vec<f64>],
-    noise_floor_percent: f64,
-    statistic: &str,
-    direction: config::MetricDirection,
+    policy: StatisticPolicy<'_>,
 ) -> Option<PairedRunMedianSummary> {
+    let StatisticPolicy {
+        noise_floor_percent,
+        statistic,
+        direction,
+    } = policy;
     if before_runs.len() < 3
         || before_runs.len() != after_runs.len()
         || before_runs
@@ -3600,11 +3715,12 @@ fn require_complete_repetition_indices(
 fn metric_assessment(
     delta: f64,
     delta_percent: Option<f64>,
-    ci_low: f64,
-    ci_high: f64,
-    noise_floor_percent: f64,
-    direction: config::MetricDirection,
+    confidence: (f64, f64),
+    policy: StatisticPolicy<'_>,
 ) -> &'static str {
+    let (ci_low, ci_high) = confidence;
+    let noise_floor_percent = policy.noise_floor_percent;
+    let direction = policy.direction;
     let Some(delta_percent) = delta_percent else {
         return "inconclusive (zero baseline)";
     };
@@ -3664,20 +3780,36 @@ fn print_process_memory_comparison(baseline: &serde_json::Value, candidate: &ser
     }
 }
 
-fn compare_reference(
-    current_manifest: &Manifest,
-    directions: &MetricDirections,
-    current_manifest_file: &std::path::Path,
-    session: &StoreSession,
-    git_ref: &str,
-    scenario_id: &str,
+struct ReferenceRequest<'a> {
+    current_manifest: &'a Manifest,
+    directions: &'a MetricDirections,
+    current_manifest_file: &'a std::path::Path,
+    session: &'a StoreSession,
+    git_ref: &'a str,
+    scenario_id: &'a str,
     exploratory: bool,
     noise_floor_percent: f64,
     fail_on_regression: bool,
     critical_pct: f64,
-    requested_metrics: &[String],
+    requested_metrics: &'a [String],
     selected_parameters: Option<Vec<BTreeMap<String, config::ParameterValue>>>,
-) -> Result<(), String> {
+}
+
+fn compare_reference(request: ReferenceRequest<'_>) -> Result<(), String> {
+    let ReferenceRequest {
+        current_manifest,
+        directions,
+        current_manifest_file,
+        session,
+        git_ref,
+        scenario_id,
+        exploratory,
+        noise_floor_percent,
+        fail_on_regression,
+        critical_pct,
+        requested_metrics,
+        selected_parameters,
+    } = request;
     validate_noise_floor(noise_floor_percent)?;
     let current_directory =
         std::env::current_dir().map_err(|error| format!("read current directory: {error}"))?;
@@ -3789,35 +3921,35 @@ fn compare_reference(
                 display_parameters(&scenario_parameters),
                 current_scenario.repetitions
             );
-            let reference_run = runner::record_scenario(
-                &reference_manifest,
-                &reference_manifest_file,
-                reference_target,
-                reference_scenario,
-                scenario_parameters.clone(),
-                repetition,
-                reference_group.clone(),
-                store_root.clone(),
-                &worktree,
-                Some(&reference_target_dir),
-            )?;
+            let reference_run = runner::record_scenario(runner::ScenarioRun {
+                manifest: &reference_manifest,
+                manifest_file: &reference_manifest_file,
+                target: reference_target,
+                scenario: reference_scenario,
+                scenario_parameters: scenario_parameters.clone(),
+                repetition_index: repetition,
+                run_group_id: reference_group.clone(),
+                store_root: store_root.clone(),
+                working_directory: &worktree,
+                cargo_target_dir: Some(&reference_target_dir),
+            })?;
             reference_runs.push(reference_run.clone());
             println!(
                 "Recording current candidate {} repetition {repetition}",
                 current_target.id
             );
-            let candidate_run = runner::record_scenario(
-                current_manifest,
-                current_manifest_file,
-                current_target,
-                current_scenario,
-                scenario_parameters.clone(),
-                repetition,
-                candidate_group.clone(),
-                store_root.clone(),
-                &current_directory,
-                Some(&current_target_dir),
-            )?;
+            let candidate_run = runner::record_scenario(runner::ScenarioRun {
+                manifest: current_manifest,
+                manifest_file: current_manifest_file,
+                target: current_target,
+                scenario: current_scenario,
+                scenario_parameters: scenario_parameters.clone(),
+                repetition_index: repetition,
+                run_group_id: candidate_group.clone(),
+                store_root: store_root.clone(),
+                working_directory: &current_directory,
+                cargo_target_dir: Some(&current_target_dir),
+            })?;
             candidate_runs.push(candidate_run.clone());
         }
         if current_scenario.repetitions >= 3 {
@@ -3838,12 +3970,17 @@ fn compare_reference(
                 session,
                 &reference_runs,
                 &candidate_runs,
-                exploratory,
-                fail_on_regression,
-                critical_pct,
+                ComparePolicy {
+                    thresholds: CompareThresholds {
+                        exploratory,
+                        noise_floor_percent,
+                        fail_on_regression,
+                        critical_pct,
+                    },
+                    statistic: current_scenario.primary_metric.statistic.as_str(),
+                    directions,
+                },
                 requested_metrics,
-                current_scenario.primary_metric.statistic.as_str(),
-                directions,
             )?;
         }
     }

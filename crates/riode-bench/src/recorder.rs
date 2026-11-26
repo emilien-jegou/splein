@@ -178,6 +178,8 @@ impl From<&str> for BenchValue {
 }
 
 /// (treatment, value, action) key for a treatment action series.
+pub(crate) type TreatmentKey = (String, String);
+pub(crate) type ActionStart = (String, u64, Option<TreatmentKey>);
 pub(crate) type TreatmentSampleKey = (String, String, String);
 
 #[derive(Serialize)]
@@ -1408,9 +1410,9 @@ struct Writer {
     scenarios_started: BTreeSet<String>,
     scenarios_ended: BTreeSet<String>,
     active_treatments: BTreeSet<String>,
-    active_treatment: Option<(String, String)>,
+    active_treatment: Option<TreatmentKey>,
     treatment_action_samples: BTreeMap<TreatmentSampleKey, Vec<f64>>,
-    action_starts: HashMap<u64, (String, u64, Option<(String, String)>)>,
+    action_starts: HashMap<u64, ActionStart>,
     action_samples: BTreeMap<String, Vec<f64>>,
     pending_action_presents: Vec<(String, u64, u64)>,
     action_present_samples: BTreeMap<String, Vec<f64>>,

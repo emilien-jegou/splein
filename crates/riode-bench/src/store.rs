@@ -53,6 +53,13 @@ fn count(counter: &AtomicU64) {
 ///
 /// Raw samples are stored as bounded postcard-encoded chunks; metadata and
 /// summaries remain JSON bytes so they are easy to inspect.
+#[derive(Clone, Copy)]
+struct ChunkKey<'a> {
+    kind: u8,
+    run_id: &'a str,
+    chunk_id: u64,
+}
+
 pub struct BenchStore {
     db: Database,
     meta: Keyspace,
@@ -181,7 +188,15 @@ impl BenchStore {
         chunk_id: u64,
         frames: &[T],
     ) -> Result<(), String> {
-        self.write_chunk(&self.frames, b'F', run_id, chunk_id, frames)
+        self.write_chunk(
+            &self.frames,
+            ChunkKey {
+                kind: b'F',
+                run_id,
+                chunk_id,
+            },
+            frames,
+        )
     }
 
     pub fn write_event_chunk<T: Serialize>(
@@ -190,17 +205,28 @@ impl BenchStore {
         chunk_id: u64,
         events: &[T],
     ) -> Result<(), String> {
-        self.write_chunk(&self.events, b'E', run_id, chunk_id, events)
+        self.write_chunk(
+            &self.events,
+            ChunkKey {
+                kind: b'E',
+                run_id,
+                chunk_id,
+            },
+            events,
+        )
     }
 
     fn write_chunk<T: Serialize>(
         &self,
         keyspace: &Keyspace,
-        kind: u8,
-        run_id: &str,
-        chunk_id: u64,
+        key: ChunkKey<'_>,
         records: &[T],
     ) -> Result<(), String> {
+        let ChunkKey {
+            kind,
+            run_id,
+            chunk_id,
+        } = key;
         validate_run_id(run_id)?;
         if records.is_empty() || records.len() > CHUNK_SIZE {
             return Err(format!(
