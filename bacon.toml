@@ -29,6 +29,11 @@ command = ["cargo", "clippy", "--workspace", "--all-targets"]
 watch = ["crates/", "examples/", "bench/", "plugins/"]
 kill = ["SIGTERM"]
 
+[jobs.clippy-ratchet]
+command = ["python3", "scripts/clippy-ratchet.py", "--check"]
+watch = ["crates/", "examples/", "bench/", "plugins/", "scripts/"]
+kill = ["SIGTERM"]
+
 [keybindings]
 r = "job:run-view"
 p = "job:run-press"

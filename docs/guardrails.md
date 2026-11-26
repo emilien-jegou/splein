@@ -9,12 +9,19 @@ Run locally:
 ```bash
 cargo clippy --workspace --all-targets
 python3 scripts/guardrails.py --check
+python3 scripts/clippy-ratchet.py --check
 ```
 
-`scripts/guardrails-baseline.txt` records the existing debt. `--check` fails
-only on **new** violations; remove an entry when its file is fixed. Update it
-deliberately with `python3 scripts/guardrails.py --update-baseline` (review the
-diff — it is an architectural decision, not a formality).
+`scripts/guardrails-baseline.txt` records the existing structural debt.
+`--check` fails only on **new** violations; remove an entry when its file is
+fixed. Update it deliberately with
+`python3 scripts/guardrails.py --update-baseline` (review the diff — it is an
+architectural decision, not a formality).
+
+`scripts/clippy-baseline.json` is the same ratchet for lint counts:
+`clippy-ratchet.py` runs workspace Clippy, counts every lint code, and fails if
+any code got noisier. It lets the 1k existing warnings be burned down without
+blocking work, while new violations fail immediately.
 
 ## Automated rules
 
@@ -99,6 +106,13 @@ is added.
 
 `clippy::type_complexity` and `clippy::large_enum_variant` flag types that
 should be named or boxed.
+
+### R16 — clippy ratchet
+
+`scripts/clippy-ratchet.py --check` fails if any lint code produces more
+warnings than `scripts/clippy-baseline.json`. Burn down the baseline; never
+raise it without a review note. This covers the enabled lints in R3/R4/R7/R8
+and the default `clippy::all` set.
 
 ## Review rules (not yet mechanically enforceable)
 
