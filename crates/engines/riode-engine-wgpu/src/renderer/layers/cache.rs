@@ -1,0 +1,121 @@
+// Responsibility: Retained layer-content textures keyed by layer identity.
+
+use super::*;
+
+/// A retained layer-content texture keyed by layer identity.
+pub(crate) struct CachedLayer {
+    pub(crate) slot: LayerSlot,
+    pub(crate) revision: u64,
+    pub(crate) scale_q16: u16,
+    last_frame: u64,
+}
+
+/// Inputs for creating or refreshing a retained layer target.
+pub(crate) struct CachedSlotSpec<'a> {
+    pub(crate) device: &'a wgpu::Device,
+    pub(crate) filter_layout: &'a wgpu::BindGroupLayout,
+    pub(crate) id: riode::scene::command::LayerId,
+    pub(crate) revision: u64,
+    pub(crate) scale_q16: u16,
+    pub(crate) sw: u32,
+    pub(crate) sh: u32,
+    pub(crate) origin: Point,
+    pub(crate) src_origin_buf: &'a wgpu::Buffer,
+}
+
+const MAX_CACHED_LAYERS: usize = 64;
+
+impl LayerPool {
+    pub(crate) fn next_frame(&mut self) {
+        self.frame += 1;
+    }
+
+    /// Ensures a retained target exists at the current size. Returns `true`
+    /// when the retained content is still valid for this revision/scale.
+    pub(crate) fn ensure_cached(&mut self, spec: CachedSlotSpec<'_>) -> bool {
+        let frame = self.frame;
+        if let Some(entry) = self.cached.get_mut(&spec.id) {
+            if entry.slot.width == spec.sw.max(1) && entry.slot.height == spec.sh.max(1) {
+                entry.last_frame = frame;
+                return entry.revision == spec.revision && entry.scale_q16 == spec.scale_q16;
+            }
+        }
+        let slot = make_filter_slot(
+            spec.device,
+            spec.filter_layout,
+            spec.sw,
+            spec.sh,
+            spec.origin,
+            spec.src_origin_buf,
+            &format!("riode-wgpu-cached-layer-{}", spec.id.0),
+        );
+        if let Some(entry) = self.cached.get_mut(&spec.id) {
+            entry.slot = slot;
+            entry.revision = spec.revision;
+            entry.scale_q16 = spec.scale_q16;
+            entry.last_frame = frame;
+            return false;
+        }
+        while self.cached.len() >= MAX_CACHED_LAYERS {
+            let Some(victim) = self
+                .cached
+                .iter()
+                .min_by_key(|(_, entry)| entry.last_frame)
+                .map(|(id, _)| *id)
+            else {
+                break;
+            };
+            self.cached.remove(&victim);
+        }
+        self.cached.insert(
+            spec.id,
+            CachedLayer {
+                slot,
+                revision: spec.revision,
+                scale_q16: spec.scale_q16,
+                last_frame: frame,
+            },
+        );
+        false
+    }
+
+    /// Non-destructive hit test for a retained layer; refreshes its LRU stamp.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn cached_hit(
+        &mut self,
+        id: riode::scene::command::LayerId,
+        revision: u64,
+        scale_q16: u16,
+        width: u32,
+        height: u32,
+    ) -> bool {
+        let frame = self.frame;
+        let Some(entry) = self.cached.get_mut(&id) else {
+            return false;
+        };
+        let hit = entry.revision == revision
+            && entry.scale_q16 == scale_q16
+            && entry.slot.width == width.max(1)
+            && entry.slot.height == height.max(1);
+        if hit {
+            entry.last_frame = frame;
+        }
+        hit
+    }
+
+    pub(crate) fn cached_slot(&self, id: riode::scene::command::LayerId) -> Option<&LayerSlot> {
+        self.cached.get(&id).map(|entry| &entry.slot)
+    }
+
+    /// The content slot for an open layer, whether transient or retained.
+    pub(crate) fn content_slot(&self, open: &OpenLayer) -> Option<&LayerSlot> {
+        match open.cached {
+            Some(id) => self.cached_slot(id),
+            None => self.pool.get(open.slot),
+        }
+    }
+
+    pub(crate) fn layer_view<'a>(&'a self, open: &OpenLayer) -> Option<&'a wgpu::TextureView> {
+        self.content_slot(open).map(|slot| &slot.view)
+    }
+}

@@ -3,12 +3,17 @@ use super::imports::*;
 use super::{Batch, LayerStackEntry, Op};
 
 impl Batch {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_chunk(
         &mut self,
         base: &Transform,
+        revision: u64,
+        layer_id: Option<riode::scene::command::LayerId>,
         commands: &[SceneCommand],
         resources: ChunkResources<'_>,
     ) {
+        self.chunk_revision = revision;
+        self.chunk_layer_id = layer_id;
         let mut sink = WgpuSink {
             batch: self,
             raster: resources.raster,
@@ -91,13 +96,23 @@ impl SceneSink for WgpuSink<'_> {
         let clear_start = self.batch.rect_verts.len() as u32;
         self.batch.emit_base_rect_dev(&region, Color::TRANSPARENT);
         let clear_count = self.batch.rect_verts.len() as u32 - clear_start;
+        let cacheable = self.batch.chunk_layer_id == Some(layer.id)
+            && self.batch.chunk_revision != 0
+            && !layer.paint.reads_backdrop()
+            // Only plain composites sample exactly the layer region. An
+            // effect quad covers the whole viewport and would read stale
+            // texels outside the cleared region of a surface-sized target.
+            && layer.paint.composite.is_none();
         self.batch.ops.push(Op::BeginLayer {
+            id: layer.id,
             region,
             surface_region,
             paint: layer.paint.clone(),
             fresh: self.batch.current_chunk_fresh,
             clear_start,
             clear_count,
+            revision: self.batch.chunk_revision,
+            cacheable,
         });
         self.batch.layer_stack.push(LayerStackEntry {
             region,

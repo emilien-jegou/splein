@@ -89,6 +89,7 @@ pub struct PlacedMaterial<'a> {
 /// pass runs yet. `None` and `Some` therefore render identically today.
 #[derive(Clone, Debug)]
 pub struct PlacedLayer<'a> {
+    pub id: crate::scene::command::LayerId,
     pub rect: ResolvedRect,
     pub paint: &'a LayerPaint,
     pub transform: Transform,
@@ -195,7 +196,8 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
                 transform: stack.transform(),
             }),
             SceneCommand::PopClip => sink.pop_clip(),
-            SceneCommand::BeginLayer { rect, paint, .. } => sink.begin_layer(&PlacedLayer {
+            SceneCommand::BeginLayer { id, rect, paint } => sink.begin_layer(&PlacedLayer {
+                id: *id,
                 rect: *rect,
                 paint,
                 transform: stack.transform(),

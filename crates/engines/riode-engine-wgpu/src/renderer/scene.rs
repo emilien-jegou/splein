@@ -139,6 +139,7 @@ impl WgpuRenderer {
         self.buffers
             .reset_material_cursors(self.gpu.config.width, self.gpu.config.height);
         self.atlas.next_frame();
+        self.layers.next_frame();
         self.chunks.next_frame();
         self.images.next_frame();
         self.batch.set_scale(self.scale);
@@ -247,3 +248,7 @@ impl WgpuRenderer {
             .map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64)
     }
 }
+
+#[cfg(test)]
+#[path = "scene/tests.rs"]
+mod tests;

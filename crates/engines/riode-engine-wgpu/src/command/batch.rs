@@ -25,6 +25,10 @@ pub(crate) struct Batch {
     pub(super) text_motion: FxHashMap<u64, (f32, u64)>,
     pub(super) frame: u64,
     pub(super) current_chunk_fresh: bool,
+    /// Content hash of the chunk currently being lowered.
+    pub(super) chunk_revision: u64,
+    /// Layer id when the chunk is exactly one layer's content.
+    pub(super) chunk_layer_id: Option<riode::scene::command::LayerId>,
 }
 
 /// Append cursors captured by [`Batch::checkpoint`].
@@ -55,6 +59,8 @@ impl Batch {
             text_motion: FxHashMap::default(),
             frame: 0,
             current_chunk_fresh: false,
+            chunk_revision: 0,
+            chunk_layer_id: None,
         }
     }
 

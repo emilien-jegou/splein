@@ -18,7 +18,7 @@ mod layer_ops;
 mod layer_trace;
 mod pass_state;
 mod trace;
-use layer_ops::LayerRegions;
+use layer_ops::{LayerCache, LayerRegions};
 use pass_state::{
     apply_bind_group_cached, apply_pipeline_cached, apply_scissor_cached, erase_pass, ScissorState,
 };
@@ -72,6 +72,18 @@ struct LayerBegin<'a> {
     clear_count: u32,
     /// Allocate a `region`-sized target instead of a surface-sized one.
     region_sized: bool,
+    /// Retained-cache identity when the layer may be reused.
+    cache: Option<LayerCache>,
+}
+
+/// Inputs for a possible retained-layer hit at begin.
+struct LayerCacheHit<'a> {
+    cache: Option<LayerCache>,
+    region: &'a ResolvedRect,
+    surface_region: &'a ResolvedRect,
+    fresh: bool,
+    root_layer_regions: &'a mut Vec<ResolvedRect>,
+    region_sized: bool,
 }
 
 struct OverlayOp<'a> {
@@ -111,7 +123,7 @@ impl<'a> ScenePassExecutor<'a> {
         state: &mut DrawState<'a>,
         begin: LayerBegin<'_>,
         runner: &MaterialRunner<'_>,
-    ) {
+    ) -> bool {
         let LayerBegin {
             enc_ptr,
             root_layer_regions,
@@ -122,22 +134,43 @@ impl<'a> ScenePassExecutor<'a> {
             clear_start,
             clear_count,
             region_sized,
+            cache,
         } = begin;
+        if self.begin_cached_layer(LayerCacheHit {
+            cache,
+            region,
+            surface_region,
+            fresh,
+            root_layer_regions,
+            region_sized,
+        }) {
+            return true;
+        }
         drop(state.pass.take());
         state.reset_caches();
-        let (needs_backdrop, target) = self.execute_begin_layer(
+        let (needs_backdrop, target, hit) = self.execute_begin_layer(
             enc_ptr,
             root_layer_regions,
             LayerRegions {
                 region,
                 surface_region,
                 fresh,
+                cache,
             },
             paint,
             region_sized,
         );
+        if hit {
+            // Content is retained; leave the parent pass open and let the
+            // op loop skip the layer body until its EndLayer composites the
+            // cached texture.
+            return true;
+        }
         let slot = self.layers.stack.last().unwrap().slot;
-        let layer_view = &self.layers.pool[slot].view;
+        let layer_view = self
+            .layers
+            .layer_view(self.layers.stack.last().unwrap())
+            .expect("layer content target");
         let ortho = self
             .buffers
             .alloc_ortho(target.width, target.height, target.origin)
@@ -193,6 +226,44 @@ impl<'a> ScenePassExecutor<'a> {
         // SAFETY: the pass is finished before the encoder is reused.
         state.pass = Some(unsafe { erase_pass(p) });
         state.reset_caches();
+        false
+    }
+
+    fn begin_cached_layer(&mut self, hit: LayerCacheHit<'_>) -> bool {
+        let LayerCacheHit {
+            cache,
+            region,
+            surface_region,
+            fresh,
+            root_layer_regions,
+            region_sized,
+        } = hit;
+        let Some(cache) = cache else {
+            return false;
+        };
+        let target = Self::layer_target(region, region_sized, self.sw, self.sh);
+        let scale_q16 = (crate::glyph::quantize_raster_scale(self.scale) * 16.0).round() as u16;
+        if !self.layers.cached_hit(
+            cache.id,
+            cache.revision,
+            scale_q16,
+            target.width,
+            target.height,
+        ) {
+            return false;
+        }
+        if fresh && self.layers.stack.is_empty() {
+            root_layer_regions.push(*region);
+        }
+        let slot = self.layers.stack.len();
+        self.trace_begin_layer(slot, false, region, surface_region);
+        self.layers.stack.push(OpenLayer {
+            slot,
+            backdrop: None,
+            target,
+            cached: Some(cache.id),
+        });
+        true
     }
 
     /// Target of the pass currently open (surface when no layer is open).
@@ -568,17 +639,78 @@ impl<'a> ScenePassExecutor<'a> {
         region_sized: &[bool],
         runner: &MaterialRunner<'_>,
     ) {
+        let mut skip = 0usize;
         for (index, op) in self.batch.ops.iter().enumerate() {
             self.trace(state, index, op);
-            match op {
-                Op::BeginLayer {
-                    region,
-                    surface_region,
-                    paint,
-                    fresh,
-                    clear_start,
-                    clear_count,
-                } => self.begin_layer(
+            if skip > 0 {
+                match op {
+                    Op::BeginLayer { .. } => skip += 1,
+                    Op::EndLayer {
+                        start,
+                        count,
+                        scissor,
+                        surface_region,
+                        paint,
+                        ..
+                    } => {
+                        skip -= 1;
+                        if skip == 0 {
+                            self.end_layer(
+                                state,
+                                enc_ptr,
+                                kept,
+                                scissor,
+                                surface_region,
+                                paint,
+                                *start,
+                                *count,
+                                runner,
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+            self.dispatch_op(
+                state,
+                index,
+                op,
+                enc_ptr,
+                root_layer_regions,
+                kept,
+                region_sized,
+                &mut skip,
+                runner,
+            );
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn dispatch_op(
+        &mut self,
+        state: &mut DrawState<'a>,
+        index: usize,
+        op: &Op,
+        enc_ptr: *mut wgpu::CommandEncoder,
+        root_layer_regions: &mut Vec<ResolvedRect>,
+        kept: &mut Vec<wgpu::BindGroup>,
+        region_sized: &[bool],
+        skip: &mut usize,
+        runner: &MaterialRunner<'_>,
+    ) {
+        match op {
+            Op::BeginLayer {
+                id,
+                region,
+                surface_region,
+                paint,
+                fresh,
+                clear_start,
+                clear_count,
+                revision,
+                cacheable,
+            } => {
+                let hit = self.begin_layer(
                     state,
                     LayerBegin {
                         enc_ptr,
@@ -590,70 +722,77 @@ impl<'a> ScenePassExecutor<'a> {
                         clear_start: *clear_start,
                         clear_count: *clear_count,
                         region_sized: region_sized[index],
+                        cache: cacheable.then_some(LayerCache {
+                            id: *id,
+                            revision: *revision,
+                        }),
                     },
                     runner,
-                ),
-                Op::EndLayer {
-                    start,
-                    count,
-                    scissor,
-                    region: _,
-                    surface_region,
-                    paint,
-                } => self.end_layer(
-                    state,
-                    enc_ptr,
-                    kept,
-                    scissor,
-                    surface_region,
-                    paint,
-                    *start,
-                    *count,
-                    runner,
-                ),
-                Op::BaseQuads { start, count } => self.base_quads(state, *start, *count),
-                Op::AfterChildren {
-                    region,
-                    paint,
-                    scissor,
-                } => self.after_children(
-                    state,
-                    OverlayOp {
-                        region,
-                        paint,
-                        scissor,
-                    },
-                    runner,
-                ),
-                Op::Glyphs {
-                    start,
-                    count,
-                    scissor,
-                    linear,
-                    page,
-                } => self.glyphs(state, (*start, *count), scissor, *linear, *page),
-                Op::Images {
-                    start,
-                    count,
-                    scissor,
-                    bind,
-                } => self.images(state, (*start, *count), scissor, *bind),
-                Op::SurfaceDirect {
-                    region,
-                    underlay_region,
-                    paint,
-                    scissor,
-                } => self.surface_direct(
-                    state,
-                    SurfaceOp {
-                        region,
-                        underlay: underlay_region,
-                        paint,
-                    },
-                    scissor,
-                    runner,
-                ),
+                );
+                if hit {
+                    *skip = 1;
+                }
             }
+            Op::EndLayer {
+                start,
+                count,
+                scissor,
+                region: _,
+                surface_region,
+                paint,
+            } => self.end_layer(
+                state,
+                enc_ptr,
+                kept,
+                scissor,
+                surface_region,
+                paint,
+                *start,
+                *count,
+                runner,
+            ),
+            Op::BaseQuads { start, count } => self.base_quads(state, *start, *count),
+            Op::AfterChildren {
+                region,
+                paint,
+                scissor,
+            } => self.after_children(
+                state,
+                OverlayOp {
+                    region,
+                    paint,
+                    scissor,
+                },
+                runner,
+            ),
+            Op::Glyphs {
+                start,
+                count,
+                scissor,
+                linear,
+                page,
+            } => self.glyphs(state, (*start, *count), scissor, *linear, *page),
+            Op::Images {
+                start,
+                count,
+                scissor,
+                bind,
+            } => self.images(state, (*start, *count), scissor, *bind),
+            Op::SurfaceDirect {
+                region,
+                underlay_region,
+                paint,
+                scissor,
+            } => self.surface_direct(
+                state,
+                SurfaceOp {
+                    region,
+                    underlay: underlay_region,
+                    paint,
+                },
+                scissor,
+                runner,
+            ),
         }
     }
 }

@@ -24,6 +24,14 @@ impl WgpuRenderer {
         let atlas_gen = self.atlas.generation();
         self.batch.emit_chunk(
             &riode::scene::chunk_base(chunk),
+            // Rotated/skewed placements bake geometry at emit time; only
+            // translation-only layers can reuse a retained raster.
+            if chunk_translation(chunk).is_some() {
+                chunk.content_hash.unwrap_or(0)
+            } else {
+                0
+            },
+            chunk.layer_id,
             &chunk.commands,
             ChunkResources {
                 raster: &self.raster,

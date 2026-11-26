@@ -2,6 +2,10 @@
 
 use super::imports::*;
 
+#[path = "layers/cache.rs"]
+mod cache;
+pub(crate) use cache::{CachedLayer, CachedSlotSpec};
+
 pub(crate) struct LayerSlot {
     pub(crate) texture: wgpu::Texture,
     pub(crate) view: wgpu::TextureView,
@@ -98,6 +102,8 @@ pub(crate) struct OpenLayer {
     /// Size and device origin of the content target. Region-sized layers
     /// render into a `region`-sized texture with this origin.
     pub(crate) target: LayerTarget,
+    /// Set when this layer's content lives in the retained raster cache.
+    pub(crate) cached: Option<riode::scene::command::LayerId>,
 }
 
 pub(crate) struct LayerPool {
@@ -108,6 +114,9 @@ pub(crate) struct LayerPool {
     pub(crate) backdrops: Vec<LayerSlot>,
     pub(crate) stack: Vec<OpenLayer>,
     pub(crate) stale_root_layers: Vec<ResolvedRect>,
+    /// Retained layer-content textures keyed by layer identity.
+    pub(crate) cached: rustc_hash::FxHashMap<riode::scene::command::LayerId, CachedLayer>,
+    frame: u64,
     /// GPU byte booking per slot, parallel to the pools (slots are never
     /// replaced, only appended and cleared, so they stay aligned).
     booked: Vec<GpuAllocation>,
@@ -133,6 +142,8 @@ impl LayerPool {
             backdrops: Vec::new(),
             stack: Vec::new(),
             stale_root_layers: Vec::new(),
+            cached: rustc_hash::FxHashMap::default(),
+            frame: 0,
             booked: Vec::new(),
             backdrop_booked: Vec::new(),
         }
@@ -143,6 +154,7 @@ impl LayerPool {
         self.backdrops.clear();
         self.stack.clear();
         self.stale_root_layers.clear();
+        self.cached.clear();
         self.booked.clear();
         self.backdrop_booked.clear();
     }
@@ -239,7 +251,7 @@ impl LayerPool {
         persistent: &'a wgpu::TextureView,
     ) -> &'a wgpu::TextureView {
         match self.stack.last() {
-            Some(l) => &self.pool[l.slot].view,
+            Some(layer) => self.layer_view(layer).unwrap_or(persistent),
             None => persistent,
         }
     }
@@ -250,11 +262,18 @@ impl LayerPool {
     #[must_use]
     pub(crate) fn gpu_memory_report(&self) -> GpuMemoryReport {
         let mut report = GpuMemoryReport {
-            texture_objects: self.booked.len() + self.backdrop_booked.len(),
+            texture_objects: self.booked.len() + self.backdrop_booked.len() + self.cached.len(),
             ..GpuMemoryReport::default()
         };
         for allocation in self.booked.iter().chain(self.backdrop_booked.iter()) {
             report.allocated_bytes = report.allocated_bytes.saturating_add(allocation.bytes());
+        }
+        for entry in self.cached.values() {
+            report.allocated_bytes = report.allocated_bytes.saturating_add(texture_bytes(
+                entry.slot.width,
+                entry.slot.height,
+                wgpu::TextureFormat::Rgba8UnormSrgb,
+            ));
         }
         report
     }

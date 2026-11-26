@@ -34,7 +34,8 @@ pub(super) struct CompositeTrace<'a> {
 
 impl TargetTrace<'_> {
     fn texture(&self, slot: Option<usize>) -> &wgpu::Texture {
-        slot.map_or(self.persistent, |slot| &self.layers.pool[slot].texture)
+        slot.and_then(|slot| self.layers.pool.get(slot))
+            .map_or(self.persistent, |layer| &layer.texture)
     }
 
     fn size(&self, slot: Option<usize>) -> wgpu::Extent3d {

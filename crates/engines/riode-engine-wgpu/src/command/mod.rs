@@ -65,12 +65,18 @@ pub(crate) enum Op {
     },
     /// Opens an offscreen layer carrying the node's paint bundle.
     BeginLayer {
+        /// Stable layer identity for the retained raster cache.
+        id: riode::scene::command::LayerId,
         region: ResolvedRect,
         surface_region: ResolvedRect,
         paint: LayerPaint,
         fresh: bool,
         clear_start: u32,
         clear_count: u32,
+        /// Content revision of the layer chunk (0 = uncacheable).
+        revision: u64,
+        /// Whether the executor may retain and reuse this layer's content.
+        cacheable: bool,
     },
     /// Closes the innermost layer: draws overlay before close, and
     /// composites through the effect shader onto the parent.

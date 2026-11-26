@@ -52,19 +52,25 @@ impl ChunkCache {
             // captured at bake time; `chunk_key` pins placement, origin, and
             // scale, so an exact-placement replay reproduces them unchanged.
             Op::BeginLayer {
+                id,
                 region,
                 surface_region,
                 paint,
                 clear_start,
                 clear_count,
+                revision,
+                cacheable,
                 ..
             } => Op::BeginLayer {
+                id,
                 region,
                 surface_region,
                 paint,
                 fresh: false,
                 clear_start: clear_start + rect_base,
                 clear_count,
+                revision,
+                cacheable,
             },
             // `start` indexes `rect_verts` (the composite quad written by
             // `end_layer`), so it must shift back exactly like `BaseQuads`.
@@ -152,19 +158,25 @@ impl ChunkCache {
                 bind: bind - image_bind_base,
             },
             Op::BeginLayer {
+                id,
                 region,
                 surface_region,
                 paint,
                 fresh,
                 clear_start,
                 clear_count,
+                revision,
+                cacheable,
             } => Op::BeginLayer {
+                id,
                 region,
                 surface_region,
                 paint,
                 fresh,
                 clear_start: clear_start - rect_base,
                 clear_count,
+                revision,
+                cacheable,
             },
             Op::EndLayer {
                 start,
