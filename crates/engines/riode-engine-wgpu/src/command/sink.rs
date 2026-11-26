@@ -88,11 +88,16 @@ impl SceneSink for WgpuSink<'_> {
             return;
         }
 
+        let clear_start = self.batch.rect_verts.len() as u32;
+        self.batch.emit_base_rect_dev(&region, Color::TRANSPARENT);
+        let clear_count = self.batch.rect_verts.len() as u32 - clear_start;
         self.batch.ops.push(Op::BeginLayer {
             region,
             surface_region,
             paint: layer.paint.clone(),
             fresh: self.batch.current_chunk_fresh,
+            clear_start,
+            clear_count,
         });
         self.batch.layer_stack.push(LayerStackEntry {
             region,

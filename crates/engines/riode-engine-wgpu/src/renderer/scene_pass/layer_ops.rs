@@ -28,7 +28,7 @@ impl<'a> ScenePassExecutor<'a> {
         root_layer_regions: &mut Vec<ResolvedRect>,
         regions: LayerRegions<'_>,
         paint: &LayerPaint,
-    ) {
+    ) -> bool {
         let LayerRegions {
             region,
             surface_region,
@@ -40,7 +40,7 @@ impl<'a> ScenePassExecutor<'a> {
         self.trace_begin_layer(slot, needs_backdrop, region, surface_region);
 
         let backdrop = if needs_backdrop {
-            self.copy_backdrop(enc_ptr, slot);
+            self.copy_backdrop(enc_ptr, slot, region);
             Some(slot)
         } else {
             None
@@ -50,6 +50,7 @@ impl<'a> ScenePassExecutor<'a> {
             root_layer_regions.push(*region);
         }
         self.layers.stack.push(OpenLayer { slot, backdrop });
+        needs_backdrop
     }
 
     fn layer_needs_backdrop(paint: &LayerPaint) -> bool {
@@ -119,11 +120,23 @@ impl<'a> ScenePassExecutor<'a> {
     /// children can paint outside the node rect into the layer texture, so a
     /// region-clamped copy leaves sampled texels uninitialised. Both targets
     /// are full-size, so this copy is always in bounds.
-    fn copy_backdrop(&self, enc_ptr: *mut wgpu::CommandEncoder, backdrop_slot: usize) {
+    fn copy_backdrop(
+        &self,
+        enc_ptr: *mut wgpu::CommandEncoder,
+        backdrop_slot: usize,
+        region: &ResolvedRect,
+    ) {
         let parent_tex = match self.layers.stack.last() {
             Some(layer) => &self.layers.pool[layer.slot].texture,
             None => &self.gpu.persistent,
         };
+        let x = region.x.max(0.0).min(self.sw as f32) as u32;
+        let y = region.y.max(0.0).min(self.sh as f32) as u32;
+        let width = (region.width.max(0.0) as u32).min(self.sw.saturating_sub(x));
+        let height = (region.height.max(0.0) as u32).min(self.sh.saturating_sub(y));
+        if width == 0 || height == 0 {
+            return;
+        }
         if riode::runtime::frame_trace::enabled() {
             TargetTrace {
                 layers: self.layers,
@@ -133,8 +146,8 @@ impl<'a> ScenePassExecutor<'a> {
             }
             .backdrop_copy(BackdropCopyTrace {
                 slot: backdrop_slot,
-                origin: (0, 0),
-                extent: (self.sw, self.sh),
+                origin: (x, y),
+                extent: (width, height),
                 margin: 0.0,
             });
         }
@@ -145,18 +158,18 @@ impl<'a> ScenePassExecutor<'a> {
                 wgpu::ImageCopyTexture {
                     texture: parent_tex,
                     mip_level: 0,
-                    origin: wgpu::Origin3d { x: 0, y: 0, z: 0 },
+                    origin: wgpu::Origin3d { x, y, z: 0 },
                     aspect: wgpu::TextureAspect::All,
                 },
                 wgpu::ImageCopyTexture {
                     texture: &self.layers.backdrops[backdrop_slot].texture,
                     mip_level: 0,
-                    origin: wgpu::Origin3d { x: 0, y: 0, z: 0 },
+                    origin: wgpu::Origin3d { x, y, z: 0 },
                     aspect: wgpu::TextureAspect::All,
                 },
                 wgpu::Extent3d {
-                    width: self.sw,
-                    height: self.sh,
+                    width,
+                    height,
                     depth_or_array_layers: 1,
                 },
             );

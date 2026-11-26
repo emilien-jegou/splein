@@ -47,12 +47,16 @@ impl ChunkCache {
                 region,
                 surface_region,
                 paint,
-                fresh: _,
+                clear_start,
+                clear_count,
+                ..
             } => Op::BeginLayer {
                 region,
                 surface_region,
                 paint,
                 fresh: false,
+                clear_start: clear_start + rect_base,
+                clear_count,
             },
             // `start` indexes `rect_verts` (the composite quad written by
             // `end_layer`), so it must shift back exactly like `BaseQuads`.
@@ -141,11 +145,15 @@ impl ChunkCache {
                 surface_region,
                 paint,
                 fresh,
+                clear_start,
+                clear_count,
             } => Op::BeginLayer {
                 region,
                 surface_region,
                 paint,
                 fresh,
+                clear_start: clear_start - rect_base,
+                clear_count,
             },
             Op::EndLayer {
                 start,

@@ -65,6 +65,8 @@ struct LayerBegin<'a> {
     surface_region: &'a ResolvedRect,
     paint: &'a LayerPaint,
     fresh: bool,
+    clear_start: u32,
+    clear_count: u32,
 }
 
 struct OverlayOp<'a> {
@@ -110,10 +112,12 @@ impl<'a> ScenePassExecutor<'a> {
             surface_region,
             paint,
             fresh,
+            clear_start,
+            clear_count,
         } = begin;
         drop(state.pass.take());
         state.reset_caches();
-        self.execute_begin_layer(
+        let needs_backdrop = self.execute_begin_layer(
             enc_ptr,
             root_layer_regions,
             LayerRegions {
@@ -135,7 +139,7 @@ impl<'a> ScenePassExecutor<'a> {
                     view: layer_view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        load: wgpu::LoadOp::Load,
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -144,6 +148,24 @@ impl<'a> ScenePassExecutor<'a> {
                 timestamp_writes: None,
             })
         };
+        if clear_count > 0 && !needs_backdrop {
+            let (x0, y0) = (region.x.max(0.0), region.y.max(0.0));
+            let (x1, y1) = (
+                (region.x + region.width).max(0.0),
+                (region.y + region.height).max(0.0),
+            );
+            let x0 = x0.min(self.sw as f32) as u32;
+            let y0 = y0.min(self.sh as f32) as u32;
+            let x1 = x1.min(self.sw as f32) as u32;
+            let y1 = y1.min(self.sh as f32) as u32;
+            if x1 > x0 && y1 > y0 {
+                p.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
+                p.set_pipeline(&self.pipes.rect_replace_pipeline);
+                p.set_bind_group(0, &self.buffers.ortho_bg, &[]);
+                p.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
+                p.draw(clear_start..clear_start + clear_count, 0..1);
+            }
+        }
         if (paint.shape.is_some() || paint.surface.is_some() || paint.underlay.is_some())
             && apply_scissor_cached(
                 &mut p,
@@ -434,6 +456,8 @@ impl<'a> ScenePassExecutor<'a> {
                     surface_region,
                     paint,
                     fresh,
+                    clear_start,
+                    clear_count,
                 } => self.begin_layer(
                     &mut state,
                     LayerBegin {
@@ -443,6 +467,8 @@ impl<'a> ScenePassExecutor<'a> {
                         surface_region,
                         paint,
                         fresh: *fresh,
+                        clear_start: *clear_start,
+                        clear_count: *clear_count,
                     },
                     &runner,
                 ),
