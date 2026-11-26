@@ -118,8 +118,21 @@ pub fn compile_node_hierarchy(
     // layer: a plain chain stamps as one `DrawSurface` op into the parent
     // pass, which for normal blends is pixel-equal to the layer round trip
     // at a fraction of the cost.
-    let needs_layer = node_has_layer || paint.requires_isolation();
-    let direct_paint = !needs_layer && !paint.is_empty();
+    let kids = arena.children(id);
+    let isolates = arena.get(id).style.isolate_children;
+    let has_context_child = kids.iter().any(|&child_id| {
+        let child = arena.get(child_id);
+        child.creates_stacking_context() || isolates || child.style.clip || child.style.is_absolute
+    });
+    let has_overlay = paint.after_children.is_some();
+    // `after_children` can stay in-pass only when every child is emitted
+    // inline: a separate child chunk would paint after this overlay.
+    let needs_layer =
+        node_has_layer || paint.requires_isolation() || (has_overlay && has_context_child);
+    let mut enter_paint = paint.clone();
+    enter_paint.after_children = None;
+    let direct_paint = !needs_layer && !enter_paint.is_empty();
+    let overlay = (has_overlay && !needs_layer).then(|| paint.clone());
     if needs_layer {
         counters.layers_opened += 1;
     } else if direct_paint {
@@ -130,6 +143,7 @@ pub fn compile_node_hierarchy(
     let layer = NodeLayer {
         needs_layer,
         direct_paint,
+        overlay,
         rect: content_rect,
         paint,
     };
@@ -150,16 +164,14 @@ pub fn compile_node_hierarchy(
         );
         emit_node_content(node_mut, chunk, resize_window, abs_origin.y);
     }
-    // Hoisted single copy (see bounds.rs): per-index `children()` calls
-    // rebuild the whole child list N+1 times per node per frame.
-    let kids = arena.children(id);
+    // Hoisted single copy: per-index `children()` calls rebuild the whole
+    // child list N+1 times per node per frame.
     let child_count = kids.len();
     // Children that live in their own chunks — real stacking contexts,
     // clip/absolute siblings (their own paint window), or isolated children
     // of an `isolate_children` parent — are compiled by the context loops,
     // never inline here. Emitting both would double-paint. This must mirror
     // `build_stacking_tree`'s chunk-root rule exactly.
-    let isolates = arena.get(id).style.isolate_children;
     for i in 0..child_count {
         let child_id = kids[i];
         let child = arena.get(child_id);

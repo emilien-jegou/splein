@@ -11,6 +11,8 @@ pub struct NodeLayer {
     /// one `DrawSurface` op (children keep painting above it in the same
     /// pass). Mutually exclusive with `needs_layer` at construction.
     pub direct_paint: bool,
+    /// Direct overlay stamped after inline children (`after_children`).
+    pub overlay: Option<LayerPaint>,
     pub rect: ResolvedRect,
     pub paint: LayerPaint,
 }
@@ -53,9 +55,11 @@ pub fn enter_node_frame(
         // After the offset and the pose: the stamp box is the node's own
         // surface; children follow in the same destination — identical
         // paint order, no offscreen.
+        let mut paint = layer.paint.clone();
+        paint.after_children = None;
         chunk.push(SceneCommand::DrawSurface {
             rect: layer.rect,
-            paint: layer.paint.clone(),
+            paint,
         });
     }
     if node.style.clip {
@@ -71,6 +75,12 @@ pub fn exit_node_frame(
     hoist_root_transform: bool,
     layer: &NodeLayer,
 ) {
+    if let Some(overlay) = &layer.overlay {
+        chunk.push(SceneCommand::DrawAfterChildren {
+            rect: layer.rect,
+            paint: overlay.clone(),
+        });
+    }
     if node.style.clip {
         chunk.push(SceneCommand::PopClip);
     }

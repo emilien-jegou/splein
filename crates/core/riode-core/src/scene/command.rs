@@ -52,6 +52,11 @@ pub enum SceneCommand {
         rect: ResolvedRect,
         paint: LayerPaint,
     },
+    /// `after_children` overlay stamped directly after inline children.
+    DrawAfterChildren {
+        rect: ResolvedRect,
+        paint: LayerPaint,
+    },
     DrawGlyphs {
         origin: Point,
         run: Arc<GlyphRun>,
@@ -70,6 +75,7 @@ impl SceneCommand {
             self,
             SceneCommand::DrawImage { .. }
                 | SceneCommand::DrawSurface { .. }
+                | SceneCommand::DrawAfterChildren { .. }
                 | SceneCommand::DrawGlyphs { .. }
         )
     }
@@ -125,6 +131,11 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 hash_chain(paint.surface.as_ref().map(|c| &c.stages), &mut h);
                 hash_chain(paint.after_children.as_ref().map(|c| &c.stages), &mut h);
                 hash_chain(paint.composite.as_ref().map(|c| &c.stages), &mut h);
+            }
+            SceneCommand::DrawAfterChildren { rect, paint } => {
+                15u8.hash(&mut h);
+                rect_bits(rect).hash(&mut h);
+                hash_chain(paint.after_children.as_ref().map(|c| &c.stages), &mut h);
             }
             SceneCommand::DrawImage { rect, image } => {
                 11u8.hash(&mut h);

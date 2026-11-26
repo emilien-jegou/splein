@@ -236,6 +236,30 @@ impl<'a> ScenePassExecutor<'a> {
         p.draw(start..start + count, 0..1);
     }
 
+    fn after_children(
+        &mut self,
+        state: &mut DrawState<'a>,
+        region: &ResolvedRect,
+        paint: &LayerPaint,
+        scissor: &Option<ResolvedRect>,
+        runner: &MaterialRunner<'_>,
+    ) {
+        let previous = &mut state.scissor;
+        let (sw, sh) = (self.sw, self.sh);
+        let p = state.pass.as_mut().unwrap();
+        if apply_scissor_cached(
+            p,
+            scissor,
+            self.layers.stack.last().map(|layer| layer.slot),
+            ScissorState { sw, sh, previous },
+        ) {
+            runner.draw_after_children(self.materials, p, region, paint);
+            state.pipeline = None;
+            state.group0 = None;
+            state.group1 = None;
+        }
+    }
+
     fn glyphs(
         &self,
         state: &mut DrawState<'a>,
@@ -422,6 +446,11 @@ impl<'a> ScenePassExecutor<'a> {
                     &runner,
                 ),
                 Op::BaseQuads { start, count } => self.base_quads(&mut state, *start, *count),
+                Op::AfterChildren {
+                    region,
+                    paint,
+                    scissor,
+                } => self.after_children(&mut state, region, paint, scissor, &runner),
                 Op::Glyphs {
                     start,
                     count,

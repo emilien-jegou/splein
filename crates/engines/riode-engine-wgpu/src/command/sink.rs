@@ -169,6 +169,23 @@ impl SceneSink for WgpuSink<'_> {
         });
     }
 
+    fn after_children(&mut self, m: &PlacedMaterial) {
+        let t = self.batch.device_tx(&m.transform);
+        let region = transform_region(t, &m.rect);
+        if region.width <= 0.0 || region.height <= 0.0 {
+            return;
+        }
+        let scissor = match self.batch.clip.current() {
+            Some(clip) => Some(clip.intersect(&region)),
+            None => Some(region),
+        };
+        self.batch.ops.push(Op::AfterChildren {
+            region,
+            paint: m.paint.clone(),
+            scissor,
+        });
+    }
+
     fn glyphs(&mut self, t: &PlacedGlyphs) {
         // `emit_text` pushes one glyph run per glyph (merged while scissor and
         // chunk are unchanged). Pushing the placement's total again here would

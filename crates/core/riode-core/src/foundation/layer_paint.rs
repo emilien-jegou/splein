@@ -91,9 +91,12 @@ impl LayerPaint {
     /// strategic half (offscreen texture vs direct draw); neither side leans
     /// on the other's vocabulary.
     #[inline(always)]
+    /// True when the paint chain needs an offscreen pass. `after_children`
+    /// is deliberately excluded: it is emitted as a direct overlay after
+    /// children when the subtree has no separate chunks, and only forces a
+    /// layer for context-bearing subtrees (see `compile::hierarchy`).
     pub fn requires_isolation(&self) -> bool {
         self.composite.as_ref().is_some_and(|e| !e.is_empty())
-            || self.after_children.is_some()
             || self.underlay.as_ref().is_some_and(|m| {
                 !m.is_empty() && m.stages().iter().any(|st| st.requires_backdrop())
             })

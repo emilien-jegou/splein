@@ -102,6 +102,18 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
                             ),
                         );
         }
+        Op::AfterChildren {
+            region, scissor, ..
+        } => {
+            riode::runtime::frame_trace::event(
+                "raster.op",
+                format_args!(
+                    "index={index} kind=after_children target={target} target_size={target_size} region={region:?} scissor={scissor:?} {} applied_scissor={:?}",
+                    scissor_details(scissor, trace.sw, trace.sh),
+                    trace.applied_scissor,
+                ),
+            );
+        }
         Op::Glyphs {
             start,
             count,

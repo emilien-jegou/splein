@@ -148,6 +148,10 @@ pub trait SceneSink {
         static WARNED: AtomicBool = AtomicBool::new(false);
         warn_ignored("material", &WARNED, &IGNORED_MATERIAL);
     }
+    /// Stamps an `after_children` overlay after the node's children.
+    fn after_children(&mut self, m: &PlacedMaterial) {
+        self.material(m);
+    }
     /// Opens an isolated layer. The default treats it as a plain clip, so
     /// engines that don't implement layers degrade to clip semantics
     /// instead of dropping content.
@@ -218,6 +222,13 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
             }),
             SceneCommand::DrawSurface { rect, paint } => {
                 sink.material(&PlacedMaterial {
+                    rect: *rect,
+                    paint,
+                    transform: stack.transform(),
+                });
+            }
+            SceneCommand::DrawAfterChildren { rect, paint } => {
+                sink.after_children(&PlacedMaterial {
                     rect: *rect,
                     paint,
                     transform: stack.transform(),

@@ -86,6 +86,15 @@ impl ChunkCache {
                 paint,
                 scissor,
             },
+            Op::AfterChildren {
+                region,
+                paint,
+                scissor,
+            } => Op::AfterChildren {
+                region,
+                paint,
+                scissor,
+            },
         }
     }
 
@@ -157,6 +166,15 @@ impl ChunkCache {
             } => Op::SurfaceDirect {
                 region,
                 underlay_region,
+                paint,
+                scissor,
+            },
+            Op::AfterChildren {
+                region,
+                paint,
+                scissor,
+            } => Op::AfterChildren {
+                region,
                 paint,
                 scissor,
             },

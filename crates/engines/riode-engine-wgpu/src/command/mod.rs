@@ -47,6 +47,12 @@ pub(crate) enum Op {
         paint: LayerPaint,
         scissor: Option<ResolvedRect>,
     },
+    /// `after_children` overlay stamped in the current pass.
+    AfterChildren {
+        region: ResolvedRect,
+        paint: LayerPaint,
+        scissor: Option<ResolvedRect>,
+    },
     Glyphs {
         start: u32,
         count: u32,
