@@ -769,6 +769,90 @@ fn display_parameters(parameters: &BTreeMap<String, config::ParameterValue>) -> 
         .join(", ")
 }
 
+fn startup_pair_runs(
+    session: &StoreSession,
+    store: &BenchStore,
+    baseline: &[String],
+    candidate: &[String],
+    exploratory: bool,
+) -> Result<(Vec<Vec<f64>>, Vec<Vec<f64>>), String> {
+    let mut before_runs = Vec::new();
+    let mut after_runs = Vec::new();
+    for (before_id, after_id) in baseline.iter().zip(candidate) {
+        let before_run = load_run(session, before_id)?;
+        let after_run = load_run(session, after_id)?;
+        let mismatches = comparison_compatibility_mismatches(
+            session,
+            before_id,
+            after_id,
+            &before_run,
+            &after_run,
+        )?;
+        let dirty =
+            before_run.metadata["dirty_tree"] == true || after_run.metadata["dirty_tree"] == true;
+        if (!mismatches.is_empty() || dirty) && !exploratory {
+            return Err(if dirty {
+                "dirty-tree recordings require --exploratory".into()
+            } else {
+                format!(
+                    "incompatible runs ({} differ); pass --exploratory to compare anyway",
+                    mismatches.join(", ")
+                )
+            });
+        }
+        before_runs.push(
+            startup_frame_budget_percent(store, before_id)?
+                .into_iter()
+                .collect(),
+        );
+        after_runs.push(
+            startup_frame_budget_percent(store, after_id)?
+                .into_iter()
+                .collect(),
+        );
+    }
+    Ok((before_runs, after_runs))
+}
+
+fn startup_row(
+    scenario_id: &str,
+    parameters: &BTreeMap<String, config::ParameterValue>,
+    summary: &PairedRunMedianSummary,
+    critical_pct: f64,
+) -> (Vec<String>, bool) {
+    let percent = if summary.baseline_p50 == 0.0 {
+        "n/a".to_owned()
+    } else {
+        format!("{:+.2}%", summary.delta_p50 / summary.baseline_p50 * 100.0)
+    };
+    let worsening_percent = if summary.baseline_p50 == 0.0 {
+        0.0
+    } else {
+        summary.delta_p50 / summary.baseline_p50 * 100.0
+    };
+    let critical = summary.assessment.starts_with("regression") && worsening_percent > critical_pct;
+    let delta_cell = format!("{:+.2} pp ({percent})", summary.delta_p50);
+    let delta_cell = if summary.assessment.starts_with("regression") {
+        paint(&delta_cell, "31")
+    } else if summary.assessment.starts_with("improvement") {
+        paint(&delta_cell, "32")
+    } else {
+        paint(&delta_cell, "33")
+    };
+    (
+        vec![
+            scenario_id.to_owned(),
+            display_parameters(parameters),
+            "Startup budget (mean first second)".into(),
+            format!("{:.2}%", summary.baseline_p50),
+            format!("{:.2}%", summary.candidate_p50),
+            delta_cell,
+            format!("{:+.2} … {:+.2} pp", summary.ci_low, summary.ci_high),
+        ],
+        critical,
+    )
+}
+
 fn print_all_stats_diff(
     session: &StoreSession,
     scenarios: &[Scenario],
@@ -805,41 +889,8 @@ fn print_all_stats_diff(
             let candidate = &groups[groups.len() - 1];
             let store = session.store()?;
             let metric = "startup.frame_budget_pct";
-            let mut before_runs = Vec::new();
-            let mut after_runs = Vec::new();
-            for (before_id, after_id) in baseline.iter().zip(candidate) {
-                let before_run = load_run(session, before_id)?;
-                let after_run = load_run(session, after_id)?;
-                let mismatches = comparison_compatibility_mismatches(
-                    session,
-                    before_id,
-                    after_id,
-                    &before_run,
-                    &after_run,
-                )?;
-                let dirty = before_run.metadata["dirty_tree"] == true
-                    || after_run.metadata["dirty_tree"] == true;
-                if (!mismatches.is_empty() || dirty) && !exploratory {
-                    return Err(if dirty {
-                        "dirty-tree recordings require --exploratory".into()
-                    } else {
-                        format!(
-                            "incompatible runs ({} differ); pass --exploratory to compare anyway",
-                            mismatches.join(", ")
-                        )
-                    });
-                }
-                before_runs.push(
-                    startup_frame_budget_percent(&store, before_id)?
-                        .into_iter()
-                        .collect(),
-                );
-                after_runs.push(
-                    startup_frame_budget_percent(&store, after_id)?
-                        .into_iter()
-                        .collect(),
-                );
-            }
+            let (before_runs, after_runs) =
+                startup_pair_runs(session, &store, baseline, candidate, exploratory)?;
             let Some(summary) = paired_run_median_summary(
                 metric,
                 &before_runs,
@@ -858,35 +909,9 @@ fn print_all_stats_diff(
                 ));
                 continue;
             };
-            let percent = if summary.baseline_p50 == 0.0 {
-                "n/a".to_owned()
-            } else {
-                format!("{:+.2}%", summary.delta_p50 / summary.baseline_p50 * 100.0)
-            };
-            let worsening_percent = if summary.baseline_p50 == 0.0 {
-                0.0
-            } else {
-                summary.delta_p50 / summary.baseline_p50 * 100.0
-            };
-            critical_regression |=
-                summary.assessment.starts_with("regression") && worsening_percent > critical_pct;
-            let delta_cell = format!("{:+.2} pp ({percent})", summary.delta_p50);
-            let delta_cell = if summary.assessment.starts_with("regression") {
-                paint(&delta_cell, "31")
-            } else if summary.assessment.starts_with("improvement") {
-                paint(&delta_cell, "32")
-            } else {
-                paint(&delta_cell, "33")
-            };
-            rows.push(vec![
-                scenario.id.clone(),
-                display_parameters(&parameters),
-                "Startup budget (mean first second)".into(),
-                format!("{:.2}%", summary.baseline_p50),
-                format!("{:.2}%", summary.candidate_p50),
-                delta_cell,
-                format!("{:+.2} … {:+.2} pp", summary.ci_low, summary.ci_high),
-            ]);
+            let (row, critical) = startup_row(&scenario.id, &parameters, &summary, critical_pct);
+            rows.push(row);
+            critical_regression |= critical;
             compared += 1;
         }
     }
@@ -1835,6 +1860,188 @@ fn strip_ansi(text: &str) -> String {
     plain
 }
 
+fn show_run_markdown(
+    store: &BenchStore,
+    run_id: &str,
+    metadata: &serde_json::Value,
+    summary: &serde_json::Value,
+) -> Result<(), String> {
+    println!("# Run `{run_id}`\n");
+    println!("- Status: `{}`", store.status(run_id)?);
+    println!(
+        "- Target: `{}`",
+        metadata["target_id"].as_str().unwrap_or("unknown")
+    );
+    println!(
+        "- Revision: `{}` (dirty: `{}`)",
+        metadata["git_sha"].as_str().unwrap_or("unknown"),
+        metadata["dirty_tree"].as_bool().unwrap_or(false)
+    );
+    println!("\n| Metric | Count | Mean | p50 | p95 | Max |\n|---|---:|---:|---:|---:|---:|");
+    for (metric, distribution) in summary["metrics"].as_object().into_iter().flatten() {
+        println!(
+            "| `{metric}` | {} | {} | {} | {} | {} |",
+            distribution["count"].as_u64().unwrap_or(0),
+            distribution["mean"].as_f64().unwrap_or_default(),
+            distribution["p50"].as_f64().unwrap_or_default(),
+            distribution["p95"].as_f64().unwrap_or_default(),
+            distribution["max"].as_f64().unwrap_or_default(),
+        );
+    }
+    for (metric, details) in summary["semantic_metrics"]
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
+        let distribution = &details["distribution"];
+        println!(
+            "| `{metric}` | {} | {} | {} | {} | {} |",
+            distribution["count"].as_u64().unwrap_or(0),
+            distribution["mean"].as_f64().unwrap_or_default(),
+            distribution["p50"].as_f64().unwrap_or_default(),
+            distribution["p95"].as_f64().unwrap_or_default(),
+            distribution["max"].as_f64().unwrap_or_default(),
+        );
+    }
+    Ok(())
+}
+
+fn run_metric_rows(
+    summary: &serde_json::Value,
+    frame_times: &BTreeMap<String, BTreeMap<u64, f64>>,
+    pacing_hz: Option<u64>,
+) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    let mut metric_rows = Vec::new();
+    for (metric, distribution) in summary["metrics"].as_object().into_iter().flatten() {
+        let count = distribution["count"].as_u64().unwrap_or(0);
+        let mean = distribution["mean"].as_f64().unwrap_or_default();
+        let p50 = distribution["p50"].as_f64().unwrap_or_default();
+        let p95 = distribution["p95"].as_f64().unwrap_or_default();
+        let max = distribution["max"].as_f64().unwrap_or_default();
+        let unit = duration_unit(&[max]);
+        let work = work_share_distribution(&frame_times, metric);
+        let unit_label = if metric.ends_with("_ns") {
+            unit.label()
+        } else if metric.ends_with("_pct") {
+            "%"
+        } else if metric.ends_with("_bytes") {
+            "bytes"
+        } else {
+            "value"
+        };
+        metric_rows.push(vec![
+            metric.to_owned(),
+            count.to_string(),
+            format_run_metric_value(metric, mean, unit),
+            format_run_metric_value(metric, p50, unit),
+            format_run_metric_value(metric, p95, unit),
+            format_run_metric_value(metric, max, unit),
+            unit_label.to_owned(),
+            budget_percent_cell(metric, p50, pacing_hz),
+            budget_percent_cell(metric, p95, pacing_hz),
+            work_percent_cell(work.map(|value| value.p50)),
+            work_percent_cell(work.map(|value| value.p95)),
+        ]);
+    }
+    rows
+}
+
+fn run_marker_rows(
+    summary: &serde_json::Value,
+    frame_times: &BTreeMap<String, BTreeMap<u64, f64>>,
+    pacing_hz: Option<u64>,
+) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    let mut marker_rows = Vec::new();
+    for (metric, details) in summary["semantic_metrics"]
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
+        let distribution = &details["distribution"];
+        let count = distribution["count"].as_u64().unwrap_or(0);
+        let mean = distribution["mean"].as_f64().unwrap_or_default();
+        let p50 = distribution["p50"].as_f64().unwrap_or_default();
+        let p95 = distribution["p95"].as_f64().unwrap_or_default();
+        let max = distribution["max"].as_f64().unwrap_or_default();
+        let unit = duration_unit(&[max]);
+        let work = work_share_distribution(&frame_times, metric);
+        marker_rows.push(vec![
+            metric.to_owned(),
+            count.to_string(),
+            format_duration_ns_with_unit(mean, unit),
+            format_duration_ns_with_unit(p50, unit),
+            format_duration_ns_with_unit(p95, unit),
+            format_duration_ns_with_unit(max, unit),
+            unit.label().to_owned(),
+            budget_percent_cell("marker.duration_ns", p50, pacing_hz),
+            budget_percent_cell("marker.duration_ns", p95, pacing_hz),
+            work_percent_cell(work.map(|value| value.p50)),
+            work_percent_cell(work.map(|value| value.p95)),
+        ]);
+    }
+    rows
+}
+
+fn show_run_secondary_tables(summary: &serde_json::Value) {
+    let availability_rows = summary["marker_availability"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(marker, details)| {
+            vec![
+                marker.to_owned(),
+                details["status"].as_str().unwrap_or("unknown").to_owned(),
+                details["reason"].as_str().unwrap_or("—").to_owned(),
+            ]
+        })
+        .collect::<Vec<_>>();
+    if !availability_rows.is_empty() {
+        println!("\nMarker availability");
+        TextTable::new(["Marker", "Status", "Details"])
+            .rows(availability_rows)
+            .print();
+    }
+    let mut milestone_rows = Vec::new();
+    for (milestone, details) in summary["milestones"].as_object().into_iter().flatten() {
+        let elapsed_ns = details["elapsed_ns"].as_u64().unwrap_or_default();
+        milestone_rows.push(vec![
+            milestone.to_owned(),
+            format_auto_duration_ns(elapsed_ns as f64),
+            details["origin"].as_str().unwrap_or("unknown").to_owned(),
+        ]);
+    }
+    if summary["milestones"].get("window_appeared").is_none() {
+        if let Some(status) = summary["metadata"]["window_appeared_status"]["String"].as_str() {
+            milestone_rows.push(vec!["window_appeared".into(), "—".into(), status.into()]);
+        }
+    }
+    if !milestone_rows.is_empty() {
+        println!("\nMilestones");
+        TextTable::new(["Milestone", "Elapsed", "Origin / status"])
+            .rows(milestone_rows)
+            .print();
+    }
+    let timeseries_rows = summary["timeseries"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(metric, points)| {
+            vec![
+                metric.to_owned(),
+                points.as_array().map_or(0, Vec::len).to_string(),
+            ]
+        })
+        .collect::<Vec<_>>();
+    if !timeseries_rows.is_empty() {
+        println!("\nRetained time series");
+        TextTable::new(["Metric", "Points"])
+            .rows(timeseries_rows)
+            .print();
+    }
+}
+
 fn show_run(session: &StoreSession, run_id: &str, format: cli::OutputFormat) -> Result<(), String> {
     validate_run_quiet(session, run_id)?;
     let store = session.store()?;
@@ -1880,38 +2087,7 @@ fn show_run(session: &StoreSession, run_id: &str, format: cli::OutputFormat) -> 
                     String::new()
                 },
             );
-            let mut metric_rows = Vec::new();
-            for (metric, distribution) in summary["metrics"].as_object().into_iter().flatten() {
-                let count = distribution["count"].as_u64().unwrap_or(0);
-                let mean = distribution["mean"].as_f64().unwrap_or_default();
-                let p50 = distribution["p50"].as_f64().unwrap_or_default();
-                let p95 = distribution["p95"].as_f64().unwrap_or_default();
-                let max = distribution["max"].as_f64().unwrap_or_default();
-                let unit = duration_unit(&[max]);
-                let work = work_share_distribution(&frame_times, metric);
-                let unit_label = if metric.ends_with("_ns") {
-                    unit.label()
-                } else if metric.ends_with("_pct") {
-                    "%"
-                } else if metric.ends_with("_bytes") {
-                    "bytes"
-                } else {
-                    "value"
-                };
-                metric_rows.push(vec![
-                    metric.to_owned(),
-                    count.to_string(),
-                    format_run_metric_value(metric, mean, unit),
-                    format_run_metric_value(metric, p50, unit),
-                    format_run_metric_value(metric, p95, unit),
-                    format_run_metric_value(metric, max, unit),
-                    unit_label.to_owned(),
-                    budget_percent_cell(metric, p50, pacing_hz),
-                    budget_percent_cell(metric, p95, pacing_hz),
-                    work_percent_cell(work.map(|value| value.p50)),
-                    work_percent_cell(work.map(|value| value.p95)),
-                ]);
-            }
+            let mut metric_rows = run_metric_rows(&summary, &frame_times, pacing_hz);
             metric_rows
                 .sort_by_key(|row| row.first().is_some_and(|metric| metric == "frame.total"));
             if !metric_rows.is_empty() {
@@ -1934,34 +2110,7 @@ fn show_run(session: &StoreSession, run_id: &str, format: cli::OutputFormat) -> 
                 .print();
             }
 
-            let mut marker_rows = Vec::new();
-            for (metric, details) in summary["semantic_metrics"]
-                .as_object()
-                .into_iter()
-                .flatten()
-            {
-                let distribution = &details["distribution"];
-                let count = distribution["count"].as_u64().unwrap_or(0);
-                let mean = distribution["mean"].as_f64().unwrap_or_default();
-                let p50 = distribution["p50"].as_f64().unwrap_or_default();
-                let p95 = distribution["p95"].as_f64().unwrap_or_default();
-                let max = distribution["max"].as_f64().unwrap_or_default();
-                let unit = duration_unit(&[max]);
-                let work = work_share_distribution(&frame_times, metric);
-                marker_rows.push(vec![
-                    metric.to_owned(),
-                    count.to_string(),
-                    format_duration_ns_with_unit(mean, unit),
-                    format_duration_ns_with_unit(p50, unit),
-                    format_duration_ns_with_unit(p95, unit),
-                    format_duration_ns_with_unit(max, unit),
-                    unit.label().to_owned(),
-                    budget_percent_cell("marker.duration_ns", p50, pacing_hz),
-                    budget_percent_cell("marker.duration_ns", p95, pacing_hz),
-                    work_percent_cell(work.map(|value| value.p50)),
-                    work_percent_cell(work.map(|value| value.p95)),
-                ]);
-            }
+            let marker_rows = run_marker_rows(&summary, &frame_times, pacing_hz);
             if !marker_rows.is_empty() {
                 println!("\nSemantic markers");
                 if pacing_hz.is_some() {
@@ -1975,105 +2124,10 @@ fn show_run(session: &StoreSession, run_id: &str, format: cli::OutputFormat) -> 
                 .print();
             }
 
-            let availability_rows = summary["marker_availability"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(marker, details)| {
-                    vec![
-                        marker.to_owned(),
-                        details["status"].as_str().unwrap_or("unknown").to_owned(),
-                        details["reason"].as_str().unwrap_or("—").to_owned(),
-                    ]
-                })
-                .collect::<Vec<_>>();
-            if !availability_rows.is_empty() {
-                println!("\nMarker availability");
-                TextTable::new(["Marker", "Status", "Details"])
-                    .rows(availability_rows)
-                    .print();
-            }
-
-            let mut milestone_rows = Vec::new();
-            for (milestone, details) in summary["milestones"].as_object().into_iter().flatten() {
-                let elapsed_ns = details["elapsed_ns"].as_u64().unwrap_or_default();
-                milestone_rows.push(vec![
-                    milestone.to_owned(),
-                    format_auto_duration_ns(elapsed_ns as f64),
-                    details["origin"].as_str().unwrap_or("unknown").to_owned(),
-                ]);
-            }
-            if summary["milestones"].get("window_appeared").is_none() {
-                if let Some(status) =
-                    summary["metadata"]["window_appeared_status"]["String"].as_str()
-                {
-                    milestone_rows.push(vec!["window_appeared".into(), "—".into(), status.into()]);
-                }
-            }
-            if !milestone_rows.is_empty() {
-                println!("\nMilestones");
-                TextTable::new(["Milestone", "Elapsed", "Origin / status"])
-                    .rows(milestone_rows)
-                    .print();
-            }
-            let timeseries_rows = summary["timeseries"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .map(|(metric, points)| {
-                    vec![
-                        metric.to_owned(),
-                        points.as_array().map_or(0, Vec::len).to_string(),
-                    ]
-                })
-                .collect::<Vec<_>>();
-            if !timeseries_rows.is_empty() {
-                println!("\nRetained time series");
-                TextTable::new(["Metric", "Points"])
-                    .rows(timeseries_rows)
-                    .print();
-            }
+            show_run_secondary_tables(&summary);
         }
         cli::OutputFormat::Markdown => {
-            println!("# Run `{run_id}`\n");
-            println!("- Status: `{}`", store.status(run_id)?);
-            println!(
-                "- Target: `{}`",
-                metadata["target_id"].as_str().unwrap_or("unknown")
-            );
-            println!(
-                "- Revision: `{}` (dirty: `{}`)",
-                metadata["git_sha"].as_str().unwrap_or("unknown"),
-                metadata["dirty_tree"].as_bool().unwrap_or(false)
-            );
-            println!(
-                "\n| Metric | Count | Mean | p50 | p95 | Max |\n|---|---:|---:|---:|---:|---:|"
-            );
-            for (metric, distribution) in summary["metrics"].as_object().into_iter().flatten() {
-                println!(
-                    "| `{metric}` | {} | {} | {} | {} | {} |",
-                    distribution["count"].as_u64().unwrap_or(0),
-                    distribution["mean"].as_f64().unwrap_or_default(),
-                    distribution["p50"].as_f64().unwrap_or_default(),
-                    distribution["p95"].as_f64().unwrap_or_default(),
-                    distribution["max"].as_f64().unwrap_or_default(),
-                );
-            }
-            for (metric, details) in summary["semantic_metrics"]
-                .as_object()
-                .into_iter()
-                .flatten()
-            {
-                let distribution = &details["distribution"];
-                println!(
-                    "| `{metric}` | {} | {} | {} | {} | {} |",
-                    distribution["count"].as_u64().unwrap_or(0),
-                    distribution["mean"].as_f64().unwrap_or_default(),
-                    distribution["p50"].as_f64().unwrap_or_default(),
-                    distribution["p95"].as_f64().unwrap_or_default(),
-                    distribution["max"].as_f64().unwrap_or_default(),
-                );
-            }
+            show_run_markdown(&store, run_id, &metadata, &summary)?;
         }
     }
     Ok(())
@@ -3796,22 +3850,205 @@ struct ReferenceRequest<'a> {
     selected_parameters: Option<Vec<BTreeMap<String, config::ParameterValue>>>,
 }
 
-fn compare_reference(request: ReferenceRequest<'_>) -> Result<(), String> {
-    let ReferenceRequest {
-        current_manifest,
-        directions,
-        current_manifest_file,
+struct ReferenceRuns<'a> {
+    session: &'a StoreSession,
+    reference_manifest: &'a Manifest,
+    reference_manifest_file: &'a std::path::Path,
+    reference_target: &'a Target,
+    reference_scenario: &'a Scenario,
+    current_manifest: &'a Manifest,
+    current_manifest_file: &'a std::path::Path,
+    current_target: &'a Target,
+    current_scenario: &'a Scenario,
+    store_root: &'a std::path::Path,
+    worktree: &'a std::path::Path,
+    reference_target_dir: &'a std::path::Path,
+    current_target_dir: &'a std::path::Path,
+    reference_sha: &'a str,
+    scenario_parameters: &'a BTreeMap<String, config::ParameterValue>,
+    current_directory: &'a std::path::Path,
+}
+
+fn record_reference_runs(runs: ReferenceRuns<'_>) -> Result<(Vec<String>, Vec<String>), String> {
+    let ReferenceRuns {
         session,
-        git_ref,
-        scenario_id,
+        reference_manifest,
+        reference_manifest_file,
+        reference_target,
+        reference_scenario,
+        current_manifest,
+        current_manifest_file,
+        current_target,
+        current_scenario,
+        store_root,
+        worktree,
+        reference_target_dir,
+        current_target_dir,
+        reference_sha,
+        scenario_parameters,
+        current_directory,
+    } = runs;
+    // Recording opens its own `BenchStore` in this process; drop the
+    // session's exclusive handle before handing the store to the runner.
+    session.close();
+    let mut reference_runs = Vec::with_capacity(current_scenario.repetitions as usize);
+    let mut candidate_runs = Vec::with_capacity(current_scenario.repetitions as usize);
+    let group_nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_nanos();
+    let reference_group = format!("reference-{reference_sha}-{group_nonce}");
+    let candidate_group = format!("candidate-{group_nonce}");
+    for repetition in 1..=current_scenario.repetitions {
+        println!(
+                "Recording reference {reference_sha} in isolated worktree [{}] (repetition {repetition}/{})",
+                display_parameters(&scenario_parameters),
+                current_scenario.repetitions
+            );
+        let reference_run = runner::record_scenario(runner::ScenarioRun {
+            manifest: &reference_manifest,
+            manifest_file: &reference_manifest_file,
+            target: reference_target,
+            scenario: reference_scenario,
+            scenario_parameters: scenario_parameters.clone(),
+            repetition_index: repetition,
+            run_group_id: reference_group.clone(),
+            store_root: store_root.to_path_buf(),
+            working_directory: &worktree,
+            cargo_target_dir: Some(&reference_target_dir),
+        })?;
+        reference_runs.push(reference_run.clone());
+        println!(
+            "Recording current candidate {} repetition {repetition}",
+            current_target.id
+        );
+        let candidate_run = runner::record_scenario(runner::ScenarioRun {
+            manifest: current_manifest,
+            manifest_file: current_manifest_file,
+            target: current_target,
+            scenario: current_scenario,
+            scenario_parameters: scenario_parameters.clone(),
+            repetition_index: repetition,
+            run_group_id: candidate_group.clone(),
+            store_root: store_root.to_path_buf(),
+            working_directory: &current_directory,
+            cargo_target_dir: Some(&current_target_dir),
+        })?;
+        candidate_runs.push(candidate_run.clone());
+    }
+    Ok((reference_runs, candidate_runs))
+}
+
+struct ReferenceSetup {
+    current_directory: std::path::PathBuf,
+    worktree: std::path::PathBuf,
+    reference_target_dir: std::path::PathBuf,
+    current_target_dir: std::path::PathBuf,
+    reference_sha: String,
+    reference_manifest_file: std::path::PathBuf,
+    reference_manifest: Manifest,
+    guard: WorktreeGuard,
+}
+
+struct ReferenceCompare<'a> {
+    session: &'a StoreSession,
+    reference_runs: &'a [String],
+    candidate_runs: &'a [String],
+    scenario: &'a Scenario,
+    exploratory: bool,
+    noise_floor_percent: f64,
+    fail_on_regression: bool,
+    critical_pct: f64,
+    requested_metrics: &'a [String],
+    directions: &'a MetricDirections,
+}
+
+fn compare_recorded_reference(compare: ReferenceCompare<'_>) -> Result<(), String> {
+    let ReferenceCompare {
+        session,
+        reference_runs,
+        candidate_runs,
+        scenario,
         exploratory,
         noise_floor_percent,
         fail_on_regression,
         critical_pct,
         requested_metrics,
-        selected_parameters,
+        directions,
+    } = compare;
+    if scenario.repetitions >= 3 {
+        compare_repeated_runs(CompareRequest {
+            session,
+            baseline_ids: &reference_runs,
+            candidate_ids: &candidate_runs,
+            exploratory,
+            noise_floor_percent,
+            fail_on_regression,
+            critical_pct,
+            requested_metrics,
+            statistic: scenario.primary_metric.statistic.as_str(),
+            directions,
+        })?;
+    } else {
+        compare_small_run_groups(
+            session,
+            &reference_runs,
+            &candidate_runs,
+            ComparePolicy {
+                thresholds: CompareThresholds {
+                    exploratory,
+                    noise_floor_percent,
+                    fail_on_regression,
+                    critical_pct,
+                },
+                statistic: scenario.primary_metric.statistic.as_str(),
+                directions,
+            },
+            requested_metrics,
+        )?;
+    }
+    Ok(())
+}
+
+fn check_reference_consistency(
+    current_directory: &std::path::Path,
+    current_manifest_absolute: &std::path::Path,
+    worktree: &std::path::Path,
+    reference_manifest_file: &std::path::Path,
+    exploratory: bool,
+) -> Result<(), String> {
+    if !exploratory {
+        let current_manifest_blob =
+            runner::manifest_git_fingerprint(&current_directory, &current_manifest_absolute)?;
+        let reference_manifest_blob =
+            runner::manifest_git_fingerprint(&worktree, &reference_manifest_file)?;
+        if current_manifest_blob != reference_manifest_blob {
+            return Err(
+                "reference and candidate manifests differ; pass --exploratory to compare".into(),
+            );
+        }
+        let current_lock = git_output_at(&current_directory, &["hash-object", "Cargo.lock"])?;
+        let reference_lock = git_output_at(&worktree, &["hash-object", "Cargo.lock"])?;
+        if current_lock != reference_lock {
+            return Err(
+                "reference and candidate Cargo.lock files differ; pass --exploratory to compare"
+                    .into(),
+            );
+        }
+    }
+
+    Ok(())
+}
+
+fn prepare_reference(request: &ReferenceRequest<'_>) -> Result<ReferenceSetup, String> {
+    let ReferenceRequest {
+        current_manifest,
+        current_manifest_file,
+        git_ref,
+        scenario_id,
+        exploratory,
+        ..
     } = request;
-    validate_noise_floor(noise_floor_percent)?;
     let current_directory =
         std::env::current_dir().map_err(|error| format!("read current directory: {error}"))?;
     let repository_root = fs::canonicalize(git_output_at(
@@ -3819,7 +4056,7 @@ fn compare_reference(request: ReferenceRequest<'_>) -> Result<(), String> {
         &["rev-parse", "--show-toplevel"],
     )?)
     .map_err(|error| format!("resolve repository root: {error}"))?;
-    let (current_target, current_scenario) = find_scenario(current_manifest, scenario_id)?;
+    let (current_target, _current_scenario) = find_scenario(current_manifest, scenario_id)?;
     let current_manifest_absolute = fs::canonicalize(current_manifest_file)
         .map_err(|error| format!("resolve manifest path: {error}"))?;
     let manifest_relative = current_manifest_absolute
@@ -3870,32 +4107,60 @@ fn compare_reference(request: ReferenceRequest<'_>) -> Result<(), String> {
     let reference_manifest_file = worktree.join(&manifest_relative);
     let reference_manifest = load_manifest_file(&reference_manifest_file)
         .map_err(|error| format!("invalid reference manifest: {error}"))?;
-    let (reference_target, reference_scenario) = find_scenario(&reference_manifest, scenario_id)?;
+    let (reference_target, _reference_scenario) = find_scenario(&reference_manifest, scenario_id)?;
     if current_target.id != reference_target.id {
         return Err(format!(
             "scenario {scenario_id:?} maps to target {:?} at candidate and {:?} at reference",
             current_target.id, reference_target.id
         ));
     }
-    if !exploratory {
-        let current_manifest_blob =
-            runner::manifest_git_fingerprint(&current_directory, &current_manifest_absolute)?;
-        let reference_manifest_blob =
-            runner::manifest_git_fingerprint(&worktree, &reference_manifest_file)?;
-        if current_manifest_blob != reference_manifest_blob {
-            return Err(
-                "reference and candidate manifests differ; pass --exploratory to compare".into(),
-            );
-        }
-        let current_lock = git_output_at(&current_directory, &["hash-object", "Cargo.lock"])?;
-        let reference_lock = git_output_at(&worktree, &["hash-object", "Cargo.lock"])?;
-        if current_lock != reference_lock {
-            return Err(
-                "reference and candidate Cargo.lock files differ; pass --exploratory to compare"
-                    .into(),
-            );
-        }
-    }
+    check_reference_consistency(
+        &current_directory,
+        &current_manifest_absolute,
+        &worktree,
+        &reference_manifest_file,
+        *exploratory,
+    )?;
+
+    Ok(ReferenceSetup {
+        current_directory,
+        worktree,
+        reference_target_dir,
+        current_target_dir,
+        reference_sha,
+        reference_manifest_file,
+        reference_manifest,
+        guard: _worktree_guard,
+    })
+}
+
+fn compare_reference(request: ReferenceRequest<'_>) -> Result<(), String> {
+    let setup = prepare_reference(&request)?;
+    let ReferenceRequest {
+        current_manifest,
+        directions,
+        current_manifest_file,
+        session,
+        git_ref,
+        scenario_id,
+        exploratory,
+        noise_floor_percent,
+        fail_on_regression,
+        critical_pct,
+        requested_metrics,
+        selected_parameters,
+    } = request;
+    validate_noise_floor(noise_floor_percent)?;
+    let current_directory = &setup.current_directory;
+    let worktree = &setup.worktree;
+    let reference_target_dir = &setup.reference_target_dir;
+    let current_target_dir = &setup.current_target_dir;
+    let reference_sha = &setup.reference_sha;
+    let reference_manifest_file = &setup.reference_manifest_file;
+    let reference_manifest = &setup.reference_manifest;
+    let _worktree_guard = &setup.guard;
+    let (current_target, current_scenario) = find_scenario(current_manifest, scenario_id)?;
+    let (reference_target, reference_scenario) = find_scenario(reference_manifest, scenario_id)?;
 
     let store_root = if session.root().is_absolute() {
         session.root().to_path_buf()
@@ -3905,85 +4170,36 @@ fn compare_reference(request: ReferenceRequest<'_>) -> Result<(), String> {
     let parameters = selected_parameters
         .unwrap_or_else(|| config::parameter_combinations(&current_scenario.parameters));
     for scenario_parameters in parameters {
-        // Recording opens its own `BenchStore` in this process; drop the
-        // session's exclusive handle before handing the store to the runner.
-        session.close();
-        let mut reference_runs = Vec::with_capacity(current_scenario.repetitions as usize);
-        let mut candidate_runs = Vec::with_capacity(current_scenario.repetitions as usize);
-        let group_nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|error| error.to_string())?
-            .as_nanos();
-        let reference_group = format!("reference-{reference_sha}-{group_nonce}");
-        let candidate_group = format!("candidate-{group_nonce}");
-        for repetition in 1..=current_scenario.repetitions {
-            println!(
-                "Recording reference {reference_sha} in isolated worktree [{}] (repetition {repetition}/{})",
-                display_parameters(&scenario_parameters),
-                current_scenario.repetitions
-            );
-            let reference_run = runner::record_scenario(runner::ScenarioRun {
-                manifest: &reference_manifest,
-                manifest_file: &reference_manifest_file,
-                target: reference_target,
-                scenario: reference_scenario,
-                scenario_parameters: scenario_parameters.clone(),
-                repetition_index: repetition,
-                run_group_id: reference_group.clone(),
-                store_root: store_root.clone(),
-                working_directory: &worktree,
-                cargo_target_dir: Some(&reference_target_dir),
-            })?;
-            reference_runs.push(reference_run.clone());
-            println!(
-                "Recording current candidate {} repetition {repetition}",
-                current_target.id
-            );
-            let candidate_run = runner::record_scenario(runner::ScenarioRun {
-                manifest: current_manifest,
-                manifest_file: current_manifest_file,
-                target: current_target,
-                scenario: current_scenario,
-                scenario_parameters: scenario_parameters.clone(),
-                repetition_index: repetition,
-                run_group_id: candidate_group.clone(),
-                store_root: store_root.clone(),
-                working_directory: &current_directory,
-                cargo_target_dir: Some(&current_target_dir),
-            })?;
-            candidate_runs.push(candidate_run.clone());
-        }
-        if current_scenario.repetitions >= 3 {
-            compare_repeated_runs(CompareRequest {
-                session,
-                baseline_ids: &reference_runs,
-                candidate_ids: &candidate_runs,
-                exploratory,
-                noise_floor_percent,
-                fail_on_regression,
-                critical_pct,
-                requested_metrics,
-                statistic: current_scenario.primary_metric.statistic.as_str(),
-                directions,
-            })?;
-        } else {
-            compare_small_run_groups(
-                session,
-                &reference_runs,
-                &candidate_runs,
-                ComparePolicy {
-                    thresholds: CompareThresholds {
-                        exploratory,
-                        noise_floor_percent,
-                        fail_on_regression,
-                        critical_pct,
-                    },
-                    statistic: current_scenario.primary_metric.statistic.as_str(),
-                    directions,
-                },
-                requested_metrics,
-            )?;
-        }
+        let (reference_runs, candidate_runs) = record_reference_runs(ReferenceRuns {
+            session,
+            reference_manifest,
+            reference_manifest_file,
+            reference_target,
+            reference_scenario,
+            current_manifest,
+            current_manifest_file,
+            current_target,
+            current_scenario,
+            store_root: &store_root,
+            worktree,
+            reference_target_dir,
+            current_target_dir,
+            reference_sha,
+            scenario_parameters: &scenario_parameters,
+            current_directory,
+        })?;
+        compare_recorded_reference(ReferenceCompare {
+            session,
+            reference_runs: &reference_runs,
+            candidate_runs: &candidate_runs,
+            scenario: current_scenario,
+            exploratory,
+            noise_floor_percent,
+            fail_on_regression,
+            critical_pct,
+            requested_metrics,
+            directions,
+        })?;
     }
     Ok(())
 }
