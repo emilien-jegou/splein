@@ -40,7 +40,7 @@ If the workspace needs a deliberate exception, uncomment the relevant key:
 - `cargo lint` — the one command; exit code is the gate.
 - `cargo lint --report` — concise counts for dashboards/editors.
 - `cargo lint --update` — rewrite both baselines (review the diff).
-- `bacon` — the `lint` job (press `l`) runs the same command.
+- `bacon` — the `lint` job (press `l`, or `bacon --job lint`) runs the same command.
 - CI — run `cargo lint`; no subcommands or extra flags needed.
 
 The rule catalogue, configuration reference, and engine usage are documented

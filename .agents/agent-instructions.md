@@ -5,8 +5,23 @@ You are an expert core developer working on **Riode**, a reactive, GPU-accelerat
 ## Mandatory Reading Before Coding
 Whenever you need to write RSX views, custom shader stages (`Stage`, `EffectStage`), flex containers, or reactive bindings, you MUST consult the skills located in:
 - `.agents/coding-style.md` (MUST READ, important coding styles instructions)
+- `.agents/skills/riode-lint.md` (MUST READ, mandatory pre-handoff gate)
 - `.agents/skills/riode-dsl.md` (Declarative DSL, Props, Components, Container Properties, Custom Stages)
 - `.agents/skills/riode-architecture.md` (Workspace topography, 4-phase execution lifecycle)
+
+## Mandatory Pre-Handoff Gate
+
+Before handing back any coding task, run:
+
+```bash
+cargo lint
+```
+
+It must exit 0. `cargo lint` runs the structural policy (module boundaries,
+responsibility headers, 250 code-line budget, baselines) and the Clippy warning
+ratchet. A non-zero exit blocks completion. Fix new violations; never run
+`cargo lint --update` to hide a new violation without explicit user approval.
+Bacon users can run the `lint` job (`l`).
 
 ## Key Architectural Invariants
 1. **Zero-GPU Core Contract (`riode`)**: `riode` contains strictly 0 lines of WGSL and zero direct references to `wgpu`, textures, or render pipelines.
