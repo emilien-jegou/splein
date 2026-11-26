@@ -1,5 +1,117 @@
 use super::super::{MaterialPipelineEntry, MaterialPipelineSpec};
 
+fn material_bind_groups<'a>(
+    device: &wgpu::Device,
+    geo_buf: &'a wgpu::Buffer,
+    uniform_buf: &'a wgpu::Buffer,
+    uniform_size: u64,
+    has_uniforms: bool,
+) -> (
+    wgpu::BindGroupLayout,
+    wgpu::BindGroup,
+    Option<wgpu::BindGroupLayout>,
+    Option<wgpu::BindGroup>,
+) {
+    let geo_bind_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("riode-material-geo-layout"),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+            binding: 0,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: true,
+                min_binding_size: wgpu::BufferSize::new(48),
+            },
+            count: None,
+        }],
+    });
+    let geo_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("riode-material-geo-bg-cached"),
+        layout: &geo_bind_layout,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer: geo_buf,
+                offset: 0,
+                size: wgpu::BufferSize::new(48),
+            }),
+        }],
+    });
+    let (uniform_bind_layout, uniform_bind_group) = if has_uniforms {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("riode-material-uniform-layout"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                binding: 0,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: true,
+                    min_binding_size: wgpu::BufferSize::new(uniform_size),
+                },
+                count: None,
+            }],
+        });
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("riode-material-uniform-bg-cached"),
+            layout: &layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: uniform_buf,
+                    offset: 0,
+                    size: wgpu::BufferSize::new(uniform_size),
+                }),
+            }],
+        });
+        (Some(layout), Some(group))
+    } else {
+        (None, None)
+    };
+    (
+        geo_bind_layout,
+        geo_bind_group,
+        uniform_bind_layout,
+        uniform_bind_group,
+    )
+}
+
+fn material_pipeline(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+    layouts: &[&wgpu::BindGroupLayout],
+    target_format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
+    let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("riode-material-pipe-layout"),
+        bind_group_layouts: layouts,
+        push_constant_ranges: &[],
+    });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("riode-material-pipeline"),
+        layout: Some(&pipe_layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: "vs_main",
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: "fs_main",
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: target_format,
+                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview: None,
+    })
+}
+
 pub(crate) fn create_material_pipeline(spec: MaterialPipelineSpec<'_>) -> MaterialPipelineEntry {
     let MaterialPipelineSpec {
         device,
@@ -19,99 +131,21 @@ pub(crate) fn create_material_pipeline(spec: MaterialPipelineSpec<'_>) -> Materi
         source: wgpu::ShaderSource::Wgsl(wgsl.into()),
     });
 
-    let geo_bind_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("riode-material-geo-layout"),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
-            binding: 0,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Uniform,
-                has_dynamic_offset: true,
-                min_binding_size: wgpu::BufferSize::new(48),
-            },
-            count: None,
-        }],
-    });
-
-    let geo_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("riode-material-geo-bg-cached"),
-        layout: &geo_bind_layout,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                buffer: material_geo_buf,
-                offset: 0,
-                size: wgpu::BufferSize::new(48),
-            }),
-        }],
-    });
-
-    let (uniform_bind_layout, uniform_bind_group) = if has_uniforms {
-        let u_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("riode-material-uniform-layout"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                binding: 0,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: true,
-                    min_binding_size: wgpu::BufferSize::new(uniform_size),
-                },
-                count: None,
-            }],
-        });
-        let u_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("riode-material-uniform-bg-cached"),
-            layout: &u_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: material_uniform_buf,
-                    offset: 0,
-                    size: wgpu::BufferSize::new(uniform_size),
-                }),
-            }],
-        });
-        (Some(u_layout), Some(u_bg))
-    } else {
-        (None, None)
-    };
+    let (geo_bind_layout, geo_bind_group, uniform_bind_layout, uniform_bind_group) =
+        material_bind_groups(
+            device,
+            material_geo_buf,
+            material_uniform_buf,
+            uniform_size,
+            has_uniforms,
+        );
 
     let mut layouts = vec![&geo_bind_layout];
     if let Some(ref u_layout) = uniform_bind_layout {
         layouts.push(u_layout);
     }
 
-    let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("riode-material-pipe-layout"),
-        bind_group_layouts: &layouts,
-        push_constant_ranges: &[],
-    });
-
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("riode-material-pipeline"),
-        layout: Some(&pipe_layout),
-        vertex: wgpu::VertexState {
-            module: &shader,
-            entry_point: "vs_main",
-            compilation_options: Default::default(),
-            buffers: &[],
-        },
-        fragment: Some(wgpu::FragmentState {
-            module: &shader,
-            entry_point: "fs_main",
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: target_format,
-                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
-        multiview: None,
-    });
+    let pipeline = material_pipeline(device, &shader, &layouts, target_format);
 
     MaterialPipelineEntry {
         pipeline,

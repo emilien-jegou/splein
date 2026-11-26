@@ -3,7 +3,7 @@
 mod imports {
     pub(super) use crate::context::WgpuContext;
     pub(super) use crate::material_pipeline::{
-        EffectPipelineSpec, MaterialPipelineCache, MaterialPipelineSpec,
+        EffectPipelineEntry, EffectPipelineSpec, MaterialPipelineCache, MaterialPipelineSpec,
     };
     pub(super) use crate::renderer::buffers::StagingBuffers;
     pub(super) use riode::foundation::{LayerPaint, ResolvedRect};

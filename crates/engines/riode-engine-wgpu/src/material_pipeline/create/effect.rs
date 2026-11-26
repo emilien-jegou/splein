@@ -1,22 +1,7 @@
 use super::super::{EffectPipelineEntry, EffectPipelineSpec};
 
-pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipelineEntry {
-    let EffectPipelineSpec {
-        device,
-        ortho_buf,
-        material_geo_buf,
-        wgsl,
-        uniform_size,
-        target_format,
-    } = spec;
-    let has_uniforms = uniform_size > 0;
-    let uniform_size = uniform_size.max(16).next_multiple_of(16) as u64;
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("riode-effect-module"),
-        source: wgpu::ShaderSource::Wgsl(wgsl.into()),
-    });
-
-    let geo_bind_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+fn effect_geo_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("riode-effect-geo-layout"),
         entries: &[
             wgpu::BindGroupLayoutEntry {
@@ -40,11 +25,18 @@ pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipe
                 count: None,
             },
         ],
-    });
+    })
+}
 
-    let geo_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+fn effect_geo_bind_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    ortho_buf: &wgpu::Buffer,
+    material_geo_buf: &wgpu::Buffer,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("riode-effect-g0-bg-cached"),
-        layout: &geo_bind_layout,
+        layout,
         entries: &[
             wgpu::BindGroupEntry {
                 binding: 0,
@@ -63,29 +55,17 @@ pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipe
                 }),
             },
         ],
-    });
+    })
+}
 
-    let mut g1_entries = vec![
-        wgpu::BindGroupLayoutEntry {
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            binding: 0,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
-            },
-            count: None,
-        },
-        wgpu::BindGroupLayoutEntry {
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            binding: 1,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
-            },
-            count: None,
-        },
+fn effect_tex_layout(
+    device: &wgpu::Device,
+    uniform_size: u64,
+    has_uniforms: bool,
+) -> wgpu::BindGroupLayout {
+    let mut entries = vec![
+        texture_entry(0),
+        texture_entry(1),
         wgpu::BindGroupLayoutEntry {
             visibility: wgpu::ShaderStages::FRAGMENT,
             binding: 2,
@@ -93,9 +73,8 @@ pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipe
             count: None,
         },
     ];
-
     if has_uniforms {
-        g1_entries.push(wgpu::BindGroupLayoutEntry {
+        entries.push(wgpu::BindGroupLayoutEntry {
             visibility: wgpu::ShaderStages::FRAGMENT,
             binding: 3,
             ty: wgpu::BindingType::Buffer {
@@ -106,29 +85,48 @@ pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipe
             count: None,
         });
     }
-
-    let tex_bind_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("riode-effect-tex-layout"),
-        entries: &g1_entries,
-    });
+        entries: &entries,
+    })
+}
 
+fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        binding,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
+fn effect_pipeline(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+    geo_layout: &wgpu::BindGroupLayout,
+    tex_layout: &wgpu::BindGroupLayout,
+    target_format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
     let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("riode-effect-pipe-layout"),
-        bind_group_layouts: &[&geo_bind_layout, &tex_bind_layout],
+        bind_group_layouts: &[geo_layout, tex_layout],
         push_constant_ranges: &[],
     });
-
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("riode-effect-pipeline"),
         layout: Some(&pipe_layout),
         vertex: wgpu::VertexState {
-            module: &shader,
+            module: shader,
             entry_point: "vs_main",
             compilation_options: Default::default(),
             buffers: &[crate::pipeline::RectVertex::layout()],
         },
         fragment: Some(wgpu::FragmentState {
-            module: &shader,
+            module: shader,
             entry_point: "fs_main",
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
@@ -141,7 +139,38 @@ pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipe
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
         multiview: None,
+    })
+}
+
+pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipelineEntry {
+    let EffectPipelineSpec {
+        device,
+        ortho_buf,
+        material_geo_buf,
+        wgsl,
+        uniform_size,
+        target_format,
+    } = spec;
+    let has_uniforms = uniform_size > 0;
+    let uniform_size = uniform_size.max(16).next_multiple_of(16) as u64;
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("riode-effect-module"),
+        source: wgpu::ShaderSource::Wgsl(wgsl.into()),
     });
+
+    let geo_bind_layout = effect_geo_layout(device);
+    let geo_bind_group =
+        effect_geo_bind_group(device, &geo_bind_layout, ortho_buf, material_geo_buf);
+
+    let tex_bind_layout = effect_tex_layout(device, uniform_size, has_uniforms);
+
+    let pipeline = effect_pipeline(
+        device,
+        &shader,
+        &geo_bind_layout,
+        &tex_bind_layout,
+        target_format,
+    );
 
     EffectPipelineEntry {
         pipeline,

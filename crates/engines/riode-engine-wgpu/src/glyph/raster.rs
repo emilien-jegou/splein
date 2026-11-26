@@ -79,6 +79,66 @@ pub(crate) struct GlyphRasterizer {
     retained_fonts: Mutex<Vec<Arc<FontData>>>,
 }
 
+type Outline = swash::scale::outline::Outline;
+
+fn integrate_outline(
+    outline: &Outline,
+    font: &FontRef,
+    tx: f32,
+    ty: f32,
+    size_mul: f32,
+) -> analytic::AnalyticBitmap {
+    let mut acc = analytic::AnalyticBitmap::empty();
+    let mut first = true;
+    {
+        let _span = tracing::info_span!(
+            "Raster::GlyphIntegrate",
+            layers = outline.len(),
+            qx = tx,
+            qy = ty
+        )
+        .entered();
+        for i in 0..outline.len() {
+            let Some(layer) = outline.get(i) else {
+                continue;
+            };
+            let b = analytic::rasterize_layer(layer.points(), layer.verbs(), tx, ty, size_mul);
+            if first {
+                acc = b;
+                first = false;
+            } else {
+                acc = analytic::union_max(acc, b);
+            }
+        }
+        if !acc.is_empty()
+            && analytic::stem_darkening_enabled()
+            && size_mul <= STEM_DARKENING_MAX_PX
+            && analytic::is_cff_outline(&font.data.bytes)
+        {
+            let w = analytic::median_ink_run(&acc);
+            let dw = analytic::darken_delta(w);
+            if dw > 0.0 {
+                acc = analytic::AnalyticBitmap::empty();
+                let mut first = true;
+                for i in 0..outline.len() {
+                    let Some(layer) = outline.get(i) else {
+                        continue;
+                    };
+                    let pts = analytic::offset_outward(layer.points(), layer.verbs(), dw * 0.5);
+                    let b = analytic::rasterize_layer(&pts, layer.verbs(), tx, ty, size_mul);
+                    if first {
+                        acc = b;
+                        first = false;
+                    } else {
+                        acc = analytic::union_max(acc, b);
+                    }
+                }
+            }
+        }
+    }
+    acc
+}
+
 impl GlyphRasterizer {
     pub(crate) fn new() -> Self {
         Self::with_budget(GlyphCacheBudget::default())
@@ -273,6 +333,36 @@ impl GlyphRasterizer {
         }
     }
 
+    fn extract_outline(
+        &self,
+        font: &FontRef,
+        glyph_id: u32,
+        size: f32,
+        size_mul: f32,
+    ) -> Option<Outline> {
+        let _span = tracing::info_span!("Raster::GlyphOutline", size = size * size_mul).entered();
+        let mut scaler = self.scaler.lock().unwrap();
+        let Some(sfont) = swash::FontRef::from_index(&font.data.bytes, font.data.index as usize)
+        else {
+            drop(scaler);
+            self.bitmaps.note_miss();
+            return None;
+        };
+        let mut context = scaler
+            .builder(sfont)
+            .size(size * size_mul)
+            .hint(size * size_mul <= SMALL_TEXT_HINT_CUTOFF_PX)
+            .normalized_coords(font.coords.iter().copied())
+            .build();
+        let outline = if context.has_outlines() {
+            context.scale_outline(glyph_id as u16)
+        } else {
+            None
+        };
+        drop(scaler);
+        outline
+    }
+
     /// The analytic exact path body: outline extraction (scaler lock held),
     /// then lock-free coverage integration, optional opt-in CFF stem
     /// darkening, cache store, and closure hand-off.
@@ -303,35 +393,7 @@ impl GlyphRasterizer {
         // asymmetric quanta map exactly with no coarsening.
         let fallback_phase = (qx & 3) | ((qy & (GLYPH_QUANTA_Y - 1)) << 2);
 
-        // Outline extraction holds the scaler lock; the (expensive)
-        // coverage integration below runs lock-free on the owned outline.
-        let outline = {
-            let _span =
-                tracing::info_span!("Raster::GlyphOutline", size = size * size_mul).entered();
-            let mut scaler = self.scaler.lock().unwrap();
-            let Some(sfont) =
-                swash::FontRef::from_index(&font.data.bytes, font.data.index as usize)
-            else {
-                drop(scaler);
-                self.bitmaps.note_miss();
-                return f(None);
-            };
-            let mut context = scaler
-                .builder(sfont)
-                .size(size * size_mul)
-                // The original compared the SCALED (physical) size against
-                // the cutoff; keep that exactly.
-                .hint(size * size_mul <= SMALL_TEXT_HINT_CUTOFF_PX)
-                .normalized_coords(font.coords.iter().copied())
-                .build();
-            let outline = if context.has_outlines() {
-                context.scale_outline(glyph_id as u16)
-            } else {
-                None
-            };
-            drop(scaler);
-            outline
-        };
+        let outline = self.extract_outline(font, glyph_id, size, size_mul);
         let Some(outline) = outline else {
             return self.raster_fallback(
                 font,
@@ -373,61 +435,7 @@ impl GlyphRasterizer {
         // `GLYPH_QUANTA_Y` bins (shared asymmetric-quanta policy — see the
         // terra key derivation).
         let (tx, ty) = (qx as f32 * 0.25, qy as f32 / GLYPH_QUANTA_Y as f32);
-        let mut acc = analytic::AnalyticBitmap::empty();
-        let mut first = true;
-        {
-            let _span = tracing::info_span!(
-                "Raster::GlyphIntegrate",
-                layers = outline.len(),
-                qx = qx,
-                qy = qy
-            )
-            .entered();
-            for i in 0..outline.len() {
-                let Some(layer) = outline.get(i) else {
-                    continue;
-                };
-                let b = analytic::rasterize_layer(layer.points(), layer.verbs(), tx, ty, size_mul);
-                if first {
-                    acc = b;
-                    first = false;
-                } else {
-                    acc = analytic::union_max(acc, b);
-                }
-            }
-            // Opt-in CFF stem darkening (FreeType control points): unhinted
-            // CFF outlines at small physical sizes wash out. Two-pass —
-            // measure the median solid-ink run from the first-pass coverage,
-            // then displace outline points outward by dw/2 along
-            // orientation-aware vertex normals and re-rasterize. Gate:
-            // caller opt-in AND layout size ≤ [`STEM_DARKENING_MAX_PX`] AND
-            // the face carries a CFF table.
-            if !acc.is_empty()
-                && analytic::stem_darkening_enabled()
-                && size <= STEM_DARKENING_MAX_PX
-                && analytic::is_cff_outline(&font.data.bytes)
-            {
-                let w = analytic::median_ink_run(&acc);
-                let dw = analytic::darken_delta(w);
-                if dw > 0.0 {
-                    acc = analytic::AnalyticBitmap::empty();
-                    let mut first = true;
-                    for i in 0..outline.len() {
-                        let Some(layer) = outline.get(i) else {
-                            continue;
-                        };
-                        let pts = analytic::offset_outward(layer.points(), layer.verbs(), dw * 0.5);
-                        let b = analytic::rasterize_layer(&pts, layer.verbs(), tx, ty, size_mul);
-                        if first {
-                            acc = b;
-                            first = false;
-                        } else {
-                            acc = analytic::union_max(acc, b);
-                        }
-                    }
-                }
-            }
-        }
+        let acc = integrate_outline(&outline, font, tx, ty, size_mul);
         if acc.is_empty() {
             // Empty coverage (e.g. space): cache the empty entry so the hot
             // path never pays for a repeated outline walk.

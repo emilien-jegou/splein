@@ -99,6 +99,97 @@ pub(crate) fn create_blit_pipeline(
     })
 }
 
+struct PipelineDesc<'a> {
+    label: &'static str,
+    pipe_label: &'static str,
+    shader: &'a wgpu::ShaderModule,
+    buffers: &'a [wgpu::VertexBufferLayout<'a>],
+    layouts: &'a [&'a wgpu::BindGroupLayout],
+    format: wgpu::TextureFormat,
+    blend: Option<wgpu::BlendState>,
+}
+
+fn build_pipeline(device: &wgpu::Device, desc: PipelineDesc<'_>) -> wgpu::RenderPipeline {
+    let PipelineDesc {
+        label,
+        pipe_label,
+        shader,
+        buffers,
+        layouts,
+        format,
+        blend,
+    } = desc;
+    let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some(pipe_label),
+        bind_group_layouts: layouts,
+        push_constant_ranges: &[],
+    });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: Some(&pipe_layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: "vs_main",
+            compilation_options: Default::default(),
+            buffers,
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: "fs_main",
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview: None,
+    })
+}
+
+fn create_samplers(device: &wgpu::Device) -> (wgpu::Sampler, wgpu::Sampler, wgpu::Sampler) {
+    let linear = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("riode-wgpu-glyph-sampler-linear"),
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    });
+    let nearest = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("riode-wgpu-glyph-sampler-nearest"),
+        mag_filter: wgpu::FilterMode::Nearest,
+        min_filter: wgpu::FilterMode::Nearest,
+        ..Default::default()
+    });
+    let effect = device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("riode-effect-sampler"),
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        address_mode_u: wgpu::AddressMode::ClampToEdge,
+        address_mode_v: wgpu::AddressMode::ClampToEdge,
+        ..Default::default()
+    });
+    (linear, nearest, effect)
+}
+
+fn texture_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some(label),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            binding: 0,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        }],
+    })
+}
+
 pub(crate) fn create_pipelines(
     device: &wgpu::Device,
     target_format: wgpu::TextureFormat,
@@ -111,49 +202,19 @@ pub(crate) fn create_pipelines(
         source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/rect.wgsl").into()),
     });
     let ortho_layout = ortho_bind_layout(device);
-    let rect_pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("riode-wgpu-rect-pipe-layout"),
-        bind_group_layouts: &[&ortho_layout],
-        push_constant_ranges: &[],
-    });
-    let rect_replace_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("riode-wgpu-rect-replace-pipeline"),
-        layout: Some(&rect_pipe_layout),
-        vertex: wgpu::VertexState {
-            module: &rect_shader,
-            entry_point: "vs_main",
-            compilation_options: Default::default(),
+    let rect_replace_pipeline = build_pipeline(
+        device,
+        PipelineDesc {
+            label: "riode-wgpu-rect-replace-pipeline",
+            pipe_label: "riode-wgpu-rect-pipe-layout",
+            shader: &rect_shader,
             buffers: &[RectVertex::layout()],
+            layouts: &[&ortho_layout],
+            format: target_format,
+            blend: None,
         },
-        fragment: Some(wgpu::FragmentState {
-            module: &rect_shader,
-            entry_point: "fs_main",
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: target_format,
-                blend: None,
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
-        multiview: None,
-    });
-
-    let blit_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("riode-wgpu-blit-layout"),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            binding: 0,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
-            },
-            count: None,
-        }],
-    });
+    );
+    let blit_layout = texture_layout(device, "riode-wgpu-blit-layout");
     let blit_pipeline = create_blit_pipeline(device, &blit_layout, swapchain_format);
 
     // Glyph pipeline (coverage atlas -> persistent target).
@@ -166,55 +227,20 @@ pub(crate) fn create_pipelines(
         source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/glyph.wgsl").into()),
     });
     let glyph_layout = glyph_bind_layout(device);
-    let glyph_sampler_linear = device.create_sampler(&wgpu::SamplerDescriptor {
-        label: Some("riode-wgpu-glyph-sampler-linear"),
-        mag_filter: wgpu::FilterMode::Linear,
-        min_filter: wgpu::FilterMode::Linear,
-        ..Default::default()
-    });
-    let glyph_sampler_nearest = device.create_sampler(&wgpu::SamplerDescriptor {
-        label: Some("riode-wgpu-glyph-sampler-nearest"),
-        mag_filter: wgpu::FilterMode::Nearest,
-        min_filter: wgpu::FilterMode::Nearest,
-        ..Default::default()
-    });
-    let effect_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-        label: Some("riode-effect-sampler"),
-        mag_filter: wgpu::FilterMode::Linear,
-        min_filter: wgpu::FilterMode::Linear,
-        address_mode_u: wgpu::AddressMode::ClampToEdge,
-        address_mode_v: wgpu::AddressMode::ClampToEdge,
-        ..Default::default()
-    });
-    let glyph_pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("riode-wgpu-glyph-pipe-layout"),
-        bind_group_layouts: &[&ortho_layout, &glyph_layout],
-        push_constant_ranges: &[],
-    });
-    let glyph_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("riode-wgpu-glyph-pipeline"),
-        layout: Some(&glyph_pipe_layout),
-        vertex: wgpu::VertexState {
-            module: &glyph_shader,
-            entry_point: "vs_main",
-            compilation_options: Default::default(),
+    let (glyph_sampler_linear, glyph_sampler_nearest, effect_sampler) = create_samplers(device);
+
+    let glyph_pipeline = build_pipeline(
+        device,
+        PipelineDesc {
+            label: "riode-wgpu-glyph-pipeline",
+            pipe_label: "riode-wgpu-glyph-pipe-layout",
+            shader: &glyph_shader,
             buffers: &[GlyphVertex::layout()],
+            layouts: &[&ortho_layout, &glyph_layout],
+            format: target_format,
+            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
         },
-        fragment: Some(wgpu::FragmentState {
-            module: &glyph_shader,
-            entry_point: "fs_main",
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: target_format,
-                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
-        multiview: None,
-    });
+    );
 
     // Image pipeline: premultiplied LINEAR bytes (ImageSource premultiplied
     // sRGB converted once at upload, see image.rs) composited as-is onto the
@@ -225,35 +251,18 @@ pub(crate) fn create_pipelines(
         label: Some("riode-wgpu-image"),
         source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/image.wgsl").into()),
     });
-    let image_pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("riode-wgpu-image-pipe-layout"),
-        bind_group_layouts: &[&ortho_layout, &glyph_layout],
-        push_constant_ranges: &[],
-    });
-    let image_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("riode-wgpu-image-pipeline"),
-        layout: Some(&image_pipe_layout),
-        vertex: wgpu::VertexState {
-            module: &image_shader,
-            entry_point: "vs_main",
-            compilation_options: Default::default(),
+    let image_pipeline = build_pipeline(
+        device,
+        PipelineDesc {
+            label: "riode-wgpu-image-pipeline",
+            pipe_label: "riode-wgpu-image-pipe-layout",
+            shader: &image_shader,
             buffers: &[ImageVertex::layout()],
+            layouts: &[&ortho_layout, &glyph_layout],
+            format: target_format,
+            blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
         },
-        fragment: Some(wgpu::FragmentState {
-            module: &image_shader,
-            entry_point: "fs_main",
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: target_format,
-                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
-        multiview: None,
-    });
+    );
 
     // Composite: layer source over the parent target (both render into
     // the sRGB-tagged scene targets).
@@ -261,48 +270,19 @@ pub(crate) fn create_pipelines(
         label: Some("riode-wgpu-composite"),
         source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/composite.wgsl").into()),
     });
-    let filter_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("riode-wgpu-filter-layout"),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            binding: 0,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
-            },
-            count: None,
-        }],
-    });
-    let composite_pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("riode-wgpu-composite-pipe-layout"),
-        bind_group_layouts: &[&ortho_layout, &filter_layout],
-        push_constant_ranges: &[],
-    });
-    let composite_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("riode-wgpu-composite-pipeline"),
-        layout: Some(&composite_pipe_layout),
-        vertex: wgpu::VertexState {
-            module: &composite_shader,
-            entry_point: "vs_main",
-            compilation_options: Default::default(),
+    let filter_layout = texture_layout(device, "riode-wgpu-filter-layout");
+    let composite_pipeline = build_pipeline(
+        device,
+        PipelineDesc {
+            label: "riode-wgpu-composite-pipeline",
+            pipe_label: "riode-wgpu-composite-pipe-layout",
+            shader: &composite_shader,
             buffers: &[RectVertex::layout()],
+            layouts: &[&ortho_layout, &filter_layout],
+            format: target_format,
+            blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
         },
-        fragment: Some(wgpu::FragmentState {
-            module: &composite_shader,
-            entry_point: "fs_main",
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: target_format,
-                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
-        multiview: None,
-    });
+    );
 
     Pipelines {
         rect_replace_pipeline,

@@ -28,96 +28,12 @@ impl<'a> MaterialRunner<'a> {
             target_format: wgpu::TextureFormat::Rgba8UnormSrgb,
         });
 
-        let Some(geo_offset) = self.buffers.alloc_geo_offset() else {
+        let Some((geo_offset, u_offset)) =
+            self.upload_effect_data(region, paint, &composed, (start, count))
+        else {
             return;
         };
-        let geo_data = [
-            region.x,
-            region.y,
-            region.width,
-            region.height,
-            self.sw as f32,
-            self.sh as f32,
-            self.scale,
-            0.0,
-        ];
-        self.gpu.queue.write_buffer(
-            &self.buffers.material_geo_buf,
-            geo_offset as u64,
-            bytemuck::cast_slice(&geo_data),
-        );
-
-        let u_size = composed.total_uniform_size.max(16);
-        let Some(u_offset) = self.buffers.alloc_uniform_offset(u_size) else {
-            return;
-        };
-        let mut uniform_bytes = vec![0u8; u_size];
-        // Geo is a logical-pixel layout snapshot; the effect shader's ElementGeo
-        // above remains device-pixel based for texture coordinates.
-        let dpr = self.scale.max(f32::EPSILON);
-        let geo =
-            riode::foundation::Geo::new(region.width / dpr, region.height / dpr, [0.0; 4], 0.0);
-        if riode::runtime::frame_trace::enabled() {
-            riode::runtime::frame_trace::event(
-                "raster.effect-geometry",
-                format_args!(
-                    "region_device={region:?} element_geo_device=({}, {}, {}, {}) viewport_device=({}, {}) dpr={} element_geo_logical=({}, {}) quad_vertices=({start}, {count})",
-                    geo_data[0],
-                    geo_data[1],
-                    geo_data[2],
-                    geo_data[3],
-                    geo_data[4],
-                    geo_data[5],
-                    geo_data[6],
-                    geo.width(),
-                    geo.height(),
-                ),
-            );
-        }
-        riode_primitives::write_effect_uniforms(paint, &geo, &mut uniform_bytes);
-
-        self.gpu.queue.write_buffer(
-            &self.buffers.material_uniform_buf,
-            u_offset as u64,
-            &uniform_bytes,
-        );
-
-        let mut g1_entries = vec![
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(src_view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(dst_view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::Sampler(self.effect_sampler),
-            },
-        ];
-
-        if composed.total_uniform_size > 0 {
-            g1_entries.push(wgpu::BindGroupEntry {
-                binding: 3,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: &self.buffers.material_uniform_buf,
-                    offset: 0,
-                    size: wgpu::BufferSize::new(
-                        composed.total_uniform_size.max(16).next_multiple_of(16) as u64,
-                    ),
-                }),
-            });
-        }
-
-        let g1_bg = self
-            .gpu
-            .device
-            .create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("riode-effect-g1-bg"),
-                layout: &entry.tex_bind_layout,
-                entries: &g1_entries,
-            });
+        let g1_bg = self.effect_bind_group(entry, src_view, dst_view, composed.total_uniform_size);
 
         // SAFETY: render-pass and resource lifetimes are erased so the cached
         // pipeline can be rebound; all referents outlive this pass.
@@ -142,5 +58,93 @@ impl<'a> MaterialRunner<'a> {
 
         // Keep the bind group alive until the end of the frame!
         kept.push(g1_bg);
+    }
+    fn upload_effect_data(
+        &self,
+        region: &ResolvedRect,
+        paint: &LayerPaint,
+        composed: &riode_primitives::ComposedEffectShader,
+        quads: (u32, u32),
+    ) -> Option<(u32, u32)> {
+        let (start, count) = quads;
+        let geo_offset = self.buffers.alloc_geo_offset()?;
+        let geo_data = [
+            region.x,
+            region.y,
+            region.width,
+            region.height,
+            self.sw as f32,
+            self.sh as f32,
+            self.scale,
+            0.0,
+        ];
+        self.gpu.queue.write_buffer(
+            &self.buffers.material_geo_buf,
+            geo_offset as u64,
+            bytemuck::cast_slice(&geo_data),
+        );
+        let u_size = composed.total_uniform_size.max(16);
+        let u_offset = self.buffers.alloc_uniform_offset(u_size)?;
+        let mut uniform_bytes = vec![0u8; u_size];
+        let dpr = self.scale.max(f32::EPSILON);
+        let geo =
+            riode::foundation::Geo::new(region.width / dpr, region.height / dpr, [0.0; 4], 0.0);
+        if riode::runtime::frame_trace::enabled() {
+            riode::runtime::frame_trace::event(
+                "raster.effect-geometry",
+                format_args!(
+                    "region_device={region:?} element_geo_device=({}, {}, {}, {}) viewport_device=({}, {}) dpr={} element_geo_logical=({}, {}) quad_vertices=({start}, {count})",
+                    geo_data[0], geo_data[1], geo_data[2], geo_data[3], geo_data[4], geo_data[5],
+                    geo_data[6], geo.width(), geo.height(),
+                ),
+            );
+        }
+        riode_primitives::write_effect_uniforms(paint, &geo, &mut uniform_bytes);
+        self.gpu.queue.write_buffer(
+            &self.buffers.material_uniform_buf,
+            u_offset as u64,
+            &uniform_bytes,
+        );
+        Some((geo_offset, u_offset))
+    }
+
+    fn effect_bind_group(
+        &self,
+        entry: &EffectPipelineEntry,
+        src_view: &wgpu::TextureView,
+        dst_view: &wgpu::TextureView,
+        uniform_size: usize,
+    ) -> wgpu::BindGroup {
+        let mut entries = vec![
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(src_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(dst_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(self.effect_sampler),
+            },
+        ];
+        if uniform_size > 0 {
+            entries.push(wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer: &self.buffers.material_uniform_buf,
+                    offset: 0,
+                    size: wgpu::BufferSize::new(uniform_size.max(16).next_multiple_of(16) as u64),
+                }),
+            });
+        }
+        self.gpu
+            .device
+            .create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("riode-effect-g1-bg"),
+                layout: &entry.tex_bind_layout,
+                entries: &entries,
+            })
     }
 }
