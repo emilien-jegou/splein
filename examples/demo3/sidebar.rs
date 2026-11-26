@@ -41,12 +41,7 @@ fn icon_slot(child: Element) -> Element {
     .into_element()
 }
 
-fn nav_item(
-    icons: &AppIcons,
-    label: &'static str,
-    count: &'static str,
-    active: bool,
-) -> Element {
+fn nav_item(icons: &AppIcons, label: &'static str, count: &'static str, active: bool) -> Element {
     view! {
         <g
             row
@@ -100,11 +95,7 @@ fn nav_item_with_status(
     .into_element()
 }
 
-fn nav_item_with_star(
-    icons: &AppIcons,
-    label: &'static str,
-    count: &'static str,
-) -> Element {
+fn nav_item_with_star(icons: &AppIcons, label: &'static str, count: &'static str) -> Element {
     view! {
         <g row w="fill" h=32 rounded=10 align_v="center" gap=10 mx=4>
             {icon_slot(view! { <img src={icons.star.clone()} w=15 h=15 /> }.into_element())}

@@ -83,8 +83,8 @@ impl Config {
         if !has_content(&text) {
             return Ok(base);
         }
-        let patch: Patch = ron::from_str(&text)
-            .map_err(|error| format!("invalid {}: {error}", full.display()))?;
+        let patch: Patch =
+            ron::from_str(&text).map_err(|error| format!("invalid {}: {error}", full.display()))?;
         if let Some(roots) = patch.roots {
             base.roots = roots;
         }
@@ -155,7 +155,12 @@ fn roots() -> Vec<String> {
     vec!["src".into()]
 }
 fn skip_dirs() -> Vec<String> {
-    vec!["target".into(), ".git".into(), "node_modules".into(), "vendor".into()]
+    vec![
+        "target".into(),
+        ".git".into(),
+        "node_modules".into(),
+        "vendor".into(),
+    ]
 }
 fn max_code_lines() -> usize {
     250

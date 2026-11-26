@@ -247,5 +247,4 @@ impl<'a> ScenePassExecutor<'a> {
             vertices: (start, count),
         });
     }
-
 }

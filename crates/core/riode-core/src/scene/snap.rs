@@ -62,4 +62,3 @@ pub fn integerize_damage(rect: &ResolvedRect) -> ResolvedRect {
         (rect.bottom().ceil() - y0).max(0.0),
     )
 }
-

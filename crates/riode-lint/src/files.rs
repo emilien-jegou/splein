@@ -30,7 +30,11 @@ fn walk(dir: &Path, config: &Config, out: &mut Vec<PathBuf>) {
         let path = entry.path();
         if path.is_dir() {
             let name = entry.file_name();
-            if !config.skip_dirs.iter().any(|skip| skip == &name.to_string_lossy()) {
+            if !config
+                .skip_dirs
+                .iter()
+                .any(|skip| skip == &name.to_string_lossy())
+            {
                 walk(&path, config, out);
             }
         } else if path.extension().is_some_and(|ext| ext == "rs") {

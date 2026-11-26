@@ -31,7 +31,7 @@ const MAX_ACTION_SAMPLES_PER_NAME: usize = 4096;
 const MAX_SUMMARY_SCENARIOS: usize = 64;
 
 enum Record {
-    Frame(FrameRecord),
+    Frame(Box<FrameRecord>),
     StartupFrame(u64),
     Event(EventRecord),
     Finish(SyncSender<()>),
@@ -895,17 +895,19 @@ impl AppExtension for BenchExtension {
                 let budget_hz = display_hz.min(pacing_hz);
                 self.startup_frame_limit = budget_hz.round() as u64;
                 drop(self.handle.set_metadata("display_refresh_hz", display_hz));
-                drop(self
-                    .handle
-                    .set_metadata("startup_frame_budget_hz", budget_hz));
+                drop(
+                    self.handle
+                        .set_metadata("startup_frame_budget_hz", budget_hz),
+                );
             }
         }
         let Some(ramp) = self.resize_ramp.as_mut() else {
             return;
         };
-        let sample_window_open = self.window.as_ref().is_none_or(|frame_window| {
-            frame_window.frames_seen >= frame_window.warmup_frames
-        });
+        let sample_window_open = self
+            .window
+            .as_ref()
+            .is_none_or(|frame_window| frame_window.frames_seen >= frame_window.warmup_frames);
         if !sample_window_open {
             return;
         }
@@ -974,38 +976,44 @@ impl AppExtension for BenchExtension {
     }
 
     fn on_backend_startup(&mut self, info: &riode::app::runner::BackendStartupInfo) {
-        drop(self
-            .handle
-            .set_metadata("backend_renderer", info.renderer.as_str()));
+        drop(
+            self.handle
+                .set_metadata("backend_renderer", info.renderer.as_str()),
+        );
         if let Some(device) = &info.device {
             drop(self.handle.set_metadata("backend_device", device.as_str()));
         }
         if let Some(driver) = &info.device_driver {
-            drop(self
-                .handle
-                .set_metadata("backend_device_driver", driver.as_str()));
+            drop(
+                self.handle
+                    .set_metadata("backend_device_driver", driver.as_str()),
+            );
         }
         if let Some(surface) = &info.surface {
-            drop(self
-                .handle
-                .set_metadata("backend_surface", surface.as_str()));
+            drop(
+                self.handle
+                    .set_metadata("backend_surface", surface.as_str()),
+            );
         }
         if let Some(width) = info.surface_width_px {
             drop(self.handle.set_metadata("backend_surface_width_px", width));
         }
         if let Some(height) = info.surface_height_px {
-            drop(self
-                .handle
-                .set_metadata("backend_surface_height_px", height));
+            drop(
+                self.handle
+                    .set_metadata("backend_surface_height_px", height),
+            );
         }
         if let Some(scale_factor) = info.scale_factor {
-            drop(self
-                .handle
-                .set_metadata("backend_scale_factor", scale_factor));
+            drop(
+                self.handle
+                    .set_metadata("backend_scale_factor", scale_factor),
+            );
         }
-        drop(self
-            .handle
-            .set_metadata("backend_software_rendering", info.software_rendering));
+        drop(
+            self.handle
+                .set_metadata("backend_software_rendering", info.software_rendering),
+        );
         self.backend_device = info.device.clone();
     }
 
@@ -1017,33 +1025,34 @@ impl AppExtension for BenchExtension {
             handle.send(Record::StartupFrame(duration_ns(diagnostics.timings.total)));
             self.startup_frames_seen += 1;
         }
-        if diagnostics.presented && !self.first_render
+        if diagnostics.presented
+            && !self.first_render
             && handle
                 .milestone(Milestone::FirstRender, MilestoneOrigin::Engine)
                 .is_ok()
+        {
+            self.first_render = true;
+            if self
+                .demanded_metrics
+                .contains("system.process_start_to_first_render_ns")
             {
-                self.first_render = true;
-                if self
-                    .demanded_metrics
-                    .contains("system.process_start_to_first_render_ns")
-                {
-                    if let Some(started_at) = self.process_started_at.take() {
-                        drop(handle.counter(
-                            "system.process_start_to_first_render_ns",
-                            duration_ns(started_at.elapsed()),
-                        ));
-                        drop(handle.set_metadata(
-                            "process_startup_status",
-                            "available: process main entry to successful presentation",
-                        ));
-                    } else {
-                        drop(handle.set_metadata(
-                            "process_startup_status",
-                            "unavailable: client did not supply process main-entry instant",
-                        ));
-                    }
+                if let Some(started_at) = self.process_started_at.take() {
+                    drop(handle.counter(
+                        "system.process_start_to_first_render_ns",
+                        duration_ns(started_at.elapsed()),
+                    ));
+                    drop(handle.set_metadata(
+                        "process_startup_status",
+                        "available: process main entry to successful presentation",
+                    ));
+                } else {
+                    drop(handle.set_metadata(
+                        "process_startup_status",
+                        "unavailable: client did not supply process main-entry instant",
+                    ));
                 }
             }
+        }
         // Always drain, including warmup frames, so warmup marker work cannot
         // leak into the measured interval.
         let marker_samples = riode::runtime::take_semantic_marker_samples();
@@ -1153,9 +1162,10 @@ impl Drop for BenchExtension {
             } else {
                 "unavailable"
             };
-            drop(self
-                .handle
-                .set_metadata(format!("marker_status.{}", marker.id()), status));
+            drop(
+                self.handle
+                    .set_metadata(format!("marker_status.{}", marker.id()), status),
+            );
         }
         riode::runtime::set_renderer_timing_enabled(false);
         riode::runtime::set_demanded_markers(&[]);
@@ -1316,7 +1326,7 @@ impl BenchExtension {
         let layout = &diagnostics.layout;
         let spatial = &diagnostics.spatial;
         let compile = &diagnostics.compile;
-        handle.send(Record::Frame(FrameRecord {
+        handle.send(Record::Frame(Box::new(FrameRecord {
             frame_id,
             total_ns: duration_ns(timings.total),
             reactivity_ns: duration_ns(timings.reactivity),
@@ -1344,7 +1354,7 @@ impl BenchExtension {
             renderer_rect_vertices: diagnostics.renderer.rect_vertices,
             renderer_glyph_vertices: diagnostics.renderer.glyph_vertices,
             renderer_image_vertices: diagnostics.renderer.image_vertices,
-        }));
+        })));
         if diagnostics.timings.present_interval.is_some() {
             handle.event("frame_present", "");
         }
@@ -1386,7 +1396,7 @@ fn writer_loop(
     let mut process_pss_samples = Vec::<u64>::new();
     let mut process_uss_samples = Vec::<u64>::new();
     let mut system_metric_samples = BTreeMap::<String, Vec<f64>>::new();
-    let mut frames = Vec::with_capacity(256);
+    let mut frames: Vec<FrameRecord> = Vec::with_capacity(256);
     let mut events = Vec::with_capacity(256);
     let demanded_frame_metrics = demanded_metrics.as_ref().map(|demanded| {
         [
@@ -1444,7 +1454,7 @@ fn writer_loop(
                     }
                 }
                 if retain_raw_chunks {
-                    frames.push(frame);
+                    frames.push(*frame);
                 }
                 if retain_raw_chunks && frames.len() == 256 {
                     if store
@@ -1475,18 +1485,19 @@ fn writer_loop(
                         process_uss_samples.push(*bytes);
                     }
                 }
-                if event.kind == "counter" && event.name.starts_with("system.")
+                if event.kind == "counter"
+                    && event.name.starts_with("system.")
                     && demanded_metrics
                         .as_ref()
                         .is_none_or(|metrics| metrics.contains(&event.name))
-                    {
-                        if let Some(value) = numeric_value(event.value.as_ref()) {
-                            system_metric_samples
-                                .entry(event.name.clone())
-                                .or_default()
-                                .push(value);
-                        }
+                {
+                    if let Some(value) = numeric_value(event.value.as_ref()) {
+                        system_metric_samples
+                            .entry(event.name.clone())
+                            .or_default()
+                            .push(value);
                     }
+                }
                 let demanded_marker_counter =
                     if event.kind == "counter" && event.name.starts_with("marker.") {
                         let base_id = event
@@ -2571,11 +2582,11 @@ mod tests {
         store.ensure_run("series-run").unwrap();
         let (sender, receiver) = mpsc::channel();
         sender
-            .send(Record::Frame(FrameRecord {
+            .send(Record::Frame(Box::new(FrameRecord {
                 frame_id: 11,
                 total_ns: 100,
                 ..FrameRecord::default()
-            }))
+            })))
             .unwrap();
         sender
             .send(Record::Event(EventRecord {
@@ -2587,11 +2598,11 @@ mod tests {
             }))
             .unwrap();
         sender
-            .send(Record::Frame(FrameRecord {
+            .send(Record::Frame(Box::new(FrameRecord {
                 frame_id: 12,
                 total_ns: 200,
                 ..FrameRecord::default()
-            }))
+            })))
             .unwrap();
         sender
             .send(Record::Event(EventRecord {
@@ -2603,11 +2614,11 @@ mod tests {
             }))
             .unwrap();
         sender
-            .send(Record::Frame(FrameRecord {
+            .send(Record::Frame(Box::new(FrameRecord {
                 frame_id: 13,
                 total_ns: 300,
                 ..FrameRecord::default()
-            }))
+            })))
             .unwrap();
         sender
             .send(Record::Event(EventRecord {

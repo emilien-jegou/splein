@@ -182,7 +182,6 @@ impl ChunkCache {
     pub(crate) fn clear(&mut self) {
         self.map.clear();
     }
-
 }
 
 #[path = "cache/ops.rs"]

@@ -110,7 +110,14 @@ impl ImageCache {
                 break;
             }
         }
-        let gpu = Arc::new(upload(device, queue, &self.layout, &self.sampler, image, key));
+        let gpu = Arc::new(upload(
+            device,
+            queue,
+            &self.layout,
+            &self.sampler,
+            image,
+            key,
+        ));
         self.bytes += image.data.len();
         self.map.insert(key, gpu.clone());
         self.used.insert(key, self.clock);

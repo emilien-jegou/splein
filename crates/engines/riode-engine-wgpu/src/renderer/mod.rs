@@ -12,10 +12,6 @@ mod scroll;
 mod upload;
 
 mod imports {
-    pub(super) use riode::foundation::{Color, DamageRegion, ResolvedRect};
-    pub(super) use riode::render::BackendError;
-    pub(super) use riode::scene::scene::Scene;
-    pub(super) use riode::scene::SceneCommand;
     pub(super) use crate::cache::{chunk_key, CachedChunk, ChunkCache};
     pub(super) use crate::command::{Batch, ChunkResources};
     pub(super) use crate::context::WgpuContext;
@@ -26,10 +22,14 @@ mod imports {
     pub(super) use crate::pipeline::{
         create_pipelines, GlyphVertex, ImageVertex, Pipelines, RectVertex,
     };
-    pub(super) use crate::report::{texture_bytes, GpuAllocation, GpuMemoryReport};
     pub(super) use crate::renderer::buffers::StagingBuffers;
     pub(super) use crate::renderer::layers::LayerPool;
     pub(super) use crate::renderer::scene_pass::ScenePassExecutor;
+    pub(super) use crate::report::{texture_bytes, GpuAllocation, GpuMemoryReport};
+    pub(super) use riode::foundation::{Color, DamageRegion, ResolvedRect};
+    pub(super) use riode::render::BackendError;
+    pub(super) use riode::scene::scene::Scene;
+    pub(super) use riode::scene::SceneCommand;
 }
 
 use self::imports::*;
@@ -92,7 +92,9 @@ impl WgpuRenderer {
         };
         // The persistent target is the context's allocation; report its size
         // without booking it again.
-        report.allocated_bytes = report.allocated_bytes.saturating_add(self.gpu.persistent_bytes());
+        report.allocated_bytes = report
+            .allocated_bytes
+            .saturating_add(self.gpu.persistent_bytes());
         report.texture_objects += 1;
         if let Some(scratch) = self.gpu_bytes.scroll_scratch.as_ref() {
             report.allocated_bytes = report.allocated_bytes.saturating_add(scratch.bytes());

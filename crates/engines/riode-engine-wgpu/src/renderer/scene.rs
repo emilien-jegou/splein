@@ -238,6 +238,7 @@ impl WgpuRenderer {
         }
 
         self.gpu.queue.submit(Some(enc.finish()));
-        encode_submit_started.map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64)
+        encode_submit_started
+            .map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64)
     }
 }

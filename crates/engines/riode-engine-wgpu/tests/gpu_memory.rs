@@ -4,9 +4,9 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
+use riode_engine_wgpu::process_gpu_bytes;
 use riode_engine_wgpu::WgpuContext;
 use riode_engine_wgpu::WgpuRenderer;
-use riode_engine_wgpu::process_gpu_bytes;
 
 /// Serializes GPU-creating tests: they compete for the same driver and the
 /// process-wide byte total.

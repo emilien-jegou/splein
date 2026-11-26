@@ -6,6 +6,10 @@ use crate::foundation::{
 use std::any::Any;
 use std::rc::Rc;
 
+/// Erased primitive paint callback: downcasts the leaf config and reports
+/// whether the node's paint changed.
+pub type PrimitivePaint = Rc<dyn Fn(&mut dyn Any) -> bool>;
+
 #[derive(Default, Clone)]
 pub struct DynamicBindings {
     pub width: Option<Rc<dyn Fn() -> Size>>,
@@ -13,7 +17,7 @@ pub struct DynamicBindings {
     pub content: Option<Rc<dyn Fn() -> String>>,
     /// Leaf-owned reactive bindings. Core passes the erased primitive state
     /// through unchanged; each leaf implementation downcasts its own config.
-    pub primitive_paint: Option<Rc<dyn Fn(&mut dyn Any) -> bool>>,
+    pub primitive_paint: Option<PrimitivePaint>,
     pub transform: Option<Rc<dyn Fn() -> Transform>>,
     pub paint: Option<Rc<dyn Fn() -> LayerPaint>>,
     pub presence: Option<Rc<dyn Fn() -> LayoutPresence>>,

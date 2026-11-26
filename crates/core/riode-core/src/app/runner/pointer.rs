@@ -253,8 +253,5 @@ pub fn map_logical_key(key: &Key) -> Option<KeyCode> {
 /// The engine lays out in logical pixels (`physical / dpr`); winit reports
 /// pointer positions in physical pixels, so they are divided here to match.
 fn to_logical(position: winit::dpi::PhysicalPosition<f64>, scale: f64) -> Point {
-    Point::new(
-        (position.x / scale) as f32,
-        (position.y / scale) as f32,
-    )
+    Point::new((position.x / scale) as f32, (position.y / scale) as f32)
 }

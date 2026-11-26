@@ -21,7 +21,12 @@ fn main() -> ExitCode {
 /// The Riode workspace policy. The TOML file only carries deliberate overrides.
 fn riode_preset() -> Config {
     Config {
-        roots: vec!["crates".into(), "examples".into(), "bench".into(), "plugins".into()],
+        roots: vec![
+            "crates".into(),
+            "examples".into(),
+            "bench".into(),
+            "plugins".into(),
+        ],
         skip_dirs: vec![
             "target".into(),
             "node_modules".into(),

@@ -18,7 +18,11 @@ impl WgpuRenderer {
             .expect("render_frame requires a presentation surface");
         let frame = match surface.get_current_texture() {
             Ok(t) => t,
-            Err(wgpu::SurfaceError::Outdated | wgpu::SurfaceError::Lost | wgpu::SurfaceError::Timeout) => {
+            Err(
+                wgpu::SurfaceError::Outdated
+                | wgpu::SurfaceError::Lost
+                | wgpu::SurfaceError::Timeout,
+            ) => {
                 // Reconfigure and retry once. Timeout is often transient, but
                 // retrying is safe; doing so before touching the persistent
                 // target keeps scroll blits from being applied to a frame

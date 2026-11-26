@@ -89,9 +89,13 @@ fn inspect_module(path: &Path, relative: &str, violations: &mut Violations) {
             continue;
         }
         let rest = line.split("crate::").nth(1).unwrap_or("").trim();
-        let internal = rest.starts_with(&format!("{own_path}::"))
-            || rest.trim_end_matches(';') == own_path;
-        let check = if internal { "internal-path" } else { "module-import" };
+        let internal =
+            rest.starts_with(&format!("{own_path}::")) || rest.trim_end_matches(';') == own_path;
+        let check = if internal {
+            "internal-path"
+        } else {
+            "module-import"
+        };
         violations.insert((check.into(), relative.into()));
         break;
     }
@@ -145,7 +149,9 @@ fn strip_visibility(line: &str) -> &str {
     };
     let rest = rest.trim_start();
     if let Some(rest) = rest.strip_prefix('(') {
-        return rest.find(')').map_or(rest, |end| rest[end + 1..].trim_start());
+        return rest
+            .find(')')
+            .map_or(rest, |end| rest[end + 1..].trim_start());
     }
     rest
 }
@@ -174,4 +180,3 @@ fn has_header(path: &Path, config: &Config) -> bool {
     }
     false
 }
-

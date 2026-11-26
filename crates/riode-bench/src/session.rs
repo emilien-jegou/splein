@@ -105,6 +105,13 @@ pub(crate) struct MilestoneView {
     pub(super) origin: String,
 }
 
+/// Metric name to sampled values.
+pub(super) type SampledSeries = BTreeMap<String, Vec<f64>>;
+/// Present and absent action series.
+pub(super) type ActionSeries = (SampledSeries, SampledSeries);
+/// (treatment, value, action) tuple used as a treatment sample key.
+pub(super) type TreatmentKey = (String, String, String);
+
 pub(crate) struct RunView {
     pub(super) metadata: OnceCell<Rc<MetadataView>>,
     pub(super) metadata_value: OnceCell<Rc<serde_json::Value>>,
@@ -114,8 +121,8 @@ pub(crate) struct RunView {
     pub(super) frame_times: OnceCell<Rc<BTreeMap<String, BTreeMap<u64, f64>>>>,
     pub(super) legacy_data: OnceCell<Rc<LegacyRunData>>,
     pub(super) counters: OnceCell<Rc<BTreeMap<String, Vec<f64>>>>,
-    pub(super) actions: OnceCell<Rc<(BTreeMap<String, Vec<f64>>, BTreeMap<String, Vec<f64>>)>>,
-    pub(super) treatment_actions: OnceCell<Rc<BTreeMap<(String, String, String), Vec<f64>>>>,
+    pub(super) actions: OnceCell<Rc<ActionSeries>>,
+    pub(super) treatment_actions: OnceCell<Rc<BTreeMap<TreatmentKey, Vec<f64>>>>,
     pub(super) backend: OnceCell<Rc<BTreeMap<String, BenchValue>>>,
     pub(super) process_rss: OnceCell<Rc<Vec<f64>>>,
     pub(super) shape: OnceCell<RunDataShape>,

@@ -39,7 +39,12 @@ pub(crate) fn resolve_asset_path(path: &str) -> PathBuf {
     direct
 }
 
-pub(crate) fn warn_missing_asset(macro_name: &str, path: &str, full_path: &Path, err: &std::io::Error) {
+pub(crate) fn warn_missing_asset(
+    macro_name: &str,
+    path: &str,
+    full_path: &Path,
+    err: &std::io::Error,
+) {
     let msg = format!(
         "{macro_name}!: asset `{path}` not found at {}: {err}",
         full_path.display()

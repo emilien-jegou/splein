@@ -1,7 +1,6 @@
 // Responsibility: Executes ordered scene operations through WGPU render passes.
 
 mod imports {
-    pub(super) use riode::foundation::{LayerPaint, ResolvedRect};
     pub(super) use crate::command::{Batch, Op};
     pub(super) use crate::context::WgpuContext;
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
@@ -9,6 +8,7 @@ mod imports {
     pub(super) use crate::renderer::buffers::StagingBuffers;
     pub(super) use crate::renderer::layers::{LayerPool, OpenLayer};
     pub(super) use crate::renderer::material_runner::MaterialRunner;
+    pub(super) use riode::foundation::{LayerPaint, ResolvedRect};
 }
 
 use self::imports::*;

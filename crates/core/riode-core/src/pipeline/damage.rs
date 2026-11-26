@@ -450,8 +450,7 @@ fn resolve_spatial_and_damage(
                         damage.push(viewport);
                         true
                     } else {
-                        let covered =
-                            viewport.intersect(&viewport.shifted_by(Point::new(dx, dy)));
+                        let covered = viewport.intersect(&viewport.shifted_by(Point::new(dx, dy)));
                         let mut exposed_any = false;
                         for strip in viewport.subtract(&covered) {
                             let padded = strip.expand(1.0).intersect(&viewport);

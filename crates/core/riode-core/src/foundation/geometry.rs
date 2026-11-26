@@ -346,5 +346,3 @@ impl DamageRegion {
             .fold(ResolvedRect::ZERO, |acc, r| acc.union(r))
     }
 }
-
-

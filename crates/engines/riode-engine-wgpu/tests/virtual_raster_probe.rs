@@ -16,8 +16,8 @@ use riode::foundation::{Color, DamageRegion, Point, ResolvedRect, ScrollShift};
 use riode::scene::chunk::{InheritedClip, InheritedClips};
 use riode::scene::command::SceneCommand;
 use riode::scene::scene::Scene;
-use riode_engine_wgpu::WgpuContext;
 use riode_engine_wgpu::ReadbackBuffer;
+use riode_engine_wgpu::WgpuContext;
 use riode_engine_wgpu::WgpuRenderer;
 use riode_primitives::Fill;
 

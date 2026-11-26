@@ -25,9 +25,7 @@ use riode::scene::glyph::{FontData, FontRef};
 pub(crate) use riode::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
 
 use super::analytic;
-use super::glyph_cache::{
-    CachedBitmap, GlyphBitmapCache, GlyphCacheBudget,
-};
+use super::glyph_cache::{CachedBitmap, GlyphBitmapCache, GlyphCacheBudget};
 
 /// Rasterized pixel buffer and metrics for an individual glyph.
 pub(crate) struct GlyphBitmap<'a> {
@@ -111,7 +109,6 @@ impl GlyphRasterizer {
             fonts.push(Arc::clone(&font.data));
         }
     }
-
 
     /// The atlas slot base for a glyph: (font identity, glyph id, size
     /// quantum, coords) — the same discriminator the raster cache uses,
@@ -550,4 +547,3 @@ impl Default for GlyphRasterizer {
 /// run data; engines treat it as opaque slot identity.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct GlyphKey(pub u64);
-

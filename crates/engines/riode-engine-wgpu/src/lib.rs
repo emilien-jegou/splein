@@ -5,11 +5,11 @@ mod command;
 mod context;
 mod glyph;
 mod image;
+pub(crate) mod layer_geometry;
 mod material_pipeline;
 mod pipeline;
 mod renderer;
 mod report;
-pub(crate) mod layer_geometry;
 
 pub use backend::WgpuBackend;
 pub use context::WgpuContext;

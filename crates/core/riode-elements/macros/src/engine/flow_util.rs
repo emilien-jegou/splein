@@ -204,7 +204,8 @@ pub(crate) fn placeholder(kind: &str, n: usize) -> proc_macro2::TokenTree {
 }
 
 /// Resolves one placeholder ident to expansion tokens.
-pub(crate) type Resolver<'a> = &'a dyn Fn(&str, usize, proc_macro2::Span) -> syn::Result<TokenStream2>;
+pub(crate) type Resolver<'a> =
+    &'a dyn Fn(&str, usize, proc_macro2::Span) -> syn::Result<TokenStream2>;
 
 /// Walks generated code, replacing every `{__riode_<kind>_N}` ident via
 /// `resolve(kind, n, span)`. Unknown prefixes pass through untouched.

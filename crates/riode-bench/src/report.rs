@@ -172,9 +172,12 @@ struct ReportMetricProjection {
     frame_share_mean: Option<f64>,
 }
 
+/// Per-run frames and events keyed by run label.
+type GroupRuns = Vec<(String, Vec<ReportFrame>, Vec<EventRecord>)>;
+
 fn project_report(
     report: &Report,
-    groups: &BTreeMap<String, Vec<(String, Vec<ReportFrame>, Vec<EventRecord>)>>,
+    groups: &BTreeMap<String, GroupRuns>,
     excluded: &[(String, String)],
     database: &std::path::Path,
 ) -> ReportProjection {

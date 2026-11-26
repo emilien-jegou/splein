@@ -21,6 +21,9 @@ use riode_core::tree::binding::{DynamicBindings, DynamicGroupLayout};
 use riode_core::tree::pose::PoseBindings;
 use std::rc::Rc;
 
+/// A condition closure paired with the prop it selects when true.
+type Conditional<T> = Vec<(Rc<dyn Fn() -> bool>, Prop<T>)>;
+
 #[derive(Clone)]
 struct GroupPropEntry {
     order: u32,
@@ -83,23 +86,23 @@ pub struct GroupElement {
     pub aspect_ratio: Option<f32>,
     pub z_index: Option<Prop<i32>>,
     pub presence: Option<Prop<LayoutPresence>>,
-    conditional_visibility: Vec<(Rc<dyn Fn() -> bool>, Prop<bool>)>,
-    conditional_width: Vec<(Rc<dyn Fn() -> bool>, Prop<Size>)>,
-    conditional_height: Vec<(Rc<dyn Fn() -> bool>, Prop<Size>)>,
-    conditional_z_index: Vec<(Rc<dyn Fn() -> bool>, Prop<i32>)>,
-    conditional_transform: Vec<(Rc<dyn Fn() -> bool>, Prop<Transform>)>,
+    conditional_visibility: Conditional<bool>,
+    conditional_width: Conditional<Size>,
+    conditional_height: Conditional<Size>,
+    conditional_z_index: Conditional<i32>,
+    conditional_transform: Conditional<Transform>,
     pub x: Option<Prop<f32>>,
     pub y: Option<Prop<f32>>,
-    conditional_x: Vec<(Rc<dyn Fn() -> bool>, Prop<f32>)>,
-    conditional_y: Vec<(Rc<dyn Fn() -> bool>, Prop<f32>)>,
+    conditional_x: Conditional<f32>,
+    conditional_y: Conditional<f32>,
     pub scroll: Option<crate::scroll::ScrollAxis>,
     pub scrollable: bool,
     pub overscroll: f32,
     pub isolate_children: bool,
     pub scroll_offset_x: Option<Prop<f32>>,
     pub scroll_offset_y: Option<Prop<f32>>,
-    conditional_scroll_offset_x: Vec<(Rc<dyn Fn() -> bool>, Prop<f32>)>,
-    conditional_scroll_offset_y: Vec<(Rc<dyn Fn() -> bool>, Prop<f32>)>,
+    conditional_scroll_offset_x: Conditional<f32>,
+    conditional_scroll_offset_y: Conditional<f32>,
     conditional_layout: Vec<ConditionalLayoutAction>,
     pub element_ref: Option<ElementRef>,
     pub handlers: HandlerSet,

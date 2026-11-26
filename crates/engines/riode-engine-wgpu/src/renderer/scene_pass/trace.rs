@@ -21,11 +21,7 @@ impl RasterTrace<'_> {
     }
 }
 
-fn glyph_bounds(
-    start: u32,
-    count: u32,
-    vertices: &[GlyphVertex],
-) -> Option<ResolvedRect> {
+fn glyph_bounds(start: u32, count: u32, vertices: &[GlyphVertex]) -> Option<ResolvedRect> {
     let end = start.checked_add(count)? as usize;
     let vertices = vertices.get(start as usize..end)?;
     let (x0, y0, x1, y1) = vertices.iter().fold(
@@ -44,12 +40,7 @@ fn glyph_bounds(
             )
         },
     );
-    Some(ResolvedRect::new(
-        x0,
-        y0,
-        x1 - x0,
-        y1 - y0,
-    ))
+    Some(ResolvedRect::new(x0, y0, x1 - x0, y1 - y0))
 }
 
 fn rect_vertex_positions(start: u32, count: u32, vertices: &[RectVertex]) -> Vec<[f32; 2]> {
@@ -150,8 +141,7 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
             surface_region,
             paint,
         } => {
-            let viewport =
-                ResolvedRect::new(0.0, 0.0, trace.sw as f32, trace.sh as f32);
+            let viewport = ResolvedRect::new(0.0, 0.0, trace.sw as f32, trace.sh as f32);
             let output = crate::layer_geometry::composite_output_bounds(paint, region, &viewport);
             riode::runtime::frame_trace::event(
                 "raster.op",

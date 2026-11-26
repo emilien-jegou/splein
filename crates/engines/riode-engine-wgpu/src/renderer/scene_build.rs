@@ -104,18 +104,15 @@ fn trace_chunk(
     if !riode::runtime::frame_trace::enabled() {
         return;
     }
-    let (materials, glyphs, images) =
-        chunk
-            .commands
-            .iter()
-            .fold((0usize, 0usize, 0usize), |(materials, glyphs, images), cmd| {
-                match cmd {
-                    SceneCommand::DrawSurface { .. } => (materials + 1, glyphs, images),
-                    SceneCommand::DrawGlyphs { .. } => (materials, glyphs + 1, images),
-                    SceneCommand::DrawImage { .. } => (materials, glyphs, images + 1),
-                    _ => (materials, glyphs, images),
-                }
-            });
+    let (materials, glyphs, images) = chunk.commands.iter().fold(
+        (0usize, 0usize, 0usize),
+        |(materials, glyphs, images), cmd| match cmd {
+            SceneCommand::DrawSurface { .. } => (materials + 1, glyphs, images),
+            SceneCommand::DrawGlyphs { .. } => (materials, glyphs + 1, images),
+            SceneCommand::DrawImage { .. } => (materials, glyphs, images + 1),
+            _ => (materials, glyphs, images),
+        },
+    );
     riode::runtime::frame_trace::event(
         "raster.chunk",
         format_args!(
@@ -156,8 +153,7 @@ impl WgpuRenderer {
                 );
                 continue;
             }
-            let (hits_damage, hits_stale) =
-                damage_hits(chunk, damage, stale, self.scale, clear);
+            let (hits_damage, hits_stale) = damage_hits(chunk, damage, stale, self.scale, clear);
             let selected = clear || hits_damage || hits_stale;
             trace_chunk(index, chunk, selected, clear, hits_damage, hits_stale);
             if !selected {

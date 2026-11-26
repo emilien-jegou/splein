@@ -77,7 +77,11 @@ pub fn VirtualListWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoE
 
 #[component(name = "scroll_bench::LinearScrollRow")]
 pub fn LinearScrollRow(index: usize) -> impl IntoElement {
-    let color = if index.is_multiple_of(2) { 0xEDEFF3 } else { 0xE2E5EC };
+    let color = if index.is_multiple_of(2) {
+        0xEDEFF3
+    } else {
+        0xE2E5EC
+    };
     view! {
         <g row w=1200.0 h={SCROLL_VIEW_ROW_HEIGHT} fill={color}>
             <text s=14 color={0x0A0A0A}>
@@ -89,7 +93,11 @@ pub fn LinearScrollRow(index: usize) -> impl IntoElement {
 
 #[component(name = "scroll_bench::VirtualScrollRow")]
 pub fn VirtualScrollRow(index: usize) -> impl IntoElement {
-    let color = if index.is_multiple_of(2) { 0xEDEFF3 } else { 0xE2E5EC };
+    let color = if index.is_multiple_of(2) {
+        0xEDEFF3
+    } else {
+        0xE2E5EC
+    };
     view! {
         <g row w="fill" h={VIRTUAL_ROW_HEIGHT} fill={color}>
             <text s=14 color={0x0A0A0A}>

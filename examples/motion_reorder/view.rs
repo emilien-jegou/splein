@@ -16,10 +16,8 @@ use std::rc::Rc;
 use riode::dsl::flip::use_ref;
 use riode::prelude::*;
 
-use chrome::{
-    VercelPanelProps, VercelShellProps, VercelStatProps, VercelStripProps, VERCEL_BG,
-};
 use crate::motion_ui::ContentProps;
+use chrome::{VercelPanelProps, VercelShellProps, VercelStatProps, VercelStripProps, VERCEL_BG};
 use drag::Drag;
 use list::list;
 

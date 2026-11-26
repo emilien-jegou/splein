@@ -232,9 +232,7 @@ impl<T> ParsingResult<T> {
                 })
                 .into()),
             ParsingResult::Partial(ok, errors) => {
-                if let Some(err) = errors
-                    .into_iter().find(|p| p.level() == Level::Error)
-                {
+                if let Some(err) = errors.into_iter().find(|p| p.level() == Level::Error) {
                     Err(err.into())
                 } else {
                     Ok(ok)

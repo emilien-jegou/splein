@@ -13,8 +13,8 @@ pub mod pointer;
 #[cfg(feature = "desktop")]
 pub use backend::BackendFactory;
 pub use backend::{
-    Backend, BackendStartupInfo, FramePostProcess, Present, PresentReport,
-    QuadEngineStat, SurfaceRequest,
+    Backend, BackendStartupInfo, FramePostProcess, Present, PresentReport, QuadEngineStat,
+    SurfaceRequest,
 };
 pub use pacing::FpsLimit;
 

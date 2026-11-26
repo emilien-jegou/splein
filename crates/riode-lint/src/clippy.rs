@@ -53,7 +53,10 @@ pub(crate) fn update(root: &Path, config: &Config) -> u8 {
     let total: u64 = counts.values().sum();
     let path = config.clippy_baseline_path(root);
     write_baseline(&path, &counts, total);
-    println!("clippy baseline updated: {total} warnings across {} lints", counts.len());
+    println!(
+        "clippy baseline updated: {total} warnings across {} lints",
+        counts.len()
+    );
     0
 }
 
@@ -139,7 +142,10 @@ fn write_baseline(path: &Path, counts: &Counts, total: u64) {
     });
     fs::write(
         path,
-        format!("{}\n", serde_json::to_string_pretty(&value).expect("serialize baseline")),
+        format!(
+            "{}\n",
+            serde_json::to_string_pretty(&value).expect("serialize baseline")
+        ),
     )
     .expect("write clippy baseline");
 }

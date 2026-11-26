@@ -734,10 +734,7 @@ impl Engine {
         // appended after this call and dropped by `begin_overlay` next frame.
         self.overlay_base = self.scene.chunks.len();
 
-        FrameReport {
-            stats,
-            diagnostics,
-        }
+        FrameReport { stats, diagnostics }
     }
 
     /// Panic message from the last frame that unwound, if any.

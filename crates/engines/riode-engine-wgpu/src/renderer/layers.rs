@@ -110,13 +110,11 @@ impl LayerPool {
                 sh,
                 &format!("riode-wgpu-layer-{i}"),
             ));
-            self.booked.push(GpuAllocation::texture(
-                texture_bytes(
-                    sw.max(1),
-                    sh.max(1),
-                    wgpu::TextureFormat::Rgba8UnormSrgb,
-                ),
-            ));
+            self.booked.push(GpuAllocation::texture(texture_bytes(
+                sw.max(1),
+                sh.max(1),
+                wgpu::TextureFormat::Rgba8UnormSrgb,
+            )));
         }
     }
 
@@ -139,13 +137,11 @@ impl LayerPool {
                 &format!("riode-wgpu-backdrop-{i}"),
             ));
             self.backdrop_booked
-                .push(GpuAllocation::texture(
-                    texture_bytes(
-                        sw.max(1),
-                        sh.max(1),
-                        wgpu::TextureFormat::Rgba8UnormSrgb,
-                    ),
-                ));
+                .push(GpuAllocation::texture(texture_bytes(
+                    sw.max(1),
+                    sh.max(1),
+                    wgpu::TextureFormat::Rgba8UnormSrgb,
+                )));
         }
     }
 
@@ -154,7 +150,10 @@ impl LayerPool {
         self.backdrops.get(slot)
     }
 
-    pub(crate) fn parent_view<'a>(&'a self, persistent: &'a wgpu::TextureView) -> &'a wgpu::TextureView {
+    pub(crate) fn parent_view<'a>(
+        &'a self,
+        persistent: &'a wgpu::TextureView,
+    ) -> &'a wgpu::TextureView {
         match self.stack.last() {
             Some(l) => &self.pool[l.slot].view,
             None => persistent,

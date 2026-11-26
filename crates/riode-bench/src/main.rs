@@ -4018,10 +4018,10 @@ fn print_action_comparison(
     }
 }
 
-fn action_values(
-    store: &BenchStore,
-    run_id: &str,
-) -> Result<(BTreeMap<String, Vec<f64>>, BTreeMap<String, Vec<f64>>), String> {
+/// Present and absent action series returned by the summarizers.
+type ActionSeries = (BTreeMap<String, Vec<f64>>, BTreeMap<String, Vec<f64>>);
+
+fn action_values(store: &BenchStore, run_id: &str) -> Result<ActionSeries, String> {
     let summary: session::SummaryView =
         serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
     Ok((summary.action_samples, summary.action_present_samples))
@@ -4031,7 +4031,7 @@ fn session_action_values(
     session: &StoreSession,
     _store: &BenchStore,
     run_id: &str,
-) -> Result<(BTreeMap<String, Vec<f64>>, BTreeMap<String, Vec<f64>>), String> {
+) -> Result<ActionSeries, String> {
     let view = session.run_view(run_id);
     if let Some(actions) = view.actions.get() {
         return Ok(actions.as_ref().clone());

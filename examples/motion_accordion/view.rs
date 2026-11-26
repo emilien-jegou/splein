@@ -114,13 +114,12 @@ fn Item(
     // The height is animated here rather than by the engine, so it is a real layout value at
     // every frame. The copy below is laid out against it and clipped by it in the same pass,
     // which is why nothing needs a separate reveal.
-    let height = use_transition(Transition::smooth(), is_open.clone().map(move |open| {
-        if open {
-            OPEN
-        } else {
-            HEADER
-        }
-    }));
+    let height = use_transition(
+        Transition::smooth(),
+        is_open
+            .clone()
+            .map(move |open| if open { OPEN } else { HEADER }),
+    );
 
     view! {
         <g

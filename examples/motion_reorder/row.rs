@@ -20,7 +20,8 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
     // A handle to this row's own box, recalled across rebuilds.
     let row_ref = use_ref();
 
-    let (flip_sig, flip_handle) = use_flip(row_ref.clone(), drag.revision.map(Trigger::from), SETTLE);
+    let (flip_sig, flip_handle) =
+        use_flip(row_ref.clone(), drag.revision.map(Trigger::from), SETTLE);
 
     let (follow_sig, follow_handle) = use_follow(row_ref.clone(), drag.want_centre, drag.grab_dy);
 

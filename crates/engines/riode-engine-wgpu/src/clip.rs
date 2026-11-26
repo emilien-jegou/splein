@@ -26,7 +26,6 @@ impl ClipStack {
         self.stack.pop();
     }
 
-
     pub(crate) fn current(&self) -> Option<ResolvedRect> {
         self.stack.last().copied()
     }
