@@ -348,18 +348,18 @@ fn run() -> Result<(), String> {
                             scenario_definition.primary_metric.statistic
                         );
                         if candidate.len() >= 3 {
-                            compare_repeated_runs(
-                                &session,
-                                &baseline,
-                                &candidate,
+                            compare_repeated_runs(CompareRequest {
+                                session: &session,
+                                baseline_ids: &baseline,
+                                candidate_ids: &candidate,
                                 exploratory,
                                 noise_floor_percent,
                                 fail_on_regression,
-                                manifest.thresholds.critical_pct,
-                                &metrics,
-                                scenario_definition.primary_metric.statistic.as_str(),
-                                &directions,
-                            )?;
+                                critical_pct: manifest.thresholds.critical_pct,
+                                requested_metrics: &metrics,
+                                statistic: scenario_definition.primary_metric.statistic.as_str(),
+                                directions: &directions,
+                            })?;
                         } else {
                             compare_small_run_groups(
                                 &session,
@@ -506,18 +506,18 @@ fn run() -> Result<(), String> {
             noise_floor_percent,
             metrics,
             fail_on_regression,
-        } => compare_repeated_runs(
-            &session,
-            &baseline,
-            &candidate,
+        } => compare_repeated_runs(CompareRequest {
+            session: &session,
+            baseline_ids: &baseline,
+            candidate_ids: &candidate,
             exploratory,
             noise_floor_percent,
             fail_on_regression,
-            manifest.thresholds.critical_pct,
-            &metrics,
-            "p50",
-            &directions,
-        )?,
+            critical_pct: manifest.thresholds.critical_pct,
+            requested_metrics: &metrics,
+            statistic: "p50",
+            directions: &directions,
+        })?,
         Command::Scale {
             parameter,
             metric,
@@ -2989,86 +2989,87 @@ fn comparison_compatibility_mismatches(
     Ok(mismatches)
 }
 
-fn compare_repeated_runs(
-    session: &StoreSession,
-    baseline_ids: &[String],
-    candidate_ids: &[String],
+const DEFAULT_COMPARISON_METRICS: &[&str] = &[
+    "frame.total_ns",
+    "frame.reactivity_ns",
+    "frame.layout_ns",
+    "frame.spatial_ns",
+    "frame.compile_ns",
+    "frame.raster_ns",
+    "frame.present_ns",
+    "frame.present_interval_ns",
+];
+
+struct CompareRequest<'a> {
+    session: &'a StoreSession,
+    baseline_ids: &'a [String],
+    candidate_ids: &'a [String],
     exploratory: bool,
     noise_floor_percent: f64,
     fail_on_regression: bool,
     critical_pct: f64,
+    requested_metrics: &'a [String],
+    statistic: &'a str,
+    directions: &'a MetricDirections,
+}
+
+fn select_comparison_metrics(
+    session: &StoreSession,
     requested_metrics: &[String],
-    statistic: &str,
-    directions: &MetricDirections,
-) -> Result<(), String> {
-    validate_noise_floor(noise_floor_percent)?;
-    if baseline_ids.len() < 3 || candidate_ids.len() < 3 {
-        return Err("compare-repeated requires at least three baseline and candidate runs".into());
+    first_run_id: &str,
+) -> Result<Vec<String>, String> {
+    if !requested_metrics.is_empty() {
+        return Ok(requested_metrics.to_vec());
     }
-    if baseline_ids.len() != candidate_ids.len() {
-        return Err("baseline and candidate repetition counts must match".into());
-    }
-    let store = session.store()?;
-    let baseline = repeated_run_group(session, baseline_ids)?;
-    let candidate = repeated_run_group(session, candidate_ids)?;
-    let baseline_indices: Vec<_> = baseline.keys().copied().collect();
-    let candidate_indices: Vec<_> = candidate.keys().copied().collect();
-    if baseline_indices != candidate_indices {
-        return Err("baseline and candidate runs must contain the same repetition indices".into());
-    }
-    let baseline_metadata = load_run(session, &baseline[&baseline_indices[0]])?.metadata;
-    let mut selected_metrics = if requested_metrics.is_empty() {
-        let mut metrics = baseline_metadata["demanded_metrics"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(serde_json::Value::as_str)
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
-        for marker in baseline_metadata["demanded_markers"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(serde_json::Value::as_str)
-            .map(|marker| format!("marker.{marker}"))
-        {
-            if !metrics.contains(&marker) {
-                metrics.push(marker);
-            }
-        }
-        metrics
-    } else {
-        requested_metrics.to_vec()
-    };
-    if selected_metrics.is_empty() {
-        selected_metrics = [
-            "frame.total_ns",
-            "frame.reactivity_ns",
-            "frame.layout_ns",
-            "frame.spatial_ns",
-            "frame.compile_ns",
-            "frame.raster_ns",
-            "frame.present_ns",
-            "frame.present_interval_ns",
-        ]
+    let metadata = load_run(session, first_run_id)?.metadata;
+    let mut metrics = metadata["demanded_metrics"]
+        .as_array()
         .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
         .map(str::to_owned)
-        .collect();
+        .collect::<Vec<_>>();
+    for marker in metadata["demanded_markers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .map(|marker| format!("marker.{marker}"))
+    {
+        if !metrics.contains(&marker) {
+            metrics.push(marker);
+        }
     }
-    let mut selected_set = std::collections::HashSet::new();
-    for metric in &selected_metrics {
+    if metrics.is_empty() {
+        metrics = DEFAULT_COMPARISON_METRICS
+            .iter()
+            .map(|metric| (*metric).to_owned())
+            .collect();
+    }
+    Ok(metrics)
+}
+
+fn validate_comparison_metrics(
+    session: &StoreSession,
+    store: &BenchStore,
+    baseline: &BTreeMap<u64, String>,
+    candidate: &BTreeMap<u64, String>,
+    metrics: &[String],
+) -> Result<(), String> {
+    let mut selected = std::collections::HashSet::new();
+    for metric in metrics {
         if config::MetricId::parse(metric).is_none() {
             return Err(format!(
                 "unsupported metric ID {metric:?}; use a qualified ID such as frame.total_ns"
             ));
         }
-        if !selected_set.insert(metric) {
+        if !selected.insert(metric) {
             return Err(format!("metric {metric:?} was selected more than once"));
         }
-        for (repetition, baseline_id) in &baseline {
+        for (repetition, baseline_id) in baseline {
             let candidate_id = &candidate[repetition];
-            let baseline_values = session_metric_values(session, &store, baseline_id, metric)?;
-            let candidate_values = session_metric_values(session, &store, candidate_id, metric)?;
+            let baseline_values = session_metric_values(session, store, baseline_id, metric)?;
+            let candidate_values = session_metric_values(session, store, candidate_id, metric)?;
             if baseline_values.is_empty() || candidate_values.is_empty() {
                 let missing_id = if baseline_values.is_empty() {
                     baseline_id
@@ -3084,10 +3085,19 @@ fn compare_repeated_runs(
             }
         }
     }
+    Ok(())
+}
 
-    let mut exploratory_differences = Vec::new();
+fn check_compatibility(
+    session: &StoreSession,
+    baseline: &BTreeMap<u64, String>,
+    candidate: &BTreeMap<u64, String>,
+    indices: &[u64],
+    exploratory: bool,
+) -> Result<(Vec<&'static str>, bool), String> {
+    let mut differences = Vec::new();
     let mut dirty_run = false;
-    for repetition in &baseline_indices {
+    for repetition in indices {
         let baseline_id = &baseline[repetition];
         let candidate_id = &candidate[repetition];
         let before = load_run(session, baseline_id)?;
@@ -3111,108 +3121,127 @@ fn compare_repeated_runs(
             return Err("dirty-tree recordings require --exploratory".into());
         }
         dirty_run |= pair_is_dirty;
-        exploratory_differences.extend(mismatches);
+        differences.extend(mismatches);
     }
-    exploratory_differences.sort_unstable();
-    exploratory_differences.dedup();
-    println!(
-        "Across-run comparison: {} paired independent repetitions; confidence intervals resample run-level statistics.{}{}",
-        baseline_indices.len(),
-        if exploratory_differences.is_empty() {
-            String::new()
-        } else {
-            format!(" [exploratory: {}]", exploratory_differences.join(", "))
-        },
-        if dirty_run { " [dirty-tree]" } else { "" }
-    );
+    differences.sort_unstable();
+    differences.dedup();
+    Ok((differences, dirty_run))
+}
 
-    for metric in selected_metrics
-        .iter()
-        .filter(|metric| metric.starts_with("frame."))
-    {
-        let mut before_runs = Vec::with_capacity(baseline_indices.len());
-        let mut after_runs = Vec::with_capacity(candidate_indices.len());
-        for repetition in &baseline_indices {
-            let before = session_metric_values(session, &store, &baseline[repetition], metric)?;
-            let after = session_metric_values(session, &store, &candidate[repetition], metric)?;
-            if before.is_empty() || after.is_empty() {
-                before_runs.clear();
-                break;
+struct Comparer<'a> {
+    session: &'a StoreSession,
+    store: &'a BenchStore,
+    baseline: &'a BTreeMap<u64, String>,
+    candidate: &'a BTreeMap<u64, String>,
+    indices: &'a [u64],
+    noise_floor_percent: f64,
+    statistic: &'a str,
+    directions: &'a MetricDirections,
+}
+
+impl Comparer<'_> {
+    fn report_frames(&self, metrics: &[String]) -> Result<(), String> {
+        for metric in metrics.iter().filter(|metric| metric.starts_with("frame.")) {
+            let mut before_runs = Vec::with_capacity(self.indices.len());
+            let mut after_runs = Vec::with_capacity(self.indices.len());
+            for repetition in self.indices {
+                let before = session_metric_values(
+                    self.session,
+                    self.store,
+                    &self.baseline[repetition],
+                    metric,
+                )?;
+                let after = session_metric_values(
+                    self.session,
+                    self.store,
+                    &self.candidate[repetition],
+                    metric,
+                )?;
+                if before.is_empty() || after.is_empty() {
+                    before_runs.clear();
+                    break;
+                }
+                before_runs.push(before);
+                after_runs.push(after);
             }
-            before_runs.push(before);
-            after_runs.push(after);
+            if !before_runs.is_empty() {
+                report_paired_run_medians(
+                    metric,
+                    &before_runs,
+                    &after_runs,
+                    self.noise_floor_percent,
+                    self.statistic,
+                    direction_for_metric(self.directions, metric),
+                );
+            }
         }
-        if !before_runs.is_empty() {
-            report_paired_run_medians(
-                metric,
-                &before_runs,
-                &after_runs,
-                noise_floor_percent,
-                statistic,
-                direction_for_metric(directions, metric),
-            );
-        }
+        Ok(())
     }
-    let baseline_counters = baseline_indices
-        .iter()
-        .map(|index| session_counter_values(session, &store, &baseline[index]))
-        .collect::<Result<Vec<_>, _>>()?;
-    let candidate_counters = candidate_indices
-        .iter()
-        .map(|index| session_counter_values(session, &store, &candidate[index]))
-        .collect::<Result<Vec<_>, _>>()?;
-    if let Some(first) = baseline_counters.first() {
+
+    fn report_counters(&self, selected: &[String]) -> Result<(), String> {
+        let baseline = self
+            .indices
+            .iter()
+            .map(|index| session_counter_values(self.session, self.store, &self.baseline[index]))
+            .collect::<Result<Vec<_>, _>>()?;
+        let candidate = self
+            .indices
+            .iter()
+            .map(|index| session_counter_values(self.session, self.store, &self.candidate[index]))
+            .collect::<Result<Vec<_>, _>>()?;
+        let Some(first) = baseline.first() else {
+            return Ok(());
+        };
         for name in first.keys() {
-            if !selected_metrics.contains(name) {
-                continue;
-            }
-            if !baseline_counters.iter().all(|run| run.contains_key(name))
-                || !candidate_counters.iter().all(|run| run.contains_key(name))
+            if !selected.contains(name)
+                || !baseline.iter().all(|run| run.contains_key(name))
+                || !candidate.iter().all(|run| run.contains_key(name))
             {
                 continue;
             }
-            let before_runs: Vec<_> = baseline_counters
-                .iter()
-                .map(|run| run[name].clone())
-                .collect();
-            let after_runs: Vec<_> = candidate_counters
-                .iter()
-                .map(|run| run[name].clone())
-                .collect();
+            let before_runs: Vec<_> = baseline.iter().map(|run| run[name].clone()).collect();
+            let after_runs: Vec<_> = candidate.iter().map(|run| run[name].clone()).collect();
             report_paired_run_medians(
                 name,
                 &before_runs,
                 &after_runs,
-                noise_floor_percent,
-                statistic,
-                direction_for_metric(directions, name),
+                self.noise_floor_percent,
+                self.statistic,
+                direction_for_metric(self.directions, name),
             );
         }
+        Ok(())
     }
-    let baseline_actions = baseline_indices
-        .iter()
-        .map(|index| session_action_values(session, &store, &baseline[index]))
-        .collect::<Result<Vec<_>, _>>()?;
-    let candidate_actions = candidate_indices
-        .iter()
-        .map(|index| session_action_values(session, &store, &candidate[index]))
-        .collect::<Result<Vec<_>, _>>()?;
-    if let Some((baseline_durations, baseline_present)) = baseline_actions.first() {
-        for action in baseline_durations.keys() {
-            if !baseline_actions
+
+    fn report_actions(&self) -> Result<(), String> {
+        let baseline = self
+            .indices
+            .iter()
+            .map(|index| session_action_values(self.session, self.store, &self.baseline[index]))
+            .collect::<Result<Vec<_>, _>>()?;
+        let candidate = self
+            .indices
+            .iter()
+            .map(|index| session_action_values(self.session, self.store, &self.candidate[index]))
+            .collect::<Result<Vec<_>, _>>()?;
+        let Some((durations, present)) = baseline.first() else {
+            return Ok(());
+        };
+        for action in durations.keys() {
+            if !baseline
                 .iter()
                 .all(|(durations, _)| durations.contains_key(action))
-                || !candidate_actions
+                || !candidate
                     .iter()
                     .all(|(durations, _)| durations.contains_key(action))
             {
                 continue;
             }
-            let before_runs: Vec<_> = baseline_actions
+            let before_runs: Vec<_> = baseline
                 .iter()
                 .map(|(durations, _)| durations[action].clone())
                 .collect();
-            let after_runs: Vec<_> = candidate_actions
+            let after_runs: Vec<_> = candidate
                 .iter()
                 .map(|(durations, _)| durations[action].clone())
                 .collect();
@@ -3220,26 +3249,26 @@ fn compare_repeated_runs(
                 &format!("action.{action}.duration_ns"),
                 &before_runs,
                 &after_runs,
-                noise_floor_percent,
+                self.noise_floor_percent,
                 "p50",
                 config::MetricDirection::Lower,
             );
         }
-        for action in baseline_present.keys() {
-            if !baseline_actions
+        for action in present.keys() {
+            if !baseline
                 .iter()
                 .all(|(_, present)| present.contains_key(action))
-                || !candidate_actions
+                || !candidate
                     .iter()
                     .all(|(_, present)| present.contains_key(action))
             {
                 continue;
             }
-            let before_runs: Vec<_> = baseline_actions
+            let before_runs: Vec<_> = baseline
                 .iter()
                 .map(|(_, present)| present[action].clone())
                 .collect();
-            let after_runs: Vec<_> = candidate_actions
+            let after_runs: Vec<_> = candidate
                 .iter()
                 .map(|(_, present)| present[action].clone())
                 .collect();
@@ -3247,25 +3276,41 @@ fn compare_repeated_runs(
                 &format!("action.{action}.end_to_present_ns"),
                 &before_runs,
                 &after_runs,
-                noise_floor_percent,
+                self.noise_floor_percent,
                 "p50",
                 config::MetricDirection::Lower,
             );
         }
+        Ok(())
     }
-    if fail_on_regression {
+
+    fn critical_regressions(
+        &self,
+        metrics: &[String],
+        critical_pct: f64,
+    ) -> Result<Vec<String>, String> {
         let mut critical = Vec::new();
-        for metric in &selected_metrics {
-            let mut baseline_medians = Vec::with_capacity(baseline_indices.len());
-            let mut candidate_medians = Vec::with_capacity(candidate_indices.len());
-            for repetition in &baseline_indices {
+        for metric in metrics {
+            let mut baseline_medians = Vec::with_capacity(self.indices.len());
+            let mut candidate_medians = Vec::with_capacity(self.indices.len());
+            for repetition in self.indices {
                 baseline_medians.push(distribution_value(
-                    &session_metric_values(session, &store, &baseline[repetition], metric)?,
-                    statistic,
+                    &session_metric_values(
+                        self.session,
+                        self.store,
+                        &self.baseline[repetition],
+                        metric,
+                    )?,
+                    self.statistic,
                 )?);
                 candidate_medians.push(distribution_value(
-                    &session_metric_values(session, &store, &candidate[repetition], metric)?,
-                    statistic,
+                    &session_metric_values(
+                        self.session,
+                        self.store,
+                        &self.candidate[repetition],
+                        metric,
+                    )?,
+                    self.statistic,
                 )?);
             }
             let baseline_p50 = distribution(&baseline_medians).p50;
@@ -3274,11 +3319,71 @@ fn compare_repeated_runs(
                 baseline_p50,
                 candidate_p50,
                 critical_pct,
-                direction_for_metric(directions, metric),
+                direction_for_metric(self.directions, metric),
             ) {
                 critical.push(metric.clone());
             }
         }
+        Ok(critical)
+    }
+}
+
+fn compare_repeated_runs(request: CompareRequest<'_>) -> Result<(), String> {
+    let CompareRequest {
+        session,
+        baseline_ids,
+        candidate_ids,
+        exploratory,
+        noise_floor_percent,
+        fail_on_regression,
+        critical_pct,
+        requested_metrics,
+        statistic,
+        directions,
+    } = request;
+    validate_noise_floor(noise_floor_percent)?;
+    if baseline_ids.len() < 3 || candidate_ids.len() < 3 {
+        return Err("compare-repeated requires at least three baseline and candidate runs".into());
+    }
+    if baseline_ids.len() != candidate_ids.len() {
+        return Err("baseline and candidate repetition counts must match".into());
+    }
+    let store = session.store()?;
+    let baseline = repeated_run_group(session, baseline_ids)?;
+    let candidate = repeated_run_group(session, candidate_ids)?;
+    let indices: Vec<_> = baseline.keys().copied().collect();
+    if indices != candidate.keys().copied().collect::<Vec<_>>() {
+        return Err("baseline and candidate runs must contain the same repetition indices".into());
+    }
+    let metrics = select_comparison_metrics(session, requested_metrics, &baseline[&indices[0]])?;
+    validate_comparison_metrics(session, &store, &baseline, &candidate, &metrics)?;
+    let (differences, dirty_run) =
+        check_compatibility(session, &baseline, &candidate, &indices, exploratory)?;
+    println!(
+        "Across-run comparison: {} paired independent repetitions; confidence intervals resample run-level statistics.{}{}",
+        indices.len(),
+        if differences.is_empty() {
+            String::new()
+        } else {
+            format!(" [exploratory: {}]", differences.join(", "))
+        },
+        if dirty_run { " [dirty-tree]" } else { "" }
+    );
+    let comparer = Comparer {
+        session,
+        store: &store,
+        baseline: &baseline,
+        candidate: &candidate,
+        indices: &indices,
+        noise_floor_percent,
+        statistic,
+        directions,
+    };
+    comparer.report_frames(&metrics)?;
+    comparer.report_counters(&metrics)?;
+    comparer.report_actions()?;
+    if fail_on_regression {
+        let critical = comparer.critical_regressions(&metrics, critical_pct)?;
         if !critical.is_empty() {
             return Err(format!(
                 "critical regression threshold exceeded for {}",
@@ -3716,18 +3821,18 @@ fn compare_reference(
             candidate_runs.push(candidate_run.clone());
         }
         if current_scenario.repetitions >= 3 {
-            compare_repeated_runs(
+            compare_repeated_runs(CompareRequest {
                 session,
-                &reference_runs,
-                &candidate_runs,
+                baseline_ids: &reference_runs,
+                candidate_ids: &candidate_runs,
                 exploratory,
                 noise_floor_percent,
                 fail_on_regression,
                 critical_pct,
                 requested_metrics,
-                current_scenario.primary_metric.statistic.as_str(),
+                statistic: current_scenario.primary_metric.statistic.as_str(),
                 directions,
-            )?;
+            })?;
         } else {
             compare_small_run_groups(
                 session,

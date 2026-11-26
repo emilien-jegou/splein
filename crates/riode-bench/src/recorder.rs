@@ -30,7 +30,7 @@ const MAX_SUMMARY_ACTION_NAMES: usize = 256;
 const MAX_ACTION_SAMPLES_PER_NAME: usize = 4096;
 const MAX_SUMMARY_SCENARIOS: usize = 64;
 
-enum Record {
+pub(crate) enum Record {
     Frame(Box<FrameRecord>),
     StartupFrame(u64),
     Event(EventRecord),
@@ -177,6 +177,9 @@ impl From<&str> for BenchValue {
     }
 }
 
+/// (treatment, value, action) key for a treatment action series.
+pub(crate) type TreatmentSampleKey = (String, String, String);
+
 #[derive(Serialize)]
 pub struct Summary {
     pub schema_version: u32,
@@ -234,7 +237,7 @@ pub struct SemanticMetricSummary {
     pub distribution: SummaryDistribution,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct MilestoneSummary {
     pub elapsed_ns: u64,
     pub origin: String,
@@ -738,15 +741,17 @@ impl BenchExtension {
             .spawn(move || {
                 writer_loop(
                     receiver,
-                    store,
-                    worker_run_id,
-                    worker_dropped,
-                    timeseries,
-                    demanded_metrics,
-                    retained_actions,
-                    action_limit,
-                    writer_demanded_markers,
-                    !has_retention_contract,
+                    WriterConfig {
+                        store,
+                        run_id: worker_run_id,
+                        dropped: worker_dropped,
+                        timeseries_policy: timeseries,
+                        demanded_metrics,
+                        retained_actions,
+                        action_limit,
+                        demanded_markers: writer_demanded_markers,
+                        retain_raw_chunks: !has_retention_contract,
+                    },
                 )
             })?;
 
@@ -825,6 +830,39 @@ impl BenchExtension {
                 ));
             }
         }
+    }
+    fn mark_first_render(&mut self, diagnostics: &FrameDiagnostics) {
+        if !diagnostics.presented
+            || self.first_render
+            || self
+                .handle
+                .milestone(Milestone::FirstRender, MilestoneOrigin::Engine)
+                .is_err()
+        {
+            return;
+        }
+        self.first_render = true;
+        if !self
+            .demanded_metrics
+            .contains("system.process_start_to_first_render_ns")
+        {
+            return;
+        }
+        let Some(started_at) = self.process_started_at.take() else {
+            drop(self.handle.set_metadata(
+                "process_startup_status",
+                "unavailable: client did not supply process main-entry instant",
+            ));
+            return;
+        };
+        drop(self.handle.counter(
+            "system.process_start_to_first_render_ns",
+            duration_ns(started_at.elapsed()),
+        ));
+        drop(self.handle.set_metadata(
+            "process_startup_status",
+            "available: process main entry to successful presentation",
+        ));
     }
 }
 
@@ -1018,40 +1056,13 @@ impl AppExtension for BenchExtension {
     }
 
     fn on_frame(&mut self, diagnostics: &FrameDiagnostics) {
+        self.mark_first_render(diagnostics);
         let frame_id = diagnostics.frame_index;
         let handle = &self.handle;
         handle.frame_id.store(frame_id, Ordering::Relaxed);
         if self.startup_frames_seen < self.startup_frame_limit {
             handle.send(Record::StartupFrame(duration_ns(diagnostics.timings.total)));
             self.startup_frames_seen += 1;
-        }
-        if diagnostics.presented
-            && !self.first_render
-            && handle
-                .milestone(Milestone::FirstRender, MilestoneOrigin::Engine)
-                .is_ok()
-        {
-            self.first_render = true;
-            if self
-                .demanded_metrics
-                .contains("system.process_start_to_first_render_ns")
-            {
-                if let Some(started_at) = self.process_started_at.take() {
-                    drop(handle.counter(
-                        "system.process_start_to_first_render_ns",
-                        duration_ns(started_at.elapsed()),
-                    ));
-                    drop(handle.set_metadata(
-                        "process_startup_status",
-                        "available: process main entry to successful presentation",
-                    ));
-                } else {
-                    drop(handle.set_metadata(
-                        "process_startup_status",
-                        "unavailable: client did not supply process main-entry instant",
-                    ));
-                }
-            }
         }
         // Always drain, including warmup frames, so warmup marker work cannot
         // leak into the measured interval.
@@ -1361,8 +1372,7 @@ impl BenchExtension {
     }
 }
 
-fn writer_loop(
-    receiver: mpsc::Receiver<Record>,
+pub(crate) struct WriterConfig {
     store: BenchStore,
     run_id: String,
     dropped: Arc<AtomicU64>,
@@ -1372,456 +1382,544 @@ fn writer_loop(
     action_limit: usize,
     demanded_markers: Vec<Marker>,
     retain_raw_chunks: bool,
-) {
-    let mut frame_count = 0;
-    let mut event_count = 0;
-    let mut metric_samples: BTreeMap<&'static str, Vec<f64>> = BTreeMap::new();
-    let mut startup_frame_total_ns = Vec::new();
-    let mut semantic_metric_samples = BTreeMap::<String, Vec<f64>>::new();
-    let mut marker_availability = BTreeMap::<String, String>::new();
-    let mut milestones = BTreeMap::<String, MilestoneSummary>::new();
-    let mut timeseries = BTreeMap::<String, Vec<TimeseriesPoint>>::new();
-    let mut marker_sample_frames = BTreeMap::<String, BTreeSet<u64>>::new();
-    let mut metadata = BTreeMap::<String, BenchValue>::new();
-    let mut scenarios_started = BTreeSet::new();
-    let mut scenarios_ended = BTreeSet::new();
-    let mut active_treatments = BTreeSet::new();
-    let mut active_treatment = None::<(String, String)>;
-    let mut treatment_action_samples = BTreeMap::<(String, String, String), Vec<f64>>::new();
-    let mut action_starts = HashMap::<u64, (String, u64, Option<(String, String)>)>::new();
-    let mut action_samples = BTreeMap::<String, Vec<f64>>::new();
-    let mut pending_action_presents = Vec::<(String, u64, u64)>::new();
-    let mut action_present_samples = BTreeMap::<String, Vec<f64>>::new();
-    let mut process_rss_samples = Vec::<u64>::new();
-    let mut process_pss_samples = Vec::<u64>::new();
-    let mut process_uss_samples = Vec::<u64>::new();
-    let mut system_metric_samples = BTreeMap::<String, Vec<f64>>::new();
-    let mut frames: Vec<FrameRecord> = Vec::with_capacity(256);
-    let mut events = Vec::with_capacity(256);
-    let demanded_frame_metrics = demanded_metrics.as_ref().map(|demanded| {
-        [
-            "total_ns",
-            "reactivity_ns",
-            "layout_ns",
-            "spatial_ns",
-            "compile_ns",
-            "raster_ns",
-            "present_ns",
-            "present_interval_ns",
-            "scene_build_ns",
-            "upload_cpu_ns",
-            "encode_submit_cpu_ns",
-            "layout_nodes",
-            "damage_rects",
-            "chunks",
-            "commands",
-            "cached_chunks",
-            "layers",
-            "surface_draws",
-            "renderer_uploaded_bytes",
-            "renderer_chunk_cache_hits",
-            "renderer_chunk_cache_misses",
-            "renderer_scene_ops",
-            "renderer_rect_vertices",
-            "renderer_glyph_vertices",
-            "renderer_image_vertices",
-        ]
-        .into_iter()
-        .filter(|name| demanded.contains(&format!("frame.{name}")))
-        .collect::<BTreeSet<_>>()
-    });
-    let mut frame_chunk_id = 0;
-    let mut event_chunk_id = 0;
-    while let Ok(record) = receiver.recv() {
-        match record {
-            Record::Frame(frame) => {
-                frame_count += 1;
-                collect_frame_metrics(&frame, &mut metric_samples, demanded_frame_metrics.as_ref());
-                for policy in &timeseries_policy {
-                    if policy.metric.starts_with("frame.")
-                        && (frame_count as u64).is_multiple_of(policy.every_frames)
-                    {
-                        if let Some(value) = frame_metric_value(&frame, &policy.metric) {
-                            let points = timeseries.entry(policy.metric.clone()).or_default();
-                            if points.len() < policy.max_points {
-                                points.push(TimeseriesPoint {
-                                    sample_index: frame_count as u64,
-                                    frame_id: frame.frame_id,
-                                    value,
-                                });
-                            }
-                        }
-                    }
-                }
-                if retain_raw_chunks {
-                    frames.push(*frame);
-                }
-                if retain_raw_chunks && frames.len() == 256 {
-                    if store
-                        .write_frame_chunk(&run_id, frame_chunk_id, &frames)
-                        .is_err()
-                    {
-                        dropped.fetch_add(frames.len() as u64, Ordering::Relaxed);
-                    }
-                    frame_chunk_id += 1;
-                    frames.clear();
-                }
-            }
-            Record::StartupFrame(total_ns) => startup_frame_total_ns.push(total_ns),
-            Record::Event(event) => {
-                event_count += 1;
-                if event.kind == "counter" && event.name == "process_rss_bytes" {
-                    if let Some(BenchValue::U64(bytes)) = event.value.as_ref() {
-                        process_rss_samples.push(*bytes);
-                    }
-                }
-                if event.kind == "counter" && event.name == "process_pss_bytes" {
-                    if let Some(BenchValue::U64(bytes)) = event.value.as_ref() {
-                        process_pss_samples.push(*bytes);
-                    }
-                }
-                if event.kind == "counter" && event.name == "process_uss_bytes" {
-                    if let Some(BenchValue::U64(bytes)) = event.value.as_ref() {
-                        process_uss_samples.push(*bytes);
-                    }
-                }
-                if event.kind == "counter"
-                    && event.name.starts_with("system.")
-                    && demanded_metrics
-                        .as_ref()
-                        .is_none_or(|metrics| metrics.contains(&event.name))
-                {
-                    if let Some(value) = numeric_value(event.value.as_ref()) {
-                        system_metric_samples
-                            .entry(event.name.clone())
-                            .or_default()
-                            .push(value);
-                    }
-                }
-                let demanded_marker_counter =
-                    if event.kind == "counter" && event.name.starts_with("marker.") {
-                        let base_id = event
-                            .name
-                            .strip_prefix("marker.")
-                            .and_then(|id| id.strip_suffix(".calls").or(Some(id)));
-                        base_id
-                            .and_then(Marker::from_id)
-                            .is_some_and(|marker| demanded_markers.contains(&marker))
-                    } else {
-                        false
-                    };
-                if demanded_marker_counter && !event.name.ends_with(".calls") {
-                    if let Some(value) = numeric_value(event.value.as_ref()) {
-                        let seen = marker_sample_frames.entry(event.name.clone()).or_default();
-                        if !seen.insert(event.frame_id) {
-                            dropped.fetch_add(1, Ordering::Relaxed);
-                        } else {
-                            semantic_metric_samples
-                                .entry(event.name.clone())
-                                .or_default()
-                                .push(value);
-                        }
-                        for policy in &timeseries_policy {
-                            if policy.metric == event.name
-                                && (frame_count as u64).is_multiple_of(policy.every_frames)
-                            {
-                                let points = timeseries.entry(policy.metric.clone()).or_default();
-                                if points.len() < policy.max_points {
-                                    points.push(TimeseriesPoint {
-                                        sample_index: frame_count as u64,
-                                        frame_id: event.frame_id,
-                                        value,
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-                if event.kind == "metadata" {
-                    if let Some(value) = event.value.as_ref() {
-                        let bounded_value = !matches!(
-                            value,
-                            BenchValue::String(value)
-                                if value.len() > MAX_SUMMARY_METADATA_VALUE_BYTES
-                        );
-                        if event.name.len() > 128
-                            || !bounded_value
-                            || (!metadata.contains_key(&event.name)
-                                && metadata.len() >= MAX_SUMMARY_METADATA_KEYS)
-                        {
-                            dropped.fetch_add(1, Ordering::Relaxed);
-                        } else {
-                            metadata.insert(event.name.clone(), value.clone());
-                        }
-                    }
-                    if let Some(marker) = event.name.strip_prefix("marker_status.") {
-                        if let Some(BenchValue::String(status)) = event.value.as_ref() {
-                            marker_availability.insert(marker.to_owned(), status.clone());
-                        }
-                    }
-                }
-                if event.kind == "milestone" {
-                    if let Some(BenchValue::String(origin)) = event.value.as_ref() {
-                        milestones
-                            .entry(event.name.clone())
-                            .or_insert(MilestoneSummary {
-                                elapsed_ns: event.elapsed_ns,
-                                origin: origin.clone(),
-                            });
-                    }
-                }
-                match event.kind.as_str() {
-                    "scenario_start" => {
-                        if !scenarios_started.contains(&event.name)
-                            && scenarios_started.len() >= MAX_SUMMARY_SCENARIOS
-                        {
-                            dropped.fetch_add(1, Ordering::Relaxed);
-                        } else {
-                            scenarios_started.insert(event.name.clone());
-                        }
-                    }
-                    "scenario_end" => {
-                        if !scenarios_ended.contains(&event.name)
-                            && scenarios_ended.len() >= MAX_SUMMARY_SCENARIOS
-                        {
-                            dropped.fetch_add(1, Ordering::Relaxed);
-                        } else {
-                            scenarios_ended.insert(event.name.clone());
-                        }
-                    }
-                    "treatment_start" => {
-                        if event.name.len() > 128
-                            || (!active_treatments.contains(&event.name)
-                                && active_treatments.len() >= MAX_SUMMARY_ACTION_NAMES)
-                        {
-                            dropped.fetch_add(1, Ordering::Relaxed);
-                        } else {
-                            active_treatments.insert(event.name.clone());
-                            if event.value.is_some() {
-                                let value = serde_json::to_string(&event.value).unwrap_or_default();
-                                active_treatment = Some((event.name.clone(), value));
-                            }
-                        }
-                    }
-                    "treatment_end" => {
-                        active_treatments.remove(&event.name);
-                        active_treatment = None;
-                    }
-                    _ => {}
-                }
-                match event.kind.as_str() {
-                    "action_start" => {
-                        let track_action = retained_actions
-                            .as_ref()
-                            .is_none_or(|actions| actions.contains(&event.name));
-                        if track_action {
-                            if let Some(BenchValue::U64(sequence)) = event.value.as_ref() {
-                                if event.name.len() > 128
-                                    || action_starts.len() >= MAX_ACTION_SAMPLES_PER_NAME
-                                    || (!action_samples.contains_key(&event.name)
-                                        && !action_starts
-                                            .values()
-                                            .any(|(name, _, _)| name == &event.name)
-                                        && action_samples.len() + action_starts.len()
-                                            >= MAX_SUMMARY_ACTION_NAMES)
-                                {
-                                    dropped.fetch_add(1, Ordering::Relaxed);
-                                } else {
-                                    action_starts.insert(
-                                        *sequence,
-                                        (
-                                            event.name.clone(),
-                                            event.elapsed_ns,
-                                            active_treatment.clone(),
-                                        ),
-                                    );
-                                }
-                            }
-                        }
-                    }
-                    "action_end" => {
-                        let sequence = match event.value.as_ref() {
-                            Some(BenchValue::U64(sequence)) => Some(*sequence),
-                            _ => None,
-                        };
-                        if let Some((name, started, treatment)) =
-                            sequence.and_then(|sequence| action_starts.remove(&sequence))
-                        {
-                            if event.elapsed_ns >= started {
-                                let samples = action_samples.entry(name.clone()).or_default();
-                                if samples.len() < action_limit {
-                                    samples.push((event.elapsed_ns - started) as f64);
-                                } else {
-                                    dropped.fetch_add(1, Ordering::Relaxed);
-                                }
-                                if let Some((treatment_name, value)) = treatment {
-                                    let samples = treatment_action_samples
-                                        .entry((treatment_name, value, name))
-                                        .or_default();
-                                    if samples.len() < action_limit {
-                                        samples.push((event.elapsed_ns - started) as f64);
-                                    } else {
-                                        dropped.fetch_add(1, Ordering::Relaxed);
-                                    }
-                                }
-                            }
-                        }
-                        let track_action = retained_actions
-                            .as_ref()
-                            .is_none_or(|actions| actions.contains(&event.name));
-                        if track_action
-                            && pending_action_presents.len() < MAX_ACTION_SAMPLES_PER_NAME
-                        {
-                            pending_action_presents.push((
-                                event.name.clone(),
-                                event.elapsed_ns,
-                                event.frame_id,
-                            ));
-                        } else {
-                            dropped.fetch_add(1, Ordering::Relaxed);
-                        }
-                    }
-                    "frame_present" => {
-                        let mut pending = Vec::with_capacity(pending_action_presents.len());
-                        for (name, ended_ns, action_frame_id) in pending_action_presents.drain(..) {
-                            if event.frame_id > action_frame_id && event.elapsed_ns >= ended_ns {
-                                let samples = action_present_samples.entry(name).or_default();
-                                if samples.len() < action_limit {
-                                    samples.push((event.elapsed_ns - ended_ns) as f64);
-                                } else {
-                                    dropped.fetch_add(1, Ordering::Relaxed);
-                                }
-                            } else {
-                                pending.push((name, ended_ns, action_frame_id));
-                            }
-                        }
-                        pending_action_presents = pending;
-                    }
-                    _ => {}
-                }
-                if retain_raw_chunks {
-                    events.push(event);
-                }
-                if retain_raw_chunks && events.len() == 256 {
-                    if store
-                        .write_event_chunk(&run_id, event_chunk_id, &events)
-                        .is_err()
-                    {
-                        dropped.fetch_add(events.len() as u64, Ordering::Relaxed);
-                    }
-                    event_chunk_id += 1;
-                    events.clear();
-                }
-            }
-            Record::Finish(ack) => {
-                if retain_raw_chunks {
-                    flush_chunks(
-                        &store,
-                        &run_id,
-                        &mut frames,
-                        &mut frame_chunk_id,
-                        &mut events,
-                        &mut event_chunk_id,
-                        &dropped,
-                    );
-                }
-                let summary = make_summary(
-                    dropped.load(Ordering::Relaxed),
-                    frame_count,
-                    event_count,
-                    metric_samples,
-                    startup_frame_total_ns,
-                    action_samples,
-                    action_present_samples,
-                    process_rss_samples,
-                    process_pss_samples,
-                    process_uss_samples,
-                    system_metric_samples,
-                    semantic_metric_samples,
-                    marker_availability,
-                    milestones,
-                    timeseries,
-                    metadata,
-                    scenarios_started,
-                    scenarios_ended,
-                    action_starts.len(),
-                    active_treatments,
-                    treatment_action_samples,
-                );
-                let summary = serde_json::to_vec(&summary).unwrap_or_default();
-                drop(store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed)));
-                _ = ack.send(());
-                return;
-            }
-        }
-    }
-    if retain_raw_chunks {
-        flush_chunks(
-            &store,
-            &run_id,
-            &mut frames,
-            &mut frame_chunk_id,
-            &mut events,
-            &mut event_chunk_id,
-            &dropped,
-        );
-    }
-    let summary = make_summary(
-        dropped.load(Ordering::Relaxed),
-        frame_count,
-        event_count,
-        metric_samples,
-        startup_frame_total_ns,
-        action_samples,
-        action_present_samples,
-        process_rss_samples,
-        process_pss_samples,
-        process_uss_samples,
-        system_metric_samples,
-        semantic_metric_samples,
-        marker_availability,
-        milestones,
-        timeseries,
-        metadata,
-        scenarios_started,
-        scenarios_ended,
-        action_starts.len(),
-        active_treatments,
-        treatment_action_samples,
-    );
-    let summary = serde_json::to_vec(&summary).unwrap_or_default();
-    drop(store.finish_run(&run_id, &summary, dropped.load(Ordering::Relaxed)));
 }
 
-fn flush_chunks(
-    store: &BenchStore,
-    run_id: &str,
-    frames: &mut Vec<FrameRecord>,
-    frame_chunk_id: &mut u64,
-    events: &mut Vec<EventRecord>,
-    event_chunk_id: &mut u64,
-    dropped: &AtomicU64,
-) {
-    if !frames.is_empty() {
-        if store
-            .write_frame_chunk(run_id, *frame_chunk_id, frames)
+struct Writer {
+    store: BenchStore,
+    run_id: String,
+    dropped: Arc<AtomicU64>,
+    timeseries_policy: Vec<TimeseriesPolicy>,
+    demanded_metrics: Option<BTreeSet<String>>,
+    retained_actions: Option<BTreeSet<String>>,
+    action_limit: usize,
+    demanded_markers: Vec<Marker>,
+    retain_raw_chunks: bool,
+    demanded_frame_metrics: Option<BTreeSet<&'static str>>,
+    frame_count: usize,
+    event_count: usize,
+    metric_samples: BTreeMap<&'static str, Vec<f64>>,
+    startup_frame_total_ns: Vec<u64>,
+    semantic_metric_samples: BTreeMap<String, Vec<f64>>,
+    marker_availability: BTreeMap<String, String>,
+    milestones: BTreeMap<String, MilestoneSummary>,
+    timeseries: BTreeMap<String, Vec<TimeseriesPoint>>,
+    marker_sample_frames: BTreeMap<String, BTreeSet<u64>>,
+    metadata: BTreeMap<String, BenchValue>,
+    scenarios_started: BTreeSet<String>,
+    scenarios_ended: BTreeSet<String>,
+    active_treatments: BTreeSet<String>,
+    active_treatment: Option<(String, String)>,
+    treatment_action_samples: BTreeMap<TreatmentSampleKey, Vec<f64>>,
+    action_starts: HashMap<u64, (String, u64, Option<(String, String)>)>,
+    action_samples: BTreeMap<String, Vec<f64>>,
+    pending_action_presents: Vec<(String, u64, u64)>,
+    action_present_samples: BTreeMap<String, Vec<f64>>,
+    process_rss_samples: Vec<u64>,
+    process_pss_samples: Vec<u64>,
+    process_uss_samples: Vec<u64>,
+    system_metric_samples: BTreeMap<String, Vec<f64>>,
+    frames: Vec<FrameRecord>,
+    events: Vec<EventRecord>,
+    frame_chunk_id: u64,
+    event_chunk_id: u64,
+}
+
+const FRAME_METRIC_NAMES: &[&str] = &[
+    "total_ns",
+    "reactivity_ns",
+    "layout_ns",
+    "spatial_ns",
+    "compile_ns",
+    "raster_ns",
+    "present_ns",
+    "present_interval_ns",
+    "scene_build_ns",
+    "upload_cpu_ns",
+    "encode_submit_cpu_ns",
+    "layout_nodes",
+    "damage_rects",
+    "chunks",
+    "commands",
+    "cached_chunks",
+    "layers",
+    "surface_draws",
+    "renderer_uploaded_bytes",
+    "renderer_chunk_cache_hits",
+    "renderer_chunk_cache_misses",
+    "renderer_scene_ops",
+    "renderer_rect_vertices",
+    "renderer_glyph_vertices",
+    "renderer_image_vertices",
+];
+
+impl Writer {
+    fn new(config: WriterConfig) -> Self {
+        let demanded_frame_metrics = config.demanded_metrics.as_ref().map(|demanded| {
+            FRAME_METRIC_NAMES
+                .iter()
+                .copied()
+                .filter(|name| demanded.contains(&format!("frame.{name}")))
+                .collect()
+        });
+        Self {
+            store: config.store,
+            run_id: config.run_id,
+            dropped: config.dropped,
+            timeseries_policy: config.timeseries_policy,
+            demanded_metrics: config.demanded_metrics,
+            retained_actions: config.retained_actions,
+            action_limit: config.action_limit,
+            demanded_markers: config.demanded_markers,
+            retain_raw_chunks: config.retain_raw_chunks,
+            demanded_frame_metrics,
+            frame_count: 0,
+            event_count: 0,
+            metric_samples: BTreeMap::new(),
+            startup_frame_total_ns: Vec::new(),
+            semantic_metric_samples: BTreeMap::new(),
+            marker_availability: BTreeMap::new(),
+            milestones: BTreeMap::new(),
+            timeseries: BTreeMap::new(),
+            marker_sample_frames: BTreeMap::new(),
+            metadata: BTreeMap::new(),
+            scenarios_started: BTreeSet::new(),
+            scenarios_ended: BTreeSet::new(),
+            active_treatments: BTreeSet::new(),
+            active_treatment: None,
+            treatment_action_samples: BTreeMap::new(),
+            action_starts: HashMap::new(),
+            action_samples: BTreeMap::new(),
+            pending_action_presents: Vec::new(),
+            action_present_samples: BTreeMap::new(),
+            process_rss_samples: Vec::new(),
+            process_pss_samples: Vec::new(),
+            process_uss_samples: Vec::new(),
+            system_metric_samples: BTreeMap::new(),
+            frames: Vec::with_capacity(256),
+            events: Vec::with_capacity(256),
+            frame_chunk_id: 0,
+            event_chunk_id: 0,
+        }
+    }
+
+    fn note_drop(&self, count: u64) {
+        self.dropped.fetch_add(count, Ordering::Relaxed);
+    }
+
+    fn run(mut self, receiver: mpsc::Receiver<Record>) {
+        while let Ok(record) = receiver.recv() {
+            match record {
+                Record::Frame(frame) => self.on_frame(*frame),
+                Record::StartupFrame(total_ns) => self.startup_frame_total_ns.push(total_ns),
+                Record::Event(event) => self.on_event(event),
+                Record::Finish(ack) => {
+                    self.flush_if_retained();
+                    self.write_summary();
+                    _ = ack.send(());
+                    return;
+                }
+            }
+        }
+        self.flush_if_retained();
+        self.write_summary();
+    }
+
+    fn on_frame(&mut self, frame: FrameRecord) {
+        self.frame_count += 1;
+        collect_frame_metrics(
+            &frame,
+            &mut self.metric_samples,
+            self.demanded_frame_metrics.as_ref(),
+        );
+        self.sample_frame_timeseries(&frame);
+        if !self.retain_raw_chunks {
+            return;
+        }
+        self.frames.push(frame);
+        if self.frames.len() == 256 {
+            self.flush_frame_chunk();
+        }
+    }
+
+    fn sample_frame_timeseries(&mut self, frame: &FrameRecord) {
+        for policy in &self.timeseries_policy {
+            if !policy.metric.starts_with("frame.")
+                || !(self.frame_count as u64).is_multiple_of(policy.every_frames)
+            {
+                continue;
+            }
+            let Some(value) = frame_metric_value(frame, &policy.metric) else {
+                continue;
+            };
+            let points = self.timeseries.entry(policy.metric.clone()).or_default();
+            if points.len() < policy.max_points {
+                points.push(TimeseriesPoint {
+                    sample_index: self.frame_count as u64,
+                    frame_id: frame.frame_id,
+                    value,
+                });
+            }
+        }
+    }
+
+    fn on_event(&mut self, event: EventRecord) {
+        self.event_count += 1;
+        self.record_process_memory(&event);
+        self.record_system_metric(&event);
+        self.record_marker_metric(&event);
+        self.record_metadata(&event);
+        self.record_milestone(&event);
+        self.record_lifecycle(&event);
+        self.record_action(&event);
+        if !self.retain_raw_chunks {
+            return;
+        }
+        self.events.push(event);
+        if self.events.len() == 256 {
+            self.flush_event_chunk();
+        }
+    }
+
+    fn record_process_memory(&mut self, event: &EventRecord) {
+        if event.kind != "counter" {
+            return;
+        }
+        let Some(BenchValue::U64(bytes)) = event.value.as_ref() else {
+            return;
+        };
+        match event.name.as_str() {
+            "process_rss_bytes" => self.process_rss_samples.push(*bytes),
+            "process_pss_bytes" => self.process_pss_samples.push(*bytes),
+            "process_uss_bytes" => self.process_uss_samples.push(*bytes),
+            _ => {}
+        }
+    }
+
+    fn record_system_metric(&mut self, event: &EventRecord) {
+        if event.kind != "counter"
+            || !event.name.starts_with("system.")
+            || self
+                .demanded_metrics
+                .as_ref()
+                .is_some_and(|metrics| !metrics.contains(&event.name))
+        {
+            return;
+        }
+        if let Some(value) = numeric_value(event.value.as_ref()) {
+            self.system_metric_samples
+                .entry(event.name.clone())
+                .or_default()
+                .push(value);
+        }
+    }
+
+    fn record_marker_metric(&mut self, event: &EventRecord) {
+        if event.kind != "counter" || !event.name.starts_with("marker.") {
+            return;
+        }
+        let base_id = event
+            .name
+            .strip_prefix("marker.")
+            .and_then(|id| id.strip_suffix(".calls").or(Some(id)));
+        let demanded = base_id
+            .and_then(Marker::from_id)
+            .is_some_and(|marker| self.demanded_markers.contains(&marker));
+        if !demanded || event.name.ends_with(".calls") {
+            return;
+        }
+        let Some(value) = numeric_value(event.value.as_ref()) else {
+            return;
+        };
+        let seen = self
+            .marker_sample_frames
+            .entry(event.name.clone())
+            .or_default();
+        if !seen.insert(event.frame_id) {
+            self.note_drop(1);
+            return;
+        }
+        self.semantic_metric_samples
+            .entry(event.name.clone())
+            .or_default()
+            .push(value);
+        for policy in &self.timeseries_policy {
+            if policy.metric != event.name
+                || !(self.frame_count as u64).is_multiple_of(policy.every_frames)
+            {
+                continue;
+            }
+            let points = self.timeseries.entry(policy.metric.clone()).or_default();
+            if points.len() < policy.max_points {
+                points.push(TimeseriesPoint {
+                    sample_index: self.frame_count as u64,
+                    frame_id: event.frame_id,
+                    value,
+                });
+            }
+        }
+    }
+
+    fn record_metadata(&mut self, event: &EventRecord) {
+        if event.kind != "metadata" {
+            return;
+        }
+        if let Some(value) = event.value.as_ref() {
+            let bounded = !matches!(
+                value,
+                BenchValue::String(value) if value.len() > MAX_SUMMARY_METADATA_VALUE_BYTES
+            );
+            if event.name.len() > 128
+                || !bounded
+                || (!self.metadata.contains_key(&event.name)
+                    && self.metadata.len() >= MAX_SUMMARY_METADATA_KEYS)
+            {
+                self.note_drop(1);
+            } else {
+                self.metadata.insert(event.name.clone(), value.clone());
+            }
+        }
+        if let Some(marker) = event.name.strip_prefix("marker_status.") {
+            if let Some(BenchValue::String(status)) = event.value.as_ref() {
+                self.marker_availability
+                    .insert(marker.to_owned(), status.clone());
+            }
+        }
+    }
+
+    fn record_milestone(&mut self, event: &EventRecord) {
+        if event.kind != "milestone" {
+            return;
+        }
+        if let Some(BenchValue::String(origin)) = event.value.as_ref() {
+            self.milestones
+                .entry(event.name.clone())
+                .or_insert(MilestoneSummary {
+                    elapsed_ns: event.elapsed_ns,
+                    origin: origin.clone(),
+                });
+        }
+    }
+
+    fn record_lifecycle(&mut self, event: &EventRecord) {
+        match event.kind.as_str() {
+            "scenario_start" => {
+                if !self.scenarios_started.contains(&event.name)
+                    && self.scenarios_started.len() >= MAX_SUMMARY_SCENARIOS
+                {
+                    self.note_drop(1);
+                } else {
+                    self.scenarios_started.insert(event.name.clone());
+                }
+            }
+            "scenario_end" => {
+                if !self.scenarios_ended.contains(&event.name)
+                    && self.scenarios_ended.len() >= MAX_SUMMARY_SCENARIOS
+                {
+                    self.note_drop(1);
+                } else {
+                    self.scenarios_ended.insert(event.name.clone());
+                }
+            }
+            "treatment_start" => self.start_treatment(event),
+            "treatment_end" => {
+                self.active_treatments.remove(&event.name);
+                self.active_treatment = None;
+            }
+            _ => {}
+        }
+    }
+
+    fn start_treatment(&mut self, event: &EventRecord) {
+        if event.name.len() > 128
+            || (!self.active_treatments.contains(&event.name)
+                && self.active_treatments.len() >= MAX_SUMMARY_ACTION_NAMES)
+        {
+            self.note_drop(1);
+            return;
+        }
+        self.active_treatments.insert(event.name.clone());
+        if event.value.is_some() {
+            let value = serde_json::to_string(&event.value).unwrap_or_default();
+            self.active_treatment = Some((event.name.clone(), value));
+        }
+    }
+
+    fn record_action(&mut self, event: &EventRecord) {
+        match event.kind.as_str() {
+            "action_start" => self.start_action(event),
+            "action_end" => self.end_action(event),
+            "frame_present" => self.resolve_action_presents(event),
+            _ => {}
+        }
+    }
+
+    fn tracks_action(&self, name: &str) -> bool {
+        self.retained_actions
+            .as_ref()
+            .is_none_or(|actions| actions.contains(name))
+    }
+
+    fn start_action(&mut self, event: &EventRecord) {
+        if !self.tracks_action(&event.name) {
+            return;
+        }
+        let Some(BenchValue::U64(sequence)) = event.value.as_ref() else {
+            return;
+        };
+        let too_many = event.name.len() > 128
+            || self.action_starts.len() >= MAX_ACTION_SAMPLES_PER_NAME
+            || (!self.action_samples.contains_key(&event.name)
+                && !self
+                    .action_starts
+                    .values()
+                    .any(|(name, _, _)| name == &event.name)
+                && self.action_samples.len() + self.action_starts.len()
+                    >= MAX_SUMMARY_ACTION_NAMES);
+        if too_many {
+            self.note_drop(1);
+            return;
+        }
+        self.action_starts.insert(
+            *sequence,
+            (
+                event.name.clone(),
+                event.elapsed_ns,
+                self.active_treatment.clone(),
+            ),
+        );
+    }
+
+    fn end_action(&mut self, event: &EventRecord) {
+        let sequence = match event.value.as_ref() {
+            Some(BenchValue::U64(sequence)) => Some(*sequence),
+            _ => None,
+        };
+        if let Some((name, started, treatment)) =
+            sequence.and_then(|sequence| self.action_starts.remove(&sequence))
+        {
+            if event.elapsed_ns >= started {
+                self.push_action_sample(name.clone(), (event.elapsed_ns - started) as f64);
+                if let Some((treatment_name, value)) = treatment {
+                    let samples = self
+                        .treatment_action_samples
+                        .entry((treatment_name, value, name))
+                        .or_default();
+                    if samples.len() < self.action_limit {
+                        samples.push((event.elapsed_ns - started) as f64);
+                    } else {
+                        self.note_drop(1);
+                    }
+                }
+            }
+        }
+        if self.tracks_action(&event.name)
+            && self.pending_action_presents.len() < MAX_ACTION_SAMPLES_PER_NAME
+        {
+            self.pending_action_presents.push((
+                event.name.clone(),
+                event.elapsed_ns,
+                event.frame_id,
+            ));
+        } else {
+            self.note_drop(1);
+        }
+    }
+
+    fn push_action_sample(&mut self, name: String, sample: f64) {
+        let samples = self.action_samples.entry(name).or_default();
+        if samples.len() < self.action_limit {
+            samples.push(sample);
+        } else {
+            self.note_drop(1);
+        }
+    }
+
+    fn resolve_action_presents(&mut self, event: &EventRecord) {
+        let mut pending = Vec::with_capacity(self.pending_action_presents.len());
+        let mut dropped_here = 0u64;
+        for (name, ended_ns, action_frame_id) in self.pending_action_presents.drain(..) {
+            if event.frame_id > action_frame_id && event.elapsed_ns >= ended_ns {
+                let samples = self.action_present_samples.entry(name).or_default();
+                if samples.len() < self.action_limit {
+                    samples.push((event.elapsed_ns - ended_ns) as f64);
+                } else {
+                    dropped_here += 1;
+                }
+            } else {
+                pending.push((name, ended_ns, action_frame_id));
+            }
+        }
+        self.pending_action_presents = pending;
+        self.note_drop(dropped_here);
+    }
+
+    fn flush_if_retained(&mut self) {
+        if self.retain_raw_chunks {
+            self.flush_chunks();
+        }
+    }
+
+    fn flush_chunks(&mut self) {
+        if !self.frames.is_empty() {
+            if self
+                .store
+                .write_frame_chunk(&self.run_id, self.frame_chunk_id, &self.frames)
+                .is_err()
+            {
+                self.note_drop(self.frames.len() as u64);
+            }
+            self.frame_chunk_id += 1;
+            self.frames.clear();
+        }
+        if !self.events.is_empty() {
+            if self
+                .store
+                .write_event_chunk(&self.run_id, self.event_chunk_id, &self.events)
+                .is_err()
+            {
+                self.note_drop(self.events.len() as u64);
+            }
+            self.event_chunk_id += 1;
+            self.events.clear();
+        }
+    }
+
+    fn flush_frame_chunk(&mut self) {
+        if self
+            .store
+            .write_frame_chunk(&self.run_id, self.frame_chunk_id, &self.frames)
             .is_err()
         {
-            dropped.fetch_add(frames.len() as u64, Ordering::Relaxed);
+            self.note_drop(self.frames.len() as u64);
         }
-        *frame_chunk_id += 1;
-        frames.clear();
+        self.frame_chunk_id += 1;
+        self.frames.clear();
     }
-    if !events.is_empty() {
-        if store
-            .write_event_chunk(run_id, *event_chunk_id, events)
+
+    fn flush_event_chunk(&mut self) {
+        if self
+            .store
+            .write_event_chunk(&self.run_id, self.event_chunk_id, &self.events)
             .is_err()
         {
-            dropped.fetch_add(events.len() as u64, Ordering::Relaxed);
+            self.note_drop(self.events.len() as u64);
         }
-        *event_chunk_id += 1;
-        events.clear();
+        self.event_chunk_id += 1;
+        self.events.clear();
     }
+
+    fn write_summary(&mut self) {
+        let summary = make_summary(self);
+        let summary = serde_json::to_vec(&summary).unwrap_or_default();
+        drop(
+            self.store
+                .finish_run(&self.run_id, &summary, self.dropped.load(Ordering::Relaxed)),
+        );
+    }
+}
+
+pub(crate) fn writer_loop(receiver: mpsc::Receiver<Record>, config: WriterConfig) {
+    Writer::new(config).run(receiver);
 }
 
 fn collect_frame_metrics(
@@ -1890,67 +1988,10 @@ fn frame_metric_value(frame: &FrameRecord, metric: &str) -> Option<f64> {
     })
 }
 
-fn make_summary(
-    dropped_records: u64,
-    frame_count: usize,
-    event_count: usize,
-    samples: BTreeMap<&'static str, Vec<f64>>,
-    startup_frame_total_ns: Vec<u64>,
-    action_samples: BTreeMap<String, Vec<f64>>,
-    action_present_samples: BTreeMap<String, Vec<f64>>,
-    process_rss_samples: Vec<u64>,
-    process_pss_samples: Vec<u64>,
-    process_uss_samples: Vec<u64>,
-    system_metric_samples: BTreeMap<String, Vec<f64>>,
-    semantic_metric_samples: BTreeMap<String, Vec<f64>>,
-    marker_availability: BTreeMap<String, String>,
-    milestones: BTreeMap<String, MilestoneSummary>,
-    timeseries: BTreeMap<String, Vec<TimeseriesPoint>>,
-    metadata: BTreeMap<String, BenchValue>,
-    scenarios_started: BTreeSet<String>,
-    scenarios_ended: BTreeSet<String>,
-    incomplete_actions: usize,
-    active_treatments: BTreeSet<String>,
-    treatment_action_samples: BTreeMap<(String, String, String), Vec<f64>>,
-) -> Summary {
-    let retained_action_samples = action_samples.clone();
-    let retained_action_present_samples = action_present_samples.clone();
-    let metrics = samples
-        .into_iter()
-        .filter_map(|(name, values)| {
-            (!values.is_empty()).then(|| (format!("frame.{name}"), summarize(values)))
-        })
-        .collect();
-    let actions = action_samples
-        .into_iter()
-        .filter_map(|(name, values)| (!values.is_empty()).then(|| (name, summarize(values))))
-        .collect();
-    let action_to_present = action_present_samples
-        .into_iter()
-        .filter_map(|(name, values)| (!values.is_empty()).then(|| (name, summarize(values))))
-        .collect();
-    let semantic_metrics = semantic_metric_samples
-        .into_iter()
-        .filter_map(|(id, values)| {
-            (!values.is_empty()).then(|| {
-                (
-                    id,
-                    SemanticMetricSummary {
-                        unit: "ns",
-                        direction: "lower",
-                        capability: "host_cpu",
-                        distribution: summarize(values),
-                    },
-                )
-            })
-        })
-        .collect();
-    let system_metrics = system_metric_samples
-        .into_iter()
-        .filter_map(|(id, values)| (!values.is_empty()).then(|| (id, summarize(values))))
-        .collect();
-    let marker_availability = marker_availability
-        .into_iter()
+fn marker_availability_summary(writer: &Writer) -> BTreeMap<String, MarkerAvailabilitySummary> {
+    writer
+        .marker_availability
+        .iter()
         .map(|(marker, status)| {
             let status = if status == "available" {
                 MarkerAvailabilitySummary::Available
@@ -1959,53 +2000,116 @@ fn make_summary(
                     reason: "no probe invocation was observed during warmup or sampling".into(),
                 }
             };
-            (marker, status)
+            (marker.clone(), status)
+        })
+        .collect()
+}
+
+fn treatment_series(writer: &Writer) -> Vec<TreatmentActionSeries> {
+    writer
+        .treatment_action_samples
+        .iter()
+        .map(
+            |((treatment, value, action), samples)| TreatmentActionSeries {
+                treatment: treatment.clone(),
+                value: value.clone(),
+                action: action.clone(),
+                samples: samples.clone(),
+            },
+        )
+        .collect()
+}
+
+fn make_summary(writer: &Writer) -> Summary {
+    let retained_action_samples = writer.action_samples.clone();
+    let retained_action_present_samples = writer.action_present_samples.clone();
+    let metrics = writer
+        .metric_samples
+        .iter()
+        .filter(|(_, values)| !values.is_empty())
+        .map(|(name, values)| (format!("frame.{name}"), summarize(values.clone())))
+        .collect();
+    let actions = writer
+        .action_samples
+        .iter()
+        .filter(|(_, values)| !values.is_empty())
+        .map(|(name, values)| (name.clone(), summarize(values.clone())))
+        .collect();
+    let action_to_present = writer
+        .action_present_samples
+        .iter()
+        .filter(|(_, values)| !values.is_empty())
+        .map(|(name, values)| (name.clone(), summarize(values.clone())))
+        .collect();
+    let semantic_metrics = writer
+        .semantic_metric_samples
+        .iter()
+        .filter(|(_, values)| !values.is_empty())
+        .map(|(id, values)| {
+            (
+                id.clone(),
+                SemanticMetricSummary {
+                    unit: "ns",
+                    direction: "lower",
+                    capability: "host_cpu",
+                    distribution: summarize(values.clone()),
+                },
+            )
         })
         .collect();
+    let system_metrics = writer
+        .system_metric_samples
+        .iter()
+        .filter(|(_, values)| !values.is_empty())
+        .map(|(id, values)| (id.clone(), summarize(values.clone())))
+        .collect();
+    let marker_availability = marker_availability_summary(writer);
     Summary {
         schema_version: 2,
-        dropped_records,
-        frame_count,
-        event_count,
+        dropped_records: writer.dropped.load(Ordering::Relaxed),
+        frame_count: writer.frame_count,
+        event_count: writer.event_count,
         metrics,
-        startup_frame_total_ns,
+        startup_frame_total_ns: writer.startup_frame_total_ns.clone(),
         actions,
         action_to_present,
         action_samples: retained_action_samples,
         action_present_samples: retained_action_present_samples,
-        process_memory: summarize_process_memory(&process_rss_samples).map(|mut summary| {
-            summary.proportional_baseline_bytes = process_pss_samples.first().copied().unwrap_or(0);
-            summary.proportional_mean_bytes = mean_bytes(&process_pss_samples);
-            summary.proportional_peak_bytes =
-                process_pss_samples.iter().copied().max().unwrap_or(0);
-            summary.proportional_end_bytes = process_pss_samples.last().copied().unwrap_or(0);
-            summary.unique_baseline_bytes = process_uss_samples.first().copied().unwrap_or(0);
-            summary.unique_mean_bytes = mean_bytes(&process_uss_samples);
-            summary.unique_peak_bytes = process_uss_samples.iter().copied().max().unwrap_or(0);
-            summary.unique_end_bytes = process_uss_samples.last().copied().unwrap_or(0);
+        process_memory: summarize_process_memory(&writer.process_rss_samples).map(|mut summary| {
+            summary.proportional_baseline_bytes =
+                writer.process_pss_samples.first().copied().unwrap_or(0);
+            summary.proportional_mean_bytes = mean_bytes(&writer.process_pss_samples);
+            summary.proportional_peak_bytes = writer
+                .process_pss_samples
+                .iter()
+                .copied()
+                .max()
+                .unwrap_or(0);
+            summary.proportional_end_bytes =
+                writer.process_pss_samples.last().copied().unwrap_or(0);
+            summary.unique_baseline_bytes =
+                writer.process_uss_samples.first().copied().unwrap_or(0);
+            summary.unique_mean_bytes = mean_bytes(&writer.process_uss_samples);
+            summary.unique_peak_bytes = writer
+                .process_uss_samples
+                .iter()
+                .copied()
+                .max()
+                .unwrap_or(0);
+            summary.unique_end_bytes = writer.process_uss_samples.last().copied().unwrap_or(0);
             summary
         }),
         system_metrics,
         semantic_metrics,
         marker_availability,
-        milestones,
-        timeseries,
-        metadata,
-        scenarios_started,
-        scenarios_ended,
-        incomplete_actions,
-        active_treatments,
-        treatment_action_samples: treatment_action_samples
-            .into_iter()
-            .map(
-                |((treatment, value, action), samples)| TreatmentActionSeries {
-                    treatment,
-                    value,
-                    action,
-                    samples,
-                },
-            )
-            .collect(),
+        milestones: writer.milestones.clone(),
+        timeseries: writer.timeseries.clone(),
+        metadata: writer.metadata.clone(),
+        scenarios_started: writer.scenarios_started.clone(),
+        scenarios_ended: writer.scenarios_ended.clone(),
+        incomplete_actions: writer.action_starts.len(),
+        active_treatments: writer.active_treatments.clone(),
+        treatment_action_samples: treatment_series(writer),
     }
 }
 
@@ -2623,26 +2727,28 @@ mod tests {
         drop(sender);
         writer_loop(
             receiver,
-            store,
-            "series-run".into(),
-            Arc::new(AtomicU64::new(0)),
-            vec![
-                TimeseriesPolicy {
-                    metric: "frame.total_ns".into(),
-                    every_frames: 2,
-                    max_points: 1,
-                },
-                TimeseriesPolicy {
-                    metric: "marker.text_cache".into(),
-                    every_frames: 1,
-                    max_points: 2,
-                },
-            ],
-            None,
-            None,
-            MAX_ACTION_SAMPLES_PER_NAME,
-            vec![Marker::TextCache],
-            false,
+            WriterConfig {
+                store,
+                run_id: "series-run".into(),
+                dropped: Arc::new(AtomicU64::new(0)),
+                timeseries_policy: vec![
+                    TimeseriesPolicy {
+                        metric: "frame.total_ns".into(),
+                        every_frames: 2,
+                        max_points: 1,
+                    },
+                    TimeseriesPolicy {
+                        metric: "marker.text_cache".into(),
+                        every_frames: 1,
+                        max_points: 2,
+                    },
+                ],
+                demanded_metrics: None,
+                retained_actions: None,
+                action_limit: MAX_ACTION_SAMPLES_PER_NAME,
+                demanded_markers: vec![Marker::TextCache],
+                retain_raw_chunks: false,
+            },
         );
         ack_rx.recv().unwrap();
         let store = BenchStore::open(&root).unwrap();
