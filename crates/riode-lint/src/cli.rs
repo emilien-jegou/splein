@@ -11,6 +11,11 @@ enum Mode {
 }
 
 pub fn run(root: PathBuf, default_config: &str) -> u8 {
+    run_with_base(root, default_config, Config::default())
+}
+
+/// Runs with a project-provided base policy; an optional config file patches it.
+pub fn run_with_base(root: PathBuf, default_config: &str, base: Config) -> u8 {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (config_path, mode) = match parse(args, default_config) {
         Ok(parsed) => parsed,
@@ -19,7 +24,7 @@ pub fn run(root: PathBuf, default_config: &str) -> u8 {
             return usage();
         }
     };
-    let config = match load(&root, &config_path, default_config) {
+    let config = match load(&root, &config_path, default_config, base) {
         Ok(config) => config,
         Err(message) => {
             eprintln!("{message}");
@@ -51,10 +56,10 @@ fn parse(args: Vec<String>, default: &str) -> Result<(String, Mode), String> {
     Ok((config, mode))
 }
 
-fn load(root: &Path, path: &str, default: &str) -> Result<Config, String> {
-    match Config::load(root, Path::new(path)) {
+fn load(root: &Path, path: &str, default: &str, base: Config) -> Result<Config, String> {
+    match Config::load_onto(root, Path::new(path), base.clone()) {
         Ok(config) => Ok(config),
-        Err(_) if path == default => Ok(Config::default()),
+        Err(_) if path == default => Ok(base),
         Err(message) => Err(message),
     }
 }

@@ -44,7 +44,15 @@ fn print_counts(label: &str, violations: &Violations) {
     for (check, _) in violations {
         *counts.entry(check.as_str()).or_default() += 1;
     }
-    println!("{label}: {counts:?}");
+    if counts.is_empty() {
+        println!("{label}: no policy findings");
+        return;
+    }
+    let parts: Vec<String> = counts
+        .iter()
+        .map(|(check, count)| format!("{count} {check}"))
+        .collect();
+    println!("{label}: {}", parts.join(" · "));
 }
 
 fn collect(root: &Path, config: &Config) -> Violations {

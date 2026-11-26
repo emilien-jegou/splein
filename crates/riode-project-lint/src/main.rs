@@ -3,11 +3,40 @@
 use std::path::Path;
 use std::process::ExitCode;
 
+use riode_lint::Config;
+
 fn main() -> ExitCode {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
         .expect("riode-project-lint lives at <repo>/crates/riode-project-lint")
         .to_path_buf();
-    ExitCode::from(riode_lint::cli::run(root, "riode-project-lint.toml"))
+    ExitCode::from(riode_lint::cli::run_with_base(
+        root,
+        "riode-project-lint.toml",
+        riode_preset(),
+    ))
+}
+
+/// The Riode workspace policy. The TOML file only carries deliberate overrides.
+fn riode_preset() -> Config {
+    Config {
+        roots: vec!["crates".into(), "examples".into(), "bench".into(), "plugins".into()],
+        skip_dirs: vec![
+            "target".into(),
+            "node_modules".into(),
+            "keep_dont_delete".into(),
+            "maio".into(),
+            "rstml".into(),
+            ".git".into(),
+        ],
+        max_code_lines: 250,
+        header_prefixes: vec![
+            "// Responsibility:".into(),
+            "// Single responsibility:".into(),
+        ],
+        allow_module_doc: true,
+        baseline: "scripts/riode-project-lint-baseline.txt".into(),
+        clippy_baseline: "scripts/riode-project-lint-clippy-baseline.json".into(),
+    }
 }

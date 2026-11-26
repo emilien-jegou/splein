@@ -235,7 +235,7 @@ dependency bans) can later be added as Dylint lints and orchestrated by
 Riode's concrete policy lives in `riode-project-lint.toml` and is run with:
 
 ```bash
-cargo riode-project-lint
+cargo lint
 ```
 
 See `docs/riode-project-lint.md` for the workspace-specific rules and

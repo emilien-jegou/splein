@@ -39,10 +39,23 @@ impl Default for Config {
     }
 }
 
+/// Optional overrides on top of a base policy. Every key is optional so a
+/// project file can stay tiny.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Patch {
+    roots: Option<Vec<String>>,
+    skip_dirs: Option<Vec<String>>,
+    max_code_lines: Option<usize>,
+    header_prefixes: Option<Vec<String>>,
+    allow_module_doc: Option<bool>,
+    baseline: Option<String>,
+    clippy_baseline: Option<String>,
+}
+
 impl Config {
-    /// Loads `path` relative to `root` (or absolute), falling back to defaults
-    /// only when the caller asks for the default file and it is absent.
-    pub fn load(root: &Path, path: &Path) -> Result<Self, String> {
+    /// Loads `path` relative to `root` (or absolute) on top of `base`.
+    pub fn load_onto(root: &Path, path: &Path, mut base: Config) -> Result<Self, String> {
         let full = if path.is_absolute() {
             path.to_path_buf()
         } else {
@@ -50,7 +63,35 @@ impl Config {
         };
         let text = fs::read_to_string(&full)
             .map_err(|error| format!("cannot read {}: {error}", full.display()))?;
-        toml::from_str(&text).map_err(|error| format!("invalid {}: {error}", full.display()))
+        let patch: Patch = toml::from_str(&text)
+            .map_err(|error| format!("invalid {}: {error}", full.display()))?;
+        if let Some(roots) = patch.roots {
+            base.roots = roots;
+        }
+        if let Some(skip_dirs) = patch.skip_dirs {
+            base.skip_dirs = skip_dirs;
+        }
+        if let Some(max_code_lines) = patch.max_code_lines {
+            base.max_code_lines = max_code_lines;
+        }
+        if let Some(header_prefixes) = patch.header_prefixes {
+            base.header_prefixes = header_prefixes;
+        }
+        if let Some(allow_module_doc) = patch.allow_module_doc {
+            base.allow_module_doc = allow_module_doc;
+        }
+        if let Some(baseline) = patch.baseline {
+            base.baseline = baseline;
+        }
+        if let Some(clippy_baseline) = patch.clippy_baseline {
+            base.clippy_baseline = clippy_baseline;
+        }
+        Ok(base)
+    }
+
+    /// Loads `path` on top of the generic defaults.
+    pub fn load(root: &Path, path: &Path) -> Result<Self, String> {
+        Self::load_onto(root, path, Config::default())
     }
 
     pub fn baseline_path(&self, root: &Path) -> PathBuf {

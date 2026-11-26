@@ -19,14 +19,9 @@ command = ["cargo", "test", "-p", "aurora", "--lib"]
 watch = ["crates/"]
 
 
-[jobs.riode-lint]
-command = ["cargo", "riode-project-lint"]
+[jobs.lint]
+command = ["cargo", "lint"]
 watch = ["crates/", "examples/", "bench/", "plugins/", "scripts/"]
-kill = ["SIGTERM"]
-
-[jobs.clippy]
-command = ["cargo", "clippy", "--workspace", "--all-targets"]
-watch = ["crates/", "examples/", "bench/", "plugins/"]
 kill = ["SIGTERM"]
 
 [keybindings]
@@ -34,3 +29,4 @@ r = "job:run-view"
 p = "job:run-press"
 c = "job:check"
 t = "job:test"
+l = "job:lint"

@@ -7,31 +7,39 @@ only supplies the Riode policy and the two baselines.
 Run:
 
 ```bash
-cargo riode-project-lint          # policy + Clippy ratchet
+cargo lint                       # policy + Clippy ratchet
 ```
 
 Update both baselines deliberately (review the diff):
 
 ```bash
-cargo riode-project-lint --update
+cargo lint --update
 ```
 
 ## Policy
 
-`riode-project-lint.toml`:
+The Riode preset is built into `riode-project-lint`: roots, exclusions,
+250-code-line budget, responsibility headers, and both baselines. The checked-in
+`riode-project-lint.toml` is only an override point and starts empty, so the
+usual workflow has no configuration to read or maintain.
+
+If the workspace needs a deliberate exception, uncomment the relevant key:
 
 ```toml
-roots = ["crates", "examples", "bench", "plugins"]
-skip_dirs = ["target", "node_modules", "keep_dont_delete", "maio", "rstml", ".git"]
-max_code_lines = 250
-header_prefixes = ["// Responsibility:", "// Single responsibility:"]
-allow_module_doc = true
-baseline = "scripts/riode-project-lint-baseline.txt"
-clippy_baseline = "scripts/riode-project-lint-clippy-baseline.json"
+# max_code_lines = 300
+# skip_dirs = ["target", "node_modules", "keep_dont_delete", "maio", "rstml", ".git"]
 ```
 
 - `scripts/riode-project-lint-baseline.txt` — structural debt ratchet.
 - `scripts/riode-project-lint-clippy-baseline.json` — Clippy warning counts.
+
+## Developer tools
+
+- `cargo lint` — the one command; exit code is the gate.
+- `cargo lint --report` — concise counts for dashboards/editors.
+- `cargo lint --update` — rewrite both baselines (review the diff).
+- `bacon` — the `lint` job (press `l`) runs the same command.
+- CI — run `cargo lint`; no subcommands or extra flags needed.
 
 The rule catalogue, configuration reference, and engine usage are documented
 once in [`riode-lint.md`](riode-lint.md).
