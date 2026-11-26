@@ -4050,24 +4050,6 @@ fn session_action_values(
 
 type TreatmentActionSamples = BTreeMap<(String, String, String), Vec<f64>>;
 
-fn treatment_action_values(
-    store: &BenchStore,
-    run_id: &str,
-) -> Result<TreatmentActionSamples, String> {
-    let summary: session::SummaryView =
-        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
-    Ok(summary
-        .treatment_action_samples
-        .into_iter()
-        .map(|series| {
-            (
-                (series.treatment, series.value, series.action),
-                series.samples,
-            )
-        })
-        .collect())
-}
-
 fn session_treatment_action_values(
     session: &StoreSession,
     _store: &BenchStore,
@@ -4212,48 +4194,6 @@ fn session_event_metadata_values(
         .collect();
     drop(view.backend.set(std::rc::Rc::new(values.clone())));
     Ok(values)
-}
-
-fn counter_values(store: &BenchStore, run_id: &str) -> Result<BTreeMap<String, Vec<f64>>, String> {
-    let summary: serde_json::Value =
-        serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
-    let mut counters = BTreeMap::<String, Vec<f64>>::new();
-    if let Some(timeseries) = summary["timeseries"].as_object() {
-        for (metric, points) in timeseries {
-            if !metric.starts_with("marker.") {
-                continue;
-            }
-            let values = points
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|point| point["value"].as_f64())
-                .collect::<Vec<_>>();
-            counters.insert(metric.clone(), values);
-        }
-    }
-    store.for_each_event_chunk::<EventRecord>(run_id, |chunk| {
-        for event in chunk {
-            if event.kind != "counter" {
-                continue;
-            }
-            if event.name == "process_rss_bytes" {
-                continue;
-            }
-            if event.name.starts_with("marker.") && counters.contains_key(&event.name) {
-                continue;
-            }
-            let value = match event.value {
-                Some(BenchValue::I64(value)) => value as f64,
-                Some(BenchValue::U64(value)) => value as f64,
-                Some(BenchValue::F64(value)) if value.is_finite() => value,
-                _ => continue,
-            };
-            counters.entry(event.name).or_default().push(value);
-        }
-        Ok(())
-    })?;
-    Ok(counters)
 }
 
 fn session_counter_values(

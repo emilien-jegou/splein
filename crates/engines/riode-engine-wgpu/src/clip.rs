@@ -26,14 +26,6 @@ impl ClipStack {
         self.stack.pop();
     }
 
-    /// TEMP diagnostic (clip-escape hunt; remove after fix): current depth.
-    pub(crate) fn len(&self) -> usize {
-        self.stack.len()
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.stack.is_empty()
-    }
 
     pub(crate) fn current(&self) -> Option<ResolvedRect> {
         self.stack.last().copied()

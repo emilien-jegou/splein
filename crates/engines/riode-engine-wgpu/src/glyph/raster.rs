@@ -26,7 +26,7 @@ pub(crate) use riode::scene::snap::{quantize_y, GLYPH_QUANTA_Y};
 
 use super::analytic;
 use super::glyph_cache::{
-    CachedBitmap, GlyphBitmapCache, GlyphCacheBudget, GlyphCacheStats,
+    CachedBitmap, GlyphBitmapCache, GlyphCacheBudget,
 };
 
 /// Rasterized pixel buffer and metrics for an individual glyph.
@@ -112,15 +112,6 @@ impl GlyphRasterizer {
         }
     }
 
-    /// Overrides the bitmap budget on an existing rasterizer.
-    pub(crate) fn set_budget(&mut self, budget: GlyphCacheBudget) {
-        self.bitmaps = GlyphBitmapCache::with_budget(budget);
-    }
-
-    /// Telemetry snapshot of the bitmap cache.
-    pub(crate) fn cache_stats(&self) -> GlyphCacheStats {
-        self.bitmaps.stats()
-    }
 
     /// The atlas slot base for a glyph: (font identity, glyph id, size
     /// quantum, coords) — the same discriminator the raster cache uses,
@@ -560,8 +551,3 @@ impl Default for GlyphRasterizer {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct GlyphKey(pub u64);
 
-impl GlyphKey {
-    pub(crate) fn new(v: u64) -> Self {
-        Self(v)
-    }
-}

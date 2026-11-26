@@ -75,23 +75,6 @@ impl Default for GlyphCacheBudget {
     }
 }
 
-/// Point-in-time telemetry snapshot for HUD/debug consumption.
-#[derive(Copy, Clone, Debug, Default)]
-pub(crate) struct GlyphCacheStats {
-    /// Current resident bytes.
-    pub bytes: usize,
-    /// Current adaptive cap.
-    pub cap_bytes: usize,
-    /// Resident entries.
-    pub entries: usize,
-    /// Cumulative hits.
-    pub hits: u64,
-    /// Cumulative misses.
-    pub misses: u64,
-    /// Cumulative evictions.
-    pub evictions: u64,
-}
-
 /// Mutable cache state guarded by a single mutex.
 struct Inner {
     entries: FxHashMap<(GlyphKey, u8), Arc<CachedBitmap>>,
@@ -202,35 +185,6 @@ impl GlyphBitmapCache {
             }
             inner.evictions += 1;
             inner.window_evictions += 1;
-        }
-    }
-
-    /// Shrinks toward the floor (e.g. on large viewport shrink).
-    ///
-    /// Manual hook for embedders: the controller already decays unused room
-    /// via quiet windows, so this is only needed when memory must drop
-    /// immediately rather than over the next few windows.
-    pub(crate) fn trim(&self) {
-        let mut inner = self.inner.lock().unwrap();
-        inner.cap = self.budget.min_bytes.max(1);
-        while inner.bytes > inner.cap {
-            if !inner.evict_lru() {
-                break;
-            }
-            inner.evictions += 1;
-        }
-    }
-
-    /// Returns a telemetry snapshot.
-    pub(crate) fn stats(&self) -> GlyphCacheStats {
-        let inner = self.inner.lock().unwrap();
-        GlyphCacheStats {
-            bytes: inner.bytes,
-            cap_bytes: inner.cap,
-            entries: inner.entries.len(),
-            hits: inner.hits,
-            misses: inner.misses,
-            evictions: inner.evictions,
         }
     }
 

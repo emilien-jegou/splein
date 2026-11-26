@@ -144,7 +144,6 @@ pub(crate) fn create_effect_pipeline(
 
     EffectPipelineEntry {
         pipeline,
-        geo_bind_layout,
         geo_bind_group,
         tex_bind_layout,
     }

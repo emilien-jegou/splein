@@ -49,9 +49,6 @@ impl Batch {
         self.scale = dsf.clamp(0.5, 4.0);
     }
 
-    pub(crate) fn scale(&self) -> f32 {
-        self.scale
-    }
 
     pub(crate) fn set_viewport(&mut self, width: u32, height: u32) {
         self.viewport = ResolvedRect::new(0.0, 0.0, width as f32, height as f32);

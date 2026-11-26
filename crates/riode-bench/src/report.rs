@@ -610,51 +610,6 @@ fn timeseries_events_view(summary: &session::SummaryView) -> Vec<EventRecord> {
     events
 }
 
-pub(crate) fn timeseries_frames(summary: &serde_json::Value) -> Vec<ReportFrame> {
-    let mut frames = BTreeMap::<u64, ReportFrame>::new();
-    for (metric, points) in summary["timeseries"]
-        .as_object()
-        .into_iter()
-        .flat_map(|series| series.iter())
-        .filter(|(metric, _)| metric.starts_with("frame."))
-    {
-        for point in points.as_array().into_iter().flatten() {
-            let (Some(frame_id), Some(value)) =
-                (point["frame_id"].as_u64(), point["value"].as_f64())
-            else {
-                continue;
-            };
-            let frame = frames.entry(frame_id).or_insert_with(|| ReportFrame {
-                record: FrameRecord {
-                    frame_id,
-                    ..FrameRecord::default()
-                },
-                metrics: BTreeMap::new(),
-            });
-            frame.metrics.insert(metric.clone(), value);
-            match metric.as_str() {
-                "frame.total_ns" => frame.record.total_ns = value as u64,
-                "frame.reactivity_ns" => frame.record.reactivity_ns = value as u64,
-                "frame.layout_ns" => frame.record.layout_ns = value as u64,
-                "frame.spatial_ns" => frame.record.spatial_ns = value as u64,
-                "frame.compile_ns" => frame.record.compile_ns = value as u64,
-                "frame.raster_ns" => frame.record.raster_ns = value as u64,
-                "frame.present_ns" => frame.record.present_ns = value as u64,
-                "frame.present_interval_ns" => {
-                    frame.record.present_interval_ns = Some(value as u64)
-                }
-                "frame.scene_build_ns" => frame.record.scene_build_ns = Some(value as u64),
-                "frame.upload_cpu_ns" => frame.record.upload_cpu_ns = Some(value as u64),
-                "frame.encode_submit_cpu_ns" => {
-                    frame.record.encode_submit_cpu_ns = Some(value as u64)
-                }
-                _ => {}
-            }
-        }
-    }
-    frames.into_values().collect()
-}
-
 fn timeseries_frames_view(summary: &session::SummaryView) -> Vec<ReportFrame> {
     let mut frames = BTreeMap::<u64, ReportFrame>::new();
     for (metric, points) in summary

@@ -34,7 +34,6 @@ pub(crate) struct ImageGpu {
     /// never be reused by a different image while this entry is live
     /// (same guard the tiny-skia engine applies).
     _source: Arc<Vec<u8>>,
-    pub view: wgpu::TextureView,
     pub bind: wgpu::BindGroup,
     /// Source dimensions (byte budget accounting after eviction).
     pub w: u32,
@@ -237,7 +236,6 @@ fn upload(
     ImageGpu {
         _texture: texture,
         _source: Arc::clone(&image.data),
-        view,
         bind,
         w: image.width,
         h: image.height,

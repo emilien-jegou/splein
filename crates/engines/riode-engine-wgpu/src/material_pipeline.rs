@@ -76,15 +76,12 @@ fn paint_signature(paint: &LayerPaint) -> u64 {
 
 pub(crate) struct MaterialPipelineEntry {
     pub pipeline: wgpu::RenderPipeline,
-    pub geo_bind_layout: wgpu::BindGroupLayout,
     pub geo_bind_group: wgpu::BindGroup,
-    pub uniform_bind_layout: Option<wgpu::BindGroupLayout>,
     pub uniform_bind_group: Option<wgpu::BindGroup>,
 }
 
 pub(crate) struct EffectPipelineEntry {
     pub pipeline: wgpu::RenderPipeline,
-    pub geo_bind_layout: wgpu::BindGroupLayout,
     pub geo_bind_group: wgpu::BindGroup,
     pub tex_bind_layout: wgpu::BindGroupLayout,
 }

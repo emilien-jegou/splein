@@ -114,9 +114,7 @@ pub(crate) fn create_material_pipeline(
 
     MaterialPipelineEntry {
         pipeline,
-        geo_bind_layout,
         geo_bind_group,
-        uniform_bind_layout,
         uniform_bind_group,
     }
 }

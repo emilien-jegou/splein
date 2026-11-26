@@ -183,19 +183,6 @@ impl ChunkCache {
         self.map.clear();
     }
 
-    /// Drops all glyph-bearing entries (e.g. after an atlas repack —
-    /// normally handled lazily via `is_live`, this is the eager path).
-    pub(crate) fn clear_glyphs(&mut self) {
-        self.map.retain(|_, c| !c.has_glyphs);
-    }
-
-    pub(crate) fn len(&self) -> usize {
-        self.map.len()
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.map.is_empty()
-    }
 }
 
 #[path = "cache/ops.rs"]

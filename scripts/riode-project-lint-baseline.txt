@@ -43,7 +43,6 @@ file-length	crates/core/riode-primitives/src/primitives/shadow/types.rs
 file-length	crates/engines/riode-engine-wgpu/src/context.rs
 file-length	crates/engines/riode-engine-wgpu/src/glyph/analytic.rs
 file-length	crates/engines/riode-engine-wgpu/src/glyph/atlas.rs
-file-length	crates/engines/riode-engine-wgpu/src/glyph/glyph_cache.rs
 file-length	crates/engines/riode-engine-wgpu/src/glyph/raster.rs
 file-length	crates/engines/riode-engine-wgpu/src/pipeline/create.rs
 file-length	crates/engines/riode-engine-wgpu/src/renderer/scene_pass/mod.rs
