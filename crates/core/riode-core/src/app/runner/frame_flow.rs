@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::app::extension::{AppExtension, OverlayCaps};
 use crate::app::painter::OverlayPainter;
-use crate::app::runner::adapters::{EngineDamage, ExtensionScanline};
+use crate::app::runner::adapters::ExtensionScanline;
 use crate::app::runner::backend::{
     Backend, FramePostProcess, Present, PresentReport, SurfaceRequest,
 };
@@ -133,7 +133,6 @@ fn present_frame(
     let extra_damage = collect_extra_damage(extensions);
     let damage = engine.current_damage().clone();
     let (lw, lh) = engine.logical_size();
-    let mut resolver = EngineDamage::new(engine);
     let mut scanline = caps
         .scanline_overlays
         .then(|| ExtensionScanline::new(extensions));
@@ -147,7 +146,6 @@ fn present_frame(
             width: lw,
             height: lh,
         },
-        damage_resolver: &mut resolver,
         post_process: scanline
             .as_mut()
             .map(|pass| pass as &mut dyn FramePostProcess),

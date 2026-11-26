@@ -233,7 +233,7 @@ pub struct DamageRegion {
     rects: SmallVec<[ResolvedRect; 4]>,
     /// Retained-pixel moves recorded this frame (see [`ScrollShift`]).
     ///
-    /// Deliberately NOT merged by accumulation: `damage_for_age` unions rects
+    /// Deliberately NOT merged by accumulation: frame history unions rects
     /// only, so a shift never leaks into another frame's region (a stale
     /// shift would move pixels the aged damage also covers). Backends read
     /// shifts from the current frame's region only.
@@ -347,54 +347,4 @@ impl DamageRegion {
     }
 }
 
-/// Zero-clone circular ring buffer tracking the last 4 frames of damage regions.
-#[derive(Clone, Debug, Default)]
-pub struct DamageRing {
-    history: [DamageRegion; 4],
-    head: usize,
-}
 
-impl DamageRing {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Advances to the next frame slot and returns a mutable reference to record Frame N damage.
-    pub fn advance(&mut self) -> &mut DamageRegion {
-        self.head = (self.head + 1) % 4;
-        self.history[self.head].clear();
-        &mut self.history[self.head]
-    }
-
-    /// Accesses the damage region of the current frame (Frame N).
-    #[inline(always)]
-    pub fn current(&self) -> &DamageRegion {
-        &self.history[self.head]
-    }
-
-    /// Accesses the damage region of the current frame mutably.
-    #[inline(always)]
-    pub fn current_mut(&mut self) -> &mut DamageRegion {
-        &mut self.history[self.head]
-    }
-
-    /// Computes the composite damage union for the past `age` frames according to swapchain buffer age.
-    /// Age 0 = full window repaint.
-    /// Age N = union of the last N frames.
-    pub fn damage_for_age(&self, age: u8, full_window: ResolvedRect) -> DamageRegion {
-        if age == 0 || age > 4 {
-            let mut full = DamageRegion::new();
-            full.push(full_window);
-            return full;
-        }
-
-        let mut composite = DamageRegion::new();
-        for i in 0..age as usize {
-            let idx = (self.head + 4 - i) % 4;
-            for rect in self.history[idx].rects() {
-                composite.push(*rect);
-            }
-        }
-        composite
-    }
-}

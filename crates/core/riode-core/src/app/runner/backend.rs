@@ -10,12 +10,6 @@ use crate::foundation::{Color, DamageRegion, ResolvedRect};
 use crate::render::BackendError;
 use crate::scene::Scene;
 #[cfg(feature = "desktop")]
-/// Resolves the accumulated damage a swapchain buffer age requires.
-pub trait DamageResolver {
-    /// Returns every rectangle that must be repainted for the given buffer age.
-    fn for_age(&mut self, age: u8) -> DamageRegion;
-}
-
 /// Scanline pass applied to a CPU framebuffer between rasterization and flip.
 pub trait FramePostProcess {
     /// Post-processes the presentation buffer for the damaged rows in place.
@@ -44,8 +38,6 @@ pub struct Present<'a> {
     pub extra_damage: &'a [ResolvedRect],
     /// Surface geometry and clear color to present into.
     pub surface: SurfaceRequest,
-    /// Engine-owned accumulated damage lookup by swapchain buffer age.
-    pub damage_resolver: &'a mut dyn DamageResolver,
     /// Scanline pass, only supplied to backends that advertise `supports_scanline`.
     pub post_process: Option<&'a mut dyn FramePostProcess>,
 }

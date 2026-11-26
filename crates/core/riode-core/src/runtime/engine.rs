@@ -8,7 +8,7 @@ use crate::dsl::element::Element;
 use crate::dsl::reconciler::reconcile;
 use crate::dsl::reconciler::replace_child;
 use crate::dsl::IntoElement;
-use crate::foundation::{Color, DamageRegion, DamageRing, Key, Point, ResolvedRect, Transform};
+use crate::foundation::{Color, DamageRegion, Key, Point, ResolvedRect, Transform};
 use crate::hot_reload::{HotReload, HotReloadStats, ReloadReport, SharedFactory};
 use crate::input::selection::ContentSpan;
 use crate::input::{CursorIcon, KeyEvent, PointerEvent, PointerOutcome, WheelInfo};
@@ -29,7 +29,7 @@ pub struct Engine {
     scene: Scene,
     logical_size: (u32, u32),
     background: Color,
-    damage_ring: DamageRing,
+    damage: DamageRegion,
     pending_damage: DamageRegion,
     frame_counter: u64,
     /// Device pixel ratio of the presentation window. Layout runs in logical
@@ -108,7 +108,7 @@ impl Engine {
             scene: Scene::new(),
             logical_size: (width.max(1), height.max(1)),
             background: Color::WHITE,
-            damage_ring: DamageRing::new(),
+            damage: DamageRegion::new(),
             pending_damage: DamageRegion::new(),
             frame_counter: 0,
             scale_factor: 1.0,
@@ -627,9 +627,9 @@ impl Engine {
         // frame's layout and damage, rather than landing one frame late.
         self.dispatch_queued_events();
         crate::runtime::frame_trace::event("input", format_args!("dispatch complete"));
-        let frame_damage = self.damage_ring.advance();
+        self.damage.clear();
         for rect in self.pending_damage.rects() {
-            frame_damage.push(*rect);
+            self.damage.push(*rect);
         }
         self.pending_damage.clear();
     }
@@ -645,7 +645,7 @@ impl Engine {
                 context.w,
                 context.h,
                 self.frame_counter,
-                self.damage_ring.current_mut(),
+                &mut self.damage,
                 self.pending_preserved_canvas_rect.take(),
                 resize_window,
                 self.scale_factor,
@@ -1094,15 +1094,7 @@ impl Engine {
     /// Accesses the active damaged boundary regions for the current frame.
     #[inline(always)]
     pub fn current_damage(&self) -> &DamageRegion {
-        self.damage_ring.current()
-    }
-
-    /// Computes accumulated damaged rectangles across swapchain buffer age.
-    #[inline(always)]
-    pub fn damage_for_age(&self, age: u8) -> DamageRegion {
-        let (w, h) = self.logical_size;
-        self.damage_ring
-            .damage_for_age(age, ResolvedRect::new(0.0, 0.0, w as f32, h as f32))
+        &self.damage
     }
 
     /// Identifies all layer-backed subtrees mutated during the current frame.
