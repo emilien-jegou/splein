@@ -3,11 +3,12 @@
 use smallvec::SmallVec;
 
 use crate::foundation::{
-    Constraints, Direction, Distribution, FlowWrap, Point, ResolvedRect, Size,
+    Alignment, Constraints, Direction, Distribution, FlowWrap, Gap, Padding, Point, ResolvedRect,
+    Size,
 };
 use crate::layout::allocate_absolute::resolve_absolute_child;
 use crate::layout::allocate_cross::{resolve_child_cross, CrossMargins};
-use crate::layout::allocate_main::{allocate_main_axis, MainAxisItems};
+use crate::layout::allocate_main::{allocate_main_axis, MainAllocPlan, MainAxisItems};
 use crate::layout::measure::{
     compute_child_desired, compute_intrinsic, compute_intrinsic_with_constraints,
     refit_leaf_to_width,
@@ -104,83 +105,75 @@ pub fn layout_node_full(
 
 // Uninstrumented hot inner function (runs 1000+ times per frame)
 #[allow(clippy::needless_late_init)]
-fn perform_node_layout(
-    arena: &mut TreeArena,
-    node_id: NodeId,
-    constraints: Constraints,
-    result: &mut LayoutResult,
-    parent_abs: Point,
-) {
-    let (w, h) = resolve_node_bounds(arena, node_id, constraints);
-    // A run must not paint wider than the inline size its parent actually assigned to it.
-    let resize_window = arena.resize_window_active();
-    refit_leaf_to_width(arena, node_id, w, resize_window);
+struct ChildBuckets {
+    normal: SmallVec<[NodeId; 8]>,
+    absolute: SmallVec<[NodeId; 2]>,
+    collapsed: SmallVec<[NodeId; 2]>,
+}
 
-    // Padding insets the content box children lay out in; the node's own box
-    // keeps the full size (paint covers it all).
-    let pad = arena.get(node_id).style.padding;
-    let content_w = (w - pad.horizontal()).max(0.0);
-    let content_h = (h - pad.vertical()).max(0.0);
-
-    let mut normal: SmallVec<[NodeId; 8]> = SmallVec::new();
-    let mut absolute: SmallVec<[NodeId; 2]> = SmallVec::new();
-    let mut collapsed: SmallVec<[NodeId; 2]> = SmallVec::new();
-
-    // Borrowed iteration: `children()` would copy the whole child list
-    // first (heap past 8 children) for what is a pure classification scan.
+fn classify_children(arena: &TreeArena, node_id: NodeId) -> ChildBuckets {
+    let mut buckets = ChildBuckets {
+        normal: SmallVec::new(),
+        absolute: SmallVec::new(),
+        collapsed: SmallVec::new(),
+    };
     for child in arena.each_child(node_id) {
         if arena.get(child).style.is_absolute {
-            absolute.push(child);
+            buckets.absolute.push(child);
         } else if arena.get(child).state.core.presence.occupies_space() {
-            normal.push(child);
+            buckets.normal.push(child);
         } else {
-            collapsed.push(child);
+            buckets.collapsed.push(child);
         }
     }
+    buckets
+}
 
-    let (dir, gap, align, dist, flow_wrap) = {
-        let l = arena.get(node_id).style.layout;
-        (l.direction, l.gap, l.alignment, l.distribution, l.flow_wrap)
+struct AxisInput<'a> {
+    arena: &'a mut TreeArena,
+    normal: &'a [NodeId],
+    dir: Direction,
+    content: (f32, f32),
+    pad: Padding,
+    align: Alignment,
+}
+
+struct AxisPrep {
+    cross_content: SmallVec<[f32; 8]>,
+    cross_offset: SmallVec<[f32; 8]>,
+    desired_main: SmallVec<[f32; 8]>,
+    is_fills: SmallVec<[bool; 8]>,
+    shrinks: SmallVec<[f32; 8]>,
+    margins: SmallVec<[f32; 8]>,
+    min_mains: SmallVec<[f32; 8]>,
+}
+
+fn prepare_axis(input: AxisInput<'_>) -> AxisPrep {
+    let AxisInput {
+        arena,
+        normal,
+        dir,
+        content: (content_w, content_h),
+        pad,
+        align,
+    } = input;
+    let mut prep = AxisPrep {
+        cross_content: SmallVec::with_capacity(normal.len()),
+        cross_offset: SmallVec::with_capacity(normal.len()),
+        desired_main: SmallVec::with_capacity(normal.len()),
+        is_fills: SmallVec::with_capacity(normal.len()),
+        shrinks: SmallVec::with_capacity(normal.len()),
+        margins: SmallVec::with_capacity(normal.len()),
+        min_mains: SmallVec::with_capacity(normal.len()),
     };
-    let gap_main = gap.main_px();
-    let gap_cross = gap.cross_px();
-    let wrapping = flow_wrap == FlowWrap::Wrap;
-
-    let avail_main = match dir {
-        Direction::Horizontal => content_w,
-        Direction::Vertical => content_h,
-    };
-
-    let node_abs = Point::new(
-        parent_abs.x + arena.get(node_id).resolved_rect.x,
-        parent_abs.y + arena.get(node_id).resolved_rect.y,
-    );
-
-    // Per-child resolved cross content box, index-aligned with `normal`. Both axes are
-    // resolved before main allocation so wrapping width is final when content is measured.
-    let mut cross_content: SmallVec<[f32; 8]> = SmallVec::with_capacity(normal.len());
-    let mut cross_offset: SmallVec<[f32; 8]> = SmallVec::with_capacity(normal.len());
-    let mut desired_main: SmallVec<[f32; 8]> = SmallVec::with_capacity(normal.len());
-    let mut is_fills: SmallVec<[bool; 8]> = SmallVec::with_capacity(normal.len());
-    let mut shrinks: SmallVec<[f32; 8]> = SmallVec::with_capacity(normal.len());
-    let mut margins: SmallVec<[f32; 8]> = SmallVec::with_capacity(normal.len());
-    let mut min_mains: SmallVec<[f32; 8]> = SmallVec::with_capacity(normal.len());
-
     match dir {
-        // Width (cross) is resolved first: it governs content wrapping and therefore height.
         Direction::Vertical => {
-            for &child in &normal {
+            for &child in normal {
                 let (m, width_intent) = {
                     let n = arena.get(child);
                     (n.style.margin, n.style.width)
                 };
                 let intrinsic_cross = if width_intent.is_fit() || width_intent.is_fold() {
-                    // Fit cross clamps to the content box: an ancestor boundary
-                    // reaches every descendant, so fit children wrap lines
-                    // instead of widening past the parent (unbounded parents
-                    // probe unbounded, which is max-content by definition).
-                    // Fold reports min-content here for the same reason: it
-                    // must never widen the parent, only fold at its box.
                     let probe = Constraints::loose(content_w, f32::INFINITY);
                     compute_intrinsic_with_constraints(arena, child, probe, false).width
                 } else {
@@ -196,10 +189,8 @@ fn perform_node_layout(
                         end: m.right,
                     },
                 );
-                cross_content.push(content);
-                cross_offset.push(pad.left + offset);
-
-                // Height is measured against the final width, never the parent width.
+                prep.cross_content.push(content);
+                prep.cross_offset.push(pad.left + offset);
                 let d = compute_child_desired(
                     arena,
                     child,
@@ -210,19 +201,16 @@ fn perform_node_layout(
                 let block_floor = compute_min_size(arena, child, Direction::Vertical)
                     + arena.get(child).style.margin.vertical();
                 let n = arena.get(child);
-                desired_main.push(d.height + n.style.margin.vertical());
-                // Fold absorbs leftover like Fill on the main axis: it folds
-                // at whatever share it is given instead of sitting at
-                // min-content.
-                is_fills.push(n.style.height.is_fill() || n.style.height.is_fold());
-                shrinks.push(n.style.shrink);
-                margins.push(n.style.margin.vertical());
-                min_mains.push(block_floor);
+                prep.desired_main.push(d.height + n.style.margin.vertical());
+                prep.is_fills
+                    .push(n.style.height.is_fill() || n.style.height.is_fold());
+                prep.shrinks.push(n.style.shrink);
+                prep.margins.push(n.style.margin.vertical());
+                prep.min_mains.push(block_floor);
             }
         }
-        // Width (main) is allocated first; height (cross) wraps at the assigned width.
         Direction::Horizontal => {
-            for &child in &normal {
+            for &child in normal {
                 let d = compute_child_desired(
                     arena,
                     child,
@@ -232,200 +220,237 @@ fn perform_node_layout(
                 );
                 let is_fold = arena.get(child).style.width.is_fold();
                 let margin_h = arena.get(child).style.margin.horizontal();
-                // Fold yields to its siblings unconditionally: it can always
-                // fold (emergency mid-word breaks), so no content floor may
-                // inflate it past its assigned share. Without this the floor
-                // (longest word) wins over the share via `max(per_fill,
-                // floor)` and unspaced words never fold — it overflows on
-                // one line instead.
                 let inline_floor = if is_fold {
                     margin_h
                 } else {
                     compute_min_size(arena, child, Direction::Horizontal) + margin_h
                 };
                 let n = arena.get(child);
-                desired_main.push(d.width + n.style.margin.horizontal());
-                // Fold absorbs leftover like Fill (see the vertical branch).
-                is_fills.push(n.style.width.is_fill() || n.style.width.is_fold());
-                shrinks.push(n.style.shrink);
-                margins.push(n.style.margin.horizontal());
-                min_mains.push(inline_floor);
-                cross_content.push(0.0);
-                cross_offset.push(0.0);
+                prep.desired_main
+                    .push(d.width + n.style.margin.horizontal());
+                prep.is_fills
+                    .push(n.style.width.is_fill() || n.style.width.is_fold());
+                prep.shrinks.push(n.style.shrink);
+                prep.margins.push(n.style.margin.horizontal());
+                prep.min_mains.push(inline_floor);
+                prep.cross_content.push(0.0);
+                prep.cross_offset.push(0.0);
             }
         }
     }
+    prep
+}
 
-    // Wrapping containers place line-by-line (rows) or column-by-column instead
-    // of the single-line path below. Unbounded wrapping degrades to single-line:
-    // with no boundary there is nothing to break against.
-    let wrapped_h = dir == Direction::Horizontal && wrapping && content_w.is_finite();
-    let wrapped_v = dir == Direction::Vertical && wrapping && content_h.is_finite();
-    // End of the flow along the main axis: collapsed (zero-size) nodes slot
-    // here so they can grow back in place.
-    let flow_end: f32;
-    if wrapped_h {
-        flow_end = layout_wrapped_horizontal(
-            arena,
-            WrapLayout {
-                normal: &normal,
-                desired: &desired_main,
-                is_fill: &is_fills,
-                shrink: &shrinks,
-                margins: &margins,
-                min_sizes: &min_mains,
-                content_w,
-                content_h,
-                pad,
-                align,
-                dist,
-                gap_main,
-                gap_cross,
-            },
-            result,
-            node_abs,
-        );
-    } else if wrapped_v {
-        flow_end = layout_wrapped_vertical(
-            arena,
-            WrapLayout {
-                normal: &normal,
-                desired: &desired_main,
-                is_fill: &is_fills,
-                shrink: &shrinks,
-                margins: &margins,
-                min_sizes: &min_mains,
-                content_w,
-                content_h,
-                pad,
-                align,
-                dist,
-                gap_main,
-                gap_cross,
-            },
-            result,
-            node_abs,
-        );
-    } else {
-        let plan = allocate_main_axis(
-            avail_main,
-            gap,
-            dist,
-            &MainAxisItems {
-                desired: &desired_main,
-                is_fill: &is_fills,
-                shrink: &shrinks,
-                margins: &margins,
-                min_sizes: &min_mains,
-            },
-        );
+struct SingleLine<'a> {
+    normal: &'a [NodeId],
+    dir: Direction,
+    align: Alignment,
+    pad: Padding,
+    content: (f32, f32),
+    avail_main: f32,
+    dist: Distribution,
+    gap: Gap,
+    prep: &'a AxisPrep,
+}
 
-        if dir == Direction::Horizontal {
-            for (i, &child) in normal.iter().enumerate() {
-                let assigned_w = (plan.sizes[i] - margins[i]).max(0.0);
-                let (m, height_intent) = {
-                    let n = arena.get(child);
-                    (n.style.margin, n.style.height)
-                };
-                let intrinsic_cross = if height_intent.is_fit() {
-                    compute_child_desired(
-                        arena,
-                        child,
-                        Constraints::tight_width(assigned_w),
-                        None,
-                        None,
-                    )
-                    .height
-                } else {
-                    0.0
-                };
-                let (content, offset) = resolve_child_cross(
-                    align,
-                    content_h,
-                    height_intent,
-                    intrinsic_cross,
-                    CrossMargins {
-                        start: m.top,
-                        end: m.bottom,
-                    },
-                );
-                cross_content[i] = content;
-                cross_offset[i] = pad.top + offset;
-            }
-        }
-
-        let total_used = if !plan.sizes.is_empty() {
-            plan.sizes.iter().sum::<f32>() + (plan.sizes.len() - 1) as f32 * plan.gap_px
-        } else {
-            0.0
-        };
-
-        let mut cursor = match dist {
-            Distribution::Center if avail_main.is_finite() => {
-                ((avail_main - total_used) * 0.5).max(0.0)
-            }
-            Distribution::End if avail_main.is_finite() => (avail_main - total_used).max(0.0),
-            _ => 0.0,
-        };
-
+fn place_single_line(
+    arena: &mut TreeArena,
+    line: SingleLine<'_>,
+    result: &mut LayoutResult,
+    node_abs: Point,
+) -> f32 {
+    let SingleLine {
+        normal,
+        dir,
+        align,
+        pad,
+        content: (content_w, content_h),
+        avail_main,
+        dist,
+        gap,
+        prep,
+    } = line;
+    let plan = allocate_main_axis(
+        avail_main,
+        gap,
+        dist,
+        &MainAxisItems {
+            desired: &prep.desired_main,
+            is_fill: &prep.is_fills,
+            shrink: &prep.shrinks,
+            margins: &prep.margins,
+            min_sizes: &prep.min_mains,
+        },
+    );
+    let mut cross_content = prep.cross_content.clone();
+    let mut cross_offset = prep.cross_offset.clone();
+    if dir == Direction::Horizontal {
         for (i, &child) in normal.iter().enumerate() {
-            let main_alloc = plan.sizes[i];
-            let main_m_start = {
+            let assigned_w = (plan.sizes[i] - prep.margins[i]).max(0.0);
+            let (m, height_intent) = {
                 let n = arena.get(child);
-                match dir {
-                    Direction::Horizontal => n.style.margin.left,
-                    Direction::Vertical => n.style.margin.top,
-                }
+                (n.style.margin, n.style.height)
             };
-            let content_cross = cross_content[i].max(0.0);
-            let offset_cross = cross_offset[i];
-            let main_len = (main_alloc - margins[i]).max(0.0);
-
-            let rect = match dir {
-                Direction::Horizontal => ResolvedRect::new(
-                    pad.left + cursor + main_m_start,
-                    offset_cross,
-                    main_len,
-                    content_cross,
-                ),
-                Direction::Vertical => ResolvedRect::new(
-                    offset_cross,
-                    pad.top + cursor + main_m_start,
-                    content_cross,
-                    main_len,
-                ),
+            let intrinsic_cross = if height_intent.is_fit() {
+                compute_child_desired(
+                    arena,
+                    child,
+                    Constraints::tight_width(assigned_w),
+                    None,
+                    None,
+                )
+                .height
+            } else {
+                0.0
             };
-
-            cursor += main_alloc + plan.gap_px;
-            place_child(arena, child, rect);
-            layout_node_full(
-                arena,
-                child,
-                Constraints::tight(rect.width, rect.height),
-                result,
-                node_abs,
+            let (content, offset) = resolve_child_cross(
+                align,
+                content_h,
+                height_intent,
+                intrinsic_cross,
+                CrossMargins {
+                    start: m.top,
+                    end: m.bottom,
+                },
             );
+            cross_content[i] = content;
+            cross_offset[i] = pad.top + offset;
         }
-        flow_end = cursor;
-    } // end single-line placement
+    }
+    let total_used = if !plan.sizes.is_empty() {
+        plan.sizes.iter().sum::<f32>() + (plan.sizes.len() - 1) as f32 * plan.gap_px
+    } else {
+        0.0
+    };
+    let mut cursor = match dist {
+        Distribution::Center if avail_main.is_finite() => {
+            ((avail_main - total_used) * 0.5).max(0.0)
+        }
+        Distribution::End if avail_main.is_finite() => (avail_main - total_used).max(0.0),
+        _ => 0.0,
+    };
+    place_main_children(
+        arena,
+        MainPlacement {
+            normal,
+            dir,
+            pad,
+            plan: &plan,
+            prep,
+            cross_content: &cross_content,
+            cross_offset: &cross_offset,
+            cursor,
+        },
+        result,
+        node_abs,
+    )
+}
 
-    // Collapsed nodes hold a zero-sized slot at the end of the flow so they can grow back in place.
-    for &child in &collapsed {
+struct MainPlacement<'a> {
+    normal: &'a [NodeId],
+    dir: Direction,
+    pad: Padding,
+    plan: &'a MainAllocPlan,
+    prep: &'a AxisPrep,
+    cross_content: &'a [f32],
+    cross_offset: &'a [f32],
+    cursor: f32,
+}
+
+fn place_main_children(
+    arena: &mut TreeArena,
+    place: MainPlacement<'_>,
+    result: &mut LayoutResult,
+    node_abs: Point,
+) -> f32 {
+    let MainPlacement {
+        normal,
+        dir,
+        pad,
+        plan,
+        prep,
+        cross_content,
+        cross_offset,
+        mut cursor,
+    } = place;
+    for (i, &child) in normal.iter().enumerate() {
+        let main_alloc = plan.sizes[i];
+        let main_m_start = {
+            let n = arena.get(child);
+            match dir {
+                Direction::Horizontal => n.style.margin.left,
+                Direction::Vertical => n.style.margin.top,
+            }
+        };
+        let content_cross = cross_content[i].max(0.0);
+        let offset_cross = cross_offset[i];
+        let main_len = (main_alloc - prep.margins[i]).max(0.0);
+        let rect = match dir {
+            Direction::Horizontal => ResolvedRect::new(
+                pad.left + cursor + main_m_start,
+                offset_cross,
+                main_len,
+                content_cross,
+            ),
+            Direction::Vertical => ResolvedRect::new(
+                offset_cross,
+                pad.top + cursor + main_m_start,
+                content_cross,
+                main_len,
+            ),
+        };
+        cursor += main_alloc + plan.gap_px;
+        place_child(arena, child, rect);
+        layout_node_full(
+            arena,
+            child,
+            Constraints::tight(rect.width, rect.height),
+            result,
+            node_abs,
+        );
+    }
+    cursor
+}
+
+struct CollapsedFlow {
+    dir: Direction,
+    pad: Padding,
+    flow_end: f32,
+}
+
+fn place_collapsed(
+    arena: &mut TreeArena,
+    collapsed: &[NodeId],
+    flow: CollapsedFlow,
+    result: &mut LayoutResult,
+    node_abs: Point,
+) {
+    let CollapsedFlow { dir, pad, flow_end } = flow;
+    for &child in collapsed {
         let rect = match dir {
             Direction::Vertical => ResolvedRect::new(pad.left, pad.top + flow_end, 0.0, 0.0),
             Direction::Horizontal => ResolvedRect::new(pad.left + flow_end, pad.top, 0.0, 0.0),
         };
         place_child(arena, child, rect);
-
-        // A collapsed node contributes no size. This used to measure the interior anyway while
-        // an animated render box was still away from zero, so that content could be clipped away
-        // rather than vanish; with no second box there is nothing to clip against, so a collapse
-        // is a real collapse.
-        let (cw, ch) = (0.0, 0.0);
-        layout_node_full(arena, child, Constraints::tight(cw, ch), result, node_abs);
+        layout_node_full(arena, child, Constraints::tight(0.0, 0.0), result, node_abs);
     }
+}
 
-    for &child in &absolute {
+struct AbsoluteBox {
+    content: (f32, f32),
+    pad: Padding,
+}
+
+fn place_absolute(
+    arena: &mut TreeArena,
+    absolute: &[NodeId],
+    bx: AbsoluteBox,
+    result: &mut LayoutResult,
+    node_abs: Point,
+) {
+    let (content_w, content_h) = bx.content;
+    let pad = bx.pad;
+    for &child in absolute {
         let d = compute_child_desired(
             arena,
             child,
@@ -435,8 +460,6 @@ fn perform_node_layout(
         );
         let slot =
             resolve_absolute_child(arena.get(child), content_w, content_h, d.width, d.height);
-        // Absolute children anchor to the padding box: the slot resolves in
-        // content space, then shifts by the padding origin.
         let rect = ResolvedRect::new(pad.left + slot.x, pad.top + slot.y, slot.width, slot.height);
         place_child(arena, child, rect);
         layout_node_full(
@@ -447,14 +470,33 @@ fn perform_node_layout(
             node_abs,
         );
     }
+}
 
+struct FinalizeInput<'a> {
+    arena: &'a mut TreeArena,
+    node_id: NodeId,
+    w: f32,
+    h: f32,
+    node_abs: Point,
+    constraints: Constraints,
+    result: &'a mut LayoutResult,
+}
+
+fn finalize_layout(input: FinalizeInput<'_>) {
+    let FinalizeInput {
+        arena,
+        node_id,
+        w,
+        h,
+        node_abs,
+        constraints,
+        result,
+    } = input;
     let prev = arena.get(node_id).resolved_rect;
     let final_rect = ResolvedRect::new(prev.x, prev.y, w, h);
     let is_boundary = arena.get(node_id).is_layout_boundary();
     let is_root = arena.parent(node_id).is_none();
-
     let abs_rect = ResolvedRect::new(node_abs.x, node_abs.y, w, h);
-
     if arena.get(node_id).resolved_rect != final_rect {
         arena.get_mut(node_id).resolved_rect = final_rect;
         arena.bump_tx_frame();
@@ -465,10 +507,7 @@ fn perform_node_layout(
     root.state.core.cache.store_layout(constraints, final_rect);
     root.state.core.dirty.remove(DirtyFlags::LAYOUT);
     root.state.core.dirty.remove(DirtyFlags::MEASURE);
-
     if is_root {
-        // The root recomputes on every window resize; attributing it would drown the
-        // "what below the root recomputed" signal, so only the flag is kept.
         result.mark_laid_out();
     } else {
         result.record_recomputed(abs_rect);
@@ -476,6 +515,166 @@ fn perform_node_layout(
     if is_boundary && !is_root {
         result.record_boundary(abs_rect);
     }
+}
+
+struct WrappedFlow<'a> {
+    normal: &'a [NodeId],
+    prep: &'a AxisPrep,
+    content: (f32, f32),
+    pad: Padding,
+    align: Alignment,
+    dist: Distribution,
+    gap_main: f32,
+    gap_cross: f32,
+    horizontal: bool,
+}
+
+fn place_wrapped(
+    arena: &mut TreeArena,
+    flow: WrappedFlow<'_>,
+    result: &mut LayoutResult,
+    node_abs: Point,
+) -> f32 {
+    let WrappedFlow {
+        normal,
+        prep,
+        content: (content_w, content_h),
+        pad,
+        align,
+        dist,
+        gap_main,
+        gap_cross,
+        horizontal,
+    } = flow;
+    let layout = WrapLayout {
+        normal,
+        desired: &prep.desired_main,
+        is_fill: &prep.is_fills,
+        shrink: &prep.shrinks,
+        margins: &prep.margins,
+        min_sizes: &prep.min_mains,
+        content_w,
+        content_h,
+        pad,
+        align,
+        dist,
+        gap_main,
+        gap_cross,
+    };
+    if horizontal {
+        layout_wrapped_horizontal(arena, layout, result, node_abs)
+    } else {
+        layout_wrapped_vertical(arena, layout, result, node_abs)
+    }
+}
+
+fn perform_node_layout(
+    arena: &mut TreeArena,
+    node_id: NodeId,
+    constraints: Constraints,
+    result: &mut LayoutResult,
+    parent_abs: Point,
+) {
+    let (w, h) = resolve_node_bounds(arena, node_id, constraints);
+    let resize_window = arena.resize_window_active();
+    refit_leaf_to_width(arena, node_id, w, resize_window);
+    let pad = arena.get(node_id).style.padding;
+    let (content_w, content_h) = (
+        (w - pad.horizontal()).max(0.0),
+        (h - pad.vertical()).max(0.0),
+    );
+    let ChildBuckets {
+        normal,
+        absolute,
+        collapsed,
+    } = classify_children(arena, node_id);
+    let (dir, gap, align, dist, flow_wrap) = {
+        let l = arena.get(node_id).style.layout;
+        (l.direction, l.gap, l.alignment, l.distribution, l.flow_wrap)
+    };
+    let gap_main = gap.main_px();
+    let gap_cross = gap.cross_px();
+    let wrapping = flow_wrap == FlowWrap::Wrap;
+    let avail_main = match dir {
+        Direction::Horizontal => content_w,
+        Direction::Vertical => content_h,
+    };
+    let node_abs = Point::new(
+        parent_abs.x + arena.get(node_id).resolved_rect.x,
+        parent_abs.y + arena.get(node_id).resolved_rect.y,
+    );
+    let prep = prepare_axis(AxisInput {
+        arena,
+        normal: &normal,
+        dir,
+        content: (content_w, content_h),
+        pad,
+        align,
+    });
+    let wrapped_h = dir == Direction::Horizontal && wrapping && content_w.is_finite();
+    let wrapped_v = dir == Direction::Vertical && wrapping && content_h.is_finite();
+    let flow_end = if wrapped_h || wrapped_v {
+        place_wrapped(
+            arena,
+            WrappedFlow {
+                normal: &normal,
+                prep: &prep,
+                content: (content_w, content_h),
+                pad,
+                align,
+                dist,
+                gap_main,
+                gap_cross,
+                horizontal: wrapped_h,
+            },
+            result,
+            node_abs,
+        )
+    } else {
+        place_single_line(
+            arena,
+            SingleLine {
+                normal: &normal,
+                dir,
+                align,
+                pad,
+                content: (content_w, content_h),
+                avail_main,
+                dist,
+                gap,
+                prep: &prep,
+            },
+            result,
+            node_abs,
+        )
+    };
+    place_collapsed(
+        arena,
+        &collapsed,
+        CollapsedFlow { dir, pad, flow_end },
+        result,
+        node_abs,
+    );
+    place_absolute(
+        arena,
+        &absolute,
+        AbsoluteBox {
+            content: (content_w, content_h),
+            pad,
+        },
+        result,
+        node_abs,
+    );
+
+    finalize_layout(FinalizeInput {
+        arena,
+        node_id,
+        w,
+        h,
+        node_abs,
+        constraints,
+        result,
+    });
 }
 
 fn resolve_node_bounds(
