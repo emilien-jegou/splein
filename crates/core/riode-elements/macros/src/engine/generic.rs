@@ -1,7 +1,8 @@
 // Responsibility: Uniform lowering for every lowercase tag: `tag::build()` plus attribute setters and child wiring.
 
-use super::ast::{condition_expression, node_name_string, EngineContext};
+use super::ast::{condition_expression, node_name_string, Element, EngineContext};
 use super::children::children_segments_vec;
+use super::flow::FlowTables;
 use super::prop_value::lower as lower_prop_value;
 use crate::primitives::attr::{attr_method, attr_value, strip_braces};
 use proc_macro2::TokenStream as TokenStream2;
@@ -177,81 +178,87 @@ fn lower_conditional_attributes(
     Ok(lowered)
 }
 
-pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
-    let tag = node_name_string(cx.el.name());
-    let tag_ident = format_ident!("{}", tag);
+struct AttributeScan {
+    src_lit: Option<String>,
+    prop_types: Vec<syn::Ident>,
+    exposed_values: HashMap<String, TokenStream2>,
+}
 
-    let mut src_lit: Option<String> = None;
+fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
+    let mut scan = AttributeScan {
+        src_lit: None,
+        prop_types: Vec::new(),
+        exposed_values: HashMap::new(),
+    };
     let mut seen_props = std::collections::HashSet::new();
-    let mut prop_types = Vec::new();
-    let mut exposed_values = HashMap::new();
-    for a in cx.el.attributes() {
-        if let NodeAttribute::Attribute(attr) = a {
-            let key = node_name_string(&attr.key);
-            reject_longhand(&tag, &key, &attr.key)?;
-            if let Some(name) = key.strip_prefix('@') {
-                if !matches!(tag.as_str(), "g" | "group" | "text") {
-                    return Err(syn::Error::new_spanned(
-                        &attr.key,
-                        "view!: exposed attributes are unsupported on this element",
-                    ));
-                }
-                if !is_prop_name(name) {
-                    return Err(syn::Error::new_spanned(
-                        &attr.key,
-                        "view!: exposed attribute names must be snake_case identifiers after `@`",
-                    ));
-                }
-                if exposed_values
-                    .insert(name.to_owned(), attr_value(name, attr))
-                    .is_some()
-                {
-                    return Err(syn::Error::new_spanned(
-                        &attr.key,
-                        format!("view!: exposed attribute `@{name}` is assigned more than once"),
-                    ));
-                }
-                continue;
+    for a in el.attributes() {
+        let NodeAttribute::Attribute(attr) = a else {
+            continue;
+        };
+        let key = node_name_string(&attr.key);
+        reject_longhand(tag, &key, &attr.key)?;
+        if let Some(name) = key.strip_prefix('@') {
+            if !matches!(tag, "g" | "group" | "text") {
+                return Err(syn::Error::new_spanned(
+                    &attr.key,
+                    "view!: exposed attributes are unsupported on this element",
+                ));
             }
-            let method_name = attr_method(&key);
-            let is_builtin = is_group_builtin(&key) || is_group_builtin(&method_name);
-            let is_named_prop = (matches!(tag.as_str(), "g" | "group") && !is_builtin)
-                || (tag == "text" && is_text_named_prop(&key));
-            if is_named_prop {
-                if !is_prop_name(&key) {
-                    return Err(syn::Error::new_spanned(
-                        &attr.key,
-                        "view!: named prop names must be snake_case Rust identifiers",
-                    ));
-                }
-                if !seen_props.insert(key.clone()) {
-                    return Err(syn::Error::new_spanned(
-                        &attr.key,
-                        format!("view!: prop `{key}` is assigned more than once in this scope"),
-                    ));
-                }
-                if matches!(tag.as_str(), "g" | "group") {
-                    prop_types.push(format_ident!("{}", key));
-                }
+            if !is_prop_name(name) {
+                return Err(syn::Error::new_spanned(
+                    &attr.key,
+                    "view!: exposed attribute names must be snake_case identifiers after `@`",
+                ));
             }
-            if matches!(key.as_str(), "src" | "source" | "graphic") {
-                if let Some(s) = extract_literal_str(attr) {
-                    src_lit = Some(s);
-                }
+            if scan
+                .exposed_values
+                .insert(name.to_owned(), attr_value(name, attr))
+                .is_some()
+            {
+                return Err(syn::Error::new_spanned(
+                    &attr.key,
+                    format!("view!: exposed attribute `@{name}` is assigned more than once"),
+                ));
+            }
+            continue;
+        }
+        let method_name = attr_method(&key);
+        let is_builtin = is_group_builtin(&key) || is_group_builtin(&method_name);
+        let is_named_prop = (matches!(tag, "g" | "group") && !is_builtin)
+            || (tag == "text" && is_text_named_prop(&key));
+        if is_named_prop {
+            if !is_prop_name(&key) {
+                return Err(syn::Error::new_spanned(
+                    &attr.key,
+                    "view!: named prop names must be snake_case Rust identifiers",
+                ));
+            }
+            if !seen_props.insert(key.clone()) {
+                return Err(syn::Error::new_spanned(
+                    &attr.key,
+                    format!("view!: prop `{key}` is assigned more than once in this scope"),
+                ));
+            }
+            if matches!(tag, "g" | "group") {
+                scan.prop_types.push(format_ident!("{}", key));
+            }
+        }
+        if matches!(key.as_str(), "src" | "source" | "graphic") {
+            if let Some(s) = extract_literal_str(attr) {
+                scan.src_lit = Some(s);
             }
         }
     }
+    Ok(scan)
+}
 
-    let mut out = quote! { #tag_ident::build() };
-    let mut prop_checks = Vec::new();
-    for prop in &prop_types {
-        prop_checks.push(prop_name_check(prop));
-    }
+fn exclusivity_checks(prop_types: &[syn::Ident]) -> Vec<TokenStream2> {
+    let mut checks = Vec::new();
     for left in 0..prop_types.len() {
         for right in (left + 1)..prop_types.len() {
             let lhs = &prop_types[left];
             let rhs = &prop_types[right];
-            prop_checks.push(quote! {
+            checks.push(quote! {
                 const _: () = {
                     const fn same_group(a: &str, b: &str) -> bool {
                         let a = a.as_bytes();
@@ -282,11 +289,20 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
             });
         }
     }
+    checks
+}
 
+fn apply_attributes(
+    tag: &str,
+    tag_ident: &syn::Ident,
+    el: &Element,
+    scan: &AttributeScan,
+) -> syn::Result<(TokenStream2, Vec<TokenStream2>)> {
+    let mut out = quote! { #tag_ident::build() };
     let mut conditional_prop_checks = Vec::new();
-    for a in cx.el.attributes() {
+    for a in el.attributes() {
         if let NodeAttribute::Conditional(conditional) = a {
-            if !matches!(tag.as_str(), "g" | "group" | "text") {
+            if !matches!(tag, "g" | "group" | "text") {
                 return Err(syn::Error::new_spanned(
                     conditional,
                     "view!: conditional declarations are unsupported on this element",
@@ -294,9 +310,9 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
             }
             let lowered = lower_conditional_attributes(
                 &[NodeAttribute::Conditional(conditional.clone())],
-                &tag,
+                tag,
                 None,
-                &exposed_values,
+                &scan.exposed_values,
                 &mut conditional_prop_checks,
             )?;
             for operation in lowered {
@@ -304,101 +320,128 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
             }
             continue;
         }
-        if let NodeAttribute::Attribute(attr) = a {
-            let key = node_name_string(&attr.key);
-            if let Some(name) = key.strip_prefix('@') {
-                let name_lit = syn::LitStr::new(name, attr.key.span());
-                let value = attr_value(name, attr);
-                out = quote! { #out.expose(#name_lit, #value) };
-                continue;
-            }
-            let method_name = attr_method(&key);
-            let is_builtin = is_group_builtin(&key) || is_group_builtin(&method_name);
-            if matches!(tag.as_str(), "g" | "group") && !is_builtin {
-                if !is_prop_name(&key) {
-                    return Err(syn::Error::new_spanned(
-                        &attr.key,
-                        "view!: named prop names must be snake_case Rust identifiers",
-                    ));
-                }
-                let prop = format_ident!("{}", key);
-                let value = lower_prop_value(&tag, &key, attr)?;
-                out = quote! { #out.prop::<#prop>(#value) };
-                continue;
-            }
-            if tag == "text" && is_text_named_prop(&key) {
-                let prop = format_ident!("{}", key);
-                let value = lower_prop_value(&tag, &key, attr)?;
-                out = quote! { #out.prop::<#prop>(#value) };
-                continue;
-            }
-            let method = format_ident!("{}", attr_method(&key));
-            let val = if matches!(attr.possible_value, KeyedAttributeValue::None) {
-                match key.as_str() {
-                    "col" | "row" => quote! {},
-                    _ => quote! { true },
-                }
-            } else if !is_builtin_element(&tag)
-                && matches!(
-                    crate::primitives::attr::attr_expr(attr),
-                    Some(syn::Expr::Lit(syn::ExprLit {
-                        lit: syn::Lit::Str(_),
-                        ..
-                    }))
-                )
-            {
-                let parser = format_ident!("__parse_{}", method);
-                let value = attr_value(&key, attr);
-                quote! { const { #tag_ident::Element::#parser(#value) } }
-            } else if let Some(s) = &src_lit {
-                if matches!(key.as_str(), "src" | "source" | "graphic") {
-                    quote! { ::riode::bake_src!(#s) }
-                } else {
-                    lower_prop_value(&tag, &key, attr)?
-                }
-            } else {
-                lower_prop_value(&tag, &key, attr)?
-            };
-            if matches!(attr.possible_value, KeyedAttributeValue::None)
-                && matches!(key.as_str(), "col" | "row")
-            {
-                out = quote! { #out.#method() };
-            } else {
-                out = quote! { #out.#method(#val) };
-            }
+        let NodeAttribute::Attribute(attr) = a else {
+            continue;
+        };
+        let key = node_name_string(&attr.key);
+        if let Some(name) = key.strip_prefix('@') {
+            let name_lit = syn::LitStr::new(name, attr.key.span());
+            let value = attr_value(name, attr);
+            out = quote! { #out.expose(#name_lit, #value) };
+            continue;
         }
-    }
-
-    if !cx.el.children.is_empty() {
-        let has_control = cx.el.children.iter().any(super::children::is_control_child);
-        let all_text = cx
-            .el
-            .children
-            .iter()
-            .all(|c| matches!(c, Node::Text(_) | Node::Block(_)));
-
-        if all_text && !has_control {
-            for child in &cx.el.children {
-                let val = match child {
-                    Node::Text(t) => {
-                        let s = t.value_string();
-                        quote! { #s }
-                    }
-                    Node::Block(b) => match b {
-                        rstml::node::NodeBlock::ValidBlock(blk) => strip_braces(blk),
-                        other => quote! { #other },
-                    },
-                    _ => unreachable!(),
-                };
-                out = quote! { #out.child(#val) };
+        let method_name = attr_method(&key);
+        let is_builtin = is_group_builtin(&key) || is_group_builtin(&method_name);
+        if matches!(tag, "g" | "group") && !is_builtin {
+            if !is_prop_name(&key) {
+                return Err(syn::Error::new_spanned(
+                    &attr.key,
+                    "view!: named prop names must be snake_case Rust identifiers",
+                ));
             }
+            let prop = format_ident!("{}", key);
+            let value = lower_prop_value(tag, &key, attr)?;
+            out = quote! { #out.prop::<#prop>(#value) };
+            continue;
+        }
+        if tag == "text" && is_text_named_prop(&key) {
+            let prop = format_ident!("{}", key);
+            let value = lower_prop_value(tag, &key, attr)?;
+            out = quote! { #out.prop::<#prop>(#value) };
+            continue;
+        }
+        let method = format_ident!("{}", attr_method(&key));
+        let val = attribute_value(tag, tag_ident, attr, scan.src_lit.as_ref())?;
+        if matches!(attr.possible_value, KeyedAttributeValue::None)
+            && matches!(key.as_str(), "col" | "row")
+        {
+            out = quote! { #out.#method() };
         } else {
-            let kids = children_segments_vec(&cx.el.children, cx.flow)?;
-            out = quote! { #out.child_segments(#kids) };
+            out = quote! { #out.#method(#val) };
         }
     }
+    Ok((out, conditional_prop_checks))
+}
 
-    prop_checks.extend(conditional_prop_checks);
+fn attribute_value(
+    tag: &str,
+    tag_ident: &syn::Ident,
+    attr: &rstml::node::KeyedAttribute,
+    src_lit: Option<&String>,
+) -> syn::Result<TokenStream2> {
+    let key = node_name_string(&attr.key);
+    let key = key.as_str();
+    if matches!(attr.possible_value, KeyedAttributeValue::None) {
+        return Ok(match key {
+            "col" | "row" => quote! {},
+            _ => quote! { true },
+        });
+    }
+    if !is_builtin_element(tag)
+        && matches!(
+            crate::primitives::attr::attr_expr(attr),
+            Some(syn::Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(_),
+                ..
+            }))
+        )
+    {
+        let parser = format_ident!("__parse_{}", attr_method(key));
+        let value = attr_value(key, attr);
+        return Ok(quote! { const { #tag_ident::Element::#parser(#value) } });
+    }
+    if let Some(s) = src_lit {
+        if matches!(key, "src" | "source" | "graphic") {
+            return Ok(quote! { ::riode::bake_src!(#s) });
+        }
+    }
+    lower_prop_value(tag, key, attr)
+}
+
+fn append_children(
+    out: TokenStream2,
+    el: &Element,
+    flow: &FlowTables,
+) -> syn::Result<TokenStream2> {
+    if el.children.is_empty() {
+        return Ok(out);
+    }
+    let has_control = el.children.iter().any(super::children::is_control_child);
+    let all_text = el
+        .children
+        .iter()
+        .all(|c| matches!(c, Node::Text(_) | Node::Block(_)));
+    if all_text && !has_control {
+        let mut out = out;
+        for child in &el.children {
+            let val = match child {
+                Node::Text(t) => {
+                    let s = t.value_string();
+                    quote! { #s }
+                }
+                Node::Block(b) => match b {
+                    rstml::node::NodeBlock::ValidBlock(blk) => strip_braces(blk),
+                    other => quote! { #other },
+                },
+                _ => unreachable!(),
+            };
+            out = quote! { #out.child(#val) };
+        }
+        return Ok(out);
+    }
+    let kids = children_segments_vec(&el.children, flow)?;
+    Ok(quote! { #out.child_segments(#kids) })
+}
+
+pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
+    let tag = node_name_string(cx.el.name());
+    let tag_ident = format_ident!("{}", tag);
+    let scan = scan_attributes(&tag, cx.el)?;
+    let mut prop_checks: Vec<TokenStream2> = scan.prop_types.iter().map(prop_name_check).collect();
+    prop_checks.extend(exclusivity_checks(&scan.prop_types));
+    let (out, conditional_checks) = apply_attributes(&tag, &tag_ident, cx.el, &scan)?;
+    let out = append_children(out, cx.el, cx.flow)?;
+    prop_checks.extend(conditional_checks);
     if prop_checks.is_empty() {
         Ok(out)
     } else {

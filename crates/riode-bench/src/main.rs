@@ -320,15 +320,15 @@ fn run() -> Result<(), String> {
                         let latest = groups.last().ok_or_else(|| {
                             format!("no complete repetition group found for scenario {scenario:?}")
                         })?;
-                        print_scenario_stats(
-                            &session,
+                        print_scenario_stats(ScenarioReport {
+                            session: &session,
                             scenario,
-                            latest,
-                            &metrics,
-                            &scenario_definition.primary_metric,
-                            &scenario_parameters,
+                            run_ids: latest,
+                            requested_metrics: &metrics,
+                            primary_metric: &scenario_definition.primary_metric,
+                            scenario_parameters: &scenario_parameters,
                             metrics_were_selected,
-                        )?;
+                        })?;
                     }
                     Some("@last") => {
                         let groups =
@@ -1206,15 +1206,314 @@ fn print_all_stats(
     Ok(())
 }
 
-fn print_scenario_stats(
-    session: &StoreSession,
-    scenario: &str,
-    run_ids: &[String],
-    requested_metrics: &[String],
-    primary_metric: &config::PrimaryMetric,
-    scenario_parameters: &BTreeMap<String, config::ParameterValue>,
+struct ScenarioReport<'a> {
+    session: &'a StoreSession,
+    scenario: &'a str,
+    run_ids: &'a [String],
+    requested_metrics: &'a [String],
+    primary_metric: &'a config::PrimaryMetric,
+    scenario_parameters: &'a BTreeMap<String, config::ParameterValue>,
     metrics_were_selected: bool,
+}
+
+struct ScenarioHeader<'a> {
+    scenario: &'a str,
+    repetitions: usize,
+    sampled_frames: u64,
+    pacing_hz: u64,
+    vsync_budget_ns: Option<f64>,
+    primary_metric: &'a config::PrimaryMetric,
+    parameters: &'a BTreeMap<String, config::ParameterValue>,
+    first: &'a serde_json::Value,
+}
+
+fn print_scenario_header(header: &ScenarioHeader<'_>) {
+    let ScenarioHeader {
+        scenario,
+        repetitions,
+        sampled_frames,
+        pacing_hz,
+        vsync_budget_ns,
+        primary_metric,
+        parameters,
+        first,
+    } = header;
+    println!("Scenario: {scenario} [{}]", display_parameters(parameters));
+    println!(
+        "Runs: {repetitions} ({sampled_frames} sampled frames total) | Display V-Sync Target: {}",
+        vsync_budget_ns
+            .map(|budget| format!("{:.2} ms ({pacing_hz} Hz)", budget / 1_000_000.0))
+            .unwrap_or_else(|| "unavailable".into())
+    );
+    println!(
+        "Primary: {} ({})",
+        primary_metric.metric.id(),
+        primary_metric.statistic
+    );
+    println!(
+        "Revision: {}{}",
+        first["git_sha"].as_str().unwrap_or("unknown"),
+        if first["dirty_tree"] == true {
+            " [dirty]"
+        } else {
+            ""
+        }
+    );
+}
+
+fn select_frame_metrics<'a>(
+    requested: &'a [String],
+    demanded: &std::collections::HashSet<&str>,
+    metrics_were_selected: bool,
+) -> Vec<&'a str> {
+    let candidates = [
+        "frame.total_ns",
+        "frame.raster_ns",
+        "frame.present_interval_ns",
+    ];
+    if metrics_were_selected {
+        requested
+            .iter()
+            .filter(|metric| candidates.contains(&metric.as_str()))
+            .map(String::as_str)
+            .collect()
+    } else {
+        candidates
+            .iter()
+            .copied()
+            .filter(|metric| demanded.contains(metric))
+            .collect()
+    }
+}
+
+fn print_vsync_section(
+    session: &StoreSession,
+    store: &BenchStore,
+    run_ids: &[String],
+    sampled_frames: u64,
+    budget: f64,
 ) -> Result<(), String> {
+    let mut intervals = Vec::new();
+    for run_id in run_ids {
+        intervals.extend(session_metric_values(
+            session,
+            store,
+            run_id,
+            "frame.present_interval_ns",
+        )?);
+    }
+    if intervals.is_empty() {
+        return Ok(());
+    }
+    let missed = intervals.iter().filter(|value| **value > budget).count();
+    let hard_limit = budget * 1.5;
+    let hard_jank = intervals
+        .iter()
+        .filter(|value| **value > hard_limit)
+        .count();
+    println!(
+        "Missed V-Sync (> {:.2} ms): {missed} frames ({:.2}%)",
+        budget / 1_000_000.0,
+        missed as f64 * 100.0 / sampled_frames.max(1) as f64
+    );
+    println!(
+        "Hard Jank (> {:.2} ms): {hard_jank} frames ({:.2}%)",
+        hard_limit / 1_000_000.0,
+        hard_jank as f64 * 100.0 / sampled_frames.max(1) as f64
+    );
+    Ok(())
+}
+
+fn select_markers(
+    requested: &[String],
+    first: &serde_json::Value,
+    metrics_were_selected: bool,
+) -> Vec<String> {
+    if metrics_were_selected {
+        return requested
+            .iter()
+            .filter(|metric| metric.starts_with("marker."))
+            .cloned()
+            .collect();
+    }
+    first["demanded_markers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .map(|marker| format!("marker.{marker}"))
+        .collect()
+}
+
+fn collect_values(
+    session: &StoreSession,
+    store: &BenchStore,
+    run_ids: &[String],
+    metrics: &[String],
+) -> Result<BTreeMap<String, Vec<f64>>, String> {
+    let mut collected = BTreeMap::new();
+    for metric in metrics {
+        let mut values = Vec::new();
+        for run_id in run_ids {
+            values.extend(session_metric_values(session, store, run_id, metric)?);
+        }
+        if values.iter().any(|value| *value != 0.0) {
+            collected.insert(metric.clone(), values);
+        }
+    }
+    Ok(collected)
+}
+
+const SYSTEM_METRICS: &[&str] = &[
+    "system.process_start_to_first_render_ns",
+    "system.startup_logging_ns",
+    "system.startup_window_ns",
+    "system.startup_ui_build_ns",
+    "system.startup_backend_ns",
+    "system.startup_hot_reload_ns",
+    "system.startup_wgpu_instance_surface_ns",
+    "system.startup_adapter_selection_ns",
+    "system.startup_device_request_ns",
+    "system.startup_surface_setup_ns",
+    "system.startup_renderer_pipelines_ns",
+    "system.startup_renderer_resources_ns",
+    "system.startup_renderer_pipelines_gpu_bytes",
+    "system.startup_renderer_resources_gpu_bytes",
+    "system.process_gpu_bytes",
+    "system.process_cpu_user_ns",
+    "system.process_cpu_system_ns",
+    "system.process_cpu_utilization_pct",
+    "system.gpu_utilization_pct",
+];
+
+/// Peak RSS, peak PSS, and end USS across runs.
+type MemorySeries = (Vec<f64>, Vec<f64>, Vec<f64>);
+
+fn collect_memory_series(store: &BenchStore, run_ids: &[String]) -> Result<MemorySeries, String> {
+    let mut peak_rss = Vec::new();
+    let mut peak_pss = Vec::new();
+    let mut end_uss = Vec::new();
+    for run_id in run_ids {
+        let summary: serde_json::Value =
+            serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
+        if let Some(value) = summary["process_memory"]["peak_bytes"].as_u64() {
+            peak_rss.push(value as f64);
+        }
+        if let Some(value) = summary["process_memory"]["proportional_peak_bytes"].as_u64() {
+            peak_pss.push(value as f64);
+        }
+        if let Some(value) = summary["process_memory"]["unique_end_bytes"].as_u64() {
+            end_uss.push(value as f64);
+        }
+    }
+    Ok((peak_rss, peak_pss, end_uss))
+}
+
+fn print_hardware_footprint(system_values: &BTreeMap<String, Vec<f64>>, memory: &MemorySeries) {
+    let (peak_rss, peak_pss, end_uss) = memory;
+    println!("\n3. Hardware Footprint");
+    for (metric, label) in [
+        (
+            "system.process_start_to_first_render_ns",
+            "Process start → first render",
+        ),
+        ("system.startup_logging_ns", "Startup: logging"),
+        ("system.startup_window_ns", "Startup: event loop + window"),
+        ("system.startup_ui_build_ns", "Startup: initial UI build"),
+        ("system.startup_backend_ns", "Startup: backend init"),
+        ("system.startup_hot_reload_ns", "Startup: hot-reload setup"),
+        (
+            "system.startup_wgpu_instance_surface_ns",
+            "Startup: WGPU instance + surface",
+        ),
+        (
+            "system.startup_adapter_selection_ns",
+            "Startup: adapter selection",
+        ),
+        (
+            "system.startup_device_request_ns",
+            "Startup: device request",
+        ),
+        ("system.startup_surface_setup_ns", "Startup: surface setup"),
+        (
+            "system.startup_renderer_pipelines_ns",
+            "Startup: renderer pipelines",
+        ),
+        (
+            "system.startup_renderer_resources_ns",
+            "Startup: renderer resources",
+        ),
+        (
+            "system.startup_renderer_pipelines_gpu_bytes",
+            "Startup GPU: renderer pipelines",
+        ),
+        (
+            "system.startup_renderer_resources_gpu_bytes",
+            "Startup GPU: renderer resources",
+        ),
+        ("system.process_gpu_bytes", "Live GPU bytes"),
+        ("system.process_cpu_user_ns", "Process CPU user time"),
+        ("system.process_cpu_system_ns", "Process CPU system time"),
+        (
+            "system.process_cpu_utilization_pct",
+            "Process CPU utilization",
+        ),
+        (
+            "system.gpu_utilization_pct",
+            "GPU utilization (device-wide)",
+        ),
+    ] {
+        let Some(values) = system_values.get(metric) else {
+            continue;
+        };
+        let stats = distribution(values);
+        let unit = if metric.ends_with("_pct") {
+            "%"
+        } else if metric.ends_with("_bytes") {
+            "B"
+        } else {
+            "ms"
+        };
+        let value = if unit == "%" {
+            format!("{:.2}%", stats.p50)
+        } else if unit == "B" {
+            format!("{:.1} MiB", stats.p50 / 1_048_576.0)
+        } else {
+            format!("{:.2} ms", stats.p50 / 1_000_000.0)
+        };
+        println!("{label:<34} {value}");
+    }
+    if !peak_pss.is_empty() {
+        println!(
+            "Peak PSS Memory                  {:.1} MiB",
+            distribution(peak_pss).p50 / 1_048_576.0
+        );
+    }
+    if !end_uss.is_empty() {
+        println!(
+            "End USS Memory                   {:.1} MiB",
+            distribution(end_uss).p50 / 1_048_576.0
+        );
+    }
+    if !peak_rss.is_empty() {
+        let stats = distribution(peak_rss);
+        println!(
+            "Peak RSS Memory                  {:.1} MiB",
+            stats.p50 / 1_048_576.0
+        );
+    }
+}
+
+fn print_scenario_stats(report: ScenarioReport<'_>) -> Result<(), String> {
+    let ScenarioReport {
+        session,
+        scenario,
+        run_ids,
+        requested_metrics,
+        primary_metric,
+        scenario_parameters,
+        metrics_were_selected,
+    } = report;
     let store = session.store()?;
     let grouped_runs = repeated_run_group(session, run_ids)?;
     let ordered_run_ids = grouped_runs.values().cloned().collect::<Vec<_>>();
@@ -1231,31 +1530,16 @@ fn print_scenario_stats(
     let pacing_hz = first.metadata["pacing_hz"].as_u64().unwrap_or_default();
     let sampled_frames = repetitions as u64 * sample_frames;
     let vsync_budget_ns = (pacing_hz > 0).then(|| 1_000_000_000.0 / pacing_hz as f64);
-    println!(
-        "Scenario: {scenario} [{}]",
-        display_parameters(scenario_parameters)
-    );
-    println!(
-        "Runs: {repetitions} ({} sampled frames total) | Display V-Sync Target: {}",
+    print_scenario_header(&ScenarioHeader {
+        scenario,
+        repetitions,
         sampled_frames,
-        vsync_budget_ns
-            .map(|budget| format!("{:.2} ms ({pacing_hz} Hz)", budget / 1_000_000.0))
-            .unwrap_or_else(|| "unavailable".into())
-    );
-    println!(
-        "Primary: {} ({})",
-        primary_metric.metric.id(),
-        primary_metric.statistic
-    );
-    println!(
-        "Revision: {}{}",
-        first.metadata["git_sha"].as_str().unwrap_or("unknown"),
-        if first.metadata["dirty_tree"] == true {
-            " [dirty]"
-        } else {
-            ""
-        }
-    );
+        pacing_hz,
+        vsync_budget_ns,
+        primary_metric,
+        parameters: scenario_parameters,
+        first: &first.metadata,
+    });
 
     let demanded: std::collections::HashSet<_> = first.metadata["demanded_metrics"]
         .as_array()
@@ -1263,24 +1547,7 @@ fn print_scenario_stats(
         .flatten()
         .filter_map(serde_json::Value::as_str)
         .collect();
-    let frame_candidates = [
-        "frame.total_ns",
-        "frame.raster_ns",
-        "frame.present_interval_ns",
-    ];
-    let frame_metrics = if metrics_were_selected {
-        requested_metrics
-            .iter()
-            .filter(|metric| frame_candidates.contains(&metric.as_str()))
-            .map(String::as_str)
-            .collect::<Vec<_>>()
-    } else {
-        frame_candidates
-            .iter()
-            .copied()
-            .filter(|metric| demanded.contains(metric))
-            .collect()
-    };
+    let frame_metrics = select_frame_metrics(requested_metrics, &demanded, metrics_were_selected);
     if !frame_metrics.is_empty() {
         println!("\n1. Frame Pacing & Display Latency");
         print_distribution_table(
@@ -1296,204 +1563,28 @@ fn print_scenario_stats(
         )?;
     }
     if let Some(budget) = vsync_budget_ns {
-        let mut intervals = Vec::new();
-        for run_id in &ordered_run_ids {
-            intervals.extend(session_metric_values(
-                session,
-                &store,
-                run_id,
-                "frame.present_interval_ns",
-            )?);
-        }
-        if !intervals.is_empty() {
-            let missed = intervals.iter().filter(|value| **value > budget).count();
-            let hard_limit = budget * 1.5;
-            let hard_jank = intervals
-                .iter()
-                .filter(|value| **value > hard_limit)
-                .count();
-            println!(
-                "Missed V-Sync (> {:.2} ms): {missed} frames ({:.2}%)",
-                budget / 1_000_000.0,
-                missed as f64 * 100.0 / sampled_frames.max(1) as f64
-            );
-            println!(
-                "Hard Jank (> {:.2} ms): {hard_jank} frames ({:.2}%)",
-                hard_limit / 1_000_000.0,
-                hard_jank as f64 * 100.0 / sampled_frames.max(1) as f64
-            );
-        }
+        print_vsync_section(session, &store, &ordered_run_ids, sampled_frames, budget)?;
     }
 
-    let demanded_markers: Vec<String> = first.metadata["demanded_markers"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(serde_json::Value::as_str)
-        .map(|marker| format!("marker.{marker}"))
-        .collect();
-    let markers = if metrics_were_selected {
-        requested_metrics
-            .iter()
-            .filter(|metric| metric.starts_with("marker."))
-            .cloned()
-            .collect::<Vec<_>>()
-    } else {
-        demanded_markers
-    };
-    let mut marker_values = BTreeMap::new();
-    for metric in markers {
-        let mut values = Vec::new();
-        for run_id in &ordered_run_ids {
-            values.extend(session_metric_values(session, &store, run_id, &metric)?);
-        }
-        if values.iter().any(|value| *value != 0.0) {
-            marker_values.insert(metric, values);
-        }
-    }
+    let markers = select_markers(requested_metrics, &first.metadata, metrics_were_selected);
+    let marker_values = collect_values(session, &store, &ordered_run_ids, &markers)?;
     if !marker_values.is_empty() {
         println!("\n2. Demanded Semantic Markers");
         print_named_distribution_table(&marker_values);
     }
 
-    let mut system_values = BTreeMap::new();
-    for metric in [
-        "system.process_start_to_first_render_ns",
-        "system.startup_logging_ns",
-        "system.startup_window_ns",
-        "system.startup_ui_build_ns",
-        "system.startup_backend_ns",
-        "system.startup_hot_reload_ns",
-        "system.startup_wgpu_instance_surface_ns",
-        "system.startup_adapter_selection_ns",
-        "system.startup_device_request_ns",
-        "system.startup_surface_setup_ns",
-        "system.startup_renderer_pipelines_ns",
-        "system.startup_renderer_resources_ns",
-        "system.startup_renderer_pipelines_gpu_bytes",
-        "system.startup_renderer_resources_gpu_bytes",
-        "system.process_gpu_bytes",
-        "system.process_cpu_user_ns",
-        "system.process_cpu_system_ns",
-        "system.process_cpu_utilization_pct",
-        "system.gpu_utilization_pct",
-    ] {
-        let mut values = Vec::new();
-        for run_id in &ordered_run_ids {
-            values.extend(session_metric_values(session, &store, run_id, metric)?);
-        }
-        if !values.is_empty() {
-            system_values.insert(metric.to_owned(), values);
-        }
-    }
-    let mut peak_rss = Vec::new();
-    let mut peak_pss = Vec::new();
-    let mut end_uss = Vec::new();
-    for run_id in &ordered_run_ids {
-        let summary: serde_json::Value =
-            serde_json::from_slice(&store.summary(run_id)?).map_err(|error| error.to_string())?;
-        if let Some(value) = summary["process_memory"]["peak_bytes"].as_u64() {
-            peak_rss.push(value as f64);
-        }
-        if let Some(value) = summary["process_memory"]["proportional_peak_bytes"].as_u64() {
-            peak_pss.push(value as f64);
-        }
-        if let Some(value) = summary["process_memory"]["unique_end_bytes"].as_u64() {
-            end_uss.push(value as f64);
-        }
-    }
-    if !system_values.is_empty() || !peak_rss.is_empty() {
-        println!("\n3. Hardware Footprint");
-        for (metric, label) in [
-            (
-                "system.process_start_to_first_render_ns",
-                "Process start → first render",
-            ),
-            ("system.startup_logging_ns", "Startup: logging"),
-            ("system.startup_window_ns", "Startup: event loop + window"),
-            ("system.startup_ui_build_ns", "Startup: initial UI build"),
-            ("system.startup_backend_ns", "Startup: backend init"),
-            ("system.startup_hot_reload_ns", "Startup: hot-reload setup"),
-            (
-                "system.startup_wgpu_instance_surface_ns",
-                "Startup: WGPU instance + surface",
-            ),
-            (
-                "system.startup_adapter_selection_ns",
-                "Startup: adapter selection",
-            ),
-            (
-                "system.startup_device_request_ns",
-                "Startup: device request",
-            ),
-            ("system.startup_surface_setup_ns", "Startup: surface setup"),
-            (
-                "system.startup_renderer_pipelines_ns",
-                "Startup: renderer pipelines",
-            ),
-            (
-                "system.startup_renderer_resources_ns",
-                "Startup: renderer resources",
-            ),
-            (
-                "system.startup_renderer_pipelines_gpu_bytes",
-                "Startup GPU: renderer pipelines",
-            ),
-            (
-                "system.startup_renderer_resources_gpu_bytes",
-                "Startup GPU: renderer resources",
-            ),
-            ("system.process_gpu_bytes", "Live GPU bytes"),
-            ("system.process_cpu_user_ns", "Process CPU user time"),
-            ("system.process_cpu_system_ns", "Process CPU system time"),
-            (
-                "system.process_cpu_utilization_pct",
-                "Process CPU utilization",
-            ),
-            (
-                "system.gpu_utilization_pct",
-                "GPU utilization (device-wide)",
-            ),
-        ] {
-            let Some(values) = system_values.get(metric) else {
-                continue;
-            };
-            let stats = distribution(values);
-            let unit = if metric.ends_with("_pct") {
-                "%"
-            } else if metric.ends_with("_bytes") {
-                "B"
-            } else {
-                "ms"
-            };
-            let value = if unit == "%" {
-                format!("{:.2}%", stats.p50)
-            } else if unit == "B" {
-                format!("{:.1} MiB", stats.p50 / 1_048_576.0)
-            } else {
-                format!("{:.2} ms", stats.p50 / 1_000_000.0)
-            };
-            println!("{label:<34} {value}");
-        }
-        if !peak_pss.is_empty() {
-            println!(
-                "Peak PSS Memory                  {:.1} MiB",
-                distribution(&peak_pss).p50 / 1_048_576.0
-            );
-        }
-        if !end_uss.is_empty() {
-            println!(
-                "End USS Memory                   {:.1} MiB",
-                distribution(&end_uss).p50 / 1_048_576.0
-            );
-        }
-        if !peak_rss.is_empty() {
-            let stats = distribution(&peak_rss);
-            println!(
-                "Peak RSS Memory                  {:.1} MiB",
-                stats.p50 / 1_048_576.0
-            );
-        }
+    let system_values = collect_values(
+        session,
+        &store,
+        &ordered_run_ids,
+        &SYSTEM_METRICS
+            .iter()
+            .map(|metric| (*metric).to_owned())
+            .collect::<Vec<_>>(),
+    )?;
+    let memory = collect_memory_series(&store, &ordered_run_ids)?;
+    if !system_values.is_empty() || !memory.0.is_empty() {
+        print_hardware_footprint(&system_values, &memory);
     }
     Ok(())
 }
