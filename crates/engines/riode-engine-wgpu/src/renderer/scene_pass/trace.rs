@@ -107,14 +107,14 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
         }
         Op::SurfaceDirect {
             region,
-            underlay_region,
+            content,
             paint,
             scissor,
         } => {
             riode::runtime::frame_trace::event(
                             "raster.op",
                             format_args!(
-                                "index={index} kind=surface target={target} target_size={target_size} region={region:?} underlay={underlay_region:?} scissor={scissor:?} {} applied_scissor={:?} shape={} surface={}",
+                                "index={index} kind=surface target={target} target_size={target_size} region={region:?} content={content:?} scissor={scissor:?} {} applied_scissor={:?} shape={} surface={}",
                                 scissor_details(scissor, trace.sw, trace.sh),
                                 trace.applied_scissor,
                                 paint.shape.is_some(),
@@ -143,14 +143,14 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
         }
         Op::BeginLayer {
             region,
-            surface_region,
+            content,
             paint,
             ..
         } => {
             riode::runtime::frame_trace::event(
                             "raster.op",
                             format_args!(
-                                "index={index} kind=begin-layer parent_target={target} new_layer={} target_size={target_size} region={region:?} content={surface_region:?} underlay={} surface={}",
+                                "index={index} kind=begin-layer parent_target={target} new_layer={} target_size={target_size} region={region:?} content={content:?} underlay={} surface={}",
                                 trace.next_layer,
                                 paint.underlay.is_some(),
                                 paint.surface.is_some(),
@@ -162,7 +162,7 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
             count,
             scissor,
             region,
-            surface_region,
+            content,
             paint,
         } => {
             let viewport = ResolvedRect::new(0.0, 0.0, trace.sw as f32, trace.sh as f32);
@@ -170,7 +170,7 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
             riode::runtime::frame_trace::event(
                 "raster.op",
                 format_args!(
-                    "index={index} kind=end-layer source_target={target} source_size={target_size} start={start} count={count} vertices={:?} region={region:?} content={surface_region:?} output={output:?} viewport={} scissor={scissor:?} {} applied_scissor={:?} composite={} surface={}",
+                    "index={index} kind=end-layer source_target={target} source_size={target_size} start={start} count={count} vertices={:?} region={region:?} content={content:?} output={output:?} viewport={} scissor={scissor:?} {} applied_scissor={:?} composite={} surface={}",
                     rect_vertex_positions(*start, *count, trace.rect_vertices),
                     target_size,
                     scissor_details(scissor, trace.sw, trace.sh),

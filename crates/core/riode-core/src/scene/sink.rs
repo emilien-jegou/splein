@@ -76,7 +76,11 @@ pub struct PlacedImage<'a> {
 /// `begin_layer` would carry.
 #[derive(Clone, Debug)]
 pub struct PlacedMaterial<'a> {
+    /// The node's own box: shape geometry is resolved against it.
     pub rect: ResolvedRect,
+    /// The box the paint must cover (the paint outsets); the stamp quad and
+    /// its scissor read this, geometry reads `rect`.
+    pub extent: ResolvedRect,
     pub transform: Transform,
     pub paint: &'a LayerPaint,
 }
@@ -90,7 +94,11 @@ pub struct PlacedMaterial<'a> {
 #[derive(Clone, Debug)]
 pub struct PlacedLayer<'a> {
     pub id: crate::scene::command::LayerId,
+    /// The node's own box: shape geometry is resolved against it.
     pub rect: ResolvedRect,
+    /// The box the layer must cover (the paint outsets): it sizes the layer
+    /// target and bounds the composite.
+    pub extent: ResolvedRect,
     pub paint: &'a LayerPaint,
     pub transform: Transform,
 }
@@ -158,7 +166,7 @@ pub trait SceneSink {
     /// instead of dropping content.
     fn begin_layer(&mut self, layer: &PlacedLayer) {
         self.push_clip(&PlacedClip {
-            rect: layer.rect,
+            rect: layer.extent,
             transform: layer.transform,
         });
     }
@@ -196,9 +204,15 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
                 transform: stack.transform(),
             }),
             SceneCommand::PopClip => sink.pop_clip(),
-            SceneCommand::BeginLayer { id, rect, paint } => sink.begin_layer(&PlacedLayer {
+            SceneCommand::BeginLayer {
+                id,
+                rect,
+                extent,
+                paint,
+            } => sink.begin_layer(&PlacedLayer {
                 id: *id,
                 rect: *rect,
+                extent: *extent,
                 paint,
                 transform: stack.transform(),
             }),
@@ -222,16 +236,20 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
                 image,
                 transform: stack.transform(),
             }),
-            SceneCommand::DrawSurface { rect, paint } => {
+            SceneCommand::DrawSurface { rect, extent, paint } => {
                 sink.material(&PlacedMaterial {
                     rect: *rect,
+                    extent: *extent,
                     paint,
                     transform: stack.transform(),
                 });
             }
             SceneCommand::DrawAfterChildren { rect, paint } => {
+                // The overlay only paints: its box is already the coverage
+                // box the compiler computed, so it is both boxes here.
                 sink.after_children(&PlacedMaterial {
                     rect: *rect,
+                    extent: *rect,
                     paint,
                     transform: stack.transform(),
                 });

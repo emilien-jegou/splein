@@ -1,59 +1,136 @@
-// Responsibility: Defines the liquid-glass demo view and its window metadata.
+// Responsibility: Liquid-glass demo: the two glass backends side by side on identical
+// handles, over a canvas with a cursor orb behind the glass.
 
 use riode::prelude::*;
-use riode_primitives::props::{fill, glass, opacity, rounded};
+use riode_primitives::props::*;
+use riode_primitives::primitives::Shape;
 
-pub const HOT_TITLE: &str = "Forcefloat — Riode Figma Glass";
-pub const HOT_WIDTH: u32 = 820;
-pub const HOT_HEIGHT: u32 = 520;
+pub const HOT_TITLE: &str = "Forcefloat — Liquid Glass";
+pub const HOT_WIDTH: u32 = 1024;
+pub const HOT_HEIGHT: u32 = 760;
 pub const HOT_BG: u32 = 0x11131C;
+
+const ORB_DIAMETER: f32 = 120.0;
+const TILE_HEIGHT: f32 = 84.0;
+const INK: u32 = 0x1A1D29;
 
 #[component(name = "liquid_glass::Page")]
 pub fn Page() -> impl IntoElement {
-    view! {
-        <g col w="fill" h="fill" fill={HOT_BG} p=36 gap=28 align_v="center" align_h="center">
-            <g col align_v="center" gap=8>
-                <text s=28 weight=700 color=0xF2F4FF>"Figma Glass"</text>
-                <text s=14 color=0xAAB1C5>
-                    "Glass beside a non-glass opacity effect"
-                </text>
-            </g>
+    // The orb's centre, in window coordinates — the same space a pointer event
+    // reports. Nothing is offset here, so the orb sits under the cursor exactly;
+    // an interior group would have to add its own origin back, which is what the
+    // earlier canvas-anchored version got wrong.
+    let orb = use_signal(Point::new(250.0, 300.0));
+    let orb_move = orb;
 
-            // High-contrast backdrop: stripes and typography make displacement,
-            // chromatic separation, and frost visible to human inspection.
-            <g w="fill" h=150>
-                <g row w="fill" h="fill">
-                    <g w="25%" h="fill" fill=0xF05A78 />
-                    <g w="25%" h="fill" fill=0xF5B942 />
-                    <g w="25%" h="fill" fill=0x36B7A5 />
-                    <g w="25%" h="fill" fill=0x5865D8 />
+    let ox = orb.map(|p| p.x - ORB_DIAMETER / 2.0);
+    let oy = orb.map(|p| p.y - ORB_DIAMETER / 2.0);
+
+    view! {
+        <g
+            w="fill"
+            h="fill"
+            fill={HOT_BG}
+            on_pointer_move={move |e| {
+                orb_move.set(e.position);
+            }}
+        >
+            // The orb paints first, so it sits behind every tile and in front of the
+            // dark background, which is exactly what a tile's backdrop snapshot
+            // contains. Every row carries one handle set, identical across both
+            // backends, so a difference within a row is a difference in the optical
+            // model and in nothing else. The rows that are not about frost run at
+            // `frost: 0`: the verbatim backend has no diffusive stage at all, so a
+            // frosted body is not a like-for-like read of anything else.
+            <g absolute x={ox} y={oy} w={ORB_DIAMETER} h={ORB_DIAMETER} rounded={ORB_DIAMETER / 2.0} fill=0xFF8C00 />
+
+            <g col absolute x={0.0} y={0.0} w="fill" p={16.0} gap={10.0}>
+                <g row w="fill" h={28.0} align="center">
+                    <text s={20.0} weight={700} color={0xF2F4FF}>
+                        "Liquid Glass — two implementations, one set of handles"
+                    </text>
                 </g>
-                <g row absolute x=0 y=0 w="fill" h="fill" align_h="space_between" align_v="center">
-                    <g col w=220 h=150 rounded=26
-                        glass={{
-                            angle: -45,
-                            sheen: 0.8,
-                            refraction: 80,
-                            depth: 20,
-                            dispersion: 50,
-                            frost: 4,
-                            splay: 0,
-                        }}
-                        p=18 gap=12
-                    >
-                        <text s=12 weight=700 color=0xFFFFFF>"ROUNDED RECT"</text>
-                        <text s=24 weight=700 color=0xFFFFFF>"Refraction"</text>
-                        <text s=13 color=0xFFFFFF>"Frost 4 · Dispersion 50"</text>
+
+                <g row w="fill" h={18.0} gap={24.0}>
+                    <text s={11.0} weight={700} color={0x5A6070}>"BASELINE · figma_glass"</text>
+                    <text s={11.0} weight={700} color={0x5A6070}>"VERBATIM · refract.wgsl"</text>
+                </g>
+
+                <g w="fill" h={TILE_HEIGHT}>
+                    <g row absolute x={0.0} y={0.0} w="fill" h="fill" gap={24.0}>
+                        <g col w="fill" h="fill" glass={{ backend: Baseline, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 0, frost: 0, splay: 0 }} p={10.0} gap={3.0}>
+                            <text s={10.0} weight={700} color={INK}>"BASELINE"</text>
+                            <text s={9.0} color={INK}>"refraction 60 · no frost"</text>
+                        </g>
+                        <g col w="fill" h="fill" glass={{ backend: Verbatim, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 0, frost: 0, splay: 0 }} p={10.0} gap={3.0}>
+                            <text s={10.0} weight={700} color={INK}>"VERBATIM"</text>
+                            <text s={9.0} color={INK}>"the lens only"</text>
+                        </g>
                     </g>
-                    <g col w=220 h=150 rounded=26 opacity=0.5 p=18 gap=12>
-                        <text s=12 weight=700 color=0xFFFFFF>"OPACITY EFFECT"</text>
-                        <text s=24 weight=700 color=0xFFFFFF>"Half Opacity"</text>
-                        <text s=13 color=0xFFFFFF>"Different composite shader"</text>
+                </g>
+
+                <g w="fill" h={TILE_HEIGHT}>
+                    <g row absolute x={0.0} y={0.0} w="fill" h="fill" gap={24.0}>
+                        <g col w="fill" h="fill" glass={{ backend: Baseline, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 0, splay: 100 }} p={10.0} gap={3.0}>
+                            <text s={10.0} weight={700} color={INK}>"BASELINE"</text>
+                            <text s={9.0} color={INK}>"splay 100 · split"</text>
+                        </g>
+                        <g col w="fill" h="fill" glass={{ backend: Verbatim, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 0, splay: 100 }} p={10.0} gap={3.0}>
+                            <text s={10.0} weight={700} color={INK}>"VERBATIM"</text>
+                            <text s={9.0} color={INK}>"inert"</text>
+                        </g>
                     </g>
-                    <g col w=220 h=150 rounded=26 fill=0x344055 p=18 gap=12>
-                        <text s=12 weight=700 color=0xFFFFFF>"NO EFFECT"</text>
-                        <text s=24 weight=700 color=0xFFFFFF>"Plain Group"</text>
-                        <text s=13 color=0xFFFFFF>"Same size and children"</text>
+                </g>
+
+                <g w="fill" h={TILE_HEIGHT}>
+                    <g row absolute x={0.0} y={0.0} w="fill" h="fill" gap={24.0}>
+                        <g col w="fill" h="fill" glass={{ backend: Baseline, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 100, frost: 0, splay: 0 }} p={10.0} gap={3.0}>
+                            <text s={10.0} weight={700} color={INK}>"BASELINE"</text>
+                            <text s={9.0} color={INK}>"dispersion 100 · n ± 0.15"</text>
+                        </g>
+                        <g col w="fill" h="fill" glass={{ backend: Verbatim, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 100, frost: 0, splay: 0 }} p={10.0} gap={3.0}>
+                            <text s={10.0} weight={700} color={INK}>"VERBATIM"</text>
+                            <text s={9.0} color={INK}>"inert"</text>
+                        </g>
+                    </g>
+                </g>
+
+                <g w="fill" h={TILE_HEIGHT}>
+                    <g row absolute x={0.0} y={0.0} w="fill" h="fill" gap={24.0}>
+                        <g col w="fill" h="fill" glass={{ backend: Baseline, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 20, splay: 0 }} p={10.0} gap={3.0}>
+                            <text s={10.0} weight={700} color={INK}>"BASELINE"</text>
+                            <text s={9.0} color={INK}>"5x5 binomial"</text>
+                        </g>
+                        <g col w="fill" h="fill" glass={{ backend: Verbatim, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 20, splay: 0 }} p={10.0} gap={3.0}>
+                            <text s={10.0} weight={700} color={INK}>"VERBATIM"</text>
+                            <text s={9.0} color={INK}>"no blur"</text>
+                        </g>
+                    </g>
+                </g>
+
+                <g w="fill" h={TILE_HEIGHT}>
+                    <g row absolute x={0.0} y={0.0} w="fill" h="fill" gap={24.0}>
+                        <g col w="fill" h="fill" squircle={36} glass={{ backend: Baseline, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 0, splay: 0 }} p={10.0} gap={3.0}>
+                            <text s={10.0} weight={700} color={INK}>"BASELINE"</text>
+                            <text s={9.0} color={INK}>"superellipse SDF"</text>
+                        </g>
+                        <g col w="fill" h="fill" squircle={36} glass={{ backend: Verbatim, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 0, splay: 0 }} p={10.0} gap={3.0}>
+                            <text s={10.0} weight={700} color={INK}>"VERBATIM"</text>
+                            <text s={9.0} color={INK}>"n = 2 only"</text>
+                        </g>
+                    </g>
+                </g>
+
+                <g w="fill" h={TILE_HEIGHT}>
+                    <g row absolute x={0.0} y={0.0} w="fill" h="fill" gap={24.0}>
+                        <g col w="fill" h="fill" shape={Shape::corners(28.0, 0.0, 28.0, 0.0)} glass={{ backend: Baseline, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 0, splay: 0 }} p={10.0} gap={3.0}>
+                            <text s={10.0} weight={700} color={INK}>"BASELINE"</text>
+                            <text s={9.0} color={INK}>"two radii · sharp corners"</text>
+                        </g>
+                        <g col w="fill" h="fill" shape={Shape::corners(28.0, 0.0, 28.0, 0.0)} glass={{ backend: Verbatim, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 0, splay: 0 }} p={10.0} gap={3.0}>
+                            <text s={10.0} weight={700} color={INK}>"VERBATIM"</text>
+                            <text s={9.0} color={INK}>"min radius only"</text>
+                        </g>
                     </g>
                 </g>
             </g>

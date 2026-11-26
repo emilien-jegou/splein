@@ -63,6 +63,14 @@ in {
     pkgs.xorg.libXi
   ];
 
+  # One cargo home for every shell, devenv or plain: the registry source path
+  # is part of each compilation unit's identity, so a devenv shell using
+  # devenv's CARGO_HOME while a plain shell uses ~/.cargo forces a full rebuild
+  # of the whole graph every time the two alternate. Pin both to cargo's
+  # default so the developer's plain `cargo run` and any devenv invocation
+  # share one set of unit dirs.
+  env.CARGO_HOME = "${builtins.getEnv "HOME"}/.cargo";
+
   languages.rust = {
     enable = true;
     channel = "nightly";

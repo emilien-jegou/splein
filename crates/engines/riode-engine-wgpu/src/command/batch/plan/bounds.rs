@@ -58,11 +58,9 @@ fn raw_bounds(
         Op::Images { start, count, .. } => {
             vert_bounds(image[range(*start, *count)].iter().map(|v| v.pos))
         }
-        Op::SurfaceDirect {
-            region,
-            underlay_region,
-            ..
-        } => region.union(underlay_region),
+        // `region` is the coverage box (the paint outsets): it already
+        // contains `content`, the shape geometry box.
+        Op::SurfaceDirect { region, .. } => *region,
         Op::AfterChildren { region, .. } => *region,
         Op::EndLayer { start, count, .. } => {
             vert_bounds(rect[range(*start, *count)].iter().map(|v| v.pos))

@@ -68,7 +68,7 @@ impl WgpuRenderer {
         let measure_renderer_timing = riode::runtime::renderer_timing_enabled();
         let scene_build_ns = self.rasterize_chunks(
             scene,
-            damage,
+            &setup.repaint,
             &setup.stale,
             RasterOptions {
                 clear: setup.clear,
@@ -155,17 +155,19 @@ impl WgpuRenderer {
             .set_viewport(self.gpu.config.width, self.gpu.config.height);
         self.batch.reset();
 
+        let mut repaint = DamageRegion::new();
+        for rect in damage.rects() {
+            repaint.push(*rect);
+        }
+        super::scene_build::expand_unclipped_rebuilds(scene, &mut repaint);
+
         if !clear {
-            self.batch.emit_damage_base(damage, self.scale, base_color);
+            self.batch.emit_damage_base(&repaint, self.scale, base_color);
             for region in &stale {
                 self.batch.emit_base_rect_dev(region, base_color);
             }
         }
 
-        let mut repaint = DamageRegion::new();
-        for rect in damage.rects() {
-            repaint.push(*rect);
-        }
         for rect in &stale {
             repaint.push(ResolvedRect::new(
                 rect.x / self.scale,

@@ -48,6 +48,7 @@ fn scene_with_backdrop_layer() -> Scene {
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
         rect: layer(),
+        extent: layer(),
         paint: LayerPaint {
             composite: Some(Effect::from_boxes(vec![Box::new(BackdropTint)])),
             ..LayerPaint::default()
@@ -55,6 +56,7 @@ fn scene_with_backdrop_layer() -> Scene {
     });
     chunk.push(SceneCommand::DrawSurface {
         rect: layer(),
+        extent: layer(),
         paint: LayerPaint {
             surface: Some(Fill::solid(0xFF0000).into()),
             ..LayerPaint::default()

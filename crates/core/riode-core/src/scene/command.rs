@@ -33,9 +33,14 @@ pub enum SceneCommand {
         rect: ResolvedRect,
     },
     PopClip,
+    /// Opens an isolated layer. `rect` is the node's own box (shape
+    /// geometry), `extent` the box its paint must cover (the paint outsets);
+    /// the engine sizes the target from `extent` and resolves geometry from
+    /// `rect`.
     BeginLayer {
         id: LayerId,
         rect: ResolvedRect,
+        extent: ResolvedRect,
         paint: LayerPaint,
     },
     EndLayer {
@@ -50,6 +55,7 @@ pub enum SceneCommand {
     /// `BeginLayer`/`EndLayer`.
     DrawSurface {
         rect: ResolvedRect,
+        extent: ResolvedRect,
         paint: LayerPaint,
     },
     /// `after_children` overlay stamped directly after inline children.
@@ -109,10 +115,16 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 rect_bits(rect).hash(&mut h);
             }
             SceneCommand::PopClip => 5u8.hash(&mut h),
-            SceneCommand::BeginLayer { id, rect, paint } => {
+            SceneCommand::BeginLayer {
+                id,
+                rect,
+                extent,
+                paint,
+            } => {
                 8u8.hash(&mut h);
                 id.0.hash(&mut h);
                 rect_bits(rect).hash(&mut h);
+                rect_bits(extent).hash(&mut h);
                 hash_chain(paint.underlay.as_ref().map(|c| &c.stages), &mut h);
                 hash_chain(paint.shape.as_ref().map(|c| &c.stages), &mut h);
                 hash_chain(paint.surface.as_ref().map(|c| &c.stages), &mut h);
@@ -123,9 +135,10 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 9u8.hash(&mut h);
                 id.0.hash(&mut h);
             }
-            SceneCommand::DrawSurface { rect, paint } => {
+            SceneCommand::DrawSurface { rect, extent, paint } => {
                 12u8.hash(&mut h);
                 rect_bits(rect).hash(&mut h);
+                rect_bits(extent).hash(&mut h);
                 hash_chain(paint.underlay.as_ref().map(|c| &c.stages), &mut h);
                 hash_chain(paint.shape.as_ref().map(|c| &c.stages), &mut h);
                 hash_chain(paint.surface.as_ref().map(|c| &c.stages), &mut h);

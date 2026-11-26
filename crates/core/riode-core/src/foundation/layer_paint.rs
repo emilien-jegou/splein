@@ -1,6 +1,6 @@
 // Single responsibility: The bundle of phase-ordered paint attached to a node.
 
-use crate::foundation::{AfterChildren, Effect, Geo, Material, ShapeContainer};
+use crate::foundation::{AfterChildren, Effect, Geo, Material, Outsets, ShapeContainer, Stage};
 use std::fmt;
 
 /// What a node paints, grouped by when each phase runs in the layer cycle.
@@ -22,18 +22,41 @@ pub struct LayerPaint {
 }
 
 impl LayerPaint {
-    /// Maximum logical-pixel outsets declared by underlay stages.
-    pub fn underlay_outsets(&self, geo: &Geo) -> [f32; 4] {
-        let Some(underlay) = self.underlay.as_ref() else {
-            return [0.0; 4];
-        };
-        let mut outsets = [0.0f32; 4];
-        for stage in underlay.stages() {
-            for (slot, extent) in outsets.iter_mut().zip(stage.underlay_outsets(geo)) {
-                *slot = slot.max(extent.max(0.0));
-            }
-        }
-        outsets
+    /// How far the bundle paints beyond its node box, per edge.
+    ///
+    /// Every phase is folded through the same `Stage::outsets` contract, so a
+    /// stroke in `surface` and a shadow in `underlay` need no separate story.
+    /// Composite stages are deliberately absent: they read outside the node
+    /// (backdrop sampling), they do not paint outside it — their reach bounds
+    /// the backdrop snapshot, and growing the box by it would enlarge the
+    /// effect's own silhouette.
+    pub fn outsets(&self, geo: &Geo) -> Outsets {
+        self.stages()
+            .fold(Outsets::ZERO, |outsets, stage| outsets.max(stage.outsets(geo)))
+    }
+
+    /// Every stage the bundle paints, in phase order.
+    fn stages(&self) -> impl Iterator<Item = &dyn Stage> {
+        let shape = self
+            .shape
+            .iter()
+            .flat_map(|shape| shape.stages().iter().map(|s| &**s as &dyn Stage));
+        let underlay = self
+            .underlay
+            .iter()
+            .flat_map(|m| m.stages().iter().map(|s| &**s as &dyn Stage));
+        let surface = self
+            .surface
+            .iter()
+            .flat_map(|m| m.stages().iter().map(|s| &**s as &dyn Stage));
+        let after_children = self
+            .after_children
+            .iter()
+            .flat_map(|o| o.stages().iter().map(|s| &**s as &dyn Stage));
+        shape
+            .chain(underlay)
+            .chain(surface)
+            .chain(after_children)
     }
 
     pub fn resolve_shape_geo(&self, mut geo: Geo) -> Geo {

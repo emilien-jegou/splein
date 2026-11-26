@@ -85,19 +85,33 @@ impl Batch {
         }
     }
 
-    pub(crate) fn emit_base_rect_dev(&mut self, r: &ResolvedRect, base: Color) {
+    /// Appends one device-space quad to the rect vertex buffer without
+    /// emitting an op. Only `emit_base_rect_dev` may turn these vertices into
+    /// a draw; layer clears must stay op-less so they never touch the parent.
+    pub(crate) fn push_rect_dev(&mut self, r: &ResolvedRect, base: Color) -> bool {
         let (x0, y0) = (r.x, r.y);
         let (x1, y1) = (r.x + r.width, r.y + r.height);
         if x1 <= x0 || y1 <= y0 {
-            return;
+            return false;
         }
         let lin = base.to_linear();
+        // Persistent target is premultiplied linear.
         let c = [lin.r * lin.a, lin.g * lin.a, lin.b * lin.a, lin.a];
         for (px, py) in [(x0, y0), (x1, y0), (x0, y1), (x1, y0), (x1, y1), (x0, y1)] {
             self.rect_verts.push(RectVertex {
                 pos: [px, py],
                 color: c,
             });
+        }
+        true
+    }
+
+    /// Emits a base fill op drawn immediately into the currently open target.
+    /// Never use for layer-target clears: the op runs before `BeginLayer` and
+    /// would erase the parent region under the layer.
+    pub(crate) fn emit_base_rect_dev(&mut self, r: &ResolvedRect, base: Color) {
+        if !self.push_rect_dev(r, base) {
+            return;
         }
         let extend = match self.ops.last_mut() {
             Some(Op::BaseQuads { count, .. }) => Some(count),

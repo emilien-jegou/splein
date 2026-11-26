@@ -23,10 +23,12 @@ fn scene_with_layer(color: u32, revision: Option<u64>) -> Scene {
     chunk.push(SceneCommand::BeginLayer {
         id,
         rect,
+        extent: rect,
         paint: LayerPaint::default(),
     });
     chunk.push(SceneCommand::DrawSurface {
         rect,
+        extent: rect,
         paint: LayerPaint {
             surface: Some(riode_primitives::Fill::solid(color).into()),
             ..LayerPaint::default()

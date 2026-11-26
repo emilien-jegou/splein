@@ -5,13 +5,43 @@ use super::super::imports::*;
 /// A backdrop-reading layer samples its parent target, which on a partial
 /// frame holds only the repaint clip. Such a chunk is rebuilt whole so nested
 /// effects see a complete backdrop.
-fn needs_full_rebuild(chunk: &riode::scene::SceneChunk) -> bool {
+pub(crate) fn needs_full_rebuild(chunk: &riode::scene::SceneChunk) -> bool {
     chunk.commands.iter().any(|command| {
         matches!(
             command,
             SceneCommand::BeginLayer { paint, .. } if paint.reads_backdrop()
         )
     })
+}
+
+/// Widens `damage` to the bounds of every chunk this frame replays unclipped.
+///
+/// A chunk holding a backdrop-reading layer is rebuilt whole, so its entire
+/// bounds repaint — and repainting an effect layer composites it over whatever
+/// its parent target still holds. Unless the erase covers those bounds too,
+/// every such layer blends over its own previous output and the content
+/// accumulates: translucent text darkens, glass turns opaque. Expanding the
+/// damage keeps the erased set and the repainted set equal.
+pub(crate) fn expand_unclipped_rebuilds(scene: &Scene, damage: &mut DamageRegion) {
+    loop {
+        let mut grew = false;
+        for chunk in &scene.chunks {
+            if !needs_full_rebuild(chunk) {
+                continue;
+            }
+            let known = damage.rects();
+            if known.iter().any(|rect| rect.contains_rect(&chunk.bounds)) {
+                continue;
+            }
+            if known.iter().any(|rect| rect.overlaps(&chunk.bounds)) {
+                damage.push(chunk.bounds);
+                grew = true;
+            }
+        }
+        if !grew {
+            return;
+        }
+    }
 }
 
 /// The clips this chunk should be rasterized under this frame.

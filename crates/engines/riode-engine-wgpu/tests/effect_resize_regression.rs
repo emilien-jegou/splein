@@ -23,6 +23,7 @@ fn scene_with_opacity_layer() -> Scene {
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
         rect: effect_rect(),
+        extent: effect_rect(),
         paint: LayerPaint {
             composite: Some(Effect::from(Opacity::new(1.0))),
             ..Default::default()
@@ -30,6 +31,7 @@ fn scene_with_opacity_layer() -> Scene {
     });
     chunk.push(SceneCommand::DrawSurface {
         rect: effect_rect(),
+        extent: effect_rect(),
         paint: LayerPaint {
             surface: Some(Fill::solid(0xFF0000).into()),
             ..Default::default()

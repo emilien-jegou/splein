@@ -13,6 +13,7 @@ fn solid_chunk(scene: &mut Scene, origin: Point, bounds: ResolvedRect, color: u3
     let mut chunk = scene.new_chunk(bounds, origin);
     chunk.push(SceneCommand::DrawSurface {
         rect: ResolvedRect::new(0.0, 0.0, bounds.width, bounds.height),
+        extent: ResolvedRect::new(0.0, 0.0, bounds.width, bounds.height),
         paint: LayerPaint {
             surface: Some(Fill::solid(color).into()),
             ..LayerPaint::default()

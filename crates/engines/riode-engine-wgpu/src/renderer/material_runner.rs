@@ -18,9 +18,21 @@ mod effect;
 #[path = "material_runner/target.rs"]
 mod target;
 
+#[path = "material_runner/overlay.rs"]
+mod overlay;
+
 /// Draw inputs for the underlay phase.
 pub(crate) struct UnderlayDraw<'a> {
     pub draw: &'a ResolvedRect,
+    pub content: &'a ResolvedRect,
+    pub paint: &'a LayerPaint,
+}
+
+/// Draw inputs for one paint bundle: coverage quad plus content geometry.
+pub(crate) struct PaintDraw<'a> {
+    /// The box the stamp must cover.
+    pub region: &'a ResolvedRect,
+    /// The node's own box: the shape geometry resolves against it.
     pub content: &'a ResolvedRect,
     pub paint: &'a LayerPaint,
 }
@@ -72,7 +84,7 @@ impl<'a> MaterialRunner<'a> {
             [0.0; 4],
             0.0,
         ));
-        self.draw_surface_with_geo(
+        self.draw_surface(
             materials,
             pass,
             SurfaceDraw {
@@ -84,27 +96,43 @@ impl<'a> MaterialRunner<'a> {
         );
     }
 
-    pub(crate) fn draw_surface(
+    /// Draws one paint bundle: the underlay and the surface, both stamped
+    /// over `region` (the coverage box) and resolved against `content` (the
+    /// node's own box). The two differ only by the paint outsets.
+    pub(crate) fn draw_bundle(
         &self,
         materials: &mut MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
-        region: &ResolvedRect,
-        paint: &LayerPaint,
+        draw: PaintDraw<'_>,
     ) {
-        self.draw_surface_with_geo(
+        let PaintDraw {
+            region,
+            content,
+            paint,
+        } = draw;
+        self.draw_underlay(
+            materials,
+            pass,
+            UnderlayDraw {
+                draw: region,
+                content,
+                paint,
+            },
+        );
+        self.draw_surface(
             materials,
             pass,
             SurfaceDraw {
                 region,
                 paint,
                 stage_geo: None,
-                content_region: None,
+                content_region: Some(content),
             },
         );
     }
 
     #[allow(clippy::multiple_unsafe_ops_per_block)]
-    fn draw_surface_with_geo(
+    pub(crate) fn draw_surface(
         &self,
         materials: &mut MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
@@ -161,96 +189,15 @@ impl<'a> MaterialRunner<'a> {
             };
             let mut uniform_bytes = vec![0u8; u_size];
 
+            // Geometry comes from the content box, never the coverage quad:
+            // the quad is grown by the paint outsets, and resolving a shape
+            // against it would inflate every silhouette by that band.
             let geo = stage_geo.unwrap_or_else(|| {
                 let dpr = self.scale.max(f32::EPSILON);
-                riode::foundation::Geo::new(region.width / dpr, region.height / dpr, [0.0; 4], 0.0)
+                let content = content_region.copied().unwrap_or(*region);
+                riode::foundation::Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0)
             });
             riode_primitives::write_material_uniforms(paint, &geo, &mut uniform_bytes);
-
-            self.buffers.stage_uniform(u_offset, &uniform_bytes);
-            Some(u_offset)
-        } else {
-            None
-        };
-
-        // SAFETY: lifetimes are erased so cached pipeline/bind-group handles can
-        // be rebound; every referent outlives this pass.
-        unsafe {
-            let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(pass);
-            let pipe_dyn: &wgpu::RenderPipeline = std::mem::transmute(&entry.pipeline);
-            let geo_dyn: &wgpu::BindGroup = std::mem::transmute(&entry.geo_bind_group);
-
-            pass_dyn.set_pipeline(pipe_dyn);
-            pass_dyn.set_bind_group(0, geo_dyn, &[geo_offset]);
-
-            if let Some(u_offset) = u_offset {
-                if let Some(ref u_bg) = entry.uniform_bind_group {
-                    let u_dyn: &wgpu::BindGroup = std::mem::transmute(u_bg);
-                    pass_dyn.set_bind_group(1, u_dyn, &[u_offset]);
-                }
-            }
-
-            pass_dyn.draw(0..6, 0..1);
-        }
-    }
-
-    #[allow(clippy::multiple_unsafe_ops_per_block)]
-    pub(crate) fn draw_after_children(
-        &self,
-        materials: &mut MaterialPipelineCache,
-        pass: &mut wgpu::RenderPass<'_>,
-        region: &ResolvedRect,
-        paint: &LayerPaint,
-    ) {
-        let Some(after_children) = paint.after_children.as_ref() else {
-            return;
-        };
-        if after_children.is_empty() {
-            return;
-        }
-        let (signature, composed) = materials.compose_after_children(paint);
-        let entry = materials.get_or_create(MaterialPipelineSpec {
-            device: &self.gpu.device,
-            material_geo_buf: &self.buffers.material_geo_buf,
-            material_uniform_buf: &self.buffers.material_uniform_buf,
-            signature,
-            wgsl: &composed.wgsl,
-            uniform_size: composed.total_uniform_size,
-            target_format: wgpu::TextureFormat::Rgba8UnormSrgb,
-        });
-
-        let Some(geo_offset) = self.buffers.alloc_geo_offset() else {
-            return;
-        };
-        let geo_data = [
-            region.x,
-            region.y,
-            region.width,
-            region.height,
-            self.sw as f32,
-            self.sh as f32,
-            self.scale,
-            0.0f32,
-            0.0f32,
-            region.width,
-            region.height,
-            self.origin.x,
-            self.origin.y,
-        ];
-        self.buffers
-            .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));
-
-        let u_offset = if entry.uniform_bind_group.is_some() {
-            let u_size = composed.total_uniform_size.max(16);
-            let Some(u_offset) = self.buffers.alloc_uniform_offset(u_size) else {
-                return;
-            };
-            let mut uniform_bytes = vec![0u8; u_size];
-
-            let dpr = self.scale.max(f32::EPSILON);
-            let geo =
-                riode::foundation::Geo::new(region.width / dpr, region.height / dpr, [0.0; 4], 0.0);
-            riode_primitives::write_after_children_uniforms(paint, &geo, &mut uniform_bytes);
 
             self.buffers.stage_uniform(u_offset, &uniform_bytes);
             Some(u_offset)

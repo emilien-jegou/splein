@@ -8,6 +8,7 @@
 #![allow(clippy::arc_with_non_send_sync)] // Immutable pipelines are shared but evaluated on the UI thread.
 
 use crate::foundation::geo::Geo;
+use crate::foundation::outsets::Outsets;
 use std::fmt;
 use std::sync::Arc;
 
@@ -22,11 +23,13 @@ pub trait Stage: 'static {
     fn blend_mode(&self) -> crate::foundation::blend::BlendMode {
         crate::foundation::blend::BlendMode::Normal
     }
-    /// Logical-pixel underlay outsets in `[left, top, right, bottom]` order.
-    /// Stages that paint outside their node (for example box shadows) override
-    /// this so culling, damage, and the backend draw region include those pixels.
-    fn underlay_outsets(&self, _geo: &Geo) -> [f32; 4] {
-        [0.0; 4]
+    /// How far this stage paints beyond its node box, per edge, in logical px.
+    /// The zero default keeps stages that paint strictly inside their node
+    /// free of any region overhead; outward-painting stages (stroke annuli,
+    /// shadows, outer glows, rings) override it so the draw quads, layer
+    /// regions, clips and damage rects all cover their full extent.
+    fn outsets(&self, _geo: &Geo) -> Outsets {
+        Outsets::ZERO
     }
     /// Applies shape-specific resolved geometry to a `Geo` snapshot.
     fn resolve_geo(&self, _geo: &mut Geo) {}
@@ -54,8 +57,8 @@ impl<S: Stage> Stage for BlendedStage<S> {
     fn blend_mode(&self) -> crate::foundation::blend::BlendMode {
         self.mode
     }
-    fn underlay_outsets(&self, geo: &Geo) -> [f32; 4] {
-        self.stage.underlay_outsets(geo)
+    fn outsets(&self, geo: &Geo) -> Outsets {
+        self.stage.outsets(geo)
     }
     fn resolve_geo(&self, geo: &mut Geo) {
         self.stage.resolve_geo(geo)
@@ -222,8 +225,8 @@ where
     fn requires_backdrop(&self) -> bool {
         (self.0)(&Geo::default()).requires_backdrop()
     }
-    fn underlay_outsets(&self, geo: &Geo) -> [f32; 4] {
-        (self.0)(geo).underlay_outsets(geo)
+    fn outsets(&self, geo: &Geo) -> Outsets {
+        (self.0)(geo).outsets(geo)
     }
 
     fn resolve_geo(&self, geo: &mut Geo) {

@@ -15,7 +15,7 @@ mod end;
 /// Region pair carried through layer begin/composite.
 pub(super) struct LayerRegions<'a> {
     pub region: &'a ResolvedRect,
-    pub surface_region: &'a ResolvedRect,
+    pub content: &'a ResolvedRect,
     pub fresh: bool,
     pub cache: Option<LayerCache>,
 }
@@ -44,10 +44,10 @@ impl<'a> ScenePassExecutor<'a> {
         regions: LayerRegions<'_>,
         paint: &LayerPaint,
         region_sized: bool,
-    ) -> (bool, LayerTarget, bool) {
+    ) -> (LayerTarget, bool) {
         let LayerRegions {
             region,
-            surface_region,
+            content,
             fresh,
             cache,
         } = regions;
@@ -78,10 +78,11 @@ impl<'a> ScenePassExecutor<'a> {
         if cached.is_none() {
             self.ensure_layer_slot(slot, needs_backdrop, target);
         }
-        self.trace_begin_layer(slot, needs_backdrop, region, surface_region);
+        self.trace_begin_layer(slot, needs_backdrop, region, content);
 
         let backdrop = if needs_backdrop {
-            self.copy_backdrop(enc_ptr, slot, region);
+            let snapshot = Self::backdrop_rect(paint, region, content, self.scale);
+            self.copy_backdrop(enc_ptr, slot, &snapshot);
             Some(slot)
         } else {
             None
@@ -96,7 +97,7 @@ impl<'a> ScenePassExecutor<'a> {
             target,
             cached,
         });
-        (needs_backdrop, target, hit)
+        (target, hit)
     }
 
     /// Framebuffer geometry for a layer target.
@@ -122,6 +123,40 @@ impl<'a> ScenePassExecutor<'a> {
             origin: Point::new(ox, oy),
             width: (xe - ox).max(1.0) as u32,
             height: (ye - oy).max(1.0) as u32,
+        }
+    }
+
+    /// The rect the backdrop snapshot must cover: the layer region grown by the
+    /// composite stages' own sampling reach.
+    ///
+    /// A backdrop-reading effect does not only read inside its own box: a frost
+    /// kernel taps outside the silhouette, and a lens that samples outward
+    /// compresses the surroundings into its rim band. Those reads must land on
+    /// written texels, or they pick up whatever the recycled snapshot texture
+    /// held, which shows as a black block at the sampled edge.
+    /// `LayerPaint::outsets` deliberately excludes composite stages, so the growth
+    /// is declared by the stage itself through `backdrop_outsets`.
+    fn backdrop_rect(
+        paint: &LayerPaint,
+        region: &ResolvedRect,
+        content: &ResolvedRect,
+        scale: f32,
+    ) -> ResolvedRect {
+        let Some(effect) = paint.composite.as_ref() else {
+            return *region;
+        };
+        let dpr = scale.max(f32::EPSILON);
+        let geo = riode::foundation::Geo::new(
+            content.width / dpr,
+            content.height / dpr,
+            [0.0; 4],
+            0.0,
+        );
+        let reach = effect.backdrop_outsets(&paint.resolve_shape_geo(geo)) * dpr;
+        if reach <= 0.0 {
+            *region
+        } else {
+            region.outset(Outsets::all(reach))
         }
     }
 
@@ -177,7 +212,7 @@ impl<'a> ScenePassExecutor<'a> {
         slot: usize,
         needs_backdrop: bool,
         region: &ResolvedRect,
-        surface_region: &ResolvedRect,
+        content: &ResolvedRect,
     ) {
         if !riode::runtime::frame_trace::enabled() {
             return;
@@ -192,7 +227,7 @@ impl<'a> ScenePassExecutor<'a> {
             slot,
             needs_backdrop,
             region,
-            content: surface_region,
+            content,
         });
     }
 

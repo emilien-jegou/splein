@@ -1,5 +1,5 @@
 use riode::foundation::BlendMode;
-use riode::foundation::{Geo, Material, Stage};
+use riode::foundation::{Geo, Material, Outsets, Stage};
 use riode::reactive::prop::{IntoProp, Prop};
 
 use super::shadow_ext::{ShadowLayerExt, ShadowSpec};
@@ -534,20 +534,23 @@ impl Stage for Shadow {
         false
     }
 
-    fn underlay_outsets(&self, _geo: &Geo) -> [f32; 4] {
+    fn outsets(&self, _geo: &Geo) -> Outsets {
         if self.inset || self.shape == ShadowShape::Alpha {
-            return [0.0; 4];
+            return Outsets::ZERO;
         }
-        let mut outsets = [0.0f32; 4];
-        for layer in self.layers.iter().take(6) {
-            let (dx, dy) = self.layer_offset(&LightEnvironment::DEFAULT, layer);
-            let pad = (self.spread + layer.extent.max(3.0 * layer.softness.max(0.5))).max(0.0);
-            outsets[0] = outsets[0].max(pad - dx);
-            outsets[1] = outsets[1].max(pad - dy);
-            outsets[2] = outsets[2].max(pad + dx);
-            outsets[3] = outsets[3].max(pad + dy);
-        }
-        outsets
+        self.layers
+            .iter()
+            .take(6)
+            .fold(Outsets::ZERO, |outsets, layer| {
+                let (dx, dy) = self.layer_offset(&LightEnvironment::DEFAULT, layer);
+                let pad = (self.spread + layer.extent.max(3.0 * layer.softness.max(0.5))).max(0.0);
+                outsets.max(Outsets {
+                    left: pad - dx,
+                    top: pad - dy,
+                    right: pad + dx,
+                    bottom: pad + dy,
+                })
+            })
     }
 }
 

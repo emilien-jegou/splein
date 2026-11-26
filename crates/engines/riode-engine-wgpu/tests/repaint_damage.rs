@@ -1,0 +1,143 @@
+// Responsibility: Guards the erased area against lagging the repainted area.
+
+mod common;
+
+use common::{assert_stable, full_damage, paint, renderer};
+use riode::foundation::{DamageRegion, Effect, EffectStage, LayerPaint, Point, ResolvedRect};
+use riode::scene::command::{LayerId, SceneCommand};
+use riode::scene::scene::Scene;
+use riode_primitives::{effects::Opacity, Fill};
+
+/// Effect that passes its layer content through unchanged.
+struct PassThrough;
+
+impl EffectStage for PassThrough {
+    fn wgsl_source(&self) -> &'static str {
+        "fn effect_apply_color(c: vec4<f32>, pos: vec2<f32>, geo: ElementGeo) -> vec4<f32> {\n    return c;\n}\n"
+    }
+    fn uniform_size(&self) -> usize {
+        0
+    }
+    fn write_uniforms(&self, _geo: &riode::foundation::Geo, _buffer: &mut [u8]) {}
+    fn requires_backdrop(&self) -> bool {
+        true
+    }
+}
+
+fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
+    SceneCommand::DrawSurface {
+        rect,
+        extent: rect,
+        paint: LayerPaint {
+            surface: Some(Fill::solid(color).into()),
+            ..LayerPaint::default()
+        },
+    }
+}
+
+fn tile_chunk(scene: &mut Scene) {
+    let mut chunk = scene.new_chunk(ResolvedRect::new(120.0, 80.0, 120.0, 60.0), Point::ZERO);
+    for (index, paint) in [
+        // A backdrop reader forces the whole chunk to be replayed unclipped.
+        LayerPaint {
+            composite: Some(Effect::from_boxes(vec![Box::new(PassThrough)])),
+            ..LayerPaint::default()
+        },
+        LayerPaint {
+            composite: Some(Effect::from(Opacity::new(0.5))),
+            ..LayerPaint::default()
+        },
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let rect = ResolvedRect::new(120.0 + index as f32 * 60.0, 80.0, 60.0, 60.0);
+        chunk.push(SceneCommand::BeginLayer {
+            id: LayerId(index as u64 + 1),
+            rect,
+            extent: rect,
+            paint,
+        });
+        chunk.push(solid(
+            ResolvedRect::new(rect.x + 10.0, rect.y + 10.0, 30.0, 12.0),
+            0x1A1D29,
+        ));
+        chunk.push(SceneCommand::EndLayer {
+            id: LayerId(index as u64 + 1),
+        });
+    }
+    scene.push_chunk(chunk);
+}
+
+/// Base and tiles in separate chunks, like the demo: the tile chunk is the one
+/// whose effects composite over the base.
+fn scene_with_glass_and_opacity() -> Scene {
+    let mut scene = Scene::new();
+    let mut base = scene.new_chunk(ResolvedRect::new(0.0, 0.0, 320.0, 200.0), Point::ZERO);
+    base.push(solid(ResolvedRect::new(0.0, 0.0, 320.0, 200.0), 0xFFFFFF));
+    scene.push_chunk(base);
+    tile_chunk(&mut scene);
+    scene
+}
+
+/// A chunk replayed from the compile cache (`fresh = false`) still repaints:
+/// its effect layers composite over whatever the surface holds, so the frame
+/// must erase their bounds — otherwise every frame re-blends them.
+#[test]
+fn cached_chunk_with_a_backdrop_layer_repaints_stably() {
+    let (mut renderer, mut readback) = renderer();
+    let mut scene = scene_with_glass_and_opacity();
+    let mut previous = paint(&mut renderer, &mut readback, &scene, &full_damage());
+
+    scene.chunks[1].fresh = false;
+    let mut damage = DamageRegion::new();
+    damage.push(ResolvedRect::new(126.0, 86.0, 8.0, 8.0));
+    for frame in 2..=4 {
+        let current = paint(&mut renderer, &mut readback, &scene, &damage);
+        assert_stable(&previous, &current, None, &format!("cached chunk frame {frame}"));
+        previous = current;
+    }
+}
+
+const ORB: f32 = 12.0;
+
+fn orb_damage(from: (f32, f32), to: (f32, f32)) -> DamageRegion {
+    let mut damage = DamageRegion::new();
+    let x = from.0.min(to.0);
+    let y = from.1.min(to.1);
+    damage.push(ResolvedRect::new(
+        x,
+        y,
+        ORB + from.0.max(to.0) - x,
+        ORB + from.1.max(to.1) - y,
+    ));
+    damage
+}
+
+/// Demo shape: a moving element over an effect tile inside one chunk. The
+/// chunk replays clipped to the element's damage, so the tile must keep the
+/// pixels it already composited.
+#[test]
+fn orb_motion_over_effect_tile_keeps_the_tile_stable() {
+    let (mut renderer, mut readback) = renderer();
+    let mut at = (150.0, 55.0);
+    let scene = |x: f32, y: f32| {
+        let mut scene = scene_with_glass_and_opacity();
+        scene.chunks[0].push(solid(ResolvedRect::new(x, y, ORB, ORB), 0xFF8C00));
+        scene
+    };
+    let mut previous = paint(&mut renderer, &mut readback, &scene(at.0, at.1), &full_damage());
+    for step in 0..3 {
+        let next = (at.0 + 4.0, at.1);
+        let damage = orb_damage(at, next);
+        let current = paint(&mut renderer, &mut readback, &scene(next.0, next.1), &damage);
+        assert_stable(
+            &previous,
+            &current,
+            Some(damage.bounding_box()),
+            &format!("orb step {step}"),
+        );
+        previous = current;
+        at = next;
+    }
+}

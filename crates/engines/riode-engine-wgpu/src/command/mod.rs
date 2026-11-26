@@ -5,7 +5,7 @@ mod imports {
     pub(super) use crate::glyph::{quantize_raster_scale, quantize_y};
     pub(super) use crate::image::ImageGpu;
     pub(super) use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
-    pub(super) use riode::foundation::{Color, Geo, LayerPaint, Point, ResolvedRect, Transform};
+    pub(super) use riode::foundation::{Color, LayerPaint, Point, ResolvedRect, Transform};
     pub(super) use riode::scene::command::SceneCommand;
     pub(super) use riode::scene::{
         quantize_quarter, PlacedClip, PlacedGlyphs, PlacedImage, PlacedLayer, PlacedMaterial,
@@ -42,8 +42,10 @@ pub(crate) enum Op {
     /// straight into the current pass. The layer pair (`BeginLayer`/
     /// `EndLayer`) is reserved for chains whose semantics demand isolation.
     SurfaceDirect {
+        /// The box the stamp must cover (the paint outsets).
         region: ResolvedRect,
-        underlay_region: ResolvedRect,
+        /// The node's own box: the shape geometry resolved against it.
+        content: ResolvedRect,
         paint: LayerPaint,
         scissor: Option<ResolvedRect>,
     },
@@ -67,8 +69,11 @@ pub(crate) enum Op {
     BeginLayer {
         /// Stable layer identity for the retained raster cache.
         id: riode::scene::command::LayerId,
+        /// The box the layer target must cover (the paint outsets): target
+        /// size, clear quad and composite all read it.
         region: ResolvedRect,
-        surface_region: ResolvedRect,
+        /// The node's own box: the shape geometry resolved against it.
+        content: ResolvedRect,
         paint: LayerPaint,
         fresh: bool,
         clear_start: u32,
@@ -84,8 +89,10 @@ pub(crate) enum Op {
         start: u32,
         count: u32,
         scissor: Option<ResolvedRect>,
+        /// The box the composite must cover; mirrors its `BeginLayer`.
         region: ResolvedRect,
-        surface_region: ResolvedRect,
+        /// The node's own box: the shape geometry resolved against it.
+        content: ResolvedRect,
         paint: LayerPaint,
     },
 }
@@ -98,7 +105,7 @@ pub(crate) enum Op {
 /// never composited — blanking every frame after the first.
 pub(super) struct LayerStackEntry {
     region: ResolvedRect,
-    surface_region: ResolvedRect,
+    content: ResolvedRect,
     paint: LayerPaint,
     empty: bool,
 }

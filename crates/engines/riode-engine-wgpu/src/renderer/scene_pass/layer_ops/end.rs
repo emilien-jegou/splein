@@ -10,7 +10,7 @@ impl ScenePassExecutor<'_> {
         runner: &MaterialRunner<'_>,
         kept: &mut Vec<wgpu::BindGroup>,
         scissor: &Option<ResolvedRect>,
-        surface_region: &ResolvedRect,
+        content: &ResolvedRect,
         paint: &LayerPaint,
         start: u32,
         count: u32,
@@ -22,7 +22,7 @@ impl ScenePassExecutor<'_> {
             paint,
             CompositeRange {
                 scissor,
-                content: surface_region,
+                content,
                 start,
                 count,
             },
@@ -86,7 +86,7 @@ impl ScenePassExecutor<'_> {
                     .materials(&mut *self.materials)
                     .pass(&mut p)
                     .kept(kept)
-                    .region(surface_region)
+                    .region(content)
                     .src_view(&layer_slot.view)
                     .dst_view(bd_view)
                     .paint(paint)

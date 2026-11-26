@@ -12,6 +12,7 @@ const H: u32 = 160;
 fn rect(x: f32, y: f32, w: f32, h: f32, color: u32) -> SceneCommand {
     SceneCommand::DrawSurface {
         rect: ResolvedRect::new(x, y, w, h),
+        extent: ResolvedRect::new(x, y, w, h),
         paint: LayerPaint {
             surface: Some(Fill::solid(color).into()),
             ..LayerPaint::default()

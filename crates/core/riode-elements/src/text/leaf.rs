@@ -690,6 +690,7 @@ impl TextLeaf {
             for band in selection_rects(layout, &config.content, &text_sel) {
                 chunk_ctx.command(SceneCommand::DrawSurface {
                     rect: band,
+                    extent: band,
                     paint: LayerPaint {
                         surface: Some(fill.clone()),
                         ..LayerPaint::default()

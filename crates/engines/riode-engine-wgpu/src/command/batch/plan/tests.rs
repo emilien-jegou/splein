@@ -79,7 +79,7 @@ fn overlapping_materials_keep_painter_order() {
     for _ in 0..2 {
         batch.ops.push(Op::SurfaceDirect {
             region,
-            underlay_region: region,
+            content: region,
             paint: LayerPaint::default(),
             scissor: None,
         });
@@ -101,7 +101,7 @@ fn layer_ops_are_barriers_and_vertex_ranges_are_remapped() {
     batch.ops.push(Op::BeginLayer {
         id: riode::scene::command::LayerId(1),
         region: ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
-        surface_region: ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
+        content: ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
         paint: LayerPaint::default(),
         fresh: true,
         clear_start: 0,
@@ -115,7 +115,7 @@ fn layer_ops_are_barriers_and_vertex_ranges_are_remapped() {
         count: 1,
         scissor: None,
         region: ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
-        surface_region: ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
+        content: ResolvedRect::new(0.0, 0.0, 10.0, 10.0),
         paint: LayerPaint::default(),
     });
     batch.plan();

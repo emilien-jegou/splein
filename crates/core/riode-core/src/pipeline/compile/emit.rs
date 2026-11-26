@@ -13,7 +13,12 @@ pub struct NodeLayer {
     pub direct_paint: bool,
     /// Direct overlay stamped after inline children (`after_children`).
     pub overlay: Option<LayerPaint>,
+    /// The node's own box: shape geometry is resolved against it.
     pub rect: ResolvedRect,
+    /// The box the node's paint must cover: `rect` grown by the paint
+    /// outsets. Every coverage consumer (layer region, clip, draw quad,
+    /// overlay) reads this one value.
+    pub extent: ResolvedRect,
     pub paint: LayerPaint,
 }
 
@@ -26,11 +31,8 @@ pub fn enter_node_frame(
     y: f32,
     layer_id: LayerId,
     hoist_root_transform: bool,
-    paint: Option<ResolvedRect>,
     layer: &NodeLayer,
 ) {
-    let painted = paint.unwrap_or(node.resolved_rect);
-    let local_rect = ResolvedRect::new(0.0, 0.0, painted.width, painted.height);
     chunk.push(SceneCommand::PushOffset(Point::new(x, y)));
     // The node's own transform goes in BEFORE its paint: a pose/scroll
     // transform must carry the node's surface (thumb background, layer
@@ -49,6 +51,7 @@ pub fn enter_node_frame(
         chunk.push(SceneCommand::BeginLayer {
             id: layer_id,
             rect: layer.rect,
+            extent: layer.extent,
             paint: layer.paint.clone(),
         });
     } else if layer.direct_paint {
@@ -59,11 +62,12 @@ pub fn enter_node_frame(
         paint.after_children = None;
         chunk.push(SceneCommand::DrawSurface {
             rect: layer.rect,
+            extent: layer.extent,
             paint,
         });
     }
     if node.style.clip {
-        chunk.push(SceneCommand::PushClip { rect: local_rect });
+        chunk.push(SceneCommand::PushClip { rect: layer.extent });
     }
 }
 
@@ -77,7 +81,7 @@ pub fn exit_node_frame(
 ) {
     if let Some(overlay) = &layer.overlay {
         chunk.push(SceneCommand::DrawAfterChildren {
-            rect: layer.rect,
+            rect: layer.extent,
             paint: overlay.clone(),
         });
     }

@@ -96,6 +96,12 @@ impl ResolvedRect {
         p.x >= self.x && p.x <= self.right() && p.y >= self.y && p.y <= self.bottom()
     }
 
+    /// Grows the rect by outward paint extents; see [`Outsets`](crate::foundation::Outsets).
+    #[inline]
+    pub fn outset(&self, outsets: crate::foundation::Outsets) -> Self {
+        outsets.grow(self)
+    }
+
     #[inline(always)]
     pub fn intersects(&self, other: &Self) -> bool {
         self.x < other.right()

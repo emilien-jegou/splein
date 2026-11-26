@@ -8,8 +8,8 @@ mod imports {
     pub(super) use crate::pipeline::{GlyphVertex, Pipelines, RectVertex};
     pub(super) use crate::renderer::buffers::StagingBuffers;
     pub(super) use crate::renderer::layers::{FilterSlotSpec, LayerPool, LayerTarget, OpenLayer};
-    pub(super) use crate::renderer::material_runner::{MaterialRunner, UnderlayDraw};
-    pub(super) use riode::foundation::{LayerPaint, Point, ResolvedRect};
+    pub(super) use crate::renderer::material_runner::{MaterialRunner, PaintDraw};
+    pub(super) use riode::foundation::{LayerPaint, Outsets, Point, ResolvedRect};
 }
 
 use self::imports::*;
@@ -65,7 +65,7 @@ struct LayerBegin<'a> {
     enc_ptr: *mut wgpu::CommandEncoder,
     root_layer_regions: &'a mut Vec<ResolvedRect>,
     region: &'a ResolvedRect,
-    surface_region: &'a ResolvedRect,
+    content: &'a ResolvedRect,
     paint: &'a LayerPaint,
     fresh: bool,
     clear_start: u32,
@@ -80,7 +80,7 @@ struct LayerBegin<'a> {
 struct LayerCacheHit<'a> {
     cache: Option<LayerCache>,
     region: &'a ResolvedRect,
-    surface_region: &'a ResolvedRect,
+    content: &'a ResolvedRect,
     fresh: bool,
     root_layer_regions: &'a mut Vec<ResolvedRect>,
     region_sized: bool,
@@ -92,9 +92,11 @@ struct OverlayOp<'a> {
     scissor: &'a Option<ResolvedRect>,
 }
 
+/// A direct surface stamp: `region` is the coverage quad, `content` the box
+/// the shape geometry resolves against (they differ by the paint outsets).
 struct SurfaceOp<'a> {
     region: &'a ResolvedRect,
-    underlay: &'a ResolvedRect,
+    content: &'a ResolvedRect,
     paint: &'a LayerPaint,
 }
 
@@ -128,7 +130,7 @@ impl<'a> ScenePassExecutor<'a> {
             enc_ptr,
             root_layer_regions,
             region,
-            surface_region,
+            content,
             paint,
             fresh,
             clear_start,
@@ -139,7 +141,7 @@ impl<'a> ScenePassExecutor<'a> {
         if self.begin_cached_layer(LayerCacheHit {
             cache,
             region,
-            surface_region,
+            content,
             fresh,
             root_layer_regions,
             region_sized,
@@ -148,12 +150,12 @@ impl<'a> ScenePassExecutor<'a> {
         }
         drop(state.pass.take());
         state.reset_caches();
-        let (needs_backdrop, target, hit) = self.execute_begin_layer(
+        let (target, hit) = self.execute_begin_layer(
             enc_ptr,
             root_layer_regions,
             LayerRegions {
                 region,
-                surface_region,
+                content,
                 fresh,
                 cache,
             },
@@ -193,7 +195,12 @@ impl<'a> ScenePassExecutor<'a> {
                 timestamp_writes: None,
             })
         };
-        if clear_count > 0 && !needs_backdrop {
+        // Every layer target is cleared, backdrop readers included: the
+        // snapshot the composite samples lives in its own texture, so a
+        // backdrop layer's content starts empty like any other. Skipping the
+        // clear here left last frame's content under this frame's, and the
+        // composite accumulated it (text darkening, glass turning opaque).
+        if clear_count > 0 {
             p.set_scissor_rect(0, 0, target.width, target.height);
             p.set_pipeline(&self.pipes.rect_replace_pipeline);
             p.set_bind_group(0, &self.buffers.ortho_bg, &[ortho]);
@@ -211,17 +218,15 @@ impl<'a> ScenePassExecutor<'a> {
                 },
             )
         {
-            let layer_runner = runner.for_target(target);
-            layer_runner.draw_underlay(
+            runner.for_target(target).draw_bundle(
                 self.materials,
                 &mut p,
-                UnderlayDraw {
-                    draw: region,
-                    content: surface_region,
+                PaintDraw {
+                    region,
+                    content,
                     paint,
                 },
             );
-            layer_runner.draw_surface(self.materials, &mut p, surface_region, paint);
         }
         // SAFETY: the pass is finished before the encoder is reused.
         state.pass = Some(unsafe { erase_pass(p) });
@@ -233,7 +238,7 @@ impl<'a> ScenePassExecutor<'a> {
         let LayerCacheHit {
             cache,
             region,
-            surface_region,
+            content,
             fresh,
             root_layer_regions,
             region_sized,
@@ -256,7 +261,7 @@ impl<'a> ScenePassExecutor<'a> {
             root_layer_regions.push(*region);
         }
         let slot = self.layers.stack.len();
-        self.trace_begin_layer(slot, false, region, surface_region);
+        self.trace_begin_layer(slot, false, region, content);
         self.layers.stack.push(OpenLayer {
             slot,
             backdrop: None,
@@ -300,7 +305,7 @@ impl<'a> ScenePassExecutor<'a> {
         enc_ptr: *mut wgpu::CommandEncoder,
         kept: &mut Vec<wgpu::BindGroup>,
         scissor: &Option<ResolvedRect>,
-        surface_region: &ResolvedRect,
+        content: &ResolvedRect,
         paint: &LayerPaint,
         start: u32,
         count: u32,
@@ -316,7 +321,7 @@ impl<'a> ScenePassExecutor<'a> {
             let p = state.pass.as_mut().unwrap();
             if apply_scissor_cached(
                 p,
-                &Some(*surface_region),
+                &Some(*content),
                 ScissorState {
                     target,
                     slot: self.layers.stack.last().map(|layer| layer.slot),
@@ -326,7 +331,7 @@ impl<'a> ScenePassExecutor<'a> {
                 runner.for_target(target).draw_after_children(
                     self.materials,
                     p,
-                    surface_region,
+                    content,
                     paint,
                 );
             }
@@ -337,7 +342,7 @@ impl<'a> ScenePassExecutor<'a> {
             runner,
             kept,
             scissor,
-            surface_region,
+            content,
             paint,
             start,
             count,
@@ -493,7 +498,7 @@ impl<'a> ScenePassExecutor<'a> {
     ) {
         let SurfaceOp {
             region,
-            underlay: underlay_region,
+            content,
             paint,
         } = op;
         let target = self.current_target();
@@ -508,17 +513,15 @@ impl<'a> ScenePassExecutor<'a> {
                 previous,
             },
         ) {
-            let target_runner = runner.for_target(target);
-            target_runner.draw_underlay(
+            runner.for_target(target).draw_bundle(
                 self.materials,
                 p,
-                UnderlayDraw {
-                    draw: underlay_region,
-                    content: region,
+                PaintDraw {
+                    region,
+                    content,
                     paint,
                 },
             );
-            target_runner.draw_surface(self.materials, p, region, paint);
             state.pipeline = None;
             state.group0 = None;
             state.group1 = None;
@@ -660,7 +663,7 @@ impl<'a> ScenePassExecutor<'a> {
                         start,
                         count,
                         scissor,
-                        surface_region,
+                        content,
                         paint,
                         ..
                     } => {
@@ -671,7 +674,7 @@ impl<'a> ScenePassExecutor<'a> {
                                 enc_ptr,
                                 kept,
                                 scissor,
-                                surface_region,
+                                content,
                                 paint,
                                 *start,
                                 *count,
@@ -713,7 +716,7 @@ impl<'a> ScenePassExecutor<'a> {
             Op::BeginLayer {
                 id,
                 region,
-                surface_region,
+                content,
                 paint,
                 fresh,
                 clear_start,
@@ -727,7 +730,7 @@ impl<'a> ScenePassExecutor<'a> {
                         enc_ptr,
                         root_layer_regions,
                         region,
-                        surface_region,
+                        content,
                         paint,
                         fresh: *fresh,
                         clear_start: *clear_start,
@@ -749,14 +752,14 @@ impl<'a> ScenePassExecutor<'a> {
                 count,
                 scissor,
                 region: _,
-                surface_region,
+                content,
                 paint,
             } => self.end_layer(
                 state,
                 enc_ptr,
                 kept,
                 scissor,
-                surface_region,
+                content,
                 paint,
                 *start,
                 *count,
@@ -791,14 +794,14 @@ impl<'a> ScenePassExecutor<'a> {
             } => self.images(state, (*start, *count), scissor, *bind),
             Op::SurfaceDirect {
                 region,
-                underlay_region,
+                content,
                 paint,
                 scissor,
             } => self.surface_direct(
                 state,
                 SurfaceOp {
                     region,
-                    underlay: underlay_region,
+                    content,
                     paint,
                 },
                 scissor,

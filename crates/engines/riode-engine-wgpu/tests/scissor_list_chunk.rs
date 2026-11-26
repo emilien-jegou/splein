@@ -17,6 +17,7 @@ fn scene_solid(color: u32) -> Scene {
     );
     chunk.push(SceneCommand::DrawSurface {
         rect: ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        extent: ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
         paint: LayerPaint {
             surface: Some(Fill::solid(color).into()),
             ..LayerPaint::default()

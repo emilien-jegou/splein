@@ -173,24 +173,22 @@ impl LayoutNode {
         }
     }
 
-    /// Painted bounds include underlay stages that extend beyond the node box.
-    /// Hit testing intentionally continues to use `compute_visual_bounds`.
+    /// Painted bounds: the node box grown by every outward-painting stage
+    /// (`Stroke::outsets`, `Shadow::outsets`, …), then transformed. Hit
+    /// testing intentionally continues to use `compute_visual_bounds`.
     pub fn compute_paint_bounds(
         &self,
         tx: &Transform,
         active_clip: Option<ResolvedRect>,
     ) -> ResolvedRect {
         let geo = self.geo();
-        let [left, top, right, bottom] = self.style.paint.underlay_outsets(&geo);
-        let x = -left;
-        let y = -top;
-        let width = geo.width() + left + right;
-        let height = geo.height() + top + bottom;
+        let boxed = ResolvedRect::new(0.0, 0.0, geo.width(), geo.height());
+        let reached = self.style.paint.outsets(&geo).grow(&boxed);
         let corners = [
-            Point::new(x, y),
-            Point::new(x + width, y),
-            Point::new(x, y + height),
-            Point::new(x + width, y + height),
+            Point::new(reached.x, reached.y),
+            Point::new(reached.right(), reached.y),
+            Point::new(reached.x, reached.bottom()),
+            Point::new(reached.right(), reached.bottom()),
         ];
         let (mut min_x, mut min_y, mut max_x, mut max_y) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
         for corner in corners {

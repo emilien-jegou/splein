@@ -27,6 +27,7 @@ fn scene_with_image_layer() -> Scene {
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
         rect: layer(),
+        extent: layer(),
         // Plain isolation: no material, effect, or overlay pass, so the
         // renderer may size the target to the layer region.
         paint: LayerPaint::default(),
@@ -49,10 +50,12 @@ fn scene_with_material_layer() -> Scene {
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
         rect: layer(),
+        extent: layer(),
         paint: LayerPaint::default(),
     });
     chunk.push(SceneCommand::DrawSurface {
         rect: layer(),
+        extent: layer(),
         paint: LayerPaint {
             surface: Some(Fill::solid(0x00FF00).into()),
             ..LayerPaint::default()
@@ -72,6 +75,7 @@ fn scene_with_effect_layer() -> Scene {
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
         rect: layer(),
+        extent: layer(),
         paint: LayerPaint {
             surface: Some(Fill::solid(0xFF0000).into()),
             composite: Some(Effect::from(Opacity::new(1.0))),
@@ -93,11 +97,13 @@ fn scene_with_nested_effect_layer() -> Scene {
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(1),
         rect: layer(),
+        extent: layer(),
         paint: LayerPaint::default(),
     });
     chunk.push(SceneCommand::BeginLayer {
         id: LayerId(2),
         rect: inner,
+        extent: inner,
         paint: LayerPaint {
             composite: Some(Effect::from(Opacity::new(1.0))),
             ..LayerPaint::default()
@@ -105,6 +111,7 @@ fn scene_with_nested_effect_layer() -> Scene {
     });
     chunk.push(SceneCommand::DrawSurface {
         rect: inner,
+        extent: inner,
         paint: LayerPaint {
             surface: Some(Fill::solid(0x00FF00).into()),
             ..LayerPaint::default()

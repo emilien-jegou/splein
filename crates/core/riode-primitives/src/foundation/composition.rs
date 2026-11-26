@@ -346,6 +346,20 @@ const EFFECT_SAMPLE_PRELUDE: &str = r#"
     var src_col = textureSampleLevel(src_tex, effect_sampler, uv_sample, 0.0);
 "#;
 
+/// The uniform struct an effect stage rebuilds from its own slots.
+///
+/// A stage whose source declares `// effect-uniforms: Name` receives one
+/// `vec4<f32>` argument per 16 bytes of `uniform_size`, in declaration order,
+/// as `Name(data[i], data[i + 1], …)`. `Name` must be a struct of whole
+/// `vec4` fields — the wire carries whole vec4s and nothing else. Without the
+/// marker a stage is handed its slots one vec4 at a time (or none).
+fn effect_uniform_struct(src: &str) -> Option<&str> {
+    src.lines()
+        .find_map(|line| line.trim().strip_prefix("// effect-uniforms:"))
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+}
+
 fn push_effect_declarations(
     wgsl: &mut String,
     stages: &[std::sync::Arc<dyn riode::foundation::EffectStage>],
@@ -363,6 +377,40 @@ fn push_effect_declarations(
         }
     }
     total_uniform_size
+}
+
+fn push_effect_color_calls(
+    wgsl: &mut String,
+    stages: &[std::sync::Arc<dyn riode::foundation::EffectStage>],
+) {
+    let mut vec4_offset = 0;
+    for (idx, stage) in stages.iter().enumerate() {
+        let size = stage.uniform_size();
+        let aligned_size = (size + 15) & !15;
+        let src = stage.wgsl_source();
+        if src.contains("effect_apply_color") {
+            if let Some(uniform_struct) = effect_uniform_struct(src) {
+                let args = (0..aligned_size / 16)
+                    .map(|slot| format!("uniforms.data[{}]", vec4_offset + slot))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                wgsl.push_str(&format!(
+                    "    let u_{idx} = {uniform_struct}({args});\n    src_col = effect_{idx}_apply_color(src_col, sample_pos, geo, u_{idx});\n"
+                ));
+            } else if size > 0 {
+                wgsl.push_str(&format!(
+                    "    src_col = effect_{idx}_apply_color(src_col, sample_pos, geo, uniforms.data[{vec4_offset}]);\n"
+                ));
+            } else {
+                wgsl.push_str(&format!(
+                    "    src_col = effect_{idx}_apply_color(src_col, sample_pos, geo);\n"
+                ));
+            }
+        }
+        if size > 0 {
+            vec4_offset += aligned_size / 16;
+        }
+    }
 }
 
 pub fn compose_effect_shader(paint: &LayerPaint) -> ComposedEffectShader {
@@ -418,32 +466,7 @@ pub fn compose_effect_shader(paint: &LayerPaint) -> ComposedEffectShader {
 
     wgsl.push_str(EFFECT_SAMPLE_PRELUDE);
 
-    vec4_offset = 0;
-    for (idx, stage) in stages.iter().enumerate() {
-        let size = stage.uniform_size();
-        let aligned_size = (size + 15) & !15;
-        let src = stage.wgsl_source();
-        if src.contains("effect_apply_color") {
-            if src.contains("uniforms: GlassUniforms") {
-                wgsl.push_str(&format!(
-                    "    let u_{idx} = GlassUniforms(uniforms.data[{vec4_offset}], uniforms.data[{}], uniforms.data[{}]);\n    src_col = effect_{idx}_apply_color(src_col, sample_pos, geo, u_{idx});\n",
-                    vec4_offset + 1,
-                    vec4_offset + 2,
-                ));
-            } else if size > 0 {
-                wgsl.push_str(&format!(
-                    "    src_col = effect_{idx}_apply_color(src_col, sample_pos, geo, uniforms.data[{vec4_offset}]);\n"
-                ));
-            } else {
-                wgsl.push_str(&format!(
-                    "    src_col = effect_{idx}_apply_color(src_col, sample_pos, geo);\n"
-                ));
-            }
-        }
-        if size > 0 {
-            vec4_offset += aligned_size / 16;
-        }
-    }
+    push_effect_color_calls(&mut wgsl, stages);
 
     if requires_backdrop && !blend_mode.is_normal() {
         let mode_id = blend_mode as u8;

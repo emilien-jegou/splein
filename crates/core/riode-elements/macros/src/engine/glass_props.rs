@@ -96,6 +96,30 @@ fn builder_expression(fields: Fields) -> syn::Result<TokenStream2> {
     let mut seen = std::collections::HashSet::new();
     for field in fields.0 {
         let name = field.name.to_string();
+        let value = field.value;
+        // The backend selector is the one setting that is not a float: it names
+        // a `GlassBackend` variant rather than a number.
+        if name == "backend" {
+            if !seen.insert(name.clone()) {
+                return Err(syn::Error::new_spanned(
+                    field.name,
+                    "glass setting `backend` was specified more than once",
+                ));
+            }
+            let variant = match value {
+                Expr::Path(path) => path,
+                other => {
+                    return Err(syn::Error::new_spanned(
+                        other,
+                        "glass `backend` names a variant: Baseline or Verbatim",
+                    ));
+                }
+            };
+            setters.push(quote! {
+                .backend(::riode_primitives::primitives::glass::GlassBackend::#variant)
+            });
+            continue;
+        }
         let canonical = match name.as_str() {
             "light_angle" | "angle" => "light_angle",
             "light_intensity" | "light" | "sheen" => "light_intensity",
@@ -103,7 +127,7 @@ fn builder_expression(fields: Fields) -> syn::Result<TokenStream2> {
             _ => {
                 return Err(syn::Error::new_spanned(
                     field.name,
-                    "unknown glass setting; use light_angle, light_intensity, refraction, depth, dispersion, frost, or splay",
+                    "unknown glass setting; use light_angle, light_intensity, refraction, depth, dispersion, frost, splay, or backend",
                 ));
             }
         };
@@ -114,7 +138,6 @@ fn builder_expression(fields: Fields) -> syn::Result<TokenStream2> {
             ));
         }
         let setter = format_ident!("{canonical}");
-        let value = field.value;
         setters.push(quote! { .#setter((#value) as f32) });
     }
 

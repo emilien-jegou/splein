@@ -1,46 +1,52 @@
-pub const MODULAR_GLASS_WGSL: &str = include_str!("modular_glass.wgsl");
+// Responsibility: The `glass` group setting: seven optical handles plus the backend
+// selector that routes them to one of four independent optical models.
 
-// Concrete implementations for modular glass stages.
-// These are placed here as the shader crate is the source of truth for WGSL.
-// The Stage/Material traits are defined in riode; riode may re-export or use these.
-
-pub mod stage_mask {
-    pub const REFRACT: u32 = 1;
-    pub const FROST: u32 = 2;
-    pub const BEER: u32 = 4;
-    pub const FILL: u32 = 8;
-}
-
-pub const K_MODULAR_FLOATS: usize = 64;
-
-pub const W_STAGEMASK: usize = 0;
-pub const W_CORNERS: usize = 4;
-pub const W_REFRACT_A: usize = 8;
-pub const W_REFRACT_B: usize = 12;
-pub const W_ORIGIN: usize = 16;
-pub const W_FROST: usize = 20;
-pub const W_BEER: usize = 28;
-pub const W_FILL: usize = 32;
+pub mod baseline;
+pub mod verbatim;
 
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{Effect, EffectStage, Geo, LayerPaint};
 use riode_elements_macros::ViewProps;
 
-pub const FIGMA_GLASS_WGSL: &str = include_str!("figma_glass.wgsl");
+/// Which optical model resolves the seven handles.
+///
+/// The two are not interchangeable: each is an independent optical model, and the
+/// same handle means what that model's own parameter means. They share the layer
+/// pipeline, the backdrop snapshot and the composite, and nothing else.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GlassBackend {
+    /// The baseline: the Flutter `figma_glass` 0.1.3 port, with the bevel slope
+    /// and Snell deviation of a superellipse height field.
+    #[default]
+    Baseline,
+    /// One exponential-decay lens over one sharp backdrop sample, transcribed
+    /// from a `shaders/glass/refract.wgsl` implementation: refraction only, with
+    /// no blur, tint, saturation, tone curve or rim.
+    Verbatim,
+}
 
-/// Figma Glass controls. Builder defaults match the Flutter package defaults.
+/// Glass controls. Builder defaults match the Flutter package defaults.
 #[derive(Clone, Copy, Debug, PartialEq, bon::Builder)]
 pub struct Glass {
-    /// Light angle in degrees; 0° points down from the top, positive clockwise.
+    /// The light's direction, in degrees: 0° is directly above the shape, positive
+    /// turns clockwise, so -45° is the conventional top-left key.
     #[builder(default = -45.0)]
     pub light_angle: f32,
-    /// Light intensity in 0..1 (Figma's 0..100%).
+    /// How strongly the rim light and the surface sheen are drawn, 0..1 (Figma's
+    /// 0..100 %). It scales the light the surface adds; it does not touch the
+    /// backdrop's own brightness.
     #[builder(default = 0.8)]
     pub light_intensity: f32,
-    /// Refraction strength in Figma's 0..100 range.
+    /// How hard the edge bends what is behind it, 0..100: the peak displacement,
+    /// in the verbatim reference's terms (`(2.49 · band + 10) · v/100` logical px,
+    /// where `band` is `depth`'s share of the inradius). 0 is flat.
     #[builder(default = 0.0)]
     pub refraction: f32,
-    /// Bevel depth in logical pixels, clamped to 0..100 and half the short side.
+    /// How far inside the edge the bevel and the warp reach, as a percentage of the
+    /// inradius (half the short side), so the same value bands the same *share* of
+    /// a tile and of a panel. 100 % is the whole inradius, which is the widest band
+    /// a shape can hold. It is the band's width, not its intensity: `refraction`
+    /// sets the strength, `depth` sets how far in it acts.
     #[builder(default = 20.0)]
     pub depth: f32,
     /// RGB dispersion in Figma's 0..100 range.
@@ -49,37 +55,97 @@ pub struct Glass {
     /// Frost blur amount in Figma's 0..100 range.
     #[builder(default = 4.0)]
     pub frost: f32,
-    /// Refraction spread in Figma's 0..100 range.
+    /// How hard the band splits about each edge's midpoint, 0..100.
+    ///
+    /// The tangential displacement is the distance along the edge from its own
+    /// midpoint, so it vanishes at the middle and grows toward the corners: an
+    /// element sitting dead centre on an edge is stretched to both sides, and the
+    /// band is read as four quadrants rather than as one ring. 0 leaves the warp
+    /// purely radial.
     #[builder(default = 0.0)]
     pub splay: f32,
+    /// Which optical model resolves the handles above.
+    #[builder(default)]
+    pub backend: GlassBackend,
+}
+
+impl Glass {
+    /// The peak displacement `refraction` asks for, in logical px, stated in the
+    /// verbatim reference's own terms: its lens moves `|lens_strength| * band`
+    /// just inside the outline and `lens_edge` on it, so the peak is
+    /// `(|lens_strength| * band + lens_edge) * refraction`; at `depth: 48` on an
+    /// 84 px tile that is a 20 px band and 36 px of peak travel at `refraction: 60`.
+    ///
+    /// Every backend is rescaled to this, so `refraction` is one quantity across
+    /// the four and a difference between columns is a difference in the optical
+    /// model rather than in the gauge. It is a handle translation, not a shared
+    /// optical term: no backend reads another's profile, direction or rim.
+    fn peak_displacement(&self, geo: &Geo) -> f32 {
+        let band = self.band(geo);
+        let peak = (verbatim::LENS_STRENGTH.abs() * band + verbatim::LENS_EDGE)
+            * (self.refraction.clamp(0.0, 100.0) / 100.0);
+        peak.max(0.0)
+    }
+
+    /// The band's width in logical px.
+    ///
+    /// `depth` is a percentage of the inradius — half the short side — which is also
+    /// the widest band a shape can hold, so the whole handle range is reachable and
+    /// nothing is silently clamped.
+    fn band(&self, geo: &Geo) -> f32 {
+        geo.half_min() * (self.depth.clamp(0.0, 100.0) / 100.0)
+    }
+
+    /// `own` rescaled so that it lands on `peak_displacement`. Guarded so that a
+    /// zero travel — no refraction, or a degenerate shape — scales by one.
+    fn scale_to_peak(&self, geo: &Geo, own: f32) -> f32 {
+        if own.abs() <= 1e-4 {
+            1.0
+        } else {
+            self.peak_displacement(geo) / own
+        }
+    }
+
+    /// The furthest a `splay` can carry a sample sideways, in logical px: the span
+    /// times the larger half extent, at full splay.
+    fn splay_reach(&self, geo: &Geo) -> f32 {
+        let span = match self.backend {
+            GlassBackend::Baseline => baseline::SPLAY_SPAN,
+            GlassBackend::Verbatim => return 0.0,
+        };
+        geo.size[0].max(geo.size[1]) * 0.5 * span * (self.splay.clamp(0.0, 100.0) / 100.0)
+    }
+
+    /// The widest outward tap this backend's frost kernel makes, in logical px.
+    fn frost_reach(&self) -> f32 {
+        let frost = self.frost.clamp(0.0, 100.0);
+        match self.backend {
+            // The 5x5 binomial taps +-2 sigma of `frost * 0.35`.
+            GlassBackend::Baseline => frost * 0.7,
+            GlassBackend::Verbatim => 0.0,
+        }
+    }
 }
 
 impl EffectStage for Glass {
     fn wgsl_source(&self) -> &'static str {
-        FIGMA_GLASS_WGSL
+        match self.backend {
+            GlassBackend::Baseline => baseline::WGSL,
+            GlassBackend::Verbatim => verbatim::WGSL,
+        }
     }
 
     fn uniform_size(&self) -> usize {
-        48
+        match self.backend {
+            GlassBackend::Baseline => baseline::UNIFORM_SIZE,
+            GlassBackend::Verbatim => verbatim::UNIFORM_SIZE,
+        }
     }
 
     fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
-        let values = [
-            self.light_angle,
-            self.light_intensity.clamp(0.0, 1.0),
-            self.refraction.clamp(0.0, 100.0) / 100.0,
-            self.depth.clamp(0.0, 100.0),
-            self.dispersion.clamp(0.0, 100.0) / 100.0,
-            self.frost.clamp(0.0, 100.0),
-            self.splay.clamp(0.0, 100.0) / 100.0,
-            geo.exponent,
-            geo.corners[0],
-            geo.corners[1],
-            geo.corners[2],
-            geo.corners[3],
-        ];
-        for (index, value) in values.iter().enumerate() {
-            buffer[index * 4..(index + 1) * 4].copy_from_slice(&value.to_ne_bytes());
+        match self.backend {
+            GlassBackend::Baseline => baseline::write(self, geo, buffer),
+            GlassBackend::Verbatim => verbatim::write(self, geo, buffer),
         }
     }
 
@@ -87,10 +153,12 @@ impl EffectStage for Glass {
         true
     }
 
+    /// How far beyond its own box this stage reads the backdrop: the lens' peak
+    /// displacement plus the frost kernel's outward reach, plus one antialiased
+    /// pixel.
+    /// The snapshot is grown by it, so nothing samples an unwritten texel.
     fn backdrop_outsets(&self, geo: &Geo) -> f32 {
-        let bevel = self.depth.clamp(0.0, 100.0).min(geo.half_min()).max(1.0);
-        // Match RenderGlass's crop pad: bevel reach plus three blur sigmas.
-        bevel + self.frost.clamp(0.0, 100.0) * 0.35 * 3.0 + 1.0
+        self.peak_displacement(geo) + self.frost_reach() + 1.0
     }
 }
 
@@ -110,69 +178,5 @@ impl ApplyGroupProp for GlassProp {
             Some(effect) => effect.with_stage(self.0),
             None => Effect::collect([self.0]),
         });
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct GlassStyle;
-
-#[derive(Clone, Debug)]
-pub struct GlassLayer;
-
-#[derive(Clone, Debug)]
-pub struct GlassParams;
-
-#[derive(Clone, Debug)]
-pub struct GlassUniforms;
-
-#[derive(Clone, Debug)]
-pub struct ToneCurve {
-    pub knots: [f32; 9],
-    pub small_knots: [f32; 9],
-    pub small_lo: f32,
-    pub small_hi: f32,
-    pub luma_mix: f32,
-    pub lift: f32,
-    pub lift_knee: f32,
-    pub lift_size_ref: f32,
-}
-
-#[derive(Clone, Debug)]
-pub struct GlassPressGeometry {
-    pub translation: (f32, f32),
-    pub scale_x: f32,
-    pub scale_y: f32,
-}
-
-#[derive(Clone, Debug)]
-pub struct GlassPress;
-
-impl GlassPress {
-    pub fn is_active(&self) -> bool {
-        false
-    }
-    pub fn geometry(&self, _motion: &()) -> GlassPressGeometry {
-        GlassPressGeometry {
-            translation: (0.0, 0.0),
-            scale_x: 1.0,
-            scale_y: 1.0,
-        }
-    }
-    pub fn geometry_for(&self, _motion: &(), _touch: (f32, f32)) -> GlassPressGeometry {
-        GlassPressGeometry {
-            translation: (0.0, 0.0),
-            scale_x: 1.0,
-            scale_y: 1.0,
-        }
-    }
-    pub fn advance(&mut self) {}
-    pub fn up(&mut self, _motion: &()) {}
-    pub fn retarget_down(&mut self, _touch: (f32, f32), _w: f32, _h: f32, _motion: &()) {}
-    pub fn move_to(&mut self, _touch: (f32, f32)) {}
-    pub fn last_touch(&self) -> (f32, f32) {
-        (0.0, 0.0)
-    }
-    pub fn down(touch: (f32, f32), w: f32, h: f32, motion: &()) -> Self {
-        GlassPress
     }
 }

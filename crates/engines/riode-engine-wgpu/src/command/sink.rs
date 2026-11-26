@@ -77,8 +77,11 @@ impl SceneSink for WgpuSink<'_> {
 
     fn begin_layer(&mut self, layer: &PlacedLayer) {
         let t = self.batch.device_tx(&layer.transform);
-        let surface_region = transform_region(t, &layer.rect);
-        let region = underlay_region(t, &layer.rect, layer.paint);
+        // Compile already grew the coverage box by the paint outsets, so the
+        // engine never re-derives them: one rect sizes the target and clears
+        // it, the other resolves the shape geometry inside it.
+        let content = transform_region(t, &layer.rect);
+        let region = transform_region(t, &layer.extent);
 
         // A degenerate (zero-area) layer paints nothing and cannot isolate
         // children meaningfully: emit no ops at all, but keep the stack entry
@@ -86,7 +89,7 @@ impl SceneSink for WgpuSink<'_> {
         if region.width <= 0.0 || region.height <= 0.0 {
             self.batch.layer_stack.push(LayerStackEntry {
                 region,
-                surface_region,
+                content,
                 paint: layer.paint.clone(),
                 empty: true,
             });
@@ -94,7 +97,10 @@ impl SceneSink for WgpuSink<'_> {
         }
 
         let clear_start = self.batch.rect_verts.len() as u32;
-        self.batch.emit_base_rect_dev(&region, Color::TRANSPARENT);
+        // Vertices only: the layer pass draws them into the layer target via
+        // `clear_start..clear_start + clear_count`. An op here would run in
+        // the parent before `BeginLayer` and erase the backdrop.
+        self.batch.push_rect_dev(&region, Color::TRANSPARENT);
         let clear_count = self.batch.rect_verts.len() as u32 - clear_start;
         let cacheable = self.batch.chunk_layer_id == Some(layer.id)
             && self.batch.chunk_revision != 0
@@ -106,7 +112,7 @@ impl SceneSink for WgpuSink<'_> {
         self.batch.ops.push(Op::BeginLayer {
             id: layer.id,
             region,
-            surface_region,
+            content,
             paint: layer.paint.clone(),
             fresh: self.batch.current_chunk_fresh,
             clear_start,
@@ -116,7 +122,7 @@ impl SceneSink for WgpuSink<'_> {
         });
         self.batch.layer_stack.push(LayerStackEntry {
             region,
-            surface_region,
+            content,
             paint: layer.paint.clone(),
             empty: false,
         });
@@ -131,7 +137,7 @@ impl SceneSink for WgpuSink<'_> {
             return;
         }
         let region = entry.region;
-        let surface_region = entry.surface_region;
+        let content = entry.content;
         let scissor = self.batch.clip.current();
 
         let output = crate::layer_geometry::composite_output_bounds(
@@ -155,7 +161,7 @@ impl SceneSink for WgpuSink<'_> {
             count,
             scissor,
             region: entry.region,
-            surface_region,
+            content,
             paint: entry.paint,
         });
     }
@@ -169,8 +175,8 @@ impl SceneSink for WgpuSink<'_> {
 
     fn material(&mut self, m: &PlacedMaterial) {
         let t = self.batch.device_tx(&m.transform);
-        let region = transform_region(t, &m.rect);
-        let underlay_region = underlay_region(t, &m.rect, m.paint);
+        let region = transform_region(t, &m.extent);
+        let content = transform_region(t, &m.rect);
         // Degenerate region: nothing to stamp (mirrors the empty-layer rule).
         if region.width <= 0.0 || region.height <= 0.0 {
             return;
@@ -179,12 +185,12 @@ impl SceneSink for WgpuSink<'_> {
         // the stamp scissored to the region, composited scissored to the
         // ancestor clip — the visible result is the intersection.
         let scissor = match self.batch.clip.current() {
-            Some(clip) => Some(clip.intersect(&underlay_region)),
-            None => Some(underlay_region),
+            Some(clip) => Some(clip.intersect(&region)),
+            None => Some(region),
         };
         self.batch.ops.push(Op::SurfaceDirect {
             region,
-            underlay_region,
+            content,
             paint: m.paint.clone(),
             scissor,
         });
@@ -192,7 +198,7 @@ impl SceneSink for WgpuSink<'_> {
 
     fn after_children(&mut self, m: &PlacedMaterial) {
         let t = self.batch.device_tx(&m.transform);
-        let region = transform_region(t, &m.rect);
+        let region = transform_region(t, &m.extent);
         if region.width <= 0.0 || region.height <= 0.0 {
             return;
         }
@@ -227,14 +233,3 @@ impl SceneSink for WgpuSink<'_> {
     }
 }
 
-fn underlay_region(tx: Transform, rect: &ResolvedRect, paint: &LayerPaint) -> ResolvedRect {
-    let geo = Geo::new(rect.width, rect.height, [0.0; 4], 0.0);
-    let [left, top, right, bottom] = paint.underlay_outsets(&geo);
-    let expanded = ResolvedRect::new(
-        rect.x - left,
-        rect.y - top,
-        rect.width + left + right,
-        rect.height + top + bottom,
-    );
-    transform_region(tx, &expanded)
-}

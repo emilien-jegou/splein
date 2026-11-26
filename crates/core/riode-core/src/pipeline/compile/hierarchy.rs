@@ -160,12 +160,18 @@ pub fn compile_node_hierarchy(
         counters.surface_draws += 1;
     }
 
-    let content_rect = ResolvedRect::new(0.0, 0.0, painted.width, painted.height);
+    // Two boxes, two jobs: `rect` is the node's own box and resolves the
+    // shape geometry (a stroke's annulus is centered on *this* boundary),
+    // `extent` is that box grown by the paint outsets and covers everything
+    // the stages actually touch. Splitting them keeps an outward band from
+    // inflating the geometry or being cut by a quad or layer region.
+    let rect = ResolvedRect::new(0.0, 0.0, painted.width, painted.height);
     let layer = NodeLayer {
         needs_layer,
         direct_paint,
         overlay,
-        rect: content_rect,
+        rect,
+        extent: rect.outset(paint.outsets(&node.geo())),
         paint,
     };
     {
@@ -180,7 +186,6 @@ pub fn compile_node_hierarchy(
             off_y + dy,
             LayerId::from_packed(id.packed()),
             is_stacking_root,
-            Some(paint),
             &layer,
         );
         emit_node_content(node_mut, chunk, resize_window, abs_origin.y);
@@ -227,3 +232,4 @@ pub fn compile_node_hierarchy(
         .dirty
         .remove(DirtyFlags::PAINT | DirtyFlags::SCROLL | DirtyFlags::SUBTREE_DIRTY);
 }
+

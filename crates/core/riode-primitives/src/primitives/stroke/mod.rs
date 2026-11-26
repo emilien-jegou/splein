@@ -1,6 +1,6 @@
 // Single responsibility: Stroke/border shader stage conforming to the Section 3 RFC contract.
 
-use riode::foundation::{AfterChildren, Color, Geo, Material, Stage};
+use riode::foundation::{AfterChildren, Color, Geo, Material, Outsets, Stage};
 use riode::reactive::prop::{IntoProp, Prop};
 
 pub const STROKE_WGSL: &str = r#"
@@ -43,6 +43,14 @@ impl Stroke {
 impl Stage for Stroke {
     fn wgsl_source(&self) -> &'static str {
         STROKE_WGSL
+    }
+
+    /// The annulus is centered on the shape boundary: half its width lies
+    /// outside the node box. The compiler grows the coverage box by this so
+    /// the outward band is never scissored or culled; the shape geometry keeps
+    /// the node box, so the band stays centered on the edge it strokes.
+    fn outsets(&self, _geo: &Geo) -> Outsets {
+        Outsets::all((self.width * 0.5).ceil())
     }
 
     fn uniform_size(&self) -> usize {
