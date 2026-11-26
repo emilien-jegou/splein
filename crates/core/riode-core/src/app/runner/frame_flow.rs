@@ -6,9 +6,12 @@ use std::time::{Duration, Instant};
 use crate::app::extension::{AppExtension, OverlayCaps};
 use crate::app::painter::OverlayPainter;
 use crate::app::runner::adapters::{EngineDamage, ExtensionScanline};
-use crate::app::runner::backend::{Backend, FramePostProcess, Present, SurfaceRequest};
+use crate::app::runner::backend::{
+    Backend, FramePostProcess, Present, PresentReport, SurfaceRequest,
+};
 use crate::foundation::ResolvedRect;
-use crate::runtime::Engine;
+use crate::render::BackendError;
+use crate::runtime::{Engine, FrameDiagnostics};
 
 /// Ticks the engine, injects extension overlays, and presents exactly one frame.
 ///
@@ -24,98 +27,138 @@ pub fn present_one(
     let t_start = Instant::now();
     let _profile_frame = crate::runtime::frame_profile::enter(engine.next_frame_index());
     let _frame_span = tracing::info_span!("frame", bench_label = "frame").entered();
+
+    sync_viewport(engine, backend, resize_to, scale_factor);
+    let mut diag = run_engine_frame(engine);
+    let caps = overlay_caps(engine, backend);
+    inject_overlays(engine, extensions, &caps, &diag);
+
+    // A pass panic leaves a suspect (possibly half-rebuilt) tree; presenting
+    // this frame would show it for one frame. The engine already scheduled a
+    // full repaint for the next clean frame.
+    if engine.last_frame_error().is_none() {
+        match present_frame(engine, backend, extensions, &caps, diag.frame_index) {
+            Ok(report) => record_present(backend, &mut diag, report),
+            Err(error) => tracing::error!(%error, "frame presentation failed"),
+        }
+    }
+
+    let total = t_start.elapsed();
+    diag.timings.total = total;
+    drop(_frame_span);
+    drop(_profile_frame);
+    for ext in extensions.iter_mut() {
+        ext.on_frame(&diag);
+    }
+    total
+}
+
+/// Applies physical resizes in both coordinate spaces and records the DPR.
+fn sync_viewport(
+    engine: &mut Engine,
+    backend: &mut dyn Backend,
+    resize_to: Option<(u32, u32)>,
+    scale_factor: f64,
+) {
     let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
         scale_factor
     } else {
         1.0
     };
     engine.set_scale_factor(scale as f32);
-    if let Some((pw, ph)) = resize_to {
-        // Winit reports the surface in physical pixels; layout and input live
-        // in logical pixels. The backend keeps the physical size.
-        let logical = |value: u32| ((value as f64 / scale).round() as u32).max(1);
-        backend.resize(pw.max(1), ph.max(1));
-        engine.resize(logical(pw), logical(ph));
-    }
-
-    let mut diag = {
-        // Zone mirror of the engine's own phase timings: plots tell *how
-        // long*, this tells *where* when a spike is clicked in Tracy. The
-        // tracing span of the same name carries the timing trail; this one
-        // carries the timeline. Compiles out without the `tracy` feature.
-        #[cfg(feature = "tracy")]
-        let _engine_span = tracy_client::span!("riode::engine");
-        engine.frame().diagnostics
+    let Some((pw, ph)) = resize_to else {
+        return;
     };
+    // Winit reports the surface in physical pixels; layout and input live in
+    // logical pixels. The backend keeps the physical size.
+    let logical = |value: u32| ((value as f64 / scale).round() as u32).max(1);
+    backend.resize(pw.max(1), ph.max(1));
+    engine.resize(logical(pw), logical(ph));
+}
+
+/// Runs the engine's frame passes and returns their diagnostics.
+fn run_engine_frame(engine: &mut Engine) -> FrameDiagnostics {
+    // Zone mirror of the engine's own phase timings: plots tell *how long*,
+    // this tells *where* when a spike is clicked in Tracy. The tracing span of
+    // the same name carries the timing trail; this one carries the timeline.
+    // Compiles out without the `tracy` feature.
+    #[cfg(feature = "tracy")]
+    let _engine_span = tracy_client::span!("riode::engine");
+    engine.frame().diagnostics
+}
+
+fn overlay_caps(engine: &Engine, backend: &dyn Backend) -> OverlayCaps {
     let (lw, lh) = engine.logical_size();
-    let caps = OverlayCaps {
+    OverlayCaps {
         backend: backend.tag(),
         scanline_overlays: backend.supports_scanline(),
         viewport: ResolvedRect::new(0.0, 0.0, lw as f32, lh as f32),
         background: engine.background(),
-    };
+    }
+}
 
-    // Drop last frame's injected overlays before recording this frame's. Idle
-    // frames reuse the compiled scene, so appending without this accumulates
-    // duplicate overlay chunks.
+/// Drops last frame's injected overlays, then records this frame's. Idle frames
+/// reuse the compiled scene, so appending without the drop accumulates
+/// duplicate overlay chunks.
+fn inject_overlays(
+    engine: &mut Engine,
+    extensions: &mut [Box<dyn AppExtension>],
+    caps: &OverlayCaps,
+    diag: &FrameDiagnostics,
+) {
     engine.begin_overlay();
     for ext in extensions.iter_mut() {
-        ext.render_overlay(&mut OverlayPainter::new(engine.scene_mut()), &caps, &diag);
+        ext.render_overlay(&mut OverlayPainter::new(engine.scene_mut()), caps, diag);
     }
+}
 
-    // A pass panic leaves a suspect (possibly half-rebuilt) tree; presenting
-    // this frame would show it for one frame. The engine already scheduled a
-    // full repaint for the next clean frame.
-    if engine.last_frame_error().is_some() {
-        return t_start.elapsed();
-    }
-
-    let extra_damage: SmallVec<[ResolvedRect; 4]> = extensions
+fn collect_extra_damage(extensions: &[Box<dyn AppExtension>]) -> SmallVec<[ResolvedRect; 4]> {
+    extensions
         .iter()
         .filter_map(|ext| ext.overlay_damage())
-        .collect();
+        .collect()
+}
+
+fn present_frame(
+    engine: &mut Engine,
+    backend: &mut dyn Backend,
+    extensions: &mut [Box<dyn AppExtension>],
+    caps: &OverlayCaps,
+    frame_index: u64,
+) -> Result<PresentReport, BackendError> {
+    // Zone mirror of the present phase (see the engine span above).
+    #[cfg(feature = "tracy")]
+    let _present_span = tracy_client::span!("riode::present");
+
+    let extra_damage = collect_extra_damage(extensions);
     let damage = engine.current_damage().clone();
-    let report = {
-        // Zone mirror of the present phase (see the engine span above).
-        #[cfg(feature = "tracy")]
-        let _present_span = tracy_client::span!("riode::present");
-        let mut resolver = EngineDamage::new(engine);
-        let mut scanline = caps
-            .scanline_overlays
-            .then(|| ExtensionScanline::new(extensions));
-        let frame = Present {
-            frame_index: diag.frame_index,
-            scene: engine.scene(),
-            damage: &damage,
-            extra_damage: &extra_damage,
-            surface: SurfaceRequest {
-                background: engine.background(),
-                width: lw,
-                height: lh,
-            },
-            damage_resolver: &mut resolver,
-            post_process: scanline
-                .as_mut()
-                .map(|pass| pass as &mut dyn FramePostProcess),
-        };
-        backend.present(frame)
+    let (lw, lh) = engine.logical_size();
+    let mut resolver = EngineDamage::new(engine);
+    let mut scanline = caps
+        .scanline_overlays
+        .then(|| ExtensionScanline::new(extensions));
+    let frame = Present {
+        frame_index,
+        scene: engine.scene(),
+        damage: &damage,
+        extra_damage: &extra_damage,
+        surface: SurfaceRequest {
+            background: engine.background(),
+            width: lw,
+            height: lh,
+        },
+        damage_resolver: &mut resolver,
+        post_process: scanline
+            .as_mut()
+            .map(|pass| pass as &mut dyn FramePostProcess),
     };
-    match report {
-        Ok(report) => {
-            diag.presented = true;
-            diag.timings.raster = report.raster;
-            diag.timings.present = report.present;
-            diag.timings.present_interval = backend.present_interval();
-            diag.renderer = backend.renderer_counters();
-        }
-        Err(error) => tracing::error!(%error, "frame presentation failed"),
-    }
-    let compute_dur = t_start.elapsed();
-    diag.timings.total = compute_dur;
-    drop(_frame_span);
-    drop(_profile_frame);
-    for ext in extensions.iter_mut() {
-        ext.on_frame(&diag);
-    }
-    compute_dur
+    backend.present(frame)
+}
+
+fn record_present(backend: &dyn Backend, diag: &mut FrameDiagnostics, report: PresentReport) {
+    diag.presented = true;
+    diag.timings.raster = report.raster;
+    diag.timings.present = report.present;
+    diag.timings.present_interval = backend.present_interval();
+    diag.renderer = backend.renderer_counters();
 }
