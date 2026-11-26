@@ -21,12 +21,15 @@ fn write_dirty_bytes(
     }
 
     const COALESCE_GAP: usize = 64;
+    // Four-byte diffing thrashed the cache on large vertex buffers; a 16-byte
+    // block still satisfies the copy alignment and cuts the comparison loop.
+    const BLOCK: usize = 16;
     let mut written = 0;
     let mut start: Option<usize> = None;
     let mut end = 0;
     let mut offset = 0;
     while offset < bytes.len() {
-        let next = (offset + 4).min(bytes.len());
+        let next = (offset + BLOCK).min(bytes.len());
         let changed = shadow.get(offset..next) != Some(&bytes[offset..next]);
         if changed {
             if start.is_none() {
