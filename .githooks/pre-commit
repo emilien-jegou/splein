@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# Responsibility: Blocks commits when `cargo lint` reports policy or Clippy regressions.
+set -eu
+exec cargo lint

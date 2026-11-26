@@ -23,6 +23,9 @@
 !.agents
 !.agents/**/*
 
+!.githooks
+!.githooks/**/*
+
 !scripts
 !scripts/*
 !scripts/**/*

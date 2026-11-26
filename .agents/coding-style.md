@@ -9,9 +9,9 @@ Find fundamental, structural API and design smells in this codebase that lead to
 Automated enforcement lives in **`riode-lint`** (distributable engine) and
 **`riode-project-lint`** (the Riode workspace policy/config).
 
-**MANDATORY GATE:** run `cargo lint` before handing work back. It must exit 0.
+**MANDATORY GATE:** run `cargo lint` before every commit. It must exit 0.
 It runs the structural policy and the Clippy warning ratchet; a non-zero exit
-blocks completion. See `.agents/skills/riode-lint.md`.
+blocks the commit. See `.agents/skills/riode-lint.md`.
 
 - Pay particular attention to interface choices. Catch early any interface that invites confusion or produces a weird, clunky API.
 - Be harshly critical. Drastic refactors are allowed.

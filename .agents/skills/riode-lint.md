@@ -1,17 +1,18 @@
-# riode-lint — mandatory pre-handoff gate
+# riode-lint — mandatory pre-commit gate
 
 `riode-lint` is the coding-practice linter for this workspace. It runs the
 structural policy checks (module boundaries, responsibility headers, 250
 code-line budget, baselines) and the Clippy warning ratchet in one command.
 
-## Run it before handing work back
+## Run it before every commit
 
 ```bash
 cargo lint
 ```
 
-A non-zero exit is a **blocking failure**. Do not hand back work, commit, or
-claim a task complete while `cargo lint` is red.
+A non-zero exit is a **blocking failure**. Do not commit while `cargo lint` is
+red. Running the linter is a commit-time gate, not a check on every intermediate
+edit.
 
 Useful modes:
 
@@ -24,6 +25,8 @@ cargo lint --update   # rewrite both baselines; requires explicit user approval
 - `--update` is only for deliberately accepting existing debt, never to make a
   new violation pass.
 - Bacon integration: run `bacon`, then press `l` (or `bacon --job lint`).
+- Git hook: `.githooks/pre-commit` runs the same gate. Enable it once with
+  `git config core.hooksPath .githooks`.
 - Policy lives in `riode-project-lint.ron`; baselines live under `scripts/`.
 - Full rule catalogue and config reference: `docs/riode-lint.md`.
 - Workspace policy: `docs/riode-project-lint.md`.

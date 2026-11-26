@@ -41,6 +41,11 @@ If the workspace needs a deliberate exception, uncomment the relevant key:
 - `cargo lint --report` — concise counts for dashboards/editors.
 - `cargo lint --update` — rewrite both baselines (review the diff).
 - `bacon` — the `lint` job (press `l`, or `bacon --job lint`) runs the same command.
+- Git hook — `.githooks/pre-commit` runs `cargo lint`, so a red gate blocks
+  the commit. Enable it once per clone with:
+  ```bash
+  git config core.hooksPath .githooks
+  ```
 - CI — run `cargo lint`; no subcommands or extra flags needed.
 
 The rule catalogue, configuration reference, and engine usage are documented
