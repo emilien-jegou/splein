@@ -82,8 +82,5 @@ pub use sink::{
     PlacedImage, PlacedLayer, PlacedMaterial, SceneSink, SinkDiagnostics,
 };
 pub use snap::GLYPH_QUANTA_Y;
-pub use snap::{
-    hairline_adjust, has_scale_or_skew, integerize_damage, quantize_nths, quantize_quarter,
-    quantize_y, raster_cache_size, settle_round, snap_rect_to_device, snap_transform_to_device,
-};
+pub use snap::{has_scale_or_skew, integerize_damage, quantize_quarter, quantize_y};
 pub use stack::SceneStack;

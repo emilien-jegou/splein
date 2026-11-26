@@ -19,7 +19,7 @@ use crate::runtime::node_query::NodeQuery;
 use crate::runtime::pointer_input::PointerInput;
 use crate::runtime::scheduler::{FrameScheduler, FrameStats};
 use crate::runtime::{FrameDiagnostics, FrameReport};
-use crate::scene::{LayerId, Scene};
+use crate::scene::Scene;
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId, SubscriberRouter};
 
@@ -736,7 +736,6 @@ impl Engine {
 
         FrameReport {
             stats,
-            layers: self.collect_dirtied_layers(),
             diagnostics,
         }
     }
@@ -1107,27 +1106,6 @@ impl Engine {
     }
 
     /// Identifies all layer-backed subtrees mutated during the current frame.
-    pub fn dirtied_layers(&self) -> Vec<LayerId> {
-        self.collect_dirtied_layers()
-    }
-
-    fn collect_dirtied_layers(&self) -> Vec<LayerId> {
-        let mut layers = Vec::new();
-        for &node in &self.scheduler.dirty_nodes_this_frame {
-            layers.push(LayerId::from_packed(node.packed()));
-            let mut curr = node;
-            while let Some(parent) = self.scheduler.arena.parent(curr) {
-                if self.scheduler.arena.get(parent).style.has_layer {
-                    layers.push(LayerId::from_packed(parent.packed()));
-                }
-                curr = parent;
-            }
-        }
-        layers.sort_unstable_by_key(|l| l.0);
-        layers.dedup();
-        layers
-    }
-
     /// Accesses the underlying reactive execution runtime handle.
     pub fn runtime(&self) -> Rc<RefCell<ReactiveRuntime>> {
         Rc::clone(&self.scheduler.runtime)
