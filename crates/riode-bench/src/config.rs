@@ -1168,14 +1168,8 @@ fn expand_manifest_import(
     Ok(matches)
 }
 
-fn finish_manifest(mut manifest: Manifest) -> Result<Manifest, String> {
-    if manifest.schema_version != 6 {
-        return Err(format!(
-            "unsupported benchmark config schema {}; expected 6 (migrate earlier scenario catalogs)",
-            manifest.schema_version
-        ));
-    }
-    manifest.metrics = all_metric_ids()
+fn metric_definitions() -> Vec<MetricDefinition> {
+    let metrics = all_metric_ids()
         .into_iter()
         .map(|id| {
             let source = id.id().split('.').next().unwrap();
@@ -1212,24 +1206,10 @@ fn finish_manifest(mut manifest: Manifest) -> Result<Manifest, String> {
             }
         })
         .collect();
-    let mut profile_ids = std::collections::HashSet::new();
-    for profile in &manifest.capture_profiles {
-        if !is_canonical_id(&profile.id)
-            || !profile_ids.insert(profile.id.clone())
-            || profile.every_frames == 0
-        {
-            return Err(format!(
-                "invalid or duplicate capture profile {:?}",
-                profile.id
-            ));
-        }
-    }
-    let unresolved_profiles = manifest.capture_profiles.clone();
-    for index in 0..manifest.capture_profiles.len() {
-        let mut visiting = std::collections::HashSet::new();
-        manifest.capture_profiles[index] =
-            resolve_capture_profile(index, &unresolved_profiles, &mut visiting)?;
-    }
+    metrics
+}
+
+fn apply_capture_profiles(manifest: &mut Manifest) -> Result<(), String> {
     for scenario in &mut manifest.scenarios {
         let profile = manifest
             .capture_profiles
@@ -1265,6 +1245,36 @@ fn finish_manifest(mut manifest: Manifest) -> Result<Manifest, String> {
             })
             .collect();
     }
+    Ok(())
+}
+
+fn finish_manifest(mut manifest: Manifest) -> Result<Manifest, String> {
+    if manifest.schema_version != 6 {
+        return Err(format!(
+            "unsupported benchmark config schema {}; expected 6 (migrate earlier scenario catalogs)",
+            manifest.schema_version
+        ));
+    }
+    manifest.metrics = metric_definitions();
+    let mut profile_ids = std::collections::HashSet::new();
+    for profile in &manifest.capture_profiles {
+        if !is_canonical_id(&profile.id)
+            || !profile_ids.insert(profile.id.clone())
+            || profile.every_frames == 0
+        {
+            return Err(format!(
+                "invalid or duplicate capture profile {:?}",
+                profile.id
+            ));
+        }
+    }
+    let unresolved_profiles = manifest.capture_profiles.clone();
+    for index in 0..manifest.capture_profiles.len() {
+        let mut visiting = std::collections::HashSet::new();
+        manifest.capture_profiles[index] =
+            resolve_capture_profile(index, &unresolved_profiles, &mut visiting)?;
+    }
+    apply_capture_profiles(&mut manifest)?;
     let packages = manifest
         .scenarios
         .iter()

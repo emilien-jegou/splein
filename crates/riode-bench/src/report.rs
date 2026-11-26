@@ -24,6 +24,19 @@ pub(crate) fn run_report_overview(session: &StoreSession, report: &Report) -> Re
     run_report_mode(session, report, cli::OutputFormat::Text, true)
 }
 
+fn format_parameters(metadata: &session::MetadataView) -> Result<String, String> {
+    metadata
+        .scenario_parameters
+        .iter()
+        .map(|(name, value)| {
+            serde_json::to_string(value)
+                .map(|value| format!("{name}={value}"))
+                .map_err(|error| error.to_string())
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(|items| items.join(","))
+}
+
 fn run_report_mode(
     session: &StoreSession,
     report: &Report,
@@ -85,18 +98,7 @@ fn run_report_mode(
             .find(|scenario| report.scenarios.iter().any(|id| id == *scenario))
             .map(String::as_str)
             .unwrap_or("scenario=unknown");
-        let parameters = || {
-            metadata
-                .scenario_parameters
-                .iter()
-                .map(|(name, value)| {
-                    serde_json::to_string(value)
-                        .map(|value| format!("{name}={value}"))
-                        .map_err(|error| error.to_string())
-                })
-                .collect::<Result<Vec<_>, _>>()
-                .map(|items| items.join(","))
-        };
+        let parameters = || format_parameters(&metadata);
         let group = match report.group_by.as_str() {
             "scenario_parameters" => {
                 let params = parameters()?;

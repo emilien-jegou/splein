@@ -2709,6 +2709,49 @@ fn resolve_metric_selection(
     Ok(metrics)
 }
 
+fn metric_distributions(
+    session: &StoreSession,
+    store: &BenchStore,
+    run_id: &str,
+    metrics: &[String],
+) -> Result<BTreeMap<String, Distribution>, String> {
+    let mut distributions = BTreeMap::new();
+    for metric in metrics {
+        let values = session_metric_values(session, store, run_id, metric)?;
+        if values.is_empty() {
+            return Err(format!(
+                "selected metric {metric:?} is missing from run {run_id:?}"
+            ));
+        }
+        distributions.insert(metric.clone(), distribution(&values));
+    }
+    Ok(distributions)
+}
+
+fn matrix_critical(
+    metrics: &[String],
+    baseline: &BTreeMap<String, Distribution>,
+    candidates: &[(&str, BTreeMap<String, Distribution>)],
+    policy: CriticalPolicy<'_>,
+) -> Vec<String> {
+    metrics
+        .iter()
+        .flat_map(|metric| {
+            let base = baseline[metric].p50;
+            candidates.iter().filter_map(move |(candidate_id, values)| {
+                let candidate = values[metric].p50;
+                is_critical_regression(
+                    base,
+                    candidate,
+                    policy.critical_pct,
+                    direction_for_metric(policy.directions, metric),
+                )
+                .then(|| format!("{candidate_id}:{metric}"))
+            })
+        })
+        .collect()
+}
+
 fn compare_matrix(
     session: &StoreSession,
     baseline_id: &str,
@@ -2778,28 +2821,10 @@ fn compare_matrix(
                 );
             }
         }
-        let mut metric_distributions = BTreeMap::new();
-        for metric in &metrics {
-            let values = session_metric_values(session, &store, candidate_id, metric)?;
-            if values.is_empty() {
-                return Err(format!(
-                    "selected metric {metric:?} is missing from run {candidate_id:?}"
-                ));
-            }
-            metric_distributions.insert(metric.clone(), distribution(&values));
-        }
+        let metric_distributions = metric_distributions(session, &store, candidate_id, &metrics)?;
         candidates.push((candidate_id.as_str(), metric_distributions));
     }
-    let mut baseline_distributions = BTreeMap::new();
-    for metric in &metrics {
-        let values = session_metric_values(session, &store, baseline_id, metric)?;
-        if values.is_empty() {
-            return Err(format!(
-                "selected metric {metric:?} is missing from baseline {baseline_id:?}"
-            ));
-        }
-        baseline_distributions.insert(metric.clone(), distribution(&values));
-    }
+    let baseline_distributions = metric_distributions(session, &store, baseline_id, &metrics)?;
 
     print!(
         "{}",
@@ -2812,22 +2837,15 @@ fn compare_matrix(
         )
     );
     if fail_on_regression {
-        let critical: Vec<_> = metrics
-            .iter()
-            .flat_map(|metric| {
-                let base = baseline_distributions[metric].p50;
-                candidates.iter().filter_map(move |(candidate_id, values)| {
-                    let candidate = values[metric].p50;
-                    is_critical_regression(
-                        base,
-                        candidate,
-                        critical_pct,
-                        direction_for_metric(directions, metric),
-                    )
-                    .then(|| format!("{candidate_id}:{metric}"))
-                })
-            })
-            .collect();
+        let critical = matrix_critical(
+            &metrics,
+            &baseline_distributions,
+            &candidates,
+            CriticalPolicy {
+                critical_pct,
+                directions,
+            },
+        );
         if !critical.is_empty() {
             return Err(format!(
                 "critical regression threshold exceeded for {}",
@@ -2836,6 +2854,27 @@ fn compare_matrix(
         }
     }
     Ok(())
+}
+
+fn small_group_metrics(
+    session: &StoreSession,
+    requested: &[String],
+    baseline: &BTreeMap<u64, String>,
+) -> Result<Vec<String>, String> {
+    if !requested.is_empty() {
+        return Ok(requested.to_vec());
+    }
+    Ok(load_run(
+        session,
+        baseline.values().next().expect("group is non-empty"),
+    )?
+    .metadata["demanded_metrics"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .collect())
 }
 
 fn compare_small_run_groups(
@@ -2867,33 +2906,9 @@ fn compare_small_run_groups(
             "baseline and candidate groups must contain the same repetition indices".into(),
         );
     }
-    let mut exploratory_differences = Vec::new();
-    let mut dirty_tree = false;
-    for (repetition, baseline_id) in &baseline {
-        let candidate_id = &candidate[repetition];
-        let before = load_run(session, baseline_id)?;
-        let after = load_run(session, candidate_id)?;
-        let mismatches = comparison_compatibility_mismatches(
-            session,
-            baseline_id,
-            candidate_id,
-            &before,
-            &after,
-        )?;
-        if !mismatches.is_empty() && !exploratory {
-            return Err(format!(
-                "incompatible runs ({} differ); pass --exploratory to compare anyway",
-                mismatches.join(", ")
-            ));
-        }
-        exploratory_differences.extend(mismatches);
-        let pair_is_dirty =
-            before.metadata["dirty_tree"] == true || after.metadata["dirty_tree"] == true;
-        if pair_is_dirty && !exploratory {
-            return Err("dirty-tree recordings require --exploratory".into());
-        }
-        dirty_tree |= pair_is_dirty;
-    }
+    let indices: Vec<_> = baseline.keys().copied().collect();
+    let (mut exploratory_differences, dirty_tree) =
+        check_compatibility(session, &baseline, &candidate, &indices, exploratory)?;
     exploratory_differences.sort_unstable();
     exploratory_differences.dedup();
     println!(
@@ -2907,21 +2922,7 @@ fn compare_small_run_groups(
         if dirty_tree { " [dirty-tree]" } else { "" }
     );
 
-    let metrics = if requested_metrics.is_empty() {
-        load_run(
-            session,
-            baseline.values().next().expect("group is non-empty"),
-        )?
-        .metadata["demanded_metrics"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(serde_json::Value::as_str)
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
-    } else {
-        requested_metrics.to_vec()
-    };
+    let metrics = small_group_metrics(session, requested_metrics, &baseline)?;
     let mut critical = Vec::new();
     for metric in &metrics {
         if config::MetricId::parse(metric).is_none() {
@@ -4132,6 +4133,77 @@ impl Drop for WorktreeGuard {
     }
 }
 
+struct ScaleCompat<'a> {
+    run_id: &'a str,
+    metadata: &'a serde_json::Value,
+    backend: &'a BTreeMap<String, BenchValue>,
+    reference_metadata: &'a mut Option<serde_json::Value>,
+    reference_backend: &'a mut Option<BTreeMap<String, BenchValue>>,
+    exploratory: bool,
+}
+
+fn check_scale_compatibility(compat: ScaleCompat<'_>) -> Result<(), String> {
+    let ScaleCompat {
+        run_id,
+        metadata,
+        backend,
+        reference_metadata,
+        reference_backend,
+        exploratory,
+    } = compat;
+    if metadata["dirty_tree"] == true && !exploratory {
+        return Err(format!("dirty-tree run {run_id:?} requires --exploratory"));
+    }
+    if let Some(reference) = &reference_metadata {
+        let incompatible = [
+            "target_id",
+            "binary",
+            "scenarios",
+            "os",
+            "kernel",
+            "arch",
+            "cpu_model",
+            "logical_cpu_count",
+            "target_triple",
+            "rustc",
+            "cargo_lock_git_blob",
+            "profile",
+            "features",
+            "manifest_schema_version",
+            "manifest_git_blob",
+            "pacing_hz",
+            "warmup_frames",
+            "sample_frames",
+            "repetitions",
+        ]
+        .into_iter()
+        .filter(|field| reference[*field] != metadata[*field])
+        .collect::<Vec<_>>();
+        if !incompatible.is_empty() && !exploratory {
+            return Err(format!(
+                "incompatible scalability runs ({} differ); pass --exploratory to continue",
+                incompatible.join(", ")
+            ));
+        }
+        if backend
+            != reference_backend
+                .as_ref()
+                .expect("first backend metadata set")
+            && !exploratory
+        {
+            return Err(
+                    "incompatible scalability runs (backend/device metadata differs); pass --exploratory to continue"
+                        .into(),
+                );
+        }
+    } else {
+        *reference_metadata = Some(metadata.clone());
+        *reference_backend = Some(backend.clone());
+    }
+
+    Ok(())
+}
+
 fn scale_runs(
     session: &StoreSession,
     parameter: &str,
@@ -4157,55 +4229,14 @@ fn scale_runs(
     for run_id in run_ids {
         let metadata = load_run(session, run_id)?.metadata;
         let backend = session_event_metadata_values(session, run_id)?;
-        if metadata["dirty_tree"] == true && !exploratory {
-            return Err(format!("dirty-tree run {run_id:?} requires --exploratory"));
-        }
-        if let Some(reference) = &reference_metadata {
-            let incompatible = [
-                "target_id",
-                "binary",
-                "scenarios",
-                "os",
-                "kernel",
-                "arch",
-                "cpu_model",
-                "logical_cpu_count",
-                "target_triple",
-                "rustc",
-                "cargo_lock_git_blob",
-                "profile",
-                "features",
-                "manifest_schema_version",
-                "manifest_git_blob",
-                "pacing_hz",
-                "warmup_frames",
-                "sample_frames",
-                "repetitions",
-            ]
-            .into_iter()
-            .filter(|field| reference[*field] != metadata[*field])
-            .collect::<Vec<_>>();
-            if !incompatible.is_empty() && !exploratory {
-                return Err(format!(
-                    "incompatible scalability runs ({} differ); pass --exploratory to continue",
-                    incompatible.join(", ")
-                ));
-            }
-            if backend
-                != *reference_backend
-                    .as_ref()
-                    .expect("first backend metadata set")
-                && !exploratory
-            {
-                return Err(
-                    "incompatible scalability runs (backend/device metadata differs); pass --exploratory to continue"
-                        .into(),
-                );
-            }
-        } else {
-            reference_metadata = Some(metadata.clone());
-            reference_backend = Some(backend);
-        }
+        check_scale_compatibility(ScaleCompat {
+            run_id,
+            metadata: &metadata,
+            backend: &backend,
+            reference_metadata: &mut reference_metadata,
+            reference_backend: &mut reference_backend,
+            exploratory,
+        })?;
 
         let size = scenario_parameter_number(&metadata, parameter)?;
         let values = session_metric_values(session, &store, run_id, metric)?;
