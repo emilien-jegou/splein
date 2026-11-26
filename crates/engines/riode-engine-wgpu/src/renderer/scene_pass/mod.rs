@@ -64,6 +64,7 @@ struct LayerBegin<'a> {
     region: &'a ResolvedRect,
     surface_region: &'a ResolvedRect,
     paint: &'a LayerPaint,
+    fresh: bool,
 }
 
 struct OverlayOp<'a> {
@@ -108,6 +109,7 @@ impl<'a> ScenePassExecutor<'a> {
             region,
             surface_region,
             paint,
+            fresh,
         } = begin;
         drop(state.pass.take());
         state.reset_caches();
@@ -117,6 +119,7 @@ impl<'a> ScenePassExecutor<'a> {
             LayerRegions {
                 region,
                 surface_region,
+                fresh,
             },
             paint,
         );
@@ -425,6 +428,7 @@ impl<'a> ScenePassExecutor<'a> {
                     region,
                     surface_region,
                     paint,
+                    fresh,
                 } => self.begin_layer(
                     &mut state,
                     LayerBegin {
@@ -433,6 +437,7 @@ impl<'a> ScenePassExecutor<'a> {
                         region,
                         surface_region,
                         paint,
+                        fresh: *fresh,
                     },
                     &runner,
                 ),

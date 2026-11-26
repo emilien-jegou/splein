@@ -66,6 +66,7 @@ pub(crate) enum Op {
         region: ResolvedRect,
         surface_region: ResolvedRect,
         paint: LayerPaint,
+        fresh: bool,
     },
     /// Closes the innermost layer: draws overlay before close, and
     /// composites through the effect shader onto the parent.

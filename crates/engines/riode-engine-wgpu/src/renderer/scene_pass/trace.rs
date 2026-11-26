@@ -145,6 +145,7 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
             region,
             surface_region,
             paint,
+            ..
         } => {
             riode::runtime::frame_trace::event(
                             "raster.op",

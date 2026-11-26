@@ -24,6 +24,7 @@ pub(crate) struct Batch {
     /// Screen-space Y tracking per text run: (last_screen_y, last_frame)
     pub(super) text_motion: FxHashMap<u64, (f32, u64)>,
     pub(super) frame: u64,
+    pub(super) current_chunk_fresh: bool,
 }
 
 impl Batch {
@@ -42,6 +43,7 @@ impl Batch {
             viewport: ResolvedRect::new(0.0, 0.0, 1.0, 1.0),
             text_motion: FxHashMap::default(),
             frame: 0,
+            current_chunk_fresh: false,
         }
     }
 
@@ -77,8 +79,9 @@ impl Batch {
         }
     }
 
-    pub(crate) fn begin_chunk(&mut self) {
+    pub(crate) fn begin_chunk(&mut self, fresh: bool) {
         self.barrier = true;
+        self.current_chunk_fresh = fresh;
     }
 
     pub(super) fn device_tx(&self, t: &Transform) -> Transform {

@@ -197,7 +197,7 @@ impl WgpuRenderer {
         chunk: &riode::scene::SceneChunk,
         repaint_clip: Option<ResolvedRect>,
     ) {
-        self.batch.begin_chunk();
+        self.batch.begin_chunk(chunk.fresh);
         if let Some(clip) = repaint_clip.as_ref() {
             self.batch.push_clip_device(clip);
         }

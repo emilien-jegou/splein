@@ -10,6 +10,7 @@ use super::ScenePassExecutor;
 pub(super) struct LayerRegions<'a> {
     pub region: &'a ResolvedRect,
     pub surface_region: &'a ResolvedRect,
+    pub fresh: bool,
 }
 
 /// Draw range and scissor for a composite pass.
@@ -31,6 +32,7 @@ impl<'a> ScenePassExecutor<'a> {
         let LayerRegions {
             region,
             surface_region,
+            fresh,
         } = regions;
         let needs_backdrop = Self::layer_needs_backdrop(paint);
         let slot = self.layers.stack.len();
@@ -44,7 +46,7 @@ impl<'a> ScenePassExecutor<'a> {
             None
         };
 
-        if self.layers.stack.is_empty() {
+        if fresh && self.layers.stack.is_empty() {
             root_layer_regions.push(*region);
         }
         self.layers.stack.push(OpenLayer { slot, backdrop });

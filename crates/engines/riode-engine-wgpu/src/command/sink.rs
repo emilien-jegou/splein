@@ -92,6 +92,7 @@ impl SceneSink for WgpuSink<'_> {
             region,
             surface_region,
             paint: layer.paint.clone(),
+            fresh: self.batch.current_chunk_fresh,
         });
         self.batch.layer_stack.push(LayerStackEntry {
             region,
