@@ -2,7 +2,7 @@
 
 use super::imports::*;
 
-use super::layer_trace::{BackdropCopyTrace, BeginLayerTrace, CompositeTrace, TargetTrace};
+use super::layer_trace::{BeginLayerTrace, CompositeTrace, TargetTrace};
 use super::pass_state::{apply_scissor, erase_pass};
 use super::ScenePassExecutor;
 
@@ -117,12 +117,6 @@ impl<'a> ScenePassExecutor<'a> {
             content: surface_region,
         });
     }
-
-    /// Snapshots the whole parent target into the backdrop slot. The effect's
-    /// output quad spans the viewport (`composite_output_bounds`), and its
-    /// children can paint outside the node rect into the layer texture, so a
-    /// region-clamped copy leaves sampled texels uninitialised. Both targets
-    /// are full-size, so this copy is always in bounds.
 
     #[allow(clippy::too_many_arguments)]
     pub(super) fn execute_end_layer(
