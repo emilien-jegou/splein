@@ -140,51 +140,7 @@ impl PointerRouter {
         let mut handled = false;
         match change {
             TrackerChange::Pressed => {
-                if let Some(index) = self.chain.iter().position(|hit| absorbs(&*arena, hit.id)) {
-                    let target = self.chain[index].id;
-                    self.tracker.set_capture(Some(target));
-                    let target_key = arena.get(target).key.clone();
-                    if self.last_press != Some(target_key.clone()) {
-                        self.tracker.reset_burst();
-                    }
-                    self.last_press = Some(target_key);
-                    let mut press_chain: Vec<NodeId> = Vec::new();
-                    let mut absorbed = false;
-                    for hit in &self.chain[index..] {
-                        press_chain.push(hit.id);
-                        if arena.get(hit.id).style.hit_test == HitTest::Opaque {
-                            absorbed = true;
-                            break;
-                        }
-                    }
-                    self.press_chain = press_chain;
-                    let draggable = self.press_chain.iter().any(|id| {
-                        arena.get(*id).state.input.handlers.handles_drag()
-                            || selectable(&*arena, *id)
-                    });
-                    self.tracker.set_drag_enabled(draggable);
-                    if absorbs_handlers_only(&*arena, target) {
-                        for &id in &self.press_chain {
-                            let (fired, stopped) =
-                                fire(&*arena, id, |h| h.fire_pointer_down(event));
-                            handled |= fired;
-                            if stopped {
-                                break;
-                            }
-                        }
-                    } else {
-                        handled |= absorbed;
-                    }
-                    self.press_selection(arena, event);
-                } else {
-                    self.tracker.set_drag_enabled(true);
-                    self.clear_active_selection(arena);
-                    self.pending_collapse = None;
-                    self.pending_press = None;
-                    self.set_focus(arena, None);
-                    self.tracker.reset_burst();
-                    self.last_press = None;
-                }
+                handled |= self.handle_press(arena, event);
             }
             TrackerChange::Moved => {
                 handled |= self.update_hover(&*arena, event.position);
@@ -234,28 +190,7 @@ impl PointerRouter {
                 self.extend_active_selection(arena, event.position);
             }
             TrackerChange::Released { click } => {
-                for &id in self.press_chain.iter() {
-                    let (fired_up, stopped_up) = fire(&*arena, id, |h| h.fire_pointer_up(event));
-                    handled |= fired_up;
-                    if stopped_up {
-                        break;
-                    }
-                    if click > 0 && self.chain.iter().any(|hit| hit.id == id) {
-                        let info = ClickInfo {
-                            position: event.position,
-                            click_count: click,
-                        };
-                        let (fired_click, stopped_click) =
-                            fire(&*arena, id, |h| h.fire_click(&info));
-                        handled |= fired_click;
-                        if stopped_click {
-                            break;
-                        }
-                    }
-                }
-                self.press_chain.clear();
-                self.release_selection(arena, click);
-                handled |= self.update_hover(&*arena, event.position);
+                handled |= self.handle_release(arena, event, click);
             }
             TrackerChange::DragEnded => {
                 let position = event.position;
@@ -327,6 +262,80 @@ impl PointerRouter {
             id = arena.parent(n);
         }
         false
+    }
+
+    fn handle_press(&mut self, arena: &mut TreeArena, event: &PointerEvent) -> bool {
+        let mut handled = false;
+        let Some(index) = self.chain.iter().position(|hit| absorbs(&*arena, hit.id)) else {
+            self.tracker.set_drag_enabled(true);
+            self.clear_active_selection(arena);
+            self.pending_collapse = None;
+            self.pending_press = None;
+            self.set_focus(arena, None);
+            self.tracker.reset_burst();
+            self.last_press = None;
+            return false;
+        };
+        let target = self.chain[index].id;
+        self.tracker.set_capture(Some(target));
+        let target_key = arena.get(target).key.clone();
+        if self.last_press != Some(target_key.clone()) {
+            self.tracker.reset_burst();
+        }
+        self.last_press = Some(target_key);
+        let mut press_chain: Vec<NodeId> = Vec::new();
+        let mut absorbed = false;
+        for hit in &self.chain[index..] {
+            press_chain.push(hit.id);
+            if arena.get(hit.id).style.hit_test == HitTest::Opaque {
+                absorbed = true;
+                break;
+            }
+        }
+        self.press_chain = press_chain;
+        let draggable = self.press_chain.iter().any(|id| {
+            arena.get(*id).state.input.handlers.handles_drag() || selectable(&*arena, *id)
+        });
+        self.tracker.set_drag_enabled(draggable);
+        if absorbs_handlers_only(&*arena, target) {
+            for &id in &self.press_chain {
+                let (fired, stopped) = fire(&*arena, id, |h| h.fire_pointer_down(event));
+                handled |= fired;
+                if stopped {
+                    break;
+                }
+            }
+        } else {
+            handled |= absorbed;
+        }
+        self.press_selection(arena, event);
+        handled
+    }
+
+    fn handle_release(&mut self, arena: &mut TreeArena, event: &PointerEvent, click: u32) -> bool {
+        let mut handled = false;
+        for &id in self.press_chain.iter() {
+            let (fired_up, stopped_up) = fire(&*arena, id, |h| h.fire_pointer_up(event));
+            handled |= fired_up;
+            if stopped_up {
+                break;
+            }
+            if click > 0 && self.chain.iter().any(|hit| hit.id == id) {
+                let info = ClickInfo {
+                    position: event.position,
+                    click_count: click,
+                };
+                let (fired_click, stopped_click) = fire(&*arena, id, |h| h.fire_click(&info));
+                handled |= fired_click;
+                if stopped_click {
+                    break;
+                }
+            }
+        }
+        self.press_chain.clear();
+        self.release_selection(arena, click);
+        handled |= self.update_hover(&*arena, event.position);
+        handled
     }
 
     fn deliver_to(

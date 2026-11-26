@@ -264,7 +264,7 @@ fn place_single_line(
         dir,
         align,
         pad,
-        content: (content_w, content_h),
+        content: (_content_w, content_h),
         avail_main,
         dist,
         gap,

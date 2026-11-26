@@ -13,17 +13,7 @@ struct Field {
     is_children: bool,
 }
 
-pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> {
-    let name = &input.sig.ident;
-    let type_stem = {
-        let s = name.to_string();
-        let mut c = s.chars();
-        match c.next() {
-            Some(f) => format!("{}{}", f.to_uppercase(), c.as_str()),
-            None => s,
-        }
-    };
-
+fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
     let mut fields = Vec::new();
     for arg in &input.sig.inputs {
         let FnArg::Typed(pt) = arg else {
@@ -80,16 +70,173 @@ pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> 
         });
     }
 
-    // Synthesize lifetime parameter for props structs if types have elided lifetimes (e.g. `&str`)
-    let mut generics = input.sig.generics.clone();
+    Ok(fields)
+}
+
+fn synthesize_lifetime(fields: &mut [Field]) -> bool {
     let mut has_elided = false;
-    for f in &mut fields {
+    for f in fields.iter_mut() {
         if type_has_elided_lifetime(&f.ty) {
             has_elided = true;
             add_lifetime_to_type(&mut f.ty, &syn::parse_quote!('__riode_a));
         }
     }
-    if has_elided {
+    has_elided
+}
+
+fn generate_setters(fields: &[Field]) -> Vec<TokenStream2> {
+    let mut out = Vec::new();
+    for f in fields {
+        let (n, t) = (&f.name, &f.ty);
+        if f.is_children {
+            out.push(quote! { pub fn #n(mut self, v: #t) -> Self { self.#n = Some(v); self } });
+            continue;
+        }
+        let setter = if f.optional {
+            let inner = strip_outer_option(t).unwrap();
+            if is_number_type(&inner) {
+                quote! {
+                    pub fn #n(mut self, v: impl ::riode::reactive::prop::IntoPropValue<#inner>) -> Self {
+                        self.#n = Some(Some(v.into_prop_value().evaluate()));
+                        self
+                    }
+                }
+            } else {
+                quote! {
+                    pub fn #n(mut self, v: impl ::std::convert::Into<#inner>) -> Self {
+                        self.#n = Some(Some(v.into()));
+                        self
+                    }
+                }
+            }
+        } else if is_number_type(t) {
+            quote! {
+                pub fn #n(mut self, v: impl ::riode::reactive::prop::IntoPropValue<#t>) -> Self {
+                    self.#n = Some(v.into_prop_value().evaluate());
+                    self
+                }
+            }
+        } else {
+            quote! {
+                pub fn #n(mut self, v: impl ::std::convert::Into<#t>) -> Self {
+                    self.#n = Some(v.into());
+                    self
+                }
+            }
+        };
+        let when = format_ident!("__when_{}", n);
+        let conditional = if f.optional {
+            let inner = strip_outer_option(t).unwrap();
+            if is_number_type(&inner) {
+                quote! {
+                    pub fn #when(
+                        mut self,
+                        condition: impl Fn() -> bool + 'static,
+                        v: impl ::riode::reactive::prop::IntoPropValue<#inner>,
+                    ) -> Self {
+                        self.#when.push((
+                            ::std::boxed::Box::new(condition),
+                            Some(v.into_prop_value().evaluate()),
+                        ));
+                        self
+                    }
+                }
+            } else {
+                quote! {
+                    pub fn #when(
+                        mut self,
+                        condition: impl Fn() -> bool + 'static,
+                        v: impl ::std::convert::Into<#inner>,
+                    ) -> Self {
+                        self.#when.push((::std::boxed::Box::new(condition), Some(v.into())));
+                        self
+                    }
+                }
+            }
+        } else if is_number_type(t) {
+            quote! {
+                pub fn #when(
+                    mut self,
+                    condition: impl Fn() -> bool + 'static,
+                    v: impl ::riode::reactive::prop::IntoPropValue<#t>,
+                ) -> Self {
+                    self.#when.push((
+                        ::std::boxed::Box::new(condition),
+                        v.into_prop_value().evaluate(),
+                    ));
+                    self
+                }
+            }
+        } else {
+            quote! {
+                pub fn #when(
+                    mut self,
+                    condition: impl Fn() -> bool + 'static,
+                    v: impl ::std::convert::Into<#t>,
+                ) -> Self {
+                    self.#when.push((::std::boxed::Box::new(condition), v.into()));
+                    self
+                }
+            }
+        };
+        out.push(setter);
+        out.push(conditional);
+    }
+    out
+}
+
+fn generate_takes(fields: &[Field], name: &syn::Ident) -> Vec<TokenStream2> {
+    fields
+        .iter()
+        .map(|f| {
+            let (n, comp) = (&f.name, name.to_string());
+            let base = if let Some(default_expr) = &f.default {
+                if f.optional {
+                    quote! { self.#n.unwrap_or_else(|| ::std::option::Option::Some(#default_expr)) }
+                } else {
+                    quote! { self.#n.unwrap_or_else(|| #default_expr) }
+                }
+            } else if f.optional {
+                quote! { self.#n.unwrap_or(None) }
+            } else {
+                let msg = format!("{comp}: missing required prop `{n}`");
+                quote! { self.#n.expect(#msg) }
+            };
+            if f.is_children {
+                quote! { #n: #base }
+            } else {
+                let when = format_ident!("__when_{}", n);
+                quote! {
+                    #n: {
+                        let mut value = #base;
+                        for (condition, candidate) in self.#when {
+                            if condition() {
+                                value = candidate;
+                            }
+                        }
+                        value
+                    }
+                }
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> {
+    let name = &input.sig.ident;
+    let type_stem = {
+        let s = name.to_string();
+        let mut c = s.chars();
+        match c.next() {
+            Some(f) => format!("{}{}", f.to_uppercase(), c.as_str()),
+            None => s,
+        }
+    };
+
+    let mut fields = parse_fields(input)?;
+
+    let mut generics = input.sig.generics.clone();
+    if synthesize_lifetime(&mut fields) {
         let lt_param: syn::GenericParam = syn::parse_quote!('__riode_a);
         generics.params.insert(0, lt_param);
     }
@@ -133,139 +280,9 @@ pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> 
         }
     });
 
-    let setters = fields.iter().flat_map(|f| {
-        let (n, t) = (&f.name, &f.ty);
-        if f.is_children {
-            return vec![quote! { pub fn #n(mut self, v: #t) -> Self { self.#n = Some(v); self } }];
-        }
-        let setter = if f.optional {
-            let inner = strip_outer_option(t).unwrap();
-            if is_number_type(&inner) {
-                quote! {
-                    pub fn #n(mut self, v: impl ::riode::reactive::prop::IntoPropValue<#inner>) -> Self {
-                        self.#n = Some(Some(v.into_prop_value().evaluate()));
-                        self
-                    }
-                }
-            } else {
-                quote! {
-                    pub fn #n(mut self, v: impl ::std::convert::Into<#inner>) -> Self {
-                        self.#n = Some(Some(v.into()));
-                        self
-                    }
-                }
-            }
-        } else {
-            if is_number_type(t) {
-                quote! {
-                    pub fn #n(mut self, v: impl ::riode::reactive::prop::IntoPropValue<#t>) -> Self {
-                        self.#n = Some(v.into_prop_value().evaluate());
-                        self
-                    }
-                }
-            } else {
-                quote! {
-                    pub fn #n(mut self, v: impl ::std::convert::Into<#t>) -> Self {
-                        self.#n = Some(v.into());
-                        self
-                    }
-                }
-            }
-        };
-        let when = format_ident!("__when_{}", n);
-        let conditional_setter = if f.optional {
-            let inner = strip_outer_option(t).unwrap();
-            if is_number_type(&inner) {
-                quote! {
-                    pub fn #when(
-                        mut self,
-                        condition: impl Fn() -> bool + 'static,
-                        v: impl ::riode::reactive::prop::IntoPropValue<#inner>,
-                    ) -> Self {
-                        self.#when.push((
-                            ::std::boxed::Box::new(condition),
-                            Some(v.into_prop_value().evaluate()),
-                        ));
-                        self
-                    }
-                }
-            } else {
-                quote! {
-                    pub fn #when(
-                        mut self,
-                        condition: impl Fn() -> bool + 'static,
-                        v: impl ::std::convert::Into<#inner>,
-                    ) -> Self {
-                        self.#when.push((::std::boxed::Box::new(condition), Some(v.into())));
-                        self
-                    }
-                }
-            }
-        } else {
-            if is_number_type(t) {
-                quote! {
-                    pub fn #when(
-                        mut self,
-                        condition: impl Fn() -> bool + 'static,
-                        v: impl ::riode::reactive::prop::IntoPropValue<#t>,
-                    ) -> Self {
-                        self.#when.push((
-                            ::std::boxed::Box::new(condition),
-                            v.into_prop_value().evaluate(),
-                        ));
-                        self
-                    }
-                }
-            } else {
-                quote! {
-                    pub fn #when(
-                        mut self,
-                        condition: impl Fn() -> bool + 'static,
-                        v: impl ::std::convert::Into<#t>,
-                    ) -> Self {
-                        self.#when.push((::std::boxed::Box::new(condition), v.into()));
-                        self
-                    }
-                }
-            }
-        };
-        vec![setter, conditional_setter]
-    });
+    let setters = generate_setters(&fields);
 
-    let takes: Vec<TokenStream2> = fields
-        .iter()
-        .map(|f| {
-            let (n, comp) = (&f.name, name.to_string());
-            let base = if let Some(default_expr) = &f.default {
-                if f.optional {
-                    quote! { self.#n.unwrap_or_else(|| ::std::option::Option::Some(#default_expr)) }
-                } else {
-                    quote! { self.#n.unwrap_or_else(|| #default_expr) }
-                }
-            } else if f.optional {
-                quote! { self.#n.unwrap_or(None) }
-            } else {
-                let msg = format!("{comp}: missing required prop `{n}`");
-                quote! { self.#n.expect(#msg) }
-            };
-            if f.is_children {
-                quote! { #n: #base }
-            } else {
-                let when = format_ident!("__when_{}", n);
-                quote! {
-                    #n: {
-                        let mut value = #base;
-                        for (condition, candidate) in self.#when {
-                            if condition() {
-                                value = candidate;
-                            }
-                        }
-                        value
-                    }
-                }
-            }
-        })
-        .collect();
+    let takes = generate_takes(&fields, name);
 
     let arg_names = fields.iter().map(|f| {
         let n = &f.name;
@@ -324,18 +341,14 @@ pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> 
 
 /// The fixed surface-setter table every component builder shares. `skip`
 /// omits names that collide with the component's own typed props.
-fn surface_setters(skip: &[String]) -> Vec<TokenStream2> {
-    type SetterDef = (&'static str, TokenStream2, fn(TokenStream2) -> TokenStream2);
+type SetterDef = (&'static str, TokenStream2, fn(TokenStream2) -> TokenStream2);
+
+fn geometry_setter_defs() -> Vec<SetterDef> {
     let size = quote! { impl ::riode::reactive::prop::IntoProp<::riode::prelude::Size> };
     let px = quote! { impl ::riode::dsl::prop::Px };
     let f32_p = quote! { impl ::riode::reactive::prop::IntoProp<f32> };
     let i32_p = quote! { impl ::riode::reactive::prop::IntoProp<i32> };
-    let handler = |event: &str| {
-        let event = format_ident!("{event}");
-        quote! { impl Fn(&::riode::prelude::#event) + 'static }
-    };
-
-    let defs: &[SetterDef] = &[
+    vec![
         (
             SizeProperty::W.name(),
             size.clone(),
@@ -406,6 +419,15 @@ fn surface_setters(skip: &[String]) -> Vec<TokenStream2> {
             quote! { ::riode::dsl::ElementRef },
             |v| quote! { self.surface.bind_ref(#v); self },
         ),
+    ]
+}
+
+fn event_setter_defs() -> Vec<SetterDef> {
+    let handler = |event: &str| {
+        let event = format_ident!("{event}");
+        quote! { impl Fn(&::riode::prelude::#event) + 'static }
+    };
+    vec![
         (
             "on_click",
             handler("ClickInfo"),
@@ -461,9 +483,13 @@ fn surface_setters(skip: &[String]) -> Vec<TokenStream2> {
             handler("KeyEvent"),
             |v| quote! { self.surface.on_key(#v); self },
         ),
-    ];
+    ]
+}
 
-    defs.iter()
+fn surface_setters(skip: &[String]) -> Vec<TokenStream2> {
+    geometry_setter_defs()
+        .into_iter()
+        .chain(event_setter_defs())
         .filter(|(name, _, _)| !skip.iter().any(|s| s == name))
         .map(|(name, ty, apply)| {
             let ident = format_ident!("{}", name);

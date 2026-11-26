@@ -20,6 +20,7 @@ file-length	crates/core/riode-core/src/reactive/hooks.rs
 file-length	crates/core/riode-core/src/reactive/prop.rs
 file-length	crates/core/riode-core/src/reactive/runtime.rs
 file-length	crates/core/riode-core/src/runtime/engine.rs
+file-length	crates/core/riode-core/src/runtime/frame.rs
 file-length	crates/core/riode-core/src/runtime/frame_profile.rs
 file-length	crates/core/riode-core/src/runtime/scheduler.rs
 file-length	crates/core/riode-core/src/tree/arena.rs

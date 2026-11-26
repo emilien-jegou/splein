@@ -14,7 +14,7 @@ use crate::input::selection::ContentSpan;
 use crate::input::{CursorIcon, KeyEvent, PointerEvent, PointerOutcome, WheelInfo};
 use crate::reactive::{Cx, ReactiveRuntime, Signal};
 use crate::runtime::diagnostics::EngineDiagnostics;
-use crate::runtime::frame::run_frame_passes;
+use crate::runtime::frame::{run_frame_passes, FramePass};
 use crate::runtime::node_query::NodeQuery;
 use crate::runtime::pointer_input::PointerInput;
 use crate::runtime::scheduler::{FrameScheduler, FrameStats};
@@ -637,18 +637,18 @@ impl Engine {
         let root = self.scheduler.root;
         let resize_window = self.scheduler.arena.resize_window_active();
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            run_frame_passes(
-                &mut self.scheduler,
+            run_frame_passes(FramePass {
+                scheduler: &mut self.scheduler,
                 root,
-                &mut self.scene,
-                context.w,
-                context.h,
-                self.frame_counter,
-                &mut self.damage,
-                self.pending_preserved_canvas_rect.take(),
+                scene: &mut self.scene,
+                width: context.w,
+                height: context.h,
+                frame_counter: self.frame_counter,
+                frame_damage: &mut self.damage,
+                preserved: self.pending_preserved_canvas_rect.take(),
                 resize_window,
-                self.scale_factor,
-            )
+                scale_factor: self.scale_factor,
+            })
         }));
         match outcome {
             Ok(ok) => {

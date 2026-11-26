@@ -42,6 +42,90 @@ impl App {
 
 impl AppConfig {
     #[cfg(feature = "desktop")]
+    fn logical_size(window: &winit::window::Window) -> ((u32, u32), (u32, u32), f64) {
+        let physical = window.inner_size();
+        let (pw, ph) = (physical.width.max(1), physical.height.max(1));
+        let scale = window.scale_factor();
+        let scale = if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        };
+        let (lw, lh) = (
+            ((pw as f64 / scale).round() as u32).max(1),
+            ((ph as f64 / scale).round() as u32).max(1),
+        );
+        ((pw, ph), (lw, lh), scale)
+    }
+
+    fn create_window(
+        &self,
+        event_loop: &winit::event_loop::EventLoop<()>,
+    ) -> Arc<winit::window::Window> {
+        Arc::new(
+            WindowBuilder::new()
+                .with_title(&self.title)
+                .with_inner_size(winit::dpi::LogicalSize::new(self.width, self.height))
+                .with_fullscreen(
+                    self.fullscreen
+                        .then(|| winit::window::Fullscreen::Borderless(None)),
+                )
+                .with_resizable(self.resizable)
+                .with_visible(self.visible)
+                .build(event_loop)
+                .unwrap(),
+        )
+    }
+
+    fn create_backend(
+        &mut self,
+        window: &Arc<winit::window::Window>,
+        size: (u32, u32),
+    ) -> Box<dyn Backend> {
+        let factory = self
+            .backend_factory
+            .expect("pass `riode_engine_wgpu::create_backend` via `AppConfig::backend_factory`");
+        factory(Arc::clone(window), size.0, size.1)
+            .unwrap_or_else(|e| panic!("backend init failed: {e:?}"))
+    }
+
+    fn setup_hot_reload(
+        &mut self,
+        dev_console: DevConsole,
+    ) -> (bool, Option<&'static str>, Option<std::path::PathBuf>) {
+        let hot_reload = self.hot_reload_override.unwrap_or_else(|| {
+            cfg!(debug_assertions) && !std::env::args().any(|arg| arg == "--no-hot")
+        });
+        let mut build_engine = None;
+        let mut watch_dir = None;
+        if !hot_reload {
+            return (false, None, None);
+        }
+        let runner: Box<dyn BuildRunner> = if let Some(runner) = self.hot_reload_runner.take() {
+            build_engine = Some("Custom");
+            runner
+        } else {
+            let use_blaze = std::process::Command::new("blaze")
+                .arg("--version")
+                .output()
+                .is_ok_and(|output| output.status.success());
+            if use_blaze {
+                build_engine = Some("Blaze");
+                Box::new(crate::hot_reload::BlazeRunner::auto_detect())
+            } else {
+                build_engine = Some("Cargo");
+                Box::new(CargoRunner::auto_detect())
+            }
+        };
+        watch_dir = Some(runner.watch_dir());
+        self.extensions
+            .push(Box::new(ComponentReloadExtension::with_console(
+                runner,
+                dev_console,
+            )));
+        (true, build_engine, watch_dir)
+    }
+
     pub fn run<E: IntoElement, F: Fn() -> E + 'static>(mut self, root_fn: F) {
         let startup_started = std::time::Instant::now();
         let phase_started = std::time::Instant::now();
@@ -69,19 +153,7 @@ impl AppConfig {
             .build()
             .unwrap_or_else(runner::fail_display_init);
         let proxy = event_loop.create_proxy();
-        let window = Arc::new(
-            WindowBuilder::new()
-                .with_title(&self.title)
-                .with_inner_size(winit::dpi::LogicalSize::new(self.width, self.height))
-                .with_fullscreen(
-                    self.fullscreen
-                        .then(|| winit::window::Fullscreen::Borderless(None)),
-                )
-                .with_resizable(self.resizable)
-                .with_visible(self.visible)
-                .build(&event_loop)
-                .unwrap(),
-        );
+        let window = self.create_window(&event_loop);
         report_startup_phase(
             &mut self.extensions,
             StartupPhase::Window,
@@ -98,20 +170,7 @@ impl AppConfig {
 
         runtime.borrow_mut().begin_build_window();
         let root = cx.enter_keyed("root", || root_factory()).into_element();
-        let physical = window.inner_size();
-        let (pw, ph) = (physical.width.max(1), physical.height.max(1));
-        let scale = window.scale_factor();
-        let scale = if scale.is_finite() && scale > 0.0 {
-            scale
-        } else {
-            1.0
-        };
-        // Layout is logical; the backend owns the physical surface.
-        let (lw, lh) = (
-            ((pw as f64 / scale).round() as u32).max(1),
-            ((ph as f64 / scale).round() as u32).max(1),
-        );
-
+        let ((pw, ph), (lw, lh), scale) = Self::logical_size(&window);
         let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, lw, lh);
         engine.set_scale_factor(scale as f32);
         engine.set_background(self.background);
@@ -127,12 +186,8 @@ impl AppConfig {
             _ = proxy.send_event(());
         });
 
-        let factory = self
-            .backend_factory
-            .expect("pass `riode_engine_wgpu::create_backend` via `AppConfig::backend_factory`");
         let phase_started = std::time::Instant::now();
-        let backend: Box<dyn Backend> = factory(Arc::clone(&window), pw, ph)
-            .unwrap_or_else(|e| panic!("backend init failed: {e:?}"));
+        let backend = self.create_backend(&window, (pw, ph));
         report_startup_phase(
             &mut self.extensions,
             StartupPhase::Backend,
@@ -140,35 +195,7 @@ impl AppConfig {
         );
 
         let phase_started = std::time::Instant::now();
-        let hot_reload = self.hot_reload_override.unwrap_or_else(|| {
-            cfg!(debug_assertions) && !std::env::args().any(|arg| arg == "--no-hot")
-        });
-        let mut build_engine = None;
-        let mut watch_dir = None;
-        if hot_reload {
-            let runner: Box<dyn BuildRunner> = if let Some(runner) = self.hot_reload_runner.take() {
-                build_engine = Some("Custom");
-                runner
-            } else {
-                let use_blaze = std::process::Command::new("blaze")
-                    .arg("--version")
-                    .output()
-                    .is_ok_and(|output| output.status.success());
-                if use_blaze {
-                    build_engine = Some("Blaze");
-                    Box::new(crate::hot_reload::BlazeRunner::auto_detect())
-                } else {
-                    build_engine = Some("Cargo");
-                    Box::new(CargoRunner::auto_detect())
-                }
-            };
-            watch_dir = Some(runner.watch_dir());
-            self.extensions
-                .push(Box::new(ComponentReloadExtension::with_console(
-                    runner,
-                    dev_console,
-                )));
-        }
+        let (hot_reload, build_engine, watch_dir) = self.setup_hot_reload(dev_console);
         report_startup_phase(
             &mut self.extensions,
             StartupPhase::HotReload,
