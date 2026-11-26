@@ -73,6 +73,54 @@ struct HitQuery {
     clip: Option<ResolvedRect>,
 }
 
+struct ChildLayers {
+    above: Vec<(i32, NodeId)>,
+    below: Vec<(i32, NodeId)>,
+    flow: Vec<NodeId>,
+}
+
+fn node_bounds(
+    arena: &TreeArena,
+    id: NodeId,
+    parent_tx: Transform,
+    active_clip: Option<ResolvedRect>,
+) -> (Transform, ResolvedRect, Option<ResolvedRect>) {
+    let node = arena.get(id);
+    let painted = node.resolved_rect;
+    let child_tx = parent_tx
+        .multiply(&Transform::from_translation(painted.x, painted.y))
+        .multiply(&node.effective_transform());
+    let bounds = node.compute_visual_bounds(&child_tx, active_clip);
+    let next_clip = if node.style.clip {
+        let box_rect = ResolvedRect::new(child_tx.tx, child_tx.ty, painted.width, painted.height);
+        Some(active_clip.map_or(box_rect, |c| c.intersect(&box_rect)))
+    } else {
+        active_clip
+    };
+    (child_tx, bounds, next_clip)
+}
+
+fn child_layers(arena: &TreeArena, id: NodeId) -> ChildLayers {
+    let mut above = Vec::new();
+    let mut below = Vec::new();
+    let mut flow = Vec::new();
+    for child_id in arena.each_child(id) {
+        if !arena.get(child_id).creates_stacking_context() {
+            flow.push(child_id);
+            continue;
+        }
+        match arena.get(child_id).paint_layer() {
+            PaintLayer::Above(z) => above.push((z, child_id)),
+            PaintLayer::Below(z) => below.push((z, child_id)),
+        }
+    }
+    above.reverse();
+    above.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
+    below.reverse();
+    below.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
+    ChildLayers { above, below, flow }
+}
+
 fn collect(
     arena: &TreeArena,
     id: NodeId,
@@ -88,48 +136,8 @@ fn collect(
     // are still hittable: the node never joins the chain, so it can neither
     // swallow input nor observe it (DOM `pointer-events: none` semantics).
     let passthrough = arena.get(id).style.hit_test == HitTest::Passthrough;
-    let (child_tx, bounds, next_clip, layers) = {
-        let node = arena.get(id);
-        let painted = node.resolved_rect;
-        let child_tx = parent_tx
-            .multiply(&Transform::from_translation(painted.x, painted.y))
-            .multiply(&node.effective_transform());
-        let bounds = node.compute_visual_bounds(&child_tx, active_clip);
-        let next_clip = if node.style.clip {
-            let box_rect =
-                ResolvedRect::new(child_tx.tx, child_tx.ty, painted.width, painted.height);
-            Some(active_clip.map_or(box_rect, |c| c.intersect(&box_rect)))
-        } else {
-            active_clip
-        };
-        // Only stacking-context children are partitioned by z; the rest paint in document
-        // order, so they stay in one list and are simply walked backwards.
-        // Borrowed iteration: no child-list copy for the partition scan.
-        let mut above = Vec::new();
-        let mut below = Vec::new();
-        let mut flow = Vec::new();
-        for child_id in arena.each_child(id) {
-            if !arena.get(child_id).creates_stacking_context() {
-                flow.push(child_id);
-                continue;
-            }
-            match arena.get(child_id).paint_layer() {
-                PaintLayer::Above(z) => above.push((z, child_id)),
-                PaintLayer::Below(z) => below.push((z, child_id)),
-            }
-        }
-        // Reverse first, then stable-sort by descending z. That yields exactly the reverse
-        // of the ascending-z paint order: the topmost layer first, and among equal z the
-        // later sibling first, because that is the one painted last. Sorting first and
-        // reversing afterwards would keep equal-z ties in the wrong order.
-        above.reverse();
-        above.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
-        below.reverse();
-        below.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
-        (child_tx, bounds, next_clip, (above, below, flow))
-    };
-
-    let (above, below, flow) = layers;
+    let (child_tx, bounds, next_clip) = node_bounds(arena, id, parent_tx, active_clip);
+    let ChildLayers { above, below, flow } = child_layers(arena, id);
     // The deepest hit found so far, and whether there was one at all. Only the first
     // sibling subtree hit counts: it is the topmost, so anything after it is beneath.
     let mut deepest: Option<(NodeId, ResolvedRect)> = None;

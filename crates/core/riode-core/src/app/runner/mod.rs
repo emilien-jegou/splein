@@ -44,6 +44,47 @@ use frame_flow::present_one;
 use pacing::{compute_jit_wake, compute_target_interval};
 #[cfg(feature = "desktop")]
 use pointer::PointerBridge;
+#[cfg(feature = "desktop")]
+fn sync_cursor_icon(window: &Window, engine: &Engine, cursor: CursorIcon) -> CursorIcon {
+    let icon = engine.cursor_icon();
+    if icon == cursor {
+        return cursor;
+    }
+    window.set_cursor_icon(match icon {
+        CursorIcon::Default => winit::window::CursorIcon::Default,
+        CursorIcon::Ibeam => winit::window::CursorIcon::Text,
+    });
+    icon
+}
+
+#[cfg(feature = "desktop")]
+fn handle_console_commands(
+    commands: Vec<console_input::ConsoleKey>,
+    elwt: &winit::event_loop::EventLoopWindowTarget<()>,
+    extensions: &mut [Box<dyn AppExtension>],
+    dev_console: crate::hot_reload::DevConsole,
+) {
+    for command in commands {
+        match command {
+            console_input::ConsoleKey::Quit => elwt.exit(),
+            console_input::ConsoleKey::Reload => {
+                let handled = extensions
+                    .iter_mut()
+                    .any(|extension| extension.on_console_reload());
+                if !handled {
+                    crate::hot_reload::console::reload_failed(
+                        dev_console,
+                        "Hot reload is not enabled for this app.",
+                    );
+                }
+            }
+            console_input::ConsoleKey::ToggleSummary => {
+                crate::hot_reload::console::toggle_summary_mode();
+            }
+        }
+    }
+}
+
 /// Runs the native window event loop, driving frame updates and presentation.
 #[cfg(feature = "desktop")]
 #[tracing::instrument(skip_all, fields(fps_limit = ?fps_limit))]
@@ -88,16 +129,7 @@ pub fn run_event_loop(
                 if pointer.dispatch(&win_event, &mut engine, window.scale_factor()) {
                     redraw_pending = true;
                 }
-                // The I-beam follows hover over selectable content; syncing only on
-                // change keeps the platform call out of the hot path.
-                let icon = engine.cursor_icon();
-                if icon != cursor {
-                    cursor = icon;
-                    window.set_cursor_icon(match icon {
-                        CursorIcon::Default => winit::window::CursorIcon::Default,
-                        CursorIcon::Ibeam => winit::window::CursorIcon::Text, // platform enum name
-                    });
-                }
+                cursor = sync_cursor_icon(&window, &engine, cursor);
                 if extensions.iter_mut().any(|ext| ext.on_event(&win_event)) {
                     redraw_pending = true;
                 }
@@ -154,25 +186,7 @@ pub fn run_event_loop(
             }
             Event::UserEvent(()) => {
                 last_activity = Instant::now();
-                for command in console_input.drain() {
-                    match command {
-                        console_input::ConsoleKey::Quit => elwt.exit(),
-                        console_input::ConsoleKey::Reload => {
-                            let handled = extensions
-                                .iter_mut()
-                                .any(|extension| extension.on_console_reload());
-                            if !handled {
-                                crate::hot_reload::console::reload_failed(
-                                    dev_console,
-                                    "Hot reload is not enabled for this app.",
-                                );
-                            }
-                        }
-                        console_input::ConsoleKey::ToggleSummary => {
-                            crate::hot_reload::console::toggle_summary_mode();
-                        }
-                    }
-                }
+                handle_console_commands(console_input.drain(), elwt, &mut extensions, dev_console);
                 redraw_pending = true;
             }
             Event::AboutToWait => handle_idle_pacing(

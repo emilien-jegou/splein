@@ -2173,7 +2173,7 @@ fn compare_runs_selected(
 ) -> Result<(), String> {
     let ComparePolicy {
         thresholds,
-        statistic,
+        statistic: _,
         directions,
     } = policy;
     let CompareThresholds {
@@ -2718,7 +2718,7 @@ fn compare_matrix(
 ) -> Result<(), String> {
     let ComparePolicy {
         thresholds,
-        statistic,
+        statistic: _,
         directions,
     } = policy;
     let CompareThresholds {

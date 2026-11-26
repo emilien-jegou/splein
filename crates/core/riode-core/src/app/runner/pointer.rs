@@ -68,146 +68,148 @@ impl PointerBridge {
         };
         match event {
             WindowEvent::CursorMoved { position, .. } => {
-                let p = to_logical(*position, scale);
-                self.position = Some(p);
-                // The engine decides between Move and Drag from its own threshold state.
-                engine.queue_pointer_move(p.x, p.y);
-                true
+                self.on_cursor_moved(*position, scale, engine)
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                // The engine's handler vocabulary is primary-only: there is no secondary
-                // click callback, and its tracker counts a click burst per button without
-                // distinguishing which. Forwarding a right click would therefore fire every
-                // `on_click` in the tree, so a context-menu gesture would activate the button
-                // underneath it. Non-primary buttons are dropped here rather than at the
-                // engine, which keeps the engine's semantics about gestures and leaves the
-                // platform-policy decision in one place.
-                if *button != MouseButton::Left {
-                    return false;
-                }
-                let Some(p) = self.position else {
-                    // A press with no known position cannot be aimed at anything. Winit
-                    // reports one only when the pointer entered without moving, which does not
-                    // happen on any desktop we target, and inventing (0, 0) would fire a
-                    // handler at whatever happens to live in the corner.
-                    return false;
-                };
-                let phase = match state {
-                    ElementState::Pressed => {
-                        self.held = true;
-                        PointerPhase::Down
-                    }
-                    ElementState::Released => {
-                        self.held = false;
-                        PointerPhase::Up
-                    }
-                };
-                let modifiers = self.modifiers;
-                engine.queue_pointer_event(PointerEvent {
-                    position: p,
-                    button: PointerButton::Primary,
-                    phase,
-                    // The engine counts click bursts itself, from the press/release timing it
-                    // already tracks, so this stays zero rather than duplicating that.
-                    click_count: 0,
-                    shift: down(modifiers.lshift_state()) || down(modifiers.rshift_state()),
-                    alt: down(modifiers.lalt_state()) || down(modifiers.ralt_state()),
-                    ctrl: down(modifiers.lcontrol_state()) || down(modifiers.rcontrol_state()),
-                    meta: down(modifiers.lsuper_state()) || down(modifiers.rsuper_state()),
-                });
-                true
+                self.on_mouse_input(*state, *button, engine)
             }
             WindowEvent::ModifiersChanged(state) => {
                 self.modifiers = *state;
-                // A modifier can change what a handler does on the next event, but nothing on
-                // screen has changed yet, so this does not ask for a redraw.
                 false
             }
-            WindowEvent::MouseWheel { delta, .. } => {
-                let Some(p) = self.position else {
-                    // Same rule as a press: no position, no target.
-                    return false;
-                };
-                // Winit reports lines (notched wheels) or physical pixels
-                // (touchpads). A line scrolls about three content rows.
-                let (dx, dy) = match delta {
-                    MouseScrollDelta::LineDelta(x, y) => (x * 48.0, y * 48.0),
-                    // PixelDelta arrives in physical pixels; wheel handling and
-                    // scroll extents are logical.
-                    MouseScrollDelta::PixelDelta(pos) => {
-                        ((pos.x / scale) as f32, (pos.y / scale) as f32)
-                    }
-                };
-                if dx == 0.0 && dy == 0.0 {
-                    return false;
-                }
-                let modifiers = self.modifiers;
-                engine.queue_wheel_event(WheelInfo {
-                    position: p,
-                    delta_x: dx,
-                    delta_y: dy,
-                    shift: down(modifiers.lshift_state()) || down(modifiers.rshift_state()),
-                    alt: down(modifiers.lalt_state()) || down(modifiers.ralt_state()),
-                    ctrl: down(modifiers.lcontrol_state()) || down(modifiers.rcontrol_state()),
-                    meta: down(modifiers.lsuper_state()) || down(modifiers.rsuper_state()),
-                });
-                true
-            }
-            WindowEvent::KeyboardInput { event, .. } => {
-                // Releases carry no editing intent; auto-repeats arrive as presses.
-                if event.state != ElementState::Pressed {
-                    return false;
-                }
-                let Some(code) = map_logical_key(&event.logical_key) else {
-                    return false;
-                };
-                // Keys reach focused content or a focused key handler (e.g. a
-                // scroll viewport); without either nothing can change, so this
-                // asks for no redraw either.
-                if !engine.has_keyboard_target() {
-                    return false;
-                }
-                let modifiers = self.modifiers;
-                engine.queue_key_event(KeyEvent {
-                    code,
-                    shift: down(modifiers.lshift_state()) || down(modifiers.rshift_state()),
-                    alt: down(modifiers.lalt_state()) || down(modifiers.ralt_state()),
-                    ctrl: down(modifiers.lcontrol_state()) || down(modifiers.rcontrol_state()),
-                    meta: down(modifiers.lsuper_state()) || down(modifiers.rsuper_state()),
-                    repeat: event.repeat,
-                });
-                true
-            }
-            WindowEvent::CursorLeft { .. } => {
-                self.position = None;
-                // Leaving the window mid-drag must not strand a capture on the view that was
-                // pressed, or the view stays stuck to the pointer's last position forever.
-                if self.held {
-                    self.held = false;
-                    engine.cancel_pointer_gesture();
-                    return true;
-                }
-                // Even with nothing held, route one offscreen move: hover
-                // states (viewport enter/leave, scrollbar visibility) resolve
-                // on hit position, and without this they stick visible with
-                // no pointer left to correct them.
-                engine.queue_pointer_move(-10.0, -10.0);
-                true
-            }
-            WindowEvent::Focused(false) => {
-                let was_held = self.held;
-                self.held = false;
-                self.position = None;
-                if was_held {
-                    engine.cancel_pointer_gesture();
-                    return true;
-                }
-                // Same as CursorLeft: an app switch must resolve hover outward.
-                engine.queue_pointer_move(-10.0, -10.0);
-                true
-            }
+            WindowEvent::MouseWheel { delta, .. } => self.on_wheel(*delta, scale, engine),
+            WindowEvent::KeyboardInput { event, .. } => self.on_keyboard(event, engine),
+            WindowEvent::CursorLeft { .. } => self.on_cursor_left(engine),
+            WindowEvent::Focused(false) => self.on_focus_lost(engine),
             _ => false,
         }
+    }
+
+    fn modifier_flags(&self) -> (bool, bool, bool, bool) {
+        let m = self.modifiers;
+        (
+            down(m.lshift_state()) || down(m.rshift_state()),
+            down(m.lalt_state()) || down(m.ralt_state()),
+            down(m.lcontrol_state()) || down(m.rcontrol_state()),
+            down(m.lsuper_state()) || down(m.rsuper_state()),
+        )
+    }
+
+    fn on_cursor_moved(
+        &mut self,
+        position: winit::dpi::PhysicalPosition<f64>,
+        scale: f64,
+        engine: &mut Engine,
+    ) -> bool {
+        let p = to_logical(position, scale);
+        self.position = Some(p);
+        engine.queue_pointer_move(p.x, p.y);
+        true
+    }
+
+    fn on_mouse_input(
+        &mut self,
+        state: ElementState,
+        button: MouseButton,
+        engine: &mut Engine,
+    ) -> bool {
+        if button != MouseButton::Left {
+            return false;
+        }
+        let Some(p) = self.position else {
+            return false;
+        };
+        let phase = match state {
+            ElementState::Pressed => {
+                self.held = true;
+                PointerPhase::Down
+            }
+            ElementState::Released => {
+                self.held = false;
+                PointerPhase::Up
+            }
+        };
+        let (shift, alt, ctrl, meta) = self.modifier_flags();
+        engine.queue_pointer_event(PointerEvent {
+            position: p,
+            button: PointerButton::Primary,
+            phase,
+            click_count: 0,
+            shift,
+            alt,
+            ctrl,
+            meta,
+        });
+        true
+    }
+
+    fn on_wheel(&mut self, delta: MouseScrollDelta, scale: f64, engine: &mut Engine) -> bool {
+        let Some(p) = self.position else {
+            return false;
+        };
+        let (dx, dy) = match delta {
+            MouseScrollDelta::LineDelta(x, y) => (x * 48.0, y * 48.0),
+            MouseScrollDelta::PixelDelta(pos) => ((pos.x / scale) as f32, (pos.y / scale) as f32),
+        };
+        if dx == 0.0 && dy == 0.0 {
+            return false;
+        }
+        let (shift, alt, ctrl, meta) = self.modifier_flags();
+        engine.queue_wheel_event(WheelInfo {
+            position: p,
+            delta_x: dx,
+            delta_y: dy,
+            shift,
+            alt,
+            ctrl,
+            meta,
+        });
+        true
+    }
+
+    fn on_keyboard(&mut self, event: &winit::event::KeyEvent, engine: &mut Engine) -> bool {
+        if event.state != ElementState::Pressed {
+            return false;
+        }
+        let Some(code) = map_logical_key(&event.logical_key) else {
+            return false;
+        };
+        if !engine.has_keyboard_target() {
+            return false;
+        }
+        let (shift, alt, ctrl, meta) = self.modifier_flags();
+        engine.queue_key_event(KeyEvent {
+            code,
+            shift,
+            alt,
+            ctrl,
+            meta,
+            repeat: event.repeat,
+        });
+        true
+    }
+
+    fn on_cursor_left(&mut self, engine: &mut Engine) -> bool {
+        self.position = None;
+        if self.held {
+            self.held = false;
+            engine.cancel_pointer_gesture();
+            return true;
+        }
+        engine.queue_pointer_move(-10.0, -10.0);
+        true
+    }
+
+    fn on_focus_lost(&mut self, engine: &mut Engine) -> bool {
+        let was_held = self.held;
+        self.held = false;
+        self.position = None;
+        if was_held {
+            engine.cancel_pointer_gesture();
+            return true;
+        }
+        engine.queue_pointer_move(-10.0, -10.0);
+        true
     }
 }
 

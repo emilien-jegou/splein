@@ -63,6 +63,31 @@ impl GroupDef {
     /// Takes `&self`: elements are shared behind `Element`, the arena owns
     /// the state, and a by-value take here forced a full deep clone of the
     /// definition (bindings, segments, handlers) on EVERY re-render.
+    fn apply_style(&self, node: &mut LayoutNode) {
+        node.state.core.presence = self.presence;
+        if let Some(w) = self.width {
+            node.style.width = w;
+        }
+        if let Some(h) = self.height {
+            node.style.height = h;
+        }
+        node.state.core.declared_transform = self.transform;
+        node.transform = self.transform;
+        node.style.layout = self.layout;
+        node.style.aspect_ratio = self.aspect_ratio;
+        node.style.padding = self.padding;
+        node.style.clip = self.clip;
+        node.style.is_absolute = self.is_absolute;
+        node.style.anchor = self.anchor;
+        node.style.is_overlay = self.is_overlay;
+        node.style.has_layer = self.has_layer;
+        node.style.scrollable = self.scrollable;
+        node.style.isolate_children = self.isolate_children;
+        node.style.hit_test = self.hit_test;
+        node.style.paint = self.paint.clone();
+        self.core.apply_to_node(node);
+    }
+
     pub fn reconcile(
         &self,
         runtime: &Rc<RefCell<ReactiveRuntime>>,
@@ -134,30 +159,7 @@ impl GroupDef {
         node.state.input.handlers = handlers;
         node.kind = NodeKind::Group;
 
-        node.state.core.presence = self.presence;
-        if let Some(w) = self.width {
-            node.style.width = w;
-        }
-        if let Some(h) = self.height {
-            node.style.height = h;
-        }
-        // The declared transform is the base the bound evaluators recompose
-        // from (`update_transform` reads it); `transform` holds the composed value.
-        node.state.core.declared_transform = self.transform;
-        node.transform = self.transform;
-        node.style.layout = self.layout;
-        node.style.aspect_ratio = self.aspect_ratio;
-        node.style.padding = self.padding;
-        node.style.clip = self.clip;
-        node.style.is_absolute = self.is_absolute;
-        node.style.anchor = self.anchor;
-        node.style.is_overlay = self.is_overlay;
-        node.style.has_layer = self.has_layer;
-        node.style.scrollable = self.scrollable;
-        node.style.isolate_children = self.isolate_children;
-        node.style.hit_test = self.hit_test;
-        node.style.paint = self.paint.clone();
-        self.core.apply_to_node(node);
+        self.apply_style(node);
 
         if let Some(ref handle) = self.element_ref {
             handle.bind(id);

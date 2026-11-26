@@ -134,38 +134,8 @@ impl PointerRouter {
         self.pending_press = None;
         self.set_focus(arena, Some(node));
 
-        if event.shift {
-            let anchored = self
-                .active_selection
-                .as_ref()
-                .filter(|a| arena.is_valid(a.anchor_node))
-                .map(|a| (a.anchor_node, a.anchor, a.granularity))
-                .or_else(|| {
-                    self.focused.filter(|f| *f != node).and_then(|f| {
-                        current_selection(arena, f).map(|s| (f, s.anchor, granularity))
-                    })
-                })
-                .or_else(|| current_selection(arena, node).map(|s| (node, s.anchor, granularity)));
-            if let Some((anchor_node, anchor, gran)) = anchored {
-                let root = self.root;
-                let prev = self
-                    .active_selection
-                    .as_ref()
-                    .map(|a| a.involved.clone())
-                    .unwrap_or_default();
-                let active = ActiveSelection {
-                    anchor_node,
-                    anchor,
-                    focus_node: node,
-                    focus: caret,
-                    granularity: gran,
-                    involved: Vec::new(),
-                };
-                let involved = paint_cross_selection(arena, root, &active, &prev);
-                self.pending_collapse = None;
-                self.active_selection = Some(ActiveSelection { involved, ..active });
-                return;
-            }
+        if event.shift && self.try_shift_extend(arena, node, caret, granularity) {
+            return;
         }
 
         let prev = self
@@ -197,6 +167,45 @@ impl PointerRouter {
         let involved = paint_cross_selection(arena, root, &active, &prev);
         self.pending_collapse = None;
         self.active_selection = Some(ActiveSelection { involved, ..active });
+    }
+    fn try_shift_extend(
+        &mut self,
+        arena: &mut TreeArena,
+        node: NodeId,
+        caret: usize,
+        granularity: SelectionGranularity,
+    ) -> bool {
+        let anchored = self
+            .active_selection
+            .as_ref()
+            .filter(|a| arena.is_valid(a.anchor_node))
+            .map(|a| (a.anchor_node, a.anchor, a.granularity))
+            .or_else(|| {
+                self.focused
+                    .filter(|f| *f != node)
+                    .and_then(|f| current_selection(arena, f).map(|s| (f, s.anchor, granularity)))
+            })
+            .or_else(|| current_selection(arena, node).map(|s| (node, s.anchor, granularity)));
+        let Some((anchor_node, anchor, gran)) = anchored else {
+            return false;
+        };
+        let prev = self
+            .active_selection
+            .as_ref()
+            .map(|a| a.involved.clone())
+            .unwrap_or_default();
+        let active = ActiveSelection {
+            anchor_node,
+            anchor,
+            focus_node: node,
+            focus: caret,
+            granularity: gran,
+            involved: Vec::new(),
+        };
+        let involved = paint_cross_selection(arena, self.root, &active, &prev);
+        self.pending_collapse = None;
+        self.active_selection = Some(ActiveSelection { involved, ..active });
+        true
     }
 
     pub(crate) fn extend_active_selection(&mut self, arena: &mut TreeArena, position: Point) {
@@ -473,6 +482,62 @@ fn selectable_order(arena: &TreeArena, root: NodeId) -> Vec<NodeId> {
     out
 }
 
+fn single_node_span(
+    arena: &TreeArena,
+    active: &ActiveSelection,
+    id: NodeId,
+) -> Option<(ContentSpan, SelectionGranularity)> {
+    let node = arena.get(id);
+    let primitive = node.kind.primitive()?;
+    let len = primitive.content()?.len();
+    let clamp = |o: usize| o.min(len);
+    let anchor = primitive
+        .snap_offset(&node.state, clamp(active.anchor))
+        .unwrap_or_else(|| clamp(active.anchor));
+    let focus = primitive
+        .snap_offset(&node.state, clamp(active.focus))
+        .unwrap_or_else(|| clamp(active.focus));
+    let (a, f) = primitive.expand_selection(&node.state, anchor, focus, active.granularity)?;
+    Some((ContentSpan::new(a, f), active.granularity))
+}
+
+fn endpoint_span(
+    arena: &TreeArena,
+    active: &ActiveSelection,
+    id: NodeId,
+    at: usize,
+    edge_at_start: bool,
+) -> Option<(usize, usize)> {
+    let node = arena.get(id);
+    let primitive = node.kind.primitive()?;
+    let len = primitive.content()?.len();
+    let snapped = primitive
+        .snap_offset(&node.state, at.min(len))
+        .unwrap_or_else(|| at.min(len));
+    let (s, e) = if edge_at_start {
+        let s = if active.granularity == SelectionGranularity::Word {
+            primitive
+                .word_span(&node.state, snapped)
+                .map(|(s, _)| s)
+                .unwrap_or(snapped)
+        } else {
+            snapped
+        };
+        (s, len)
+    } else {
+        let e = if active.granularity == SelectionGranularity::Word {
+            primitive
+                .word_span(&node.state, snapped)
+                .map(|(_, e)| e)
+                .unwrap_or(snapped)
+        } else {
+            snapped
+        };
+        (0, e)
+    };
+    (e > s).then_some((s, e))
+}
+
 fn cross_ranges(
     arena: &TreeArena,
     root: Option<NodeId>,
@@ -481,20 +546,7 @@ fn cross_ranges(
     // Single-node expansion (no hit root, or anchor and focus in one leaf):
     // snap both endpoints, then apply the leaf's granularity expansion —
     // exactly the per-leaf math the leaf protocol provides.
-    let single_node_span = |id: NodeId| -> Option<(ContentSpan, SelectionGranularity)> {
-        let node = arena.get(id);
-        let primitive = node.kind.primitive()?;
-        let len = primitive.content()?.len();
-        let clamp = |o: usize| o.min(len);
-        let anchor = primitive
-            .snap_offset(&node.state, clamp(active.anchor))
-            .unwrap_or_else(|| clamp(active.anchor));
-        let focus = primitive
-            .snap_offset(&node.state, clamp(active.focus))
-            .unwrap_or_else(|| clamp(active.focus));
-        let (a, f) = primitive.expand_selection(&node.state, anchor, focus, active.granularity)?;
-        Some((ContentSpan::new(a, f), active.granularity))
-    };
+    let single_node_span = |id: NodeId| single_node_span(arena, active, id);
     let Some(root) = root else {
         if arena.is_valid(active.anchor_node) {
             if let Some((span, gran)) = single_node_span(active.anchor_node) {
@@ -520,35 +572,8 @@ fn cross_ranges(
     // Multi-node path: edge leaves are clipped to their sub-range (the word
     // boundary of the snapped endpoint toward the interior), interior leaves
     // fully covered. Mirrors the endpoint math the single-node path skips.
-    let endpoint_span = |id: NodeId, at: usize, edge_at_start: bool| -> Option<(usize, usize)> {
-        let node = arena.get(id);
-        let primitive = node.kind.primitive()?;
-        let len = primitive.content()?.len();
-        let snapped = primitive
-            .snap_offset(&node.state, at.min(len))
-            .unwrap_or_else(|| at.min(len));
-        let (s, e) = if edge_at_start {
-            let s = if active.granularity == SelectionGranularity::Word {
-                primitive
-                    .word_span(&node.state, snapped)
-                    .map(|(s, _)| s)
-                    .unwrap_or(snapped)
-            } else {
-                snapped
-            };
-            (s, len)
-        } else {
-            let e = if active.granularity == SelectionGranularity::Word {
-                primitive
-                    .word_span(&node.state, snapped)
-                    .map(|(_, e)| e)
-                    .unwrap_or(snapped)
-            } else {
-                snapped
-            };
-            (0, e)
-        };
-        (e > s).then_some((s, e))
+    let endpoint_span = |id: NodeId, at: usize, edge_at_start: bool| {
+        endpoint_span(arena, active, id, at, edge_at_start)
     };
     let mut out = Vec::with_capacity(hi - lo + 1);
     for (i, id) in order.iter().copied().enumerate() {

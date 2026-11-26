@@ -113,25 +113,45 @@ fn line_base(dist: Distribution, avail: f32, total_used: f32) -> f32 {
 /// and `Fill` heights fill the band, not the container. Lines stack with the
 /// cross gap. `content_h` is used only for `Percent` heights (resolved against
 /// the container, as in the single-line path); pass `INFINITY` when unknown.
-#[allow(clippy::too_many_arguments)]
+#[derive(Clone, Copy)]
+pub(crate) struct WrapLayout<'a> {
+    pub normal: &'a [NodeId],
+    pub desired: &'a [f32],
+    pub is_fill: &'a [bool],
+    pub shrink: &'a [f32],
+    pub margins: &'a [f32],
+    pub min_sizes: &'a [f32],
+    pub content_w: f32,
+    pub content_h: f32,
+    pub pad: Padding,
+    pub align: Alignment,
+    pub dist: Distribution,
+    pub gap_main: f32,
+    pub gap_cross: f32,
+}
+
 pub(crate) fn layout_wrapped_horizontal(
     arena: &mut TreeArena,
-    normal: &[NodeId],
-    desired: &[f32],
-    is_fill: &[bool],
-    shrink: &[f32],
-    margins: &[f32],
-    min_sizes: &[f32],
-    content_w: f32,
-    content_h: f32,
-    pad: Padding,
-    align: Alignment,
-    dist: Distribution,
-    gap_main: f32,
-    gap_cross: f32,
+    layout: WrapLayout<'_>,
     result: &mut LayoutResult,
     node_abs: Point,
 ) -> f32 {
+    let WrapLayout {
+        normal,
+        desired,
+        is_fill,
+        shrink,
+        margins,
+        min_sizes,
+        content_w,
+        content_h,
+        pad,
+        align,
+        dist,
+        gap_main,
+        gap_cross,
+        ..
+    } = layout;
     let lines = plan_lines(desired, content_w, gap_main);
     let mut line_y = 0.0_f32;
     let mut last_end = 0.0_f32;
@@ -149,40 +169,7 @@ pub(crate) fn layout_wrapped_horizontal(
                 min_sizes: &min_sizes[s..e],
             },
         );
-        // Band from Fit/Fixed heights; Fill takes leftover and never drives it.
-        let mut band_outer = 0.0_f32;
-        let mut intrinsics: SmallVec<[f32; 8]> = SmallVec::with_capacity(n);
-        for k in 0..n {
-            let idx = s + k;
-            let child = normal[idx];
-            let (m_top, m_bottom, height_intent) = {
-                let c = arena.get(child);
-                (c.style.margin.top, c.style.margin.bottom, c.style.height)
-            };
-            let intrinsic = if height_intent.is_fit() {
-                let assigned_w = (plan.sizes[k] - margins[idx]).max(0.0);
-                compute_child_desired(
-                    arena,
-                    child,
-                    Constraints::tight_width(assigned_w),
-                    None,
-                    None,
-                )
-                .height
-            } else {
-                0.0
-            };
-            intrinsics.push(intrinsic);
-            let drive = match height_intent {
-                crate::foundation::Size::Fit => intrinsic + m_top + m_bottom,
-                crate::foundation::Size::Fixed(v) => v.max(0.0) + m_top + m_bottom,
-                crate::foundation::Size::Percent(r) if content_h.is_finite() => {
-                    (content_h * r).max(0.0)
-                }
-                _ => 0.0,
-            };
-            band_outer = band_outer.max(drive);
-        }
+        let (band_outer, intrinsics) = horizontal_band(arena, layout, s, e, &plan.sizes);
         let total_used = if n > 0 {
             plan.sizes.iter().sum::<f32>() + (n - 1) as f32 * plan.gap_px
         } else {
@@ -242,6 +229,91 @@ pub(crate) fn layout_wrapped_horizontal(
     last_end
 }
 
+fn horizontal_band(
+    arena: &mut TreeArena,
+    layout: WrapLayout<'_>,
+    s: usize,
+    e: usize,
+    sizes: &[f32],
+) -> (f32, SmallVec<[f32; 8]>) {
+    let mut band_outer = 0.0_f32;
+    let mut intrinsics: SmallVec<[f32; 8]> = SmallVec::with_capacity(e - s);
+    for k in 0..e - s {
+        let idx = s + k;
+        let child = layout.normal[idx];
+        let (m_top, m_bottom, height_intent) = {
+            let c = arena.get(child);
+            (c.style.margin.top, c.style.margin.bottom, c.style.height)
+        };
+        let intrinsic = if height_intent.is_fit() {
+            let assigned_w = (sizes[k] - layout.margins[idx]).max(0.0);
+            compute_child_desired(
+                arena,
+                child,
+                Constraints::tight_width(assigned_w),
+                None,
+                None,
+            )
+            .height
+        } else {
+            0.0
+        };
+        intrinsics.push(intrinsic);
+        let drive = match height_intent {
+            crate::foundation::Size::Fit => intrinsic + m_top + m_bottom,
+            crate::foundation::Size::Fixed(v) => v.max(0.0) + m_top + m_bottom,
+            crate::foundation::Size::Percent(r) if layout.content_h.is_finite() => {
+                (layout.content_h * r).max(0.0)
+            }
+            _ => 0.0,
+        };
+        band_outer = band_outer.max(drive);
+    }
+    (band_outer, intrinsics)
+}
+
+fn vertical_band(
+    arena: &mut TreeArena,
+    layout: WrapLayout<'_>,
+    s: usize,
+    e: usize,
+    sizes: &[f32],
+) -> (f32, SmallVec<[f32; 8]>) {
+    let mut band_outer = 0.0_f32;
+    let mut intrinsics: SmallVec<[f32; 8]> = SmallVec::with_capacity(e - s);
+    for k in 0..e - s {
+        let idx = s + k;
+        let child = layout.normal[idx];
+        let (m_left, m_right, width_intent) = {
+            let c = arena.get(child);
+            (c.style.margin.left, c.style.margin.right, c.style.width)
+        };
+        let intrinsic = if width_intent.is_fit() {
+            compute_child_desired_for_height(
+                arena,
+                child,
+                Constraints::loose(layout.content_w, layout.content_h),
+                Some(layout.content_w),
+                Some(layout.content_h),
+            )
+            .width
+        } else {
+            0.0
+        };
+        intrinsics.push(intrinsic);
+        let drive = match width_intent {
+            crate::foundation::Size::Fit => intrinsic + m_left + m_right,
+            crate::foundation::Size::Fixed(v) => v.max(0.0) + m_left + m_right,
+            crate::foundation::Size::Percent(r) if layout.content_w.is_finite() => {
+                (layout.content_w * r).max(0.0)
+            }
+            _ => 0.0,
+        };
+        band_outer = band_outer.max(drive);
+    }
+    (band_outer, intrinsics)
+}
+
 /// Places the children of a vertical wrapping container column by column.
 ///
 /// Transpose of [`layout_wrapped_horizontal`]: children bucket along the main
@@ -249,25 +321,28 @@ pub(crate) fn layout_wrapped_horizontal(
 /// child, columns advance left-to-right separated by the cross gap, and
 /// `Alignment` applies within each column band. `content_w` serves `Percent`
 /// widths only; pass `INFINITY` when unknown.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn layout_wrapped_vertical(
     arena: &mut TreeArena,
-    normal: &[NodeId],
-    desired: &[f32],
-    is_fill: &[bool],
-    shrink: &[f32],
-    margins: &[f32],
-    min_sizes: &[f32],
-    content_w: f32,
-    content_h: f32,
-    pad: Padding,
-    align: Alignment,
-    dist: Distribution,
-    gap_main: f32,
-    gap_cross: f32,
+    layout: WrapLayout<'_>,
     result: &mut LayoutResult,
     node_abs: Point,
 ) -> f32 {
+    let WrapLayout {
+        normal,
+        desired,
+        is_fill,
+        shrink,
+        margins,
+        min_sizes,
+        content_w,
+        content_h,
+        pad,
+        align,
+        dist,
+        gap_main,
+        gap_cross,
+        ..
+    } = layout;
     let cols = plan_lines(desired, content_h, gap_main);
     let mut col_x = 0.0_f32;
     let mut last_end = 0.0_f32;
@@ -285,41 +360,7 @@ pub(crate) fn layout_wrapped_vertical(
                 min_sizes: &min_sizes[s..e],
             },
         );
-        // Column band from Fit/Fixed widths; Fill never drives it.
-        let mut band_outer = 0.0_f32;
-        let mut intrinsics: SmallVec<[f32; 8]> = SmallVec::with_capacity(n);
-        for k in 0..n {
-            let idx = s + k;
-            let child = normal[idx];
-            let (m_left, m_right, width_intent) = {
-                let c = arena.get(child);
-                (c.style.margin.left, c.style.margin.right, c.style.width)
-            };
-            // Column bands size content (wrapped role): nested content wraps at
-            // the offered width instead of widening past the container.
-            let intrinsic = if width_intent.is_fit() {
-                compute_child_desired_for_height(
-                    arena,
-                    child,
-                    Constraints::loose(content_w, content_h),
-                    Some(content_w),
-                    Some(content_h),
-                )
-                .width
-            } else {
-                0.0
-            };
-            intrinsics.push(intrinsic);
-            let drive = match width_intent {
-                crate::foundation::Size::Fit => intrinsic + m_left + m_right,
-                crate::foundation::Size::Fixed(v) => v.max(0.0) + m_left + m_right,
-                crate::foundation::Size::Percent(r) if content_w.is_finite() => {
-                    (content_w * r).max(0.0)
-                }
-                _ => 0.0,
-            };
-            band_outer = band_outer.max(drive);
-        }
+        let (band_outer, intrinsics) = vertical_band(arena, layout, s, e, &plan.sizes);
         let total_used = if n > 0 {
             plan.sizes.iter().sum::<f32>() + (n - 1) as f32 * plan.gap_px
         } else {

@@ -14,7 +14,7 @@ use crate::layout::measure::{
 };
 use crate::layout::min_size::compute_min_size;
 use crate::layout::report::LayoutResult;
-use crate::layout::wrap::{layout_wrapped_horizontal, layout_wrapped_vertical};
+use crate::layout::wrap::{layout_wrapped_horizontal, layout_wrapped_vertical, WrapLayout};
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId};
 
@@ -267,38 +267,42 @@ fn perform_node_layout(
     if wrapped_h {
         flow_end = layout_wrapped_horizontal(
             arena,
-            &normal,
-            &desired_main,
-            &is_fills,
-            &shrinks,
-            &margins,
-            &min_mains,
-            content_w,
-            content_h,
-            pad,
-            align,
-            dist,
-            gap_main,
-            gap_cross,
+            WrapLayout {
+                normal: &normal,
+                desired: &desired_main,
+                is_fill: &is_fills,
+                shrink: &shrinks,
+                margins: &margins,
+                min_sizes: &min_mains,
+                content_w,
+                content_h,
+                pad,
+                align,
+                dist,
+                gap_main,
+                gap_cross,
+            },
             result,
             node_abs,
         );
     } else if wrapped_v {
         flow_end = layout_wrapped_vertical(
             arena,
-            &normal,
-            &desired_main,
-            &is_fills,
-            &shrinks,
-            &margins,
-            &min_mains,
-            content_w,
-            content_h,
-            pad,
-            align,
-            dist,
-            gap_main,
-            gap_cross,
+            WrapLayout {
+                normal: &normal,
+                desired: &desired_main,
+                is_fill: &is_fills,
+                shrink: &shrinks,
+                margins: &margins,
+                min_sizes: &min_mains,
+                content_w,
+                content_h,
+                pad,
+                align,
+                dist,
+                gap_main,
+                gap_cross,
+            },
             result,
             node_abs,
         );
