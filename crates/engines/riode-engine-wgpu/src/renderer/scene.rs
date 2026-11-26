@@ -79,7 +79,6 @@ impl WgpuRenderer {
         );
         let (upload_bytes, upload_cpu_ns) = self.flush_uploads(measure_renderer_timing);
         let encode_submit_cpu_ns = self.encode_scene(
-            scene,
             base_color,
             setup.clear,
             present_view,
@@ -190,7 +189,6 @@ impl WgpuRenderer {
     /// Encodes the scene pass (and optional swapchain blit), then submits.
     fn encode_scene(
         &mut self,
-        scene: &Scene,
         base_color: Color,
         clear: bool,
         present_view: Option<&wgpu::TextureView>,

@@ -1,6 +1,6 @@
 // Responsibility: Converts scene scissor rectangles into WGPU pass state.
 
-use riode::foundation::ResolvedRect;
+use super::imports::*;
 
 pub fn scissor_rect(
     scissor: &Option<ResolvedRect>,

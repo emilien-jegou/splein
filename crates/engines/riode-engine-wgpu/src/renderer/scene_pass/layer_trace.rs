@@ -1,8 +1,6 @@
 // Responsibility: Reports WGPU render-target routing and dimensions for isolated layers.
 
-use riode::foundation::{LayerPaint, ResolvedRect};
-
-use crate::renderer::layers::LayerPool;
+use super::imports::*;
 
 pub(super) struct TargetTrace<'a> {
     pub layers: &'a LayerPool,

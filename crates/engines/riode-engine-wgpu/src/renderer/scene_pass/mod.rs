@@ -1,15 +1,18 @@
 // Responsibility: Executes ordered scene operations through WGPU render passes.
 
-use riode::foundation::ResolvedRect;
-use tracing::instrument;
+mod imports {
+    pub(super) use riode::foundation::{LayerPaint, ResolvedRect};
+    pub(super) use crate::command::{Batch, Op};
+    pub(super) use crate::context::WgpuContext;
+    pub(super) use crate::material_pipeline::MaterialPipelineCache;
+    pub(super) use crate::pipeline::{GlyphVertex, Pipelines, RectVertex};
+    pub(super) use crate::renderer::buffers::StagingBuffers;
+    pub(super) use crate::renderer::layers::{LayerPool, OpenLayer};
+    pub(super) use crate::renderer::material_runner::MaterialRunner;
+}
 
-use crate::command::{Batch, Op};
-use crate::context::WgpuContext;
-use crate::material_pipeline::MaterialPipelineCache;
-use crate::pipeline::Pipelines;
-use crate::renderer::buffers::StagingBuffers;
-use crate::renderer::layers::LayerPool;
-use crate::renderer::material_runner::MaterialRunner;
+use self::imports::*;
+use tracing::instrument;
 mod layer_ops;
 mod layer_trace;
 mod pass_state;

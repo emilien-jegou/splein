@@ -1,7 +1,6 @@
 // Responsibility: Emits opt-in per-operation raster diagnostics for scene passes.
 
-use crate::command::Op;
-use crate::pipeline::{GlyphVertex, RectVertex};
+use super::imports::*;
 
 use super::pass_state::scissor_rect;
 

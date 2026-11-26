@@ -1,9 +1,6 @@
 // Responsibility: Opens layer render targets and executes their WGPU composites.
 
-use riode::foundation::ResolvedRect;
-
-use crate::renderer::layers::OpenLayer;
-use crate::renderer::material_runner::MaterialRunner;
+use super::imports::*;
 
 use super::layer_trace::{BackdropCopyTrace, BeginLayerTrace, CompositeTrace, TargetTrace};
 use super::pass_state::{apply_scissor, erase_pass};
