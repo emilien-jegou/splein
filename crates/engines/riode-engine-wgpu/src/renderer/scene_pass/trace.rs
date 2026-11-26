@@ -78,16 +78,18 @@ fn trace_after_children(
     );
 }
 
+fn trace_base_quads(index: usize, start: u32, count: u32) {
+    riode::runtime::frame_trace::event(
+        "raster.op",
+        format_args!("index={index} kind=base start={start} count={count}"),
+    );
+}
+
 pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
     let target = trace.target();
     let target_size = format!("{}x{}", trace.sw, trace.sh);
     match op {
-        Op::BaseQuads { start, count } => {
-            riode::runtime::frame_trace::event(
-                "raster.op",
-                format_args!("index={index} kind=base start={start} count={count}"),
-            );
-        }
+        Op::BaseQuads { start, count } => trace_base_quads(index, *start, *count),
         Op::Images {
             start,
             count,
