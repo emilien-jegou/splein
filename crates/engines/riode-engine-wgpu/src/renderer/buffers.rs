@@ -1,6 +1,6 @@
 // Single responsibility: Dynamic vertex, glyph, image, and uniform ring buffers.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use super::imports::*;
 
@@ -48,6 +48,8 @@ pub(crate) struct StagingBuffers {
     pub material_uniform_buf: wgpu::Buffer,
     pub material_uniform_cap: u64,
     pub material_uniform_cursor: Cell<u32>,
+    material_geo_shadow: RefCell<Vec<u8>>,
+    material_uniform_shadow: RefCell<Vec<u8>>,
     /// GPU byte booking for all buffers above.
     _gpu: GpuAllocation,
 }
@@ -112,6 +114,8 @@ impl StagingBuffers {
             material_uniform_buf,
             material_uniform_cap,
             material_uniform_cursor: Cell::new(0),
+            material_geo_shadow: RefCell::new(vec![0; material_geo_cap as usize]),
+            material_uniform_shadow: RefCell::new(vec![0; material_uniform_cap as usize]),
             _gpu: GpuAllocation::buffer(
                 (vert_cap * size_of::<RectVertex>() as u64).max(256)
                     + (glyph_cap * size_of::<GlyphVertex>() as u64).max(256)
@@ -201,6 +205,35 @@ impl StagingBuffers {
         }
         self.material_uniform_cursor.set(next);
         Some(offset)
+    }
+
+    /// Stages geo-uniform bytes; flushed once per frame before submit.
+    pub(crate) fn stage_geo(&self, offset: u32, bytes: &[u8]) {
+        let mut shadow = self.material_geo_shadow.borrow_mut();
+        let start = offset as usize;
+        shadow[start..start + bytes.len()].copy_from_slice(bytes);
+    }
+
+    /// Stages material-uniform bytes; flushed once per frame before submit.
+    pub(crate) fn stage_uniform(&self, offset: u32, bytes: &[u8]) {
+        let mut shadow = self.material_uniform_shadow.borrow_mut();
+        let start = offset as usize;
+        shadow[start..start + bytes.len()].copy_from_slice(bytes);
+    }
+
+    /// Uploads the used part of both material rings in one write each.
+    pub(crate) fn flush_material(&self, queue: &wgpu::Queue) -> u64 {
+        let geo_used = self.material_geo_cursor.get() as usize;
+        let uniform_used = self.material_uniform_cursor.get() as usize;
+        if geo_used > 0 {
+            let shadow = self.material_geo_shadow.borrow();
+            queue.write_buffer(&self.material_geo_buf, 0, &shadow[..geo_used]);
+        }
+        if uniform_used > 0 {
+            let shadow = self.material_uniform_shadow.borrow();
+            queue.write_buffer(&self.material_uniform_buf, 0, &shadow[..uniform_used]);
+        }
+        (geo_used + uniform_used) as u64
     }
 
     pub(crate) fn ensure_rect_cap(&mut self, device: &wgpu::Device, need: u64) -> bool {

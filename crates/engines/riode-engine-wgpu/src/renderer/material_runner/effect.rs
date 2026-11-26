@@ -78,11 +78,8 @@ impl<'a> MaterialRunner<'a> {
             self.scale,
             0.0,
         ];
-        self.gpu.queue.write_buffer(
-            &self.buffers.material_geo_buf,
-            geo_offset as u64,
-            bytemuck::cast_slice(&geo_data),
-        );
+        self.buffers
+            .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));
         let u_size = composed.total_uniform_size.max(16);
         let u_offset = self.buffers.alloc_uniform_offset(u_size)?;
         let mut uniform_bytes = vec![0u8; u_size];
@@ -100,11 +97,7 @@ impl<'a> MaterialRunner<'a> {
             );
         }
         riode_primitives::write_effect_uniforms(paint, &geo, &mut uniform_bytes);
-        self.gpu.queue.write_buffer(
-            &self.buffers.material_uniform_buf,
-            u_offset as u64,
-            &uniform_bytes,
-        );
+        self.buffers.stage_uniform(u_offset, &uniform_bytes);
         Some((geo_offset, u_offset))
     }
 

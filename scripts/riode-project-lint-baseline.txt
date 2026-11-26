@@ -47,6 +47,7 @@ file-length	crates/engines/riode-engine-wgpu/src/glyph/analytic.rs
 file-length	crates/engines/riode-engine-wgpu/src/glyph/atlas.rs
 file-length	crates/engines/riode-engine-wgpu/src/glyph/raster.rs
 file-length	crates/engines/riode-engine-wgpu/src/pipeline/create.rs
+file-length	crates/engines/riode-engine-wgpu/src/renderer/buffers.rs
 file-length	crates/engines/riode-engine-wgpu/src/renderer/scene_pass/mod.rs
 file-length	crates/platforms/riode-platform-wayland/src/runner.rs
 file-length	crates/riode-bench/src/config.rs
@@ -153,7 +154,6 @@ module-import	crates/core/riode-core/src/layout/measure.rs
 module-import	crates/core/riode-core/src/layout/min_size.rs
 module-import	crates/core/riode-core/src/layout/report.rs
 module-import	crates/core/riode-core/src/layout/wrap.rs
-module-import	crates/core/riode-core/src/pipeline/bounds.rs
 module-import	crates/core/riode-core/src/pipeline/compile/context.rs
 module-import	crates/core/riode-core/src/pipeline/compile/emit.rs
 module-import	crates/core/riode-core/src/pipeline/compile/hierarchy.rs

@@ -2,7 +2,7 @@
 
 use crate::foundation::{Constraints, DamageRegion, ResolvedRect};
 use crate::layout::LayoutResult;
-use crate::pipeline::{commit_painted_bounds, CompileResult, DamageOptions, DamagePlan};
+use crate::pipeline::{CompileResult, DamageOptions, DamagePlan};
 use crate::runtime::scheduler::FrameScheduler;
 use crate::runtime::{
     CompileDiagnostics, FrameDiagnostics, FrameTimings, InvalidationDiagnostics, LayoutDiagnostics,
@@ -378,11 +378,6 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
         resize_window,
         idle,
     });
-
-    if stats.laid_out || !frame_damage.is_empty() {
-        commit_painted_bounds(&mut scheduler.arena, root);
-    }
-    crate::runtime::frame_trace::event("bounds", format_args!("committed"));
 
     let diag = build_diagnostics(DiagnosticsInput {
         frame_counter,

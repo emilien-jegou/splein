@@ -142,11 +142,8 @@ impl<'a> MaterialRunner<'a> {
             content_region.map_or(region.width, |r| r.width),
             content_region.map_or(region.height, |r| r.height),
         ];
-        self.gpu.queue.write_buffer(
-            &self.buffers.material_geo_buf,
-            geo_offset as u64,
-            bytemuck::cast_slice(&geo_data),
-        );
+        self.buffers
+            .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));
 
         let u_offset = if entry.uniform_bind_group.is_some() {
             let u_size = composed.total_uniform_size.max(16);
@@ -161,11 +158,7 @@ impl<'a> MaterialRunner<'a> {
             });
             riode_primitives::write_material_uniforms(paint, &geo, &mut uniform_bytes);
 
-            self.gpu.queue.write_buffer(
-                &self.buffers.material_uniform_buf,
-                u_offset as u64,
-                &uniform_bytes,
-            );
+            self.buffers.stage_uniform(u_offset, &uniform_bytes);
             Some(u_offset)
         } else {
             None
@@ -232,11 +225,8 @@ impl<'a> MaterialRunner<'a> {
             region.width,
             region.height,
         ];
-        self.gpu.queue.write_buffer(
-            &self.buffers.material_geo_buf,
-            geo_offset as u64,
-            bytemuck::cast_slice(&geo_data),
-        );
+        self.buffers
+            .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));
 
         let u_offset = if entry.uniform_bind_group.is_some() {
             let u_size = composed.total_uniform_size.max(16);
@@ -250,11 +240,7 @@ impl<'a> MaterialRunner<'a> {
                 riode::foundation::Geo::new(region.width / dpr, region.height / dpr, [0.0; 4], 0.0);
             riode_primitives::write_after_children_uniforms(paint, &geo, &mut uniform_bytes);
 
-            self.gpu.queue.write_buffer(
-                &self.buffers.material_uniform_buf,
-                u_offset as u64,
-                &uniform_bytes,
-            );
+            self.buffers.stage_uniform(u_offset, &uniform_bytes);
             Some(u_offset)
         } else {
             None

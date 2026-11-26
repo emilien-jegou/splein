@@ -43,10 +43,8 @@
 //!   box is not broken — the other 4 are chunk push/pop framing, deliberately excluded.
 //!   still reaches the viewport is a bug the culler specifically refuses to have.
 
-pub mod bounds;
 pub mod compile;
 pub mod damage;
 
-pub use bounds::commit_painted_bounds;
 pub use compile::{compile_scene_instrumented, CompileResult};
 pub use damage::{DamageOptions, DamagePlan};

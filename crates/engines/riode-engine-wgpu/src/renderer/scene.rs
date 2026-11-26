@@ -240,6 +240,7 @@ impl WgpuRenderer {
             pass.draw(0..6, 0..1);
         }
 
+        self.buffers.flush_material(&self.gpu.queue);
         self.gpu.queue.submit(Some(enc.finish()));
         encode_submit_started
             .map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64)

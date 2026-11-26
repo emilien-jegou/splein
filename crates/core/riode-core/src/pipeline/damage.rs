@@ -590,6 +590,8 @@ fn resolve_spatial_and_damage(
 
     let proven = mark_static_proof(arena, id);
     let n = arena.get_mut(id);
+    n.state.paint.last_painted_bounds = Some(full_bounds);
+    n.state.paint.last_painted_flow = Some(flow_bounds);
     n.state.paint.subtree_bounds = subtree_bounds;
     n.state.core.subtree_static = Some(proven);
     subtree_bounds
