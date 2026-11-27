@@ -181,6 +181,16 @@ impl MaterialPipelineCache {
             .or_insert_with(|| create_material_pipeline(spec))
     }
 
+    /// Drops the cached entries, whose bind groups pin the material ring buffers.
+    ///
+    /// Called when those buffers are replaced: the composed modules are kept (they are pure
+    /// functions of the paint), the pipelines and bind groups are rebuilt against the new
+    /// buffers on next use.
+    pub(crate) fn forget_dynamic_bind_groups(&mut self) {
+        self.pipelines.clear();
+        self.effects.clear();
+    }
+
     pub(crate) fn get_or_create_effect(
         &mut self,
         spec: EffectPipelineSpec<'_>,

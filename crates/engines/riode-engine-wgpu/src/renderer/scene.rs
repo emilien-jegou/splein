@@ -1,5 +1,8 @@
 use tracing::instrument;
 
+#[path = "scene/ring_capacity.rs"]
+mod ring_capacity;
+
 use super::imports::*;
 use super::scene_build::RasterOptions;
 use super::WgpuRenderer;
@@ -77,6 +80,7 @@ impl WgpuRenderer {
             },
         );
         let plan = self.batch.plan();
+        self.reserve_material_rings();
         riode::runtime::frame_trace::event(
             "raster.plan",
             format_args!(
