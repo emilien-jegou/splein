@@ -47,6 +47,8 @@ pub struct EncodeCensus {
     pub layer_open_ns: u64,
     /// Time spent beginning the pass that composites an ended layer onto its parent.
     pub composite_ns: u64,
+    /// Time spent in the passes a split phase renders its groups through.
+    pub chain_pass_ns: u64,
     /// Bind groups built for effect draws: the cache misses, not the draws.
     pub bind_groups: u32,
     /// Time spent obtaining them, hit or built, in nanoseconds.
@@ -71,6 +73,7 @@ impl EncodeCensus {
         self.submit_ns += other.submit_ns;
         self.layer_open_ns += other.layer_open_ns;
         self.composite_ns += other.composite_ns;
+        self.chain_pass_ns += other.chain_pass_ns;
         self.bind_groups += other.bind_groups;
         self.bind_groups_ns += other.bind_groups_ns;
     }
@@ -105,6 +108,7 @@ thread_local! {
         submit_ns: 0,
         layer_open_ns: 0,
         composite_ns: 0,
+        chain_pass_ns: 0,
         bind_groups: 0,
         bind_groups_ns: 0,
     }) };
@@ -206,6 +210,10 @@ pub(crate) fn layer_open_sink(census: &mut EncodeCensus) -> &mut u64 {
 
 pub(crate) fn composite_sink(census: &mut EncodeCensus) -> &mut u64 {
     &mut census.composite_ns
+}
+
+pub(crate) fn chain_pass_sink(census: &mut EncodeCensus) -> &mut u64 {
+    &mut census.chain_pass_ns
 }
 
 pub(crate) fn bind_group_sink(census: &mut EncodeCensus) -> &mut u64 {

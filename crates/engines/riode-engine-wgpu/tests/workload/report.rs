@@ -63,6 +63,10 @@ pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovere
         "  in composite passes",
         census.composite_ns as f64 / frames,
     );
+    us(
+        "  in chain passes",
+        census.chain_pass_ns as f64 / frames,
+    );
     us("  in uniform flush", census.flush_ns as f64 / frames);
     us(
         "  in encoder finish",

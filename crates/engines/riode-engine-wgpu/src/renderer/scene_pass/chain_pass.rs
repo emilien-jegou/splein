@@ -85,10 +85,11 @@ impl<'a> ScenePassExecutor<'a> {
 
     /// Ends the open pass and starts one on another target of the chain.
     pub(super) fn begin_chain_pass(&self, state: &mut DrawState<'a>, next: ChainPass) {
-        drop(state.pass.take());
+        state.close();
         if let Some((pass, ortho)) = self.chain_pass(next) {
             state.ortho_offset = ortho;
             state.pass = Some(pass);
+            state.closing = Some(encode_census::chain_pass_sink);
         }
         state.reset_caches();
     }

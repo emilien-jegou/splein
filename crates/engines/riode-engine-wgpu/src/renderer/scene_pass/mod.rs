@@ -83,6 +83,7 @@ fn begin_scene_pass<'a>(
         group0: None,
         group1: None,
         ortho_offset,
+        closing: None,
     }
 }
 
@@ -134,9 +135,25 @@ struct DrawState<'a> {
     group1: Option<*const wgpu::BindGroup>,
     /// Dynamic-offset slot of the current target's ortho uniform.
     ortho_offset: u32,
+    /// Which census region the open pass's teardown belongs to.
+    ///
+    /// Ending a pass is where wgpu does the work — the pass is recorded into a command list
+    /// and only becomes HAL commands when it is dropped — so a timer around "begin a pass"
+    /// measures the cheap half. Every pass is dated at its own sink and charged when it closes.
+    closing: Option<fn(&mut encode_census::EncodeCensus) -> &mut u64>,
 }
 
 impl<'a> DrawState<'a> {
+    /// Ends the open pass, charging its teardown to the region that opened it.
+    fn close(&mut self) {
+        let started = encode_census::timer();
+        drop(self.pass.take());
+        if let (Some(started), Some(sink)) = (started, self.closing) {
+            encode_census::record(Some(started), sink);
+        }
+        self.closing = None;
+    }
+
     fn reset_caches(&mut self) {
         self.scissor = None;
         self.pipeline = None;
@@ -174,7 +191,7 @@ impl<'a> ScenePassExecutor<'a> {
         }) {
             return true;
         }
-        drop(state.pass.take());
+        state.close();
         state.reset_caches();
         let (target, hit) = self.execute_begin_layer(
             enc_ptr,
@@ -236,6 +253,7 @@ impl<'a> ScenePassExecutor<'a> {
         }
         // SAFETY: the pass is finished before the encoder is reused.
         state.pass = Some(unsafe { erase_pass(p) });
+        state.closing = Some(encode_census::layer_open_sink);
         encode_census::record(started, encode_census::layer_open_sink);
         state.reset_caches();
         if paint.shape.is_some() || paint.surface.is_some() || paint.underlay.is_some() {
@@ -362,7 +380,7 @@ impl<'a> ScenePassExecutor<'a> {
                 },
             );
         }
-        drop(state.pass.take());
+        state.close();
         if let Some((pass, parent_ortho)) = self.execute_end_layer(CompositeEnd {
             enc: enc_ptr,
             runner,
@@ -373,6 +391,7 @@ impl<'a> ScenePassExecutor<'a> {
             count,
         }) {
             state.pass = Some(pass);
+            state.closing = Some(encode_census::composite_sink);
             state.ortho_offset = parent_ortho;
         }
         state.reset_caches();
