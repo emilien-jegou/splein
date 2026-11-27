@@ -65,7 +65,10 @@ impl<'a> ScenePassExecutor<'a> {
         } = regions;
         let needs_backdrop = Self::layer_needs_backdrop(paint);
         let target = Self::layer_target(region, region_sized, self.sw, self.sh);
-        let slot = self.layers.stack.len();
+        // The nesting depth names the frame's layer stack; the slot names a pooled target. They
+        // were the same number until targets were chosen by size, and only the depth may be
+        // handed to the frame plan.
+        let depth = self.layers.stack.len();
         let mut hit = false;
         let cached = cache.and_then(|cache| {
             if needs_backdrop {
@@ -99,12 +102,15 @@ impl<'a> ScenePassExecutor<'a> {
         } else {
             0
         };
-        if cached.is_none() {
-            self.ensure_layer_slot(slot, needs_backdrop, target, mips);
-        }
+        // A retained layer keeps its own texture, so it takes no pooled slot at all.
+        let (slot, backdrop_slot) = if cached.is_some() {
+            (depth, None)
+        } else {
+            self.ensure_layer_slot(needs_backdrop, target, mips)
+        };
         self.trace_begin_layer(slot, needs_backdrop, region, content);
 
-        let backdrop = if needs_backdrop {
+        let backdrop = if let Some(backdrop_slot) = backdrop_slot {
             let snapshot = Self::backdrop_rect(paint, region, content, self.scale);
             let margin = (snapshot.width - content.width).max(0.0) * 0.5;
             if self.record {
@@ -121,18 +127,18 @@ impl<'a> ScenePassExecutor<'a> {
                     snapshot,
                 );
             }
-            self.copy_backdrop(enc_ptr, slot, &snapshot, margin);
+            self.copy_backdrop(enc_ptr, backdrop_slot, &snapshot, margin);
             // The copy leaves the snapshot sharp and single-level; whatever the composite
             // asked for beyond that is built here, while the layer is still the innermost.
-            self.prepare_backdrop(enc_ptr, slot, mips);
-            Some(slot)
+            self.prepare_backdrop(enc_ptr, backdrop_slot, mips);
+            Some(backdrop_slot)
         } else {
             None
         };
 
         if self.record {
             self.plan.record_layer(
-                slot,
+                depth,
                 ResourceSpec {
                     role: Role::Target,
                     width: target.width,

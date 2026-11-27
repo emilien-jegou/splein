@@ -3,69 +3,126 @@
 use super::super::imports::*;
 use super::{make_filter_slot, FilterSlotSpec, LayerPool, LayerSlot, STALE_DEPTH_FRAMES};
 
+/// Distinct content sizes kept resident.
+///
+/// A region target is small and the set of sizes a frame asks for is small, so keeping them
+/// apart is what stops a card paying for the card drawn before it. Past this many, the least
+/// recently used free slot is recycled instead of holding a texture per size.
+const MAX_CONTENT_SLOTS: usize = 16;
+
+/// Distinct capture shapes kept resident. A capture is surface-sized *and* carries its level
+/// chain, so this one counts in tens of megabytes and is deliberately smaller.
+const MAX_CAPTURE_SLOTS: usize = 4;
+
+/// The slot a request takes: the size it already has, else a new one while the pool is under
+/// `limit`, else the least recently used slot no open layer is holding.
+///
+/// `None` means the pool should grow. Recycling only once the pool is at its limit is what keeps
+/// a scene of eight differently sized cards from thrashing one texture: each size keeps its own
+/// slot across frames, and a size that stops appearing is released by
+/// [`LayerPool::release_stale_depths`] like any other unused target.
+fn choose(
+    used: &[u64],
+    busy: &[usize],
+    limit: usize,
+    fits: impl Fn(usize) -> bool,
+) -> Option<usize> {
+    if let Some(index) = (0..used.len()).find(|index| fits(*index) && !busy.contains(index)) {
+        return Some(index);
+    }
+    if used.len() < limit {
+        return None;
+    }
+    (0..used.len())
+        .filter(|index| !busy.contains(index))
+        .min_by_key(|index| used[*index])
+}
+
 impl LayerPool {
-    pub(crate) fn ensure_slot(&mut self, spec: FilterSlotSpec<'_>) {
+    /// The content target a `w x h` region renders into, sized for it.
+    ///
+    /// Slots used to *be* the nesting depth, so every top-level layer took slot 0 and a scene
+    /// with twelve differently sized cards reallocated that texture twelve times a frame — a
+    /// GPU texture, its views and its bind groups each time. A slot is now chosen by the size
+    /// it already has; a differently sized free slot is recycled only when no sized one fits.
+    pub(crate) fn acquire_slot(&mut self, spec: FilterSlotSpec<'_>) -> usize {
         // A content target is composited, not sampled through a chain.
         let spec = FilterSlotSpec {
             mips: 0,
             mip: None,
             ..spec
         };
-        let slot = spec.slot;
-        let make = |i: usize| make_filter_slot(&spec, &format!("riode-wgpu-layer-{i}"));
-        while self.pool.len() <= slot {
-            let i = self.pool.len();
-            self.pool.push(make(i));
+        let (w, h) = (spec.sw.max(1), spec.sh.max(1));
+        let busy: Vec<usize> = self.stack.iter().map(|layer| layer.slot).collect();
+        let fits = |index: usize| self.pool[index].width == w && self.pool[index].height == h;
+        let Some(index) = choose(&self.pool_used, &busy, MAX_CONTENT_SLOTS, fits) else {
+            let index = self.pool.len();
+            self.pool
+                .push(make_filter_slot(&spec, &format!("riode-wgpu-layer-{index}")));
             self.pool_used.push(self.frame);
             self.booked.push(GpuAllocation::texture(texture_bytes(
-                spec.sw.max(1),
-                spec.sh.max(1),
+                w,
+                h,
                 crate::formats::INTERMEDIATE,
             )));
-        }
-        self.pool_used[slot] = self.frame;
-        if self.pool[slot].width != spec.sw.max(1) || self.pool[slot].height != spec.sh.max(1) {
+            return index;
+        };
+        self.pool_used[index] = self.frame;
+        if self.pool[index].width != w || self.pool[index].height != h {
             encode_census::target_rebuild();
-            self.pool[slot] = make(slot);
-            self.booked[slot] = GpuAllocation::texture(texture_bytes(
-                spec.sw.max(1),
-                spec.sh.max(1),
+            self.pool[index] = make_filter_slot(&spec, &format!("riode-wgpu-layer-{index}"));
+            self.booked[index] = GpuAllocation::texture(texture_bytes(
+                w,
+                h,
                 crate::formats::INTERMEDIATE,
             ));
+        } else {
+            // Same grid, different place on screen: the origin is metadata, the texels are not
+            // addressed by it, so a sized match needs no reallocation.
+            self.pool[index].origin = spec.origin;
         }
+        index
     }
 
-    /// Ensures a backdrop snapshot target exists at `slot`.
-    pub(crate) fn ensure_backdrop(&mut self, spec: FilterSlotSpec<'_>) {
-        let slot = spec.slot;
-        let make = |i: usize| make_filter_slot(&spec, &format!("riode-wgpu-backdrop-{i}"));
-        let stale = |slot: &LayerSlot| {
-            slot.width != spec.sw.max(1)
-                || slot.height != spec.sh.max(1)
-                || slot.mip_views.len() != spec.mips as usize
+    /// The backdrop snapshot a `sw x sh` capture with `mips` levels copies into.
+    ///
+    /// A capture is live state while its layer is open — a nested layer must not overwrite its
+    /// parent's snapshot — so a slot an open layer holds is never handed out. Beyond that the
+    /// rule is [`LayerPool::acquire_slot`]'s: match the size and the chain depth, do not
+    /// reallocate what already fits.
+    pub(crate) fn acquire_backdrop(&mut self, spec: FilterSlotSpec<'_>) -> usize {
+        let (w, h) = (spec.sw.max(1), spec.sh.max(1));
+        let busy: Vec<usize> = self.stack.iter().filter_map(|layer| layer.backdrop).collect();
+        let fits = |index: usize| {
+            self.backdrops[index].width == w
+                && self.backdrops[index].height == h
+                && self.backdrops[index].mip_views.len() == spec.mips as usize
         };
-        while self.backdrops.len() <= slot {
-            let i = self.backdrops.len();
-            self.backdrops.push(make(i));
+        let Some(index) = choose(&self.backdrop_used, &busy, MAX_CAPTURE_SLOTS, fits) else {
+            let index = self.backdrops.len();
+            self.backdrops
+                .push(make_filter_slot(&spec, &format!("riode-wgpu-backdrop-{index}")));
             self.backdrop_used.push(self.frame);
             self.backdrop_booked.push(GpuAllocation::texture(chain_levels_bytes(
-                spec.sw.max(1),
-                spec.sh.max(1),
+                w,
+                h,
                 crate::formats::INTERMEDIATE,
                 spec.mips + 1,
             )));
-        }
-        self.backdrop_used[slot] = self.frame;
-        if stale(&self.backdrops[slot]) {
+            return index;
+        };
+        self.backdrop_used[index] = self.frame;
+        if !fits(index) {
             encode_census::target_rebuild();
-            self.backdrops[slot] = make(slot);
-            self.backdrop_booked[slot] = GpuAllocation::texture(chain_levels_bytes(
-                spec.sw.max(1),
-                spec.sh.max(1),
+            self.backdrops[index] = make_filter_slot(&spec, &format!("riode-wgpu-backdrop-{index}"));
+            self.backdrop_booked[index] = GpuAllocation::texture(chain_levels_bytes(
+                w,
+                h,
                 crate::formats::INTERMEDIATE,
                 spec.mips + 1,
             ));
         }
+        index
     }
 
     /// Ensures the ping-pong pair a phase's groups render through, at `depth`.

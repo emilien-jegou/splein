@@ -111,23 +111,24 @@ impl ScenePassExecutor<'_> {
         paint.reads_backdrop()
     }
 
-    /// Content slots and backdrop snapshots live in separate pools, each
-    /// indexed by depth. They used to share one pool (`depth` / `depth+1`),
-    /// so a nested layer's content overwrote its parent's backdrop.
+    /// The content target and the capture a layer of this paint renders through.
+    ///
+    /// Content slots and backdrop snapshots live in separate pools. They used to share one
+    /// (`depth` / `depth+1`), so a nested layer's content overwrote its parent's backdrop; they
+    /// are also chosen by size rather than by nesting depth, so twelve differently sized cards
+    /// at depth 0 keep twelve sized targets instead of reallocating one.
     pub(super) fn ensure_layer_slot(
         &mut self,
-        slot: usize,
         needs_backdrop: bool,
         target: LayerTarget,
         mips: u32,
-    ) {
-        let sw = target.width;
-        let sh = target.height;
+    ) -> (usize, Option<usize>) {
+        let (sw, sh) = (target.width, target.height);
         let started = encode_census::timer();
-        self.layers.ensure_slot(FilterSlotSpec {
+        let slot = self.layers.acquire_slot(FilterSlotSpec {
             device: &self.gpu.device,
             filter_layout: &self.pipes.filter_layout,
-            slot,
+            slot: self.layers.stack.len(),
             sw,
             sh,
             origin: target.origin,
@@ -136,14 +137,13 @@ impl ScenePassExecutor<'_> {
             mip: None,
         });
         encode_census::record(started, encode_census::targets_sink);
-        if needs_backdrop {
-            // The snapshot keeps surface dimensions and origin: backdrop
-            // effects sample it in absolute device coordinates, while the
-            // content target may be region-sized.
-            self.layers.ensure_backdrop(FilterSlotSpec {
+        let backdrop = needs_backdrop.then(|| {
+            // The snapshot keeps surface dimensions and origin: backdrop effects sample it in
+            // absolute device coordinates, while the content target may be region-sized.
+            self.layers.acquire_backdrop(FilterSlotSpec {
                 device: &self.gpu.device,
                 filter_layout: &self.pipes.filter_layout,
-                slot,
+                slot: self.layers.stack.len(),
                 sw: self.sw,
                 sh: self.sh,
                 origin: Point::new(0.0, 0.0),
@@ -153,8 +153,9 @@ impl ScenePassExecutor<'_> {
                     layout: &self.pipes.glyph_layout,
                     sampler: &self.pipes.glyph_sampler_linear,
                 }),
-            });
-        }
+            })
+        });
+        (slot, backdrop)
     }
 }
 

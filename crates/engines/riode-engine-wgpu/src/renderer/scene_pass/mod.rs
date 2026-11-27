@@ -277,6 +277,7 @@ impl<'a> ScenePassExecutor<'a> {
         if fresh && self.layers.stack.is_empty() {
             root_layer_regions.push(*region);
         }
+        // A retained layer owns its texture, so the number it carries is its depth, not a slot.
         let slot = self.layers.stack.len();
         self.trace_begin_layer(slot, false, region, content);
         if self.record {

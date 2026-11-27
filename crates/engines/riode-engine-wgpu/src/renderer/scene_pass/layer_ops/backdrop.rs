@@ -13,8 +13,12 @@ impl<'a> ScenePassExecutor<'a> {
         region: &ResolvedRect,
         margin: f32,
     ) {
+        // The parent's *content*, which is a pooled slot or a retained texture: reading
+        // `pool[layer.slot]` would copy whichever target happens to share the depth.
         let parent_tex = match self.layers.stack.last() {
-            Some(layer) => &self.layers.pool[layer.slot].texture,
+            Some(layer) => self.layers.content_slot(layer).map_or(&self.gpu.persistent, |slot| {
+                &slot.texture
+            }),
             None => &self.gpu.persistent,
         };
         let parent = self.layers.stack.last().map_or_else(
