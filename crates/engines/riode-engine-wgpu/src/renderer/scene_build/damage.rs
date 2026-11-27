@@ -2,37 +2,52 @@
 
 use super::super::imports::*;
 
-/// One backdrop-reading layer found in a chunk's op stream.
-pub(super) struct BackdropReader {
-    /// The layer's paint box, in logical px: the region its own output covers.
+/// One layer in a chunk's op stream whose output depends on texels it does not own.
+pub(super) struct Dependency {
+    /// The layer's paint box, in logical px: the region its own output covers, and the region
+    /// its own content target is populated in.
     pub(super) region: ResolvedRect,
-    /// The backdrop region whose change can alter that output: `region` grown by
-    /// [`LayerPaint::sampling_insets`].
+    /// `region` grown by [`LayerPaint::sampling_insets`]: every texel whose change can alter the
+    /// layer's output.
     pub(super) footprint: ResolvedRect,
-    /// Whether the layer is itself inside another layer, so the texture it samples is an
-    /// intermediate that this frame has to paint rather than last frame's target.
+    /// Whether any pass samples the parent capture, so the dependency reaches outside `region`.
+    pub(super) backdrop: bool,
+    /// Whether the layer sits inside another layer, so the texture it samples is an intermediate
+    /// this frame has to paint rather than last frame's target.
     pub(super) nested: bool,
 }
 
-/// Every backdrop-reading layer in `chunk`, in paint order.
+/// Every layer in `chunk` whose output reads texels beyond the fragment it writes.
 ///
-/// A `Chain` that samples the parent capture makes the layer depend on backdrop *outside* its
-/// own box: a frost kernel taps past the silhouette and a lens compresses the surroundings into
-/// its rim band. That dependency is the second question damage has to answer — not "which screen
-/// region changed" but "which output depends on it" — and it is answered per layer, from the
-/// passes' own declared reach.
-pub(super) fn backdrop_readers(chunk: &riode::scene::SceneChunk) -> Vec<BackdropReader> {
-    let mut readers = Vec::new();
+/// Two questions, one answer. A pass that samples the parent capture makes the layer depend on
+/// backdrop outside its own box — a frost kernel taps past the silhouette, a lens compresses the
+/// surroundings into its rim band. A pass that samples its own content at a distance depends on
+/// neighbouring *content* texels instead. Both are declared by `Pass::reach`, so both are folded
+/// into `sampling_insets`, and both want the same thing from damage: the layer's box inside the
+/// clip. The difference is only what the clip has to contain.
+///
+/// Layers that sample nothing at a distance are absent: a plain fill, a glyph run, an untransformed
+/// composite. They are correct under any clip that covers the pixels they write.
+pub(super) fn dependencies(chunk: &riode::scene::SceneChunk) -> Vec<Dependency> {
+    let mut found = Vec::new();
     let mut depth = 0usize;
     for command in chunk.commands.iter() {
         match command {
             SceneCommand::BeginLayer {
                 extent, paint, ..
             } => {
-                if paint.reads_backdrop() {
-                    readers.push(BackdropReader {
-                        region: paint_box(extent),
-                        footprint: sampling_footprint(extent, paint),
+                let insets = sampling_insets(extent, paint);
+                let backdrop = paint.reads_backdrop();
+                if backdrop || insets != Outsets::ZERO {
+                    let region = paint_box(extent);
+                    found.push(Dependency {
+                        region,
+                        footprint: if insets == Outsets::ZERO {
+                            region
+                        } else {
+                            extent.outset(insets)
+                        },
+                        backdrop,
                         nested: depth > 0,
                     });
                 }
@@ -42,7 +57,7 @@ pub(super) fn backdrop_readers(chunk: &riode::scene::SceneChunk) -> Vec<Backdrop
             _ => {}
         }
     }
-    readers
+    found
 }
 
 /// The paint box of a layer, floor/ceil-ed out to whole logical px so a fractional box cannot
@@ -56,55 +71,68 @@ fn paint_box(extent: &ResolvedRect) -> ResolvedRect {
     )
 }
 
-/// `extent` grown by how far this paint samples the backdrop.
-fn sampling_footprint(extent: &ResolvedRect, paint: &LayerPaint) -> ResolvedRect {
+/// How far this paint reads outside each of its fragments.
+fn sampling_insets(extent: &ResolvedRect, paint: &LayerPaint) -> Outsets {
     let geo = Geo::new(extent.width, extent.height, [0.0; 4], 0.0);
-    let insets = paint.sampling_insets(&geo);
-    if insets == Outsets::ZERO {
-        return paint_box(extent);
-    }
-    extent.outset(insets)
+    paint.sampling_insets(&geo)
 }
 
-/// The region that must repaint because of this reader.
+/// The damage change that can reach this layer at all.
 ///
-/// A root reader samples the frame target, which is loaded: outside the repaint region it holds
-/// last frame's pixels, which are still the right ones there, because the erase and the repaint
-/// cover the same region. So only its own box has to repaint.
-///
-/// A nested reader samples an intermediate target, and those are cleared to transparent at
-/// `BeginLayer` and then painted *under the current repaint clip*. Everything the reader taps
-/// outside that clip would be transparent, so the clip has to cover its whole footprint instead:
-/// repainting the parent over the footprint is what populates the texels it reads.
-fn required_repaint(reader: &BackdropReader) -> ResolvedRect {
-    if reader.nested {
-        reader.footprint
+/// A backdrop reader is reachable from outside its box, so it triggers on the footprint. A pass
+/// that only samples its own content is reachable from inside the box: the texels it reads are its
+/// own children, and those live in `region`.
+fn trigger(dependency: &Dependency) -> ResolvedRect {
+    if dependency.backdrop {
+        dependency.footprint
     } else {
-        reader.region
+        dependency.region
     }
 }
 
-/// Widens `damage` until every effect that samples the changed region repaints.
+/// The region that must repaint because of this layer.
 ///
-/// Iterates to a fixpoint: adding a reader's box is itself a change that can bring another
-/// chunk's reader into range.
+/// A root backdrop reader samples the frame target, which is loaded: outside the repaint region it
+/// holds last frame's pixels, and those are still the right ones there, because the erase and the
+/// repaint cover the same region. So only its own box has to repaint.
 ///
-/// The unit is the reader's own box, not the chunk it lives in. A chunk is a batching unit and
-/// says nothing about what depends on what — widening to `chunk.bounds` repainted every element
-/// batching happens to have put beside the effect, and a chunk is often the whole viewport.
+/// A nested backdrop reader samples an intermediate target, and those are cleared to transparent at
+/// `BeginLayer` and then painted *under the current repaint clip*. Everything it taps outside that
+/// clip would be transparent, so the clip has to cover its whole footprint instead.
+///
+/// A content reader always lands on `region`: its own target is cleared everywhere and painted
+/// only inside its box, so texels outside the box are transparent in a full redraw too, and only
+/// the inside has to be in the clip.
+fn required_repaint(dependency: &Dependency) -> ResolvedRect {
+    if dependency.nested && dependency.backdrop {
+        dependency.footprint
+    } else {
+        dependency.region
+    }
+}
+
+/// Widens `damage` until every layer that depends on the changed region repaints.
+///
+/// Iterates to a fixpoint: adding a layer's box is itself a change that can bring another chunk's
+/// dependency into range.
+///
+/// The unit is the layer's own box, not the chunk it lives in. A chunk is a batching unit and says
+/// nothing about what depends on what — widening to `chunk.bounds` repainted every element batching
+/// happens to have put beside the effect, and a chunk is often the whole viewport.
 pub(crate) fn expand_sampling_dependencies(scene: &Scene, damage: &mut DamageRegion) {
     loop {
         let mut grew = false;
         for chunk in &scene.chunks {
-            for reader in backdrop_readers(chunk) {
+            for dependency in dependencies(chunk) {
+                let reached = trigger(&dependency);
                 let known = damage.rects();
-                if known.iter().any(|rect| rect.contains_rect(&reader.footprint)) {
+                if known.iter().any(|rect| rect.contains_rect(&reached)) {
                     continue;
                 }
-                if !known.iter().any(|rect| rect.overlaps(&reader.footprint)) {
+                if !known.iter().any(|rect| rect.overlaps(&reached)) {
                     continue;
                 }
-                let repaint = required_repaint(&reader);
+                let repaint = required_repaint(&dependency);
                 if known.iter().any(|rect| rect.contains_rect(&repaint)) {
                     continue;
                 }
@@ -120,9 +148,9 @@ pub(crate) fn expand_sampling_dependencies(scene: &Scene, damage: &mut DamageReg
 
 /// The clips this chunk should be rasterized under this frame.
 ///
-/// A backdrop-reading chunk takes the same per-clip path as any other: the damage above already
-/// covers each reader's box, so the clip set is the repaint region and the chunk is painted once
-/// per damage rect, disjoint by construction.
+/// Every chunk takes the same per-clip path: the damage above already covers each dependency's box,
+/// so the clip set is the repaint region and the chunk is painted once per damage rect, disjoint by
+/// construction.
 pub(super) fn repaint_clips(
     chunk: &riode::scene::SceneChunk,
     repaint: &DamageRegion,
