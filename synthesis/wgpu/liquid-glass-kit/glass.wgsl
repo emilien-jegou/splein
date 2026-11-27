@@ -137,11 +137,7 @@ fn kit_surface_normal(fragment: vec2<f32>, u: KitGlassUniforms, dp: f32, resolut
 
 /// Straight-alpha, gamma-encoded sample of the capture the original reads.
 fn kit_backdrop(position: vec2<f32>, sigma: f32) -> vec4<f32> {
-    let uv = clamp(capture_uv(position), vec2<f32>(0.0), vec2<f32>(1.0));
-    // Level 0 is the sharp capture, so an unstated sigma reads sharp and any other picks
-    // the level the chain built for exactly that much Gaussian.
-    let lod = blur_lod(sigma);
-    let c = textureSampleLevel(backdrop_tex, pass_sampler, uv, lod);
+    let c = backdrop_blurred(capture_uv(position), sigma);
     // 1e-5, not 1/255: the intermediates are Rgba16Float, so alpha below one 8-bit step is
     // genuine -- and dividing by a larger floor than the true alpha darkens the haze outside
     // a blurred silhouette into a fringe.
@@ -152,8 +148,8 @@ fn kit_backdrop(position: vec2<f32>, sigma: f32) -> vec4<f32> {
 
 /// `sampleWithDispersion`, verbatim: one refractive index per channel, red least deviated.
 ///
-/// The MPS Gaussian over the capture is the engine's backdrop pre-pass, declared by the
-/// stage through `backdrop_blur()`, so each channel here is one level-0 tap.
+/// The MPS Gaussian over the capture is `backdrop_blurred`, asked for once per channel at
+/// that channel's own sigma, so this port never names a level.
 fn kit_sample_with_dispersion(
     position: vec2<f32>,
     offset: vec2<f32>,

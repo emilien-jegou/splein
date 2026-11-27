@@ -167,84 +167,19 @@ fn glass_snell_shift(slope: f32, ior: f32) -> f32 {
     return (si * ct - ci * st) / max(ci * ct + si * st, 1e-4);
 }
 
-/// The displacement `refraction` asks for at `inside`, in device px, refracting through
-/// `ior`.
+/// The backdrop at `position`, frosted by `sigma` device px, straight-alpha.
 ///
-/// It is a function rather than an inline expression because the antialiasing needs the
-/// *derivative* of exactly this curve, and the three channels need it at three indices:
-/// one definition keeps all four consistent.
-fn glass_shift(inside: f32, band: f32, peak_shift: f32, peak_px: f32, ior: f32) -> f32 {
-    let e = clamp(inside / band, 0.0, 1.0);
-    let bend = glass_snell_shift(glass_bevel_slope(e, BEVEL_POWER), ior) * (1.0 - e);
-    return bend / max(peak_shift, 1e-4) * peak_px;
-}
-
-fn glass_backdrop_at(position: vec2<f32>) -> vec4<f32> {
-    let uv = clamp(capture_uv(position), vec2<f32>(0.0), vec2<f32>(1.0));
-    let sampled = textureSampleLevel(backdrop_tex, pass_sampler, uv, 0.0);
+/// `backdrop_blurred` is the engine's whole answer to "what is behind, blurred by this much":
+/// it owns the level mapping, keeps each level band-limited to its own grid, and resolves a
+/// radius under the chain's first level. Nothing here names a level or knows a pyramid exists,
+/// which is why this port could not regress into drawing the level's grid on its own.
+fn glass_frost_at(position: vec2<f32>, sigma: f32) -> vec4<f32> {
+    let premul = backdrop_blurred(capture_uv(position), sigma);
     // 1e-5, not 1/255: the intermediates are Rgba16Float, so alpha below one 8-bit step is
     // genuine -- and dividing by a larger floor than the true alpha darkens the haze outside
     // a blurred silhouette into a fringe.
-    let alpha = max(sampled.a, 1e-5);
-    return vec4<f32>(sampled.rgb / alpha, sampled.a);
-}
-
-/// One tap of the capture pyramid at `lod`, unpremultiplied.
-///
-/// 1e-5, not 1/255: the intermediates are Rgba16Float, so alpha below one 8-bit step is
-/// genuine -- and dividing by a larger floor than the true alpha darkens the haze outside a
-/// blurred silhouette into a fringe.
-fn glass_pyramid_at(position: vec2<f32>, lod: f32) -> vec4<f32> {
-    let uv = clamp(capture_uv(position), vec2<f32>(0.0), vec2<f32>(1.0));
-    let sampled = textureSampleLevel(backdrop_tex, pass_sampler, uv, lod);
-    let alpha = max(sampled.a, 1e-5);
-    return vec4<f32>(sampled.rgb / alpha, sampled.a);
-}
-
-/// The backdrop at `position`, frosted by `sigma` device px.
-///
-/// Flutter's `ImageFilter.blur` is the upstream reference, and it is a Gaussian of that sigma.
-/// The capture's chain states a radius per level (`blur_lod`), and each level is band-limited
-/// to its own grid, so one tap of the right level *is* that Gaussian rather than a reading of
-/// a coarser image.
-///
-/// A radius under the first level is the one case the chain cannot state: level 1 already
-/// carries `CAPTURE_SIGMA` device px, and interpolating from it toward the sharp level 0 is a
-/// mix of a sharp image and a blurred one -- a ghost, not a smaller blur. Those radii are
-/// resolved with four taps at the requested sigma over the sharp level instead, which is the
-/// same Gaussian the chain would have delivered had it a level that fine.
-///
-/// This is the shape the frost had before the chain existed (a real-space kernel over the
-/// blur radius) and the shape it has above the first level (one tap); what it is *not* is a
-/// fixed five-tap binomial whose span had nothing to do with the radius asked for.
-fn glass_blur_at(position: vec2<f32>, sigma: f32) -> vec4<f32> {
-    if (sigma < 0.5) {
-        return glass_backdrop_at(position);
-    }
-    let lod = blur_lod(sigma);
-    if (lod >= 1.0) {
-        return glass_pyramid_at(position, lod);
-    }
-    // Four taps on the corners of a square whose half-diagonal is the sigma itself: the mean
-    // is the centre and the variance is `sigma^2` per axis, so the cluster is a Gaussian of
-    // this radius as far as the panel can show.
-    let offset = sigma / capture_size();
-    let uv = capture_uv(position);
-    var sum = textureSampleLevel(
-        backdrop_tex, pass_sampler, clamp(uv + offset, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0,
-    );
-    sum += textureSampleLevel(
-        backdrop_tex, pass_sampler, clamp(uv + vec2<f32>(-offset.x, offset.y), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0,
-    );
-    sum += textureSampleLevel(
-        backdrop_tex, pass_sampler, clamp(uv + vec2<f32>(offset.x, -offset.y), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0,
-    );
-    sum += textureSampleLevel(
-        backdrop_tex, pass_sampler, clamp(uv - offset, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0,
-    );
-    let sampled = sum * 0.25;
-    let alpha = max(sampled.a, 1e-5);
-    return vec4<f32>(sampled.rgb / alpha, sampled.a);
+    let alpha = max(premul.a, 1e-5);
+    return vec4<f32>(premul.rgb / alpha, premul.a);
 }
 
 /// The backdrop at `position`, smeared along `along` when the displacement is big
@@ -256,10 +191,10 @@ fn glass_blur_at(position: vec2<f32>, sigma: f32) -> vec4<f32> {
 /// fraction of the displacement, restore the low-pass the optics imply.
 fn glass_smear_at(position: vec2<f32>, sigma: f32, along: vec2<f32>) -> vec4<f32> {
     if (length(along) < 0.5) {
-        return glass_blur_at(position, sigma);
+        return glass_frost_at(position, sigma);
     }
-    let centre = glass_blur_at(position, sigma) * 2.0;
-    let sides = glass_blur_at(position + along, sigma) + glass_blur_at(position - along, sigma);
+    let centre = glass_frost_at(position, sigma) * 2.0;
+    let sides = glass_frost_at(position + along, sigma) + glass_frost_at(position - along, sigma);
     return (centre + sides) * 0.25;
 }
 

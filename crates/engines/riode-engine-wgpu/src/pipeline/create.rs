@@ -254,9 +254,19 @@ fn snapshot_pipelines(
     format: wgpu::TextureFormat,
     glyph_layout: &wgpu::BindGroupLayout,
 ) -> wgpu::RenderPipeline {
+    // The kernel's tap spacing is the constant the host derives `CAPTURE_SIGMA` from, and it is
+    // injected rather than restated: a literal here would be a second copy that can drift out of
+    // step with the value `blur_lod` divides by.
+    let mut source = include_str!("../shaders/mip_downsample.wgsl").to_owned();
+    let injected = format!("{:.1}", riode_primitives::CAPTURE_TAP_SPACING);
+    source = source.replace("__TAP_SPACING__", &injected);
+    debug_assert!(
+        !source.contains("__TAP_SPACING__"),
+        "mip_downsample.wgsl lost its tap-spacing placeholder"
+    );
     let mip_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("riode-wgpu-mip-downsample"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/mip_downsample.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
     });
     build_pipeline(
         device,

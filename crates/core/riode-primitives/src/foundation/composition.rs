@@ -14,24 +14,14 @@ use riode::foundation::{BlendMode, Chain, Geo, LayerPaint, Pass, ShapeContainer,
 /// the bottom of this file fails if the two ever disagree.
 pub const ELEMENT_GEO_LANES: usize = 18;
 
-/// Sigma, in level-0 texels, that each level of a capture chain represents: level `k` is
-/// `CAPTURE_SIGMA * 2^(k-1)`, so `blur_lod` can map a requested radius onto a level.
+/// The capture chain's constants, derived from the kernel that builds the chain: the tap
+/// spacing it runs with, and the sigma per doubling that follows from it.
 ///
-/// It follows from the downsample kernel's tap spacing, not from a fit: a level is built by a
-/// 5x5 Gaussian `[1,4,6,4,1]` whose taps sit `TAP_SPACING` source texels apart and land between
-/// source texels, so each tap is a 2x2 average. One doubling then adds `1.118 * TAP_SPACING`
-/// source texels of sigma, and the sum over the levels below converges to `1.29 * TAP_SPACING`
-/// level-0 texels per doubling. A reader that samples a level adds the bilinear reconstruction's
-/// own tent, `0.41` of the level's texel, so the delivered figure is
-/// `sqrt((1.29 * TAP_SPACING)^2 + 0.82^2)`: 1.53 at spacing 1, against the 1.61 that was measured
-/// there, and 3.95 at spacing 3. This is that quantity carried to spacing 3.
-///
-/// The spacing, and therefore this constant, is what makes a single-tap level read a Gaussian
-/// at all: at spacing 1 a level holds sigma 0.8 of its *own* texel, so interpolating it puts a
-/// kink on every level texel and a frost of 20 reads as an 8-16 px grid. At spacing 3 a level
-/// holds sigma 2 of its own texel, is band-limited, and one tap of it is a Gaussian.
-/// The composed prelude declares the same constant; the test below fails if the two disagree.
-pub const CAPTURE_SIGMA: f32 = 3.95;
+/// Declared once, in [`capture`], and injected into the downsample shader. A second copy of
+/// this number is how a frost drew the capture level's grid for three commits.
+pub use self::capture::CAPTURE_SIGMA;
+pub use self::capture::TAP_SPACING as CAPTURE_TAP_SPACING;
+pub use self::capture::{assert_band_limited, level_sigma_in_texels};
 
 /// The bind group a surface or overlay group's capture lives in.
 ///
@@ -47,6 +37,9 @@ pub fn capture_group(uniform_size: usize) -> u32 {
         1
     }
 }
+
+mod assembly;
+mod capture;
 
 #[path = "composition/lowering.rs"]
 mod lowering;
@@ -163,54 +156,8 @@ pub fn compose_group(paint: &LayerPaint, phase: GroupPhase, group: usize) -> Com
         wgsl.push_str(BLEND_LIBRARY_WGSL);
         wgsl.push('\n');
     }
-    wgsl.push_str(prelude::PAYLOAD);
-    match phase {
-        GroupPhase::Composite => wgsl.push_str(prelude::COMPOSITE_HEADER),
-        GroupPhase::Surface | GroupPhase::Overlay => wgsl.push_str(prelude::SURFACE_VERTEX),
-    }
-
-    if gamma {
-        wgsl.push_str(prelude::SPACE_ADAPT);
-    }
-    let total_uniform_size = lowering::push_declarations(&mut wgsl, &passes);
-    // The composite path already spends group 1 on the two textures and the sampler.
-    let uniform_binding = match phase {
-        GroupPhase::Composite => 3,
-        GroupPhase::Surface | GroupPhase::Overlay => 0,
-    };
-    lowering::push_uniform_declaration(&mut wgsl, uniform_binding, total_uniform_size);
-
-    // The surface and overlay phases take the capture in the group after their uniforms: the
-    // material path's geo and uniform groups are cached, and a capture is per-layer. The
-    // composite phase already has it in group 1.
-    if needs_capture && phase != GroupPhase::Composite {
-        wgsl.push_str(&prelude::surface_capture(capture_group(total_uniform_size)));
-    }
-    // An accumulated read follows the capture, and the composite phase takes it as its own
-    // group past the four bindings it already spends.
-    let accumulated_binding = match phase {
-        GroupPhase::Composite => Some(2),
-        GroupPhase::Surface | GroupPhase::Overlay => {
-            (input == GroupInput::Accumulated)
-                .then(|| accumulated_group(total_uniform_size, needs_capture))
-        }
-    };
-    if let Some(group) = accumulated_binding {
-        wgsl.push_str(&prelude::accumulated(group));
-    }
-
-    match phase {
-        GroupPhase::Composite => wgsl.push_str(prelude::COMPOSITE_PROLOGUE),
-        GroupPhase::Surface | GroupPhase::Overlay => {
-            wgsl.push_str(prelude::SURFACE_PROLOGUE);
-            if needs_capture {
-                wgsl.push_str(prelude::SURFACE_BACKDROP);
-            }
-        }
-    }
-    if input == GroupInput::Accumulated {
-        wgsl.push_str(prelude::ACCUMULATED_COLOR);
-    }
+    let total_uniform_size =
+        assembly::push_module_header(&mut wgsl, phase, gamma, input, needs_capture, &passes);
     if gamma {
         wgsl.push_str(prelude::GAMMA_IN);
     }
@@ -339,18 +286,25 @@ mod naga_tests;
 mod tests {
     use super::ELEMENT_GEO_LANES;
 
-    /// The host's lane count must match the struct the shaders actually declare: a stale
-    /// `min_binding_size` is accepted at creation and only fails at pipeline build, as
-    /// "ResourceBinding { group: 0, binding: 0 } is not available in the pipeline layout".
-    /// The engine derives a chain's depth from this number and the shader maps a requested
-    /// blur onto a level with it, so a drifted constant silently changes every radius.
+    /// The emitted block carries the host's derived sigma.
+    ///
+    /// This used to guard a literal in two places. The number is now generated into the module
+    /// from `capture::CAPTURE_SIGMA`, so the check is that the generation still runs -- and that
+    /// the value it emits is one a level can be read at all: a level holding under sigma 1.5 of
+    /// its own texels reconstructs as its grid, which is what `frost 20` drew.
     #[test]
-    fn capture_sigma_matches_the_declared_constant() {
-        let prelude = super::prelude::PAYLOAD;
+    fn the_lod_block_carries_the_derived_sigma() {
+        let block = super::prelude::lod_block();
         assert!(
-            prelude.contains(&format!("const CAPTURE_SIGMA: f32 = {};", super::CAPTURE_SIGMA)),
-            "the prelude must declare CAPTURE_SIGMA as {}",
+            block.contains(&format!("const CAPTURE_SIGMA: f32 = {};", super::CAPTURE_SIGMA)),
+            "the lod block must declare CAPTURE_SIGMA as {}",
             super::CAPTURE_SIGMA
+        );
+        assert!(
+            super::level_sigma_in_texels() >= 1.5,
+            "a capture level holds sigma {} of its own texels: a single-tap read draws the \
+             level's grid instead of a blur",
+            super::level_sigma_in_texels()
         );
     }
 

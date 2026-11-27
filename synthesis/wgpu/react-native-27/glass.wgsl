@@ -129,12 +129,12 @@ fn r27_refract_lobe(d: f32, amount: f32, inv_height: f32, offset: f32) -> f32 {
     return amount - r27_lens_curve(clamp((-d - offset) * inv_height, 0.0, 1.0)) * amount;
 }
 
-/// One level-0 tap of the snapshot, which the engine has already frosted with the
-/// `blurRadius` this shader's `blurLOD` used to compute, returned premultiplied and
-/// gamma-encoded (`R27_TINY` guards a zero-coverage tap).
+/// The snapshot frosted by `sigma`, which is what the reference's `blurLOD` tap asked the
+/// engine for; `backdrop_blurred` owns the radius-to-level mapping, so this port states a
+/// sigma and nothing else. Premultiplied and gamma-encoded (`R27_TINY` guards a zero-coverage
+/// tap).
 fn r27_tap(uv_in: vec2<f32>, sigma: f32) -> vec4<f32> {
-    let uv = clamp(uv_in, vec2<f32>(0.0), vec2<f32>(1.0));
-    let premul = textureSampleLevel(backdrop_tex, pass_sampler, uv, blur_lod(sigma));
+    let premul = backdrop_blurred(uv_in, sigma);
     let a = premul.a;
     return vec4<f32>(r27_to_srgb3(premul.rgb / max(a, R27_TINY)) * a, a);
 }

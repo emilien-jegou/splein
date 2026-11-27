@@ -10,9 +10,8 @@
 // That is not a subtle difference: `frost 20` in `examples/liquid_glass` drew an 8-16 px grid
 // instead of a frost. The 5x5 box average these weights replaced failed in exactly the same
 // way, so it is the *spacing* that matters, not the weights -- do not widen it back to one.
-// Change TAP_SPACING and recompute `CAPTURE_SIGMA` as `sqrt((1.29 * TAP_SPACING)^2 + 0.82^2)`
-// in both declarations (the host constant and the composed prelude), or every frost radius in
-// the engine lands on the wrong level.
+// The value is not written here: it is injected below from `CAPTURE_TAP_SPACING`, and
+// `CAPTURE_SIGMA` is derived from that same constant, so changing it in one place is enough.
 //
 // The weights are the ones every glass reference uses: a 5-tap separable Gaussian, applied as
 // a 5x5 product kernel. A bilinear tap at a destination texel centre averages exactly the 2x2
@@ -33,10 +32,12 @@
 // Gaussian. `CAPTURE_SIGMA` carries the resulting per-doubling sigma in level-0 texels, which
 // is what `blur_lod` divides a requested radius by.
 
-/// Source texels between adjacent kernel taps. Odd, so every tap still lands on the boundary
-/// between two source texels and the sampler's bilinear reconstruction supplies the 2x2 average
-/// the diagonal arms of the kernel need.
-const TAP_SPACING: f32 = 3.0;
+/// Source texels between adjacent kernel taps, injected from
+/// `riode_primitives::CAPTURE_TAP_SPACING` at pipeline creation: the value the host derives
+/// `CAPTURE_SIGMA` from is the value this kernel actually runs with, so the two cannot drift.
+/// Odd, so every tap lands on the boundary between two source texels and the sampler's bilinear
+/// reconstruction supplies the 2x2 average the diagonal arms of the kernel need.
+const TAP_SPACING: f32 = __TAP_SPACING__;
 
 @group(0) @binding(0)
 var src_tex: texture_2d<f32>;

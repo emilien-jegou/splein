@@ -23,6 +23,10 @@ impl<'a> ScenePassExecutor<'a> {
         slot: usize,
         mips: u32,
     ) {
+        // Tripwire for the invariant the kernel's tap spacing exists to satisfy. It cannot be
+        // checked anywhere else without rendering: the chain still builds, the level mapping
+        // still resolves, and the panel draws the level's grid.
+        riode_primitives::assert_band_limited();
         if mips > 0 {
             self.downsample_backdrop(enc_ptr, slot, mips);
         }

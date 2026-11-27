@@ -93,9 +93,9 @@ fn pass_color(
     amount -= edge * exp(-max(depth, 0.0) / edge_decay);
     let point = sample_pos + normal * amount * u.optics.w;
 
-    // One sharp sample of what is behind, and nothing added to it.
-    let uv = clamp(capture_uv(point), vec2<f32>(0.0), vec2<f32>(1.0));
-    let sampled = textureSampleLevel(backdrop_tex, pass_sampler, uv, 0.0);
+    // One sharp sample of what is behind, and nothing added to it: this backend has no
+    // diffusive stage, so it asks the engine for zero radius rather than for a level.
+    let sampled = backdrop_blurred(capture_uv(point), 0.0);
     let glass = sampled.rgb / max(sampled.a, 0.004) * coverage;
     let output_rgb = src_col.rgb + glass * (1.0 - src_col.a);
     let output_alpha = src_col.a + coverage * (1.0 - src_col.a);
