@@ -290,11 +290,28 @@ fn headless_configuration(width: u32, height: u32) -> SurfaceConfiguration {
 /// aliases at density 1 is not fixed by rendering the UI bigger, and a UI that must stay its
 /// size needs somewhere to put the extra samples.
 fn render_scale_from_env() -> f32 {
+    // Reference mode is native resolution by definition: a probe comparing two schedules must not
+    // also be comparing two sample counts.
+    if reference_mode() {
+        return 1.0;
+    }
     std::env::var("RIODE_RENDER_SCALE")
         .ok()
         .and_then(|raw| raw.trim().parse::<f32>().ok())
         .filter(|scale| scale.is_finite() && *scale > 0.0)
         .map_or(1.0, |scale| scale.clamp(0.25, 4.0))
+}
+
+/// Whether the renderer runs in reference mode: the conservative arm every equivalence probe
+/// compares against.
+///
+/// The halves are all "do the obvious thing": every pass materialises in a group of its own, the
+/// target is native, no layer is retained, no chunk is replayed from the compile cache, and every
+/// frame is a full repaint. Individually each is a small kindness to a probe; together they are the
+/// only rendering path that makes no claims.
+pub(crate) fn reference_mode() -> bool {
+    static REFERENCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *REFERENCE.get_or_init(|| std::env::var_os("RIODE_REFERENCE").is_some())
 }
 
 /// The render target's size for a window size and a supersampling factor.

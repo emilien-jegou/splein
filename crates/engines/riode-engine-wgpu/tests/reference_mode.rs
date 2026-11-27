@@ -1,0 +1,96 @@
+//! Reference mode is the arm every equivalence probe compares against, so it has to be a whole
+//! rendering path that makes no claims: native resolution, no retained layer, no replayed chunk,
+//! every pass materialised, every frame a full repaint.
+//!
+//! This file is its own binary on purpose. The mode is read once from the environment, so a test
+//! that wants it on must own the process — which is exactly what one integration-test binary is.
+//! Testing it by *not* setting the variable (the default in every other binary) is what the rest
+//! of the suite already does.
+
+mod common;
+
+use common::{full_damage, paint, pixel, renderer, HEIGHT, WIDTH};
+use riode::foundation::{Chain, DamageRegion, LayerPaint, Point, ResolvedRect};
+use riode::scene::command::{LayerId, SceneCommand};
+use riode::scene::scene::Scene;
+use riode_primitives::{effects::Opacity, Fill};
+
+// The scene deliberately holds no backdrop reader. An effect composite reports itself as
+// covering the viewport, which widens the damage to the whole frame and would hide the difference
+// between the two arms — a first version of this test had one and passed for that reason.
+
+fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
+    SceneCommand::DrawSurface {
+        rect,
+        extent: rect,
+        paint: LayerPaint {
+            surface: Some(Fill::solid(color).into()),
+            ..LayerPaint::default()
+        },
+    }
+}
+
+/// A base, a translucent card, and a small marker that moves.
+fn scene(marker_x: f32) -> Scene {
+    let mut scene = Scene::new();
+    let mut base = scene.new_chunk(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32), Point::ZERO);
+    base.push(solid(
+        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        0xFFFFFF,
+    ));
+    base.push(solid(ResolvedRect::new(marker_x, 20.0, 12.0, 12.0), 0xFF8C00));
+    scene.push_chunk(base);
+
+    let card = ResolvedRect::new(60.0, 40.0, 160.0, 100.0);
+    let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32), Point::ZERO);
+    chunk.push(SceneCommand::BeginLayer {
+        id: LayerId(2),
+        rect: card,
+        extent: card,
+        paint: LayerPaint {
+            composite: Some(Chain::from(Opacity::new(0.5))),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(solid(card, 0x204060));
+    chunk.push(SceneCommand::EndLayer { id: LayerId(2) });
+    scene.push_chunk(chunk);
+    scene
+}
+
+fn tiny_damage() -> DamageRegion {
+    let mut damage = DamageRegion::new();
+    damage.push(ResolvedRect::new(10.0, 20.0, 14.0, 14.0));
+    damage
+}
+
+#[test]
+fn a_reference_frame_ignores_damage_and_matches_a_full_repaint() {
+    // The mode is read from the environment once; this binary exists to own that read.
+    std::env::set_var("RIODE_REFERENCE", "1");
+
+    let (mut painted, mut readback) = renderer();
+    paint(&mut painted, &mut readback, &scene(10.0), &full_damage());
+    // The marker moves to x = 120, well outside the 14 px damage rect, and that rect is all the
+    // frame is told about. A damage-respecting renderer would leave the old marker behind and
+    // never draw the new one, which is exactly what this asserts does not happen.
+    let partial = paint(&mut painted, &mut readback, &scene(120.0), &tiny_damage());
+
+    let (mut fresh, mut fresh_rb) = renderer();
+    let full = paint(&mut fresh, &mut fresh_rb, &scene(120.0), &full_damage());
+
+    let mut differing = 0usize;
+    for y in 0..HEIGHT as usize {
+        for x in 0..WIDTH as usize {
+            if pixel(&partial, x, y) != pixel(&full, x, y) {
+                differing += 1;
+            }
+        }
+    }
+    assert_eq!(
+        differing, 0,
+        "a reference frame told about a 14 px rect left {differing} px differing from a full \
+         repaint, with the marker moved 110 px away: reference mode has to ignore the damage it \
+         is given"
+    );
+}

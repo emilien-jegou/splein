@@ -95,6 +95,9 @@ impl LayerPool {
         width: u32,
         height: u32,
     ) -> bool {
+        if crate::context::reference_mode() {
+            return false;
+        }
         let frame = self.frame;
         let Some(entry) = self.cached.get_mut(&id) else {
             return false;

@@ -225,6 +225,12 @@ impl ChunkCache {
     }
 
     pub(crate) fn get(&mut self, key: u64, atlas_gen: u64) -> Option<&CachedChunk> {
+        if crate::context::reference_mode() {
+            // A replayed chunk is the compile cache's opinion about a frame; reference mode has
+            // no opinions.
+            self.misses += 1;
+            return None;
+        }
         let f = self.frame;
         let e = self.map.get_mut(&key)?;
         if !e.is_live(atlas_gen) {

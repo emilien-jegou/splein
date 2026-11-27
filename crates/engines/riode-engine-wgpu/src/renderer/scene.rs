@@ -1,5 +1,7 @@
 use tracing::instrument;
 
+#[path = "scene/frame_setup.rs"]
+mod frame_setup;
 #[path = "scene/ring_capacity.rs"]
 mod ring_capacity;
 
@@ -35,14 +37,6 @@ fn to_wgpu_clear(c: Color) -> wgpu::Color {
 }
 
 /// Per-frame inputs derived from damage before any rasterization starts.
-struct FrameSetup {
-    clear: bool,
-    /// Device-space regions of last frame's root layers; erased and repainted.
-    stale: Vec<ResolvedRect>,
-    /// Logical damage union used to select chunks.
-    repaint: DamageRegion,
-}
-
 impl WgpuRenderer {
     #[instrument(skip_all, fields(clear = %self.clear_next, scale = %self.scale))]
     pub fn render_scene_offscreen(
@@ -125,68 +119,6 @@ impl WgpuRenderer {
     }
 
     /// Decides clear vs damage, resets per-frame caches, and emits base quads.
-    fn begin_frame(
-        &mut self,
-        scene: &Scene,
-        damage: &DamageRegion,
-        base_color: Color,
-    ) -> FrameSetup {
-        let clear = if self.clear_next {
-            self.clear_next = false;
-            true
-        } else {
-            damage.is_empty() || std::env::var("RIODE_TEMP_FULL_CLEAR").is_ok()
-        };
-        riode::runtime::frame_trace::event(
-            "raster.begin",
-            format_args!(
-                "clear={clear} scale={:.3} damage={:?} scene_chunks={}",
-                self.scale,
-                damage.rects(),
-                scene.chunks.len(),
-            ),
-        );
-
-        let stale = std::mem::take(&mut self.layers.stale_root_layers);
-        self.buffers
-            .reset_material_cursors(self.gpu.target.0, self.gpu.target.1);
-        self.atlas.next_frame();
-        self.layers.next_frame();
-        self.chunks.next_frame();
-        self.images.next_frame();
-        self.batch.set_scale(self.scale);
-        self.batch
-            .set_viewport(self.gpu.target.0, self.gpu.target.1);
-        self.batch.reset();
-
-        let mut repaint = DamageRegion::new();
-        for rect in damage.rects() {
-            repaint.push(*rect);
-        }
-        super::scene_build::expand_unclipped_rebuilds(scene, &mut repaint);
-
-        if !clear {
-            self.batch.emit_damage_base(&repaint, self.scale, base_color);
-            for region in &stale {
-                self.batch.emit_base_rect_dev(region, base_color);
-            }
-        }
-
-        for rect in &stale {
-            repaint.push(ResolvedRect::new(
-                rect.x / self.scale,
-                rect.y / self.scale,
-                rect.width / self.scale,
-                rect.height / self.scale,
-            ));
-        }
-        FrameSetup {
-            clear,
-            stale,
-            repaint,
-        }
-    }
-
     /// Resolves atlas uploads and copies staged vertices to the GPU.
     fn flush_uploads(&mut self, measure: bool) -> (usize, Option<u64>) {
         // Resolve the frame's batched atlas uploads before anything submits:
