@@ -19,10 +19,14 @@ impl<'a> MaterialRunner<'a> {
         count: u32,
         /// Device-space origin of the source layer target.
         src_origin: Point,
+        /// Device-space rect of the capture `dst_view` addresses. A capture is a region, so
+        /// its origin is what turns an absolute position into a texel of it.
+        capture_origin: Point,
+        capture_extent: (u32, u32),
         /// Dynamic ortho slot for the parent target.
         parent_ortho: u32,
     ) {
-        let (signature, composed) = materials.compose_effect(paint);
+        let (signature, composed) = materials.compose(paint, GroupPhase::Composite);
         let entry = materials.get_or_create_effect(EffectPipelineSpec {
             device: &self.gpu.device,
             ortho_buf: &self.buffers.ortho_buf,
@@ -34,7 +38,14 @@ impl<'a> MaterialRunner<'a> {
         });
 
         let Some((geo_offset, u_offset)) =
-            self.upload_effect_data(region, paint, &composed, (start, count), src_origin)
+            self.upload_effect_data(
+                region,
+                paint,
+                &composed,
+                (start, count),
+                src_origin,
+                (capture_origin, capture_extent),
+            )
         else {
             return;
         };
@@ -69,9 +80,10 @@ impl<'a> MaterialRunner<'a> {
         &self,
         region: &ResolvedRect,
         paint: &LayerPaint,
-        composed: &riode_primitives::ComposedEffectShader,
+        composed: &riode_primitives::ComposedGroup,
         quads: (u32, u32),
         src_origin: Point,
+        capture: (Point, (u32, u32)),
     ) -> Option<(u32, u32)> {
         let (start, count) = quads;
         let geo_offset = self.buffers.alloc_geo_offset()?;
@@ -84,8 +96,16 @@ impl<'a> MaterialRunner<'a> {
             self.sh as f32,
             self.scale,
             0.0,
+            0.0,
+            0.0,
+            region.width,
+            region.height,
             src_origin.x,
             src_origin.y,
+            capture.0.x,
+            capture.0.y,
+            capture.1 .0 as f32,
+            capture.1 .1 as f32,
         ];
         self.buffers
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));
@@ -105,7 +125,12 @@ impl<'a> MaterialRunner<'a> {
                 ),
             );
         }
-        riode_primitives::write_effect_uniforms(paint, &geo, &mut uniform_bytes);
+        riode_primitives::write_group_uniforms(
+            paint,
+            GroupPhase::Composite,
+            &paint.resolve_shape_geo(geo),
+            &mut uniform_bytes,
+        );
         self.buffers.stage_uniform(u_offset, &uniform_bytes);
         Some((geo_offset, u_offset))
     }

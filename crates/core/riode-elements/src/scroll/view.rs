@@ -10,7 +10,7 @@ use crate::view;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Direction, Material, Size};
+use riode_core::foundation::{Direction, Chain, Size};
 use riode_core::reactive::hooks::{
     current_scope, next_slot, no_scope, recall_value, remember_value, HookScope,
 };
@@ -124,7 +124,7 @@ pub(super) struct ThumbArgs<'a> {
     pub(super) max: riode_core::reactive::Signal<f32>,
     pub(super) fling: &'a Rc<Cell<f32>>,
     pub(super) held: &'a Rc<Cell<bool>>,
-    pub(super) thumb_fill: Option<Material>,
+    pub(super) thumb_fill: Option<Chain>,
     pub(super) pos: &'a riode_core::reactive::Signal<f32>,
     pub(super) size: &'a riode_core::reactive::Signal<f32>,
     pub(super) travel: &'a riode_core::reactive::Signal<f32>,
@@ -199,7 +199,7 @@ pub fn ScrollView(
     on_scroll: Option<OnScroll>,
     sticky: Option<Element>,
     scrollbar: Option<Scrollbar>,
-    thumb_fill: Option<Material>,
+    thumb_fill: Option<Chain>,
     bounce: Option<bool>,
     children: Vec<Element>,
 ) -> impl IntoElement {

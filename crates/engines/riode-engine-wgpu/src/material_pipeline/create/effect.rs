@@ -15,12 +15,14 @@ fn effect_geo_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 count: None,
             },
             wgpu::BindGroupLayoutEntry {
-                visibility: wgpu::ShaderStages::FRAGMENT,
+                visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
                 binding: 1,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: true,
-                    min_binding_size: wgpu::BufferSize::new(48),
+                    min_binding_size: wgpu::BufferSize::new(
+                        crate::material_pipeline::ELEMENT_GEO_BYTES,
+                    ),
                 },
                 count: None,
             },
@@ -51,7 +53,7 @@ fn effect_geo_bind_group(
                 resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                     buffer: material_geo_buf,
                     offset: 0,
-                    size: wgpu::BufferSize::new(48),
+                    size: wgpu::BufferSize::new(crate::material_pipeline::ELEMENT_GEO_BYTES),
                 }),
             },
         ],

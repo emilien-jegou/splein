@@ -12,6 +12,25 @@ use tracing::instrument;
 use crate::context::WgpuContext;
 use crate::renderer::WgpuRenderer;
 
+/// Device pixels per logical pixel this backend renders at.
+///
+/// Defaults to the window's own factor, and `RIODE_SCALE` overrides it (`RIODE_SCALE=2`
+/// renders the whole UI at twice the density). It is not a zoom: layout stays in logical
+/// units, so the surface must be big enough to hold them -- on a 1x display that means a
+/// window twice the pixels, or a smaller layout.
+///
+/// It exists because a density decides whether a material's rim is visible at all. Every
+/// glass stage here is authored for the 2x-3x of a phone or a Mac: Android's highlight is
+/// `0.5.dp` wide, RN's edge line is 1 px, and their coverage AA is one pixel. At a 1x
+/// factor those features are sub-pixel, so they alias into dirt instead of drawing a rim.
+fn effective_scale(window: &winit::window::Window) -> f32 {
+    std::env::var("RIODE_SCALE")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<f32>().ok())
+        .filter(|scale| scale.is_finite() && *scale > 0.0)
+        .unwrap_or_else(|| window.scale_factor() as f32)
+}
+
 pub struct WgpuBackend {
     window: Arc<winit::window::Window>,
     renderer: WgpuRenderer,
@@ -53,7 +72,7 @@ impl WgpuBackend {
             )),
             surface_width_px: Some(width),
             surface_height_px: Some(height),
-            scale_factor: Some(window.scale_factor()),
+            scale_factor: Some(f64::from(effective_scale(&window))),
             software_rendering: gpu.adapter_info.device_type == wgpu::DeviceType::Cpu,
         };
         let build = WgpuRenderer::new_profiled(gpu);
@@ -72,7 +91,7 @@ impl WgpuBackend {
             .with_allocated_bytes(build.resources.allocated_bytes),
         );
         let mut renderer = build.renderer;
-        renderer.set_scale(window.scale_factor() as f32);
+        renderer.set_scale(effective_scale(&window));
         Ok(Self {
             window,
             renderer,
@@ -116,7 +135,7 @@ impl Backend for WgpuBackend {
                 present: Duration::ZERO,
             });
         }
-        let scale = self.window.scale_factor() as f32;
+        let scale = effective_scale(&self.window);
         if (scale - self.renderer.scale).abs() > f32::EPSILON {
             // Same physical size can still mean a new ratio (monitor swap).
             // Device-space caches and the persisted canvas assume the old one.

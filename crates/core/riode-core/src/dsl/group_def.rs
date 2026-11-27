@@ -284,6 +284,9 @@ impl IntoElement for GroupDef {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::foundation::{LayoutPresence, Transform};
+    use crate::reactive::prop::Prop;
+    use crate::runtime::Engine;
     use crate::reactive::{ReactiveRuntime, Signal};
     use std::cell::RefCell;
 
@@ -304,7 +307,7 @@ mod tests {
         // that lives in elements above).
         let offset = Signal::new(Rc::clone(&runtime), 4.0f32);
         let build_def = || {
-            let dy = crate::reactive::prop::Prop::Dynamic(std::rc::Rc::new({
+            let dy = Prop::Dynamic(Rc::new({
                 let offset = offset.clone();
                 move || offset.get()
             }));
@@ -313,7 +316,7 @@ mod tests {
                 core: Default::default(),
                 width: None,
                 height: None,
-                transform: crate::foundation::Transform::IDENTITY,
+                transform: Transform::IDENTITY,
                 paint: Default::default(),
                 layout: Default::default(),
                 padding: Default::default(),
@@ -325,7 +328,7 @@ mod tests {
                 isolate_children: false,
                 anchor: None,
                 aspect_ratio: None,
-                presence: crate::foundation::LayoutPresence::Present,
+                presence: LayoutPresence::Present,
                 hit_test: Default::default(),
                 handlers: Default::default(),
                 element_ref: None,
@@ -361,7 +364,6 @@ mod tests {
     mod reactive_probe {
         use super::*;
         use crate::prelude::*;
-        use crate::reactive::prop::Prop;
 
         /// The element under test: a group whose vertical offset is bound to
         /// the frame clock through a dynamic prop — the exact wiring the
@@ -385,7 +387,7 @@ mod tests {
                 core: Default::default(),
                 width: None,
                 height: None,
-                transform: crate::foundation::Transform::IDENTITY,
+                transform: Transform::IDENTITY,
                 paint: Default::default(),
                 layout: Default::default(),
                 padding: Default::default(),
@@ -397,7 +399,7 @@ mod tests {
                 isolate_children: false,
                 anchor: None,
                 aspect_ratio: None,
-                presence: crate::foundation::LayoutPresence::Present,
+                presence: LayoutPresence::Present,
                 hit_test: Default::default(),
                 handlers: Default::default(),
                 element_ref: None,
@@ -410,7 +412,7 @@ mod tests {
             })
         }
 
-        fn mover_offset(engine: &crate::runtime::Engine) -> Option<f32> {
+        fn mover_offset(engine: &Engine) -> Option<f32> {
             engine.with_arena(|arena, root| {
                 let mut stack = vec![root];
                 while let Some(id) = stack.pop() {
@@ -502,8 +504,7 @@ mod tests {
             runtime.borrow_mut().begin_build_window();
             let cx = Cx::new(Rc::clone(&runtime));
             let root = cx.enter_keyed("root", || ProbePage().into_element());
-            let mut engine =
-                crate::runtime::Engine::with_runtime(Rc::clone(&runtime), root, 300, 400);
+            let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 400);
             runtime.borrow_mut().end_build_window(true);
 
             // Link 1: the frame clock's ticker actually registered.

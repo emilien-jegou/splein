@@ -12,7 +12,7 @@ use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Direction, Material, Size};
+use riode_core::foundation::{Direction, Chain, Size};
 use riode_core::reactive::hooks::{
     current_scope, next_slot, no_scope, recall_value, remember_value, HookScope,
 };
@@ -288,7 +288,7 @@ pub fn VirtualScrollView(
     on_scroll: Option<OnScroll>,
     sticky: Option<Element>,
     scrollbar: Option<Scrollbar>,
-    thumb_fill: Option<Material>,
+    thumb_fill: Option<Chain>,
     bounce: Option<bool>,
 ) -> impl IntoElement {
     let direction = direction.unwrap_or(Direction::Vertical);

@@ -1,7 +1,7 @@
 // Single responsibility: First-class Blend primitive for material stages, effect chains, and leaf elements.
 
-use riode::foundation::Effect;
-use riode::foundation::{BlendMode, EffectStage, Geo, Stage};
+use riode::foundation::Chain;
+use riode::foundation::{BlendMode, Geo, Pass};
 use riode::reactive::prop::{IntoProp, Prop};
 
 pub const BLEND_SEPARABLE_WGSL: &str = include_str!("blend_separable.wgsl");
@@ -115,28 +115,9 @@ impl From<Blend> for BlendMode {
     }
 }
 
-// 1. Blend as an EffectStage in subtree effect chains:
-// <Group composite={Blend::Multiply}> or <Group composite=[Effect::wave(..), Blend::Screen]>
-impl EffectStage for Blend {
-    fn wgsl_source(&self) -> &'static str {
-        ""
-    }
-    fn uniform_size(&self) -> usize {
-        0
-    }
-    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
-    fn blend_mode(&self) -> Option<BlendMode> {
-        Some(self.mode)
-    }
-    fn requires_backdrop(&self) -> bool {
-        !self.mode.is_normal()
-    }
-}
-
-// 2. Blend as a Material Stage in surface/overlay chains:
-// surface=[Fill::solid(...), Blend::color_dodge()]
-impl Stage for Blend {
-    fn wgsl_source(&self) -> &'static str {
+/// A blend contribution: no body, no uniforms, only how the chain lands.
+impl Pass for Blend {
+    fn wgsl(&self) -> &'static str {
         ""
     }
     fn uniform_size(&self) -> usize {
@@ -146,13 +127,10 @@ impl Stage for Blend {
     fn blend_mode(&self) -> BlendMode {
         self.mode
     }
-    fn requires_backdrop(&self) -> bool {
-        !self.mode.is_normal()
-    }
 }
 
-impl IntoProp<Effect> for Blend {
-    fn into_prop(self) -> Prop<Effect> {
-        Prop::Static(Effect::from(self.mode))
+impl IntoProp<Chain> for Blend {
+    fn into_prop(self) -> Prop<Chain> {
+        Prop::Static(Chain::from(self.mode))
     }
 }

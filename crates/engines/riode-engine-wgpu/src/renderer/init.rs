@@ -24,14 +24,21 @@ impl WgpuRenderer {
         device: &wgpu::Device,
         layout: &wgpu::BindGroupLayout,
         view: &wgpu::TextureView,
+        sampler: &wgpu::Sampler,
     ) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("blit-bg"),
             layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(view),
-            }],
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(sampler),
+                },
+            ],
         })
     }
 
@@ -78,7 +85,12 @@ impl WgpuRenderer {
             gpu.config.height,
         );
         let blit_bg =
-            Self::create_blit_bind_group(&gpu.device, &pipes.blit_layout, &gpu.persistent_view);
+            Self::create_blit_bind_group(
+                &gpu.device,
+                &pipes.blit_layout,
+                &gpu.persistent_view,
+                &pipes.effect_sampler,
+            );
         let atlas = GlyphAtlas::new(
             &gpu.device,
             pipes.glyph_layout.clone(),
@@ -86,11 +98,11 @@ impl WgpuRenderer {
             pipes.glyph_sampler_nearest.clone(),
         );
         let scroll_scratch =
-            Self::create_scroll_scratch(&gpu.device, gpu.config.width, gpu.config.height);
+            Self::create_scroll_scratch(&gpu.device, gpu.target.0, gpu.target.1);
         let gpu_bytes = RendererGpuBytes {
             scroll_scratch: Some(GpuAllocation::texture(texture_bytes(
-                gpu.config.width,
-                gpu.config.height,
+                gpu.target.0,
+                gpu.target.1,
                 wgpu::TextureFormat::Rgba8UnormSrgb,
             ))),
         };
@@ -148,6 +160,7 @@ impl WgpuRenderer {
                 &self.gpu.device,
                 &self.pipes.blit_layout,
                 &self.gpu.persistent_view,
+                &self.pipes.effect_sampler,
             );
             self.clear_next = true;
             self.chunks.clear();
@@ -156,30 +169,34 @@ impl WgpuRenderer {
         true
     }
 
+    /// Sets the density (`RIODE_SCALE` or the window's factor) and folds the supersampling
+    /// factor into it, so every shader sees finer device pixels and no coordinate math
+    /// changes.
     pub fn set_scale(&mut self, dsf: f32) {
-        self.scale = if dsf.is_finite() {
+        let density = if dsf.is_finite() {
             dsf.clamp(0.5, 4.0)
         } else {
             1.0
         };
+        self.scale = density * self.gpu.render_scale;
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
-        let (ow, oh) = (self.gpu.config.width, self.gpu.config.height);
+        let (ow, oh) = self.gpu.target;
         // `WgpuContext::resize` replaces the persistent target even when the
         // size is unchanged, so the booking is re-derived either way below.
         self.gpu.resize(width, height);
-        if ow != self.gpu.config.width || oh != self.gpu.config.height {
+        if (ow, oh) != self.gpu.target {
             self.scroll_scratch = Self::create_scroll_scratch(
                 &self.gpu.device,
-                self.gpu.config.width,
-                self.gpu.config.height,
+                self.gpu.target.0,
+                self.gpu.target.1,
             );
             // The scratch pairs with the document target: re-book the scratch.
             // The target itself is re-booked by `WgpuContext::resize`.
             self.gpu_bytes.scroll_scratch = Some(GpuAllocation::texture(texture_bytes(
-                self.gpu.config.width,
-                self.gpu.config.height,
+                self.gpu.target.0,
+                self.gpu.target.1,
                 wgpu::TextureFormat::Rgba8UnormSrgb,
             )));
             // WGPU bind groups retain the buffer allocation they were created
@@ -191,6 +208,7 @@ impl WgpuRenderer {
                 &self.gpu.device,
                 &self.pipes.blit_layout,
                 &self.gpu.persistent_view,
+                &self.pipes.effect_sampler,
             );
             self.clear_next = true;
             self.chunks.clear();

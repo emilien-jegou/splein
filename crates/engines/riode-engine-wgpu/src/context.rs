@@ -6,6 +6,7 @@ use wgpu::{
     Adapter, Backends, CompositeAlphaMode, Device, DeviceDescriptor, Extent3d, Instance,
     InstanceDescriptor, InstanceFlags, PresentMode, Queue, Surface, SurfaceConfiguration, Texture,
     TextureDescriptor, TextureDimension, TextureFormat, TextureUsages, TextureView,
+    TextureViewDescriptor,
 };
 use winit::window::Window;
 
@@ -28,10 +29,18 @@ pub struct WgpuContext {
     pub(crate) adapter_info: wgpu::AdapterInfo,
     pub(crate) persistent: Texture,
     pub(crate) persistent_view: TextureView,
+    /// A transparent 1x1 capture, bound by a group that declares `Needs::backdrop` but runs
+    /// where no capture exists. It is the difference between "the backdrop is black" and "the
+    /// binding is missing", and it keeps one pipeline valid on both paths.
+    pub(crate) capture_dummy: TextureView,
     /// Owns the persistent target in the process-wide GPU byte total. The
     /// renderer reads the size back from `config` instead of booking again:
     /// one texture, one booking.
     persistent_gpu: GpuAllocation,
+    /// Samples per device pixel. `RIODE_RENDER_SCALE`, clamped to `[0.25, 4]`.
+    pub(crate) render_scale: f32,
+    /// Size of the persistent target: the window size times `render_scale`.
+    pub(crate) target: (u32, u32),
     pub(crate) startup_phases: Vec<riode::app::runner::backend::BackendStartupPhaseTiming>,
     /// True when the window surface was not configured at init because the
     /// adapter exposed no formats yet.
@@ -158,7 +167,7 @@ fn make_persistent(device: &Device, width: u32, height: u32) -> (Texture, Textur
             | TextureUsages::COPY_SRC,
         view_formats: &[],
     });
-    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let view = texture.create_view(&TextureViewDescriptor::default());
     (texture, view)
 }
 
@@ -270,13 +279,61 @@ fn headless_configuration(width: u32, height: u32) -> SurfaceConfiguration {
     }
 }
 
+/// Supersampling factor applied on top of the density.
+///
+/// `RIODE_SCALE` decides how many device pixels one logical pixel is worth; this decides how
+/// many *samples* one device pixel is worth. They are orthogonal on purpose: a rim that
+/// aliases at density 1 is not fixed by rendering the UI bigger, and a UI that must stay its
+/// size needs somewhere to put the extra samples.
+fn render_scale_from_env() -> f32 {
+    std::env::var("RIODE_RENDER_SCALE")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<f32>().ok())
+        .filter(|scale| scale.is_finite() && *scale > 0.0)
+        .map_or(1.0, |scale| scale.clamp(0.25, 4.0))
+}
+
+/// The render target's size for a window size and a supersampling factor.
+pub(crate) fn scaled_target(width: u32, height: u32, render_scale: f32) -> (u32, u32) {
+    let scale = if render_scale.is_finite() && render_scale > 0.0 {
+        render_scale
+    } else {
+        1.0
+    };
+    (
+        ((width as f32) * scale).round().max(1.0) as u32,
+        ((height as f32) * scale).round().max(1.0) as u32,
+    )
+}
+
+/// A 1x1 transparent capture, for a group that samples the backdrop where there is none.
+fn create_capture_dummy(device: &Device) -> TextureView {
+    let texture = device.create_texture(&TextureDescriptor {
+        label: Some("riode-capture-dummy"),
+        size: Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format: TextureFormat::Rgba8UnormSrgb,
+        usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    texture.create_view(&TextureViewDescriptor::default())
+}
+
 /// Creates the persistent scene target and books its GPU bytes.
 fn create_targets(
     device: &Device,
     config: &SurfaceConfiguration,
+    render_scale: f32,
 ) -> (Texture, TextureView, GpuAllocation) {
-    let (persistent, persistent_view) = make_persistent(device, config.width, config.height);
-    let persistent_gpu = book_persistent(config);
+    let (width, height) = scaled_target(config.width, config.height, render_scale);
+    let (persistent, persistent_view) = make_persistent(device, width, height);
+    let persistent_gpu = book_target(width, height);
     (persistent, persistent_view, persistent_gpu)
 }
 
@@ -320,7 +377,11 @@ impl WgpuContext {
         if !needs_configure {
             surface.configure(&device, &config);
         }
-        let (persistent, persistent_view, persistent_gpu) = create_targets(&device, &config);
+        let render_scale = render_scale_from_env();
+        let target = scaled_target(config.width, config.height, render_scale);
+        let (persistent, persistent_view, persistent_gpu) =
+            create_targets(&device, &config, render_scale);
+        let capture_dummy = create_capture_dummy(&device);
         startup_phases.push(BackendStartupPhaseTiming::timed(
             Phase::SurfaceSetup,
             phase_started.elapsed(),
@@ -336,7 +397,10 @@ impl WgpuContext {
             adapter_info,
             persistent,
             persistent_view,
+            capture_dummy,
             persistent_gpu,
+            render_scale,
+            target,
             startup_phases,
             needs_configure,
         })
@@ -353,7 +417,11 @@ impl WgpuContext {
         let queue = Arc::new(queue);
 
         let config = headless_configuration(width, height);
-        let (persistent, persistent_view, persistent_gpu) = create_targets(&device, &config);
+        let render_scale = render_scale_from_env();
+        let target = scaled_target(config.width, config.height, render_scale);
+        let (persistent, persistent_view, persistent_gpu) =
+            create_targets(&device, &config, render_scale);
+        let capture_dummy = create_capture_dummy(&device);
 
         Ok(Self {
             instance: Arc::new(instance),
@@ -365,7 +433,10 @@ impl WgpuContext {
             adapter_info,
             persistent,
             persistent_view,
+            capture_dummy,
             persistent_gpu,
+            render_scale,
+            target,
             startup_phases: Vec::new(),
             needs_configure: false,
         })
@@ -374,6 +445,7 @@ impl WgpuContext {
     pub(crate) fn resize(&mut self, width: u32, height: u32) {
         let (nw, nh) = (width.max(1), height.max(1));
         let size_changed = self.config.width != nw || self.config.height != nh;
+        let target = scaled_target(nw, nh, self.render_scale);
         if !size_changed && !self.needs_configure {
             return;
         }
@@ -386,11 +458,12 @@ impl WgpuContext {
         } else if let Some(surface) = &self.surface {
             surface.configure(&self.device, &self.config);
         }
-        if size_changed {
-            let (persistent, persistent_view) = make_persistent(&self.device, nw, nh);
+        if size_changed || self.target != target {
+            let (persistent, persistent_view) = make_persistent(&self.device, target.0, target.1);
             self.persistent = persistent;
             self.persistent_view = persistent_view;
-            self.persistent_gpu = book_persistent(&self.config);
+            self.persistent_gpu = book_target(target.0, target.1);
+            self.target = target;
         }
     }
 
@@ -470,14 +543,10 @@ impl WgpuContext {
     }
 }
 
-/// Books a persistent target of the configuration's size. A replacement
-/// booking releases the previous one when it is assigned over it.
-fn book_persistent(config: &SurfaceConfiguration) -> GpuAllocation {
+/// Books a target of the given size. A replacement booking releases the previous one when it
+/// is assigned over it.
+fn book_target(width: u32, height: u32) -> GpuAllocation {
     // The persistent target is always Rgba8UnormSrgb (`make_persistent`),
     // independent of the swapchain format.
-    GpuAllocation::texture(texture_bytes(
-        config.width,
-        config.height,
-        TextureFormat::Rgba8UnormSrgb,
-    ))
+    GpuAllocation::texture(texture_bytes(width, height, TextureFormat::Rgba8UnormSrgb))
 }

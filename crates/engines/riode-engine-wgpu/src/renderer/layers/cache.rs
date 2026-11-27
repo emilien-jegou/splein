@@ -41,12 +41,17 @@ impl LayerPool {
             }
         }
         let slot = make_filter_slot(
-            spec.device,
-            spec.filter_layout,
-            spec.sw,
-            spec.sh,
-            spec.origin,
-            spec.src_origin_buf,
+            &FilterSlotSpec {
+                device: spec.device,
+                filter_layout: spec.filter_layout,
+                slot: 0,
+                sw: spec.sw,
+                sh: spec.sh,
+                origin: spec.origin,
+                src_origin_buf: spec.src_origin_buf,
+                mips: 0,
+                mip: None,
+            },
             &format!("riode-wgpu-cached-layer-{}", spec.id.0),
         );
         if let Some(entry) = self.cached.get_mut(&spec.id) {

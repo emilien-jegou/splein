@@ -108,8 +108,8 @@ macro_rules! __riode_text_selection_fill_prop {
         $crate::__private::parse_prop! {
             stage_list {
                 "selection_fill",
-                ::riode::prelude::Material,
-                ::riode::prelude::Stage,
+                ::riode::prelude::Chain,
+                ::riode::prelude::Pass,
                 ::riode::prelude::GeoFn,
                 ; $($value)*
             }

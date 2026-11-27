@@ -122,7 +122,7 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
                             ),
                         );
         }
-        Op::AfterChildren {
+        Op::Chain {
             region, scissor, ..
         } => trace_after_children(index, region, scissor, &trace),
         Op::Glyphs {

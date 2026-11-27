@@ -1,11 +1,11 @@
 use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Geo, LayerPaint, ShapeContainer, Stage};
+use riode::foundation::{Geo, LayerPaint, ShapeContainer, Pass};
 use riode_elements_macros::ViewProps;
 
 pub const ROUNDED_RECT_WGSL: &str = r#"
-fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
+fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
     let half_dim = vec2<f32>(geo.width, geo.height) * 0.5;
-    let p = (*payload).pos - half_dim;
+    let p = (*payload).local - half_dim;
     
     // Scale radii by dpr (uniforms are logical px: [tl, tr, br, bl])
     var r = uniforms.x * geo.dpr;
@@ -47,8 +47,8 @@ impl RoundedRect {
     }
 }
 
-impl Stage for RoundedRect {
-    fn wgsl_source(&self) -> &'static str {
+impl Pass for RoundedRect {
+    fn wgsl(&self) -> &'static str {
         ROUNDED_RECT_WGSL
     }
 

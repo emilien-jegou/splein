@@ -5,6 +5,7 @@ mod imports {
     pub(super) use crate::material_pipeline::{
         EffectPipelineEntry, EffectPipelineSpec, MaterialPipelineCache, MaterialPipelineSpec,
     };
+    pub(super) use riode_primitives::GroupPhase;
     pub(super) use crate::renderer::buffers::StagingBuffers;
     pub(super) use crate::renderer::layers::LayerTarget;
     pub(super) use riode::foundation::{LayerPaint, Point, ResolvedRect};
@@ -18,14 +19,27 @@ mod effect;
 #[path = "material_runner/target.rs"]
 mod target;
 
-#[path = "material_runner/overlay.rs"]
-mod overlay;
+#[path = "material_runner/surface.rs"]
+mod surface;
+
+/// The parent capture a surface or overlay group samples: the layer's backdrop pyramid.
+///
+/// The view spans the whole level chain, so a pass can ask the sampler for any `blur_lod`.
+/// `origin`/`extent` are the capture's device-space rect: a capture is a region, and
+/// `capture_uv` cannot turn an absolute position into a texel of it without them.
+#[derive(Clone, Copy)]
+pub(crate) struct Capture<'a> {
+    pub view: &'a wgpu::TextureView,
+    pub origin: Point,
+    pub extent: (u32, u32),
+}
 
 /// Draw inputs for the underlay phase.
 pub(crate) struct UnderlayDraw<'a> {
     pub draw: &'a ResolvedRect,
     pub content: &'a ResolvedRect,
     pub paint: &'a LayerPaint,
+    pub capture: Option<Capture<'a>>,
 }
 
 /// Draw inputs for one paint bundle: coverage quad plus content geometry.
@@ -35,14 +49,21 @@ pub(crate) struct PaintDraw<'a> {
     /// The node's own box: the shape geometry resolves against it.
     pub content: &'a ResolvedRect,
     pub paint: &'a LayerPaint,
+    /// The capture this node's chains may sample.
+    pub capture: Option<Capture<'a>>,
 }
 
-/// Draw inputs shared by material and overlay surfaces.
+/// Draw inputs shared by the surface and overlay phases.
+///
+/// The two differ only in which chain runs and when, so one draw covers both: a node's
+/// surface (over `region`, resolved against `content`) and its after-children overlay.
 pub(crate) struct SurfaceDraw<'a> {
     pub region: &'a ResolvedRect,
     pub paint: &'a LayerPaint,
     pub stage_geo: Option<riode::foundation::Geo>,
     pub content_region: Option<&'a ResolvedRect>,
+    pub capture: Option<Capture<'a>>,
+    pub phase: GroupPhase,
 }
 
 pub(crate) struct MaterialRunner<'a> {
@@ -68,6 +89,7 @@ impl<'a> MaterialRunner<'a> {
             draw: draw_region,
             content: content_region,
             paint,
+            capture,
         } = input;
         let Some(underlay) = paint.underlay.as_ref() else {
             return;
@@ -92,6 +114,8 @@ impl<'a> MaterialRunner<'a> {
                 paint: &underlay_paint,
                 stage_geo: Some(stage_geo),
                 content_region: Some(content_region),
+                capture,
+                phase: GroupPhase::Surface,
             },
         );
     }
@@ -109,6 +133,7 @@ impl<'a> MaterialRunner<'a> {
             region,
             content,
             paint,
+            capture,
         } = draw;
         self.draw_underlay(
             materials,
@@ -117,6 +142,7 @@ impl<'a> MaterialRunner<'a> {
                 draw: region,
                 content,
                 paint,
+                capture,
             },
         );
         self.draw_surface(
@@ -127,102 +153,10 @@ impl<'a> MaterialRunner<'a> {
                 paint,
                 stage_geo: None,
                 content_region: Some(content),
+                capture,
+                phase: GroupPhase::Surface,
             },
         );
     }
 
-    #[allow(clippy::multiple_unsafe_ops_per_block)]
-    pub(crate) fn draw_surface(
-        &self,
-        materials: &mut MaterialPipelineCache,
-        pass: &mut wgpu::RenderPass<'_>,
-        draw: SurfaceDraw<'_>,
-    ) {
-        let SurfaceDraw {
-            region,
-            paint,
-            stage_geo,
-            content_region,
-        } = draw;
-        let has_shape = paint.shape.as_ref().is_some_and(|s| !s.is_empty());
-        let has_material = paint.surface.as_ref().is_some_and(|m| !m.is_empty());
-        if !has_shape && !has_material {
-            return;
-        }
-
-        let (signature, composed) = materials.compose_material(paint);
-        let entry = materials.get_or_create(MaterialPipelineSpec {
-            device: &self.gpu.device,
-            material_geo_buf: &self.buffers.material_geo_buf,
-            material_uniform_buf: &self.buffers.material_uniform_buf,
-            signature,
-            wgsl: &composed.wgsl,
-            uniform_size: composed.total_uniform_size,
-            target_format: wgpu::TextureFormat::Rgba8UnormSrgb,
-        });
-
-        let Some(geo_offset) = self.buffers.alloc_geo_offset() else {
-            return;
-        };
-        let geo_data = [
-            region.x,
-            region.y,
-            region.width,
-            region.height,
-            self.sw as f32,
-            self.sh as f32,
-            self.scale,
-            content_region.map_or(0.0, |r| r.x - region.x),
-            content_region.map_or(0.0, |r| r.y - region.y),
-            content_region.map_or(region.width, |r| r.width),
-            content_region.map_or(region.height, |r| r.height),
-            self.origin.x,
-            self.origin.y,
-        ];
-        self.buffers
-            .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));
-
-        let u_offset = if entry.uniform_bind_group.is_some() {
-            let u_size = composed.total_uniform_size.max(16);
-            let Some(u_offset) = self.buffers.alloc_uniform_offset(u_size) else {
-                return;
-            };
-            let mut uniform_bytes = vec![0u8; u_size];
-
-            // Geometry comes from the content box, never the coverage quad:
-            // the quad is grown by the paint outsets, and resolving a shape
-            // against it would inflate every silhouette by that band.
-            let geo = stage_geo.unwrap_or_else(|| {
-                let dpr = self.scale.max(f32::EPSILON);
-                let content = content_region.copied().unwrap_or(*region);
-                riode::foundation::Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0)
-            });
-            riode_primitives::write_material_uniforms(paint, &geo, &mut uniform_bytes);
-
-            self.buffers.stage_uniform(u_offset, &uniform_bytes);
-            Some(u_offset)
-        } else {
-            None
-        };
-
-        // SAFETY: lifetimes are erased so cached pipeline/bind-group handles can
-        // be rebound; every referent outlives this pass.
-        unsafe {
-            let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(pass);
-            let pipe_dyn: &wgpu::RenderPipeline = std::mem::transmute(&entry.pipeline);
-            let geo_dyn: &wgpu::BindGroup = std::mem::transmute(&entry.geo_bind_group);
-
-            pass_dyn.set_pipeline(pipe_dyn);
-            pass_dyn.set_bind_group(0, geo_dyn, &[geo_offset]);
-
-            if let Some(u_offset) = u_offset {
-                if let Some(ref u_bg) = entry.uniform_bind_group {
-                    let u_dyn: &wgpu::BindGroup = std::mem::transmute(u_bg);
-                    pass_dyn.set_bind_group(1, u_dyn, &[u_offset]);
-                }
-            }
-
-            pass_dyn.draw(0..6, 0..1);
-        }
-    }
 }

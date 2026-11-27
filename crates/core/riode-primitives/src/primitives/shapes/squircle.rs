@@ -1,11 +1,11 @@
 use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Geo, LayerPaint, ShapeContainer, Stage};
+use riode::foundation::{Geo, LayerPaint, ShapeContainer, Pass};
 use riode_elements_macros::ViewProps;
 
 pub const SQUIRCLE_WGSL: &str = r#"
-fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
+fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
     let half_dim = vec2<f32>(geo.width, geo.height) * 0.5;
-    let p = (*payload).pos - half_dim;
+    let p = (*payload).local - half_dim;
 
     // Radius in physical device pixels
     var r = uniforms.x * geo.dpr;
@@ -52,8 +52,8 @@ impl Squircle {
     }
 }
 
-impl Stage for Squircle {
-    fn wgsl_source(&self) -> &'static str {
+impl Pass for Squircle {
+    fn wgsl(&self) -> &'static str {
         SQUIRCLE_WGSL
     }
 

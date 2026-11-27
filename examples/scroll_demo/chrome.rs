@@ -17,11 +17,11 @@ pub fn hairline() -> GroupElement {
     }
 }
 
-pub fn selection_ink() -> Material {
+pub fn selection_ink() -> Chain {
     Fill::solid(Color::hex_alpha(0x0078D6, 0.30)).into()
 }
 
-pub fn thumb_ink() -> Material {
+pub fn thumb_ink() -> Chain {
     Fill::solid(Color::hex_alpha(0x0A0A0A, 0.5)).into()
 }
 

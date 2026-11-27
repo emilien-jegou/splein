@@ -3,7 +3,7 @@
 mod common;
 
 use common::{assert_stable, full_damage, paint, renderer};
-use riode::foundation::{Color, DamageRegion, Effect, EffectStage, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Chain, Color, DamageRegion, LayerPaint, Needs, Pass, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_primitives::{effects::Opacity, Fill};
@@ -53,7 +53,7 @@ fn assert_two_paints_stable(scene: &Scene, what: &str) {
 fn faded_layer_repaint_is_stable() {
     let scene = scene_with(
         LayerPaint {
-            composite: Some(Effect::from(Opacity::new(0.5))),
+            composite: Some(Chain::from(Opacity::new(0.5))),
             ..LayerPaint::default()
         },
         translucent_content(),
@@ -61,28 +61,25 @@ fn faded_layer_repaint_is_stable() {
     assert_two_paints_stable(&scene, "opacity layer");
 }
 
-/// Effect that passes its layer content through unchanged, so any alpha the
+/// Chain that passes its layer content through unchanged, so any alpha the
 /// content target accumulates shows up in the composite.
 struct PassThrough;
 
-impl EffectStage for PassThrough {
-    fn wgsl_source(&self) -> &'static str {
-        "fn effect_apply_color(c: vec4<f32>, pos: vec2<f32>, geo: ElementGeo) -> vec4<f32> {\n    return c;\n}\n"
+impl Pass for PassThrough {
+    fn wgsl(&self) -> &'static str {
+        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
     }
     fn uniform_size(&self) -> usize {
         0
     }
     fn write_uniforms(&self, _geo: &riode::foundation::Geo, _buffer: &mut [u8]) {}
-    fn requires_backdrop(&self) -> bool {
-        false
-    }
 }
 
 #[test]
 fn effect_layer_repaint_is_stable() {
     let scene = scene_with(
         LayerPaint {
-            composite: Some(Effect::from_boxes(vec![Box::new(PassThrough)])),
+            composite: Some(Chain::from_boxes(vec![Box::new(PassThrough)])),
             ..LayerPaint::default()
         },
         translucent_content(),
@@ -95,16 +92,16 @@ fn effect_layer_repaint_is_stable() {
 /// content: translucent text darkened and glass turned opaque.
 struct BackdropPassThrough;
 
-impl EffectStage for BackdropPassThrough {
-    fn wgsl_source(&self) -> &'static str {
-        "fn effect_apply_color(c: vec4<f32>, pos: vec2<f32>, geo: ElementGeo) -> vec4<f32> {\n    return c;\n}\n"
+impl Pass for BackdropPassThrough {
+    fn wgsl(&self) -> &'static str {
+        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
     }
     fn uniform_size(&self) -> usize {
         0
     }
     fn write_uniforms(&self, _geo: &riode::foundation::Geo, _buffer: &mut [u8]) {}
-    fn requires_backdrop(&self) -> bool {
-        true
+    fn needs(&self) -> Needs {
+        Needs::backdrop(true)
     }
 }
 
@@ -112,7 +109,7 @@ impl EffectStage for BackdropPassThrough {
 fn backdrop_layer_repaint_is_stable() {
     let scene = scene_with(
         LayerPaint {
-            composite: Some(Effect::from_boxes(vec![Box::new(BackdropPassThrough)])),
+            composite: Some(Chain::from_boxes(vec![Box::new(BackdropPassThrough)])),
             ..LayerPaint::default()
         },
         translucent_content(),
@@ -126,7 +123,7 @@ fn backdrop_layer_repaint_is_stable() {
 fn faded_layer_partial_repaints_are_stable() {
     let scene = scene_with(
         LayerPaint {
-            composite: Some(Effect::from(Opacity::new(0.5))),
+            composite: Some(Chain::from(Opacity::new(0.5))),
             ..LayerPaint::default()
         },
         translucent_content(),

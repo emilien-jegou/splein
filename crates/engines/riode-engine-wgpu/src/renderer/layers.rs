@@ -4,74 +4,11 @@ use super::imports::*;
 
 #[path = "layers/cache.rs"]
 mod cache;
+#[path = "layers/slot.rs"]
+mod slot;
+
 pub(crate) use cache::{CachedLayer, CachedSlotSpec};
-
-pub(crate) struct LayerSlot {
-    pub(crate) texture: wgpu::Texture,
-    pub(crate) view: wgpu::TextureView,
-    pub(crate) composite_bg: wgpu::BindGroup,
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    /// Device-space origin of the slot's (0,0) texel.
-    pub(crate) origin: Point,
-}
-
-#[allow(clippy::too_many_arguments)]
-fn make_filter_slot(
-    device: &wgpu::Device,
-    filter_layout: &wgpu::BindGroupLayout,
-    w: u32,
-    h: u32,
-    origin: Point,
-    src_origin_buf: &wgpu::Buffer,
-    label: &str,
-) -> LayerSlot {
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some(label),
-        size: wgpu::Extent3d {
-            width: w.max(1),
-            height: h.max(1),
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8UnormSrgb,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-            | wgpu::TextureUsages::TEXTURE_BINDING
-            | wgpu::TextureUsages::COPY_SRC
-            | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    let composite_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some(&format!("{label}-composite-bg")),
-        layout: filter_layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(&view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: src_origin_buf,
-                    offset: 0,
-                    size: wgpu::BufferSize::new(8),
-                }),
-            },
-        ],
-    });
-
-    LayerSlot {
-        texture,
-        view,
-        composite_bg,
-        width: w.max(1),
-        height: h.max(1),
-        origin,
-    }
-}
+pub(crate) use slot::{make_filter_slot, max_mips, LayerSlot, MipBindings};
 
 /// Framebuffer geometry of a layer's render target.
 #[derive(Clone, Copy, Debug)]
@@ -133,6 +70,10 @@ pub(crate) struct FilterSlotSpec<'a> {
     pub sh: u32,
     pub origin: Point,
     pub src_origin_buf: &'a wgpu::Buffer,
+    /// Extra mip levels above 0 to allocate, already capped by [`max_mips`].
+    pub mips: u32,
+    /// The chain's bind-group resources; `None` leaves the target single-level.
+    pub mip: Option<MipBindings<'a>>,
 }
 
 impl LayerPool {
@@ -160,40 +101,28 @@ impl LayerPool {
     }
 
     pub(crate) fn ensure_slot(&mut self, spec: FilterSlotSpec<'_>) {
-        let FilterSlotSpec {
-            device,
-            filter_layout,
-            slot,
-            sw,
-            sh,
-            origin,
-            src_origin_buf,
-        } = spec;
-        let make = |i: usize| {
-            make_filter_slot(
-                device,
-                filter_layout,
-                sw,
-                sh,
-                origin,
-                src_origin_buf,
-                &format!("riode-wgpu-layer-{i}"),
-            )
+        // A content target is composited, not sampled through a chain.
+        let spec = FilterSlotSpec {
+            mips: 0,
+            mip: None,
+            ..spec
         };
+        let slot = spec.slot;
+        let make = |i: usize| make_filter_slot(&spec, &format!("riode-wgpu-layer-{i}"));
         while self.pool.len() <= slot {
             let i = self.pool.len();
             self.pool.push(make(i));
             self.booked.push(GpuAllocation::texture(texture_bytes(
-                sw.max(1),
-                sh.max(1),
+                spec.sw.max(1),
+                spec.sh.max(1),
                 wgpu::TextureFormat::Rgba8UnormSrgb,
             )));
         }
-        if self.pool[slot].width != sw.max(1) || self.pool[slot].height != sh.max(1) {
+        if self.pool[slot].width != spec.sw.max(1) || self.pool[slot].height != spec.sh.max(1) {
             self.pool[slot] = make(slot);
             self.booked[slot] = GpuAllocation::texture(texture_bytes(
-                sw.max(1),
-                sh.max(1),
+                spec.sw.max(1),
+                spec.sh.max(1),
                 wgpu::TextureFormat::Rgba8UnormSrgb,
             ));
         }
@@ -201,41 +130,28 @@ impl LayerPool {
 
     /// Ensures a backdrop snapshot target exists at `slot`.
     pub(crate) fn ensure_backdrop(&mut self, spec: FilterSlotSpec<'_>) {
-        let FilterSlotSpec {
-            device,
-            filter_layout,
-            slot,
-            sw,
-            sh,
-            origin,
-            src_origin_buf,
-        } = spec;
-        let make = |i: usize| {
-            make_filter_slot(
-                device,
-                filter_layout,
-                sw,
-                sh,
-                origin,
-                src_origin_buf,
-                &format!("riode-wgpu-backdrop-{i}"),
-            )
+        let slot = spec.slot;
+        let make = |i: usize| make_filter_slot(&spec, &format!("riode-wgpu-backdrop-{i}"));
+        let stale = |slot: &LayerSlot| {
+            slot.width != spec.sw.max(1)
+                || slot.height != spec.sh.max(1)
+                || slot.mip_views.len() != spec.mips as usize
         };
         while self.backdrops.len() <= slot {
             let i = self.backdrops.len();
             self.backdrops.push(make(i));
             self.backdrop_booked
                 .push(GpuAllocation::texture(texture_bytes(
-                    sw.max(1),
-                    sh.max(1),
+                    spec.sw.max(1),
+                    spec.sh.max(1),
                     wgpu::TextureFormat::Rgba8UnormSrgb,
                 )));
         }
-        if self.backdrops[slot].width != sw.max(1) || self.backdrops[slot].height != sh.max(1) {
+        if stale(&self.backdrops[slot]) {
             self.backdrops[slot] = make(slot);
             self.backdrop_booked[slot] = GpuAllocation::texture(texture_bytes(
-                sw.max(1),
-                sh.max(1),
+                spec.sw.max(1),
+                spec.sh.max(1),
                 wgpu::TextureFormat::Rgba8UnormSrgb,
             ));
         }
@@ -262,10 +178,16 @@ impl LayerPool {
     #[must_use]
     pub(crate) fn gpu_memory_report(&self) -> GpuMemoryReport {
         let mut report = GpuMemoryReport {
-            texture_objects: self.booked.len() + self.backdrop_booked.len() + self.cached.len(),
+            texture_objects: self.booked.len()
+                + self.backdrop_booked.len()
+                + self.cached.len(),
             ..GpuMemoryReport::default()
         };
-        for allocation in self.booked.iter().chain(self.backdrop_booked.iter()) {
+        for allocation in self
+            .booked
+            .iter()
+            .chain(self.backdrop_booked.iter())
+        {
             report.allocated_bytes = report.allocated_bytes.saturating_add(allocation.bytes());
         }
         for entry in self.cached.values() {

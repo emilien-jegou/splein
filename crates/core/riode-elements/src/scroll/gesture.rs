@@ -9,7 +9,7 @@ use crate::view;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Anchor, Direction, Material, Size};
+use riode_core::foundation::{Anchor, Direction, Chain, Size};
 use riode_core::input::{
     ClickInfo, DragInfo, HoverInfo, KeyCode, KeyEvent, PointerEvent, Propagation, WheelInfo,
 };
@@ -259,7 +259,7 @@ pub(crate) fn scroll_thumb(
     max_sig: &Signal<f32>,
     fling: &Rc<Cell<f32>>,
     held: &Rc<Cell<bool>>,
-    thumb_fill: Option<Material>,
+    thumb_fill: Option<Chain>,
     thumb_pos: &Signal<f32>,
     thumb_size: &Signal<f32>,
     thumb_travel: &Signal<f32>,

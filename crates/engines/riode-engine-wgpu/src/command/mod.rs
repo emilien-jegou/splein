@@ -50,7 +50,7 @@ pub(crate) enum Op {
         scissor: Option<ResolvedRect>,
     },
     /// `after_children` overlay stamped in the current pass.
-    AfterChildren {
+    Chain {
         region: ResolvedRect,
         paint: LayerPaint,
         scissor: Option<ResolvedRect>,

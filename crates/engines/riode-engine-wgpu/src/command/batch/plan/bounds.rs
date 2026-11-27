@@ -61,7 +61,7 @@ fn raw_bounds(
         // `region` is the coverage box (the paint outsets): it already
         // contains `content`, the shape geometry box.
         Op::SurfaceDirect { region, .. } => *region,
-        Op::AfterChildren { region, .. } => *region,
+        Op::Chain { region, .. } => *region,
         Op::EndLayer { start, count, .. } => {
             vert_bounds(rect[range(*start, *count)].iter().map(|v| v.pos))
         }

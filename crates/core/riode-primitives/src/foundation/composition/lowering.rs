@@ -1,0 +1,158 @@
+// Responsibility: Lowers a list of passes into WGSL declarations, calls and uniform bytes.
+
+use riode::foundation::{Geo, Pass};
+
+/// Marks a pass whose uniforms the composer must rebuild from whole vec4 lanes:
+/// `// pass-uniforms: Name` hands the pass one `vec4<f32>` argument per 16 bytes of
+/// `uniform_size`, in declaration order, as `Name(data[i], data[i + 1], …)`.
+fn uniform_struct(src: &str) -> Option<&str> {
+    src.lines()
+        .find_map(|line| line.trim().strip_prefix("// pass-uniforms:"))
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+}
+
+const SHADOW_UNIFORMS: &str = "\nstruct ShadowUniforms { color: vec4<f32>, params: vec4<f32>, radii: vec4<f32>, layers: array<vec4<f32>, 12>, };\n";
+
+/// Emits each pass's own WGSL under a per-pass name, and returns the aligned uniform bytes
+/// the whole group needs.
+pub(super) fn push_declarations(wgsl: &mut String, passes: &[&dyn Pass]) -> usize {
+    let mut total = 0;
+    let mut declared_shadow = false;
+    for (idx, pass) in passes.iter().enumerate() {
+        total += aligned(pass.uniform_size());
+        let mut src = pass.wgsl().to_owned();
+        if src.trim().is_empty() {
+            continue;
+        }
+        wgsl.push_str(&format!("\n// --- Pass {idx} ---\n"));
+        if src.contains("uniforms: ShadowUniforms") {
+            if !declared_shadow {
+                wgsl.push_str(SHADOW_UNIFORMS);
+                declared_shadow = true;
+            }
+            src = src.replace("shadow_sd_round_box", &format!("shadow_sd_round_box_{idx}"));
+        }
+        src = src.replace("fn pass_apply", &format!("fn pass_{idx}_apply"));
+        wgsl.push_str(&src);
+    }
+    total
+}
+
+/// Emits the uniform block declaration for the group, at the phase's binding.
+pub(super) fn push_uniform_declaration(wgsl: &mut String, binding: u32, total: usize) {
+    if total == 0 {
+        return;
+    }
+    wgsl.push_str(&format!(
+        "\nstruct GroupUniforms {{\n    data: array<vec4<f32>, {}>,\n}};\n@group(1) @binding({binding}) var<uniform> uniforms: GroupUniforms;\n",
+        total / 16
+    ));
+}
+
+/// Emits one call per pass, each against the payload, with the pass's blend applied against
+/// what the previous passes wrote.
+pub(super) fn push_calls(wgsl: &mut String, passes: &[&dyn Pass]) {
+    let mut offset = 0;
+    for (idx, pass) in passes.iter().enumerate() {
+        let size = pass.uniform_size();
+        let src = pass.wgsl();
+        let mode = pass.blend_mode();
+        if !mode.is_normal() {
+            wgsl.push_str("    let prev_color = payload.color;\n");
+        }
+        wgsl.push_str(&format!("    {}", call(idx, src, size, offset)));
+        if !mode.is_normal() {
+            push_blend(wgsl, mode as u8);
+        }
+        offset += aligned(size) / 16;
+    }
+}
+
+/// One pass invocation, with its uniform argument materialised the way the pass declares it.
+fn call(idx: usize, src: &str, size: usize, offset: usize) -> String {
+    if size == 0 {
+        return format!("pass_{idx}_apply(&payload);");
+    }
+    if let Some(name) = uniform_struct(src) {
+        let args = (0..aligned(size) / 16)
+            .map(|slot| format!("uniforms.data[{}]", offset + slot))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return format!("let u_{idx} = {name}({args});\n    pass_{idx}_apply(&payload, u_{idx});");
+    }
+    if src.contains("uniforms: ShadowUniforms") {
+        let layers = (0..12)
+            .map(|i| format!("uniforms.data[{}]", offset + 3 + i))
+            .collect::<Vec<_>>()
+            .join(", ");
+        return format!(
+            "pass_{idx}_apply(&payload, ShadowUniforms(uniforms.data[{offset}], uniforms.data[{}], uniforms.data[{}], array<vec4<f32>, 12>({layers})));",
+            offset + 1,
+            offset + 2
+        );
+    }
+    if src.contains("uniforms: StrokeUniforms") {
+        return format!(
+            "pass_{idx}_apply(&payload, StrokeUniforms(uniforms.data[{offset}], uniforms.data[{}].x));",
+            offset + 1
+        );
+    }
+    format!("pass_{idx}_apply(&payload, uniforms.data[{offset}]);")
+}
+
+/// Non-separable blend of one pass onto what the previous passes wrote.
+fn push_blend(wgsl: &mut String, mode_id: u8) {
+    wgsl.push_str(&format!(
+        r#"    if (payload.color.a > 0.0 && prev_color.a > 0.0) {{
+        let cb = prev_color.rgb / prev_color.a;
+        let cs = payload.color.rgb / payload.color.a;
+        let blended = blendMode(cb, cs, {mode_id});
+        let a_src = payload.color.a;
+        let a_dst = prev_color.a;
+        let co = a_src * (1.0 - a_dst) * cs + a_src * a_dst * blended + (1.0 - a_src) * a_dst * cb;
+        let ao = a_src + a_dst * (1.0 - a_src);
+        payload.color = vec4<f32>(co, ao);
+    }}
+"#
+    ));
+}
+
+/// Composite epilogue: fade by the quad's colour, and land non-normal blends against the
+/// capture the layer opened over.
+pub(super) fn push_composite_epilogue(wgsl: &mut String, mode_id: i32) {
+    match mode_id {
+        -1 => wgsl.push_str("    return payload.color * in.color;\n"),
+        id => wgsl.push_str(&format!(
+            r#"    let bd = textureLoad(backdrop_tex, vec2<i32>(floor(in.pos.xy + vec2<f32>(ortho.ox, ortho.oy) - vec2<f32>(geo.origin_x, geo.origin_y))), 0);
+    if (payload.color.a <= 0.0) {{ return vec4<f32>(0.0); }}
+    if (bd.a <= 0.0) {{ return payload.color * in.color; }}
+    let cb = bd.rgb / bd.a;
+    let cs = payload.color.rgb / payload.color.a;
+    let blended = blendMode(cb, cs, {id});
+    let a_src = payload.color.a * in.color.a;
+    let a_dst = bd.a;
+    let co = a_src * (1.0 - a_dst) * cs + a_src * a_dst * blended + (1.0 - a_src) * a_dst * cb;
+    let ao = a_src + a_dst * (1.0 - a_src);
+    return vec4<f32>(co, ao);
+"#
+        )),
+    }
+}
+
+/// Streams every pass's uniform bytes, in declaration order.
+pub(super) fn write_uniforms(passes: &[&dyn Pass], geo: &Geo, buffer: &mut [u8]) -> usize {
+    let mut offset = 0;
+    for pass in passes {
+        let size = pass.uniform_size();
+        if size > 0 {
+            pass.write_uniforms(geo, &mut buffer[offset..offset + size]);
+            offset += aligned(size);
+        }
+    }
+    offset
+}
+
+fn aligned(size: usize) -> usize {
+    (size + 15) & !15
+}

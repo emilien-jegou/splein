@@ -13,7 +13,7 @@ use std::sync::{Arc, OnceLock};
 
 use riode_core::dsl::leaf::LeafProps;
 use riode_core::dsl::ExposedAttribute;
-use riode_core::foundation::{Color, Material};
+use riode_core::foundation::{Color, Chain};
 use riode_core::reactive::prop::{IntoProp, IntoPropValue, Prop};
 use riode_core::tree::binding::DynamicBindings;
 use std::rc::Rc;
@@ -143,7 +143,7 @@ pub struct TextElement {
     pub max_lines: Option<u32>,
     pub color: Color,
     pub selectable: bool,
-    pub selection_fill: Option<Material>,
+    pub selection_fill: Option<Chain>,
     pub blend: riode_core::foundation::BlendMode,
     text_prop_entries: Vec<TextPropEntry>,
     exposed_attributes: Vec<ExposedAttribute>,

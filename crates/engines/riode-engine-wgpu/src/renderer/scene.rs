@@ -145,14 +145,14 @@ impl WgpuRenderer {
 
         let stale = std::mem::take(&mut self.layers.stale_root_layers);
         self.buffers
-            .reset_material_cursors(self.gpu.config.width, self.gpu.config.height);
+            .reset_material_cursors(self.gpu.target.0, self.gpu.target.1);
         self.atlas.next_frame();
         self.layers.next_frame();
         self.chunks.next_frame();
         self.images.next_frame();
         self.batch.set_scale(self.scale);
         self.batch
-            .set_viewport(self.gpu.config.width, self.gpu.config.height);
+            .set_viewport(self.gpu.target.0, self.gpu.target.1);
         self.batch.reset();
 
         let mut repaint = DamageRegion::new();
@@ -226,8 +226,8 @@ impl WgpuRenderer {
             materials: &mut self.materials,
             atlas: &self.atlas,
             scale: self.scale,
-            sw: self.gpu.config.width.max(1),
-            sh: self.gpu.config.height.max(1),
+            sw: self.gpu.target.0.max(1),
+            sh: self.gpu.target.1.max(1),
         }
         .execute(&mut enc, load_op);
 

@@ -143,11 +143,11 @@ fn copy_op(op: &Op, src: &Batch, out: &mut Output) -> Op {
             paint: paint.clone(),
             scissor: *scissor,
         },
-        Op::AfterChildren {
+        Op::Chain {
             region,
             paint,
             scissor,
-        } => Op::AfterChildren {
+        } => Op::Chain {
             region: *region,
             paint: paint.clone(),
             scissor: *scissor,

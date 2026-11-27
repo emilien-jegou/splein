@@ -93,7 +93,7 @@ impl ChunkCache {
                 content,
                 paint,
             },
-            // Material stamps carry a generated quad (no buffer range) and
+            // Chain stamps carry a generated quad (no buffer range) and
             // a self-contained paint bundle: nothing to rebase.
             Op::SurfaceDirect {
                 region,
@@ -106,11 +106,11 @@ impl ChunkCache {
                 paint,
                 scissor,
             },
-            Op::AfterChildren {
+            Op::Chain {
                 region,
                 paint,
                 scissor,
-            } => Op::AfterChildren {
+            } => Op::Chain {
                 region,
                 paint,
                 scissor,
@@ -204,11 +204,11 @@ impl ChunkCache {
                 paint,
                 scissor,
             },
-            Op::AfterChildren {
+            Op::Chain {
                 region,
                 paint,
                 scissor,
-            } => Op::AfterChildren {
+            } => Op::Chain {
                 region,
                 paint,
                 scissor,

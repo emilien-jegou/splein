@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Color, Material, Point, Size};
+use riode_core::foundation::{Color, Chain, Point, Size};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::{chunk_base, PlacedGlyphs, PlacedMaterial, SceneSink};
@@ -55,7 +55,7 @@ fn virtual_scroll_rows_and_thumb() {
             group()
                 .width(Size::Fill)
                 .height(ROW_H)
-                .surface(Material::empty())
+                .surface(Chain::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
                         .size(14.0)
@@ -73,7 +73,7 @@ fn virtual_scroll_rows_and_thumb() {
             .row_height(ROW_H)
             .row(RowFn::from(rows))
             .handle(handle)
-            .thumb_fill(Material::empty())
+            .thumb_fill(Chain::empty())
             .build();
         group()
             .col()
@@ -241,7 +241,7 @@ fn virtual_scroll_sweep_stability() {
             group()
                 .width(Size::Fill)
                 .height(ROW_H)
-                .surface(Material::empty())
+                .surface(Chain::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
                         .size(14.0)
@@ -259,7 +259,7 @@ fn virtual_scroll_sweep_stability() {
             .row_height(ROW_H)
             .row(RowFn::from(rows))
             .handle(handle)
-            .thumb_fill(Material::empty())
+            .thumb_fill(Chain::empty())
             .build();
         group()
             .col()
@@ -327,7 +327,7 @@ fn virtual_scroll_thumb_drag_lands_every_frame() {
             group()
                 .width(Size::Fill)
                 .height(ROW_H)
-                .surface(Material::empty())
+                .surface(Chain::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
                         .size(14.0)
@@ -345,7 +345,7 @@ fn virtual_scroll_thumb_drag_lands_every_frame() {
             .row_height(ROW_H)
             .row(RowFn::from(rows))
             .handle(handle)
-            .thumb_fill(Material::empty())
+            .thumb_fill(Chain::empty())
             .build();
         group()
             .col()
@@ -413,7 +413,7 @@ fn virtual_scroll_wheel_damage_dissection() {
             group()
                 .width(Size::Fill)
                 .height(ROW_H)
-                .surface(Material::empty())
+                .surface(Chain::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
                         .size(14.0)
@@ -431,7 +431,7 @@ fn virtual_scroll_wheel_damage_dissection() {
             .row_height(ROW_H)
             .row(RowFn::from(rows))
             .handle(handle)
-            .thumb_fill(Material::empty())
+            .thumb_fill(Chain::empty())
             .build();
         group()
             .col()
@@ -505,7 +505,7 @@ fn virtual_wheel_damage_coverage() {
             group()
                 .width(Size::Fill)
                 .height(ROW_H)
-                .surface(Material::empty())
+                .surface(Chain::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
                         .size(14.0)
@@ -523,7 +523,7 @@ fn virtual_wheel_damage_coverage() {
             .row_height(ROW_H)
             .row(RowFn::from(rows))
             .handle(handle)
-            .thumb_fill(Material::empty())
+            .thumb_fill(Chain::empty())
             .build();
         group()
             .col()

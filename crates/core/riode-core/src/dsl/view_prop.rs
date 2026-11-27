@@ -44,7 +44,7 @@ pub trait ApplyGroupProp: Clone + 'static {
 /// `Args` is the constructor signature exposed to RSX. `Value` is the typed
 /// value retained by the element builder. Implementations may map that value
 /// into one or more existing paint chains; they are not required to be a
-/// shader [`Stage`](crate::foundation::Stage).
+/// shader [`Pass`](crate::foundation::Pass).
 ///
 /// This is the initial group-target contract. Leaf targets and non-paint
 /// operations require separate capabilities rather than an implicit blanket

@@ -1,6 +1,6 @@
 // Responsibility: Guards cached effect bindings against viewport-resize regressions.
 
-use riode::foundation::{Color, DamageRegion, Effect, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Color, DamageRegion, Chain, LayerPaint, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::WgpuContext;
@@ -25,7 +25,7 @@ fn scene_with_opacity_layer() -> Scene {
         rect: effect_rect(),
         extent: effect_rect(),
         paint: LayerPaint {
-            composite: Some(Effect::from(Opacity::new(1.0))),
+            composite: Some(Chain::from(Opacity::new(1.0))),
             ..Default::default()
         },
     });

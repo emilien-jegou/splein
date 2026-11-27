@@ -7,8 +7,10 @@ mod imports {
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
     pub(super) use crate::pipeline::{GlyphVertex, Pipelines, RectVertex};
     pub(super) use crate::renderer::buffers::StagingBuffers;
-    pub(super) use crate::renderer::layers::{FilterSlotSpec, LayerPool, LayerTarget, OpenLayer};
-    pub(super) use crate::renderer::material_runner::{MaterialRunner, PaintDraw};
+    pub(super) use crate::renderer::layers::{
+        FilterSlotSpec, LayerPool, LayerTarget, MipBindings, OpenLayer,
+    };
+    pub(super) use crate::renderer::material_runner::{Capture, MaterialRunner, PaintDraw, SurfaceDraw};
     pub(super) use riode::foundation::{LayerPaint, Outsets, Point, ResolvedRect};
 }
 
@@ -23,6 +25,21 @@ use pass_state::{
     apply_bind_group_cached, apply_pipeline_cached, apply_scissor_cached, erase_pass, ScissorState,
 };
 use trace::trace_op;
+
+/// The capture the currently open layer holds, for a group that samples its parent.
+///
+/// A capture only exists inside an isolated layer, so the innermost open layer's backdrop is
+/// the only one a draw running now can read. `None` at the root, or on a layer that opened no
+/// snapshot: the material path then binds a transparent 1x1 in its place.
+fn capture_of(layers: &LayerPool) -> Option<Capture<'_>> {
+    let slot = layers.stack.last()?.backdrop?;
+    let backdrop = layers.backdrop(slot)?;
+    Some(Capture {
+        view: &backdrop.view,
+        origin: backdrop.origin,
+        extent: (backdrop.width, backdrop.height),
+    })
+}
 
 fn begin_scene_pass<'a>(
     enc_ptr: *mut wgpu::CommandEncoder,
@@ -225,6 +242,7 @@ impl<'a> ScenePassExecutor<'a> {
                     region,
                     content,
                     paint,
+                    capture: capture_of(self.layers),
                 },
             );
         }
@@ -328,11 +346,18 @@ impl<'a> ScenePassExecutor<'a> {
                     previous,
                 },
             ) {
-                runner.for_target(target).draw_after_children(
+                let capture = capture_of(self.layers);
+                runner.for_target(target).draw_surface(
                     self.materials,
                     p,
-                    content,
-                    paint,
+                    SurfaceDraw {
+                        region: content,
+                        paint,
+                        stage_geo: None,
+                        content_region: None,
+                        capture,
+                        phase: riode_primitives::GroupPhase::Overlay,
+                    },
                 );
             }
         }
@@ -398,9 +423,19 @@ impl<'a> ScenePassExecutor<'a> {
                 previous,
             },
         ) {
-            runner
-                .for_target(target)
-                .draw_after_children(self.materials, p, region, paint);
+            let capture = capture_of(self.layers);
+            runner.for_target(target).draw_surface(
+                self.materials,
+                p,
+                SurfaceDraw {
+                    region,
+                    paint,
+                    stage_geo: None,
+                    content_region: None,
+                    capture,
+                    phase: riode_primitives::GroupPhase::Overlay,
+                },
+            );
             state.pipeline = None;
             state.group0 = None;
             state.group1 = None;
@@ -520,6 +555,7 @@ impl<'a> ScenePassExecutor<'a> {
                     region,
                     content,
                     paint,
+                    capture: capture_of(self.layers),
                 },
             );
             state.pipeline = None;
@@ -533,7 +569,7 @@ impl<'a> ScenePassExecutor<'a> {
 ///
 /// Nested layers are excluded because their composite pass assumes a
 /// surface-sized parent, and backdrop readers keep surface coordinates for
-/// their snapshot copies. Material and overlay content is allowed: their
+/// their snapshot copies. Chain and overlay content is allowed: their
 /// composed WGSL subtracts the target origin.
 fn region_sized_layers(ops: &[Op], sw: u32, sh: u32) -> Vec<bool> {
     // A region-sized parent may contain nested layers: their composites are
@@ -549,7 +585,7 @@ fn region_sized_layers(ops: &[Op], sw: u32, sh: u32) -> Vec<bool> {
                     || paint
                         .composite
                         .as_ref()
-                        .is_some_and(|effect| !effect.composite_blend().is_normal());
+                        .is_some_and(|effect| !effect.landing().is_normal());
                 if child_complex {
                     if let Some(&outer) = stack.last() {
                         complex[outer] = true;
@@ -574,7 +610,7 @@ fn region_sized_layers(ops: &[Op], sw: u32, sh: u32) -> Vec<bool> {
         let plain_composite = paint
             .composite
             .as_ref()
-            .is_none_or(|effect| effect.composite_blend().is_normal());
+            .is_none_or(|effect| effect.landing().is_normal());
         out[index] = smaller && !complex[index] && plain_composite;
     }
     out
@@ -766,7 +802,7 @@ impl<'a> ScenePassExecutor<'a> {
                 runner,
             ),
             Op::BaseQuads { start, count } => self.base_quads(state, *start, *count),
-            Op::AfterChildren {
+            Op::Chain {
                 region,
                 paint,
                 scissor,

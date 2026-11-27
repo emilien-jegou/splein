@@ -74,13 +74,13 @@ impl ScenePassExecutor<'_> {
             if paint.composite.as_ref().is_some_and(|e| !e.is_empty()) {
                 // Use the snapshot this layer actually owns. Deriving it as
                 // `slot + 1` let a nested layer overwrite the parent's copy.
-                let bd_view = match open.backdrop {
-                    Some(bd_slot) => self
-                        .layers
-                        .backdrop(bd_slot)
-                        .map_or(&layer_slot.view, |slot| &slot.view),
-                    None => &layer_slot.view,
-                };
+                let capture_slot = open.backdrop.and_then(|bd_slot| self.layers.backdrop(bd_slot));
+                let bd_view = capture_slot.map_or(&layer_slot.view, |slot| &slot.view);
+                let capture_origin = capture_slot.map_or(child_target.origin, |slot| slot.origin);
+                let capture_extent = capture_slot
+                    .map_or((child_target.width, child_target.height), |slot| {
+                        (slot.width, slot.height)
+                    });
                 runner
                     .draw_effect()
                     .materials(&mut *self.materials)
@@ -93,6 +93,8 @@ impl ScenePassExecutor<'_> {
                     .start(start)
                     .count(count)
                     .src_origin(child_target.origin)
+                    .capture_origin(capture_origin)
+                    .capture_extent(capture_extent)
                     .parent_ortho(parent_ortho)
                     .call();
             } else {

@@ -2776,7 +2776,7 @@ mod tests {
             .unwrap()
             .is_empty());
         drop(store);
-        std::fs::remove_dir_all(root).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

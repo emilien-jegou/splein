@@ -71,10 +71,10 @@ pub struct GroupElement {
     pub height: Option<Prop<Size>>,
     pub transform: Option<Prop<Transform>>,
     pub shape: Option<Prop<ShapeContainer>>,
-    pub underlay: Option<Prop<Material>>,
-    pub surface: Option<Prop<Material>>,
-    pub after_children: Option<Prop<AfterChildren>>,
-    pub composite: Option<Prop<Effect>>,
+    pub underlay: Option<Prop<Chain>>,
+    pub surface: Option<Prop<Chain>>,
+    pub after_children: Option<Prop<Chain>>,
+    pub composite: Option<Prop<Chain>>,
     pub layout: LayoutConfig,
     pub margin: Margin,
     pub padding: Padding,
@@ -208,11 +208,11 @@ fn resolve_presence(
 }
 
 struct PaintProps<'a> {
-    underlay: &'a Option<Prop<Material>>,
+    underlay: &'a Option<Prop<Chain>>,
     shape: &'a Option<Prop<ShapeContainer>>,
-    surface: &'a Option<Prop<Material>>,
-    after_children: &'a Option<Prop<AfterChildren>>,
-    composite: &'a Option<Prop<Effect>>,
+    surface: &'a Option<Prop<Chain>>,
+    after_children: &'a Option<Prop<Chain>>,
+    composite: &'a Option<Prop<Chain>>,
 }
 
 fn static_paint(
@@ -338,19 +338,19 @@ impl GroupElement {
         self.shape = Some(s.into_prop());
         self
     }
-    pub fn underlay<P: IntoProp<Material>>(mut self, m: P) -> Self {
+    pub fn underlay<P: IntoProp<Chain>>(mut self, m: P) -> Self {
         self.underlay = Some(m.into_prop());
         self
     }
-    pub fn surface<P: IntoProp<Material>>(mut self, m: P) -> Self {
+    pub fn surface<P: IntoProp<Chain>>(mut self, m: P) -> Self {
         self.surface = Some(m.into_prop());
         self
     }
-    pub fn after_children<P: IntoProp<AfterChildren>>(mut self, o: P) -> Self {
+    pub fn after_children<P: IntoProp<Chain>>(mut self, o: P) -> Self {
         self.after_children = Some(o.into_prop());
         self
     }
-    pub fn composite<P: IntoProp<Effect>>(mut self, e: P) -> Self {
+    pub fn composite<P: IntoProp<Chain>>(mut self, e: P) -> Self {
         self.composite = Some(e.into_prop());
         self
     }
@@ -615,7 +615,7 @@ impl GroupElement {
             .push((Rc::new(condition), visible.into_prop_value()));
         self
     }
-    pub fn surface_opt(mut self, e: Option<Material>) -> Self {
+    pub fn surface_opt(mut self, e: Option<Chain>) -> Self {
         if let Some(m) = e {
             self.surface = Some(m.into_prop());
         }
@@ -848,7 +848,7 @@ mod conditional_prop_tests {
 
     impl ApplyGroupProp for BlendValue {
         fn apply_group(self, paint: &mut LayerPaint) {
-            paint.composite = Some(Effect::collect([self.0]));
+            paint.composite = Some(Chain::collect([self.0]));
         }
     }
 
@@ -920,7 +920,7 @@ mod conditional_prop_tests {
         paint
             .composite
             .expect("test prop installs an effect")
-            .composite_blend()
+            .landing()
     }
 
     #[test]

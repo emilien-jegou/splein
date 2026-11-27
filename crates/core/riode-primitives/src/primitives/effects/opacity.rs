@@ -1,6 +1,6 @@
 // Responsibility: Multiplies a completed subtree's premultiplied color and alpha.
 
-use riode::foundation::{EffectStage, Geo};
+use riode::foundation::{Pass, Geo};
 
 /// Scales a composited subtree without changing its internal paint.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -16,16 +16,11 @@ impl Opacity {
     }
 }
 
-impl EffectStage for Opacity {
-    fn wgsl_source(&self) -> &'static str {
+impl Pass for Opacity {
+    fn wgsl(&self) -> &'static str {
         r#"
-fn effect_apply_color(
-    src_col: vec4<f32>,
-    px: vec2<f32>,
-    geo: ElementGeo,
-    uniforms: vec4<f32>
-) -> vec4<f32> {
-    return src_col * uniforms.x;
+fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
+    (*payload).color = (*payload).color * uniforms.x;
 }
 "#
     }

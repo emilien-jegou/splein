@@ -40,7 +40,6 @@ file-length	crates/core/riode-elements/src/text/mod.rs
 file-length	crates/core/riode-elements/src/text/runs.rs
 file-length	crates/core/riode-elements/src/text/selection.rs
 file-length	crates/core/riode-elements/tests/virtual_scroll_probe.rs
-file-length	crates/core/riode-primitives/src/foundation/composition.rs
 file-length	crates/core/riode-primitives/src/primitives/shadow/types.rs
 file-length	crates/engines/riode-engine-wgpu/src/context.rs
 file-length	crates/engines/riode-engine-wgpu/src/glyph/analytic.rs
@@ -70,11 +69,8 @@ internal-path	crates/core/riode-core/src/dsl/leaf_def.rs
 internal-path	crates/core/riode-core/src/dsl/reconcile_children.rs
 internal-path	crates/core/riode-core/src/dsl/reconciler.rs
 internal-path	crates/core/riode-core/src/dsl/surface.rs
-internal-path	crates/core/riode-core/src/foundation/after_children.rs
 internal-path	crates/core/riode-core/src/foundation/alignment.rs
-internal-path	crates/core/riode-core/src/foundation/effect.rs
 internal-path	crates/core/riode-core/src/foundation/layer_paint.rs
-internal-path	crates/core/riode-core/src/foundation/material.rs
 internal-path	crates/core/riode-core/src/foundation/shape.rs
 internal-path	crates/core/riode-core/src/foundation/transform.rs
 internal-path	crates/core/riode-core/src/input/handlers.rs
@@ -192,7 +188,6 @@ module-import	crates/core/riode-elements/src/scroll/gesture.rs
 module-import	crates/core/riode-elements/src/scroll/view.rs
 module-import	crates/core/riode-elements/src/scroll/virtual_view.rs
 module-import	crates/core/riode-elements/src/text/syntax.rs
-module-import	crates/core/riode-primitives/src/foundation/composition.rs
 module-import	crates/core/riode-primitives/src/primitives/shadow/adapter.rs
 module-import	crates/core/riode-primitives/src/primitives/shadow/api.rs
 module-import	crates/core/riode-primitives/src/primitives/shadow/compute.rs
@@ -205,6 +200,7 @@ module-import	crates/core/riode-primitives/src/primitives/shadow/raster.rs
 module-import	crates/core/riode-primitives/src/primitives/shadow/rasterizer.rs
 module-import	crates/core/riode-primitives/src/primitives/shadow/shadow_ext.rs
 module-import	crates/core/riode-primitives/src/primitives/shadow/types.rs
+module-import	crates/core/riode-primitives/src/foundation/composition.rs
 module-import	crates/engines/riode-engine-wgpu/src/renderer/material_runner.rs
 responsibility	bench/startup/main.rs
 responsibility	bench/startup/view.rs

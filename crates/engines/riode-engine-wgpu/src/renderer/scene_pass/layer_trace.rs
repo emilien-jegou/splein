@@ -101,7 +101,7 @@ impl TargetTrace<'_> {
             .paint
             .composite
             .as_ref()
-            .is_some_and(|effect| effect.requires_backdrop());
+            .is_some_and(|effect| effect.reads_backdrop());
         let pixels =
             super::pass_state::scissor_rect(trace.scissor, LayerTarget::surface(self.sw, self.sh));
         riode::runtime::frame_trace::event(

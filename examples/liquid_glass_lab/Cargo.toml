@@ -1,0 +1,25 @@
+[package]
+name = "liquid-glass-lab"
+version = "0.2.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "liquid_glass_lab"
+path = "main.rs"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "lib.rs"
+
+[dependencies]
+riode = { package = "riode-shared", path = "../../crates/core/riode-shared", version = "0.2.0" }
+riode-primitives = { path = "../../crates/core/riode-primitives", version = "0.2.0" }
+riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0" }
+tracing = "0.1"
+
+[dev-dependencies]
+pollster = "0.3"
+
+[lints]
+workspace = true

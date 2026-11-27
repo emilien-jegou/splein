@@ -5,7 +5,7 @@ pub mod baseline;
 pub mod verbatim;
 
 use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Effect, EffectStage, Geo, LayerPaint};
+use riode::foundation::{Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
 use riode_elements_macros::ViewProps;
 
 /// Which optical model resolves the seven handles.
@@ -127,8 +127,8 @@ impl Glass {
     }
 }
 
-impl EffectStage for Glass {
-    fn wgsl_source(&self) -> &'static str {
+impl Pass for Glass {
+    fn wgsl(&self) -> &'static str {
         match self.backend {
             GlassBackend::Baseline => baseline::WGSL,
             GlassBackend::Verbatim => verbatim::WGSL,
@@ -149,16 +149,22 @@ impl EffectStage for Glass {
         }
     }
 
-    fn requires_backdrop(&self) -> bool {
-        true
+    /// The lens reads the capture blurred by its frost radius, and reaches
+    /// `peak_displacement + frost_reach + 1` beyond its own box: the peak displacement plus
+    /// the frost kernel's outward taps plus one antialiased pixel, so nothing samples an
+    /// unwritten texel.
+    fn needs(&self) -> Needs {
+        Needs::backdrop(true)
     }
 
-    /// How far beyond its own box this stage reads the backdrop: the lens' peak
-    /// displacement plus the frost kernel's outward reach, plus one antialiased
-    /// pixel.
-    /// The snapshot is grown by it, so nothing samples an unwritten texel.
-    fn backdrop_outsets(&self, geo: &Geo) -> f32 {
-        self.peak_displacement(geo) + self.frost_reach() + 1.0
+    fn backdrop_sigma(&self, _geo: &Geo) -> f32 {
+        self.frost_reach()
+    }
+
+    fn reach(&self, geo: &Geo) -> Reach {
+        Reach::sampling(Outsets::all(
+            self.peak_displacement(geo) + self.frost_reach() + 1.0,
+        ))
     }
 }
 
@@ -175,8 +181,8 @@ impl GlassProp {
 impl ApplyGroupProp for GlassProp {
     fn apply_group(self, paint: &mut LayerPaint) {
         paint.composite = Some(match paint.composite.take() {
-            Some(effect) => effect.with_stage(self.0),
-            None => Effect::collect([self.0]),
+            Some(effect) => effect.with_pass(self.0),
+            None => Chain::collect([self.0]),
         });
     }
 }

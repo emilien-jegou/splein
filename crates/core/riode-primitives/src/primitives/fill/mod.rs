@@ -1,12 +1,12 @@
 // Single responsibility: Solid fill shader stage conforming to the Section 3 RFC contract.
 
 use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Color, Geo, LayerPaint, Material, Stage};
+use riode::foundation::{Color, Geo, LayerPaint, Chain, Pass};
 use riode::reactive::prop::{IntoProp, Prop};
 use riode_elements_macros::ViewProps;
 
 pub const FILL_WGSL: &str = r#"
-fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
+fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
     let coverage = clamp(0.5 - (*payload).dist, 0.0, 1.0);
     let src = uniforms;
     
@@ -45,8 +45,8 @@ impl Fill {
     }
 }
 
-impl Stage for Fill {
-    fn wgsl_source(&self) -> &'static str {
+impl Pass for Fill {
+    fn wgsl(&self) -> &'static str {
         FILL_WGSL
     }
 
@@ -64,23 +64,19 @@ impl Stage for Fill {
             buffer[i * 4..(i + 1) * 4].copy_from_slice(&val.to_ne_bytes());
         }
     }
-
-    fn requires_backdrop(&self) -> bool {
-        false
-    }
 }
 
 impl ApplyGroupProp for Fill {
     fn apply_group(self, paint: &mut LayerPaint) {
         paint.surface = Some(match paint.surface.take() {
-            Some(material) => material.with_stage(self),
-            None => Material::collect([self]),
+            Some(material) => material.with_pass(self),
+            None => Chain::collect([self]),
         });
     }
 }
 
-impl IntoProp<Material> for Fill {
-    fn into_prop(self) -> Prop<Material> {
-        Prop::Static(Material::collect([self]))
+impl IntoProp<Chain> for Fill {
+    fn into_prop(self) -> Prop<Chain> {
+        Prop::Static(Chain::collect([self]))
     }
 }

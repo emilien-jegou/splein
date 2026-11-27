@@ -1,6 +1,6 @@
 // Responsibility: Guards region-sized targets for backdrop-reading layers.
 
-use riode::foundation::{Color, DamageRegion, Effect, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Chain, Color, DamageRegion, LayerPaint, Needs, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
@@ -26,16 +26,16 @@ fn pixel(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
 
 struct BackdropTint;
 
-impl riode::foundation::EffectStage for BackdropTint {
-    fn wgsl_source(&self) -> &'static str {
-        "fn effect_apply_color(c: vec4<f32>, pos: vec2<f32>, geo: ElementGeo) -> vec4<f32> {\n    return vec4<f32>(1.0, 0.0, 1.0, 1.0);\n}"
+impl riode::foundation::Pass for BackdropTint {
+    fn wgsl(&self) -> &'static str {
+        "fn pass_apply(payload: ptr<function, FragmentPayload>) {\n    (*payload).color = vec4<f32>(1.0, 0.0, 1.0, 1.0);\n}\n"
     }
     fn uniform_size(&self) -> usize {
         0
     }
     fn write_uniforms(&self, _geo: &riode::foundation::Geo, _buffer: &mut [u8]) {}
-    fn requires_backdrop(&self) -> bool {
-        true
+    fn needs(&self) -> Needs {
+        Needs::backdrop(true)
     }
 }
 
@@ -50,7 +50,7 @@ fn scene_with_backdrop_layer() -> Scene {
         rect: layer(),
         extent: layer(),
         paint: LayerPaint {
-            composite: Some(Effect::from_boxes(vec![Box::new(BackdropTint)])),
+            composite: Some(Chain::from_boxes(vec![Box::new(BackdropTint)])),
             ..LayerPaint::default()
         },
     });

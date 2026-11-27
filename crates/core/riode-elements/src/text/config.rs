@@ -5,7 +5,7 @@ use crate::text::decoration::TextDecoration;
 use crate::text::fonts::{FontId, FontStyle, FontVariation};
 use crate::text::overflow::TextOverflow;
 use crate::text::wrap::TextWrap;
-use riode_core::foundation::{Color, Constraints, Material};
+use riode_core::foundation::{Color, Constraints, Chain};
 
 /// Unified parameter specification for text layout and shaping passes.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -157,7 +157,7 @@ pub struct TextConfig {
     /// overlapped line. Stages are authored by the caller (concrete fill
     /// stages live in `riode-primitives`, see `foundation::material`); `None`
     /// highlights nothing.
-    pub selection_fill: Option<Material>,
+    pub selection_fill: Option<Chain>,
 }
 
 impl Default for TextConfig {

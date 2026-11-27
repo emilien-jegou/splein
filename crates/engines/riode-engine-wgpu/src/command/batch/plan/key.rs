@@ -21,23 +21,23 @@ fn paint_key(paint: &LayerPaint) -> u64 {
         paint
             .underlay
             .as_ref()
-            .map_or(0, |m| Arc::as_ptr(&m.stages) as usize),
+            .map_or(0, |m| Arc::as_ptr(&m.passes) as usize),
         paint
             .shape
             .as_ref()
-            .map_or(0, |s| Arc::as_ptr(&s.stages) as usize),
+            .map_or(0, |s| Arc::as_ptr(&s.passes) as usize),
         paint
             .surface
             .as_ref()
-            .map_or(0, |m| Arc::as_ptr(&m.stages) as usize),
+            .map_or(0, |m| Arc::as_ptr(&m.passes) as usize),
         paint
             .after_children
             .as_ref()
-            .map_or(0, |a| Arc::as_ptr(&a.stages) as usize),
+            .map_or(0, |a| Arc::as_ptr(&a.passes) as usize),
         paint
             .composite
             .as_ref()
-            .map_or(0, |e| Arc::as_ptr(&e.stages) as usize),
+            .map_or(0, |e| Arc::as_ptr(&e.passes) as usize),
     ];
     pointers.hash(&mut h);
     h.finish()
@@ -68,7 +68,7 @@ pub(super) fn op_key(op: &Op) -> u64 {
             hash_scissor(scissor, &mut h);
             paint_key(paint).hash(&mut h);
         }
-        Op::AfterChildren { scissor, paint, .. } => {
+        Op::Chain { scissor, paint, .. } => {
             5u8.hash(&mut h);
             hash_scissor(scissor, &mut h);
             paint_key(paint).hash(&mut h);

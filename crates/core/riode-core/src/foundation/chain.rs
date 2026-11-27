@@ -1,0 +1,213 @@
+// Responsibility: The `Chain` container: an ordered, immutably shared list of passes.
+
+#![allow(clippy::arc_with_non_send_sync)] // Immutable chains are shared but evaluated on the UI thread.
+
+use super::blend::BlendMode;
+use super::geo::Geo;
+use super::pass::{Needs, Pass, Reach, Space};
+use std::fmt;
+use std::sync::Arc;
+
+/// An ordered chain of passes. The list is immutable once authored: equality and hashing are
+/// identity of the shared list, so a chain clones for free and crosses pipeline boundaries
+/// as one value.
+#[derive(Clone)]
+pub struct Chain {
+    pub passes: Arc<Vec<Arc<dyn Pass>>>,
+}
+
+impl Chain {
+    pub fn empty() -> Self {
+        Self {
+            passes: Arc::new(Vec::new()),
+        }
+    }
+
+    pub fn collect<I, P>(passes: I) -> Self
+    where
+        I: IntoIterator<Item = P>,
+        P: Pass,
+    {
+        Self {
+            passes: Arc::new(
+                passes
+                    .into_iter()
+                    .map(|p| Arc::new(p) as Arc<dyn Pass>)
+                    .collect(),
+            ),
+        }
+    }
+
+    /// Builds a chain from already-boxed passes (the `surface=[…]` list form).
+    pub fn from_boxes(passes: Vec<Box<dyn Pass>>) -> Self {
+        Self {
+            passes: Arc::new(passes.into_iter().map(Arc::from).collect()),
+        }
+    }
+
+    /// Returns a new chain with one additional pass, sharing all existing passes. This lets
+    /// independently-authored named props compose without requiring passes to implement
+    /// `Clone`.
+    pub fn with_pass<P: Pass>(&self, pass: P) -> Self {
+        let mut passes = self.passes.as_ref().clone();
+        passes.push(Arc::new(pass));
+        Self {
+            passes: Arc::new(passes),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.passes.is_empty()
+    }
+
+    pub fn passes(&self) -> &[Arc<dyn Pass>] {
+        &self.passes
+    }
+
+    /// Folds every pass's reach, per edge.
+    pub fn reach(&self, geo: &Geo) -> Reach {
+        self.passes
+            .iter()
+            .fold(Reach::ZERO, |reach, pass| reach.union(pass.reach(geo)))
+    }
+
+    /// Widest blur any pass asks of the capture pyramid, in logical px.
+    ///
+    /// Only `backdrop_sigma` counts. How far a pass *samples* is [`Self::reach`]'s `inset`,
+    /// and that bounds the capture region — folding it in here would turn a lens' 40 px of
+    /// sampling into a 40 px blur and erase the detail the lens is supposed to bend.
+    pub fn backdrop_sigma(&self, geo: &Geo) -> f32 {
+        self.passes
+            .iter()
+            .filter_map(|pass| {
+                pass.needs()
+                    .backdrop
+                    .map(|_| pass.backdrop_sigma(geo))
+            })
+            .fold(0.0, f32::max)
+    }
+
+    /// Whether any pass reads the parent capture.
+    pub fn reads_backdrop(&self) -> bool {
+        self.passes.iter().any(|pass| {
+            let needs = pass.needs();
+            needs.backdrop.is_some() || !pass.blend_mode().is_normal()
+        })
+    }
+
+    /// How the chain lands on the target it writes: the blend of its final pass.
+    ///
+    /// This is the fixed-function state of the last group's draw when the chain writes into
+    /// its parent, and the reason a chain of one empty `BlendMode` pass is meaningful.
+    pub fn landing(&self) -> BlendMode {
+        self.passes
+            .last()
+            .map_or(BlendMode::Normal, |pass| pass.blend_mode())
+    }
+
+    /// Whether any pass forces its group to be closed into a texture.
+    ///
+    /// `Needs::backdrop` belongs here too: a capture is a texture, and the only thing that
+    /// creates one is an isolated layer. A pass that samples the parent capture in a phase
+    /// other than `composite` is therefore asking for the layer it has not been given yet —
+    /// without this, per-node glass renders against a dummy capture.
+    pub fn requires_isolation(&self) -> bool {
+        self.passes.iter().any(|pass| {
+            let needs = pass.needs();
+            needs.isolate || needs.content || needs.backdrop.is_some() || !pass.blend_mode().is_normal()
+        })
+    }
+
+    /// Identity equality: the chain is immutable once authored.
+    pub fn ptr_eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.passes, &other.passes)
+    }
+}
+
+impl PartialEq for Chain {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.passes, &other.passes)
+    }
+}
+
+impl fmt::Debug for Chain {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Chain")
+            .field("passes", &self.passes.len())
+            .finish()
+    }
+}
+
+impl Default for Chain {
+    fn default() -> Self {
+        Self::empty()
+    }
+}
+
+impl<P: Pass> From<P> for Chain {
+    fn from(pass: P) -> Self {
+        Self::collect([pass])
+    }
+}
+
+impl<P: Pass> From<Vec<P>> for Chain {
+    fn from(passes: Vec<P>) -> Self {
+        Self::collect(passes)
+    }
+}
+
+impl<P: Pass, const N: usize> From<[P; N]> for Chain {
+    fn from(passes: [P; N]) -> Self {
+        Self::collect(passes)
+    }
+}
+
+impl From<Vec<Box<dyn Pass>>> for Chain {
+    fn from(passes: Vec<Box<dyn Pass>>) -> Self {
+        Self::from_boxes(passes)
+    }
+}
+
+impl From<Box<dyn Pass>> for Chain {
+    fn from(pass: Box<dyn Pass>) -> Self {
+        Self::from_boxes(vec![pass])
+    }
+}
+
+/// `surface={|geo: &Geo| …}`: the macro wraps the closure so it re-evaluates per frame against
+/// the fresh `Geo`.
+pub struct GeoFn<F>(pub F);
+
+impl<F, P> Pass for GeoFn<F>
+where
+    F: Fn(&Geo) -> P + 'static,
+    P: Pass,
+{
+    fn wgsl(&self) -> &'static str {
+        (self.0)(&Geo::default()).wgsl()
+    }
+    fn uniform_size(&self) -> usize {
+        (self.0)(&Geo::default()).uniform_size()
+    }
+    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
+        (self.0)(geo).write_uniforms(geo, buffer);
+    }
+    fn needs(&self) -> Needs {
+        (self.0)(&Geo::default()).needs()
+    }
+    fn space(&self) -> Space {
+        (self.0)(&Geo::default()).space()
+    }
+    fn blend_mode(&self) -> BlendMode {
+        (self.0)(&Geo::default()).blend_mode()
+    }
+    fn reach(&self, geo: &Geo) -> Reach {
+        (self.0)(geo).reach(geo)
+    }
+    fn backdrop_sigma(&self, geo: &Geo) -> f32 {
+        (self.0)(geo).backdrop_sigma(geo)
+    }
+    fn resolve_geo(&self, geo: &mut Geo) {
+        (self.0)(geo).resolve_geo(geo);
+    }
+}

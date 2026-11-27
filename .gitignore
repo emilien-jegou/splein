@@ -64,18 +64,10 @@
 !plugins/riode-shader-glue/
 !plugins/riode-shader-glue/**/*
 
-!documentation/
-!documentation/app
-!documentation/app/**/*
-!documentation/components
-!documentation/components/**/*
-!documentation/next.config.ts
-!documentation/package-lock.json
-!documentation/package.json
-!documentation/postcss.config.mjs
-!documentation/tsconfig.json
-!documentation/mdx-components.tsx
-
-# To fix:
-!flake.nix
-!flake.lock
+# The WGSL conversions examples/liquid_glass_lab compiles in with include_str!.
+!synthesis/
+!synthesis/wgpu/
+!synthesis/wgpu/**
+# Only the shader sources are needed to build; the analysis stays untracked.
+synthesis/*.md
+synthesis/wgpu/**/*.md

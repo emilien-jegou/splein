@@ -3,24 +3,24 @@
 mod common;
 
 use common::{assert_stable, full_damage, paint, renderer};
-use riode::foundation::{DamageRegion, Effect, EffectStage, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Chain, DamageRegion, LayerPaint, Needs, Pass, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_primitives::{effects::Opacity, Fill};
 
-/// Effect that passes its layer content through unchanged.
+/// Chain that passes its layer content through unchanged.
 struct PassThrough;
 
-impl EffectStage for PassThrough {
-    fn wgsl_source(&self) -> &'static str {
-        "fn effect_apply_color(c: vec4<f32>, pos: vec2<f32>, geo: ElementGeo) -> vec4<f32> {\n    return c;\n}\n"
+impl Pass for PassThrough {
+    fn wgsl(&self) -> &'static str {
+        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
     }
     fn uniform_size(&self) -> usize {
         0
     }
     fn write_uniforms(&self, _geo: &riode::foundation::Geo, _buffer: &mut [u8]) {}
-    fn requires_backdrop(&self) -> bool {
-        true
+    fn needs(&self) -> Needs {
+        Needs::backdrop(true)
     }
 }
 
@@ -40,11 +40,11 @@ fn tile_chunk(scene: &mut Scene) {
     for (index, paint) in [
         // A backdrop reader forces the whole chunk to be replayed unclipped.
         LayerPaint {
-            composite: Some(Effect::from_boxes(vec![Box::new(PassThrough)])),
+            composite: Some(Chain::from_boxes(vec![Box::new(PassThrough)])),
             ..LayerPaint::default()
         },
         LayerPaint {
-            composite: Some(Effect::from(Opacity::new(0.5))),
+            composite: Some(Chain::from(Opacity::new(0.5))),
             ..LayerPaint::default()
         },
     ]

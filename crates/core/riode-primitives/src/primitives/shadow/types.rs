@@ -1,5 +1,5 @@
 use riode::foundation::BlendMode;
-use riode::foundation::{Geo, Material, Outsets, Stage};
+use riode::foundation::{Chain, Geo, Outsets, Pass, Reach};
 use riode::reactive::prop::{IntoProp, Prop};
 
 use super::shadow_ext::{ShadowLayerExt, ShadowSpec};
@@ -445,7 +445,7 @@ fn shadow_accumulate_layer(
     return layer_alpha + current * (1.0 - layer_alpha);
 }
 
-fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: ShadowUniforms) {
+fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: ShadowUniforms) {
     if (uniforms.params.w > 0.5) {
         return;
     }
@@ -457,7 +457,7 @@ fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: ShadowUniforms
     let half_size = max(content_size * 0.5 + vec2<f32>(spread), vec2<f32>(0.0));
     let radii = max(uniforms.radii * dpr + vec4<f32>(spread), vec4<f32>(0.0));
     var coverage = 0.0;
-    let point = (*payload).pos - center;
+    let point = (*payload).local - center;
     if (uniforms.params.y > 0.0) {
         coverage = shadow_accumulate_layer(point, half_size, radii, uniforms.layers[0], uniforms.layers[1], coverage, dpr);
     }
@@ -478,7 +478,7 @@ fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: ShadowUniforms
     }
 
     if (uniforms.params.z > 0.5) {
-        let inside_distance = shadow_sd_round_box((*payload).pos - center, content_size * 0.5, uniforms.radii * dpr);
+        let inside_distance = shadow_sd_round_box((*payload).local - center, content_size * 0.5, uniforms.radii * dpr);
         let interior = clamp(0.5 - inside_distance, 0.0, 1.0);
         coverage = interior * (1.0 - coverage);
     }
@@ -490,8 +490,8 @@ fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: ShadowUniforms
 
 const SHADOW_UNIFORM_BYTES: usize = 240;
 
-impl Stage for Shadow {
-    fn wgsl_source(&self) -> &'static str {
+impl Pass for Shadow {
+    fn wgsl(&self) -> &'static str {
         SHADOW_STAGE_WGSL
     }
 
@@ -530,15 +530,11 @@ impl Stage for Shadow {
         }
     }
 
-    fn requires_backdrop(&self) -> bool {
-        false
-    }
-
-    fn outsets(&self, _geo: &Geo) -> Outsets {
+    fn reach(&self, _geo: &Geo) -> Reach {
         if self.inset || self.shape == ShadowShape::Alpha {
-            return Outsets::ZERO;
+            return Reach::ZERO;
         }
-        self.layers
+        let outset = self.layers
             .iter()
             .take(6)
             .fold(Outsets::ZERO, |outsets, layer| {
@@ -550,12 +546,13 @@ impl Stage for Shadow {
                     right: pad + dx,
                     bottom: pad + dy,
                 })
-            })
+            });
+        Reach::painting(outset)
     }
 }
 
-impl IntoProp<Material> for Shadow {
-    fn into_prop(self) -> Prop<Material> {
-        Prop::Static(Material::collect([self]))
+impl IntoProp<Chain> for Shadow {
+    fn into_prop(self) -> Prop<Chain> {
+        Prop::Static(Chain::collect([self]))
     }
 }

@@ -20,7 +20,7 @@ fn material_bind_groups<'a>(
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
                 has_dynamic_offset: true,
-                min_binding_size: wgpu::BufferSize::new(64),
+                min_binding_size: wgpu::BufferSize::new(crate::material_pipeline::ELEMENT_GEO_BYTES),
             },
             count: None,
         }],
@@ -33,7 +33,7 @@ fn material_bind_groups<'a>(
             resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
                 buffer: geo_buf,
                 offset: 0,
-                size: wgpu::BufferSize::new(64),
+                size: wgpu::BufferSize::new(crate::material_pipeline::ELEMENT_GEO_BYTES),
             }),
         }],
     });
@@ -112,6 +112,32 @@ fn material_pipeline(
     })
 }
 
+/// The capture's layout: the same texture and filtering sampler the composite phase binds,
+/// in the group after the uniforms (see `riode_primitives::capture_group`).
+fn capture_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("riode-material-capture-layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                binding: 0,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                binding: 1,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    })
+}
+
 pub(crate) fn create_material_pipeline(spec: MaterialPipelineSpec<'_>) -> MaterialPipelineEntry {
     let MaterialPipelineSpec {
         device,
@@ -121,6 +147,7 @@ pub(crate) fn create_material_pipeline(spec: MaterialPipelineSpec<'_>) -> Materi
         wgsl,
         uniform_size,
         target_format,
+        needs_capture,
     } = spec;
     let has_uniforms = uniform_size > 0;
     // The generated shader declares `array<vec4<f32>, total/16>`, so the
@@ -145,6 +172,12 @@ pub(crate) fn create_material_pipeline(spec: MaterialPipelineSpec<'_>) -> Materi
     if let Some(ref u_layout) = uniform_bind_layout {
         layouts.push(u_layout);
     }
+    // The capture follows the uniform group, which is the index the composed WGSL declares
+    // (a shape-only group has no uniforms and takes it one group earlier).
+    let capture = needs_capture.then(|| capture_layout(device));
+    if let Some(ref layout) = capture {
+        layouts.push(layout);
+    }
 
     let pipeline = material_pipeline(device, &shader, &layouts, target_format);
 
@@ -152,5 +185,6 @@ pub(crate) fn create_material_pipeline(spec: MaterialPipelineSpec<'_>) -> Materi
         pipeline,
         geo_bind_group,
         uniform_bind_group,
+        capture_layout: capture,
     }
 }

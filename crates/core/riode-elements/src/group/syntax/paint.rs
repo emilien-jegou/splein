@@ -15,8 +15,8 @@ macro_rules! __riode_group_surface_prop {
         $crate::__private::parse_prop! {
             stage_list {
                 "surface",
-                ::riode::prelude::Material,
-                ::riode::prelude::Stage,
+                ::riode::prelude::Chain,
+                ::riode::prelude::Pass,
                 ::riode::prelude::GeoFn,
                 ; $($value)*
             }
@@ -35,8 +35,8 @@ macro_rules! __riode_group_underlay_prop {
         $crate::__private::parse_prop! {
             stage_list {
                 "underlay",
-                ::riode::prelude::Material,
-                ::riode::prelude::Stage,
+                ::riode::prelude::Chain,
+                ::riode::prelude::Pass,
                 ::riode::prelude::GeoFn,
                 ; $($value)*
             }
@@ -55,8 +55,8 @@ macro_rules! __riode_group_after_children_prop {
         $crate::__private::parse_prop! {
             stage_list {
                 "after_children",
-                ::riode::prelude::AfterChildren,
-                ::riode::prelude::Stage,
+                ::riode::prelude::Chain,
+                ::riode::prelude::Pass,
                 ::core::convert::identity,
                 ; $($value)*
             }
@@ -75,8 +75,8 @@ macro_rules! __riode_group_composite_prop {
         $crate::__private::parse_prop! {
             stage_list {
                 "composite",
-                ::riode::foundation::Effect,
-                ::riode::foundation::EffectStage,
+                ::riode::foundation::Chain,
+                ::riode::foundation::Pass,
                 ::core::convert::identity,
                 ; $($value)*
             }

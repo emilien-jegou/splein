@@ -1,0 +1,264 @@
+// Responsibility: Headless render probe. Drives the engine's real offscreen path over a
+// known backdrop and reports what each converted stage actually puts on screen, so a
+// stage that renders nonsense is caught by numbers instead of by eye.
+
+use riode::foundation::{Chain, Color, DamageRegion, LayerPaint, Needs, Pass, Point, ResolvedRect};
+use riode::scene::command::{LayerId, SceneCommand};
+use riode::scene::scene::Scene;
+use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
+use riode_primitives::Fill;
+
+const W: u32 = 480;
+const H: u32 = 320;
+/// The glass card, device px.
+const CARD: (f32, f32, f32, f32) = (120.0, 80.0, 240.0, 160.0);
+/// A 12 px black strip straddling the left rim band, and a control strip far inside.
+const NEAR_STRIP: (f32, f32) = (120.0, 132.0);
+const CTRL_STRIP: (f32, f32) = (240.0, 246.0);
+
+fn full_damage() -> DamageRegion {
+    let mut damage = DamageRegion::new();
+    damage.push(ResolvedRect::new(0.0, 0.0, W as f32, H as f32));
+    damage
+}
+
+fn px(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
+    let s = &pixels[(y * W as usize + x) * 4..][..4];
+    [s[0], s[1], s[2], s[3]]
+}
+
+/// White page, two black strips for the lens to bend, then the card's layer.
+fn scene_with(page: u32, stages: Vec<Box<dyn Pass>>) -> Scene {
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        Point::ZERO,
+    );
+    // A drawn white page, not the clear colour: the backdrop snapshot must contain it.
+    chunk.push(SceneCommand::DrawSurface {
+        rect: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        extent: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
+        paint: LayerPaint {
+            surface: Some(Fill::solid(page).into()),
+            ..LayerPaint::default()
+        },
+    });
+    for (x0, x1) in [NEAR_STRIP, CTRL_STRIP] {
+        chunk.push(SceneCommand::DrawSurface {
+            rect: ResolvedRect::new(x0, 60.0, x1 - x0, 200.0),
+            extent: ResolvedRect::new(x0, 60.0, x1 - x0, 200.0),
+            paint: LayerPaint {
+                surface: Some(Fill::solid(0x000000).into()),
+                ..LayerPaint::default()
+            },
+        });
+    }
+    chunk.push(SceneCommand::BeginLayer {
+        id: LayerId(1),
+        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        paint: LayerPaint {
+            composite: Some(Chain::from_boxes(stages)),
+            ..LayerPaint::default()
+        },
+    });
+    // Transparent content: the quad exists so the composite pass has geometry, and the
+    // glass is what shows through it. `Fill::solid(0x00000000)` is *opaque black* -- a
+    // zero alpha needs the explicit constructor.
+    chunk.push(SceneCommand::DrawSurface {
+        rect: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        extent: ResolvedRect::new(CARD.0, CARD.1, CARD.2, CARD.3),
+        paint: LayerPaint {
+            surface: Some(Fill::solid(Color::hex_alpha(0xFFFFFF, 0.0)).into()),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
+    scene.push_chunk(chunk);
+    scene
+}
+
+struct Report {
+    name: &'static str,
+    face: [u8; 4],
+    alpha_at: Vec<(usize, u8)>,
+    near_strip_x: Option<f32>,
+    ctrl_strip_x: Option<f32>,
+    min: u8,
+    max: u8,
+    mean: f32,
+}
+
+fn centroid_dark(pixels: &[u8], row: usize, from: usize, to: usize) -> Option<f32> {
+    let mut sum = 0.0;
+    let mut n = 0.0;
+    for x in from..to {
+        let p = px(pixels, x, row);
+        if p[3] > 128 && (p[0] as f32 + p[1] as f32 + p[2] as f32) < 200.0 {
+            sum += x as f32;
+            n += 1.0;
+        }
+    }
+    (n > 0.0).then(|| sum / n)
+}
+
+fn measure(name: &'static str, pixels: &[u8]) -> Report {
+    let row = 160;
+    let mut min = 255u8;
+    let mut max = 0u8;
+    let mut sum = 0.0;
+    let mut n = 0.0;
+    for y in (CARD.1 as usize + 20)..(CARD.1 as usize + 140) {
+        for x in (CARD.0 as usize + 20)..(CARD.0 as usize + 220) {
+            let p = px(pixels, x, y);
+            for c in &p[..3] {
+                min = min.min(*c);
+                max = max.max(*c);
+                sum += *c as f32;
+                n += 1.0;
+            }
+        }
+    }
+    Report {
+        name,
+        face: px(pixels, 200, row),
+        alpha_at: [121, 124, 128, 134, 160]
+            .iter()
+            .map(|&x| (x, px(pixels, x, row)[3]))
+            .collect(),
+        near_strip_x: centroid_dark(pixels, row, 118, 170),
+        ctrl_strip_x: centroid_dark(pixels, row, 230, 260),
+        min,
+        max,
+        mean: sum / n,
+    }
+}
+
+fn render(name: &'static str, page: u32, stages: Vec<Box<dyn Pass>>) -> Vec<u8> {
+    pollster::block_on(async {
+        let gpu = WgpuContext::init_headless(W, H).await.expect("headless gpu");
+        let mut renderer = WgpuRenderer::new(gpu);
+        let mut readback = ReadbackBuffer::new();
+        renderer
+            .render_scene_offscreen(&scene_with(page, stages), Color::hex(0xFFFFFF), &full_damage())
+            .expect("render");
+        let pixels = readback
+            .readback_rgba8(&renderer.gpu())
+            .expect("readback");
+        println!("--- {name} page={page:#08x}");
+        let r = measure(name, &pixels);
+        println!(
+            "    face(200,160)={:?}  min={} max={} mean={:.1}",
+            r.face, r.min, r.max, r.mean
+        );
+        println!("    alpha {:?}", r.alpha_at);
+        println!(
+            "    strip centroid: near={:?} (truth 126)   ctrl={:?} (truth 243)",
+            r.near_strip_x, r.ctrl_strip_x
+        );
+        let mut row = String::new();
+        for x in [118, 120, 122, 126, 132, 140, 160, 200, 238, 243, 250] {
+            let p = px(&pixels, x, 160);
+            row.push_str(&format!("{x}:({},{},{},{}) ", p[0], p[1], p[2], p[3]));
+        }
+        println!("    row160 {row}");
+        pixels
+    })
+}
+
+/// `return c`: the control that proves the backdrop reaches the stage at all.
+struct PassThrough;
+
+impl Pass for PassThrough {
+    fn wgsl(&self) -> &'static str {
+        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
+    }
+    fn uniform_size(&self) -> usize {
+        0
+    }
+    fn write_uniforms(&self, _geo: &riode::foundation::Geo, _buffer: &mut [u8]) {}
+    fn needs(&self) -> Needs {
+        Needs::backdrop(true)
+    }
+}
+
+/// A flat backdrop must give a flat face.
+///
+/// Every one of these recipes blurs and refracts *locally*, so a uniform page cannot
+/// produce structure inside the panel. This is the guard for a sheen or normal term
+/// saturating across the whole face: RN 27's key fill painted a hard bowtie there
+/// (`(171,156,173)` against a `(255,255,255)` wedge, straight edges along the diagonals),
+/// because the normal it multiplies is `f/|grad f|` of a 6.5 superellipse -- dominated by
+/// whichever axis is larger, so a staircase rather than a smooth field.
+#[test]
+fn a_flat_backdrop_gives_a_flat_face() {
+    // Inside the card, clear of both strips (x 120..132 and 240..246).
+    let (x0, x1, y0, y1) = (150usize, 236usize, 110usize, 210usize);
+    let stages: Vec<(&str, Vec<Box<dyn Pass>>)> = vec![
+        ("android", vec![Box::new(liquid_glass_lab::labs::LabAndroid::new())]),
+        ("kit", vec![Box::new(liquid_glass_lab::labs::LabKit::new())]),
+        ("rn26", vec![Box::new(liquid_glass_lab::labs::LabMac26::new())]),
+        ("rn27", vec![Box::new(liquid_glass_lab::labs::LabMac27::new())]),
+    ];
+    for (name, boxes) in stages {
+        let pixels = render(name, 0xFFFFFF, boxes);
+        let mut lo = [255u8; 3];
+        let mut hi = [0u8; 3];
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let p = px(&pixels, x, y);
+                for c in 0..3 {
+                    lo[c] = lo[c].min(p[c]);
+                    hi[c] = hi[c].max(p[c]);
+                }
+            }
+        }
+        let spread = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
+        assert!(
+            spread.iter().all(|d| *d <= 20),
+            "{name}: a flat page produced a {spread:?} spread inside the panel (lo {lo:?}, hi {hi:?})"
+        );
+    }
+}
+
+/// What the probe guards, having watched all three fail in turn.
+///
+/// The control is `return c`: if it does not reproduce the page exactly, the scene or the
+/// plumbing is wrong and nothing below means anything.
+#[test]
+fn every_stage_paints_a_plausible_panel() {
+    let page = 0xFFFFFF;
+    let control = render("pass", page, vec![Box::new(PassThrough)]);
+    assert_eq!(
+        px(&control, 200, 160),
+        [255, 255, 255, 255],
+        "control must reproduce the page"
+    );
+
+    let stages: Vec<(&str, Vec<Box<dyn Pass>>)> = vec![
+        ("android", vec![Box::new(liquid_glass_lab::labs::LabAndroid::new())]),
+        ("kit", vec![Box::new(liquid_glass_lab::labs::LabKit::new())]),
+        ("rn26", vec![Box::new(liquid_glass_lab::labs::LabMac26::new())]),
+        ("rn27", vec![Box::new(liquid_glass_lab::labs::LabMac27::new())]),
+    ];
+
+    for (name, stages) in stages {
+        let pixels = render(name, page, stages);
+        let face = px(&pixels, 200, 160);
+        assert_eq!(face[3], 255, "{name}: panel must be opaque at its centre");
+        // A glass panel over a white page has to stay light. A material that maps white to
+        // 0.3 luma is the smoked slab this guard exists to catch, and a material that maps
+        // it to 0 is a black card.
+        let luma = (face[0] as f32 + face[1] as f32 + face[2] as f32) / 3.0;
+        assert!(
+            (96.0..=255.0).contains(&luma),
+            "{name}: face over a white page is {face:?} (luma {luma:.0}), which is a slab"
+        );
+        // And it must not be a flat fill: the page has a black strip inside the card.
+        let over_strip = px(&pixels, 243, 160);
+        assert!(
+            over_strip[0] < face[0] - 4 || over_strip[0] > face[0] + 4,
+            "{name}: the backdrop strip is invisible through the panel"
+        );
+    }
+}

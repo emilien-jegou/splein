@@ -87,11 +87,11 @@ pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
             paint,
             scissor: shift_opt(&scissor, t.x, t.y),
         },
-        Op::AfterChildren {
+        Op::Chain {
             region,
             paint,
             scissor,
-        } => Op::AfterChildren {
+        } => Op::Chain {
             region: shift_rect(region, t.x, t.y),
             paint,
             scissor: shift_opt(&scissor, t.x, t.y),
@@ -144,11 +144,11 @@ pub(super) fn clip_op(op: Op, clip: Option<ResolvedRect>) -> Op {
             paint,
             scissor: narrower(scissor),
         },
-        Op::AfterChildren {
+        Op::Chain {
             region,
             paint,
             scissor,
-        } => Op::AfterChildren {
+        } => Op::Chain {
             region,
             paint,
             scissor: narrower(scissor),

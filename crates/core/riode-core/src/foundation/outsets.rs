@@ -4,7 +4,7 @@ use super::geometry::ResolvedRect;
 
 /// How far a node's paint reaches beyond its own box, per edge, in logical px.
 ///
-/// Stages declare their reach through [`Stage::outsets`](super::material::Stage::outsets);
+/// Passes declare their paint extent through [`Reach::outset`](super::pass::Reach::outset);
 /// `LayerPaint` folds every phase into one `Outsets`, and the compiler grows the
 /// node's draw box by it exactly once. Coverage decisions (layer region, draw
 /// quad, clip, damage) read the grown box; shape geometry keeps reading the
@@ -46,6 +46,12 @@ impl Outsets {
             right: self.right.max(other.right).max(0.0),
             bottom: self.bottom.max(other.bottom).max(0.0),
         }
+    }
+
+    /// The largest single-edge extent.
+    #[inline]
+    pub fn largest(self) -> f32 {
+        self.left.max(self.top).max(self.right).max(self.bottom)
     }
 
     /// `rect` grown by these extents.

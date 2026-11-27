@@ -44,7 +44,7 @@ pub(crate) fn glyph_bind_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout 
 /// Render pipelines created by [`create_pipelines`]. Kept beside the creation
 /// code so adding or removing one is a one-line change, and asserted by the
 /// registry-backed test in `tests/gpu_memory.rs`.
-pub(crate) const RENDER_PIPELINE_COUNT: usize = 5;
+pub(crate) const RENDER_PIPELINE_COUNT: usize = 7;
 
 /// Builds the fullscreen blit pipeline for one swapchain format.
 ///
@@ -168,6 +168,9 @@ fn create_samplers(device: &wgpu::Device) -> (wgpu::Sampler, wgpu::Sampler, wgpu
         label: Some("riode-effect-sampler"),
         mag_filter: wgpu::FilterMode::Linear,
         min_filter: wgpu::FilterMode::Linear,
+        // Trilinear: a backdrop-reading stage picks a level, and a fractional one has to
+        // blend its neighbours rather than snap to the sharper of the two.
+        mipmap_filter: wgpu::FilterMode::Linear,
         address_mode_u: wgpu::AddressMode::ClampToEdge,
         address_mode_v: wgpu::AddressMode::ClampToEdge,
         ..Default::default()
@@ -175,19 +178,29 @@ fn create_samplers(device: &wgpu::Device) -> (wgpu::Sampler, wgpu::Sampler, wgpu
     (linear, nearest, effect)
 }
 
-fn texture_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {
+/// The presentation blit's layout: the target plus a filtering sampler, because the blit
+/// resolves a supersampled target onto the swapchain.
+fn blit_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some(label),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            binding: 0,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
+        label: Some("riode-wgpu-blit-layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                binding: 0,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
             },
-            count: None,
-        }],
+            wgpu::BindGroupLayoutEntry {
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                binding: 1,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
     })
 }
 
@@ -211,12 +224,48 @@ fn filter_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: true,
-                    min_binding_size: wgpu::BufferSize::new(8),
+                    // Room for both riders this layout serves: the composite's 2-float
+                    // source origin and the backdrop blur's 4-float sigma/direction. A
+                    // smaller declaration rejects the wider shader struct at pipeline
+                    // creation, and bind groups must also bind at least this much.
+                    min_binding_size: wgpu::BufferSize::new(16),
                 },
                 count: None,
             },
         ],
     })
+}
+
+/// The pass that builds a layer's backdrop snapshot pyramid.
+///
+/// It is not a scene pipeline: it sits between a layer's snapshot copy and the composite that
+/// samples it, so it takes no ortho uniform and no vertex buffer, and writes (no blend) over
+/// a target it fully covers.
+///
+/// The downsample reuses `glyph_layout` (one texture + one filtering sampler): the source
+/// level is selected by binding that level's view, so one pipeline serves every level of the
+/// chain. `mip_downsample.wgsl` carries the kernel.
+fn snapshot_pipelines(
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    glyph_layout: &wgpu::BindGroupLayout,
+) -> wgpu::RenderPipeline {
+    let mip_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("riode-wgpu-mip-downsample"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/mip_downsample.wgsl").into()),
+    });
+    build_pipeline(
+        device,
+        PipelineDesc {
+            label: "riode-wgpu-mip-downsample-pipeline",
+            pipe_label: "riode-wgpu-mip-downsample-pipe-layout",
+            shader: &mip_shader,
+            buffers: &[],
+            layouts: &[glyph_layout],
+            format,
+            blend: None,
+        },
+    )
 }
 
 pub(crate) fn create_pipelines(
@@ -243,7 +292,7 @@ pub(crate) fn create_pipelines(
             blend: None,
         },
     );
-    let blit_layout = texture_layout(device, "riode-wgpu-blit-layout");
+    let blit_layout = blit_layout(device);
     let blit_pipeline = create_blit_pipeline(device, &blit_layout, swapchain_format);
 
     // Glyph pipeline (coverage atlas -> persistent target).
@@ -315,6 +364,8 @@ pub(crate) fn create_pipelines(
         },
     );
 
+    let mip_pipeline = snapshot_pipelines(device, target_format, &glyph_layout);
+
     Pipelines {
         rect_replace_pipeline,
         ortho_layout,
@@ -329,5 +380,6 @@ pub(crate) fn create_pipelines(
         image_pipeline,
         filter_layout,
         composite_pipeline,
+        mip_pipeline,
     }
 }

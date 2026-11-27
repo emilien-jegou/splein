@@ -206,7 +206,7 @@ impl SceneSink for WgpuSink<'_> {
             Some(clip) => Some(clip.intersect(&region)),
             None => Some(region),
         };
-        self.batch.ops.push(Op::AfterChildren {
+        self.batch.ops.push(Op::Chain {
             region,
             paint: m.paint.clone(),
             scissor,

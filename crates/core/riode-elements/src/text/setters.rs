@@ -1,7 +1,7 @@
 // Responsibility: Inherent fluent typography and layout modifier methods on TextElement.
 
 use super::TextElement;
-use riode_core::foundation::{BlendMode, Color, Material};
+use riode_core::foundation::{BlendMode, Color, Chain};
 
 impl TextElement {
     #[inline(always)]
@@ -67,7 +67,7 @@ impl TextElement {
     }
 
     /// Fill material painted behind selected glyph ranges (needs `selectable`).
-    pub fn selection_fill(mut self, fill: impl Into<Material>) -> Self {
+    pub fn selection_fill(mut self, fill: impl Into<Chain>) -> Self {
         self.selection_fill = Some(fill.into());
         self
     }

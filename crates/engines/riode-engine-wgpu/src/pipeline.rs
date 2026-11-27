@@ -33,4 +33,6 @@ pub(crate) struct Pipelines {
     /// offscreen onto the parent. Premultiplied blending — scene
     /// targets accumulate premultiplied by construction.
     pub composite_pipeline: wgpu::RenderPipeline,
+    /// 2x box downsample of one mip level into the next (`glyph_layout`: view + sampler).
+    pub mip_pipeline: wgpu::RenderPipeline,
 }

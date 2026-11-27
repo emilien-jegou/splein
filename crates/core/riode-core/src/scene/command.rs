@@ -125,11 +125,11 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 id.0.hash(&mut h);
                 rect_bits(rect).hash(&mut h);
                 rect_bits(extent).hash(&mut h);
-                hash_chain(paint.underlay.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.shape.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.surface.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.after_children.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.composite.as_ref().map(|c| &c.stages), &mut h);
+                hash_chain(paint.underlay.as_ref().map(|c| &c.passes), &mut h);
+                hash_chain(paint.shape.as_ref().map(|c| &c.passes), &mut h);
+                hash_chain(paint.surface.as_ref().map(|c| &c.passes), &mut h);
+                hash_chain(paint.after_children.as_ref().map(|c| &c.passes), &mut h);
+                hash_chain(paint.composite.as_ref().map(|c| &c.passes), &mut h);
             }
             SceneCommand::EndLayer { id } => {
                 9u8.hash(&mut h);
@@ -139,16 +139,16 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 12u8.hash(&mut h);
                 rect_bits(rect).hash(&mut h);
                 rect_bits(extent).hash(&mut h);
-                hash_chain(paint.underlay.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.shape.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.surface.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.after_children.as_ref().map(|c| &c.stages), &mut h);
-                hash_chain(paint.composite.as_ref().map(|c| &c.stages), &mut h);
+                hash_chain(paint.underlay.as_ref().map(|c| &c.passes), &mut h);
+                hash_chain(paint.shape.as_ref().map(|c| &c.passes), &mut h);
+                hash_chain(paint.surface.as_ref().map(|c| &c.passes), &mut h);
+                hash_chain(paint.after_children.as_ref().map(|c| &c.passes), &mut h);
+                hash_chain(paint.composite.as_ref().map(|c| &c.passes), &mut h);
             }
             SceneCommand::DrawAfterChildren { rect, paint } => {
                 15u8.hash(&mut h);
                 rect_bits(rect).hash(&mut h);
-                hash_chain(paint.after_children.as_ref().map(|c| &c.stages), &mut h);
+                hash_chain(paint.after_children.as_ref().map(|c| &c.passes), &mut h);
             }
             SceneCommand::DrawImage { rect, image } => {
                 11u8.hash(&mut h);

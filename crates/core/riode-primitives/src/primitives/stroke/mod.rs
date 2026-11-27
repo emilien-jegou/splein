@@ -1,6 +1,6 @@
 // Single responsibility: Stroke/border shader stage conforming to the Section 3 RFC contract.
 
-use riode::foundation::{AfterChildren, Color, Geo, Material, Outsets, Stage};
+use riode::foundation::{Chain, Color, Geo, Outsets, Pass, Reach};
 use riode::reactive::prop::{IntoProp, Prop};
 
 pub const STROKE_WGSL: &str = r#"
@@ -9,7 +9,7 @@ struct StrokeUniforms {
     width: f32,
 }
 
-fn stage_apply(payload: ptr<function, FragmentPayload>, uniforms: StrokeUniforms) {
+fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: StrokeUniforms) {
     let half_w = uniforms.width * geo.dpr * 0.5;
 
     // Annulus / border distance: distance to the shape boundary (|d| - half_width)
@@ -40,8 +40,8 @@ impl Stroke {
     }
 }
 
-impl Stage for Stroke {
-    fn wgsl_source(&self) -> &'static str {
+impl Pass for Stroke {
+    fn wgsl(&self) -> &'static str {
         STROKE_WGSL
     }
 
@@ -49,8 +49,8 @@ impl Stage for Stroke {
     /// outside the node box. The compiler grows the coverage box by this so
     /// the outward band is never scissored or culled; the shape geometry keeps
     /// the node box, so the band stays centered on the edge it strokes.
-    fn outsets(&self, _geo: &Geo) -> Outsets {
-        Outsets::all((self.width * 0.5).ceil())
+    fn reach(&self, _geo: &Geo) -> Reach {
+        Reach::painting(Outsets::all((self.width * 0.5).ceil()))
     }
 
     fn uniform_size(&self) -> usize {
@@ -72,20 +72,12 @@ impl Stage for Stroke {
         // [20..32]: zero padding for 16-byte struct alignment
         buffer[20..32].fill(0);
     }
+}
 
-    fn requires_backdrop(&self) -> bool {
-        false
+impl IntoProp<Chain> for Stroke {
+    fn into_prop(self) -> Prop<Chain> {
+        Prop::Static(Chain::collect([self]))
     }
 }
 
-impl IntoProp<Material> for Stroke {
-    fn into_prop(self) -> Prop<Material> {
-        Prop::Static(Material::collect([self]))
-    }
-}
 
-impl IntoProp<AfterChildren> for Stroke {
-    fn into_prop(self) -> Prop<AfterChildren> {
-        Prop::Static(AfterChildren::collect([self]))
-    }
-}

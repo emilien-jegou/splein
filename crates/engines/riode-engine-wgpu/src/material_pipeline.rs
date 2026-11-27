@@ -1,94 +1,75 @@
 // Responsibility: Caches compiled WGSL shaders, pipelines, and permanent dynamic uniform bind groups.
 
-use riode::foundation::LayerPaint;
+use riode::foundation::{BlendMode, Chain, LayerPaint};
+use riode_primitives::GroupPhase;
 use rustc_hash::FxHashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-type MaterialComposition = Arc<riode_primitives::ComposedMaterialShader>;
-type EffectComposition = Arc<riode_primitives::ComposedEffectShader>;
-const MAX_COMPOSITIONS_PER_KIND: usize = 256;
+type GroupComposition = Arc<riode_primitives::ComposedGroup>;
+
+/// Bytes of `ElementGeo` in the composed WGSL.
+///
+/// A uniform binding's `min_binding_size` must be at least the shader struct's size, or wgpu
+/// reports the binding as *not available in the pipeline layout* rather than as a size
+/// mismatch — at pipeline build, on the first frame that composes a group. The lane count
+/// comes from the crate that owns the struct, which tests it against the WGSL it emits.
+pub(crate) const ELEMENT_GEO_BYTES: u64 = riode_primitives::ELEMENT_GEO_LANES as u64 * 4;
+const MAX_COMPOSITIONS: usize = 768;
 
 mod create;
 use create::{create_effect_pipeline, create_material_pipeline};
 
-fn remember_composition<V>(
-    cache: &mut FxHashMap<u64, V>,
-    count: &mut usize,
-    signature: u64,
-    composed: V,
-) {
-    if cache.insert(signature, composed).is_none() {
-        *count += 1;
+fn hash_pass(pass: &dyn riode::foundation::Pass, hasher: &mut rustc_hash::FxHasher) {
+    pass.uniform_size().hash(hasher);
+    (pass.blend_mode() as u8).hash(hasher);
+    pass.needs().bits().hash(hasher);
+    pass.wgsl().hash(hasher);
+}
+
+fn hash_passes<'a, I>(passes: I, hasher: &mut rustc_hash::FxHasher)
+where
+    I: Iterator<Item = &'a dyn riode::foundation::Pass>,
+{
+    let mut count = 0usize;
+    for pass in passes {
+        count += 1;
+        hash_pass(pass, hasher);
     }
-    while *count > MAX_COMPOSITIONS_PER_KIND {
-        let Some(key) = cache.keys().next().copied() else {
-            break;
-        };
-        cache.remove(&key);
-        *count -= 1;
-    }
+    count.hash(hasher);
 }
 
-/// Composition phase: the ordered stage chain that shapes the generated WGSL.
-#[derive(Clone, Copy, Hash)]
-enum Phase {
-    Material,
-    Overlay,
-}
-
-fn hash_stage(stage: &dyn riode::foundation::Stage, hasher: &mut rustc_hash::FxHasher) {
-    stage.uniform_size().hash(hasher);
-    (stage.blend_mode() as u8).hash(hasher);
-    stage.requires_backdrop().hash(hasher);
-    stage.wgsl_source().hash(hasher);
-}
-
-/// Signature of the generated surface shader: stage code, layout sizes, and
-/// blend/backdrop behavior. Paint *values* live in uniforms, so two bundles
-/// with the same stage sequence share one composition and one pipeline.
-fn composition_signature(paint: &LayerPaint, phase: Phase) -> u64 {
+/// Signature of the generated module: pass code, layout sizes, and blend/backdrop behaviour.
+/// Paint *values* live in uniforms, so two bundles with the same pass sequence share one
+/// composition and one pipeline.
+fn composition_signature(paint: &LayerPaint, phase: GroupPhase) -> u64 {
     let mut hasher = rustc_hash::FxHasher::default();
-    phase.hash(&mut hasher);
-    if let Some(shape) = paint.shape.as_ref() {
-        shape.stages.len().hash(&mut hasher);
-        for stage in shape.stages.iter() {
-            hash_stage(stage.as_ref(), &mut hasher);
-        }
-    } else {
-        0usize.hash(&mut hasher);
-    }
-    let stages = match phase {
-        Phase::Material => paint.surface.as_ref().map(|material| &material.stages),
-        Phase::Overlay => paint.after_children.as_ref().map(|overlay| &overlay.stages),
-    };
-    match stages {
-        Some(stages) => {
-            stages.len().hash(&mut hasher);
-            for stage in stages.iter() {
-                hash_stage(stage.as_ref(), &mut hasher);
+    (phase as u8).hash(&mut hasher);
+    let shape = paint.shape.as_ref();
+    match phase {
+        GroupPhase::Composite => {
+            let landing = paint.composite.as_ref().map_or(BlendMode::Normal, Chain::landing);
+            (landing as u8).hash(&mut hasher);
+            0usize.hash(&mut hasher);
+            if let Some(chain) = paint.composite.as_ref() {
+                hash_passes(chain.passes().iter().map(|pass| &**pass), &mut hasher);
             }
         }
-        None => 0usize.hash(&mut hasher),
-    }
-    hasher.finish()
-}
-
-fn effect_signature(paint: &LayerPaint) -> u64 {
-    let mut hasher = rustc_hash::FxHasher::default();
-    0xEFu8.hash(&mut hasher);
-    match paint.composite.as_ref() {
-        Some(effect) => {
-            (effect.composite_blend() as u8).hash(&mut hasher);
-            effect.stages.len().hash(&mut hasher);
-            for stage in effect.stages.iter() {
-                stage.uniform_size().hash(&mut hasher);
-                stage.blend_mode().map(|m| m as u8).hash(&mut hasher);
-                stage.requires_backdrop().hash(&mut hasher);
-                stage.wgsl_source().hash(&mut hasher);
+        GroupPhase::Surface | GroupPhase::Overlay => {
+            match shape {
+                Some(shape) => hash_passes(shape.passes().iter().map(|pass| &**pass), &mut hasher),
+                None => 0usize.hash(&mut hasher),
+            }
+            let chain = match phase {
+                GroupPhase::Surface => paint.surface.as_ref(),
+                _ => paint.after_children.as_ref(),
+            };
+            if let Some(chain) = chain {
+                hash_passes(chain.passes().iter().map(|pass| &**pass), &mut hasher);
+            } else {
+                0usize.hash(&mut hasher);
             }
         }
-        None => 0usize.hash(&mut hasher),
     }
     hasher.finish()
 }
@@ -104,6 +85,8 @@ pub(crate) struct MaterialPipelineSpec<'a> {
     pub wgsl: &'a str,
     pub uniform_size: usize,
     pub target_format: wgpu::TextureFormat,
+    /// Whether the group samples the parent capture, which adds its bind group.
+    pub needs_capture: bool,
 }
 
 /// Inputs for creating or retrieving an effect pipeline.
@@ -123,6 +106,9 @@ pub(crate) struct MaterialPipelineEntry {
     pub pipeline: wgpu::RenderPipeline,
     pub geo_bind_group: wgpu::BindGroup,
     pub uniform_bind_group: Option<wgpu::BindGroup>,
+    /// Present when the group samples the parent capture: the layout its per-layer bind group
+    /// is built against, and the group index it takes.
+    pub capture_layout: Option<wgpu::BindGroupLayout>,
 }
 
 pub(crate) struct EffectPipelineEntry {
@@ -135,60 +121,36 @@ pub(crate) struct EffectPipelineEntry {
 pub(crate) struct MaterialPipelineCache {
     pipelines: FxHashMap<u64, MaterialPipelineEntry>,
     effects: FxHashMap<u64, EffectPipelineEntry>,
-    material_compositions: FxHashMap<u64, MaterialComposition>,
-    overlay_compositions: FxHashMap<u64, MaterialComposition>,
-    effect_compositions: FxHashMap<u64, EffectComposition>,
-    material_composition_count: usize,
-    overlay_composition_count: usize,
-    effect_composition_count: usize,
+    compositions: FxHashMap<(GroupPhase, u64), GroupComposition>,
+    composition_count: usize,
 }
 
 impl MaterialPipelineCache {
-    pub(crate) fn compose_material(&mut self, paint: &LayerPaint) -> (u64, MaterialComposition) {
-        let signature = composition_signature(paint, Phase::Material);
-        if let Some(cached) = self.material_compositions.get(&signature) {
-            return (signature, cached.clone());
-        }
-        let composed = Arc::new(riode_primitives::compose_material_shader(paint));
-        remember_composition(
-            &mut self.material_compositions,
-            &mut self.material_composition_count,
-            signature,
-            composed.clone(),
-        );
-        (signature, composed)
-    }
-
-    pub(crate) fn compose_after_children(
+    /// Compiles (or reuses) the module for one phase's group.
+    pub(crate) fn compose(
         &mut self,
         paint: &LayerPaint,
-    ) -> (u64, MaterialComposition) {
-        let signature = composition_signature(paint, Phase::Overlay);
-        if let Some(cached) = self.overlay_compositions.get(&signature) {
+        phase: GroupPhase,
+    ) -> (u64, GroupComposition) {
+        let signature = composition_signature(paint, phase);
+        if let Some(cached) = self.compositions.get(&(phase, signature)) {
             return (signature, cached.clone());
         }
-        let composed = Arc::new(riode_primitives::compose_after_children_shader(paint));
-        remember_composition(
-            &mut self.overlay_compositions,
-            &mut self.overlay_composition_count,
-            signature,
-            composed.clone(),
-        );
-        (signature, composed)
-    }
-
-    pub(crate) fn compose_effect(&mut self, paint: &LayerPaint) -> (u64, EffectComposition) {
-        let signature = effect_signature(paint);
-        if let Some(cached) = self.effect_compositions.get(&signature) {
-            return (signature, cached.clone());
+        let composed = Arc::new(riode_primitives::compose_group(paint, phase));
+        if self
+            .compositions
+            .insert((phase, signature), composed.clone())
+            .is_none()
+        {
+            self.composition_count += 1;
         }
-        let composed = Arc::new(riode_primitives::compose_effect_shader(paint));
-        remember_composition(
-            &mut self.effect_compositions,
-            &mut self.effect_composition_count,
-            signature,
-            composed.clone(),
-        );
+        while self.composition_count > MAX_COMPOSITIONS {
+            let Some(key) = self.compositions.keys().next().copied() else {
+                break;
+            };
+            self.compositions.remove(&key);
+            self.composition_count -= 1;
+        }
         (signature, composed)
     }
 
@@ -214,12 +176,12 @@ impl MaterialPipelineCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use riode::foundation::{Geo, Material, Stage};
+    use riode::foundation::{Geo, Chain, Pass};
 
     struct TestStage(&'static str, usize);
 
-    impl Stage for TestStage {
-        fn wgsl_source(&self) -> &'static str {
+    impl Pass for TestStage {
+        fn wgsl(&self) -> &'static str {
             self.0
         }
         fn uniform_size(&self) -> usize {
@@ -230,7 +192,7 @@ mod tests {
 
     fn paint(source: &'static str) -> LayerPaint {
         LayerPaint {
-            surface: Some(Material::collect([TestStage(source, 0)])),
+            surface: Some(Chain::collect([TestStage(source, 0)])),
             ..LayerPaint::default()
         }
     }
@@ -238,8 +200,8 @@ mod tests {
     #[test]
     fn equal_stage_code_shares_one_composition_across_allocations() {
         let mut cache = MaterialPipelineCache::default();
-        let (sig_a, shader_a) = cache.compose_material(&paint("%shared%"));
-        let (sig_b, shader_b) = cache.compose_material(&paint("%shared%"));
+        let (sig_a, shader_a) = cache.compose(&paint("%shared%"), GroupPhase::Surface);
+        let (sig_b, shader_b) = cache.compose(&paint("%shared%"), GroupPhase::Surface);
         assert_eq!(sig_a, sig_b);
         assert!(
             Arc::ptr_eq(&shader_a, &shader_b),
@@ -252,8 +214,8 @@ mod tests {
         let first = paint("%one%");
         let second = paint("%two%");
         assert_ne!(
-            composition_signature(&first, Phase::Material),
-            composition_signature(&second, Phase::Material)
+            composition_signature(&first, GroupPhase::Surface),
+            composition_signature(&second, GroupPhase::Surface)
         );
     }
 }

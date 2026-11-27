@@ -1,0 +1,213 @@
+// Responsibility: The `Pass` contract and the `Chain` container shared by every paint phase.
+
+#![allow(clippy::arc_with_non_send_sync)] // Immutable chains are shared but evaluated on the UI thread.
+
+use super::blend::BlendMode;
+use super::geo::Geo;
+use super::outsets::Outsets;
+
+/// What a pass may read beyond its own inputs.
+///
+/// The colour of the passes before it in the same group is not a *need*: it arrives as
+/// `payload.color` and ordering inside a group is guaranteed by construction. A need is
+/// something that requires a texture to exist before the group runs.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Needs {
+    /// The layer's own content texture (children painted so far, or the node's backdrop).
+    pub content: bool,
+    /// The parent's capture, and the blur depth this pass samples out of its pyramid.
+    pub backdrop: Option<Backdrop>,
+    /// Whether the pass must read the colour of the passes before it *as a texture*
+    /// (neighbourhood access), which forces its group to be closed and materialised first.
+    /// Sampling the backdrop does not set this: the capture already exists.
+    pub isolate: bool,
+}
+
+impl Needs {
+    pub const NONE: Self = Self {
+        content: false,
+        backdrop: None,
+        isolate: false,
+    };
+    pub const CONTENT: Self = Self {
+        content: true,
+        backdrop: None,
+        isolate: false,
+    };
+
+    /// Needs the parent capture, blurred by `sigma` logical px, plus optionally the sharp level.
+    /// Stable bit signature, for composition cache keys.
+    pub const fn bits(&self) -> u8 {
+        (self.content as u8) | ((self.isolate as u8) << 1) | ((self.backdrop.is_some() as u8) << 2)
+    }
+
+    pub const fn backdrop(sharp: bool) -> Self {
+        Self {
+            content: false,
+            backdrop: Some(Backdrop { sharp }),
+            isolate: false,
+        }
+    }
+}
+
+/// Which levels of the capture a pass reads.
+///
+/// The *depth* is not here: a blur radius is usually a fraction of the element
+/// (`minDimension * 0.5` and friends), so it can only be resolved against a `Geo`. It is
+/// [`Pass::backdrop_sigma`], asked per frame. This type answers only "which capture", which
+/// is a property of the shader and does not change between frames.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Backdrop {
+    /// Whether level 0 (the sharp capture) is read as well as the blurred levels.
+    pub sharp: bool,
+}
+
+/// How far a pass reaches beyond its node box.
+///
+/// Two audiences, deliberately separate: `inset` is how far the pass *samples* (it grows the
+/// capture region), `outset` is how far it *paints* (it grows the layer region, the draw
+/// quads, the scissor, the clip and the damage rect). A lens samples 40 px out and paints
+/// nothing out; a shadow samples nothing and paints 26 px out.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Reach {
+    pub inset: Outsets,
+    pub outset: Outsets,
+}
+
+impl Reach {
+    pub const ZERO: Self = Self {
+        inset: Outsets::ZERO,
+        outset: Outsets::ZERO,
+    };
+
+    /// A pass that only paints outward.
+    pub const fn painting(outset: Outsets) -> Self {
+        Self {
+            inset: Outsets::ZERO,
+            outset,
+        }
+    }
+
+    /// A pass that only samples outward.
+    pub const fn sampling(inset: Outsets) -> Self {
+        Self {
+            inset,
+            outset: Outsets::ZERO,
+        }
+    }
+
+    pub fn union(self, other: Self) -> Self {
+        Self {
+            inset: self.inset.max(other.inset),
+            outset: self.outset.max(other.outset),
+        }
+    }
+}
+
+/// The colour space a pass body is written in. The engine adapts at the boundary, so no
+/// shader carries its own sRGB encode/decode pair.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Space {
+    /// Linear light. The default, and the space intermediates are stored in.
+    #[default]
+    Linear,
+    /// Gamma-encoded sRGB. The upstreams' fitted matrices and biases live here; a pass that
+    /// declares it gets its inputs encoded and its output decoded by the engine.
+    Gamma,
+}
+
+/// One step of a paint chain: emits a WGSL fragment block, streams its uniform bytes, and
+/// declares what it reads and how far it reaches.
+pub trait Pass: 'static {
+    /// The pass body: WGSL helpers plus
+    /// `fn pass_apply(payload: ptr<function, FragmentPayload>, u: …)`.
+    fn wgsl(&self) -> &'static str;
+    fn uniform_size(&self) -> usize;
+    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]);
+
+    fn needs(&self) -> Needs {
+        Needs::NONE
+    }
+    fn space(&self) -> Space {
+        Space::Linear
+    }
+    /// The blend this pass composes against what the previous passes in its group wrote.
+    /// Non-normal also forces the group to have a destination to blend with.
+    fn blend_mode(&self) -> BlendMode {
+        BlendMode::Normal
+    }
+    fn reach(&self, _geo: &Geo) -> Reach {
+        Reach::ZERO
+    }
+    /// Blur radius in logical px this pass asks of the capture pyramid. `0` when it reads
+    /// only the sharp capture. Takes the geo for the same reason `reach` does: the radius is
+    /// usually a fraction of the element.
+    fn backdrop_sigma(&self, _geo: &Geo) -> f32 {
+        0.0
+    }
+    /// Shape-driven geometry resolution, applied before any uniform is written.
+    fn resolve_geo(&self, _geo: &mut Geo) {}
+}
+
+/// A blend mode is a pass with no body: it contributes nothing to the colour and everything
+/// to how the chain lands, which is what makes `composite={Blend::Multiply}` expressible in
+/// the same container as a shader.
+impl Pass for BlendMode {
+    fn wgsl(&self) -> &'static str {
+        ""
+    }
+    fn uniform_size(&self) -> usize {
+        0
+    }
+    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+    fn blend_mode(&self) -> BlendMode {
+        *self
+    }
+}
+
+/// Attaches a blend mode to any pass.
+pub struct BlendedPass<P> {
+    pub pass: P,
+    pub mode: BlendMode,
+}
+
+impl<P: Pass> Pass for BlendedPass<P> {
+    fn wgsl(&self) -> &'static str {
+        self.pass.wgsl()
+    }
+    fn uniform_size(&self) -> usize {
+        self.pass.uniform_size()
+    }
+    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
+        self.pass.write_uniforms(geo, buffer);
+    }
+    fn needs(&self) -> Needs {
+        let mut needs = self.pass.needs();
+        needs.isolate |= !self.mode.is_normal();
+        needs
+    }
+    fn space(&self) -> Space {
+        self.pass.space()
+    }
+    fn blend_mode(&self) -> BlendMode {
+        self.mode
+    }
+    fn reach(&self, geo: &Geo) -> Reach {
+        self.pass.reach(geo)
+    }
+    fn backdrop_sigma(&self, geo: &Geo) -> f32 {
+        self.pass.backdrop_sigma(geo)
+    }
+    fn resolve_geo(&self, geo: &mut Geo) {
+        self.pass.resolve_geo(geo);
+    }
+}
+
+/// `.blend(BlendMode::…)` on any pass.
+pub trait PassExt: Pass + Sized {
+    fn blend(self, mode: BlendMode) -> BlendedPass<Self> {
+        BlendedPass { pass: self, mode }
+    }
+}
+
+impl<P: Pass> PassExt for P {}

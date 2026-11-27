@@ -1,8 +1,8 @@
 // Responsibility: Declarative UI conversions from foundation types into dynamic properties.
 
 use crate::foundation::{
-    AfterChildren, Alignment, BlendMode, Color, Direction, Distribution, Effect, EffectStage, Gap,
-    Geo, GeoFn, LayoutPresence, Margin, Material, ShapeContainer, Size, Stage, Transform,
+    Alignment, BlendMode, Chain, Color, Direction, Distribution, Gap, Geo, GeoFn, LayoutPresence,
+    Margin, Pass, ShapeContainer, Size, Transform,
 };
 use crate::reactive::computed::Computed;
 pub use crate::reactive::prop::{IntoProp, Prop};
@@ -119,61 +119,43 @@ impl Count for u32 {
 }
 
 impl_count!(f32, i8, i16, i32, i64, isize, u8, u16, u64, usize);
-impl<T: Stage, const N: usize> IntoProp<Material> for [T; N] {
-    fn into_prop(self) -> Prop<Material> {
-        Prop::Static(Material::from(self))
+impl<P: Pass, const N: usize> IntoProp<Chain> for [P; N] {
+    fn into_prop(self) -> Prop<Chain> {
+        Prop::Static(Chain::from(self))
     }
 }
 
-impl<F, S> IntoProp<Material> for GeoFn<F>
+impl<F, P> IntoProp<Chain> for GeoFn<F>
 where
-    F: Fn(&Geo) -> S + 'static,
-    S: Stage,
+    F: Fn(&Geo) -> P + 'static,
+    P: Pass,
 {
-    fn into_prop(self) -> Prop<Material> {
-        Prop::Static(Material::from(self))
+    fn into_prop(self) -> Prop<Chain> {
+        Prop::Static(Chain::from(self))
     }
 }
 
-impl<S: Stage, const N: usize> IntoProp<ShapeContainer> for [S; N] {
+impl IntoProp<Chain> for Vec<Box<dyn Pass>> {
+    fn into_prop(self) -> Prop<Chain> {
+        Prop::Static(Chain::from_boxes(self))
+    }
+}
+
+impl IntoProp<Chain> for BlendMode {
+    fn into_prop(self) -> Prop<Chain> {
+        Prop::Static(Chain::from(self))
+    }
+}
+
+impl<P: Pass, const N: usize> IntoProp<ShapeContainer> for [P; N] {
     fn into_prop(self) -> Prop<ShapeContainer> {
         Prop::Static(ShapeContainer::from(self))
     }
 }
 
-impl IntoProp<ShapeContainer> for Vec<Box<dyn Stage>> {
+impl IntoProp<ShapeContainer> for Vec<Box<dyn Pass>> {
     fn into_prop(self) -> Prop<ShapeContainer> {
         Prop::Static(ShapeContainer::from_boxes(self))
-    }
-}
-
-impl<T: Stage, const N: usize> IntoProp<AfterChildren> for [T; N] {
-    fn into_prop(self) -> Prop<AfterChildren> {
-        Prop::Static(AfterChildren::from(self))
-    }
-}
-
-impl IntoProp<AfterChildren> for Vec<Box<dyn Stage>> {
-    fn into_prop(self) -> Prop<AfterChildren> {
-        Prop::Static(AfterChildren::from_boxes(self))
-    }
-}
-
-impl<T: EffectStage, const N: usize> IntoProp<Effect> for [T; N] {
-    fn into_prop(self) -> Prop<Effect> {
-        Prop::Static(Effect::from(self))
-    }
-}
-
-impl IntoProp<Effect> for Vec<Box<dyn EffectStage>> {
-    fn into_prop(self) -> Prop<Effect> {
-        Prop::Static(Effect::from_boxes(self))
-    }
-}
-
-impl IntoProp<Effect> for BlendMode {
-    fn into_prop(self) -> Prop<Effect> {
-        Prop::Static(Effect::from(self))
     }
 }
 
@@ -183,20 +165,8 @@ impl IntoProp<ShapeContainer> for ShapeContainer {
     }
 }
 
-impl IntoProp<Material> for Material {
-    fn into_prop(self) -> Prop<Material> {
-        Prop::Static(self)
-    }
-}
-
-impl IntoProp<AfterChildren> for AfterChildren {
-    fn into_prop(self) -> Prop<AfterChildren> {
-        Prop::Static(self)
-    }
-}
-
-impl IntoProp<Effect> for Effect {
-    fn into_prop(self) -> Prop<Effect> {
+impl IntoProp<Chain> for Chain {
+    fn into_prop(self) -> Prop<Chain> {
         Prop::Static(self)
     }
 }

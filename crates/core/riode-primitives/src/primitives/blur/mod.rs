@@ -1,4 +1,4 @@
-use crate::foundation::types::{Geo, Stage};
+use riode::foundation::{Geo, Needs, Pass};
 
 pub const BLUR_WGSL: &str = include_str!("blur.wgsl");
 
@@ -13,8 +13,8 @@ impl Blur {
     }
 }
 
-impl Stage for Blur {
-    fn wgsl_source(&self) -> &'static str {
+impl Pass for Blur {
+    fn wgsl(&self) -> &'static str {
         BLUR_WGSL
     }
 
@@ -26,7 +26,11 @@ impl Stage for Blur {
         buffer[..4].copy_from_slice(&self.sigma.to_ne_bytes());
     }
 
-    fn requires_backdrop(&self) -> bool {
-        true
+    fn needs(&self) -> Needs {
+        Needs::backdrop(true)
+    }
+
+    fn backdrop_sigma(&self, _geo: &Geo) -> f32 {
+        self.sigma
     }
 }

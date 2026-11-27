@@ -1,6 +1,6 @@
 // Responsibility: Guards region-sized layer targets against origin offset regressions.
 
-use riode::foundation::{Color, DamageRegion, Effect, LayerPaint, Point, ResolvedRect};
+use riode::foundation::{Color, DamageRegion, Chain, LayerPaint, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::image::ImageSource;
 use riode::scene::scene::Scene;
@@ -78,7 +78,7 @@ fn scene_with_effect_layer() -> Scene {
         extent: layer(),
         paint: LayerPaint {
             surface: Some(Fill::solid(0xFF0000).into()),
-            composite: Some(Effect::from(Opacity::new(1.0))),
+            composite: Some(Chain::from(Opacity::new(1.0))),
             ..LayerPaint::default()
         },
     });
@@ -105,7 +105,7 @@ fn scene_with_nested_effect_layer() -> Scene {
         rect: inner,
         extent: inner,
         paint: LayerPaint {
-            composite: Some(Effect::from(Opacity::new(1.0))),
+            composite: Some(Chain::from(Opacity::new(1.0))),
             ..LayerPaint::default()
         },
     });

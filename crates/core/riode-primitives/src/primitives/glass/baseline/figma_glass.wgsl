@@ -1,4 +1,4 @@
-// effect-uniforms: GlassUniforms
+// pass-uniforms: GlassUniforms
 // Responsibility: The baseline glass: a superellipse bevel whose slope refracts through
 // Snell, under a bevel-lit surface whose rim follows the reference construction.
 
@@ -180,9 +180,8 @@ fn glass_shift(inside: f32, band: f32, peak_shift: f32, peak_px: f32, ior: f32) 
 }
 
 fn glass_backdrop_at(position: vec2<f32>) -> vec4<f32> {
-    let dimensions = vec2<f32>(textureDimensions(dst_tex));
-    let uv = clamp(position / dimensions, vec2<f32>(0.0), vec2<f32>(1.0));
-    let sampled = textureSampleLevel(dst_tex, effect_sampler, uv, 0.0);
+    let uv = clamp(capture_uv(position), vec2<f32>(0.0), vec2<f32>(1.0));
+    let sampled = textureSampleLevel(backdrop_tex, pass_sampler, uv, 0.0);
     let alpha = max(sampled.a, 1.0 / 255.0);
     return vec4<f32>(sampled.rgb / alpha, sampled.a);
 }
@@ -232,7 +231,7 @@ fn glass_smear_at(position: vec2<f32>, sigma: f32, along: vec2<f32>) -> vec4<f32
     return (centre + sides) * 0.25;
 }
 
-fn effect_apply_color(
+fn pass_color(
     src_col: vec4<f32>,
     sample_pos: vec2<f32>,
     geo: ElementGeo,
@@ -428,4 +427,10 @@ fn effect_apply_color(
     let output_rgb = src_col.rgb + glass * coverage * (1.0 - src_col.a);
     let output_alpha = src_col.a + coverage * (1.0 - src_col.a);
     return vec4<f32>(output_rgb, output_alpha);
+}
+
+// The group's single entry point. `pass_color` above is this pass's body unchanged: it reads
+// what the previous passes accumulated and returns what this pass makes of it.
+fn pass_apply(payload: ptr<function, FragmentPayload>, u: GlassUniforms) {
+    (*payload).color = pass_color((*payload).color, (*payload).pos, geo, u);
 }

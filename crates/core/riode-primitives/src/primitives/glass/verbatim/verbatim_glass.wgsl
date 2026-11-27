@@ -1,4 +1,4 @@
-// effect-uniforms: VerbatimGlassUniforms
+// pass-uniforms: VerbatimGlassUniforms
 // Responsibility: One exponential-decay lens over one sharp backdrop sample, transcribed
 // from `shaders/glass/{shape,refract}.wgsl`.
 //
@@ -52,7 +52,7 @@ fn vb_shape(
     return vb_sd_superellipse_box(p - half_size, half_size, radius * radius_scale, n);
 }
 
-fn effect_apply_color(
+fn pass_color(
     src_col: vec4<f32>,
     sample_pos: vec2<f32>,
     geo: ElementGeo,
@@ -94,11 +94,16 @@ fn effect_apply_color(
     let point = sample_pos + normal * amount * u.optics.w;
 
     // One sharp sample of what is behind, and nothing added to it.
-    let dimensions = vec2<f32>(textureDimensions(dst_tex));
-    let uv = clamp(point / dimensions, vec2<f32>(0.0), vec2<f32>(1.0));
-    let sampled = textureSampleLevel(dst_tex, effect_sampler, uv, 0.0);
+    let uv = clamp(capture_uv(point), vec2<f32>(0.0), vec2<f32>(1.0));
+    let sampled = textureSampleLevel(backdrop_tex, pass_sampler, uv, 0.0);
     let glass = sampled.rgb / max(sampled.a, 0.004) * coverage;
     let output_rgb = src_col.rgb + glass * (1.0 - src_col.a);
     let output_alpha = src_col.a + coverage * (1.0 - src_col.a);
     return vec4<f32>(output_rgb, output_alpha);
+}
+
+// The group's single entry point. `pass_color` above is this pass's body unchanged: it reads
+// what the previous passes accumulated and returns what this pass makes of it.
+fn pass_apply(payload: ptr<function, FragmentPayload>, u: VerbatimGlassUniforms) {
+    (*payload).color = pass_color((*payload).color, (*payload).pos, geo, u);
 }

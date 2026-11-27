@@ -1,5 +1,5 @@
 use riode::dsl::{ApplyGroupProp, IntoElement};
-use riode::foundation::{AfterChildren, Effect, EffectStage, Geo, LayerPaint, Stage};
+use riode::foundation::{Chain, Geo, LayerPaint, Pass};
 use riode::prelude::*;
 use riode_primitives::props::{blend, fill, rounded, squircle};
 
@@ -30,14 +30,14 @@ impl Default for InvertGlowEffect {
 impl ApplyGroupProp for InvertGlowEffect {
     fn apply_group(self, paint: &mut LayerPaint) {
         paint.composite = Some(match paint.composite.take() {
-            Some(effect) => effect.with_stage(self),
-            None => Effect::from(self),
+            Some(effect) => effect.with_pass(self),
+            None => Chain::from(self),
         });
     }
 }
 
 pub const INVERT_EFFECT_WGSL: &str = r#"
-fn effect_apply_color(src_col: vec4<f32>, px: vec2<f32>, geo: ElementGeo) -> vec4<f32> {
+fn pass_color(src_col: vec4<f32>, px: vec2<f32>, geo: ElementGeo) -> vec4<f32> {
     if (src_col.a <= 0.0) {
         return src_col;
     }
@@ -48,10 +48,14 @@ fn effect_apply_color(src_col: vec4<f32>, px: vec2<f32>, geo: ElementGeo) -> vec
     let inv = vec3<f32>(1.0 - straight.r, 1.0 - straight.g, 1.0 - straight.b);
     return vec4<f32>(inv * src_col.a, src_col.a);
 }
+
+fn pass_apply(payload: ptr<function, FragmentPayload>) {
+    (*payload).color = pass_color((*payload).color, (*payload).pos, geo);
+}
 "#;
 
-impl EffectStage for InvertGlowEffect {
-    fn wgsl_source(&self) -> &'static str {
+impl Pass for InvertGlowEffect {
+    fn wgsl(&self) -> &'static str {
         INVERT_EFFECT_WGSL
     }
 
@@ -84,14 +88,14 @@ impl Default for GoldBorderOverlay {
 impl ApplyGroupProp for GoldBorderOverlay {
     fn apply_group(self, paint: &mut LayerPaint) {
         paint.after_children = Some(match paint.after_children.take() {
-            Some(after_children) => after_children.with_stage(self),
-            None => AfterChildren::from(self),
+            Some(after_children) => after_children.with_pass(self),
+            None => Chain::from(self),
         });
     }
 }
 
 pub const OVERLAY_WGSL: &str = r#"
-fn stage_apply(payload: ptr<function, FragmentPayload>) {
+fn pass_apply(payload: ptr<function, FragmentPayload>) {
     // Clipped strictly to the SDF shape boundary
     if ((*payload).dist > 0.0) {
         return;
@@ -106,8 +110,8 @@ fn stage_apply(payload: ptr<function, FragmentPayload>) {
 }
 "#;
 
-impl Stage for GoldBorderOverlay {
-    fn wgsl_source(&self) -> &'static str {
+impl Pass for GoldBorderOverlay {
+    fn wgsl(&self) -> &'static str {
         OVERLAY_WGSL
     }
 
@@ -151,9 +155,9 @@ pub fn build_ui() -> impl IntoElement {
             // Row of Cards
             <g row gap={28.0} align_v="center" align_h="center">
 
-                // Card 1: Subtree Effect applied directly to the container
+                // Card 1: Subtree Chain applied directly to the container
                 // Declared: Blue background + White text
-                // Expected with Effect: Bright Yellow background + Black text
+                // Expected with Chain: Bright Yellow background + Black text
                 <g
                     col
                     w={210.0}
@@ -172,7 +176,7 @@ pub fn build_ui() -> impl IntoElement {
                         "Inverted Card"
                     </text>
                     <text s={12.0} color={Color::WHITE}>
-                        "Turned yellow by Effect"
+                        "Turned yellow by Chain"
                     </text>
                 </g>
 

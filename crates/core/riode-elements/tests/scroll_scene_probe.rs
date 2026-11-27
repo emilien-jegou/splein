@@ -18,7 +18,7 @@ use std::rc::Rc;
 
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Color, Material, Point, Size};
+use riode_core::foundation::{Color, Chain, Point, Size};
 use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
 use riode_core::runtime::Engine;
 use riode_core::scene::chunk_base;
@@ -35,11 +35,11 @@ fn ink() -> Color {
 }
 
 fn row(index: usize) -> Element {
-    let bg: Material = Material::empty();
+    let bg: Chain = Chain::empty();
     group()
         .width(Size::Fill)
         .height(ROW_H)
-        .surface(Material::empty())
+        .surface(Chain::empty())
         .child(
             text(format!("row {index:02} — pack my box"))
                 .size(14.0)
@@ -60,7 +60,7 @@ fn build_page(offset: &Signal<f32>) -> Element {
         .width(Size::Fill)
         .height(Size::Fill)
         .offset(offset.clone())
-        .thumb_fill(Material::empty())
+        .thumb_fill(Chain::empty())
         .children(vec![content.into_element()])
         .build();
     group()

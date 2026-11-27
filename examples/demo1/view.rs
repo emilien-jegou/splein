@@ -68,7 +68,7 @@ fn compile_only_probes(active: Signal<bool>) {
                 rounded="8px"
                 surface={[Fill::solid(Color::WHITE)]}
                 after_children={[Fill::solid(Color::WHITE)]}
-                composite={riode::foundation::Effect::empty()}
+                composite={Chain::empty()}
             />
         };
         let _ = view! {
