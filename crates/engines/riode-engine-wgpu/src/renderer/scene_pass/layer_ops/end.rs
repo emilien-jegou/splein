@@ -2,21 +2,58 @@
 
 use super::*;
 
-impl ScenePassExecutor<'_> {
-    #[allow(clippy::too_many_arguments)]
+/// Everything one ended layer's composite draws with.
+pub(crate) struct CompositeEnd<'a> {
+    pub enc: *mut wgpu::CommandEncoder,
+    pub runner: &'a MaterialRunner<'a>,
+    pub kept: &'a mut Vec<wgpu::BindGroup>,
+    pub scissor: &'a Option<ResolvedRect>,
+    pub content: &'a ResolvedRect,
+    pub paint: &'a LayerPaint,
+    pub start: u32,
+    pub count: u32,
+}
+
+/// The layer content a composite reads, and the capture it samples.
+struct CompositeSources<'a> {
+    layer: &'a crate::renderer::layers::LayerSlot,
+    capture: &'a wgpu::TextureView,
+    origin: Point,
+    extent: (u32, u32),
+}
+
+/// A `&LayerPool`-shaped helper rather than a method: the composite draws with the layer
+/// pool's views *and* with `&mut materials`, and borrowing the executor whole would alias.
+fn sources<'a>(layers: &'a LayerPool, open: &OpenLayer, child: LayerTarget) -> Option<CompositeSources<'a>> {
+    let layer = layers.content_slot(open).or_else(|| layers.pool.first())?;
+    // Use the snapshot this layer actually owns. Deriving it as `slot + 1` let a
+    // nested layer overwrite the parent's copy.
+    let capture = open.backdrop.and_then(|slot| layers.backdrop(slot));
+    Some(CompositeSources {
+        layer,
+        capture: capture.map_or(&layer.view, |slot| &slot.view),
+        origin: capture.map_or(child.origin, |slot| slot.origin),
+        extent: capture.map_or((child.width, child.height), |slot| (slot.width, slot.height)),
+    })
+}
+
+impl<'a> ScenePassExecutor<'a> {
     pub(crate) fn execute_end_layer(
         &mut self,
-        enc_ptr: *mut wgpu::CommandEncoder,
-        runner: &MaterialRunner<'_>,
-        kept: &mut Vec<wgpu::BindGroup>,
-        scissor: &Option<ResolvedRect>,
-        content: &ResolvedRect,
-        paint: &LayerPaint,
-        start: u32,
-        count: u32,
-    ) -> Option<(wgpu::RenderPass<'static>, u32)> {
+        end: CompositeEnd<'_>,
+    ) -> Option<(wgpu::RenderPass<'a>, u32)> {
+        let CompositeEnd {
+            enc,
+            runner,
+            kept,
+            scissor,
+            content,
+            paint,
+            start,
+            count,
+        } = end;
         let open = self.layers.stack.pop()?;
-        let child_target = open.target;
+        let child = open.target;
         self.trace_composite(
             &open,
             paint,
@@ -27,24 +64,12 @@ impl ScenePassExecutor<'_> {
                 count,
             },
         );
-        let parent_target = self.layers.stack.last().map_or_else(
-            || LayerTarget::surface(self.sw, self.sh),
-            |layer| layer.target,
-        );
-        let parent_ortho = self
-            .buffers
-            .alloc_ortho(
-                parent_target.width,
-                parent_target.height,
-                parent_target.origin,
-            )
-            .unwrap_or(0);
+        let (parent, parent_ortho) = self.composite_frame(&open, paint)?;
         let parent_view = self.layers.parent_view(&self.gpu.persistent_view);
-
-        // SAFETY: `enc_ptr` is exclusively borrowed for this call; the returned
-        // pass keeps the encoder alive by construction.
-        let mut p = unsafe {
-            (&mut *enc_ptr).begin_render_pass(&wgpu::RenderPassDescriptor {
+        // SAFETY: `enc` is exclusively borrowed for this call; the pass is closed before the
+        // encoder is touched again, so it cannot outlive it.
+        let begin = unsafe {
+            (&mut *enc).begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("riode-wgpu-composite-pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: parent_view,
@@ -59,57 +84,74 @@ impl ScenePassExecutor<'_> {
                 timestamp_writes: None,
             })
         };
-
-        if apply_scissor(
-            &mut p,
+        // SAFETY: lifetimes are erased by design; the pass is dropped before submit.
+        let mut p = Some(unsafe { erase_pass(begin) });
+        let open_scissor = apply_scissor(
+            p.as_mut()?,
             scissor,
             self.layers.stack.last().map(|layer| layer.slot),
-            parent_target,
-        ) {
-            let layer_slot = self
-                .layers
-                .content_slot(&open)
-                .or_else(|| self.layers.pool.first())
-                .expect("layer target");
-            if paint.composite.as_ref().is_some_and(|e| !e.is_empty()) {
-                // Use the snapshot this layer actually owns. Deriving it as
-                // `slot + 1` let a nested layer overwrite the parent's copy.
-                let capture_slot = open.backdrop.and_then(|bd_slot| self.layers.backdrop(bd_slot));
-                let bd_view = capture_slot.map_or(&layer_slot.view, |slot| &slot.view);
-                let capture_origin = capture_slot.map_or(child_target.origin, |slot| slot.origin);
-                let capture_extent = capture_slot
-                    .map_or((child_target.width, child_target.height), |slot| {
-                        (slot.width, slot.height)
-                    });
-                runner
-                    .draw_effect()
-                    .materials(&mut *self.materials)
-                    .pass(&mut p)
-                    .kept(kept)
-                    .region(content)
-                    .src_view(&layer_slot.view)
-                    .dst_view(bd_view)
-                    .paint(paint)
-                    .start(start)
-                    .count(count)
-                    .src_origin(child_target.origin)
-                    .capture_origin(capture_origin)
-                    .capture_extent(capture_extent)
-                    .parent_ortho(parent_ortho)
-                    .call();
-            } else {
-                p.set_pipeline(&self.pipes.composite_pipeline);
-                p.set_bind_group(0, &self.buffers.ortho_bg, &[parent_ortho]);
-                p.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
-                let src_offset = self
-                    .buffers
-                    .alloc_src_origin(child_target.origin)
-                    .unwrap_or(0);
-                p.set_bind_group(1, &layer_slot.composite_bg, &[src_offset]);
-                p.draw(start..start + count, 0..1);
-            }
+            parent,
+        );
+        if !open_scissor {
+            // SAFETY: lifetimes are erased by design; the pass is dropped before submit.
+            return Some((unsafe { erase_pass(p.take()?) }, parent_ortho));
         }
+        let src = sources(self.layers, &open, child)?;
+        if paint.composite.as_ref().is_some_and(|effect| !effect.is_empty()) {
+            let (pass, chain_ortho) = composite_chain::run(
+                self.layers,
+                self.gpu,
+                self.buffers,
+                &mut *self.materials,
+                enc,
+                runner,
+                kept,
+                p.take()?,
+                CompositeChain {
+                    region: content,
+                    paint,
+                    src_view: &src.layer.view,
+                    capture_view: src.capture,
+                    capture_origin: src.origin,
+                    capture_extent: src.extent,
+                    start,
+                    count,
+                    child,
+                    parent,
+                    parent_ortho,
+                },
+            )?;
+            // SAFETY: re-erased so the pass carries the executor's lifetime.
+            return Some((unsafe { erase_pass(pass) }, chain_ortho));
+        }
+        let pass = p.as_mut()?;
+        pass.set_pipeline(&self.pipes.composite_pipeline);
+        pass.set_bind_group(0, &self.buffers.ortho_bg, &[parent_ortho]);
+        pass.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
+        let src_offset = self.buffers.alloc_src_origin(child.origin).unwrap_or(0);
+        pass.set_bind_group(1, &src.layer.composite_bg, &[src_offset]);
+        pass.draw(start..start + count, 0..1);
+        let pass = p.take()?;
         // SAFETY: the pass is finished with before the encoder is reused.
-        Some((unsafe { erase_pass(p) }, parent_ortho))
+        Some((unsafe { erase_pass(pass) }, parent_ortho))
+    }
+
+    /// The parent a composite lands on, and its ortho slot.
+    fn composite_frame(&mut self, open: &OpenLayer, paint: &LayerPaint) -> Option<(LayerTarget, u32)> {
+        let parent = self.layers.stack.last().map_or_else(
+            || LayerTarget::surface(self.sw, self.sh),
+            |layer| layer.target,
+        );
+        let ortho = self
+            .buffers
+            .alloc_ortho(parent.width, parent.height, parent.origin)
+            .unwrap_or(0);
+        // A composite chain of more than one group ping-pongs through the layer-sized pair;
+        // size it before any layer view is borrowed.
+        if riode_primitives::group_count(paint, GroupPhase::Composite) > 1 {
+            let depth = self.layers.stack.len();
+            self.ensure_scratch(depth, open.target);
+        }
+        Some((parent, ortho))
     }
 }

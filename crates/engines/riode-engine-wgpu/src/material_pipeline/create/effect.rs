@@ -109,13 +109,13 @@ fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 fn effect_pipeline(
     device: &wgpu::Device,
     shader: &wgpu::ShaderModule,
-    geo_layout: &wgpu::BindGroupLayout,
-    tex_layout: &wgpu::BindGroupLayout,
+    layouts: &[&wgpu::BindGroupLayout],
     target_format: wgpu::TextureFormat,
+    replace: bool,
 ) -> wgpu::RenderPipeline {
     let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("riode-effect-pipe-layout"),
-        bind_group_layouts: &[geo_layout, tex_layout],
+        bind_group_layouts: layouts,
         push_constant_ranges: &[],
     });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -133,7 +133,8 @@ fn effect_pipeline(
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format: target_format,
-                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                // An intermediate group writes its own accumulation; the last one lands.
+                blend: (!replace).then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
         }),
@@ -153,6 +154,8 @@ pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipe
         wgsl,
         uniform_size,
         target_format,
+        needs_accumulated,
+        replace,
     } = spec;
     let has_uniforms = uniform_size > 0;
     let uniform_size = uniform_size.max(16).next_multiple_of(16) as u64;
@@ -166,18 +169,19 @@ pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipe
         effect_geo_bind_group(device, &geo_bind_layout, ortho_buf, material_geo_buf);
 
     let tex_bind_layout = effect_tex_layout(device, uniform_size, has_uniforms);
+    // A group past the first reads the one before it, in the group after the effect's own.
+    let accumulated = needs_accumulated.then(|| effect_tex_layout(device, 0, false));
 
-    let pipeline = effect_pipeline(
-        device,
-        &shader,
-        &geo_bind_layout,
-        &tex_bind_layout,
-        target_format,
-    );
+    let mut layouts: Vec<&wgpu::BindGroupLayout> = vec![&geo_bind_layout, &tex_bind_layout];
+    if let Some(ref layout) = accumulated {
+        layouts.push(layout);
+    }
+    let pipeline = effect_pipeline(device, &shader, &layouts, target_format, replace);
 
     EffectPipelineEntry {
         pipeline,
         geo_bind_group,
         tex_bind_layout,
+        accumulated_layout: accumulated,
     }
 }

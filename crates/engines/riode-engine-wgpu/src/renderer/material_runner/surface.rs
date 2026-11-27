@@ -1,11 +1,22 @@
 // Responsibility: One composed material or overlay group: the draw that runs it.
 
 use super::imports::*;
-use super::{MaterialRunner, SurfaceDraw};
+use super::{Capture, MaterialRunner, SurfaceDraw};
+
+/// One group's staged draw: the pipeline entry, the ring slots it was staged into, and the
+/// textures that are bound per draw rather than cached.
+struct GroupBinding<'a> {
+    entry: &'a crate::material_pipeline::MaterialPipelineEntry,
+    geo: u32,
+    uniforms: Option<u32>,
+    capture: Option<Capture<'a>>,
+    accumulated: Option<&'a wgpu::TextureView>,
+}
 
 impl<'a> MaterialRunner<'a> {
-    /// The capture's bind group: the layer's pyramid, or the 1x1 dummy that stands in for it.
-    fn capture_bind_group(
+    /// A texture and its sampler, as one bind group: the capture, or a group's accumulated
+    /// input. Both layouts are the same two entries.
+    pub(super) fn capture_bind_group(
         &self,
         layout: &wgpu::BindGroupLayout,
         view: &wgpu::TextureView,
@@ -28,7 +39,6 @@ impl<'a> MaterialRunner<'a> {
             })
     }
 
-    #[allow(clippy::multiple_unsafe_ops_per_block)]
     pub(crate) fn draw_surface(
         &self,
         materials: &mut MaterialPipelineCache,
@@ -36,12 +46,13 @@ impl<'a> MaterialRunner<'a> {
         draw: SurfaceDraw<'_>,
     ) {
         let SurfaceDraw {
-            region,
             paint,
-            stage_geo,
-            content_region,
             capture,
             phase,
+            group,
+            accumulated,
+            replace,
+            ..
         } = draw;
         let has_shape = paint.shape.as_ref().is_some_and(|s| !s.is_empty());
         let chain = match phase {
@@ -54,7 +65,7 @@ impl<'a> MaterialRunner<'a> {
             return;
         }
 
-        let (signature, composed) = materials.compose(paint, phase);
+        let (signature, composed) = materials.compose(paint, phase, group);
         let entry = materials.get_or_create(MaterialPipelineSpec {
             device: &self.gpu.device,
             material_geo_buf: &self.buffers.material_geo_buf,
@@ -64,11 +75,36 @@ impl<'a> MaterialRunner<'a> {
             uniform_size: composed.total_uniform_size,
             target_format: wgpu::TextureFormat::Rgba8UnormSrgb,
             needs_capture: composed.needs_capture,
+            needs_accumulated: composed.input == riode_primitives::GroupInput::Accumulated,
+            replace,
         });
-
-        let Some(geo_offset) = self.buffers.alloc_geo_offset() else {
+        let Some(geo) = self.stage_geo(&draw) else {
             return;
         };
+        let uniforms = self.stage_uniforms(&draw, &composed, entry);
+        self.bind_and_draw(
+            pass,
+            GroupBinding {
+                entry,
+                geo,
+                uniforms,
+                capture,
+                accumulated,
+            },
+            &composed,
+        );
+    }
+
+    /// Stages one group's `ElementGeo`: the coverage quad, the box its geometry resolves
+    /// against, and the capture's device rect.
+    fn stage_geo(&self, draw: &SurfaceDraw<'_>) -> Option<u32> {
+        let SurfaceDraw {
+            region,
+            content_region,
+            capture,
+            ..
+        } = *draw;
+        let geo_offset = self.buffers.alloc_geo_offset()?;
         let geo_data = [
             region.x,
             region.y,
@@ -93,41 +129,59 @@ impl<'a> MaterialRunner<'a> {
         ];
         self.buffers
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));
+        Some(geo_offset)
+    }
 
-        let u_offset = if entry.uniform_bind_group.is_some() {
-            let u_size = composed.total_uniform_size.max(16);
-            let Some(u_offset) = self.buffers.alloc_uniform_offset(u_size) else {
-                return;
-            };
-            let mut uniform_bytes = vec![0u8; u_size];
+    /// Streams one group's uniform bytes, and returns the ring slot they went to.
+    fn stage_uniforms(
+        &self,
+        draw: &SurfaceDraw<'_>,
+        composed: &riode_primitives::ComposedGroup,
+        entry: &crate::material_pipeline::MaterialPipelineEntry,
+    ) -> Option<u32> {
+        entry.uniform_bind_group.as_ref()?;
+        let size = composed.total_uniform_size.max(16);
+        let offset = self.buffers.alloc_uniform_offset(size)?;
+        let mut bytes = vec![0u8; size];
+        // Geometry comes from the content box, never the coverage quad: the quad is grown by
+        // the paint outsets, and resolving a shape against it would inflate every silhouette
+        // by that band.
+        let geo = draw.stage_geo.unwrap_or_else(|| {
+            let dpr = self.scale.max(f32::EPSILON);
+            let content = draw.content_region.copied().unwrap_or(*draw.region);
+            riode::foundation::Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0)
+        });
+        riode_primitives::write_group_uniforms(draw.paint, draw.phase, draw.group, &geo, &mut bytes);
+        self.buffers.stage_uniform(offset, &bytes);
+        Some(offset)
+    }
 
-            // Geometry comes from the content box, never the coverage quad:
-            // the quad is grown by the paint outsets, and resolving a shape
-            // against it would inflate every silhouette by that band.
-            let geo = stage_geo.unwrap_or_else(|| {
-                let dpr = self.scale.max(f32::EPSILON);
-                let content = content_region.copied().unwrap_or(*region);
-                riode::foundation::Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0)
-            });
-            riode_primitives::write_group_uniforms(paint, phase, &geo, &mut uniform_bytes);
-
-            self.buffers.stage_uniform(u_offset, &uniform_bytes);
-            Some(u_offset)
-        } else {
-            None
-        };
-
-        // SAFETY: lifetimes are erased so cached pipeline/bind-group handles can
-        // be rebound; every referent outlives this pass.
+    /// Binds one group's pipeline, geo, uniforms and per-draw textures, and draws its quad.
+    fn bind_and_draw(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        binding: GroupBinding<'_>,
+        composed: &riode_primitives::ComposedGroup,
+    ) {
+        let GroupBinding {
+            entry,
+            geo,
+            uniforms,
+            capture,
+            accumulated,
+        } = binding;
+        // SAFETY: lifetimes are erased so cached pipeline/bind-group handles can be rebound;
+        // every referent outlives this pass.
+        #[allow(clippy::multiple_unsafe_ops_per_block)]
         unsafe {
             let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(pass);
             let pipe_dyn: &wgpu::RenderPipeline = std::mem::transmute(&entry.pipeline);
-            let geo_dyn: &wgpu::BindGroup = std::mem::transmute(&entry.geo_bind_group);
+            let geo_bg: &wgpu::BindGroup = std::mem::transmute(&entry.geo_bind_group);
 
             pass_dyn.set_pipeline(pipe_dyn);
-            pass_dyn.set_bind_group(0, geo_dyn, &[geo_offset]);
+            pass_dyn.set_bind_group(0, geo_bg, &[geo]);
 
-            if let Some(u_offset) = u_offset {
+            if let Some(u_offset) = uniforms {
                 if let Some(ref u_bg) = entry.uniform_bind_group {
                     let u_dyn: &wgpu::BindGroup = std::mem::transmute(u_bg);
                     pass_dyn.set_bind_group(1, u_dyn, &[u_offset]);
@@ -144,6 +198,21 @@ impl<'a> MaterialRunner<'a> {
             });
             if let Some(bg) = capture_bg.as_ref() {
                 let group = riode_primitives::capture_group(composed.total_uniform_size);
+                let bg_dyn: &wgpu::BindGroup = std::mem::transmute(bg);
+                pass_dyn.set_bind_group(group, bg_dyn, &[]);
+            }
+
+            // And the group whose output this one continues, when it has an input group.
+            let accumulated_bg = entry
+                .accumulated_layout
+                .as_ref()
+                .zip(accumulated)
+                .map(|(layout, view)| self.capture_bind_group(layout, view));
+            if let Some(bg) = accumulated_bg.as_ref() {
+                let group = riode_primitives::accumulated_group(
+                    composed.total_uniform_size,
+                    composed.needs_capture,
+                );
                 let bg_dyn: &wgpu::BindGroup = std::mem::transmute(bg);
                 pass_dyn.set_bind_group(group, bg_dyn, &[]);
             }

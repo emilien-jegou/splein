@@ -80,6 +80,7 @@ fn material_pipeline(
     shader: &wgpu::ShaderModule,
     layouts: &[&wgpu::BindGroupLayout],
     target_format: wgpu::TextureFormat,
+    replace: bool,
 ) -> wgpu::RenderPipeline {
     let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("riode-material-pipe-layout"),
@@ -101,7 +102,9 @@ fn material_pipeline(
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format: target_format,
-                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                // An intermediate group writes the accumulation itself; only the last group
+                // blends onto what was already there.
+                blend: (!replace).then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
         }),
@@ -114,9 +117,9 @@ fn material_pipeline(
 
 /// The capture's layout: the same texture and filtering sampler the composite phase binds,
 /// in the group after the uniforms (see `riode_primitives::capture_group`).
-fn capture_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+fn capture_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("riode-material-capture-layout"),
+        label: Some(label),
         entries: &[
             wgpu::BindGroupLayoutEntry {
                 visibility: wgpu::ShaderStages::FRAGMENT,
@@ -148,6 +151,8 @@ pub(crate) fn create_material_pipeline(spec: MaterialPipelineSpec<'_>) -> Materi
         uniform_size,
         target_format,
         needs_capture,
+        needs_accumulated,
+        replace,
     } = spec;
     let has_uniforms = uniform_size > 0;
     // The generated shader declares `array<vec4<f32>, total/16>`, so the
@@ -174,17 +179,24 @@ pub(crate) fn create_material_pipeline(spec: MaterialPipelineSpec<'_>) -> Materi
     }
     // The capture follows the uniform group, which is the index the composed WGSL declares
     // (a shape-only group has no uniforms and takes it one group earlier).
-    let capture = needs_capture.then(|| capture_layout(device));
+    let capture = needs_capture.then(|| capture_layout(device, "riode-material-capture-layout"));
     if let Some(ref layout) = capture {
         layouts.push(layout);
     }
+    // The previous group's output, in the group after the capture's.
+    let accumulated =
+        needs_accumulated.then(|| capture_layout(device, "riode-material-accumulated-layout"));
+    if let Some(ref layout) = accumulated {
+        layouts.push(layout);
+    }
 
-    let pipeline = material_pipeline(device, &shader, &layouts, target_format);
+    let pipeline = material_pipeline(device, &shader, &layouts, target_format, replace);
 
     MaterialPipelineEntry {
         pipeline,
         geo_bind_group,
         uniform_bind_group,
         capture_layout: capture,
+        accumulated_layout: accumulated,
     }
 }

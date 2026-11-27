@@ -1,0 +1,233 @@
+// Responsibility: The chain runner: one phase's fusion groups, carried across the passes they need.
+
+use super::imports::*;
+use super::pass_state::{apply_scissor_cached, ScissorState};
+use super::chain_pass::{ChainPass, PassTarget};
+use super::{capture_of, DrawState, ScenePassExecutor};
+
+/// One fusion group's place in its chain.
+pub(super) struct GroupDraw {
+    pub group: usize,
+    /// The scratch half the previous group wrote, as `(depth, parity)`.
+    pub accumulated: Option<(usize, usize)>,
+    /// Whether this group replaces the target rather than blending with it.
+    pub replace: bool,
+}
+
+/// One phase's draw, before it is split into fusion groups.
+///
+/// A phase is a chain of passes, and a chain is not a draw count: the runner asks the
+/// scheduler how many groups the chain fuses into, and draws that many.
+pub(super) struct PhaseDraw<'a> {
+    pub region: &'a ResolvedRect,
+    /// The node's own box, when it differs from the coverage quad.
+    pub content: Option<&'a ResolvedRect>,
+    pub paint: &'a LayerPaint,
+    pub phase: riode_primitives::GroupPhase,
+    pub scissor: Option<ResolvedRect>,
+    /// The geometry the group resolves its uniforms against, when it is not the content box.
+    pub stage_geo: Option<Geo>,
+}
+
+impl<'a> ScenePassExecutor<'a> {
+    /// Draws a node's paint: its underlay phase, then its surface phase.
+    ///
+    /// They are two chains, not one: the underlay is painted into the layer's accumulation
+    /// before the node's own surface, and each is split into its own fusion groups.
+    pub(super) fn draw_bundle(
+        &mut self,
+        state: &mut DrawState<'a>,
+        enc_ptr: *mut wgpu::CommandEncoder,
+        runner: &MaterialRunner<'_>,
+        draw: BundleDraw<'_>,
+    ) {
+        let BundleDraw {
+            region,
+            content,
+            paint,
+            scissor,
+        } = draw;
+        let dpr = self.scale.max(f32::EPSILON);
+        let stage_geo = paint.resolve_shape_geo(Geo::new(
+            content.width / dpr,
+            content.height / dpr,
+            [0.0; 4],
+            0.0,
+        ));
+        if let Some(underlay) = paint.underlay.as_ref() {
+            let underlay_paint = LayerPaint {
+                shape: paint.shape.clone(),
+                surface: Some(underlay.clone()),
+                ..LayerPaint::default()
+            };
+            self.draw_phase(
+                state,
+                enc_ptr,
+                runner,
+                PhaseDraw {
+                    region,
+                    content: Some(content),
+                    paint: &underlay_paint,
+                    phase: riode_primitives::GroupPhase::Surface,
+                    scissor,
+                    stage_geo: Some(stage_geo),
+                },
+            );
+        }
+        self.draw_phase(
+            state,
+            enc_ptr,
+            runner,
+            PhaseDraw {
+                region,
+                content: Some(content),
+                paint,
+                phase: riode_primitives::GroupPhase::Surface,
+                scissor,
+                stage_geo: None,
+            },
+        );
+    }
+}
+
+/// A node's paint, ready to be drawn as its underlay and surface phases.
+pub(super) struct BundleDraw<'a> {
+    pub region: &'a ResolvedRect,
+    pub content: &'a ResolvedRect,
+    pub paint: &'a LayerPaint,
+    pub scissor: Option<ResolvedRect>,
+}
+
+impl<'a> ScenePassExecutor<'a> {
+    /// Runs a phase's chain: one draw when it fuses into one group, one pass per group when not.
+    ///
+    /// A single group draws into the pass that is already open, so nothing that fused before
+    /// this existed pays anything for it. From two groups on, each group is its own pass:
+    /// group `k` reads the half of the pair that group `k-1` wrote while writing the other,
+    /// and the last group lands on the phase's real target with the chain's landing blend.
+    pub(super) fn draw_phase(
+        &mut self,
+        state: &mut DrawState<'a>,
+        enc_ptr: *mut wgpu::CommandEncoder,
+        runner: &MaterialRunner<'_>,
+        draw: PhaseDraw<'_>,
+    ) {
+        let groups = riode_primitives::group_count(draw.paint, draw.phase);
+        if groups <= 1 {
+            self.draw_group(
+                state,
+                runner,
+                &draw,
+                GroupDraw {
+                    group: 0,
+                    accumulated: None,
+                    replace: false,
+                },
+            );
+            return;
+        }
+        let target = self.current_target();
+        // A chain of its own, at this depth: the scratch pair is sized to the phase target.
+        let depth = self.layers.stack.len();
+        self.ensure_scratch(depth, target);
+        for group in 0..groups {
+            let last = group + 1 == groups;
+            let which = if last {
+                PassTarget::Real
+            } else {
+                PassTarget::Scratch {
+                    depth,
+                    parity: group % 2,
+                }
+            };
+            let load = if last {
+                wgpu::LoadOp::Load
+            } else {
+                wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+            };
+            self.begin_chain_pass(
+                state,
+                ChainPass {
+                    enc: enc_ptr,
+                    which,
+                    target,
+                    load,
+                },
+            );
+            // The group before this one wrote the other half of the pair.
+            self.draw_group(
+                state,
+                runner,
+                &draw,
+                GroupDraw {
+                    group,
+                    accumulated: (group > 0).then_some((depth, (group - 1) % 2)),
+                    replace: !last,
+                },
+            );
+        }
+        // Leave the phase's own pass open for whatever the op stream draws next.
+        if groups > 1 {
+            self.begin_chain_pass(
+                state,
+                ChainPass {
+                    enc: enc_ptr,
+                    which: PassTarget::Real,
+                    target,
+                    load: wgpu::LoadOp::Load,
+                },
+            );
+        }
+    }
+
+    /// Draws one fusion group into the pass that is open.
+    fn draw_group(
+        &mut self,
+        state: &mut DrawState<'a>,
+        runner: &MaterialRunner<'_>,
+        draw: &PhaseDraw<'_>,
+        part: GroupDraw,
+    ) {
+        let GroupDraw {
+            group,
+            accumulated,
+            replace,
+        } = part;
+        let target = self.current_target();
+        let Some(pass) = state.pass.as_mut() else {
+            return;
+        };
+        let scissor = apply_scissor_cached(
+            pass,
+            &draw.scissor,
+            ScissorState {
+                target,
+                slot: self.layers.stack.last().map(|layer| layer.slot),
+                previous: &mut state.scissor,
+            },
+        );
+        if !scissor {
+            return;
+        }
+        let accumulated = accumulated
+            .and_then(|(depth, parity)| self.layers.scratch_slot(depth, parity))
+            .map(|slot| &slot.view);
+        runner.for_target(target).draw_surface(
+            self.materials,
+            pass,
+            SurfaceDraw {
+                region: draw.region,
+                paint: draw.paint,
+                stage_geo: draw.stage_geo,
+                content_region: draw.content,
+                capture: capture_of(self.layers),
+                phase: draw.phase,
+                group,
+                accumulated,
+                replace,
+            },
+        );
+        state.reset_caches();
+    }
+
+}

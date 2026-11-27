@@ -49,6 +49,10 @@ pub(crate) struct LayerPool {
     /// content slots so a nested layer can never overwrite its parent's
     /// snapshot, and so non-effect layers allocate no extra texture.
     pub(crate) backdrops: Vec<LayerSlot>,
+    /// Chain scratch, two slots per nesting depth: the ping-pong a phase fuses its groups
+    /// through. Allocated only when a phase splits into more than one group, so a fused chain
+    /// costs nothing.
+    pub(crate) scratch: Vec<LayerSlot>,
     pub(crate) stack: Vec<OpenLayer>,
     pub(crate) stale_root_layers: Vec<ResolvedRect>,
     /// Retained layer-content textures keyed by layer identity.
@@ -58,6 +62,7 @@ pub(crate) struct LayerPool {
     /// replaced, only appended and cleared, so they stay aligned).
     booked: Vec<GpuAllocation>,
     backdrop_booked: Vec<GpuAllocation>,
+    scratch_booked: Vec<GpuAllocation>,
 }
 
 /// Inputs for lazily growing a filter-target pool.
@@ -81,23 +86,27 @@ impl LayerPool {
         Self {
             pool: Vec::new(),
             backdrops: Vec::new(),
+            scratch: Vec::new(),
             stack: Vec::new(),
             stale_root_layers: Vec::new(),
             cached: rustc_hash::FxHashMap::default(),
             frame: 0,
             booked: Vec::new(),
             backdrop_booked: Vec::new(),
+            scratch_booked: Vec::new(),
         }
     }
 
     pub(crate) fn clear(&mut self) {
         self.pool.clear();
         self.backdrops.clear();
+        self.scratch.clear();
         self.stack.clear();
         self.stale_root_layers.clear();
         self.cached.clear();
         self.booked.clear();
         self.backdrop_booked.clear();
+        self.scratch_booked.clear();
     }
 
     pub(crate) fn ensure_slot(&mut self, spec: FilterSlotSpec<'_>) {
@@ -157,6 +166,45 @@ impl LayerPool {
         }
     }
 
+    /// Ensures the ping-pong pair a phase's groups render through, at `depth`.
+    ///
+    /// Two targets, not one: a group reads the one before it while writing its own, so the
+    /// pair is what makes a group boundary a pass boundary.
+    pub(crate) fn ensure_scratch(&mut self, spec: FilterSlotSpec<'_>) {
+        let spec = FilterSlotSpec {
+            mips: 0,
+            mip: None,
+            ..spec
+        };
+        let first = spec.slot * 2;
+        let make = |index: usize| make_filter_slot(&spec, &format!("riode-wgpu-scratch-{index}"));
+        while self.scratch.len() < first + 2 {
+            let index = self.scratch.len();
+            self.scratch.push(make(index));
+            self.scratch_booked.push(GpuAllocation::texture(texture_bytes(
+                spec.sw.max(1),
+                spec.sh.max(1),
+                wgpu::TextureFormat::Rgba8UnormSrgb,
+            )));
+        }
+        let stale = |slot: &LayerSlot| slot.width != spec.sw.max(1) || slot.height != spec.sh.max(1);
+        for index in first..first + 2 {
+            if stale(&self.scratch[index]) {
+                self.scratch[index] = make(index);
+                self.scratch_booked[index] = GpuAllocation::texture(texture_bytes(
+                    spec.sw.max(1),
+                    spec.sh.max(1),
+                    wgpu::TextureFormat::Rgba8UnormSrgb,
+                ));
+            }
+        }
+    }
+
+    /// One of the pair, by depth and parity.
+    pub(crate) fn scratch_slot(&self, depth: usize, parity: usize) -> Option<&LayerSlot> {
+        self.scratch.get(depth * 2 + parity % 2)
+    }
+
     /// Backdrop target at `slot`, if it has been created.
     pub(crate) fn backdrop(&self, slot: usize) -> Option<&LayerSlot> {
         self.backdrops.get(slot)
@@ -180,6 +228,7 @@ impl LayerPool {
         let mut report = GpuMemoryReport {
             texture_objects: self.booked.len()
                 + self.backdrop_booked.len()
+                + self.scratch_booked.len()
                 + self.cached.len(),
             ..GpuMemoryReport::default()
         };
@@ -187,6 +236,7 @@ impl LayerPool {
             .booked
             .iter()
             .chain(self.backdrop_booked.iter())
+            .chain(self.scratch_booked.iter())
         {
             report.allocated_bytes = report.allocated_bytes.saturating_add(allocation.bytes());
         }

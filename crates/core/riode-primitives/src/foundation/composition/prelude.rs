@@ -187,6 +187,35 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     payload.dist = length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0);
 "#;
 
+/// A group that begins from the group before it, sampled as a texture.
+///
+/// The previous group's output is a target of this phase's own size, in its own texel space:
+/// `geo.origin_x/y` is the device origin of that target, so the difference is the texel. The
+/// assignment overrides `payload.color` after the prologue: every phase's base is already
+/// written (transparent, or the layer's content), and this replaces it.
+pub(crate) fn accumulated(group: u32) -> String {
+    format!(
+        "\n@group({group}) @binding(0) var accumulated_tex: texture_2d<f32>;\n\
+         @group({group}) @binding(1) var accumulated_sampler: sampler;\n"
+    )
+}
+
+/// The statement that replaces the prologue's base colour with the accumulated one.
+pub(crate) const ACCUMULATED_COLOR: &str = r#"
+    // The previous group's output, at this fragment. Its target is this phase's target, so
+    // `pos - origin` is the texel and `textureDimensions` is the size.
+    let accumulated_size = max(
+        vec2<f32>(textureDimensions(accumulated_tex, 0)),
+        vec2<f32>(1.0),
+    );
+    payload.color = textureSampleLevel(
+        accumulated_tex,
+        accumulated_sampler,
+        (payload.pos - vec2<f32>(geo.origin_x, geo.origin_y)) / accumulated_size,
+        0.0,
+    );
+"#;
+
 /// Surface and overlay prologues that sample the parent capture: one sharp tap at this
 /// fragment, the same `payload.backdrop` a composite pass gets.
 ///

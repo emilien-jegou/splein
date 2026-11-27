@@ -57,6 +57,12 @@ pub(super) fn push_calls(wgsl: &mut String, passes: &[&dyn Pass]) {
     for (idx, pass) in passes.iter().enumerate() {
         let size = pass.uniform_size();
         let src = pass.wgsl();
+        // A pass with no body is a marker: `BlendMode` lands the chain, it does not paint.
+        // `push_declarations` skipped its WGSL, so calling it would name a function that was
+        // never emitted.
+        if src.trim().is_empty() {
+            continue;
+        }
         let mode = pass.blend_mode();
         if !mode.is_normal() {
             wgsl.push_str("    let prev_color = payload.color;\n");

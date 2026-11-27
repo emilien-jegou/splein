@@ -42,9 +42,12 @@ where
 /// Signature of the generated module: pass code, layout sizes, and blend/backdrop behaviour.
 /// Paint *values* live in uniforms, so two bundles with the same pass sequence share one
 /// composition and one pipeline.
-fn composition_signature(paint: &LayerPaint, phase: GroupPhase) -> u64 {
+fn composition_signature(paint: &LayerPaint, phase: GroupPhase, group: usize) -> u64 {
     let mut hasher = rustc_hash::FxHasher::default();
     (phase as u8).hash(&mut hasher);
+    // Every pass of the phase, plus which group this is: two groups of one chain share
+    // nothing but their paint, and the group's input and blend are part of its module.
+    group.hash(&mut hasher);
     let shape = paint.shape.as_ref();
     match phase {
         GroupPhase::Composite => {
@@ -87,6 +90,12 @@ pub(crate) struct MaterialPipelineSpec<'a> {
     pub target_format: wgpu::TextureFormat,
     /// Whether the group samples the parent capture, which adds its bind group.
     pub needs_capture: bool,
+    /// Whether the group samples the one before it, which adds its own.
+    pub needs_accumulated: bool,
+    /// Write the group's colour as-is instead of blending it onto the target. True for every
+    /// group but the last: an intermediate group *is* the accumulation the next one reads, so
+    /// blending it onto what it replaces would composite it twice.
+    pub replace: bool,
 }
 
 /// Inputs for creating or retrieving an effect pipeline.
@@ -100,6 +109,10 @@ pub(crate) struct EffectPipelineSpec<'a> {
     pub wgsl: &'a str,
     pub uniform_size: usize,
     pub target_format: wgpu::TextureFormat,
+    /// Whether the group begins from the previous group's output.
+    pub needs_accumulated: bool,
+    /// Write the colour as-is: every group but the phase's last.
+    pub replace: bool,
 }
 
 pub(crate) struct MaterialPipelineEntry {
@@ -109,12 +122,16 @@ pub(crate) struct MaterialPipelineEntry {
     /// Present when the group samples the parent capture: the layout its per-layer bind group
     /// is built against, and the group index it takes.
     pub capture_layout: Option<wgpu::BindGroupLayout>,
+    /// Present when the group begins from the previous group's output.
+    pub accumulated_layout: Option<wgpu::BindGroupLayout>,
 }
 
 pub(crate) struct EffectPipelineEntry {
     pub pipeline: wgpu::RenderPipeline,
     pub geo_bind_group: wgpu::BindGroup,
     pub tex_bind_layout: wgpu::BindGroupLayout,
+    /// Present when the group begins from the previous group's output.
+    pub accumulated_layout: Option<wgpu::BindGroupLayout>,
 }
 
 #[derive(Default)]
@@ -126,17 +143,18 @@ pub(crate) struct MaterialPipelineCache {
 }
 
 impl MaterialPipelineCache {
-    /// Compiles (or reuses) the module for one phase's group.
+    /// Compiles (or reuses) the module for one fusion group of one phase.
     pub(crate) fn compose(
         &mut self,
         paint: &LayerPaint,
         phase: GroupPhase,
+        group: usize,
     ) -> (u64, GroupComposition) {
-        let signature = composition_signature(paint, phase);
+        let signature = composition_signature(paint, phase, group);
         if let Some(cached) = self.compositions.get(&(phase, signature)) {
             return (signature, cached.clone());
         }
-        let composed = Arc::new(riode_primitives::compose_group(paint, phase));
+        let composed = Arc::new(riode_primitives::compose_group(paint, phase, group));
         if self
             .compositions
             .insert((phase, signature), composed.clone())
@@ -159,7 +177,7 @@ impl MaterialPipelineCache {
         spec: MaterialPipelineSpec<'_>,
     ) -> &MaterialPipelineEntry {
         self.pipelines
-            .entry(spec.signature)
+            .entry(spec.signature ^ u64::from(spec.replace))
             .or_insert_with(|| create_material_pipeline(spec))
     }
 
@@ -200,8 +218,8 @@ mod tests {
     #[test]
     fn equal_stage_code_shares_one_composition_across_allocations() {
         let mut cache = MaterialPipelineCache::default();
-        let (sig_a, shader_a) = cache.compose(&paint("%shared%"), GroupPhase::Surface);
-        let (sig_b, shader_b) = cache.compose(&paint("%shared%"), GroupPhase::Surface);
+        let (sig_a, shader_a) = cache.compose(&paint("%shared%"), GroupPhase::Surface, 0);
+        let (sig_b, shader_b) = cache.compose(&paint("%shared%"), GroupPhase::Surface, 0);
         assert_eq!(sig_a, sig_b);
         assert!(
             Arc::ptr_eq(&shader_a, &shader_b),
@@ -214,8 +232,8 @@ mod tests {
         let first = paint("%one%");
         let second = paint("%two%");
         assert_ne!(
-            composition_signature(&first, GroupPhase::Surface),
-            composition_signature(&second, GroupPhase::Surface)
+            composition_signature(&first, GroupPhase::Surface, 0),
+            composition_signature(&second, GroupPhase::Surface, 0)
         );
     }
 }

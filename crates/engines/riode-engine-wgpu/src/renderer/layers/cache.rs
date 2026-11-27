@@ -121,6 +121,6 @@ impl LayerPool {
     }
 
     pub(crate) fn layer_view<'a>(&'a self, open: &OpenLayer) -> Option<&'a wgpu::TextureView> {
-        self.content_slot(open).map(|slot| &slot.view)
+        self.content_slot(open).map(|slot| &slot.render_view)
     }
 }

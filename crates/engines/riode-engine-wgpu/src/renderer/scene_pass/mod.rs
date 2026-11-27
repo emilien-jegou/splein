@@ -10,17 +10,20 @@ mod imports {
     pub(super) use crate::renderer::layers::{
         FilterSlotSpec, LayerPool, LayerTarget, MipBindings, OpenLayer,
     };
-    pub(super) use crate::renderer::material_runner::{Capture, MaterialRunner, PaintDraw, SurfaceDraw};
-    pub(super) use riode::foundation::{LayerPaint, Outsets, Point, ResolvedRect};
+    pub(super) use crate::renderer::material_runner::{Capture, MaterialRunner, SurfaceDraw};
+    pub(super) use riode::foundation::{Geo, LayerPaint, Outsets, Point, ResolvedRect};
 }
 
 use self::imports::*;
 use tracing::instrument;
+mod chain;
+mod chain_pass;
 mod layer_ops;
 mod layer_trace;
 mod pass_state;
 mod trace;
-use layer_ops::{LayerCache, LayerRegions};
+use chain::{BundleDraw, PhaseDraw};
+use layer_ops::{CompositeEnd, LayerCache, LayerRegions};
 use pass_state::{
     apply_bind_group_cached, apply_pipeline_cached, apply_scissor_cached, erase_pass, ScissorState,
 };
@@ -115,6 +118,7 @@ struct SurfaceOp<'a> {
     region: &'a ResolvedRect,
     content: &'a ResolvedRect,
     paint: &'a LayerPaint,
+    scissor: Option<ResolvedRect>,
 }
 
 struct DrawState<'a> {
@@ -185,7 +189,6 @@ impl<'a> ScenePassExecutor<'a> {
             // cached texture.
             return true;
         }
-        let slot = self.layers.stack.last().unwrap().slot;
         let layer_view = self
             .layers
             .layer_view(self.layers.stack.last().unwrap())
@@ -224,31 +227,22 @@ impl<'a> ScenePassExecutor<'a> {
             p.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
             p.draw(clear_start..clear_start + clear_count, 0..1);
         }
-        if (paint.shape.is_some() || paint.surface.is_some() || paint.underlay.is_some())
-            && apply_scissor_cached(
-                &mut p,
-                &Some(*region),
-                ScissorState {
-                    target,
-                    slot: Some(slot),
-                    previous: &mut state.scissor,
-                },
-            )
-        {
-            runner.for_target(target).draw_bundle(
-                self.materials,
-                &mut p,
-                PaintDraw {
-                    region,
-                    content,
-                    paint,
-                    capture: capture_of(self.layers),
-                },
-            );
-        }
         // SAFETY: the pass is finished before the encoder is reused.
         state.pass = Some(unsafe { erase_pass(p) });
         state.reset_caches();
+        if paint.shape.is_some() || paint.surface.is_some() || paint.underlay.is_some() {
+            self.draw_bundle(
+                state,
+                enc_ptr,
+                runner,
+                BundleDraw {
+                    region,
+                    content,
+                    paint,
+                    scissor: Some(*region),
+                },
+            );
+        }
         false
     }
 
@@ -334,36 +328,23 @@ impl<'a> ScenePassExecutor<'a> {
             .as_ref()
             .is_some_and(|phase| !phase.is_empty())
         {
-            let target = self.current_target();
-            let previous = &mut state.scissor;
-            let p = state.pass.as_mut().unwrap();
-            if apply_scissor_cached(
-                p,
-                &Some(*content),
-                ScissorState {
-                    target,
-                    slot: self.layers.stack.last().map(|layer| layer.slot),
-                    previous,
+            self.draw_phase(
+                state,
+                enc_ptr,
+                runner,
+                PhaseDraw {
+                    region: content,
+                    content: None,
+                    paint,
+                    phase: riode_primitives::GroupPhase::Overlay,
+                    scissor: Some(*content),
+                    stage_geo: None,
                 },
-            ) {
-                let capture = capture_of(self.layers);
-                runner.for_target(target).draw_surface(
-                    self.materials,
-                    p,
-                    SurfaceDraw {
-                        region: content,
-                        paint,
-                        stage_geo: None,
-                        content_region: None,
-                        capture,
-                        phase: riode_primitives::GroupPhase::Overlay,
-                    },
-                );
-            }
+            );
         }
         drop(state.pass.take());
-        if let Some((pass, parent_ortho)) = self.execute_end_layer(
-            enc_ptr,
+        if let Some((pass, parent_ortho)) = self.execute_end_layer(CompositeEnd {
+            enc: enc_ptr,
             runner,
             kept,
             scissor,
@@ -371,7 +352,7 @@ impl<'a> ScenePassExecutor<'a> {
             paint,
             start,
             count,
-        ) {
+        }) {
             state.pass = Some(pass);
             state.ortho_offset = parent_ortho;
         }
@@ -403,6 +384,7 @@ impl<'a> ScenePassExecutor<'a> {
     fn after_children(
         &mut self,
         state: &mut DrawState<'a>,
+        enc_ptr: *mut wgpu::CommandEncoder,
         op: OverlayOp<'_>,
         runner: &MaterialRunner<'_>,
     ) {
@@ -411,35 +393,19 @@ impl<'a> ScenePassExecutor<'a> {
             paint,
             scissor,
         } = op;
-        let target = self.current_target();
-        let previous = &mut state.scissor;
-        let p = state.pass.as_mut().unwrap();
-        if apply_scissor_cached(
-            p,
-            scissor,
-            ScissorState {
-                target,
-                slot: self.layers.stack.last().map(|layer| layer.slot),
-                previous,
+        self.draw_phase(
+            state,
+            enc_ptr,
+            runner,
+            PhaseDraw {
+                region,
+                content: None,
+                paint,
+                phase: riode_primitives::GroupPhase::Overlay,
+                scissor: *scissor,
+                stage_geo: None,
             },
-        ) {
-            let capture = capture_of(self.layers);
-            runner.for_target(target).draw_surface(
-                self.materials,
-                p,
-                SurfaceDraw {
-                    region,
-                    paint,
-                    stage_geo: None,
-                    content_region: None,
-                    capture,
-                    phase: riode_primitives::GroupPhase::Overlay,
-                },
-            );
-            state.pipeline = None;
-            state.group0 = None;
-            state.group1 = None;
-        }
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -527,41 +493,27 @@ impl<'a> ScenePassExecutor<'a> {
     fn surface_direct(
         &mut self,
         state: &mut DrawState<'a>,
+        enc_ptr: *mut wgpu::CommandEncoder,
         op: SurfaceOp<'_>,
-        scissor: &Option<ResolvedRect>,
         runner: &MaterialRunner<'_>,
     ) {
         let SurfaceOp {
             region,
             content,
             paint,
-        } = op;
-        let target = self.current_target();
-        let previous = &mut state.scissor;
-        let p = state.pass.as_mut().unwrap();
-        if apply_scissor_cached(
-            p,
             scissor,
-            ScissorState {
-                target,
-                slot: self.layers.stack.last().map(|layer| layer.slot),
-                previous,
+        } = op;
+        self.draw_bundle(
+            state,
+            enc_ptr,
+            runner,
+            BundleDraw {
+                region,
+                content,
+                paint,
+                scissor,
             },
-        ) {
-            runner.for_target(target).draw_bundle(
-                self.materials,
-                p,
-                PaintDraw {
-                    region,
-                    content,
-                    paint,
-                    capture: capture_of(self.layers),
-                },
-            );
-            state.pipeline = None;
-            state.group0 = None;
-            state.group1 = None;
-        }
+        );
     }
 }
 
@@ -808,6 +760,7 @@ impl<'a> ScenePassExecutor<'a> {
                 scissor,
             } => self.after_children(
                 state,
+                enc_ptr,
                 OverlayOp {
                     region,
                     paint,
@@ -835,12 +788,13 @@ impl<'a> ScenePassExecutor<'a> {
                 scissor,
             } => self.surface_direct(
                 state,
+                enc_ptr,
                 SurfaceOp {
                     region,
                     content,
                     paint,
+                    scissor: *scissor,
                 },
-                scissor,
                 runner,
             ),
         }

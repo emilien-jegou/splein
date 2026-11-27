@@ -25,8 +25,13 @@ impl<'a> MaterialRunner<'a> {
         capture_extent: (u32, u32),
         /// Dynamic ortho slot for the parent target.
         parent_ortho: u32,
+        /// Which fusion group of the chain this is, and where the one before it landed.
+        group: usize,
+        accumulated: Option<&wgpu::TextureView>,
+        /// Whether this is the chain's last group: only that one lands on the target.
+        last: bool,
     ) {
-        let (signature, composed) = materials.compose(paint, GroupPhase::Composite);
+        let (signature, composed) = materials.compose(paint, GroupPhase::Composite, group);
         let entry = materials.get_or_create_effect(EffectPipelineSpec {
             device: &self.gpu.device,
             ortho_buf: &self.buffers.ortho_buf,
@@ -35,6 +40,8 @@ impl<'a> MaterialRunner<'a> {
             wgsl: &composed.wgsl,
             uniform_size: composed.total_uniform_size,
             target_format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            needs_accumulated: composed.input == riode_primitives::GroupInput::Accumulated,
+            replace: !last,
         });
 
         let Some((geo_offset, u_offset)) =
@@ -45,12 +52,21 @@ impl<'a> MaterialRunner<'a> {
                 (start, count),
                 src_origin,
                 (capture_origin, capture_extent),
+                group,
             )
         else {
             return;
         };
         let g1_bg = self.effect_bind_group(entry, src_view, dst_view, composed.total_uniform_size);
+        // A group past the first reads the one before it, in the group after the effect's own.
+        let accumulated_bg_ = accumulated.and_then(|view| {
+            entry
+                .accumulated_layout
+                .as_ref()
+                .map(|layout| self.capture_bind_group(layout, view))
+        });
 
+        let accumulated_bg = accumulated_bg_;
         // SAFETY: render-pass and resource lifetimes are erased so the cached
         // pipeline can be rebound; all referents outlive this pass.
         #[allow(clippy::multiple_unsafe_ops_per_block)]
@@ -68,12 +84,19 @@ impl<'a> MaterialRunner<'a> {
             } else {
                 pass_dyn.set_bind_group(1, g1_dyn, &[]);
             }
+            if let Some(ref bg) = accumulated_bg {
+                let bg_dyn: &wgpu::BindGroup = std::mem::transmute(bg);
+                pass_dyn.set_bind_group(2, bg_dyn, &[]);
+            }
 
             pass_dyn.draw(start..start + count, 0..1);
         }
 
-        // Keep the bind group alive until the end of the frame!
+        // Keep the bind groups alive until the end of the frame!
         kept.push(g1_bg);
+        if let Some(bg) = accumulated_bg {
+            kept.push(bg);
+        }
     }
     #[allow(clippy::too_many_arguments)]
     fn upload_effect_data(
@@ -84,6 +107,7 @@ impl<'a> MaterialRunner<'a> {
         quads: (u32, u32),
         src_origin: Point,
         capture: (Point, (u32, u32)),
+        group: usize,
     ) -> Option<(u32, u32)> {
         let (start, count) = quads;
         let geo_offset = self.buffers.alloc_geo_offset()?;
@@ -128,6 +152,7 @@ impl<'a> MaterialRunner<'a> {
         riode_primitives::write_group_uniforms(
             paint,
             GroupPhase::Composite,
+            group,
             &paint.resolve_shape_geo(geo),
             &mut uniform_bytes,
         );

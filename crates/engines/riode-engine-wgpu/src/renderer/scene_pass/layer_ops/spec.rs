@@ -50,7 +50,7 @@ impl ScenePassExecutor<'_> {
             return *region;
         };
         let dpr = scale.max(f32::EPSILON);
-        let geo = riode::foundation::Geo::new(
+        let geo = Geo::new(
             content.width / dpr,
             content.height / dpr,
             [0.0; 4],

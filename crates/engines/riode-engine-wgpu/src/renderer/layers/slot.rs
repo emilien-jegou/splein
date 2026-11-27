@@ -7,6 +7,9 @@ pub(crate) struct LayerSlot {
     pub(crate) texture: wgpu::Texture,
     pub(crate) view: wgpu::TextureView,
     pub(crate) composite_bg: wgpu::BindGroup,
+    /// Level 0 alone: the attachment view. A pass target must have exactly one mip level,
+    /// while `view` spans the whole chain so a stage can sample it with a LOD.
+    pub(crate) render_view: wgpu::TextureView,
     pub(crate) width: u32,
     pub(crate) height: u32,
     /// Device-space origin of the slot's (0,0) texel.
@@ -129,6 +132,7 @@ pub(crate) fn make_filter_slot(spec: &FilterSlotSpec<'_>, label: &str) -> LayerS
         texture,
         view,
         composite_bg,
+        render_view,
         width: w.max(1),
         height: h.max(1),
         origin,

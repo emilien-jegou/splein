@@ -1,0 +1,101 @@
+// Responsibility: Beginning a chain pass: which target, at what size, and into which pass.
+
+use super::imports::*;
+use super::pass_state::erase_pass;
+use super::{DrawState, ScenePassExecutor};
+
+/// A chain pass to begin, and everything beginning one needs.
+pub(super) struct ChainPass {
+    pub enc: *mut wgpu::CommandEncoder,
+    pub which: PassTarget,
+    pub target: LayerTarget,
+    pub load: wgpu::LoadOp<wgpu::Color>,
+}
+
+/// Which target a chain pass renders into.
+#[derive(Clone, Copy)]
+pub(super) enum PassTarget {
+    /// The phase's own target: the layer's content, or the surface's persistent target.
+    Real,
+    /// One half of the ping-pong pair at a nesting depth.
+    Scratch { depth: usize, parity: usize },
+}
+
+/// The one place a chain pass is begun: a scratch half, or the phase's own target.
+pub(super) fn start_pass<'p>(
+    layers: &LayerPool,
+    gpu: &WgpuContext,
+    buffers: &StagingBuffers,
+    pass: ChainPass,
+) -> Option<(wgpu::RenderPass<'p>, u32)> {
+    let ChainPass {
+        enc,
+        which,
+        target,
+        load,
+    } = pass;
+    let view = match which {
+        PassTarget::Real => layers
+            .stack
+            .last()
+            .and_then(|layer| layers.layer_view(layer))
+            .unwrap_or(&gpu.persistent_view),
+        PassTarget::Scratch { depth, parity } => layers
+            .scratch_slot(depth, parity)
+            .map_or(&gpu.persistent_view, |slot| &slot.render_view),
+    };
+    let ortho = buffers.alloc_ortho(target.width, target.height, target.origin)?;
+    // SAFETY: `enc` is exclusively borrowed for this call; the returned pass is closed
+    // before the encoder is touched again, and every referent outlives it.
+    let pass = unsafe {
+        (&mut *enc).begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("riode-wgpu-chain"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            occlusion_query_set: None,
+            timestamp_writes: None,
+        })
+    };
+    // SAFETY: lifetimes are erased by design; the pass is dropped before the encoder is
+    // submitted.
+    Some((unsafe { erase_pass(pass) }, ortho))
+}
+
+impl<'a> ScenePassExecutor<'a> {
+    /// Starts a pass on one target of a chain, and returns it with its ortho slot.
+    fn chain_pass<'p>(&self, pass: ChainPass) -> Option<(wgpu::RenderPass<'p>, u32)> {
+        start_pass(self.layers, self.gpu, self.buffers, pass)
+    }
+
+    /// Ends the open pass and starts one on another target of the chain.
+    pub(super) fn begin_chain_pass(&self, state: &mut DrawState<'a>, next: ChainPass) {
+        drop(state.pass.take());
+        if let Some((pass, ortho)) = self.chain_pass(next) {
+            state.ortho_offset = ortho;
+            state.pass = Some(pass);
+        }
+        state.reset_caches();
+    }
+
+    /// Ensures the ping-pong pair a splitting phase renders through, sized to `target`.
+    pub(super) fn ensure_scratch(&mut self, depth: usize, target: LayerTarget) {
+        self.layers.ensure_scratch(FilterSlotSpec {
+            device: &self.gpu.device,
+            filter_layout: &self.pipes.filter_layout,
+            slot: depth,
+            sw: target.width,
+            sh: target.height,
+            origin: target.origin,
+            src_origin_buf: &self.buffers.src_origin_buf,
+            mips: 0,
+            mip: None,
+        });
+    }
+}

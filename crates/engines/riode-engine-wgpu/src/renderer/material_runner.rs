@@ -34,25 +34,6 @@ pub(crate) struct Capture<'a> {
     pub extent: (u32, u32),
 }
 
-/// Draw inputs for the underlay phase.
-pub(crate) struct UnderlayDraw<'a> {
-    pub draw: &'a ResolvedRect,
-    pub content: &'a ResolvedRect,
-    pub paint: &'a LayerPaint,
-    pub capture: Option<Capture<'a>>,
-}
-
-/// Draw inputs for one paint bundle: coverage quad plus content geometry.
-pub(crate) struct PaintDraw<'a> {
-    /// The box the stamp must cover.
-    pub region: &'a ResolvedRect,
-    /// The node's own box: the shape geometry resolves against it.
-    pub content: &'a ResolvedRect,
-    pub paint: &'a LayerPaint,
-    /// The capture this node's chains may sample.
-    pub capture: Option<Capture<'a>>,
-}
-
 /// Draw inputs shared by the surface and overlay phases.
 ///
 /// The two differ only in which chain runs and when, so one draw covers both: a node's
@@ -64,6 +45,11 @@ pub(crate) struct SurfaceDraw<'a> {
     pub content_region: Option<&'a ResolvedRect>,
     pub capture: Option<Capture<'a>>,
     pub phase: GroupPhase,
+    /// Which fusion group of the phase this is, and where the one before it landed.
+    pub group: usize,
+    pub accumulated: Option<&'a wgpu::TextureView>,
+    /// Write the colour as-is: every group but the phase's last.
+    pub replace: bool,
 }
 
 pub(crate) struct MaterialRunner<'a> {
@@ -77,86 +63,4 @@ pub(crate) struct MaterialRunner<'a> {
     pub origin: Point,
 }
 
-impl<'a> MaterialRunner<'a> {
-    /// Draws the underlay phase before a node's own surface.
-    pub(crate) fn draw_underlay(
-        &self,
-        materials: &mut MaterialPipelineCache,
-        pass: &mut wgpu::RenderPass<'_>,
-        input: UnderlayDraw<'_>,
-    ) {
-        let UnderlayDraw {
-            draw: draw_region,
-            content: content_region,
-            paint,
-            capture,
-        } = input;
-        let Some(underlay) = paint.underlay.as_ref() else {
-            return;
-        };
-        let underlay_paint = LayerPaint {
-            shape: paint.shape.clone(),
-            surface: Some(underlay.clone()),
-            ..LayerPaint::default()
-        };
-        let dpr = self.scale.max(f32::EPSILON);
-        let stage_geo = paint.resolve_shape_geo(riode::foundation::Geo::new(
-            content_region.width / dpr,
-            content_region.height / dpr,
-            [0.0; 4],
-            0.0,
-        ));
-        self.draw_surface(
-            materials,
-            pass,
-            SurfaceDraw {
-                region: draw_region,
-                paint: &underlay_paint,
-                stage_geo: Some(stage_geo),
-                content_region: Some(content_region),
-                capture,
-                phase: GroupPhase::Surface,
-            },
-        );
-    }
-
-    /// Draws one paint bundle: the underlay and the surface, both stamped
-    /// over `region` (the coverage box) and resolved against `content` (the
-    /// node's own box). The two differ only by the paint outsets.
-    pub(crate) fn draw_bundle(
-        &self,
-        materials: &mut MaterialPipelineCache,
-        pass: &mut wgpu::RenderPass<'_>,
-        draw: PaintDraw<'_>,
-    ) {
-        let PaintDraw {
-            region,
-            content,
-            paint,
-            capture,
-        } = draw;
-        self.draw_underlay(
-            materials,
-            pass,
-            UnderlayDraw {
-                draw: region,
-                content,
-                paint,
-                capture,
-            },
-        );
-        self.draw_surface(
-            materials,
-            pass,
-            SurfaceDraw {
-                region,
-                paint,
-                stage_geo: None,
-                content_region: Some(content),
-                capture,
-                phase: GroupPhase::Surface,
-            },
-        );
-    }
-
-}
+impl<'a> MaterialRunner<'a> {}

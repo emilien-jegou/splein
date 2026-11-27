@@ -1,6 +1,12 @@
 // Responsibility: Compiles a group of passes into one WGSL module, for every paint phase.
 
-use crate::primitives::blend::BLEND_LIBRARY_WGSL;
+mod imports {
+    pub(super) use crate::primitives::blend::BLEND_LIBRARY_WGSL;
+    #[cfg(test)]
+    pub(super) use crate::primitives::{Fill, Shape, Shadow, Squircle, Stroke};
+}
+
+use self::imports::*;
 use riode::foundation::{BlendMode, Chain, Geo, LayerPaint, Pass, ShapeContainer};
 
 /// `f32` lanes in the composed `ElementGeo`, and therefore the size every layout binding for
@@ -48,6 +54,38 @@ pub enum GroupPhase {
     Composite,
 }
 
+/// The bind group a group's accumulated colour lives in, when it reads one.
+///
+/// It follows the capture: a group that begins from the previous group's output samples it in
+/// the group after whatever the capture took. `needs_capture` is the same flag that decided
+/// [`capture_group`], so the two cannot disagree about the layout.
+#[must_use]
+pub fn accumulated_group(uniform_size: usize, needs_capture: bool) -> u32 {
+    capture_group(uniform_size) + u32::from(needs_capture)
+}
+
+/// What a group starts its colour from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum GroupInput {
+    /// The phase's own base: transparent for the surface and overlay phases, the layer's
+    /// content for composite. A first group, and the only group when nothing splits.
+    Base,
+    /// The group before it, sampled as a texture: what `Needs::isolate` asked for.
+    Accumulated,
+}
+
+/// How many draws a phase fuses into.
+///
+/// A chain of N passes is not N draws. Consecutive passes share one draw until one of them
+/// needs something the draw cannot provide: the group's own colour as a texture
+/// (`Needs::isolate`), the layer's content where the phase does not already bind it
+/// (`Needs::content` in surface and overlay), or a different colour space, whose wrapper is a
+/// property of the whole group. The boundary is the *only* place a group closes.
+#[must_use]
+pub fn group_count(paint: &LayerPaint, phase: GroupPhase) -> usize {
+    group_bounds(paint, phase).len()
+}
+
 /// One module for one group: what the pipeline cache builds and the runner draws.
 pub struct ComposedGroup {
     pub wgsl: String,
@@ -58,16 +96,44 @@ pub struct ComposedGroup {
     /// binds it at all. Narrower than `reads_backdrop`: a non-normal landing needs the parent
     /// target to blend *into*, not a capture to sample.
     pub needs_capture: bool,
+    /// What the group's `payload.color` starts from.
+    pub input: GroupInput,
     /// How the group lands on its target: the blend of the chain's final pass.
     pub landing: BlendMode,
 }
 
-/// Compiles `paint`'s passes for `phase` into one module.
-pub fn compose_group(paint: &LayerPaint, phase: GroupPhase) -> ComposedGroup {
-    let passes = passes_of(paint, phase);
-    let landing = match phase {
-        GroupPhase::Composite => paint.composite.as_ref().map_or(BlendMode::Normal, Chain::landing),
-        GroupPhase::Surface | GroupPhase::Overlay => BlendMode::Normal,
+/// Compiles one fusion group of `paint`'s passes for `phase`.
+///
+/// `group` indexes [`group_count`]; a single-group phase is group 0 and composes to exactly
+/// the module one fused chain always produced.
+///
+/// # Panics
+///
+/// Panics if `group` is out of range: the runner iterates `0..group_count`, so an out-of-range
+/// index is a scheduler bug rather than user input.
+#[must_use]
+pub fn compose_group(paint: &LayerPaint, phase: GroupPhase, group: usize) -> ComposedGroup {
+    let all = passes_of(paint, phase);
+    let bounds = group_bounds(paint, phase);
+    let range = bounds[group].clone();
+    let passes = &all[range];
+    let input = if group == 0 {
+        GroupInput::Base
+    } else {
+        GroupInput::Accumulated
+    };
+    let last = group + 1 == bounds.len();
+    // Only the phase's last group lands on the target: an intermediate group *is* the
+    // accumulation the next one reads, so it must not blend with what it replaces.
+    let landing = if last {
+        match phase {
+            GroupPhase::Composite => {
+                paint.composite.as_ref().map_or(BlendMode::Normal, Chain::landing)
+            }
+            GroupPhase::Surface | GroupPhase::Overlay => BlendMode::Normal,
+        }
+    } else {
+        BlendMode::Normal
     };
     let reads_backdrop = passes
         .iter()
@@ -99,6 +165,18 @@ pub fn compose_group(paint: &LayerPaint, phase: GroupPhase) -> ComposedGroup {
     if needs_capture && phase != GroupPhase::Composite {
         wgsl.push_str(&prelude::surface_capture(capture_group(total_uniform_size)));
     }
+    // An accumulated read follows the capture, and the composite phase takes it as its own
+    // group past the four bindings it already spends.
+    let accumulated_binding = match phase {
+        GroupPhase::Composite => Some(2),
+        GroupPhase::Surface | GroupPhase::Overlay => {
+            (input == GroupInput::Accumulated)
+                .then(|| accumulated_group(total_uniform_size, needs_capture))
+        }
+    };
+    if let Some(group) = accumulated_binding {
+        wgsl.push_str(&prelude::accumulated(group));
+    }
 
     match phase {
         GroupPhase::Composite => wgsl.push_str(prelude::COMPOSITE_PROLOGUE),
@@ -108,6 +186,9 @@ pub fn compose_group(paint: &LayerPaint, phase: GroupPhase) -> ComposedGroup {
                 wgsl.push_str(prelude::SURFACE_BACKDROP);
             }
         }
+    }
+    if input == GroupInput::Accumulated {
+        wgsl.push_str(prelude::ACCUMULATED_COLOR);
     }
     lowering::push_calls(&mut wgsl, &passes);
 
@@ -131,18 +212,54 @@ pub fn compose_group(paint: &LayerPaint, phase: GroupPhase) -> ComposedGroup {
         total_uniform_size,
         reads_backdrop,
         needs_capture,
+        input,
         landing,
     }
 }
 
-/// Streams every pass's uniform bytes for `phase`, in declaration order.
+/// Streams one group's uniform bytes for `phase`, in declaration order.
 pub fn write_group_uniforms(
     paint: &LayerPaint,
     phase: GroupPhase,
+    group: usize,
     geo: &Geo,
     buffer: &mut [u8],
 ) -> usize {
-    lowering::write_uniforms(&passes_of(paint, phase), geo, buffer)
+    let all = passes_of(paint, phase);
+    let bounds = group_bounds(paint, phase);
+    lowering::write_uniforms(&all[bounds[group].clone()], geo, buffer)
+}
+
+/// The fusion partition of a phase: half-open ranges into [`passes_of`].
+///
+/// One group until a pass needs what the open draw cannot give it. `Space` is compared against
+/// the group's *first* pass, because the wrapper belongs to the group: two passes in different
+/// spaces cannot share one body.
+fn group_bounds(paint: &LayerPaint, phase: GroupPhase) -> Vec<std::ops::Range<usize>> {
+    let all = passes_of(paint, phase);
+    if all.is_empty() {
+        // A phase with no passes is still one (empty) group: the runner iterates
+        // `0..group_count` and a zero count would mean a draw that never happens.
+        return vec![0..0];
+    }
+    let mut bounds = Vec::new();
+    let mut start = 0usize;
+    for index in 1..all.len() {
+        let needs = all[index].needs();
+        let space_changed = all[index].space() != all[start].space();
+        // The composite phase binds the layer's content for every group, so a content read
+        // never forces a boundary there; in the other phases the content texture only exists
+        // outside the group being drawn.
+        let content_splits = needs.content && phase != GroupPhase::Composite;
+        if needs.isolate || content_splits || space_changed {
+            bounds.push(start..index);
+            start = index;
+        }
+    }
+    if start < all.len() {
+        bounds.push(start..all.len());
+    }
+    bounds
 }
 
 /// The passes of one phase, in paint order. Shape passes come first: their `resolve_geo`
@@ -178,6 +295,18 @@ fn passes_of<'a>(paint: &'a LayerPaint, phase: GroupPhase) -> Vec<&'a dyn Pass> 
             }),
     }
 }
+
+#[cfg(test)]
+#[path = "composition/test_support.rs"]
+mod test_support;
+
+#[cfg(test)]
+#[path = "composition/scheduler_tests.rs"]
+mod scheduler_tests;
+
+#[cfg(test)]
+#[path = "composition/naga_tests.rs"]
+mod naga_tests;
 
 #[cfg(test)]
 mod tests {

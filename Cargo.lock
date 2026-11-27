@@ -3528,6 +3528,7 @@ name = "riode-primitives"
 version = "0.2.0"
 dependencies = [
  "bon",
+ "naga",
  "riode-core",
  "riode-elements-macros",
  "rustc-hash 2.1.3",

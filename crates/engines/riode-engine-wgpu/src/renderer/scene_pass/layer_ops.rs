@@ -4,10 +4,16 @@ use super::imports::*;
 
 use super::layer_trace::{BeginLayerTrace, CompositeTrace, TargetTrace};
 use super::pass_state::{apply_scissor, erase_pass};
+use composite_chain::CompositeChain;
+pub(super) use end::CompositeEnd;
 use super::ScenePassExecutor;
+use riode_primitives::GroupPhase;
 
 #[path = "layer_ops/backdrop.rs"]
 mod backdrop;
+
+#[path = "layer_ops/composite_chain.rs"]
+mod composite_chain;
 
 #[path = "layer_ops/end.rs"]
 mod end;
