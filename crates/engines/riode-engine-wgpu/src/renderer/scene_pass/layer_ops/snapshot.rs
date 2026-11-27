@@ -24,21 +24,28 @@ impl<'a> ScenePassExecutor<'a> {
         mips: u32,
     ) {
         if mips > 0 {
-            self.downsample_backdrop(enc_ptr, slot);
+            self.downsample_backdrop(enc_ptr, slot, mips);
         }
     }
 
     /// One Gaussian downsample per level, level 0 to the deepest the chain asked for.
     ///
+    /// `mips` is the count `backdrop_mips` derived from the paint's declared sigma; levels
+    /// past it are allocated (the texture halves as far as it can) but never built, because
+    /// nothing asked to sample them.
+    ///
     /// The source level is chosen by binding that level's view, so a single pipeline serves
-    /// the whole chain. `mip_downsample.wgsl` carries the kernel: a 5-tap separable Gaussian
-    /// at `sigma = 0.6` source texels, which is what makes a level a blur rather than a
-    /// box average.
-    fn downsample_backdrop(&self, enc_ptr: *mut wgpu::CommandEncoder, slot: usize) {
+    /// the whole chain. `mip_downsample.wgsl` carries the kernel: `[1, 4, 6, 4, 1] / 16` at
+    /// one source-texel spacing, applied as a 5x5 product, whose unit variance plus the
+    /// sampler's reconstruction realises `CAPTURE_SIGMA` level-0 texels per doubling
+    /// (`capture_probe` is what keeps that constant honest). It is a Gaussian, which is what
+    /// makes a level a blur rather than the box average it replaced.
+    fn downsample_backdrop(&self, enc_ptr: *mut wgpu::CommandEncoder, slot: usize, mips: u32) {
         let Some(backdrop) = self.layers.backdrop(slot) else {
             return;
         };
-        for level in 0..backdrop.mip_views.len() {
+        let deepest = (mips as usize).min(backdrop.mip_views.len());
+        for level in 0..deepest {
             let Some(bg) = backdrop.mip_bgs.get(level) else {
                 continue;
             };

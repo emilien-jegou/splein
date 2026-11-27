@@ -64,16 +64,43 @@ impl ScenePassExecutor<'_> {
         }
     }
 
-    /// Chain depth for a backdrop capture: every level, down to a 1x1 mean.
+    /// The widest blur any of this paint's passes asks of the capture, in device px.
     ///
-    /// Level 0 stays the sharp capture and each following level adds `CAPTURE_SIGMA`, so the
-    /// pyramid answers *any* sigma a pass asks for through `blur_lod` -- the depth is a
-    /// property of the capture, not of one shader's blur radius. It also makes the top level
-    /// the capture's mean, which is exactly what `backdropAverageColor` reads; deriving the
-    /// depth from the widest declared sigma instead stopped the chain short of the mean and
-    /// let a 32x-downsample pass for it.
-    pub(super) fn backdrop_mips(target: LayerTarget) -> u32 {
-        crate::renderer::layers::max_mips(target.width, target.height)
+    /// `Chain::backdrop_sigma` is the contract, and it is the only thing that decides how
+    /// deep the chain has to be: a pass states the radius it samples at. Reach is not blur —
+    /// a lens that *samples* 40 px outward still reads one sharp texel per tap.
+    pub(super) fn backdrop_sigma(paint: &LayerPaint, content: &ResolvedRect, scale: f32) -> f32 {
+        let dpr = scale.max(f32::EPSILON);
+        let geo = Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0);
+        let geo = paint.resolve_shape_geo(geo);
+        [
+            paint.surface.as_ref(),
+            paint.after_children.as_ref(),
+            paint.composite.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|chain| chain.backdrop_sigma(&geo))
+        .fold(0.0, f32::max)
+            * dpr
+    }
+
+    /// Chain depth a `sw x sh` device-px capture needs in order to serve `sigma_px`.
+    ///
+    /// Level `k` represents `CAPTURE_SIGMA * 2^(k-1)` device px, so `blur_lod(sigma)` lands on
+    /// level `1 + log2(sigma / CAPTURE_SIGMA)` and the chain has to reach its ceiling. It is
+    /// capped by the capture's own halving limit rather than by the layer region's — the
+    /// snapshot keeps surface dimensions while the content target may be region-sized, so
+    /// sizing the chain off the region stopped it short of the radii the surface could carry
+    /// (and short of its deepest level, which is what a caller wanting the capture's mean
+    /// reads; a 484 px-wide card on a 1024 px surface got 9 levels for a 4-level-deep
+    /// texture).
+    pub(super) fn backdrop_mips(sw: u32, sh: u32, sigma_px: f32) -> u32 {
+        if sigma_px <= riode_primitives::CAPTURE_SIGMA {
+            return 0;
+        }
+        let levels = 1.0 + (sigma_px / riode_primitives::CAPTURE_SIGMA).log2();
+        (levels.ceil().max(0.0) as u32).min(crate::renderer::layers::max_mips(sw, sh))
     }
 
     /// Whether a layer containing this paint must capture its parent.
@@ -126,5 +153,45 @@ impl ScenePassExecutor<'_> {
                 }),
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The chain has to reach the radius a pass declares, and stop at the capture's limit.
+    ///
+    /// It used to be sized by the *layer region* while the snapshot texture kept surface
+    /// dimensions, so a small card on a large surface allocated its chain from the card and
+    /// `blur_lod` quietly saturated at whatever the card's halving limit was.
+    #[test]
+    fn the_chain_reaches_the_declared_radius() {
+        // Nothing asked for: level 0 only.
+        assert_eq!(ScenePassExecutor::backdrop_mips(1024, 760, 0.0), 0);
+        assert_eq!(
+            ScenePassExecutor::backdrop_mips(1024, 760, riode_primitives::CAPTURE_SIGMA),
+            0
+        );
+        // `frost: 20` at dpr 1 is sigma 7: level 1 + log2(7 / 1.61) = 3.12, so four levels.
+        assert_eq!(ScenePassExecutor::backdrop_mips(1024, 760, 7.0), 4);
+        // More radius never means fewer levels.
+        let mut last = 0;
+        for sigma in [2.0f32, 4.0, 7.0, 16.0, 32.0, 64.0, 128.0] {
+            let mips = ScenePassExecutor::backdrop_mips(1024, 760, sigma);
+            assert!(mips >= last, "sigma {sigma} asked for {mips} levels after {last}");
+            last = mips;
+        }
+        // A small card on a big surface is no longer the constraint.
+        assert!(
+            ScenePassExecutor::backdrop_mips(1024, 760, 400.0)
+                > crate::renderer::layers::max_mips(60, 60),
+            "a 60 px region capped the chain of a 1024 px capture"
+        );
+        // And the capture's own halving limit caps it.
+        assert_eq!(
+            ScenePassExecutor::backdrop_mips(4, 4, 1e6),
+            crate::renderer::layers::max_mips(4, 4)
+        );
     }
 }

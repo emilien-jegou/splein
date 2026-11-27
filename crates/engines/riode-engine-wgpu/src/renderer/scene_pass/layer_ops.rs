@@ -87,12 +87,19 @@ impl<'a> ScenePassExecutor<'a> {
                 });
             Some(cache.id)
         });
+        // The chain depth is a property of the capture and of the widest radius this paint
+        // asks for, not of the layer region: computed once, used both to allocate the
+        // snapshot's levels and to build them.
+        let mips = if needs_backdrop {
+            Self::backdrop_mips(
+                self.sw,
+                self.sh,
+                Self::backdrop_sigma(paint, content, self.scale),
+            )
+        } else {
+            0
+        };
         if cached.is_none() {
-            let mips = if needs_backdrop {
-                Self::backdrop_mips(target)
-            } else {
-                0
-            };
             self.ensure_layer_slot(slot, needs_backdrop, target, mips);
         }
         self.trace_begin_layer(slot, needs_backdrop, region, content);
@@ -102,7 +109,6 @@ impl<'a> ScenePassExecutor<'a> {
             self.copy_backdrop(enc_ptr, slot, &snapshot);
             // The copy leaves the snapshot sharp and single-level; whatever the composite
             // asked for beyond that is built here, while the layer is still the innermost.
-            let mips = Self::backdrop_mips(target);
             self.prepare_backdrop(enc_ptr, slot, mips);
             Some(slot)
         } else {
