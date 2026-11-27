@@ -1,0 +1,201 @@
+// Responsibility: What the baseline frost delivers per raster scale: a Gaussian of the radius
+// it asks for, smooth on a curved edge, with no seam anywhere in the panel body.
+
+use riode::foundation::{Chain, Color, DamageRegion, LayerPaint, Pass, Point, ResolvedRect};
+use riode::scene::command::{LayerId, SceneCommand};
+use riode::scene::scene::Scene;
+use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
+use riode_primitives::{Fill, Glass};
+
+/// The demo's surface, logical px.
+const SURFACE: (f32, f32) = (1024.0, 760.0);
+/// The orb behind the card, logical px: a disc, so its blurred edge is curved.
+const ORB: (f32, f32, f32) = (250.0, 300.0, 120.0);
+/// The `frost 20` tile of `examples/liquid_glass`, logical px.
+const CARD: (f32, f32, f32, f32) = (16.0, 250.0, 484.0, 84.0);
+const FROST: f32 = 20.0;
+
+fn full_damage(w: u32, h: u32) -> DamageRegion {
+    let mut damage = DamageRegion::new();
+    damage.push(ResolvedRect::new(0.0, 0.0, w as f32, h as f32));
+    damage
+}
+
+fn rect(x: f32, y: f32, w: f32, h: f32) -> ResolvedRect {
+    ResolvedRect::new(x, y, w, h)
+}
+
+/// The demo's tile over the orb, its handles taken from `examples/liquid_glass/view.rs`.
+fn scene(frost: f32, orb: bool) -> Scene {
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(rect(0.0, 0.0, SURFACE.0, SURFACE.1), Point::ZERO);
+    chunk.push(SceneCommand::DrawSurface {
+        rect: rect(0.0, 0.0, SURFACE.0, SURFACE.1),
+        extent: rect(0.0, 0.0, SURFACE.0, SURFACE.1),
+        paint: LayerPaint {
+            surface: Some(Fill::solid(0x11131C).into()),
+            ..LayerPaint::default()
+        },
+    });
+    if orb {
+        let mut paint = LayerPaint {
+            surface: Some(Fill::solid(0xFF8C00).into()),
+            ..LayerPaint::default()
+        };
+        paint.shape = Some(riode_primitives::Shape::rounded(ORB.2 * 0.5));
+        chunk.push(SceneCommand::DrawSurface {
+            rect: rect(ORB.0 - ORB.2 * 0.5, ORB.1 - ORB.2 * 0.5, ORB.2, ORB.2),
+            extent: rect(ORB.0 - ORB.2 * 0.5, ORB.1 - ORB.2 * 0.5, ORB.2, ORB.2),
+            paint,
+        });
+    }
+    chunk.push(SceneCommand::BeginLayer {
+        id: LayerId(1),
+        rect: rect(CARD.0, CARD.1, CARD.2, CARD.3),
+        extent: rect(CARD.0, CARD.1, CARD.2, CARD.3),
+        paint: LayerPaint {
+            composite: Some(Chain::from_boxes(vec![Box::new(
+                Glass::builder()
+                    .light_angle(-45.0)
+                    .light_intensity(0.8)
+                    .refraction(60.0)
+                    .depth(48.0)
+                    .dispersion(30.0)
+                    .frost(frost)
+                    .splay(0.0)
+                    .build(),
+            ) as Box<dyn Pass>])),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::DrawSurface {
+        rect: rect(CARD.0, CARD.1, CARD.2, CARD.3),
+        extent: rect(CARD.0, CARD.1, CARD.2, CARD.3),
+        paint: LayerPaint {
+            surface: Some(Fill::solid(Color::hex_alpha(0xFFFFFF, 0.0)).into()),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
+    scene.push_chunk(chunk);
+    scene
+}
+
+/// Renders at raster scale `d`; scene rects are logical, the renderer applies the density.
+fn render(frost: f32, orb: bool, d: f32) -> (Vec<u8>, usize) {
+    let (w, h) = ((SURFACE.0 * d) as u32, (SURFACE.1 * d) as u32);
+    let pixels = pollster::block_on(async {
+        let gpu = WgpuContext::init_headless(w, h).await.expect("headless gpu");
+        let mut renderer = WgpuRenderer::new(gpu);
+        renderer.set_scale(d);
+        let mut readback = ReadbackBuffer::new();
+        renderer
+            .render_scene_offscreen(&scene(frost, orb), Color::hex(0x11131C), &full_damage(w, h))
+            .expect("render");
+        readback.readback_rgba8(&renderer.gpu()).expect("readback")
+    });
+    (pixels, w as usize)
+}
+
+fn px(pixels: &[u8], width: usize, x: usize, y: usize) -> [u8; 4] {
+    let s = &pixels[(y * width + x) * 4..][..4];
+    [s[0], s[1], s[2], s[3]]
+}
+
+/// The card's body, device px, clear of the 20 px rim band that is meant to have structure.
+fn body(d: f32) -> (usize, usize, usize, usize) {
+    let inset = (20.0 * d) as usize;
+    (
+        (CARD.0 * d) as usize + inset,
+        ((CARD.0 + CARD.2) * d) as usize - inset,
+        (CARD.1 * d) as usize + inset,
+        ((CARD.1 + CARD.3) * d) as usize - inset,
+    )
+}
+
+/// Max `|p - mean(4-neighbours)|`, and where it is.
+///
+/// This is the metric a grid shows up in. A smooth blur's surface is locally flat: a Gaussian
+/// of any radius keeps this to the 8-bit rounding of its own gradient. A single bilinear tap of
+/// a coarse level reconstructs the level piecewise linearly, so on a *curved* edge the arc
+/// carries a ripple with the level's period -- invisible on the vertical step that an
+/// axis-aligned probe uses, and exactly what "a grid of a few pixels" is.
+fn laplacian(pixels: &[u8], width: usize, d: f32) -> (i32, usize, usize) {
+    let (x0, x1, y0, y1) = body(d);
+    let at = |x: usize, y: usize| px(pixels, width, x, y)[0] as f32;
+    let mut worst = (0i32, 0usize, 0usize);
+    for y in (y0 + 1)..(y1 - 1) {
+        for x in (x0 + 1)..(x1 - 1) {
+            let ring = (at(x - 1, y) + at(x + 1, y) + at(x, y - 1) + at(x, y + 1)) / 4.0;
+            let value = (at(x, y) - ring).abs().round() as i32;
+            if value > worst.0 {
+                worst = (value, x, y);
+            }
+        }
+    }
+    worst
+}
+
+/// The frost must be smooth at every raster scale, on the demo's own tile.
+#[test]
+fn the_frost_is_smooth_on_a_curved_edge_at_every_scale() {
+    for d in [1.0, 2.0, 3.0] {
+        let sharp = render(0.0, true, d);
+        let frosted = render(FROST, true, d);
+        let (value, x, y) = laplacian(&frosted.0, frosted.1, d);
+        let (control, ..) = laplacian(&sharp.0, sharp.1, d);
+        println!("density {d}: frost {value} at ({x}, {y}), sharp {control}");
+        assert!(
+            control > 8,
+            "density {d}: the unfrosted card has a {control}-code Laplacian, so this probe is \
+             not looking at a blurred edge at all"
+        );
+        assert!(
+            value <= 8,
+            "density {d}: the frosted body carries a {value}-code Laplacian at ({x}, {y}) \
+             against {control} unfrosted: the panel is a grid, not a blur"
+        );
+    }
+}
+
+
+/// The radius the frost delivers must be the one it asks for.
+///
+/// `frost * 0.35` logical px of Gaussian is the reference's `ImageFilter.blur` radius, and
+/// `blur_lod` picks the level by that sigma. A Gaussian's 10-90 % width is `2.563 sigma`, so
+/// the width of the orb's blurred arc is the measurement. The tolerance is wide because the
+/// shader blurs in linear light while the readback is encoded: that reads 10-25 % narrower in
+/// the 8-bit frame.
+#[test]
+fn the_frost_delivers_the_radius_it_asks_for() {
+    for d in [1.0, 2.0] {
+        let frosted = render(FROST, true, d);
+        let width = frosted.1;
+        let y = (ORB.1 * d) as usize;
+        let (x0, x1, ..) = body(d);
+        let profile: Vec<f32> = (x0..x1)
+            .map(|x| px(&frosted.0, width, x, y)[0] as f32)
+            .collect();
+        let low = profile.iter().copied().fold(255.0, f32::min);
+        let high = profile.iter().copied().fold(0.0, f32::max);
+        let measured = ramp_width(&profile, low, high).unwrap_or(0.0);
+        let sigma = FROST * 0.35 * d;
+        let expected = 2.563 * sigma;
+        println!("density {d}: 10-90 width {measured:.1} px, sigma {sigma:.1} wants {expected:.1}");
+        assert!(
+            measured >= expected * 0.6 && measured <= expected * 1.6,
+            "density {d}: the frost delivered a {measured:.1} px 10-90 width for a {sigma:.1} px \
+             sigma, which wants {expected:.1}"
+        );
+    }
+}
+
+/// The width of the first rising edge, from 10 % to 90 % of the profile's own range.
+fn ramp_width(profile: &[f32], low: f32, high: f32) -> Option<f32> {
+    let ten = low + (high - low) * 0.1;
+    let ninety = low + (high - low) * 0.9;
+    let start = (1..profile.len())
+        .find(|index| profile[index - 1] <= ten && profile[*index] > ten)?;
+    let end = (start..profile.len()).find(|index| profile[*index] >= ninety)?;
+    Some((end - start) as f32)
+}
