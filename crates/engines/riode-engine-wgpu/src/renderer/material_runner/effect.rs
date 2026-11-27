@@ -31,6 +31,8 @@ impl<'a> MaterialRunner<'a> {
         /// Whether this is the chain's last group: only that one lands on the target.
         last: bool,
     ) {
+        let started = encode_census::timer();
+        encode_census::material();
         let (signature, composed) = materials.compose(paint, GroupPhase::Composite, group);
         let entry = materials.get_or_create_effect(EffectPipelineSpec {
             device: &self.gpu.device,
@@ -97,6 +99,7 @@ impl<'a> MaterialRunner<'a> {
         if let Some(bg) = accumulated_bg {
             kept.push(bg);
         }
+        encode_census::record(started, encode_census::material_sink);
     }
     #[allow(clippy::too_many_arguments)]
     fn upload_effect_data(
@@ -191,12 +194,16 @@ impl<'a> MaterialRunner<'a> {
                 }),
             });
         }
-        self.gpu
+        let started = encode_census::timer();
+        encode_census::bind_group();
+        let group = self.gpu
             .device
             .create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("riode-effect-g1-bg"),
                 layout: &entry.tex_bind_layout,
                 entries: &entries,
-            })
+            });
+        encode_census::record(started, encode_census::bind_group_sink);
+        group
     }
 }

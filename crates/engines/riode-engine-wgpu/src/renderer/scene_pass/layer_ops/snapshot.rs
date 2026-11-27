@@ -1,6 +1,7 @@
 // Responsibility: Post-copy preparation of a layer's backdrop snapshot: the Gaussian level chain
 // recorded between the snapshot copy and the composite that samples it.
 
+use super::super::encode_census;
 use super::super::pass_state::erase_pass;
 use super::super::ScenePassExecutor;
 
@@ -48,12 +49,14 @@ impl<'a> ScenePassExecutor<'a> {
         let Some(backdrop) = self.layers.backdrop(slot) else {
             return;
         };
+        let started = encode_census::timer();
         let deepest = (mips as usize).min(backdrop.mip_views.len());
         for level in 0..deepest {
             let Some(bg) = backdrop.mip_bgs.get(level) else {
                 continue;
             };
             let attachment = [Some(overwrite_attachment(&backdrop.mip_views[level]))];
+            encode_census::pyramid_pass();
             // SAFETY: as above: one pass per level, closed before the encoder is reused.
             let mut pass = unsafe {
                 (&mut *enc_ptr).begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -70,6 +73,7 @@ impl<'a> ScenePassExecutor<'a> {
             // SAFETY: the pass is finished with before the encoder is reused.
             let _ = unsafe { erase_pass(pass) };
         }
+        encode_census::record(started, encode_census::pyramid_sink);
     }
 }
 

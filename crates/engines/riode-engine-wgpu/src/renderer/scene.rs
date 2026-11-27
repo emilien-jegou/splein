@@ -126,6 +126,7 @@ impl WgpuRenderer {
             present_view,
             measure_renderer_timing,
         );
+        self.last_encode = encode_census::enabled().then(encode_census::take);
 
         riode::runtime::frame_trace::event(
             "raster.end",
@@ -244,9 +245,16 @@ impl WgpuRenderer {
             pass.draw(0..6, 0..1);
         }
 
+        let started = encode_census::timer();
         self.buffers.flush_material(&self.gpu.queue);
         self.buffers.flush_layer_uniforms(&self.gpu.queue);
-        self.gpu.queue.submit(Some(enc.finish()));
+        encode_census::record(started, encode_census::flush_sink);
+        let started = encode_census::timer();
+        let finished = enc.finish();
+        encode_census::record(started, encode_census::finish_sink);
+        let started = encode_census::timer();
+        self.gpu.queue.submit(Some(finished));
+        encode_census::record(started, encode_census::submit_sink);
         encode_submit_started
             .map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64)
     }

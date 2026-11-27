@@ -123,6 +123,7 @@ impl ScenePassExecutor<'_> {
     ) {
         let sw = target.width;
         let sh = target.height;
+        let started = encode_census::timer();
         self.layers.ensure_slot(FilterSlotSpec {
             device: &self.gpu.device,
             filter_layout: &self.pipes.filter_layout,
@@ -134,6 +135,7 @@ impl ScenePassExecutor<'_> {
             mips: 0,
             mip: None,
         });
+        encode_census::record(started, encode_census::targets_sink);
         if needs_backdrop {
             // The snapshot keeps surface dimensions and origin: backdrop
             // effects sample it in absolute device coordinates, while the

@@ -1,5 +1,6 @@
 // Responsibility: Bounded backdrop snapshots for isolated layers.
 
+use super::super::encode_census;
 use super::super::imports::*;
 use super::super::layer_trace::{BackdropCopyTrace, TargetTrace};
 use super::super::ScenePassExecutor;
@@ -61,6 +62,8 @@ impl<'a> ScenePassExecutor<'a> {
         // by the reach its passes declare, and the chain's own kernel footprint is smaller:
         // `backdrop_snapshot_isolation` renders a card after an opposite-coloured page and
         // fails if any of that history reaches a pixel.
+        let started = encode_census::timer();
+        encode_census::copy();
         // SAFETY: `enc_ptr` is borrowed mutably for this call only; no other
         // encoder reference is live at this point.
         unsafe {
@@ -84,5 +87,6 @@ impl<'a> ScenePassExecutor<'a> {
                 },
             );
         }
+        encode_census::record(started, encode_census::copy_sink);
     }
 }

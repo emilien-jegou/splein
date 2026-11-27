@@ -5,6 +5,7 @@ pub(crate) mod material_runner;
 pub(crate) mod readback;
 pub(crate) mod scene_pass;
 
+mod encode_census;
 mod frame_coverage;
 mod init;
 mod present;
@@ -28,6 +29,7 @@ mod imports {
         create_pipelines, GlyphVertex, ImageVertex, Pipelines, RectVertex,
     };
     pub(super) use crate::renderer::buffers::StagingBuffers;
+    pub(super) use crate::renderer::encode_census;
     pub(super) use crate::renderer::frame_coverage::FrameCoverage;
     pub(super) use crate::renderer::layers::LayerPool;
     pub(super) use crate::renderer::scene_pass::ScenePassExecutor;
@@ -44,6 +46,8 @@ mod imports {
 
 use self::imports::*;
 pub use readback::ReadbackBuffer;
+pub use encode_census::EncodeCensus;
+pub use encode_census::set_enabled as set_encode_census_enabled;
 pub use verify::FrameVerify;
 
 pub struct WgpuRenderer {
@@ -71,6 +75,8 @@ pub struct WgpuRenderer {
     pub(crate) last_census: Option<PlanCensus>,
     /// What the last frame's passes needed versus what it wrote (see `frame_coverage.rs`).
     pub(crate) last_coverage: SourceCoverage,
+    /// What the last frame's encoding did, when collection was on (see `encode_census.rs`).
+    pub(crate) last_encode: Option<EncodeCensus>,
     pub(crate) materials: MaterialPipelineCache,
     scroll_scratch: wgpu::Texture,
     /// GPU byte booking for the texture whose handle this struct owns. Driver
@@ -115,6 +121,15 @@ impl WgpuRenderer {
     #[must_use]
     pub fn last_coverage(&self) -> SourceCoverage {
         self.last_coverage
+    }
+
+    /// What the last frame's encoding did, or `None` when collection is off.
+    ///
+    /// Diagnostic, and the only way to tell a frame that is slow because it began two hundred render
+    /// passes from one that is slow because two passes are enormous.
+    #[must_use]
+    pub fn last_encode_census(&self) -> Option<EncodeCensus> {
+        self.last_encode
     }
 
     /// The census of the last recorded frame, or `None` when recording is off.

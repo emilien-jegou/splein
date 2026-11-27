@@ -1,0 +1,91 @@
+// Responsibility: Printing the workload baseline table.
+
+use crate::workload_scene::Totals;
+use riode_engine_wgpu::EncodeCensus;
+
+/// Prints the collected counters. Every per-frame figure is a mean over the measured frames, and
+/// every `us` line is CPU time the renderer attributed to that phase. `us` takes nanoseconds.
+pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovered: (f32, f32)) {
+    let frames = totals.frames.max(1) as f64;
+    println!("\n=== renderer workload baseline — arm: {arm} ===");
+    println!(
+        "scene: {} glass cards + {} shadows, {} frames (+{} warm-up), {}x{}",
+        crate::workload_scene::cards(),
+        crate::workload_scene::cards(),
+        totals.frames,
+        crate::workload_scene::WARMUP,
+        crate::common::WIDTH,
+        crate::common::HEIGHT
+    );
+    us("scene_build (CPU)", totals.mean(totals.scene_build_ns));
+    us("upload (CPU)", totals.mean(totals.upload_cpu_ns));
+    us("encode+submit (CPU)", totals.mean(totals.encode_submit_cpu_ns));
+    us(
+        "renderer total (CPU)",
+        totals.mean(
+            totals.scene_build_ns + totals.upload_cpu_ns + totals.encode_submit_cpu_ns,
+        ),
+    );
+    count("ops / frame", totals.mean(totals.scene_ops));
+    count("rect vertices / frame", totals.mean(totals.rect_vertices));
+    count("uploaded bytes / frame", totals.mean(totals.uploaded_bytes));
+    fixed("chunk cache hits / frame", totals.mean(totals.chunk_hits));
+    fixed("chunk cache misses / frame", totals.mean(totals.chunk_misses));
+    fixed("passes / frame", census.passes as f64 / frames);
+    fixed(
+        "of which pyramid passes",
+        census.pyramid_passes as f64 / frames,
+    );
+    fixed("snapshot copies / frame", census.copies as f64 / frames);
+    fixed("effect draws / frame", census.materials as f64 / frames);
+    fixed(
+        "target rebuilds / frame",
+        census.target_rebuilds as f64 / frames,
+    );
+    us("  in start_pass", census.start_pass_ns as f64 / frames);
+    us(
+        "  in snapshot copy",
+        census.copy_ns as f64 / frames,
+    );
+    us(
+        "  ensuring layer targets",
+        census.targets_ns as f64 / frames,
+    );
+    us(
+        "  in backdrop pyramids",
+        census.pyramid_ns as f64 / frames,
+    );
+    us("  in uniform flush", census.flush_ns as f64 / frames);
+    us(
+        "  in encoder finish",
+        census.finish_ns as f64 / frames,
+    );
+    us(
+        "  in queue.submit",
+        census.submit_ns as f64 / frames,
+    );
+    fixed("  bind groups / frame", census.bind_groups as f64 / frames);
+    us(
+        "  creating bind groups",
+        census.bind_groups_ns as f64 / frames,
+    );
+    us(
+        "  in effect draws",
+        census.materials_ns as f64 / frames,
+    );
+    println!("{:<28} {:>12.0} px2", "intermediate uncovered (sum)", uncovered.0);
+    println!("{:<28} {:>12.0} px2", "frame uncovered (sum)", uncovered.1);
+    println!();
+}
+
+fn us(label: &str, value: f64) {
+    println!("{label:<28} {:>12.1} us", value / 1000.0);
+}
+
+fn count(label: &str, value: f64) {
+    println!("{label:<28} {:>12}", value as u64);
+}
+
+fn fixed(label: &str, value: f64) {
+    println!("{label:<28} {value:>12.2}");
+}

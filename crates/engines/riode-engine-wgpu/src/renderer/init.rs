@@ -133,6 +133,7 @@ impl WgpuRenderer {
             plan_recording: std::env::var_os("RIODE_TRACE_FRAME").is_some(),
             last_census: None,
             last_coverage: SourceCoverage::default(),
+            last_encode: None,
             materials: MaterialPipelineCache::default(),
             scroll_scratch,
             gpu_bytes,

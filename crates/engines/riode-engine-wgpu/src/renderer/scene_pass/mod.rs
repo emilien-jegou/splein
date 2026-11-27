@@ -2,6 +2,7 @@
 
 mod imports {
     pub(super) use crate::command::{Batch, Op};
+    pub(super) use crate::renderer::encode_census;
     pub(super) use crate::context::WgpuContext;
     pub(super) use crate::glyph::atlas::GlyphAtlas;
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
@@ -53,6 +54,7 @@ fn begin_scene_pass<'a>(
     load: wgpu::LoadOp<wgpu::Color>,
     ortho_offset: u32,
 ) -> DrawState<'a> {
+    encode_census::pass();
     // SAFETY: `enc_ptr` is exclusively borrowed; the pass ends before the
     // encoder is touched again.
     let init_pass = unsafe {

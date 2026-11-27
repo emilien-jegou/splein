@@ -34,6 +34,8 @@ pub(super) fn start_pass<'p>(
         target,
         load,
     } = pass;
+    let started = encode_census::timer();
+    encode_census::pass();
     let view = match which {
         PassTarget::Real => layers
             .stack
@@ -44,7 +46,13 @@ pub(super) fn start_pass<'p>(
             .scratch_slot(depth, parity)
             .map_or(&gpu.persistent_view, |slot| &slot.render_view),
     };
-    let ortho = buffers.alloc_ortho(target.width, target.height, target.origin)?;
+    let ortho = match buffers.alloc_ortho(target.width, target.height, target.origin) {
+        Some(ortho) => ortho,
+        None => {
+            encode_census::record(started, encode_census::start_pass_sink);
+            return None;
+        }
+    };
     // SAFETY: `enc` is exclusively borrowed for this call; the returned pass is closed
     // before the encoder is touched again, and every referent outlives it.
     let pass = unsafe {
@@ -63,6 +71,7 @@ pub(super) fn start_pass<'p>(
             timestamp_writes: None,
         })
     };
+    encode_census::record(started, encode_census::start_pass_sink);
     // SAFETY: lifetimes are erased by design; the pass is dropped before the encoder is
     // submitted.
     Some((unsafe { erase_pass(pass) }, ortho))
