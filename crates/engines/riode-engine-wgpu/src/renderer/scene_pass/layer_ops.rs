@@ -106,7 +106,8 @@ impl<'a> ScenePassExecutor<'a> {
 
         let backdrop = if needs_backdrop {
             let snapshot = Self::backdrop_rect(paint, region, content, self.scale);
-            self.copy_backdrop(enc_ptr, slot, &snapshot);
+            let margin = (snapshot.width - content.width).max(0.0) * 0.5;
+            self.copy_backdrop(enc_ptr, slot, &snapshot, margin);
             // The copy leaves the snapshot sharp and single-level; whatever the composite
             // asked for beyond that is built here, while the layer is still the innermost.
             self.prepare_backdrop(enc_ptr, slot, mips);

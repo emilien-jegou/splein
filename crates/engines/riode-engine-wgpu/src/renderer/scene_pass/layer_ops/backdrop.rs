@@ -10,6 +10,7 @@ impl<'a> ScenePassExecutor<'a> {
         enc_ptr: *mut wgpu::CommandEncoder,
         backdrop_slot: usize,
         region: &ResolvedRect,
+        margin: f32,
     ) {
         let parent_tex = match self.layers.stack.last() {
             Some(layer) => &self.layers.pool[layer.slot].texture,
@@ -52,9 +53,14 @@ impl<'a> ScenePassExecutor<'a> {
                 slot: backdrop_slot,
                 origin: (dx, dy),
                 extent: (width, height),
-                margin: 0.0,
+                margin,
             });
         }
+        // Only the region is written; the rest of the surface-sized snapshot keeps whatever
+        // this recycled slot held. That is safe *because* the region is the layer's rect grown
+        // by the reach its passes declare, and the chain's own kernel footprint is smaller:
+        // `backdrop_snapshot_isolation` renders a card after an opposite-coloured page and
+        // fails if any of that history reaches a pixel.
         // SAFETY: `enc_ptr` is borrowed mutably for this call only; no other
         // encoder reference is live at this point.
         unsafe {
