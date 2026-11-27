@@ -20,6 +20,7 @@ impl WgpuRenderer {
         scene: &Scene,
         stale: &[ResolvedRect],
         options: RasterOptions<'_>,
+        coverage: &mut FrameCoverage,
     ) -> Option<u64> {
         let RasterOptions {
             clear,
@@ -113,6 +114,7 @@ impl WgpuRenderer {
                 continue;
             }
             let clips = repaint_clips(chunk, repaint, clear);
+            coverage.record_chunk(chunk, &clips);
             self.rasterize_one(chunk, &clips);
         }
         scene_build_started.map(|started| started.elapsed().as_nanos().min(u64::MAX as u128) as u64)

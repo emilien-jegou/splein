@@ -2,9 +2,9 @@
 
 use super::super::imports::*;
 
-/// Whether this chunk holds a layer whose output depends on texels it does not own.
+/// One layer in a chunk's op stream whose output depends on texels it does not own.
 ///
-/// Two kinds, and the second one was missing:
+/// Two kinds, and the second one was missing until it broke a demo:
 ///
 /// - a pass that samples the parent capture (`LayerPaint::reads_backdrop`) reads backdrop outside
 ///   the layer's own box — a frost kernel taps past the silhouette, a lens compresses the
@@ -12,23 +12,71 @@ use super::super::imports::*;
 /// - a pass that samples its own content at a distance reads neighbouring *content* texels. The
 ///   content target is cleared to transparent everywhere at `BeginLayer` and painted only under the
 ///   current clip, so a partial repaint leaves the sampled neighbours transparent where a full
-///   redraw had content. The difference lands on pixels *inside* the clip, and nothing else in the
-///   engine noticed it.
+///   redraw had content. `tests/damage_content_reach.rs` is the probe for that one.
 ///
-/// Both are declared through `Pass::reach`, so both are one question here: does anything in this
-/// chunk read at a distance? `tests/damage_content_reach.rs` is the probe for the second kind.
-pub(crate) fn reads_at_a_distance(chunk: &riode::scene::SceneChunk) -> bool {
-    chunk.commands.iter().any(|command| match command {
-        SceneCommand::BeginLayer { extent, paint, .. } => {
-            if paint.reads_backdrop() {
-                return true;
+/// Both kinds are declared through `Pass::reach`, so both are one question here.
+pub(crate) struct Dependency {
+    /// The layer's paint box: the region its output covers, and the region its own content target
+    /// is populated in.
+    pub(crate) region: ResolvedRect,
+    /// `region` grown by the passes' declared sampling reach: every texel whose change can alter
+    /// this layer's output, and every texel it needs written before it runs.
+    pub(crate) footprint: ResolvedRect,
+    /// Whether any pass samples the parent capture, so the read reaches outside `region`.
+    pub(crate) backdrop: bool,
+    /// Whether the layer sits inside another layer, so the texture it samples is an intermediate
+    /// this frame must paint rather than the frame target, which is loaded.
+    pub(crate) nested: bool,
+}
+
+/// Every layer in `chunk` whose output reads texels beyond the fragment it writes, in paint order.
+pub(crate) fn dependencies(chunk: &riode::scene::SceneChunk) -> Vec<Dependency> {
+    let mut found = Vec::new();
+    let mut depth = 0usize;
+    for command in chunk.commands.iter() {
+        match command {
+            SceneCommand::BeginLayer {
+                extent, paint, ..
+            } => {
+                let backdrop = paint.reads_backdrop();
+                let geo = Geo::new(extent.width, extent.height, [0.0; 4], 0.0);
+                let insets = paint.sampling_insets(&geo);
+                if backdrop || insets != Outsets::ZERO {
+                    let region = paint_box(extent);
+                    found.push(Dependency {
+                        region,
+                        footprint: if insets == Outsets::ZERO {
+                            region
+                        } else {
+                            extent.outset(insets)
+                        },
+                        backdrop,
+                        nested: depth > 0,
+                    });
+                }
+                depth += 1;
             }
-            let geo = Geo::new(extent.width, extent.height, [0.0; 4], 0.0);
-            let insets = paint.sampling_insets(&geo);
-            insets != Outsets::ZERO
+            SceneCommand::EndLayer { .. } => depth = depth.saturating_sub(1),
+            _ => {}
         }
-        _ => false,
-    })
+    }
+    found
+}
+
+/// Whether this chunk holds a layer whose output depends on texels it does not own.
+pub(crate) fn reads_at_a_distance(chunk: &riode::scene::SceneChunk) -> bool {
+    !dependencies(chunk).is_empty()
+}
+
+/// The paint box of a layer, floor/ceil-ed out to whole logical px so a fractional box cannot leave
+/// its last column out of a scissor or a coverage test.
+fn paint_box(extent: &ResolvedRect) -> ResolvedRect {
+    ResolvedRect::new(
+        extent.x.floor(),
+        extent.y.floor(),
+        extent.width.ceil(),
+        extent.height.ceil(),
+    )
 }
 
 /// Widens `damage` to the bounds of every chunk this frame replays unclipped.

@@ -63,6 +63,12 @@ impl WgpuRenderer {
 
         let setup = self.begin_frame(scene, damage, base_color);
         let measure_renderer_timing = riode::runtime::renderer_timing_enabled();
+        let mut coverage = FrameCoverage::new(ResolvedRect::new(
+            0.0,
+            0.0,
+            self.gpu.target.0 as f32 / self.scale,
+            self.gpu.target.1 as f32 / self.scale,
+        ));
         let scene_build_ns = self.rasterize_chunks(
             scene,
             &setup.stale,
@@ -71,9 +77,27 @@ impl WgpuRenderer {
                 repaint: &setup.repaint,
                 measure_renderer_timing,
             },
+            &mut coverage,
         );
+        // What every pass needed, checked against what the frame wrote. This is R1 of the roadmap:
+        // a partial frame is correct only if nothing read past the region painted into it.
+        coverage.audit(scene);
+        self.last_coverage = SourceCoverage {
+            intermediate_px: coverage.intermediate_px,
+            frame_px: coverage.frame_px,
+            first_defect: coverage.first_defect,
+        };
         let plan = self.batch.plan();
         self.reserve_material_rings();
+        riode::runtime::frame_trace::event(
+            "raster.coverage",
+            format_args!(
+                "intermediate_uncovered={:.1} frame_uncovered={:.1} first_defect={:?}",
+                self.last_coverage.intermediate_px,
+                self.last_coverage.frame_px,
+                self.last_coverage.first_defect,
+            ),
+        );
         riode::runtime::frame_trace::event(
             "raster.plan",
             format_args!(

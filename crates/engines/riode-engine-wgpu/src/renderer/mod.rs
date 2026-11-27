@@ -5,6 +5,7 @@ pub(crate) mod material_runner;
 pub(crate) mod readback;
 pub(crate) mod scene_pass;
 
+mod frame_coverage;
 mod init;
 mod present;
 mod scene;
@@ -26,10 +27,11 @@ mod imports {
         create_pipelines, GlyphVertex, ImageVertex, Pipelines, RectVertex,
     };
     pub(super) use crate::renderer::buffers::StagingBuffers;
+    pub(super) use crate::renderer::frame_coverage::FrameCoverage;
     pub(super) use crate::renderer::layers::LayerPool;
     pub(super) use crate::renderer::scene_pass::ScenePassExecutor;
     pub(super) use crate::report::{chain_levels_bytes, texture_bytes, GpuAllocation, GpuMemoryReport};
-    pub(super) use crate::PlanCensus;
+    pub(super) use crate::{PlanCensus, SourceCoverage};
     pub(super) use riode::foundation::{
         Color, DamageRegion, Geo, Outsets, Point, ResolvedRect,
     };
@@ -65,6 +67,8 @@ pub struct WgpuRenderer {
     pub(crate) plan_recording: bool,
     /// The last recorded frame's census, when recording was on.
     pub(crate) last_census: Option<PlanCensus>,
+    /// What the last frame's passes needed versus what it wrote (see `frame_coverage.rs`).
+    pub(crate) last_coverage: SourceCoverage,
     pub(crate) materials: MaterialPipelineCache,
     scroll_scratch: wgpu::Texture,
     /// GPU byte booking for the texture whose handle this struct owns. Driver
@@ -98,6 +102,17 @@ impl WgpuRenderer {
     /// turns it on for a frame and reads [`Self::last_census`]; the frame trace turns it on too.
     pub fn set_plan_recording(&mut self, on: bool) {
         self.plan_recording = on;
+    }
+
+    /// What the last frame's passes read outside the region it wrote.
+    ///
+    /// `intermediate_px > 0` is a defect: a pass sampled an intermediate texture outside the part of
+    /// it this frame painted, so it read transparent where it wanted content. `frame_px > 0` is
+    /// normal on a partial frame -- it records passes that read the frame target where this frame
+    /// wrote nothing, which is only legal because the damage plan said that region was unchanged.
+    #[must_use]
+    pub fn last_coverage(&self) -> SourceCoverage {
+        self.last_coverage
     }
 
     /// The census of the last recorded frame, or `None` when recording is off.

@@ -43,6 +43,27 @@ impl From<renderer::graph::Census> for PlanCensus {
     }
 }
 
+/// What the last frame's passes read outside the region it wrote.
+///
+/// The two numbers are deliberately separate, because only one of them is a defect:
+///
+/// - `intermediate_px` counts effect footprint that fell outside what this frame painted into an
+///   **intermediate** target. Intermediates are cleared to transparent before they are painted, so
+///   those texels were transparent where the pass wanted content. Non-zero means the frame is wrong
+///   on screen; a probe asserts it is zero.
+/// - `frame_px` counts footprint that fell outside what this frame painted into the **frame
+///   target**. That is legal only when the region was unchanged since the last frame, which is
+///   `DamagePlan`'s claim and no structural check can confirm it. Non-zero is normal on a partial
+///   frame, and `RIODE_VERIFY_FRAMES` is the instrument that confirms the claim.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SourceCoverage {
+    pub intermediate_px: f32,
+    pub frame_px: f32,
+    /// The first footprint that read past an intermediate, for the trace line and for probes that
+    /// want somewhere to look.
+    pub first_defect: Option<riode::foundation::ResolvedRect>,
+}
+
 use riode::render::BackendError;
 use std::sync::Arc;
 
