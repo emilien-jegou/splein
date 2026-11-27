@@ -167,6 +167,18 @@ fn glass_snell_shift(slope: f32, ior: f32) -> f32 {
     return (si * ct - ci * st) / max(ci * ct + si * st, 1e-4);
 }
 
+/// The displacement `refraction` asks for at `inside`, in device px, refracting through
+/// `ior`.
+///
+/// It is a function rather than an inline expression because the antialiasing needs the
+/// *derivative* of exactly this curve, and the three channels need it at three indices:
+/// one definition keeps all four consistent.
+fn glass_shift(inside: f32, band: f32, peak_shift: f32, peak_px: f32, ior: f32) -> f32 {
+    let e = clamp(inside / band, 0.0, 1.0);
+    let bend = glass_snell_shift(glass_bevel_slope(e, BEVEL_POWER), ior) * (1.0 - e);
+    return bend / max(peak_shift, 1e-4) * peak_px;
+}
+
 /// The backdrop at `position`, frosted by `sigma` device px, straight-alpha.
 ///
 /// `backdrop_blurred` is the engine's whole answer to "what is behind, blurred by this much":
