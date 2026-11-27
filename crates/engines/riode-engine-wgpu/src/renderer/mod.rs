@@ -31,7 +31,7 @@ mod imports {
     pub(super) use crate::report::{chain_levels_bytes, texture_bytes, GpuAllocation, GpuMemoryReport};
     pub(super) use crate::PlanCensus;
     pub(super) use riode::foundation::{
-        Color, DamageRegion, Geo, LayerPaint, Outsets, Point, ResolvedRect,
+        Color, DamageRegion, Geo, Outsets, Point, ResolvedRect,
     };
     pub(super) use riode::render::BackendError;
     pub(super) use riode::scene::scene::Scene;
@@ -65,12 +65,6 @@ pub struct WgpuRenderer {
     pub(crate) plan_recording: bool,
     /// The last recorded frame's census, when recording was on.
     pub(crate) last_census: Option<PlanCensus>,
-    /// The regions the last frame erased and repainted, in logical px.
-    ///
-    /// The damage after dependency widening: the exact set of pixels the frame rewrote. Read by
-    /// probes that hold the planner to its claim that a change costs its own footprint and no
-    /// more -- a claim that is invisible in the pixels, since repainting too much looks the same.
-    pub(crate) last_repaint: Vec<ResolvedRect>,
     pub(crate) materials: MaterialPipelineCache,
     scroll_scratch: wgpu::Texture,
     /// GPU byte booking for the texture whose handle this struct owns. Driver
@@ -104,12 +98,6 @@ impl WgpuRenderer {
     /// turns it on for a frame and reads [`Self::last_census`]; the frame trace turns it on too.
     pub fn set_plan_recording(&mut self, on: bool) {
         self.plan_recording = on;
-    }
-
-    /// The regions the last frame erased and repainted, in logical px.
-    #[must_use]
-    pub fn last_repaint(&self) -> &[ResolvedRect] {
-        &self.last_repaint
     }
 
     /// The census of the last recorded frame, or `None` when recording is off.

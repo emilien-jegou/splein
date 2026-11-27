@@ -2,141 +2,64 @@
 
 use super::super::imports::*;
 
-/// One layer in a chunk's op stream whose output depends on texels it does not own.
-pub(super) struct Dependency {
-    /// The layer's paint box, in logical px: the region its own output covers, and the region
-    /// its own content target is populated in.
-    pub(super) region: ResolvedRect,
-    /// `region` grown by [`LayerPaint::sampling_insets`]: every texel whose change can alter the
-    /// layer's output.
-    pub(super) footprint: ResolvedRect,
-    /// Whether any pass samples the parent capture, so the dependency reaches outside `region`.
-    pub(super) backdrop: bool,
-    /// Whether the layer sits inside another layer, so the texture it samples is an intermediate
-    /// this frame has to paint rather than last frame's target.
-    pub(super) nested: bool,
-}
-
-/// Every layer in `chunk` whose output reads texels beyond the fragment it writes.
+/// Whether this chunk holds a layer whose output depends on texels it does not own.
 ///
-/// Two questions, one answer. A pass that samples the parent capture makes the layer depend on
-/// backdrop outside its own box — a frost kernel taps past the silhouette, a lens compresses the
-/// surroundings into its rim band. A pass that samples its own content at a distance depends on
-/// neighbouring *content* texels instead. Both are declared by `Pass::reach`, so both are folded
-/// into `sampling_insets`, and both want the same thing from damage: the layer's box inside the
-/// clip. The difference is only what the clip has to contain.
+/// Two kinds, and the second one was missing:
 ///
-/// Layers that sample nothing at a distance are absent: a plain fill, a glyph run, an untransformed
-/// composite. They are correct under any clip that covers the pixels they write.
-pub(super) fn dependencies(chunk: &riode::scene::SceneChunk) -> Vec<Dependency> {
-    let mut found = Vec::new();
-    let mut depth = 0usize;
-    for command in chunk.commands.iter() {
-        match command {
-            SceneCommand::BeginLayer {
-                extent, paint, ..
-            } => {
-                let insets = sampling_insets(extent, paint);
-                let backdrop = paint.reads_backdrop();
-                if backdrop || insets != Outsets::ZERO {
-                    let region = paint_box(extent);
-                    found.push(Dependency {
-                        region,
-                        footprint: if insets == Outsets::ZERO {
-                            region
-                        } else {
-                            extent.outset(insets)
-                        },
-                        backdrop,
-                        nested: depth > 0,
-                    });
-                }
-                depth += 1;
+/// - a pass that samples the parent capture (`LayerPaint::reads_backdrop`) reads backdrop outside
+///   the layer's own box — a frost kernel taps past the silhouette, a lens compresses the
+///   surroundings into its rim band;
+/// - a pass that samples its own content at a distance reads neighbouring *content* texels. The
+///   content target is cleared to transparent everywhere at `BeginLayer` and painted only under the
+///   current clip, so a partial repaint leaves the sampled neighbours transparent where a full
+///   redraw had content. The difference lands on pixels *inside* the clip, and nothing else in the
+///   engine noticed it.
+///
+/// Both are declared through `Pass::reach`, so both are one question here: does anything in this
+/// chunk read at a distance? `tests/damage_content_reach.rs` is the probe for the second kind.
+pub(crate) fn reads_at_a_distance(chunk: &riode::scene::SceneChunk) -> bool {
+    chunk.commands.iter().any(|command| match command {
+        SceneCommand::BeginLayer { extent, paint, .. } => {
+            if paint.reads_backdrop() {
+                return true;
             }
-            SceneCommand::EndLayer { .. } => depth = depth.saturating_sub(1),
-            _ => {}
+            let geo = Geo::new(extent.width, extent.height, [0.0; 4], 0.0);
+            let insets = paint.sampling_insets(&geo);
+            insets != Outsets::ZERO
         }
-    }
-    found
+        _ => false,
+    })
 }
 
-/// The paint box of a layer, floor/ceil-ed out to whole logical px so a fractional box cannot
-/// leave its last column out of a scissor.
-fn paint_box(extent: &ResolvedRect) -> ResolvedRect {
-    ResolvedRect::new(
-        extent.x.floor(),
-        extent.y.floor(),
-        extent.width.ceil(),
-        extent.height.ceil(),
-    )
-}
-
-/// How far this paint reads outside each of its fragments.
-fn sampling_insets(extent: &ResolvedRect, paint: &LayerPaint) -> Outsets {
-    let geo = Geo::new(extent.width, extent.height, [0.0; 4], 0.0);
-    paint.sampling_insets(&geo)
-}
-
-/// The damage change that can reach this layer at all.
+/// Widens `damage` to the bounds of every chunk this frame replays unclipped.
 ///
-/// A backdrop reader is reachable from outside its box, so it triggers on the footprint. A pass
-/// that only samples its own content is reachable from inside the box: the texels it reads are its
-/// own children, and those live in `region`.
-fn trigger(dependency: &Dependency) -> ResolvedRect {
-    if dependency.backdrop {
-        dependency.footprint
-    } else {
-        dependency.region
-    }
-}
-
-/// The region that must repaint because of this layer.
+/// A chunk holding a distance-reading layer is rebuilt whole, so its entire bounds repaint — and
+/// repainting an effect layer composites it over whatever its parent target still holds. Unless the
+/// erase covers those bounds too, every such layer blends over its own previous output and the
+/// content accumulates: translucent text darkens, glass turns opaque. Expanding the damage keeps
+/// the erased set and the repainted set equal.
 ///
-/// A root backdrop reader samples the frame target, which is loaded: outside the repaint region it
-/// holds last frame's pixels, and those are still the right ones there, because the erase and the
-/// repaint cover the same region. So only its own box has to repaint.
-///
-/// A nested backdrop reader samples an intermediate target, and those are cleared to transparent at
-/// `BeginLayer` and then painted *under the current repaint clip*. Everything it taps outside that
-/// clip would be transparent, so the clip has to cover its whole footprint instead.
-///
-/// A content reader always lands on `region`: its own target is cleared everywhere and painted
-/// only inside its box, so texels outside the box are transparent in a full redraw too, and only
-/// the inside has to be in the clip.
-fn required_repaint(dependency: &Dependency) -> ResolvedRect {
-    if dependency.nested && dependency.backdrop {
-        dependency.footprint
-    } else {
-        dependency.region
-    }
-}
-
-/// Widens `damage` until every layer that depends on the changed region repaints.
-///
-/// Iterates to a fixpoint: adding a layer's box is itself a change that can bring another chunk's
-/// dependency into range.
-///
-/// The unit is the layer's own box, not the chunk it lives in. A chunk is a batching unit and says
-/// nothing about what depends on what — widening to `chunk.bounds` repainted every element batching
-/// happens to have put beside the effect, and a chunk is often the whole viewport.
-pub(crate) fn expand_sampling_dependencies(scene: &Scene, damage: &mut DamageRegion) {
+/// **The unit is the chunk, and that is deliberate.** A narrower version of this — widen to each
+/// layer's own box, or to the box grown by its declared sampling reach — repainted far less and
+/// looked correct in a probe, and it broke every demo: a hole appears in the frame as soon as the
+/// damage plan misses a region, because the backdrop an effect samples is then a mixture of this
+/// frame and the last one. The engine is not entitled to assume the plan is complete (an animated
+/// element's previous bounds depend on the diff, retained-layer bookkeeping and scroll shifts all
+/// landing together), and nothing measured said the repaint was the bottleneck. Repainting a
+/// viewport-sized chunk costs a fraction of a millisecond; a stale frame costs the product.
+pub(crate) fn expand_unclipped_rebuilds(scene: &Scene, damage: &mut DamageRegion) {
     loop {
         let mut grew = false;
         for chunk in &scene.chunks {
-            for dependency in dependencies(chunk) {
-                let reached = trigger(&dependency);
-                let known = damage.rects();
-                if known.iter().any(|rect| rect.contains_rect(&reached)) {
-                    continue;
-                }
-                if !known.iter().any(|rect| rect.overlaps(&reached)) {
-                    continue;
-                }
-                let repaint = required_repaint(&dependency);
-                if known.iter().any(|rect| rect.contains_rect(&repaint)) {
-                    continue;
-                }
-                damage.push(repaint);
+            if !reads_at_a_distance(chunk) {
+                continue;
+            }
+            let known = damage.rects();
+            if known.iter().any(|rect| rect.contains_rect(&chunk.bounds)) {
+                continue;
+            }
+            if known.iter().any(|rect| rect.overlaps(&chunk.bounds)) {
+                damage.push(chunk.bounds);
                 grew = true;
             }
         }
@@ -148,15 +71,18 @@ pub(crate) fn expand_sampling_dependencies(scene: &Scene, damage: &mut DamageReg
 
 /// The clips this chunk should be rasterized under this frame.
 ///
-/// Every chunk takes the same per-clip path: the damage above already covers each dependency's box,
-/// so the clip set is the repaint region and the chunk is painted once per damage rect, disjoint by
-/// construction.
+/// A distance-reading chunk gets no scissor at all. Its layer targets are cleared and painted
+/// inside the same clip the rest of the frame uses, so clipping them is only safe if every texel
+/// they sample is either inside the clip or known to be untouched — and that "known" is the
+/// assumption above, which the demos falsify. The result is not subtle when it is wrong: an
+/// incompletely populated capture shows up as a torn band across the effect, or as the trail of
+/// whatever moved.
 pub(super) fn repaint_clips(
     chunk: &riode::scene::SceneChunk,
     repaint: &DamageRegion,
     clear: bool,
 ) -> Vec<Option<ResolvedRect>> {
-    if clear {
+    if clear || reads_at_a_distance(chunk) {
         return vec![None];
     }
     repaint

@@ -75,7 +75,7 @@ impl WgpuRenderer {
         for rect in damage.rects() {
             repaint.push(*rect);
         }
-        scene_build::expand_sampling_dependencies(scene, &mut repaint);
+        scene_build::expand_unclipped_rebuilds(scene, &mut repaint);
 
         if !clear {
             self.batch.emit_damage_base(&repaint, self.scale, base_color);
@@ -92,7 +92,6 @@ impl WgpuRenderer {
                 rect.height / self.scale,
             ));
         }
-        self.last_repaint = repaint.rects().to_vec();
         FrameSetup {
             clear,
             stale,

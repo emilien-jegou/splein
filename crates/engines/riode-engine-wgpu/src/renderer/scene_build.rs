@@ -8,7 +8,7 @@ mod rasterize;
 
 #[path = "scene_build/cache_chunk.rs"]
 mod cache_chunk;
-pub(super) use damage::expand_sampling_dependencies;
+pub(super) use damage::expand_unclipped_rebuilds;
 pub(super) use rasterize::RasterOptions;
 
 #[allow(clippy::too_many_arguments)]
