@@ -113,6 +113,14 @@ impl<'a> ScenePassExecutor<'a> {
         draw: PhaseDraw<'_>,
     ) {
         let groups = riode_primitives::group_count(draw.paint, draw.phase);
+        if riode::runtime::frame_trace::enabled() {
+            let passes = riode_primitives::group_pass_counts(draw.paint, draw.phase);
+            self.plan.record_chain(ChainRecord {
+                phase: draw.phase,
+                passes: &passes,
+                region: draw.region,
+            });
+        }
         if groups <= 1 {
             self.draw_group(
                 state,

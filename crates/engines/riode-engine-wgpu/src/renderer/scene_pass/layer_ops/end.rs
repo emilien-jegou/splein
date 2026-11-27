@@ -148,9 +148,24 @@ impl<'a> ScenePassExecutor<'a> {
             .unwrap_or(0);
         // A composite chain of more than one group ping-pongs through the layer-sized pair;
         // size it before any layer view is borrowed.
-        if riode_primitives::group_count(paint, GroupPhase::Composite) > 1 {
+        let groups = riode_primitives::group_count(paint, GroupPhase::Composite);
+        if groups > 1 {
             let depth = self.layers.stack.len();
             self.ensure_scratch(depth, open.target);
+        }
+        if riode::runtime::frame_trace::enabled() {
+            let passes = riode_primitives::group_pass_counts(paint, GroupPhase::Composite);
+            let target = open.target;
+            self.plan.record_chain(ChainRecord {
+                phase: GroupPhase::Composite,
+                passes: &passes,
+                region: &ResolvedRect::new(
+                    target.origin.x,
+                    target.origin.y,
+                    target.width as f32,
+                    target.height as f32,
+                ),
+            });
         }
         Some((parent, ortho))
     }

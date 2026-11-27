@@ -204,6 +204,18 @@ pub fn write_group_uniforms(
     lowering::write_uniforms(&all[bounds[group].clone()], geo, buffer)
 }
 
+/// The pass count of each fusion group of a phase, in draw order.
+///
+/// The runner asks this only when tracing: it is the one place that can say how many authored
+/// passes a single draw carries, and a census without it cannot tell a fused chain from a lost
+/// pass. `group_count` is this, summed by length.
+pub fn group_pass_counts(paint: &LayerPaint, phase: GroupPhase) -> Vec<u32> {
+    group_bounds(paint, phase)
+        .into_iter()
+        .map(|range| range.len() as u32)
+        .collect()
+}
+
 /// The fusion partition of a phase: half-open ranges into [`passes_of`].
 ///
 /// One group until a pass needs what the open draw cannot give it. `Space` is compared against

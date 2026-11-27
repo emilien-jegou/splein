@@ -1,4 +1,5 @@
 pub(crate) mod buffers;
+pub(crate) mod graph;
 pub(crate) mod layers;
 pub(crate) mod material_runner;
 pub(crate) mod readback;

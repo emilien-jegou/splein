@@ -7,6 +7,7 @@ mod imports {
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
     pub(super) use crate::pipeline::{GlyphVertex, Pipelines, RectVertex};
     pub(super) use crate::renderer::buffers::StagingBuffers;
+    pub(super) use crate::renderer::graph::{ChainRecord, FramePlan};
     pub(super) use crate::renderer::layers::{
         FilterSlotSpec, LayerPool, LayerTarget, MipBindings, OpenLayer,
     };
@@ -579,6 +580,8 @@ pub(crate) struct ScenePassExecutor<'a> {
     pub(super) scale: f32,
     pub(super) sw: u32,
     pub(super) sh: u32,
+    /// The frame's plan, recorded as it executes. Off unless the trace is on.
+    pub(super) plan: &'a mut FramePlan,
 }
 
 impl<'a> ScenePassExecutor<'a> {

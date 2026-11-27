@@ -202,6 +202,21 @@ impl WgpuRenderer {
     }
 
     /// Encodes the scene pass (and optional swapchain blit), then submits.
+    /// Emits the frame's execution plan to the trace, when a trace is being kept.
+    ///
+    /// One line per frame: nodes are draws, passes are authored work, `transient_bytes` is what
+    /// the plan declared. Two of these diffed are how a scheduling change is noticed without
+    /// looking at a single pixel.
+    fn trace_plan(&self, plan: &crate::renderer::graph::FramePlan) {
+        if !riode::runtime::frame_trace::enabled() {
+            return;
+        }
+        riode::runtime::frame_trace::event(
+            "plan.graph",
+            format_args!("{}", crate::renderer::graph::dump(plan)),
+        );
+    }
+
     fn encode_scene(
         &mut self,
         base_color: Color,
@@ -221,6 +236,7 @@ impl WgpuRenderer {
         } else {
             wgpu::LoadOp::Load
         };
+        let mut plan = crate::renderer::graph::FramePlan::new(self.gpu.target.0.max(1), self.gpu.target.1.max(1));
         ScenePassExecutor {
             gpu: &self.gpu,
             pipes: &self.pipes,
@@ -232,8 +248,10 @@ impl WgpuRenderer {
             scale: self.scale,
             sw: self.gpu.target.0.max(1),
             sh: self.gpu.target.1.max(1),
+            plan: &mut plan,
         }
         .execute(&mut enc, load_op);
+        self.trace_plan(&plan);
 
         if let Some(view) = present_view {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
