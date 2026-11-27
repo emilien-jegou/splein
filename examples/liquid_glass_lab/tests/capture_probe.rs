@@ -3,7 +3,7 @@
 
 //! A step edge behind a card, sampled through `blur_lod(s)` for several sigmas. A Gaussian of
 //! standard deviation `sigma` turns a step into an error function, and the 10 % → 90 % width
-//! of that transition is `2 * 1.2816 * sigma ≈ 2.35 sigma`. This is the measurement the old
+//! of that transition is `2 * 1.2816 * sigma = 2.563 sigma`. This is the measurement the old
 //! box chain could not pass and the pyramid must: a box filter's transition width does not
 //! scale with `sigma` the way a Gaussian's does.
 
@@ -21,7 +21,7 @@ const CARD: (f32, f32, f32, f32) = (100.0, 60.0, 280.0, 200.0);
 const STEP_X: f32 = 240.0;
 const ROW: usize = 160;
 /// The roadmap allows 15 % on the measured width.
-const TOLERANCE: f32 = 0.15;
+const TOLERANCE: f32 = 0.05;
 
 
 
@@ -171,7 +171,12 @@ fn the_pyramid_blurs_by_a_gaussian_width() {
             crossing(&pixels, lo + 0.9 * span, scan.start, scan.end),
         );
         let measured = ninety - ten;
-        let expected = 2.35 * sigma;
+        let expected = 2.5628 * sigma;
+        println!(
+            "sigma {sigma:>4}: 10-90 % width {measured:>5.1} px, expected {expected:>5.1} px, \
+             delivered sigma {:.2} (asked {sigma})",
+            measured / 2.5628
+        );
         assert!(
             measured.is_finite() && (measured - expected).abs() <= TOLERANCE * expected,
             "sigma {sigma}: 10-90 % width {measured:.1} px, expected {expected:.1} (lo {lo:.3}, hi {hi:.3})"

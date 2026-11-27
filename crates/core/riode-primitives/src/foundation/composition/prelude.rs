@@ -57,14 +57,15 @@ fn capture_uv(abs_pos: vec2<f32>) -> vec2<f32> {
 /// represents `CAPTURE_SIGMA * 2^(k-1)`. It is a measured property of the downsample kernel
 /// plus the sampler's reconstruction, not a free parameter — `capture_probe` measures a step
 /// edge through every level and fails if a radius stops matching its requested sigma.
-const CAPTURE_SIGMA: f32 = 1.75;
+const CAPTURE_SIGMA: f32 = 1.61;
 
 /// The capture level that blurs by `sigma_px` (device px), for `textureSampleLevel`.
 ///
 /// Level 0 is the *sharp* capture, so a pass states the blur it wants and gets it, instead of
 /// the engine pre-blurring one radius for the whole chain and every other radius collapsing
 /// into it. The mapping is the chain's geometric sigma growth, interpolated by the sampler
-/// between levels; it is exact at the levels and up to a factor of 2^(1/4) between them.
+/// between levels. `capture_probe` measures the delivered radius at 4, 8, 16 and 32 device px
+/// and holds it to 5 % of the request.
 fn blur_lod(sigma_px: f32) -> f32 {
     return max(0.0, 1.0 + log2(max(sigma_px, 0.001) / CAPTURE_SIGMA));
 }

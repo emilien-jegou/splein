@@ -21,8 +21,14 @@ pub const ELEMENT_GEO_LANES: usize = 18;
 /// Gaussian at one source texel and then sampled with bilinear reconstruction, and the pair
 /// realises this sigma per doubling. `examples/liquid_glass_lab/tests/capture_probe.rs`
 /// measures the transition width each level produces and fails if this constant drifts.
+///
+/// It was 1.75, which delivered a 10-90 % width of `2.35 sigma` at `sigma = 4, 8, 16` and a
+/// 22 % short one at 32. The arithmetic in the probe was wrong, not the chain: a Gaussian
+/// step response is an error function, so its 10-90 % width is `2 * 1.2816 sigma`, i.e.
+/// `2.563 sigma`, not `2.35`. With that corrected the delivered sigma came out 7 % low
+/// across the board, and 1.61 puts it within 2 % at every radius the probe asks for.
 /// The composed prelude declares the same constant; the test below fails if the two disagree.
-pub const CAPTURE_SIGMA: f32 = 1.75;
+pub const CAPTURE_SIGMA: f32 = 1.61;
 
 /// The bind group a surface or overlay group's capture lives in.
 ///
