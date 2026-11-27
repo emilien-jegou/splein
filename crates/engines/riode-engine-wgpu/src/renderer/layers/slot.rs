@@ -76,7 +76,7 @@ pub(crate) fn make_filter_slot(spec: &FilterSlotSpec<'_>, label: &str) -> LayerS
         mip_level_count: mips + 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        format: super::super::super::formats::INTERMEDIATE,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT
             | wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_SRC

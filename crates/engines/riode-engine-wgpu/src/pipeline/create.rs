@@ -79,7 +79,11 @@ pub(crate) fn create_blit_pipeline(
             compilation_options: wgpu::PipelineCompilationOptions {
                 constants: &std::collections::HashMap::from([(
                     "SRGB_ENCODE".to_string(),
-                    if swapchain_format.is_srgb() { 0.0 } else { 1.0 },
+                    if crate::formats::encodes_for_display(swapchain_format) {
+                        1.0
+                    } else {
+                        0.0
+                    },
                 )]),
                 ..Default::default()
             },

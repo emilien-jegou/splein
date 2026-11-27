@@ -4,9 +4,25 @@ use super::imports::*;
 
 pub struct ReadbackBuffer {
     cached: Option<(u32, u32, wgpu::Buffer)>,
-    /// GPU byte booking for `cached` (present only with a cached buffer).
+    /// The display encoding of the persistent target: an 8-bit resolve, because the target
+    /// itself is [`crate::formats::INTERMEDIATE`] and a copy cannot change format.
+    resolve: Option<Resolve>,
+    /// GPU byte booking for the staging buffer and the resolve target.
     _gpu: Option<GpuAllocation>,
 }
+
+/// The 8-bit, display-encoded image the readback copies from.
+struct Resolve {
+    width: u32,
+    height: u32,
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    bind_group: wgpu::BindGroup,
+    pipeline: wgpu::RenderPipeline,
+}
+
+/// The readback hands out what a display would show, not the linear intermediate.
+const DISPLAY: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 impl ReadbackBuffer {
     /// GPU bytes held by the readback staging buffer.
@@ -27,6 +43,7 @@ impl ReadbackBuffer {
     pub fn new() -> Self {
         Self {
             cached: None,
+            resolve: None,
             _gpu: None,
         }
     }
@@ -34,31 +51,20 @@ impl ReadbackBuffer {
     pub fn readback_rgba8(&mut self, gpu: &WgpuContext) -> Result<Vec<u8>, BackendError> {
         let (w, h) = (gpu.config.width.max(1), gpu.config.height.max(1));
         let pitch = ((w * 4).div_ceil(256) * 256) as usize;
-        let size = (pitch * h as usize) as u64;
-
-        let buf = match &self.cached {
-            Some((bw, bh, b)) if *bw == w && *bh == h => b,
-            _ => {
-                let b = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("riode-wgpu-readback"),
-                    size: size.max(256),
-                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                    mapped_at_creation: false,
-                });
-                self.cached = Some((w, h, b));
-                self._gpu = Some(GpuAllocation::buffer(size.max(256)));
-                &self.cached.as_ref().unwrap().2
-            }
-        };
+        self.ensure_resolve(gpu, w, h);
+        self.ensure_staging(gpu, w, h, (pitch * h as usize) as u64);
+        let resolve = self.resolve.as_ref().expect("resolve target");
+        let buf = &self.cached.as_ref().expect("staging buffer").2;
 
         let mut encoder = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("riode-wgpu-readback"),
             });
+        resolve_into(&mut encoder, resolve);
         encoder.copy_texture_to_buffer(
             wgpu::ImageCopyTexture {
-                texture: &gpu.persistent,
+                texture: &resolve.texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
@@ -101,6 +107,119 @@ impl ReadbackBuffer {
         buf.unmap();
         Ok(out)
     }
+}
+
+impl ReadbackBuffer {
+    /// The staging buffer the resolve is copied into, sized to the frame.
+    fn ensure_staging(&mut self, gpu: &WgpuContext, width: u32, height: u32, size: u64) {
+        let stale = match &self.cached {
+            Some((bw, bh, _)) => *bw != width || *bh != height,
+            None => true,
+        };
+        if !stale {
+            return;
+        }
+        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("riode-wgpu-readback"),
+            size: size.max(256),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        self.cached = Some((width, height, buffer));
+        self._gpu = Some(GpuAllocation::buffer(size.max(256)));
+    }
+
+    /// The display-encoded resolve target, sized to the frame, rebuilt on a resize.
+    fn ensure_resolve(&mut self, gpu: &WgpuContext, width: u32, height: u32) {
+        let stale = self
+            .resolve
+            .as_ref()
+            .is_none_or(|resolve| resolve.width != width || resolve.height != height);
+        if stale {
+            let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("riode-wgpu-readback-resolve"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: DISPLAY,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("riode-wgpu-readback-bg-layout"),
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                        count: None,
+                    },
+                ],
+            });
+            let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor::default());
+            let bind_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("riode-wgpu-readback-bg"),
+                layout: &layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&gpu.persistent_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&sampler),
+                    },
+                ],
+            });
+            let pipeline = crate::pipeline::create_blit_pipeline(&gpu.device, &layout, DISPLAY);
+            self.resolve = Some(Resolve {
+                width,
+                height,
+                texture,
+                view,
+                bind_group,
+                pipeline,
+            });
+        }
+    }
+}
+
+/// Runs the blit that turns the linear intermediate into `DISPLAY` pixels.
+fn resolve_into(encoder: &mut wgpu::CommandEncoder, resolve: &Resolve) {
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("riode-wgpu-readback-resolve"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: &resolve.view,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        occlusion_query_set: None,
+        timestamp_writes: None,
+    });
+    pass.set_pipeline(&resolve.pipeline);
+    pass.set_bind_group(0, &resolve.bind_group, &[]);
+    // Six vertices: the shader's quad is two triangles, and one of them is half the frame.
+    pass.draw(0..6, 0..1);
 }
 
 impl Default for ReadbackBuffer {

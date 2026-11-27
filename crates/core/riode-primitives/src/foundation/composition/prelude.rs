@@ -200,6 +200,55 @@ pub(crate) fn accumulated(group: u32) -> String {
     )
 }
 
+/// The sRGB transfer pair, and the two statements that wrap a group written in gamma space.
+///
+/// `Space` is a property of the whole group, so the engine adapts at the group's boundary and
+/// not inside each pass: encoding before the first pass and decoding after the last means a
+/// pass body sees exactly one convention, and no two passes can double-apply a conversion.
+/// Both statements work on straight colour and keep the alpha channel linear: premultiplied
+/// encoding would encode `rgb * a`, which is not what a pass expects to read back.
+pub(crate) const SPACE_ADAPT: &str = r#"
+fn srgb_encode(c: vec3<f32>) -> vec3<f32> {
+    let lo = c * 12.92;
+    let hi = vec3<f32>(1.055) * pow(max(c, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.4))
+        - vec3<f32>(0.055);
+    return select(hi, lo, c <= vec3<f32>(0.0031308));
+}
+
+fn srgb_decode(c: vec3<f32>) -> vec3<f32> {
+    let lo = c / 12.92;
+    let hi = pow((max(c, vec3<f32>(0.0)) + vec3<f32>(0.055)) / vec3<f32>(1.055), vec3<f32>(2.4));
+    return select(hi, lo, c <= vec3<f32>(0.04045));
+}
+
+/// The group's colour, encoded into the space its passes are written in.
+fn to_gamma_space(color: vec4<f32>) -> vec4<f32> {
+    if (color.a <= 0.0) {
+        return color;
+    }
+    return vec4<f32>(srgb_encode(color.rgb / color.a) * color.a, color.a);
+}
+
+/// And back into linear light, which is what every later group and the display expect.
+fn to_linear_space(color: vec4<f32>) -> vec4<f32> {
+    if (color.a <= 0.0) {
+        return color;
+    }
+    return vec4<f32>(srgb_decode(color.rgb / color.a) * color.a, color.a);
+}
+"#;
+
+/// Encodes the group's accumulation into gamma space, at the group's first pass.
+pub(crate) const GAMMA_IN: &str = r#"
+    // This group's passes declare `Space::Gamma`: hand them encoded colour.
+    payload.color = to_gamma_space(payload.color);
+"#;
+
+/// Decodes it back, after the group's last pass and before anything lands.
+pub(crate) const GAMMA_OUT: &str = r#"
+    payload.color = to_linear_space(payload.color);
+"#;
+
 /// The statement that replaces the prologue's base colour with the accumulated one.
 pub(crate) const ACCUMULATED_COLOR: &str = r#"
     // The previous group's output, at this fragment. Its target is this phase's target, so

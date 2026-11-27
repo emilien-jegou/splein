@@ -2,8 +2,17 @@
 
 use super::imports::*;
 use super::test_support::{self, compose_all, Probe};
-use super::{compose_group, GroupPhase};
+use super::{compose_group, group_count, GroupPhase};
 use riode::foundation::{BlendMode, Chain, LayerPaint, Pass};
+
+fn surface_of(passes: Vec<Probe>) -> LayerPaint {
+    LayerPaint {
+        surface: Some(Chain::from_boxes(
+            passes.into_iter().map(|pass| Box::new(pass) as Box<dyn Pass>).collect(),
+        )),
+        ..LayerPaint::default()
+    }
+}
 
 /// A rounded squircle with a fill and a rim: the shape of every card.
 fn card() -> LayerPaint {
@@ -72,6 +81,38 @@ fn every_group_of_a_split_chain_validates() {
     for (index, wgsl) in groups.iter().enumerate() {
         test_support::validate(&format!("split surface group {index}"), wgsl);
     }
+}
+
+#[test]
+fn a_gamma_space_group_validates_and_wraps_once() {
+    // No shape: a shape pass is linear, and mixing it in would close the group on the space
+    // change rather than test the wrapper.
+    let paint = LayerPaint {
+        surface: Some(Chain::from_boxes(vec![
+            Box::new(Probe::gamma()) as Box<dyn Pass>,
+            Box::new(Probe::gamma()),
+        ])),
+        // A gamma group lands a real blend too, so the epilogue follows the decode.
+        composite: Some(Chain::from_boxes(vec![
+            Box::new(Probe::gamma()) as Box<dyn Pass>,
+            Box::new(BlendMode::Screen),
+        ])),
+        ..LayerPaint::default()
+    };
+    assert_eq!(group_count(&paint, GroupPhase::Surface), 1);
+    let surface = compose_group(&paint, GroupPhase::Surface, 0);
+    assert_eq!(surface.wgsl.matches("= to_gamma_space(payload.color)").count(), 1);
+    assert_eq!(surface.wgsl.matches("= to_linear_space(payload.color)").count(), 1);
+    test_support::validate("gamma surface", &surface.wgsl);
+    let composite = compose_group(&paint, GroupPhase::Composite, 0);
+    test_support::validate("gamma composite", &composite.wgsl);
+}
+
+#[test]
+fn a_linear_group_carries_no_space_adaptation() {
+    let paint = surface_of(vec![Probe::plain(), Probe::plain()]);
+    let composed = compose_group(&paint, GroupPhase::Surface, 0);
+    assert!(!composed.wgsl.contains("to_gamma_space"));
 }
 
 #[test]

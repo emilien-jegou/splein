@@ -160,7 +160,7 @@ fn make_persistent(device: &Device, width: u32, height: u32) -> (Texture, Textur
         mip_level_count: 1,
         sample_count: 1,
         dimension: TextureDimension::D2,
-        format: TextureFormat::Rgba8UnormSrgb,
+        format: crate::formats::INTERMEDIATE,
         usage: TextureUsages::RENDER_ATTACHMENT
             | TextureUsages::TEXTURE_BINDING
             | TextureUsages::COPY_DST
@@ -318,7 +318,7 @@ fn create_capture_dummy(device: &Device) -> TextureView {
         mip_level_count: 1,
         sample_count: 1,
         dimension: TextureDimension::D2,
-        format: TextureFormat::Rgba8UnormSrgb,
+        format: crate::formats::INTERMEDIATE,
         usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
         view_formats: &[],
     });
@@ -546,7 +546,7 @@ impl WgpuContext {
 /// Books a target of the given size. A replacement booking releases the previous one when it
 /// is assigned over it.
 fn book_target(width: u32, height: u32) -> GpuAllocation {
-    // The persistent target is always Rgba8UnormSrgb (`make_persistent`),
+    // The persistent target is always `formats::INTERMEDIATE` (`make_persistent`),
     // independent of the swapchain format.
-    GpuAllocation::texture(texture_bytes(width, height, TextureFormat::Rgba8UnormSrgb))
+    GpuAllocation::texture(texture_bytes(width, height, crate::formats::INTERMEDIATE))
 }

@@ -3,6 +3,7 @@ mod cache;
 mod clip;
 mod command;
 mod context;
+pub(crate) mod formats;
 mod glyph;
 mod image;
 pub(crate) mod layer_geometry;
@@ -14,6 +15,7 @@ mod report;
 pub use backend::WgpuBackend;
 pub use context::WgpuContext;
 pub use renderer::{ReadbackBuffer, WgpuRenderer};
+pub use formats::intermediate_format;
 pub use report::{process_gpu_bytes, texture_bytes, GpuMemoryReport};
 
 use riode::render::BackendError;

@@ -53,7 +53,7 @@ impl WgpuRenderer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format: crate::formats::INTERMEDIATE,
             usage: wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         })
@@ -69,7 +69,7 @@ impl WgpuRenderer {
         let gpu_bytes_before = crate::report::process_gpu_bytes();
         let pipes = create_pipelines(
             &gpu.device,
-            wgpu::TextureFormat::Rgba8UnormSrgb,
+            crate::formats::INTERMEDIATE,
             gpu.config.format,
         );
         let pipelines = PhaseCost {
@@ -103,7 +103,7 @@ impl WgpuRenderer {
             scroll_scratch: Some(GpuAllocation::texture(texture_bytes(
                 gpu.target.0,
                 gpu.target.1,
-                wgpu::TextureFormat::Rgba8UnormSrgb,
+                crate::formats::INTERMEDIATE,
             ))),
         };
         let renderer = Self {
@@ -197,7 +197,7 @@ impl WgpuRenderer {
             self.gpu_bytes.scroll_scratch = Some(GpuAllocation::texture(texture_bytes(
                 self.gpu.target.0,
                 self.gpu.target.1,
-                wgpu::TextureFormat::Rgba8UnormSrgb,
+                crate::formats::INTERMEDIATE,
             )));
             // WGPU bind groups retain the buffer allocation they were created
             // with; replacing this handle would leave cached material/effect

@@ -73,7 +73,7 @@ impl<'a> MaterialRunner<'a> {
             signature,
             wgsl: &composed.wgsl,
             uniform_size: composed.total_uniform_size,
-            target_format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            target_format: crate::formats::INTERMEDIATE,
             needs_capture: composed.needs_capture,
             needs_accumulated: composed.input == riode_primitives::GroupInput::Accumulated,
             replace,

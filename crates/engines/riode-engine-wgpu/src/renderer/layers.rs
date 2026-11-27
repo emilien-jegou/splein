@@ -124,7 +124,7 @@ impl LayerPool {
             self.booked.push(GpuAllocation::texture(texture_bytes(
                 spec.sw.max(1),
                 spec.sh.max(1),
-                wgpu::TextureFormat::Rgba8UnormSrgb,
+                crate::formats::INTERMEDIATE,
             )));
         }
         if self.pool[slot].width != spec.sw.max(1) || self.pool[slot].height != spec.sh.max(1) {
@@ -132,7 +132,7 @@ impl LayerPool {
             self.booked[slot] = GpuAllocation::texture(texture_bytes(
                 spec.sw.max(1),
                 spec.sh.max(1),
-                wgpu::TextureFormat::Rgba8UnormSrgb,
+                crate::formats::INTERMEDIATE,
             ));
         }
     }
@@ -153,7 +153,7 @@ impl LayerPool {
                 .push(GpuAllocation::texture(texture_bytes(
                     spec.sw.max(1),
                     spec.sh.max(1),
-                    wgpu::TextureFormat::Rgba8UnormSrgb,
+                    crate::formats::INTERMEDIATE,
                 )));
         }
         if stale(&self.backdrops[slot]) {
@@ -161,7 +161,7 @@ impl LayerPool {
             self.backdrop_booked[slot] = GpuAllocation::texture(texture_bytes(
                 spec.sw.max(1),
                 spec.sh.max(1),
-                wgpu::TextureFormat::Rgba8UnormSrgb,
+                crate::formats::INTERMEDIATE,
             ));
         }
     }
@@ -184,7 +184,7 @@ impl LayerPool {
             self.scratch_booked.push(GpuAllocation::texture(texture_bytes(
                 spec.sw.max(1),
                 spec.sh.max(1),
-                wgpu::TextureFormat::Rgba8UnormSrgb,
+                crate::formats::INTERMEDIATE,
             )));
         }
         let stale = |slot: &LayerSlot| slot.width != spec.sw.max(1) || slot.height != spec.sh.max(1);
@@ -194,7 +194,7 @@ impl LayerPool {
                 self.scratch_booked[index] = GpuAllocation::texture(texture_bytes(
                     spec.sw.max(1),
                     spec.sh.max(1),
-                    wgpu::TextureFormat::Rgba8UnormSrgb,
+                    crate::formats::INTERMEDIATE,
                 ));
             }
         }
@@ -244,7 +244,7 @@ impl LayerPool {
             report.allocated_bytes = report.allocated_bytes.saturating_add(texture_bytes(
                 entry.slot.width,
                 entry.slot.height,
-                wgpu::TextureFormat::Rgba8UnormSrgb,
+                crate::formats::INTERMEDIATE,
             ));
         }
         report

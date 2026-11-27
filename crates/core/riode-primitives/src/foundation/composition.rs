@@ -7,7 +7,7 @@ mod imports {
 }
 
 use self::imports::*;
-use riode::foundation::{BlendMode, Chain, Geo, LayerPaint, Pass, ShapeContainer};
+use riode::foundation::{BlendMode, Chain, Geo, LayerPaint, Pass, ShapeContainer, Space};
 
 /// `f32` lanes in the composed `ElementGeo`, and therefore the size every layout binding for
 /// it must declare. The struct lives in WGSL; this mirrors it for the host, and the test at
@@ -135,6 +135,9 @@ pub fn compose_group(paint: &LayerPaint, phase: GroupPhase, group: usize) -> Com
     } else {
         BlendMode::Normal
     };
+    // One space per group, by construction: `group_bounds` closes a group whenever the space
+    // changes, so the first pass decides for all of them.
+    let gamma = passes.first().is_some_and(|pass| pass.space() == Space::Gamma);
     let reads_backdrop = passes
         .iter()
         .any(|pass| pass.needs().backdrop.is_some() || !pass.blend_mode().is_normal());
@@ -151,6 +154,9 @@ pub fn compose_group(paint: &LayerPaint, phase: GroupPhase, group: usize) -> Com
         GroupPhase::Surface | GroupPhase::Overlay => wgsl.push_str(prelude::SURFACE_VERTEX),
     }
 
+    if gamma {
+        wgsl.push_str(prelude::SPACE_ADAPT);
+    }
     let total_uniform_size = lowering::push_declarations(&mut wgsl, &passes);
     // The composite path already spends group 1 on the two textures and the sampler.
     let uniform_binding = match phase {
@@ -190,7 +196,13 @@ pub fn compose_group(paint: &LayerPaint, phase: GroupPhase, group: usize) -> Com
     if input == GroupInput::Accumulated {
         wgsl.push_str(prelude::ACCUMULATED_COLOR);
     }
+    if gamma {
+        wgsl.push_str(prelude::GAMMA_IN);
+    }
     lowering::push_calls(&mut wgsl, &passes);
+    if gamma {
+        wgsl.push_str(prelude::GAMMA_OUT);
+    }
 
     match phase {
         GroupPhase::Composite => {

@@ -87,10 +87,12 @@ fn context_books_its_persistent_target() {
         return;
     };
     let booked = process_gpu_bytes() - live_before;
+    // The persistent target is the linear intermediate, not the swapchain's format: a
+    // surface format describes the window, and the frame is composited in halves per pixel.
     let expected = riode_engine_wgpu::texture_bytes(
         gpu.config().width,
         gpu.config().height,
-        gpu.config().format,
+        riode_engine_wgpu::intermediate_format(),
     );
     assert_eq!(booked, expected, "context books its own persistent target");
     drop(gpu);
