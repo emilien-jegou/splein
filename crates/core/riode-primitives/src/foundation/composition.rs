@@ -3,7 +3,7 @@
 mod imports {
     pub(super) use crate::primitives::blend::BLEND_LIBRARY_WGSL;
     #[cfg(test)]
-    pub(super) use crate::primitives::{Fill, Shape, Shadow, Squircle, Stroke};
+    pub(super) use crate::primitives::{Fill, Glass, Shape, Shadow, Squircle, Stroke};
 }
 
 use self::imports::*;

@@ -186,33 +186,22 @@ fn glass_backdrop_at(position: vec2<f32>) -> vec4<f32> {
     return vec4<f32>(sampled.rgb / alpha, sampled.a);
 }
 
+/// The backdrop at `position`, frosted by `sigma` device px.
+///
+/// Flutter's `ImageFilter.blur` is the upstream reference, and it is a Gaussian of that
+/// sigma, so this reads the capture's pyramid at the level which represents it: one tap, at
+/// the requested radius, instead of a 5x5 binomial over the sharp level. The binomial was a
+/// stand-in for a pre-blurred capture — once the capture stopped being pre-blurred (level 0
+/// is the sharp copy and `blur_lod` asks for a radius), a shader that hardcoded level 0 lost
+/// the whole frost, and its 25 taps covered +-2 sigma of a *quarter* of the radius asked for.
 fn glass_blur_at(position: vec2<f32>, sigma: f32) -> vec4<f32> {
     if (sigma < 0.5) {
         return glass_backdrop_at(position);
     }
-    // A separable five-tap binomial approximation to a Gaussian. Flutter's
-    // ImageFilter.blur is the upstream reference; this keeps the shader tap count
-    // bounded while approximating its sigma and mirrored crop behavior.
-    var sum = vec4<f32>(0.0);
-    for (var y = 0; y < 5; y++) {
-        var weight_y = 1.0;
-        if (y == 1 || y == 3) {
-            weight_y = 4.0;
-        } else if (y == 2) {
-            weight_y = 6.0;
-        }
-        for (var x = 0; x < 5; x++) {
-            var weight_x = 1.0;
-            if (x == 1 || x == 3) {
-                weight_x = 4.0;
-            } else if (x == 2) {
-                weight_x = 6.0;
-            }
-            let offset = vec2<f32>(f32(x - 2), f32(y - 2)) * sigma;
-            sum += glass_backdrop_at(position + offset) * weight_x * weight_y;
-        }
-    }
-    return sum / 256.0;
+    let uv = clamp(capture_uv(position), vec2<f32>(0.0), vec2<f32>(1.0));
+    let sampled = textureSampleLevel(backdrop_tex, pass_sampler, uv, blur_lod(sigma));
+    let alpha = max(sampled.a, 1.0 / 255.0);
+    return vec4<f32>(sampled.rgb / alpha, sampled.a);
 }
 
 /// The backdrop at `position`, smeared along `along` when the displacement is big
@@ -332,10 +321,12 @@ fn pass_color(
     );
     let smear = normal * footprint * 0.5;
 
-    // Scatter keyed to the band: the rim keeps the sharp backdrop, the interior
-    // carries the frost, so the rim tap never coincides with the expensive one.
-    let rim_sharp = (1.0 - e) * (1.0 - e);
-    let frost_sigma = uniforms.controls_b.y * 0.35 * dp * rim_sharp;
+    // Scatter keyed to the band: the interior carries the frost and the rim keeps the sharp
+    // backdrop, so the frost tap never coincides with the refraction tap. `e` is 0 on the
+    // silhouette and 1 in the flat interior, so the body is `e * e` — the inverse of what this
+    // was, which frosted a thin band at the edge and left the whole panel sharp.
+    let body = e * e;
+    let frost_sigma = uniforms.controls_b.y * 0.35 * dp * body;
     // What gets through the surface: everything the Fresnel term does not reflect. Applied
     // to the samples, in linear light, where an attenuation belongs.
     let transmitted = 1.0 - fresnel;

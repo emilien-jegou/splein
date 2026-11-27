@@ -120,8 +120,9 @@ impl Glass {
     fn frost_reach(&self) -> f32 {
         let frost = self.frost.clamp(0.0, 100.0);
         match self.backend {
-            // The 5x5 binomial taps +-2 sigma of `frost * 0.35`.
-            GlassBackend::Baseline => frost * 0.7,
+            // The frost samples the capture pyramid at `frost * 0.35` device px, so its
+            // footprint at one sigma is about three of them: `frost * 1.05` logical px.
+            GlassBackend::Baseline => frost * 1.05,
             GlassBackend::Verbatim => 0.0,
         }
     }
@@ -149,10 +150,10 @@ impl Pass for Glass {
         }
     }
 
-    /// The lens reads the capture blurred by its frost radius, and reaches
+    /// The lens reads the capture frosted by its frost radius, and reaches
     /// `peak_displacement + frost_reach + 1` beyond its own box: the peak displacement plus
-    /// the frost kernel's outward taps plus one antialiased pixel, so nothing samples an
-    /// unwritten texel.
+    /// the frost's footprint plus one antialiased pixel, so nothing samples an unwritten
+    /// texel.
     fn needs(&self) -> Needs {
         Needs::backdrop(true)
     }

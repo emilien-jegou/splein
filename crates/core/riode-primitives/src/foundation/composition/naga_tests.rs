@@ -132,3 +132,28 @@ fn a_shape_only_paint_validates_in_all_three_phases() {
         );
     }
 }
+
+#[test]
+fn a_glass_card_validates_in_every_phase() {
+    let paint = LayerPaint {
+        shape: Some(Shape::superellipse(24.0, 4.0)),
+        surface: Some(Chain::from_boxes(vec![
+            Box::new(Fill::solid(0xFF8C00)) as Box<dyn Pass>
+        ])),
+        composite: Some(Chain::from_boxes(vec![
+            Box::new(Glass::builder().frost(20.0).build())
+                as Box<dyn Pass>,
+        ])),
+        ..LayerPaint::default()
+    };
+    for phase in [
+        GroupPhase::Surface,
+        GroupPhase::Overlay,
+        GroupPhase::Composite,
+    ] {
+        test_support::validate(
+            &format!("glass {phase:?}"),
+            &compose_group(&paint, phase, 0).wgsl,
+        );
+    }
+}

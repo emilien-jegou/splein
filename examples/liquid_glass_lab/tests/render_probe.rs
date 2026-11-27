@@ -6,7 +6,7 @@ use riode::foundation::{Chain, Color, DamageRegion, LayerPaint, Needs, Pass, Poi
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
-use riode_primitives::Fill;
+use riode_primitives::{Fill, Glass};
 
 const W: u32 = 480;
 const H: u32 = 320;
@@ -261,4 +261,38 @@ fn every_stage_paints_a_plausible_panel() {
             "{name}: the backdrop strip is invisible through the panel"
         );
     }
+}
+
+/// The baseline's frost has to reach the panel *body*.
+///
+/// `frost` is a Gaussian on the captured backdrop, and the whole panel is meant to carry it.
+/// This went wrong twice over: the body factor was `(1 - e)^2`, which is 1 at the rim and 0
+/// in the interior -- the inverse of the comment beside it, so only a thin edge band was
+/// ever frosted -- and the frost then read level 0 of the capture, which stopped being a
+/// pre-blurred copy once the pyramid arrived. Either one leaves the panel sharp, and "I don't
+/// see the blur" is exactly what that looks like.
+///
+/// The probe puts a 6 px black strip deep inside the card and compares its contrast with the
+/// page around it: a frost of 36 is a sigma of ~12 device px, so the strip has to wash out.
+#[test]
+fn the_baseline_frost_blurs_the_panel_body() {
+    let glass = |frost: f32| -> Vec<Box<dyn Pass>> {
+        vec![Box::new(Glass::builder().frost(frost).build())]
+    };
+    let sharp = render("frost0", 0xFFFFFF, glass(0.0));
+    let frosted = render("frost20", 0xFFFFFF, glass(36.0));
+    // Inside the strip and on the page 4 px to its left, both deep in the flat body.
+    let contrast = |pixels: &[u8]| -> i32 {
+        px(pixels, 243, 160)[0] as i32 - px(pixels, 236, 160)[0] as i32
+    };
+    let before = contrast(&sharp);
+    let after = contrast(&frosted);
+    assert!(
+        before.abs() >= 80,
+        "control: an unfrosted panel must keep the strip's edge, got {before}"
+    );
+    assert!(
+        after.abs() <= before.abs() / 2,
+        "a frost of 36 left {after} of the strip's {before} contrast: the body is not blurred"
+    );
 }
