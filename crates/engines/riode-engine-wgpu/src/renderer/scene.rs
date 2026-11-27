@@ -49,6 +49,20 @@ impl WgpuRenderer {
             .map(|_| ())
     }
 
+    /// Renders a scene offscreen and returns the frame's counters.
+    ///
+    /// The public entry point drops them, because a probe that only wants pixels should not carry a
+    /// struct around. A baseline that measures the CPU path needs them, and re-deriving them from the
+    /// frame trace is not the same measurement.
+    pub fn render_scene_offscreen_counted(
+        &mut self,
+        scene: &Scene,
+        base_color: Color,
+        damage: &DamageRegion,
+    ) -> Result<riode::runtime::RendererCounters, BackendError> {
+        self.render_scene_offscreen_inner(scene, base_color, damage, None)
+    }
+
     pub(super) fn render_scene_offscreen_inner(
         &mut self,
         scene: &Scene,
