@@ -1,0 +1,1937 @@
+# Roadmap: an effect model that can run the upstream glass implementations without stand-ins
+
+Status: proposed, to be executed in one pass.
+
+## 0. Purpose and non-goals
+
+**Purpose.** Replace today's "one inlined fragment stage per paint phase" with an execution
+model that can express what every upstream glass implementation actually is: a *capture*
+followed by an *ordered chain of passes*, each with its own input set, its own blend, its own
+colour space and its own idea of how far it reaches beyond its node.
+
+**The bar.** A port is acceptable when the shader's arithmetic is the upstream's arithmetic,
+pass for pass, and no stage of the chain is represented by a stand-in: no 3×3 binomial for a
+Gaussian, no tap pattern for a mip level, no single radius standing in for four, no clipping
+of paint that the reference draws outside its silhouette.
+
+**Non-goals, stated up front so they are not mistaken for defects later.** A 2D compositor
+cannot do depth-dependent defocus, environment reflection (true Fresnel needs a cubemap and
+a scene), or integration over a pixel's solid angle. Those are properties of the renderer
+class, not of this design. The bar above is *the upstream's own model*, which is itself a
+screen-space approximation.
+
+## 1. Where we are
+
+Two parallel stage systems, with different contracts and different lifetimes:
+
+| | Material stage | Effect stage |
+|---|---|---|
+| Trait | `Stage` (`foundation/material.rs`) | `EffectStage` (`foundation/effect.rs`) |
+| Carried by | `Material` in `underlay`, `surface`, `after_children` | `Effect` in `composite` |
+| Unit of authoring | a WGSL *function* filling a slot in a phase shader | a WGSL function `effect_apply_color` |
+| Compilation | `compose_material_shader` (`riode-primitives/foundation/composition.rs`) concatenates all stages of a phase into one module | `compose_effect_shader` does the same for the composite chain |
+| Execution | one draw into the parent or the layer target, `MaterialRunner::draw_*` | one draw in the layer's composite pass, `MaterialRunner::draw_effect` |
+| Reach | `Stage::outsets` folded by `LayerPaint::outsets` | `EffectStage::backdrop_outsets` (sampling only); explicitly **excluded** from paint growth (`layer_paint.rs:29-32`) |
+| Host passes | none | none — `backdrop_blur` and `backdrop_mips` were bolted on afterwards |
+
+So today a phase is *one draw with N concatenated bodies*, and any upstream construct that
+is not a single fragment evaluation at one point has to be faked.
+
+The fakes, and the artifact each one produced:
+
+| Stand-in | Upstream construct it replaced | What it looked like |
+|---|---|---|
+| 3×3 binomial at `0.66σ` | `RenderEffect.createBlurEffect`, `MPSImageGaussianBlur` | coarse kernel, wrong falloff |
+| 5 taps over half the `2^lod` block | `textureLod(uBackdrop, uv, blurLOD(r))` | non-local ringing |
+| box mip chain sampled trilinearly | the reference's mipmapped capture | 16 px facets on smooth backdrops — "pixelation" |
+| one `backdrop_blur` σ | RN's four radii (`blurRadius`, `shadowBlurRadius`, `edgeBleedBlurRadius`, `blurFillBlurRadius`) | three radii silently gone |
+| composite paint clipped to the node box | RN's shadow/ring/glow, Android's rim stroke | paint that never happens |
+| `Rgba8UnormSrgb` intermediates + per-shader re-encode | the reference's colour-managed capture | "+0.128 bias in the wrong space" bugs, banding |
+| 1 sample per pixel, no MSAA, no render scale | the host's 2–3× device density | sub-pixel rims, aliased compression |
+
+## 2. Target architecture
+
+### 2.1 One contract: `Pass`
+
+`Stage` and `EffectStage` collapse into one trait, carried by one chain type, used by every
+phase. What a pass can *read* and where it *writes* is data, not a type.
+
+```rust
+// foundation/pass.rs — replaces foundation/material.rs::Stage and foundation/effect.rs::EffectStage
+
+/// What a pass may read beyond its own inputs.
+///
+/// The colour of the passes before it in the same group is not a *need*: it arrives as
+/// `payload.color` and ordering inside a group is guaranteed by construction. A need is
+/// something that requires a texture to exist before the group runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Needs {
+    /// The node's own content (the layer's content texture).
+    pub content: bool,
+    /// The parent's capture, and the blur depth this pass samples out of its pyramid.
+    pub backdrop: Option<Backdrop>,
+    /// Whether the pass must read its input *as a texture* (neighbourhood access), which
+    /// forces the group it belongs to to be closed and materialised first. A pass that
+    /// samples the backdrop does **not** set this: the pyramid already exists.
+    pub isolate: bool,
+}
+
+impl Needs {
+    pub const NONE: Self = Self {
+        content: false,
+        backdrop: None,
+        isolate: false,
+    };
+    pub const CONTENT: Self = Self {
+        content: true,
+        ..Self::NONE
+    };
+
+    pub const fn backdrop(sigma: f32, sharp: bool) -> Self {
+        Self {
+            content: false,
+            backdrop: Some(Backdrop { sigma, sharp }),
+            isolate: false,
+        }
+    }
+}
+
+/// How deep into the capture pyramid a pass samples.
+pub struct Backdrop {
+    /// Blur radius in logical px the pass asks for; selects the pyramid LOD.
+    pub sigma: f32,
+    /// Whether level 0 (the sharp capture) is read as well.
+    pub sharp: bool,
+}
+
+/// The colour space a pass body is written in. The engine adapts at the boundary, so no
+/// shader carries a hand-rolled sRGB encode/decode pair.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Space {
+    /// Linear light. The default, and the space intermediates are stored in.
+    Linear,
+    /// Gamma-encoded sRGB. The upstreams' fitted matrices and biases live here; a pass that
+    /// declares it gets its inputs encoded and its output decoded by the engine.
+    Gamma,
+}
+
+pub trait Pass: 'static {
+    /// The pass body. A full WGSL module fragment: helpers plus
+    /// `fn pass_apply(payload: ptr<function, FragmentPayload>, u: U)` (see §2.9).
+    fn wgsl(&self) -> &'static str;
+    fn uniform_size(&self) -> usize;
+    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]);
+
+    fn needs(&self) -> Needs {
+        Needs::NONE
+    }
+    fn space(&self) -> Space {
+        Space::Linear
+    }
+    /// The blend this pass composes against what the previous passes in its group wrote.
+    /// Non-normal also forces the group to have a dest to blend with, i.e. isolation.
+    fn blend_mode(&self) -> BlendMode {
+        BlendMode::Normal
+    }
+    /// How far this pass reaches beyond the node box: `inset` is how far it *samples*,
+    /// `outset` is how far it *paints* (§2.6).
+    fn reach(&self, _geo: &Geo) -> Reach {
+        Reach::ZERO
+    }
+    /// Shape-driven geometry resolution, as `Stage::resolve_geo` does today.
+    fn resolve_geo(&self, _geo: &mut Geo) {}
+}
+```
+
+There is no `Landing`: every pass writes premultiplied colour, and how it lands is exactly
+`blend_mode()` — the same field, the same semantics, in every phase. A separate type with one
+meaning would be a second name for the blend mode.
+
+One trait, one chain:
+
+```rust
+#[derive(Clone)]
+pub struct Chain {
+    pub passes: Arc<Vec<Arc<dyn Pass>>>,
+}
+```
+
+with the same cheap-clone / pointer-identity semantics `Material` and `Effect` have today, and
+the same `with_stage`-style builders (`with_pass`), `collect`, `from_boxes`, `From<T>` impls.
+
+`LayerPaint` keeps its five phases; four of them hold a `Chain`, `shape` keeps its own type
+because it is geometry, not colour (§2.2).
+
+### 2.2 Phases
+
+| Phase | Type | What it is | Ordering |
+|---|---|---|---|
+| `shape` | `ShapeChain` | clip geometry, corner radii, `resolve_geo`; produces the SDF every other phase reads | before everything |
+| `underlay` | `Chain` | painted into a transparent accumulation, under the node's content | first |
+| `surface` | `Chain` | painted over the node's own background, under its children | second |
+| `after_children` | `Chain` | painted over the node's children | third |
+| `composite` | `Chain` | runs **after** the layer is isolated; may read the parent capture and the layer content | last |
+
+The important change is that `underlay`, `surface`, `after_children` and `composite` are now
+all *the same kind of thing*: an ordered chain of passes with `Needs`, a blend and a reach.
+There is no longer an "effect" subsystem; there is a chain per phase, and a chain that reads
+the backdrop is simply a chain whose passes declare `Needs::backdrop`.
+
+### 2.3 Fusion: one chain, no forced cost
+
+A chain of N passes does **not** imply N draws. The engine walks the chain and **fuses**
+consecutive passes into a single module whenever their `Needs` are compatible:
+
+- a pass with `isolate: false` and satisfiable `Needs` (and the same `Space`) is appended to
+  the current group exactly as `compose_material_shader` concatenates stages today;
+- a pass with `isolate: true`, or with a `Needs` the group cannot satisfy (needs `content`
+  while the group already wrote it, needs the backdrop, changes `Space`), closes the group:
+  the group is drawn into a ping-pong target, and the next group reads it as `accumulated`.
+
+This is why the model costs nothing for existing content: a `Fill` + a `Stroke` + a
+`RoundedRect` is one group, one draw, exactly as today. The fusion rule is the *only* place
+that knows how to build a shader module, so there is one composer, not two.
+
+Fusion is also the honest answer to "how does this fit with material and after_children": a
+material chain and a composite chain are the same object, and whether they become one draw or
+five is a property of their `Needs`, not of which field they live in.
+
+### 2.4 The backdrop capture: a Gaussian pyramid at half-octave steps
+
+Replaces `backdrop_mips` (box chain) and `backdrop_blur` (single σ) with one mechanism.
+
+- On `BeginLayer`, the parent region is copied into `capture[0]` at device resolution.
+- Levels are then built **downward with a real kernel**: level *k+1* is level *k* downsampled
+  by a 2-pass separable 1D Gaussian (σ = 0.6 texels of the source, 5 taps per axis), not a
+  2×2 box. Two draws per level.
+- Levels are **half-octave**: scale factor `2^(1/2)` per level, so a trilinear sample at a
+  fractional LOD is a blur whose σ is within ~8 % of the requested one everywhere, instead of
+  within a factor of √2 as an octave pyramid gives.
+- Sampling contract for passes: `blur_lod(sigma_px)` in the shared prelude maps a blur radius
+  to the pyramid LOD; `textureSampleLevel(backdrop_pyramid, backdrop_sampler, uv, lod)` is
+  then *the* way to ask for a blur. RN's `blurLOD`/`blurRampRadius` become exactly this, with
+  the curve untouched. Any radius is available to any pass, so RN's four radii, Android's
+  `blurRadiusDp` and Kit's `blurRadius` all coexist without a per-material engine hook.
+
+Depth is decided by the chain: `Chain::backdrop_sigma(geo)` folds `Pass::backdrop_sigma(geo)`
+over its passes (and the sampling reach) and takes the maximum; the engine stops building
+levels once the blur radius a level represents exceeds it. The radius lives in
+`backdrop_sigma(geo)` and not in `Needs` because it is usually a fraction of the element — a
+shader property answers *which* capture, a per-frame property answers *how deep*.
+
+### 2.5 Colour space
+
+- All intermediates — capture, pyramid, layer content, ping-pong — become `Rgba16Float`,
+  linear light.
+- A pass declares `Space::Gamma` when its arithmetic was fitted there. The composer wraps its
+  body: inputs are encoded to gamma on entry, the body runs unchanged, the output is decoded
+  on exit. The shaders stop carrying `rn_to_srgb3`/`rn_to_linear3` calls; the convention lives
+  in one place and cannot drift per shader.
+- The final blit to the swapchain is the only place that encodes for display.
+
+### 2.6 Reach: inset for sampling, outset for paint
+
+`Reach` has two audiences, and today's code conflates them:
+
+```rust
+pub struct Reach {
+    /// How far past the node box this pass *samples* (backdrop reads).
+    pub inset: Outsets,
+    /// How far past the node box this pass *paints*.
+    pub outset: Outsets,
+}
+```
+
+- `inset` grows the capture region, exactly as `backdrop_outsets` does today.
+- `outset` grows the layer region, the draw quads, the scissor, the clip and the damage rect —
+  through the same `LayerPaint::outsets` fold that already handles `Stage::outsets`, but now
+  including `composite`. This is what lets RN 26/27's shadow, ring shadow and edge glow exist
+  at all.
+
+The two are independent: Android's lens samples 40 px outward and paints nothing outward; RN's
+shadow samples nothing and paints 26 px outward.
+
+### 2.7 Render scale (supersampling)
+
+`WgpuContext` gains `render_scale: f32` (1.0 default, `RIODE_RENDER_SCALE` override):
+
+- the persistent target, every layer target, the capture and the pyrmaid are allocated at
+  `window_size * scale * render_scale`;
+- `self.scale` (and therefore `Geo::dpr`) folds `render_scale` in, so every shader sees finer
+  device pixels and no coordinate math changes;
+- the present blit samples the persistent target with a linear sampler and a scale uniform,
+  instead of `textureLoad` at 1:1.
+
+`RIODE_SCALE` stays as the density knob (layout units per device pixel); `render_scale` is
+orthogonal: it supersamples *within* a density. That is the difference between "bigger UI" and
+"same UI, more samples", which is what supersampling should be.
+
+### 2.8 Caching and signatures
+
+`composition_signature` becomes `chain_signature(phase, chain)`:
+
+- identity of the `Vec<Arc<dyn Pass>>` (pointer + length), plus each pass's
+  `needs`/`space`/`blend_mode`/`reach`-presence bits, because those change the *module shape*;
+- one cache per fused group, keyed by the signature of the contiguous slice of passes that
+  forms it, not per phase, so a chain that changes in the middle reuses its unaffected groups;
+- the pipeline cache stays as today (`MaterialPipelineCache`), with the group's module and its
+  bind-group layout derived from `Needs`.
+
+### 2.9 The WGSL contract
+
+A pass file is a self-contained module fragment. It may define helpers, and must define
+exactly one entry point:
+
+```wgsl
+// A pass declares: needs = content + backdrop(sigma 40), space = gamma, blend = normal.
+// It is handed the same `FragmentPayload` every phase already threads — one struct, one
+// call convention, all four phases:
+//   payload.color     colour accumulated by the passes before it (premultiplied, linear or
+//                     gamma-encoded according to `space`)
+//   payload.dist      signed distance to the element edge, from the shape chain
+//   payload.pos/uv    device position and normalised box coordinate
+//   payload.normal    surface normal from the SDF gradient or lens
+//   payload.backdrop  the parent capture (level 0, or pyramid sample)
+//   geo, ortho        unchanged from today
+//   u                 the pass's own uniform struct, rebuilt from whole vec4 lanes
+fn pass_apply(payload: ptr<function, FragmentPayload>, u: MyUniforms) { … }
+```
+
+The composite chain stops being a different animal here: today it is
+`effect_apply_color(src_col, sample_pos, geo, uniforms)` with its own `src_tex`/`dst_tex`
+bindings and its own blend epilogue. It becomes the same `pass_apply(payload, u)`, reading the
+layer's content through `payload.backdrop` when it needs what was behind the node, and using
+`payload.color` for what its own chain has accumulated.
+
+Binding layout, fixed for every fused group, so one layout serves every pipeline:
+
+| group | binding | contents |
+|---|---|---|
+| 0 | 0 | `Ortho` (dynamic offset) |
+| 0 | 1 | `ElementGeo` (dynamic offset) |
+| 1 | 0 | pass uniforms (dynamic offset), one aligned block per pass in the group |
+| 1 | 1 | `content` texture + sampler (the layer's own content, when `needs().content`) |
+| 1 | 2 | `accumulated` texture + sampler (the closed previous group, when `needs().isolate`) |
+| 1 | 3 | `backdrop` texture + sampler (level 0) |
+| 1 | 4 | `backdrop_pyramid` texture + sampler (full chain, mip filter linear) |
+
+Unused bindings are bound to a 1×1 dummy so the layout never varies — one layout, one cache
+line of reasoning, no per-composition layouts.
+
+## 3. The four ports re-expressed
+
+Pass lists below are the *acceptance criteria*. Each line is one pass, one draw.
+
+### AndroidLiquidGlass — 3 passes
+
+| # | pass | needs | space | blend | reach |
+|---|---|---|---|---|---|
+| 1 | `vibrancy` (colour matrix, `saturation = 1.5`) | backdrop(sharp) | gamma | normal | inset 0 |
+| 2 | `lens` (SDF, refraction, dispersion, gradients) | backdrop(radius `blurRadiusDp`), content | gamma | normal | inset `refractionAmount + 8` |
+| 3 | `highlight` (`Default` style, additive stroke) | content | linear | additive | outset `width` |
+
+Note pass 1 exists as its own pass because that is the host's chain: `vibrancy()` is a
+`RenderEffect`, not part of the lens. It fuses into pass 2 when `blurRadiusDp == 0`, which the
+fusor decides, not the port.
+
+### LiquidGlassKit — 2 passes
+
+| # | pass | needs | space | blend | reach |
+|---|---|---|---|---|---|
+| 1 | capture blur (`MPSImageGaussianBlur`, σ = `blurRadius`) | backdrop(radius `blurRadius`) | linear | replace | inset 0 |
+| 2 | `glass` (superellipse SDF, Snell, dispersion, LCH fresnel/glare, AA) | content | gamma | normal | inset 79 |
+
+### React Native 26 — 4 passes
+
+| # | pass | needs | space | blend | reach |
+|---|---|---|---|---|---|
+| 1 | face (`sampleBackdrop` at `blurLOD(r)`, two lobes, aberration, grade, adaptive, saturation, tint) | backdrop(radius `blurRadius`) | gamma | normal | inset `blurRadius + aberration + bleed + reach` |
+| 2 | edge bleed (radius `edgeBleedBlurRadius` = 32) | backdrop(radius 32) | gamma | normal | inset 32 |
+| 3 | rim glint + edge line | — | gamma | additive | outset 2 |
+| 4 | shadow (radius `shadowBlurRadius` = 26, gated to `dist >= 0`) | backdrop(radius 26) | gamma | normal | **outset 26** |
+
+### React Native 27 — 5 passes
+
+| # | pass | needs | space | blend | reach |
+|---|---|---|---|---|---|
+| 1 | shadow, then ring shadow | backdrop(radius 26 / `ringShadowRadius`) | gamma | normal | outset 30 |
+| 2 | key fill (`amount`, `spread`, `dir`, `height`) | — | gamma | additive | outset 0 |
+| 3 | face (lobes, aberration, grade) | backdrop(radius 10), content | gamma | normal | inset 20 |
+| 4 | blur fill (radius `blurFillBlurRadius` = 48, partition of unity) | backdrop(radius 48) | gamma | normal | inset 48 |
+| 5 | bleed + holding tone | backdrop(32) | gamma | normal | inset 32 |
+
+Every radius above is a name the reference uses. Nothing is chosen by the port.
+
+## 4. File-by-file change plan
+
+### Core (`crates/core/riode-core`)
+
+- **new** `foundation/pass.rs` — `Pass`, `Chain`, `Needs`, `Backdrop`, `Space`, `Reach`,
+  `Reach`. Replaces `foundation/material.rs::Stage` and `foundation/effect.rs::EffectStage`.
+  `GeoFn` moves here unchanged.
+- `foundation/material.rs` — `Material` becomes a type alias / thin wrapper over `Chain`
+  (to keep the DSL's `surface=[…]` shapes working), `Stage` deleted.
+- `foundation/effect.rs` — `Effect` becomes a wrapper over `Chain` for the composite phase,
+  `EffectStage` deleted. Its doc comment moves to `pass.rs`.
+- `foundation/after_children.rs` — collapses to `pub type AfterChildren = Chain;`.
+- `foundation/layer_paint.rs` — four `Chain` fields; `outsets()` folds `Reach::outset` over
+  every phase including `composite`; `reads_backdrop()` and `requires_isolation()` read
+  `Needs`; add `backdrop_need()` folding `Reach::inset`/`BackdropNeed::radius`.
+- `foundation/outsets.rs` — unchanged.
+- `dsl/view_prop.rs` — `ApplyGroupProp` unchanged in shape; the phases it can target come from
+  a `PaintPhase` enum so a prop can say "I am a surface pass" once and stay one line.
+
+### Primitives (`crates/core/riode-primitives`)
+
+- `foundation/composition.rs` — becomes `compose_group`: builds one module for a contiguous
+  slice of passes, given their `Needs`/`Space`; emits the wrapper that adapts colour space and
+  binds only the inputs the group declared. One composer, replacing `compose_material_shader`,
+  `compose_after_children_shader` and `compose_effect_shader`.
+- every existing primitive (`fill`, `gradient`, `stroke`, `shadow`, `blur`, `shapes`,
+  `effects/opacity`, `glass/*`) implements `Pass` instead of `Stage`: `wgsl_source` →
+  `wgsl`, `outsets` → `reach().outset`.
+- the shared prelude gains `blur_lod(sigma_px)`, `gamma()`, `linear()` and the dummy-binding
+  declarations.
+
+### Engine (`crates/engines/riode-engine-wgpu`)
+
+- `renderer/scene_pass/layer_ops*` — a chain runner: fusion groups, ping-pong targets, capture
+  and pyramid build, then the chain walk. `snapshot.rs` grows into
+  `layer_ops/capture.rs` (copy + pyramid) and `layer_ops/chain.rs` (group scheduling).
+- `renderer/layers*` — `LayerSlot` keeps one content target, plus a ping-pong pair and a
+  capture with its pyramid; `max_mips` becomes `pyramid_levels(radius)`.
+- `pipeline/create.rs` — one `pass_pipeline` for fused groups (replacing `material_pipeline`
+  and the effect pipeline), one `mip_downsample` (Gaussian, 2-pass), one sampling blit with a
+  scale uniform.
+- `renderer/material_runner*` — becomes `pass_runner`: uploads uniform blocks per group,
+  binds group 0 (ortho/geo) and group 1 (uniforms + five textures) and draws `0..count`.
+- `context.rs` — `render_scale`, fp16 targets, blit scale uniform.
+
+### Example (`examples/liquid_glass_lab`)
+
+- `labs/*.rs` — each implementation becomes N `Pass` impls per §3, in one file per port, each
+  pass with the reference's own uniform lanes and radii.
+- `synthesis/wgpu/**/**.wgsl` — the emulation sections are deleted; each file becomes the
+  passes it is, with the reference's pass boundaries. `synthesis/wgpu/README.md` is rewritten
+  against §3.
+
+## 5. Verification
+
+Per change, in this order:
+
+1. `naga` on **every pass module**, composed exactly as the composer composes it (the existing
+   `/tmp/compose_wgsl.py` is the model to port into `crates/riode-lint` or a test).
+2. `cargo test -p liquid-glass-lab` — probes, extended:
+   - `pass counts`: each lab reports its pass count, asserted against §3. A port that fuses
+     away a pass it needs, or splits one it does not, fails.
+   - `render_probe`: flat backdrop ⇒ flat face; strip centroids; control `return col`.
+   - `capture_probe` (new): a step edge behind a card, sampled through `blur_lod(s)` for
+     s = 4, 8, 16, 32 — the measured 10–90 % transition width must be within 5 % of `2.35σ`.
+     (The roadmap set 15 %; the chain now lands inside 4.5 %, so the probe holds it to 5 %.)
+     This is the test the box chain would fail and the Gaussian pyramid must pass.
+   - `reach_probe` (new): a pass that paints 26 px outside its box leaves pixels outside the
+     box; a pass that only samples outward leaves none.
+   - `space_probe` (new): white through a gamma pass's identity matrix returns white, and a
+     linear pass with the same matrix returns the linear result — no double encode.
+3. `cargo build/clippy --all-targets/test -p liquid-glass-lab`.
+4. `cargo lint` — responsibility headers, module boundaries, the 250-code-line budget (expect
+   `layer_ops` and `layers` to need splitting by domain; plan the split in the same commit).
+5. `cargo test -p riode-engine-wgpu` — the existing layer/backdrop/gpu-memory suites must stay
+   green; `gpu_memory` gains a pyramid entry.
+
+No visual verification by the agent, per `AGENTS.md`. The developer runs the demo.
+
+## 6. Invariants
+
+- **One composer.** If two code paths build WGSL, the design has drifted.
+- **One bind-group layout.** If a pass needs a layout the others do not, `Needs` is wrong.
+- **`Needs` decides isolation.** No pass may force its own pass by being in a particular
+  phase; the fusor is the only arbiter.
+- **Radii and order come from the reference**, never from the port. A numeric constant in a
+  lab file that has no upstream name is a defect.
+- **Every phase chain behaves identically.** `after_children` and `composite` are not special.
+- **Zero cost when unused.** A single-pass chain must not allocate a target, and an existing
+  demo that only fills must run the same one draw it runs today.
+
+## 7. Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| fp16 intermediates change existing colours | the blit is the only encode point; `render_probe`'s control (`return col`) pins white-on-white and the strip landmarks byte for byte |
+| fusion changes a shader's shape and breaks a cached pipeline | signatures include `Needs`/`Space`/`blend_mode`; pipelines keyed per group signature |
+| pyramid cost (2 draws/level) | levels are built only to the depth the chain asks for; a chain with no blur builds none |
+| `outsets` growth on `composite` changes damage and layer regions | `reach_probe` plus the existing `repaint_*`/`damage_*` engine tests |
+| the 250-line budget | split by domain at authoring time: `pass.rs` (contract), `chain.rs` (fusion), `capture.rs`, `chain_run.rs` |
+| migration churn across ~15 primitives | mechanical: `Stage` → `Pass`, `outsets` → `reach().outset`, `wgsl_source` → `wgsl`; no primitive changes meaning |
+
+## 8. Out of scope
+
+Depth-dependent defocus, environment reflection, per-pixel integration over the solid angle,
+and any notion of "what is behind the glass" beyond the parent's capture. These require depth
+and an environment; a 2D compositor cannot provide them, and no amount of engine work in this
+file changes that.
+
+## 10. State of the migration
+
+Slice 1 landed (contract), and the workspace compiles through it.
+
+- `foundation/pass.rs` — `Pass`, `Needs { content, backdrop: Option<Backdrop{sharp}>, isolate }`,
+  `Reach { inset, outset }`, `Space`, `BlendedPass`/`PassExt`, `Pass for BlendMode`.
+- `foundation/chain.rs` — `Chain` (`reach`, `backdrop_sigma`, `reads_backdrop`,
+  `requires_isolation`, `landing`, `with_pass`) and `GeoFn`.
+- Deleted: `foundation/material.rs` (`Stage`, `Material`), `foundation/effect.rs`
+  (`EffectStage`, `Effect`), `foundation/after_children.rs` (`AfterChildren`). One chain type
+  now serves `underlay`, `surface`, `after_children` and `composite`; `ShapeContainer` holds
+  passes too.
+- Every primitive, element, engine call site and lab implements `Pass`: `wgsl_source` →
+  `wgsl`, `outsets` → `reach().outset`, `requires_backdrop`/`backdrop_outsets`/`backdrop_mips`
+  /`backdrop_blur` → `needs()` + `reach()` + `backdrop_sigma(geo)`.
+- `LayerPaint::outsets` now folds `composite` as well, so a composite pass that paints outward
+  is no longer clipped to the node box.
+
+Slice 2 landed (one composer), and every composed module validates under `naga`.
+
+- `foundation/composition.rs` — one `compose_group(paint, phase)` / `write_group_uniforms`
+  for `GroupPhase::{Surface, Overlay, Composite}`, returning `ComposedGroup { wgsl,
+  total_uniform_size, reads_backdrop, landing }`. `compose_material_shader`,
+  `compose_after_children_shader` and `compose_effect_shader` are gone.
+- `composition/prelude.rs` — the shared module shape: one `FragmentPayload`, one
+  `ElementGeo` (14 lanes for every phase; it previously had a 13-lane and a 10-lane variant
+  with different field meanings), one `pass_apply` entry point.
+- `composition/lowering.rs` — declarations, uniform-struct rebuilding (`// pass-uniforms:`),
+  intra-group blending, the composite landing epilogue, uniform streaming.
+- Every shader now speaks the same entry point: `fn pass_apply(payload: ptr<function,
+  FragmentPayload>, u: …)`. The six glass sources keep their body byte-for-byte and gained a
+  four-line `pass_apply` wrapper; the surface primitives dropped the `stage_apply` name.
+- The engine keeps one composition cache keyed by `(GroupPhase, signature)` instead of three
+  maps, and one signature function.
+
+Verified: 9 composed modules parsed and validated by `naga` (6 composite: android, kit, rn26,
+rn27, glass baseline, glass verbatim; 3 surface: squircle+fill, rounded+stroke,
+rounded+shadow). `cargo check --all-targets` green for primitives, engine, labs and
+demo-effects.
+
+Slice 3 landed (the capture) and slice 4 (supersampling).
+
+- `ElementGeo` now carries the capture rect (`capture_x/y/width/height`), and the prelude owns
+  the only two functions that may turn a position into a capture texel:
+  `capture_uv(abs_pos)` and `capture_size()`. Every glass source routes through them; the
+  `position / textureDimensions(backdrop_tex)` arithmetic they used is gone from all six. That
+  arithmetic is only correct when the capture starts at the surface origin, which no
+  region-sized layer does — the ports were sampling a shifted backdrop.
+- `WgpuContext` gained `render_scale` (`RIODE_RENDER_SCALE`, clamped to `[0.25, 4]`) and
+  `target` (the persistent target's size). Every target-sized quantity reads `target`:
+  persistent allocation and booking, scroll scratch, the scene pass's `sw`/`sh`, the batch
+  viewport, the material cursor rings. `set_scale` folds it into the density, so shaders see
+  finer device pixels and no coordinate math changed.
+- The presentation blit is now a filtered sample with a uv varying derived from the quad
+  corner, not `textureLoad` at `pos.xy`: the target and the swapchain are only the same size
+  at `render_scale = 1`. At 1 the uv lands on exact texel centres, so the read is unchanged.
+
+Verified: the six composite modules still validate under `naga` with the new helpers; the blit
+module validates; `cargo check --all-targets` green for `riode`, `riode-primitives`,
+`riode-engine-wgpu`, `liquid-glass-lab`, `demo-effects`, and green for the `riode-elements`
+lib (its test targets were already broken before this work: `GroupElement::width`,
+`TextElement::size`, `Clamp::update_thumbs` arity).
+
+Landed: items 1 and 2.
+
+1. **The capture, given to every phase.** Done. `FragmentPayload` now separates the two spaces
+   a pass can need — `pos` is device-absolute in *every* phase, `local` is the element's (or
+   the target's) own texel space — so one pass body addresses a capture with `capture_uv(pos)`
+   and an SDF with `local`, and no port carries a `+ ortho.ox` correction any more. (That
+   correction was a latent double-offset: the composite phase's `in.pos` is already device
+   space, so the ports were only correct while the parent origin was zero.) The surface and
+   overlay phases get the same two capture bindings the composite phase has, in the group
+   after their uniforms (`riode_primitives::capture_group`), and the material path binds the
+   layer's pyramid — or a transparent 1x1 (`WgpuContext::capture_dummy`) where it has none.
+   `Chain::requires_isolation` now counts `Needs::backdrop`, because a capture is a texture
+   and only an isolated layer creates one; `layer_needs_backdrop` asks every phase, so
+   `after_children` and shape passes get a snapshot too. The overlay phase is no longer a
+   second draw path: `draw_after_children` was `draw_surface` with a different `GroupPhase`,
+   and the duplication is gone.
+2. **The Gaussian pyramid.** Done. Level 0 is the sharp capture and each level adds
+   `CAPTURE_SIGMA` through the 5-tap Gaussian in `mip_downsample.wgsl`, so `blur_lod(sigma)`
+   is exact at the levels and within `2^(1/4)` between them. The chain's depth is
+   `backdrop_mips(sw, sh, sigma)` -- the widest sigma the paint's chains declare, capped by the
+   *capture's* halving limit rather than the layer region's, so a caller wanting the capture's
+   mean still reaches a real 1x1 level. That makes `Pass::backdrop_sigma` a declaration rather
+   than engine input — it no longer decides anything, and the taps each port makes are what the shader
+   asks for. `backdrop_blur`, `blur_pass`, the scratch ping-pong pool, `blur_pipeline` and the
+   pre-blur pipeline are all deleted.
+
+Landed: item 3.
+
+3. **The fusion scheduler and the chain runner.** Done. `compose_group(paint, phase, group)`
+   replaces the whole-chain composer: `group_bounds` partitions a phase's passes, and a group
+   closes only where the open draw cannot continue — a pass with `Needs::isolate`, a
+   `Needs::content` read outside the composite phase (whose groups already bind the content),
+   or a `Space` change against the group's *first* pass. `GroupInput::{Base, Accumulated}`
+   says what a group's `payload.color` starts from: a group past the first samples its
+   predecessor through `prelude::accumulated` at `accumulated_group(uniform_size,
+   needs_capture)`, the group after the capture, and `ACCUMULATED_COLOR` overwrites the
+   prologue's base colour at the fragment. Only a phase's *last* group keeps the chain's
+   landing blend; an intermediate group is the accumulation the next one reads, so it lands
+   `Normal`.
+   The runner is `scene_pass/chain.rs`: `draw_phase` walks `0..group_count` and gives each
+   group its own render pass. Group `k` reads scratch `(k-1) % 2` while writing `k % 2`, and
+   the last group lands on the phase's real target, so a split chain never touches the phase
+   target before it is complete. The scratch pair is per nesting depth (`LayerPool::scratch`,
+   `ensure_scratch`, `scratch_slot`) and is not allocated at all for a single-group phase.
+   The composite phase gets the same treatment through `layer_ops/composite_chain.rs`, so
+   `after_children` and `composite` are one walk each rather than three draw functions:
+   `material_runner`'s `draw_underlay`/`draw_bundle`/`PaintDraw`/`UnderlayDraw` are deleted.
+   `SurfaceDraw` carries `(phase, group, accumulated, replace)` and the pipeline cache keys
+   the fixed-function blend on `replace`, because an intermediate group must not blend with
+   the pixels it is replacing.
+   Two bugs fell out of validating the emitted modules with `naga` in a test
+   (`composition/naga_tests.rs`, a new `naga` dev-dependency): a body-less pass (`BlendMode`
+   as a chain landing) was called as `pass_N_apply` although `push_declarations` had skipped
+   it, so any `composite={…, Blend::Multiply}` produced a module the compiler rejected; and
+   `layer_view`/`parent_view` returned the mip-spanning view, which is not a legal render
+   attachment for a capture slot that has a pyramid — a latent validation error that this
+   slice's own attachment path would have hit first. Both are fixed (`lowering::push_calls`
+   skips empty bodies, `LayerSlot::render_view` is the attachment view).
+
+Landed: item 4.
+
+4. **`Rgba16Float` intermediates and `Space::Gamma` wrapping.** Done. `formats::INTERMEDIATE`
+   is now the format of every intermediate — the persistent scene target, a layer's content,
+   its capture pyramid, the ping-pong scratch pair, the scroll scratch and every material and
+   composite pipeline's target — and it is *not* sRGB-tagged, so the hardware neither decodes
+   on read nor encodes on store. A pass computes in linear light and stores it, at 16 bits, so
+   a fusion boundary no longer quantises the frame. Exactly one place encodes for a display:
+   the presentation blit, whose `SRGB_ENCODE` is now driven by `formats::encodes_for_display`
+   (the source is linear, so a non-sRGB swapchain needs the encode and an sRGB one does not).
+   The readback follows: it resolves the linear target through the blit into an `Rgba8Unorm`
+   texture before copying, because a copy cannot change format — and that resolve is also what
+   exposed the blit drawing one triangle (`0..3`) rather than the quad's two, which sheared
+   half of every readback image.
+   `Space` is a property of the group, so the wrapper is a group boundary: `group_bounds`
+   already closes a group when the space changes, and `compose_group` emits `SPACE_ADAPT` plus
+   one encode before the first pass (`GAMMA_IN`) and one decode after the last (`GAMMA_OUT`).
+   Both work on straight colour and leave alpha linear — encoding `rgb * a` is not what a pass
+   expects to read back. A gamma group decodes *before* its landing epilogue, so a blend is
+   always evaluated in linear light.
+
+Landed: item 5, as the lists themselves, and item 6.
+
+5. **The per-port pass lists of §3.** Landed as executable data, not prose:
+   `examples/liquid_glass_lab/tests/pass_lists.rs` builds each port's §3 list as real
+   `Pass` impls (needs, space, blend, reach per row) and puts it through the scheduler. It
+   pins the four pass counts (3 / 2 / 4 / 5), what each list partitions into when its `space`
+   column is taken at its word (Android's additive highlight is linear where its lens is
+   gamma, so that list is two groups; the other three are one), that sampling reach never
+   grows the paint box, and the outsets each chain paints. Changing a §3 row fails this test rather than changing the
+   demo's behaviour silently.
+
+   Each port implements its §3 stages, and the scheduler decides the draws:
+
+   - All four labs are `composite` passes over their reference's maths, and the stage
+     boundaries are in the WGSL: Android's `ad_vibrancy` (the `vibrancy()` RenderEffect), its
+     seven-tap lens and its additive highlight; Kit's capture blur plus the Snell lens; RN 26's
+     face, edge bleed, rim and shadow; RN 27's shadow, key fill, face, blur fill and bleed.
+     They fuse into one draw because they read the same capture at the same fragment — which
+     is exactly what §3 says should happen (`vibrancy` "fuses into pass 2 when
+     `blurRadiusDp == 0`, which the fusor decides, not the port").
+   - No port needs a **filtered capture** after all: `vibrancy()` is a linear colour matrix,
+     and a linear operator commutes with the capture's Gaussian, so applying it to each tap is
+     the same picture as filtering the capture first. That is why the stage lives inside the
+     lens body rather than in an engine stage, and why splitting it out would buy nothing.
+   - The `space` column is a property of the *reference's* maths, not a switch to flip on the
+     port: Kit's Fresnel and glare run `srgbToLch`/`lchToSrgb` (with the D65 white the
+     original resolves to), and RN 26/27 grade in encoded space and decode once before
+     composing in linear. Those round trips are intrinsic to the references and stay;
+     `Space::Gamma` is for a pass whose *whole* body is written encoded, which none of the
+     four is. The wrapper is proven by `space_probe` for the day one is.
+
+   So the lists are the spec, the ports are their implementation, and the draw count is the
+   scheduler's answer — two for Android (its highlight allocation is the reason), one for the
+   rest.
+
+6. **The probes of §5.** Landed. Three new headless probes, each measuring the thing the
+   roadmap asked for and, in three cases, failing first:
+   - `capture_probe`: a step edge behind a card, sampled through `blur_lod(s)` for
+     `s = 4, 8, 16, 32`; the measured 10–90 % transition must be within 15 % of `2.35σ`.
+     It failed at 3× too much blur: the pyramid's per-level sigma was documented as `0.6`
+     level-0 texels while the 5-tap unit-variance kernel plus the sampler's reconstruction
+     actually realises `1.75`. `CAPTURE_SIGMA` is now *derived* — the kernel's own variance,
+     `sqrt(s² + 1/4) · 2/√3`, from the one tap-spacing constant — and `capture_probe` is the
+     check on the derivation rather than a number fitted to it. See "The frost grid" below.
+   - `reach_probe`: a tap 20 px outside the box sees real backdrop, and the capture the
+     shader is handed covers the declared inset — the invariant a refractive rim depends on.
+   - `space_probe`: white and a mid grey through a gamma group. The identity round-trips to
+     `0x80`, halving inside a gamma group lands at `0x3F` and halving in linear light at
+     `0x5F`, 32 codes apart, so a missing or doubled encode cannot hide in the tolerance.
+     Writing it found two real defects: two passes of the same type in one group redefined
+     their `// pass-uniforms:` struct (a shader that does not compile), and the composite
+     path's accumulated group was laid out as the effect's two-texture `src`/`dst` pair, so
+     every split composite chain failed pipeline validation at `group(2) binding(1)`.
+
+All six items of Part I are in: the capture for every phase, the Gaussian pyramid with
+`blur_lod`, the fusion scheduler and chain runner, linear 16-bit intermediates with the `Space`
+wrapper, §3's lists as executable specs with the ports implementing them, and the §5 probes —
+with `cargo test` green across `riode-primitives`, `riode-engine-wgpu` and `liquid-glass-lab`.
+
+The four defects the probes and the naga tests found are the argument for having written them:
+a `CAPTURE_SIGMA` that was 3x wrong (every port's frost was too strong), a body-less pass the
+composer called but never emitted, a mip-spanning view handed to a render pass, a sheared
+readback, a duplicated uniform struct, and an accumulated group laid out as the wrong pair.
+None of them is visible in a `cargo check`, and the frontend sees only the last.
+
+### Two bugs this surfaced, and the guard for the second
+
+1. **Reach is not blur.** `Chain::backdrop_sigma` folded `reach().inset` into the sigma, so a
+   lens that *samples* 40 px outward asked the engine to *blur* the capture by 40 px. RN 26's
+   frost wiped its own strips out and a flat page produced a 20-level gradient across the
+   panel. `inset` bounds the capture region; only `Pass::backdrop_sigma` decides the blur.
+2. **A stale `min_binding_size` fails at pipeline build, not at load.** `ElementGeo` grew to
+   18 lanes / 72 B, and the two layouts still declared 64 (material) and 48 (composite). wgpu
+   reports that as `ResourceBinding { group: 0, binding: 0 } is not available in the pipeline
+   layout`, which reads as a missing binding rather than a size mismatch. One constant now
+   (`riode_primitives::ELEMENT_GEO_LANES`, consumed as `ELEMENT_GEO_BYTES`), and a test in
+   `composition.rs` counts the `f32` lanes in the WGSL it emits and fails if they disagree.
+
+Both were caught by the existing headless probes, which is the argument for §5/§12 being
+probes-first: neither is visible in a `cargo check`, and one of them was only visible by
+running a flat page through a card.
+
+### The baseline's frost, after the pyramid
+
+Two independent causes, one of them a regression from item 2 above.
+
+1. **The body factor was inverted.** `figma_glass.wgsl` computed `e = inside / band` (0 on the
+   silhouette, 1 in the flat interior) and then `rim_sharp = (1 - e)^2`, which is 1 *at the
+   rim* and 0 in the body — the opposite of the comment beside it. At `frost: 20` only a thin
+   edge band was frosted and the whole panel sampled the backdrop sharp. It is `e * e` now.
+2. **The frost read level 0 of a capture that is no longer pre-blurred.** Before the pyramid,
+   level 0 was the widest declared sigma; a 5x5 binomial over it was enough. Now level 0 is
+   the *sharp* copy and `blur_lod(sigma)` is how a pass states a radius, so the binomial lost
+   the blur entirely — and its 25 taps covered ±2σ of a quarter of the radius asked for. The
+   frost is one `textureSampleLevel` at `blur_lod(frost * 0.35 * dpr)` now.
+
+3. **The keying itself was never in the reference.** `RenderGlass` preblurs the entire
+   cached crop with `ImageFilter.blur` at `frost * 0.35` logical px (`frostScale`) and hands
+   *that* image to every sample, so `figma_glass` has no position-dependent blur anywhere: the
+   same radius at the silhouette as in the middle. The inverted `rim_sharp` came from the old
+   engine, where the frost was a 25-tap kernel that had to be kept away from the refraction's;
+   with one pyramid tap there is nothing to keep apart, and any residual keying is a gradient
+   of radii across one panel — visible as a ring where `blur_lod` crosses a level. The frost is
+   now one uniform `frost * 0.35 * dpr`.
+
+`Glass::frost_reach` follows: the pyramid tap's footprint is ~3σ, so the reach is
+`frost * 1.05` logical px, not the binomial's `frost * 0.7`. The guard is
+`render_probe::the_baseline_frost_blurs_the_panel_body`: a 6 px strip deep inside the card
+must lose at least half its contrast at `frost: 36` (it goes from full black to 225/255).
+
+Measured, over a 16 px checker: at `frost: 20` the 32 px fundamental is damped 4.5x and the
+residual ripple is smooth to within a few codes per sample — a σ = 7 Gaussian, no level
+seam. The demo's row label said "5x5 binomial", which stopped being true when the pyramid
+replaced it; it now says what it does.
+
+## Audit pass, after the frost report
+
+An independent read of the five landed commits, then each finding checked against a probe
+rather than against the prose. What it produced, in the order it was fixed:
+
+| Commit | Defect | Evidence |
+| --- | --- | --- |
+| `463256ea` | the frost was keyed to the band; the reference preblurs the whole crop | `figma_glass`, `RenderGlass` |
+| `b82c4806` | the material uniform rings silently dropped every draw past the 256th of a frame | `material_ring_capacity` (17..255 without the fix) |
+| `5e2c465a` | `CAPTURE_SIGMA` was fitted to `2.35σ` where the Gaussian edge width is `2.563σ`, so every blur was 7 % weak | `capture_probe`, tolerance now 5 % |
+| `ae59747e` | the level chain was sized from the layer *region* while the texture is surface-sized | `the_chain_reaches_the_declared_radius` |
+| `822c2446` | the snapshot's unfilled margin was untested (and the trace reported `margin: 0.0`) | `backdrop_snapshot_isolation` |
+| `1cec46e1` | `max(a, 1/255)` as an alpha floor in a half-float pipeline darkened blurred fringes | — |
+
+### Still open, and why each is not a quick patch
+
+1. **`backdrop_rect` grows only for `paint.composite`.** A `surface`, `overlay` or
+   `after_children` pass that declares `Needs::backdrop` gets `rect == region`, so its outward
+   taps land on the snapshot's margin. The comment beside it names a `backdrop_outsets` API
+   that does not exist in the tree. Either fold every chain's reach (a few lines) or make the
+   declaration per-pass, which is what `Needs::backdrop` already is.
+2. **The snapshot should be region-sized, not surface-sized.** `capture_uv` already maps
+   absolute positions onto the region, so nothing needs the surface dimensions; a region-sized
+   snapshot makes the chain, the copy and its margin proportional to the layer. Until then the
+   margin is whatever the slot held, which is only safe because the reach covers the kernel
+   footprint — that is the invariant `backdrop_snapshot_isolation` pins.
+3. **`Space` is wired to nothing.** `#5579559d` added the wrapper and every port still rolls
+   its own sRGB pair: `pow(x, 1/2.2)` in the baseline, `kit_encode`, `rn_to_linear3`,
+   `r27_to_linear3`. All six declare `Space::Linear`, so the engine adapts nothing and the
+   ports disagree by a few percent in the shadows with no test able to see it. `pass_lists` is
+   a parallel model of the ports, not the ports themselves — it asserts `Space::Gamma` for
+   shaders that never say so.
+4. **The landing blend reads the capture at the content origin** (`lowering.rs`): a
+   `textureLoad` with `geo.origin` where the capture has its own origin and extent. Wrong
+   pixel whenever the capture rect is not the content rect, which is now the normal case.
+5. **`blur_lod_jacobian` collapses two axes with `max()` twice**, including
+   `max(capture_size().x, .y)`, which overstates a vertical footprint by the capture's aspect.
+6. **Dead plumbing that hides the above**: `Pass::backdrop_sigma` had no consumer until
+   `ae59747e`; `Glass::backdrop_sigma` returned a *reach* where a sigma is contracted;
+   `end.rs` falls back to `slot 0` and to the layer's own content when a slot is missing
+   rather than failing; `lowering.rs` renames `shadow_sd_round_box` by string substitution.
+
+### The frost grid, and what is structural about it now
+
+The panel drew an 8-16 px grid instead of a frost. Nothing was wrong with the chain,
+the level mapping or the radius: `blur_lod(7)` correctly landed on level 3. What was
+wrong is that a level was not *readable with one tap*. `mip_downsample.wgsl` spaced
+its 5-tap Gaussian one source texel apart, so a doubling added sigma 0.56 of the
+destination texel and a level ended up holding 0.8 of it -- a signal sharper than its
+own grid. Interpolating that reconstructs the backdrop piecewise-linearly, and the
+kinks land on every level texel: the grid, at exactly the level's period. The 5x5
+box average that preceded these weights failed identically, which is why changing the
+weights never helped. Taps are now three texels apart, a level holds sigma 2 of its
+own texels, and one tap of it is a Gaussian.
+
+Four things keep it from coming back, in order of how much they remove:
+
+| Where | What it removes |
+| --- | --- |
+| `composition/capture.rs` | The constants are *derived* from the tap spacing (`sqrt(s^2 + 1/4) * 2/sqrt(3)`), with a `const` assertion on the spacing, instead of being restated |
+| `composition.rs` + `pipeline/create.rs` | The engine injects the spacing into the shader and the prelude emits the sigma, so no number is written twice |
+| `prelude::backdrop_blurred` | The leak: `blur_lod` is the engine's business, not a port's. Six ports now state a radius and get a Gaussian, including the sub-level four-tap case none of them should have to know about |
+| `assert_band_limited` | A development build fails when a level stops being band-limited -- a defect that is invisible in `cargo check` and loudest on screen |
+
+Still documentation rather than structure: the *reason* the spacing is 3 (the
+derivation constrains it to >= 3 by assertion, but not the choice of 3 over 4), and
+the exact value of `CAPTURE_SIGMA`: the arithmetic is the kernel's own variance, but only
+`capture_probe` confirms that a reader gets back the radius it asked for (it delivers 3.95 /
+8.33 / 16.56 / 33.44 for 4 / 8 / 16 / 32), so the probe stays the authority on the number
+while the formula stays the reason it is that size.
+
+### What to look at first, visually
+
+The demo's frost row is now one uniform Gaussian of exactly `frost * 0.35 * dpr` device px
+(σ = 7 px at `frost: 20`), 7 % stronger than before the probe's arithmetic was corrected, and
+the row is labelled `frost 20 · Gaussian`. If it now reads as too much blur, the number to
+argue with is `frostScale` in the *reference*, not the engine.
+
+---
+
+# Part II — from an effect execution system to an optimizing compositor
+
+Part I answered *how an effect is expressed and executed*. Part II answers *how little of it has
+to run, and how well it can look while running that little*. The principle is the one Part I
+already obeyed for its ports: **adding a graphical effect must mean implementing the effect,
+never modifying the renderer.**
+
+Three rules govern the sequence:
+
+1. **One representation, then optimizations as passes over it.** Every optimization below is a
+   rewrite of the same intermediate form; none of them may be a special case inside the component
+   that happens to know about it.
+2. **A number without an equality test is how an optimizer becomes a rendering bug.** Each
+   performance item lands with its ledger figure *and* its equivalence probe.
+3. **A milestone is landed when its probes are in `cargo test`**, not when its code compiles.
+
+**Read II.18 before using this ranking.** A later pass re-scored it (II.18.7) after a damage
+optimization broke every demo: verification moves ahead of everything, retained compilation and
+shared captures move up, and dependency-aware damage moves down to coarse, correctness-gated work.
+
+Scope note: "exists" means checked against this tree. Several epics read as greenfield and are
+not: damage planning with tile pruning, a retained-layer cache, `Reach`, region-sized content
+targets, run-merging in the batch planner, analytic exact-coverage glyph rasterization, and a
+complete `BlendMode` set.
+
+## II.0 What Part I left, and what each item retires
+
+The six open items of the Part I audit are not separate work; each is absorbed where the same
+code has to become true.
+
+| Open item | Retired by |
+| --- | --- |
+| 1. `backdrop_rect` outsets only `paint.composite` | II.4.2 (the capture box is a fold over every phase's declared inset) |
+| 2. the snapshot should be region-sized | II.4.2 |
+| 3. `Space` is wired to nothing; `pass_lists` models the ports instead of reading them | II.2.1 (the trace reads the real ports) and II.7.6 |
+| 4. the landing blend reads the capture at the content origin | II.4.2 |
+| 5. `blur_lod_jacobian` collapses two axes with `max()` | II.7.2 |
+| 6. dead plumbing that hides the others | II.2.1 |
+
+Two Part I prose claims were wrong and are corrected in place above: the chain depth is
+`backdrop_mips(sw, sh, sigma)` (the paint's widest declared sigma, not "the full depth the target
+allows"), and `capture_probe` holds 5 %, not the 15 % the roadmap originally set.
+
+## II.1 The core: one render graph, and everything else as a pass over it
+
+This is the item whose absence made the first draft of Part II wrong, so it goes first.
+
+Today the frame is a sequence of decisions taken in different places, each aware of a little:
+`group_bounds` decides fusion, `DamagePlan` decides region, `backdrop_mips` decides chain depth,
+`layers/cache.rs` decides retention, the scene pass decides passes and attachments. There is no
+single object that says *what will be executed, with which resources, for which reason*. That is
+tolerable while the decisions are few and independent. Every item below adds one more
+interacting decision — sharing a capture changes damage, damage changes retention, retention
+changes allocation, allocation changes aliasing, resolution changes footprints — and the
+combinatorics are the reason "best in class" and "a growing pile of flags" are the same fork.
+
+**The IR.** A `RenderGraph` for one frame:
+
+- `Node` = one physical unit: `Raster { pipeline, group }`, `Downsample { level }`,
+  `Copy`, `Blit`, `Compute` (declared, executed by a later milestone), and later `Filter`.
+- `Resource` = a *versioned* handle: `(logical_id, version, size, format, mips, usage)`.
+  A node reads versions and writes a new one; nothing reads a texture it did not name.
+- `Region` = an optional rect on every read and write, so damage is a graph property, not a
+  separate notion bolted on afterwards.
+
+A node's edges carry the reason: `Sample { offset, lod }`, `Dependency`, `Composite`. That single
+addition is what makes the later items expressible as rewrites rather than as exceptions:
+per-edge sampling is what makes outward damage propagation correct (II.5.2), and it is what a
+"read this level of that capture" already means in the prelude.
+
+**The rewrites.** Each is a function `RenderGraph -> Option<RenderGraph>`:
+
+| Rewrite | What it removes |
+| --- | --- |
+| `dead(nodes)` | nodes whose output version is never read (demand-driven execution, for free) |
+| `identity(passes)` | a group whose passes are the identity (measured, not assumed) |
+| `cse` | two nodes with equal inputs, equal parameters, equal region: one node |
+| `quadrature`, `affine_fold` | two materialised Gaussians → one of `sqrt(a² + b²)`; two colour matrices → one matrix and bias, only when nothing clamps or converts between them |
+| `fusion(cost)` | which adjacency is fused — legality *and* cost (II.6) |
+| `resolution` | the resolution of each materialised node (II.7.4) |
+| `region` | required input region per node, and the resulting damage (II.5) |
+| `alias` | which resources share memory (II.4.1) |
+
+**Pay for what you use** is structural here rather than aspirational: a paint with one pass and
+no backdrop produces a graph with one raster node and no capture, and every rewrite above is a
+no-op on it.
+
+**Proof.** The graph is dumped (II.2.1) and the rewrites are unit tests over a graph literal:
+`fusion` legality, `cse` merging two identical downsample nodes, `dead` removing an unread
+capture, `quadrature` producing one level instead of two. No GPU needed, which is the point —
+these are the tests that can be exhaustive.
+
+## II.2 Observability: the graph, made countable
+
+**II.2.1 One opt-in execution trace.** Not counters: a record per node with phase, layer, group,
+pass range, target, resource versions, region, resolution and pipeline label, plus per-node GPU
+time when timestamps are available (II.2.2). Opt-in through the existing
+`renderer_timing_enabled()` precedent, stored as `Option<Arc<ExecutionTrace>>` so an ordinary
+frame allocates nothing.
+
+The reason this cannot be `RendererCounters`, which is `Copy` and flat, is the same reason a
+five-pass glass effect is hard to debug: an aggregate over three phases cannot say *which* layer
+split, or whether the split was the one §3 predicted. It is also what retires open item 3 —
+`pass_lists.rs` currently models the ports with `SpecPass` doubles, so a port that declares
+`Space::Gamma` in the model and `Linear` in its WGSL is invisible to every test. A trace of the
+real ports is not.
+
+**II.2.2 GPU time.** `timestamp_writes: None` at every `begin_render_pass` in the tree; there is
+no measurement anywhere. One `QuerySet` pair per node, resolved the *next* frame (never the same
+frame: a blocking map is the CPU stall the numbers exist to rule out). Absent
+`Features::TIMESTAMP_QUERY` reports `Unsupported`, never zeros — a zero is indistinguishable from
+"fast". A test asserts the spans are present and non-negative, not their values.
+
+**II.2.3 The allocation ledger.** `tests/gpu_memory.rs` guards the layer budget; intermediates
+are unaccounted. Every allocation becomes `book(kind, size, format, mips) -> Booking` /
+`release`, with `kind` ∈ {content, capture, scratch, scroll, atlas, persistent}, and the frame's
+peak is a trace field. `alias` (II.4.1) is then provable by a number rather than by inspection.
+
+**II.2.4 Reference mode.** A flag that forces: native resolution, no retained layers, no chunk
+cache, no pool reuse, full damage, one group per pass. This is the arm every equivalence probe
+compares against, and it is what makes the probes honest — today "full damage on a fresh
+renderer" is *not* the same thing, because a fresh renderer still reuses pooled slots and still
+runs at whatever `render_scale` is set.
+
+## II.3 The equivalence harness
+
+The claim every item below makes is "two strategies draw the same image". One pair is landed.
+
+| Probe | Property | Status |
+| --- | --- | --- |
+| `damage_equals_full` | a damaged frame equals a reference redraw, over the whole frame | **landed** (`liquid_glass_lab/tests/damage_covers_sampling.rs`, with its non-vacuity control) |
+| `fused_equals_split` | the output does not depend on the fusion partition | to write; driven by a scheduler `force_partition` knob, not by wrapping passes, so the *real* partitioner is exercised |
+| `pooled_equals_dedicated` | scratch/alias reuse leaks nothing | to write; needs the ledger to prove reuse happened |
+| `translated_scene_translates` | subpixel and integral translation behaviour is the stated one | to write; also the probe for II.7.1 |
+| `reference_equals_optimized` | reference mode versus the normal path | to write; the generalization of the first row |
+
+`damage_equals_full` is green today for a reason worth keeping in view: a chunk containing a
+backdrop reader is replayed unclipped, so the sampling card is recomposited although the damage
+never named it. The invariant holds by coarse replay, not by propagation — which is why II.5.3
+exists.
+
+## II.4 Resource execution
+
+**II.4.1 Aliasing as a graph pass.** Transient resources are currently pooled per class (content
+slots, a per-depth scratch pair) and the retained layers are LRU-capped. `RenderGraph` knows each
+resource's first and last reader, so lifetime is derivable, and `alias` can pack non-overlapping
+versions into one physical texture. The constraint that makes this non-trivial is wgpu's: a
+render attachment may not be sampled as the same subresource in one pass. `LayerSlot` already
+keeps `render_view` and the mip-spanning view distinct, so the discipline exists; what it lacks
+is a planner that never produces an overlapping assignment.
+
+**II.4.2 The capture box is a fold, not a phase special case.** Today the snapshot is
+surface-sized and `backdrop_rect` grows only for `paint.composite`, so a `surface`, `overlay` or
+`after_children` pass that declares `Needs::backdrop` gets a capture with no room for its outward
+taps — it reads the snapshot's margin. The box becomes the union of the paint's box with every
+phase's `reach().inset`; the capture is allocated at that box; chain depth comes from the same
+box, capped by its own halving limit. `ElementGeo` already carries `capture_x/y/width/height` and
+`capture_uv` already maps absolute positions onto it, so no port changes. This retires open items
+1, 2 and 4 at once, because a region-sized capture makes the landing blend's `geo.origin` read
+wrong by construction rather than by luck.
+
+**II.4.3 Shared captures, with a cost model that survives contact.** Twenty glass buttons over one
+wallpaper build twenty chains today. Sharing is correct only when the captures are equivalent —
+same source version, no backdrop-painting element between the consumers, same box overlap,
+resolution and colour space — and it is *not* always cheaper, because a union box plus a wider
+sigma costs area and levels while a sparse element costs almost nothing. The model is the graph's
+own cost estimate (bytes touched per node per region), not an area heuristic, and `share` runs
+before `alias` so the memory it saves is visible.
+
+**II.4.4 What stays per-paint, deliberately.** Chain depth from the paint's declared sigma is
+demand-driven and cheaper than always building to the texture's halving limit; sharing (II.4.3)
+is exactly the case that needs a hoisted union instead, so the two policies must be stated as
+one function with a `union` input rather than as two behaviours.
+
+## II.5 Damage, both directions
+
+**Status after II.18: this section is P2 and correctness-gated.** Damage may decide how much work a
+frame does; it may not decide whether a resource another pass samples is complete. The first attempt
+to narrow the repaint unit to the layer — which is what II.5.2 below asks for, done naively — broke
+every demo, because the plan is an approximation and an effect's inputs are not. II.5.2's footprint
+rule survives as the *widening* rule; the unit stays the chunk until II.18.5's R1 is green in debug.
+
+The substrate is real: `DamageRegion` (4 disjoint rects + scroll shifts), `DamagePlan::compute`
+over dirtied and removed nodes, `emit_damage_base` pruning, tile selection
+(`tile_damage_selection.rs`). What it lacks is the outward half of the question.
+
+**II.5.1 The question, stated correctly.** A change outside a glass panel invalidates the panel,
+because the panel samples that region. Bidirectional propagation is:
+`required_input(output_region)` for the forward (allocation) direction and
+`affected_output(input_region)` for the damage direction. The graph supplies both from its edges.
+
+**II.5.2 Footprints are per edge, and the rule depends on the edge's kind.** Two *cascaded*
+convolutions compose in quadrature (`sqrt(a² + b²)`); two passes that sample the *same* capture
+level independently have dependency equal to the *union* of their footprints. The first draft of
+this document said "quadrature over the passes that declare a radius", which is the wrong rule
+for the common case — most chains fuse, so their passes are siblings reading one version, not
+cascaded. Quadrature is always ≥ the union, so the wrong rule is merely wasteful rather than
+visually wrong, which is exactly the kind of error that survives until someone "optimizes" the
+damage by taking a max and ships a stale panel.
+
+**II.5.3 Invalidation is not revision.** `cached_hit` keys on `revision`/`scale_q16`/size, so a
+layer whose own content is unchanged but whose *backdrop* changed is a cache hit and is skipped.
+The key gains the version of the capture it samples — which the graph names explicitly, so this
+is a lookup rather than a new concept. Proof: the `damage_equals_full` scene, with the card
+retained. Retention is not reachable from the public `Scene` API, so this one is an in-crate test
+over `begin_cached_layer`.
+
+**II.5.4 Then regional execution.** Once damage is correct outward, executing only damaged tiles
+is a scheduling constraint on the graph rather than a new mechanism: nodes whose region is empty
+are dropped by `dead`, and nodes whose region is small are scissored. Occlusion culling belongs
+here too, and only here: a fully covering opaque node above can promote the nodes below to
+"needed only for backdrop reads", which is computable from the graph.
+
+**II.5.5 Damage to the outside world.** The engine computes damage and then presents a whole
+surface (`context.rs` picks a present mode; nothing passes rects onward). For an overlay
+compositor on Hyprland, handing damage to the compositor is the largest external win available
+and costs nothing internally. Same for uploads: the atlas and raster tiles should upload by
+region, not by texture.
+
+## II.6 Compilation is part of the frame budget
+
+`MaterialPipelineCache` is in memory, so every process start recompiles every variant, and a new
+paint shape is a mid-frame stall. Measuring this (II.2.2) without fixing it would be measuring a
+cliff and doing nothing about it.
+
+- A disk pipeline cache keyed by `(WGSL hash, entry point, layout, formats, blend, sample count)`,
+  with the adapter/driver identity in the key so a driver update invalidates rather than
+  corrupts.
+- Variant precompilation for the shapes a scene has already used, off the critical path.
+- Bind-group caching: the group layouts are already fixed per phase, so this is mostly a matter
+  of not recreating groups whose contents are unchanged.
+- Status: nothing exists. Proof: a cold-start timing asserted to be below a budget on the second
+  run, and an equality probe that a cached pipeline draws the same pixels.
+
+## II.7 Sampling, stability and fidelity
+
+**II.7.1 Texel snapping and temporal stability.** Missing from the first draft entirely, and it
+is the most visible item on this list. A screen-space effect must snap its capture box to device
+pixels *and* keep the box's origin stable as the element moves subpixel, or the frost and the
+refraction shimmer while a panel slides. The capture origin is `ElementGeo.capture_x/y`, so this
+is one rounding rule stated once, plus a test: animate a panel by a quarter pixel and assert the
+captured content does not shift (or shifts by the quantized amount) rather than resampling.
+
+**II.7.2 Derivative-aware sampling, done properly.** `blur_lod_jacobian` exists and Android's lens
+uses it, but it collapses both axes with `max()` twice — including `max(capture_size().x, .y)`,
+which overstates a vertical footprint by the capture's aspect ratio. The state of the art is not
+"two taps along the major axis":
+
+- The Jacobian of the sampling map is *analytic* for every port here: the mapping is the lens /
+  SDF model, so `J` comes from the model, not from `dpdx` of a texture coordinate (which is
+  undefined across a branch and wrong at a silhouette).
+- Level from the minor singular value, anisotropy ratio from the major/minor quotient, and taps
+  along the major axis weighted by the ratio — an EWA approximation.
+- The chain is a Gaussian pyramid, so an anisotropic tap is a truncation of an elliptical
+  Gaussian; the error has to be named (`approx()`), because the alternative is a future author
+  assuming exactness.
+- Proof: `frost_scale_probe`'s Laplacian measure, on a *compressed* sampling map at dpr 1 and 2.
+  That is the probe that would have caught the frost grid one level up.
+
+**II.7.3 Coverage antialiasing as a shared facility.** Ports each write their own `smoothstep`
+over an SDF. Text is already exact-coverage CPU rasterization (`glyph/analytic.rs`, Vello's
+winding rule), so this item is about *shapes*: one `sdf_coverage(dist, width, fwidth)` in the
+prelude, with the thin-feature and corner cases stated, so antialiasing is one decision rather
+than six. Whether glyph coverage should blend in linear or encoded light is a separate, smaller
+question and gets its own probe.
+
+**II.7.4 Resolution assignment.** `render_scale` is global. Not every node carries the same
+spatial information — a broad frost at 0.5×, a rim at 2×, a colour transform at 1× — and the
+graph knows which nodes are materialised, so resolution is an assignment over its nodes. Two
+things the first draft missed: a resolution change requires a *declared reconstruction filter*
+(the upsample is a filter choice, not a free bilinear), and a scaled node changes its damage
+footprint, which is why this item comes after II.1 and II.5 rather than before them. Supersampling
+stays a user choice, never a global default.
+
+**II.7.5 Resampler policy.** Nearest, bilinear, bicubic, Lanczos and anisotropic are different
+answers for different sources; the presentation blit's bilinear sample is not a general
+downsampler for an arbitrary render scale.
+
+**II.7.6 Declared approximation.** `Space` is declared and unused by the ports, and the composer's
+wrapper is only ever exercised by `space_probe`. Once II.2.1 makes the declaration observable, a
+port whose body encodes must say `Space::Gamma`, and any approximation the engine chose (a
+sub-level tap, a scaled node, an anisotropic ellipse) is named by the node and visible in the
+trace.
+
+**II.7.7 Dither at the display boundary.** One line of code between an FP16 linear intermediate
+and an 8-bit present, and the only fix for banding in the large smooth gradients these effects
+produce.
+
+## II.8 Batching and instancing, measured
+
+The first draft moved this to "stays out" on the grounds that no CPU bottleneck had been measured
+— which is not a measurement, it is the absence of one, and that is the reasoning this document
+is supposed to refuse. Facts: `command/batch/plan.rs` already merges runs (`flush_run`,
+`draws_after`, `merged`) and `batch_plan_order.rs` pins the ordering rules; there is no
+instancing; and nothing measures whether merging found what it should.
+
+- The trace (II.2.1) makes the draw count per frame and per node a measurement, not a guess.
+- Instancing for identical nodes (same pipeline, same geometry class, per-instance data in a
+  buffer) is then justified by that number or not at all.
+- The scheduler must never reorder across a transparency or backdrop dependency; the graph's
+  edges are the constraint set, which is again II.1 paying for itself.
+
+## II.9 Colour and dynamic range
+
+A linear FP16 intermediate plus one display encode is most of the way, and the first draft filed
+the rest under "always-on HDR", which conflates *capability* with always-on. The capability set:
+primaries (sRGB, Display P3, Rec. 2020) distinct from transfer functions (linear, sRGB, PQ, HLG),
+premultiplied versus straight alpha stated per resource, output-format negotiation with the
+swapchain, tone mapping and gamut mapping at the boundary, and dither on the 8-bit present
+(II.7.7). Always-on HDR stays rejected.
+
+## II.10 Composition capabilities
+
+**II.10.1 A filter is a node.** The pyramid lives in the engine because a fused pass cannot build
+one from inside its shader — that argument is sound and stays. What does not follow is that only
+the engine may filter: a node that materialises, declares an output resolution, a footprint and a
+boundary behaviour can be a blur, a box, a Kawase chain, a dilation. `BackdropBlur` becomes such a
+node and `mip_downsample`'s kernel becomes its implementation rather than a stage.
+
+**II.10.2 Masks.** Nothing of the kind exists in `foundation` today: a mask is a chain whose
+output multiplies a node's alpha, with feathering as a footprint and union/intersection/
+subtraction as `min`/`max`/`1 - x` in the mask's own space. It needs exactly one new engine
+notion — a node may read a sibling node's version — which the accumulated-slot machinery already
+models.
+
+**II.10.3 Compute, declared from the start.** `Node::Compute` exists in the IR from II.1 and is
+executed last. Deferring the *kind* until there is a compute implementation would mean rewriting
+the executor when it arrives; declaring it early costs one enum variant and keeps the public
+`Pass` trait fragment-shaped, which is the part that matters.
+
+## II.11 Materials and temporal state
+
+Optional inputs a 2D renderer can accept without becoming a 3D one: normals and height for
+bevels, roughness for specular width, thickness and IOR for refraction depth, and an environment
+probe sampled from the capture itself. Absent input means today's path, unchanged and unmeasured.
+Temporal state (previous-frame resources) belongs here and is the one addition that can make
+damage tracking unsound, so it lands with its invalidation rules stated, not before.
+
+## II.12 Invariants Part II adds
+
+| Invariant | Testable because |
+| --- | --- |
+| Execution-independent semantics | `fused_equals_split`, `pooled_equals_dedicated` |
+| Explicit resource dependencies | every read names a version; a hidden read is a node with no edge |
+| Resolution-independent geometry | logical-px probes stable across `render_scale` |
+| Explicit approximation policy | approximations named per node and visible in the trace |
+| Demand-driven computation | `dead` removes unread nodes; a sharp capture has no chain |
+| Dependency-aware invalidation | per-edge footprints; the retained key carries its capture version |
+| Bounded memory | one ledger, and `alias` provable by its peak |
+| Backend independence | `Pass` exposes no `wgpu` type; `Node` names sizes and formats |
+| Deterministic reference mode | II.2.4, the arm every probe compares against |
+| Pay for what you use | a single-pass paint is one raster node and no capture, by construction |
+| Observable execution | the graph dump and the trace |
+| Stability under motion | II.7.1's subpixel test |
+
+II.18.5 adds six more, and — more usefully — names the *checker* for each (R1 through R6). The one
+that matters is R1: a partial frame is correct only if every texel a pass samples was written this
+frame, checked at runtime by `FrameCoverage`, not argued in a comment.
+
+## II.13 What stays out
+
+| Technology | Reason |
+| --- | --- |
+| Full deferred rendering | few, large, overlapping surfaces; G-buffers cost more than they save |
+| GPU-driven scene graph | no measured CPU bottleneck *yet*; II.2.1 is the measurement that would justify it, and it is not assumed either way |
+| Ray tracing | the effects are 2D filters; the cost lives in the pyramid, not in visibility |
+| TAA everywhere | text degradation and history invalidation would break `damage_equals_full` |
+| Global N× supersampling | analytic coverage (II.7.3) and per-node resolution (II.7.4) address what it brute-forces; supersampling stays a user choice |
+| Unrestricted shader reordering | only declared metadata may reorder; `quadrature` and `affine_fold` apply where the parameters make them provable, not generally |
+| Always-on HDR | capability (II.9) is in; forcing it on is not |
+
+## II.14 If only five things get done
+
+Re-ranked in II.18.7. The list below is the current one; the earlier version had damage third and
+the harness second, and the reversal explains why that order was wrong.
+
+1. **The verification harness (II.3, plus II.18.5's `FrameCoverage`).** Every later item is an
+   unverifiable appearance change without it — which is precisely what the frost grid and the
+   damage regression each cost.
+2. **Retained compilation and retained effect layers.** The axis the numbers live on: effect layers
+   are excluded from retention by construction today (`cacheable` refuses anything that reads the
+   backdrop or carries a composite), and main-thread CPU is what a still window spends.
+3. **Shared captures (II.4.2).** Per-element snapshot plus pyramid is the largest memory and copy
+   cost in a glass-heavy frame, and the fix is a key, not an architecture.
+4. **Reach calibration against the oracle.** Turns the shader declarations into load-bearing data:
+   the minimum honest reach per port, for quality and for cost together.
+5. **II.7.1 texel snapping.** Cheapest visible quality item, unchanged by any of the above.
+
+## II.15 Working rules
+
+- One item per commit series, ending with `cargo test` green across `riode-primitives`,
+  `riode-engine-wgpu` and `liquid-glass-lab`, and `cargo lint` at exit 0.
+- A performance item lands with its ledger figure and its equality probe.
+- No item changes a port's appearance unless its name says so; the probes prove it.
+- Probes are numeric and headless. No screenshots, no visual judgement by the agent; the
+  developer runs the demo.
+
+## II.16 What the first draft of Part II got wrong
+
+Kept deliberately, because the failure mode is the interesting part.
+
+1. **No IR.** It read as an "optimizing compositor" while scattering decisions across the
+   components that already owned adjacent code. Every item would have arrived as a special case.
+2. **Quadrature applied to the wrong subject** (II.5.2). Wrong rule, conservatively so, which is
+   the kind that survives review.
+3. **Batching excluded on a non-measurement**, and colour capability excluded by conflating it
+   with always-on HDR.
+4. **Texel snapping missing**, although it is the most visible fidelity item for screen-space
+   effects under motion.
+5. **The census shaped by `Copy`** rather than by what is needed to debug a five-pass effect;
+   replaced by an opt-in trace.
+6. **Derivative-aware sampling left at "two taps"** with no statement of where the Jacobian comes
+   from or how wrong the pyramid truncation is.
+7. **"Full damage on a fresh renderer" treated as a reference arm.** It is not: reference mode
+   has to disable retention, the chunk cache, pool reuse and non-native resolution, or the probe
+   compares two optimized paths and calls it equality.
+8. **Narrowing a correctness margin on an unmeasured premise** — the mistake of II.18.1. The
+   footprint rule was right, the unit was wrong, and nothing could tell: the optimization was on by
+   default, its saving was never measured, and repainting too much is pixel-identical to repainting
+   exactly right. Two slices and every demo later, it was reverted. The rule it produced is R2: no
+   optimization before an instrument that fails when it is wrong.
+
+## II.18 Third pass: the conceptual model, after the damage regression
+
+This section supersedes the *ranking* of Part II (II.14), and adds to the invariants (II.12). It
+exists because two slices landed — footprint-precise damage with the layer as its unit — and every
+demo broke. The code was reverted; what follows is what the reversal says about the model. Read it
+before picking up any Part II item.
+
+### II.18.1 The mistake, in one paragraph
+
+`DamagePlan::compute` (`core/pipeline/damage.rs:26`) reports the region *the diff says changed*:
+dirty-node bounds unioned with their previous bounds, unmounted rects, scroll shifts, clip-threaded.
+That is an approximation built from element bookkeeping. The partial-frame path treated it as a
+promise that everything outside it is unchanged, and effect layers sample outside their own box, so
+their inputs could be half this frame and half the last one. The chunk-level rebuild was the
+accidental safety net — chunks are viewport-sized in practice, so any dirty chunk holding an effect
+repainted the whole frame. Removing the net for a saving nobody measured is the whole error: not
+that the footprint maths was wrong, but that it was *narrowing* a correctness margin on the strength
+of an assumption, in a path that is on by default, with no instrument that could tell.
+
+### II.18.2 What the engine is, in three layers
+
+| Layer | Contents | Who decides | Its numbers |
+| --- | --- | --- | --- |
+| Declarative | element tree, layout, style, paint, `Reach`/`Needs` per pass, `DamagePlan` | application + core primitives | damage rects, dirty nodes |
+| Compiled | `Scene`, chunks, op streams, batching runs, fusion groups, vertex uploads | compile + `batch/plan.rs` + `group_bounds` | `scene_ops`, `rect_vertices`, chunk cache hit/miss, `scene_build_ns` |
+| Physical | passes, targets, captures, pyramids, scratch pairs, draw calls | `scene_pass` + `layers` | `encode_submit_cpu_ns`, `upload_cpu_ns`, texture bytes, census |
+
+The regression happened at the seam between the first and third layers: a fact from layer 1 (the
+damage rect) was allowed to bound a resource in layer 3 (the capture), with layer 2 (the chunk) as
+the only thing standing between the two. The lesson is structural, not local: **a lower layer may
+not assume the upper layer's approximation is exact.**
+
+### II.18.3 The cost model, revised and honest about what is measured
+
+| Cost centre | Evidence | Verdict |
+| --- | --- | --- |
+| Pixels shaded | none measured; a viewport-sized chunk repaint is a fraction of a millisecond on this GPU | cheap — stop optimizing it first |
+| Capture + pyramid per effect element | each glass node allocates a snapshot and `backdrop_mips` levels (`mips+1` allocated, `mips` built) | expensive in memory *and* in copies — the real target |
+| CPU scene compilation | `scene_build_ns` reported per frame; chunk cache exists but is keyed on content + placement + `repaint_clip` | measured, unexamined, and the axis gpui-fast gained 4x on |
+| Pipeline compilation | `MaterialPipelineCache` in memory only; a new variant stalls mid-frame | known cliff (II.6) |
+| Retention | `cacheable` (`command/sink.rs:105`) requires `!reads_backdrop()` **and** `composite.is_none()` | effect layers are excluded by construction today |
+
+That last row is the one that reframes Part II: every glass or shadow layer is unretainable today,
+so "retained layers" is not an optimization of the existing cache — it is new ground, and it is the
+ground where the CPU and the GPU both get cheaper.
+
+### II.18.4 Failure taxonomy, with the instance that produced it
+
+| Failure | Mechanism | Instance in this tree |
+| --- | --- | --- |
+| Stale source | a partial frame leaves a texel an effect samples unwritten | the regression: torn bands across every glass card and a trail behind the orb |
+| Torn sampling | a pass declared less reach than it uses | prevented today by `Glass::reach`'s `+1.0` and its comment; nothing checks it at runtime |
+| Accumulation | erase region narrower than repaint region | documented at `scene_build/damage.rs`, and why the chunk is the unit |
+| Footprint/grid mismatch | kernel spacing does not match what the reader reconstructs | the frost 8-px grid, caught by `assert_band_limited` |
+| Wrong-level sampling | level chosen from the wrong axis or capture size | open item 5, `blur_lod_jacobian` |
+
+Five classes, and only one of them has a runtime checker. That ratio is the problem.
+
+### II.18.5 Invariants, and the checker each one names
+
+An invariant without a checker is prose. II.12 lists what Part II wants to be true; this table says
+what would tell us it is not.
+
+| # | Invariant | Checker | Where it runs |
+| --- | --- | --- | --- |
+| R1 | A partial frame is correct only if every texel a pass samples was written this frame | `FrameCoverage`: every dependency's `sampling_insets` footprint ⊆ coverage of writes | debug assertion, every test and debug demo |
+| R2 | No optimization lands before an instrument that fails when it is wrong | the probe named in the item's row must exist and be shown red first | review gate |
+| R3 | Reuse needs named invalidation classes, not an argument | each cache site lists its classes in code; a class may be added only with its probe | review gate |
+| R4 | Damage is coarse work avoidance, never a correctness precondition | R1's checker; the capture box may not be derived from the damage rect | debug assertion |
+| R5 | Measure main-thread CPU per frame, since that is what these designs move | `RendererCounters` + `riode-bench` baseline, `RIODE_REFERENCE` as the from-scratch column | bench run per milestone |
+| R6 | A declaration is data: reach, sigma, parameters | `port_declarations.rs` today; extended to runtime in R1 | tests + debug |
+
+### II.18.6 Prior art, and what transfers
+
+`gpui-fast` (longbridge) is the closest thing to this problem solved: **Retained Mode**, applied to
+views, layout nodes and text measurements, with dependency tracking for entities, globals,
+list/scroll state, pointer position and modifiers. Its published wins are main-thread CPU (a still
+window of 60 panels: 3.31 → 0.19 ms/frame); the GPU still draws the whole scene. Reuse has explicit
+invalidation classes (nothing is reused during `refresh()`, a drag, an inspector pick, or the first
+frame after accessibility), an oracle that draws from scratch and compares every frame, and
+`GPUI_VIEW_RETENTION=0` to attribute staleness in one run. Scroll reuse is texture-level and scoped
+to one isolated region. Separately, the damage-rect experiments that exist in GPUI forks keep
+partial rendering **off by default**, grow the damage through blur footprints rather than shrinking
+the repaint unit, cap it at one bounding box / ~60 % of the frame before falling back to a whole
+frame, and always run a partial-versus-full comparison in tests.
+
+What transfers: the layered retention with dependency-tracked invalidation, the invalidation
+classes, the oracle, the off switch. What does not: GPU damage rects as a general strategy. What we
+keep from our own history: `DamagePlan` still earns its place as a coarse skip and as the CPU-shaped
+backend's input.
+
+### II.18.7 Re-ranked Part II
+
+| Item | Was | Now | Why |
+| --- | --- | --- | --- |
+| Verification harness (II.3, II.2, R1's checker) | P0 | **P0, and first** | every other row is unverifiable without it |
+| Retained compilation and retained effect layers (new, extends II.4/II.6) | — | **P1** | the axis the numbers live on; effect layers are unretained by construction today |
+| Shared captures (II.4.2, II.3 of the earlier list) | P1 | **P1** | per-element capture + pyramid is the largest memory and copy cost in a glass-heavy frame |
+| Reach calibration against the oracle | — | **P1** | quality and cost together, and the shader work's first dividend |
+| Per-pass resolution, analytic AA, derivative-aware sampling (II.7) | P1 | **P2** | quality, but nothing is broken without it |
+| Dependency-aware damage (II.5), narrowed unit | P1 | **P2, correctness-gated** | coarse only; may not bound a sampled resource; R1 must be green in debug first |
+| Damage to the outside world (II.5.5) | P1 | **P2** | real win on Hyprland, independent of the rest |
+| Pipeline cache, batching/instancing (II.6, II.8) | P2 | **P2** | unchanged |
+| Colour/HDR, compute, temporal (II.9–II.11) | P3 | **P3** | unchanged |
+
+### II.18.8 Workstreams and gates
+
+| # | Workstream | Gate to pass | State |
+| --- | --- | --- | --- |
+| A | Containment: chunk-level widening restored; content-reach widening kept (it only enlarges); precision probe and `last_repaint` deleted; R1/R4 written where the next edit lands | suites + `cargo lint` green, demos unchanged | **Landed** (`deb8d0d3`) |
+| B1 | `FrameCoverage` + the per-dependency audit, split into intermediate shortfall (a defect, asserted zero) and frame-target shortfall (a claim, reported) | fires on a planted narrowing, and names it | **Landed** (`FrameCoverage`, `SourceCoverage`, `source_coverage.rs`). Planting both halves of the narrowing — the widening *and* the clip-free replay — reports 7600 px² and names the nested card's box; either alone is masked by the other, which is why the probe needed both removed to be shown red |
+| B2a | `WgpuRenderer::verify_frame`: partial vs from-scratch, differing pixels, worst delta, differing region, both arms' coverage | reports a disagreement for a stale plan and equality for a complete one | **Landed** (`verify.rs`, `frame_verify.rs`); both directions asserted, so the tool is known to say both |
+| B2b | `RIODE_SHOW_DAMAGE`: tint the repainted region in the demo | visible tint over exactly the repainted rects | **Landed** (`rect_tint_pipeline`, `WgpuRenderer::set_damage_overlay`, `tests/damage_overlay.rs`). The quads must be appended *after* `Batch::plan`, which rebuilds the vertex arrays from the ops and drops any quad no op references — the first version pushed them before and drew nothing. See II.18.17 |
+| C1 | The workload baseline: a desktop-overlay-shaped scene, the renderer counters, `RIODE_REFERENCE` and `RIODE_BENCH_CARDS` as dials | a reproducible table, and no threshold pretending to be a test | **Landed** (`tests/workload_baseline.rs`). See II.18.11 |
+| C2 | Attribute `encode+submit` from inside: passes begun, bind groups created, copies, pipeline switches, material-runner time | the per-card millisecond is explained, not guessed | **Landed** (`renderer/encode_census.rs`). See II.18.12 |
+| D1 | Cached effect bind groups, keyed on the views a group names | bind groups/frame down to the rebuild count, `cargo lint` 0 | **Landed** (`9d9b1c84`, `material_pipeline/bind_groups.rs`). See II.18.13 |
+| D2 | The backdrop chain as one compute pass | fewer passes for the same chain | **Retired by reading wgpu, not attempted.** See II.18.13: `blur_lod` needs the chain in one texture, and wgpu refuses one texture as both sampled and storage in one pass |
+| D3 | Slot selection by size instead of slot == depth | rebuilds/frame independent of scene content | **Landed** (`a4f95dcc`, `layers/ensure.rs`, `tests/slot_sizing.rs`). See II.18.13 |
+| G | No product's settings in the DSL: the object shorthand lowers to the owning primitive's macro | `rg -i glass crates/` matches only `riode-primitives` | **Landed** (`8d39bd2b`, `engine/shorthand.rs`, `props::shorthand`). See II.18.15 |
+| C3 | The census covers every pass begun in a frame, not 49 of 97, and charges teardown to the pass that opened it | the encode time adds up | **Landed** (`DrawState::close`). Per-pass cost is the pass *ending*, ~100 us debug / ~10 us release, and passes are 70 % of a release encode. See II.18.14 |
+| C | Baseline table on `RendererCounters` + `riode-bench`, with `RIODE_REFERENCE` as the from-scratch column | numbers recorded here |
+| D | Named invalidation classes per primitive kind; glass gains material-parameter and capture version; then retention for effect layers | class table in code, B green, CPU/frame improved against C | **Partly landed** (`layers/retained.rs`, `scene_pass/layer_ops/retained.rs`, `tests/retained_composite.rs`): retention for root-level effect layers, keyed on the *capture rect* its passes declare, so a frame that repaints elsewhere shows the card for the price of one texture copy. Still open: nested effect layers, and the named invalidation-class table the row asked for. See II.18.18 |
+| E1 | Reach calibration per shipped port against the oracle | minimum reach recorded beside each WGSL | **Landed** (`tests/reach_calibration/`, lab crate). Only `mac26` and `mac27` read outside their own box; the other four read strictly inward. See II.18.16 |
+| E2 | Shared captures keyed on parameters + composition order | B green, glass-heavy scene cheaper on the ledger |
+| F | Fusion re-measured with retention in the loop (a fused chain is opaque to retention) | §2.5's heuristic restated in these terms |
+
+### II.18.9 The shader contract this creates
+
+| Shader declares | Consumed by | If it is wrong |
+| --- | --- | --- |
+| `Reach::sampling` (glass: `peak_displacement + frost_reach + 1`) | capture box, R1's checker | torn band at the silhouette; capture that samples an unwritten texel |
+| `Reach::painting` (shadow: the sum of its layer outsets) | drawn box, clip | shadow cut at the edge — the same class of bug in the other direction |
+| `backdrop_sigma` (glass: `frost_reach`) | `backdrop_mips`, pyramid depth | frost at the wrong level, or a chain that stops short of the radius it asked for |
+| material parameters (`displacement`, `frost`, `splay`, `backend`, `dispersion`) | capture keys, retention keys | a retained layer that ignores a hover, or a capture shared between two different lenses |
+| `Needs` (`backdrop`, `content`, `isolate`) | which textures must exist before the group | the engine builds a capture nobody reads, or none where one is read |
+
+So the shader work and the retention work meet at declarations. Which is why E1 is not hygiene: the
+declarations become load-bearing the moment R1 is checkable, and then they are the contract that
+lets effect layers be retained at all.
+
+### II.18.11 The baseline, measured
+
+`tests/workload_baseline.rs`, 320x200, 40 measured frames after 4 warm-up. Twelve frosted glass cards
+(refraction 60, depth 48, frost 20), four shadow cards, a marker that moves so every frame is partial.
+
+| Cards | `scene_build` | `upload` | `encode+submit` | total |
+| --- | --- | --- | --- | --- |
+| 0 | 52 us | 57 us | 1729 us | 1817 us |
+| 4 | 79 us | 62 us | 5543 us | 5676 us |
+| 12 | 103 us | 76 us | 12779 us | 12956 us |
+
+Three conclusions, two of which settle items this document had been arguing about:
+
+1. **The cost is per glass element, ~0.93 ms of encoding each, every frame.** Not in scene
+   compilation (0.01 ms each), not in uploads (0.08 ms total). The capture, its pyramid and the passes
+   that follow are what a frame spends, which is exactly what E2 (shared captures) and D (retention)
+   target — and it is the opposite of what II.5 assumed when it called damage the largest win.
+2. **Open question 2 is answered at this scale.** The reference arm (every reuse off, full repaint
+   every frame) measures 13.5 ms against 12.8 ms for the default arm. Repainting a 320x200 surface is
+   invisible next to per-element capture work, so the repaint unit was never the lever. That does not
+   make the coarse damage rule wrong — it makes it low-value, which is what II.18.7 already says.
+3. **`encode+submit` is not a pure CPU number.** It runs to `queue.submit`, so it includes whatever
+   the driver does synchronously. 0.93 ms per card for roughly ten small render passes is far above
+   what wgpu recording should cost, which means either the pool is recreating something per card per
+   frame or the driver is synchronising. C2 attributes it from inside before anything is optimised:
+   passes begun, bind groups created, texture copies, pipeline switches, material-runner time.
+
+### II.18.12 C2: what the per-card millisecond actually is
+
+The census (`renderer/encode_census.rs`, off unless `set_encode_census_enabled(true)`) splits the
+recording from inside. Same scene, now rebuilt so the dozen cards fit the surface — the earlier layout
+put 220x96 cards on a 320x200 surface, so most cards were off it and their copies clamped to zero
+area. 12 glass cards + 12 shadows, all on surface:
+
+| Phase | per frame | note |
+| --- | --- | --- |
+| encode+submit | 15.0 ms | 49 passes counted, 48 of them pyramid levels |
+| `  in backdrop pyramids` | **5.05 ms** | 48 passes, one 3-vertex draw each |
+| `  in effect draws` | 2.00 ms | 12 draws; `  creating bind groups` 0.56 ms of it |
+| `  in queue.submit` | 0.62 ms | so the GPU is not doing the 5 ms |
+| `  in snapshot copy` | 0.42 ms | 12 copies |
+| `  ensuring layer targets` | 0.24 ms | 2 rebuilds/frame |
+| `  in uniform flush` + `encoder finish` | 0.08 ms | |
+
+Four findings, and the first one reorders the workstream table:
+
+1. **A render pass costs ~108 us of CPU here regardless of its size.** Measured per level: level 0
+   (160x100) 111.2 us, level 1 108.6, level 2 108.0, level 3 (20x12) 108.4. The cost is per pass, not
+   per texel and not GPU work — `queue.submit` is 0.62 ms while the pyramid loop alone is 5.05 ms.
+   Building a four-level chain per card is 4 passes, and passes are the unit that matters. This is a
+   debug-build number (wgpu's per-call overhead is much larger unoptimised than optimised), which is
+   also the build the demos run, so it is the number a developer feels — but it must not be read as a
+   GPU cost.
+2. **The chain depth is not the thing to cut; the pass count is.** Every pass draws three vertices
+   into a target between 160x100 and 20x12, and the smallest costs the same as the largest. A compute
+   dispatch writes storage textures and does not need a render pass per level, so the chain becomes
+   one `begin_compute_pass` with `mips` dispatches. That is the only change that removes passes
+   rather than resizing them.
+3. **A bind group per effect draw, per frame.** `effect_bind_group` calls `create_bind_group` on every
+   draw: 12 groups, 0.56 ms. Keying them on (layout, source, destination, uniform offset) removes it.
+4. **Slot thrash was real, and the scene hid it.** With the oversized cards, depth-0 content targets
+   were reallocated 12.15 times a frame: each top-level card has a different region size and they all
+   share slot 0. That is a GPU texture, five views and four bind groups created per card per frame.
+   Fixing the scene took it to 2.00, so the remaining rebuilds are the animated card and its chain —
+   but a desktop overlay with differently sized cards still reallocates, so D keeps the fix: pick a
+   compatible slot at that depth instead of always slot == depth.
+
+Ordering that follows: **D1** cached effect bind groups (0.56 ms, mechanical, no correctness risk),
+**D2** the chain as one compute pass (5.05 ms, the largest single item), **D3** slot selection by size
+(0.24 ms here, more on a real scene). E2 keeps its place: shared captures are worth more once the
+chain is cheap per card rather than per pass.
+
+This is the table workstream D is judged against, and the reason D comes after C rather than before.
+
+### II.18.13 D1 landed, and D2 retired before it was written
+
+**D1 — the view-keyed bind-group cache.** `material_pipeline/bind_groups.rs`. The census said 12 effect
+draws a frame spent 0.56 ms building 12 bind groups. They were rebuilt because which textures a draw
+binds changes from layer to layer, and a cache keyed on the shader would have handed one layer's
+snapshot to the next layer's draw — which is what the old comment in `surface.rs` said out loud. The fix
+is to key on what the group actually names: `(layout, source view, target view, uniform block size)`,
+using `wgpu::TextureView::global_id`, which is unique per instance and never reused. A rebuilt layer
+target is therefore a *new key*, and the entry pointing at the retired view falls out on its own; the
+cache is a 128-entry LRU beside the pipelines, cleared with them when the ring buffers they pin are
+replaced. Two consequences worth recording:
+
+- `wgpu::BindGroup` is not `Clone` in 0.20, so a group cannot be handed out. It is *lent* to a closure,
+  which is exactly the bind-and-draw, and the whole `kept: Vec<BindGroup>` plumbing this file used to
+  thread through four modules is gone: it existed to keep per-draw groups alive to the end of the frame,
+  which the cache now does and which `wgpu-core` already did anyway (`Binder::assign_group` clones the
+  `Arc`, and the pass tracker holds it until the encoder finishes).
+- Pipeline entries are now `Rc<…>` so a caller can hold one while it borrows the cache again for that
+  draw's groups. That is a shared handle, not a lifetime dance.
+
+Measured on the same scene, before → after:
+
+| Per frame | before | after |
+| --- | --- | --- |
+| bind groups built | 12.00 | **1.93** |
+| `creating bind groups` | 560 us | **108 us** |
+| `in effect draws` | 2.00 ms | **1.43 ms** |
+| `encode+submit` | 15.0 ms | **13.2 ms** |
+
+1.93 is the number to read: it is exactly the frame's 2.00 target rebuilds and nothing else. The cache
+is not failing to hit — the scene keeps handing it new views, which is D3's problem, not D1's.
+
+**D2 — the chain as one compute pass — is retired, and the reason is wgpu's rules, not ours.** Two
+constraints close it:
+
+1. `blur_lod(sigma)` resolves to a mip level *inside a shader*, and a trilinear tap between level `k` and
+   `k+1` only exists if the chain lives in one texture. Building the levels as separate storage textures
+   would break the contract the whole effect model rests on: a stage states a radius and gets it.
+2. A compute pass may not read and write the same texture, and wgpu tracks textures whole, not per mip.
+   Writing level `k` while sampling level `k−1` of the same texture is a usage conflict, so the levels
+   cannot be produced in one compute pass over the chain texture. The only compute shape that validates
+   is `mips` dispatches into per-level scratch textures plus `mips−1` copies back into the chain —
+   trading render passes for copies, which is not fewer commands.
+
+The 5.05 ms is CPU, not GPU: the pyramid loop costs 5.05 ms while `queue.submit` costs 0.62 ms, and
+II.18.14 shows the cost is the pass *ending* — ~100 us in this debug build, ~10 us in release, for
+every pass in the frame. So the lever is the count: the chain costs four passes per card because
+`blur_lod` needs the chain in one texture, and the way to have fewer of them is to build fewer
+pyramids, which is E2 (shared captures).
+
+That leaves **D3** as the next real item: slot selection by size. It is the one finding in II.18.12 that
+grows on a real scene rather than shrinking — twelve differently sized cards at depth 0 share slot 0 and
+reallocate it twelve times a frame, which is a GPU texture, five views and the bind groups above.
+
+**D3 — a slot is chosen by the size it already has.** Landed (`a4f95dcc`). `LayerPool::acquire_slot` and
+`acquire_backdrop` match the size (and, for captures, the chain depth) a slot already has; a new size gets
+its own slot while the pool is under its limit (16 content sizes, 4 capture shapes — a capture is
+surface-sized *and* carries its chain); only at the limit is the least recently used free slot recycled.
+A slot an open layer holds is never handed out: that was implied by depth ordering before and is now
+explicit, which is what keeps a nested layer from overwriting its parent's capture.
+
+| Per frame | before D1 | after D1 | after D3 |
+| --- | --- | --- | --- |
+| target rebuilds | 2.00 | 2.00 | **0.00** |
+| bind groups built | 12.00 | 1.93 | **0.00** |
+| `creating bind groups` | 560 us | 108 us | **21 us** |
+| `ensuring layer targets` | 233 us | 233 us | **47 us** |
+
+The probe is `tests/slot_sizing.rs`: eight differently sized glass cards, four frames, asserting no
+reallocation and no bind-group rebuild after the first frame. With depth keying put back, its first frame
+reports 7 reallocations; with size-keyed selection, 0 — so the probe is known to say both.
+
+Two conflations fell out of it, both fixed: `record_layer` takes a nesting *depth* (it truncates and
+pushes the plan's layer stack) and had been receiving a number that happened to be one, and
+`copy_backdrop` read `pool[parent.slot].texture`, which for a retained parent is whichever target
+happens to share its depth rather than the parent's content.
+
+### II.18.14 Every pass is counted, and the cost is its teardown
+
+The census counted 49 passes a frame while the frame began 97: the layer-open pass and the composite
+pass were begun outside it. Both are counted now. The first version of this section then concluded,
+wrongly, that passes are cheap and the pyramid is special — because the pyramid's timer wrapped its
+whole loop while the others wrapped only the `begin_render_pass`. Splitting the pyramid proved it:
+
+    over 48 levels: begin 4.4 us   record draw 1.5 us   **end 117 us**
+
+`wgpu` records a render pass into a command list and only turns it into HAL commands when the pass is
+dropped, so *ending* a pass is where the work is. `DrawState` now remembers which region its open pass
+belongs to and closes it in one place (`DrawState::close`), so teardown is charged to the pass that
+opened it:
+
+| Per frame, debug | passes | total | each |
+| --- | --- | --- | --- |
+| `in backdrop pyramids` | 48 | 4.79 ms | ~100 us |
+| `in layer open passes` | 12 | 2.73 ms | ~228 us |
+| `in composite passes` | 12 | 2.35 ms | ~196 us |
+| `in chain passes` | 0 (this scene fuses) | 0 | |
+| everything else in the encode | 25 | ~1.9 ms | copy 33 us each, submit 348 us, draws 1.38 ms |
+
+97 passes are ~10 ms of a 15.2 ms encode. II.18.12's finding — *the cost is per pass, not per texel,
+and not GPU work* — was right, and it survives; what it got wrong was the reason, which is not
+"`begin_render_pass` is expensive" but "ending a pass is".
+
+**And the same scene in release**, because a debug constant must not be mistaken for a shipped one:
+
+| Per frame | debug | release |
+| --- | --- | --- |
+| encode+submit | 15 200 us | **1401 us** |
+| `  in backdrop pyramids` | 4 793 us | **480 us** (10 us a pass) |
+| `  in layer open passes` | 2 735 us | **277 us** |
+| `  in composite passes` | 2 349 us | **226 us** |
+| `  in queue.submit` | 348 us | 191 us |
+| `  in effect draws` | 1 381 us | 34 us |
+| passes | 97 | 97 |
+
+So the per-pass cost is ~100 us unoptimised and ~10 us optimised — a factor of ten, uniform, and it is
+70 % of the *release* encode as well. Two conclusions follow, and they are the ones the rest of the
+plan should be read against:
+
+1. **The pass count is the thing to spend effort on, in both builds.** Twelve glass cards cost 97
+   passes: 48 pyramid levels, 12 layer opens, 12 composites, and the rest. Nothing else in the frame
+   costs an order of magnitude more, and none of it is GPU time (`queue.submit` is 191 us in release).
+2. **Restructuring a pass is not the lever; having fewer is.** A compute pyramid is still blocked by
+   `blur_lod` needing the chain in one texture (II.18.13), and the passes are not doing anything
+   expensive — they are expensive *to exist*. That makes **E2 (share the captures and chains between
+   layers that ask for the same thing)** the only item in Part II that removes them, and it is worth
+   its correctness risk: twelve cards asking for one frost currently build twelve pyramids.
+
+### II.18.15 What the engine was still copying: a product's settings
+
+`rg glass crates/` was the test, and it failed outside `riode-primitives`. The worst of it was not a
+comment: `riode-elements/macros/engine/glass_props.rs` was a 190-line proc-macro rewriter that held the
+glass handle names, three aliases (`angle`, `sheen`, `light`), the `GlassBackend` variant path and the
+type path `::riode_primitives::primitives::glass::Glass`. Adding a setting to a primitive meant editing
+the element macro. That is the exact coupling the effect model exists to forbid — a primitive is
+supposed to be implementable without touching the engine — and it is worse in the DSL than in the
+renderer, because the DSL is the part a new primitive author reads first.
+
+The rewrite is now generic, and knows two things: the shape `name={{ field: value, … }}`, and that the
+attribute's name selects a macro. It emits `::riode_primitives::props::shorthand::<name>!(<fields>)` and
+stops. `props::shorthand::glass` is `glass_shorthand!`, defined in `primitives/glass` with one arm per
+setting — so a misspelled setting is a missing builder method, an alias is an arm, and a new primitive
+with a new shorthand is one macro in that primitive.
+
+Two things this restructure taught, both now enforced:
+
+1. **Shape is not syntax.** The first version rewrote any `name={{ … }}`, and broke
+   `examples/motion_accordion`, whose click handler is `on:click={{ move |_| { … } }}` — a block holding
+   a block, which the old glass-only rewriter never saw. The inner group must also *parse* as
+   `field: value, …`; that check is syntactic, so the engine still knows nothing about any field.
+2. **A property table entry is a claim.** `property!("glass", LITERAL)` in the group-property schema only
+   routed the string form `glass="…"`, which nothing writes. It was a name the engine believed it owned.
+
+The engine's two remaining glass dependencies were its own tests. Those now use `common::frost`, a
+backdrop-reading pass stated in the engine's vocabulary (a capture, a four-level chain, an effect draw,
+no uniforms), which is what an engine benchmark should measure anyway: the census table's 48 pyramid
+passes are unchanged, and `in effect draws` drops from 1.4 ms to 0.14 ms because a product's shader cost
+is a product characteristic, not engine overhead. The demo keeps its syntax, unchanged:
+`glass={{ backend: Verbatim, angle: -45, sheen: 0.8, refraction: 60, … }}`.
+
+`rg -i glass crates/` now matches only `crates/core/riode-primitives`. Engine, primitives and lab
+suites green (36 test targets), `cargo lint` exit 0.
+
+### II.18.17 B2b: the damage overlay, and the compaction that swallowed it
+
+`RIODE_SHOW_DAMAGE` is the only view of the damage system's claim from outside it: the counters
+say how many chunks were replayed, not *which pixels* the frame repainted. It is now a tinted
+overlay drawn after the frame, and a renderer switch (`set_damage_overlay`) rather than a
+environment-only read, so one process can render both arms and diff them.
+
+Three things had to be true, and only one of them was obvious:
+
+1. **A blend pipeline.** The base quads go through `rect_replace_pipeline`, which has blending
+   off — they replace stale pixels rather than compositing. The overlay reuses the same shader
+   and vertex layout with `PREMULTIPLIED_ALPHA_BLENDING` (`rect_tint_pipeline`, the eighth
+   pipeline, so `RENDER_PIPELINE_COUNT` moved with it), because `push_rect_dev` premultiplies
+   at the CPU boundary like every other colour in the frame.
+2. **Its own pass, after the frame.** Drawn into the persistent target with `LoadOp::Load`,
+   after every scene op and before the blit: a debug tint that content or the blit could occlude
+   would be a tint that lies.
+3. **The quads have to survive `Batch::plan`.** This is the one that cost the time. `plan`
+   rebuilds `rect_verts`/`glyph_verts`/`image_verts` from the ops that reference them and
+   discards the rest, so appending the overlay's quads right after the chunk loop — the natural
+   place — leaves a vertex range that is empty by the time it is drawn. Nothing errors: the
+   draw is recorded, the range is valid, and the pixels never change. The push now sits after
+   `plan`, and that ordering is the whole of the fix.
+
+**The probe** (`tests/damage_overlay.rs`) is written to fail in both directions, because either
+one alone would make a wrong plan look correct: *every* pixel inside a damage rect must be
+tinted, and *no* pixel outside one may be. It renders two identical frames first — without that,
+any difference could be the renderer rather than the tint — then the full-damage arm, then a
+narrow rect, then turns the overlay off again and asserts the frame is bit-identical to the one
+before it, so the overlay owns nothing that outlives its frame.
+
+### II.18.18 D: what a card costs to *not* draw
+
+The retained-layer cache only ever kept a layer's **content**. For text that is the whole cost; for
+a glass card it is nothing. The capture copy, the level chain and the effect draw all run at
+`EndLayer`, after the body the cache knows how to skip — which is why `cacheable` required
+`!paint.reads_backdrop() && paint.composite.is_none()`, and why no effect layer was ever retained.
+
+**What is kept now is the composite's output.** The frame target's pixels for the layer's rect, effect
+already composited into them. A hit copies them back and issues no draw at all; a miss draws as
+before and copies them out. The stored pixels are the target's pixels *with* the effect over them, so
+putting them back is a replace, not a blend — blending would composite the effect a second time over
+a backdrop it already contains. That is also why only a `Normal` landing qualifies: a multiply or a
+plus landing does not commute with "copy the result back".
+
+**What makes it sound is the capture rect, not the layer box.** The entry records the region the
+composite *sampled* — the layer rect grown by the reach its passes declare, exactly what
+`backdrop_rect` copies — and a frame whose damage intersects that region rebuilds. A frame that
+repaints only elsewhere reuses. The first attempt asked a different question — "does anything this
+frame writes intersect the capture?" using the plan's op bounds, on the theory that the ops are what
+the frame touches rather than what it was asked to touch — and the card's own layer op is in that
+set, so it intersected its own capture on every single frame and the cache could never hit. The
+damage claim is both tighter and the thing every other cache in the renderer already trusts.
+
+**Root layers only.** A nested effect layer composites into its parent's *content* target, whose
+pooling and reuse this cache would have to track as well. The case that pays — a card laid over the
+desktop — is a root layer, so that is what is retained, and the restriction is stated where the
+decision is made rather than implied by an accident of keying.
+
+**The probe** (`tests/retained_composite.rs`) asserts all three directions, through the encoder
+census rather than through timing, because the census is exact:
+
+| frame | what it must show |
+| --- | --- |
+| first, full damage | `materials > 0`, `pyramid > 0` — it built the card |
+| corner-only repaint | `materials == 0`, `pyramid == 0`, `copies == 1`, and the pixels are the built frame's exactly |
+| page changed *and* damage reaching the card | `materials > 0`, and the new backdrop is visible through the frost |
+| a damage strip above the card | still `materials == 0` — this is the one that fails if the capture rect is read as the layer box |
+
+**Still open in this row.** Nested effect layers (a card inside a card's content). A *named*
+invalidation-class table — the reachable-class-per-primitive-kind the row asked for — remains prose
+in this document rather than data in code, and the glass primitive has no material-parameter version
+yet, so a card whose props change mid-chunk relies on the chunk revision rather than on a declaration
+of its own.
+
+### II.18.16 E1: what each port actually reads, and why the first harness was blind
+
+The gate was "minimum reach recorded beside each WGSL". Getting there needed the measurement to be
+falsifiable first, and that turned out to be the whole of the work.
+
+**Why a wrong reach is invisible.** `backdrop_rect` copies the layer's rect grown by the reach its
+passes declare, and `copy_backdrop` writes *only* that region: the rest of the pooled snapshot keeps
+whatever the slot held. A pass that taps beyond it reads history. On any page whose backdrop resembles
+the last frame's, the history *is* the right picture — the slot was filled by the previous frame's copy
+of the same page — so the frame looks correct and every port's reach goes unverified. The engine's own
+`backdrop_snapshot_isolation` probe exists for that reason: it renders a card after an opposite-coloured
+page, and is the only reason this class of defect is caught at all.
+
+**The first harness was blind, in exactly that way.** It compared each port at a small reach against
+the same port at `declared + 64` and reported `0` for every port — including a control probe that
+taps 20 px outward, which should have measured 20. Nothing was wrong with the sampling; the measuring
+scene's history *was the same picture*, so the extra texels a short reach reads and the extra texels a
+long reach copies were indistinguishable. The fix is one line of scene construction and it is the
+load-bearing part of the harness: paint the page a colour no measured frame contains (`0xE010A0`)
+before each arm, with a capture that covers the whole surface. A tap outside the copied region then
+lands on magenta and cannot hide. The control probe is kept in the test as an assertion, not a
+convenience: a harness that has gone blind again must fail rather than report a column of zeroes.
+
+**Two bars, because contamination fades.** The boundary between the copied region and the history is
+bilinearly blended, so contamination decays over a few pixels instead of stopping. A single threshold
+therefore moves the answer by tens of pixels (`mac26` reads "clean" at 26 px under a one-code bar and
+at 18 px under an eight-code bar). The harness reports both: *clean at* answers the safety question
+(no visible contamination), *blended until* answers the over-declaration question (the band is gone).
+
+**Measured**, at `frost 20`, `refraction 60`, `depth 48`, `dispersion 30`, radius 28, on a 6 px stripe
+page, `160x120` then `320x240`:
+
+| port | declares | clean at | blended until |
+| --- | --- | --- | --- |
+| android | 32 / 56 | 0 / 0 | 0 / 0 |
+| kit | 87 / 87 | 0 / 0 | 0 / 0 |
+| mac26 | 65 / 77 | 26 / 58 | 18 / 34 |
+| mac27 | 100 / 112 | 30 / 60 | 18 / 36 |
+| baseline | 71 / 114 | 0 / 0 | 0 / 0 |
+| verbatim | 50 / 93 | 0 / 0 | 0 / 0 |
+
+**What that says.** Two of the six ports sample outward: `mac26` and `mac27`, whose aberration and
+edge-bleed terms reach past the silhouette, and they are the two whose declarations are structurally
+required. The other four move their sample point *inward* — a magnifying lens pulls the surroundings
+toward its centre, so every tap lands inside the layer rect — and their declared reach is a bound for
+*other* parameter values of the same shader (`peak_displacement`, `EDGE_BLEED`, the band fraction),
+not for the one configuration measured. That is why the numbers are recorded as slack rather than
+used to delete the declarations: the reach has to hold for handles the demo does not currently set.
+
+**The ratchet.** The test asserts `clean <= declared` (no port may read past its capture) and that the
+slack has not *grown* beyond the recorded value per card (no port may start paying for a capture and a
+level chain nothing samples). Both directions are real failures, and both were exercised: the harness
+was green with a blind scene and red the moment the control probe was added.
+
+**Open question 4, answered.** The pyramid's `mips + 1` allocation is not an extra level: the level
+views are one-based, so the build loop `0..mips` writes levels `1..=mips`, and a pass asking for the
+ceiling lod reads a level that exists. Reading the loop instruction by instruction is what settled it —
+the arithmetic looked like an off-by-one for a while, and a patch to "fix" it would have been a no-op.
+
+### II.18.10 Open questions this pass could not answer
+
+1. How much of a frame is `scene_build_ns` on the demos, and how much of that is chunk keying and
+   vertex emission versus hash and lookup? (C)
+2. Does avoiding a repaint actually buy anything measurable on this GPU at 1024x760, or is the whole
+   partial-frame path worth less than the risk it carries? (C, then decide whether II.5.4 survives)
+3. How many captures does a real desktop overlay scene produce, and how many are equivalent? (E2)
+4. Is the pyramid's extra allocated level (`mips + 1` allocated, `mips` built) ever read? **Answered
+   by reading, in II.18.16: the level views are one-based, so `0..mips` builds levels `1..=mips` and
+   the chain covers every lod a pass can ask for. The count is a sharp level 0 plus `mips` blurred
+   levels — there is no unused level, and the question assumed an off-by-one that is not there.**
+5. What does a fused glass chain cost versus a materialised one when retention is in the loop? (F)
+
+## II.17 Codebase analysis behind this plan
+
+Two independent passes over the tree (execution path; resource ownership), read-only, every
+claim with a location. Recorded because four of these facts change what II.1–II.5 should say, and
+one of them says an item I wrote is already half-built.
+
+### The path a frame takes
+
+1. `Engine::frame` → `run_frame_passes` (`runtime/frame.rs:271`): layout → `damage_pass`
+   (`:357`, `DamagePlan::compute` at `pipeline/damage.rs:26`) → `compile_pass` → `Scene.chunks`.
+2. `WgpuBackend::present` (`backend.rs:127`) skips an empty frame, culls by damage (`:178-186`),
+   then `render_scene_offscreen_inner` (`renderer/scene.rs:58`): `begin_frame` →
+   `rasterize_chunks` → `batch.plan()` → `flush_uploads` → `encode_scene`.
+3. `encode_scene` (`scene.rs:205`) opens one encoder and hands it to
+   `ScenePassExecutor::execute` (`scene_pass/mod.rs:597`), whose `dispatch_op` (`:691`) is the
+   single place an `Op` becomes draws: `begin_layer` `:144`, `end_layer` `:314`, `base_quads`
+   `:362`, `after_children` `:384`, `glyphs` `:412`, `images` `:455`, `surface_direct` `:493`.
+4. `start_pass` (`chain_pass.rs:25`) is the only place a render pass begins, and it is the only
+   place an attachment is chosen. `current_target()` (`scene_pass/mod.rs:287`) is the only place
+   the current attachment is asked for.
+
+Three insertion points, therefore, and no more: **emit** (`dispatch_op`), **pass begin**
+(`start_pass`), **attachment** (`current_target`). A recorder needs the first; an executor needs
+all three.
+
+### Where each decision lives today
+
+| Decision | Owner |
+| --- | --- |
+| Fusion partition | `group_bounds` (`riode-primitives/src/foundation/composition.rs:212-236`) |
+| Scratch pair | `ensure_scratch` (`renderer/layers.rs:173`), sized at `chain.rs:132`, `composite_chain.rs:46` |
+| Capture region, sigma, depth | `backdrop_rect`/`backdrop_sigma`/`backdrop_mips` (`layer_ops/spec.rs:43,72,98`), allocation `:117-155` |
+| Which capture a draw may read | `capture_of` (`scene_pass/mod.rs:37`) — innermost open layer only |
+| Layer retention | `cacheable` (`command/sink.rs:105-111`), hit at `begin_cached_layer` (`mod.rs:249`), key in `layers/cache.rs:35,89` |
+| Chunk raster cache | `chunk_key` (`cache.rs:50`), `MAX_CHUNKS` LRU (`:240-251`) |
+| Chunk replay retention | `resolve_replay` (`pipeline/compile/context.rs:19-62`) |
+| Damage | `DamagePlan::compute` (`pipeline/damage.rs:26`), tile culling (`scene_build/rasterize.rs:45-102`), per-chunk widening (`scene_build/damage.rs:25-44`) |
+| Target size / resolution | `layer_target` (`layer_ops/spec.rs:13`), `scaled_target` (`context.rs:297`) |
+| Order | painter order, reordered only inside provably disjoint runs (`batch/plan.rs:199-226`) |
+
+### Four facts that correct the plan
+
+1. **Outward damage propagation already exists**, at chunk granularity: a chunk containing a
+   backdrop reader is rebuilt unclipped and its damage is widened (`scene_build/damage.rs:8-44`,
+   with the failure it prevents documented at `:17-24`). This is exactly why
+   `damage_equals_full` passes. II.5 is therefore not "introduce propagation" but "make it
+   footprint-precise instead of chunk-broad" — which is a far better position and changes what
+   the first damage commit should be.
+2. **Effect composites already cover the full viewport** (`composite_output_bounds`,
+   `layer_geometry.rs:5`). So the correctness side of composite damage is bought by repainting
+   more than necessary; the win in II.5 is proportional to how much of that box is really
+   affected.
+3. **There are two caches with divergent keys**: the chunk cache hashes content, translation,
+   scale and clips (`cache.rs:50`); the layer cache compares a `revision`, a quantized scale and a
+   size (`layers/cache.rs:35`). Neither names the capture version. II.5.3 is a unification, not
+   an addition.
+4. **A ledger already exists**: `GpuAllocation` adds and subtracts on construct/drop
+   (`report.rs:96-135`), `texture_bytes` and `mip_chain_bytes` are there (`:46-69`), and three
+   concrete defects are visible through it:
+   - backdrop slots are booked at single-level `texture_bytes` (`layers.rs:152-157`) while their
+     textures allocate `mips + 1` levels (`layers/slot.rs:76`) — **reported VRAM understates the
+     pyramid**;
+   - `LayerPool` has no eviction at all: slots are appended or replaced in place and are freed
+     only by `clear` on a format or density change (`layers.rs:100-110`), so peak depth is
+     whatever the worst frame ever reached;
+   - the capture dummy (`context.rs:310-326`) and the per-frame swapchain texture are never
+     booked.
+
+   So II.2.3 is "fix the two mis-bookings and report a peak", not "write an allocator".
+
+Also worth stating: the pyramid allocates `mips + 1` levels and builds only `mips`
+(`snapshot.rs:30-32,51-52`). That is waste in every layer that has a capture, and it is the
+first thing `alias` (II.4.1) will want to remove.
+
+### What follows for the sequence
+
+The graph's first slice is a **recorder**, not a planner, and that is deliberate: the recorder is
+the census (II.2.1), the comparison arm the planner will later be validated against, and the only
+version of this work that cannot change a single pixel. Ordered:
+
+| Slice | Content | Why here |
+| --- | --- | --- |
+| II.17.1 | The IR (`Node`, versioned `Resource`, `Region`) + a recorder at `draw_phase` and `composite_chain::run` + a `plan.graph` trace line | No pixel can change; produces the census |
+| II.17.2 | **Landed**: backdrop booking at the chain, capture dummy booked, pool eviction by depth no longer reached. Deferred from this row: the per-frame peak | The numbers `alias` will be judged by have to be true first |
+| II.17.3 | **Landed**, both halves: `port_declarations.rs` (each lab's declared contract) and `port_census.rs` (what the real scheduler does with the shipped ports, read back through `WgpuRenderer::last_census`) | Retires open item 3 |
+| II.17.4 | **Landed**: `reference_mode` = one group per pass, native scale, no retained layer, no chunk cache, full repaint with a clear. Probes: `fused_equals_split`, `reference_mode.rs` | The arm every equivalence probe needs |
+| II.17.5 | **Reversed.** Footprint-precise damage with the layer as its unit: landed, broke every demo, reverted. The footprint rule survives as a *widening* rule inside the chunk-level rebuild; the probe that claimed precision (`damage_precision.rs`) and `last_repaint` are gone. See II.18 | Needs II.17.1's edges and II.17.4's arm |
+| II.17.6 | **Landed, narrowed to its widening half**: a chunk holding a pass that samples its own content at a distance is rebuilt whole, which the old rule never covered. Probe: `damage_content_reach.rs` (equality with a full redraw, which holds either way) | Found by II.17.5; a correctness hole, not a cost one |
+| II.17.7 | **Landed** in three commits: the reversal (`deb8d0d3`), the coverage audit (R1 checked every frame, split into defect and claim), and the oracle (`verify_frame`, shown to detect a stale plan and to agree on a complete one). Still open from this row: `RIODE_SHOW_DAMAGE`. Next is C, the measurement | II.18.5's R2: instrument before optimization |
+
+### II.17.5 in detail, and what it exposed
+
+**Reversed. This subsection is kept as the record of a wrong step, not as a description of the
+tree.** The code landed, the demos broke, and the widening rule below survives only in its
+conservative form: the footprint decides *how much more* repaints, never how much less. II.18 is the
+analysis; II.17.7 is the work.
+
+The old rule was one sentence: *a chunk holding a backdrop reader is rebuilt whole*. It is correct
+and it is useless, because a chunk is a batching unit, not a dependency — a compile pass routinely
+groups the whole viewport into one, so a single moving marker repainted the frame. Worse, the rule
+was invisible: repainting too much produces exactly the right pixels, so no pixel equality test can
+find it.
+
+Three things had to be separated to make it precise:
+
+1. **`LayerPaint::sampling_insets`** (core) — how far past its own box a bundle *reads*, the mirror
+   of the existing `outsets`. It folds every phase's `Reach::inset`, shape passes included, because
+   `reads_backdrop` asks them the same question.
+2. **The dependency is the reader's box, not its chunk** — `expand_sampling_dependencies` walks each
+   chunk's op stream (tracking layer depth), computes `footprint = extent ⊎ insets`, and both
+   triggers on `damage ∩ footprint` and pushes only what must repaint.
+3. **What must repaint depends on where the sample lands.** A *root* reader samples the frame
+   target, which is loaded: outside the repaint region it still holds last frame's pixels, and those
+   are the right ones there, because the erase and the repaint cover the same region. So only its
+   own box has to repaint. A *nested* reader samples an intermediate, and those are cleared to
+   transparent at `BeginLayer` and then painted under the current clip — so its whole footprint has
+   to be inside the clip, or it taps transparent texels. That distinction is the whole of
+   `required_repaint`, and it is what makes precision safe rather than merely faster.
+
+`repaint_clips` loses its `needs_full_rebuild` branch with it: backdrop chunks take the same
+per-clip path as every other chunk, which is only correct *because* the damage above covers each
+reader's box.
+
+Two things fell out of the work that were not in the plan:
+
+- `rasterize_chunks` took the damage twice (`damage` and `options.repaint`) and the caller passed
+  the same widened region both times. The duplicate parameter is gone; selection reads `repaint`,
+  which is what the erase uses, so "the erased set equals the repainted set" is now true by
+  construction instead of by coincidence.
+- A probe asserting *precision* needs the number, not the pixels: `WgpuRenderer::last_repaint`
+  exposes the widened region. `damage_precision.rs` uses it to hold a change outside a footprint to
+  three marker areas, and was proven non-vacuous by restoring the chunk-broad rule (the frame then
+  repaints the whole viewport, and the test fails by name).
+
+### II.17.6 — the same dependency for content, which is not a backdrop-only problem
+
+**Status: the hazard is real and still fixed; the mechanism changed.** A chunk holding a pass that
+samples its own content at a distance is now rebuilt whole, which closes the hole the old rule never
+covered. What did *not* survive is pushing the layer's box as a narrow clip — the mechanism that
+shipped is the widening one. `damage_content_reach.rs` holds under both, which is the point: it
+asserts equality with a full redraw, not a repaint budget.
+
+The slice above closes the backdrop case, and in doing so it exposed a second one that predates it.
+A pass that samples `Needs::content` at a distance reads texels its own layer does not write at that
+fragment. The content target is cleared to transparent *everywhere* at `BeginLayer` and painted only
+inside its box, under the same clip — so a partial repaint that clips the box leaves the sampled
+neighbours transparent where a full redraw had content, and the difference lands on pixels *inside*
+the clip. Every partially repainted layer chunk has had that hazard since the per-clip path arrived;
+`needs_full_rebuild` masked it for backdrop chunks and for nothing else.
+
+`dependencies` therefore returns both kinds, and the difference between them is one word each:
+
+| | trigger | required repaint |
+| --- | --- | --- |
+| root backdrop reader | `footprint` | `region` (the frame target is loaded and valid outside) |
+| nested backdrop reader | `footprint` | `footprint` (an intermediate is transparent outside the clip) |
+| content reader | `region` | `region` (its own target is transparent outside the box in *both* frames) |
+
+A content reader triggers on its box rather than its footprint because the texels it reads are its
+own children, which live inside the box: a change outside cannot reach it. That asymmetry is the
+whole reason the two questions can share one walk.
+
+The probe is `damage_content_reach.rs`: a card whose composite reads its content 8 px sideways,
+partially repainted down its left half, compared against a full redraw. Reverting the content half of
+`dependencies` leaves 800 px (8 columns of 80 rows, exactly the reach) differing inside the clip —
+the failure is one-sided, which is why no earlier probe could have seen it.
+
+II.17.1 landed in part: `renderer/graph/` holds the IR (`Node`, `ResourceSpec`, `Read`/`Write`
+with versions and regions, `FramePlan`), `dump` renders it, and the recorder is wired at the two
+places a chain's groups are counted (`chain.rs`, `layer_ops/end.rs`), emitting a `plan.graph`
+trace line through `group_pass_counts` in `riode-primitives`. Recording is gated on the trace, so
+an untraced frame pays one empty `FramePlan`.
+
+The layer stack and the capture are modelled now: `record_layer`/`record_layer_end` declare a
+target per depth (truncating on end, so a layer the engine skips -- a retained hit -- cannot leave
+the plan claiming a target that is not open), a chain writes the innermost one, and
+`record_capture` emits the snapshot `Copy` from the parent's target followed by one `Downsample`
+per level built, each reading the version below it. What is still absent, deliberately: the
+scratch pair is not per-depth, and nothing consumes the plan yet -- `dead`/`cse`/`region` rewrites
+and the census assertion per port are the next slices.
