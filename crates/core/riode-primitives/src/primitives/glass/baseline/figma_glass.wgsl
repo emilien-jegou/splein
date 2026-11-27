@@ -321,12 +321,16 @@ fn pass_color(
     );
     let smear = normal * footprint * 0.5;
 
-    // Scatter keyed to the band: the interior carries the frost and the rim keeps the sharp
-    // backdrop, so the frost tap never coincides with the refraction tap. `e` is 0 on the
-    // silhouette and 1 in the flat interior, so the body is `e * e` — the inverse of what this
-    // was, which frosted a thin band at the edge and left the whole panel sharp.
-    let body = e * e;
-    let frost_sigma = uniforms.controls_b.y * 0.35 * dp * body;
+    // The frost, uniform over the whole face, rim included.
+    //
+    // `RenderGlass` preblurs the entire cached crop with `ImageFilter.blur` at
+    // `frost * 0.35` logical px (`frostScale` in its calibration) and hands *that* image to
+    // every sample, so the reference has no position-dependent blur anywhere: the same
+    // radius at the silhouette as in the middle. Anything else is a gradient of blur radii
+    // across one panel, which is visible as a seam where the level changes -- and it bought
+    // nothing once the frost became one pyramid tap instead of a 25-tap kernel that had to
+    // be kept away from the refraction's.
+    let frost_sigma = uniforms.controls_b.y * 0.35 * dp;
     // What gets through the surface: everything the Fresnel term does not reflect. Applied
     // to the samples, in linear light, where an attenuation belongs.
     let transmitted = 1.0 - fresnel;

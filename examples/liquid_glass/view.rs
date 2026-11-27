@@ -99,7 +99,7 @@ pub fn Page() -> impl IntoElement {
                     <g row absolute x={0.0} y={0.0} w="fill" h="fill" gap={24.0}>
                         <g col w="fill" h="fill" glass={{ backend: Baseline, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 20, splay: 0 }} p={10.0} gap={3.0}>
                             <text s={10.0} weight={700} color={INK}>"BASELINE"</text>
-                            <text s={9.0} color={INK}>"5x5 binomial"</text>
+                            <text s={9.0} color={INK}>"frost 20 · Gaussian"</text>
                         </g>
                         <g col w="fill" h="fill" glass={{ backend: Verbatim, angle: -45, sheen: 0.8, refraction: 60, depth: 48, dispersion: 30, frost: 20, splay: 0 }} p={10.0} gap={3.0}>
                             <text s={10.0} weight={700} color={INK}>"VERBATIM"</text>
