@@ -10,8 +10,8 @@ use super::*;
 pub(crate) fn dump(plan: &FramePlan) -> String {
     let census = plan.census();
     let mut out = format!(
-        "nodes={} passes={} transient_bytes={}",
-        census.nodes, census.passes, census.bytes
+        "nodes={} passes={} transient_bytes={} groups={:?}",
+        census.nodes, census.passes, census.bytes, census.groups
     );
     for (index, node) in plan.nodes().iter().enumerate() {
         let reads: Vec<String> = node

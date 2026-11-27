@@ -29,6 +29,7 @@ mod imports {
     pub(super) use crate::renderer::layers::LayerPool;
     pub(super) use crate::renderer::scene_pass::ScenePassExecutor;
     pub(super) use crate::report::{chain_levels_bytes, texture_bytes, GpuAllocation, GpuMemoryReport};
+    pub(super) use crate::PlanCensus;
     pub(super) use riode::foundation::{Color, DamageRegion, Point, ResolvedRect};
     pub(super) use riode::render::BackendError;
     pub(super) use riode::scene::scene::Scene;
@@ -57,6 +58,11 @@ pub struct WgpuRenderer {
     pub(crate) clear_next: bool,
     pub(crate) readback: ReadbackBuffer,
     pub(crate) layers: LayerPool,
+    /// Whether the frame's execution plan is recorded. Off unless asked: recording allocates per
+    /// layer and per group, and nothing on the shipped path reads it yet.
+    pub(crate) plan_recording: bool,
+    /// The last recorded frame's census, when recording was on.
+    pub(crate) last_census: Option<PlanCensus>,
     pub(crate) materials: MaterialPipelineCache,
     scroll_scratch: wgpu::Texture,
     /// GPU byte booking for the texture whose handle this struct owns. Driver
@@ -82,6 +88,20 @@ impl WgpuRenderer {
     #[must_use]
     pub fn scale(&self) -> f32 {
         self.scale
+    }
+
+    /// Turns plan recording on or off.
+    ///
+    /// Off by default, and the whole cost when off is one empty `FramePlan` per frame. A probe
+    /// turns it on for a frame and reads [`Self::last_census`]; the frame trace turns it on too.
+    pub fn set_plan_recording(&mut self, on: bool) {
+        self.plan_recording = on;
+    }
+
+    /// The census of the last recorded frame, or `None` when recording is off.
+    #[must_use]
+    pub fn last_census(&self) -> Option<PlanCensus> {
+        self.last_census
     }
 
     /// GPU bytes this renderer holds right now: every texture, buffer, and

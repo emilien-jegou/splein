@@ -277,7 +277,7 @@ impl<'a> ScenePassExecutor<'a> {
         }
         let slot = self.layers.stack.len();
         self.trace_begin_layer(slot, false, region, content);
-        if riode::runtime::frame_trace::enabled() {
+        if self.record {
             self.plan.record_layer(
                 slot,
                 ResourceSpec {
@@ -594,8 +594,10 @@ pub(crate) struct ScenePassExecutor<'a> {
     pub(super) scale: f32,
     pub(super) sw: u32,
     pub(super) sh: u32,
-    /// The frame's plan, recorded as it executes. Off unless the trace is on.
+    /// The frame's plan, recorded as it executes.
     pub(super) plan: &'a mut FramePlan,
+    /// Whether to record into it. Off unless asked: this is the whole cost of the recorder.
+    pub(super) record: bool,
 }
 
 impl<'a> ScenePassExecutor<'a> {

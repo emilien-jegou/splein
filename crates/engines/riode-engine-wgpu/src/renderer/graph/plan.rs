@@ -31,11 +31,16 @@ pub(crate) struct ChainRecord<'a> {
 }
 
 /// Counts a planner and a probe both need: nodes are draws, passes are what the ports authored.
+///
+/// `groups` is per phase -- surface, overlay, composite -- because that is the number §3's pass
+/// lists make a claim about: a port that should fuse into one draw and instead splits into two
+/// has a boundary nothing asked for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Census {
     pub(crate) nodes: usize,
     pub(crate) passes: u32,
     pub(crate) bytes: u64,
+    pub(crate) groups: [u16; 3],
 }
 
 /// One frame's execution plan.
@@ -120,7 +125,7 @@ impl FramePlan {
             }],
             writes: vec![copy],
             region,
-            passes: 1,
+            passes: 0,
         });
         let mut level_region = region;
         for level in 1..=levels {
@@ -137,7 +142,7 @@ impl FramePlan {
                 }],
                 writes: vec![write],
                 region: level_region,
-                passes: 1,
+                passes: 0,
             });
         }
     }
@@ -208,7 +213,14 @@ impl FramePlan {
 
     /// Everything a trace line reports about this plan.
     pub(crate) fn census(&self) -> Census {
+        let mut groups = [0u16; 3];
+        for node in &self.nodes {
+            if let NodeKind::Raster { phase, .. } = node.kind {
+                groups[phase_index(phase)] = groups[phase_index(phase)].saturating_add(1);
+            }
+        }
         Census {
+            groups,
             nodes: self.nodes.len(),
             passes: self.nodes.iter().map(|node| u32::from(node.passes)).sum(),
             bytes: self
@@ -251,4 +263,13 @@ fn halve(region: ResolvedRect) -> ResolvedRect {
         (region.width * 0.5).max(1.0),
         (region.height * 0.5).max(1.0),
     )
+}
+
+/// The census' index for a phase: the same order `GroupPhase` declares.
+fn phase_index(phase: GroupPhase) -> usize {
+    match phase {
+        GroupPhase::Surface => 0,
+        GroupPhase::Overlay => 1,
+        GroupPhase::Composite => 2,
+    }
 }

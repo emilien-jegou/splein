@@ -16,5 +16,5 @@ use self::imports::*;
 
 pub(crate) use dump::dump;
 pub(crate) use node::{Node, NodeKind, Read, Write};
-pub(crate) use plan::{ChainRecord, FramePlan};
+pub(crate) use plan::{Census, ChainRecord, FramePlan};
 pub(crate) use resource::{Format, ResourceId, ResourceSpec, Role, Version};

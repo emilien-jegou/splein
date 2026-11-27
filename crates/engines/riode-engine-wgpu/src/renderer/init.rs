@@ -123,6 +123,8 @@ impl WgpuRenderer {
             clear_next: true,
             readback: ReadbackBuffer::new(),
             layers: LayerPool::new(),
+            plan_recording: std::env::var_os("RIODE_TRACE_FRAME").is_some(),
+            last_census: None,
             materials: MaterialPipelineCache::default(),
             scroll_scratch,
             gpu_bytes,

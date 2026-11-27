@@ -249,9 +249,11 @@ impl WgpuRenderer {
             sw: self.gpu.target.0.max(1),
             sh: self.gpu.target.1.max(1),
             plan: &mut plan,
+            record: self.plan_recording,
         }
         .execute(&mut enc, load_op);
         self.trace_plan(&plan);
+        self.last_census = self.plan_recording.then(|| plan.census().into());
 
         if let Some(view) = present_view {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {

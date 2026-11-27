@@ -47,7 +47,8 @@ pub(crate) struct Node {
     pub(crate) writes: Vec<Write>,
     /// The region the node covers, in device px.
     pub(crate) region: ResolvedRect,
-    /// How many authored passes this node evaluates. A census needs it: the point of keeping
-    /// passes and nodes distinct is that they need not be equal.
+    /// How many authored passes this node evaluates; zero for engine work (a snapshot copy, a
+    /// level of the chain). A census needs the distinction: nodes are draws, passes are what a
+    /// port wrote, and the whole point of the count is that they need not be equal.
     pub(crate) passes: u16,
 }

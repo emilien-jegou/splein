@@ -107,7 +107,7 @@ impl<'a> ScenePassExecutor<'a> {
         let backdrop = if needs_backdrop {
             let snapshot = Self::backdrop_rect(paint, region, content, self.scale);
             let margin = (snapshot.width - content.width).max(0.0) * 0.5;
-            if riode::runtime::frame_trace::enabled() {
+            if self.record {
                 // Before the layer's own target is declared: a capture is the parent's pixels.
                 self.plan.record_capture(
                     ResourceSpec {
@@ -130,7 +130,7 @@ impl<'a> ScenePassExecutor<'a> {
             None
         };
 
-        if riode::runtime::frame_trace::enabled() {
+        if self.record {
             self.plan.record_layer(
                 slot,
                 ResourceSpec {

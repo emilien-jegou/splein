@@ -53,7 +53,7 @@ impl<'a> ScenePassExecutor<'a> {
             count,
         } = end;
         let open = self.layers.stack.pop()?;
-        if riode::runtime::frame_trace::enabled() {
+        if self.record {
             self.plan.record_layer_end(self.layers.stack.len());
         }
         let child = open.target;
@@ -156,7 +156,7 @@ impl<'a> ScenePassExecutor<'a> {
             let depth = self.layers.stack.len();
             self.ensure_scratch(depth, open.target);
         }
-        if riode::runtime::frame_trace::enabled() {
+        if self.record {
             let passes = riode_primitives::group_pass_counts(paint, GroupPhase::Composite);
             let target = open.target;
             self.plan.record_chain(ChainRecord {
