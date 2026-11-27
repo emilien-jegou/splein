@@ -54,10 +54,14 @@ fn capture_uv(abs_pos: vec2<f32>) -> vec2<f32> {
 }
 
 /// Sigma, in level-0 texels, that one doubling of the capture chain realises: level `k`
-/// represents `CAPTURE_SIGMA * 2^(k-1)`. It is a measured property of the downsample kernel
-/// plus the sampler's reconstruction, not a free parameter — `capture_probe` measures a step
-/// edge through every level and fails if a radius stops matching its requested sigma.
-const CAPTURE_SIGMA: f32 = 1.61;
+/// represents `CAPTURE_SIGMA * 2^(k-1)`. It follows from the downsample kernel's tap spacing
+/// (`mip_downsample.wgsl`): `1.29 * TAP_SPACING` level-0 texels per doubling, plus the bilinear
+/// reconstruction's tent in quadrature, `sqrt((1.29 * 3)^2 + 0.82^2) = 3.95`.
+///
+/// A level then holds sigma 2 of its *own* texels, which is what lets one bilinear tap of it be
+/// a Gaussian rather than a piecewise-linear reconstruction of a signal sharper than its own
+/// grid. The host declares the same constant; a test fails if the two disagree.
+const CAPTURE_SIGMA: f32 = 3.95;
 
 /// The capture level that blurs by `sigma_px` (device px), for `textureSampleLevel`.
 ///

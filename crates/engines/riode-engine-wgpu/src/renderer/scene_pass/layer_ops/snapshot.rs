@@ -36,10 +36,10 @@ impl<'a> ScenePassExecutor<'a> {
     ///
     /// The source level is chosen by binding that level's view, so a single pipeline serves
     /// the whole chain. `mip_downsample.wgsl` carries the kernel: `[1, 4, 6, 4, 1] / 16` at
-    /// one source-texel spacing, applied as a 5x5 product, whose unit variance plus the
-    /// sampler's reconstruction realises `CAPTURE_SIGMA` level-0 texels per doubling
-    /// (`capture_probe` is what keeps that constant honest). It is a Gaussian, which is what
-    /// makes a level a blur rather than the box average it replaced.
+    /// three source-texel spacing, applied as a 5x5 product, which realises `CAPTURE_SIGMA`
+    /// level-0 texels per doubling. It is a Gaussian, and the spacing is what makes each level
+    /// band-limited to its own grid -- a level a stage can read with one tap and get a blur
+    /// rather than a piecewise-linear reconstruction of a sharper image.
     fn downsample_backdrop(&self, enc_ptr: *mut wgpu::CommandEncoder, slot: usize, mips: u32) {
         let Some(backdrop) = self.layers.backdrop(slot) else {
             return;

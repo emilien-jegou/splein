@@ -189,23 +189,60 @@ fn glass_backdrop_at(position: vec2<f32>) -> vec4<f32> {
     return vec4<f32>(sampled.rgb / alpha, sampled.a);
 }
 
+/// One tap of the capture pyramid at `lod`, unpremultiplied.
+///
+/// 1e-5, not 1/255: the intermediates are Rgba16Float, so alpha below one 8-bit step is
+/// genuine -- and dividing by a larger floor than the true alpha darkens the haze outside a
+/// blurred silhouette into a fringe.
+fn glass_pyramid_at(position: vec2<f32>, lod: f32) -> vec4<f32> {
+    let uv = clamp(capture_uv(position), vec2<f32>(0.0), vec2<f32>(1.0));
+    let sampled = textureSampleLevel(backdrop_tex, pass_sampler, uv, lod);
+    let alpha = max(sampled.a, 1e-5);
+    return vec4<f32>(sampled.rgb / alpha, sampled.a);
+}
+
 /// The backdrop at `position`, frosted by `sigma` device px.
 ///
-/// Flutter's `ImageFilter.blur` is the upstream reference, and it is a Gaussian of that
-/// sigma, so this reads the capture's pyramid at the level which represents it: one tap, at
-/// the requested radius, instead of a 5x5 binomial over the sharp level. The binomial was a
-/// stand-in for a pre-blurred capture — once the capture stopped being pre-blurred (level 0
-/// is the sharp copy and `blur_lod` asks for a radius), a shader that hardcoded level 0 lost
-/// the whole frost, and its 25 taps covered +-2 sigma of a *quarter* of the radius asked for.
+/// Flutter's `ImageFilter.blur` is the upstream reference, and it is a Gaussian of that sigma.
+/// The capture's chain states a radius per level (`blur_lod`), and each level is band-limited
+/// to its own grid, so one tap of the right level *is* that Gaussian rather than a reading of
+/// a coarser image.
+///
+/// A radius under the first level is the one case the chain cannot state: level 1 already
+/// carries `CAPTURE_SIGMA` device px, and interpolating from it toward the sharp level 0 is a
+/// mix of a sharp image and a blurred one -- a ghost, not a smaller blur. Those radii are
+/// resolved with four taps at the requested sigma over the sharp level instead, which is the
+/// same Gaussian the chain would have delivered had it a level that fine.
+///
+/// This is the shape the frost had before the chain existed (a real-space kernel over the
+/// blur radius) and the shape it has above the first level (one tap); what it is *not* is a
+/// fixed five-tap binomial whose span had nothing to do with the radius asked for.
 fn glass_blur_at(position: vec2<f32>, sigma: f32) -> vec4<f32> {
     if (sigma < 0.5) {
         return glass_backdrop_at(position);
     }
-    let uv = clamp(capture_uv(position), vec2<f32>(0.0), vec2<f32>(1.0));
-    let sampled = textureSampleLevel(backdrop_tex, pass_sampler, uv, blur_lod(sigma));
-    // 1e-5, not 1/255: the intermediates are Rgba16Float, so alpha below one 8-bit step is
-    // genuine -- and dividing by a larger floor than the true alpha darkens the haze outside
-    // a blurred silhouette into a fringe.
+    let lod = blur_lod(sigma);
+    if (lod >= 1.0) {
+        return glass_pyramid_at(position, lod);
+    }
+    // Four taps on the corners of a square whose half-diagonal is the sigma itself: the mean
+    // is the centre and the variance is `sigma^2` per axis, so the cluster is a Gaussian of
+    // this radius as far as the panel can show.
+    let offset = sigma / capture_size();
+    let uv = capture_uv(position);
+    var sum = textureSampleLevel(
+        backdrop_tex, pass_sampler, clamp(uv + offset, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0,
+    );
+    sum += textureSampleLevel(
+        backdrop_tex, pass_sampler, clamp(uv + vec2<f32>(-offset.x, offset.y), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0,
+    );
+    sum += textureSampleLevel(
+        backdrop_tex, pass_sampler, clamp(uv + vec2<f32>(offset.x, -offset.y), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0,
+    );
+    sum += textureSampleLevel(
+        backdrop_tex, pass_sampler, clamp(uv - offset, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0,
+    );
+    let sampled = sum * 0.25;
     let alpha = max(sampled.a, 1e-5);
     return vec4<f32>(sampled.rgb / alpha, sampled.a);
 }

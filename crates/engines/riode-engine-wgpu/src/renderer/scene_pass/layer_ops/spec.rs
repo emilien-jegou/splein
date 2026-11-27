@@ -173,8 +173,8 @@ mod tests {
             ScenePassExecutor::backdrop_mips(1024, 760, riode_primitives::CAPTURE_SIGMA),
             0
         );
-        // `frost: 20` at dpr 1 is sigma 7: level 1 + log2(7 / 1.61) = 3.12, so four levels.
-        assert_eq!(ScenePassExecutor::backdrop_mips(1024, 760, 7.0), 4);
+        // `frost: 20` at dpr 1 is sigma 7: level 1 + log2(7 / 3.95) = 1.83, so two levels.
+        assert_eq!(ScenePassExecutor::backdrop_mips(1024, 760, 7.0), 2);
         // More radius never means fewer levels.
         let mut last = 0;
         for sigma in [2.0f32, 4.0, 7.0, 16.0, 32.0, 64.0, 128.0] {

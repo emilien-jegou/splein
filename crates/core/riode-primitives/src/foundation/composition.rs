@@ -17,18 +17,21 @@ pub const ELEMENT_GEO_LANES: usize = 18;
 /// Sigma, in level-0 texels, that each level of a capture chain represents: level `k` is
 /// `CAPTURE_SIGMA * 2^(k-1)`, so `blur_lod` can map a requested radius onto a level.
 ///
-/// This is a *measured* property of the chain, not a design knob: a level is built by a 5x5
-/// Gaussian at one source texel and then sampled with bilinear reconstruction, and the pair
-/// realises this sigma per doubling. `examples/liquid_glass_lab/tests/capture_probe.rs`
-/// measures the transition width each level produces and fails if this constant drifts.
+/// It follows from the downsample kernel's tap spacing, not from a fit: a level is built by a
+/// 5x5 Gaussian `[1,4,6,4,1]` whose taps sit `TAP_SPACING` source texels apart and land between
+/// source texels, so each tap is a 2x2 average. One doubling then adds `1.118 * TAP_SPACING`
+/// source texels of sigma, and the sum over the levels below converges to `1.29 * TAP_SPACING`
+/// level-0 texels per doubling. A reader that samples a level adds the bilinear reconstruction's
+/// own tent, `0.41` of the level's texel, so the delivered figure is
+/// `sqrt((1.29 * TAP_SPACING)^2 + 0.82^2)`: 1.53 at spacing 1, against the 1.61 that was measured
+/// there, and 3.95 at spacing 3. This is that quantity carried to spacing 3.
 ///
-/// It was 1.75, which delivered a 10-90 % width of `2.35 sigma` at `sigma = 4, 8, 16` and a
-/// 22 % short one at 32. The arithmetic in the probe was wrong, not the chain: a Gaussian
-/// step response is an error function, so its 10-90 % width is `2 * 1.2816 sigma`, i.e.
-/// `2.563 sigma`, not `2.35`. With that corrected the delivered sigma came out 7 % low
-/// across the board, and 1.61 puts it within 2 % at every radius the probe asks for.
+/// The spacing, and therefore this constant, is what makes a single-tap level read a Gaussian
+/// at all: at spacing 1 a level holds sigma 0.8 of its *own* texel, so interpolating it puts a
+/// kink on every level texel and a frost of 20 reads as an 8-16 px grid. At spacing 3 a level
+/// holds sigma 2 of its own texel, is band-limited, and one tap of it is a Gaussian.
 /// The composed prelude declares the same constant; the test below fails if the two disagree.
-pub const CAPTURE_SIGMA: f32 = 1.61;
+pub const CAPTURE_SIGMA: f32 = 3.95;
 
 /// The bind group a surface or overlay group's capture lives in.
 ///
