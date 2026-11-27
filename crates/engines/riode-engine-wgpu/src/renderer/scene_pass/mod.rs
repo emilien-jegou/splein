@@ -203,6 +203,8 @@ impl<'a> ScenePassExecutor<'a> {
             .alloc_ortho(target.width, target.height, target.origin)
             .unwrap_or(0);
         state.ortho_offset = ortho;
+        let started = encode_census::timer();
+        encode_census::pass();
         // SAFETY: exclusive access to `enc_ptr` for this pass.
         let mut p = unsafe {
             (&mut *enc_ptr).begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -234,6 +236,7 @@ impl<'a> ScenePassExecutor<'a> {
         }
         // SAFETY: the pass is finished before the encoder is reused.
         state.pass = Some(unsafe { erase_pass(p) });
+        encode_census::record(started, encode_census::layer_open_sink);
         state.reset_caches();
         if paint.shape.is_some() || paint.surface.is_some() || paint.underlay.is_some() {
             self.draw_bundle(

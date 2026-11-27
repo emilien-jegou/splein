@@ -67,6 +67,8 @@ impl<'a> ScenePassExecutor<'a> {
         );
         let (parent, parent_ortho) = self.composite_frame(&open, paint)?;
         let parent_view = self.layers.parent_view(&self.gpu.persistent_view);
+        let started = encode_census::timer();
+        encode_census::pass();
         // SAFETY: `enc` is exclusively borrowed for this call; the pass is closed before the
         // encoder is touched again, so it cannot outlive it.
         let begin = unsafe {
@@ -87,6 +89,7 @@ impl<'a> ScenePassExecutor<'a> {
         };
         // SAFETY: lifetimes are erased by design; the pass is dropped before submit.
         let mut p = Some(unsafe { erase_pass(begin) });
+        encode_census::record(started, encode_census::composite_sink);
         let open_scissor = apply_scissor(
             p.as_mut()?,
             scissor,
