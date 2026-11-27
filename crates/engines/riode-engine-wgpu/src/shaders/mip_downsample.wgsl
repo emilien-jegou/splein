@@ -1,6 +1,19 @@
 // Responsibility: One Gaussian-tap downsample per draw, which is how a capture's level chain is
 // built from the sharp level 0.
 //
+// INVARIANT -- TAP_SPACING is >= 3 and odd, and `CAPTURE_SIGMA` is derived from it. Every
+// reader of this chain takes *one* bilinear tap of the level `blur_lod` picks, which is only
+// the same thing as a Gaussian when each level is band-limited to its own grid, i.e. holds
+// sigma of about two of its own texels. At one texel of spacing a doubling added sigma 0.56 of
+// the destination texel and a level held 0.8 of it; interpolating that is a piecewise-linear
+// reconstruction of a signal sharper than its grid, and its kinks land on every level texel.
+// That is not a subtle difference: `frost 20` in `examples/liquid_glass` drew an 8-16 px grid
+// instead of a frost. The 5x5 box average these weights replaced failed in exactly the same
+// way, so it is the *spacing* that matters, not the weights -- do not widen it back to one.
+// Change TAP_SPACING and recompute `CAPTURE_SIGMA` as `sqrt((1.29 * TAP_SPACING)^2 + 0.82^2)`
+// in both declarations (the host constant and the composed prelude), or every frost radius in
+// the engine lands on the wrong level.
+//
 // The weights are the ones every glass reference uses: a 5-tap separable Gaussian, applied as
 // a 5x5 product kernel. A bilinear tap at a destination texel centre averages exactly the 2x2
 // block of source texels it covers, so the two diagonal arms of the kernel need no separate
