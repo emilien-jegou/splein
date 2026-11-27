@@ -14,7 +14,7 @@ mod report;
 
 pub use backend::WgpuBackend;
 pub use context::WgpuContext;
-pub use renderer::{ReadbackBuffer, WgpuRenderer};
+pub use renderer::{FrameVerify, ReadbackBuffer, WgpuRenderer};
 pub use formats::intermediate_format;
 pub use report::{process_gpu_bytes, texture_bytes, GpuMemoryReport};
 

@@ -10,6 +10,7 @@ mod init;
 mod present;
 mod scene;
 mod scene_build;
+mod verify;
 mod scroll;
 mod upload;
 
@@ -43,6 +44,7 @@ mod imports {
 
 use self::imports::*;
 pub use readback::ReadbackBuffer;
+pub use verify::FrameVerify;
 
 pub struct WgpuRenderer {
     pub(crate) gpu: WgpuContext,

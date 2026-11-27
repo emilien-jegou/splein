@@ -2,7 +2,9 @@
 
 #![allow(dead_code, unreachable_pub)]
 
-use riode::foundation::{Color, DamageRegion, Point, ResolvedRect};
+use riode::foundation::{
+    Chain, Color, DamageRegion, Geo, Needs, Outsets, Pass, Point, Reach, ResolvedRect,
+};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{ReadbackBuffer, WgpuContext, WgpuRenderer};
 
@@ -72,4 +74,48 @@ pub fn assert_stable(first: &[u8], second: &[u8], ignore: Option<ResolvedRect>, 
         pixel(first, worst.1, worst.2),
         pixel(second, worst.1, worst.2),
     );
+}
+
+/// A composite pass that writes the capture 40 px to the right of each fragment, and declares it.
+///
+/// The reading pass every dependency probe needs: it makes a layer's output depend on backdrop
+/// outside the layer's own box, which is the case damage planning and the coverage audit disagree
+/// about. Shared rather than copied, because the shader and the declared reach have to match and two
+/// copies of a matching pair is how they stop matching.
+pub struct LookRight;
+
+/// How far right of each fragment [`LookRight`] samples, in logical px.
+pub const LOOK: f32 = 40.0;
+
+const LOOK_WGSL: &str = r#"
+fn pass_apply(payload: ptr<function, FragmentPayload>) {
+    let at = (*payload).pos + vec2<f32>(40.0, 0.0);
+    let px = textureSampleLevel(backdrop_tex, pass_sampler, capture_uv(at), 0.0);
+    (*payload).color = vec4<f32>(px.rgb, 1.0);
+}
+"#;
+
+impl Pass for LookRight {
+    fn wgsl(&self) -> &'static str {
+        LOOK_WGSL
+    }
+
+    fn uniform_size(&self) -> usize {
+        0
+    }
+
+    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+
+    fn needs(&self) -> Needs {
+        Needs::backdrop(true)
+    }
+
+    fn reach(&self, _geo: &Geo) -> Reach {
+        Reach::sampling(Outsets::all(LOOK))
+    }
+}
+
+/// A composite chain of one [`LookRight`].
+pub fn look_right() -> Chain {
+    Chain::from_boxes(vec![Box::new(LookRight)])
 }
