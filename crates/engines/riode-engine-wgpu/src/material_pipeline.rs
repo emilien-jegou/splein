@@ -4,6 +4,7 @@ use riode::foundation::{BlendMode, Chain, LayerPaint};
 use riode_primitives::GroupPhase;
 use rustc_hash::FxHashMap;
 use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 use std::sync::Arc;
 
 type GroupComposition = Arc<riode_primitives::ComposedGroup>;
@@ -17,7 +18,10 @@ type GroupComposition = Arc<riode_primitives::ComposedGroup>;
 pub(crate) const ELEMENT_GEO_BYTES: u64 = riode_primitives::ELEMENT_GEO_LANES as u64 * 4;
 const MAX_COMPOSITIONS: usize = 768;
 
+mod bind_groups;
 mod create;
+pub(crate) use bind_groups::{CaptureGroupSpec, EffectGroupSpec};
+use bind_groups::BindGroupCache;
 use create::{create_effect_pipeline, create_material_pipeline};
 
 fn hash_pass(pass: &dyn riode::foundation::Pass, hasher: &mut rustc_hash::FxHasher) {
@@ -136,10 +140,12 @@ pub(crate) struct EffectPipelineEntry {
 
 #[derive(Default)]
 pub(crate) struct MaterialPipelineCache {
-    pipelines: FxHashMap<u64, MaterialPipelineEntry>,
-    effects: FxHashMap<u64, EffectPipelineEntry>,
+    pipelines: FxHashMap<u64, Rc<MaterialPipelineEntry>>,
+    effects: FxHashMap<u64, Rc<EffectPipelineEntry>>,
     compositions: FxHashMap<(GroupPhase, u64), GroupComposition>,
     composition_count: usize,
+    /// The groups that name a view, which outlive the draw that built them.
+    bind_groups: std::cell::RefCell<BindGroupCache>,
 }
 
 impl MaterialPipelineCache {
@@ -172,13 +178,18 @@ impl MaterialPipelineCache {
         (signature, composed)
     }
 
+    /// The pipeline for one group of one phase, compiled on first use.
+    ///
+    /// Handed out as a shared handle so a caller can hold it while it borrows the cache again
+    /// for that draw's bind groups.
     pub(crate) fn get_or_create(
         &mut self,
         spec: MaterialPipelineSpec<'_>,
-    ) -> &MaterialPipelineEntry {
+    ) -> Rc<MaterialPipelineEntry> {
         self.pipelines
             .entry(spec.signature ^ u64::from(spec.replace))
-            .or_insert_with(|| create_material_pipeline(spec))
+            .or_insert_with(|| Rc::new(create_material_pipeline(spec)))
+            .clone()
     }
 
     /// Drops the cached entries, whose bind groups pin the material ring buffers.
@@ -189,15 +200,17 @@ impl MaterialPipelineCache {
     pub(crate) fn forget_dynamic_bind_groups(&mut self) {
         self.pipelines.clear();
         self.effects.clear();
+        self.bind_groups.borrow_mut().clear();
     }
 
     pub(crate) fn get_or_create_effect(
         &mut self,
         spec: EffectPipelineSpec<'_>,
-    ) -> &EffectPipelineEntry {
+    ) -> Rc<EffectPipelineEntry> {
         self.effects
             .entry(spec.signature)
-            .or_insert_with(|| create_effect_pipeline(spec))
+            .or_insert_with(|| Rc::new(create_effect_pipeline(spec)))
+            .clone()
     }
 }
 

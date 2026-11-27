@@ -10,7 +10,6 @@ impl<'a> MaterialRunner<'a> {
         &self,
         materials: &mut MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
-        kept: &mut Vec<wgpu::BindGroup>,
         region: &ResolvedRect,
         src_view: &wgpu::TextureView,
         dst_view: &wgpu::TextureView,
@@ -59,45 +58,71 @@ impl<'a> MaterialRunner<'a> {
         else {
             return;
         };
-        let g1_bg = self.effect_bind_group(entry, src_view, dst_view, composed.total_uniform_size);
-        // A group past the first reads the one before it, in the group after the effect's own.
-        let accumulated_bg_ = accumulated.and_then(|view| {
-            entry
-                .accumulated_layout
-                .as_ref()
-                .map(|layout| self.capture_bind_group(layout, view))
-        });
-
-        let accumulated_bg = accumulated_bg_;
-        // SAFETY: render-pass and resource lifetimes are erased so the cached
-        // pipeline can be rebound; all referents outlive this pass.
+        // SAFETY: render-pass and resource lifetimes are erased so the cached pipeline and
+        // bind groups can be rebound; all referents outlive this pass.
         #[allow(clippy::multiple_unsafe_ops_per_block)]
         unsafe {
-            let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(pass);
+            let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(&mut *pass);
             let pipe_dyn: &wgpu::RenderPipeline = std::mem::transmute(&entry.pipeline);
             let g0_dyn: &wgpu::BindGroup = std::mem::transmute(&entry.geo_bind_group);
-            let g1_dyn: &wgpu::BindGroup = std::mem::transmute(&g1_bg);
 
             pass_dyn.set_pipeline(pipe_dyn);
             pass_dyn.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
             pass_dyn.set_bind_group(0, g0_dyn, &[parent_ortho, geo_offset]);
-            if composed.total_uniform_size > 0 {
-                pass_dyn.set_bind_group(1, g1_dyn, &[u_offset]);
-            } else {
-                pass_dyn.set_bind_group(1, g1_dyn, &[]);
-            }
-            if let Some(ref bg) = accumulated_bg {
-                let bg_dyn: &wgpu::BindGroup = std::mem::transmute(bg);
-                pass_dyn.set_bind_group(2, bg_dyn, &[]);
-            }
-
-            pass_dyn.draw(start..start + count, 0..1);
         }
 
-        // Keep the bind groups alive until the end of the frame!
-        kept.push(g1_bg);
-        if let Some(bg) = accumulated_bg {
-            kept.push(bg);
+        let bind_started = encode_census::timer();
+        let built = materials.with_effect_bind_group(
+            &self.gpu.device,
+            self.effect_sampler,
+            EffectGroupSpec {
+                layout: &entry.tex_bind_layout,
+                src: src_view,
+                dst: dst_view,
+                uniform_buf: &self.buffers.material_uniform_buf,
+                uniform_size: composed.total_uniform_size,
+            },
+            |g1_bg| {
+                // SAFETY: as above: the pass outlives this draw, and the group is lent by the
+                // cache, which holds it for as long as the views it names live.
+                #[allow(clippy::multiple_unsafe_ops_per_block)]
+                unsafe {
+                    let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(&mut *pass);
+                    let g1_dyn: &wgpu::BindGroup = std::mem::transmute(g1_bg);
+                    if composed.total_uniform_size > 0 {
+                        pass_dyn.set_bind_group(1, g1_dyn, &[u_offset]);
+                    } else {
+                        pass_dyn.set_bind_group(1, g1_dyn, &[]);
+                    }
+                }
+            },
+        );
+        // A group past the first reads the one before it, in the group after the effect's own.
+        let accumulated_built = match (entry.accumulated_layout.as_ref(), accumulated) {
+            (Some(layout), Some(view)) => materials.with_capture_bind_group(
+                &self.gpu.device,
+                self.effect_sampler,
+                CaptureGroupSpec { layout, view },
+                |bg| {
+                    // SAFETY: as above.
+                    #[allow(clippy::multiple_unsafe_ops_per_block)]
+                    unsafe {
+                        let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(&mut *pass);
+                        let bg_dyn: &wgpu::BindGroup = std::mem::transmute(bg);
+                        pass_dyn.set_bind_group(2, bg_dyn, &[]);
+                    }
+                },
+            ),
+            _ => false,
+        };
+        encode_census::record(bind_started, encode_census::bind_group_sink);
+        encode_census::bind_group_built(built);
+        encode_census::bind_group_built(accumulated_built);
+
+        // SAFETY: as above.
+        unsafe {
+            let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(&mut *pass);
+            pass_dyn.draw(start..start + count, 0..1);
         }
         encode_census::record(started, encode_census::material_sink);
     }
@@ -161,49 +186,5 @@ impl<'a> MaterialRunner<'a> {
         );
         self.buffers.stage_uniform(u_offset, &uniform_bytes);
         Some((geo_offset, u_offset))
-    }
-
-    fn effect_bind_group(
-        &self,
-        entry: &EffectPipelineEntry,
-        src_view: &wgpu::TextureView,
-        dst_view: &wgpu::TextureView,
-        uniform_size: usize,
-    ) -> wgpu::BindGroup {
-        let mut entries = vec![
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(src_view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(dst_view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::Sampler(self.effect_sampler),
-            },
-        ];
-        if uniform_size > 0 {
-            entries.push(wgpu::BindGroupEntry {
-                binding: 3,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: &self.buffers.material_uniform_buf,
-                    offset: 0,
-                    size: wgpu::BufferSize::new(uniform_size.max(16).next_multiple_of(16) as u64),
-                }),
-            });
-        }
-        let started = encode_census::timer();
-        encode_census::bind_group();
-        let group = self.gpu
-            .device
-            .create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("riode-effect-g1-bg"),
-                layout: &entry.tex_bind_layout,
-                entries: &entries,
-            });
-        encode_census::record(started, encode_census::bind_group_sink);
-        group
     }
 }

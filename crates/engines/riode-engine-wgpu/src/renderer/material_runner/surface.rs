@@ -14,31 +14,6 @@ struct GroupBinding<'a> {
 }
 
 impl<'a> MaterialRunner<'a> {
-    /// A texture and its sampler, as one bind group: the capture, or a group's accumulated
-    /// input. Both layouts are the same two entries.
-    pub(super) fn capture_bind_group(
-        &self,
-        layout: &wgpu::BindGroupLayout,
-        view: &wgpu::TextureView,
-    ) -> wgpu::BindGroup {
-        self.gpu
-            .device
-            .create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("riode-material-capture-bg"),
-                layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(view),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Sampler(self.effect_sampler),
-                    },
-                ],
-            })
-    }
-
     pub(crate) fn draw_surface(
         &self,
         materials: &mut MaterialPipelineCache,
@@ -81,11 +56,12 @@ impl<'a> MaterialRunner<'a> {
         let Some(geo) = self.stage_geo(&draw) else {
             return;
         };
-        let uniforms = self.stage_uniforms(&draw, &composed, entry);
+        let uniforms = self.stage_uniforms(&draw, &composed, &entry);
         self.bind_and_draw(
+            materials,
             pass,
             GroupBinding {
-                entry,
+                entry: &entry,
                 geo,
                 uniforms,
                 capture,
@@ -159,6 +135,7 @@ impl<'a> MaterialRunner<'a> {
     /// Binds one group's pipeline, geo, uniforms and per-draw textures, and draws its quad.
     fn bind_and_draw(
         &self,
+        materials: &MaterialPipelineCache,
         pass: &mut wgpu::RenderPass<'_>,
         binding: GroupBinding<'_>,
         composed: &riode_primitives::ComposedGroup,
@@ -174,7 +151,7 @@ impl<'a> MaterialRunner<'a> {
         // every referent outlives this pass.
         #[allow(clippy::multiple_unsafe_ops_per_block)]
         unsafe {
-            let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(pass);
+            let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(&mut *pass);
             let pipe_dyn: &wgpu::RenderPipeline = std::mem::transmute(&entry.pipeline);
             let geo_bg: &wgpu::BindGroup = std::mem::transmute(&entry.geo_bind_group);
 
@@ -187,36 +164,55 @@ impl<'a> MaterialRunner<'a> {
                     pass_dyn.set_bind_group(1, u_dyn, &[u_offset]);
                 }
             }
+        }
 
-            // The capture is per layer, so its bind group is per draw: a cached one would
-            // pin one layer's snapshot onto every other layer's group of the same shape.
-            let capture_bg = entry.capture_layout.as_ref().map(|layout| {
-                self.capture_bind_group(
-                    layout,
-                    capture.map_or(&self.gpu.capture_dummy, |c| c.view),
-                )
-            });
-            if let Some(bg) = capture_bg.as_ref() {
-                let group = riode_primitives::capture_group(composed.total_uniform_size);
-                let bg_dyn: &wgpu::BindGroup = std::mem::transmute(bg);
-                pass_dyn.set_bind_group(group, bg_dyn, &[]);
-            }
+        // The capture is per layer, and the cache keys on the view it names, so a group built
+        // for one layer's snapshot is never handed to another layer's draw.
+        if let Some(layout) = entry.capture_layout.as_ref() {
+            let view = capture.map_or(&self.gpu.capture_dummy, |c| c.view);
+            let group = riode_primitives::capture_group(composed.total_uniform_size);
+            materials.with_capture_bind_group(
+                &self.gpu.device,
+                self.effect_sampler,
+                CaptureGroupSpec { layout, view },
+                |bg| {
+                    // SAFETY: as above: the pass outlives this draw, and the cache holds the
+                    // group for as long as the view it names lives.
+                    #[allow(clippy::multiple_unsafe_ops_per_block)]
+                    unsafe {
+                        let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(&mut *pass);
+                        let bg_dyn: &wgpu::BindGroup = std::mem::transmute(bg);
+                        pass_dyn.set_bind_group(group, bg_dyn, &[]);
+                    }
+                },
+            );
+        }
 
-            // And the group whose output this one continues, when it has an input group.
-            let accumulated_bg = entry
-                .accumulated_layout
-                .as_ref()
-                .zip(accumulated)
-                .map(|(layout, view)| self.capture_bind_group(layout, view));
-            if let Some(bg) = accumulated_bg.as_ref() {
-                let group = riode_primitives::accumulated_group(
-                    composed.total_uniform_size,
-                    composed.needs_capture,
-                );
-                let bg_dyn: &wgpu::BindGroup = std::mem::transmute(bg);
-                pass_dyn.set_bind_group(group, bg_dyn, &[]);
-            }
+        // And the group whose output this one continues, when it has an input group.
+        if let Some((layout, view)) = entry.accumulated_layout.as_ref().zip(accumulated) {
+            let group = riode_primitives::accumulated_group(
+                composed.total_uniform_size,
+                composed.needs_capture,
+            );
+            materials.with_capture_bind_group(
+                &self.gpu.device,
+                self.effect_sampler,
+                CaptureGroupSpec { layout, view },
+                |bg| {
+                    // SAFETY: as above.
+                    #[allow(clippy::multiple_unsafe_ops_per_block)]
+                    unsafe {
+                        let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(&mut *pass);
+                        let bg_dyn: &wgpu::BindGroup = std::mem::transmute(bg);
+                        pass_dyn.set_bind_group(group, bg_dyn, &[]);
+                    }
+                },
+            );
+        }
 
+        // SAFETY: as above.
+        unsafe {
+            let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(&mut *pass);
             pass_dyn.draw(0..6, 0..1);
         }
     }

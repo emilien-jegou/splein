@@ -4,7 +4,8 @@ mod imports {
     pub(super) use crate::context::WgpuContext;
     pub(super) use crate::renderer::encode_census;
     pub(super) use crate::material_pipeline::{
-        EffectPipelineEntry, EffectPipelineSpec, MaterialPipelineCache, MaterialPipelineSpec,
+        CaptureGroupSpec, EffectGroupSpec, EffectPipelineSpec, MaterialPipelineCache,
+        MaterialPipelineSpec,
     };
     pub(super) use riode_primitives::GroupPhase;
     pub(super) use crate::renderer::buffers::StagingBuffers;

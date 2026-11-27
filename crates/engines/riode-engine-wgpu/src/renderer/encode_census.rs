@@ -43,9 +43,9 @@ pub struct EncodeCensus {
     pub flush_ns: u64,
     /// Time spent in `queue.submit`, in nanoseconds.
     pub submit_ns: u64,
-    /// Bind groups created for effect draws.
+    /// Bind groups built for effect draws: the cache misses, not the draws.
     pub bind_groups: u32,
-    /// Time spent creating them, in nanoseconds.
+    /// Time spent obtaining them, hit or built, in nanoseconds.
     pub bind_groups_ns: u64,
 }
 
@@ -166,9 +166,9 @@ pub(crate) fn record(start: Option<Instant>, sink: fn(&mut EncodeCensus) -> &mut
     });
 }
 
-/// A bind group was created for an effect draw.
-pub(crate) fn bind_group() {
-    if enabled() {
+/// An effect draw's bind group was built rather than taken from the view cache.
+pub(crate) fn bind_group_built(built: bool) {
+    if built && enabled() {
         update(|census| census.bind_groups += 1);
     }
 }

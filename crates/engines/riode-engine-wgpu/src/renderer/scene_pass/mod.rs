@@ -332,7 +332,6 @@ impl<'a> ScenePassExecutor<'a> {
         &mut self,
         state: &mut DrawState<'a>,
         enc_ptr: *mut wgpu::CommandEncoder,
-        kept: &mut Vec<wgpu::BindGroup>,
         scissor: &Option<ResolvedRect>,
         content: &ResolvedRect,
         paint: &LayerPaint,
@@ -363,7 +362,6 @@ impl<'a> ScenePassExecutor<'a> {
         if let Some((pass, parent_ortho)) = self.execute_end_layer(CompositeEnd {
             enc: enc_ptr,
             runner,
-            kept,
             scissor,
             content,
             paint,
@@ -627,7 +625,6 @@ impl<'a> ScenePassExecutor<'a> {
         // `None` for the next op's unwrap.
         self.reset_layer_stack();
         let mut root_layer_regions: Vec<ResolvedRect> = Vec::new();
-        let mut kept: Vec<wgpu::BindGroup> = Vec::new();
         let runner = MaterialRunner {
             gpu: self.gpu,
             buffers: self.buffers,
@@ -645,7 +642,6 @@ impl<'a> ScenePassExecutor<'a> {
             &mut state,
             enc_ptr,
             &mut root_layer_regions,
-            &mut kept,
             &region_sized,
             &runner,
         );
@@ -658,7 +654,6 @@ impl<'a> ScenePassExecutor<'a> {
         state: &mut DrawState<'a>,
         enc_ptr: *mut wgpu::CommandEncoder,
         root_layer_regions: &mut Vec<ResolvedRect>,
-        kept: &mut Vec<wgpu::BindGroup>,
         region_sized: &[bool],
         runner: &MaterialRunner<'_>,
     ) {
@@ -681,7 +676,6 @@ impl<'a> ScenePassExecutor<'a> {
                             self.end_layer(
                                 state,
                                 enc_ptr,
-                                kept,
                                 scissor,
                                 content,
                                 paint,
@@ -701,7 +695,6 @@ impl<'a> ScenePassExecutor<'a> {
                 op,
                 enc_ptr,
                 root_layer_regions,
-                kept,
                 region_sized,
                 &mut skip,
                 runner,
@@ -716,7 +709,6 @@ impl<'a> ScenePassExecutor<'a> {
         op: &Op,
         enc_ptr: *mut wgpu::CommandEncoder,
         root_layer_regions: &mut Vec<ResolvedRect>,
-        kept: &mut Vec<wgpu::BindGroup>,
         region_sized: &[bool],
         skip: &mut usize,
         runner: &MaterialRunner<'_>,
@@ -766,7 +758,6 @@ impl<'a> ScenePassExecutor<'a> {
             } => self.end_layer(
                 state,
                 enc_ptr,
-                kept,
                 scissor,
                 content,
                 paint,

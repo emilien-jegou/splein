@@ -39,7 +39,6 @@ pub(super) fn run<'p>(
     materials: &mut MaterialPipelineCache,
     enc_ptr: *mut wgpu::CommandEncoder,
     runner: &MaterialRunner<'_>,
-    kept: &mut Vec<wgpu::BindGroup>,
     first: wgpu::RenderPass<'p>,
     draw: CompositeChain<'_>,
 ) -> Option<(wgpu::RenderPass<'p>, u32)> {
@@ -89,7 +88,6 @@ pub(super) fn run<'p>(
             .draw_effect()
             .materials(&mut *materials)
             .pass(slot.as_mut()?)
-            .kept(kept)
             .region(draw.region)
             .src_view(draw.src_view)
             .dst_view(draw.capture_view)

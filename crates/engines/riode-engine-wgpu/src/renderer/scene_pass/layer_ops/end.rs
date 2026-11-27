@@ -6,7 +6,6 @@ use super::*;
 pub(crate) struct CompositeEnd<'a> {
     pub enc: *mut wgpu::CommandEncoder,
     pub runner: &'a MaterialRunner<'a>,
-    pub kept: &'a mut Vec<wgpu::BindGroup>,
     pub scissor: &'a Option<ResolvedRect>,
     pub content: &'a ResolvedRect,
     pub paint: &'a LayerPaint,
@@ -45,7 +44,6 @@ impl<'a> ScenePassExecutor<'a> {
         let CompositeEnd {
             enc,
             runner,
-            kept,
             scissor,
             content,
             paint,
@@ -108,7 +106,6 @@ impl<'a> ScenePassExecutor<'a> {
                 &mut *self.materials,
                 enc,
                 runner,
-                kept,
                 p.take()?,
                 CompositeChain {
                     region: content,
