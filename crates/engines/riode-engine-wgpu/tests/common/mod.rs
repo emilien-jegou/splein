@@ -119,3 +119,61 @@ impl Pass for LookRight {
 pub fn look_right() -> Chain {
     Chain::from_boxes(vec![Box::new(LookRight)])
 }
+
+/// A composite pass that reads the capture pyramid at a declared blur radius.
+///
+/// The engine tests need a layer that *is* a backdrop-reading effect — a capture, a level
+/// chain, an effect draw — without depending on any shipped primitive to be one. That is what
+/// this is: the same shape as a frosted panel, stated in the engine's own vocabulary, so the
+/// census it feeds measures the engine rather than a product.
+pub struct Frost;
+
+/// The radius [`Frost`] asks for, in logical px.
+///
+/// Four pyramid levels, which is what a real frosted panel with a refractive rim asks for: the
+/// level count is `1 + log2(sigma / CAPTURE_SIGMA)`, so a probe that wants the same chain depth a
+/// shipped effect produces has to ask for the same radius rather than for the same *look*.
+pub const FROST_SIGMA: f32 = 24.0;
+
+const FROST_WGSL: &str = r#"
+fn pass_apply(payload: ptr<function, FragmentPayload>) {
+    // One bilinear tap of the level the radius selects: the contract every backdrop stage
+    // relies on, and the reason the capture carries a chain at all.
+    let px = textureSampleLevel(
+        backdrop_tex,
+        pass_sampler,
+        capture_uv((*payload).pos),
+        blur_lod(24.0),
+    );
+    (*payload).color = vec4<f32>(px.rgb, 1.0);
+}
+"#;
+
+impl Pass for Frost {
+    fn wgsl(&self) -> &'static str {
+        FROST_WGSL
+    }
+
+    fn uniform_size(&self) -> usize {
+        0
+    }
+
+    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+
+    fn needs(&self) -> Needs {
+        Needs::backdrop(true)
+    }
+
+    fn reach(&self, _geo: &Geo) -> Reach {
+        Reach::sampling(Outsets::all(FROST_SIGMA))
+    }
+
+    fn backdrop_sigma(&self, _geo: &Geo) -> f32 {
+        FROST_SIGMA
+    }
+}
+
+/// A composite chain of one [`Frost`].
+pub fn frost() -> Chain {
+    Chain::from_boxes(vec![Box::new(Frost)])
+}

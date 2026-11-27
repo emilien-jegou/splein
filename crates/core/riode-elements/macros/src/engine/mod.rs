@@ -7,7 +7,7 @@ pub(crate) mod flow;
 pub(crate) mod flow_util;
 pub(crate) mod for_node;
 pub(crate) mod generic;
-mod glass_props;
+pub(crate) mod shorthand;
 pub(crate) mod if_node;
 pub(crate) mod match_node;
 pub(crate) mod nested;
@@ -22,7 +22,7 @@ use quote::quote;
 use rstml::node::Node;
 
 pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
-    let tokens = glass_props::rewrite(tokens)?;
+    let tokens = shorthand::rewrite(tokens)?;
     let mut flow = flow::FlowTables::default();
     let rewritten = flow.extract(tokens);
     flow.warn();

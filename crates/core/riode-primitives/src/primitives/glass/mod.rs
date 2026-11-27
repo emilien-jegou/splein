@@ -187,3 +187,47 @@ impl ApplyGroupProp for GlassProp {
         });
     }
 }
+
+/// Field shorthand for [`Glass`]: the `glass={{ … }}` of a view, written with the type that
+/// owns it.
+///
+/// `view!` lowers `glass={{ frost: 20.0, backend: Verbatim }}` to this macro, which is why
+/// nothing outside this module has to know what the settings are called. The arms are the
+/// settings, so a misspelled one is a missing builder method, and a renamed one is edited
+/// here.
+///
+/// `backend` takes a variant name (`Baseline`, `Verbatim`); a computed backend is the one
+/// thing the shorthand cannot express, and takes the long form
+/// (`glass={Glass::builder().backend(b).build()}`).
+///
+/// The aliases are the names the references use — Flutter's `angle`, and the `sheen` /
+/// `light` spellings of the same intensity — kept because a port should read like its source.
+#[macro_export]
+macro_rules! glass_shorthand {
+    // The muncher first: `macro_rules` takes arms in order, so a catch-all entry arm placed
+    // above these would swallow the `@fields` calls and recurse until the limit.
+    (@fields [$builder:expr] , @done) => { $builder.build() };
+    (@fields [$builder:expr] @done) => { $builder.build() };
+    (@fields [$builder:expr] backend: $variant:ident , $($rest:tt)*) => {
+        $crate::glass_shorthand!(@fields
+            [$builder.backend($crate::primitives::glass::GlassBackend::$variant)]
+            $($rest)*)
+    };
+    (@fields [$builder:expr] angle: $value:expr , $($rest:tt)*) => {
+        $crate::glass_shorthand!(@fields [$builder.light_angle($value as f32)] $($rest)*)
+    };
+    (@fields [$builder:expr] light: $value:expr , $($rest:tt)*) => {
+        $crate::glass_shorthand!(@fields [$builder.light_intensity($value as f32)] $($rest)*)
+    };
+    (@fields [$builder:expr] sheen: $value:expr , $($rest:tt)*) => {
+        $crate::glass_shorthand!(@fields [$builder.light_intensity($value as f32)] $($rest)*)
+    };
+    (@fields [$builder:expr] $setting:ident: $value:expr , $($rest:tt)*) => {
+        $crate::glass_shorthand!(@fields [$builder.$setting($value as f32)] $($rest)*)
+    };
+    ($($fields:tt)*) => {
+        ::riode::reactive::prop::Prop::Static(
+            $crate::glass_shorthand!(@fields [$crate::primitives::glass::Glass::builder()] $($fields)* , @done)
+        )
+    };
+}

@@ -19,8 +19,8 @@ use crate::renderer::WgpuRenderer;
 /// units, so the surface must be big enough to hold them -- on a 1x display that means a
 /// window twice the pixels, or a smaller layout.
 ///
-/// It exists because a density decides whether a material's rim is visible at all. Every
-/// glass stage here is authored for the 2x-3x of a phone or a Mac: Android's highlight is
+/// It exists because a density decides whether a material's rim is visible at all. A shipped
+/// material stage is authored for the 2x-3x of a phone or a Mac: Android's highlight is
 /// `0.5.dp` wide, RN's edge line is 1 px, and their coverage AA is one pixel. At a 1x
 /// factor those features are sub-pixel, so they alias into dirt instead of drawing a rim.
 fn effective_scale(window: &winit::window::Window) -> f32 {

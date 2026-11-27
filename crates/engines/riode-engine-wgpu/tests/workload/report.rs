@@ -9,7 +9,7 @@ pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovere
     let frames = totals.frames.max(1) as f64;
     println!("\n=== renderer workload baseline — arm: {arm} ===");
     println!(
-        "scene: {} glass cards + {} shadows, {} frames (+{} warm-up), {}x{}",
+        "scene: {} frosted cards + {} shadows, {} frames (+{} warm-up), {}x{}",
         crate::workload_scene::cards(),
         crate::workload_scene::cards(),
         totals.frames,

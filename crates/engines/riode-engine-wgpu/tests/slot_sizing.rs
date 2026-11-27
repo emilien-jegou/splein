@@ -1,6 +1,6 @@
 // Responsibility: Guards that a scene of differently sized layers does not reallocate its targets every frame.
 
-//! What this proves: eight glass cards, eight sizes, all at depth 0.
+//! What this proves: eight frosted cards, eight sizes, all at depth 0.
 //!
 //! Slots used to *be* the nesting depth, so every root layer took slot 0 and each card's region
 //! size rebuilt that texture on the card before it. A dozen differently sized cards therefore
@@ -12,11 +12,12 @@
 //! the texture, `bind_groups` for the groups that name its views (the cache from D1 can only hit
 //! if the views survive).
 
-use riode::foundation::{Chain, Color, DamageRegion, LayerPaint, Point, ResolvedRect};
+mod common;
+
+use riode::foundation::{Color, DamageRegion, LayerPaint, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode_engine_wgpu::{set_encode_census_enabled, WgpuContext, WgpuRenderer};
-use riode_primitives::primitives::glass::{Glass, GlassBackend};
 use riode_primitives::Fill;
 
 const WIDTH: u32 = 320;
@@ -57,18 +58,12 @@ fn scene() -> Scene {
     });
     for index in 0..CARDS {
         let rect = card(index);
-        let glass = Glass::builder()
-            .backend(GlassBackend::Baseline)
-            .refraction(40.0)
-            .depth(32.0)
-            .frost(20.0)
-            .build();
         chunk.push(SceneCommand::BeginLayer {
             id: LayerId(index as u64 + 1),
             rect,
             extent: rect,
             paint: LayerPaint {
-                composite: Some(Chain::from_boxes(vec![Box::new(glass)])),
+                composite: Some(common::frost()),
                 ..LayerPaint::default()
             },
         });

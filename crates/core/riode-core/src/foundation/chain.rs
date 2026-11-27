@@ -110,7 +110,7 @@ impl Chain {
     /// `Needs::backdrop` belongs here too: a capture is a texture, and the only thing that
     /// creates one is an isolated layer. A pass that samples the parent capture in a phase
     /// other than `composite` is therefore asking for the layer it has not been given yet —
-    /// without this, per-node glass renders against a dummy capture.
+    /// without this, a per-node backdrop read renders against a dummy capture.
     pub fn requires_isolation(&self) -> bool {
         self.passes.iter().any(|pass| {
             let needs = pass.needs();

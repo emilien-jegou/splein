@@ -5,15 +5,14 @@ use riode::foundation::{Chain, DamageRegion, LayerPaint, Point, ResolvedRect};
 use riode::runtime::RendererCounters;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
-use riode_primitives::primitives::glass::{Glass, GlassBackend};
 use riode_primitives::primitives::shadow::Shadow;
 use riode_primitives::Fill;
 
 /// Frames measured, after a warm-up pass so the first frame's pipeline isolation is not averaged in.
 pub(crate) const FRAMES: usize = 40;
 pub(crate) const WARMUP: usize = 4;
-/// Cards in the glass grid. Overridable with `RIODE_BENCH_CARDS` so the cost can be seen scaling,
-/// which is the difference between "glass is expensive" and "glass is expensive per card".
+/// Cards in the grid. Overridable with `RIODE_BENCH_CARDS` so the cost can be seen scaling,
+/// which is the difference between "an effect is expensive" and "an effect is expensive per card".
 ///
 /// The grid fits the surface on purpose. An earlier layout used 220x96 cards on this 320x200
 /// surface, which put most of the dozen cards off it: their backdrop copies clamped to zero area,
@@ -60,21 +59,19 @@ fn card(index: usize) -> ResolvedRect {
     )
 }
 
-/// One glass card: a frosted lens over the backdrop, with its own content inside.
-fn glass_card(id: u64, rect: ResolvedRect) -> [SceneCommand; 3] {
-    let glass = Glass::builder()
-        .backend(GlassBackend::Baseline)
-        .refraction(40.0)
-        .depth(32.0)
-        .frost(20.0)
-        .build();
+/// One frosted card: a lens over the backdrop, with its own content inside.
+///
+/// The effect is the engine's own probe rather than a shipped primitive (`common::frost`), so the
+/// numbers below describe the engine's capture, chain and composite and not one product's
+/// particulars.
+fn frost_card(id: u64, rect: ResolvedRect) -> [SceneCommand; 3] {
     [
         SceneCommand::BeginLayer {
             id: LayerId(id),
             rect,
             extent: rect,
             paint: LayerPaint {
-                composite: Some(Chain::from_boxes(vec![Box::new(glass)])),
+                composite: Some(crate::common::frost()),
                 ..LayerPaint::default()
             },
         },
@@ -112,7 +109,7 @@ pub(crate) fn scene(marker_x: f32, hovered: usize) -> Scene {
         ResolvedRect::new(marker_x, MARKER_Y, MARKER, MARKER),
         0xFF8C00,
     ));
-    // The shadows sit under the glass rather than on a row of their own: a card casts one, and a
+    // The shadows sit under the cards rather than on a row of their own: a card casts one, and a
     // row below the grid would fall off the surface the way the old oversized cards did.
     let mut next = 1u64;
     for index in 0..cards() {
@@ -130,7 +127,7 @@ pub(crate) fn scene(marker_x: f32, hovered: usize) -> Scene {
         if index == hovered {
             rect.height += 4.0;
         }
-        for command in glass_card(next, rect) {
+        for command in frost_card(next, rect) {
             chunk.push(command);
         }
         next += 1;

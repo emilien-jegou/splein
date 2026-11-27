@@ -243,7 +243,7 @@ impl<'a> ScenePassExecutor<'a> {
         // snapshot the composite samples lives in its own texture, so a
         // backdrop layer's content starts empty like any other. Skipping the
         // clear here left last frame's content under this frame's, and the
-        // composite accumulated it (text darkening, glass turning opaque).
+        // composite accumulated it (text darkening, backdrop-reading layers turning opaque).
         if clear_count > 0 {
             p.set_scissor_rect(0, 0, target.width, target.height);
             p.set_pipeline(&self.pipes.rect_replace_pipeline);

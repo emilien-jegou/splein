@@ -7,13 +7,13 @@
 // sigma of about two of its own texels. At one texel of spacing a doubling added sigma 0.56 of
 // the destination texel and a level held 0.8 of it; interpolating that is a piecewise-linear
 // reconstruction of a signal sharper than its grid, and its kinks land on every level texel.
-// That is not a subtle difference: `frost 20` in `examples/liquid_glass` drew an 8-16 px grid
-// instead of a frost. The 5x5 box average these weights replaced failed in exactly the same
+// That is not a subtle difference: a frosted card drew an 8-16 px grid instead of a blur. The
+// 5x5 box average these weights replaced failed in exactly the same
 // way, so it is the *spacing* that matters, not the weights -- do not widen it back to one.
 // The value is not written here: it is injected below from `CAPTURE_TAP_SPACING`, and
 // `CAPTURE_SIGMA` is derived from that same constant, so changing it in one place is enough.
 //
-// The weights are the ones every glass reference uses: a 5-tap separable Gaussian, applied as
+// The weights are the same 5-tap separable Gaussian the published references use, applied as
 // a 5x5 product kernel. A bilinear tap at a destination texel centre averages exactly the 2x2
 // block of source texels it covers, so the two diagonal arms of the kernel need no separate
 // taps: the sampler performs them.

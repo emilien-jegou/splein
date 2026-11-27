@@ -18,6 +18,15 @@ pub use crate::primitives::glass::glass;
 pub use crate::primitives::shapes::rounded_rect::rounded;
 pub use crate::primitives::shapes::squircle::squircle;
 
+/// The field shorthand behind `name={{ … }}` in a view: one macro per attribute that has one.
+///
+/// `view!` lowers the braces to `::riode_primitives::props::shorthand::<name>!(…)` and stops
+/// there. The attribute's own module owns the fields, their aliases and their types, so a
+/// primitive that grows a shorthand adds it here and no macro code changes.
+pub mod shorthand {
+    pub use crate::glass_shorthand as glass;
+}
+
 /// A subtree composite blend mode.
 #[derive(Clone, ViewProps)]
 #[prop(name = blend, order = 700, ctor = new, args = BlendMode)]

@@ -7,7 +7,7 @@
 //! `RIODE_REFERENCE=1`, and the difference is the price of every reuse decision the engine makes.
 //!
 //! The scene is deliberately desktop-overlay-shaped rather than synthetic: a base, a dozen frosted
-//! glass cards with a refraction lens (each one a capture plus a chain), a shadow under each card,
+//! frosted cards (each one a capture plus a chain), a shadow under each card,
 //! and a marker that moves every frame so damage is partial.
 //!
 //! Read the numbers as: `scene_build` is CPU spent turning chunks into batches and vertices,
@@ -20,7 +20,7 @@
 //! at. The census is diagnostic only — it is enabled here, and stays off unless a caller turns it on.
 //!
 //! Two dials, both from the environment: `RIODE_REFERENCE=1` renders the same workload with every
-//! reuse switched off, and `RIODE_BENCH_CARDS=n` changes the number of glass cards so the per-card
+//! reuse switched off, and `RIODE_BENCH_CARDS=n` changes the number of cards so the per-card
 //! slope can be separated from the fixed cost.
 
 mod common;

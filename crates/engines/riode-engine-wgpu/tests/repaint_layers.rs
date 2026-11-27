@@ -89,7 +89,7 @@ fn effect_layer_repaint_is_stable() {
 
 /// Backdrop-reading effect. Its layer target used to be the one target the
 /// pass skipped clearing, so every frame blended over the previous frame's
-/// content: translucent text darkened and glass turned opaque.
+/// content: translucent text darkened and a backdrop-reading layer turned opaque.
 struct BackdropPassThrough;
 
 impl Pass for BackdropPassThrough {

@@ -71,7 +71,7 @@ fn tile_chunk(scene: &mut Scene) {
 
 /// Base and tiles in separate chunks, like the demo: the tile chunk is the one
 /// whose effects composite over the base.
-fn scene_with_glass_and_opacity() -> Scene {
+fn scene_with_backdrop_layer_and_opacity() -> Scene {
     let mut scene = Scene::new();
     let mut base = scene.new_chunk(ResolvedRect::new(0.0, 0.0, 320.0, 200.0), Point::ZERO);
     base.push(solid(ResolvedRect::new(0.0, 0.0, 320.0, 200.0), 0xFFFFFF));
@@ -86,7 +86,7 @@ fn scene_with_glass_and_opacity() -> Scene {
 #[test]
 fn cached_chunk_with_a_backdrop_layer_repaints_stably() {
     let (mut renderer, mut readback) = renderer();
-    let mut scene = scene_with_glass_and_opacity();
+    let mut scene = scene_with_backdrop_layer_and_opacity();
     let mut previous = paint(&mut renderer, &mut readback, &scene, &full_damage());
 
     scene.chunks[1].fresh = false;
@@ -122,7 +122,7 @@ fn orb_motion_over_effect_tile_keeps_the_tile_stable() {
     let (mut renderer, mut readback) = renderer();
     let mut at = (150.0, 55.0);
     let scene = |x: f32, y: f32| {
-        let mut scene = scene_with_glass_and_opacity();
+        let mut scene = scene_with_backdrop_layer_and_opacity();
         scene.chunks[0].push(solid(ResolvedRect::new(x, y, ORB, ORB), 0xFF8C00));
         scene
     };

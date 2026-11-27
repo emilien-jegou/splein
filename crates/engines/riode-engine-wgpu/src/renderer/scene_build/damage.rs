@@ -84,7 +84,8 @@ fn paint_box(extent: &ResolvedRect) -> ResolvedRect {
 /// A chunk holding a distance-reading layer is rebuilt whole, so its entire bounds repaint — and
 /// repainting an effect layer composites it over whatever its parent target still holds. Unless the
 /// erase covers those bounds too, every such layer blends over its own previous output and the
-/// content accumulates: translucent text darkens, glass turns opaque. Expanding the damage keeps
+/// content accumulates: translucent text darkens, a backdrop-reading layer turns opaque. Expanding
+/// the damage keeps
 /// the erased set and the repainted set equal.
 ///
 /// **The unit is the chunk, and that is deliberate.** A narrower version of this — widen to each
