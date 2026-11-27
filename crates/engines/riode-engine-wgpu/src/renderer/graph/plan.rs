@@ -50,6 +50,8 @@ pub(crate) struct FramePlan {
     writes: Vec<u16>,
     surface: ResourceId,
     scratch: [ResourceId; 2],
+    /// The target each open layer draws into, by nesting depth. A chain writes the innermost.
+    layers: Vec<ResourceId>,
 }
 
 impl FramePlan {
@@ -61,6 +63,7 @@ impl FramePlan {
             writes: Vec::new(),
             surface: ResourceId(0),
             scratch: [ResourceId(1), ResourceId(2)],
+            layers: Vec::new(),
         };
         let spec = |role| ResourceSpec {
             role,
@@ -77,10 +80,66 @@ impl FramePlan {
 
     /// Declares a resource the frame needs and returns its identity.
     pub(crate) fn declare(&mut self, spec: ResourceSpec) -> ResourceId {
-        let id = ResourceId(self.resources.len() as u8);
+        let id = ResourceId(u16::try_from(self.resources.len()).unwrap_or(u16::MAX - 1));
         self.resources.push(spec);
         self.writes.push(0);
         id
+    }
+
+    /// Declares the target an open layer draws into, at `depth`.
+    ///
+    /// Indexed by the engine's own depth rather than by a counter here, and truncating first: a
+    /// layer the engine skipped (a retained hit) or an end the recorder never sees cannot leave
+    /// the plan claiming a target that is not open.
+    pub(crate) fn record_layer(&mut self, depth: usize, spec: ResourceSpec) {
+        self.layers.truncate(depth);
+        let id = self.declare(spec);
+        self.layers.push(id);
+    }
+
+    /// Forgets every layer target at or below `depth`, after the engine popped them.
+    pub(crate) fn record_layer_end(&mut self, depth: usize) {
+        self.layers.truncate(depth);
+    }
+
+    /// Records a layer's capture: the snapshot copy, then one Gaussian level per level built.
+    ///
+    /// The copy reads the *parent's* target, which is why it is recorded before the layer's own
+    /// target is declared: a capture is what the layer is about to cover, not what it covers.
+    pub(crate) fn record_capture(&mut self, spec: ResourceSpec, levels: u16, region: ResolvedRect) {
+        let capture = self.declare(spec);
+        let parent = self.innermost();
+        let copy = self.write(capture, region);
+        self.nodes.push(Node {
+            kind: NodeKind::Copy,
+            reads: vec![Read {
+                resource: parent,
+                version: self.current(parent),
+                region: Some(region),
+                lod: None,
+            }],
+            writes: vec![copy],
+            region,
+            passes: 1,
+        });
+        let mut level_region = region;
+        for level in 1..=levels {
+            level_region = halve(level_region);
+            let source = self.current(capture);
+            let write = self.write(capture, level_region);
+            self.nodes.push(Node {
+                kind: NodeKind::Downsample { level },
+                reads: vec![Read {
+                    resource: capture,
+                    version: source,
+                    region: Some(level_region),
+                    lod: None,
+                }],
+                writes: vec![write],
+                region: level_region,
+                passes: 1,
+            });
+        }
     }
 
     /// Records one phase's chain: one node per fusion group, the last one landing on the target.
@@ -111,7 +170,7 @@ impl FramePlan {
     /// reconstructed, so the plan cannot disagree with the frame it describes.
     pub(crate) fn record_group(&mut self, record: GroupRecord<'_>) {
         let target = match record.target {
-            Target::Surface => self.surface,
+            Target::Surface => self.innermost(),
             Target::Scratch { parity } => self.scratch[usize::from(parity % 2)],
         };
         let mut reads = Vec::new();
@@ -161,6 +220,11 @@ impl FramePlan {
         }
     }
 
+    /// The target a draw at this depth writes: the innermost open layer, or the surface.
+    fn innermost(&self) -> ResourceId {
+        self.layers.last().copied().unwrap_or(self.surface)
+    }
+
     /// The version a read of `id` sees right now.
     fn current(&self, id: ResourceId) -> Version {
         Version(self.writes[usize::from(id.0)].saturating_sub(1))
@@ -177,4 +241,14 @@ impl FramePlan {
             region: Some(region),
         }
     }
+}
+
+/// The next level of a capture: each axis halves, floored at one texel.
+fn halve(region: ResolvedRect) -> ResolvedRect {
+    ResolvedRect::new(
+        region.x * 0.5,
+        region.y * 0.5,
+        (region.width * 0.5).max(1.0),
+        (region.height * 0.5).max(1.0),
+    )
 }

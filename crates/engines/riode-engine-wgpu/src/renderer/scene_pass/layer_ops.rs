@@ -107,6 +107,20 @@ impl<'a> ScenePassExecutor<'a> {
         let backdrop = if needs_backdrop {
             let snapshot = Self::backdrop_rect(paint, region, content, self.scale);
             let margin = (snapshot.width - content.width).max(0.0) * 0.5;
+            if riode::runtime::frame_trace::enabled() {
+                // Before the layer's own target is declared: a capture is the parent's pixels.
+                self.plan.record_capture(
+                    ResourceSpec {
+                        role: Role::Capture,
+                        width: self.sw,
+                        height: self.sh,
+                        format: Format::Rgba16Float,
+                        mips,
+                    },
+                    u16::try_from(mips).unwrap_or(u16::MAX),
+                    snapshot,
+                );
+            }
             self.copy_backdrop(enc_ptr, slot, &snapshot, margin);
             // The copy leaves the snapshot sharp and single-level; whatever the composite
             // asked for beyond that is built here, while the layer is still the innermost.
@@ -116,6 +130,18 @@ impl<'a> ScenePassExecutor<'a> {
             None
         };
 
+        if riode::runtime::frame_trace::enabled() {
+            self.plan.record_layer(
+                slot,
+                ResourceSpec {
+                    role: Role::Target,
+                    width: target.width,
+                    height: target.height,
+                    format: Format::Rgba16Float,
+                    mips: 0,
+                },
+            );
+        }
         if fresh && self.layers.stack.is_empty() {
             root_layer_regions.push(*region);
         }

@@ -2,7 +2,9 @@
 
 /// Logical identity of one resource, stable across the versions a frame produces of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) struct ResourceId(pub(crate) u8);
+/// Widescreen frames hold far fewer resources than this; the width is what keeps the id from
+/// being a silent cap on layer count.
+pub(crate) struct ResourceId(pub(crate) u16);
 
 /// One version of a [`ResourceId`]. A write produces the next version; a read names the version
 /// it consumes, so no node can read a texture it did not ask for.
@@ -30,10 +32,12 @@ impl Format {
 /// reports per role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
-    /// The frame's own target chain (surface, or a layer's content).
+    /// The frame's own target chain (the surface, or a layer's content).
     Target,
     /// A ping-pong half of a split chain.
     Scratch,
+    /// A layer's backdrop snapshot and the Gaussian levels built over it.
+    Capture,
 }
 
 /// Everything a resource must be allocated as, for the whole frame.

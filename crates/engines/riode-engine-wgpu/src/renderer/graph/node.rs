@@ -5,13 +5,16 @@ use super::*;
 /// What a node executes. One variant per physical unit, not per effect: an effect is a chain of
 /// passes inside one `Raster` node, never a node kind of its own.
 ///
-/// Only the kinds this slice constructs are declared. `Downsample` and `Copy` arrive with the
-/// capture half of the recorder, which is where they are first constructed -- an unused variant
-/// is a warning, and a speculative one is worse than an absent one.
+/// Only the kinds the recorder constructs are declared: an unused variant is a warning, and a
+/// speculative one is worse than an absent one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NodeKind {
     /// One fusion group of one phase: one raster pass over the group's passes.
     Raster { phase: GroupPhase, group: u16 },
+    /// The layer snapshot: the parent's pixels, copied into the capture.
+    Copy,
+    /// One level of a capture's Gaussian chain, built from the level below it.
+    Downsample { level: u16 },
 }
 
 /// One read of one version of one resource.

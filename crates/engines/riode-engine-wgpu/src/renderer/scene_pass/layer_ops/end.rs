@@ -53,6 +53,9 @@ impl<'a> ScenePassExecutor<'a> {
             count,
         } = end;
         let open = self.layers.stack.pop()?;
+        if riode::runtime::frame_trace::enabled() {
+            self.plan.record_layer_end(self.layers.stack.len());
+        }
         let child = open.target;
         self.trace_composite(
             &open,

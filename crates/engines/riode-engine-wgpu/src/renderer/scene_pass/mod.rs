@@ -7,7 +7,9 @@ mod imports {
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
     pub(super) use crate::pipeline::{GlyphVertex, Pipelines, RectVertex};
     pub(super) use crate::renderer::buffers::StagingBuffers;
-    pub(super) use crate::renderer::graph::{ChainRecord, FramePlan};
+    pub(super) use crate::renderer::graph::{
+        ChainRecord, Format, FramePlan, ResourceSpec, Role,
+    };
     pub(super) use crate::renderer::layers::{
         FilterSlotSpec, LayerPool, LayerTarget, MipBindings, OpenLayer,
     };
@@ -275,6 +277,18 @@ impl<'a> ScenePassExecutor<'a> {
         }
         let slot = self.layers.stack.len();
         self.trace_begin_layer(slot, false, region, content);
+        if riode::runtime::frame_trace::enabled() {
+            self.plan.record_layer(
+                slot,
+                ResourceSpec {
+                    role: Role::Target,
+                    width: target.width,
+                    height: target.height,
+                    format: Format::Rgba16Float,
+                    mips: 0,
+                },
+            );
+        }
         self.layers.stack.push(OpenLayer {
             slot,
             backdrop: None,

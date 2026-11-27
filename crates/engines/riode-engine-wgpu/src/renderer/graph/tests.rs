@@ -89,3 +89,107 @@ fn the_dump_names_the_nodes_and_their_counts() {
     assert!(text.contains("passes=4"), "{text}");
     assert!(text.contains("Raster"), "{text}");
 }
+
+fn target(width: u32, height: u32) -> ResourceSpec {
+    ResourceSpec {
+        role: Role::Target,
+        width,
+        height,
+        format: Format::Rgba16Float,
+        mips: 0,
+    }
+}
+
+fn capture(width: u32, height: u32, mips: u32) -> ResourceSpec {
+    ResourceSpec {
+        role: Role::Capture,
+        mips,
+        ..target(width, height)
+    }
+}
+
+#[test]
+fn a_chain_inside_a_layer_writes_that_layer_not_the_surface() {
+    let mut plan = FramePlan::new(320, 200);
+    plan.record_layer(0, target(200, 120));
+    plan.record_group(raster(0, 1, Target::Surface));
+    let node = &plan.nodes()[0];
+    assert_eq!(plan.spec(node.writes[0].resource).role, Role::Target);
+    assert_eq!(plan.spec(node.writes[0].resource).width, 200, "the layer's own target");
+    plan.record_layer_end(0);
+    plan.record_group(raster(0, 1, Target::Surface));
+    let node = &plan.nodes()[1];
+    assert_eq!(
+        plan.spec(node.writes[0].resource).width,
+        320,
+        "after the layer closes, a chain lands on the surface again"
+    );
+}
+
+#[test]
+fn a_capture_is_the_parent_copied_then_one_node_per_level() {
+    let mut plan = FramePlan::new(320, 200);
+    plan.record_capture(capture(320, 200, 3), 3, region());
+    let nodes = plan.nodes();
+    assert_eq!(nodes.len(), 4, "one copy plus one node per level built");
+    assert_eq!(nodes[0].kind, NodeKind::Copy);
+    assert_eq!(nodes[0].reads.len(), 1, "the copy names the target it snapshots");
+    assert_eq!(
+        nodes[0].reads[0].resource,
+        ResourceId(0),
+        "at depth 0 the parent is the frame's own target"
+    );
+    assert_eq!(
+        nodes[0].reads[0].version,
+        Version(0),
+        "and the version it reads is the one the frame has produced so far"
+    );
+    for (index, node) in nodes.iter().enumerate().skip(1) {
+        assert_eq!(node.kind, NodeKind::Downsample { level: index as u16 });
+        assert_eq!(node.reads.len(), 1);
+        assert_eq!(node.reads[0].resource, node.writes[0].resource);
+        assert_eq!(
+            node.reads[0].version.0 + 1,
+            node.writes[0].version.0,
+            "each level is built from the one below it"
+        );
+    }
+    let last = &nodes[3].region;
+    assert!(
+        last.width < nodes[1].region.width,
+        "a level's region halves with the level"
+    );
+}
+
+#[test]
+fn a_capture_sees_the_parent_layer_and_not_the_one_it_covers() {
+    let mut plan = FramePlan::new(320, 200);
+    plan.record_layer(0, target(300, 180));
+    plan.record_group(raster(0, 1, Target::Surface));
+    plan.record_capture(capture(320, 200, 1), 1, region());
+    let copy = plan
+        .nodes()
+        .iter()
+        .find(|node| node.kind == NodeKind::Copy)
+        .expect("a copy node");
+    assert_eq!(copy.reads.len(), 1, "the copy names the target it snapshots");
+    assert_eq!(
+        plan.spec(copy.reads[0].resource).width,
+        300,
+        "the snapshot is the open layer's pixels, before its own child is declared"
+    );
+}
+
+#[test]
+fn a_layer_end_drops_every_depth_at_or_below_it() {
+    let mut plan = FramePlan::new(320, 200);
+    plan.record_layer(0, target(300, 180));
+    plan.record_layer(1, target(200, 120));
+    plan.record_layer_end(1);
+    plan.record_group(raster(0, 1, Target::Surface));
+    assert_eq!(
+        plan.spec(plan.nodes()[0].writes[0].resource).width,
+        300,
+        "one level closed, so the chain lands on the layer below it"
+    );
+}
