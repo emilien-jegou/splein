@@ -142,7 +142,10 @@ fn kit_backdrop(position: vec2<f32>, sigma: f32) -> vec4<f32> {
     // the level the chain built for exactly that much Gaussian.
     let lod = blur_lod(sigma);
     let c = textureSampleLevel(backdrop_tex, pass_sampler, uv, lod);
-    let a = max(c.a, 1.0 / 255.0);
+    // 1e-5, not 1/255: the intermediates are Rgba16Float, so alpha below one 8-bit step is
+    // genuine -- and dividing by a larger floor than the true alpha darkens the haze outside
+    // a blurred silhouette into a fringe.
+    let a = max(c.a, 1e-5);
     let rgb = c.rgb / a;
     return vec4<f32>(kit_encode(rgb.x), kit_encode(rgb.y), kit_encode(rgb.z), c.a);
 }

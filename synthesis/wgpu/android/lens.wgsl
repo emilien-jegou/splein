@@ -79,7 +79,10 @@ fn ad_vibrancy(color: vec4<f32>, saturation: f32) -> vec4<f32> {
     if (saturation <= 0.0) {
         return color;
     }
-    let alpha = max(color.a, 1.0 / 255.0);
+    // 1e-5, not 1/255: the intermediates are Rgba16Float, so alpha below one 8-bit step is
+    // genuine -- and dividing by a larger floor than the true alpha darkens the haze outside
+    // a blurred silhouette into a fringe.
+    let alpha = max(color.a, 1e-5);
     let rgb = color.rgb / alpha;
     let inv = 1.0 - saturation;
     let lr = 0.213 * inv;

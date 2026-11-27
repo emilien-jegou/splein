@@ -56,7 +56,10 @@ fn tex(px: vec2<f32>) -> vec4<f32> {
     let dims = vec2<f32>(textureDimensions(backdrop));
     let uv = clamp(px / dims, vec2<f32>(0.0), vec2<f32>(1.0));
     let s = textureSampleLevel(backdrop, samp, uv, 0.0);
-    let a = max(s.a, 1.0 / 255.0);
+    // 1e-5, not 1/255: the intermediates are Rgba16Float, so alpha below one 8-bit step is
+    // genuine -- and dividing by a larger floor than the true alpha darkens the haze outside
+    // a blurred silhouette into a fringe.
+    let a = max(s.a, 1e-5);
     return vec4<f32>(s.rgb / a, s.a);
 }
 

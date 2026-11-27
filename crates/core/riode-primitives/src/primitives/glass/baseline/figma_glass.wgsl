@@ -182,7 +182,10 @@ fn glass_shift(inside: f32, band: f32, peak_shift: f32, peak_px: f32, ior: f32) 
 fn glass_backdrop_at(position: vec2<f32>) -> vec4<f32> {
     let uv = clamp(capture_uv(position), vec2<f32>(0.0), vec2<f32>(1.0));
     let sampled = textureSampleLevel(backdrop_tex, pass_sampler, uv, 0.0);
-    let alpha = max(sampled.a, 1.0 / 255.0);
+    // 1e-5, not 1/255: the intermediates are Rgba16Float, so alpha below one 8-bit step is
+    // genuine -- and dividing by a larger floor than the true alpha darkens the haze outside
+    // a blurred silhouette into a fringe.
+    let alpha = max(sampled.a, 1e-5);
     return vec4<f32>(sampled.rgb / alpha, sampled.a);
 }
 
@@ -200,7 +203,10 @@ fn glass_blur_at(position: vec2<f32>, sigma: f32) -> vec4<f32> {
     }
     let uv = clamp(capture_uv(position), vec2<f32>(0.0), vec2<f32>(1.0));
     let sampled = textureSampleLevel(backdrop_tex, pass_sampler, uv, blur_lod(sigma));
-    let alpha = max(sampled.a, 1.0 / 255.0);
+    // 1e-5, not 1/255: the intermediates are Rgba16Float, so alpha below one 8-bit step is
+    // genuine -- and dividing by a larger floor than the true alpha darkens the haze outside
+    // a blurred silhouette into a fringe.
+    let alpha = max(sampled.a, 1e-5);
     return vec4<f32>(sampled.rgb / alpha, sampled.a);
 }
 
