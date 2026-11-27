@@ -28,6 +28,7 @@ const MAX_CACHED_LAYERS: usize = 64;
 impl LayerPool {
     pub(crate) fn next_frame(&mut self) {
         self.frame += 1;
+        self.release_stale_depths();
     }
 
     /// Ensures a retained target exists at the current size. Returns `true`

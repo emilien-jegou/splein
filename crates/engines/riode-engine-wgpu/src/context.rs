@@ -33,6 +33,10 @@ pub struct WgpuContext {
     /// where no capture exists. It is the difference between "the backdrop is black" and "the
     /// binding is missing", and it keeps one pipeline valid on both paths.
     pub(crate) capture_dummy: TextureView,
+    /// Owns `capture_dummy` in the process-wide total. It is one texel, which is exactly why it
+    /// went unbooked: small enough to look free, and one per context. Held only for its `Drop`,
+    /// so it is never read.
+    _capture_dummy_gpu: GpuAllocation,
     /// Owns the persistent target in the process-wide GPU byte total. The
     /// renderer reads the size back from `config` instead of booking again:
     /// one texture, one booking.
@@ -307,7 +311,7 @@ pub(crate) fn scaled_target(width: u32, height: u32, render_scale: f32) -> (u32,
 }
 
 /// A 1x1 transparent capture, for a group that samples the backdrop where there is none.
-fn create_capture_dummy(device: &Device) -> TextureView {
+fn create_capture_dummy(device: &Device) -> (TextureView, GpuAllocation) {
     let texture = device.create_texture(&TextureDescriptor {
         label: Some("riode-capture-dummy"),
         size: Extent3d {
@@ -322,7 +326,11 @@ fn create_capture_dummy(device: &Device) -> TextureView {
         usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    texture.create_view(&TextureViewDescriptor::default())
+    let view = texture.create_view(&TextureViewDescriptor::default());
+    (
+        view,
+        GpuAllocation::texture(texture_bytes(1, 1, crate::formats::INTERMEDIATE)),
+    )
 }
 
 /// Creates the persistent scene target and books its GPU bytes.
@@ -381,7 +389,7 @@ impl WgpuContext {
         let target = scaled_target(config.width, config.height, render_scale);
         let (persistent, persistent_view, persistent_gpu) =
             create_targets(&device, &config, render_scale);
-        let capture_dummy = create_capture_dummy(&device);
+        let (capture_dummy, capture_dummy_gpu) = create_capture_dummy(&device);
         startup_phases.push(BackendStartupPhaseTiming::timed(
             Phase::SurfaceSetup,
             phase_started.elapsed(),
@@ -398,6 +406,7 @@ impl WgpuContext {
             persistent,
             persistent_view,
             capture_dummy,
+            _capture_dummy_gpu: capture_dummy_gpu,
             persistent_gpu,
             render_scale,
             target,
@@ -421,7 +430,7 @@ impl WgpuContext {
         let target = scaled_target(config.width, config.height, render_scale);
         let (persistent, persistent_view, persistent_gpu) =
             create_targets(&device, &config, render_scale);
-        let capture_dummy = create_capture_dummy(&device);
+        let (capture_dummy, capture_dummy_gpu) = create_capture_dummy(&device);
 
         Ok(Self {
             instance: Arc::new(instance),
@@ -434,6 +443,7 @@ impl WgpuContext {
             persistent,
             persistent_view,
             capture_dummy,
+            _capture_dummy_gpu: capture_dummy_gpu,
             persistent_gpu,
             render_scale,
             target,

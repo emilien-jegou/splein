@@ -28,7 +28,7 @@ mod imports {
     pub(super) use crate::renderer::buffers::StagingBuffers;
     pub(super) use crate::renderer::layers::LayerPool;
     pub(super) use crate::renderer::scene_pass::ScenePassExecutor;
-    pub(super) use crate::report::{texture_bytes, GpuAllocation, GpuMemoryReport};
+    pub(super) use crate::report::{chain_levels_bytes, texture_bytes, GpuAllocation, GpuMemoryReport};
     pub(super) use riode::foundation::{Color, DamageRegion, Point, ResolvedRect};
     pub(super) use riode::render::BackendError;
     pub(super) use riode::scene::scene::Scene;

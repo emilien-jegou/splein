@@ -53,6 +53,27 @@ pub fn texture_bytes(width: u32, height: u32, format: TextureFormat) -> u64 {
     })
 }
 
+/// GPU byte size of the first `levels` levels of a chain, level 0 upward, each halving with a
+/// one-texel floor.
+///
+/// A chain does not cost its level-0 size. A capture allocated `mips + 1` levels carries nearly a
+/// third more memory than the target it sits in, which is why the ledger books the chain.
+#[must_use]
+pub(crate) fn chain_levels_bytes(
+    mut width: u32,
+    mut height: u32,
+    format: TextureFormat,
+    levels: u32,
+) -> u64 {
+    let mut total = 0u64;
+    for _ in 0..levels.max(1) {
+        total = total.saturating_add(texture_bytes(width, height, format));
+        width = (width / 2).max(1);
+        height = (height / 2).max(1);
+    }
+    total
+}
+
 /// GPU byte size of a full mip chain, each level strictly smaller than the last
 /// (`max(1)` per axis), which is the chain riode uploads for images.
 #[must_use]

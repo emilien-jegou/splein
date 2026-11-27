@@ -63,7 +63,20 @@ pub(crate) struct LayerPool {
     booked: Vec<GpuAllocation>,
     backdrop_booked: Vec<GpuAllocation>,
     scratch_booked: Vec<GpuAllocation>,
+    /// Frame each slot was last reached at, parallel to the pools. Depth is content-dependent --
+    /// a popover opens six levels deep once -- and without this the pools would keep that frame's
+    /// footprint for the life of the process.
+    pool_used: Vec<u64>,
+    backdrop_used: Vec<u64>,
+    scratch_used: Vec<u64>,
 }
+
+/// Frames a depth must go unreached before its targets are released.
+///
+/// Deliberately the same order as the atlas's stale window: long enough that an animation which
+/// dips to three levels does not reallocate on every cycle, short enough that a transient deep
+/// frame is not permanent.
+const STALE_DEPTH_FRAMES: u64 = 120;
 
 /// Inputs for lazily growing a filter-target pool.
 #[derive(Clone, Copy)]
@@ -94,6 +107,9 @@ impl LayerPool {
             booked: Vec::new(),
             backdrop_booked: Vec::new(),
             scratch_booked: Vec::new(),
+            pool_used: Vec::new(),
+            backdrop_used: Vec::new(),
+            scratch_used: Vec::new(),
         }
     }
 
@@ -107,6 +123,9 @@ impl LayerPool {
         self.booked.clear();
         self.backdrop_booked.clear();
         self.scratch_booked.clear();
+        self.pool_used.clear();
+        self.backdrop_used.clear();
+        self.scratch_used.clear();
     }
 
     pub(crate) fn ensure_slot(&mut self, spec: FilterSlotSpec<'_>) {
@@ -121,12 +140,14 @@ impl LayerPool {
         while self.pool.len() <= slot {
             let i = self.pool.len();
             self.pool.push(make(i));
+            self.pool_used.push(self.frame);
             self.booked.push(GpuAllocation::texture(texture_bytes(
                 spec.sw.max(1),
                 spec.sh.max(1),
                 crate::formats::INTERMEDIATE,
             )));
         }
+        self.pool_used[slot] = self.frame;
         if self.pool[slot].width != spec.sw.max(1) || self.pool[slot].height != spec.sh.max(1) {
             self.pool[slot] = make(slot);
             self.booked[slot] = GpuAllocation::texture(texture_bytes(
@@ -149,19 +170,22 @@ impl LayerPool {
         while self.backdrops.len() <= slot {
             let i = self.backdrops.len();
             self.backdrops.push(make(i));
-            self.backdrop_booked
-                .push(GpuAllocation::texture(texture_bytes(
-                    spec.sw.max(1),
-                    spec.sh.max(1),
-                    crate::formats::INTERMEDIATE,
-                )));
-        }
-        if stale(&self.backdrops[slot]) {
-            self.backdrops[slot] = make(slot);
-            self.backdrop_booked[slot] = GpuAllocation::texture(texture_bytes(
+            self.backdrop_used.push(self.frame);
+            self.backdrop_booked.push(GpuAllocation::texture(chain_levels_bytes(
                 spec.sw.max(1),
                 spec.sh.max(1),
                 crate::formats::INTERMEDIATE,
+                spec.mips + 1,
+            )));
+        }
+        self.backdrop_used[slot] = self.frame;
+        if stale(&self.backdrops[slot]) {
+            self.backdrops[slot] = make(slot);
+            self.backdrop_booked[slot] = GpuAllocation::texture(chain_levels_bytes(
+                spec.sw.max(1),
+                spec.sh.max(1),
+                crate::formats::INTERMEDIATE,
+                spec.mips + 1,
             ));
         }
     }
@@ -181,6 +205,7 @@ impl LayerPool {
         while self.scratch.len() < first + 2 {
             let index = self.scratch.len();
             self.scratch.push(make(index));
+            self.scratch_used.push(self.frame);
             self.scratch_booked.push(GpuAllocation::texture(texture_bytes(
                 spec.sw.max(1),
                 spec.sh.max(1),
@@ -189,6 +214,7 @@ impl LayerPool {
         }
         let stale = |slot: &LayerSlot| slot.width != spec.sw.max(1) || slot.height != spec.sh.max(1);
         for index in first..first + 2 {
+            self.scratch_used[index] = self.frame;
             if stale(&self.scratch[index]) {
                 self.scratch[index] = make(index);
                 self.scratch_booked[index] = GpuAllocation::texture(texture_bytes(
@@ -197,6 +223,34 @@ impl LayerPool {
                     crate::formats::INTERMEDIATE,
                 ));
             }
+        }
+    }
+
+    /// Releases the trailing depths no frame has reached for [`STALE_DEPTH_FRAMES`].
+    ///
+    /// Pops from the end so an index keeps meaning the depth it meant: the pools are indexed by
+    /// nesting depth, and a hole in the middle would silently move a layer's target. A depth that
+    /// is reached again reallocates from the end, which is the same work the first visit did.
+    fn release_stale_depths(&mut self) {
+        let oldest = self.frame.saturating_sub(STALE_DEPTH_FRAMES);
+        while self.pool_used.last().is_some_and(|used| *used < oldest) {
+            self.pool_used.pop();
+            self.pool.pop();
+            self.booked.pop();
+        }
+        while self
+            .backdrop_used
+            .last()
+            .is_some_and(|used| *used < oldest)
+        {
+            self.backdrop_used.pop();
+            self.backdrops.pop();
+            self.backdrop_booked.pop();
+        }
+        while self.scratch_used.last().is_some_and(|used| *used < oldest) {
+            self.scratch_used.pop();
+            self.scratch.pop();
+            self.scratch_booked.pop();
         }
     }
 
