@@ -44,7 +44,7 @@ pub(crate) fn glyph_bind_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout 
 /// Render pipelines created by [`create_pipelines`]. Kept beside the creation
 /// code so adding or removing one is a one-line change, and asserted by the
 /// registry-backed test in `tests/gpu_memory.rs`.
-pub(crate) const RENDER_PIPELINE_COUNT: usize = 7;
+pub(crate) const RENDER_PIPELINE_COUNT: usize = 8;
 
 /// Builds the fullscreen blit pipeline for one swapchain format.
 ///
@@ -282,6 +282,35 @@ fn snapshot_pipelines(
     )
 }
 
+/// One of the rect pipelines: same shader and vertex layout, differing only in the blend the
+/// debug overlay needs.
+struct RectPipe {
+    label: &'static str,
+    pipe_label: &'static str,
+    blend: Option<wgpu::BlendState>,
+}
+
+fn rect_pipeline(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+    ortho_layout: &wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
+    pipe: RectPipe,
+) -> wgpu::RenderPipeline {
+    build_pipeline(
+        device,
+        PipelineDesc {
+            label: pipe.label,
+            pipe_label: pipe.pipe_label,
+            shader,
+            buffers: &[RectVertex::layout()],
+            layouts: &[ortho_layout],
+            format,
+            blend: pipe.blend,
+        },
+    )
+}
+
 pub(crate) fn create_pipelines(
     device: &wgpu::Device,
     target_format: wgpu::TextureFormat,
@@ -294,16 +323,28 @@ pub(crate) fn create_pipelines(
         source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/rect.wgsl").into()),
     });
     let ortho_layout = ortho_bind_layout(device);
-    let rect_replace_pipeline = build_pipeline(
+    let rect_replace_pipeline = rect_pipeline(
         device,
-        PipelineDesc {
+        &rect_shader,
+        &ortho_layout,
+        target_format,
+        RectPipe {
             label: "riode-wgpu-rect-replace-pipeline",
             pipe_label: "riode-wgpu-rect-pipe-layout",
-            shader: &rect_shader,
-            buffers: &[RectVertex::layout()],
-            layouts: &[&ortho_layout],
-            format: target_format,
             blend: None,
+        },
+    );
+    let rect_tint_pipeline = rect_pipeline(
+        device,
+        &rect_shader,
+        &ortho_layout,
+        target_format,
+        RectPipe {
+            label: "riode-wgpu-rect-tint-pipeline",
+            pipe_label: "riode-wgpu-rect-tint-pipe-layout",
+            // Vertices are premultiplied linear (see `push_rect_dev`), so the debug tint
+            // composites like every other premultiplied colour in the frame.
+            blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
         },
     );
     let blit_layout = blit_layout(device);
@@ -382,6 +423,7 @@ pub(crate) fn create_pipelines(
 
     Pipelines {
         rect_replace_pipeline,
+        rect_tint_pipeline,
         ortho_layout,
         blit_layout,
         blit_pipeline,

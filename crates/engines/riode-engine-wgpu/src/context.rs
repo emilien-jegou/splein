@@ -314,6 +314,18 @@ pub(crate) fn reference_mode() -> bool {
     *REFERENCE.get_or_init(|| std::env::var_os("RIODE_REFERENCE").is_some())
 }
 
+/// Whether the damage overlay is on: every region this frame repaints is tinted after the
+/// frame is drawn.
+///
+/// Read from `RIODE_SHOW_DAMAGE` once, like reference mode, so a frame's own picture never
+/// depends on when the environment was consulted. A probe turns it on through
+/// [`WgpuRenderer::set_damage_overlay`](crate::WgpuRenderer::set_damage_overlay) instead, and
+/// that is also the only way to see both arms in one process.
+pub(crate) fn damage_overlay_from_env() -> bool {
+    static OVERLAY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OVERLAY.get_or_init(|| std::env::var_os("RIODE_SHOW_DAMAGE").is_some())
+}
+
 /// The render target's size for a window size and a supersampling factor.
 pub(crate) fn scaled_target(width: u32, height: u32, render_scale: f32) -> (u32, u32) {
     let scale = if render_scale.is_finite() && render_scale > 0.0 {

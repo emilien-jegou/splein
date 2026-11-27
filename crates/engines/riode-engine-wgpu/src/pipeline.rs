@@ -13,6 +13,10 @@ pub(crate) struct Pipelines {
     /// Damage-base quads, blending disabled: they replace stale pixels
     /// instead of blending over.
     pub rect_replace_pipeline: wgpu::RenderPipeline,
+    /// The damage overlay's tint: the same rects, premultiplied-blended over the frame
+    /// instead of replacing it. Only used when `RIODE_SHOW_DAMAGE` is on, and drawn after
+    /// the frame so it cannot be mistaken for content.
+    pub rect_tint_pipeline: wgpu::RenderPipeline,
     pub ortho_layout: wgpu::BindGroupLayout,
     pub blit_layout: wgpu::BindGroupLayout,
     pub blit_pipeline: wgpu::RenderPipeline,

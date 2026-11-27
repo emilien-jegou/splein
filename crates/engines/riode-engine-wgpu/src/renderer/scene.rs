@@ -2,6 +2,8 @@ use tracing::instrument;
 
 #[path = "scene/frame_setup.rs"]
 mod frame_setup;
+#[path = "scene/overlay.rs"]
+mod overlay;
 #[path = "scene/ring_capacity.rs"]
 mod ring_capacity;
 
@@ -102,6 +104,13 @@ impl WgpuRenderer {
             first_defect: coverage.first_defect,
         };
         let plan = self.batch.plan();
+        // After the plan, not after the chunk loop: `plan` rebuilds the vertex arrays from the
+        // ops that reference them, so a quad no op points at is discarded there. The overlay's
+        // quads are exactly such a quad — they belong to the overlay pass, not to any op.
+        self.damage_tint = self
+            .damage_overlay
+            .then(|| Self::push_damage_tint(&mut self.batch, damage.rects(), self.scale))
+            .flatten();
         self.reserve_material_rings();
         riode::runtime::frame_trace::event(
             "raster.coverage",
@@ -222,6 +231,9 @@ impl WgpuRenderer {
             record: self.plan_recording,
         }
         .execute(&mut enc, load_op);
+        if let Some((start, count)) = self.damage_tint.take() {
+            self.encode_damage_tint(&mut enc, start, count);
+        }
         self.trace_plan(&plan);
         self.last_census = self.plan_recording.then(|| plan.census().into());
 

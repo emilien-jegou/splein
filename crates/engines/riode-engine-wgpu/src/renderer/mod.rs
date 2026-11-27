@@ -77,6 +77,10 @@ pub struct WgpuRenderer {
     pub(crate) last_coverage: SourceCoverage,
     /// What the last frame's encoding did, when collection was on (see `encode_census.rs`).
     pub(crate) last_encode: Option<EncodeCensus>,
+    /// Tint every repainted region after the frame (`RIODE_SHOW_DAMAGE`).
+    pub(crate) damage_overlay: bool,
+    /// The tint rects this frame appended to the rect batch, as a vertex range.
+    pub(crate) damage_tint: Option<(u32, u32)>,
     pub(crate) materials: MaterialPipelineCache,
     scroll_scratch: wgpu::Texture,
     /// GPU byte booking for the texture whose handle this struct owns. Driver
@@ -102,6 +106,22 @@ impl WgpuRenderer {
     #[must_use]
     pub fn scale(&self) -> f32 {
         self.scale
+    }
+
+    /// Turns the damage overlay on or off.
+    ///
+    /// On, every region the frame repaints is tinted after the frame is drawn, so a partial
+    /// frame says what it repainted instead of leaving it to be inferred from the counters.
+    /// The environment variable `RIODE_SHOW_DAMAGE` sets it at construction; this is the same
+    /// switch, for a probe that needs both arms in one process.
+    pub fn set_damage_overlay(&mut self, on: bool) {
+        self.damage_overlay = on;
+    }
+
+    /// Whether the damage overlay is on.
+    #[must_use]
+    pub fn damage_overlay(&self) -> bool {
+        self.damage_overlay
     }
 
     /// Turns plan recording on or off.

@@ -134,6 +134,8 @@ impl WgpuRenderer {
             last_census: None,
             last_coverage: SourceCoverage::default(),
             last_encode: None,
+            damage_overlay: crate::context::damage_overlay_from_env(),
+            damage_tint: None,
             materials: MaterialPipelineCache::default(),
             scroll_scratch,
             gpu_bytes,

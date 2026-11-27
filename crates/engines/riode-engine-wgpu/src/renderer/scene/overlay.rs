@@ -1,0 +1,71 @@
+// Responsibility: The `RIODE_SHOW_DAMAGE` overlay: the quads it appends and the pass that draws them.
+
+use super::*;
+
+impl WgpuRenderer {
+    /// Appends the overlay's quads: one tinted rect over every region this frame was told to
+    /// repaint, in device pixels, as a vertex range the overlay pass draws.
+    ///
+    /// The region is the *request* — what the damage plan claims changed — not the union of what
+    /// the chunk loop then executed, which is a subset of it. A plan that over-claims shows up as
+    /// a tint wider than the change; one that under-claims shows a change with no tint over it.
+    ///
+    /// Called *after* `Batch::plan`, which rebuilds the vertex arrays from the ops that reference
+    /// them and drops everything else. These quads belong to the overlay pass and to no op, so
+    /// pushing them before the plan leaves an empty range and an overlay that draws nothing.
+    pub(super) fn push_damage_tint(
+        batch: &mut Batch,
+        rects: &[ResolvedRect],
+        scale: f32,
+    ) -> Option<(u32, u32)> {
+        // Magenta at a third: unmistakable against any UI, and still transparent enough to read
+        // the frame underneath it.
+        let tint = Color::rgba(1.0, 0.0, 0.55, 0.33);
+        let start = batch.rect_verts.len() as u32;
+        for rect in rects {
+            let device = ResolvedRect::new(
+                rect.x * scale,
+                rect.y * scale,
+                rect.width * scale,
+                rect.height * scale,
+            );
+            batch.push_rect_dev(&device, tint);
+        }
+        let count = batch.rect_verts.len() as u32 - start;
+        (count > 0).then_some((start, count))
+    }
+
+    /// Draws the damage overlay over the finished frame.
+    ///
+    /// Its own pass, loaded rather than cleared, and after every scene op: a debug tint that
+    /// content or the blit could occlude would be a tint that lies.
+    pub(super) fn encode_damage_tint(
+        &self,
+        enc: &mut wgpu::CommandEncoder,
+        start: u32,
+        count: u32,
+    ) {
+        let (width, height) = (self.gpu.target.0.max(1), self.gpu.target.1.max(1));
+        let Some(ortho) = self.buffers.alloc_ortho(width, height, Point::ZERO) else {
+            return;
+        };
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("damage-overlay-pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &self.gpu.persistent_view,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            occlusion_query_set: None,
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.pipes.rect_tint_pipeline);
+        pass.set_bind_group(0, &self.buffers.ortho_bg, &[ortho]);
+        pass.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
+        pass.draw(start..start + count, 0..1);
+    }
+}
