@@ -42,6 +42,29 @@ impl LayerPaint {
             })
     }
 
+    /// How far past its own box the bundle's passes *sample*, per edge.
+    ///
+    /// The mirror of [`Self::outsets`]: that one is how far the layer paints, this one is how far
+    /// it reads. It is what decides the region a change elsewhere in the backdrop can reach — a
+    /// pass that samples 40 px outward makes the layer depend on backdrop 40 px outside its box,
+    /// so a change there has to repaint the layer even though the layer's own box never moved.
+    ///
+    /// Shape passes count too: [`Self::reads_backdrop`] asks them the same question, so a backdrop
+    /// reader that lives in the shape phase contributes the same dependency.
+    pub fn sampling_insets(&self, geo: &Geo) -> Outsets {
+        let geo = self.resolve_shape_geo(*geo);
+        let chains = self
+            .chains()
+            .fold(Outsets::ZERO, |insets, chain| insets.max(chain.reach(&geo).inset));
+        let shape = self.shape.as_ref().map_or(Outsets::ZERO, |shape| {
+            shape
+                .passes()
+                .iter()
+                .fold(Outsets::ZERO, |insets, pass| insets.max(pass.reach(&geo).inset))
+        });
+        chains.max(shape)
+    }
+
     /// Every colour chain the bundle holds, in phase order.
     pub fn chains(&self) -> impl Iterator<Item = &Chain> {
         self.underlay

@@ -65,7 +65,6 @@ impl WgpuRenderer {
         let measure_renderer_timing = riode::runtime::renderer_timing_enabled();
         let scene_build_ns = self.rasterize_chunks(
             scene,
-            &setup.repaint,
             &setup.stale,
             RasterOptions {
                 clear: setup.clear,

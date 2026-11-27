@@ -18,7 +18,6 @@ impl WgpuRenderer {
     pub(crate) fn rasterize_chunks(
         &mut self,
         scene: &Scene,
-        damage: &DamageRegion,
         stale: &[ResolvedRect],
         options: RasterOptions<'_>,
     ) -> Option<u64> {
@@ -61,14 +60,14 @@ impl WgpuRenderer {
                     )
                 })
                 .collect();
-            let damage_tiles = TileMask::from_rects(damage.rects().iter().copied());
+            let damage_tiles = TileMask::from_rects(repaint.rects().iter().copied());
             let stale_tiles = TileMask::from_rects(stale_logical.iter().copied());
             let mut candidates = Vec::new();
             tile_index.query_into(&damage_tiles, &mut candidates);
             for &chunk in &candidates {
                 let chunk = chunk as usize;
                 if !hits_damage[chunk] {
-                    hits_damage[chunk] = damage
+                    hits_damage[chunk] = repaint
                         .rects()
                         .iter()
                         .any(|rect| scene.chunks[chunk].bounds.overlaps(rect));
