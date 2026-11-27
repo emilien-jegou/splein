@@ -82,6 +82,26 @@ pub enum GroupInput {
     Accumulated,
 }
 
+/// Forces every pass of a phase into a group of its own, for reference-mode rendering.
+///
+/// A global rather than a parameter because the partition has two readers -- the composer, which
+/// builds one module per group, and the runner, which draws one pass per group -- and the two must
+/// agree or a chain draws the wrong module. Fusion is an optimization, so the way to prove it does
+/// not change the picture is to be able to turn it off: with this on, every pass materialises, and
+/// a probe can compare the result against the fused frame.
+///
+/// Off unless something asks. Costs one atomic load per partition.
+pub fn force_one_group_per_pass(on: bool) {
+    ONE_GROUP_PER_PASS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The reference-mode partition: one group per authored pass, so nothing fuses.
+fn one_group_per_pass() -> bool {
+    ONE_GROUP_PER_PASS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+static ONE_GROUP_PER_PASS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// How many draws a phase fuses into.
 ///
 /// A chain of N passes is not N draws. Consecutive passes share one draw until one of them
@@ -223,6 +243,11 @@ pub fn group_pass_counts(paint: &LayerPaint, phase: GroupPhase) -> Vec<u32> {
 /// spaces cannot share one body.
 fn group_bounds(paint: &LayerPaint, phase: GroupPhase) -> Vec<std::ops::Range<usize>> {
     let all = passes_of(paint, phase);
+    if one_group_per_pass() {
+        // Reference mode: every pass materialises, so a probe can compare this frame against the
+        // fused one and prove the partition changed nothing.
+        return (0..all.len()).map(|index| index..index + 1).collect();
+    }
     if all.is_empty() {
         // A phase with no passes is still one (empty) group: the runner iterates
         // `0..group_count` and a zero count would mean a draw that never happens.

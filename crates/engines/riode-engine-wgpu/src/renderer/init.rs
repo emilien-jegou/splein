@@ -106,6 +106,13 @@ impl WgpuRenderer {
                 crate::formats::INTERMEDIATE,
             ))),
         };
+        // Reference mode: every pass materialises through its own group. Only ever turned *on*
+        // here -- a constructor that also turned it off would silently undo a caller that set the
+        // switch itself, which is exactly how the probe that motivated it first passed for the
+        // wrong reason.
+        if std::env::var_os("RIODE_REFERENCE").is_some() {
+            riode_primitives::force_one_group_per_pass(true);
+        }
         let renderer = Self {
             buffers,
             rect_upload_shadow: Vec::new(),
