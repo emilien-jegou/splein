@@ -1,8 +1,10 @@
 // Responsibility: One Gaussian-tap downsample per draw, which is how a capture's level chain is
 // built from the sharp level 0.
 //
-// The weights are the ones every glass reference uses: a 5-tap separable Gaussian at
-// sigma = 0.6 source texels, applied as a 5x5 product kernel. A bilinear tap at a destination
+// The weights are the ones every glass reference uses: a 5-tap separable Gaussian of unit
+// variance in source texels, applied as a 5x5 product kernel. Together with the bilinear
+// reconstruction the sampler applies when a shader reads a level, one doubling realises
+// `CAPTURE_SIGMA` level-0 texels of blur (`capture_probe` measures it per level). A bilinear tap at a destination
 // texel centre averages exactly the 2x2 block of source texels it covers, so the two diagonal
 // arms of the kernel need no separate taps: the sampler performs them.
 //

@@ -33,6 +33,12 @@ pub(super) fn push_declarations(wgsl: &mut String, passes: &[&dyn Pass]) -> usiz
             }
             src = src.replace("shadow_sd_round_box", &format!("shadow_sd_round_box_{idx}"));
         }
+        // A pass may appear more than once in a group (a probe list, two identical stages), so
+        // its uniform struct is per-pass just like its entry point: redefining one struct twice
+        // is a shader that does not compile.
+        if let Some(name) = uniform_struct(&src) {
+            src = src.replace(name, &format!("{name}_{idx}"));
+        }
         src = src.replace("fn pass_apply", &format!("fn pass_{idx}_apply"));
         wgsl.push_str(&src);
     }
@@ -85,7 +91,7 @@ fn call(idx: usize, src: &str, size: usize, offset: usize) -> String {
             .map(|slot| format!("uniforms.data[{}]", offset + slot))
             .collect::<Vec<_>>()
             .join(", ");
-        return format!("let u_{idx} = {name}({args});\n    pass_{idx}_apply(&payload, u_{idx});");
+        return format!("let u_{idx} = {name}_{idx}({args});\n    pass_{idx}_apply(&payload, u_{idx});");
     }
     if src.contains("uniforms: ShadowUniforms") {
         let layers = (0..12)

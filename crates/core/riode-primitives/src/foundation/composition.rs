@@ -14,9 +14,15 @@ use riode::foundation::{BlendMode, Chain, Geo, LayerPaint, Pass, ShapeContainer,
 /// the bottom of this file fails if the two ever disagree.
 pub const ELEMENT_GEO_LANES: usize = 18;
 
-/// Sigma, in level-0 texels, that each level of a capture chain adds. The composed prelude
-/// declares the same constant for `blur_lod`; the test below fails if the two disagree.
-pub const CAPTURE_SIGMA: f32 = 0.6;
+/// Sigma, in level-0 texels, that each level of a capture chain represents: level `k` is
+/// `CAPTURE_SIGMA * 2^(k-1)`, so `blur_lod` can map a requested radius onto a level.
+///
+/// This is a *measured* property of the chain, not a design knob: a level is built by a 5x5
+/// Gaussian at one source texel and then sampled with bilinear reconstruction, and the pair
+/// realises this sigma per doubling. `examples/liquid_glass_lab/tests/capture_probe.rs`
+/// measures the transition width each level produces and fails if this constant drifts.
+/// The composed prelude declares the same constant; the test below fails if the two disagree.
+pub const CAPTURE_SIGMA: f32 = 1.75;
 
 /// The bind group a surface or overlay group's capture lives in.
 ///

@@ -93,6 +93,25 @@ fn effect_tex_layout(
     })
 }
 
+/// The group a later composite group samples its predecessor through: one texture and one
+/// sampler, in that order. Not `effect_tex_layout` with no uniforms — that layout is the
+/// effect's own two-texture `src`/`dst` pair plus a sampler at binding 2, and a shader that
+/// declares a sampler at binding 1 does not match it.
+fn accumulated_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("riode-effect-accumulated-layout"),
+        entries: &[
+            texture_entry(0),
+            wgpu::BindGroupLayoutEntry {
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                binding: 1,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    })
+}
+
 fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         visibility: wgpu::ShaderStages::FRAGMENT,
@@ -170,7 +189,7 @@ pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipe
 
     let tex_bind_layout = effect_tex_layout(device, uniform_size, has_uniforms);
     // A group past the first reads the one before it, in the group after the effect's own.
-    let accumulated = needs_accumulated.then(|| effect_tex_layout(device, 0, false));
+    let accumulated = needs_accumulated.then(|| accumulated_layout(device));
 
     let mut layouts: Vec<&wgpu::BindGroupLayout> = vec![&geo_bind_layout, &tex_bind_layout];
     if let Some(ref layout) = accumulated {

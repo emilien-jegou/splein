@@ -53,9 +53,11 @@ fn capture_uv(abs_pos: vec2<f32>) -> vec2<f32> {
     return (abs_pos - vec2<f32>(geo.capture_x, geo.capture_y)) / capture_size();
 }
 
-/// Level-1 sigma of the capture chain, in level-0 texels: the engine builds each level with a
-/// 5-tap Gaussian at this sigma, so level `k` represents `CAPTURE_SIGMA * 2^(k-1)`.
-const CAPTURE_SIGMA: f32 = 0.6;
+/// Sigma, in level-0 texels, that one doubling of the capture chain realises: level `k`
+/// represents `CAPTURE_SIGMA * 2^(k-1)`. It is a measured property of the downsample kernel
+/// plus the sampler's reconstruction, not a free parameter — `capture_probe` measures a step
+/// edge through every level and fails if a radius stops matching its requested sigma.
+const CAPTURE_SIGMA: f32 = 1.75;
 
 /// The capture level that blurs by `sigma_px` (device px), for `textureSampleLevel`.
 ///
