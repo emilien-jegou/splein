@@ -248,6 +248,7 @@ impl Batch {
             merged,
         }
     }
+
 }
 
 #[cfg(test)]

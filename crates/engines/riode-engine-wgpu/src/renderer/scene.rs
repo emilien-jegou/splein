@@ -134,6 +134,7 @@ impl WgpuRenderer {
             setup.clear,
             present_view,
             measure_renderer_timing,
+            damage,
         );
         self.last_encode = encode_census::enabled().then(encode_census::take);
 
@@ -196,12 +197,14 @@ impl WgpuRenderer {
         );
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn encode_scene(
         &mut self,
         base_color: Color,
         clear: bool,
         present_view: Option<&wgpu::TextureView>,
         measure: bool,
+        damage: &DamageRegion,
     ) -> Option<u64> {
         let encode_submit_started = measure.then(std::time::Instant::now);
         let mut enc = self
@@ -229,6 +232,7 @@ impl WgpuRenderer {
             sh: self.gpu.target.1.max(1),
             plan: &mut plan,
             record: self.plan_recording,
+            damage: damage.rects(),
         }
         .execute(&mut enc, load_op);
         if let Some((start, count)) = self.damage_tint.take() {

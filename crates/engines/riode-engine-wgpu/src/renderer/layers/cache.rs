@@ -29,6 +29,7 @@ impl LayerPool {
     pub(crate) fn next_frame(&mut self) {
         self.frame += 1;
         self.release_stale_depths();
+        self.release_stale_retained();
     }
 
     /// Ensures a retained target exists at the current size. Returns `true`

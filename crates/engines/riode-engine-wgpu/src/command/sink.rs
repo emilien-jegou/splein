@@ -102,13 +102,20 @@ impl SceneSink for WgpuSink<'_> {
         // the parent before `BeginLayer` and erase the backdrop.
         self.batch.push_rect_dev(&region, Color::TRANSPARENT);
         let clear_count = self.batch.rect_verts.len() as u32 - clear_start;
+        // Two ways a layer can be kept. Its *content* can be retained when nothing it reads lives
+        // outside its own box — a plain layer's content is a function of its chunk and scale. A
+        // backdrop reader cannot be kept that way (its capture and its effect run at `EndLayer`),
+        // so what is retained for one is its finished composite; `end_layer` decides that, and
+        // only a Normal landing makes it a copy rather than a re-composite.
+        let plain = !layer.paint.reads_backdrop() && layer.paint.composite.is_none();
+        let effect = layer
+            .paint
+            .composite
+            .as_ref()
+            .is_some_and(|chain| !chain.is_empty() && chain.landing() == riode::foundation::BlendMode::Normal);
         let cacheable = self.batch.chunk_layer_id == Some(layer.id)
             && self.batch.chunk_revision != 0
-            && !layer.paint.reads_backdrop()
-            // Only plain composites sample exactly the layer region. An
-            // effect quad covers the whole viewport and would read stale
-            // texels outside the cleared region of a surface-sized target.
-            && layer.paint.composite.is_none();
+            && (plain || effect);
         self.batch.ops.push(Op::BeginLayer {
             id: layer.id,
             region,

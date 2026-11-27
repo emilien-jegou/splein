@@ -12,7 +12,7 @@ mod imports {
         ChainRecord, Format, FramePlan, ResourceSpec, Role,
     };
     pub(super) use crate::renderer::layers::{
-        FilterSlotSpec, LayerPool, LayerTarget, MipBindings, OpenLayer,
+        FilterSlotSpec, LayerPool, LayerTarget, MipBindings, OpenLayer, RetainComposite,
     };
     pub(super) use crate::renderer::material_runner::{Capture, MaterialRunner, SurfaceDraw};
     pub(super) use riode::foundation::{Geo, LayerPaint, Outsets, Point, ResolvedRect};
@@ -27,7 +27,8 @@ mod layer_trace;
 mod pass_state;
 mod trace;
 use chain::{BundleDraw, PhaseDraw};
-use layer_ops::{CompositeEnd, LayerCache, LayerRegions};
+pub(crate) use layer_ops::KeepComposite;
+use layer_ops::{CompositeEnd, LayerCache, LayerRegions, RetainedBegin};
 use pass_state::{
     apply_bind_group_cached, apply_pipeline_cached, apply_scissor_cached, erase_pass, ScissorState,
 };
@@ -112,6 +113,17 @@ struct LayerCacheHit<'a> {
     region_sized: bool,
 }
 
+/// Inputs for either retained path at begin: content first, then composite.
+struct RetainedHit<'a> {
+    cache: Option<LayerCache>,
+    region: &'a ResolvedRect,
+    content: &'a ResolvedRect,
+    fresh: bool,
+    region_sized: bool,
+    paint: &'a LayerPaint,
+    root_layer_regions: &'a mut Vec<ResolvedRect>,
+}
+
 struct OverlayOp<'a> {
     region: &'a ResolvedRect,
     paint: &'a LayerPaint,
@@ -181,13 +193,14 @@ impl<'a> ScenePassExecutor<'a> {
             region_sized,
             cache,
         } = begin;
-        if self.begin_cached_layer(LayerCacheHit {
+        if self.begin_retained(RetainedHit {
             cache,
             region,
             content,
             fresh,
-            root_layer_regions,
             region_sized,
+            paint,
+            root_layer_regions,
         }) {
             return true;
         }
@@ -272,6 +285,40 @@ impl<'a> ScenePassExecutor<'a> {
         false
     }
 
+    /// Either retained path for a layer: its content, or its finished composite.
+    ///
+    /// Tried before anything opens a target, because both answers are "do not open one".
+    fn begin_retained(&mut self, hit: RetainedHit<'_>) -> bool {
+        let RetainedHit {
+            cache,
+            region,
+            content,
+            fresh,
+            region_sized,
+            paint,
+            root_layer_regions,
+        } = hit;
+        if self.begin_cached_layer(LayerCacheHit {
+            cache,
+            region,
+            content,
+            fresh,
+            root_layer_regions,
+            region_sized,
+        }) {
+            return true;
+        }
+        self.begin_retained_composite(RetainedBegin {
+            cache,
+            region,
+            content,
+            fresh,
+            region_sized,
+            paint,
+            root_layer_regions,
+        })
+    }
+
     fn begin_cached_layer(&mut self, hit: LayerCacheHit<'_>) -> bool {
         let LayerCacheHit {
             cache,
@@ -318,6 +365,8 @@ impl<'a> ScenePassExecutor<'a> {
             backdrop: None,
             target,
             cached: Some(cache.id),
+            retained_composite: None,
+            keep: None,
         });
         true
     }
@@ -380,6 +429,7 @@ impl<'a> ScenePassExecutor<'a> {
                 },
             );
         }
+        let keep = self.layers.stack.last().and_then(|layer| layer.keep);
         state.close();
         if let Some((pass, parent_ortho)) = self.execute_end_layer(CompositeEnd {
             enc: enc_ptr,
@@ -393,6 +443,41 @@ impl<'a> ScenePassExecutor<'a> {
             state.pass = Some(pass);
             state.closing = Some(encode_census::composite_sink);
             state.ortho_offset = parent_ortho;
+        }
+        if let Some(keep) = keep {
+            // The composite is only on the target once its pass closes, so the copy that keeps it
+            // happens here, after the pass this method just stored ends.
+            state.close();
+            state.pass = None;
+            state.reset_caches();
+            encode_census::copy();
+            self.layers.retain_composite(RetainComposite {
+                gpu: self.gpu,
+                filter_layout: &self.pipes.filter_layout,
+                src_origin_buf: &self.buffers.src_origin_buf,
+                id: keep.id,
+                revision: keep.revision,
+                scale_q16: keep.scale_q16,
+                capture: keep.capture,
+                region: keep.region,
+                // SAFETY: no pass is open here — the composite's was just closed — and the
+                // encoder is exclusive to this executor for the frame.
+                encoder: unsafe { &mut *enc_ptr },
+            });
+            // Reopen on the parent so the next op has a pass to draw into. Charged to the
+            // composite's sink: it stands in for the draws this frame did not have to make.
+            let ortho = self
+                .buffers
+                .alloc_ortho(self.sw, self.sh, Point::new(0.0, 0.0))
+                .unwrap_or(0);
+            state.pass = Some(begin_scene_pass(
+                enc_ptr,
+                &self.gpu.persistent_view,
+                wgpu::LoadOp::Load,
+                ortho,
+            ).pass.expect("scene pass"));
+            state.closing = Some(encode_census::composite_sink);
+            state.ortho_offset = ortho;
         }
         state.reset_caches();
     }
@@ -621,6 +706,12 @@ pub(crate) struct ScenePassExecutor<'a> {
     pub(super) plan: &'a mut FramePlan,
     /// Whether to record into it. Off unless asked: this is the whole cost of the recorder.
     pub(super) record: bool,
+    /// The regions this frame was told to repaint.
+    ///
+    /// A retained composite is reusable only when none of them touches the capture it sampled:
+    /// the damage claim is the frame's own statement about which pixels changed, and reusing a
+    /// composite against it is the same trust every other cache in the renderer places in it.
+    pub(super) damage: &'a [ResolvedRect],
 }
 
 impl<'a> ScenePassExecutor<'a> {

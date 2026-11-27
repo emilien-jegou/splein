@@ -55,6 +55,9 @@ impl<'a> ScenePassExecutor<'a> {
             self.plan.record_layer_end(self.layers.stack.len());
         }
         let child = open.target;
+        if let Some(id) = open.retained_composite {
+            return self.restore_retained_composite(enc, id, child);
+        }
         self.trace_composite(
             &open,
             paint,
@@ -139,12 +142,72 @@ impl<'a> ScenePassExecutor<'a> {
         Some((unsafe { erase_pass(pass) }, parent_ortho))
     }
 
+    /// Shows a layer's retained composite instead of compositing it again.
+    ///
+    /// Nothing draws: the stored pixels *are* the frame target's pixels for this layer's rect,
+    /// effect included, so putting them back is a texture copy. Then the pass the caller expects
+    /// is opened on the parent, exactly as a composited layer would leave it.
+    fn restore_retained_composite(
+        &mut self,
+        enc: *mut wgpu::CommandEncoder,
+        id: riode::scene::command::LayerId,
+        child: LayerTarget,
+    ) -> Option<(wgpu::RenderPass<'a>, u32)> {
+        let region = ResolvedRect::new(
+            child.origin.x,
+            child.origin.y,
+            child.width as f32,
+            child.height as f32,
+        );
+        encode_census::copy();
+        let started = encode_census::timer();
+        // SAFETY: `enc` is exclusively borrowed for this call; no pass is open here, because the
+        // caller closes its pass before an `EndLayer` is executed.
+        let encoder = unsafe { &mut *enc };
+        if !self
+            .layers
+            .restore_composite(id, self.gpu, encoder, region)
+        {
+            return None;
+        }
+        encode_census::record(started, encode_census::copy_sink);
+        let parent = self.composite_parent();
+        let ortho = self
+            .buffers
+            .alloc_ortho(parent.width, parent.height, parent.origin)?;
+        let view = self.layers.parent_view(&self.gpu.persistent_view);
+        // SAFETY: one pass, finished with before the encoder is touched again.
+        let begin = unsafe {
+            (&mut *enc).begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("riode-wgpu-retained-restore"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                occlusion_query_set: None,
+                timestamp_writes: None,
+            })
+        };
+        // SAFETY: lifetimes are erased by design; the pass is closed by the caller before the
+        // encoder is submitted.
+        Some((unsafe { erase_pass(begin) }, ortho))
+    }
+
     /// The parent a composite lands on, and its ortho slot.
-    fn composite_frame(&mut self, open: &OpenLayer, paint: &LayerPaint) -> Option<(LayerTarget, u32)> {
-        let parent = self.layers.stack.last().map_or_else(
+    fn composite_parent(&self) -> LayerTarget {
+        self.layers.stack.last().map_or_else(
             || LayerTarget::surface(self.sw, self.sh),
             |layer| layer.target,
-        );
+        )
+    }
+
+    fn composite_frame(&mut self, open: &OpenLayer, paint: &LayerPaint) -> Option<(LayerTarget, u32)> {
+        let parent = self.composite_parent();
         let ortho = self
             .buffers
             .alloc_ortho(parent.width, parent.height, parent.origin)
