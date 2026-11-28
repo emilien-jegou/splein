@@ -1351,7 +1351,7 @@ backend's input.
 | D3 | Slot selection by size instead of slot == depth | rebuilds/frame independent of scene content | **Landed** (`a4f95dcc`, `layers/ensure.rs`, `tests/slot_sizing.rs`). See II.18.13 |
 | G | No product's settings in the DSL: the object shorthand lowers to the owning primitive's macro | `rg -i glass crates/` matches only `riode-primitives` | **Landed** (`8d39bd2b`, `engine/shorthand.rs`, `props::shorthand`). See II.18.15 |
 | C3 | The census covers every pass begun in a frame, not 49 of 97, and charges teardown to the pass that opened it | the encode time adds up | **Landed** (`DrawState::close`). Per-pass cost is the pass *ending*, ~100 us debug / ~10 us release, and passes are 70 % of a release encode. See II.18.14 |
-| C | Baseline table on `RendererCounters` + `riode-bench`, with `RIODE_REFERENCE` as the from-scratch column | numbers recorded here | **Landed** for the part that is a number: `tests/workload_baseline.rs` with both dials, recorded in II.18.11. The `riode-bench` side of the row is not done and is not what the later rows need — the table they are scored against is the workload's, and the bench crate's scenario matrix measures a different thing |
+| C | Baseline table on `RendererCounters` + `riode-bench`, with `RIODE_REFERENCE` as the from-scratch column | numbers recorded here | **Landed** for the part that is a number: `tests/workload_baseline.rs` with both dials, recorded in II.18.11. The `riode-bench` side of the row is **not done, and that is a gap rather than a judgement**: several rows claim a frame got cheaper and the bench is the only instrument that measures a frame. Its suite has no effects workload, so nothing in it can score E2, D or E1 — adding one is open work, and §II.18.21 says what it must model. See `.agents/skills/riode-bench.md` |
 | D | Named invalidation classes per primitive kind; glass gains material-parameter and capture version; then retention for effect layers | class table in code, B green, CPU/frame improved against C | **Landed** (`layers/retained.rs`, `layers/copies.rs`, `scene_pass/layer_ops/retained.rs`, `foundation/invalidation.rs`, `tests/{retained_composite,retained_nested}.rs`, `primitives/invalidation_tests.rs`). Retention keyed on the *capture rect* the passes declare, at any nesting depth (`LayerKey` gives a nested layer an identity), with the classes to re-check derived from the paint and the parameter identity taken from the paint's own `ptr_eq`. See II.18.18. **Measured in II.18.21**: a chunk re-executed unchanged draws 1 composite instead of 12 (panel idle, 32 passes against 65), so retention pays exactly where it can. Where it cannot: the key carries the *chunk's* revision, so one card changing invalidates every card in the same chunk (panel cycle, 65 passes either arm) |
 | E1 | Reach calibration per shipped port against the oracle | minimum reach recorded beside each WGSL | **Landed** (`tests/reach_calibration/`, lab crate). Only `mac26` and `mac27` read outside their own box; the other four read strictly inward. See II.18.16 |
 | E2 | Shared captures keyed on parameters + composition order | B green, glass-heavy scene cheaper on the ledger | **Landed** (`scene_pass/layer_ops/capture_{plan,share}.rs`, `tests/shared_capture.rs`). Keyed on pixels rather than on parameters, and on the *slot* that holds them: the snapshot is surface-sized, so a card may read what was already copied where nothing has painted since — but `depth` is not its identity, `acquire_backdrop` matches on `(size, chain depth)`. Two cards over one backdrop: one chain, not two. A card whose backdrop another card painted: two, as it must be. See II.18.19 |
@@ -1835,6 +1835,16 @@ What this reorders: the next millisecond is not in a cheaper chain and not in mo
 in executing fewer things (II.5's dependency-aware damage) and in doing less per executed layer —
 `restore_retained_composite` opens a render pass per restored layer to put back a copy, which is a
 pass that draws nothing.
+
+**The instrument is the other open item.** Every number in this section is a debug-build CPU encode
+with no GPU time and no present, so it can falsify a mechanism and cannot confirm that a frame got
+faster. `crates/riode-bench` is the instrument for that: release build, real window, per-phase wall
+clock, present interval, process CPU and GPU bytes, semantic markers, and a store of comparable runs
+with thresholds. Its suite has `scroll_demo` and `startup` and no effects workload, which is why this
+section has never been checked against a frame. What that workload has to model is written down here
+as a list of what this fixture got wrong: replay unchanged chunks, bound chunks by their content,
+keep elements further apart than their reach, and carry `layout` and `hover` as scenario parameters
+so the four shapes above become four runs. `.agents/skills/riode-bench.md` documents the tool.
 
 ### II.18.20 F: fusion, re-measured with retention in the loop
 

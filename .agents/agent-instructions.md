@@ -9,6 +9,12 @@ Whenever you need to write RSX views, custom shader stages (`Stage`, `EffectStag
 - `.agents/skills/riode-dsl.md` (Declarative DSL, Props, Components, Container Properties, Custom Stages)
 - `.agents/skills/riode-architecture.md` (Workspace topography, 4-phase execution lifecycle)
 
+## Mandatory Reading Before Measuring
+Any claim that something got faster, cheaper, or smaller MUST be measured with the tools that
+already exist — do not invent a harness first.
+- `.agents/skills/riode-bench.md` (the benchmark tool: what it measures, how to run it, how to add a
+  workload, which markers exist, and which instrument answers which question)
+
 ## Mandatory Pre-Commit Gate
 
 Before every commit, run:
