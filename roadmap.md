@@ -1352,7 +1352,7 @@ backend's input.
 | G | No product's settings in the DSL: the object shorthand lowers to the owning primitive's macro | `rg -i glass crates/` matches only `riode-primitives` | **Landed** (`8d39bd2b`, `engine/shorthand.rs`, `props::shorthand`). See II.18.15 |
 | C3 | The census covers every pass begun in a frame, not 49 of 97, and charges teardown to the pass that opened it | the encode time adds up | **Landed** (`DrawState::close`). Per-pass cost is the pass *ending*, ~100 us debug / ~10 us release, and passes are 70 % of a release encode. See II.18.14 |
 | C | Baseline table on `RendererCounters` + `riode-bench`, with `RIODE_REFERENCE` as the from-scratch column | numbers recorded here | **Landed** for the part that is a number: `tests/workload_baseline.rs` with both dials, recorded in II.18.11. The `riode-bench` side of the row is not done and is not what the later rows need — the table they are scored against is the workload's, and the bench crate's scenario matrix measures a different thing |
-| D | Named invalidation classes per primitive kind; glass gains material-parameter and capture version; then retention for effect layers | class table in code, B green, CPU/frame improved against C | **Landed** (`layers/retained.rs`, `layers/copies.rs`, `scene_pass/layer_ops/retained.rs`, `foundation/invalidation.rs`, `tests/{retained_composite,retained_nested}.rs`, `primitives/invalidation_tests.rs`). Retention keyed on the *capture rect* the passes declare, at any nesting depth (`LayerKey` gives a nested layer an identity), with the classes to re-check derived from the paint and the parameter identity taken from the paint's own `ptr_eq`. See II.18.18. **Re-measured in II.18.21 and it pays nothing yet**: the key carries the chunk's revision, so any change in a chunk invalidates every layer in it, and a chunk that did not change is never executed — the retained case (a chunk re-executed unchanged) is not in the table yet |
+| D | Named invalidation classes per primitive kind; glass gains material-parameter and capture version; then retention for effect layers | class table in code, B green, CPU/frame improved against C | **Landed** (`layers/retained.rs`, `layers/copies.rs`, `scene_pass/layer_ops/retained.rs`, `foundation/invalidation.rs`, `tests/{retained_composite,retained_nested}.rs`, `primitives/invalidation_tests.rs`). Retention keyed on the *capture rect* the passes declare, at any nesting depth (`LayerKey` gives a nested layer an identity), with the classes to re-check derived from the paint and the parameter identity taken from the paint's own `ptr_eq`. See II.18.18. **Measured in II.18.21**: a chunk re-executed unchanged draws 1 composite instead of 12 (panel idle, 32 passes against 65), so retention pays exactly where it can. Where it cannot: the key carries the *chunk's* revision, so one card changing invalidates every card in the same chunk (panel cycle, 65 passes either arm) |
 | E1 | Reach calibration per shipped port against the oracle | minimum reach recorded beside each WGSL | **Landed** (`tests/reach_calibration/`, lab crate). Only `mac26` and `mac27` read outside their own box; the other four read strictly inward. See II.18.16 |
 | E2 | Shared captures keyed on parameters + composition order | B green, glass-heavy scene cheaper on the ledger | **Landed** (`scene_pass/layer_ops/capture_{plan,share}.rs`, `tests/shared_capture.rs`). Keyed on pixels rather than on parameters, and on the *slot* that holds them: the snapshot is surface-sized, so a card may read what was already copied where nothing has painted since — but `depth` is not its identity, `acquire_backdrop` matches on `(size, chain depth)`. Two cards over one backdrop: one chain, not two. A card whose backdrop another card painted: two, as it must be. See II.18.19 |
 | F | Fusion re-measured with retention in the loop (a fused chain is opaque to retention) | §2.5's heuristic restated in these terms | **Landed** (`tests/retention_fusion.rs`, §2.3 restated — see II.18.20). A fused chain is *not* opaque to retention: retention is keyed on the layer, so a reused card costs one copy whatever its chain would have drawn, and fusion's saving is confined to rebuild frames |
@@ -1784,43 +1784,57 @@ The second axis is the one D lives on, so it is a dial now (`RIODE_BENCH_LAYOUT`
   card selects the chunk, so every card in it executes, and the only thing that can stop the other
   eleven from rebuilding is retention.
 
-Twelve cards, 40 frames, `encode+submit` in CPU microseconds:
+A third dial then turned out to be the one that mattered (`RIODE_BENCH_HOVER`): the harness was
+rebuilding every chunk every frame, and a retained layer's key is about the *identity* of its paint.
+A real UI does not do that — the compile path replays the chunk it compiled last time when a node's
+content did not change (`scene.push_chunk(replay)`, with the command stream shared by `Arc`), which is
+what keeps the paints inside it identical. So `Bench` keeps its chunks and replays them, exactly on
+that rule, and `hover=idle` describes a UI that changes nothing while something else repaints a
+region overlapping it (a cursor in the page above the grid). Those are the two shapes that separate
+damage's work from retention's.
 
-| arm | layout | encode+submit | passes | pyramid | copies | effect draws | layer open | composite |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| default | elements | **3925** | 17 | 4 | 3 | 2 | 792 | 786 |
-| default | panel | **10650** | 65 | 4 | 13 | 12 | 3301 | 3629 |
-| reference | elements | 9919 | 65 | 4 | 13 | 12 | 3132 | 3513 |
-| reference | panel | 10443 | 65 | 4 | 13 | 12 | 3268 | 3618 |
+Twelve cards, 40 frames, `encode+submit` in CPU microseconds (one debug run; these move by about
+10 % between runs, so read the ratios and the pass counts, not the last digit):
 
-Four things, and the first two settle rows:
+| layout | hover | arm | encode+submit | passes | pyramid | copies | effect draws |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| elements | cycle | default | 2557 | 17 | 4 | 3 | 2 |
+| elements | cycle | reference | 8732 | 65 | 4 | 13 | 12 |
+| elements | idle | default | **641** | 3 | 0 | 0 | 0 |
+| elements | idle | reference | 8492 | 65 | 4 | 13 | 12 |
+| panel | cycle | default | 8954 | 65 | 4 | 13 | 12 |
+| panel | cycle | reference | 8792 | 65 | 4 | 13 | 12 |
+| panel | idle | default | **5461** | 32 | 4 | 13 | **1** |
+| panel | idle | reference | 8546 | 65 | 4 | 13 | 12 |
 
-1. **E2 works, and it is the part of P1 that pays.** The pyramid is **4** passes in every arm,
-   including the reference one: twelve cards now build one chain between them. Against the old
-   table's 40 pyramid passes per frame that is the whole of II.18.12 finding 2's 5.05 ms, gone. The
-   capture is 3 copies on the elements frame, and one of them is the snapshot.
-2. **D does not pay, and the table now says so instead of hiding it.** Panel default and panel
-   reference are the same frame: 65 passes, 12 effect draws, 13 copies. Every card draws its
-   composite in both arms, so not one retained composite is being re-shown. The reason is the key:
-   `RetainedKey` carries the *chunk's* revision, so a chunk in which any card changed invalidates
-   the retained composite of every card in it — and a chunk in which nothing changed is not executed
-   at all, so there is nothing for retention to save. Retention's unit is the chunk revision, and
-   its value is therefore confined to chunks that are re-executed *without* changing: overlapping
-   elements, a coarse damage rect, a sibling's repaint reaching into it. That case is real (it is
-   §II.18.18's nested card), but it is not the panel, and the panel is the case D was justified by.
-3. **Damage is the lever the numbers are steepest on.** 17 passes against 65, 3.9 ms against 10.7.
-   The reference `elements` arm and the default `panel` arm agree almost exactly, which is a useful
-   identity: *reference* is "damage narrowed nothing", and *panel* is a scene where damage cannot.
-4. **The remaining cost is one pass pair per layer.** Layer open + composite is 1.58 ms for the two
-   cards a partial frame touches, and 6.9 ms of the panel's 10.7. The chain and the copy, which P1
-   targeted, are now 0.5 ms and 0.06 ms.
+Five things:
 
-What this reorders: a *third* pass per layer is not where the next millisecond is — the pair itself
-is, and P2's dependency-aware damage (II.5) is what removes the panel's need to execute eleven
-unchanged cards. D is not withdrawn: it is correct, it is cheap per frame that hits, and it needs
-one thing before it can be claimed — a scene in which a chunk is re-executed unchanged, measured, in
-the table. That is the panel plus a hover that does *not* change the chunk, which is the next dial
-this file needs rather than the next workstream.
+1. **E2 works, and it is the part of P1 that pays unconditionally.** The pyramid is **4** passes in
+   every arm, including the reference one: twelve cards now build one chain between them. Against
+   the old table's 40 pyramid passes per frame that is the whole of II.18.12 finding 2's 5.05 ms,
+   gone, and it does not depend on the layout, the hover or the reuse arm.
+2. **D works too, but only where it can.** Panel idle: default draws **1** composite where reference
+   draws 12, at 32 passes against 65. The first version of this table said D paid nothing; that was
+   the fixture, not the engine — rebuilding every chunk each frame destroys the paint identity the
+   key is made of, so no retained composite could ever be re-shown. With chunks replayed the way a
+   UI replays them, retention does exactly what II.18.18 claims.
+3. **But D cannot help a panel in which something changed**, and no amount of engine work will make
+   it: the panel is one chunk, the key carries the chunk's revision, so one card's hover invalidates
+   every card's retained composite. Panel cycle is 65 passes in both arms. The retained case is a
+   chunk executed *unchanged*, which is the idle frame and the reason the dial exists.
+4. **Damage is the lever the numbers are steepest on.** Elements idle costs **641 us** for a frame
+   that changes nothing — 3 passes — against the panel's 5461 us for the same nothing. Reference
+   elements and panel cycle agree almost exactly, which is the useful identity: *reference* is
+   "damage narrowed nothing", and *panel* is a scene where damage cannot.
+5. **What is left is a pass per layer.** Panel idle spends 12 restore passes and 12 layer opens to
+   put back pixels that did not change, and elements cycle spends one open + one composite per
+   changed card. Layer open + composite was 6.9 ms of the panel's 10.7 in the previous run and is
+   still the dominant line; the chain and the copy, which P1 targeted, are now 0.43 ms and 0.04 ms.
+
+What this reorders: the next millisecond is not in a cheaper chain and not in more retention. It is
+in executing fewer things (II.5's dependency-aware damage) and in doing less per executed layer —
+`restore_retained_composite` opens a render pass per restored layer to put back a copy, which is a
+pass that draws nothing.
 
 ### II.18.20 F: fusion, re-measured with retention in the loop
 

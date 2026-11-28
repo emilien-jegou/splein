@@ -28,6 +28,8 @@ mod common;
 mod report;
 #[path = "workload/scene.rs"]
 mod workload_scene;
+#[path = "workload/chunks.rs"]
+mod workload_chunks;
 
 use common::renderer_at;
 use riode::foundation::Color;
@@ -41,6 +43,8 @@ fn baseline_workload() {
     riode::runtime::set_renderer_timing_enabled(true);
     riode_engine_wgpu::set_encode_census_enabled(true);
     let (mut renderer, _readback) = renderer_at(workload_scene::WIDTH, workload_scene::HEIGHT);
+    let mut bench = workload_chunks::Bench::new();
+    let idle = workload_scene::hover_idle();
     let mut totals = Totals::default();
     let mut uncovered = (0.0f32, 0.0f32);
     let mut census = EncodeCensus::default();
@@ -53,10 +57,19 @@ fn baseline_workload() {
 
     for frame in 0..WARMUP + FRAMES {
         let marker_x = 24.0 + (frame as f32 * workload_scene::STEP) % (common::WIDTH as f32 - 48.0);
-        let hovered = frame % workload_scene::cards().max(1);
-        let previous = (frame + workload_scene::cards().max(1) - 1) % workload_scene::cards().max(1);
-        let scene = workload_scene::scene(marker_x, hovered);
-        let damage = workload_scene::damage_for(marker_x, hovered, previous);
+        let n = workload_scene::cards().max(1);
+        let hovered = if idle { 0 } else { frame % n };
+        let previous = (frame + n - 1) % n;
+        // Nothing changed inside the panel when the hover is idle: the frame is damage only.
+        let changed: Vec<usize> = if idle {
+            Vec::new()
+        } else if hovered == previous {
+            vec![hovered]
+        } else {
+            vec![hovered, previous]
+        };
+        let scene = bench.scene(marker_x, hovered);
+        let damage = workload_scene::damage_for(marker_x, &changed);
         let counters = {
             let before = renderer.last_coverage();
             let counters = renderer

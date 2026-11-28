@@ -8,9 +8,14 @@ use riode_engine_wgpu::EncodeCensus;
 pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovered: (f32, f32)) {
     let frames = totals.frames.max(1) as f64;
     println!("\n=== renderer workload baseline — arm: {arm} ===");
+    println!("chunks: {}", crate::workload_scene::layout_name());
     println!(
-        "chunks: {}",
-        crate::workload_scene::layout_name()
+        "hover: {}",
+        if crate::workload_scene::hover_idle() {
+            "idle (nothing changes, a region is repainted over the panel)"
+        } else {
+            "cycle (one card changes per frame)"
+        }
     );
     println!(
         "scene: {} frosted cards + {} shadows, {} frames (+{} warm-up), {}x{}",

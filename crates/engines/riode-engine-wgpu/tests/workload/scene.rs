@@ -1,9 +1,8 @@
-// Responsibility: The scene the workload baseline renders, and the counters it accumulates.
+// Responsibility: The workload's geometry, its elements, and what a frame has to repaint.
 
-use riode::foundation::{Chain, DamageRegion, LayerPaint, Outsets, Point, ResolvedRect};
+use riode::foundation::{Chain, DamageRegion, LayerPaint, Outsets, ResolvedRect};
 use riode::runtime::RendererCounters;
 use riode::scene::command::{LayerId, SceneCommand};
-use riode::scene::scene::Scene;
 use riode_primitives::primitives::shadow::Shadow;
 use riode_primitives::Fill;
 
@@ -33,11 +32,11 @@ pub(crate) const GAP: f32 = 76.0;
 pub(crate) const MARGIN: f32 = 30.0;
 /// The marker that moves, so the frame is partial. It runs in the strip above the grid, so it
 /// damages the page and nothing else.
-const MARKER: f32 = 20.0;
-const MARKER_Y: f32 = 4.0;
+pub(crate) const MARKER: f32 = 20.0;
+pub(crate) const MARKER_Y: f32 = 4.0;
 pub(crate) const STEP: f32 = 3.0;
 
-fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
+pub(crate) fn solid(rect: ResolvedRect, color: u32) -> SceneCommand {
     SceneCommand::DrawSurface {
         rect,
         extent: rect,
@@ -55,7 +54,7 @@ pub(crate) fn cards() -> usize {
         .unwrap_or(COLUMNS * ROWS)
 }
 
-fn card(index: usize) -> ResolvedRect {
+pub(crate) fn card(index: usize) -> ResolvedRect {
     let column = (index % COLUMNS) as f32;
     let row = (index / COLUMNS) as f32;
     ResolvedRect::new(
@@ -71,7 +70,7 @@ fn card(index: usize) -> ResolvedRect {
 /// The effect is the engine's own probe rather than a shipped primitive (`common::frost`), so the
 /// numbers below describe the engine's capture, chain and composite and not one product's
 /// particulars.
-fn frost_card(id: u64, rect: ResolvedRect) -> [SceneCommand; 3] {
+pub(crate) fn frost_card(id: u64, rect: ResolvedRect) -> [SceneCommand; 3] {
     [
         SceneCommand::BeginLayer {
             id: LayerId(id),
@@ -91,7 +90,7 @@ fn frost_card(id: u64, rect: ResolvedRect) -> [SceneCommand; 3] {
 }
 
 /// One shadow card: paint that reaches outside its box and reads nothing.
-fn shadow_card(id: u64, rect: ResolvedRect) -> [SceneCommand; 3] {
+pub(crate) fn shadow_card(id: u64, rect: ResolvedRect) -> [SceneCommand; 3] {
     [
         SceneCommand::BeginLayer {
             id: LayerId(id),
@@ -138,13 +137,26 @@ pub(crate) fn layout_name() -> &'static str {
 }
 
 /// A card's box, as the hovering frame draws it.
-fn card_box(index: usize, hovered: usize) -> ResolvedRect {
+pub(crate) fn card_box(index: usize, hovered: usize) -> ResolvedRect {
     let mut rect = card(index);
     // One hovered card changes per frame: the cheapest realistic reason a frame is not idle.
     if index == hovered {
         rect.height += 4.0;
     }
     rect
+}
+
+/// Whether the hover moves from frame to frame.
+///
+/// `cycle` is a UI under the cursor. `idle` is a UI that changes nothing while something *else*
+/// repaints a region overlapping it — a cursor in the page above the grid, which selects the panel
+/// chunk without changing a byte of its content. Those two frames are the only shapes that separate
+/// damage's work from retention's, and the second had no dial before it.
+pub(crate) fn hover_idle() -> bool {
+    matches!(
+        std::env::var("RIODE_BENCH_HOVER").ok().as_deref(),
+        Some("idle")
+    )
 }
 
 /// How far a card's shadow paints past its box.
@@ -155,91 +167,28 @@ fn card_box(index: usize, hovered: usize) -> ResolvedRect {
 /// passes: the frame was repainting everything whatever the damage said.
 const SHADOW_REACH: f32 = 48.0;
 
-fn shadow_bounds(index: usize) -> ResolvedRect {
+pub(crate) fn shadow_bounds(index: usize) -> ResolvedRect {
     card(index).outset(Outsets::all(SHADOW_REACH))
 }
 
-pub(crate) fn scene(marker_x: f32, hovered: usize) -> Scene {
-    let mut scene = Scene::new();
-    let viewport = ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32);
-    let mut base = scene.new_chunk(viewport, Point::ZERO);
-    base.push(solid(viewport, 0x11131C));
-    base.push(solid(
-        ResolvedRect::new(marker_x, MARKER_Y, MARKER, MARKER),
-        0xFF8C00,
-    ));
-    scene.push_chunk(base);
-
-    match layout() {
-        Layout::Elements => {
-            // Shadows stay below every card, so the chunks are pushed in z-order: every shadow
-            // chunk first, then every card chunk.
-            for index in 0..cards() {
-                let mut chunk = scene.new_chunk(shadow_bounds(index), Point::ZERO);
-                // Content unchanged since the previous frame, exactly like the card chunk: a fresh
-                // chunk is one whose layer targets must be cleared and whose region joins the
-                // stale set, and a *root* stale region is erased and repainted whatever the damage
-                // says. Marking a stable element fresh repaints the whole grid every frame.
-                chunk.fresh = false;
-                for command in shadow_card(1 + index as u64, card(index)) {
-                    chunk.push(command);
-                }
-                scene.push_chunk(chunk);
-            }
-            for index in 0..cards() {
-                let rect = card_box(index, hovered);
-                let mut chunk = scene.new_chunk(rect, Point::ZERO);
-                chunk.fresh = false;
-                for command in frost_card(1 + cards() as u64 + index as u64, rect) {
-                    chunk.push(command);
-                }
-                scene.push_chunk(chunk);
-            }
-        }
-        Layout::Panel => {
-            // One chunk for the whole panel: its bounds are every card's, so damage to one card
-            // selects all of them, and only retention keeps the unchanged ones from rebuilding.
-            let mut bounds = shadow_bounds(0);
-            for index in 1..cards() {
-                bounds = union(bounds, shadow_bounds(index));
-            }
-            let mut chunk = scene.new_chunk(bounds, Point::ZERO);
-            chunk.fresh = false;
-            for index in 0..cards() {
-                for command in shadow_card(1 + index as u64, card(index)) {
-                    chunk.push(command);
-                }
-            }
-            for index in 0..cards() {
-                for command in frost_card(1 + cards() as u64 + index as u64, card_box(index, hovered))
-                {
-                    chunk.push(command);
-                }
-            }
-            scene.push_chunk(chunk);
-        }
-    }
-    scene
+pub(crate) fn shadow_id(index: usize) -> u64 {
+    1 + index as u64
 }
 
-fn union(a: ResolvedRect, b: ResolvedRect) -> ResolvedRect {
-    let right = (a.x + a.width).max(b.x + b.width);
-    let bottom = (a.y + a.height).max(b.y + b.height);
-    let x = a.x.min(b.x);
-    let y = a.y.min(b.y);
-    ResolvedRect::new(x, y, right - x, bottom - y)
+pub(crate) fn card_id(index: usize) -> u64 {
+    1 + cards() as u64 + index as u64
 }
 
-/// What a frame must repaint: the marker swept to this position, and the card whose hover changed.
+/// What a frame must repaint: the marker swept to this position, and any card whose box changed.
 ///
 /// The raw `Scene` API is told its damage; it does not derive it from dirty nodes the way the
 /// widget pipeline does. So a workload that only reported the marker was reporting a frame in
 /// which the hovered card's own change was never repainted — masked here only because every chunk
 /// was bounded by the viewport and so repainted regardless.
-pub(crate) fn damage_for(marker_x: f32, hovered: usize, previous: usize) -> DamageRegion {
+pub(crate) fn damage_for(marker_x: f32, changed: &[usize]) -> DamageRegion {
     let mut damage = DamageRegion::new();
     damage.push(ResolvedRect::new(marker_x, MARKER_Y, MARKER + STEP, MARKER));
-    for index in [hovered, previous] {
+    for &index in changed {
         // The taller box is the one hovering draws, so it covers both states of that card.
         damage.push(card_box(index, index));
     }
