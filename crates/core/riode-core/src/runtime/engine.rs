@@ -661,6 +661,16 @@ impl Engine {
             }
             Err(payload) => {
                 let msg = crate::dsl::panic_message(&payload);
+                // Caught panics keep the app alive; that is only defensible if they are *visible*.
+                // A release app that installs no tracing subscriber reported nothing at all: the
+                // window froze, the process stayed up, and stderr was empty, which is
+                // indistinguishable from a hang. Print the first one of a run of failures.
+                if self.last_frame_error.is_none() {
+                    eprintln!(
+                        "riode: frame {} panicked ({msg}); keeping last good scene",
+                        self.frame_counter
+                    );
+                }
                 tracing::error!(
                     "riode: frame {} panicked ({msg}); keeping last good scene",
                     self.frame_counter
