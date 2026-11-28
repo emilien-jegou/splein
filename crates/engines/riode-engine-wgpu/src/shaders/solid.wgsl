@@ -20,6 +20,14 @@
 override SRGB_ENCODE: bool = false;
 /// 1.0 to dither the 8-bit quantization, 0.0 to write the codes straight (`RIODE_DITHER=0`).
 override DITHER: f32 = 1.0;
+/// Source texels per destination texel on each axis, from the render scale (`Resample`, II.7.5).
+///
+/// One is the identity; below one is the upsample, and a filtered tap is the right reconstruction
+/// there. Above it, the resolve is a box the footprint covers exactly.
+override RESAMPLE_RATIO: f32 = 1.0;
+/// Texels the box can touch per axis, from `Resample::taps`. A superset of the footprint: the
+/// taps the footprint reaches with no coverage drop out on their own weight.
+override RESAMPLE_TAPS: f32 = 1.0;
 
 struct Vout {
     @builtin(position) pos: vec4<f32>,
@@ -84,12 +92,55 @@ fn dither_offset(p: vec2<f32>) -> vec3<f32> {
     return vec3<f32>(threshold / 255.0 * DITHER);
 }
 
+/// How much of the destination footprint `[lo, lo + ratio)` falls inside texel `index`.
+fn coverage(index: f32, lo: f32, ratio: f32) -> f32 {
+    return max(0.0, min(lo + ratio, index + 1.0) - max(lo, index));
+}
+
+/// The source frame under this destination pixel: one filtered tap, or the box it covers.
+///
+/// The box weights each source texel by the share of this destination pixel's footprint that
+/// lands in it, which is the area the supersample was meant to integrate. Weights rather than a
+/// fixed count matter at a fractional ratio: at 1.5 a destination pixel covers one texel fully
+/// and half of each neighbour, and treating those three as equal is a different picture.
+///
+/// The taps are `textureLoad`s at texel centres. A filtered `textureSample` would re-interpolate
+/// inside the box and pull in the neighbouring box's texels at every destination pixel edge.
+fn resolve(in: Vout) -> vec4<f32> {
+    if (RESAMPLE_RATIO <= 1.02) {
+        // At a ratio of one the uv lands on exact texel centres, so this is the identity; below
+        // one it is the upsample.
+        return textureSample(src_tex, src_sampler, in.uv);
+    }
+    let size = vec2<f32>(textureDimensions(src_tex, 0));
+    let lo = in.uv * size - 0.5 * RESAMPLE_RATIO;
+    let first = floor(lo);
+    let taps = i32(RESAMPLE_TAPS);
+    var sum = vec4<f32>(0.0);
+    var total = 0.0;
+    for (var y = 0; y < taps; y = y + 1) {
+        let row = first.y + f32(y);
+        let wy = coverage(row, lo.y, RESAMPLE_RATIO);
+        if (wy <= 0.0) {
+            continue;
+        }
+        for (var x = 0; x < taps; x = x + 1) {
+            let column = first.x + f32(x);
+            let weight = coverage(column, lo.x, RESAMPLE_RATIO) * wy;
+            if (weight <= 0.0) {
+                continue;
+            }
+            let at = clamp(vec2<f32>(column + 0.5, row + 0.5), vec2<f32>(0.0), size - 1.0);
+            sum += textureLoad(src_tex, vec2<i32>(at), 0) * weight;
+            total += weight;
+        }
+    }
+    return sum / max(total, 1e-6);
+}
+
 @fragment
 fn fs_main(in: Vout) -> @location(0) vec4<f32> {
-    // A filtered sample of the persistent target. At `render_scale = 1` the uv lands on
-    // exact texel centres, so this is the same read `textureLoad` gave; above 1 it is the
-    // resolve of the supersampled frame.
-    let px = textureSample(src_tex, src_sampler, in.uv);
+    let px = resolve(in);
     // Already premultiplied by every producer into the persistent target.
     var rgb = px.rgb;
     let dither = dither_offset(in.pos.xy);

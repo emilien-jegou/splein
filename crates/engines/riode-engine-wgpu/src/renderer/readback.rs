@@ -187,7 +187,15 @@ impl ReadbackBuffer {
                     },
                 ],
             });
-            let pipeline = crate::pipeline::create_blit_pipeline(&gpu.device, &layout, DISPLAY);
+            // The resolve is the same policy the display gets: this reads back the frame the
+            // window would show, and a probe comparing the two arms must not also be comparing
+            // two filters.
+            let pipeline = crate::pipeline::create_blit_pipeline(
+                &gpu.device,
+                &layout,
+                DISPLAY,
+                gpu.render_scale,
+            );
             self.resolve = Some(Resolve {
                 width,
                 height,

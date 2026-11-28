@@ -446,6 +446,20 @@ impl WgpuContext {
 
     /// Initializes a headless GPU context: adapter + device with no window surface.
     pub async fn init_headless(width: u32, height: u32) -> Result<Self, String> {
+        Self::init_headless_with_scale(width, height, render_scale_from_env()).await
+    }
+
+    /// The same, with the supersampling factor stated rather than read from the environment.
+    ///
+    /// `RIODE_RENDER_SCALE` is read once per process, so a probe that wants to compare two
+    /// resolve policies in one run cannot get there through the environment. This is that door,
+    /// and it is the only one: the scale is a property of the context, so it is passed in when
+    /// the context is made.
+    pub async fn init_headless_with_scale(
+        width: u32,
+        height: u32,
+        render_scale: f32,
+    ) -> Result<Self, String> {
         let (instance, backends) = create_instance();
         let adapter = select_best_adapter(&instance, None, backends)?;
         let adapter_info = adapter.get_info();
@@ -455,7 +469,6 @@ impl WgpuContext {
         let queue = Arc::new(queue);
 
         let config = headless_configuration(width, height);
-        let render_scale = render_scale_from_env();
         let target = scaled_target(config.width, config.height, render_scale);
         let (persistent, persistent_view, persistent_gpu) =
             create_targets(&device, &config, render_scale);

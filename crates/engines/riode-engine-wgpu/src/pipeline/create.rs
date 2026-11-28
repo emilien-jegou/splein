@@ -1,4 +1,5 @@
 use super::{GlyphVertex, ImageVertex, Pipelines, RectVertex};
+use riode::foundation::Resample;
 
 fn ortho_bind_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -54,7 +55,9 @@ pub(crate) fn create_blit_pipeline(
     device: &wgpu::Device,
     blit_layout: &wgpu::BindGroupLayout,
     swapchain_format: wgpu::TextureFormat,
+    render_scale: f32,
 ) -> wgpu::RenderPipeline {
+    let resolve = Resample::for_ratio(render_scale);
     let blit_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("riode-wgpu-blit"),
         source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/solid.wgsl").into()),
@@ -90,6 +93,8 @@ pub(crate) fn create_blit_pipeline(
                         "DITHER".to_string(),
                         if crate::formats::dither_enabled() { 1.0 } else { 0.0 },
                     ),
+                    ("RESAMPLE_RATIO".to_string(), f64::from(render_scale)),
+                    ("RESAMPLE_TAPS".to_string(), f64::from(resolve.taps())),
                 ]),
                 ..Default::default()
             },
@@ -317,34 +322,33 @@ fn rect_pipeline(
     )
 }
 
-pub(crate) fn create_pipelines(
+/// The two rect pipelines: replace, and the premultiplied tint the damage overlay draws with.
+///
+/// Both read the same vertex layout and the same shader and differ only in the blend, so they are
+/// built together. Split out of [`create_pipelines`] when that function reached the line budget:
+/// the pair is a unit of its own, and the caller is a list of units.
+fn rect_pipelines(
     device: &wgpu::Device,
-    target_format: wgpu::TextureFormat,
-    swapchain_format: wgpu::TextureFormat,
-) -> Pipelines {
-    // Rect pipeline (renders into the sRGB-tagged persistent target;
-    // vertex colors arrive linear).
-    let rect_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("riode-wgpu-rect"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/rect.wgsl").into()),
-    });
-    let ortho_layout = ortho_bind_layout(device);
-    let rect_replace_pipeline = rect_pipeline(
+    shader: &wgpu::ShaderModule,
+    ortho_layout: &wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
+) -> (wgpu::RenderPipeline, wgpu::RenderPipeline) {
+    let replace = rect_pipeline(
         device,
-        &rect_shader,
-        &ortho_layout,
-        target_format,
+        shader,
+        ortho_layout,
+        format,
         RectPipe {
             label: "riode-wgpu-rect-replace-pipeline",
             pipe_label: "riode-wgpu-rect-pipe-layout",
             blend: None,
         },
     );
-    let rect_tint_pipeline = rect_pipeline(
+    let tint = rect_pipeline(
         device,
-        &rect_shader,
-        &ortho_layout,
-        target_format,
+        shader,
+        ortho_layout,
+        format,
         RectPipe {
             label: "riode-wgpu-rect-tint-pipeline",
             pipe_label: "riode-wgpu-rect-tint-pipe-layout",
@@ -353,8 +357,27 @@ pub(crate) fn create_pipelines(
             blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
         },
     );
+    (replace, tint)
+}
+
+pub(crate) fn create_pipelines(
+    device: &wgpu::Device,
+    target_format: wgpu::TextureFormat,
+    swapchain_format: wgpu::TextureFormat,
+    render_scale: f32,
+) -> Pipelines {
+    // Rect pipeline (renders into the sRGB-tagged persistent target;
+    // vertex colors arrive linear).
+    let rect_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("riode-wgpu-rect"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/rect.wgsl").into()),
+    });
+    let ortho_layout = ortho_bind_layout(device);
+    let (rect_replace_pipeline, rect_tint_pipeline) =
+        rect_pipelines(device, &rect_shader, &ortho_layout, target_format);
     let blit_layout = blit_layout(device);
-    let blit_pipeline = create_blit_pipeline(device, &blit_layout, swapchain_format);
+    let blit_pipeline =
+        create_blit_pipeline(device, &blit_layout, swapchain_format, render_scale);
 
     // Glyph pipeline (coverage atlas -> persistent target).
     //

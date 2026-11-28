@@ -71,6 +71,7 @@ impl WgpuRenderer {
             &gpu.device,
             crate::formats::INTERMEDIATE,
             gpu.config.format,
+            gpu.render_scale,
         );
         let pipelines = PhaseCost {
             elapsed: phase_started.elapsed(),
@@ -167,6 +168,7 @@ impl WgpuRenderer {
                 &self.gpu.device,
                 &self.pipes.blit_layout,
                 format,
+                self.gpu.render_scale,
             );
             self.pipes.blit_format = format;
             self.blit_bg = Self::create_blit_bind_group(
@@ -202,11 +204,16 @@ impl WgpuRenderer {
             } else {
                 "exact"
             };
+            let resolve = riode::foundation::Resample::for_ratio(self.gpu.render_scale);
             riode::runtime::frame_trace::event(
                 "scale",
                 format_args!(
-                    "density={density} render_scale={} device_scale={} approximations={approximation}",
-                    self.gpu.render_scale, self.scale,
+                    "density={density} render_scale={} device_scale={} resolve={} taps={} \
+                     approximations={approximation}",
+                    self.gpu.render_scale,
+                    self.scale,
+                    resolve.name(),
+                    resolve.taps(),
                 ),
             );
         }
