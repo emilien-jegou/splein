@@ -5,7 +5,7 @@ pub mod baseline;
 pub mod verbatim;
 
 use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
+use riode::foundation::{Approximation, Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
 use riode_elements_macros::ViewProps;
 
 /// Which optical model resolves the seven handles.
@@ -156,6 +156,18 @@ impl Pass for Glass {
     /// texel.
     fn needs(&self) -> Needs {
         Needs::backdrop(true)
+    }
+
+    /// The baseline's sheen, rim and stroke were fitted on encoded values, so its body
+    /// encodes the samples, mixes there, and decodes before it returns. Only that region is
+    /// encoded — the Fresnel attenuation before it and the composite after it are linear — so
+    /// this is not `Space::Gamma`, which would wrap the whole group. Declaring it is what a
+    /// trace of the effect says out loud.
+    fn approximations(&self) -> &'static [Approximation] {
+        match self.backend {
+            GlassBackend::Baseline => &[Approximation::EncodedBody],
+            GlassBackend::Verbatim => &[],
+        }
     }
 
     fn backdrop_sigma(&self, _geo: &Geo) -> f32 {

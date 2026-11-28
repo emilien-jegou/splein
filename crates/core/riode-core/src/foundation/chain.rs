@@ -5,7 +5,7 @@
 use super::blend::BlendMode;
 use super::geo::Geo;
 use super::invalidation::Invalidation;
-use super::pass::{Needs, Pass, Reach, Space};
+use super::pass::{Approximation, Needs, Pass, Reach, Space};
 use std::fmt;
 use std::sync::Arc;
 
@@ -208,6 +208,9 @@ where
     }
     fn space(&self) -> Space {
         (self.0)(&Geo::default()).space()
+    }
+    fn approximations(&self) -> &'static [Approximation] {
+        (self.0)(&Geo::default()).approximations()
     }
     fn blend_mode(&self) -> BlendMode {
         (self.0)(&Geo::default()).blend_mode()

@@ -2,7 +2,7 @@
 
 #![cfg(test)]
 
-use riode::foundation::{BlendMode, Chain, Geo, LayerPaint, Needs, Pass, Space};
+use riode::foundation::{Approximation, BlendMode, Chain, Geo, LayerPaint, Needs, Pass, Space};
 
 /// A pass whose whole body is its inputs: the scheduler's decisions, without a shader.
 ///
@@ -12,6 +12,7 @@ pub(super) struct Probe {
     needs: Needs,
     space: Space,
     blend: BlendMode,
+    approximations: &'static [Approximation],
 }
 
 const PROBE_WGSL: &str = "\nfn pass_apply(payload: ptr<function, FragmentPayload>, u: vec4<f32>) {\n    (*payload).color = u;\n}\n";
@@ -22,6 +23,15 @@ impl Probe {
             needs: Needs::NONE,
             space: Space::Linear,
             blend: BlendMode::Normal,
+            approximations: &[],
+        }
+    }
+
+    /// A pass that encodes inside its own body and says so.
+    pub(super) fn encoding() -> Self {
+        Self {
+            approximations: &[Approximation::EncodedBody],
+            ..Self::plain()
         }
     }
 
@@ -80,6 +90,10 @@ impl Pass for Probe {
 
     fn blend_mode(&self) -> BlendMode {
         self.blend
+    }
+
+    fn approximations(&self) -> &'static [Approximation] {
+        self.approximations
     }
 }
 

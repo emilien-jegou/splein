@@ -7,7 +7,9 @@ mod imports {
 }
 
 use self::imports::*;
-use riode::foundation::{BlendMode, Chain, Geo, LayerPaint, Pass, ShapeContainer, Space};
+use riode::foundation::{
+    Approximation, BlendMode, Chain, Geo, LayerPaint, Pass, ShapeContainer, Space,
+};
 
 /// `f32` lanes in the composed `ElementGeo`, and therefore the size every layout binding for
 /// it must declare. The struct lives in WGSL; this mirrors it for the host, and the test at
@@ -128,6 +130,10 @@ pub struct ComposedGroup {
     pub input: GroupInput,
     /// How the group lands on its target: the blend of the chain's final pass.
     pub landing: BlendMode,
+    /// The space the body is written in, which the wrapper adapts to and from.
+    pub space: Space,
+    /// Every approximation the group's passes declared, deduplicated in declaration order.
+    pub approximations: Vec<Approximation>,
 }
 
 /// Compiles one fusion group of `paint`'s passes for `phase`.
@@ -165,7 +171,12 @@ pub fn compose_group(paint: &LayerPaint, phase: GroupPhase, group: usize) -> Com
     };
     // One space per group, by construction: `group_bounds` closes a group whenever the space
     // changes, so the first pass decides for all of them.
-    let gamma = passes.first().is_some_and(|pass| pass.space() == Space::Gamma);
+    let space = match passes.first().map(|pass| pass.space()) {
+        Some(space) => space,
+        None => Space::Linear,
+    };
+    let gamma = space == Space::Gamma;
+    let approximations = declaration::approximations(passes);
     let reads_backdrop = passes
         .iter()
         .any(|pass| pass.needs().backdrop.is_some() || !pass.blend_mode().is_normal());
@@ -208,6 +219,8 @@ pub fn compose_group(paint: &LayerPaint, phase: GroupPhase, group: usize) -> Com
         needs_capture,
         input,
         landing,
+        space,
+        approximations,
     }
 }
 
@@ -307,6 +320,8 @@ fn passes_of<'a>(paint: &'a LayerPaint, phase: GroupPhase) -> Vec<&'a dyn Pass> 
     }
 }
 
+#[path = "composition/declaration.rs"]
+mod declaration;
 #[path = "composition/edge_coverage.rs"]
 mod edge_coverage;
 #[path = "composition/test_support.rs"]

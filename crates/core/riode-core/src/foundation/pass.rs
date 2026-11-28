@@ -116,6 +116,39 @@ pub enum Space {
     Gamma,
 }
 
+/// An approximation a pass makes, named so a frame trace can say it out loud.
+///
+/// These are not bugs and not switches: each one is a place where the honest answer was
+/// unavailable or too expensive, and the cost of the shortcut is known. The point of naming
+/// them is that a shortcut taken silently and a shortcut taken deliberately look identical in
+/// the output — the first is how a fitted constant ends up in the wrong space for three
+/// commits. A pass lists what it does; the trace prints the list next to the draw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Approximation {
+    /// The body encodes to gamma around its own maths and decodes before returning, instead of
+    /// declaring [`Space::Gamma`]. Legitimate when only *part* of the body is written in the
+    /// encoded space — a colour mix fitted there, over samples that stay linear.
+    EncodedBody,
+    /// A blur read from a pyramid level whose sigma is not the one asked for.
+    SubLevelTap,
+    /// A node rendered at a resolution other than the display's, then reconstructed.
+    ScaledNode,
+    /// An elliptical sampling footprint collapsed to taps along one axis.
+    AnisotropicEllipse,
+}
+
+impl Approximation {
+    /// The word the trace prints, stable enough to grep.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::EncodedBody => "encoded-body",
+            Self::SubLevelTap => "sub-level-tap",
+            Self::ScaledNode => "scaled-node",
+            Self::AnisotropicEllipse => "anisotropic-ellipse",
+        }
+    }
+}
+
 /// One step of a paint chain: emits a WGSL fragment block, streams its uniform bytes, and
 /// declares what it reads and how far it reaches.
 pub trait Pass: 'static {
@@ -130,6 +163,12 @@ pub trait Pass: 'static {
     }
     fn space(&self) -> Space {
         Space::Linear
+    }
+    /// The approximations this pass makes, for the trace and for the port's own audit.
+    ///
+    /// Empty by default: a pass that names nothing is claiming it renders exactly.
+    fn approximations(&self) -> &'static [Approximation] {
+        &[]
     }
     /// The blend this pass composes against what the previous passes in its group wrote.
     /// Non-normal also forces the group to have a destination to blend with.
@@ -188,6 +227,9 @@ impl<P: Pass> Pass for BlendedPass<P> {
     }
     fn space(&self) -> Space {
         self.pass.space()
+    }
+    fn approximations(&self) -> &'static [Approximation] {
+        self.pass.approximations()
     }
     fn blend_mode(&self) -> BlendMode {
         self.mode

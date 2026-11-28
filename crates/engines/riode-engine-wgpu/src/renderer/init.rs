@@ -192,6 +192,24 @@ impl WgpuRenderer {
             1.0
         };
         self.scale = density * self.gpu.render_scale;
+        // The one approximation the *engine* chooses rather than a pass: at a scale other
+        // than one, every node is rendered off the display grid and reconstructed by the
+        // present blit. A trace that named the ports' shortcuts and not this one would be
+        // reporting half the error in the frame.
+        if riode::runtime::frame_trace::enabled() {
+            let approximation = if (self.gpu.render_scale - 1.0).abs() > 1e-6 {
+                "scaled-node"
+            } else {
+                "exact"
+            };
+            riode::runtime::frame_trace::event(
+                "scale",
+                format_args!(
+                    "density={density} render_scale={} device_scale={} approximations={approximation}",
+                    self.gpu.render_scale, self.scale,
+                ),
+            );
+        }
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {

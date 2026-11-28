@@ -161,6 +161,18 @@ impl MaterialPipelineCache {
             return (signature, cached.clone());
         }
         let composed = Arc::new(riode_primitives::compose_group(paint, phase, group));
+        // The declaration is a property of the group, so it is announced where the group is
+        // born: once per composition, not once per draw.
+        if riode::runtime::frame_trace::enabled() {
+            riode::runtime::frame_trace::event(
+                "compose",
+                format_args!(
+                    "signature={signature:x} phase={phase:?} group={group} groups={} {}",
+                    riode_primitives::group_count(paint, phase),
+                    composed.declaration(),
+                ),
+            );
+        }
         if self
             .compositions
             .insert((phase, signature), composed.clone())
