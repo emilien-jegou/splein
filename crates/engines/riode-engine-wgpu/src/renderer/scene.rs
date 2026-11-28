@@ -121,6 +121,7 @@ impl WgpuRenderer {
                 self.last_coverage.first_defect,
             ),
         );
+        encode_census::merged(plan.merged);
         riode::runtime::frame_trace::event(
             "raster.plan",
             format_args!(
@@ -159,6 +160,7 @@ impl WgpuRenderer {
             chunk_cache_hits: Some(self.chunks.hits - cache_hits_before),
             chunk_cache_misses: Some(self.chunks.misses - cache_misses_before),
             draw_calls: self.last_encode.map(|census| u64::from(census.draws)),
+            merged_draws: self.last_encode.map(|census| u64::from(census.merged)),
             scene_ops: Some(self.batch.ops.len() as u64),
             rect_vertices: Some(self.batch.rect_verts.len() as u64),
             glyph_vertices: Some(self.batch.glyph_verts.len() as u64),

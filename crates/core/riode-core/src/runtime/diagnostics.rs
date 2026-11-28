@@ -63,6 +63,12 @@ pub struct RendererCounters {
     /// separate from `scene_ops`, which counts the calls the *scene* asked for — the whole point
     /// of batching is that the two differ.
     pub draw_calls: Option<u64>,
+    /// Draws the planner absorbed into another draw this frame.
+    ///
+    /// Reported beside `draw_calls` because the pair is the measurement: what the batching did
+    /// (`merged`) and what it still issues (`draw_calls`) against what the scene asked for
+    /// (`scene_ops`).
+    pub merged_draws: Option<u64>,
     pub scene_ops: Option<u64>,
     pub rect_vertices: Option<u64>,
     pub glyph_vertices: Option<u64>,

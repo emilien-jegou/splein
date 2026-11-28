@@ -40,8 +40,24 @@ impl Batch {
                 color: [1.0, 1.0, 1.0, op],
             });
         }
-        let bind = self.image_binds.len() as u32;
-        self.image_binds.push(gpu);
+        // One bind per distinct image, not one per draw.
+        //
+        // The bind is a texture and its view, so two draws of the same image name the same thing —
+        // and while they named different slots the plan could not merge the pair, because its key
+        // is the bind index. A tiled image therefore cost one draw per tile for no reason but book
+        // keeping. The scan is linear and short: a frame binds one entry per distinct image.
+        let bind = match self
+            .image_binds
+            .iter()
+            .position(|existing| Arc::ptr_eq(existing, &gpu))
+        {
+            Some(index) => index as u32,
+            None => {
+                let index = self.image_binds.len() as u32;
+                self.image_binds.push(gpu);
+                index
+            }
+        };
         self.ops.push(Op::Images {
             start,
             count: 6,

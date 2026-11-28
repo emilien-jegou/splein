@@ -28,6 +28,12 @@ pub struct EncodeCensus {
     /// The denominator II.8 needs: a merge or an instance is only a win against a number, and
     /// the number is how many draws the frame actually issues.
     pub draws: u32,
+    /// Draws the plan absorbed into another draw, of the kinds it may merge.
+    ///
+    /// The numerator II.8 needs, and the reason a single draw count is not enough: the batching
+    /// already merges base quads, glyph runs and image draws, and merges nothing that carries its
+    /// own uniforms. One number alone would read as "no batching" for a frame made of cards.
+    pub merged: u32,
     /// Effect draws issued.
     pub materials: u32,
     /// Layer or backdrop targets rebuilt because their size or depth changed.
@@ -67,6 +73,7 @@ impl EncodeCensus {
         self.pyramid_passes += other.pyramid_passes;
         self.copies += other.copies;
         self.draws += other.draws;
+        self.merged += other.merged;
         self.materials += other.materials;
         self.target_rebuilds += other.target_rebuilds;
         self.start_pass_ns += other.start_pass_ns;
@@ -103,6 +110,7 @@ thread_local! {
         pyramid_passes: 0,
         copies: 0,
         draws: 0,
+        merged: 0,
         materials: 0,
         target_rebuilds: 0,
         start_pass_ns: 0,
@@ -145,6 +153,13 @@ pub(crate) fn pass() {
 pub(crate) fn draw() {
     if enabled() {
         update(|census| census.draws += 1);
+    }
+}
+
+/// The plan merged `count` draws into others.
+pub(crate) fn merged(count: usize) {
+    if enabled() {
+        update(|census| census.merged += count as u32);
     }
 }
 
