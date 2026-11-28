@@ -34,6 +34,10 @@ pub struct EncodeCensus {
     /// already merges base quads, glyph runs and image draws, and merges nothing that carries its
     /// own uniforms. One number alone would read as "no batching" for a frame made of cards.
     pub merged: u32,
+    /// Materials compiled this frame: cache misses on the composition, each a WGSL build.
+    pub compositions: u32,
+    /// Time spent building those modules, in nanoseconds.
+    pub compose_ns: u64,
     /// Effect draws issued.
     pub materials: u32,
     /// Layer or backdrop targets rebuilt because their size or depth changed.
@@ -74,6 +78,8 @@ impl EncodeCensus {
         self.copies += other.copies;
         self.draws += other.draws;
         self.merged += other.merged;
+        self.compositions += other.compositions;
+        self.compose_ns += other.compose_ns;
         self.materials += other.materials;
         self.target_rebuilds += other.target_rebuilds;
         self.start_pass_ns += other.start_pass_ns;
@@ -111,6 +117,8 @@ thread_local! {
         copies: 0,
         draws: 0,
         merged: 0,
+        compositions: 0,
+        compose_ns: 0,
         materials: 0,
         target_rebuilds: 0,
         start_pass_ns: 0,
@@ -154,6 +162,14 @@ pub(crate) fn draw() {
     if enabled() {
         update(|census| census.draws += 1);
     }
+}
+
+/// A material module was compiled, which is where a new paint shape stalls a frame.
+pub(crate) fn composition(elapsed: std::time::Duration) {
+    update(|census| {
+        census.compositions += 1;
+        census.compose_ns += elapsed.as_nanos().min(u64::MAX as u128) as u64;
+    });
 }
 
 /// The plan merged `count` draws into others.

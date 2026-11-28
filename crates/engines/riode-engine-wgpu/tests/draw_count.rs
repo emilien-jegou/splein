@@ -71,30 +71,6 @@ fn images(count: usize) -> Scene {
     scene
 }
 
-/// One frame of `scene`, with the encode census on, as (ops, draws).
-///
-/// `measure_merge` is the same frame read through the plan's own accounting: it also reports how
-/// many draws the planner absorbed.
-fn measure(scene: &Scene) -> (u64, u64) {
-    pollster::block_on(async {
-        let gpu = WgpuContext::init_headless(WIDTH, HEIGHT)
-            .await
-            .expect("headless WGPU context");
-        set_encode_census_enabled(true);
-        let mut renderer = WgpuRenderer::new(gpu);
-        let readback = ReadbackBuffer::new();
-        let counters = renderer
-            .render_scene_offscreen_counted(scene, Color::hex(0x000000), &full_damage())
-            .expect("render");
-        let mut readback = readback;
-        let _ = readback.readback_rgba8(&renderer.gpu()).expect("readback");
-        (
-            counters.scene_ops.unwrap_or_default(),
-            counters.draw_calls.unwrap_or_default(),
-        )
-    })
-}
-
 /// A frame's (ops, draws, merged), from the plan and the census.
 fn measure_merge(scene: &Scene) -> (u64, u64, u64) {
     pollster::block_on(async {

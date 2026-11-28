@@ -18,7 +18,10 @@ type GroupComposition = Arc<riode_primitives::ComposedGroup>;
 pub(crate) const ELEMENT_GEO_BYTES: u64 = riode_primitives::ELEMENT_GEO_LANES as u64 * 4;
 const MAX_COMPOSITIONS: usize = 768;
 
+#[path = "material_pipeline/lru.rs"]
+mod lru;
 mod bind_groups;
+use lru::Lru;
 mod create;
 pub(crate) use bind_groups::{CaptureGroupSpec, EffectGroupSpec};
 use bind_groups::BindGroupCache;
@@ -138,14 +141,25 @@ pub(crate) struct EffectPipelineEntry {
     pub accumulated_layout: Option<wgpu::BindGroupLayout>,
 }
 
-#[derive(Default)]
 pub(crate) struct MaterialPipelineCache {
     pipelines: FxHashMap<u64, Rc<MaterialPipelineEntry>>,
     effects: FxHashMap<u64, Rc<EffectPipelineEntry>>,
-    compositions: FxHashMap<(GroupPhase, u64), GroupComposition>,
-    composition_count: usize,
+    /// Compiled modules, bounded and evicted least-recently-used: the group a frame is about to
+    /// draw again must not be the one that goes.
+    compositions: Lru<(GroupPhase, u64), GroupComposition>,
     /// The groups that name a view, which outlive the draw that built them.
     bind_groups: std::cell::RefCell<BindGroupCache>,
+}
+
+impl Default for MaterialPipelineCache {
+    fn default() -> Self {
+        Self {
+            pipelines: FxHashMap::default(),
+            effects: FxHashMap::default(),
+            compositions: Lru::new(MAX_COMPOSITIONS),
+            bind_groups: std::cell::RefCell::default(),
+        }
+    }
 }
 
 impl MaterialPipelineCache {
@@ -158,35 +172,27 @@ impl MaterialPipelineCache {
     ) -> (u64, GroupComposition) {
         let signature = composition_signature(paint, phase, group);
         if let Some(cached) = self.compositions.get(&(phase, signature)) {
-            return (signature, cached.clone());
+            return (signature, cached);
         }
+        let started = crate::renderer::encode_census::enabled().then(std::time::Instant::now);
         let composed = Arc::new(riode_primitives::compose_group(paint, phase, group));
+        if let Some(started) = started {
+            crate::renderer::encode_census::composition(started.elapsed());
+        }
         // The declaration is a property of the group, so it is announced where the group is
         // born: once per composition, not once per draw.
         if riode::runtime::frame_trace::enabled() {
             riode::runtime::frame_trace::event(
                 "compose",
                 format_args!(
-                    "signature={signature:x} phase={phase:?} group={group} groups={} {}",
+                    "signature={signature:x} phase={phase:?} group={group} groups={} cached={} {}",
                     riode_primitives::group_count(paint, phase),
+                    self.compositions.len(),
                     composed.declaration(),
                 ),
             );
         }
-        if self
-            .compositions
-            .insert((phase, signature), composed.clone())
-            .is_none()
-        {
-            self.composition_count += 1;
-        }
-        while self.composition_count > MAX_COMPOSITIONS {
-            let Some(key) = self.compositions.keys().next().copied() else {
-                break;
-            };
-            self.compositions.remove(&key);
-            self.composition_count -= 1;
-        }
+        self.compositions.insert((phase, signature), composed.clone());
         (signature, composed)
     }
 

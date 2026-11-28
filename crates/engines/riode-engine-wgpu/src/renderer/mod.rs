@@ -5,7 +5,7 @@ pub(crate) mod material_runner;
 pub(crate) mod readback;
 pub(crate) mod scene_pass;
 
-mod encode_census;
+pub(crate) mod encode_census;
 mod frame_coverage;
 mod init;
 mod present;
