@@ -77,6 +77,9 @@ impl WgpuRenderer {
         let cache_hits_before = self.chunks.hits;
         let cache_misses_before = self.chunks.misses;
 
+        // Before any pass is encoded: close out the bookkeeping of the previous frame and ask for
+        // the spans it left in flight. The poll inside is non-blocking by construction.
+        self.gpu.timing.begin(&self.gpu.device);
         let setup = self.begin_frame(scene, damage, base_color);
         let measure_renderer_timing = riode::runtime::renderer_timing_enabled();
         let mut coverage = FrameCoverage::new(ResolvedRect::new(
@@ -112,15 +115,7 @@ impl WgpuRenderer {
             .then(|| Self::push_damage_tint(&mut self.batch, damage.rects(), self.scale))
             .flatten();
         self.reserve_material_rings();
-        riode::runtime::frame_trace::event(
-            "raster.coverage",
-            format_args!(
-                "intermediate_uncovered={:.1} frame_uncovered={:.1} first_defect={:?}",
-                self.last_coverage.intermediate_px,
-                self.last_coverage.frame_px,
-                self.last_coverage.first_defect,
-            ),
-        );
+        self.trace_coverage();
         encode_census::merged(plan.merged);
         riode::runtime::frame_trace::event(
             "raster.plan",
@@ -171,6 +166,11 @@ impl WgpuRenderer {
             glyph_vertices: Some(self.batch.glyph_verts.len() as u64),
             image_vertices: Some(self.batch.image_verts.len() as u64),
             gpu_bytes: Some(crate::report::process_gpu_bytes()),
+            // A frame late by construction: a timestamp pair can only be read after the GPU ran the
+            // pass that wrote it, and waiting for that in the same frame is the stall this exists
+            // to avoid. `gpu_ns_frame` says which frame the numbers describe.
+            gpu_ns: self.gpu.timing.last().map(|(_, times)| times),
+            gpu_ns_frame: self.gpu.timing.last().map(|(frame, _)| frame),
         })
     }
 
@@ -195,16 +195,6 @@ impl WgpuRenderer {
     /// One line per frame: nodes are draws, passes are authored work, `transient_bytes` is what
     /// the plan declared. Two of these diffed are how a scheduling change is noticed without
     /// looking at a single pixel.
-    fn trace_plan(&self, plan: &crate::renderer::graph::FramePlan) {
-        if !riode::runtime::frame_trace::enabled() {
-            return;
-        }
-        riode::runtime::frame_trace::event(
-            "plan.graph",
-            format_args!("{}", crate::renderer::graph::dump(plan)),
-        );
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn encode_scene(
         &mut self,
@@ -266,7 +256,7 @@ impl WgpuRenderer {
                 })],
                 depth_stencil_attachment: None,
                 occlusion_query_set: None,
-                timestamp_writes: None,
+                timestamp_writes: self.gpu.timing.marks(GpuPhase::Blit),
                 multiview_mask: None,
             });
             pass.set_pipeline(&self.pipes.blit_pipeline);
@@ -278,6 +268,9 @@ impl WgpuRenderer {
         self.buffers.flush_material(&self.gpu.queue);
         self.buffers.flush_layer_uniforms(&self.gpu.queue);
         encode_census::record(started, encode_census::flush_sink);
+        // Every pass has ended by now: resolve the frame's timestamp pairs into the buffer the
+        // next frame will map. After the finish, and the pairs would miss the submission.
+        self.gpu.timing.end_frame(&mut enc);
         let started = encode_census::timer();
         let finished = enc.finish();
         encode_census::record(started, encode_census::finish_sink);

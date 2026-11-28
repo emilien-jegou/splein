@@ -14,6 +14,35 @@ pub(super) struct FrameSetup {
 }
 
 impl WgpuRenderer {
+    /// The frame graph, once a plan exists. Gated on the trace being on: `graph::dump` walks the
+    /// whole resource list, which is not something a shipping frame should pay for.
+    pub(super) fn trace_plan(&self, plan: &super::super::graph::FramePlan) {
+        if !riode::runtime::frame_trace::enabled() {
+            return;
+        }
+        riode::runtime::frame_trace::event(
+            "plan.graph",
+            format_args!("{}", super::super::graph::dump(plan)),
+        );
+    }
+
+    /// What the frame's coverage audit found, as one line: the two shares R1 is about, and the first
+    /// place a read outran its paint.
+    pub(super) fn trace_coverage(&self) {
+        if !riode::runtime::frame_trace::enabled() {
+            return;
+        }
+        riode::runtime::frame_trace::event(
+            "raster.coverage",
+            format_args!(
+                "intermediate_uncovered={:.1} frame_uncovered={:.1} first_defect={:?}",
+                self.last_coverage.intermediate_px,
+                self.last_coverage.frame_px,
+                self.last_coverage.first_defect,
+            ),
+        );
+    }
+
     pub(super) fn begin_frame(
         &mut self,
         scene: &Scene,

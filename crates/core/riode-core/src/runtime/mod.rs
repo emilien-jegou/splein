@@ -66,8 +66,8 @@
 pub use component_metrics::{set_component_build_metrics_enabled, ComponentBuildMetric};
 pub use diagnostics::{
     renderer_timing_enabled, set_renderer_timing_enabled, CompileDiagnostics, EngineDiagnostics,
-    FrameDiagnostics, FrameTimings, InvalidationDiagnostics, LayoutDiagnostics, RendererCounters,
-    SpatialDiagnostics,
+    FrameDiagnostics, FrameTimings, GpuPassTimes, InvalidationDiagnostics, LayoutDiagnostics,
+    RendererCounters, SpatialDiagnostics,
 };
 pub use engine::Engine;
 pub use report::FrameReport;

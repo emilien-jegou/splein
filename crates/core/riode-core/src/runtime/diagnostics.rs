@@ -89,6 +89,52 @@ pub struct RendererCounters {
     /// that account for their allocations can report it, and the value covers
     /// the whole process rather than this frame.
     pub gpu_bytes: Option<u64>,
+    /// GPU time of the frame's render passes, per phase.
+    ///
+    /// `None` when the backend cannot measure it. Read back a frame late — a timestamp pair is
+    /// only resolvable once the GPU has executed the passes that wrote it — so this belongs to
+    /// `gpu_ns_frame`, not necessarily to the frame carrying the counter.
+    pub gpu_ns: Option<GpuPassTimes>,
+    /// Which frame `gpu_ns` describes.
+    pub gpu_ns_frame: Option<u64>,
+}
+
+/// GPU time one frame's render passes took, by kind of pass.
+///
+/// Per phase rather than per pass instance because the question is where a frame's GPU time went:
+/// "a layer pass" is an answer, "layer pass #7" is not. `None` means no pass of that kind ran in
+/// the frame measured.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GpuPassTimes {
+    pub scene_ns: Option<u64>,
+    pub layer_ns: Option<u64>,
+    pub chain_ns: Option<u64>,
+    pub composite_ns: Option<u64>,
+    pub restore_ns: Option<u64>,
+    pub backdrop_ns: Option<u64>,
+    pub overlay_ns: Option<u64>,
+    pub blit_ns: Option<u64>,
+}
+
+impl GpuPassTimes {
+    /// Total GPU time the marked passes accounted for. Not the frame's GPU time: unmarked passes
+    /// (a driver's own clears, the copy queues) are outside it by definition.
+    #[must_use]
+    pub fn total_ns(&self) -> u64 {
+        [
+            self.scene_ns,
+            self.layer_ns,
+            self.chain_ns,
+            self.composite_ns,
+            self.restore_ns,
+            self.backdrop_ns,
+            self.overlay_ns,
+            self.blit_ns,
+        ]
+        .into_iter()
+        .flatten()
+        .sum()
+    }
 }
 
 #[derive(Clone, Debug, Default)]

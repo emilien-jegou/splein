@@ -2,6 +2,7 @@
 // recorded between the snapshot copy and the composite that samples it.
 
 use super::super::encode_census;
+use super::super::imports::GpuPhase;
 use super::super::pass_state::erase_pass;
 use super::super::ScenePassExecutor;
 
@@ -64,7 +65,7 @@ impl<'a> ScenePassExecutor<'a> {
                     color_attachments: &attachment,
                     depth_stencil_attachment: None,
                     occlusion_query_set: None,
-                    timestamp_writes: None,
+                    timestamp_writes: self.gpu.timing.marks(GpuPhase::Backdrop),
                     multiview_mask: None,
                 })
             };

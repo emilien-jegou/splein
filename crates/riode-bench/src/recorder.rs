@@ -71,6 +71,21 @@ pub struct FrameRecord {
     pub renderer_rect_vertices: Option<u64>,
     pub renderer_glyph_vertices: Option<u64>,
     pub renderer_image_vertices: Option<u64>,
+    /// GPU time of the frame's passes, per phase, as the backend measured it.
+    ///
+    /// A frame late by construction: a timestamp pair is only readable once the GPU has run the
+    /// pass that wrote it, and waiting for that inside the frame would stall what is measured.
+    /// `gpu_ns_frame` names the frame these spans describe, so a report never attributes them to
+    /// the wrong one. All `None` when the backend cannot measure GPU time.
+    pub gpu_scene_ns: Option<u64>,
+    pub gpu_layer_ns: Option<u64>,
+    pub gpu_chain_ns: Option<u64>,
+    pub gpu_composite_ns: Option<u64>,
+    pub gpu_restore_ns: Option<u64>,
+    pub gpu_backdrop_ns: Option<u64>,
+    pub gpu_overlay_ns: Option<u64>,
+    pub gpu_blit_ns: Option<u64>,
+    pub gpu_ns_frame: Option<u64>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -1344,6 +1359,7 @@ impl BenchExtension {
         let layout = &diagnostics.layout;
         let spatial = &diagnostics.spatial;
         let compile = &diagnostics.compile;
+        let gpu = diagnostics.renderer.gpu_ns;
         handle.send(Record::Frame(Box::new(FrameRecord {
             frame_id,
             total_ns: duration_ns(timings.total),
@@ -1374,6 +1390,15 @@ impl BenchExtension {
             renderer_rect_vertices: diagnostics.renderer.rect_vertices,
             renderer_glyph_vertices: diagnostics.renderer.glyph_vertices,
             renderer_image_vertices: diagnostics.renderer.image_vertices,
+            gpu_scene_ns: gpu.and_then(|times| times.scene_ns),
+            gpu_layer_ns: gpu.and_then(|times| times.layer_ns),
+            gpu_chain_ns: gpu.and_then(|times| times.chain_ns),
+            gpu_composite_ns: gpu.and_then(|times| times.composite_ns),
+            gpu_restore_ns: gpu.and_then(|times| times.restore_ns),
+            gpu_backdrop_ns: gpu.and_then(|times| times.backdrop_ns),
+            gpu_overlay_ns: gpu.and_then(|times| times.overlay_ns),
+            gpu_blit_ns: gpu.and_then(|times| times.blit_ns),
+            gpu_ns_frame: diagnostics.renderer.gpu_ns_frame,
         })));
         if diagnostics.timings.present_interval.is_some() {
             handle.event("frame_present", "");

@@ -6,6 +6,7 @@ pub(crate) mod readback;
 pub(crate) mod scene_pass;
 
 pub(crate) mod encode_census;
+pub(crate) mod gpu_time;
 mod frame_coverage;
 mod init;
 mod present;
@@ -31,6 +32,7 @@ mod imports {
     pub(super) use crate::renderer::buffers::StagingBuffers;
     pub(super) use crate::renderer::encode_census;
     pub(super) use crate::renderer::frame_coverage::FrameCoverage;
+    pub(super) use crate::renderer::gpu_time::GpuPhase;
     pub(super) use crate::renderer::layers::LayerPool;
     pub(super) use crate::renderer::scene_pass::ScenePassExecutor;
     pub(super) use crate::report::{chain_levels_bytes, texture_bytes, GpuAllocation, GpuMemoryReport};

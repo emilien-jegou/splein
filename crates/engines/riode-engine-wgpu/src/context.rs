@@ -53,6 +53,9 @@ pub struct WgpuContext {
     /// engine builds, written back when it grows. Disabled — not empty — on a backend without
     /// `Features::PIPELINE_CACHE`.
     pub(crate) pipeline_cache: crate::pipeline::PipelineCacheFile,
+    /// Per-pass GPU spans. Disabled — answering `None`, never zero — without
+    /// `Features::TIMESTAMP_QUERY`.
+    pub(crate) timing: crate::renderer::gpu_time::GpuTiming,
 }
 
 fn select_backends() -> Backends {
@@ -161,7 +164,8 @@ async fn create_device(adapter: &Adapter) -> Result<(Device, Queue), String> {
             label: Some("riode-wgpu-device"),
             // Intersected, so this can only ever narrow what the adapter already has: the
             // cache is worth asking for and never worth failing a start over.
-            required_features: adapter.features() & wgpu::Features::PIPELINE_CACHE,
+            required_features: adapter.features()
+                & (wgpu::Features::PIPELINE_CACHE | wgpu::Features::TIMESTAMP_QUERY),
             required_limits: limits,
             memory_hints: wgpu::MemoryHints::Performance,
             trace: wgpu::Trace::Off,
@@ -309,6 +313,18 @@ fn headless_configuration(width: u32, height: u32) -> SurfaceConfiguration {
 /// many *samples* one device pixel is worth. They are orthogonal on purpose: a rim that
 /// aliases at density 1 is not fixed by rendering the UI bigger, and a UI that must stay its
 /// size needs somewhere to put the extra samples.
+/// `RIODE_GPU_TIME=0` turns the per-pass timestamp pairs off.
+///
+/// On by default where the hardware has `Features::TIMESTAMP_QUERY`: it is two writes per pass and
+/// no CPU cost, and without it the bench can only say how much GPU time a frame took in total,
+/// which is the one number that never says where to look.
+fn gpu_time_enabled() -> bool {
+    !matches!(
+        std::env::var("RIODE_GPU_TIME").as_deref(),
+        Ok("0") | Ok("off") | Ok("false")
+    )
+}
+
 fn render_scale_from_env() -> f32 {
     // Reference mode is native resolution by definition: a probe comparing two schedules must not
     // also be comparing two sample counts.
@@ -463,6 +479,12 @@ impl WgpuContext {
         ));
 
         let pipeline_cache = crate::pipeline::PipelineCacheFile::open(&device, &adapter_info);
+        let timing = crate::renderer::gpu_time::GpuTiming::new(
+            &device,
+            &queue,
+            device.features(),
+            gpu_time_enabled(),
+        );
         Ok(Self {
             instance: Arc::new(instance),
             adapter,
@@ -481,6 +503,7 @@ impl WgpuContext {
             startup_phases,
             needs_configure,
             pipeline_cache,
+            timing,
         })
     }
 
@@ -514,6 +537,12 @@ impl WgpuContext {
             create_targets(&device, &config, render_scale);
         let (capture_dummy, capture_dummy_gpu) = create_capture_dummy(&device);
         let pipeline_cache = crate::pipeline::PipelineCacheFile::open(&device, &adapter_info);
+        let timing = crate::renderer::gpu_time::GpuTiming::new(
+            &device,
+            &queue,
+            device.features(),
+            gpu_time_enabled(),
+        );
 
         Ok(Self {
             instance: Arc::new(instance),
@@ -533,6 +562,7 @@ impl WgpuContext {
             startup_phases: Vec::new(),
             needs_configure: false,
             pipeline_cache,
+            timing,
         })
     }
 
@@ -644,6 +674,16 @@ impl WgpuContext {
     #[must_use]
     pub fn pipeline_cache_seeded_bytes(&self) -> Option<u64> {
         self.pipeline_cache.seeded_bytes()
+    }
+
+    /// Whether this adapter measures per-pass GPU time.
+    ///
+    /// Same distinction as the pipeline cache: an unsupported adapter answers `None` in
+    /// `RendererCounters::gpu_ns` for the same reason a `0` would be wrong — "not measured" and
+    /// "took no time" are different facts, and the bench column reports the first.
+    #[must_use]
+    pub fn gpu_time_supported(&self) -> bool {
+        self.timing.enabled()
     }
 
     /// The file the pipeline cache is written back to, when there is one.

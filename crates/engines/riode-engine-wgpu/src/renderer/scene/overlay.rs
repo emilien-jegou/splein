@@ -1,6 +1,7 @@
 // Responsibility: The `RIODE_SHOW_DAMAGE` overlay: the quads it appends and the pass that draws them.
 
 use super::*;
+use super::super::gpu_time::GpuPhase;
 
 impl WgpuRenderer {
     /// Appends the overlay's quads: one tinted rect over every region this frame was told to
@@ -62,7 +63,7 @@ impl WgpuRenderer {
             })],
             depth_stencil_attachment: None,
             occlusion_query_set: None,
-            timestamp_writes: None,
+            timestamp_writes: self.gpu.timing.marks(GpuPhase::Overlay),
             multiview_mask: None,
         });
         pass.set_pipeline(&self.pipes.rect_tint_pipeline);

@@ -3,6 +3,7 @@
 mod imports {
     pub(super) use crate::command::{Batch, LayerKey, Op};
     pub(super) use crate::renderer::encode_census;
+    pub(super) use crate::renderer::gpu_time::GpuPhase;
     pub(super) use crate::context::WgpuContext;
     pub(super) use crate::glyph::atlas::GlyphAtlas;
     pub(super) use crate::material_pipeline::MaterialPipelineCache;
@@ -63,6 +64,7 @@ fn begin_scene_pass<'a>(
     view: &'a wgpu::TextureView,
     load: wgpu::LoadOp<wgpu::Color>,
     ortho_offset: u32,
+    marks: Option<wgpu::RenderPassTimestampWrites<'a>>,
 ) -> DrawState<'a> {
     encode_census::pass();
     // SAFETY: `enc_ptr` is exclusively borrowed; the pass ends before the
@@ -81,7 +83,7 @@ fn begin_scene_pass<'a>(
             })],
             depth_stencil_attachment: None,
             occlusion_query_set: None,
-            timestamp_writes: None,
+            timestamp_writes: marks,
             multiview_mask: None,
         })
     };
@@ -274,7 +276,7 @@ impl<'a> ScenePassExecutor<'a> {
                 })],
                 depth_stencil_attachment: None,
                 occlusion_query_set: None,
-                timestamp_writes: None,
+                timestamp_writes: self.gpu.timing.marks(GpuPhase::Layer),
                 multiview_mask: None,
             })
         };
@@ -498,6 +500,7 @@ impl<'a> ScenePassExecutor<'a> {
                 &self.gpu.persistent_view,
                 wgpu::LoadOp::Load,
                 ortho,
+                self.gpu.timing.marks(GpuPhase::Scene),
             ).pass.expect("scene pass"));
             state.closing = Some(encode_census::composite_sink);
             state.ortho_offset = ortho;
@@ -888,7 +891,13 @@ impl<'a> ScenePassExecutor<'a> {
         let region_sized = region_sized_layers(&self.batch.ops, self.sw, self.sh);
         self.capture_plan = capture_plan::capture_plan(&self.batch.ops, self.scale, self.sw, self.sh);
         let mut state: DrawState<'a> =
-            begin_scene_pass(enc_ptr, &self.gpu.persistent_view, scene_load, 0);
+            begin_scene_pass(
+                enc_ptr,
+                &self.gpu.persistent_view,
+                scene_load,
+                0,
+                self.gpu.timing.marks(GpuPhase::Scene),
+            );
         self.run_ops(
             &mut state,
             enc_ptr,

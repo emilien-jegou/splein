@@ -100,6 +100,22 @@ pub(crate) enum MetricId {
     FrameUploadCpuNs,
     #[serde(rename = "frame.encode_submit_cpu_ns")]
     FrameEncodeSubmitCpuNs,
+    #[serde(rename = "frame.gpu_scene_ns")]
+    FrameGpuSceneNs,
+    #[serde(rename = "frame.gpu_layer_ns")]
+    FrameGpuLayerNs,
+    #[serde(rename = "frame.gpu_chain_ns")]
+    FrameGpuChainNs,
+    #[serde(rename = "frame.gpu_composite_ns")]
+    FrameGpuCompositeNs,
+    #[serde(rename = "frame.gpu_restore_ns")]
+    FrameGpuRestoreNs,
+    #[serde(rename = "frame.gpu_backdrop_ns")]
+    FrameGpuBackdropNs,
+    #[serde(rename = "frame.gpu_overlay_ns")]
+    FrameGpuOverlayNs,
+    #[serde(rename = "frame.gpu_blit_ns")]
+    FrameGpuBlitNs,
     #[serde(rename = "marker.text_cache")]
     MarkerTextCache,
     #[serde(rename = "marker.reactive_update")]
@@ -172,6 +188,14 @@ impl MetricId {
             "frame.scene_build_ns" => Self::FrameSceneBuildNs,
             "frame.upload_cpu_ns" => Self::FrameUploadCpuNs,
             "frame.encode_submit_cpu_ns" => Self::FrameEncodeSubmitCpuNs,
+            "frame.gpu_scene_ns" => Self::FrameGpuSceneNs,
+            "frame.gpu_layer_ns" => Self::FrameGpuLayerNs,
+            "frame.gpu_chain_ns" => Self::FrameGpuChainNs,
+            "frame.gpu_composite_ns" => Self::FrameGpuCompositeNs,
+            "frame.gpu_restore_ns" => Self::FrameGpuRestoreNs,
+            "frame.gpu_backdrop_ns" => Self::FrameGpuBackdropNs,
+            "frame.gpu_overlay_ns" => Self::FrameGpuOverlayNs,
+            "frame.gpu_blit_ns" => Self::FrameGpuBlitNs,
             "marker.text_cache" => Self::MarkerTextCache,
             "marker.reactive_update" => Self::MarkerReactiveUpdate,
             "marker.layout_resolve" => Self::MarkerLayoutResolve,
@@ -221,6 +245,14 @@ impl MetricId {
             Self::FrameSceneBuildNs => "frame.scene_build_ns",
             Self::FrameUploadCpuNs => "frame.upload_cpu_ns",
             Self::FrameEncodeSubmitCpuNs => "frame.encode_submit_cpu_ns",
+            Self::FrameGpuSceneNs => "frame.gpu_scene_ns",
+            Self::FrameGpuLayerNs => "frame.gpu_layer_ns",
+            Self::FrameGpuChainNs => "frame.gpu_chain_ns",
+            Self::FrameGpuCompositeNs => "frame.gpu_composite_ns",
+            Self::FrameGpuRestoreNs => "frame.gpu_restore_ns",
+            Self::FrameGpuBackdropNs => "frame.gpu_backdrop_ns",
+            Self::FrameGpuOverlayNs => "frame.gpu_overlay_ns",
+            Self::FrameGpuBlitNs => "frame.gpu_blit_ns",
             Self::MarkerTextCache => "marker.text_cache",
             Self::MarkerReactiveUpdate => "marker.reactive_update",
             Self::MarkerLayoutResolve => "marker.layout_resolve",

@@ -2683,6 +2683,14 @@ fn comparison_metric_name(metric: &str) -> String {
         "frame.scene_build_ns" => "Renderer scene build CPU".into(),
         "frame.upload_cpu_ns" => "Renderer upload CPU".into(),
         "frame.encode_submit_cpu_ns" => "Renderer encode/submit CPU".into(),
+        "frame.gpu_scene_ns" => "GPU Scene pass".into(),
+        "frame.gpu_layer_ns" => "GPU Layer pass".into(),
+        "frame.gpu_chain_ns" => "GPU Chain pass".into(),
+        "frame.gpu_composite_ns" => "GPU Composite pass".into(),
+        "frame.gpu_restore_ns" => "GPU Retained restore".into(),
+        "frame.gpu_backdrop_ns" => "GPU Backdrop mip".into(),
+        "frame.gpu_overlay_ns" => "GPU Damage overlay".into(),
+        "frame.gpu_blit_ns" => "GPU Blit".into(),
         "marker.text_cache" => "markers.text_cache".into(),
         "marker.reactive_update" => "markers.reactive_update".into(),
         "marker.layout_resolve" => "markers.layout_resolve".into(),
@@ -2858,6 +2866,14 @@ fn frame_timing_ns(frame: &FrameRecord, metric: &str) -> Option<f64> {
         "frame.scene_build_ns" => frame.scene_build_ns? as f64,
         "frame.upload_cpu_ns" => frame.upload_cpu_ns? as f64,
         "frame.encode_submit_cpu_ns" => frame.encode_submit_cpu_ns? as f64,
+        "frame.gpu_scene_ns" => frame.gpu_scene_ns? as f64,
+        "frame.gpu_layer_ns" => frame.gpu_layer_ns? as f64,
+        "frame.gpu_chain_ns" => frame.gpu_chain_ns? as f64,
+        "frame.gpu_composite_ns" => frame.gpu_composite_ns? as f64,
+        "frame.gpu_restore_ns" => frame.gpu_restore_ns? as f64,
+        "frame.gpu_backdrop_ns" => frame.gpu_backdrop_ns? as f64,
+        "frame.gpu_overlay_ns" => frame.gpu_overlay_ns? as f64,
+        "frame.gpu_blit_ns" => frame.gpu_blit_ns? as f64,
         _ => return None,
     })
 }
@@ -5078,6 +5094,14 @@ fn legacy_run_data(
                 "frame.scene_build_ns",
                 "frame.upload_cpu_ns",
                 "frame.encode_submit_cpu_ns",
+                "frame.gpu_scene_ns",
+                "frame.gpu_layer_ns",
+                "frame.gpu_chain_ns",
+                "frame.gpu_composite_ns",
+                "frame.gpu_restore_ns",
+                "frame.gpu_backdrop_ns",
+                "frame.gpu_overlay_ns",
+                "frame.gpu_blit_ns",
             ] {
                 if let Some(value) = frame_timing_ns(&frame, metric) {
                     frame_times
@@ -5240,6 +5264,14 @@ fn collect_frame_samples(frame: &FrameRecord, samples: &mut BTreeMap<&'static st
     collect_optional!(renderer_rect_vertices);
     collect_optional!(renderer_glyph_vertices);
     collect_optional!(renderer_image_vertices);
+    collect_optional!(gpu_scene_ns);
+    collect_optional!(gpu_layer_ns);
+    collect_optional!(gpu_chain_ns);
+    collect_optional!(gpu_composite_ns);
+    collect_optional!(gpu_restore_ns);
+    collect_optional!(gpu_backdrop_ns);
+    collect_optional!(gpu_overlay_ns);
+    collect_optional!(gpu_blit_ns);
 }
 
 fn validate_frame_summary_samples(

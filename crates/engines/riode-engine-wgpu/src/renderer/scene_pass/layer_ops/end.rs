@@ -1,6 +1,7 @@
 // Responsibility: Composites a closed layer target onto its parent.
 
 use super::*;
+use super::super::imports::GpuPhase;
 
 /// Everything one ended layer's composite draws with.
 pub(crate) struct CompositeEnd<'a> {
@@ -99,7 +100,7 @@ impl<'a> ScenePassExecutor<'a> {
                 })],
                 depth_stencil_attachment: None,
                 occlusion_query_set: None,
-                timestamp_writes: None,
+                timestamp_writes: self.gpu.timing.marks(GpuPhase::Composite),
                 multiview_mask: None,
             })
         };
@@ -219,7 +220,7 @@ impl<'a> ScenePassExecutor<'a> {
                 })],
                 depth_stencil_attachment: None,
                 occlusion_query_set: None,
-                timestamp_writes: None,
+                timestamp_writes: self.gpu.timing.marks(GpuPhase::Restore),
                 multiview_mask: None,
             })
         };

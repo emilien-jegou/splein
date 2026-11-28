@@ -69,7 +69,7 @@ pub(super) fn start_pass<'p>(
             })],
             depth_stencil_attachment: None,
             occlusion_query_set: None,
-            timestamp_writes: None,
+            timestamp_writes: gpu.timing.marks(GpuPhase::Chain),
             multiview_mask: None,
         })
     };
