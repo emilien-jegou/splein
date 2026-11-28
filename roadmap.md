@@ -2182,3 +2182,22 @@ the plan claiming a target that is not open), a chain writes the innermost one, 
 per level built, each reading the version below it. What is still absent, deliberately: the
 scratch pair is not per-depth, and nothing consumes the plan yet -- `dead`/`cse`/`region` rewrites
 and the census assertion per port are the next slices.
+
+### II.19 P2, as it lands
+
+Same convention as the II.17 table: an item is "landed" when the gate named next to it exists in
+`cargo test` and `cargo lint` is at zero. Nothing is listed as landed because it compiles.
+
+| Item | What landed | Gate |
+| --- | --- | --- |
+| II.7.1 texel snapping | `ResolvedRect::snapped_to_texels`, adopted by `layer_target`, `retained_extent`, `copy_region`/`copy_back` — one rounding rule for the capture box | four geometry unit tests and a slot/target agreement test (`scene_pass/layer_ops/spec.rs`) |
+| II.7.7 display dither | a Bayer 8×8 offset in `solid.wgsl`, gated by `formats::dither_enabled()` (`RIODE_DITHER=0` off) at the 8-bit present | `tests/display_dither.rs`: two adjacent codes on an off-grid patch, unbiased mean, deterministic |
+| II.7.3 one edge decision | `edge_coverage` in the composition library — `sdf_footprint` from `dpdx`/`dpdy`, `sdf_coverage`, `sdf_coverage_at` — and ten call sites migrated off their own `clamp(0.5 - dist, …)` | `no_paint_ships_its_own_anti_aliasing_ramp`, plus naga validation of every paint in all three phases |
+| II.7.6 declared approximation | `Pass::approximations()` (`Approximation::{EncodedBody, SubLevelTap, ScaledNode, AnisotropicEllipse}`), collected per group, printed by `ComposedGroup::declaration()` in a `compose` trace event; the baseline glass declares `EncodedBody`; `set_scale` names `scaled-node` | `a_group_declares_its_space_and_its_approximations` (the formatting and the dedup), `every_body_that_encodes_says_so` (a body with a 2.2 round trip must declare it, and one that does not must not claim it) |
+| II.7.2 analytic Jacobian, EWA sampling | open. The footprint is derivative-correct since II.7.3, but `blur_lod_jacobian` still collapses both axes with `max()`, and the level still comes from `max(capture_size().x, .y)` | `frost_scale_probe`'s Laplacian measure on a compressed map, at dpr 1 and 2 |
+| II.7.4 per-node resolution | open. `render_scale` is global; the reconstruction filter is not declared | the assignment is provable once II.7.5 names the filter |
+| II.7.5 resampler policy | open | — |
+| II.5 narrowed damage unit | open, correctness-gated on R1 being green in debug | R1 every frame, plus a partial-vs-full equality probe |
+| II.5.5 damage to the outside world | open | — |
+| II.6 pipeline cache | open: the cache is per-run, on disk stays undone | — |
+| II.8 batching and instancing | open: measure the merge before building it | the workload baseline |
