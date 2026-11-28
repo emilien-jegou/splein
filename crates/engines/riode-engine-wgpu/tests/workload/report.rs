@@ -4,7 +4,8 @@ use crate::workload_scene::Totals;
 use riode_engine_wgpu::EncodeCensus;
 
 /// Prints the collected counters. Every per-frame figure is a mean over the measured frames, and
-/// every `us` line is CPU time the renderer attributed to that phase. `us` takes nanoseconds.
+/// every `us` line is time the renderer attributed to that phase — CPU time except the `gpu ` lines,
+/// which are device time from the timestamp queries. `us` takes nanoseconds.
 pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovered: (f32, f32)) {
     let frames = totals.frames.max(1) as f64;
     println!("\n=== renderer workload baseline — arm: {arm} ===");
@@ -110,6 +111,27 @@ pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovere
         "  in effect draws",
         census.materials_ns as f64 / frames,
     );
+    // GPU time per pass kind, from the timestamp queries. This is the other half of the split: the
+    // CPU lines above say what recording the frame cost, these say what the device then spent. A
+    // phase absent from the frame is printed as `-` rather than 0, so "did not run" and "was free"
+    // stay distinguishable.
+    let mut gpu_total_ns = 0.0;
+    let mut gpu_measured = false;
+    for slot in 0..crate::workload_scene::GPU_PHASES {
+        if let Some(mean) = totals.gpu_mean(slot) {
+            gpu_total_ns += mean;
+            gpu_measured = true;
+            us(
+                &format!("gpu {}", crate::workload_scene::GPU_PHASE_NAMES[slot]),
+                mean,
+            );
+        }
+    }
+    if gpu_measured {
+        us("gpu marked passes / frame", gpu_total_ns);
+    } else {
+        println!("{:<28} {:>12}", "gpu marked passes / frame", "-");
+    }
     println!("{:<28} {:>12.0} px2", "intermediate uncovered (sum)", uncovered.0);
     println!("{:<28} {:>12.0} px2", "frame uncovered (sum)", uncovered.1);
     println!();

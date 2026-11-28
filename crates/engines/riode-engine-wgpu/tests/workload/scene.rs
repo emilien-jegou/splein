@@ -206,11 +206,49 @@ pub(crate) struct Totals {
     pub(crate) chunk_misses: u64,
     pub(crate) scene_ops: u64,
     pub(crate) rect_vertices: u64,
+    /// GPU time per pass kind, summed over the frames a timestamp read-back described, and how many
+    /// frames each kind was actually measured in. The two travel together because a `None` phase
+    /// means "no such pass ran", which is not the same as zero.
+    pub(crate) gpu: [u64; GPU_PHASES],
+    pub(crate) gpu_frames: [usize; GPU_PHASES],
 }
+
+/// The pass kinds `GpuPassTimes` reports, in report order.
+pub(crate) const GPU_PHASES: usize = 8;
+
+/// Names of `GPU_PHASES`, in the order `Totals::gpu` stores them.
+pub(crate) const GPU_PHASE_NAMES: [&str; GPU_PHASES] = [
+    "scene",
+    "layer",
+    "chain",
+    "composite",
+    "restore",
+    "backdrop",
+    "overlay",
+    "blit",
+];
 
 impl Totals {
     pub(crate) fn add(&mut self, counters: &RendererCounters) {
         self.frames += 1;
+        if let Some(gpu) = counters.gpu_ns {
+            let phases = [
+                gpu.scene_ns,
+                gpu.layer_ns,
+                gpu.chain_ns,
+                gpu.composite_ns,
+                gpu.restore_ns,
+                gpu.backdrop_ns,
+                gpu.overlay_ns,
+                gpu.blit_ns,
+            ];
+            for (slot, phase) in phases.into_iter().enumerate() {
+                if let Some(ns) = phase {
+                    self.gpu[slot] += ns;
+                    self.gpu_frames[slot] += 1;
+                }
+            }
+        }
         self.scene_build_ns += counters.scene_build_ns.unwrap_or(0);
         self.upload_cpu_ns += counters.upload_cpu_ns.unwrap_or(0);
         self.encode_submit_cpu_ns += counters.encode_submit_cpu_ns.unwrap_or(0);
@@ -223,5 +261,12 @@ impl Totals {
 
     pub(crate) fn mean(&self, total: u64) -> f64 {
         total as f64 / self.frames.max(1) as f64
+    }
+
+    /// Mean GPU time of the pass kind at `slot`, over the frames it was measured in; `None` when no
+    /// frame reported it.
+    pub(crate) fn gpu_mean(&self, slot: usize) -> Option<f64> {
+        let frames = self.gpu_frames[slot];
+        (frames > 0).then(|| self.gpu[slot] as f64 / frames as f64)
     }
 }

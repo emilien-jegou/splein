@@ -41,7 +41,12 @@ use workload_scene::{Totals, FRAMES, WARMUP};
 #[test]
 fn baseline_workload() {
     riode::runtime::set_renderer_timing_enabled(true);
-    riode_engine_wgpu::set_encode_census_enabled(true);
+    // `RIODE_CENSUS=0` runs the same workload with the census off, which is the A/B for what the
+    // census itself costs — the `  in ...` lines are attribution, but the counters behind them are
+    // incremented on the encode path.
+    riode_engine_wgpu::set_encode_census_enabled(
+        std::env::var("RIODE_CENSUS").as_deref() != Ok("0"),
+    );
     let (mut renderer, _readback) = renderer_at(workload_scene::WIDTH, workload_scene::HEIGHT);
     let mut bench = workload_chunks::Bench::new();
     let idle = workload_scene::hover_idle();

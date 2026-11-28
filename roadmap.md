@@ -2097,6 +2097,61 @@ short of the edge it was built from, so the chunk it had just covered was still 
 log line. The loop now counts progress in chunks rather than in "the region changed", which cannot
 spin on rounding. Details and the debugging recipe are in `.agents/skills/riode-bench.md` §8.
 
+### II.18.23 Comparing two runs: a ratio inside one session, never across two
+
+Asked whether the bench is "linearly inaccurate, so at least comparable in percent", the answer is
+no — and the instrument says so about itself. The same workload test, same code, run twice minutes
+apart on the same host, reported `encode+submit` as **13 395 µs** and then **5 049 µs**. That is a
+2.7x swing with nothing between the runs but contention and clocks. A bias would be safe to divide
+out; this is multiplicative, so it cancels in a *ratio measured inside one session* and in nothing
+else. Concretely: `c849dcae`'s 2.36 ms and a later 3.34 ms are not a 1.42x regression — they are two
+samples of a distribution whose spread is larger than the effect being looked for.
+
+What survives comparison is the split *within* a run. In the quiet run at HEAD, against the table
+above, measured in the same session and therefore with the same contention on both sides:
+
+| phase | `c849dcae` p50 | HEAD p50 | ratio | share before → after |
+| --- | --- | --- | --- | --- |
+| `frame.total_ns` | 2.36 ms | 3.34 ms | 1.42x | — |
+| `frame.raster_ns` | 2.25 ms | 3.24 ms | 1.44x | 95.3 → 97.0 % |
+| `frame.encode_submit_cpu_ns` | 1.91 ms | 2.48 ms | 1.30x | 80.9 → 74.3 % |
+| `frame.scene_build_ns` | 67.3 µs | 67.5 µs | 1.00x | 2.85 → 2.02 % |
+| `frame.upload_cpu_ns` | 53.3 µs | 61.9 µs | 1.16x | 2.26 → 1.85 % |
+| `frame.reactivity_ns` | 52.5 µs | 51.0 µs | 0.97x | 2.22 → 1.53 % |
+| `frame.compile_ns` | 28.8 µs | 29.4 µs | 1.02x | 1.22 → 0.88 % |
+| `frame.layout_ns` | 18.2 µs | 20.8 µs | 1.14x | 0.77 → 0.62 % |
+| `frame.spatial_ns` | 9.8 µs | 11.5 µs | 1.17x | 0.41 → 0.34 % |
+
+The engine-side phases (compile, layout, spatial, reactivity, scene build) are flat within 17 % and
+their *combined* share fell from 9.7 % to 7.5 % — nothing in P1 moved them, which is what the plan
+predicted. The whole delta sits in the renderer path, and the two candidates are both instrumentation
+this session added to the measurement, not to the product:
+
+1. **GPU timestamps.** `RIODE_GPU_TIME=0` A/B in the workload test: 4 843.7 µs of encode+submit with,
+   4 581.3 µs without — **0.26 ms, ~5 %**, which lives inside `frame.raster_ns`.
+2. **The encode census.** `RIODE_CENSUS=0` A/B, same test: 5 049.0 µs against 4 921.7 µs — **127 µs,
+   ~2.5 %**. Cheap, but not free, and until this pass every bench app turned it on unconditionally,
+   which is precisely how a run becomes incomparable with the ones recorded before it. The three
+   bench mains and the workload test now honour `RIODE_CENSUS=0`, so the historical arm can be
+   reproduced on demand.
+
+Together those account for roughly 0.4 ms of the 0.98 ms delta; the rest is unattributed and inside
+the instrument's own noise band, which is the honest description. The lesson recorded here: when a
+number moves by 40 %, check what the harness does differently before profiling the product.
+
+**Bug sweep for "too much computation", same run.** No doubling found, and each count is explained:
+`passes / frame 17` (5 layer + 5 composite + 4 pyramid + 3 snapshot copies) is identical to the
+pre-change baseline, so the timestamp plumbing added no pass; `target rebuilds / frame 0`;
+`bind groups created / frame 0` (all cached); `effect draws / frame 2` constant, not growing;
+`draws / frame 17`, `merged 0`, `culled 3`; `chunk cache misses / frame 4.20` looks high against
+"one card changed per frame" but is exactly the scene's arithmetic — 1 base chunk (the marker moves
+every frame), 2 hovered cards, 1 panel chunk keyed on the hover = 4 rebuilds, and the 4.80 hits are
+the untouched chunks that still intersect the damage. The one genuine measurement defect it turned up
+is in the new GPU spans themselves: they are a two-slot ping-pong of mapped buffers read
+opportunistically, and a whole run can report none (`gpu marked passes / frame  -`), so an absent span
+must never be read as "the GPU was free". Per-phase GPU numbers need this made reliable before they
+carry an argument, and that is a condition on the II.19 rows that quote them, not a new item.
+
 ## II.17 Codebase analysis behind this plan
 
 Two independent passes over the tree (execution path; resource ownership), read-only, every
