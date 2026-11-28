@@ -19,7 +19,6 @@ desktop = ["dep:winit", "dep:crossterm"]
 [dependencies]
 maio-core = { path = "../../maio/maio-core", version = "0.1.0" }
 maio = { path = "../../maio/maio", version = "0.1.0" }
-maio-compiler = { path = "../../maio/maio-compiler", version = "0.1.0" }
 winit = { version = "0.29", default-features = false, features = ["rwh_06", "x11", "wayland"], optional = true }
 crossterm = { version = "0.29", optional = true }
 bon = "3.10.3"
