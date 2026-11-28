@@ -13,7 +13,17 @@ pub const HEIGHT: u32 = 200;
 pub const BASE: u32 = 0x202020;
 
 pub fn renderer() -> (WgpuRenderer, ReadbackBuffer) {
-    let gpu = pollster::block_on(WgpuContext::init_headless(WIDTH, HEIGHT))
+    renderer_at(WIDTH, HEIGHT)
+}
+
+/// A headless renderer on a surface of `width` x `height`.
+///
+/// Probes want the small surface, where a fixture that draws a whole frame is cheap. The workload
+/// wants a large one: its elements have to be far enough apart that one element's bounds do not
+/// touch its neighbour's, or the damage widening that protects a distance-reading chunk cascades
+/// across the whole frame and the measurement describes a full repaint.
+pub fn renderer_at(width: u32, height: u32) -> (WgpuRenderer, ReadbackBuffer) {
+    let gpu = pollster::block_on(WgpuContext::init_headless(width, height))
         .expect("headless WGPU context");
     (WgpuRenderer::new(gpu), ReadbackBuffer::new())
 }

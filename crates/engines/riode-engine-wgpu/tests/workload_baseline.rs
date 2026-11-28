@@ -29,7 +29,7 @@ mod report;
 #[path = "workload/scene.rs"]
 mod workload_scene;
 
-use common::renderer as fresh;
+use common::renderer_at;
 use riode::foundation::Color;
 use riode_engine_wgpu::EncodeCensus;
 use workload_scene::{Totals, FRAMES, WARMUP};
@@ -40,7 +40,7 @@ use workload_scene::{Totals, FRAMES, WARMUP};
 fn baseline_workload() {
     riode::runtime::set_renderer_timing_enabled(true);
     riode_engine_wgpu::set_encode_census_enabled(true);
-    let (mut renderer, _readback) = fresh();
+    let (mut renderer, _readback) = renderer_at(workload_scene::WIDTH, workload_scene::HEIGHT);
     let mut totals = Totals::default();
     let mut uncovered = (0.0f32, 0.0f32);
     let mut census = EncodeCensus::default();
@@ -54,8 +54,9 @@ fn baseline_workload() {
     for frame in 0..WARMUP + FRAMES {
         let marker_x = 24.0 + (frame as f32 * workload_scene::STEP) % (common::WIDTH as f32 - 48.0);
         let hovered = frame % workload_scene::cards().max(1);
+        let previous = (frame + workload_scene::cards().max(1) - 1) % workload_scene::cards().max(1);
         let scene = workload_scene::scene(marker_x, hovered);
-        let damage = workload_scene::damage_for(marker_x);
+        let damage = workload_scene::damage_for(marker_x, hovered, previous);
         let counters = {
             let before = renderer.last_coverage();
             let counters = renderer

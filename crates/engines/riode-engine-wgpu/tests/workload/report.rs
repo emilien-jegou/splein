@@ -9,13 +9,17 @@ pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovere
     let frames = totals.frames.max(1) as f64;
     println!("\n=== renderer workload baseline — arm: {arm} ===");
     println!(
+        "chunks: {}",
+        crate::workload_scene::layout_name()
+    );
+    println!(
         "scene: {} frosted cards + {} shadows, {} frames (+{} warm-up), {}x{}",
         crate::workload_scene::cards(),
         crate::workload_scene::cards(),
         totals.frames,
         crate::workload_scene::WARMUP,
-        crate::common::WIDTH,
-        crate::common::HEIGHT
+        crate::workload_scene::WIDTH,
+        crate::workload_scene::HEIGHT
     );
     us("scene_build (CPU)", totals.mean(totals.scene_build_ns));
     us("upload (CPU)", totals.mean(totals.upload_cpu_ns));
