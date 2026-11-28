@@ -1,27 +1,26 @@
-// Single responsibility: Wayland layer-shell SHM presentation backend for Aurora.
+// Single responsibility: Wayland layer-shell presentation backend for Aurora.
 //
-// [`WaylandBackend`] implements [`Backend`](riode::app::runner::Backend) over a
-// caller-owned `wl_surface` plus SHM pool; [`surface`] holds the overlay-surface setup
-// helpers. The embedder (e.g. the splein daemon) keeps protocol setup, configure
-// handling, and frame-callback pacing; this crate turns scenes into commits.
+// [`WaylandBackend`] implements [`Backend`](riode::app::runner::Backend) over a `wl_surface` the
+// embedder owns, presenting through the engine's swapchain. [`surface_target`] is the whole of the
+// platform-specific surface story and [`runner`] the host that drives it. The protocol modules
+// ([`background_effect`], [`item_hints`]) are hints *about* that surface — a blur region and a
+// packed glass material — so a scene with N glass shapes sends N shapes, not N surfaces.
 
 pub mod background_effect;
 pub mod backend;
-pub mod island_layers;
-pub mod island_pool;
+pub mod handlers;
+pub mod host;
 pub mod item_hints;
 pub mod runner;
 pub mod surface;
 pub mod surface_target;
 
 pub use background_effect::{bind_manager, effect_for_surface, upload_blur_region};
-pub use island_pool::{blit_rgba_to_bgra, IslandPool};
-pub use item_hints::{
-    bind_item_manager, item_for_surface, upload_effect_stages, upload_glass_frame, upload_item_shape,
-    RiodeItemManagerV1, RiodeItemV1,
-};
-pub use runner::{overlay_run, GlassMode, OverlayConfig, SurfacePolicy};
-
 pub use backend::WaylandBackend;
+pub use item_hints::{
+    bind_item_manager, item_for_surface, upload_glass_frame, upload_item_shape, RiodeItemManagerV1,
+    RiodeItemV1,
+};
+pub use runner::{overlay_run, HotConfig, OverlayConfig, SurfacePolicy};
+pub use surface::{create_bottom_surface, create_overlay_surface, set_passthrough};
 pub use surface_target::wayland_surface_target;
-pub use surface::{create_overlay_surface, set_passthrough};

@@ -53,6 +53,47 @@ where
     layer
 }
 
+/// Creates a bottom-anchored, fixed-size layer surface and commits it.
+///
+/// The dock shape: the surface *is* the dock, so it takes its own size instead of the output's,
+/// keeps out of the exclusive zone (`-1`, so nothing is displaced) and never takes the keyboard.
+/// Its input region is empty on creation; the first configure installs the real one, so clicks
+/// outside the dock pass through even before the first frame.
+pub fn create_bottom_surface<State>(
+    compositor: &CompositorState,
+    layer_shell: &LayerShell,
+    output: Option<&wl_output::WlOutput>,
+    qh: &QueueHandle<State>,
+    namespace: &str,
+    (width, height): (u32, u32),
+) -> LayerSurface
+where
+    State: Dispatch<WlSurface, SurfaceData>
+        + Dispatch<ZwlrLayerSurfaceV1, LayerSurfaceData>
+        + Dispatch<WlRegion, ()>
+        + 'static,
+{
+    let surface = compositor.create_surface(qh);
+    let layer = layer_shell.create_layer_surface(
+        qh,
+        surface,
+        Layer::Overlay,
+        Some(namespace.to_string()),
+        output,
+    );
+    layer.set_anchor(Anchor::BOTTOM);
+    layer.set_size(width, height);
+    layer.set_exclusive_zone(-1);
+    layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+
+    let empty_region = compositor.wl_compositor().create_region(qh, ());
+    layer.wl_surface().set_input_region(Some(&empty_region));
+    empty_region.destroy();
+
+    layer.commit();
+    layer
+}
+
 /// Toggles pointer click-through on a layer surface.
 ///
 /// Pass-through installs an empty input region (pointer falls to windows below);

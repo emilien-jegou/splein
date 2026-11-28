@@ -3,7 +3,7 @@ name = "riode-platform-wayland"
 version = "0.2.0"
 edition = "2021"
 publish = true
-description = "Wayland layer-shell SHM presentation backend for the Aurora UI engine"
+description = "Wayland layer-shell presentation backend for the Aurora UI engine"
 license = "OSL-3.0"
 readme = "README.md"
 
@@ -18,20 +18,21 @@ riode-shared = { path = "../../core/riode-shared", version = "0.2.0" }
 # excluded package has no workspace to inherit from. The versions track what winit already resolves
 # for the desktop path, so un-parking adds no new crates to the graph.
 smithay-client-toolkit = "0.18"
-wayland-client = "0.31"
+# The `system` backend is required, not preferred: wgpu creates a swapchain from the C
+# `wl_surface`/`wl_display` pointers, and only that backend exposes them (`ObjectId::as_ptr`).
+wayland-client = { version = "0.31", features = ["system"] }
+# `generate_interfaces!` names `wayland_backend` in its expansion, so it must be a direct dep.
 wayland-backend = "0.3"
 wayland-protocols = "0.32"
 wayland-scanner = "0.31"
-bytemuck = "1"
 # The interchange type for a host-owned surface: any platform produces a `SurfaceTarget`, so the
 # engine keeps one present path. Same version the engine and winit already resolve.
 wgpu = "30"
 # Direct, not through wgpu's re-export: that one is partial and has no `wayland` module. Same 0.6
 # line wgpu resolved, so the two traits are one trait.
 raw-window-handle = "0.6"
+pollster = "0.3"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
-libloading = "0.8"
 libc = "0.2"
 
 [dev-dependencies]

@@ -2910,15 +2910,13 @@ dependencies = [
 name = "riode-platform-wayland"
 version = "0.2.0"
 dependencies = [
- "bytemuck",
  "libc",
- "libloading",
  "ntest",
+ "pollster",
  "raw-window-handle",
  "riode-shared",
  "smithay-client-toolkit",
  "tracing",
- "tracing-subscriber",
  "wayland-backend",
  "wayland-client",
  "wayland-protocols 0.32.13",

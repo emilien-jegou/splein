@@ -5,7 +5,7 @@ pub mod backend;
 pub mod clipboard;
 #[cfg(feature = "desktop")]
 mod console_input;
-pub(crate) mod frame_flow;
+pub mod frame_flow;
 pub mod pacing;
 #[cfg(feature = "desktop")]
 pub mod pointer;
