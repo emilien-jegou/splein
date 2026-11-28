@@ -3442,7 +3442,6 @@ dependencies = [
  "libc",
  "libloading 0.8.9",
  "maio",
- "maio-compiler",
  "maio-core",
  "notify",
  "ntest",
