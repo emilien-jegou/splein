@@ -14,10 +14,13 @@ readme = "README.md"
 # here — a second copy would diverge every cross-boundary type (Scene,
 # Island, Element).
 riode-shared = { path = "../../core/riode-shared", version = "0.2.0" }
-smithay-client-toolkit = { workspace = true }
-wayland-client = { workspace = true }
+# Pinned, not inherited: this crate is excluded from the workspace (see the root manifest), and an
+# excluded package has no workspace to inherit from. The versions track what winit already resolves
+# for the desktop path, so un-parking adds no new crates to the graph.
+smithay-client-toolkit = "0.18"
+wayland-client = "0.31"
 wayland-backend = "0.3"
-wayland-protocols = { workspace = true }
+wayland-protocols = "0.31"
 wayland-scanner = "0.31"
 bytemuck = "1"
 tracing = "0.1"

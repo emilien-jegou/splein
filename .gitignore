@@ -75,3 +75,7 @@ synthesis/wgpu/**/*.md
 
 # core dumps
 core.*
+
+# Excluded crates build standalone and write their own lockfile
+crates/platforms/*/Cargo.lock
+crates/shims/*/Cargo.lock

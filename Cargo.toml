@@ -20,7 +20,15 @@ members = [
   "examples/*",
 ]
 # Shared source modules mounted by path into individual examples; not a crate.
-exclude = ["examples/common"]
+exclude = [
+  "examples/common",
+  # Parked *and* stale: both target the CPU rasterizer that no longer exists
+  # (`TinySkiaRenderer`/`HeadlessRaster`/`TextContext` are gone). Excluded rather than deleted so
+  # the port target stays visible; build them with `--manifest-path` when they are worked on, not
+  # as part of the workspace graph, which they would fail.
+  "crates/platforms/riode-platform-wayland",
+  "crates/shims/riode-wayland",
+]
 
 # The purge target: everything that must compile for a demo to build and run.
 # Platform/shim crates are parked out of the default set until they are needed.
@@ -54,6 +62,7 @@ thiserror = "2"
 image = "0.25"
 rayon = "1.12"
 crc32fast = "1.5"
+
 
 
 # Embedded size preset (S2 #11): optimize for flash footprint.
