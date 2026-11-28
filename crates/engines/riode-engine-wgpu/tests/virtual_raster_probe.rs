@@ -170,16 +170,18 @@ fn shift_frame(renderer: &mut WgpuRenderer, shift: ScrollShift) {
     }
 }
 
-/// Fraction of a row's on-screen band that is NOT the page color —
-/// the raster-level "is this row painted" verdict.
-fn row_inked_ratio(pixels: &[u8], offset: f32, row: usize, base: [u8; 3]) -> f32 {
+/// The raster-level "is this row painted" verdict for one row's on-screen band.
+///
+/// `1.0` when any pixel in the band differs from the page color, `0.0` when none does, and `-1.0`
+/// when the band falls entirely outside the frame — three states, because "not on screen" and
+/// "on screen and blank" are different failures and a two-valued answer would conflate them.
+fn row_inked(pixels: &[u8], offset: f32, row: usize, base: [u8; 3]) -> f32 {
     let top_device = ((row as f32 * ROW_H - offset).round() as i32).clamp(0, H as i32);
     let bottom_device = ((row as f32 * ROW_H - offset + ROW_H).round() as i32).clamp(0, H as i32);
     let (y0, y1) = (top_device as usize, bottom_device as usize);
     if y1 <= y0 {
         return -1.0;
     }
-    let mut total = 0u32;
     for y in y0..y1 {
         for x in 0..W as usize {
             let p = (y * W as usize + x) * 4;
@@ -278,7 +280,7 @@ fn virtual_raster_rows_vanish() {
                 scene.chunks.len()
             );
             for row in 0..ROWS {
-                let r = row_inked_ratio(&pixels, s, row, base_rgb);
+                let r = row_inked(&pixels, s, row, base_rgb);
                 if r >= 0.0 {
                     line.push_str(&format!(" r{row}:{r}"));
                 }

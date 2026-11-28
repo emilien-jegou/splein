@@ -1,7 +1,6 @@
 // Responsibility: Task pool result delivery and cancellation coverage.
 
 use super::super::ambient_guard;
-use super::super::readable::Readable;
 use super::super::signal::Signal;
 use super::*;
 use std::time::{Duration, Instant};
