@@ -34,6 +34,12 @@ pub struct EncodeCensus {
     /// already merges base quads, glyph runs and image draws, and merges nothing that carries its
     /// own uniforms. One number alone would read as "no batching" for a frame made of cards.
     pub merged: u32,
+    /// Draws skipped because the op's own clip excludes all of its geometry.
+    ///
+    /// Reads beside `draws`: both are draws the op stream asked for, and only one of them was
+    /// issued. A repainted chunk replays every op it holds under a `chunk ∩ damage` scissor, so
+    /// the difference is what the repaint no longer pays for.
+    pub culled: u32,
     /// Materials compiled this frame: cache misses on the composition, each a WGSL build.
     pub compositions: u32,
     /// Time spent building those modules, in nanoseconds.
@@ -78,6 +84,7 @@ impl EncodeCensus {
         self.copies += other.copies;
         self.draws += other.draws;
         self.merged += other.merged;
+        self.culled += other.culled;
         self.compositions += other.compositions;
         self.compose_ns += other.compose_ns;
         self.materials += other.materials;
@@ -117,6 +124,7 @@ thread_local! {
         copies: 0,
         draws: 0,
         merged: 0,
+        culled: 0,
         compositions: 0,
         compose_ns: 0,
         materials: 0,
@@ -161,6 +169,13 @@ pub(crate) fn pass() {
 pub(crate) fn draw() {
     if enabled() {
         update(|census| census.draws += 1);
+    }
+}
+
+/// A draw was skipped because the op's own clip excludes all of its geometry.
+pub(crate) fn culled() {
+    if enabled() {
+        update(|census| census.culled += 1);
     }
 }
 

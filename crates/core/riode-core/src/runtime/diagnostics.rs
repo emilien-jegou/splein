@@ -69,6 +69,12 @@ pub struct RendererCounters {
     /// (`merged`) and what it still issues (`draw_calls`) against what the scene asked for
     /// (`scene_ops`).
     pub merged_draws: Option<u64>,
+    /// Draws the frame skipped because the op's own clip excluded all of its geometry.
+    ///
+    /// Reported beside `draw_calls` because the pair is what a repaint costs: a partially damaged
+    /// chunk replays every op it holds under a `chunk ∩ damage` scissor, and only the ops that
+    /// scissor actually intersects reach the rasterizer.
+    pub culled_draws: Option<u64>,
     pub scene_ops: Option<u64>,
     pub rect_vertices: Option<u64>,
     pub glyph_vertices: Option<u64>,

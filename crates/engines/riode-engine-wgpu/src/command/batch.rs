@@ -20,6 +20,12 @@ pub(crate) struct Batch {
     /// touches them so copied text does not age out of the atlas LRU.
     pub atlas_slots: Vec<crate::glyph::atlas::AtlasSlot>,
     pub ops: Vec<Op>,
+    /// Device-space bounds of each planned op, one-to-one with `ops`.
+    ///
+    /// The executor needs them to skip a draw the op's own clip already excludes: the clip
+    /// narrows the *pixels* to `chunk ∩ damage`, but every op the repainted chunk holds is still
+    /// issued and rejected by the rasterizer. One bounds pass in the planner buys that back.
+    pub op_bounds: Vec<ResolvedRect>,
     pub(super) scale: f32,
     pub(super) barrier: bool,
     pub(super) layer_stack: Vec<LayerStackEntry>,
@@ -57,6 +63,7 @@ impl Batch {
             image_binds: Vec::new(),
             atlas_slots: Vec::new(),
             ops: Vec::new(),
+            op_bounds: Vec::new(),
             scale: 1.0,
             barrier: false,
             layer_stack: Vec::new(),

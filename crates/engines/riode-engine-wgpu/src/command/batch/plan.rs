@@ -244,6 +244,14 @@ impl Batch {
         self.image_verts = out.image;
         self.image_binds = out.binds;
         self.ops = new_ops;
+        // Bounds are recorded for the *planned* ops, after merging: it is the op the executor
+        // dispatches that either fits inside its clip or does not, and a merged op covers the
+        // union of its members. One pass over the planned stream, not over the input.
+        self.op_bounds = self
+            .ops
+            .iter()
+            .map(|op| op_bounds(op, &self.rect_verts, &self.glyph_verts, &self.image_verts))
+            .collect();
         PlanStats {
             draws_before: before,
             draws_after: self.ops.len(),

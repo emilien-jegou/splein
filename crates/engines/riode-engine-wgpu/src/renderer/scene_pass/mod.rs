@@ -936,6 +936,37 @@ impl<'a> ScenePassExecutor<'a> {
         }
     }
 
+    /// Whether this op's own clip excludes all of its geometry, so the draw is a no-op.
+    ///
+    /// The clip is `chunk ∩ damage` on a repaint, which narrows the *pixels*; it did not narrow
+    /// the work, so a repainted chunk reissued every op it held and let the rasterizer reject the
+    /// ones that fell outside. A draw whose padded bounds (`Batch::op_bounds`, one device pixel
+    /// of slack over the scissor's outward rounding) miss its scissor writes no sample, so not
+    /// issuing it cannot change the frame.
+    ///
+    /// Only leaf draws qualify. An op with no clip paints the whole surface; `BaseQuads` scissors
+    /// to the full target by design; a layer pair carries a target clear, a snapshot and the
+    /// stack accounting, so it is never skipped. A paint that reads the backdrop can also write a
+    /// capture another card samples later in the frame, which is state, not just pixels.
+    fn culled(&self, index: usize, op: &Op) -> bool {
+        let scissor = match op {
+            Op::Glyphs { scissor, .. } | Op::Images { scissor, .. } => scissor,
+            Op::SurfaceDirect { paint, scissor, .. } | Op::Chain { paint, scissor, .. }
+                if !paint.reads_backdrop() =>
+            {
+                scissor
+            }
+            _ => return false,
+        };
+        let Some(clip) = scissor else {
+            return false;
+        };
+        self.batch
+            .op_bounds
+            .get(index)
+            .is_some_and(|bounds| !bounds.intersects(clip))
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn dispatch_op(
         &mut self,
@@ -948,6 +979,10 @@ impl<'a> ScenePassExecutor<'a> {
         skip: &mut usize,
         runner: &MaterialRunner<'_>,
     ) {
+        if self.culled(index, op) {
+            encode_census::culled();
+            return;
+        }
         self.note_draw_write(op);
         match op {
             Op::BeginLayer { .. } => {

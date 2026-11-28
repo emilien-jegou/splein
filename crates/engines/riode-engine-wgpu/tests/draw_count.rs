@@ -90,6 +90,104 @@ fn measure_merge(scene: &Scene) -> (u64, u64, u64) {
     })
 }
 
+/// `count` image draws, each a *distinct* image, so the planner has nothing to merge.
+///
+/// A repaint cull is per op, and a merged op covers the union of its members: eight draws of one
+/// image become one op whose bounds span all eight, which cannot be culled by any narrower clip.
+/// The kind that stays 1:1 is the kind that can measure the cull.
+fn distinct_images(count: usize) -> Scene {
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::new(0.0, 0.0, WIDTH as f32, HEIGHT as f32),
+        Point::ZERO,
+    );
+    for index in 0..count {
+        let shade = (40 + index * 20) as u8;
+        let image = ImageSource::from_rgba8(4, 4, [shade, 60, 120, 255].repeat(4 * 4));
+        chunk.push(SceneCommand::DrawImage {
+            rect: ResolvedRect::new(4.0 + (index as f32) * 12.0, 8.0, 10.0, 10.0),
+            image,
+        });
+    }
+    scene.push_chunk(chunk);
+    scene
+}
+
+/// A repaint issues only the draws its clip can reach, and the frame comes out identical.
+///
+/// The clip a repainted chunk replays under is `chunk ∩ damage`: it narrowed the *pixels* but not
+/// the work, so every op the chunk held was issued and the rasterizer rejected the ones outside.
+/// This pins both halves — the excluded draws are not issued, and the frame they no longer draw is
+/// the same frame, pixel for pixel, which is the only reason the skip is allowed.
+#[test]
+fn a_repaint_issues_only_the_draws_its_clip_can_reach() {
+    const COUNT: usize = 8;
+    let scene = distinct_images(COUNT);
+    let mut damage = DamageRegion::new();
+    // Exactly the first image's box: one op reaches the clip, the rest fall outside it.
+    damage.push(ResolvedRect::new(4.0, 8.0, 10.0, 10.0));
+
+    pollster::block_on(async {
+        let gpu = WgpuContext::init_headless(WIDTH, HEIGHT)
+            .await
+            .expect("headless WGPU context");
+        set_encode_census_enabled(true);
+        let mut renderer = WgpuRenderer::new(gpu);
+        let mut readback = ReadbackBuffer::new();
+
+        let whole = renderer
+            .render_scene_offscreen_counted(&scene, Color::hex(0x000000), &full_damage())
+            .expect("full frame");
+        let reference = readback
+            .readback_rgba8(&renderer.gpu())
+            .expect("readback");
+
+        // Same scene, second frame, one image damaged: the chunk is cached, so it replays under
+        // the damage clip instead of being re-emitted.
+        let partial = renderer
+            .render_scene_offscreen_counted(&scene, Color::hex(0x000000), &damage)
+            .expect("partial frame");
+        let repainted = readback
+            .readback_rgba8(&renderer.gpu())
+            .expect("readback");
+
+        let whole_draws = whole.draw_calls.unwrap_or_default();
+        let partial_draws = partial.draw_calls.unwrap_or_default();
+        let culled = partial.culled_draws.unwrap_or_default();
+        println!(
+            "{COUNT} distinct images: full frame {whole_draws} draws; one-image repaint \
+             {partial_draws} draws, {culled} culled"
+        );
+
+        assert_eq!(
+            culled,
+            (COUNT - 1) as u64,
+            "one op reaches the damaged box, so {} of the {COUNT} image ops must be culled",
+            COUNT - 1
+        );
+        assert!(
+            partial_draws < whole_draws,
+            "the repaint issued {partial_draws} draws against the full frame's {whole_draws} with \
+             {culled} ops culled: the skip did not reach the encoder"
+        );
+        let differing = count_differing(&reference, &repainted);
+        assert_eq!(
+            differing, 0,
+            "the repaint skipped {culled} draws and changed {differing} px: a draw whose bounds \
+             miss its own clip is not allowed to be visible"
+        );
+    });
+}
+
+/// How many pixels two RGBA8 frames disagree on.
+fn count_differing(first: &[u8], second: &[u8]) -> usize {
+    first
+        .chunks_exact(4)
+        .zip(second.chunks_exact(4))
+        .filter(|(a, b)| a != b)
+        .count()
+}
+
 /// A scene's ops and its draws are two different numbers, and the second is the one that matters.
 ///
 /// `scene_ops` is read after planning, so what the scene *asked for* is `scene_ops + merged`: the
