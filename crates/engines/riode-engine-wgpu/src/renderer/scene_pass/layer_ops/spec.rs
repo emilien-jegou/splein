@@ -40,7 +40,7 @@ impl ScenePassExecutor<'_> {
     /// held, which shows as a black block at the sampled edge.
     /// `LayerPaint::outsets` deliberately excludes composite stages, so the growth
     /// is declared by the stage itself through `backdrop_outsets`.
-    pub(super) fn backdrop_rect(
+    pub(crate) fn backdrop_rect(
         paint: &LayerPaint,
         region: &ResolvedRect,
         content: &ResolvedRect,
@@ -69,7 +69,7 @@ impl ScenePassExecutor<'_> {
     /// `Chain::backdrop_sigma` is the contract, and it is the only thing that decides how
     /// deep the chain has to be: a pass states the radius it samples at. Reach is not blur —
     /// a lens that *samples* 40 px outward still reads one sharp texel per tap.
-    pub(super) fn backdrop_sigma(paint: &LayerPaint, content: &ResolvedRect, scale: f32) -> f32 {
+    pub(crate) fn backdrop_sigma(paint: &LayerPaint, content: &ResolvedRect, scale: f32) -> f32 {
         let dpr = scale.max(f32::EPSILON);
         let geo = Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0);
         let geo = paint.resolve_shape_geo(geo);
@@ -95,7 +95,7 @@ impl ScenePassExecutor<'_> {
     /// (and short of its deepest level, which is what a caller wanting the capture's mean
     /// reads; a 484 px-wide card on a 1024 px surface got 9 levels for a 4-level-deep
     /// texture).
-    pub(super) fn backdrop_mips(sw: u32, sh: u32, sigma_px: f32) -> u32 {
+    pub(crate) fn backdrop_mips(sw: u32, sh: u32, sigma_px: f32) -> u32 {
         if sigma_px <= riode_primitives::CAPTURE_SIGMA {
             return 0;
         }

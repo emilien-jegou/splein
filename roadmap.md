@@ -1354,8 +1354,8 @@ backend's input.
 | C | Baseline table on `RendererCounters` + `riode-bench`, with `RIODE_REFERENCE` as the from-scratch column | numbers recorded here | **Landed** for the part that is a number: `tests/workload_baseline.rs` with both dials, recorded in II.18.11. The `riode-bench` side of the row is not done and is not what the later rows need — the table they are scored against is the workload's, and the bench crate's scenario matrix measures a different thing |
 | D | Named invalidation classes per primitive kind; glass gains material-parameter and capture version; then retention for effect layers | class table in code, B green, CPU/frame improved against C | **Landed** (`layers/retained.rs`, `layers/copies.rs`, `scene_pass/layer_ops/retained.rs`, `foundation/invalidation.rs`, `tests/{retained_composite,retained_nested}.rs`, `primitives/invalidation_tests.rs`). Retention keyed on the *capture rect* the passes declare, at any nesting depth (`LayerKey` gives a nested layer an identity), with the classes to re-check derived from the paint and the parameter identity taken from the paint's own `ptr_eq`. See II.18.18 |
 | E1 | Reach calibration per shipped port against the oracle | minimum reach recorded beside each WGSL | **Landed** (`tests/reach_calibration/`, lab crate). Only `mac26` and `mac27` read outside their own box; the other four read strictly inward. See II.18.16 |
-| E2 | Shared captures keyed on parameters + composition order | B green, glass-heavy scene cheaper on the ledger |
-| F | Fusion re-measured with retention in the loop (a fused chain is opaque to retention) | §2.5's heuristic restated in these terms |
+| E2 | Shared captures keyed on parameters + composition order | B green, glass-heavy scene cheaper on the ledger | **Landed** (`scene_pass/layer_ops/capture_{plan,share}.rs`, `tests/shared_capture.rs`). Keyed on pixels rather than on parameters: the snapshot is surface-sized, so a card may read what was already copied where nothing has painted since. Two cards over one backdrop: one chain, not two. A card whose backdrop another card painted: two, as it must be. See II.18.19 |
+| F | Fusion re-measured with retention in the loop (a fused chain is opaque to retention) | §2.5's heuristic restated in these terms | **Landed** (`tests/retention_fusion.rs`, §2.3 restated — see II.18.20). A fused chain is *not* opaque to retention: retention is keyed on the layer, so a reused card costs one copy whatever its chain would have drawn, and fusion's saving is confined to rebuild frames |
 
 ### II.18.9 The shader contract this creates
 
@@ -1713,6 +1713,48 @@ break by reading the capture through a helper instead of through `Needs`.
 the retained entry holds the paint and compares identity: a chain rebuilt because a prop changed is a
 different paint, and the composite is rebuilt with it. That covers `frost` changing mid-chunk without
 waiting for the chunk revision to disagree.
+
+### II.18.19 E2: one capture, many cards, and why "share the box" was the wrong unit
+
+The row asked for shared captures keyed on parameters and composition order. What it got is
+keyed on **pixels**, and the reason is the shape of the snapshot rather than a preference.
+
+The capture is surface-sized and the level chain is built over it, so twenty cards over one
+wallpaper perform the *same* copy twenty times and rebuild the *same* chain twenty times. The unit
+of sharing is therefore not a union box the engine has to invent — it is the snapshot that already
+exists. A later card may read it when two things hold: its own capture rect lies in what was copied,
+and nothing has painted over those pixels since. The second half is what makes this correct rather
+than lucky, and it is why the ledger tracks **writes** (`CaptureShare`): the damage before the first
+op — every top-level draw of a damaged frame is inside it — then each composite that lands on the
+surface, and each retained restore, which writes the same pixels by a different route.
+
+`CapturePlan` predicts from the op stream which cards can share and widens the first member's copy to
+the union of what the group samples; `CaptureShare` decides at run time and falls back to a private
+copy when the frame did something the plan did not model. Two mechanisms where one would look
+tidier, and deliberately: the plan says what to widen, the ledger says what is still true.
+
+`tests/shared_capture.rs` is the pair that separates them. Two cards whose capture rects do not
+reach each other's composite: **one** chain (4 passes, not 8) and three copies (one capture, two
+keeps). The same frame with the first card composited *inside* the second's capture rect: two chains
+and two captures, because the second card has to see the first one's frost behind it. That second
+case is the whole answer to "may overlapping cards share?" — they may not, and the cost model does
+not need a heuristic for it, because the rule is the same disagreement between plan and ledger.
+
+### II.18.20 F: fusion, re-measured with retention in the loop
+
+§2.3's heuristic was written before retention existed, so it could not say what fusion is *for* on a
+frame that draws nothing. Restated: **fusion changes what a rebuild costs; retention decides whether
+there is one.** They are orthogonal by construction — retention is keyed on the layer, not on the
+number of groups its chain splits into — so the saving of one cannot eat the other, and the ordering
+between them is a property of the frame mix rather than of the techniques.
+
+`tests/retention_fusion.rs` measures it with the same card twice: one composite chain fused into a
+single group, one with a `Needs { isolate: true }` pass that closes the group. On the building frame
+the fused chain issues **1** effect draw and the split chain **2**; the capture pyramid is the same
+**4** passes either way, because the chain belongs to the capture and not to the composite. On a
+frame that repaints a corner, both arms issue **0** draws, **0** pyramid passes and **1** copy, and
+both reproduce the built frame. That is the restatement §2.3 needed: fusing is worth its complexity
+per rebuild frame, retention is worth its memory per frame that would have been one.
 
 ### II.18.16 E1: what each port actually reads, and why the first harness was blind
 

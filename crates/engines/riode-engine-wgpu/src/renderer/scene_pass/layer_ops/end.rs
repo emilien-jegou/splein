@@ -55,6 +55,9 @@ impl<'a> ScenePassExecutor<'a> {
             self.plan.record_layer_end(self.layers.stack.len());
         }
         let child = open.target;
+        if self.layers.stack.is_empty() {
+            self.note_surface_write(child);
+        }
         if let Some(key) = open.retained_composite {
             return self.restore_retained_composite(enc, key);
         }
@@ -186,6 +189,19 @@ impl<'a> ScenePassExecutor<'a> {
         // SAFETY: lifetimes are erased by design; the pass is closed by the caller before the
         // encoder is submitted.
         Some((unsafe { erase_pass(begin) }, ortho))
+    }
+
+    /// Records that a layer's pixels have landed on the frame target.
+    ///
+    /// This is the write a shared capture has to survive: a card composited after another may
+    /// only sample the earlier copy where that composite did not reach.
+    fn note_surface_write(&mut self, target: LayerTarget) {
+        self.capture.note_write(ResolvedRect::new(
+            target.origin.x,
+            target.origin.y,
+            target.width as f32,
+            target.height as f32,
+        ));
     }
 
     /// The parent a composite lands on, and its ortho slot.

@@ -3,9 +3,74 @@
 use super::super::encode_census;
 use super::super::imports::*;
 use super::super::layer_trace::{BackdropCopyTrace, TargetTrace};
-use super::super::ScenePassExecutor;
+use super::super::{CaptureJoin, ScenePassExecutor};
+
+/// What opening a layer's capture needs.
+pub(crate) struct CaptureOpen<'a> {
+    pub(crate) enc_ptr: *mut wgpu::CommandEncoder,
+    /// The snapshot slot this layer's capture lives in.
+    pub(crate) slot: usize,
+    pub(crate) region: &'a ResolvedRect,
+    pub(crate) content: &'a ResolvedRect,
+    pub(crate) paint: &'a LayerPaint,
+    /// Levels this layer's own chain asks for.
+    pub(crate) mips: u32,
+    /// The sharing proposal for this op, when the frame's plan found one.
+    pub(crate) capture: Option<CaptureJoin>,
+}
 
 impl<'a> ScenePassExecutor<'a> {
+    /// Copies and chains the capture a layer samples — unless it is already in the snapshot.
+    ///
+    /// The snapshot is surface-sized and holds what the frame target held when it was copied, so a
+    /// card whose pixels are already there, because nothing painted over them since, has nothing to
+    /// copy and no chain to build. That is the difference between a screen full of cards paying per
+    /// card for one backdrop and paying for it once: the first member of a group copies the *union*
+    /// of what the group samples.
+    ///
+    /// The plan is a prediction about the op stream, not a promise; the ledger decides here, and a
+    /// frame that did something the plan did not model falls back to a private copy.
+    pub(super) fn open_capture(&mut self, open: CaptureOpen<'_>) {
+        let CaptureOpen {
+            enc_ptr,
+            slot,
+            region,
+            content,
+            paint,
+            mips,
+            capture,
+        } = open;
+        let snapshot = Self::backdrop_rect(paint, region, content, self.scale);
+        if self.record {
+            // Before the layer's own target is declared: a capture is the parent's pixels.
+            self.plan.record_capture(
+                ResourceSpec {
+                    role: Role::Capture,
+                    width: self.sw,
+                    height: self.sh,
+                    format: Format::Rgba16Float,
+                    mips,
+                },
+                u16::try_from(mips).unwrap_or(u16::MAX),
+                snapshot,
+            );
+        }
+        let depth = self.layers.stack.len();
+        if self.capture.holds(depth, &snapshot, mips) {
+            // The tripwire still runs: it is about the kernel, not about who copied it.
+            self.prepare_backdrop(enc_ptr, slot, 0);
+            return;
+        }
+        let (rect, chain) = capture.map_or((snapshot, mips), |join| (join.rect, join.mips));
+        let margin = (rect.width - content.width).max(0.0) * 0.5;
+        self.copy_backdrop(enc_ptr, slot, &rect, margin);
+        // The copy leaves the snapshot sharp and single-level; whatever the composite asked for
+        // beyond that is built here, while the layer is still the innermost.
+        let chain = chain.max(mips);
+        self.prepare_backdrop(enc_ptr, slot, chain);
+        self.capture.captured(depth, rect, chain);
+    }
+
     pub(super) fn copy_backdrop(
         &self,
         enc_ptr: *mut wgpu::CommandEncoder,

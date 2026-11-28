@@ -219,6 +219,7 @@ impl WgpuRenderer {
             wgpu::LoadOp::Load
         };
         let mut plan = crate::renderer::graph::FramePlan::new(self.gpu.target.0.max(1), self.gpu.target.1.max(1));
+        let mut capture_share = crate::renderer::scene_pass::CaptureShare::new();
         ScenePassExecutor {
             gpu: &self.gpu,
             pipes: &self.pipes,
@@ -232,6 +233,8 @@ impl WgpuRenderer {
             sh: self.gpu.target.1.max(1),
             plan: &mut plan,
             record: self.plan_recording,
+            capture: &mut capture_share,
+            capture_plan: Default::default(),
             damage: damage.rects(),
         }
         .execute(&mut enc, load_op);

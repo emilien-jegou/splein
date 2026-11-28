@@ -21,6 +21,10 @@ mod imports {
 
 use self::imports::*;
 use tracing::instrument;
+#[path = "layer_ops/capture_plan.rs"]
+mod capture_plan;
+#[path = "layer_ops/capture_share.rs"]
+mod capture_share;
 mod chain;
 mod chain_pass;
 mod layer_ops;
@@ -28,6 +32,8 @@ mod layer_trace;
 mod pass_state;
 mod trace;
 use chain::{BundleDraw, PhaseDraw};
+pub(crate) use capture_plan::CapturePlan;
+pub(crate) use capture_share::CaptureShare;
 use layer_ops::{CompositeEnd, LayerCache, LayerRegions, RetainedBegin};
 use pass_state::{
     apply_bind_group_cached, apply_pipeline_cached, apply_scissor_cached, erase_pass, ScissorState,
@@ -88,6 +94,15 @@ fn begin_scene_pass<'a>(
     }
 }
 
+/// What the frame's plan says about this layer's capture, if it may be shared.
+#[derive(Clone, Copy)]
+pub(crate) struct CaptureJoin {
+    /// The union rect the group's first member copies: every member's capture is inside it.
+    pub(crate) rect: ResolvedRect,
+    /// The chain the group builds, deep enough for the deepest member.
+    pub(crate) mips: u32,
+}
+
 struct LayerBegin<'a> {
     enc_ptr: *mut wgpu::CommandEncoder,
     root_layer_regions: &'a mut Vec<ResolvedRect>,
@@ -101,6 +116,8 @@ struct LayerBegin<'a> {
     region_sized: bool,
     /// Retained-cache identity when the layer may be reused.
     cache: Option<LayerCache>,
+    /// The capture this layer shares with its neighbours, when the frame's ops allow it.
+    capture: Option<CaptureJoin>,
 }
 
 /// Inputs for a possible retained-layer hit at begin.
@@ -192,6 +209,7 @@ impl<'a> ScenePassExecutor<'a> {
             clear_count,
             region_sized,
             cache,
+            capture,
         } = begin;
         if self.begin_retained(RetainedHit {
             cache,
@@ -217,6 +235,7 @@ impl<'a> ScenePassExecutor<'a> {
             },
             paint,
             region_sized,
+            capture,
         );
         if hit {
             // Content is retained; leave the parent pass open and let the
@@ -478,6 +497,17 @@ impl<'a> ScenePassExecutor<'a> {
         state.reset_caches();
     }
 
+    /// What the frame's capture plan says about this op, as the begin needs it.
+    fn capture_join(&self, index: usize) -> Option<CaptureJoin> {
+        let group = self.capture_plan.group(index)?;
+        // A group of one has nothing to share: it copies exactly what it samples, which is what
+        // it would do anyway.
+        (group.members > 1).then_some(CaptureJoin {
+            rect: group.rect,
+            mips: group.mips,
+        })
+    }
+
     /// The `BeginLayer` arm, out of `dispatch_op` so that op stays a dispatch table.
     #[allow(clippy::too_many_arguments)]
     fn begin_layer_op(
@@ -518,6 +548,7 @@ impl<'a> ScenePassExecutor<'a> {
                 clear_start: *clear_start,
                 clear_count: *clear_count,
                 region_sized: region_sized[index],
+                capture: self.capture_join(index),
                 cache: cacheable.then_some(LayerCache {
                     key: LayerKey {
                         id: *id,
@@ -757,6 +788,10 @@ pub(crate) struct ScenePassExecutor<'a> {
     pub(super) plan: &'a mut FramePlan,
     /// Whether to record into it. Off unless asked: this is the whole cost of the recorder.
     pub(super) record: bool,
+    /// What the root capture already holds this frame, shared between the cards that sample it.
+    pub(super) capture: &'a mut CaptureShare,
+    /// Which ops the frame's ops say may share one capture. Computed when execution starts.
+    pub(super) capture_plan: CapturePlan,
     /// The regions this frame was told to repaint.
     ///
     /// A retained composite is reusable only when none of them touches the capture it sampled:
@@ -800,7 +835,15 @@ impl<'a> ScenePassExecutor<'a> {
             origin: Point::new(0.0, 0.0),
         };
         let enc_ptr: *mut wgpu::CommandEncoder = enc;
+        // Everything a top-level draw touches this frame is inside the damage: a chunk only
+        // replays for the region that repainted. One note covers them all, and the composites
+        // that land on the surface note themselves as they happen.
+        let damage_rects: Vec<ResolvedRect> = self.damage.to_vec();
+        for rect in damage_rects {
+            self.capture.note_write(rect);
+        }
         let region_sized = region_sized_layers(&self.batch.ops, self.sw, self.sh);
+        self.capture_plan = capture_plan::capture_plan(&self.batch.ops, self.scale, self.sw, self.sh);
         let mut state: DrawState<'a> =
             begin_scene_pass(enc_ptr, &self.gpu.persistent_view, scene_load, 0);
         self.run_ops(

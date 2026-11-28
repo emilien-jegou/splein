@@ -8,11 +8,12 @@ use composite_chain::CompositeChain;
 pub(super) use end::CompositeEnd;
 pub(super) use retained::LayerKeyInputs;
 pub(super) use retained::RetainedBegin;
-use super::ScenePassExecutor;
+use super::{CaptureJoin, ScenePassExecutor};
 use riode_primitives::GroupPhase;
 
 #[path = "layer_ops/backdrop.rs"]
 mod backdrop;
+pub(super) use backdrop::CaptureOpen;
 
 #[path = "layer_ops/composite_chain.rs"]
 mod composite_chain;
@@ -60,6 +61,7 @@ impl<'a> ScenePassExecutor<'a> {
         regions: LayerRegions<'_>,
         paint: &LayerPaint,
         region_sized: bool,
+        capture: Option<CaptureJoin>,
     ) -> (LayerTarget, bool) {
         let LayerRegions {
             region,
@@ -114,31 +116,17 @@ impl<'a> ScenePassExecutor<'a> {
         };
         self.trace_begin_layer(slot, needs_backdrop, region, content);
 
-        let backdrop = if let Some(backdrop_slot) = backdrop_slot {
-            let snapshot = Self::backdrop_rect(paint, region, content, self.scale);
-            let margin = (snapshot.width - content.width).max(0.0) * 0.5;
-            if self.record {
-                // Before the layer's own target is declared: a capture is the parent's pixels.
-                self.plan.record_capture(
-                    ResourceSpec {
-                        role: Role::Capture,
-                        width: self.sw,
-                        height: self.sh,
-                        format: Format::Rgba16Float,
-                        mips,
-                    },
-                    u16::try_from(mips).unwrap_or(u16::MAX),
-                    snapshot,
-                );
-            }
-            self.copy_backdrop(enc_ptr, backdrop_slot, &snapshot, margin);
-            // The copy leaves the snapshot sharp and single-level; whatever the composite
-            // asked for beyond that is built here, while the layer is still the innermost.
-            self.prepare_backdrop(enc_ptr, backdrop_slot, mips);
-            Some(backdrop_slot)
-        } else {
-            None
-        };
+        let backdrop = backdrop_slot.inspect(|&slot| {
+            self.open_capture(CaptureOpen {
+                enc_ptr,
+                slot,
+                region,
+                content,
+                paint,
+                mips,
+                capture,
+            });
+        });
 
         if self.record {
             self.plan.record_layer(
