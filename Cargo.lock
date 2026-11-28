@@ -2308,6 +2308,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mask_lab"
+version = "0.2.0"
+dependencies = [
+ "riode-engine-wgpu",
+ "riode-primitives",
+ "riode-shared",
+ "tracing",
+]
+
+[[package]]
 name = "matchers"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

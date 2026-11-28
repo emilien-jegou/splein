@@ -155,6 +155,7 @@ impl ScenePassExecutor<'_> {
         .flatten()
         .map(|chain| chain.backdrop_sigma(&geo))
         .fold(0.0, f32::max)
+        .max(paint.mask.as_ref().map_or(0.0, |mask| mask.backdrop_sigma(&geo)))
             * dpr
     }
 

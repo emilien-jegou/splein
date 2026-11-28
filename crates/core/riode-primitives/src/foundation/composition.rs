@@ -3,7 +3,9 @@
 mod imports {
     pub(super) use crate::primitives::blend::BLEND_LIBRARY_WGSL;
     #[cfg(test)]
-    pub(super) use crate::primitives::{Fill, Glass, GlassBackend, Shape, Shadow, Squircle, Stroke};
+    pub(super) use crate::primitives::{
+        Fill, Glass, GlassBackend, MaskBand, MaskBox, MaskEllipse, Shape, Shadow, Squircle, Stroke,
+    };
 }
 
 use self::imports::*;
@@ -23,28 +25,16 @@ pub const ELEMENT_GEO_LANES: usize = 18;
 /// this number is how a frost drew the capture level's grid for three commits.
 pub use self::capture::CAPTURE_SIGMA;
 pub use self::capture::TAP_SPACING as CAPTURE_TAP_SPACING;
-pub use self::capture::{assert_band_limited, level_sigma_in_texels};
-
-/// The bind group a surface or overlay group's capture lives in.
-///
-/// The material path always binds group 0 (geo) and then the uniform buffer when the group
-/// declares uniforms, so the capture takes the group after them. One rule, shared with the
-/// pipeline that builds the layout, because a mismatch is a pipeline-layout error at first
-/// draw rather than anything the type system sees.
-#[must_use]
-pub fn capture_group(uniform_size: usize) -> u32 {
-    if uniform_size > 0 {
-        2
-    } else {
-        1
-    }
-}
+pub use self::capture::{accumulated_group, assert_band_limited, capture_group, level_sigma_in_texels};
 
 mod assembly;
 mod capture;
 
 #[path = "composition/lowering.rs"]
 mod lowering;
+
+#[path = "composition/masks.rs"]
+mod masks;
 
 #[path = "composition/prelude.rs"]
 mod prelude;
@@ -62,16 +52,6 @@ pub enum GroupPhase {
     Overlay,
     /// Composition of an isolated layer onto its parent.
     Composite,
-}
-
-/// The bind group a group's accumulated colour lives in, when it reads one.
-///
-/// It follows the capture: a group that begins from the previous group's output samples it in
-/// the group after whatever the capture took. `needs_capture` is the same flag that decided
-/// [`capture_group`], so the two cannot disagree about the layout.
-#[must_use]
-pub fn accumulated_group(uniform_size: usize, needs_capture: bool) -> u32 {
-    capture_group(uniform_size) + u32::from(needs_capture)
 }
 
 /// What a group starts its colour from.
@@ -177,24 +157,43 @@ pub fn compose_group(paint: &LayerPaint, phase: GroupPhase, group: usize) -> Com
     };
     let gamma = space == Space::Gamma;
     let approximations = declaration::approximations(passes);
+    let mask = masks::phase(paint, phase).filter(|_| last);
+    let mask_passes = mask
+        .map(riode::foundation::Mask::passes)
+        .unwrap_or_default();
     let reads_backdrop = passes
         .iter()
-        .any(|pass| pass.needs().backdrop.is_some() || !pass.blend_mode().is_normal());
-    let needs_capture = passes.iter().any(|pass| pass.needs().backdrop.is_some());
+        .any(|pass| pass.needs().backdrop.is_some() || !pass.blend_mode().is_normal())
+        || mask.is_some_and(riode::foundation::Mask::needs_capture);
+    let needs_capture = passes.iter().any(|pass| pass.needs().backdrop.is_some())
+        || mask.is_some_and(riode::foundation::Mask::needs_capture);
 
     let mut wgsl = String::with_capacity(4096);
     if passes.iter().any(|pass| !pass.blend_mode().is_normal()) || !landing.is_normal() {
         wgsl.push_str(BLEND_LIBRARY_WGSL);
         wgsl.push('\n');
     }
-    let total_uniform_size =
-        assembly::push_module_header(&mut wgsl, phase, gamma, input, needs_capture, &passes);
+    let total_uniform_size = assembly::push_module_header(
+        &mut wgsl,
+        phase,
+        gamma,
+        input,
+        needs_capture,
+        &passes,
+        &mask_passes,
+    );
     if gamma {
         wgsl.push_str(prelude::GAMMA_IN);
     }
     lowering::push_calls(&mut wgsl, &passes);
     if gamma {
         wgsl.push_str(prelude::GAMMA_OUT);
+    }
+    // The mask runs after the phase's own passes and before the epilogue: it cuts whatever the
+    // phase produced, including the gamma round trip's decoded colour.
+    if let Some(mask) = mask {
+        let lane = masks::lane_offset(total_uniform_size, mask);
+        masks::push(&mut wgsl, mask, passes.len(), lane);
     }
 
     match phase {
@@ -234,7 +233,12 @@ pub fn write_group_uniforms(
 ) -> usize {
     let all = passes_of(paint, phase);
     let bounds = group_bounds(paint, phase);
-    lowering::write_uniforms(&all[bounds[group].clone()], geo, buffer)
+    let written = lowering::write_uniforms(&all[bounds[group].clone()], geo, buffer);
+    let last = group + 1 == bounds.len();
+    if let (Some(mask), true) = (masks::phase(paint, phase), last) {
+        return masks::write_uniforms(mask, geo, buffer, written);
+    }
+    written
 }
 
 /// The pass count of each fusion group of a phase, in draw order.
@@ -338,37 +342,9 @@ mod scheduler_tests;
 mod naga_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::ELEMENT_GEO_LANES;
+#[path = "composition/mask_naga_tests.rs"]
+mod mask_naga_tests;
 
-    /// The emitted block carries the host's derived sigma.
-    ///
-    /// This used to guard a literal in two places. The number is now generated into the module
-    /// from `capture::CAPTURE_SIGMA`, so the check is that the generation still runs -- and that
-    /// the value it emits is one a level can be read at all: a level holding under sigma 1.5 of
-    /// its own texels reconstructs as its grid, which is what `frost 20` drew.
-    #[test]
-    fn the_lod_block_carries_the_derived_sigma() {
-        let block = super::prelude::lod_block();
-        assert!(
-            block.contains(&format!("const CAPTURE_SIGMA: f32 = {};", super::CAPTURE_SIGMA)),
-            "the lod block must declare CAPTURE_SIGMA as {}",
-            super::CAPTURE_SIGMA
-        );
-        assert!(
-            super::level_sigma_in_texels() >= 1.5,
-            "a capture level holds sigma {} of its own texels: a single-tap read draws the \
-             level's grid instead of a blur",
-            super::level_sigma_in_texels()
-        );
-    }
-
-    #[test]
-    fn element_geo_lane_count_matches_the_declared_struct() {
-        let prelude = super::prelude::PAYLOAD;
-        let start = prelude.find("struct ElementGeo").expect("ElementGeo declared");
-        let end = start + prelude[start..].find("};").expect("struct closed");
-        let lanes = prelude[start..end].lines().filter(|line| line.contains(": f32,")).count();
-        assert_eq!(lanes, ELEMENT_GEO_LANES);
-    }
-}
+#[cfg(test)]
+#[path = "composition/module_tests.rs"]
+mod module_tests;

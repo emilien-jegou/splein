@@ -47,6 +47,26 @@ impl ApplyGroupProp for BlendProp {
     }
 }
 
+/// Cuts the subtree by a mask (II.10.2): coverage that multiplies what the node paints.
+///
+/// The value is the mask itself rather than a single stage, because the boolean operators only
+/// mean anything as a combination: `mask={Mask::new(MaskBox::new(24.0)).subtract(MaskBand::new(0.6, 40.0))}`.
+#[derive(Clone, ViewProps)]
+#[prop(name = mask, order = 750, ctor = new, args = riode::foundation::Mask)]
+pub struct MaskProp(riode::foundation::Mask);
+
+impl MaskProp {
+    pub fn new(value: riode::foundation::Mask) -> Self {
+        Self(value)
+    }
+}
+
+impl ApplyGroupProp for MaskProp {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        paint.mask = Some(self.0);
+    }
+}
+
 /// Multiplies the alpha of the completed subtree.
 #[derive(Clone, ViewProps)]
 #[prop(name = opacity, order = 800, ctor = new, args = f32)]

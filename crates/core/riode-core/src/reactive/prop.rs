@@ -2,6 +2,7 @@
 
 use crate::foundation::BlendMode;
 use crate::foundation::Color;
+use crate::foundation::Mask;
 use crate::reactive::computed::Computed;
 use crate::reactive::context::Ctx;
 use crate::reactive::signal::Signal;
@@ -171,6 +172,12 @@ impl IntoPropValue<Color> for i32 {
 
 impl IntoPropValue<BlendMode> for BlendMode {
     fn into_prop_value(self) -> Prop<BlendMode> {
+        Prop::Static(self)
+    }
+}
+
+impl IntoPropValue<Mask> for Mask {
+    fn into_prop_value(self) -> Prop<Mask> {
         Prop::Static(self)
     }
 }

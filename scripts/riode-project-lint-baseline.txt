@@ -112,7 +112,6 @@ mod-imports	crates/core/riode-core/src/pipeline/compile/mod.rs
 mod-imports	crates/core/riode-elements/src/group/syntax/mod.rs
 mod-imports	crates/core/riode-elements/src/image/mod.rs
 mod-imports	crates/core/riode-elements/src/text/mod.rs
-mod-imports	crates/core/riode-primitives/src/primitives/blur/mod.rs
 module-import	crates/core/riode-core/src/app/config.rs
 module-import	crates/core/riode-core/src/app/painter.rs
 module-import	crates/core/riode-core/src/app/runner/adapters.rs
@@ -218,7 +217,6 @@ responsibility	crates/core/riode-facade/src/lib.rs
 responsibility	crates/core/riode-primitives/src/foundation/mod.rs
 responsibility	crates/core/riode-primitives/src/lib.rs
 responsibility	crates/core/riode-primitives/src/primitives/blur/mod.rs
-responsibility	crates/core/riode-primitives/src/primitives/glass/mod.rs
 responsibility	crates/core/riode-primitives/src/primitives/shadow/adapter.rs
 responsibility	crates/core/riode-primitives/src/primitives/shadow/api.rs
 responsibility	crates/core/riode-primitives/src/primitives/shadow/atlas.rs

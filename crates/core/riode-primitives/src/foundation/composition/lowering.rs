@@ -17,9 +17,22 @@ const SHADOW_UNIFORMS: &str = "\nstruct ShadowUniforms { color: vec4<f32>, param
 /// Emits each pass's own WGSL under a per-pass name, and returns the aligned uniform bytes
 /// the whole group needs.
 pub(super) fn push_declarations(wgsl: &mut String, passes: &[&dyn Pass]) -> usize {
+    push_indexed_declarations(wgsl, passes, 0)
+}
+
+/// [`push_declarations`] with the entry points numbered from `base`.
+///
+/// A mask's stages are emitted into the same module as the paint's passes, so their
+/// `pass_{i}_apply` names have to continue that numbering instead of restarting at zero.
+pub(super) fn push_indexed_declarations(
+    wgsl: &mut String,
+    passes: &[&dyn Pass],
+    base: usize,
+) -> usize {
     let mut total = 0;
     let mut declared_shadow = false;
-    for (idx, pass) in passes.iter().enumerate() {
+    for (offset, pass) in passes.iter().enumerate() {
+        let idx = base + offset;
         total += aligned(pass.uniform_size());
         let mut src = pass.wgsl().to_owned();
         if src.trim().is_empty() {
@@ -59,8 +72,20 @@ pub(super) fn push_uniform_declaration(wgsl: &mut String, binding: u32, total: u
 /// Emits one call per pass, each against the payload, with the pass's blend applied against
 /// what the previous passes wrote.
 pub(super) fn push_calls(wgsl: &mut String, passes: &[&dyn Pass]) {
-    let mut offset = 0;
-    for (idx, pass) in passes.iter().enumerate() {
+    push_indexed_calls(wgsl, passes, 0, 0);
+}
+
+/// [`push_calls`] with the entry points numbered from `base` and the uniform lane offset
+/// starting at `start` (in 16-byte lanes), which is where a mask's stages live.
+pub(super) fn push_indexed_calls(
+    wgsl: &mut String,
+    passes: &[&dyn Pass],
+    base: usize,
+    start: usize,
+) {
+    let mut offset = start;
+    for (index, pass) in passes.iter().enumerate() {
+        let idx = base + index;
         let size = pass.uniform_size();
         let src = pass.wgsl();
         // A pass with no body is a marker: `BlendMode` lands the chain, it does not paint.
@@ -83,15 +108,23 @@ pub(super) fn push_calls(wgsl: &mut String, passes: &[&dyn Pass]) {
 
 /// One pass invocation, with its uniform argument materialised the way the pass declares it.
 fn call(idx: usize, src: &str, size: usize, offset: usize) -> String {
+    call_with(idx, src, size, offset, "&payload")
+}
+
+/// One pass invocation against a named payload.
+///
+/// The name matters for a mask stage: it runs against a scratch copy, so calling it against
+/// `payload` would leave the paint untouched and read the paint's alpha back as its coverage.
+pub(super) fn call_with(idx: usize, src: &str, size: usize, offset: usize, payload: &str) -> String {
     if size == 0 {
-        return format!("pass_{idx}_apply(&payload);");
+        return format!("pass_{idx}_apply({payload});");
     }
     if let Some(name) = uniform_struct(src) {
         let args = (0..aligned(size) / 16)
             .map(|slot| format!("uniforms.data[{}]", offset + slot))
             .collect::<Vec<_>>()
             .join(", ");
-        return format!("let u_{idx} = {name}_{idx}({args});\n    pass_{idx}_apply(&payload, u_{idx});");
+        return format!("let u_{idx} = {name}_{idx}({args});\n    pass_{idx}_apply({payload}, u_{idx});");
     }
     if src.contains("uniforms: ShadowUniforms") {
         let layers = (0..12)
@@ -99,18 +132,18 @@ fn call(idx: usize, src: &str, size: usize, offset: usize) -> String {
             .collect::<Vec<_>>()
             .join(", ");
         return format!(
-            "pass_{idx}_apply(&payload, ShadowUniforms(uniforms.data[{offset}], uniforms.data[{}], uniforms.data[{}], array<vec4<f32>, 12>({layers})));",
+            "pass_{idx}_apply({payload}, ShadowUniforms(uniforms.data[{offset}], uniforms.data[{}], uniforms.data[{}], array<vec4<f32>, 12>({layers})));",
             offset + 1,
             offset + 2
         );
     }
     if src.contains("uniforms: StrokeUniforms") {
         return format!(
-            "pass_{idx}_apply(&payload, StrokeUniforms(uniforms.data[{offset}], uniforms.data[{}].x));",
+            "pass_{idx}_apply({payload}, StrokeUniforms(uniforms.data[{offset}], uniforms.data[{}].x));",
             offset + 1
         );
     }
-    format!("pass_{idx}_apply(&payload, uniforms.data[{offset}]);")
+    format!("pass_{idx}_apply({payload}, uniforms.data[{offset}]);")
 }
 
 /// Non-separable blend of one pass onto what the previous passes wrote.
@@ -165,6 +198,6 @@ pub(super) fn write_uniforms(passes: &[&dyn Pass], geo: &Geo, buffer: &mut [u8])
     offset
 }
 
-fn aligned(size: usize) -> usize {
+pub(super) fn aligned(size: usize) -> usize {
     (size + 15) & !15
 }

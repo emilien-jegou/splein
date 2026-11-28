@@ -15,7 +15,7 @@ fn surface_of(passes: Vec<Probe>) -> LayerPaint {
 }
 
 /// A rounded squircle with a fill and a rim: the shape of every card.
-fn card() -> LayerPaint {
+pub(super) fn card() -> LayerPaint {
     let mut paint = LayerPaint {
         shape: Some(Shape::superellipse(24.0, 4.0)),
         ..LayerPaint::default()

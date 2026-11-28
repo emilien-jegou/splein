@@ -15,6 +15,7 @@ pub(super) fn push_module_header(
     input: GroupInput,
     needs_capture: bool,
     passes: &[&dyn Pass],
+    mask: &[&dyn Pass],
 ) -> usize {
     wgsl.push_str(prelude::PAYLOAD);
     wgsl.push_str(edge_coverage::COVERAGE);
@@ -26,7 +27,8 @@ pub(super) fn push_module_header(
     if gamma {
         wgsl.push_str(prelude::SPACE_ADAPT);
     }
-    let total_uniform_size = lowering::push_declarations(wgsl, passes);
+    let total_uniform_size = lowering::push_declarations(wgsl, passes)
+        + lowering::push_indexed_declarations(wgsl, mask, passes.len());
     // The composite path already spends group 1 on the two textures and the sampler.
     let uniform_binding = match phase {
         GroupPhase::Composite => 3,

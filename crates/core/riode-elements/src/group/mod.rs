@@ -249,6 +249,7 @@ fn static_paint(
             _ => None,
         }),
         resolution: 0.0,
+        mask: None,
     };
     if !has_dyn_paint {
         apply_prop_entries(prop_entries, &mut paint);
@@ -771,6 +772,7 @@ impl GroupElement {
                     after_children: overlay_p.as_ref().map(|p| p.evaluate()),
                     composite: effect_p.as_ref().map(|p| p.evaluate()),
                     resolution: 0.0,
+                    mask: None,
                 };
                 apply_prop_entries(&prop_entries, &mut paint);
                 paint

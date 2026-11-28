@@ -38,6 +38,12 @@ pub struct LayerPaint {
     /// (a bilinear tap at these ratios, see II.7.5), and a node at anything other than `1.0`
     /// declares [`Approximation::ScaledNode`](crate::foundation::Approximation::ScaledNode).
     pub resolution: f32,
+    /// Coverage that multiplies this bundle's alpha when it lands (II.10.2).
+    ///
+    /// Evaluated in the same fragment as the paint, so it costs no pass and no target: the
+    /// composite phase applies it to the layer's whole content, and the surface phase to what
+    /// the node itself paints. `None` — the default — is no mask.
+    pub mask: Option<crate::foundation::Mask>,
 }
 
 impl LayerPaint {
@@ -75,7 +81,11 @@ impl LayerPaint {
                 .iter()
                 .fold(Outsets::ZERO, |insets, pass| insets.max(pass.reach(&geo).inset))
         });
-        chains.max(shape)
+        let mask = self
+            .mask
+            .as_ref()
+            .map_or(Outsets::ZERO, |mask| mask.sampling_insets(&geo));
+        chains.max(shape).max(mask)
     }
 
     /// The resolution this node's own layer is materialised at, `1.0` when unspecified.
@@ -128,7 +138,11 @@ impl LayerPaint {
             .shape
             .as_ref()
             .is_some_and(|s| s.passes().iter().any(|st| st.needs().backdrop.is_some()));
-        shape || self.chains().any(Chain::reads_backdrop)
+        let mask = self
+            .mask
+            .as_ref()
+            .is_some_and(|mask| mask.needs_capture());
+        shape || mask || self.chains().any(Chain::reads_backdrop)
     }
 
     /// Whether the bundle's own semantics demand offscreen isolation.
@@ -152,6 +166,7 @@ impl LayerPaint {
             && self.surface == other.surface
             && self.after_children == other.after_children
             && self.composite == other.composite
+            && self.mask == other.mask
     }
 
     /// The classes of input that can invalidate this bundle's output.
@@ -184,6 +199,7 @@ impl fmt::Debug for LayerPaint {
             .field("surface", &self.surface)
             .field("after_children", &self.after_children)
             .field("composite", &self.composite)
+            .field("mask", &self.mask)
             .finish()
     }
 }

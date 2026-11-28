@@ -66,3 +66,28 @@ pub fn assert_band_limited() {
         level_sigma_in_texels()
     );
 }
+
+/// The bind group a surface or overlay group's capture lives in.
+///
+/// The material path always binds group 0 (geo) and then the uniform buffer when the group
+/// declares uniforms, so the capture takes the group after them. One rule, shared with the
+/// pipeline that builds the layout, because a mismatch is a pipeline-layout error at first
+/// draw rather than anything the type system sees.
+#[must_use]
+pub fn capture_group(uniform_size: usize) -> u32 {
+    if uniform_size > 0 {
+        2
+    } else {
+        1
+    }
+}
+
+/// The bind group a group's accumulated colour lives in, when it reads one.
+///
+/// It follows the capture: a group that begins from the previous group's output samples it in
+/// the group after whatever the capture took. `needs_capture` is the same flag that decided
+/// [`capture_group`], so the two cannot disagree about the layout.
+#[must_use]
+pub fn accumulated_group(uniform_size: usize, needs_capture: bool) -> u32 {
+    capture_group(uniform_size) + u32::from(needs_capture)
+}
