@@ -65,16 +65,15 @@ impl ScenePassExecutor<'_> {
             return 1.0;
         }
         let declared = paint.resolution();
-        // Above device resolution the source holds *more* texels than the composite emits, so one
-        // bilinear tap would read every other texel and alias. A supersampled node needs the
-        // coverage-weighted box II.7.5 defines, which the plain composite does not carry — refusing
-        // is the only honest answer until that filter is wired.
-        if declared > 1.0 {
+        // Above a ratio of two the source holds more than three texels per axis for every device
+        // pixel, which the composite's box does not span; the declaration is refused rather than
+        // silently averaged over a narrower footprint than it asked for.
+        if declared > 2.0 {
             riode::runtime::frame_trace::event(
                 "layer.resolution",
                 format_args!(
                     "region={region:?} declared={declared} honored=false \
-                     reason=supersampling-needs-a-box-filter"
+                     reason=supersampling-above-2x"
                 ),
             );
             return 1.0;

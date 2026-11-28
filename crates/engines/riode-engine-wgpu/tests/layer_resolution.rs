@@ -95,6 +95,23 @@ fn seam_width(pixels: &[u8], left: [u8; 4], right: [u8; 4]) -> usize {
         .count()
 }
 
+/// Mean colour of a row over a column range, per channel.
+fn row_mean(pixels: &[u8], y: usize, from: usize, to: usize) -> [f64; 3] {
+    let mut sums = [0.0f64; 3];
+    let count = (to - from) as f64;
+    for x in from..to {
+        let px = pixel(pixels, x, y);
+        for channel in 0..3 {
+            sums[channel] += f64::from(px[channel]);
+        }
+    }
+    [
+        sums[0] / count,
+        sums[1] / count,
+        sums[2] / count,
+    ]
+}
+
 /// The same node at 1:1 and at half resolution, compared where the geometry has to agree.
 #[test]
 fn a_node_at_half_resolution_keeps_its_box_and_is_reconstructed() {
@@ -137,5 +154,53 @@ fn a_node_at_half_resolution_keeps_its_box_and_is_reconstructed() {
         filtered > sharp,
         "the seam is {filtered} px wide at half resolution against {sharp} at 1:1: the layer was \
          not materialised at the resolution it declared"
+    );
+}
+
+/// The same node at **twice** the device resolution: supersampled, then boxed back down.
+///
+/// Above device resolution the source holds more texels than the composite emits, so the read has
+/// to be the area average over the texels a device pixel covers. A bilinear tap there reads one
+/// texel in two and skips the rest — aliasing — and a point sample would place the seam half a
+/// texel off, which shows up as a *bias* in the average. That bias is what this measures: every
+/// other assertion here passes for a wrong filter too. That the declaration reached the target at
+/// all is pinned by `layer_ops::spec::tests`, which reads the texel count directly — pixels cannot
+/// tell a correct 2x composite from a 1:1 frame.
+#[test]
+fn a_node_at_double_resolution_is_boxed_back_without_bias() {
+    let whole = render(1.0);
+    let twice = render(2.0);
+
+    let (x, y, w, h) = BOX;
+    let mid_y = (y + h * 0.5) as usize;
+    let left = pixel(&whole, x as usize + 20, mid_y);
+    let right = pixel(&whole, (x + w) as usize - 20, mid_y);
+
+    // Placement and colour: the same plateaus, in the same box.
+    for (px, expected) in [
+        (x as usize + 20, left),
+        ((x + w) as usize - 20, right),
+    ] {
+        let got = pixel(&twice, px, mid_y);
+        assert!(
+            near(got, expected, 6),
+            "({px},{mid_y}) reads {got:?} at 2x against {expected:?} at 1:1"
+        );
+    }
+
+    // No bias: the average across the seam is the average of the same pixels, whatever the filter
+    // did with them. A point-sampled or aliased read moves it.
+    let from = (x + SEAM) as usize - 8;
+    let to = (x + SEAM) as usize + 8;
+    let native = row_mean(&whole, mid_y, from, to);
+    let supersampled = row_mean(&twice, mid_y, from, to);
+    let worst = (0..3)
+        .map(|channel| (native[channel] - supersampled[channel]).abs())
+        .fold(0.0f64, f64::max);
+    println!("seam mean: 1:1 {native:?}, 2x {supersampled:?}");
+    assert!(
+        worst <= 3.0,
+        "the 2x composite moved the seam's average colour by {worst:.1} codes: the box is not \
+         averaging the footprint it covers"
     );
 }

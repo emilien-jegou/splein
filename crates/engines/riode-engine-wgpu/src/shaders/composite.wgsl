@@ -77,15 +77,58 @@ fn sample_scaled(d: vec2<f32>, size: vec2<i32>) -> vec4<f32> {
     return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
 }
 
+/// The coverage-weighted box for a source that holds **more** texels than the composite emits
+/// (II.7.5's `Box` policy at a ratio above one, II.7.4's supersampled node).
+///
+/// This is not a refinement of the tap above: at a ratio of two the bilinear tap reads one texel
+/// per device pixel and skips the other half of the source, which is aliasing rather than
+/// supersampling. The correct read is the area average over the source texels the device pixel
+/// covers. The engine refuses ratios past two, so at most three texels per axis can be touched.
+fn sample_box(d: vec2<f32>, size: vec2<i32>) -> vec4<f32> {
+    let ratio = vec2<f32>(size) / max(src_rect.size, vec2<f32>(1.0));
+    let lo = (d - vec2<f32>(0.5)) * ratio;
+    let hi = (d + vec2<f32>(0.5)) * ratio;
+    let max_ix = size - vec2<i32>(1);
+    let first = vec2<i32>(floor(lo));
+    var acc = vec4<f32>(0.0);
+    var total = 0.0;
+    for (var j = 0; j < 3; j = j + 1) {
+        let iy = first.y + j;
+        let cy = f32(iy);
+        let wy = clamp(min(hi.y, cy + 1.0) - max(lo.y, cy), 0.0, 1.0);
+        if (wy <= 0.0) {
+            continue;
+        }
+        for (var i = 0; i < 3; i = i + 1) {
+            let ix = first.x + i;
+            let cx = f32(ix);
+            let wx = clamp(min(hi.x, cx + 1.0) - max(lo.x, cx), 0.0, 1.0);
+            if (wx <= 0.0) {
+                continue;
+            }
+            acc = acc + textureLoad(src_tex, clamp(vec2<i32>(ix, iy), vec2<i32>(0), max_ix), 0)
+                * (wx * wy);
+            total = total + wx * wy;
+        }
+    }
+    if (total <= 0.0) {
+        return textureLoad(src_tex, clamp(first, vec2<i32>(0), max_ix), 0);
+    }
+    return acc / total;
+}
+
 @fragment
 fn fs_main(in: Vout) -> @location(0) vec4<f32> {
     let size = vec2<i32>(textureDimensions(src_tex, 0));
     let d = in.pos.xy + vec2<f32>(ortho.ox, ortho.oy) - src_rect.origin;
     var px: vec4<f32>;
-    if (src_rect.size.x > 0.0) {
-        px = sample_scaled(d, size);
-    } else {
+    if (src_rect.size.x <= 0.0) {
+        // One texel per device pixel: the exact read this pipeline has always done.
         px = textureLoad(src_tex, clamp(vec2<i32>(floor(d)), vec2<i32>(0), size - vec2<i32>(1)), 0);
+    } else if (f32(size.x) > src_rect.size.x) {
+        px = sample_box(d, size);
+    } else {
+        px = sample_scaled(d, size);
     }
     return vec4<f32>(px.rgb * in.color.rgb, px.a * in.color.a);
 }

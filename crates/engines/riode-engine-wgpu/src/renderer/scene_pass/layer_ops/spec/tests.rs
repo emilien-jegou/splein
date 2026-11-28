@@ -87,16 +87,25 @@ fn a_resolution_is_honored_only_where_the_composite_can_reconstruct_it() {
         1.0
     );
 
-    // Above device resolution is refused, not silently approximated: the plain composite's
-    // one tap would alias a source that holds more texels than it emits.
+    // Above device resolution is honoured up to twice, where the composite's box spans the
+    // footprint, and refused past it rather than averaged over a narrower one.
     let supersampled = LayerPaint {
         resolution: 2.0,
         ..LayerPaint::default()
     };
     assert_eq!(
         ScenePassExecutor::layer_resolution(&supersampled, &region, false),
+        2.0,
+        "a 2x node still has a box filter that spans its footprint"
+    );
+    let too_fine = LayerPaint {
+        resolution: 2.5,
+        ..LayerPaint::default()
+    };
+    assert_eq!(
+        ScenePassExecutor::layer_resolution(&too_fine, &region, false),
         1.0,
-        "a 2x node was materialised at 2x without a box filter to read it back"
+        "2.5x was honoured without a box that reaches past three texels per axis"
     );
 
     // The target, not only the decision: half the texels over the same device rect.
@@ -104,6 +113,12 @@ fn a_resolution_is_honored_only_where_the_composite_can_reconstruct_it() {
     assert_eq!((target.width, target.height), (50, 25));
     assert_eq!((target.device_width, target.device_height), (100.0, 50.0));
     assert_eq!(target.resolution(), 0.5);
+    let supersampled = ScenePassExecutor::layer_target(&region, true, 1024, 760, 2.0);
+    assert_eq!((supersampled.width, supersampled.height), (200, 100));
+    assert_eq!(
+        (supersampled.device_width, supersampled.device_height),
+        (100.0, 50.0)
+    );
     let native = ScenePassExecutor::layer_target(&region, true, 1024, 760, 1.0);
     assert_eq!((native.width, native.height), (100, 50));
     assert!(!native.is_scaled(), "1:1 must not be a scaled target");
