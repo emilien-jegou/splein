@@ -73,8 +73,8 @@
 synthesis/*.md
 synthesis/wgpu/**/*.md
 
-# core dumps
-core.*
+# core dumps: `core.<pid>`, and never `core.rs`
+core.[0-9]*
 
 # Excluded crates build standalone and write their own lockfile
 crates/platforms/*/Cargo.lock

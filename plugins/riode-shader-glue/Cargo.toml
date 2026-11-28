@@ -16,7 +16,7 @@ name = "riode-shader-glue"
 path = "src/main.rs"
 
 [dependencies]
-naga = { version = "0.20", features = ["wgsl-in", "glsl-out"] }
+naga = { version = "30", features = ["wgsl-in", "glsl-out"] }
 
 [lints]
 workspace = true
