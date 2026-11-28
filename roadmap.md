@@ -1248,9 +1248,19 @@ whole container; and the staged `ElementGeo` carries `capture_origin=(40,20)`,
 defect is that the capture's *texels* do not hold what the parent's texels hold at a ratio other than
 one — somewhere between the copy and the bind. That is the row's first datum, and it is why the
 refusal stays: a declaration that silently produces the wrong pixels is the exact failure mode this
-section exists to prevent. The next move is a probe that reads the capture texture back *directly*
-at 0.5× rather than through a pass, which separates "the copy wrote the wrong texels" from "the
-sampler bound the wrong thing".
+section exists to prevent.
+
+Two probes since sharpen it, both with the same scratch fixture. An *identifiable* source — a pass
+painting `pos.x / 280` into the red channel — decodes the read directly: at 1:1 the child's zero-offset
+read is an identity (`x=90` returns source `90.5`), and at 0.5× it returns `source ≈ 14 + 0.52·x`, so
+the read resolves about half the distance the slot has texels for. The binding side is then excluded:
+a pass reporting `textureDimensions(backdrop_tex, 0)` and `capture_size()` as thresholds says the
+bound texture is ~120 texels wide and the pass believes it covers ~240 device px — both as designed,
+and both matching the staged `ElementGeo`. So the uv arithmetic and the bind are right, and what is
+wrong is what the capture's *texels* hold. The container's own composite of that same content is
+correct in the same frame, which leaves the copy — or *when* it runs relative to the container's own
+draws — as the suspect. The next move is a readback of the capture texture itself, which no pass can
+fake.
 
 *Also noted:* the roadmap's `BackdropBlur` no longer exists under that name; the pass that reads a
 blurred backdrop is `primitives::Blur` (sigma only) and the glass stack reads the chain through its
