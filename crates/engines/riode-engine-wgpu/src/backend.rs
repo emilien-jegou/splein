@@ -175,6 +175,18 @@ impl Backend for WgpuBackend {
             ),
         );
 
+        // The frame's rects go no further than this: a swapchain texture has no damage region to
+        // attach them to, so what gets presented is the whole surface. Said out loud rather than
+        // left to be rediscovered — the SHM backend (`riode-platform-wayland`) is the one that
+        // *can* hand rects onward, one `wl_surface::damage_buffer` per tile, and a reader
+        // comparing the two needs to know which half of II.5.5 they are looking at.
+        riode::runtime::frame_trace::event(
+            "present.whole",
+            format_args!(
+                "reason=swapchain-has-no-damage-region tiles=1 culled_by={}",
+                frame.damage.rects().len() + frame.extra_damage.len(),
+            ),
+        );
         let mut cull = riode::foundation::DamageRegion::new();
         for r in frame.damage.rects().iter().chain(frame.extra_damage.iter()) {
             cull.push(*r);

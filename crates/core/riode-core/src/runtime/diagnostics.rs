@@ -57,6 +57,12 @@ pub struct RendererCounters {
     pub uploaded_bytes: Option<u64>,
     pub chunk_cache_hits: Option<u64>,
     pub chunk_cache_misses: Option<u64>,
+    /// Draw calls the frame issued, of every kind that submits geometry or a blit.
+    ///
+    /// II.8's denominator: a merge or an instance is only a win against a number. Deliberately
+    /// separate from `scene_ops`, which counts the calls the *scene* asked for — the whole point
+    /// of batching is that the two differ.
+    pub draw_calls: Option<u64>,
     pub scene_ops: Option<u64>,
     pub rect_vertices: Option<u64>,
     pub glyph_vertices: Option<u64>,

@@ -23,6 +23,11 @@ pub struct EncodeCensus {
     pub pyramid_passes: u32,
     /// Layer snapshots copied out of a parent target.
     pub copies: u32,
+    /// Draw calls issued, of every kind that submits geometry or a blit.
+    ///
+    /// The denominator II.8 needs: a merge or an instance is only a win against a number, and
+    /// the number is how many draws the frame actually issues.
+    pub draws: u32,
     /// Effect draws issued.
     pub materials: u32,
     /// Layer or backdrop targets rebuilt because their size or depth changed.
@@ -61,6 +66,7 @@ impl EncodeCensus {
         self.passes += other.passes;
         self.pyramid_passes += other.pyramid_passes;
         self.copies += other.copies;
+        self.draws += other.draws;
         self.materials += other.materials;
         self.target_rebuilds += other.target_rebuilds;
         self.start_pass_ns += other.start_pass_ns;
@@ -96,6 +102,7 @@ thread_local! {
         passes: 0,
         pyramid_passes: 0,
         copies: 0,
+        draws: 0,
         materials: 0,
         target_rebuilds: 0,
         start_pass_ns: 0,
@@ -131,6 +138,13 @@ fn update(f: impl FnOnce(&mut EncodeCensus)) {
 pub(crate) fn pass() {
     if enabled() {
         update(|census| census.passes += 1);
+    }
+}
+
+/// A draw call was issued.
+pub(crate) fn draw() {
+    if enabled() {
+        update(|census| census.draws += 1);
     }
 }
 

@@ -5235,6 +5235,7 @@ fn collect_frame_samples(frame: &FrameRecord, samples: &mut BTreeMap<&'static st
     collect_optional!(renderer_chunk_cache_hits);
     collect_optional!(renderer_chunk_cache_misses);
     collect_optional!(renderer_scene_ops);
+    collect_optional!(renderer_draw_calls);
     collect_optional!(renderer_rect_vertices);
     collect_optional!(renderer_glyph_vertices);
     collect_optional!(renderer_image_vertices);

@@ -158,6 +158,7 @@ impl WgpuRenderer {
             uploaded_bytes: Some(upload_bytes as u64),
             chunk_cache_hits: Some(self.chunks.hits - cache_hits_before),
             chunk_cache_misses: Some(self.chunks.misses - cache_misses_before),
+            draw_calls: self.last_encode.map(|census| u64::from(census.draws)),
             scene_ops: Some(self.batch.ops.len() as u64),
             rect_vertices: Some(self.batch.rect_verts.len() as u64),
             glyph_vertices: Some(self.batch.glyph_verts.len() as u64),

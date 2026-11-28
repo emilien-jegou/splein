@@ -139,6 +139,7 @@ impl<'a> ScenePassExecutor<'a> {
         pass.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
         let src_offset = self.buffers.alloc_src_origin(child.origin).unwrap_or(0);
         pass.set_bind_group(1, &src.layer.composite_bg, &[src_offset]);
+        encode_census::draw();
         pass.draw(start..start + count, 0..1);
         let pass = p.take()?;
         // SAFETY: the pass is finished with before the encoder is reused.

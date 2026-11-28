@@ -213,6 +213,7 @@ impl<'a> MaterialRunner<'a> {
         // SAFETY: as above.
         unsafe {
             let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(&mut *pass);
+            encode_census::draw();
             pass_dyn.draw(0..6, 0..1);
         }
     }
