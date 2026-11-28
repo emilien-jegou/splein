@@ -10,6 +10,7 @@ mod imports {
     pub(super) use riode_primitives::GroupPhase;
     pub(super) use crate::renderer::buffers::StagingBuffers;
     pub(super) use crate::renderer::layers::LayerTarget;
+    pub(super) use super::{CaptureRect, MaterialRunner};
     pub(super) use riode::foundation::{LayerPaint, Point, ResolvedRect};
 }
 
@@ -32,8 +33,20 @@ mod surface;
 #[derive(Clone, Copy)]
 pub(crate) struct Capture<'a> {
     pub view: &'a wgpu::TextureView,
+    pub rect: CaptureRect,
+}
+
+/// A capture as the shader's uniform states it: its device-space rect, and the grid its texels
+/// were materialised on.
+///
+/// The two are independent: the rect turns an absolute position into a uv, the ratio turns a
+/// pass's device-px radius into a level of the chain the capture carries. A capture is a copy of
+/// its parent target, so the ratio is that target's resolution.
+#[derive(Clone, Copy)]
+pub(crate) struct CaptureRect {
     pub origin: Point,
     pub extent: (u32, u32),
+    pub ratio: f32,
 }
 
 /// Draw inputs shared by the surface and overlay phases.

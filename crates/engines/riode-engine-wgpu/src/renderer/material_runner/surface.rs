@@ -98,10 +98,13 @@ impl<'a> MaterialRunner<'a> {
             self.origin.y,
             // The capture as a region: origin and extent, or a 1x1 dummy when this group
             // samples nothing.
-            capture.map_or(0.0, |c| c.origin.x),
-            capture.map_or(0.0, |c| c.origin.y),
-            capture.map_or(1.0, |c| c.extent.0 as f32),
-            capture.map_or(1.0, |c| c.extent.1 as f32),
+            capture.map_or(0.0, |c| c.rect.origin.x),
+            capture.map_or(0.0, |c| c.rect.origin.y),
+            capture.map_or(1.0, |c| c.rect.extent.0 as f32),
+            capture.map_or(1.0, |c| c.rect.extent.1 as f32),
+            // One texel per device pixel when nothing is bound: a capture that does not exist
+            // cannot shift any level.
+            capture.map_or(1.0, |c| c.rect.ratio),
         ];
         self.buffers
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));

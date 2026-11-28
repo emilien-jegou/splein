@@ -5,6 +5,10 @@ use super::super::imports::*;
 use super::super::layer_trace::{BackdropCopyTrace, TargetTrace};
 use super::super::{CaptureJoin, ScenePassExecutor};
 
+#[path = "backdrop/window.rs"]
+mod window;
+use window::capture_window;
+
 /// What opening a layer's capture needs.
 pub(crate) struct CaptureOpen<'a> {
     pub(crate) enc_ptr: *mut wgpu::CommandEncoder,
@@ -72,6 +76,19 @@ impl<'a> ScenePassExecutor<'a> {
         self.capture.captured(depth, slot, rect, mips);
     }
 
+    /// The target the layer being opened captures: the innermost open layer's content, or the
+    /// surface at the root.
+    ///
+    /// A capture is not its own thing — it *is* this target, copied. It therefore takes the
+    /// parent's texel count, its origin and its resolution, and a parent that declared one hands
+    /// that ratio to everything the child samples.
+    pub(super) fn capture_parent(&self) -> LayerTarget {
+        self.layers.stack.last().map_or_else(
+            || LayerTarget::surface(self.sw, self.sh),
+            |layer| layer.target,
+        )
+    }
+
     pub(super) fn copy_backdrop(
         &self,
         enc_ptr: *mut wgpu::CommandEncoder,
@@ -87,32 +104,14 @@ impl<'a> ScenePassExecutor<'a> {
             }),
             None => &self.gpu.persistent,
         };
-        let parent = self.layers.stack.last().map_or_else(
-            || LayerTarget::surface(self.sw, self.sh),
-            |layer| layer.target,
-        );
+        let parent = self.capture_parent();
         let backdrop = &self.layers.backdrops[backdrop_slot];
-        let sx = (region.x - parent.origin.x)
-            .max(0.0)
-            .min(parent.width as f32) as u32;
-        let sy = (region.y - parent.origin.y)
-            .max(0.0)
-            .min(parent.height as f32) as u32;
-        let dx = (region.x - backdrop.origin.x)
-            .max(0.0)
-            .min(backdrop.width as f32) as u32;
-        let dy = (region.y - backdrop.origin.y)
-            .max(0.0)
-            .min(backdrop.height as f32) as u32;
-        let width = (region.width.max(0.0) as u32)
-            .min(parent.width.saturating_sub(sx))
-            .min(backdrop.width.saturating_sub(dx));
-        let height = (region.height.max(0.0) as u32)
-            .min(parent.height.saturating_sub(sy))
-            .min(backdrop.height.saturating_sub(dy));
-        if width == 0 || height == 0 {
+        let Some(window) = capture_window(region, parent, (backdrop.width, backdrop.height))
+        else {
             return;
-        }
+        };
+        let (width, height) = window.extent;
+        let (dx, dy) = window.origin;
         if riode::runtime::frame_trace::enabled() {
             TargetTrace {
                 layers: self.layers,
@@ -141,7 +140,11 @@ impl<'a> ScenePassExecutor<'a> {
                 wgpu::TexelCopyTextureInfo {
                     texture: parent_tex,
                     mip_level: 0,
-                    origin: wgpu::Origin3d { x: sx, y: sy, z: 0 },
+                    origin: wgpu::Origin3d {
+                        x: window.origin.0,
+                        y: window.origin.1,
+                        z: 0,
+                    },
                     aspect: wgpu::TextureAspect::All,
                 },
                 wgpu::TexelCopyTextureInfo {

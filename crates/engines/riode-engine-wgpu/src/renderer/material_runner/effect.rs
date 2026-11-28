@@ -1,7 +1,6 @@
 use bon::bon;
 
 use super::imports::*;
-use super::MaterialRunner;
 
 #[bon]
 impl<'a> MaterialRunner<'a> {
@@ -18,10 +17,9 @@ impl<'a> MaterialRunner<'a> {
         count: u32,
         /// Device-space origin of the source layer target.
         src_origin: Point,
-        /// Device-space rect of the capture `dst_view` addresses. A capture is a region, so
-        /// its origin is what turns an absolute position into a texel of it.
-        capture_origin: Point,
-        capture_extent: (u32, u32),
+        /// The capture `dst_view` addresses, and the grid it was materialised on: its rect turns
+        /// an absolute position into a texel of it, its ratio into a level of its chain.
+        capture: CaptureRect,
         /// Dynamic ortho slot for the parent target.
         parent_ortho: u32,
         /// Which fusion group of the chain this is, and where the one before it landed.
@@ -52,7 +50,7 @@ impl<'a> MaterialRunner<'a> {
                 &composed,
                 (start, count),
                 src_origin,
-                (capture_origin, capture_extent),
+                capture,
                 group,
             )
         else {
@@ -107,7 +105,7 @@ impl<'a> MaterialRunner<'a> {
         composed: &riode_primitives::ComposedGroup,
         quads: (u32, u32),
         src_origin: Point,
-        capture: (Point, (u32, u32)),
+        capture: CaptureRect,
         group: usize,
     ) -> Option<(u32, u32)> {
         let (start, count) = quads;
@@ -127,10 +125,11 @@ impl<'a> MaterialRunner<'a> {
             region.height,
             src_origin.x,
             src_origin.y,
-            capture.0.x,
-            capture.0.y,
-            capture.1 .0 as f32,
-            capture.1 .1 as f32,
+            capture.origin.x,
+            capture.origin.y,
+            capture.extent.0 as f32,
+            capture.extent.1 as f32,
+            capture.ratio,
         ];
         self.buffers
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));

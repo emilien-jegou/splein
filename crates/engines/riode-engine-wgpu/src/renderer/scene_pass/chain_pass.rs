@@ -103,6 +103,7 @@ impl<'a> ScenePassExecutor<'a> {
             sw: target.width,
             sh: target.height,
             origin: target.origin,
+            device_extent: (target.device_width, target.device_height),
             src_origin_buf: &self.buffers.src_origin_buf,
             mips: 0,
             mip: None,

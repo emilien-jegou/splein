@@ -10,10 +10,10 @@ pub(super) struct CompositeChain<'a> {
     pub paint: &'a LayerPaint,
     /// The layer's own content: what the first group starts from.
     pub src_view: &'a wgpu::TextureView,
-    /// The parent capture this layer owns, and its rect.
+    /// The parent capture this layer owns: the view the group binds, and the rect and grid the
+    /// uniform states for it.
     pub capture_view: &'a wgpu::TextureView,
-    pub capture_origin: Point,
-    pub capture_extent: (u32, u32),
+    pub capture: CaptureRect,
     pub start: u32,
     pub count: u32,
     pub child: LayerTarget,
@@ -94,8 +94,7 @@ pub(super) fn run<'p>(
             .start(draw.start)
             .count(draw.count)
             .src_origin(draw.child.origin)
-            .capture_origin(draw.capture_origin)
-            .capture_extent(draw.capture_extent)
+            .capture(draw.capture)
             .parent_ortho(ortho)
             .group(group)
             .maybe_accumulated(accumulated)

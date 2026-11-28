@@ -37,6 +37,26 @@ fn the_chain_reaches_the_declared_radius() {
     );
 }
 
+/// A coarse capture reaches the same device radius in fewer levels, not in more.
+///
+/// `backdrop_mips` is stated in capture texels, so the caller converts: a capture under a parent
+/// at half resolution holds a level every *two* device pixels, and the level a device radius
+/// lands on is one lower. Converting the sigma and not the level, or neither, is what would
+/// silently widen every blur under a resolved parent.
+#[test]
+fn a_coarse_capture_reaches_the_same_radius_in_fewer_levels() {
+    for sigma in [8.0f32, 16.0, 32.0] {
+        let native = ScenePassExecutor::backdrop_mips(1024, 760, sigma);
+        let half = ScenePassExecutor::backdrop_mips(1024, 760, sigma * 0.5);
+        assert_eq!(
+            half,
+            native - 1,
+            "sigma {sigma} device px needs {native} levels at one texel per pixel and {half} at \
+             half: a capture on a coarser grid halves the levels, it does not add one"
+        );
+    }
+}
+
 /// A declared resolution sizes the target and only reaches the plain composite.
 ///
 /// The decision is a refusal with a reason, not a silent clamp: a composite chain samples its
@@ -52,7 +72,7 @@ fn a_resolution_is_honored_only_where_the_composite_can_reconstruct_it() {
         ..LayerPaint::default()
     };
     assert_eq!(
-        ScenePassExecutor::layer_resolution(&plain, &region, false),
+        ScenePassExecutor::layer_resolution(&plain, &region, true),
         0.5,
         "a plain composite states its filter, so the node may declare its own resolution"
     );
@@ -61,30 +81,32 @@ fn a_resolution_is_honored_only_where_the_composite_can_reconstruct_it() {
         ..plain.clone()
     };
     assert_eq!(
-        ScenePassExecutor::layer_resolution(&chained, &region, false),
+        ScenePassExecutor::layer_resolution(&chained, &region, true),
         1.0,
         "a composite chain still assumes one texel per device pixel"
     );
     // An unspecified resolution is device resolution, however the field was left.
     assert_eq!(
-        ScenePassExecutor::layer_resolution(&LayerPaint::default(), &region, false),
+        ScenePassExecutor::layer_resolution(&LayerPaint::default(), &region, true),
         1.0
     );
-    // A layer holding another layer cannot be scaled under it either: the child's backdrop
-    // snapshot is a copy, and a copy does not resample.
-    assert_eq!(
-        ScenePassExecutor::layer_resolution(&plain, &region, true),
-        1.0
-    );
-    // A backdrop reader samples a surface-sized capture in absolute device px, and its
-    // snapshot is a copy out of the parent.
+    // A backdrop reader is honoured: what it *samples* is the parent's capture on the parent's
+    // grid, so the ratio it declares is its own fragment grid and nothing about it is a copy.
     let reader = LayerPaint {
         surface: Some(Chain::from(riode_primitives::primitives::Blur::new(8.0))),
         ..plain.clone()
     };
     assert_eq!(
-        ScenePassExecutor::layer_resolution(&reader, &region, false),
-        1.0
+        ScenePassExecutor::layer_resolution(&reader, &region, true),
+        0.5,
+        "a reader's own resolution does not change the capture it reads"
+    );
+    // A target with no grid of its own to shrink: the declaration is refused rather than dropped,
+    // which is the whole point of deciding it here instead of in `layer_target`.
+    assert_eq!(
+        ScenePassExecutor::layer_resolution(&plain, &region, false),
+        1.0,
+        "a surface-sized target cannot hold a smaller grid, so it must not claim to"
     );
 
     // Above device resolution is honoured up to twice, where the composite's box spans the
@@ -94,7 +116,7 @@ fn a_resolution_is_honored_only_where_the_composite_can_reconstruct_it() {
         ..LayerPaint::default()
     };
     assert_eq!(
-        ScenePassExecutor::layer_resolution(&supersampled, &region, false),
+        ScenePassExecutor::layer_resolution(&supersampled, &region, true),
         2.0,
         "a 2x node still has a box filter that spans its footprint"
     );
@@ -103,7 +125,7 @@ fn a_resolution_is_honored_only_where_the_composite_can_reconstruct_it() {
         ..LayerPaint::default()
     };
     assert_eq!(
-        ScenePassExecutor::layer_resolution(&too_fine, &region, false),
+        ScenePassExecutor::layer_resolution(&too_fine, &region, true),
         1.0,
         "4.5x was honoured without a box that reaches past five texels per axis"
     );
@@ -114,7 +136,7 @@ fn a_resolution_is_honored_only_where_the_composite_can_reconstruct_it() {
             ..LayerPaint::default()
         };
         assert_eq!(
-            ScenePassExecutor::layer_resolution(&paint, &region, false),
+            ScenePassExecutor::layer_resolution(&paint, &region, true),
             honoured,
             "{honoured}x is inside the box the composite spans and was refused"
         );

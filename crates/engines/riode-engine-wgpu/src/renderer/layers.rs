@@ -128,6 +128,10 @@ pub(crate) struct FilterSlotSpec<'a> {
     pub sw: u32,
     pub sh: u32,
     pub origin: Point,
+    /// Device-space extent the slot's texels span. `(sw, sh)` for a target at one texel per
+    /// device pixel; smaller for a node that declared a resolution, and for a capture, which
+    /// spans its parent's device rect on the parent's grid.
+    pub device_extent: (f32, f32),
     pub src_origin_buf: &'a wgpu::Buffer,
     /// Extra mip levels above 0 to allocate, already capped by [`max_mips`].
     pub mips: u32,

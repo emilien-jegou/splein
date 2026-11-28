@@ -20,6 +20,7 @@ pub(crate) struct CachedSlotSpec<'a> {
     pub(crate) sw: u32,
     pub(crate) sh: u32,
     pub(crate) origin: Point,
+    pub(crate) device_extent: (f32, f32),
     pub(crate) src_origin_buf: &'a wgpu::Buffer,
 }
 
@@ -50,6 +51,7 @@ impl LayerPool {
                 sw: spec.sw,
                 sh: spec.sh,
                 origin: spec.origin,
+                device_extent: spec.device_extent,
                 src_origin_buf: spec.src_origin_buf,
                 mips: 0,
                 mip: None,

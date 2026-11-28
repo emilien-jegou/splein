@@ -18,8 +18,7 @@ pub(crate) struct CompositeEnd<'a> {
 struct CompositeSources<'a> {
     layer: &'a crate::renderer::layers::LayerSlot,
     capture: &'a wgpu::TextureView,
-    origin: Point,
-    extent: (u32, u32),
+    rect: CaptureRect,
 }
 
 /// A `&LayerPool`-shaped helper rather than a method: the composite draws with the layer
@@ -32,8 +31,21 @@ fn sources<'a>(layers: &'a LayerPool, open: &OpenLayer, child: LayerTarget) -> O
     Some(CompositeSources {
         layer,
         capture: capture.map_or(&layer.view, |slot| &slot.view),
-        origin: capture.map_or(child.origin, |slot| slot.origin),
-        extent: capture.map_or((child.width, child.height), |slot| (slot.width, slot.height)),
+        // Device space in both arms: the child's own extent when it holds no snapshot, the
+        // snapshot's when it does -- a snapshot of a resolved parent covers its rect in fewer
+        // texels, and what a pass needs is the rect.
+        rect: capture.map_or_else(
+            || CaptureRect {
+                origin: child.origin,
+                extent: (child.device_width as u32, child.device_height as u32),
+                ratio: child.resolution(),
+            },
+            |slot| CaptureRect {
+                origin: slot.origin,
+                extent: (slot.device_extent.0 as u32, slot.device_extent.1 as u32),
+                ratio: slot.resolution(),
+            },
+        ),
     })
 }
 
@@ -130,8 +142,7 @@ impl<'a> ScenePassExecutor<'a> {
                     paint,
                     src_view: &src.layer.view,
                     capture_view: src.capture,
-                    capture_origin: src.origin,
-                    capture_extent: src.extent,
+                    capture: src.rect,
                     start,
                     count,
                     child,

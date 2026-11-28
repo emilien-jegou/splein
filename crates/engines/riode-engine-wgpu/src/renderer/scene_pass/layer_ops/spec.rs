@@ -48,18 +48,27 @@ impl ScenePassExecutor<'_> {
     ///
     /// A declaration is honoured only where the engine can *reconstruct* it: the plain composite
     /// states its filter (a bilinear tap over the source's own texel grid), so the node renders
-    /// small and the composite upsamples. Three paths still assume one texel per device pixel and
+    /// small and the composite upsamples. One path still assumes one texel per device pixel, and
     /// a declaration there is *refused with a reason* in the trace rather than silently
-    /// misapplied:
+    /// misapplied: a composite chain, whose passes sample the content inside their own
+    /// coordinate space.
     ///
-    /// - a composite chain, whose passes sample the content inside their own coordinate space;
-    /// - a backdrop reader, whose passes sample a surface-sized capture in absolute device px and
-    ///   whose snapshot is a copy out of the parent;
-    /// - a layer holding another layer, whose own backdrop snapshot is that same copy.
+    /// - a target that is not region-sized, which has nowhere to put a smaller grid: its extent is
+    ///   the surface's, and the ratio would be dropped on the floor.
+    ///
+    /// A backdrop reader and a layer holding another layer used to be refused on their own,
+    /// because both rest on a capture being a texel-for-texel copy out of the parent and a copy
+    /// cannot resample. Both are honoured now: the capture *is* the parent target, so it sits on
+    /// the parent's own grid (`ensure_layer_slot`), the copy is an identity in that grid
+    /// (`copy_backdrop`), and `blur_lod` crosses a device-px radius into it. A resolved parent
+    /// therefore hands its ratio down rather than making the copy impossible. What still refuses a
+    /// nested layer is `region_sized_layers`, which forces a parent holding a backdrop reader back
+    /// to a surface-sized target — and the guard below is the honest statement of that, rather
+    /// than a second copy of its rules.
     pub(crate) fn layer_resolution(
         paint: &LayerPaint,
         region: &ResolvedRect,
-        contains_layers: bool,
+        region_sized: bool,
     ) -> f32 {
         if !paint.declares_resolution() {
             return 1.0;
@@ -78,12 +87,10 @@ impl ScenePassExecutor<'_> {
             );
             return 1.0;
         }
-        let refusal = if !paint.composite.as_ref().is_none_or(|chain| chain.is_empty()) {
+        let refusal = if paint.composite.as_ref().is_some_and(|chain| !chain.is_empty()) {
             Some("composite-chain")
-        } else if paint.reads_backdrop() {
-            Some("backdrop-reader")
-        } else if contains_layers {
-            Some("nested-layer")
+        } else if !region_sized {
+            Some("surface-sized-target")
         } else {
             None
         };
@@ -163,20 +170,42 @@ impl ScenePassExecutor<'_> {
 
     /// Chain depth a `sw x sh` device-px capture needs in order to serve `sigma_px`.
     ///
-    /// Level `k` represents `CAPTURE_SIGMA * 2^(k-1)` device px, so `blur_lod(sigma)` lands on
-    /// level `1 + log2(sigma / CAPTURE_SIGMA)` and the chain has to reach its ceiling. It is
+    /// Level `k` represents `CAPTURE_SIGMA * 2^(k-1)` capture texels, so `blur_lod(sigma)` lands
+    /// on level `1 + log2(sigma_texels / CAPTURE_SIGMA)` and the chain has to reach its ceiling.
+    /// `sigma_texels` is the radius in the capture's own grid, not in device px — see
+    /// [`Self::capture_mips`] for the conversion, which is the wrong way round with no ratio. It
+    /// is
     /// capped by the capture's own halving limit rather than by the layer region's — the
     /// snapshot keeps surface dimensions while the content target may be region-sized, so
     /// sizing the chain off the region stopped it short of the radii the surface could carry
     /// (and short of its deepest level, which is what a caller wanting the capture's mean
     /// reads; a 484 px-wide card on a 1024 px surface got 9 levels for a 4-level-deep
     /// texture).
-    pub(crate) fn backdrop_mips(sw: u32, sh: u32, sigma_px: f32) -> u32 {
-        if sigma_px <= riode_primitives::CAPTURE_SIGMA {
+    pub(crate) fn backdrop_mips(sw: u32, sh: u32, sigma_texels: f32) -> u32 {
+        if sigma_texels <= riode_primitives::CAPTURE_SIGMA {
             return 0;
         }
-        let levels = 1.0 + (sigma_px / riode_primitives::CAPTURE_SIGMA).log2();
+        let levels = 1.0 + (sigma_texels / riode_primitives::CAPTURE_SIGMA).log2();
         (levels.ceil().max(0.0) as u32).min(crate::renderer::layers::max_mips(sw, sh))
+    }
+
+    /// Levels the capture of this layer's parent needs for the radii this paint asks for.
+    ///
+    /// Both arguments are the *capture's*, because that is what the chain is built from: a
+    /// capture is the parent target copied, so it carries the parent's texel count and the
+    /// parent's resolution. A pass states its radius in device px, and a level of the chain
+    /// doubles in capture texels, so the radius crosses over here — the same conversion
+    /// `blur_lod` makes in the shader, made once for the allocation it sizes.
+    pub(crate) fn capture_mips(&self, paint: &LayerPaint, content: &ResolvedRect) -> u32 {
+        if !Self::layer_needs_backdrop(paint) {
+            return 0;
+        }
+        let parent = self.capture_parent();
+        Self::backdrop_mips(
+            parent.width,
+            parent.height,
+            Self::backdrop_sigma(paint, content, self.scale) * parent.resolution(),
+        )
     }
 
     /// Whether a layer containing this paint must capture its parent.
@@ -208,21 +237,26 @@ impl ScenePassExecutor<'_> {
             sw,
             sh,
             origin: target.origin,
+            device_extent: (target.device_width, target.device_height),
             src_origin_buf: &self.buffers.src_origin_buf,
             mips: 0,
             mip: None,
         });
         encode_census::record(started, encode_census::targets_sink);
         let backdrop = needs_backdrop.then(|| {
-            // The snapshot keeps surface dimensions and origin: backdrop effects sample it in
-            // absolute device coordinates, while the content target may be region-sized.
+            // A capture is a *copy of the parent target*, so it is materialised on the parent's
+            // own grid: same texel count, same origin, same device extent. That is what makes
+            // the copy an identity in texel space, and it is why a parent that declared a
+            // resolution hands its ratio down to everything the child samples.
+            let capture = self.capture_parent();
             self.layers.acquire_backdrop(FilterSlotSpec {
                 device: &self.gpu.device,
                 filter_layout: &self.pipes.filter_layout,
                 slot: self.layers.stack.len(),
-                sw: self.sw,
-                sh: self.sh,
-                origin: Point::new(0.0, 0.0),
+                sw: capture.width,
+                sh: capture.height,
+                origin: capture.origin,
+                device_extent: (capture.device_width, capture.device_height),
                 src_origin_buf: &self.buffers.src_origin_buf,
                 mips,
                 mip: Some(MipBindings {

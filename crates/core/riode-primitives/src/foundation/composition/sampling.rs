@@ -18,8 +18,15 @@ const CAPTURE_SIGMA: f32 = {sigma};
 /// Level 0 is the *sharp* capture, so a pass states the blur it wants and gets it. Each level
 /// is band-limited to its own grid, which is what makes one tap of it a Gaussian rather than a
 /// piecewise-linear reconstruction that shows the level's texels.
+///
+/// A pass states its radius in *device* px, and the chain doubles in *capture texels*, so the
+/// radius crosses over here through `geo.capture_ratio`. Without it a capture under a parent
+/// that declared a resolution would land one level per doubling of that ratio away from the
+/// level the pass asked for -- a `0.5x` parent doubles every level index for free, and a 20 px
+/// frost would come out as a 40 px one.
 fn blur_lod(sigma_px: f32) -> f32 {{
-    return max(0.0, 1.0 + log2(max(sigma_px, 0.001) / CAPTURE_SIGMA));
+    let sigma_texels = max(sigma_px, 0.001) * max(geo.capture_ratio, 1e-6);
+    return max(0.0, 1.0 + log2(sigma_texels / CAPTURE_SIGMA));
 }}
 
 /// The level an *anisotropic* footprint reads at: the minor extent decides.

@@ -1199,30 +1199,42 @@ dilation — is a new implementation of the same contract, not a new stage in th
 pin it: the module is valid WGSL at the spacing the level map derives `CAPTURE_SIGMA` from, and
 that spacing is odd and at least 3 (the band-limit argument, now checked rather than commented).
 
-*Still open, and why it is not free.* `Filter` as a *declared value* — footprint (today:
-`Pass::backdrop_sigma`), output resolution, boundary behaviour — is not there yet, because the last
-two are not engine-side switches: the level map is a single `blur_lod(sigma)` in the group prelude
-that assumes level 0 *is* the capture, so a filter materialised at 0.5× shifts every level index
-and the pass's own `sigma` has to be read in the chain's texels, not the capture's; and a boundary
-policy is only meaningful once a filter is allowed to sample past the capture's own rect, which is
-what the capture outset exists to prevent today. Each needs the level map carried in the group
-uniform and a test that a coarse chain still lands on the level the pass asked for. Until then a
-`Filter` type with `resolution` and `boundary` fields would be a declaration nothing honours, which
-is the failure mode this section exists to avoid.
+*Landed: the capture is the parent target.* The three parts above, in the order they had to land.
+A capture is no longer a surface-sized snapshot pinned to the surface origin — it **is** the parent
+target, copied: same texel count, same origin, same device extent (`ensure_layer_slot`), so the copy
+is an identity in texel space. Source and destination share one grid, a window is one subtraction
+and one `LayerSlot::resolution()` scale, and an offset means the same texel on both sides
+(`backdrop/window.rs`, `capture_window`). The ratio travels with the slot and reaches the shader as
+one more `ElementGeo` lane (`capture_ratio`), so `blur_lod` converts a pass's device-px radius into
+the chain's own texels, and `capture_mips` makes the same conversion once for the levels it
+allocates — the level map *is* carried in the group uniform now, which is what this section said it
+would take.
 
-*Found by reading, before any of that is built: the copy cannot change ratio, so the slot has
-to adopt it.* `copy_backdrop` clamps with `parent.width`/`parent.height`, which are the parent
-target's **texels**, as if they were device pixels, and hands device-space offsets to a
-texel-indexed `copy_texture_to_texture` (`LayerTarget` carries both sizes for exactly this reason —
-`layers.rs:22-59`). At a ratio of 1 that is invisible; at any other ratio, and II.7.4 honours 0.5×
-through 4×, a backdrop-reading child under a resolved parent gets a capture from the wrong window.
-The naive repair — scale the source window by `parent.resolution()` — runs straight into the API:
-`copy_texture_to_texture` requires source and destination extents to match, so a 1:1 copy *cannot*
-turn device pixels into parent texels. The backdrop slot therefore has to be materialised on the
-parent's own texel grid and record the parent's ratio (`origin`/extent already travel to the
-materials as device space, so the mapping survives), and only then does the level map get an offset
-to carry. That is one change in three parts — copy, slot ratio, `blur_lod` offset — and it is the
-order they have to land in.
+Two consequences. A resolved parent hands its ratio down to everything its children sample. And the
+two refusals that existed to protect the copy — `backdrop-reader`, `nested-layer` — are gone, replaced
+by one guard on the *actual* condition: `region_sized` (`surface-sized-target`), because a layer
+forced to a surface-sized target has nowhere to put a smaller grid and a declaration there would be
+dropped on the floor. That guard subsumes `layer_contains_layers`, which is deleted.
+
+The gates, one per claim. `capture_window`'s unit tests pin the property the old arithmetic did not
+have — the same device region occupies `q` texels per device pixel, so a `0.5x` parent fills a
+quarter of its capture, from the right pixels — plus the clamp to the capture as well as to the
+parent, and that a region outside the parent covers nothing.
+`a_coarse_capture_reaches_the_same_radius_in_fewer_levels` pins the host half of the level map and
+`the_level_map_scales_by_the_capture_ratio` the generated shader half.
+`tests/capture_resolution.rs` is the frame: a layer at 0.5× reading the capture 40 px to its right
+must put the seam where the 1:1 layer puts it, which fails if an absolute position is divided by a
+texel count instead of by the rect it covers.
+
+*What is still open, and what is dormant.* `boundary` is the one part of the declared `Filter` value
+that is still missing, and it is still blocked on the same thing: a boundary policy only means
+something once a filter may sample past the capture's own rect, which the capture outset exists to
+prevent. And a *nested* resolved parent is still refused — not by the copy any more, but by
+`region_sized_layers`, which forces a parent that holds a backdrop reader back to a surface-sized
+target. So a coarse capture is reachable from no op stream today: the level map's two halves are
+pinned, but the end-to-end path through a real frame is dormant until that rule is revisited. Say it
+plainly rather than implying the coarse chain is measured: what is measured is the conversion, not
+the frame.
 
 *Also noted:* the roadmap's `BackdropBlur` no longer exists under that name; the pass that reads a
 blurred backdrop is `primitives::Blur` (sigma only) and the glass stack reads the chain through its
@@ -2521,9 +2533,10 @@ read for what it is — P1 is proof and repair, P2 and P3 are the visible remain
 | P1 | repair the two broken test modules — `riode-bench` and `riode-elements` | `cargo test --workspace` does not even compile today, so every gate named in this file is a `-p` invocation, and a whole crate's tests are dead weight until fixed. `riode-bench`: `report.rs:519` calls a `timeseries_frames` that no longer exists, `main.rs:6999/7009` call `treatment_action_values`/`counter_values` that never did, `recorder.rs:2612` passes 21 arguments to a `make_summary` that takes 1, and `paired_run_median_summary`/`metric_assessment` are called with 6 arguments where they take 4. `riode-elements`: `tests/{scroll_scene_probe,virtual_scroll_probe}.rs` call `.width()`/`.size()` on types that stopped having them | `cargo test --workspace` compiles and is green, and the gates in this file can then be named without a `-p` |
 | P1 | uniform-source seam (II.20.1), if its counter says the per-draw bind cost is real | it is the one refactor that would make immediates, bindless and instancing expressible | the counter first, then the seam, then the same frame |
 | — | ~~bindless page lanes (II.20.1)~~ | **Measured and refused, II.20.1:** seven draws saved on an eight-image frame, none on a glass frame, against two features, a raised limit and a fallback path. The counter stays wired (`texture_blocked`) and reopens it from a number | measured |
-| P3 | II.7 leftovers: ratios past 4×, and the capture space itself at filter resolution | **the 2× leftover landed** — the box spans five texels per axis, so 4× supersampling is honoured and unbiased (roadmap II.19, II.7.4) | a coarse chain lands on the level the pass asked for |
+| P3 | II.7 leftovers: ratios past 4× | **the capture space landed** — a capture is the parent target on the parent's grid, so a filter materialised at any ratio is sampled at the level its pass asked for (II.10.1); the 2× leftover landed earlier, the box spanning five texels per axis | a composite chain reconstructs a supersampled source, i.e. the fixed-bound box spans what 4×+ needs |
 | P3 | II.10.3 compute, with the subgroup rule | needs a reason before a kernel; compaction and tiling are the candidates | a kernel that beats its CPU equivalent |
-| P3 | II.10.1's `Filter` value (resolution + boundary) | quality, but it needs the level map carried in the group uniform | a coarse chain lands on the level the pass asked for |
+| P3 | II.10.1's `Filter` value: the `boundary` half | **resolution landed** — `capture_ratio` carries the level map in the group uniform, which is what this row was waiting on. `boundary` still needs a filter allowed to sample past the capture's rect, which the capture outset exists to prevent | a pass asks for a boundary policy and the frame shows the difference |
+| P3 | a resolved **nested** parent | the last thing between II.10.1 and a coarse chain in a real frame: `region_sized_layers` forces a parent holding a backdrop reader back to a surface-sized target, so the level map's conversion is pinned but its end-to-end path is dormant | a card at 0.5× whose children read its capture, and the frost's width measured in device px to prove it |
 | P3 | `riode-platform-wayland` ported to wgpu presentation | chosen over deleting it: a layer-shell overlay for compositors without a Hyprland-style plugin has no other Rust path, and the port is mapped file by file in that crate's README. `WgpuContext::init_with_target` (the prerequisite) has landed, and the 122 lines a glass commit had deleted from the crate are restored. What the port gives up is `damage_buffer` advertising — a surface texture has no damage region, which is why `damage_tiles` now lives in `riode_core::render`. **Measured starting point, not a guess:** `cargo check --manifest-path` in a throwaway target dir builds its dependency graph fine and then fails with 32 API-drift errors (imports, `E0407`, `Engine::load_font`), so the work is a file-by-file port against this tree, not a dependency restoration | the crate `cargo check`s with `--manifest-path` in a throwaway tree, its protocol-only files stay untouched, and the overlay runs against `desktop-glass` |
 | P4 | DMA-BUF export, II.9 colour, II.11 materials | projects, not items: each is a section of its own once there is a product reason | an interface and a demo, not a commit |
 | P5 | II.2.3 ledger + II.20 #4 allocator report | **last on purpose:** it makes `alias` and the layer budget provable by a number, and a number is not the product. Moved here from P2 by the developer's call — measurement work waits behind every user-visible item | peak matches across two independent measurements |

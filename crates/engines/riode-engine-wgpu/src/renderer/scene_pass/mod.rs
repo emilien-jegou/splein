@@ -19,7 +19,9 @@ mod imports {
     /// Only the slot/target agreement test reads it; an always-on re-export is a warning.
     #[cfg(test)]
     pub(super) use crate::renderer::layers::retained_extent;
-    pub(super) use crate::renderer::material_runner::{Capture, MaterialRunner, SurfaceDraw};
+    pub(super) use crate::renderer::material_runner::{
+        Capture, CaptureRect, MaterialRunner, SurfaceDraw,
+    };
     pub(super) use riode::foundation::{Geo, LayerPaint, Outsets, Point, ResolvedRect};
 }
 
@@ -54,8 +56,17 @@ fn capture_of(layers: &LayerPool) -> Option<Capture<'_>> {
     let backdrop = layers.backdrop(slot)?;
     Some(Capture {
         view: &backdrop.view,
-        origin: backdrop.origin,
-        extent: (backdrop.width, backdrop.height),
+        // The *device* rect, not the texel count: a capture under a parent that declared a
+        // resolution holds fewer texels than it covers, and `capture_uv` divides by what it
+        // covers.
+        rect: CaptureRect {
+            origin: backdrop.origin,
+            extent: (
+                backdrop.device_extent.0 as u32,
+                backdrop.device_extent.1 as u32,
+            ),
+            ratio: backdrop.resolution(),
+        },
     })
 }
 
@@ -557,11 +568,7 @@ impl<'a> ScenePassExecutor<'a> {
                 clear_start: *clear_start,
                 clear_count: *clear_count,
                 region_sized: region_sized[index],
-                resolution: Self::layer_resolution(
-                    paint,
-                    region,
-                    layer_contains_layers(&self.batch.ops, index),
-                ),
+                resolution: Self::layer_resolution(paint, region, region_sized[index]),
                 capture: self.capture_join(index),
                 // A node that declares its own resolution is not retained: neither cache key
                 // carries the ratio, so a cached slot could be restored into a target of the
@@ -742,32 +749,7 @@ impl<'a> ScenePassExecutor<'a> {
     }
 }
 
-/// Whether the layer opened at `index` contains another layer before it closes.
-///
-/// Only asked of a node that declares its own resolution, and only because a nested layer's
-/// backdrop snapshot is a texel-for-texel copy out of its parent: with a parent materialised at a
-/// different resolution that copy is a resample, which a copy cannot do (II.7.4).
-fn layer_contains_layers(ops: &[Op], index: usize) -> bool {
-    let mut depth = 0usize;
-    for op in &ops[index + 1..] {
-        match op {
-            Op::BeginLayer { .. } => {
-                if depth == 0 {
-                    return true;
-                }
-                depth += 1;
-            }
-            Op::EndLayer { .. } => {
-                if depth == 0 {
-                    return false;
-                }
-                depth -= 1;
-            }
-            _ => {}
-        }
-    }
-    false
-}
+
 
 /// Decide, per `BeginLayer`, whether it can render into a region-sized target.
 ///

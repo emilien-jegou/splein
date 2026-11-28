@@ -38,6 +38,11 @@ struct ElementGeo {
     capture_y: f32,
     capture_width: f32,
     capture_height: f32,
+    // Capture texels per device pixel. A capture is a copy of the parent target, so it lives on
+    // the parent's grid: `1.0` for a surface-sized parent, and the parent's own resolution when
+    // that layer declared one. It is what turns a pass's device-px radius into the level of the
+    // chain the capture carries (see `blur_lod`).
+    capture_ratio: f32,
 };
 
 /// The capture's size in device px, guarded so an unbound capture still divides safely.

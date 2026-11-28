@@ -99,6 +99,7 @@ impl<'a> ScenePassExecutor<'a> {
                     sw: target.width,
                     sh: target.height,
                     origin: target.origin,
+                    device_extent: (target.device_width, target.device_height),
                     src_origin_buf: &self.buffers.src_origin_buf,
                 });
             Some(cache.key)
@@ -106,15 +107,7 @@ impl<'a> ScenePassExecutor<'a> {
         // The chain depth is a property of the capture and of the widest radius this paint
         // asks for, not of the layer region: computed once, used both to allocate the
         // snapshot's levels and to build them.
-        let mips = if needs_backdrop {
-            Self::backdrop_mips(
-                self.sw,
-                self.sh,
-                Self::backdrop_sigma(paint, content, self.scale),
-            )
-        } else {
-            0
-        };
+        let mips = self.capture_mips(paint, content);
         // A retained layer keeps its own texture, so it takes no pooled slot at all.
         let (slot, backdrop_slot) = if cached.is_some() {
             (depth, None)

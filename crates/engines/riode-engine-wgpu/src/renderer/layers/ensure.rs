@@ -80,6 +80,7 @@ impl LayerPool {
             // Same grid, different place on screen: the origin is metadata, the texels are not
             // addressed by it, so a sized match needs no reallocation.
             self.pool[index].origin = spec.origin;
+            self.pool[index].device_extent = spec.device_extent;
         }
         index
     }
@@ -112,7 +113,12 @@ impl LayerPool {
             return index;
         };
         self.backdrop_used[index] = self.frame;
-        if !fits(index) {
+        let stale = !fits(index);
+        // The capture is a copy of whatever the parent is now: its rect and grid travel with
+        // the slot even when the texel count happened to match.
+        self.backdrops[index].origin = spec.origin;
+        self.backdrops[index].device_extent = spec.device_extent;
+        if stale {
             encode_census::target_rebuild();
             self.backdrops[index] = make_filter_slot(&spec, &format!("riode-wgpu-backdrop-{index}"));
             self.backdrop_booked[index] = GpuAllocation::texture(chain_levels_bytes(

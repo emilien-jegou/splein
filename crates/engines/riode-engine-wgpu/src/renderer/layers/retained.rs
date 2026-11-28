@@ -216,6 +216,8 @@ impl LayerPool {
                     sw: key.extent.0,
                     sh: key.extent.1,
                     origin: Point::new(key.region.x, key.region.y),
+                    // A retained composite keeps the device pixels it was captured at.
+                    device_extent: (key.extent.0 as f32, key.extent.1 as f32),
                     src_origin_buf,
                     mips: 0,
                     mip: None,

@@ -14,6 +14,9 @@ pub(crate) struct LayerSlot {
     pub(crate) height: u32,
     /// Device-space origin of the slot's (0,0) texel.
     pub(crate) origin: Point,
+    /// Device-space extent those texels span. `width / device_extent.0` is the slot's
+    /// resolution: one texel per device pixel unless a node or a parent declared otherwise.
+    pub(crate) device_extent: (f32, f32),
     /// One view per level above 0, empty when this slot is not a mip-carrying target.
     pub(crate) mip_views: Vec<wgpu::TextureView>,
     /// One bind group per level above 0, each sampling the level below it.
@@ -62,6 +65,7 @@ pub(crate) fn make_filter_slot(spec: &FilterSlotSpec<'_>, label: &str) -> LayerS
         sw: w,
         sh: h,
         origin,
+        device_extent,
         src_origin_buf,
         mips,
         ..
@@ -136,7 +140,19 @@ pub(crate) fn make_filter_slot(spec: &FilterSlotSpec<'_>, label: &str) -> LayerS
         width: w.max(1),
         height: h.max(1),
         origin,
+        device_extent,
         mip_views,
         mip_bgs,
+    }
+}
+
+impl LayerSlot {
+    /// Capture texels per device pixel along X: what a pass's device-px radius has to cross to
+    /// reach this slot's own grid.
+    pub(crate) fn resolution(&self) -> f32 {
+        if self.device_extent.0 <= 0.0 {
+            return 1.0;
+        }
+        self.width as f32 / self.device_extent.0
     }
 }
