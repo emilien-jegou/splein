@@ -154,3 +154,31 @@ opt-in, thread-confined scopes: `TextCache`, `ReactiveUpdate`, `LayoutResolve`, 
   that neighbouring bounds touch, a "partial" frame is a full frame and the table describes nothing.
 - State which arm you measured and why the two arms differ. Reference-vs-default on a scene where
   nothing is retained is a delta between two identical frames, and it looks like evidence.
+
+## 8. When a run freezes
+
+A frozen frame leaves no trace: `RIODE_TRACE_FRAME=1` stops mid-frame, stderr stays empty, and the
+process sits at ~100 % of one core with RSS flat. That is a loop, not a leak, a panic or GPU work.
+Read the main thread instead of guessing:
+
+```bash
+setsid nohup ./target/release/glass_bench >/tmp/run.log 2>&1 </dev/null &   # with the RIODE_BENCH_* env
+sleep 10
+gdb -p <pid> -batch -nx -ex "thread 1" -ex "bt 25"      # blocked by yama if gdb is not the parent
+pkill -9 -x glass_bench
+```
+
+`ptrace_scope=1` refuses an attach from an unrelated process, so launch the app *as gdb's child* and
+drive gdb through a pty (`script -qc "gdb -nx --args ./target/release/glass_bench" /dev/null`, feeding
+`run`, then `\003`, then `bt`): a parent gdb may always attach. gdb's own stack needs
+`LD_LIBRARY_PATH` minus the harness `_internal` entry; cargo must not be run that way.
+Breakpoints still work in a release build — `nm target/release/libriode_shared.so` has every symbol,
+only line info is missing, so an inlined leaf shows up as its nearest enclosing function. A
+`commands … silent … cont … end` block with a counter turns "is it looping" into a measured hit rate,
+and `RIODE_TRACE_FRAME=1` up to the last completed stage names the frame that died.
+
+The one freeze found this way — 20 glass cards, dead a second in — was `expand_unclipped_rebuilds`
+pushing the same chunk bounds every pass: a `DamageRegion::push` bbox re-derives `right()` as
+`x + width` in f32, which can come back one ulp short of the edge it was built from, so the chunk it
+just covered was not `contains_rect`-covered and `overlaps` still matched it. Nothing about the card
+count, the content-slot pool or the GPU was involved; fractional geometry made it a coin flip.

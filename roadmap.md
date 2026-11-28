@@ -1934,6 +1934,74 @@ the arithmetic looked like an off-by-one for a while, and a patch to "fix" it wo
    levels — there is no unused level, and the question assumed an off-by-one that is not there.**
 5. What does a fused glass chain cost versus a materialised one when retention is in the loop? (F)
 
+### II.18.22 Release-build reference: the heavy glass scene, 20 cards
+
+Recorded as a **reference point, not a target**. The fixture is deliberately unstable (fractional
+card geometry, three orbs moving under everything, one repetition), so after the refactoring these
+numbers may sit lower or higher and that is expected. The point of the table is to notice an
+*aberration*: a phase that changes by an order of magnitude, a share that moves from 2 % to 40 %, or
+a present interval that stops matching the refresh.
+
+Host and setup: i7-9750H, RTX 2070 Max-Q (discrete), 1024x760 @ 60 Hz, wgpu backend, release build,
+`glass.scenario.heavy` with `cards=20` — twenty frosted, refracting cards of twenty distinct sizes
+over a backdrop that changes every frame, so nothing behind a card is reusable. 240 sampled frames,
+1 repetition, revision `c849dcae` (dirty tree).
+
+| metric | p50 | p90 | p99 | max | share of frame |
+| --- | --- | --- | --- | --- | --- |
+| `frame.total_ns` | **2.36 ms** | 3.73 ms | 4.27 ms | 5.02 ms | — |
+| `frame.raster_ns` | 2.25 ms | 3.61 ms | 4.16 ms | 4.91 ms | 95.9 % |
+| `frame.encode_submit_cpu_ns` | 1.91 ms | 3.23 ms | 3.46 ms | 3.87 ms | 82.2 % |
+| `frame.scene_build_ns` | 67.30 µs | 88.73 µs | 104.30 µs | 132.03 µs | 2.8 % |
+| `frame.upload_cpu_ns` | 53.26 µs | 72.02 µs | 100.34 µs | 108.68 µs | 2.1 % |
+| `frame.reactivity_ns` | 52.49 µs | 54.63 µs | 68.94 µs | 98.43 µs | 2.0 % |
+| `frame.compile_ns` | 28.78 µs | 31.11 µs | 43.99 µs | 57.54 µs | 1.2 % |
+| `frame.layout_ns` | 18.15 µs | 19.15 µs | 29.68 µs | 63.31 µs | 0.7 % |
+| `frame.spatial_ns` | 9.76 µs | 10.74 µs | 15.97 µs | 47.65 µs | 0.4 % |
+| `frame.present_interval_ns` | 15.80 ms | 16.25 ms | 19.58 ms | 20.35 ms | — |
+
+Resources: peak RSS 227.3 MiB (mean 225.7), host CPU 0.61 s user / 0.10 s system over the run,
+device-wide GPU utilization 24.75 %, startup budget used 30.14 %. Phases overlap (`raster` contains
+`encode_submit`), so the shares do not sum to 100 %.
+
+**What it says.**
+
+1. **The scene is vsync-bound with ~6x of CPU headroom.** A frame costs 2.36 ms of a 16.67 ms period
+   (14.2 % p50, 22.7 % p95), and the present interval sits on the refresh (15.80 ms p50). Nothing
+   about this scene is close to a budget: `1 / 2.36 ms` is ~424 frames/s of CPU-side ceiling, and the
+   3.73 ms p90 still leaves 4x. The damage system, glass shaders and retention were never the
+   bottleneck — the earlier suspicion that they were was a measurement of an idle-friendly fixture.
+2. **The cost is command encoding, not content work.** `encode_submit` is 82 % of the frame,
+   `raster` (which contains it) 96 %; compile + layout + spatial + reactivity together are under
+   0.12 ms, i.e. 6 %. Anything that shaves scene building or compilation is optimizing 3 % of the
+   picture; the interesting lever is what gets encoded and submitted per frame.
+3. **The GPU is idle-ish while the CPU encodes.** 24.75 % device-wide utilization against 2.25 ms of
+   CPU raster means the renderer is bound by issuing work, not by executing it — consistent with
+   point 2, and the reason per-process GPU timing (`not collected` in the report) is the gap to fill
+   before claiming anything about the GPU side.
+4. **Nothing anomalous.** No phase above a few ms, no allocation growth (peak and mean RSS within
+   1 %), no dropped-frame tail beyond p99 19.58 ms. This is the shape a healthy frame has, and that
+   is exactly what makes it usable as a reference.
+
+**Instrument notes, so the next run is comparable.** The store schema is 4: a schema-3 store (the
+default `~/.local/share/riode/benchmarks` before this session) fails with `schema 3 is unsupported`
+and has to be deleted rather than migrated. `riode-bench run` does not execute a binary you point it
+at — it shells out to `cargo run --locked --release -p <package>`, so a harness run pays a release
+compile; a direct run of `target/release/glass_bench` with the `RIODE_BENCH_*` variables records the
+same samples but no manifest, and `show <report>` then fails on the missing manifest
+(`missing field schema_version`). In-app numbers while dragging a demo are `RIODE_STATS=1`
+(`examples/common/stats.rs`), which reports the same quantity the `frame.total_ns` row does, plus the
+repaint share, in one line per second.
+
+**The one freeze this fixture produced** is worth keeping next to the table because it looked exactly
+like a performance cliff and was not one: at 20 cards the app died a second in, at 12 it did not.
+`expand_unclipped_rebuilds` pushed the same chunk bounds every pass — `DamageRegion::push` stores a
+rect as `(min_x, max_r - min_x)` and re-deriving `right()` as `x + width` in f32 can land one ulp
+short of the edge it was built from, so the chunk it had just covered was still not
+`contains_rect`-covered while `overlaps` matched it. One core at 100 %, no allocation, no panic, no
+log line. The loop now counts progress in chunks rather than in "the region changed", which cannot
+spin on rounding. Details and the debugging recipe are in `.agents/skills/riode-bench.md` §8.
+
 ## II.17 Codebase analysis behind this plan
 
 Two independent passes over the tree (execution path; resource ownership), read-only, every
