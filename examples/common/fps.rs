@@ -10,16 +10,22 @@
 //! for the frame is the honest signal that nothing is happening; quoting a frame rate there would be
 //! quoting the pacer.
 //!
-//! Where it draws: its own chunk, inside its own isolated layer, appended after the app's chunks. It
-//! is not part of the app's tree — no layout, no hot reload, no clip, no style — and the app cannot
-//! move it. Its own damage is declared separately (`overlay_damage`), so a settled app stays settled
-//! instead of rebuilding a HUD once per frame.
+//! Where it draws: its own chunk, appended after the app's chunks. It is not part of the app's tree —
+//! no layout, no hot reload, no clip, no style — and the app cannot move it. Its own damage is
+//! declared separately (`overlay_damage`), so a settled app stays settled instead of rebuilding a HUD
+//! once per frame.
+//!
+//! Why not an isolated layer: measurably not worth it. A layer costs a content pass and a composite
+//! pass every frame it is recorded, and in a debug build a pass is ~270 µs (measured: +655..818 µs
+//! per frame, +7..10 %, for two passes and three draws). A readout that taxes the frame it is
+//! reading by 7 % is reading something else. The chunk is still a different context from the app —
+//! it is simply one that does not allocate a render target.
 //!
 //! On in debug builds unless `RIODE_FPS=0`; a release build draws nothing.
 
-use riode::foundation::{Constraints, LayerPaint, Outsets, ResolvedRect};
+use riode::foundation::{Constraints, Outsets, ResolvedRect};
 use riode::prelude::*;
-use riode::scene::command::{LayerId, SceneCommand};
+use riode::scene::command::SceneCommand;
 use riode::scene::GlyphRun;
 use riode::text::{shared_text, TextConfig};
 use std::sync::Arc;
@@ -45,8 +51,6 @@ const OUTLINE: [(f32, f32); 8] = [
 ];
 const YELLOW: u32 = 0xFFFF00;
 const BLACK: u32 = 0x000000;
-/// A layer id no node can hold: node ids are packed generations, and this is the top of the space.
-const LAYER: LayerId = LayerId(u64::MAX);
 
 /// The shaped label. Reshaped only when the text changes: allocation identity is what the scene hash
 /// and the engines' motion inference key on, so an unchanged label is an unchanged run.
@@ -185,12 +189,6 @@ impl AppExtension for Fps {
         let outline = Color::hex(BLACK);
         let fill = Color::hex(YELLOW);
         paint.record(bounds, |chunk| {
-            chunk.push(SceneCommand::BeginLayer {
-                id: LAYER,
-                rect: bounds,
-                extent: bounds,
-                paint: LayerPaint::default(),
-            });
             // Offset copies first, then the fill: `DrawGlyphs` has no stroke, and eight one-pixel
             // offsets is the outline this size needs.
             for (dx, dy) in OUTLINE {
@@ -205,7 +203,6 @@ impl AppExtension for Fps {
                 run: Arc::clone(&run),
                 color: fill,
             });
-            chunk.push(SceneCommand::EndLayer { id: LAYER });
         });
     }
 
