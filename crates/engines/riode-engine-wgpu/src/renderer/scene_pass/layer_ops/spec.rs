@@ -65,15 +65,15 @@ impl ScenePassExecutor<'_> {
             return 1.0;
         }
         let declared = paint.resolution();
-        // Above a ratio of two the source holds more than three texels per axis for every device
-        // pixel, which the composite's box does not span; the declaration is refused rather than
-        // silently averaged over a narrower footprint than it asked for.
-        if declared > 2.0 {
+        // Above a ratio of four the source holds more than five texels per axis for every device
+        // pixel, which the composite's fixed-bound box does not span; the declaration is refused
+        // rather than silently averaged over a narrower footprint than it asked for.
+        if declared > 4.0 {
             riode::runtime::frame_trace::event(
                 "layer.resolution",
                 format_args!(
                     "region={region:?} declared={declared} honored=false \
-                     reason=supersampling-above-2x"
+                     reason=supersampling-above-4x"
                 ),
             );
             return 1.0;

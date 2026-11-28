@@ -83,7 +83,9 @@ fn sample_scaled(d: vec2<f32>, size: vec2<i32>) -> vec4<f32> {
 /// This is not a refinement of the tap above: at a ratio of two the bilinear tap reads one texel
 /// per device pixel and skips the other half of the source, which is aliasing rather than
 /// supersampling. The correct read is the area average over the source texels the device pixel
-/// covers. The engine refuses ratios past two, so at most three texels per axis can be touched.
+/// covers. The engine refuses ratios past four, so at most five texels per axis can be touched,
+/// and the loop is fixed-bound to that: a wider box would need a wider loop, and nothing asks for
+/// one.
 fn sample_box(d: vec2<f32>, size: vec2<i32>) -> vec4<f32> {
     let ratio = vec2<f32>(size) / max(src_rect.size, vec2<f32>(1.0));
     let lo = (d - vec2<f32>(0.5)) * ratio;
@@ -92,14 +94,14 @@ fn sample_box(d: vec2<f32>, size: vec2<i32>) -> vec4<f32> {
     let first = vec2<i32>(floor(lo));
     var acc = vec4<f32>(0.0);
     var total = 0.0;
-    for (var j = 0; j < 3; j = j + 1) {
+    for (var j = 0; j < 5; j = j + 1) {
         let iy = first.y + j;
         let cy = f32(iy);
         let wy = clamp(min(hi.y, cy + 1.0) - max(lo.y, cy), 0.0, 1.0);
         if (wy <= 0.0) {
             continue;
         }
-        for (var i = 0; i < 3; i = i + 1) {
+        for (var i = 0; i < 5; i = i + 1) {
             let ix = first.x + i;
             let cx = f32(ix);
             let wx = clamp(min(hi.x, cx + 1.0) - max(lo.x, cx), 0.0, 1.0);

@@ -99,14 +99,26 @@ fn a_resolution_is_honored_only_where_the_composite_can_reconstruct_it() {
         "a 2x node still has a box filter that spans its footprint"
     );
     let too_fine = LayerPaint {
-        resolution: 2.5,
+        resolution: 4.5,
         ..LayerPaint::default()
     };
     assert_eq!(
         ScenePassExecutor::layer_resolution(&too_fine, &region, false),
         1.0,
-        "2.5x was honoured without a box that reaches past three texels per axis"
+        "4.5x was honoured without a box that reaches past five texels per axis"
     );
+    // Everything the box does span is honoured, including the ratios it used to refuse.
+    for honoured in [2.5f32, 3.0, 4.0] {
+        let paint = LayerPaint {
+            resolution: honoured,
+            ..LayerPaint::default()
+        };
+        assert_eq!(
+            ScenePassExecutor::layer_resolution(&paint, &region, false),
+            honoured,
+            "{honoured}x is inside the box the composite spans and was refused"
+        );
+    }
 
     // The target, not only the decision: half the texels over the same device rect.
     let target = ScenePassExecutor::layer_target(&region, true, 1024, 760, 0.5);

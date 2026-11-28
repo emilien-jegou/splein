@@ -203,4 +203,28 @@ fn a_node_at_double_resolution_is_boxed_back_without_bias() {
         "the 2x composite moved the seam's average colour by {worst:.1} codes: the box is not \
          averaging the footprint it covers"
     );
+
+    // Four times, which the box did not span before: the same two properties, one ratio further.
+    // A wider loop that stopped averaging faithfully would keep the placement and move the mean,
+    // and a clamp that still refused 4x would come back at 1:1 — this arm catches both.
+    let four = render(4.0);
+    for (px, expected) in [
+        (x as usize + 20, left),
+        ((x + w) as usize - 20, right),
+    ] {
+        let got = pixel(&four, px, mid_y);
+        assert!(
+            near(got, expected, 6),
+            "({px},{mid_y}) reads {got:?} at 4x against {expected:?} at 1:1"
+        );
+    }
+    let far = row_mean(&four, mid_y, from, to);
+    let moved = (0..3)
+        .map(|channel| (native[channel] - far[channel]).abs())
+        .fold(0.0f64, f64::max);
+    println!("seam mean: 1:1 {native:?}, 4x {far:?}");
+    assert!(
+        moved <= 3.0,
+        "the 4x composite moved the seam's average colour by {moved:.1} codes"
+    );
 }
