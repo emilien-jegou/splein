@@ -2327,3 +2327,76 @@ for weak integrated GPUs and the bench rows are comparable only if the limits ar
 change is the features: request `FeaturesWGPU` explicitly rather than `Features::empty()`, and log
 the granted set plus the downlevel flags once at startup, so a missing capability is a line in the
 trace instead of a mystery.
+
+### II.20.1 The constraints, and the seam each one would take
+
+Five of the eight tradeoffs in the previous round are held back by something in this engine's own
+design rather than by the version. Each has an answer that fits the pattern the codebase already
+uses — a **variant behind an existing seam**, never a second path (`Resample::{Bilinear, Box}`,
+`GroupInput::{Base, Accumulated}`, the `Space` wrapper, and "declare it, then refuse with the
+reason in the trace").
+
+**Immediates: the uniform *source* becomes a seam.** The ABI is spelled in exactly two places —
+`push_uniform_declaration` and the five branches of `call_with` (`lowering.rs:118`), all of which
+emit `uniforms.data[N]` with a literal `N`. Replace the literal with `group_lane(N)` and emit one of
+two bodies: `return uniforms.data[i];` (today) or `return immediates.lane[i];`. Primitives do not
+change: they still receive `ShadowUniforms(…)`, `StrokeUniforms(…)`, `vec4`. The choice is made
+per group from `total_uniform_size` against the adapter's `max_immediate_size`, and the trace names
+it (`group.uniforms source=immediate|buffer`), the same way `layer.resolution honored=false
+reason=…` reports a refusal. It works because every index the composer emits is a constant, which is
+the one access pattern an immediate array supports. The shadow group (240 B) keeps its permanent
+home in the buffered path, so this is a per-group choice and never a replacement. *Measure first:*
+the payoff is one `set_bind_group` and one ring allocation per draw, against an encode that spends
+its time in passes and composites (556 µs layer open + 556 µs composite + 397 µs pyramids against
+29 µs of effect draws). A counter around `stage_uniforms` answers it before anyone writes the seam.
+
+**Bindless: the page becomes a lane, not a bind.** `op_key` hashes `bind`/`page`
+(`batch/plan/key.rs:61`) because a draw carries one texture. Give the vertex record a `u32` index,
+sample `textures[idx]` from a flat varying, and drop the bind from the key. The index is uniform
+across the draw, so plain `TEXTURE_BINDING_ARRAY` suffices — non-uniform indexing is for
+per-fragment indices we do not have — and `PARTIALLY_BOUND_BINDING_ARRAY` keeps a three-page frame
+from filling 64 holes. The seam pays in the *merge* rule, not just in binding: different glyph pages
+and different images become one draw. And it does not depend on the uniform refactor: v25's "no
+dynamic offsets beside a binding array" rule is per bind group, so groups 0 and 1 keep their offsets.
+
+**DMA-BUF: an optional export capability, not a core concept.** `Present<'a>` means "here is a
+display list, you draw it" (`app/runner/backend.rs:30`), and teaching a core type about a backend's
+private texture would poison it. Instead the backend advertises a capability the way
+`supports_scanline` already is: the wgpu backend can hand back `ImportedFrame { fd, modifier, stride,
+size, sync }` for the surface it just wrote; `riode-platform-wayland` uses a `zwp_linux_dmabuf_v1`
+path only when the capability is present and otherwise keeps its `wl_shm` path — the
+"probe, choose, say why" pattern of `pick_present_mode`. `Scene`, `DamageRegion` and `Present` stay
+untouched. The interface is one optional method; the project is modifiers and implicit-sync hazards
+on NVIDIA.
+
+**Subgroups: a rule, written before the kernel exists.** There is nothing to solve — no
+`create_compute_pipeline` anywhere, and the plan knows only `Raster`, `Copy`, `Downsample`. The rule
+to impose now, so II.10.3 does not bake in a dependency it cannot justify: **a compute kernel is
+subgroup-agnostic, and subgroup operations are only ever an optimisation variant of a kernel that
+already works** — workgroup-memory shuffles give the same prefix sum or compaction for more
+instructions. The variant, when it comes, is chosen from `AdapterInfo::subgroup_min/max_size` (v27
+moved it out of `Limits`). Same seam, third instance.
+
+**FLOAT32 blending: nothing to design.** `INTERMEDIATE = Rgba16Float` with one encode and dither at
+present is II.9's deliberate answer. If FP32 intermediates ever land, the format is already one
+constant behind the blit and composite pipelines, so the feature becomes reachable that day.
+
+## II.21 Priority order
+
+II.14's list predates P2 landing, and II.19 is a record rather than a plan. This is the order the
+remaining work takes now, one row per workstream, with what gates it. "P0" is what the next commit
+series is; nothing below P0 is sequenced.
+
+| Priority | Workstream | Why here | Moves when |
+| --- | --- | --- | --- |
+| P0 | wgpu 30 migration, adopting II.20's #2 (`forget_lifetime`) and #3 (timestamps) with it | the bump is the precondition for everything else, and both of those are why the bump is worth the churn: 18 `transmute` sites go, and GPU time stops being "not collected" | a frame renders identically and `gpu.*` rows exist in the bench |
+| P0 | II.20 #1 `PipelineCache` (II.6's disk half) | every process start recompiles every variant; it is the one user-visible cost with no visual risk | cold/warm bench pair, `compositions == 0` on the second start |
+| P1 | II.3's two missing probes: `translated_scene_translates`, `pooled_equals_dedicated` | II.7.1 landed without its gate, and pooled reuse is unproven until the ledger says it happened | both probes green, one of them non-vacuous |
+| P1 | II.5.3 invalidation-is-not-revision | a retained backdrop reader is a cache hit on unchanged content and stale backdrop; this is the top correctness item | `damage_equals_full` with the card retained |
+| P1 | uniform-source seam (II.20.1), if its counter says the per-draw bind cost is real | it is the one refactor that would make immediates, bindless and instancing expressible | the counter first, then the seam, then the same frame |
+| P2 | II.4.2 the capture box as a fold | a surface/overlay backdrop reader still reads the snapshot's margin | a capture rect that equals the union of every phase's inset |
+| P2 | II.2.3 ledger + II.20 #4 allocator report | makes `alias` and the layer budget provable by a number | peak matches across two independent measurements |
+| P2 | bindless page lanes (II.20.1) | merges text and image draws; no dependency on the uniform work | fewer draws for a multi-page frame, same pixels |
+| P3 | II.10.3 compute, with the subgroup rule | needs a reason before a kernel; compaction and tiling are the candidates | a kernel that beats its CPU equivalent |
+| P3 | II.10.1's `Filter` value (resolution + boundary), II.7 leftovers past 2× | quality, but each needs the level map carried in the group uniform | a coarse chain lands on the level the pass asked for |
+| P4 | DMA-BUF export, II.9 colour, II.11 materials | projects, not items: each is a section of its own once there is a product reason | an interface and a demo, not a commit |
