@@ -14,57 +14,10 @@ use wayland_client::protocol::{wl_callback::WlCallback, wl_shm, wl_surface::WlSu
 use wayland_client::{Dispatch, QueueHandle};
 
 use riode_shared::app::runner::backend::{Backend, Present, PresentReport};
-use riode_shared::foundation::{DamageRegion, ResolvedRect};
-use riode_shared::render::BackendError;
+use riode_shared::foundation::ResolvedRect;
+use riode_shared::render::{damage_tiles, BackendError, DamageTile};
 use riode_shared::text::TextContext;
 use riode_shared::tiny_skia::TinySkiaRenderer;
-
-/// Clamped integer damage tile: origin plus extent, in buffer pixels.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct DamageTile {
-    /// Left edge, floored and clamped to the buffer.
-    pub x: u32,
-    /// Top edge, floored and clamped to the buffer.
-    pub y: u32,
-    /// Width, ceiled and clamped to the buffer.
-    pub w: u32,
-    /// Height, ceiled and clamped to the buffer.
-    pub h: u32,
-}
-
-/// Union of the frame damage region and extra damage, clamped to `w`x`h`.
-///
-/// Degenerate (empty or fully offscreen) rects are dropped, mirroring the tile math in
-/// the CPU rasterizer so uploaded pixels and advertised damage agree exactly.
-pub fn damage_tiles(
-    damage: &DamageRegion,
-    extra_damage: &[ResolvedRect],
-    w: u32,
-    h: u32,
-) -> Vec<DamageTile> {
-    let mut tiles = Vec::new();
-    let mut push = |rect: &ResolvedRect| {
-        let x = (rect.x.floor() as i32).max(0) as u32;
-        let y = (rect.y.floor() as i32).max(0) as u32;
-        let r = (rect.right().ceil() as i32).max(0).min(w as i32) as u32;
-        let b = (rect.bottom().ceil() as i32).max(0).min(h as i32) as u32;
-        if r > x && b > y {
-            tiles.push(DamageTile {
-                x,
-                y,
-                w: r - x,
-                h: b - y,
-            });
-        }
-    };
-    for rect in damage.rects() {
-        push(rect);
-    }
-    for rect in extra_damage {
-        push(rect);
-    }
-    tiles
-}
 
 /// Wayland SHM presentation backend, generic over the embedder's dispatch state.
 ///
@@ -211,69 +164,5 @@ where
             raster,
             present: t_present.elapsed(),
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn region(rects: &[(f32, f32, f32, f32)]) -> DamageRegion {
-        let mut r = DamageRegion::new();
-        for (x, y, w, h) in rects {
-            r.push(ResolvedRect::new(*x, *y, *w, *h));
-        }
-        r
-    }
-
-    #[test]
-    #[ntest::timeout(30_000)]
-    fn tiles_clamp_fractional_damage_to_buffer_pixels() {
-        let tiles = damage_tiles(&region(&[(10.5, 20.5, 30.0, 40.0)]), &[], 800, 600);
-        assert_eq!(
-            tiles,
-            vec![DamageTile {
-                x: 10,
-                y: 20,
-                w: 31,
-                h: 41,
-            }]
-        );
-    }
-
-    #[test]
-    #[ntest::timeout(30_000)]
-    fn tiles_drop_degenerate_and_offscreen_rects() {
-        let tiles = damage_tiles(
-            &region(&[
-                (0.0, 0.0, 0.0, 8.0),
-                (900.0, 900.0, 8.0, 8.0),
-                (4.0, 4.0, 8.0, 8.0),
-            ]),
-            &[],
-            800,
-            600,
-        );
-        assert_eq!(
-            tiles,
-            vec![DamageTile {
-                x: 4,
-                y: 4,
-                w: 8,
-                h: 8
-            }]
-        );
-    }
-
-    #[test]
-    #[ntest::timeout(30_000)]
-    fn tiles_union_extra_damage() {
-        let tiles = damage_tiles(
-            &region(&[(0.0, 0.0, 8.0, 8.0)]),
-            &[ResolvedRect::new(100.0, 100.0, 8.0, 8.0)],
-            800,
-            600,
-        );
-        assert_eq!(tiles.len(), 2);
     }
 }

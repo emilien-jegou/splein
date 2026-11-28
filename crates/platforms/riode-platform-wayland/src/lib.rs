@@ -18,5 +18,5 @@ pub use item_hints::{
     RiodeItemManagerV1, RiodeItemV1,
 };
 
-pub use backend::{damage_tiles, DamageTile, WaylandBackend};
+pub use backend::WaylandBackend;
 pub use surface::{create_overlay_surface, set_passthrough};
