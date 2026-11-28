@@ -1,168 +1,127 @@
-// Single responsibility: SHM layer-shell presentation of Aurora scenes on Wayland.
+// Responsibility: Presents a riode scene onto a caller-owned wayland surface through the engine.
 //
-// Owns a retained CPU rasterizer plus the SHM pool behind one `wl_surface`. The embedder
-// keeps protocol setup (registry, layer-shell configure, frame-callback pacing, input);
-// this backend turns [`Present`] into attach + partial damage + commit. Unlike a simple
-// fullscreen blit, only tiles inside the frame damage region are uploaded and advertised
-// via `damage_buffer`.
+// The crate used to own a retained CPU rasterizer and the SHM pool behind one `wl_surface`, and
+// uploaded BGRA tiles by hand. None of that is a platform concern: the engine presents a frame
+// into whatever `wgpu` surface it was built on, so what is left here is the *policy* around that
+// call — when a frame is worth presenting at all, and what the frame's damage cull is.
+//
+// The seam is deliberate and is the reason a second platform is cheap: this file never names the
+// display protocol. It takes a [`WgpuRenderer`] that already presents into the surface whoever
+// owns the `wl_surface` built, so the only platform-specific code is the surface target itself
+// (see [`surface_target`](crate::surface_target)) and the protocol objects the embedder holds.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use smithay_client_toolkit::shm::slot::SlotPool;
-use smithay_client_toolkit::shm::Shm;
-use wayland_client::protocol::{wl_callback::WlCallback, wl_shm, wl_surface::WlSurface};
-use wayland_client::{Dispatch, QueueHandle};
+use riode_shared::app::runner::backend::{
+    Backend, BackendStartupInfo, Present, PresentReport,
+};
+use riode_shared::foundation::DamageRegion;
+use riode_shared::render::BackendError;
+use riode_shared::wgpu::WgpuRenderer;
 
-use riode_shared::app::runner::backend::{Backend, Present, PresentReport};
-use riode_shared::foundation::{DamageRegion, ResolvedRect};
-use riode_shared::render::{damage_tiles, BackendError, DamageTile};
-use riode_shared::text::TextContext;
-use riode_shared::tiny_skia::TinySkiaRenderer;
-
-/// Wayland SHM presentation backend, generic over the embedder's dispatch state.
+/// Presents scenes into a wayland surface the embedder owns.
 ///
-/// Constructed from an already-created `wl_surface` (see [`create_overlay_surface`](crate::surface::create_overlay_surface));
-/// the embedder drives configure → [`Backend::resize`] and frame callbacks, and calls
-/// [`Backend::present`] to rasterize and commit.
-pub struct WaylandBackend<State> {
-    qh: QueueHandle<State>,
-    surface: WlSurface,
-    pool: SlotPool,
-    renderer: TinySkiaRenderer,
-    width: u32,
-    height: u32,
-    /// Set on construction and resize: the next present repaints everything.
-    needs_full: bool,
+/// The embedder keeps the protocol side — layer-shell configure, frame-callback pacing, input —
+/// and calls [`Backend::resize`] on configure and [`Backend::present`] once per frame.
+pub struct WaylandBackend {
+    renderer: WgpuRenderer,
+    /// Set on construction and resize: the next present paints regardless of damage, because a
+    /// fresh swapchain holds nothing to keep.
+    needs_present: bool,
+    renderer_counters: riode_shared::runtime::RendererCounters,
 }
 
-impl<State> WaylandBackend<State> {
-    /// Attaches to a surface with a fresh SHM pool and rasterizer.
-    pub fn new(
-        qh: QueueHandle<State>,
-        surface: WlSurface,
-        shm: &Shm,
-        width: u32,
-        height: u32,
-        text_ctx: TextContext,
-    ) -> Result<Self, BackendError> {
-        let (w, h) = (width.max(1), height.max(1));
-        let pool = SlotPool::new((w * h * 4 * 3) as usize, shm)
-            .map_err(|e| BackendError::init(format!("shm pool: {e:?}")))?;
-        let mut renderer = TinySkiaRenderer::new();
-        renderer.set_text_context(text_ctx);
-        renderer.resize(w, h);
-        Ok(Self {
-            qh,
-            surface,
-            pool,
+impl WaylandBackend {
+    /// Wraps a renderer that already presents into this surface, at `scale` device px per logical.
+    ///
+    /// The context is *not* built here. `WgpuContext::init_with_target` is the one entry point a
+    /// host needs, it takes any `wgpu::SurfaceTarget`, and building the platform's own target is
+    /// the platform's job — so the engine keeps one present path and this crate keeps one
+    /// surface story, in either direction.
+    pub fn new(renderer: WgpuRenderer, scale: f32) -> Self {
+        let mut renderer = renderer;
+        // A layer surface has no window to ask: the scale comes from the output the embedder
+        // bound, or from `RIODE_SCALE` when it is being forced for a probe.
+        renderer.set_scale(scale);
+        Self {
             renderer,
-            width: w,
-            height: h,
-            needs_full: true,
-        })
+            needs_present: true,
+            renderer_counters: Default::default(),
+        }
     }
 
-    /// The surface this backend presents into.
-    pub fn surface(&self) -> &WlSurface {
-        &self.surface
+    /// The engine renderer, for an embedder that needs it back.
+    pub fn into_renderer(self) -> WgpuRenderer {
+        self.renderer
     }
 }
 
-impl<State> Backend for WaylandBackend<State>
-where
-    State: Dispatch<WlCallback, WlSurface> + 'static,
-{
+impl Backend for WaylandBackend {
     fn resize(&mut self, width: u32, height: u32) {
-        let (w, h) = (width.max(1), height.max(1));
-        if (w, h) == (self.width, self.height) {
-            return;
-        }
-        self.width = w;
-        self.height = h;
-        // The pool grows on demand when new slots are allocated, so there is nothing
-        // to reallocate here; the rasterizer buffer follows the surface size.
-        self.renderer.resize(w, h);
-        self.needs_full = true;
+        self.renderer.resize(width.max(1), height.max(1));
+        self.needs_present = true;
     }
 
     fn tag(&self) -> &'static str {
-        "Wayland-SHM"
+        "wayland-wgpu"
+    }
+
+    fn startup_info(&self) -> BackendStartupInfo {
+        BackendStartupInfo {
+            renderer: "wgpu (layer-shell)".to_owned(),
+            ..BackendStartupInfo::default()
+        }
+    }
+
+    fn renderer_counters(&self) -> riode_shared::runtime::RendererCounters {
+        self.renderer_counters
     }
 
     fn present(&mut self, frame: Present<'_>) -> Result<PresentReport, BackendError> {
-        let _span = tracing::info_span!("Wayland::Present").entered();
-        let (w, h) = (self.width, self.height);
-
-        // Scroll shifts move retained pixels inside their clips (the blit in
-        // `render_damage` below): the compositor must upload those clips as
-        // well as the exposed strips, so expand them into the tile set.
-        let mut scroll_aware = frame.damage.clone();
-        for shift in frame.damage.scroll_shifts() {
-            scroll_aware.push(shift.clip);
-        }
-        let tiles = if self.needs_full {
-            vec![DamageTile { x: 0, y: 0, w, h }]
-        } else {
-            damage_tiles(&scroll_aware, frame.extra_damage, w, h)
+        let idle = PresentReport {
+            raster: Duration::ZERO,
+            present: Duration::ZERO,
         };
-        if tiles.is_empty() {
-            // Nothing changed: skip the commit entirely. SHM has no buffer age, so
-            // unlike swapchain presentation there is no accumulated damage to replay.
-            return Ok(PresentReport {
-                raster: std::time::Duration::ZERO,
-                present: std::time::Duration::ZERO,
-            });
+        if !self.renderer.ensure_swapchain() {
+            // Configured but not mapped: no surface formats yet. Try again next frame.
+            self.needs_present = true;
+            return Ok(idle);
+        }
+        if frame.damage.is_empty()
+            && frame.extra_damage.is_empty()
+            && frame.damage.scroll_shifts().is_empty()
+            && !self.needs_present
+        {
+            return Ok(idle);
         }
 
-        let t_raster = Instant::now();
-        let mut paint = scroll_aware;
-        if self.needs_full {
-            paint.push(ResolvedRect::new(0.0, 0.0, w as f32, h as f32));
-        } else {
-            for rect in frame.extra_damage {
-                paint.push(*rect);
-            }
+        let started = Instant::now();
+        // What the renderer may cull by. It is *not* what the compositor is told: a swapchain
+        // presents the whole surface and has no damage region to attach these to, so the
+        // compositor-side tiling this crate used to do with `damage_buffer` is gone on purpose
+        // (II.5.5). The tiles themselves still live in `riode_core::render::damage`, where a
+        // presenter that owns its pixels can use them.
+        let mut cull = DamageRegion::new();
+        for rect in frame.damage.rects().iter().chain(frame.extra_damage.iter()) {
+            cull.push(*rect);
         }
-        self.renderer.render_damage(frame.scene, &paint)?;
-        let raster = t_raster.elapsed();
-
-        let t_present = Instant::now();
-        let stride = (w * 4) as i32;
-        let (buffer, canvas) = self
-            .pool
-            .create_buffer(w as i32, h as i32, stride, wl_shm::Format::Argb8888)
-            .map_err(|e| BackendError::surface(format!("shm buffer: {e:?}")))?;
-
-        // Pixmap is RGBA; Argb8888 on little-endian wants BGRA byte order.
-        let src: &[u8] = self.renderer.canvas().data();
-        let src: &[u32] = bytemuck::cast_slice(src);
-        let dst: &mut [u32] = bytemuck::cast_slice_mut(canvas);
-        for tile in &tiles {
-            for row in 0..tile.h as usize {
-                let y = tile.y as usize + row;
-                let (si, di) = (
-                    y * w as usize + tile.x as usize,
-                    y * w as usize + tile.x as usize,
-                );
-                riode_shared::render::swizzle_rgba_to_bgra(
-                    &mut dst[di..di + tile.w as usize],
-                    &src[si..si + tile.w as usize],
-                );
-            }
+        // Shifts are carried through rather than folded in: the renderer applies them after the
+        // surface texture is acquired, so a failed acquire moves nothing.
+        for shift in frame.damage.scroll_shifts() {
+            cull.push_scroll_shift(shift.clip, shift.delta);
         }
 
-        self.surface.frame(&self.qh, self.surface.clone());
-        self.surface.attach(Some(buffer.wl_buffer()), 0, 0);
-        for tile in &tiles {
-            self.surface
-                .damage_buffer(tile.x as i32, tile.y as i32, tile.w as i32, tile.h as i32);
-        }
-        self.surface.commit();
-        self.needs_full = false;
-
+        let rendered = Instant::now();
+        self.renderer_counters =
+            self.renderer
+                .render_frame(frame.scene, frame.surface.background, &cull)?;
+        let raster = rendered.saturating_duration_since(started);
+        self.needs_present = false;
         Ok(PresentReport {
             raster,
-            present: t_present.elapsed(),
+            // The swapchain present is inside `render_frame`, so what is left outside it is
+            // nothing: reporting zero says that rather than inventing a split.
+            present: Duration::ZERO,
         })
     }
 }

@@ -4,8 +4,15 @@ use super::imports::*;
 use super::WgpuRenderer;
 
 impl WgpuRenderer {
+    /// Renders one frame into the surface this renderer was built over, and presents it.
+    ///
+    /// The surface is whatever `WgpuContext` was initialised with — a `winit` window or a
+    /// `wl_surface` a host owns — so this is the whole present path a platform backend needs, and
+    /// the reason a second platform is a surface target plus a [`Backend`](riode::app::runner::backend::Backend)
+    /// impl rather than a second renderer. `damage` is a culling hint only: a swapchain presents the
+    /// whole surface.
     #[instrument(skip_all)]
-    pub(crate) fn render_frame(
+    pub fn render_frame(
         &mut self,
         scene: &Scene,
         base_color: Color,

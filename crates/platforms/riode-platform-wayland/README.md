@@ -10,7 +10,9 @@ rediscovered from the compiler each time.
 
 ## Why it does not build
 
-**Measured, `--message-format=short`, 24 errors as of this note (was 32).** The protocol group is
+**Measured, `--message-format=short`, 23 errors as of this note (was 32).** `backend.rs` is
+ported and reports none: it presents through the engine's `WgpuRenderer::render_frame`, which is now
+`pub` for exactly this reason, and holds no rasterizer, SHM pool or swizzle of its own. The protocol group is
 gone: `ext::background_effect` is what `wayland-protocols` provides from 0.32 on, and the crate pins
 `wayland-protocols = "0.32"` while `smithay-client-toolkit` stays at 0.18 (which pulls 0.31 for
 itself — two versions coexist deliberately; they never exchange a protocol type). Nothing else in the
@@ -23,7 +25,7 @@ What is left is the port proper, and it is a rewrite rather than a re-plumb:
 
 | Group | Errors | What it is |
 | --- | --- | --- |
-| `riode_shared::tiny_skia` / `internal::{group,text}` | 4 | The CPU rasterizer and its text host. Replaced by `riode_shared::wgpu` — this is `backend.rs` and `runner.rs`. |
+| `riode_shared::tiny_skia` / `internal::{group,text}` | 3 | The CPU rasterizer and its text host, all of what is left in `runner.rs` — `backend.rs` is done. |
 | `scene::Island`, `extract_islands` | 9 | The island model the runner drives. `island_pool.rs` / `island_layers.rs` exist for it, and the island question below decides whether they survive at all. |
 | `hot_reload::{DevLoop, DevLoopConfig, blocking_hot_build, host_sentinel_address, companion_set}` | 3 | The old dev loop. Today's lives in `riode::hot_reload` (`CargoRunner`, `DylibReloader`, `LoaderContract`) and `riode_shared::host::devkit_run` is the winit-shaped entry to copy. |
 | `foundation::{Radius, effect::EffectStack, pack_glass_wire}`, `Engine::load_font` | 6 | Renamed or removed types; each needs its current equivalent found, not guessed. |
@@ -59,6 +61,20 @@ without a `winit` window.
 | `src/island_layers.rs` | 263 | Falls out of the decision above: one layer surface per island exists so the compositor can blur/round each island itself. If islands stay separate surfaces, this file survives almost untouched; if not, it is deleted. |
 | `src/runner.rs` | 952 | The overlay host: registry/seat/output/shm state, hot-reload dev loop, frame-callback pacing, `HeadlessRaster` + `extract_islands`. Replaces `HeadlessRaster` with the wgpu renderer and drops the SHM globals the CPU path needed (`delegate_shm`, `Shm`, `SlotPool`). |
 | `src/lib.rs` | 22 | Re-export surface; follows the above. |
+
+## The surface target, which is the only unsafe seam
+
+`WgpuContext::init_with_target` takes any `wgpu::SurfaceTarget`, so the embedder turns its
+`wl_surface` into one and hands the resulting renderer to `WaylandBackend::new`. Two facts about that,
+both verified against the crates in the lockfile rather than guessed:
+
+- wgpu 30 builds a target from `SurfaceTarget::DisplayAndWindow(Box<dyn DisplayAndWindowHandle>)`,
+  and it has the blanket `impl<T: HasWindowHandle + HasDisplayHandle> DisplayAndWindowHandle for T`.
+  `raw-window-handle` 0.6 has **no** `HasWindowHandle` impl for `RawWindowHandle`, so the glue needs a
+  tiny newtype over the two raw handles rather than a cast.
+- `wayland-backend` has no `wl_display` pointer on its pure-Rust path, so the crate must enable its
+  `client_system` feature (and sctk's `use_system_lib`): passing a `wl_surface` to Vulkan WSI needs
+  libwayland, and that is a dependency decision, not a code one.
 
 ## What the port loses, on purpose
 
