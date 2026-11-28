@@ -1,13 +1,26 @@
 // Single responsibility: Rect + glyph + blit pipeline creation and vertex staging.
 
 mod create;
+mod disk;
 mod vertex;
 
 pub(crate) use create::create_blit_pipeline;
 pub(crate) use create::create_pipelines;
 pub(crate) use create::glyph_bind_layout;
 pub(crate) use create::RENDER_PIPELINE_COUNT;
+pub(crate) use disk::PipelineCacheFile;
 pub(crate) use vertex::{GlyphVertex, ImageVertex, RectVertex};
+
+/// What every pipeline creation site needs beyond its own description: the device to compile on,
+/// and the process cache to record the result into.
+///
+/// Bundled because they travel together and mean nothing apart — a cache is only useful to a
+/// device, and the engine never compiles for one without asking the other.
+#[derive(Clone, Copy)]
+pub(crate) struct PipelineBuild<'a> {
+    pub device: &'a wgpu::Device,
+    pub cache: Option<&'a wgpu::PipelineCache>,
+}
 
 pub(crate) struct Pipelines {
     /// Damage-base quads, blending disabled: they replace stale pixels

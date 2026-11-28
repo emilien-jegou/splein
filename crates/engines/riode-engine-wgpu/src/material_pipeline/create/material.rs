@@ -76,12 +76,13 @@ fn material_bind_groups<'a>(
 }
 
 fn material_pipeline(
-    device: &wgpu::Device,
+    build: crate::pipeline::PipelineBuild<'_>,
     shader: &wgpu::ShaderModule,
     layouts: &[&wgpu::BindGroupLayout],
     target_format: wgpu::TextureFormat,
     replace: bool,
 ) -> wgpu::RenderPipeline {
+    let device = build.device;
     let group_layouts = layouts.iter().map(|layout| Some(*layout)).collect::<Vec<_>>();
     let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("riode-material-pipe-layout"),
@@ -113,7 +114,7 @@ fn material_pipeline(
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
         multiview_mask: None,
-        cache: None,
+        cache: build.cache,
     })
 }
 
@@ -143,7 +144,14 @@ fn capture_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {
     })
 }
 
-pub(crate) fn create_material_pipeline(spec: MaterialPipelineSpec<'_>) -> MaterialPipelineEntry {
+pub(crate) fn create_material_pipeline(
+    spec: MaterialPipelineSpec<'_>,
+    cache: Option<&wgpu::PipelineCache>,
+) -> MaterialPipelineEntry {
+    let build = crate::pipeline::PipelineBuild {
+        device: spec.device,
+        cache,
+    };
     let MaterialPipelineSpec {
         device,
         material_geo_buf,
@@ -192,7 +200,7 @@ pub(crate) fn create_material_pipeline(spec: MaterialPipelineSpec<'_>) -> Materi
         layouts.push(layout);
     }
 
-    let pipeline = material_pipeline(device, &shader, &layouts, target_format, replace);
+    let pipeline = material_pipeline(build, &shader, &layouts, target_format, replace);
 
     MaterialPipelineEntry {
         pipeline,

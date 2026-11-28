@@ -72,6 +72,7 @@ impl WgpuRenderer {
             crate::formats::INTERMEDIATE,
             gpu.config.format,
             gpu.render_scale,
+            gpu.pipeline_cache.handle(),
         );
         let pipelines = PhaseCost {
             elapsed: phase_started.elapsed(),
@@ -137,7 +138,7 @@ impl WgpuRenderer {
             last_encode: None,
             damage_overlay: crate::context::damage_overlay_from_env(),
             damage_tint: None,
-            materials: MaterialPipelineCache::default(),
+            materials: MaterialPipelineCache::default().with_cache(gpu.pipeline_cache.handle()),
             scroll_scratch,
             gpu_bytes,
             gpu,
@@ -169,6 +170,7 @@ impl WgpuRenderer {
                 &self.pipes.blit_layout,
                 format,
                 self.gpu.render_scale,
+                self.gpu.pipeline_cache.handle(),
             );
             self.pipes.blit_format = format;
             self.blit_bg = Self::create_blit_bind_group(

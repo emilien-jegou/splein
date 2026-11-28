@@ -56,6 +56,7 @@ pub(crate) fn create_blit_pipeline(
     blit_layout: &wgpu::BindGroupLayout,
     swapchain_format: wgpu::TextureFormat,
     render_scale: f32,
+    cache: Option<&wgpu::PipelineCache>,
 ) -> wgpu::RenderPipeline {
     let resolve = Resample::for_ratio(render_scale);
     let blit_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -114,7 +115,7 @@ pub(crate) fn create_blit_pipeline(
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
         multiview_mask: None,
-        cache: None,
+        cache,
     })
 }
 
@@ -126,6 +127,9 @@ struct PipelineDesc<'a> {
     layouts: &'a [&'a wgpu::BindGroupLayout],
     format: wgpu::TextureFormat,
     blend: Option<wgpu::BlendState>,
+    /// The process's pipeline cache, when the backend has one. Threaded rather than looked up so
+    /// the description stays the complete input to the pipeline it builds.
+    cache: Option<&'a wgpu::PipelineCache>,
 }
 
 fn build_pipeline(device: &wgpu::Device, desc: PipelineDesc<'_>) -> wgpu::RenderPipeline {
@@ -137,6 +141,7 @@ fn build_pipeline(device: &wgpu::Device, desc: PipelineDesc<'_>) -> wgpu::Render
         layouts,
         format,
         blend,
+        cache,
     } = desc;
     // The layout list became per-group optional: a group may be declared absent (a gap the
     // shader does not use), which is what lets one pipeline serve backends with different
@@ -170,7 +175,7 @@ fn build_pipeline(device: &wgpu::Device, desc: PipelineDesc<'_>) -> wgpu::Render
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
         multiview_mask: None,
-        cache: None,
+        cache,
     })
 }
 
@@ -272,6 +277,7 @@ fn snapshot_pipelines(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,
     glyph_layout: &wgpu::BindGroupLayout,
+    cache: Option<&wgpu::PipelineCache>,
 ) -> wgpu::RenderPipeline {
     // The kernel is the primitive's, not the engine's: `downsample_source` returns the module the
     // host derived `CAPTURE_SIGMA` from, with the tap spacing already substituted. A literal here
@@ -291,6 +297,7 @@ fn snapshot_pipelines(
             layouts: &[glyph_layout],
             format,
             blend: None,
+            cache,
         },
     )
 }
@@ -304,14 +311,14 @@ struct RectPipe {
 }
 
 fn rect_pipeline(
-    device: &wgpu::Device,
+    build: super::PipelineBuild<'_>,
     shader: &wgpu::ShaderModule,
     ortho_layout: &wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
     pipe: RectPipe,
 ) -> wgpu::RenderPipeline {
     build_pipeline(
-        device,
+        build.device,
         PipelineDesc {
             label: pipe.label,
             pipe_label: pipe.pipe_label,
@@ -320,6 +327,7 @@ fn rect_pipeline(
             layouts: &[ortho_layout],
             format,
             blend: pipe.blend,
+            cache: build.cache,
         },
     )
 }
@@ -330,13 +338,13 @@ fn rect_pipeline(
 /// built together. Split out of [`create_pipelines`] when that function reached the line budget:
 /// the pair is a unit of its own, and the caller is a list of units.
 fn rect_pipelines(
-    device: &wgpu::Device,
+    build: super::PipelineBuild<'_>,
     shader: &wgpu::ShaderModule,
     ortho_layout: &wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
 ) -> (wgpu::RenderPipeline, wgpu::RenderPipeline) {
     let replace = rect_pipeline(
-        device,
+        build,
         shader,
         ortho_layout,
         format,
@@ -347,7 +355,7 @@ fn rect_pipelines(
         },
     );
     let tint = rect_pipeline(
-        device,
+        build,
         shader,
         ortho_layout,
         format,
@@ -367,7 +375,9 @@ pub(crate) fn create_pipelines(
     target_format: wgpu::TextureFormat,
     swapchain_format: wgpu::TextureFormat,
     render_scale: f32,
+    cache: Option<&wgpu::PipelineCache>,
 ) -> Pipelines {
+    let build = super::PipelineBuild { device, cache };
     // Rect pipeline (renders into the sRGB-tagged persistent target;
     // vertex colors arrive linear).
     let rect_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -376,10 +386,10 @@ pub(crate) fn create_pipelines(
     });
     let ortho_layout = ortho_bind_layout(device);
     let (rect_replace_pipeline, rect_tint_pipeline) =
-        rect_pipelines(device, &rect_shader, &ortho_layout, target_format);
+        rect_pipelines(build, &rect_shader, &ortho_layout, target_format);
     let blit_layout = blit_layout(device);
     let blit_pipeline =
-        create_blit_pipeline(device, &blit_layout, swapchain_format, render_scale);
+        create_blit_pipeline(device, &blit_layout, swapchain_format, render_scale, cache);
 
     // Glyph pipeline (coverage atlas -> persistent target).
     //
@@ -405,6 +415,7 @@ pub(crate) fn create_pipelines(
             layouts: &[&ortho_layout, &*glyph_layout],
             format: target_format,
             blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+            cache,
         },
     );
 
@@ -427,6 +438,7 @@ pub(crate) fn create_pipelines(
             layouts: &[&ortho_layout, &*glyph_layout],
             format: target_format,
             blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            cache,
         },
     );
 
@@ -447,10 +459,11 @@ pub(crate) fn create_pipelines(
             layouts: &[&ortho_layout, &filter_layout],
             format: target_format,
             blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            cache,
         },
     );
 
-    let mip_pipeline = snapshot_pipelines(device, target_format, &glyph_layout);
+    let mip_pipeline = snapshot_pipelines(device, target_format, &glyph_layout, cache);
 
     Pipelines {
         rect_replace_pipeline,

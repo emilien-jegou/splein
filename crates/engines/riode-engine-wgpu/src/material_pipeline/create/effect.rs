@@ -126,12 +126,13 @@ fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 }
 
 fn effect_pipeline(
-    device: &wgpu::Device,
+    build: crate::pipeline::PipelineBuild<'_>,
     shader: &wgpu::ShaderModule,
     layouts: &[&wgpu::BindGroupLayout],
     target_format: wgpu::TextureFormat,
     replace: bool,
 ) -> wgpu::RenderPipeline {
+    let device = build.device;
     let group_layouts = layouts.iter().map(|layout| Some(*layout)).collect::<Vec<_>>();
     let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("riode-effect-pipe-layout"),
@@ -162,11 +163,18 @@ fn effect_pipeline(
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
         multiview_mask: None,
-        cache: None,
+        cache: build.cache,
     })
 }
 
-pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipelineEntry {
+pub(crate) fn create_effect_pipeline(
+    spec: EffectPipelineSpec<'_>,
+    cache: Option<&wgpu::PipelineCache>,
+) -> EffectPipelineEntry {
+    let build = crate::pipeline::PipelineBuild {
+        device: spec.device,
+        cache,
+    };
     let EffectPipelineSpec {
         device,
         ortho_buf,
@@ -197,7 +205,7 @@ pub(crate) fn create_effect_pipeline(spec: EffectPipelineSpec<'_>) -> EffectPipe
     if let Some(ref layout) = accumulated {
         layouts.push(layout);
     }
-    let pipeline = effect_pipeline(device, &shader, &layouts, target_format, replace);
+    let pipeline = effect_pipeline(build, &shader, &layouts, target_format, replace);
 
     EffectPipelineEntry {
         pipeline,

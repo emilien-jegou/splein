@@ -49,6 +49,10 @@ pub struct WgpuContext {
     /// True when the window surface was not configured at init because the
     /// adapter exposed no formats yet.
     pub(crate) needs_configure: bool,
+    /// The process's pipeline cache: seeded from disk at init, handed to every pipeline the
+    /// engine builds, written back when it grows. Disabled — not empty — on a backend without
+    /// `Features::PIPELINE_CACHE`.
+    pub(crate) pipeline_cache: crate::pipeline::PipelineCacheFile,
 }
 
 fn select_backends() -> Backends {
@@ -155,7 +159,9 @@ async fn create_device(adapter: &Adapter) -> Result<(Device, Queue), String> {
     adapter
         .request_device(&DeviceDescriptor {
             label: Some("riode-wgpu-device"),
-            required_features: wgpu::Features::empty(),
+            // Intersected, so this can only ever narrow what the adapter already has: the
+            // cache is worth asking for and never worth failing a start over.
+            required_features: adapter.features() & wgpu::Features::PIPELINE_CACHE,
             required_limits: limits,
             memory_hints: wgpu::MemoryHints::Performance,
             trace: wgpu::Trace::Off,
@@ -438,6 +444,7 @@ impl WgpuContext {
             phase_started.elapsed(),
         ));
 
+        let pipeline_cache = crate::pipeline::PipelineCacheFile::open(&device, &adapter_info);
         Ok(Self {
             instance: Arc::new(instance),
             adapter,
@@ -455,6 +462,7 @@ impl WgpuContext {
             target,
             startup_phases,
             needs_configure,
+            pipeline_cache,
         })
     }
 
@@ -487,6 +495,7 @@ impl WgpuContext {
         let (persistent, persistent_view, persistent_gpu) =
             create_targets(&device, &config, render_scale);
         let (capture_dummy, capture_dummy_gpu) = create_capture_dummy(&device);
+        let pipeline_cache = crate::pipeline::PipelineCacheFile::open(&device, &adapter_info);
 
         Ok(Self {
             instance: Arc::new(instance),
@@ -505,6 +514,7 @@ impl WgpuContext {
             target,
             startup_phases: Vec::new(),
             needs_configure: false,
+            pipeline_cache,
         })
     }
 
@@ -606,6 +616,30 @@ impl WgpuContext {
     #[must_use]
     pub fn persistent_bytes(&self) -> u64 {
         self.persistent_gpu.bytes()
+    }
+
+    /// Bytes the pipeline cache was seeded with at start.
+    ///
+    /// `None` means the backend has no `Features::PIPELINE_CACHE` — the distinction the disk half
+    /// of II.6 needs, since a cold cache and an unsupported one both compile everything, and only
+    /// one of them is worth a bench row.
+    #[must_use]
+    pub fn pipeline_cache_seeded_bytes(&self) -> Option<u64> {
+        self.pipeline_cache.seeded_bytes()
+    }
+
+    /// The file the pipeline cache is written back to, when there is one.
+    #[must_use]
+    pub fn pipeline_cache_path(&self) -> Option<&std::path::Path> {
+        self.pipeline_cache.path()
+    }
+
+    /// Writes the pipeline cache back if it grew since the last write.
+    ///
+    /// Every frame calls this from the render path; a caller that drives the device without going
+    /// through `render_scene` has to ask, which is what the pipeline-cache probe does.
+    pub fn flush_pipeline_cache(&self) {
+        self.pipeline_cache.flush();
     }
 }
 

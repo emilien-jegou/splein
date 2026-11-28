@@ -202,6 +202,7 @@ impl ReadbackBuffer {
                 &layout,
                 DISPLAY,
                 gpu.render_scale,
+                gpu.pipeline_cache.handle(),
             );
             self.resolve = Some(Resolve {
                 width,

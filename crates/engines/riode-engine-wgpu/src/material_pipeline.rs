@@ -170,6 +170,10 @@ pub(crate) struct MaterialPipelineCache {
     compositions: Lru<(GroupPhase, u64), GroupComposition>,
     /// The groups that name a view, which outlive the draw that built them.
     bind_groups: std::cell::RefCell<BindGroupCache>,
+    /// The process's pipeline cache. Held here rather than passed with every spec because a
+    /// material pipeline is compiled at the moment a new paint shape appears, deep inside the
+    /// draw path, where no caller has the cache in hand.
+    cache: Option<wgpu::PipelineCache>,
 }
 
 impl Default for MaterialPipelineCache {
@@ -179,7 +183,16 @@ impl Default for MaterialPipelineCache {
             effects: FxHashMap::default(),
             compositions: Lru::new(MAX_COMPOSITIONS),
             bind_groups: std::cell::RefCell::default(),
+            cache: None,
         }
+    }
+}
+
+impl MaterialPipelineCache {
+    /// The same cache, compiling into the process's pipeline cache.
+    pub(crate) fn with_cache(mut self, cache: Option<&wgpu::PipelineCache>) -> Self {
+        self.cache = cache.cloned();
+        self
     }
 }
 
@@ -225,9 +238,10 @@ impl MaterialPipelineCache {
         &mut self,
         spec: MaterialPipelineSpec<'_>,
     ) -> Rc<MaterialPipelineEntry> {
+        let cache = self.cache.clone();
         self.pipelines
             .entry(spec.signature ^ u64::from(spec.replace))
-            .or_insert_with(|| Rc::new(create_material_pipeline(spec)))
+            .or_insert_with(|| Rc::new(create_material_pipeline(spec, cache.as_ref())))
             .clone()
     }
 
@@ -246,9 +260,10 @@ impl MaterialPipelineCache {
         &mut self,
         spec: EffectPipelineSpec<'_>,
     ) -> Rc<EffectPipelineEntry> {
+        let cache = self.cache.clone();
         self.effects
             .entry(spec.signature)
-            .or_insert_with(|| Rc::new(create_effect_pipeline(spec)))
+            .or_insert_with(|| Rc::new(create_effect_pipeline(spec, cache.as_ref())))
             .clone()
     }
 }
