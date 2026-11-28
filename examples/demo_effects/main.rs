@@ -2,6 +2,9 @@
 
 use riode::prelude::*;
 
+#[path = "../common/stats.rs"]
+mod stats;
+
 fn main() {
     App::config()
         .title("Aurora — Effects & Blending Showcase")
@@ -9,6 +12,7 @@ fn main() {
         .background(0x111116)
         .backend_factory(riode_engine_wgpu::create_backend)
         .parse_cli()
+        .extension(stats::Stats::new())
         .hot_reload(true)
         .run(demo_effects::Page);
 }

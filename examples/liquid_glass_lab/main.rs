@@ -2,6 +2,9 @@
 
 use riode::prelude::*;
 
+#[path = "../common/stats.rs"]
+mod stats;
+
 fn main() {
     App::config()
         .title(liquid_glass_lab::view::HOT_TITLE)
@@ -12,6 +15,7 @@ fn main() {
         .background(liquid_glass_lab::view::HOT_BG)
         .backend_factory(riode_engine_wgpu::create_backend)
         .parse_cli()
+        .extension(stats::Stats::new())
         .hot_reload(true)
         .run(liquid_glass_lab::Page);
 }
