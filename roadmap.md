@@ -1250,17 +1250,26 @@ one — somewhere between the copy and the bind. That is the row's first datum, 
 refusal stays: a declaration that silently produces the wrong pixels is the exact failure mode this
 section exists to prevent.
 
-Two probes since sharpen it, both with the same scratch fixture. An *identifiable* source — a pass
-painting `pos.x / 280` into the red channel — decodes the read directly: at 1:1 the child's zero-offset
-read is an identity (`x=90` returns source `90.5`), and at 0.5× it returns `source ≈ 14 + 0.52·x`, so
-the read resolves about half the distance the slot has texels for. The binding side is then excluded:
-a pass reporting `textureDimensions(backdrop_tex, 0)` and `capture_size()` as thresholds says the
-bound texture is ~120 texels wide and the pass believes it covers ~240 device px — both as designed,
-and both matching the staged `ElementGeo`. So the uv arithmetic and the bind are right, and what is
-wrong is what the capture's *texels* hold. The container's own composite of that same content is
-correct in the same frame, which leaves the copy — or *when* it runs relative to the container's own
-draws — as the suspect. The next move is a readback of the capture texture itself, which no pass can
-fake.
+Three probes since locate it, and it is **not** the capture. (a) An *identifiable* source — a pass
+painting `pos.x / 280` into the red channel — decodes the read: identity at 1:1 (`x=90` returns source
+`90.5`), `source ≈ 14 + 0.52·x` at 0.5×. (b) A pass sampling the capture at a **fixed** uv, with no
+addressing involved, returns at 0.5× exactly the value the container's own content holds a quarter of
+the way across it — so the capture's texels *do* hold the parent's pixels, and the uv↔texel convention
+is right. (c) A pass reporting `capture_uv(pos)` next to `pos.x / 320` reads, at 1:1,
+`capture_uv(pos).x == pos.x / 320` for every x measured — the recorded rect and grid reproduce exactly.
+At 0.5× it recovers the same capture rect from the same two channels (`capture_x ≈ 42`,
+`capture_size.x ≈ 234`, i.e. 240 within readback error), but `pos` itself no longer tracks the device
+pixel: across device x 90→210 it advances about 44 px where it should advance 120.
+
+So the defect is *upstream of the capture*: a child pass inside a region-sized parent does not receive
+the device-space position its own passes are written against. That is precisely why
+`region_sized_layers` refuses the case — "nested layers are excluded because their composite pass
+assumes a surface-sized parent" — and why the shipped `tests/capture_resolution.rs` passes: its layer
+is at depth 0 under the surface, where `payload.pos` is right. No capture change can fix it, and the
+copy and the bind are both excluded by measurement. The row's next step is therefore the *composite*
+path for a nested layer under a region-sized parent: make the child's absolute position independent of
+whether its parent is rect-sized, then the same frame matches at 1:1 and 0.5× and the one-line rule can
+land. Read the 1:1 and 0.5× `pos` traces side by side first — the difference is the bug.
 
 *Also noted:* the roadmap's `BackdropBlur` no longer exists under that name; the pass that reads a
 blurred backdrop is `primitives::Blur` (sigma only) and the glass stack reads the chain through its
@@ -2562,7 +2571,7 @@ read for what it is — P1 is proof and repair, P2 and P3 are the visible remain
 | P3 | II.7 leftovers: ratios past 4× | **the capture space landed** — a capture is the parent target on the parent's grid, so a filter materialised at any ratio is sampled at the level its pass asked for (II.10.1); the 2× leftover landed earlier, the box spanning five texels per axis | a composite chain reconstructs a supersampled source, i.e. the fixed-bound box spans what 4×+ needs |
 | P3 | II.10.3 compute, with the subgroup rule | needs a reason before a kernel; compaction and tiling are the candidates | a kernel that beats its CPU equivalent |
 | P3 | II.10.1's `Filter` value: the `boundary` half | **resolution landed** — `capture_ratio` carries the level map in the group uniform, which is what this row was waiting on. `boundary` still needs a filter allowed to sample past the capture's rect, which the capture outset exists to prevent | a pass asks for a boundary policy and the frame shows the difference |
-| P3 | a resolved **nested** parent | **attempted, and the frame is not ready** (II.10.1): letting a declaring layer be region-sized despite holding a backdrop reader is one additive line and it *renders wrong* — the child's read of a zero-offset capture puts a hard edge at device ~240 where the parent's own edge is at 160, with the copy window, the staged rect and the ratio all verified correct. The refusal stays until the capture's texels hold the parent's texels at a ratio other than one | a readback probe of the capture texture at 0.5× names whether the copy or the bind is wrong, then the same frame matches at 1:1 and 0.5× |
+| P3 | a resolved **nested** parent | **attempted, and the defect is located — it is not the capture.** The copy, the bind and the capture's texels are each excluded by measurement (II.10.1): a fixed-uv sample of the capture returns exactly the parent's pixel, while `payload.pos` inside a region-sized parent advances ~44 px across a 120 px span. That is the code's own stated reason for the refusal — "their composite pass assumes a surface-sized parent" — so the work is the nested *composite* path, not the capture | a child's absolute position is independent of whether its parent is rect-sized, and the same frame matches at 1:1 and 0.5× |
 | P3 | `riode-platform-wayland` ported to wgpu presentation | chosen over deleting it: a layer-shell overlay for compositors without a Hyprland-style plugin has no other Rust path, and the port is mapped file by file in that crate's README. `WgpuContext::init_with_target` (the prerequisite) has landed, and the 122 lines a glass commit had deleted from the crate are restored. What the port gives up is `damage_buffer` advertising — a surface texture has no damage region, which is why `damage_tiles` now lives in `riode_core::render`. **Measured starting point, not a guess:** `cargo check --manifest-path` in a throwaway target dir builds its dependency graph fine and then fails with 32 API-drift errors (imports, `E0407`, `Engine::load_font`), so the work is a file-by-file port against this tree, not a dependency restoration | the crate `cargo check`s with `--manifest-path` in a throwaway tree, its protocol-only files stay untouched, and the overlay runs against `desktop-glass` |
 | P4 | DMA-BUF export, II.9 colour, II.11 materials | projects, not items: each is a section of its own once there is a product reason | an interface and a demo, not a commit |
 | P5 | II.2.3 ledger + II.20 #4 allocator report | **last on purpose:** it makes `alias` and the layer budget provable by a number, and a number is not the product. Moved here from P2 by the developer's call — measurement work waits behind every user-visible item | peak matches across two independent measurements |
