@@ -249,6 +249,7 @@ fn static_paint(
             _ => None,
         }),
         resolution: 0.0,
+        boundary: Default::default(),
         mask: None,
     };
     if !has_dyn_paint {
@@ -772,6 +773,9 @@ impl GroupElement {
                     after_children: overlay_p.as_ref().map(|p| p.evaluate()),
                     composite: effect_p.as_ref().map(|p| p.evaluate()),
                     resolution: 0.0,
+                    // No DSL prop declares a boundary yet: the group builder passes what it has,
+                    // and every paint keeps the clamp the renderer did before it was declarable.
+                    boundary: Default::default(),
                     mask: None,
                 };
                 apply_prop_entries(&prop_entries, &mut paint);

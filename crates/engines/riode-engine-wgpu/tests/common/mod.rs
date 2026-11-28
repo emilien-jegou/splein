@@ -105,6 +105,44 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
 }
 "#;
 
+/// The same read as [`LookRight`], routed through the composed boundary helper, so a paint's
+/// declared policy decides what happens when the read lands outside the capture.
+///
+/// This is the shape any pass uses: `sample_backdrop` is the one place a capture read happens, and
+/// the policy is a lane in the geometry the engine already stages per draw.
+const LOOK_BOUNDARY_WGSL: &str = r#"
+fn pass_apply(payload: ptr<function, FragmentPayload>) {
+    let at = (*payload).pos + vec2<f32>(40.0, 0.0);
+    let px = sample_backdrop(capture_uv(at), 0.0);
+    (*payload).color = vec4<f32>(px.rgb, 1.0);
+}
+"#;
+
+pub struct LookRightBoundary;
+
+impl Pass for LookRightBoundary {
+    fn wgsl(&self) -> &'static str {
+        LOOK_BOUNDARY_WGSL
+    }
+
+    fn uniform_size(&self) -> usize {
+        0
+    }
+
+    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+
+    fn needs(&self) -> Needs {
+        Needs::backdrop(true)
+    }
+
+    /// The same reach as [`LookRight`]: the pass says how far it samples, and the capture grows by
+    /// it. What makes the boundary observable is that the capture cannot grow past the parent, so
+    /// a layer near the surface's edge reads outside it.
+    fn reach(&self, _geo: &Geo) -> Reach {
+        Reach::sampling(Outsets::all(LOOK))
+    }
+}
+
 impl Pass for LookRight {
     fn wgsl(&self) -> &'static str {
         LOOK_WGSL

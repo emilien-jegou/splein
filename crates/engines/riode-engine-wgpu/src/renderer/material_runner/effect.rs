@@ -130,6 +130,9 @@ impl<'a> MaterialRunner<'a> {
             capture.extent.0 as f32,
             capture.extent.1 as f32,
             capture.ratio,
+            // An effect pass declares no boundary, so it reads the capture the way every paint did
+            // before the policy was declarable. Widening it is a parameter, not a second path.
+            riode::foundation::Boundary::default().id(),
         ];
         self.buffers
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));

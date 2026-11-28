@@ -51,3 +51,48 @@ fn element_geo_lane_count_matches_the_declared_struct() {
     let lanes = prelude[start..end].lines().filter(|line| line.contains(": f32,")).count();
     assert_eq!(lanes, ELEMENT_GEO_LANES);
 }
+
+/// The boundary policy is a declaration, not a suggestion: every capture read in a composed module
+/// goes through one helper, so there is no second path to forget.
+///
+/// The failure this pins is the quiet one — a new read added with its own `clamp(uv, 0, 1)` looks
+/// right, renders right on the default policy, and silently ignores what the paint declared.
+#[test]
+fn every_capture_read_honours_the_declared_boundary() {
+    let prelude = super::prelude::PAYLOAD;
+    for helper in ["fn boundary_uv", "fn boundary_covers"] {
+        assert!(
+            prelude.contains(helper),
+            "the composed prelude must declare `{helper}`: it is what turns the declared \
+             boundary into where an outside read lands and whether it contributes"
+        );
+    }
+
+    let blur = super::prelude::blur_block();
+    assert!(
+        blur.contains("fn sample_backdrop"),
+        "the blur block must route reads through `sample_backdrop`"
+    );
+    assert!(
+        !blur.contains("clamp(uv"),
+        "a backdrop read clamps its own uv: the declared boundary policy is ignored there"
+    );
+    assert!(
+        blur.matches("sample_backdrop(").count() >= 6,
+        "every read in the blur block goes through the helper"
+    );
+
+    for (name, block) in [
+        ("SURFACE_BACKDROP", super::prelude::SURFACE_BACKDROP),
+        ("COMPOSITE_PROLOGUE", super::prelude::COMPOSITE_PROLOGUE),
+    ] {
+        assert!(
+            block.contains("sample_backdrop("),
+            "{name} reads the capture without going through the boundary policy"
+        );
+        assert!(
+            !block.contains("clamp(capture_uv"),
+            "{name} still clamps its capture read itself"
+        );
+    }
+}

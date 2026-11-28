@@ -78,6 +78,17 @@ fn blur_lod_jacobian(jac_x: vec2<f32>, jac_y: vec2<f32>) -> f32 {{
 /// resolved. Changing the chain's representation is a change here and nowhere else.
 pub(crate) fn blur_block() -> String {
     r#"
+/// One backdrop read at `uv`, at `lod`, under the paint's declared boundary policy.
+///
+/// Every capture read in a composed module goes through this, which is what makes the policy a
+/// declaration rather than a suggestion: there is no second path to forget. `boundary_uv` decides
+/// where an outside read lands and `boundary_covers` decides whether it contributes at all.
+fn sample_backdrop(uv_in: vec2<f32>, lod: f32) -> vec4<f32> {
+    return textureSampleLevel(
+        backdrop_tex, pass_sampler, boundary_uv(uv_in), lod,
+    ) * boundary_covers(uv_in);
+}
+
 /// What is behind, blurred by `sigma_px` device px, premultiplied.
 ///
 /// Below the chain's first level (`CAPTURE_SIGMA` device px) a level cannot state the radius,
@@ -86,29 +97,18 @@ pub(crate) fn blur_block() -> String {
 /// half-diagonal is the sigma, over the sharp level: the mean is the centre and the variance is
 /// `sigma^2` per axis, which is the same Gaussian at a radius the chain cannot represent.
 fn backdrop_blurred(uv_in: vec2<f32>, sigma_px: f32) -> vec4<f32> {
-    let uv = clamp(uv_in, vec2<f32>(0.0), vec2<f32>(1.0));
     if (sigma_px < 0.5) {
-        return textureSampleLevel(backdrop_tex, pass_sampler, uv, 0.0);
+        return sample_backdrop(uv_in, 0.0);
     }
     let lod = blur_lod(sigma_px);
     if (lod >= 1.0) {
-        return textureSampleLevel(backdrop_tex, pass_sampler, uv, lod);
+        return sample_backdrop(uv_in, lod);
     }
     let offset = sigma_px / capture_size();
-    var sum = textureSampleLevel(
-        backdrop_tex, pass_sampler, clamp(uv + offset, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0,
-    );
-    sum += textureSampleLevel(
-        backdrop_tex, pass_sampler,
-        clamp(uv + vec2<f32>(-offset.x, offset.y), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0,
-    );
-    sum += textureSampleLevel(
-        backdrop_tex, pass_sampler,
-        clamp(uv + vec2<f32>(offset.x, -offset.y), vec2<f32>(0.0), vec2<f32>(1.0)), 0.0,
-    );
-    sum += textureSampleLevel(
-        backdrop_tex, pass_sampler, clamp(uv - offset, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0,
-    );
+    var sum = sample_backdrop(uv_in + offset, 0.0);
+    sum += sample_backdrop(uv_in + vec2<f32>(-offset.x, offset.y), 0.0);
+    sum += sample_backdrop(uv_in + vec2<f32>(offset.x, -offset.y), 0.0);
+    sum += sample_backdrop(uv_in - offset, 0.0);
     return sum * 0.25;
 }
 
@@ -142,15 +142,16 @@ fn backdrop_footprint(
     let axis = normalize(axis_in + vec2<f32>(1e-6));
     let reach = max(major_px * 0.5, 1e-4);
     let step = axis * (reach / capture_size());
-    let uv = clamp(uv_in, vec2<f32>(0.0), vec2<f32>(1.0));
     var sum = vec4<f32>(0.0);
     var total = 0.0;
     for (var tap = 0; tap < EWA_TAPS; tap = tap + 1) {
         // From -1 to +1, so the outermost taps sit on the ellipse's own edge.
         let t = (f32(tap) / f32(EWA_TAPS - 1)) * 2.0 - 1.0;
         let weight = exp(-0.5 * t * t);
-        let at = clamp(uv + step * t, vec2<f32>(0.0), vec2<f32>(1.0));
-        sum += backdrop_blurred(at, minor_px) * weight;
+        // The policy is applied per tap, not once for the footprint: an elliptical footprint near
+        // the capture's edge has some taps inside it and some outside, and collapsing the two to
+        // one decision is what the clamp was doing wrong.
+        sum += backdrop_blurred(uv_in + step * t, minor_px) * weight;
         total += weight;
     }
     return sum / max(total, 1e-6);

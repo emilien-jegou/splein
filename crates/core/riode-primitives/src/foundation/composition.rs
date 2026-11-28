@@ -16,7 +16,7 @@ use riode::foundation::{
 /// `f32` lanes in the composed `ElementGeo`, and therefore the size every layout binding for
 /// it must declare. The struct lives in WGSL; this mirrors it for the host, and the test at
 /// the bottom of this file fails if the two ever disagree.
-pub const ELEMENT_GEO_LANES: usize = 19;
+pub const ELEMENT_GEO_LANES: usize = 20;
 
 /// The capture chain's constants, derived from the kernel that builds the chain: the tap
 /// spacing it runs with, and the sigma per doubling that follows from it.

@@ -16,6 +16,7 @@ pub mod geo;
 pub mod invalidation;
 pub mod geometry;
 pub mod key;
+pub mod boundary;
 pub mod layer_paint;
 pub mod mask;
 pub mod outsets;
@@ -32,6 +33,7 @@ pub mod z_index;
 
 pub use alignment::*;
 pub use blend::*;
+pub use boundary::*;
 pub use chain::*;
 pub use color::*;
 pub use constraints::*;

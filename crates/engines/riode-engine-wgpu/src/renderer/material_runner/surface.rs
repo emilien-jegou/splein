@@ -105,6 +105,9 @@ impl<'a> MaterialRunner<'a> {
             // One texel per device pixel when nothing is bound: a capture that does not exist
             // cannot shift any level.
             capture.map_or(1.0, |c| c.rect.ratio),
+            // What a read outside the capture means (II.10.1). The paint declares it; every
+            // capture read in a composed module goes through it.
+            draw.paint.boundary.id(),
         ];
         self.buffers
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));

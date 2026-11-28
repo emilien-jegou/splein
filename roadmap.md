@@ -1226,19 +1226,28 @@ parent, and that a region outside the parent covers nothing.
 must put the seam where the 1:1 layer puts it, which fails if an absolute position is divided by a
 texel count instead of by the rect it covers.
 
-*What is still open, and what is dormant.* `boundary` is the one part of the declared `Filter` value
-that is still missing. Sizing it, because it reads smaller than it is: the capture is *clamped in the
-generated code*, not by the sampler alone — nine `clamp(uv, 0, 1)` sites across
-`composition/prelude.rs` and `composition/sampling.rs`, shared by every group, so a boundary policy
-is either a uniform switch on all nine or a variant of the module itself, which means it joins
-`composition_signature` for the same reason the mask did (a declaration that changes the *program* is
-code, and a cache keyed on passes alone hands one paint's program to another). On top of that the
-bind-group key is `(layout, view)` (`BindGroupKey::single`), so a second sampler needs identity in the
-key, or a cached group hands the wrong address mode back. And the value only *pays* once the capture
-outset can stop growing the copy for a paint that declared a transparent boundary.
+**`boundary` landed, and cheaper than this analysis feared.** The declared `Filter` value now has
+both halves: `LayerPaint::boundary` is `Clamp` (the default, i.e. what every read already did) or
+`Transparent` (an outside read contributes nothing). The nine `clamp(uv, 0, 1)` sites are not nine
+decision points any more — every capture read in a composed module goes through one
+`sample_backdrop`, which is where the policy is applied, and a module test fails if a new read grows
+its own clamp. No second sampler and no module variant: the policy is a lane in the `ElementGeo`
+uniform the engine already stages per draw (19 lanes → 20), so the bind-group key and
+`composition_signature` are untouched, which is what the two-option analysis above assumed it had to
+choose between.
 
-None of that is hard, but it is a project rather than an item, and it is worth saying before someone
-opens it as one. And a *nested* resolved parent is still refused — not by the copy any more, but by
+*Mirror and repeat were attempted and dropped on a measurement, not on taste.* Both fold a uv back
+inside the *texture*, but a capture is a copy of a **rect** on a surface-sized texture: outside that
+rect the texture holds nothing, so a folded uv addresses texels that were never written — measured
+black where the same read clamped to the capture's edge returns the backdrop's own colour
+(`tests/layer_boundary.rs` keeps that as a test, because it is the fact that decides the enum). They
+come back if the copy ever covers the surface, which is the outset question below.
+
+*What that leaves open, precisely.* The capture outset still grows the copy for a paint that declared
+a transparent boundary: the policy changes what an outside read is *worth*, not how much is copied.
+So a transparent paint buys correctness (an honest hole instead of the edge smeared across it) and
+not yet bandwidth. That is now a pure optimization with a measured frame behind it rather than an
+unknown. And a *nested* resolved parent is still refused — not by the copy any more, but by
 `region_sized_layers`, which forces a parent that holds a backdrop reader back to a surface-sized
 target. So a coarse capture is reachable from no op stream today: the level map's two halves are
 pinned, but the end-to-end path through a real frame is dormant. Say it plainly rather than implying
@@ -2579,7 +2588,7 @@ read for what it is — P1 is proof and repair, P2 and P3 are the visible remain
 | — | ~~bindless page lanes (II.20.1)~~ | **Measured and refused, II.20.1:** seven draws saved on an eight-image frame, none on a glass frame, against two features, a raised limit and a fallback path. The counter stays wired (`texture_blocked`) and reopens it from a number | measured |
 | P3 | ~~II.7 leftovers: ratios past 4×~~ | **Landed.** The ceiling was two constants and a guard, not a wider shader: `Resample::MAX_TAPS` 6 → 9, and `MAX_RATIO` (8.0) derived from it so the refusal reads its own ceiling instead of the literal `4.0` it used to compare against. The box now averages nine texels per axis, which is what an 8× footprint covers. Gated by the frame test's 2×/4×/**8×** arms on the same seam average, and by the guard test now honouring `5.0` and `8.0` and refusing `8.5`. Cost, stated: 81 `textureLoad`s per destination pixel at nine taps, paid only by a target that declares such a ratio | seam average within 3 codes of 1:1 at 8× |
 | P3 | II.10.3 compute, with the subgroup rule | needs a reason before a kernel; compaction and tiling are the candidates | a kernel that beats its CPU equivalent |
-| P3 | II.10.1's `Filter` value: the `boundary` half | **resolution landed** — `capture_ratio` carries the level map in the group uniform, which is what this row was waiting on. `boundary` still needs a filter allowed to sample past the capture's rect, which the capture outset exists to prevent | a pass asks for a boundary policy and the frame shows the difference |
+| P3 | ~~II.10.1's `Filter` value: the `boundary` half~~ | **Landed.** `LayerPaint::boundary` = `Clamp` (default, unchanged behaviour) or `Transparent`, carried as a lane in `ElementGeo` (19 → 20) and applied at the one `sample_backdrop` every capture read goes through — the nine `clamp(uv, 0, 1)` sites are gone, and a module test fails if a new read grows its own. No second sampler, no module variant, so `BindGroupKey` and `composition_signature` are untouched. Mirror and repeat were carried through the frame and **dropped on measurement**: a capture copies a rect on a surface-sized texture, so folding a uv inside the texture reaches unwritten texels (black where clamp reads the backdrop). Gate: `tests/layer_boundary.rs` — clamp holds the green edge outward, transparent contributes nothing, a read inside the capture is identical under both, and the folded-uv measurement is kept as a test | a frame shows the difference between the two policies, and it does |
 | P3 | a resolved **nested** parent | **attempted, and the defect is located — it is not the capture.** The copy, the bind and the capture's texels are each excluded by measurement (II.10.1): a fixed-uv sample of the capture returns exactly the parent's pixel, while `payload.pos` inside a region-sized parent advances ~44 px across a 120 px span. That is the code's own stated reason for the refusal — "their composite pass assumes a surface-sized parent" — so the work is the nested *composite* path, not the capture | a child's absolute position is independent of whether its parent is rect-sized, and the same frame matches at 1:1 and 0.5× |
 | P3 | ~~`riode-platform-wayland` ported to wgpu presentation~~ | **Landed.** `cargo check --manifest-path` on the crate is clean: 32 API-drift errors → 0, zero warnings, every file under the code-line budget. The island model was the decision and it went the way the contract already pointed: one swapchain, so `island_pool.rs` and `island_layers.rs` are deleted, and the glass hint carries several shapes per surface because the wire always had 24 slots with a per-shape corner exponent (circles included). Two facts the compiler settled and the README keeps: the `wayland-client` `system` backend is mandatory (wgpu needs the C `wl_surface` pointers), and `frame_flow::present_one` is now `pub` so a host with its own event loop reuses the one frame path instead of a copy. What it gives up is `damage_buffer` advertising — a surface texture has no damage region, which is why `damage_tiles` lives in `riode_core::render` | a window shows the overlay through the swapchain (developer-run, since this crate has no live consumer) |
 | P3 | rebuild the glass **material packer** (`pack_glass_wire`, 799 words: version + sigma + sample box + 792 uniform floats) | **Found while porting the wayland crate, and it is a hole in the live tree, not in the port.** The foundation refactor moved glass into the composition pass system and deleted the byte-level packer; nothing replaced it. `pack_glass_wire` is now referenced by nothing and defined nowhere, so the compositor-side glass channel (`set_glass`, and `set_effect` with it) has no producer on any platform. The wayland host therefore clears the material and the plugin keeps its plain-blur fallback — the blur region and shape hints still work. The right rebuild is not a copy: `composition::lowering::write_uniforms` already serialises a pass's `vec4<f32>` uniform blocks, so the packer should be "run the glass pass, take its words, prepend the header", which is one source of truth instead of a second layout to drift | a packed frame round-trips through `upload_glass_frame` and the plugin renders glass on the overlay |

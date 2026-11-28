@@ -38,6 +38,14 @@ pub struct LayerPaint {
     /// (a bilinear tap at these ratios, see II.7.5), and a node at anything other than `1.0`
     /// declares [`Approximation::ScaledNode`](crate::foundation::Approximation::ScaledNode).
     pub resolution: f32,
+    /// What a read that lands outside this node's capture means (II.10.1).
+    ///
+    /// The composite's backdrop reads are clamped to the capture's edge by default, which smears
+    /// its last column outward. A paint whose kernel reaches past its own box — a frost, a lens
+    /// that pulls the surroundings in — can say otherwise here. It is a *declaration*: the renderer
+    /// honours it wherever the read goes through the composed prelude, which is every capture read
+    /// there is, so nowhere silently keeps the old policy.
+    pub boundary: crate::foundation::Boundary,
     /// Coverage that multiplies this bundle's alpha when it lands (II.10.2).
     ///
     /// Evaluated in the same fragment as the paint, so it costs no pass and no target: the

@@ -43,6 +43,10 @@ struct ElementGeo {
     // that layer declared one. It is what turns a pass's device-px radius into the level of the
     // chain the capture carries (see `blur_lod`).
     capture_ratio: f32,
+    // What a read outside the capture means (`Boundary::id`, II.10.1): 0 clamp (the edge texel,
+    // what every read did before the policy was declarable) or 1 transparent (contributes
+    // nothing).
+    boundary: f32,
 };
 
 /// The capture's size in device px, guarded so an unbound capture still divides safely.
@@ -56,6 +60,30 @@ fn capture_size() -> vec2<f32> {
 /// origin, which it does not for any region-sized layer.
 fn capture_uv(abs_pos: vec2<f32>) -> vec2<f32> {
     return (abs_pos - vec2<f32>(geo.capture_x, geo.capture_y)) / capture_size();
+}
+
+/// The capture uv a read lands on, under the declared boundary policy.
+///
+/// Clamp is what every capture read did before the policy was declarable, and it is the default,
+/// so a paint that declares nothing reads exactly what it used to. It is also the only *landing*
+/// policy there is: both surviving policies decide what an outside read is worth
+/// (`boundary_covers`), and neither moves it, because folding a uv back inside the texture
+/// addresses texels the capture's copy never filled — see `Boundary`, which records that
+/// measurement.
+fn boundary_uv(uv_in: vec2<f32>) -> vec2<f32> {
+    let mode = geo.boundary;
+    // Clamp, and transparent by the same arithmetic: transparent is decided by
+    // `boundary_covers`, so where the read lands only has to be inside the texture.
+    return clamp(uv_in, vec2<f32>(0.0), vec2<f32>(1.0));
+}
+
+/// Zero when the declared policy is transparent and the read lands outside the capture.
+fn boundary_covers(uv_in: vec2<f32>) -> f32 {
+    if (geo.boundary < 0.5 || geo.boundary > 1.5) {
+        return 1.0;
+    }
+    let inside = all(uv_in >= vec2<f32>(0.0)) && all(uv_in <= vec2<f32>(1.0));
+    return select(0.0, 1.0, inside);
 }
 
 "#;
@@ -255,12 +283,7 @@ pub(crate) const ACCUMULATED_COLOR: &str = r#"
 /// directly. A pass that wants a blurred level asks the sampler for it (`blur_lod`); this
 /// field is one sample, never a filter.
 pub(crate) const SURFACE_BACKDROP: &str = r#"
-    payload.backdrop = textureSampleLevel(
-        backdrop_tex,
-        pass_sampler,
-        clamp(capture_uv(payload.pos), vec2<f32>(0.0), vec2<f32>(1.0)),
-        0.0,
-    );
+    payload.backdrop = sample_backdrop(capture_uv(payload.pos), 0.0);
 "#;
 
 /// Composite fragment prologue: the layer's content becomes the payload's colour, and the
@@ -284,12 +307,7 @@ fn fs_main(in: Vout) -> @location(0) vec4<f32> {
     payload.local = in.pos.xy - vec2<f32>(ortho.ox, ortho.oy);
     payload.uv = uv_sample;
     payload.normal = vec3<f32>(0.0, 0.0, 1.0);
-    payload.backdrop = textureSampleLevel(
-        backdrop_tex,
-        pass_sampler,
-        clamp(capture_uv(in.pos.xy), vec2<f32>(0.0), vec2<f32>(1.0)),
-        0.0,
-    );
+    payload.backdrop = sample_backdrop(capture_uv(in.pos.xy), 0.0);
     payload.dist = 0.0;
 "#;
 
