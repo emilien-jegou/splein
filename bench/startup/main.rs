@@ -28,6 +28,10 @@ fn main() {
         .expect("sample frame count missing")
         .parse()
         .expect("sample frame count must be an integer");
+    // The encoder counters cost a branch when off and are what turn a stall into a number. A bench
+    // process is the one place that cost belongs to the measurement rather than to the app, so the
+    // recorder's timing flag is not the only thing switched on here.
+    riode_engine_wgpu::set_encode_census_enabled(true);
     let (mut extension, handle) = riode_bench::BenchExtension::create_bounded(
         store_root,
         &run_id,

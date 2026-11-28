@@ -13,8 +13,23 @@
                 "frame.total_ns", "frame.reactivity_ns", "frame.layout_ns",
                 "frame.spatial_ns", "frame.compile_ns", "frame.raster_ns",
                 "frame.scene_build_ns", "frame.upload_cpu_ns", "frame.encode_submit_cpu_ns",
-                "frame.present_interval_ns",
+                "frame.present_interval_ns", "frame.compose_cpu_ns",
             ],
+            markers: [RasterBatch, GpuUpload],
+            system: [
+                "system.process_cpu_user_ns", "system.process_cpu_system_ns",
+                "system.process_cpu_utilization_pct", "system.gpu_utilization_pct",
+                "system.process_gpu_bytes",
+            ],
+        ),
+        (
+            // Only the two metrics a frame always has. A skipped frame carries a default
+            // `RendererCounters`, so every optional renderer counter is legitimately absent on it —
+            // and a start skips a few, which is why the shared `frame` profile's
+            // `encode_submit_cpu_ns` fails validation here and not on `scenario.heavy`.
+            id: "start",
+            every_frames: 1,
+            frames: ["frame.total_ns", "frame.raster_ns"],
             markers: [RasterBatch, GpuUpload],
             system: [
                 "system.process_cpu_user_ns", "system.process_cpu_system_ns",
@@ -37,10 +52,40 @@
                 "frame.total_ns", "frame.reactivity_ns", "frame.layout_ns",
                 "frame.spatial_ns", "frame.compile_ns", "frame.raster_ns",
                 "frame.scene_build_ns", "frame.upload_cpu_ns", "frame.encode_submit_cpu_ns",
-                "frame.present_interval_ns",
+                "frame.present_interval_ns", "frame.compose_cpu_ns",
             ],
             counter_prefixes: ["marker."],
             overview_metrics: ["frame.total_ns", "frame.present_interval_ns"],
+            overview_percentiles: [50, 95],
+            percentiles: [50, 90, 95, 99],
+        ),
+        (
+            // II.6's cold/warm pair. `scenario.heavy` samples after 60 warmup frames, by which
+            // time every material has been composed once: the compositions it reports are the
+            // steady state's (zero), not the start's. This one samples the start, so the same
+            // scenario run twice — once against an empty `RIODE_PIPELINE_CACHE_DIR`, once against
+            // the file that run just wrote — separates the two starts.
+            //
+            // What it measured, first and so far only pair (2026-11-28, RTX 2070, 40 frames):
+            // `frame.total_ns` p50 2.56 ms cold, 3.56 ms warm — the *seeded* arm slower by 39%,
+            // with a 5% noise floor. That delta is the environment, not the cache: a start builds
+            // three compositions totalling 360 µs on one frame (measured with a census probe), so
+            // the whole effect the cache can have is 0.4% of this window's mean. One run per arm
+            // cannot resolve that, and `repetitions` cannot either — the repeats would share the
+            // seeded directory, so only the first would be cold. The pair is kept because a start
+            // cost is worth a number, and the number it gave says the cache is below this bench's
+            // resolution rather than above it.
+            id: "cold_start",
+            title: "Glass first frames, cold cache versus seeded",
+            scenarios: ["scenario.cold_start"],
+            group_by: "scenario",
+            required_metadata: {
+                "backend_renderer": "wgpu",
+                "backend_software_rendering": "false",
+            },
+            frame_metrics: ["frame.total_ns", "frame.raster_ns"],
+            counter_prefixes: ["marker."],
+            overview_metrics: ["frame.total_ns", "frame.raster_ns"],
             overview_percentiles: [50, 95],
             percentiles: [50, 90, 95, 99],
         ),
@@ -70,6 +115,30 @@
             // `contains_rect` miss (`expand_unclipped_rebuilds`), which froze the app a second in
             // with nothing on stderr. That loop now terminates by construction; if a run ever
             // freezes again, sample the main thread before assuming it is the slot cap.
+            parameters: { "cards": [20] },
+        ),
+        (
+            // The first frames of the same workload, measured instead of warmed away. No warmup
+            // because the warmup *is* what this pair is about: the compositions a start pays are
+            // the number the disk pipeline cache is judged by.
+            id: "cold_start",
+            target: "glass-bench",
+            description: "The same twenty cards, sampled from the first frame: what a start costs",
+            tags: ["glass", "effects", "cache"],
+            capture: "start",
+            primary_metric: (metric: "frame.total_ns", statistic: P50),
+            warmup_frames: 3,
+            sample_frames: 40,
+            pacing_hz: 60,
+            repetitions: 1,
+            timeout_seconds: 300,
+            required_metadata: [
+                "glass_cards", "glass_quality", "background_motion_hz",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
             parameters: { "cards": [20] },
         ),
     ],

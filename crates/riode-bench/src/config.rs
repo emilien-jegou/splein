@@ -100,6 +100,8 @@ pub(crate) enum MetricId {
     FrameUploadCpuNs,
     #[serde(rename = "frame.encode_submit_cpu_ns")]
     FrameEncodeSubmitCpuNs,
+    #[serde(rename = "frame.compose_cpu_ns")]
+    FrameComposeCpuNs,
     #[serde(rename = "frame.gpu_scene_ns")]
     FrameGpuSceneNs,
     #[serde(rename = "frame.gpu_layer_ns")]
@@ -188,6 +190,7 @@ impl MetricId {
             "frame.scene_build_ns" => Self::FrameSceneBuildNs,
             "frame.upload_cpu_ns" => Self::FrameUploadCpuNs,
             "frame.encode_submit_cpu_ns" => Self::FrameEncodeSubmitCpuNs,
+            "frame.compose_cpu_ns" => Self::FrameComposeCpuNs,
             "frame.gpu_scene_ns" => Self::FrameGpuSceneNs,
             "frame.gpu_layer_ns" => Self::FrameGpuLayerNs,
             "frame.gpu_chain_ns" => Self::FrameGpuChainNs,
@@ -245,6 +248,7 @@ impl MetricId {
             Self::FrameSceneBuildNs => "frame.scene_build_ns",
             Self::FrameUploadCpuNs => "frame.upload_cpu_ns",
             Self::FrameEncodeSubmitCpuNs => "frame.encode_submit_cpu_ns",
+            Self::FrameComposeCpuNs => "frame.compose_cpu_ns",
             Self::FrameGpuSceneNs => "frame.gpu_scene_ns",
             Self::FrameGpuLayerNs => "frame.gpu_layer_ns",
             Self::FrameGpuChainNs => "frame.gpu_chain_ns",
@@ -967,6 +971,7 @@ fn validate_reports(
                         | MetricId::FrameSceneBuildNs
                         | MetricId::FrameUploadCpuNs
                         | MetricId::FrameEncodeSubmitCpuNs
+                        | MetricId::FrameComposeCpuNs
                 ) || !registered_metrics.contains(&metric)
             }) {
                 return Err(format!(
@@ -1436,6 +1441,7 @@ fn all_metric_ids() -> Vec<MetricId> {
         FrameSceneBuildNs,
         FrameUploadCpuNs,
         FrameEncodeSubmitCpuNs,
+        FrameComposeCpuNs,
         MarkerTextCache,
         MarkerReactiveUpdate,
         MarkerLayoutResolve,

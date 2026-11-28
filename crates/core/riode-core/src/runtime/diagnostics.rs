@@ -89,6 +89,12 @@ pub struct RendererCounters {
     /// that account for their allocations can report it, and the value covers
     /// the whole process rather than this frame.
     pub gpu_bytes: Option<u64>,
+    /// Material compositions built in this frame: a pipeline created mid-frame, because a group of
+    /// that signature had never been drawn. The counter the disk pipeline cache is judged by — a
+    /// cold start pays them, and what follows a seeded one says what the cache was worth.
+    pub compositions: Option<u64>,
+    /// CPU time those compositions took, summed.
+    pub compose_cpu_ns: Option<u64>,
     /// GPU time of the frame's render passes, per phase.
     ///
     /// `None` when the backend cannot measure it. Read back a frame late — a timestamp pair is

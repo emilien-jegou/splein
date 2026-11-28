@@ -63,6 +63,10 @@ pub struct FrameRecord {
     pub renderer_chunk_cache_hits: Option<u64>,
     pub renderer_chunk_cache_misses: Option<u64>,
     pub renderer_scene_ops: Option<u64>,
+    /// Material compositions built in this frame (see `RendererCounters::compositions`), and the
+    /// CPU time they took: the pair that says what a pipeline cache was worth.
+    pub renderer_compositions: Option<u64>,
+    pub compose_cpu_ns: Option<u64>,
     /// Draws the frame issued, against `renderer_scene_ops`: the merge ratio II.8 is about.
     pub renderer_draw_calls: Option<u64>,
     /// Passes the frame began, against `renderer_draw_calls`: the half of the work a draw count
@@ -1387,6 +1391,8 @@ impl BenchExtension {
             renderer_scene_ops: diagnostics.renderer.scene_ops,
             renderer_draw_calls: diagnostics.renderer.draw_calls,
             renderer_passes: diagnostics.renderer.passes,
+            renderer_compositions: diagnostics.renderer.compositions,
+            compose_cpu_ns: diagnostics.renderer.compose_cpu_ns,
             renderer_rect_vertices: diagnostics.renderer.rect_vertices,
             renderer_glyph_vertices: diagnostics.renderer.glyph_vertices,
             renderer_image_vertices: diagnostics.renderer.image_vertices,
@@ -1486,6 +1492,16 @@ const FRAME_METRIC_NAMES: &[&str] = &[
     "renderer_rect_vertices",
     "renderer_glyph_vertices",
     "renderer_image_vertices",
+    "renderer_compositions",
+    "compose_cpu_ns",
+    "gpu_scene_ns",
+    "gpu_layer_ns",
+    "gpu_chain_ns",
+    "gpu_composite_ns",
+    "gpu_restore_ns",
+    "gpu_backdrop_ns",
+    "gpu_overlay_ns",
+    "gpu_blit_ns",
 ];
 
 impl Writer {
@@ -1994,6 +2010,16 @@ fn collect_frame_metrics(
         ("renderer_rect_vertices", frame.renderer_rect_vertices),
         ("renderer_glyph_vertices", frame.renderer_glyph_vertices),
         ("renderer_image_vertices", frame.renderer_image_vertices),
+        ("renderer_compositions", frame.renderer_compositions),
+        ("compose_cpu_ns", frame.compose_cpu_ns),
+        ("gpu_scene_ns", frame.gpu_scene_ns),
+        ("gpu_layer_ns", frame.gpu_layer_ns),
+        ("gpu_chain_ns", frame.gpu_chain_ns),
+        ("gpu_composite_ns", frame.gpu_composite_ns),
+        ("gpu_restore_ns", frame.gpu_restore_ns),
+        ("gpu_backdrop_ns", frame.gpu_backdrop_ns),
+        ("gpu_overlay_ns", frame.gpu_overlay_ns),
+        ("gpu_blit_ns", frame.gpu_blit_ns),
     ];
     for (name, value) in optional {
         if let Some(value) = value {
@@ -2022,6 +2048,7 @@ fn frame_metric_value(frame: &FrameRecord, metric: &str) -> Option<f64> {
         "frame.scene_build_ns" => frame.scene_build_ns? as f64,
         "frame.upload_cpu_ns" => frame.upload_cpu_ns? as f64,
         "frame.encode_submit_cpu_ns" => frame.encode_submit_cpu_ns? as f64,
+        "frame.compose_cpu_ns" => frame.compose_cpu_ns? as f64,
         _ => return None,
     })
 }

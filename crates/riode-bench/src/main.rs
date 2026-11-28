@@ -2866,6 +2866,7 @@ fn frame_timing_ns(frame: &FrameRecord, metric: &str) -> Option<f64> {
         "frame.scene_build_ns" => frame.scene_build_ns? as f64,
         "frame.upload_cpu_ns" => frame.upload_cpu_ns? as f64,
         "frame.encode_submit_cpu_ns" => frame.encode_submit_cpu_ns? as f64,
+        "frame.compose_cpu_ns" => frame.compose_cpu_ns? as f64,
         "frame.gpu_scene_ns" => frame.gpu_scene_ns? as f64,
         "frame.gpu_layer_ns" => frame.gpu_layer_ns? as f64,
         "frame.gpu_chain_ns" => frame.gpu_chain_ns? as f64,
@@ -5264,6 +5265,8 @@ fn collect_frame_samples(frame: &FrameRecord, samples: &mut BTreeMap<&'static st
     collect_optional!(renderer_rect_vertices);
     collect_optional!(renderer_glyph_vertices);
     collect_optional!(renderer_image_vertices);
+    collect_optional!(renderer_compositions);
+    collect_optional!(compose_cpu_ns);
     collect_optional!(gpu_scene_ns);
     collect_optional!(gpu_layer_ns);
     collect_optional!(gpu_chain_ns);
