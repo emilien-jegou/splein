@@ -1227,9 +1227,18 @@ must put the seam where the 1:1 layer puts it, which fails if an absolute positi
 texel count instead of by the rect it covers.
 
 *What is still open, and what is dormant.* `boundary` is the one part of the declared `Filter` value
-that is still missing, and it is still blocked on the same thing: a boundary policy only means
-something once a filter may sample past the capture's own rect, which the capture outset exists to
-prevent. And a *nested* resolved parent is still refused — not by the copy any more, but by
+that is still missing. Sizing it, because it reads smaller than it is: the capture is *clamped in the
+generated code*, not by the sampler alone — nine `clamp(uv, 0, 1)` sites across
+`composition/prelude.rs` and `composition/sampling.rs`, shared by every group, so a boundary policy
+is either a uniform switch on all nine or a variant of the module itself, which means it joins
+`composition_signature` for the same reason the mask did (a declaration that changes the *program* is
+code, and a cache keyed on passes alone hands one paint's program to another). On top of that the
+bind-group key is `(layout, view)` (`BindGroupKey::single`), so a second sampler needs identity in the
+key, or a cached group hands the wrong address mode back. And the value only *pays* once the capture
+outset can stop growing the copy for a paint that declared a transparent boundary.
+
+None of that is hard, but it is a project rather than an item, and it is worth saying before someone
+opens it as one. And a *nested* resolved parent is still refused — not by the copy any more, but by
 `region_sized_layers`, which forces a parent that holds a backdrop reader back to a surface-sized
 target. So a coarse capture is reachable from no op stream today: the level map's two halves are
 pinned, but the end-to-end path through a real frame is dormant. Say it plainly rather than implying
