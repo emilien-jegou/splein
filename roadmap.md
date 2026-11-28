@@ -1210,6 +1210,20 @@ uniform and a test that a coarse chain still lands on the level the pass asked f
 `Filter` type with `resolution` and `boundary` fields would be a declaration nothing honours, which
 is the failure mode this section exists to avoid.
 
+*Found by reading, before any of that is built: the copy cannot change ratio, so the slot has
+to adopt it.* `copy_backdrop` clamps with `parent.width`/`parent.height`, which are the parent
+target's **texels**, as if they were device pixels, and hands device-space offsets to a
+texel-indexed `copy_texture_to_texture` (`LayerTarget` carries both sizes for exactly this reason —
+`layers.rs:22-59`). At a ratio of 1 that is invisible; at any other ratio, and II.7.4 honours 0.5×
+through 4×, a backdrop-reading child under a resolved parent gets a capture from the wrong window.
+The naive repair — scale the source window by `parent.resolution()` — runs straight into the API:
+`copy_texture_to_texture` requires source and destination extents to match, so a 1:1 copy *cannot*
+turn device pixels into parent texels. The backdrop slot therefore has to be materialised on the
+parent's own texel grid and record the parent's ratio (`origin`/extent already travel to the
+materials as device space, so the mapping survives), and only then does the level map get an offset
+to carry. That is one change in three parts — copy, slot ratio, `blur_lod` offset — and it is the
+order they have to land in.
+
 *Also noted:* the roadmap's `BackdropBlur` no longer exists under that name; the pass that reads a
 blurred backdrop is `primitives::Blur` (sigma only) and the glass stack reads the chain through its
 own primitives. The node-shaped refactor is the same work either way.
