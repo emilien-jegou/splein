@@ -31,10 +31,20 @@ pub enum Resample {
 impl Resample {
     /// The widest box the blit will average.
     ///
-    /// `RIODE_RENDER_SCALE` is clamped to 4, so a footprint reaches five texels at most. Past
-    /// that the answer is a separable two-pass resolve, not a wider loop — a different design,
-    /// not a bigger constant.
-    pub const MAX_TAPS: u32 = 6;
+    /// The loop bound is a shader *override*, so this is a cost choice rather than a shape of the
+    /// code: nine taps span a footprint of eight texels, which is the widest ratio anything asks
+    /// for ([`Self::MAX_RATIO`]). Cost is quadratic in it — 81 `textureLoad`s per destination
+    /// pixel at nine — and it is paid only by a target that declares such a ratio, so the ceiling
+    /// moves when something needs it to rather than ahead of that.
+    pub const MAX_TAPS: u32 = 9;
+
+    /// The widest source-to-destination ratio these taps cover with a texel to spare.
+    ///
+    /// `ceil(ratio) + 1` taps, capped at [`Self::MAX_TAPS`], so the ceiling is one below the tap
+    /// count. A declaration above it under-covers its footprint — the box would integrate a
+    /// narrower area than the pixel asked about, which is aliasing with extra steps — so callers
+    /// that accept a ratio from a paint refuse above this rather than clamp to it.
+    pub const MAX_RATIO: f32 = (Self::MAX_TAPS - 1) as f32;
 
     /// Under what ratio a tap is the right answer rather than a box.
     ///
@@ -107,6 +117,11 @@ mod tests {
     fn the_box_covers_its_footprint_and_stops_at_the_widest_tap() {
         assert_eq!(Resample::for_ratio(2.0), Resample::Box { taps: 3 });
         assert_eq!(Resample::for_ratio(4.0), Resample::Box { taps: 5 });
+        // The ceiling is the tap count minus one: a footprint of 8 reaches 9 texels.
+        assert_eq!(Resample::for_ratio(8.0), Resample::Box { taps: 9 });
+        assert_eq!(Resample::for_ratio(8.0).taps(), Resample::MAX_TAPS);
+        assert_eq!(Resample::MAX_RATIO, 8.0);
+        // Past it the box would under-cover, so the ratio is refused rather than clamped.
         assert_eq!(Resample::for_ratio(9.0).taps(), Resample::MAX_TAPS);
     }
 }

@@ -157,7 +157,7 @@ fn a_node_at_half_resolution_keeps_its_box_and_is_reconstructed() {
     );
 }
 
-/// The same node at **twice** the device resolution: supersampled, then boxed back down.
+/// The same node above the device resolution: supersampled, then boxed back down.
 ///
 /// Above device resolution the source holds more texels than the composite emits, so the read has
 /// to be the area average over the texels a device pixel covers. A bilinear tap there reads one
@@ -165,66 +165,48 @@ fn a_node_at_half_resolution_keeps_its_box_and_is_reconstructed() {
 /// texel off, which shows up as a *bias* in the average. That bias is what this measures: every
 /// other assertion here passes for a wrong filter too. That the declaration reached the target at
 /// all is pinned by `layer_ops::spec::tests`, which reads the texel count directly — pixels cannot
-/// tell a correct 2x composite from a 1:1 frame.
+/// tell a correct supersampled composite from a 1:1 frame.
+///
+/// Every ratio the resampler's taps span is checked, which is what makes the ceiling a fact rather
+/// than a claim: the box widens until what it averages is the footprint the pixel asked about, and
+/// 8x is the last ratio nine taps reach. A loop that stopped averaging faithfully would keep the
+/// placement and move the mean, and a clamp that still refused the ratio would come back at 1:1 —
+/// one arm catches each.
 #[test]
-fn a_node_at_double_resolution_is_boxed_back_without_bias() {
+fn a_node_above_device_resolution_is_boxed_back_without_bias() {
     let whole = render(1.0);
-    let twice = render(2.0);
 
     let (x, y, w, h) = BOX;
     let mid_y = (y + h * 0.5) as usize;
     let left = pixel(&whole, x as usize + 20, mid_y);
     let right = pixel(&whole, (x + w) as usize - 20, mid_y);
-
-    // Placement and colour: the same plateaus, in the same box.
-    for (px, expected) in [
-        (x as usize + 20, left),
-        ((x + w) as usize - 20, right),
-    ] {
-        let got = pixel(&twice, px, mid_y);
-        assert!(
-            near(got, expected, 6),
-            "({px},{mid_y}) reads {got:?} at 2x against {expected:?} at 1:1"
-        );
-    }
-
-    // No bias: the average across the seam is the average of the same pixels, whatever the filter
-    // did with them. A point-sampled or aliased read moves it.
     let from = (x + SEAM) as usize - 8;
     let to = (x + SEAM) as usize + 8;
     let native = row_mean(&whole, mid_y, from, to);
-    let supersampled = row_mean(&twice, mid_y, from, to);
-    let worst = (0..3)
-        .map(|channel| (native[channel] - supersampled[channel]).abs())
-        .fold(0.0f64, f64::max);
-    println!("seam mean: 1:1 {native:?}, 2x {supersampled:?}");
-    assert!(
-        worst <= 3.0,
-        "the 2x composite moved the seam's average colour by {worst:.1} codes: the box is not \
-         averaging the footprint it covers"
-    );
 
-    // Four times, which the box did not span before: the same two properties, one ratio further.
-    // A wider loop that stopped averaging faithfully would keep the placement and move the mean,
-    // and a clamp that still refused 4x would come back at 1:1 — this arm catches both.
-    let four = render(4.0);
-    for (px, expected) in [
-        (x as usize + 20, left),
-        ((x + w) as usize - 20, right),
-    ] {
-        let got = pixel(&four, px, mid_y);
+    for ratio in [2.0f32, 4.0, 8.0] {
+        let supersampled = render(ratio);
+
+        // Placement and colour: the same plateaus, in the same box.
+        for (px, expected) in [(x as usize + 20, left), ((x + w) as usize - 20, right)] {
+            let got = pixel(&supersampled, px, mid_y);
+            assert!(
+                near(got, expected, 6),
+                "({px},{mid_y}) reads {got:?} at {ratio}x against {expected:?} at 1:1"
+            );
+        }
+
+        // No bias: the average across the seam is the average of the same pixels, whatever the
+        // filter did with them. A point-sampled or aliased read moves it.
+        let wider = row_mean(&supersampled, mid_y, from, to);
+        let moved = (0..3)
+            .map(|channel| (native[channel] - wider[channel]).abs())
+            .fold(0.0f64, f64::max);
+        println!("seam mean: 1:1 {native:?}, {ratio}x {wider:?}");
         assert!(
-            near(got, expected, 6),
-            "({px},{mid_y}) reads {got:?} at 4x against {expected:?} at 1:1"
+            moved <= 3.0,
+            "the {ratio}x composite moved the seam's average colour by {moved:.1} codes: the box \
+             is not averaging the footprint it covers"
         );
     }
-    let far = row_mean(&four, mid_y, from, to);
-    let moved = (0..3)
-        .map(|channel| (native[channel] - far[channel]).abs())
-        .fold(0.0f64, f64::max);
-    println!("seam mean: 1:1 {native:?}, 4x {far:?}");
-    assert!(
-        moved <= 3.0,
-        "the 4x composite moved the seam's average colour by {moved:.1} codes"
-    );
 }

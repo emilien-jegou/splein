@@ -22,7 +22,7 @@ mod imports {
     pub(super) use crate::renderer::material_runner::{
         Capture, CaptureRect, MaterialRunner, SurfaceDraw,
     };
-    pub(super) use riode::foundation::{Geo, LayerPaint, Outsets, Point, ResolvedRect};
+    pub(super) use riode::foundation::{Geo, LayerPaint, Outsets, Point, Resample, ResolvedRect};
 }
 
 use self::imports::*;

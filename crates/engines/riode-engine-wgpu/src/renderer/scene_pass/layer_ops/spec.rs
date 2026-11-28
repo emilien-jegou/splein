@@ -74,15 +74,17 @@ impl ScenePassExecutor<'_> {
             return 1.0;
         }
         let declared = paint.resolution();
-        // Above a ratio of four the source holds more than five texels per axis for every device
-        // pixel, which the composite's fixed-bound box does not span; the declaration is refused
-        // rather than silently averaged over a narrower footprint than it asked for.
-        if declared > 4.0 {
+        // Past the resampler's ceiling the source holds more texels per axis than the composite's
+        // fixed-bound box spans, and the box would average a narrower footprint than the pixel
+        // asked about. The declaration is refused rather than silently under-integrated, and the
+        // ceiling comes from the taps rather than a literal, so widening the loop widens this.
+        let ceiling = Resample::MAX_RATIO;
+        if declared > ceiling {
             riode::runtime::frame_trace::event(
                 "layer.resolution",
                 format_args!(
                     "region={region:?} declared={declared} honored=false \
-                     reason=supersampling-above-4x"
+                     reason=supersampling-above-{ceiling}x"
                 ),
             );
             return 1.0;
