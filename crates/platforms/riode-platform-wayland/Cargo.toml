@@ -20,7 +20,7 @@ riode-shared = { path = "../../core/riode-shared", version = "0.2.0" }
 smithay-client-toolkit = "0.18"
 wayland-client = "0.31"
 wayland-backend = "0.3"
-wayland-protocols = "0.31"
+wayland-protocols = "0.32"
 wayland-scanner = "0.31"
 bytemuck = "1"
 tracing = "0.1"

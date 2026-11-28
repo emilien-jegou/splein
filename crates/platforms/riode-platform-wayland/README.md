@@ -10,6 +10,25 @@ rediscovered from the compiler each time.
 
 ## Why it does not build
 
+**Measured, `--message-format=short`, 24 errors as of this note (was 32).** The protocol group is
+gone: `ext::background_effect` is what `wayland-protocols` provides from 0.32 on, and the crate pins
+`wayland-protocols = "0.32"` while `smithay-client-toolkit` stays at 0.18 (which pulls 0.31 for
+itself — two versions coexist deliberately; they never exchange a protocol type). Nothing else in the
+crate changed for that. Bumping `smithay-client-toolkit` to 0.21 instead was tried and **rejected on
+measurement**: it fixes `CompositorHandler::surface_enter`/`surface_leave` (2 errors) and breaks the
+six `delegate_*` imports, for 42 errors net — so the version question is settled until the port is
+done, and the two trait methods stay errors for now.
+
+What is left is the port proper, and it is a rewrite rather than a re-plumb:
+
+| Group | Errors | What it is |
+| --- | --- | --- |
+| `riode_shared::tiny_skia` / `internal::{group,text}` | 4 | The CPU rasterizer and its text host. Replaced by `riode_shared::wgpu` — this is `backend.rs` and `runner.rs`. |
+| `scene::Island`, `extract_islands` | 9 | The island model the runner drives. `island_pool.rs` / `island_layers.rs` exist for it, and the island question below decides whether they survive at all. |
+| `hot_reload::{DevLoop, DevLoopConfig, blocking_hot_build, host_sentinel_address, companion_set}` | 3 | The old dev loop. Today's lives in `riode::hot_reload` (`CargoRunner`, `DylibReloader`, `LoaderContract`) and `riode_shared::host::devkit_run` is the winit-shaped entry to copy. |
+| `foundation::{Radius, effect::EffectStack, pack_glass_wire}`, `Engine::load_font` | 6 | Renamed or removed types; each needs its current equivalent found, not guessed. |
+| `CompositorHandler::surface_enter`/`surface_leave` | 2 | Present in sctk 0.21, absent in 0.18. Reopen with the sctk bump that fixes the delegates. |
+
 The backend was written against the CPU rasterizer: `TinySkiaRenderer`, `HeadlessRaster` and
 `TextContext` from `riode_shared::tiny_skia` / `riode_shared::text`. That engine is gone from the
 tree, so the presentation path and the runner reference an interface nothing implements.
