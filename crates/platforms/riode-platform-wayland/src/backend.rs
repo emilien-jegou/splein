@@ -12,9 +12,7 @@
 
 use std::time::{Duration, Instant};
 
-use riode_shared::app::runner::backend::{
-    Backend, BackendStartupInfo, Present, PresentReport,
-};
+use riode_shared::app::runner::backend::{Backend, BackendStartupInfo, Present, PresentReport};
 use riode_shared::foundation::DamageRegion;
 use riode_shared::render::BackendError;
 use riode_shared::wgpu::WgpuRenderer;

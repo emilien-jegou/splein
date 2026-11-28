@@ -23,6 +23,12 @@ wayland-backend = "0.3"
 wayland-protocols = "0.32"
 wayland-scanner = "0.31"
 bytemuck = "1"
+# The interchange type for a host-owned surface: any platform produces a `SurfaceTarget`, so the
+# engine keeps one present path. Same version the engine and winit already resolve.
+wgpu = "30"
+# Direct, not through wgpu's re-export: that one is partial and has no `wayland` module. Same 0.6
+# line wgpu resolved, so the two traits are one trait.
+raw-window-handle = "0.6"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 libloading = "0.8"

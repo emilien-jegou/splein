@@ -25,7 +25,7 @@ What is left is the port proper, and it is a rewrite rather than a re-plumb:
 
 | Group | Errors | What it is |
 | --- | --- | --- |
-| `riode_shared::tiny_skia` / `internal::{group,text}` | 3 | The CPU rasterizer and its text host, all of what is left in `runner.rs` — `backend.rs` is done. |
+| `riode_shared::tiny_skia` / `internal::{group,text}` | 3 | The CPU rasterizer and its text host, all of what is left in `runner.rs` — `backend.rs` and `surface_target.rs` are done. |
 | `scene::Island`, `extract_islands` | 9 | The island model the runner drives. `island_pool.rs` / `island_layers.rs` exist for it, and the island question below decides whether they survive at all. |
 | `hot_reload::{DevLoop, DevLoopConfig, blocking_hot_build, host_sentinel_address, companion_set}` | 3 | The old dev loop. Today's lives in `riode::hot_reload` (`CargoRunner`, `DylibReloader`, `LoaderContract`) and `riode_shared::host::devkit_run` is the winit-shaped entry to copy. |
 | `foundation::{Radius, effect::EffectStack, pack_glass_wire}`, `Engine::load_font` | 6 | Renamed or removed types; each needs its current equivalent found, not guessed. |
@@ -68,13 +68,18 @@ without a `winit` window.
 `wl_surface` into one and hands the resulting renderer to `WaylandBackend::new`. Two facts about that,
 both verified against the crates in the lockfile rather than guessed:
 
-- wgpu 30 builds a target from `SurfaceTarget::DisplayAndWindow(Box<dyn DisplayAndWindowHandle>)`,
-  and it has the blanket `impl<T: HasWindowHandle + HasDisplayHandle> DisplayAndWindowHandle for T`.
-  `raw-window-handle` 0.6 has **no** `HasWindowHandle` impl for `RawWindowHandle`, so the glue needs a
-  tiny newtype over the two raw handles rather than a cast.
-- `wayland-backend` has no `wl_display` pointer on its pure-Rust path, so the crate must enable its
-  `client_system` feature (and sctk's `use_system_lib`): passing a `wl_surface` to Vulkan WSI needs
-  libwayland, and that is a dependency decision, not a code one.
+It is written and compiles (`src/surface_target.rs`, no errors). Four things the compiler settled,
+worth keeping because each one is a trap:
+
+- `HasWindowHandle`/`HasDisplayHandle` are **safe** traits in `raw-window-handle` 0.6 — only the
+  constructors are unsafe — so the impls are plain, and the `SAFETY` note belongs on the function.
+- The trait is not implemented for `RawWindowHandle`/`RawDisplayHandle`, so a newtype over the pair is
+  needed rather than a cast, and wgpu boxes its handle as `dyn DisplayAndWindowHandle + Send + Sync`:
+  the newtype needs both, which a raw pointer is neither of. The borrow is what makes it sound.
+- `wgpu::rwh` is a **partial** re-export with no wayland module; the crate depends on
+  `raw-window-handle` 0.6 directly, the same line wgpu resolved, so the traits are one trait.
+- The handle types are `WaylandWindowHandle`/`WaylandDisplayHandle` at the crate root (`::new(NonNull)`),
+  not a `::wayland` module, and only `window` takes the surface: the display goes in once.
 
 ## What the port loses, on purpose
 

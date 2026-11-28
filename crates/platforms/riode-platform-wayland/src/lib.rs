@@ -12,6 +12,7 @@ pub mod island_pool;
 pub mod item_hints;
 pub mod runner;
 pub mod surface;
+pub mod surface_target;
 
 pub use background_effect::{bind_manager, effect_for_surface, upload_blur_region};
 pub use island_pool::{blit_rgba_to_bgra, IslandPool};
@@ -22,4 +23,5 @@ pub use item_hints::{
 pub use runner::{overlay_run, GlassMode, OverlayConfig, SurfacePolicy};
 
 pub use backend::WaylandBackend;
+pub use surface_target::wayland_surface_target;
 pub use surface::{create_overlay_surface, set_passthrough};
