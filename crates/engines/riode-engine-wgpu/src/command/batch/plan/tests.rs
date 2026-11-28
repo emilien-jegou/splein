@@ -4,7 +4,7 @@ use super::*;
 
 use super::*;
 
-fn glyph(pos: [f32; 2]) -> GlyphVertex {
+pub(super) fn glyph(pos: [f32; 2]) -> GlyphVertex {
     GlyphVertex {
         pos,
         uv: [0.0, 0.0],

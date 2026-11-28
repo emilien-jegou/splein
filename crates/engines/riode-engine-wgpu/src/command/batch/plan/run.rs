@@ -1,0 +1,79 @@
+// Responsibility: One reorder run's emission, and the draws the texture alone kept apart.
+
+use super::*;
+
+/// What one run contributed: draws merged, and draws the texture alone kept apart.
+#[derive(Clone, Copy, Default)]
+pub(super) struct RunStats {
+    pub(super) merged: usize,
+    pub(super) texture_blocked: usize,
+}
+
+impl RunStats {
+    pub(super) fn absorb(&mut self, run: RunStats) {
+        self.merged += run.merged;
+        self.texture_blocked += run.texture_blocked;
+    }
+}
+
+/// Whether two ops are the same mergeable draw kind — the shape `try_merge` accepts.
+fn same_kind(last: &Op, next: &Op) -> bool {
+    matches!(
+        (last, next),
+        (Op::BaseQuads { .. }, Op::BaseQuads { .. })
+            | (Op::Glyphs { .. }, Op::Glyphs { .. })
+            | (Op::Images { .. }, Op::Images { .. })
+    )
+}
+
+/// Appends `next` to `last` when both are the same mergeable draw kind.
+fn try_merge(last: &mut Op, next: &Op) -> bool {
+    match (last, next) {
+        (Op::BaseQuads { count, .. }, Op::BaseQuads { count: add, .. })
+        | (Op::Glyphs { count, .. }, Op::Glyphs { count: add, .. })
+        | (Op::Images { count, .. }, Op::Images { count: add, .. }) => {
+            *count += *add;
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Emits one sorted run: merges what shares a key, and counts what only the texture kept apart.
+pub(super) fn flush_run(
+    run: &mut Vec<Item>,
+    src: &Batch,
+    out: &mut Output,
+    new_ops: &mut Vec<Op>,
+) -> RunStats {
+    if run.is_empty() {
+        return RunStats::default();
+    }
+    run.sort_by_key(|item| (item.key, item.order));
+    let mut stats = RunStats::default();
+    let mut last: Option<(u64, u64)> = None;
+    for item in run.drain(..) {
+        let copied = copy_op(&item.op, src, out);
+        if let Some((last_key, last_key_without_texture)) = last {
+            if last_key == item.key
+                && new_ops
+                    .last_mut()
+                    .is_some_and(|last| try_merge(last, &copied))
+            {
+                stats.merged += 1;
+                continue;
+            }
+            // The counterfactual: the textureless keys agree and the kinds agree, so the texture
+            // is the only thing keeping these two apart. Nothing merges here; the number is what
+            // a bindless lane would save.
+            if last_key_without_texture == item.key_without_texture
+                && new_ops.last().is_some_and(|last| same_kind(last, &copied))
+            {
+                stats.texture_blocked += 1;
+            }
+        }
+        last = Some((item.key, item.key_without_texture));
+        new_ops.push(copied);
+    }
+    stats
+}

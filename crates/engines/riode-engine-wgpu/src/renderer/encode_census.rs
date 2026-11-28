@@ -42,6 +42,13 @@ pub struct EncodeCensus {
     /// already merges base quads, glyph runs and image draws, and merges nothing that carries its
     /// own uniforms. One number alone would read as "no batching" for a frame made of cards.
     pub merged: u32,
+    /// Draws that a bindless lane would have merged and the per-draw texture kept apart.
+    ///
+    /// The counterfactual beside `merged`: the plan's key hashes the atlas page or the image
+    /// bind, so two glyph runs on different pages — or two images — cannot join however alike
+    /// they are otherwise. Zero would mean bindless buys nothing on this frame; the number is
+    /// what it would buy, in draws.
+    pub texture_blocked: u32,
     /// Draws skipped because the op's own clip excludes all of its geometry.
     ///
     /// Reads beside `draws`: both are draws the op stream asked for, and only one of them was
@@ -94,6 +101,7 @@ impl EncodeCensus {
         self.copies += other.copies;
         self.draws += other.draws;
         self.merged += other.merged;
+        self.texture_blocked += other.texture_blocked;
         self.culled += other.culled;
         self.compositions += other.compositions;
         self.compose_ns += other.compose_ns;
@@ -136,6 +144,7 @@ thread_local! {
         copies: 0,
         draws: 0,
         merged: 0,
+        texture_blocked: 0,
         culled: 0,
         compositions: 0,
         compose_ns: 0,
@@ -225,6 +234,13 @@ pub(crate) fn composition(elapsed: std::time::Duration) {
 pub(crate) fn merged(count: usize) {
     if enabled() {
         update(|census| census.merged += count as u32);
+    }
+}
+
+/// The plan found `count` draws the texture alone kept apart.
+pub(crate) fn texture_blocked(count: usize) {
+    if enabled() {
+        update(|census| census.texture_blocked += count as u32);
     }
 }
 

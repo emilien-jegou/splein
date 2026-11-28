@@ -61,6 +61,10 @@ pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovere
     fixed("draws / frame", census.draws as f64 / frames);
     fixed("draws merged by the plan / frame", census.merged as f64 / frames);
     fixed(
+        "draws a bindless lane would merge / frame",
+        census.texture_blocked as f64 / frames,
+    );
+    fixed(
         "draws culled by a repaint clip / frame",
         census.culled as f64 / frames,
     );

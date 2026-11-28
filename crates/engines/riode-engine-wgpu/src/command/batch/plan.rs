@@ -8,8 +8,11 @@ use std::hash::{Hash, Hasher};
 mod bounds;
 #[path = "plan/key.rs"]
 mod key;
+#[path = "plan/run.rs"]
+mod run;
 use bounds::op_bounds;
-use key::op_key;
+use key::{op_key, op_key_without_texture};
+use run::{flush_run, RunStats};
 
 /// Result counters for one planning pass.
 #[derive(Clone, Copy, Debug, Default)]
@@ -17,12 +20,18 @@ pub(crate) struct PlanStats {
     pub draws_before: usize,
     pub draws_after: usize,
     pub merged: usize,
+    /// Draws that a bindless lane would have merged and the per-draw texture bind did not: two
+    /// glyph runs on different atlas pages, or two images, alike in everything else.
+    pub texture_blocked: usize,
 }
 
 struct Item {
     op: Op,
     bounds: ResolvedRect,
     key: u64,
+    /// `key` with the texture dropped: equal here and not above means the texture is the only
+    /// thing keeping two draws apart.
+    key_without_texture: u64,
     order: usize,
 }
 
@@ -59,7 +68,7 @@ fn copy_image(out: &mut Output, src: &Batch, start: u32, count: u32) -> u32 {
     new_start
 }
 
-fn copy_op(op: &Op, src: &Batch, out: &mut Output) -> Op {
+pub(in crate::command::batch::plan) fn copy_op(op: &Op, src: &Batch, out: &mut Output) -> Op {
     match op {
         Op::BaseQuads { start, count } => Op::BaseQuads {
             start: copy_rect(out, src, *start, *count),
@@ -157,42 +166,6 @@ fn copy_op(op: &Op, src: &Batch, out: &mut Output) -> Op {
     }
 }
 
-/// Appends `next` to `last` when both are the same mergeable draw kind.
-fn try_merge(last: &mut Op, next: &Op) -> bool {
-    match (last, next) {
-        (Op::BaseQuads { count, .. }, Op::BaseQuads { count: add, .. })
-        | (Op::Glyphs { count, .. }, Op::Glyphs { count: add, .. })
-        | (Op::Images { count, .. }, Op::Images { count: add, .. }) => {
-            *count += *add;
-            true
-        }
-        _ => false,
-    }
-}
-
-fn flush_run(run: &mut Vec<Item>, src: &Batch, out: &mut Output, new_ops: &mut Vec<Op>) -> usize {
-    if run.is_empty() {
-        return 0;
-    }
-    run.sort_by_key(|item| (item.key, item.order));
-    let mut merged = 0;
-    let mut last_key: Option<u64> = None;
-    for item in run.drain(..) {
-        let copied = copy_op(&item.op, src, out);
-        if last_key == Some(item.key)
-            && new_ops
-                .last_mut()
-                .is_some_and(|last| try_merge(last, &copied))
-        {
-            merged += 1;
-            continue;
-        }
-        last_key = Some(item.key);
-        new_ops.push(copied);
-    }
-    merged
-}
-
 impl Batch {
     /// Second phase: partition draws into runs whose members are pairwise
     /// disjoint, sort each run by pipeline/clip key, and merge compatible
@@ -215,29 +188,31 @@ impl Batch {
         let mut new_ops: Vec<Op> = Vec::with_capacity(before);
         let mut run: Vec<Item> = Vec::new();
         let mut order = 0usize;
-        let mut merged = 0usize;
+        let mut stats = RunStats::default();
 
         for op in ops {
             let barrier = matches!(op, Op::BeginLayer { .. } | Op::EndLayer { .. });
             if barrier {
-                merged += flush_run(&mut run, self, &mut out, &mut new_ops);
+                stats.absorb(flush_run(&mut run, self, &mut out, &mut new_ops));
                 new_ops.push(copy_op(&op, self, &mut out));
                 continue;
             }
             let bounds = op_bounds(&op, &self.rect_verts, &self.glyph_verts, &self.image_verts);
             if run.iter().any(|item| item.bounds.intersects(&bounds)) {
-                merged += flush_run(&mut run, self, &mut out, &mut new_ops);
+                stats.absorb(flush_run(&mut run, self, &mut out, &mut new_ops));
             }
             let key = op_key(&op);
+            let key_without_texture = op_key_without_texture(&op);
             run.push(Item {
                 op,
                 bounds,
                 key,
+                key_without_texture,
                 order,
             });
             order += 1;
         }
-        merged += flush_run(&mut run, self, &mut out, &mut new_ops);
+        stats.absorb(flush_run(&mut run, self, &mut out, &mut new_ops));
 
         self.rect_verts = out.rect;
         self.glyph_verts = out.glyph;
@@ -255,12 +230,16 @@ impl Batch {
         PlanStats {
             draws_before: before,
             draws_after: self.ops.len(),
-            merged,
+            merged: stats.merged,
+            texture_blocked: stats.texture_blocked,
         }
     }
-
 }
 
 #[cfg(test)]
 #[path = "plan/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "plan/page_tests.rs"]
+mod page_tests;

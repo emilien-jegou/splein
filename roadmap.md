@@ -2442,9 +2442,24 @@ the payoff is one `set_bind_group` and one ring allocation per draw, against an 
 its time in passes and composites (556 µs layer open + 556 µs composite + 397 µs pyramids against
 29 µs of effect draws). A counter around `stage_uniforms` answers it before anyone writes the seam.
 
-**Bindless: the page becomes a lane, not a bind.** `op_key` hashes `bind`/`page`
-(`batch/plan/key.rs:61`) because a draw carries one texture. Give the vertex record a `u32` index,
-sample `textures[idx]` from a flat varying, and drop the bind from the key. The index is uniform
+**Bindless: the page becomes a lane, not a bind. MEASURED, AND REFUSED** on its own number.
+`op_key` hashes `bind`/`page` (`batch/plan/key.rs`) because a draw carries one texture. Give the
+vertex record a `u32` index, sample `textures[idx]` from a flat varying, and drop the bind from the
+key — the plan now counts exactly that counterfactual (`PlanStats::texture_blocked`, in the census
+as `draws a bindless lane would merge / frame`), so the feature is a number before it is a seam.
+
+What the number says on the two scenes that can pay: **eight distinct images in one pass collapse
+from eight draws to one — seven draws, one pass** (`draw_count.rs`,
+`distinct_textures_are_the_only_thing_keeping_these_draws_apart`), and the glass-card workload
+reports **zero**, because a card frame carries no text or images to merge. Seven draws against a
+frame whose own census attributes ~2.2 ms to `encoder.finish` and ~50 µs to *all* its effect draws
+is under a percent, and it costs `TEXTURE_BINDING_ARRAY` + `PARTIALLY_BOUND_BINDING_ARRAY` plus a
+raised `max_binding_array_elements_per_shader_stage` — which is precisely the `downlevel_defaults()`
+promise the device request keeps for weak integrated GPUs — and a second path for adapters without
+them. That is the same arithmetic that refused instancing in II.8 (17 draws against 17 passes), so
+it gets the same answer. The counter stays: it is what would reopen this, and it reopens it from a
+number — a frame where `draws` exceeds `passes` by a wide margin, i.e. a dock of dozens of icons,
+not a screen of glass. The index is uniform
 across the draw, so plain `TEXTURE_BINDING_ARRAY` suffices — non-uniform indexing is for
 per-fragment indices we do not have — and `PARTIALLY_BOUND_BINDING_ARRAY` keeps a three-page frame
 from filling 64 holes. The seam pays in the *merge* rule, not just in binding: different glyph pages
@@ -2488,7 +2503,7 @@ read for what it is — P1 is proof and repair, P2 and P3 are the visible remain
 | P1 | II.3's two missing probes: `translated_scene_translates`, `pooled_equals_dedicated` | II.7.1 landed without its gate, and pooled reuse is unproven until the ledger says it happened | both probes green, one of them non-vacuous |
 | P1 | repair the two broken test modules — `riode-bench` and `riode-elements` | `cargo test --workspace` does not even compile today, so every gate named in this file is a `-p` invocation, and a whole crate's tests are dead weight until fixed. `riode-bench`: `report.rs:519` calls a `timeseries_frames` that no longer exists, `main.rs:6999/7009` call `treatment_action_values`/`counter_values` that never did, `recorder.rs:2612` passes 21 arguments to a `make_summary` that takes 1, and `paired_run_median_summary`/`metric_assessment` are called with 6 arguments where they take 4. `riode-elements`: `tests/{scroll_scene_probe,virtual_scroll_probe}.rs` call `.width()`/`.size()` on types that stopped having them | `cargo test --workspace` compiles and is green, and the gates in this file can then be named without a `-p` |
 | P1 | uniform-source seam (II.20.1), if its counter says the per-draw bind cost is real | it is the one refactor that would make immediates, bindless and instancing expressible | the counter first, then the seam, then the same frame |
-| P2 | bindless page lanes (II.20.1) | merges text and image draws; no dependency on the uniform work | fewer draws for a multi-page frame, same pixels |
+| — | ~~bindless page lanes (II.20.1)~~ | **Measured and refused, II.20.1:** seven draws saved on an eight-image frame, none on a glass frame, against two features, a raised limit and a fallback path. The counter stays wired (`texture_blocked`) and reopens it from a number | measured |
 | P3 | II.10.3 compute, with the subgroup rule | needs a reason before a kernel; compaction and tiling are the candidates | a kernel that beats its CPU equivalent |
 | P3 | II.10.1's `Filter` value (resolution + boundary), II.7 leftovers past 2× | quality, but each needs the level map carried in the group uniform | a coarse chain lands on the level the pass asked for |
 | P3 | `riode-platform-wayland` ported to wgpu presentation | chosen over deleting it: a layer-shell overlay for compositors without a Hyprland-style plugin has no other Rust path, and the port is mapped file by file in that crate's README. `WgpuContext::init_with_target` (the prerequisite) has landed, and the 122 lines a glass commit had deleted from the crate are restored. What the port gives up is `damage_buffer` advertising — a surface texture has no damage region, which is why `damage_tiles` now lives in `riode_core::render` | the crate builds with `--manifest-path` and its protocol-only files stay untouched; the overlay runs against `desktop-glass` |

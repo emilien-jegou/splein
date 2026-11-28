@@ -43,6 +43,33 @@ fn paint_key(paint: &LayerPaint) -> u64 {
     h.finish()
 }
 
+/// The same key with the texture dropped: what a bindless lane would let two draws share.
+///
+/// `op_key` hashes `page`/`bind` because a draw carries one texture, so two glyph runs on
+/// different atlas pages — or two images — never merge however alike they are otherwise. This
+/// key answers the counterfactual ("would they merge if the texture were a lane?"), and the
+/// planner reports how many draws that difference costs per frame. It is a measurement, not a
+/// plan: nothing merges on it.
+pub(super) fn op_key_without_texture(op: &Op) -> u64 {
+    let mut h = FxHasher::default();
+    match op {
+        Op::Glyphs {
+            scissor, linear, ..
+        } => {
+            2u8.hash(&mut h);
+            hash_scissor(scissor, &mut h);
+            linear.hash(&mut h);
+        }
+        Op::Images { scissor, .. } => {
+            3u8.hash(&mut h);
+            hash_scissor(scissor, &mut h);
+        }
+        // Every other kind already keys on what it reads, so the two keys agree.
+        other => return op_key(other),
+    }
+    h.finish()
+}
+
 pub(super) fn op_key(op: &Op) -> u64 {
     let mut h = FxHasher::default();
     match op {
