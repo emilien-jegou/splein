@@ -322,6 +322,8 @@ fn passes_of<'a>(paint: &'a LayerPaint, phase: GroupPhase) -> Vec<&'a dyn Pass> 
 
 #[path = "composition/declaration.rs"]
 mod declaration;
+#[path = "composition/sampling.rs"]
+mod sampling;
 #[path = "composition/edge_coverage.rs"]
 mod edge_coverage;
 #[path = "composition/test_support.rs"]

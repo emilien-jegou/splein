@@ -26,7 +26,7 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> ResolvedRect {
 }
 
 /// The demo's tile over the orb, its handles taken from `examples/liquid_glass/view.rs`.
-fn scene(frost: f32, orb: bool) -> Scene {
+fn scene(frost: f32, orb: bool, splay: f32) -> Scene {
     let mut scene = Scene::new();
     let mut chunk = scene.new_chunk(rect(0.0, 0.0, SURFACE.0, SURFACE.1), Point::ZERO);
     chunk.push(SceneCommand::DrawSurface {
@@ -62,7 +62,7 @@ fn scene(frost: f32, orb: bool) -> Scene {
                     .depth(48.0)
                     .dispersion(30.0)
                     .frost(frost)
-                    .splay(0.0)
+                    .splay(splay)
                     .build(),
             ) as Box<dyn Pass>])),
             ..LayerPaint::default()
@@ -90,7 +90,7 @@ fn render(frost: f32, orb: bool, d: f32) -> (Vec<u8>, usize) {
         renderer.set_scale(d);
         let mut readback = ReadbackBuffer::new();
         renderer
-            .render_scene_offscreen(&scene(frost, orb), Color::hex(0x11131C), &full_damage(w, h))
+            .render_scene_offscreen(&scene(frost, orb, 0.0), Color::hex(0x11131C), &full_damage(w, h))
             .expect("render");
         readback.readback_rgba8(&renderer.gpu()).expect("readback")
     });
@@ -199,3 +199,102 @@ fn ramp_width(profile: &[f32], low: f32, high: f32) -> Option<f32> {
     let end = (start..profile.len()).find(|index| profile[*index] >= ninety)?;
     Some((end - start) as f32)
 }
+
+/// The card's whole box, two pixels in from the readback's own edge.
+fn whole(d: f32) -> (usize, usize, usize, usize) {
+    (
+        (CARD.0 * d) as usize + 2,
+        ((CARD.0 + CARD.2) * d) as usize - 2,
+        (CARD.1 * d) as usize + 2,
+        ((CARD.1 + CARD.3) * d) as usize - 2,
+    )
+}
+
+/// The same Laplacian, over the whole card: rim band included, which is where the warp lives.
+fn whole_card(pixels: &[u8], width: usize, d: f32) -> (i32, usize, usize) {
+    let (x0, x1, y0, y1) = whole(d);
+    let at = |x: usize, y: usize| px(pixels, width, x, y)[0] as f32;
+    let mut worst = (0i32, 0usize, 0usize);
+    for y in (y0 + 1)..(y1 - 1) {
+        for x in (x0 + 1)..(x1 - 1) {
+            let ring = (at(x - 1, y) + at(x + 1, y) + at(x, y - 1) + at(x, y + 1)) / 4.0;
+            let value = (at(x, y) - ring).abs().round() as i32;
+            if value > worst.0 {
+                worst = (value, x, y);
+            }
+        }
+    }
+    worst
+}
+
+/// A card whose lens warps hard enough to make its footprint an ellipse.
+///
+/// The refraction compresses along the silhouette's normal; the splay stretches along its
+/// tangent, by `splay` of the band's span. At 60 % both extents are far from one, and the
+/// elliptical sampler's tap path is engaged over most of the band.
+const SPLAY: f32 = 60.0;
+
+fn render_warped(d: f32) -> (Vec<u8>, usize) {
+    let (w, h) = ((SURFACE.0 * d) as u32, (SURFACE.1 * d) as u32);
+    let pixels = pollster::block_on(async {
+        let gpu = WgpuContext::init_headless(w, h).await.expect("headless gpu");
+        let mut renderer = WgpuRenderer::new(gpu);
+        renderer.set_scale(d);
+        let mut readback = ReadbackBuffer::new();
+        renderer
+            .render_scene_offscreen(
+                &scene(FROST, true, SPLAY),
+                Color::hex(0x11131C),
+                &full_damage(w, h),
+            )
+            .expect("render");
+        readback.readback_rgba8(&renderer.gpu()).expect("readback")
+    });
+    (pixels, w as usize)
+}
+
+/// The warp must stay one continuous image, at every raster scale.
+///
+/// II.7.2's sampler switches to its elliptical tap path once the footprint's major extent
+/// exceeds the minor by a quarter. A branch in a shader is where a seam is born: a
+/// discontinuity at the threshold reads as a hairline arc across the rim, which no probe that
+/// only looks at the flat body would ever see. So this measures the same Laplacian over the
+/// *whole* card, band included, where the compression is.
+///
+/// The bound is generous on purpose: the rim carries real structure -- a bevel ramp and a
+/// stroke -- and a few codes of it is the effect, not the sampling. A seam is a step of the
+/// full unfrosted contrast, which is what the control in the frost test measures at over 100.
+#[test]
+fn the_warped_footprint_carries_no_seam_at_every_scale() {
+    // Non-vacuity: the splay has to change the band, or this measures a lens that is not
+    // warping and would pass with the sampler deleted.
+    let still = render(FROST, true, 1.0);
+    let warped = render_warped(1.0);
+    let moved = still
+        .0
+        .iter()
+        .zip(&warped.0)
+        .filter(|(a, b)| a.abs_diff(**b) > 8)
+        .count();
+    println!("splay {SPLAY} moved {moved} channel bytes");
+    assert!(
+        moved > 200,
+        "the splay moved {moved} channel bytes, so this probe is not looking at a warped \
+         footprint at all"
+    );
+    for d in [1.0, 2.0] {
+        let warped = render_warped(d);
+        let (value, x, y) = whole_card(&warped.0, warped.1, d);
+        println!("density {d}: warped card Laplacian {value} at ({x}, {y})");
+        assert!(
+            value <= SEAM,
+            "density {d}: the warped footprint steps by {value} codes at ({x}, {y}), against a \
+             bound of {SEAM}: the elliptical sampler has a seam at its own threshold"
+        );
+    }
+}
+
+/// The most a frosted, warped card may step between neighbours: its flat body measures 3 to 4
+/// codes, and an unfrosted edge 90, so this sits an order of magnitude above the blur and well
+/// under the step a seam between two sampling strategies would leave.
+const SEAM: i32 = 16;

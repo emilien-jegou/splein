@@ -165,7 +165,14 @@ impl Pass for Glass {
     /// trace of the effect says out loud.
     fn approximations(&self) -> &'static [Approximation] {
         match self.backend {
-            GlassBackend::Baseline => &[Approximation::EncodedBody],
+            GlassBackend::Baseline => &[
+                Approximation::EncodedBody,
+                // The lens's footprint is an ellipse: the refraction compresses along the
+                // silhouette's normal while the splay stretches along its tangent, and a
+                // Gaussian pyramid has no elliptical tap. `backdrop_footprint` truncates it to
+                // taps along the major axis (II.7.2).
+                Approximation::AnisotropicEllipse,
+            ],
             GlassBackend::Verbatim => &[],
         }
     }

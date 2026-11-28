@@ -179,35 +179,23 @@ fn glass_shift(inside: f32, band: f32, peak_shift: f32, peak_px: f32, ior: f32) 
     return bend / max(peak_shift, 1e-4) * peak_px;
 }
 
-/// The backdrop at `position`, frosted by `sigma` device px, straight-alpha.
+/// The backdrop at `position`, under an elliptical footprint, straight-alpha.
 ///
-/// `backdrop_blurred` is the engine's whole answer to "what is behind, blurred by this much":
-/// it owns the level mapping, keeps each level band-limited to its own grid, and resolves a
-/// radius under the chain's first level. Nothing here names a level or knows a pyramid exists,
-/// which is why this port could not regress into drawing the level's grid on its own.
-fn glass_frost_at(position: vec2<f32>, sigma: f32) -> vec4<f32> {
-    let premul = backdrop_blurred(capture_uv(position), sigma);
+/// A 30 px displacement maps each pixel to a point a long way away, and a backdrop
+/// sampled once reads as stair-steps along every edge in it. The footprint is not round:
+/// the refraction compresses along the silhouette's normal and the splay stretches along
+/// its tangent, by different amounts, so this takes both extents and the axis the larger
+/// one lies on. `backdrop_footprint` owns what that costs and where the level comes from;
+/// this port only says what the optics imply.
+fn glass_footprint_at(
+    position: vec2<f32>, minor_px: f32, major_px: f32, axis: vec2<f32>,
+) -> vec4<f32> {
+    let premul = backdrop_footprint(capture_uv(position), minor_px, major_px, axis);
     // 1e-5, not 1/255: the intermediates are Rgba16Float, so alpha below one 8-bit step is
     // genuine -- and dividing by a larger floor than the true alpha darkens the haze outside
     // a blurred silhouette into a fringe.
     let alpha = max(premul.a, 1e-5);
     return vec4<f32>(premul.rgb / alpha, premul.a);
-}
-
-/// The backdrop at `position`, smeared along `along` when the displacement is big
-/// enough to resample distant content.
-///
-/// A 30 px displacement maps each pixel to a point a long way away, and an 8-bit
-/// backdrop sampled once reads as stair-steps along every edge in it — the "not
-/// smooth" look a blur would hide. Three taps along the normal, spread by a
-/// fraction of the displacement, restore the low-pass the optics imply.
-fn glass_smear_at(position: vec2<f32>, sigma: f32, along: vec2<f32>) -> vec4<f32> {
-    if (length(along) < 0.5) {
-        return glass_frost_at(position, sigma);
-    }
-    let centre = glass_frost_at(position, sigma) * 2.0;
-    let sides = glass_frost_at(position + along, sigma) + glass_frost_at(position - along, sigma);
-    return (centre + sides) * 0.25;
 }
 
 fn pass_color(
@@ -295,21 +283,26 @@ fn pass_color(
     let offset_red = -normal * shift_red + splay;
     let offset_blue = -normal * shift_blue + splay;
 
-    // How much backdrop one pixel covers. `inside` is a distance, so its gradient is
-    // exactly 1 and the sample's motion across one pixel is the derivative of the
-    // displacement itself: zero in the flat interior, largest on the outermost pixels
-    // where the profile turns over its peak inside `PEAK_DEPTH`. Taps spread over that
-    // span are the low-pass the warp implies. A fixed fraction of the shift — what this
-    // used to be — is too wide in the interior and too narrow exactly where the rim is
-    // steepest.
-    let footprint = min(
+    // How much backdrop one pixel covers, along each of the two axes the field knows.
+    //
+    // The sampling map is `I + ∂offset/∂pos`, and the displacement is built out of the
+    // silhouette's own normal and tangent, so the map's eigenvectors *are* those two and its
+    // singular extents are analytic: the normal is compressed by the refraction's own slope,
+    // the tangent stretched by the splay's. That is why nothing here differentiates a texture
+    // coordinate — `dpdx` of one is undefined across this pass's branches, and least defined
+    // on exactly the rim these taps exist for.
+    //
+    // `inside` is a distance, so its gradient is 1 and its central difference over two
+    // device px is the compression itself: zero in the flat interior, largest on the
+    // outermost pixels where the profile turns over its peak inside `PEAK_DEPTH`.
+    let compression = min(
         0.5 * abs(
             glass_shift(inside + 1.0, band, peak_shift, peak_px, IOR)
                 - glass_shift(max(inside - 1.0, 0.0), band, peak_shift, peak_px, IOR)
         ),
         FOOTPRINT_CAP,
     );
-    let smear = normal * footprint * 0.5;
+    let splayed = uniforms.controls_b.z * uniforms.gauge.y * band_weight;
 
     // The frost, uniform over the whole face, rim included.
     //
@@ -321,12 +314,21 @@ fn pass_color(
     // nothing once the frost became one pyramid tap instead of a 25-tap kernel that had to
     // be kept away from the refraction's.
     let frost_sigma = uniforms.controls_b.y * 0.35 * dp;
+    // The frost is isotropic and the warp's extents are not, so they add in quadrature: two
+    // independent low-passes over the same pixel. The larger extent says which way the ellipse
+    // lies, and the smaller one is what the capture level is chosen from.
+    let minor_px = sqrt(frost_sigma * frost_sigma + min(compression, splayed) * min(compression, splayed));
+    let major_px = sqrt(frost_sigma * frost_sigma + max(compression, splayed) * max(compression, splayed));
+    let major_axis = select(tangent, normal, compression >= splayed);
     // What gets through the surface: everything the Fresnel term does not reflect. Applied
     // to the samples, in linear light, where an attenuation belongs.
     let transmitted = 1.0 - fresnel;
-    let red = glass_smear_at(sample_pos + offset_red, frost_sigma, smear).r * transmitted;
-    let green = glass_smear_at(sample_pos + offset, frost_sigma, smear).g * transmitted;
-    let blue = glass_smear_at(sample_pos + offset_blue, frost_sigma, smear).b * transmitted;
+    let red = glass_footprint_at(sample_pos + offset_red, minor_px, major_px, major_axis).r
+        * transmitted;
+    let green = glass_footprint_at(sample_pos + offset, minor_px, major_px, major_axis).g
+        * transmitted;
+    let blue = glass_footprint_at(sample_pos + offset_blue, minor_px, major_px, major_axis).b
+        * transmitted;
 
     // Surface light, on encoded values: the constants above were fitted in that
     // space, and the round trip is the identity wherever nothing is added.
