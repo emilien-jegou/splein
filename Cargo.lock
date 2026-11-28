@@ -850,6 +850,7 @@ dependencies = [
 name = "demo1"
 version = "0.2.0"
 dependencies = [
+ "pollster",
  "riode-engine-wgpu",
  "riode-primitives",
  "riode-shared",

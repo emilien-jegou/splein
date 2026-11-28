@@ -2,6 +2,9 @@
 
 use riode::prelude::*;
 
+#[path = "../common/fps.rs"]
+mod fps;
+
 fn main() {
     App::config()
         .title("Fixture — third-party <video>")
@@ -9,5 +12,6 @@ fn main() {
         .background(0x101014)
         .backend_factory(riode_engine_wgpu::create_backend)
         .parse_cli()
+        .extension(fps::Fps::new())
         .run(fixture_video::Page);
 }

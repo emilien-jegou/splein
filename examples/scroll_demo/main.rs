@@ -2,6 +2,9 @@
 
 use riode::prelude::*;
 
+#[path = "../common/fps.rs"]
+mod fps;
+
 fn main() {
     let config = App::config()
         .title("Scroll · Thumb · Selection")
@@ -9,6 +12,7 @@ fn main() {
         .background(0x0E0E10)
         .backend_factory(riode_engine_wgpu::create_backend)
         .parse_cli()
+        .extension(fps::Fps::new())
         .hot_reload(true);
     config.run(scroll_demo::Page);
 }
