@@ -82,11 +82,14 @@ pub(crate) struct RetainComposite<'a> {
 }
 
 /// The size a retained composite has to be for a layer region.
+///
+/// The layer's own rounding rule, not a second one: truncating here while the layer target ceils
+/// made the retained slot a column short of the target it was copied from, so a fractional card
+/// lost its last column and gained it back as its fractional part swept — a one-pixel flicker on
+/// a moving panel. See [`ResolvedRect::snapped_to_texels`].
 pub(crate) fn retained_extent(region: &ResolvedRect) -> (u32, u32) {
-    (
-        region.width.max(1.0) as u32,
-        region.height.max(1.0) as u32,
-    )
+    let snapped = region.snapped_to_texels();
+    (snapped.width.max(1.0) as u32, snapped.height.max(1.0) as u32)
 }
 
 /// Resolves a composite's host from the layer stack: the parent's content target, or the frame
@@ -315,3 +318,4 @@ impl LayerPool {
 fn intersects_any(writes: &[ResolvedRect], rect: &ResolvedRect) -> bool {
     writes.iter().any(|write| write.intersects(rect))
 }
+

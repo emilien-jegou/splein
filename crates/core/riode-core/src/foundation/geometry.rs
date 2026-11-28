@@ -180,6 +180,38 @@ impl ResolvedRect {
         Self::new(left, top, right - left, bottom - top)
     }
 
+    /// The box rounded outward to whole texels: the one snapping rule for a device-space box.
+    ///
+    /// A screen-space effect reads and writes a device-space box, and that box is fractional
+    /// whenever its element sits or moves on a subpixel position — a card at `x = 214.7` occupying
+    /// `215.8` px, sliding a quarter pixel a frame. Rounding it is therefore a decision, and it has
+    /// to be *one* decision: a capture sized by truncation while its target is sized by `ceil` is a
+    /// composite that loses its last column, and the loss changes as the fractional part sweeps,
+    /// which is a one-pixel flicker on a moving panel rather than a stable edge.
+    ///
+    /// So: `floor` the origin, `ceil` the far edge, never collapse a box to nothing (a 0.4 px box
+    /// still occupies a texel). Outward rather than nearest, because a capture one texel short
+    /// samples a texel nobody wrote, while one texel extra is only wasted fill. And monotone in
+    /// `x`/`y`: sweeping an element by a quarter pixel leaves the snapped *origin* identical until
+    /// the leading edge crosses a texel boundary, at which point it moves by exactly one. The
+    /// extent may grow by a texel at a crossing — that is what outward means, and the alternative
+    /// is a capture that clips the content it exists to cover.
+    ///
+    /// The same rule as [`Self::to_physical_outward`], applied to a box that is already in device
+    /// space. That one keeps its own arithmetic because it scales first, and scales into `f32`
+    /// before rounding.
+    #[inline]
+    pub fn snapped_to_texels(&self) -> Self {
+        if !self.is_finite() {
+            return Self::ZERO;
+        }
+        let left = self.x.floor();
+        let top = self.y.floor();
+        let right = (self.x + self.width).ceil().max(left + 1.0);
+        let bottom = (self.y + self.height).ceil().max(top + 1.0);
+        Self::new(left, top, right - left, bottom - top)
+    }
+
     /// Returns this box translated by `delta`.
     #[inline]
     pub fn shifted_by(&self, delta: Point) -> Self {
@@ -350,5 +382,66 @@ impl DamageRegion {
         self.rects
             .iter()
             .fold(ResolvedRect::ZERO, |acc, r| acc.union(r))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ResolvedRect;
+
+    /// A card's box, as a fractional layout hands it over.
+    fn card(x: f32, y: f32) -> ResolvedRect {
+        ResolvedRect::new(x, y, 215.8, 146.4)
+    }
+
+    #[test]
+    fn snapping_is_outward_and_idempotent() {
+        let snapped = card(214.7, 12.25).snapped_to_texels();
+        assert_eq!(snapped, ResolvedRect::new(214.0, 12.0, 217.0, 147.0));
+        // A capture one texel short samples a texel nobody wrote, so it must never shrink.
+        assert!(snapped.x <= 214.7 && snapped.y <= 12.25);
+        assert!(snapped.right() >= 214.7 + 215.8 && snapped.bottom() >= 12.25 + 146.4);
+        assert_eq!(snapped.snapped_to_texels(), snapped);
+    }
+
+    /// What "stable under subpixel motion" actually means, stated so it cannot be overclaimed.
+    ///
+    /// The *origin* is the part that must hold still: a capture whose origin moves while its
+    /// content has not crosses the texel grid, so the frost resamples and the panel shimmers. The
+    /// *extent* is allowed to grow by one when the far edge crosses a texel, because the
+    /// alternative is clipping the last column of the content off.
+    #[test]
+    fn a_quarter_pixel_sweep_holds_the_origin_and_grows_the_extent_by_at_most_one() {
+        let start = card(214.0, 30.0).snapped_to_texels();
+        for step in 1..4 {
+            let swept = card(214.0 + 0.25 * step as f32, 30.0).snapped_to_texels();
+            let region = card(214.0 + 0.25 * step as f32, 30.0);
+            assert_eq!(swept.x, start.x, "the capture origin must not move inside one texel");
+            assert_eq!(swept.y, start.y);
+            assert!(
+                swept.right() >= region.right() && swept.bottom() >= region.bottom(),
+                "the capture must always contain the content, or its last column is cut off"
+            );
+            assert!(
+                (swept.width - start.width).abs() <= 1.0 && (swept.height - start.height).abs() <= 1.0,
+                "the extent may grow by one texel at an edge crossing, never jump further"
+            );
+        }
+        // Crossing a boundary moves the origin by exactly one texel and nothing else.
+        let crossed = card(215.1, 30.0).snapped_to_texels();
+        assert_eq!(crossed.x, start.x + 1.0);
+        assert_eq!(crossed.height, start.height);
+    }
+
+    #[test]
+    fn a_subpixel_box_still_occupies_a_texel() {
+        let sliver = ResolvedRect::new(10.4, 20.4, 0.4, 0.4).snapped_to_texels();
+        assert_eq!(sliver, ResolvedRect::new(10.0, 20.0, 1.0, 1.0));
+    }
+
+    #[test]
+    fn non_finite_boxes_snap_to_nothing_rather_than_to_nan() {
+        let broken = ResolvedRect::new(f32::NAN, 0.0, 10.0, 10.0).snapped_to_texels();
+        assert_eq!(broken, ResolvedRect::ZERO);
     }
 }

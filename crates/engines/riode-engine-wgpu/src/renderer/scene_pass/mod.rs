@@ -15,6 +15,9 @@ mod imports {
         FilterSlotSpec, LayerPool, LayerTarget, MipBindings, OpenLayer, RetainComposite,
         RetainedKey,
     };
+    /// Only the slot/target agreement test reads it; an always-on re-export is a warning.
+    #[cfg(test)]
+    pub(super) use crate::renderer::layers::retained_extent;
     pub(super) use crate::renderer::material_runner::{Capture, MaterialRunner, SurfaceDraw};
     pub(super) use riode::foundation::{Geo, LayerPaint, Outsets, Point, ResolvedRect};
 }

@@ -19,10 +19,11 @@ impl ScenePassExecutor<'_> {
         if !region_sized {
             return LayerTarget::surface(sw, sh);
         }
-        let ox = region.x.floor().max(0.0);
-        let oy = region.y.floor().max(0.0);
-        let xe = (region.x + region.width).ceil().min(sw as f32);
-        let ye = (region.y + region.height).ceil().min(sh as f32);
+        let snapped = region.snapped_to_texels();
+        let ox = snapped.x.max(0.0);
+        let oy = snapped.y.max(0.0);
+        let xe = snapped.right().min(sw as f32);
+        let ye = snapped.bottom().min(sh as f32);
         LayerTarget {
             origin: Point::new(ox, oy),
             width: (xe - ox).max(1.0) as u32,
@@ -196,5 +197,29 @@ mod tests {
             ScenePassExecutor::backdrop_mips(4, 4, 1e6),
             crate::renderer::layers::max_mips(4, 4)
         );
+    }
+
+    /// A retained slot must be sized like the target it was copied out of.
+    ///
+    /// These were rounded by different rules — the target ceils its far edge, the retained slot
+    /// truncated its width — so a fractional card was copied from a target one column wider than
+    /// the texture it was stored in, and the missing column came and went as the card's fractional
+    /// part swept. A one-pixel flicker on a sliding panel, from two roundings of one rect.
+    #[test]
+    fn a_retained_slot_is_sized_like_the_target_it_copies() {
+        for geometry in [
+            (214.7, 12.25, 215.8, 146.4),
+            (0.0, 0.0, 100.0, 50.0),
+            (10.4, 20.4, 0.4, 0.4),
+            (827.8, 199.944, 182.8, 168.0),
+        ] {
+            let region = ResolvedRect::new(geometry.0, geometry.1, geometry.2, geometry.3);
+            let target = ScenePassExecutor::layer_target(&region, true, 1024, 760);
+            assert_eq!(
+                retained_extent(&region),
+                (target.width, target.height),
+                "region {region:?} is stored at a different size than it is rendered into"
+            );
+        }
     }
 }

@@ -13,6 +13,8 @@ pub(crate) fn copy_region(
     to: &LayerSlot,
     region: ResolvedRect,
 ) {
+    // One rounding, so the two ends and the slot size cannot disagree at a fractional edge.
+    let region = region.snapped_to_texels();
     let sx = (region.x - host.origin.x).max(0.0) as u32;
     let sy = (region.y - host.origin.y).max(0.0) as u32;
     let dx = (region.x - to.origin.x).max(0.0) as u32;
@@ -47,6 +49,8 @@ pub(crate) fn copy_back(
     host: &CompositeHost<'_>,
     region: ResolvedRect,
 ) {
+    // One rounding, so the two ends and the slot size cannot disagree at a fractional edge.
+    let region = region.snapped_to_texels();
     let sx = (region.x - from.origin.x).max(0.0) as u32;
     let sy = (region.y - from.origin.y).max(0.0) as u32;
     let dx = (region.x - host.origin.x).max(0.0) as u32;
