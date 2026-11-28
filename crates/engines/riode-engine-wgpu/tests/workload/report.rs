@@ -47,6 +47,14 @@ pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovere
     );
     fixed("snapshot copies / frame", census.copies as f64 / frames);
     fixed("effect draws / frame", census.materials as f64 / frames);
+    // II.8's two denominators side by side, plus what the planner and the clip took out of the
+    // stream: a draw count alone cannot say whether the encoder's cost is per draw or per pass.
+    fixed("draws / frame", census.draws as f64 / frames);
+    fixed("draws merged by the plan / frame", census.merged as f64 / frames);
+    fixed(
+        "draws culled by a repaint clip / frame",
+        census.culled as f64 / frames,
+    );
     fixed(
         "target rebuilds / frame",
         census.target_rebuilds as f64 / frames,
