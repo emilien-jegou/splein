@@ -1463,6 +1463,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "glass-bench"
+version = "0.1.0"
+dependencies = [
+ "riode-bench",
+ "riode-engine-wgpu",
+ "riode-primitives",
+ "riode-shared",
+]
+
+[[package]]
 name = "glow"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

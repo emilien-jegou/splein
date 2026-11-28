@@ -1,0 +1,18 @@
+[package]
+name = "glass-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "glass_bench"
+path = "main.rs"
+
+[dependencies]
+riode = { package = "riode-shared", path = "../../crates/core/riode-shared", version = "0.2.0" }
+riode-primitives = { path = "../../crates/core/riode-primitives" }
+riode-engine-wgpu = { path = "../../crates/engines/riode-engine-wgpu", version = "0.2.0" }
+riode-bench = { path = "../../crates/riode-bench" }
+
+[lints]
+workspace = true

@@ -1,0 +1,67 @@
+// Responsibility: Dedicated benchmark workload runner for glass/effects scenarios.
+
+#![allow(unreachable_pub)]
+
+mod view;
+
+use riode::prelude::*;
+
+fn main() {
+    let process_started_at = std::time::Instant::now();
+    let scenario = std::env::var("RIODE_BENCH_SCENARIO")
+        .expect("RIODE_BENCH_SCENARIO must be set by riode-bench record");
+    let config = App::config()
+        .title("Glass Benchmark")
+        .size(view::WIDTH, view::HEIGHT)
+        .resizable(false)
+        .background(view::BG)
+        .backend_factory(riode_engine_wgpu::create_backend)
+        .parse_cli();
+
+    let store_root = std::env::var("RIODE_BENCH_STORE")
+        .expect("RIODE_BENCH_STORE must be set by riode-bench record");
+    let run_id = std::env::var("RIODE_BENCH_RUN_ID")
+        .expect("RIODE_BENCH_RUN_ID must be set by riode-bench record");
+    let pacing_hz: u32 = std::env::var("RIODE_BENCH_PACING_HZ")
+        .expect("RIODE_BENCH_PACING_HZ must be set")
+        .parse()
+        .expect("RIODE_BENCH_PACING_HZ must be an integer");
+    let warmup_frames: u64 = std::env::var("RIODE_BENCH_WARMUP_FRAMES")
+        .expect("RIODE_BENCH_WARMUP_FRAMES must be set")
+        .parse()
+        .expect("RIODE_BENCH_WARMUP_FRAMES must be an integer");
+    let sample_frames: u64 = std::env::var("RIODE_BENCH_SAMPLE_FRAMES")
+        .expect("RIODE_BENCH_SAMPLE_FRAMES must be set")
+        .parse()
+        .expect("RIODE_BENCH_SAMPLE_FRAMES must be an integer");
+
+    let (mut extension, handle) = riode_bench::BenchExtension::create_bounded(
+        store_root,
+        &run_id,
+        scenario,
+        warmup_frames,
+        sample_frames,
+    )
+    .expect("create bounded benchmark recording");
+    extension.set_process_started_at(process_started_at);
+    // The scenario's parameter names have to appear as metadata, or the runner cannot validate
+    // that the run it stored is the run it asked for.
+    handle
+        .set_metadata("cards", view::cards())
+        .expect("record card count");
+    handle
+        .set_metadata("glass_cards", view::cards())
+        .expect("record card count");
+    handle
+        .set_metadata("glass_quality", view::QUALITY)
+        .expect("record glass parameter set");
+    handle
+        .set_metadata("background_motion_hz", view::MOTION_HZ)
+        .expect("record backdrop motion rate");
+
+    config
+        .fps_limit(pacing_hz)
+        .extension(extension)
+        .run(view::Page);
+    handle.finish();
+}

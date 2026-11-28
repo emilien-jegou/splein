@@ -1,0 +1,76 @@
+// Glass/effects benchmark definitions imported by bench/benchmark.ron.
+//
+// One scenario, one repetition on purpose: this asks "what does a heavy glass frame cost", not
+// "how did it change". A before/after question is `riode-bench compare --ref <rev>` with the
+// repetitions raised in this file.
+(
+    namespace: "glass",
+    capture_profiles: [
+        (
+            id: "frame",
+            every_frames: 1,
+            frames: [
+                "frame.total_ns", "frame.reactivity_ns", "frame.layout_ns",
+                "frame.spatial_ns", "frame.compile_ns", "frame.raster_ns",
+                "frame.scene_build_ns", "frame.upload_cpu_ns", "frame.encode_submit_cpu_ns",
+                "frame.present_interval_ns",
+            ],
+            markers: [RasterBatch, GpuUpload],
+            system: [
+                "system.process_cpu_user_ns", "system.process_cpu_system_ns",
+                "system.process_cpu_utilization_pct", "system.gpu_utilization_pct",
+                "system.process_gpu_bytes",
+            ],
+        ),
+    ],
+    reports: [
+        (
+            id: "frame_attribution",
+            title: "Glass frame and semantic marker attribution",
+            scenarios: ["scenario.heavy"],
+            group_by: "scenario",
+            required_metadata: {
+                "backend_renderer": "wgpu",
+                "backend_software_rendering": "false",
+            },
+            frame_metrics: [
+                "frame.total_ns", "frame.reactivity_ns", "frame.layout_ns",
+                "frame.spatial_ns", "frame.compile_ns", "frame.raster_ns",
+                "frame.scene_build_ns", "frame.upload_cpu_ns", "frame.encode_submit_cpu_ns",
+                "frame.present_interval_ns",
+            ],
+            counter_prefixes: ["marker."],
+            overview_metrics: ["frame.total_ns", "frame.present_interval_ns"],
+            overview_percentiles: [50, 95],
+            percentiles: [50, 90, 95, 99],
+        ),
+    ],
+    scenarios: [
+        (
+            id: "heavy",
+            target: "glass-bench",
+            description: "Twenty frosted, refracting cards scattered over a backdrop that moves every frame",
+            tags: ["glass", "effects", "heavy"],
+            capture: "frame",
+            primary_metric: (metric: "frame.total_ns", statistic: P50),
+            warmup_frames: 60,
+            sample_frames: 240,
+            pacing_hz: 60,
+            repetitions: 1,
+            timeout_seconds: 300,
+            required_metadata: [
+                "glass_cards", "glass_quality", "background_motion_hz",
+                "backend_renderer", "backend_device", "backend_surface",
+                "backend_surface_width_px", "backend_surface_height_px",
+                "backend_scale_factor", "backend_software_rendering",
+            ],
+            required_actions: [],
+            // Twenty: one card per grid cell of the 5x4 layout, each a different fractional size.
+            // This count is what exposed the damage-expansion fixpoint spinning on a one-ulp
+            // `contains_rect` miss (`expand_unclipped_rebuilds`), which froze the app a second in
+            // with nothing on stderr. That loop now terminates by construction; if a run ever
+            // freezes again, sample the main thread before assuming it is the slot cap.
+            parameters: { "cards": [20] },
+        ),
+    ],
+)
