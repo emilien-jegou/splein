@@ -395,7 +395,25 @@ fn create_targets(
 }
 
 impl WgpuContext {
+    /// Initializes a context that presents into a window winit owns.
     pub async fn init(window: Arc<Window>, width: u32, height: u32) -> Result<Self, String> {
+        Self::init_with_target(window, width, height).await
+    }
+
+    /// Initializes a context that presents into a surface the *host* owns.
+    ///
+    /// A layer-shell overlay has no window: it owns a `wl_surface` and a `wl_display`, and wants a
+    /// swapchain on them rather than a `winit` event loop driving one. The target is therefore
+    /// taken as the raw-handle producer wgpu understands rather than as a window, and the host
+    /// keeps ownership of the protocol objects for as long as the surface lives.
+    ///
+    /// Everything after the surface is the same code as [`Self::init`] — that is the point: one
+    /// context, two ways to have a surface.
+    pub async fn init_with_target(
+        target: impl Into<wgpu::SurfaceTarget<'static>>,
+        width: u32,
+        height: u32,
+    ) -> Result<Self, String> {
         use riode::app::runner::backend::{
             BackendStartupPhase as Phase, BackendStartupPhaseTiming,
         };
@@ -404,7 +422,7 @@ impl WgpuContext {
         let phase_started = Instant::now();
         let (instance, backends) = create_instance();
         let surface = instance
-            .create_surface(Arc::clone(&window))
+            .create_surface(target)
             .map_err(|e| format!("Failed to create WGPU surface: {e:?}"))?;
         startup_phases.push(BackendStartupPhaseTiming::timed(
             Phase::WgpuInstanceSurface,

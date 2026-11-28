@@ -14,7 +14,7 @@ use wayland_client::protocol::{wl_callback::WlCallback, wl_shm, wl_surface::WlSu
 use wayland_client::{Dispatch, QueueHandle};
 
 use riode_shared::app::runner::backend::{Backend, Present, PresentReport};
-use riode_shared::foundation::ResolvedRect;
+use riode_shared::foundation::{DamageRegion, ResolvedRect};
 use riode_shared::render::{damage_tiles, BackendError, DamageTile};
 use riode_shared::text::TextContext;
 use riode_shared::tiny_skia::TinySkiaRenderer;
