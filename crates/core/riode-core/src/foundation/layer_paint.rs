@@ -25,6 +25,19 @@ pub struct LayerPaint {
     /// Runs when the isolated layer is composited: the place for what the node can only
     /// know once its own content exists.
     pub composite: Option<Chain>,
+    /// How many texels per device pixel this node's own layer is materialised at, when it is
+    /// isolated (II.7.4).
+    ///
+    /// `0.0` — the default — means the frame's, i.e. one texel per device pixel. Below 1 the
+    /// node renders into a smaller target and the composite reconstructs it; above 1 it is
+    /// supersampled. This is a declaration the *renderer* honours or refuses: a node whose
+    /// composite is a chain, or whose landing blend is not normal, currently keeps device
+    /// resolution, and says so in the trace.
+    ///
+    /// It is a resolution request, not a hint to blur: the reconstruction filter is the engine's
+    /// (a bilinear tap at these ratios, see II.7.5), and a node at anything other than `1.0`
+    /// declares [`Approximation::ScaledNode`](crate::foundation::Approximation::ScaledNode).
+    pub resolution: f32,
 }
 
 impl LayerPaint {
@@ -63,6 +76,23 @@ impl LayerPaint {
                 .fold(Outsets::ZERO, |insets, pass| insets.max(pass.reach(&geo).inset))
         });
         chains.max(shape)
+    }
+
+    /// The resolution this node's own layer is materialised at, `1.0` when unspecified.
+    ///
+    /// See [`Self::resolution`]: the field is `0.0` by default so that every existing literal
+    /// keeps meaning device resolution without being rewritten.
+    pub fn resolution(&self) -> f32 {
+        if self.resolution.is_finite() && self.resolution > 0.0 {
+            self.resolution
+        } else {
+            1.0
+        }
+    }
+
+    /// Whether this bundle asks for anything but one texel per device pixel.
+    pub fn declares_resolution(&self) -> bool {
+        self.resolution() != 1.0
     }
 
     /// Every colour chain the bundle holds, in phase order.

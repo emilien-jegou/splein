@@ -16,12 +16,15 @@ pub(super) fn scissor_rect(
             // moving content. Floor the origin and ceil the far edge; the
             // clip stack's integerized rects are unaffected.
             //
-            // Rects arrive in device space; subtract the target origin so a
-            // region-sized layer scissor lands in its own texel space.
-            let x = (r.x - target.origin.x).max(0.0).floor() as u32;
-            let y = (r.y - target.origin.y).max(0.0).floor() as u32;
-            let xe = (r.x + r.width - target.origin.x).max(0.0).ceil() as u32;
-            let ye = (r.y + r.height - target.origin.y).max(0.0).ceil() as u32;
+            // Rects arrive in device space; subtract the target origin and scale into the
+            // target's own texels. A region-sized layer is 1:1 with its region, and a node that
+            // declared a resolution (II.7.4) is not: its scissor has to follow the grid its
+            // attachment is actually sampled on, or the clip covers the wrong part of it.
+            let ratio = target.resolution();
+            let x = (((r.x - target.origin.x) * ratio).max(0.0)).floor() as u32;
+            let y = (((r.y - target.origin.y) * ratio).max(0.0)).floor() as u32;
+            let xe = (((r.x + r.width - target.origin.x) * ratio).max(0.0)).ceil() as u32;
+            let ye = (((r.y + r.height - target.origin.y) * ratio).max(0.0)).ceil() as u32;
             let w = xe.saturating_sub(x).min(sw.saturating_sub(x.min(sw)));
             let h = ye.saturating_sub(y).min(sh.saturating_sub(y.min(sh)));
             if w == 0 || h == 0 {

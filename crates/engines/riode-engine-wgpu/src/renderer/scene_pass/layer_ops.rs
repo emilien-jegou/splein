@@ -61,6 +61,7 @@ impl<'a> ScenePassExecutor<'a> {
         regions: LayerRegions<'_>,
         paint: &LayerPaint,
         region_sized: bool,
+        resolution: f32,
         capture: Option<CaptureJoin>,
     ) -> (LayerTarget, bool) {
         let LayerRegions {
@@ -70,7 +71,13 @@ impl<'a> ScenePassExecutor<'a> {
             cache,
         } = regions;
         let needs_backdrop = Self::layer_needs_backdrop(paint);
-        let target = Self::layer_target(region, region_sized, self.sw, self.sh);
+        let target = Self::layer_target(
+            region,
+            region_sized,
+            self.sw,
+            self.sh,
+            resolution,
+        );
         // The nesting depth names the frame's layer stack; the slot names a pooled target. They
         // were the same number until targets were chosen by size, and only the depth may be
         // handed to the frame plan.

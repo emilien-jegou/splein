@@ -10,11 +10,16 @@ impl ScenePassExecutor<'_> {
     /// origin is the region's floored top-left so shader positions subtract to
     /// texel space. Anything with a material/effect pass keeps surface
     /// coordinates, because those shaders sample with absolute positions.
+    /// `resolution` is the node's declared texels-per-device-pixel (II.7.4): `1.0` materialises
+    /// the region at device resolution, `0.5` at four texels per sixteen. The *device* extent is
+    /// what the paint pipeline normalises against and what the composite reconstructs from, so it
+    /// is carried alongside the texels rather than derived from them.
     pub(crate) fn layer_target(
         region: &ResolvedRect,
         region_sized: bool,
         sw: u32,
         sh: u32,
+        resolution: f32,
     ) -> LayerTarget {
         if !region_sized {
             return LayerTarget::surface(sw, sh);
@@ -24,11 +29,65 @@ impl ScenePassExecutor<'_> {
         let oy = snapped.y.max(0.0);
         let xe = snapped.right().min(sw as f32);
         let ye = snapped.bottom().min(sh as f32);
+        let (device_width, device_height) = ((xe - ox).max(1.0), (ye - oy).max(1.0));
+        let ratio = if resolution.is_finite() && resolution > 0.0 {
+            resolution
+        } else {
+            1.0
+        };
         LayerTarget {
             origin: Point::new(ox, oy),
-            width: (xe - ox).max(1.0) as u32,
-            height: (ye - oy).max(1.0) as u32,
+            width: ((device_width * ratio).round() as u32).max(1),
+            height: ((device_height * ratio).round() as u32).max(1),
+            device_width,
+            device_height,
         }
+    }
+
+    /// The resolution a layer of this paint is actually materialised at (II.7.4).
+    ///
+    /// A declaration is honoured only where the engine can *reconstruct* it: the plain composite
+    /// states its filter (a bilinear tap over the source's own texel grid), so the node renders
+    /// small and the composite upsamples. Three paths still assume one texel per device pixel and
+    /// a declaration there is *refused with a reason* in the trace rather than silently
+    /// misapplied:
+    ///
+    /// - a composite chain, whose passes sample the content inside their own coordinate space;
+    /// - a backdrop reader, whose passes sample a surface-sized capture in absolute device px and
+    ///   whose snapshot is a copy out of the parent;
+    /// - a layer holding another layer, whose own backdrop snapshot is that same copy.
+    pub(crate) fn layer_resolution(
+        paint: &LayerPaint,
+        region: &ResolvedRect,
+        contains_layers: bool,
+    ) -> f32 {
+        if !paint.declares_resolution() {
+            return 1.0;
+        }
+        let declared = paint.resolution();
+        let refusal = if !paint.composite.as_ref().is_none_or(|chain| chain.is_empty()) {
+            Some("composite-chain")
+        } else if paint.reads_backdrop() {
+            Some("backdrop-reader")
+        } else if contains_layers {
+            Some("nested-layer")
+        } else {
+            None
+        };
+        if let Some(reason) = refusal {
+            riode::runtime::frame_trace::event(
+                "layer.resolution",
+                format_args!(
+                    "region={region:?} declared={declared} honored=false reason={reason}"
+                ),
+            );
+            return 1.0;
+        }
+        riode::runtime::frame_trace::event(
+            "layer.resolution",
+            format_args!("region={region:?} declared={declared} honored=true filter=bilinear"),
+        );
+        declared
     }
 
     /// The rect the backdrop snapshot must cover: the layer region grown by the
@@ -199,6 +258,66 @@ mod tests {
         );
     }
 
+    /// A declared resolution sizes the target and only reaches the plain composite.
+    ///
+    /// The decision is a refusal with a reason, not a silent clamp: a composite chain samples its
+    /// content from inside its own pass, in that pass's coordinate space, so shrinking the target
+    /// under it would change what the chain reads rather than how finely it is stored.
+    #[test]
+    fn a_resolution_is_honored_only_where_the_composite_can_reconstruct_it() {
+        use riode::foundation::Chain;
+        use riode_primitives::effects::Opacity;
+        let region = ResolvedRect::new(10.0, 20.0, 100.0, 50.0);
+        let plain = LayerPaint {
+            resolution: 0.5,
+            ..LayerPaint::default()
+        };
+        assert_eq!(
+            ScenePassExecutor::layer_resolution(&plain, &region, false),
+            0.5,
+            "a plain composite states its filter, so the node may declare its own resolution"
+        );
+        let chained = LayerPaint {
+            composite: Some(Chain::from(Opacity::new(0.5))),
+            ..plain.clone()
+        };
+        assert_eq!(
+            ScenePassExecutor::layer_resolution(&chained, &region, false),
+            1.0,
+            "a composite chain still assumes one texel per device pixel"
+        );
+        // An unspecified resolution is device resolution, however the field was left.
+        assert_eq!(
+            ScenePassExecutor::layer_resolution(&LayerPaint::default(), &region, false),
+            1.0
+        );
+        // A layer holding another layer cannot be scaled under it either: the child's backdrop
+        // snapshot is a copy, and a copy does not resample.
+        assert_eq!(
+            ScenePassExecutor::layer_resolution(&plain, &region, true),
+            1.0
+        );
+        // A backdrop reader samples a surface-sized capture in absolute device px, and its
+        // snapshot is a copy out of the parent.
+        let reader = LayerPaint {
+            surface: Some(Chain::from(riode_primitives::primitives::Blur::new(8.0))),
+            ..plain.clone()
+        };
+        assert_eq!(
+            ScenePassExecutor::layer_resolution(&reader, &region, false),
+            1.0
+        );
+
+        // The target, not only the decision: half the texels over the same device rect.
+        let target = ScenePassExecutor::layer_target(&region, true, 1024, 760, 0.5);
+        assert_eq!((target.width, target.height), (50, 25));
+        assert_eq!((target.device_width, target.device_height), (100.0, 50.0));
+        assert_eq!(target.resolution(), 0.5);
+        let native = ScenePassExecutor::layer_target(&region, true, 1024, 760, 1.0);
+        assert_eq!((native.width, native.height), (100, 50));
+        assert!(!native.is_scaled(), "1:1 must not be a scaled target");
+    }
+
     /// A retained slot must be sized like the target it was copied out of.
     ///
     /// These were rounded by different rules — the target ceils its far edge, the retained slot
@@ -214,7 +333,7 @@ mod tests {
             (827.8, 199.944, 182.8, 168.0),
         ] {
             let region = ResolvedRect::new(geometry.0, geometry.1, geometry.2, geometry.3);
-            let target = ScenePassExecutor::layer_target(&region, true, 1024, 760);
+            let target = ScenePassExecutor::layer_target(&region, true, 1024, 760, 1.0);
             assert_eq!(
                 retained_extent(&region),
                 (target.width, target.height),

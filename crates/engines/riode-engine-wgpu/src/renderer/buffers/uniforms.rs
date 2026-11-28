@@ -73,32 +73,41 @@ impl StagingBuffers {
         Some(offset)
     }
 
-    /// Allocates a 256-byte ortho slot for a `width × height` target whose
+    /// Allocates a 256-byte ortho slot for a target covering `width x height` **device px**, whose
     /// device-space origin is `origin`. Returns `None` when the ring is full
     /// (the caller then falls back to slot 0, i.e. surface coordinates).
-    pub(crate) fn alloc_ortho(&self, width: u32, height: u32, origin: Point) -> Option<u32> {
+    ///
+    /// Device px, not texels: the composed vertex stage divides a device position by this extent
+    /// to reach clip space, so a target materialised at fewer texels than it covers normalises
+    /// exactly like a 1:1 one (II.7.4).
+    pub(crate) fn alloc_ortho(&self, width: f32, height: f32, origin: Point) -> Option<u32> {
         let offset = self.ortho_cursor.get();
         let next = offset.checked_add(256)?;
         if next as usize > self.ortho_shadow.borrow().len() {
             return None;
         }
-        let data = [width as f32, height as f32, origin.x, origin.y];
+        let data = [width, height, origin.x, origin.y];
         let mut shadow = self.ortho_shadow.borrow_mut();
         shadow[offset as usize..offset as usize + 16].copy_from_slice(bytemuck::cast_slice(&data));
         self.ortho_cursor.set(next);
         Some(offset)
     }
 
-    /// Allocates a 256-byte source-origin slot.
-    pub(crate) fn alloc_src_origin(&self, origin: Point) -> Option<u32> {
+    /// Allocates a 256-byte source-rect slot: the source's device-space origin, and the device
+    /// extent it covers.
+    ///
+    /// A zero extent means the source holds one texel per device pixel and the composite reads it
+    /// texel-exact. A non-zero one means the source was materialised at a node's declared
+    /// resolution (II.7.4) and the composite has to reconstruct it over that extent.
+    pub(crate) fn alloc_src_rect(&self, origin: Point, extent: (f32, f32)) -> Option<u32> {
         let offset = self.src_origin_cursor.get();
         let next = offset.checked_add(256)?;
         if next as usize > self.src_origin_shadow.borrow().len() {
             return None;
         }
-        let data = [origin.x, origin.y];
+        let data = [origin.x, origin.y, extent.0, extent.1];
         let mut shadow = self.src_origin_shadow.borrow_mut();
-        shadow[offset as usize..offset as usize + 8].copy_from_slice(bytemuck::cast_slice(&data));
+        shadow[offset as usize..offset as usize + 16].copy_from_slice(bytemuck::cast_slice(&data));
         self.src_origin_cursor.set(next);
         Some(offset)
     }

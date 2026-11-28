@@ -10,8 +10,11 @@ impl<'a> MaterialRunner<'a> {
             buffers: self.buffers,
             effect_sampler: self.effect_sampler,
             scale: self.scale,
-            sw: target.width,
-            sh: target.height,
+            // The paint pipeline's coordinate space is device px: the composed vertex stage
+            // divides by this extent to reach clip space, so a target holding fewer texels than
+            // device pixels normalises exactly like a 1:1 one (II.7.4).
+            sw: target.device_width.round() as u32,
+            sh: target.device_height.round() as u32,
             origin: target.origin,
         }
     }

@@ -24,8 +24,18 @@ struct Ortho {
 var<uniform> ortho: Ortho;
 @group(1) @binding(0)
 var src_tex: texture_2d<f32>;
+/// The source's device-space origin, and the device extent it covers.
+///
+/// A zero extent means the source holds one texel per device pixel: the composite reads it
+/// texel-for-texel, exactly as it always has. A non-zero extent means the node declared its own
+/// resolution (II.7.4) and covers that extent in fewer texels, so the composite reconstructs it
+/// with one bilinear tap over the source's texel centres — the filter II.7.4 owes a scaled node.
+struct SrcRect {
+    origin: vec2<f32>,
+    size: vec2<f32>,
+};
 @group(1) @binding(1)
-var<uniform> src_origin: vec2<f32>;
+var<uniform> src_rect: SrcRect;
 
 struct Vin {
     @location(0) pos: vec2<f32>,
@@ -46,14 +56,36 @@ fn vs_main(in: Vin) -> Vout {
     return out;
 }
 
+/// One bilinear tap of a source that covers more device pixels than it has texels.
+///
+/// Premultiplied colour is linear in coverage, so interpolating it is the correct reconstruction
+/// for a coverage-accumulated target; the tap is taken in the source's own texel grid, so it is
+/// stated here rather than left to sampler state (a 1:1 node must keep the exact read).
+fn sample_scaled(d: vec2<f32>, size: vec2<i32>) -> vec4<f32> {
+    let texels = vec2<f32>(size);
+    let t = clamp(d / max(src_rect.size, vec2<f32>(1.0)), vec2<f32>(0.0), vec2<f32>(1.0)) * texels
+        - vec2<f32>(0.5);
+    let base = floor(t);
+    let f = t - base;
+    let lo = vec2<i32>(base);
+    let hi = lo + vec2<i32>(1);
+    let max_ix = size - vec2<i32>(1);
+    let c00 = textureLoad(src_tex, clamp(lo, vec2<i32>(0), max_ix), 0);
+    let c10 = textureLoad(src_tex, clamp(vec2<i32>(hi.x, lo.y), vec2<i32>(0), max_ix), 0);
+    let c01 = textureLoad(src_tex, clamp(vec2<i32>(lo.x, hi.y), vec2<i32>(0), max_ix), 0);
+    let c11 = textureLoad(src_tex, clamp(hi, vec2<i32>(0), max_ix), 0);
+    return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+}
+
 @fragment
 fn fs_main(in: Vout) -> @location(0) vec4<f32> {
     let size = vec2<i32>(textureDimensions(src_tex, 0));
-    let c = clamp(
-        vec2<i32>(floor(in.pos.xy + vec2<f32>(ortho.ox, ortho.oy) - src_origin)),
-        vec2<i32>(0),
-        size - vec2<i32>(1),
-    );
-    let px = textureLoad(src_tex, c, 0);
+    let d = in.pos.xy + vec2<f32>(ortho.ox, ortho.oy) - src_rect.origin;
+    var px: vec4<f32>;
+    if (src_rect.size.x > 0.0) {
+        px = sample_scaled(d, size);
+    } else {
+        px = textureLoad(src_tex, clamp(vec2<i32>(floor(d)), vec2<i32>(0), size - vec2<i32>(1)), 0);
+    }
     return vec4<f32>(px.rgb * in.color.rgb, px.a * in.color.a);
 }

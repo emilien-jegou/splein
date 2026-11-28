@@ -18,12 +18,21 @@ pub(crate) use retained::{retained_extent, RetainComposite, RetainedKey, Retaine
 pub(crate) use slot::{make_filter_slot, max_mips, LayerSlot, MipBindings};
 
 /// Framebuffer geometry of a layer's render target.
+///
+/// Two sizes, not one: `width`/`height` are the target's **texels**, and `device_width`/
+/// `device_height` are the device-space extent those texels cover. They are equal until a node
+/// declares its own resolution (II.7.4). The distinction is what lets the paint pipeline keep its
+/// existing contract — the composed vertex stage maps `position / device_extent` into clip space,
+/// which normalises the target's size away — while the *scissor* and the texture are in texels.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LayerTarget {
     /// Device-space position of the target's (0,0) texel.
     pub(crate) origin: Point,
     pub(crate) width: u32,
     pub(crate) height: u32,
+    /// Device-space width the target covers. `width / device_width` is the resolution ratio.
+    pub(crate) device_width: f32,
+    pub(crate) device_height: f32,
 }
 
 impl LayerTarget {
@@ -32,8 +41,24 @@ impl LayerTarget {
             origin: Point::new(0.0, 0.0),
             width: sw,
             height: sh,
+            device_width: sw as f32,
+            device_height: sh as f32,
         }
     }
+
+    /// The ratio of texels to device pixels along X: `1.0` unless the node declared otherwise.
+    pub(crate) fn resolution(&self) -> f32 {
+        if self.device_width <= 0.0 {
+            return 1.0;
+        }
+        self.width as f32 / self.device_width
+    }
+
+    /// Whether this target is materialised at anything other than one texel per device pixel.
+    pub(crate) fn is_scaled(&self) -> bool {
+        self.width as f32 != self.device_width || self.height as f32 != self.device_height
+    }
+
 }
 
 pub(crate) struct OpenLayer {

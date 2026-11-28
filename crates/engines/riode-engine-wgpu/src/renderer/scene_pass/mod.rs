@@ -115,6 +115,8 @@ struct LayerBegin<'a> {
     clear_count: u32,
     /// Allocate a `region`-sized target instead of a surface-sized one.
     region_sized: bool,
+    /// Resolution this layer is materialised at, already decided (II.7.4).
+    resolution: f32,
     /// Retained-cache identity when the layer may be reused.
     cache: Option<LayerCache>,
     /// The capture this layer shares with its neighbours, when the frame's ops allow it.
@@ -209,6 +211,7 @@ impl<'a> ScenePassExecutor<'a> {
             clear_start,
             clear_count,
             region_sized,
+            resolution,
             cache,
             capture,
         } = begin;
@@ -236,6 +239,7 @@ impl<'a> ScenePassExecutor<'a> {
             },
             paint,
             region_sized,
+            resolution,
             capture,
         );
         if hit {
@@ -250,7 +254,7 @@ impl<'a> ScenePassExecutor<'a> {
             .expect("layer content target");
         let ortho = self
             .buffers
-            .alloc_ortho(target.width, target.height, target.origin)
+            .alloc_ortho(target.device_width, target.device_height, target.origin)
             .unwrap_or(0);
         state.ortho_offset = ortho;
         let started = encode_census::timer();
@@ -351,7 +355,9 @@ impl<'a> ScenePassExecutor<'a> {
         let Some(cache) = cache else {
             return false;
         };
-        let target = Self::layer_target(region, region_sized, self.sw, self.sh);
+        // A layer that declares a resolution is never cached (see `begin_layer_op`), so this path
+        // only ever sees device resolution.
+        let target = Self::layer_target(region, region_sized, self.sw, self.sh, 1.0);
         let scale_q16 = (crate::glyph::quantize_raster_scale(self.scale) * 16.0).round() as u16;
         if !self.layers.cached_hit(
             cache.key,
@@ -484,7 +490,7 @@ impl<'a> ScenePassExecutor<'a> {
             // composite's sink: it stands in for the draws this frame did not have to make.
             let ortho = self
                 .buffers
-                .alloc_ortho(self.sw, self.sh, Point::new(0.0, 0.0))
+                .alloc_ortho(self.sw as f32, self.sh as f32, Point::new(0.0, 0.0))
                 .unwrap_or(0);
             state.pass = Some(begin_scene_pass(
                 enc_ptr,
@@ -546,8 +552,16 @@ impl<'a> ScenePassExecutor<'a> {
                 clear_start: *clear_start,
                 clear_count: *clear_count,
                 region_sized: region_sized[index],
+                resolution: Self::layer_resolution(
+                    paint,
+                    region,
+                    layer_contains_layers(&self.batch.ops, index),
+                ),
                 capture: self.capture_join(index),
-                cache: cacheable.then_some(LayerCache {
+                // A node that declares its own resolution is not retained: neither cache key
+                // carries the ratio, so a cached slot could be restored into a target of the
+                // other size (II.7.4).
+                cache: (*cacheable && !paint.declares_resolution()).then_some(LayerCache {
                     key: LayerKey {
                         id: *id,
                         ordinal: *ordinal,
@@ -721,6 +735,33 @@ impl<'a> ScenePassExecutor<'a> {
             },
         );
     }
+}
+
+/// Whether the layer opened at `index` contains another layer before it closes.
+///
+/// Only asked of a node that declares its own resolution, and only because a nested layer's
+/// backdrop snapshot is a texel-for-texel copy out of its parent: with a parent materialised at a
+/// different resolution that copy is a resample, which a copy cannot do (II.7.4).
+fn layer_contains_layers(ops: &[Op], index: usize) -> bool {
+    let mut depth = 0usize;
+    for op in &ops[index + 1..] {
+        match op {
+            Op::BeginLayer { .. } => {
+                if depth == 0 {
+                    return true;
+                }
+                depth += 1;
+            }
+            Op::EndLayer { .. } => {
+                if depth == 0 {
+                    return false;
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Decide, per `BeginLayer`, whether it can render into a region-sized target.

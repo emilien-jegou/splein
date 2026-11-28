@@ -248,6 +248,7 @@ fn static_paint(
             Prop::Static(e) => Some(e.clone()),
             _ => None,
         }),
+        resolution: 0.0,
     };
     if !has_dyn_paint {
         apply_prop_entries(prop_entries, &mut paint);
@@ -769,6 +770,7 @@ impl GroupElement {
                     surface: surface_p.as_ref().map(|p| p.evaluate()),
                     after_children: overlay_p.as_ref().map(|p| p.evaluate()),
                     composite: effect_p.as_ref().map(|p| p.evaluate()),
+                    resolution: 0.0,
                 };
                 apply_prop_entries(&prop_entries, &mut paint);
                 paint

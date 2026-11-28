@@ -46,7 +46,7 @@ impl WgpuRenderer {
         count: u32,
     ) {
         let (width, height) = (self.gpu.target.0.max(1), self.gpu.target.1.max(1));
-        let Some(ortho) = self.buffers.alloc_ortho(width, height, Point::ZERO) else {
+        let Some(ortho) = self.buffers.alloc_ortho(width as f32, height as f32, Point::ZERO) else {
             return;
         };
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {

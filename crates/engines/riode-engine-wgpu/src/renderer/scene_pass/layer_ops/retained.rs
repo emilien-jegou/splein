@@ -69,7 +69,9 @@ impl<'a> ScenePassExecutor<'a> {
         if fresh && self.layers.stack.is_empty() {
             root_layer_regions.push(*region);
         }
-        let target = Self::layer_target(region, region_sized, self.sw, self.sh);
+        // A layer that declares a resolution is never retained (its cache key does not carry the
+        // ratio), so this path only ever sees device resolution.
+        let target = Self::layer_target(region, region_sized, self.sw, self.sh, 1.0);
         let slot = self.layers.stack.len();
         self.trace_begin_layer(slot, false, region, content);
         self.layers.stack.push(OpenLayer {

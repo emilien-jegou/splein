@@ -36,6 +36,14 @@ fn sources<'a>(layers: &'a LayerPool, open: &OpenLayer, child: LayerTarget) -> O
     })
 }
 
+/// The plain composite's inputs: where it lands, what it reads, and which quad it draws.
+struct PlainComposite<'a> {
+    parent_ortho: u32,
+    child: LayerTarget,
+    layer: &'a crate::renderer::layers::LayerSlot,
+    range: (u32, u32),
+}
+
 impl<'a> ScenePassExecutor<'a> {
     pub(crate) fn execute_end_layer(
         &mut self,
@@ -133,17 +141,45 @@ impl<'a> ScenePassExecutor<'a> {
             // SAFETY: re-erased so the pass carries the executor's lifetime.
             return Some((unsafe { erase_pass(pass) }, chain_ortho));
         }
-        let pass = p.as_mut()?;
-        pass.set_pipeline(&self.pipes.composite_pipeline);
-        pass.set_bind_group(0, &self.buffers.ortho_bg, &[parent_ortho]);
-        pass.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
-        let src_offset = self.buffers.alloc_src_origin(child.origin).unwrap_or(0);
-        pass.set_bind_group(1, &src.layer.composite_bg, &[src_offset]);
-        encode_census::draw();
-        pass.draw(start..start + count, 0..1);
+        self.draw_plain_composite(
+            p.as_mut()?,
+            PlainComposite {
+                parent_ortho,
+                child,
+                layer: src.layer,
+                range: (start, count),
+            },
+        );
         let pass = p.take()?;
         // SAFETY: the pass is finished with before the encoder is reused.
         Some((unsafe { erase_pass(pass) }, parent_ortho))
+    }
+
+    /// Composites a layer onto its parent with the plain pipeline: one quad, texel-exact or
+    /// reconstructed.
+    ///
+    /// A layer materialised at a declared resolution (II.7.4) covers its region in fewer texels
+    /// than device pixels, and the composite reconstructs it over that extent. At 1:1 the extent
+    /// is zero, which selects the exact read the composite has always used.
+    fn draw_plain_composite<'p>(&'p self, pass: &mut wgpu::RenderPass<'p>, quad: PlainComposite<'p>) {
+        let PlainComposite {
+            parent_ortho,
+            child,
+            layer,
+            range: (start, count),
+        } = quad;
+        pass.set_pipeline(&self.pipes.composite_pipeline);
+        pass.set_bind_group(0, &self.buffers.ortho_bg, &[parent_ortho]);
+        pass.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
+        let extent = if child.is_scaled() {
+            (child.device_width, child.device_height)
+        } else {
+            (0.0, 0.0)
+        };
+        let src_offset = self.buffers.alloc_src_rect(child.origin, extent).unwrap_or(0);
+        pass.set_bind_group(1, &layer.composite_bg, &[src_offset]);
+        encode_census::draw();
+        pass.draw(start..start + count, 0..1);
     }
 
     /// Shows a layer's retained composite instead of compositing it again.
@@ -168,7 +204,7 @@ impl<'a> ScenePassExecutor<'a> {
         let parent = self.composite_parent();
         let ortho = self
             .buffers
-            .alloc_ortho(parent.width, parent.height, parent.origin)?;
+            .alloc_ortho(parent.device_width, parent.device_height, parent.origin)?;
         let view = self.layers.parent_view(&self.gpu.persistent_view);
         // SAFETY: one pass, finished with before the encoder is touched again.
         let begin = unsafe {
@@ -197,11 +233,13 @@ impl<'a> ScenePassExecutor<'a> {
     /// This is the write a shared capture has to survive: a card composited after another may
     /// only sample the earlier copy where that composite did not reach.
     fn note_surface_write(&mut self, target: LayerTarget) {
+        // Device extent, not texels: what the composite wrote is a region of the *frame*, and a
+        // node that declared a resolution (II.7.4) covers its region in fewer texels.
         self.capture.note_write(ResolvedRect::new(
             target.origin.x,
             target.origin.y,
-            target.width as f32,
-            target.height as f32,
+            target.device_width,
+            target.device_height,
         ));
     }
 
@@ -217,7 +255,7 @@ impl<'a> ScenePassExecutor<'a> {
         let parent = self.composite_parent();
         let ortho = self
             .buffers
-            .alloc_ortho(parent.width, parent.height, parent.origin)
+            .alloc_ortho(parent.device_width, parent.device_height, parent.origin)
             .unwrap_or(0);
         // A composite chain of more than one group ping-pongs through the layer-sized pair;
         // size it before any layer view is borrowed.
@@ -235,8 +273,8 @@ impl<'a> ScenePassExecutor<'a> {
                 region: &ResolvedRect::new(
                     target.origin.x,
                     target.origin.y,
-                    target.width as f32,
-                    target.height as f32,
+                    target.device_width,
+                    target.device_height,
                 ),
             });
         }
