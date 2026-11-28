@@ -44,6 +44,7 @@ pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
             id,
             region,
             content,
+            scissor,
             paint,
             fresh,
             clear_start,
@@ -55,6 +56,7 @@ pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
             id,
             region: shift_rect(region, t.x, t.y),
             content: shift_rect(content, t.x, t.y),
+            scissor: shift_opt(&scissor, t.x, t.y),
             paint,
             fresh,
             clear_start,
@@ -86,8 +88,8 @@ pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
         } => Op::SurfaceDirect {
             region: shift_rect(region, t.x, t.y),
             content: shift_rect(content, t.x, t.y),
-            paint,
             scissor: shift_opt(&scissor, t.x, t.y),
+            paint,
         },
         Op::Chain {
             region,

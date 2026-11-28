@@ -55,6 +55,12 @@ pub struct EncodeCensus {
     /// issued. A repainted chunk replays every op it holds under a `chunk ∩ damage` scissor, so
     /// the difference is what the repaint no longer pays for.
     pub culled: u32,
+    /// Layers skipped whole because their box and their repaint clip did not meet.
+    ///
+    /// The unit II.5 asks for, counted: a chunk is the *selection* unit, but a layer inside a
+    /// selected chunk whose composite cannot touch the clip costs a clear, a capture, a level
+    /// chain and a composite for nothing.
+    pub culled_layers: u32,
     /// Materials compiled this frame: cache misses on the composition, each a WGSL build.
     pub compositions: u32,
     /// Time spent building those modules, in nanoseconds.
@@ -103,6 +109,7 @@ impl EncodeCensus {
         self.merged += other.merged;
         self.texture_blocked += other.texture_blocked;
         self.culled += other.culled;
+        self.culled_layers += other.culled_layers;
         self.compositions += other.compositions;
         self.compose_ns += other.compose_ns;
         self.materials += other.materials;
@@ -146,6 +153,7 @@ thread_local! {
         merged: 0,
         texture_blocked: 0,
         culled: 0,
+        culled_layers: 0,
         compositions: 0,
         compose_ns: 0,
         materials: 0,
@@ -234,6 +242,13 @@ pub(crate) fn composition(elapsed: std::time::Duration) {
 pub(crate) fn merged(count: usize) {
     if enabled() {
         update(|census| census.merged += count as u32);
+    }
+}
+
+/// A whole layer was skipped: its box misses the clip it would have painted under.
+pub(crate) fn culled_layer() {
+    if enabled() {
+        update(|census| census.culled_layers += 1);
     }
 }
 

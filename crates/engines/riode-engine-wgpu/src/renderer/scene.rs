@@ -247,6 +247,7 @@ impl WgpuRenderer {
             capture: &mut capture_share,
             capture_plan: Default::default(),
             damage: &writes,
+            culled_layers: 0,
         }
         .execute(&mut enc, load_op);
         if let Some((start, count)) = self.damage_tint.take() {

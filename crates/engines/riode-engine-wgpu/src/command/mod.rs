@@ -74,6 +74,12 @@ pub(crate) enum Op {
         region: ResolvedRect,
         /// The node's own box: the shape geometry resolved against it.
         content: ResolvedRect,
+        /// The clip the layer was emitted under, device space: `chunk ∩ damage` on a repaint,
+        /// absent when nothing was clipped. It is what lets the executor drop the whole layer —
+        /// its clear, its capture and its composite — when the box it paints into and the clip it
+        /// would paint under do not meet, which is the repaint unit being the layer rather than
+        /// the chunk (II.5).
+        scissor: Option<ResolvedRect>,
         paint: LayerPaint,
         fresh: bool,
         clear_start: u32,

@@ -69,6 +69,10 @@ pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovere
         census.culled as f64 / frames,
     );
     fixed(
+        "layers culled by a repaint clip / frame",
+        census.culled_layers as f64 / frames,
+    );
+    fixed(
         "target rebuilds / frame",
         census.target_rebuilds as f64 / frames,
     );

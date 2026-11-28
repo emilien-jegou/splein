@@ -533,6 +533,7 @@ impl<'a> ScenePassExecutor<'a> {
             id,
             region,
             content,
+            scissor: _,
             paint,
             fresh,
             clear_start,
@@ -844,6 +845,12 @@ pub(crate) struct ScenePassExecutor<'a> {
     /// the damage claim is the frame's own statement about which pixels changed, and reusing a
     /// composite against it is the same trust every other cache in the renderer places in it.
     pub(super) damage: &'a [ResolvedRect],
+    /// Layers skipped whole this frame, each still awaiting the matching `EndLayer` to consume.
+    ///
+    /// A culled layer is never opened, so its end must not composite, pop the stack or retire a
+    /// slot: the counter is how the end knows. Nested pairs inside a skipped region never reach
+    /// this, because `run_ops` consumes them with its own depth count.
+    pub(super) culled_layers: usize,
 }
 
 impl<'a> ScenePassExecutor<'a> {
@@ -932,7 +939,11 @@ impl<'a> ScenePassExecutor<'a> {
                         ..
                     } => {
                         skip -= 1;
-                        if skip == 0 {
+                        if skip == 0 && self.culled_layers > 0 {
+                            // The layer this end closes was never opened: nothing to composite,
+                            // and the stack it would pop was never pushed.
+                            self.culled_layers -= 1;
+                        } else if skip == 0 {
                             self.end_layer(
                                 state,
                                 enc_ptr,
@@ -987,6 +998,18 @@ impl<'a> ScenePassExecutor<'a> {
         }
     }
 
+    /// Whether a layer's paint box misses the clip it was emitted under, on one pixel of slack.
+    ///
+    /// The slack is the same one `Batch::op_bounds` pads with: rounding a clip and a box outward
+    /// can put a fraction of a texel between them, and a sample is only written when the two
+    /// genuinely overlap.
+    fn outside_clip(region: &ResolvedRect, scissor: Option<&ResolvedRect>) -> bool {
+        let Some(clip) = scissor else {
+            return false;
+        };
+        !region.intersects(&clip.outset(Outsets::all(1.0)))
+    }
+
     /// Whether this op's own clip excludes all of its geometry, so the draw is a no-op.
     ///
     /// The clip is `chunk ∩ damage` on a repaint, which narrows the *pixels*; it did not narrow
@@ -1033,6 +1056,22 @@ impl<'a> ScenePassExecutor<'a> {
         if self.culled(index, op) {
             encode_census::culled();
             return;
+        }
+        if let Op::BeginLayer {
+            region, scissor, ..
+        } = op
+        {
+            if Self::outside_clip(region, scissor.as_ref()) {
+                // The repaint unit is the layer, not the chunk: a layer whose box and clip do not
+                // meet cannot land a sample inside the clip, so its clear, its capture, its level
+                // chain and its composite are all work the frame cannot see. Nothing else samples
+                // it — a layer's content and capture are read by its own children and its own
+                // composite, both of which are inside the pair being skipped.
+                *skip = 1;
+                self.culled_layers += 1;
+                encode_census::culled_layer();
+                return;
+            }
         }
         self.note_draw_write(op);
         match op {

@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{assert_stable, full_damage, paint, renderer};
+use common::{assert_stable, full_damage, paint, renderer, BASE};
 use riode::foundation::{Chain, Color, DamageRegion, LayerPaint, Needs, Pass, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
@@ -137,4 +137,78 @@ fn faded_layer_partial_repaints_are_stable() {
         assert_stable(&previous, &current, None, &format!("opacity layer frame {frame}"));
         previous = current;
     }
+}
+
+/// Two isolated cards, far apart, in one chunk — the layout a repaint has to narrow.
+fn two_cards() -> Scene {
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(ResolvedRect::new(0.0, 0.0, 320.0, 200.0), Point::ZERO);
+    for (index, rect) in [
+        ResolvedRect::new(10.0, 10.0, 60.0, 40.0),
+        ResolvedRect::new(200.0, 110.0, 80.0, 60.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = LayerId(index as u64 + 1);
+        chunk.push(SceneCommand::BeginLayer {
+            id,
+            rect,
+            extent: rect,
+            paint: LayerPaint {
+                composite: Some(Chain::from(Opacity::new(0.6))),
+                ..LayerPaint::default()
+            },
+        });
+        chunk.push(SceneCommand::DrawSurface {
+            rect,
+            extent: rect,
+            paint: translucent_content(),
+        });
+        chunk.push(SceneCommand::EndLayer { id });
+    }
+    scene.push_chunk(chunk);
+    scene
+}
+
+/// The repaint unit is the layer, not the chunk: a layer the clip cannot reach is never opened.
+///
+/// The chunk is the *selection* unit — damage anywhere in it replays its command stream — so a
+/// card outside the clip being replayed pays its clear, its capture and its composite for a
+/// composite that cannot land a sample. Its paint box and that clip are both known at emission
+/// (`Op::BeginLayer::scissor`), so the pair is skipped outright.
+///
+/// The count is per `(clip, layer)`: a frame replays the chunk once per clip, so two clips that
+/// each hold one card skip the other card in both. What the probe pins is the pair that matters —
+/// the cull happens, and the frame it produces is the full frame pixel for pixel — because a skip
+/// that changed a pixel would be the whole bug this item is gated on.
+#[test]
+fn a_card_outside_the_damaged_clip_is_not_drawn() {
+    riode_engine_wgpu::set_encode_census_enabled(true);
+    let scene = two_cards();
+    let (mut renderer, mut readback) = renderer();
+    let reference = paint(&mut renderer, &mut readback, &scene, &full_damage());
+    assert_eq!(
+        renderer.last_encode_census().expect("census").culled_layers,
+        0,
+        "a full frame skipped a layer nothing clipped"
+    );
+
+    let mut one = DamageRegion::new();
+    one.push(ResolvedRect::new(10.0, 10.0, 60.0, 40.0));
+    let partial = paint(&mut renderer, &mut readback, &scene, &one);
+    let culled = renderer.last_encode_census().expect("census").culled_layers;
+    assert!(
+        culled > 0,
+        "the clip reaches one card and both were executed: no layer was skipped"
+    );
+    let differing = reference
+        .chunks_exact(4)
+        .zip(partial.chunks_exact(4))
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(
+        differing, 0,
+        "skipping {culled} layer(s) outside the clip changed {differing} px"
+    );
 }

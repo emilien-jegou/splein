@@ -126,6 +126,9 @@ impl SceneSink for WgpuSink<'_> {
             id: layer.id,
             region,
             content,
+            // Read from the clip stack, which already holds the repaint clip: the layer's work is
+            // bounded by it, so the executor can skip the layer outright when the two miss.
+            scissor: self.batch.clip.current(),
             paint: layer.paint.clone(),
             fresh: self.batch.current_chunk_fresh,
             clear_start,
