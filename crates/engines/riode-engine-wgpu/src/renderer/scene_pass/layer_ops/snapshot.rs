@@ -40,11 +40,11 @@ impl<'a> ScenePassExecutor<'a> {
     /// nothing asked to sample them.
     ///
     /// The source level is chosen by binding that level's view, so a single pipeline serves
-    /// the whole chain. `mip_downsample.wgsl` carries the kernel: `[1, 4, 6, 4, 1] / 16` at
-    /// three source-texel spacing, applied as a 5x5 product, which realises `CAPTURE_SIGMA`
-    /// level-0 texels per doubling. It is a Gaussian, and the spacing is what makes each level
-    /// band-limited to its own grid -- a level a stage can read with one tap and get a blur
-    /// rather than a piecewise-linear reconstruction of a sharper image.
+    /// the whole chain. `riode_primitives::downsample_source` carries the kernel:
+    /// `[1, 4, 6, 4, 1] / 16` at three source-texel spacing, applied as a 5x5 product, which
+    /// realises `CAPTURE_SIGMA` level-0 texels per doubling. It is a Gaussian, and the spacing
+    /// is what makes each level band-limited to its own grid -- a level a stage can read with one
+    /// tap and get a blur rather than a piecewise-linear reconstruction of a sharper image.
     fn downsample_backdrop(&self, enc_ptr: *mut wgpu::CommandEncoder, slot: usize, mips: u32) {
         let Some(backdrop) = self.layers.backdrop(slot) else {
             return;

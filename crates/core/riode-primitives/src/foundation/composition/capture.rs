@@ -5,9 +5,10 @@
 // band-limited to its own grid. These numbers are what decide that, so they are derived here
 // once instead of being stated in the shader, in the prelude and in the engine.
 
-/// Source texels between adjacent taps of the downsample kernel (`mip_downsample.wgsl`), which
-/// the engine injects into that shader. Odd, so every tap lands on the boundary between two
-/// source texels and the sampler's bilinear reconstruction supplies the 2x2 average.
+/// Source texels between adjacent taps of the downsample kernel
+/// (`primitives/downsample/downsample.wgsl`), which the kernel substitutes into its own module.
+/// Odd, so every tap lands on the boundary between two source texels and the sampler's bilinear
+/// reconstruction supplies the 2x2 average.
 ///
 /// It is at least 3 for a reason: at one texel a doubling added sigma 0.56 of the destination
 /// texel and a level held 0.8 of it, so a single tap reconstructed the backdrop piecewise

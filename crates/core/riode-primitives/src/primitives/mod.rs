@@ -1,6 +1,7 @@
 // Single responsibility: Flat registry and re-exports of visual primitives.
 
 pub mod blend;
+pub mod downsample;
 pub mod blur;
 mod mask;
 pub mod effects;
@@ -11,6 +12,7 @@ pub mod shapes;
 pub mod stroke;
 
 pub use blend::*;
+pub use downsample::*;
 pub use blur::*;
 pub use mask::*;
 pub use effects::*;

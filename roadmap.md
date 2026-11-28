@@ -1161,14 +1161,47 @@ swapchain, tone mapping and gamut mapping at the boundary, and dither on the 8-b
 **II.10.1 A filter is a node.** The pyramid lives in the engine because a fused pass cannot build
 one from inside its shader — that argument is sound and stays. What does not follow is that only
 the engine may filter: a node that materialises, declares an output resolution, a footprint and a
-boundary behaviour can be a blur, a box, a Kawase chain, a dilation. `BackdropBlur` becomes such a
-node and `mip_downsample`'s kernel becomes its implementation rather than a stage.
+boundary behaviour can be a blur, a box, a Kawase chain, a dilation.
 
-**II.10.2 Masks.** Nothing of the kind exists in `foundation` today: a mask is a chain whose
-output multiplies a node's alpha, with feathering as a footprint and union/intersection/
-subtraction as `min`/`max`/`1 - x` in the mask's own space. It needs exactly one new engine
-notion — a node may read a sibling node's version — which the accumulated-slot machinery already
-models.
+*Landed: the kernel is the primitive's.* `primitives/downsample` now owns the level kernel — its
+WGSL (`downsample.wgsl`, moved out of `engine-wgpu/src/shaders/`) and the tap spacing it runs at,
+which it substitutes into its own module (`downsample_source()`). The engine keeps the *schedule*
+(one fullscreen draw per level, the level views it binds) and no longer holds a shader of its own
+that knows what a Gaussian is. The seam is what matters: a second kernel — a box, a Kawase tap, a
+dilation — is a new implementation of the same contract, not a new stage in the engine. Two tests
+pin it: the module is valid WGSL at the spacing the level map derives `CAPTURE_SIGMA` from, and
+that spacing is odd and at least 3 (the band-limit argument, now checked rather than commented).
+
+*Still open, and why it is not free.* `Filter` as a *declared value* — footprint (today:
+`Pass::backdrop_sigma`), output resolution, boundary behaviour — is not there yet, because the last
+two are not engine-side switches: the level map is a single `blur_lod(sigma)` in the group prelude
+that assumes level 0 *is* the capture, so a filter materialised at 0.5× shifts every level index
+and the pass's own `sigma` has to be read in the chain's texels, not the capture's; and a boundary
+policy is only meaningful once a filter is allowed to sample past the capture's own rect, which is
+what the capture outset exists to prevent today. Each needs the level map carried in the group
+uniform and a test that a coarse chain still lands on the level the pass asked for. Until then a
+`Filter` type with `resolution` and `boundary` fields would be a declaration nothing honours, which
+is the failure mode this section exists to avoid.
+
+*Also noted:* the roadmap's `BackdropBlur` no longer exists under that name; the pass that reads a
+blurred backdrop is `primitives::Blur` (sigma only) and the glass stack reads the chain through its
+own primitives. The node-shaped refactor is the same work either way.
+
+**II.10.2 Masks.** *Landed (the analytic half).* A mask is not a pass and not a texture: it is
+coverage multiplied into the node's alpha, evaluated in the fragment that already paints. `Mask` is
+an ordered list of `MaskStage`s — each a `Pass` plus one operator against the coverage so far:
+`Set` seeds it, `Union` is `max`, `Intersect` is `min`, `Subtract` is `x * (1 - y)`; feathering is
+edge width, not blur, so there is no footprint to bound and no pyramid involved. Composition places
+it in exactly one phase — the composite when the paint has a composite chain, its surface otherwise
+— so an isolated node is not cut twice and the coverage is not squared; the stages run against a
+scratch payload whose colour starts at zero, and the result scales the premultiplied colour.
+`mask={…}` is a group prop. `examples/mask_lab` shows five cuts of the same rectangle.
+
+*Still open: a mask that reads a sibling's rendered output.* That is the one new engine notion the
+section names — a node reading another node's *version* — and it is not what landed: this mask
+reads geometry, so there is nothing to version. The accumulated-slot machinery is still the place
+it would go, and it should land with the version edge stated, not inferred from a texture's
+lifetime.
 
 **II.10.3 Compute, declared from the start.** `Node::Compute` exists in the IR from II.1 and is
 executed last. Deferring the *kind* until there is a compute implementation would mean rewriting
