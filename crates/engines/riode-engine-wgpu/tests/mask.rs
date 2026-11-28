@@ -138,3 +138,49 @@ fn a_feathered_mask_steps_down_instead_of_vanishing() {
         "a 14 px feather produced only {steps} distinct steps across 18 px: the ramp is a step"
     );
 }
+
+/// Three tiles of one frame with the same passes and different masks.
+///
+/// The module a group draws is *composed from its paint*, and a mask is part of that module —
+/// its stages are emitted as code, and each operator decides the line that combines it. So the
+/// composition cache is keyed on the mask as well as on the passes. It was not, and the first
+/// composition built then served every tile of the frame: three cards painted with one card's
+/// cut, each writing its own uniforms into a module built for another shape. One tile per probe
+/// could never catch it — the bug needs a *second* paint to reuse the first one's module.
+#[test]
+fn tiles_with_the_same_passes_do_not_share_a_composition() {
+    let tiles: [(f32, Option<Mask>); 3] = [
+        (10.0, None),
+        (120.0, Some(Mask::new(MaskEllipse::new()))),
+        (230.0, Some(Mask::new(MaskBand::new(0.0, 12.0)))),
+    ];
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
+        Point::ZERO,
+    );
+    for (x, mask) in tiles {
+        let rect = ResolvedRect::new(x, 70.0, 80.0, 60.0);
+        chunk.push(SceneCommand::DrawSurface {
+            rect,
+            extent: rect,
+            paint: LayerPaint {
+                surface: Some(Fill::solid(0xFF0000).into()),
+                mask,
+                ..LayerPaint::default()
+            },
+        });
+    }
+    scene.push_chunk(chunk);
+    let (mut renderer, mut readback) = renderer();
+    let pixels = paint(&mut renderer, &mut readback, &scene, &full_damage());
+
+    // Unmasked: its corner is the box's own colour, so nothing was inherited from a neighbour.
+    assert_red(&pixels, (12, 72), "unmasked tile corner");
+    // Ellipse: the same corner is cut, and its centre survives.
+    assert_background(&pixels, (122, 72), "ellipse tile corner");
+    assert_red(&pixels, (160, 100), "ellipse tile centre");
+    // Band: a horizontal stripe, so the centre line paints and the top edge does not.
+    assert_red(&pixels, (270, 100), "band tile stripe");
+    assert_background(&pixels, (270, 74), "band tile above the stripe");
+}

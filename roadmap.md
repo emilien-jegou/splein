@@ -1197,6 +1197,19 @@ it in exactly one phase — the composite when the paint has a composite chain, 
 scratch payload whose colour starts at zero, and the result scales the premultiplied colour.
 `mask={…}` is a group prop. `examples/mask_lab` shows five cuts of the same rectangle.
 
+*The bug that shipped with it, and the rule it earned:* the composition cache key
+(`composition_signature`) hashed the phase's passes and their `Needs` bits but not the mask, so
+every tile of the lab reused the first tile's module — one card's cut drawn on all five, each
+writing its own uniforms into a shader built for another shape, and a panic when a masked group
+met a buffer sized by an unmasked one. A mask is *code*: its stages are emitted under their own
+entry points and each operator picks the line that combines it, so it belongs in the module's
+signature, and the operator list belongs there too (`union` and `intersect` of the same stages are
+different programs). `hash_mask` now hashes the stage count, each stage's operator and its pass.
+The gate is `tiles_with_the_same_passes_do_not_share_a_composition`: three tiles of one frame,
+identical passes, three different masks — an unmasked corner, a cut corner and a stripe. One tile
+per probe cannot catch this class at all; the bug needs a second paint to reuse the first one's
+module.
+
 *Still open: a mask that reads a sibling's rendered output.* That is the one new engine notion the
 section names — a node reading another node's *version* — and it is not what landed: this mask
 reads geometry, so there is nothing to version. The accumulated-slot machinery is still the place

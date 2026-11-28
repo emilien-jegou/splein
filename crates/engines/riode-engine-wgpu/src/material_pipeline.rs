@@ -46,6 +46,26 @@ where
     count.hash(hasher);
 }
 
+/// Hashes a paint's mask into the module's signature.
+///
+/// A mask is *code*, not values: its stages are emitted into the group's module under their own
+/// entry points, and each operator decides which line combines it with the coverage so far. So a
+/// masked paint and an unmasked one with the same passes do not share a module, and neither do two
+/// masks built from the same stages in a different order. Leaving this out of the key is how five
+/// tiles of one lab drew one tile's cut: the first composition that was built served all five,
+/// while each wrote its own uniforms into it — a mask of the wrong shape, in the wrong phase.
+fn hash_mask(mask: Option<&riode::foundation::Mask>, hasher: &mut rustc_hash::FxHasher) {
+    let Some(mask) = mask.filter(|mask| !mask.is_empty()) else {
+        0usize.hash(hasher);
+        return;
+    };
+    mask.stages().len().hash(hasher);
+    for stage in mask.stages() {
+        (stage.op as u8).hash(hasher);
+        hash_pass(&*stage.pass, hasher);
+    }
+}
+
 /// Signature of the generated module: pass code, layout sizes, and blend/backdrop behaviour.
 /// Paint *values* live in uniforms, so two bundles with the same pass sequence share one
 /// composition and one pipeline.
@@ -81,6 +101,7 @@ fn composition_signature(paint: &LayerPaint, phase: GroupPhase, group: usize) ->
             }
         }
     }
+    hash_mask(paint.mask.as_ref(), &mut hasher);
     hasher.finish()
 }
 
