@@ -77,14 +77,20 @@ pub(crate) fn create_blit_pipeline(
             module: &blit_shader,
             entry_point: "fs_main",
             compilation_options: wgpu::PipelineCompilationOptions {
-                constants: &std::collections::HashMap::from([(
-                    "SRGB_ENCODE".to_string(),
-                    if crate::formats::encodes_for_display(swapchain_format) {
-                        1.0
-                    } else {
-                        0.0
-                    },
-                )]),
+                constants: &std::collections::HashMap::from([
+                    (
+                        "SRGB_ENCODE".to_string(),
+                        if crate::formats::encodes_for_display(swapchain_format) {
+                            1.0
+                        } else {
+                            0.0
+                        },
+                    ),
+                    (
+                        "DITHER".to_string(),
+                        if crate::formats::dither_enabled() { 1.0 } else { 0.0 },
+                    ),
+                ]),
                 ..Default::default()
             },
             targets: &[Some(wgpu::ColorTargetState {

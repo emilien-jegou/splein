@@ -11,7 +11,15 @@
 // The shader only encodes linear -> sRGB on a plain Unorm swapchain. On an
 // sRGB swapchain fallback the hardware OETF encodes on store, so SRGB_ENCODE
 // stays off and the store nets the same encode.
+//
+// Dither: the target is linear and wide (FP16), the swapchain is 8-bit, so the last thing this
+// pass does is throw away precision. On a large smooth gradient — a frost over a dark backdrop, a
+// shadow falloff, a long ramp — that shows up as bands, and no amount of upstream precision helps
+// because the loss is here. One ordered LSB of noise in *output-code* space breaks the bands up:
+// the eye integrates it away, and the alternative is a visible contour.
 override SRGB_ENCODE: bool = false;
+/// 1.0 to dither the 8-bit quantization, 0.0 to write the codes straight (`RIODE_DITHER=0`).
+override DITHER: f32 = 1.0;
 
 struct Vout {
     @builtin(position) pos: vec4<f32>,
@@ -46,6 +54,36 @@ fn linear_to_srgb(c: vec3<f32>) -> vec3<f32> {
     return select(hi, lo, c <= vec3<f32>(0.0031308));
 }
 
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    let lo = c / 12.92;
+    let hi = pow((c + vec3<f32>(0.055)) / vec3<f32>(1.055), vec3<f32>(2.4));
+    return select(hi, lo, c <= vec3<f32>(0.04045));
+}
+
+/// Half an 8-bit step of ordered dither, from the 8x8 Bayer matrix, indexed by *framebuffer* pixel.
+///
+/// Screen-space, deliberately: the pattern must sit still on the display, so it is a function of
+/// the pixel being written and not of the content that landed there — otherwise a moving element
+/// would drag its own noise with it and the dither would read as texture.
+///
+/// The matrix is built recursively (`M(2n)` has four `M(n)` copies, weighted and offset by the
+/// two-bit rank of the coordinate within them) rather than written out as 64 literals: the
+/// construction is the invariant, and it keeps the pattern impossible to get subtly wrong.
+fn dither_offset(p: vec2<f32>) -> vec3<f32> {
+    let cell = vec2<u32>(floor(p)) & vec2<u32>(7u, 7u);
+    var rank = 0u;
+    for (var level = 0u; level < 3u; level = level + 1u) {
+        let bx = (cell.x >> level) & 1u;
+        let by = (cell.y >> level) & 1u;
+        let shift = 2u * level;
+        rank = rank | (by << shift) | ((bx ^ by) << (shift + 1u));
+    }
+    // Centred on zero so the mean is untouched: the dither moves the quantization threshold, it
+    // does not brighten or darken the frame.
+    let threshold = (f32(rank) + 0.5) / 64.0 - 0.5;
+    return vec3<f32>(threshold / 255.0 * DITHER);
+}
+
 @fragment
 fn fs_main(in: Vout) -> @location(0) vec4<f32> {
     // A filtered sample of the persistent target. At `render_scale = 1` the uv lands on
@@ -54,8 +92,16 @@ fn fs_main(in: Vout) -> @location(0) vec4<f32> {
     let px = textureSample(src_tex, src_sampler, in.uv);
     // Already premultiplied by every producer into the persistent target.
     var rgb = px.rgb;
+    let dither = dither_offset(in.pos.xy);
     if (SRGB_ENCODE) {
-        rgb = linear_to_srgb(rgb);
+        // No hardware encode after this: dither the codes we are about to store.
+        rgb = clamp(linear_to_srgb(rgb) + dither, vec3<f32>(0.0), vec3<f32>(1.0));
+    } else {
+        // The store applies the OETF, so the dither has to be added where it will land: encode,
+        // offset, decode, and let the hardware put it back. Adding it in linear space instead
+        // would scale it by the local slope and stop being half an LSB where banding is worst.
+        let encoded = clamp(linear_to_srgb(rgb) + dither, vec3<f32>(0.0), vec3<f32>(1.0));
+        rgb = srgb_to_linear(encoded);
     }
     return vec4<f32>(rgb, px.a);
 }
