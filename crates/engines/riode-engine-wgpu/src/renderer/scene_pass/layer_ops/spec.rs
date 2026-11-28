@@ -103,33 +103,35 @@ impl ScenePassExecutor<'_> {
         declared
     }
 
-    /// The rect the backdrop snapshot must cover: the layer region grown by the
-    /// composite stages' own sampling reach.
+    /// The rect the backdrop snapshot must cover: the layer region grown by every phase's own
+    /// sampling reach.
     ///
-    /// A backdrop-reading effect does not only read inside its own box: a frost
-    /// kernel taps outside the silhouette, and a lens that samples outward
-    /// compresses the surroundings into its rim band. Those reads must land on
-    /// written texels, or they pick up whatever the recycled snapshot texture
-    /// held, which shows as a black block at the sampled edge.
-    /// `LayerPaint::outsets` deliberately excludes composite stages, so the growth
-    /// is declared by the stage itself through `backdrop_outsets`.
+    /// A backdrop-reading effect does not only read inside its own box: a frost kernel taps
+    /// outside the silhouette, and a lens that samples outward compresses the surroundings into
+    /// its rim band. Those reads must land on written texels, or they pick up whatever the
+    /// recycled snapshot texture held, which shows as a black block at the sampled edge.
+    ///
+    /// The fold is [`LayerPaint::sampling_insets`] — the same question the damage system asks,
+    /// answered once. It used to be `paint.composite` alone, which was a phase special case and
+    /// a bug for the other four: a `surface`, `after_children` or `underlay` pass that declares
+    /// [`Needs::backdrop`](riode::foundation::Needs) had no room for its outward taps and read the
+    /// snapshot's margin. Reach is not paint, so this grows the capture and never the silhouette.
     pub(crate) fn backdrop_rect(
         paint: &LayerPaint,
         region: &ResolvedRect,
         content: &ResolvedRect,
         scale: f32,
     ) -> ResolvedRect {
-        let Some(effect) = paint.composite.as_ref() else {
+        // Nothing samples the parent capture: the layer's own box is the whole truth, and a
+        // larger copy would be paid for by a frame that reads none of it.
+        if !paint.reads_backdrop() {
             return *region;
-        };
+        }
         let dpr = scale.max(f32::EPSILON);
-        let geo = Geo::new(
-            content.width / dpr,
-            content.height / dpr,
-            [0.0; 4],
-            0.0,
-        );
-        let reach = effect.reach(&paint.resolve_shape_geo(geo)).inset.largest() * dpr;
+        // Unresolved on purpose: `sampling_insets` resolves the shape geometry itself, and doing
+        // it twice would apply an authored shape offset twice.
+        let geo = Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0);
+        let reach = paint.sampling_insets(&geo).largest() * dpr;
         if reach <= 0.0 {
             *region
         } else {

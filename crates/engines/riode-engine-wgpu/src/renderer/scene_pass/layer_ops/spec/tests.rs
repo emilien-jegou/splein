@@ -147,3 +147,122 @@ fn a_retained_slot_is_sized_like_the_target_it_copies() {
         );
     }
 }
+
+/// A reader that samples `reach` px past its own box, wherever in the bundle it lives.
+#[derive(Clone, Copy)]
+struct SamplingReader(f32);
+
+impl riode::foundation::Pass for SamplingReader {
+    fn wgsl(&self) -> &'static str {
+        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
+    }
+    fn uniform_size(&self) -> usize {
+        0
+    }
+    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+    fn needs(&self) -> riode::foundation::Needs {
+        riode::foundation::Needs::backdrop(true)
+    }
+    fn reach(&self, _geo: &Geo) -> riode::foundation::Reach {
+        riode::foundation::Reach::sampling(Outsets::all(self.0))
+    }
+}
+
+/// A painter that draws `outset` px past its box and reads nothing: `reach.outset`.
+#[derive(Clone, Copy)]
+struct OutwardPainter(f32);
+
+impl riode::foundation::Pass for OutwardPainter {
+    fn wgsl(&self) -> &'static str {
+        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
+    }
+    fn uniform_size(&self) -> usize {
+        0
+    }
+    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
+    fn reach(&self, _geo: &Geo) -> riode::foundation::Reach {
+        riode::foundation::Reach::painting(Outsets::all(self.0))
+    }
+}
+
+/// The capture box is the union of every phase's declared inset, not the composite's alone.
+///
+/// It was `paint.composite` and a phase special case, so a `surface`, `after_children` or
+/// `underlay` pass that reads the parent capture got a snapshot with no room for its outward
+/// taps and sampled the margin: whatever the recycled snapshot texture still held. The visible
+/// form of this bug is a black block at the edge a lens reads through, which is why the rule is
+/// checked here — one rect, five phases — rather than left to a render that might miss it.
+#[test]
+fn a_capture_has_room_for_every_phase_that_samples_it() {
+    use riode::foundation::Chain;
+    let region = ResolvedRect::new(40.0, 30.0, 100.0, 60.0);
+    let content = region;
+    let reach = 18.0;
+    let reader = || Chain::from(SamplingReader(reach));
+    let phases: [(&str, LayerPaint); 5] = [
+        (
+            "underlay",
+            LayerPaint {
+                underlay: Some(reader()),
+                ..LayerPaint::default()
+            },
+        ),
+        (
+            "surface",
+            LayerPaint {
+                surface: Some(reader()),
+                ..LayerPaint::default()
+            },
+        ),
+        (
+            "after_children",
+            LayerPaint {
+                after_children: Some(reader()),
+                ..LayerPaint::default()
+            },
+        ),
+        (
+            "composite",
+            LayerPaint {
+                composite: Some(reader()),
+                ..LayerPaint::default()
+            },
+        ),
+        (
+            "mask",
+            LayerPaint {
+                mask: Some(riode::foundation::Mask::new(SamplingReader(reach))),
+                ..LayerPaint::default()
+            },
+        ),
+    ];
+    for (phase, paint) in phases {
+        let rect = ScenePassExecutor::backdrop_rect(&paint, &region, &content, 1.0);
+        assert_eq!(
+            rect,
+            region.outset(Outsets::all(reach)),
+            "a {phase} backdrop reader got no room for its {reach} px of taps: {rect:?}"
+        );
+    }
+
+    // Painting outward is not sampling outward: the capture stays the layer's own box.
+    let painter = LayerPaint {
+        composite: Some(Chain::from(OutwardPainter(40.0))),
+        ..LayerPaint::default()
+    };
+    assert_eq!(
+        ScenePassExecutor::backdrop_rect(&painter, &region, &content, 1.0),
+        region,
+        "a pass that paints outward enlarged the capture it never reads"
+    );
+
+    // dpr scales the taps into device px, because the copy happens in device px.
+    let surface = LayerPaint {
+        surface: Some(reader()),
+        ..LayerPaint::default()
+    };
+    assert_eq!(
+        ScenePassExecutor::backdrop_rect(&surface, &region, &content, 2.0),
+        region.outset(Outsets::all(reach * 2.0)),
+    );
+}

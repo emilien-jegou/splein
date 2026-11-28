@@ -841,10 +841,10 @@ code has to become true.
 
 | Open item | Retired by |
 | --- | --- |
-| 1. `backdrop_rect` outsets only `paint.composite` | II.4.2 (the capture box is a fold over every phase's declared inset) |
-| 2. the snapshot should be region-sized | II.4.2 |
+| 1. `backdrop_rect` outsets only `paint.composite` | **Retired in II.4.2.** It folds `LayerPaint::sampling_insets` — every phase, the shape passes and the mask — gated by `a_capture_has_room_for_every_phase_that_samples_it` |
+| 2. the snapshot should be region-sized | **Open, deliberately, with the reason in II.4.2:** the pool keys a backdrop slot on `(sw, sh, mips)`, so sizing one per card would reallocate the snapshot every frame, and the read path already maps off the slot's own origin. Wants a size-class scheme and a memory number before it is worth the churn |
 | 3. `Space` is wired to nothing; `pass_lists` models the ports instead of reading them | II.2.1 (the trace reads the real ports) and II.7.6 |
-| 4. the landing blend reads the capture at the content origin | II.4.2 |
+| 4. the landing blend reads the capture at the content origin | **Not a bug in this tree, corrected here.** `layer_ops/end.rs` hands a composite `slot.origin` and the slot's extent, not `child.origin`, and would stay correct if the slot ever became region-sized. The claim was stale |
 | 5. `blur_lod_jacobian` collapses two axes with `max()` | II.7.2 |
 | 6. dead plumbing that hides the others | II.2.1 |
 
@@ -965,15 +965,29 @@ render attachment may not be sampled as the same subresource in one pass. `Layer
 keeps `render_view` and the mip-spanning view distinct, so the discipline exists; what it lacks
 is a planner that never produces an overlapping assignment.
 
-**II.4.2 The capture box is a fold, not a phase special case.** Today the snapshot is
-surface-sized and `backdrop_rect` grows only for `paint.composite`, so a `surface`, `overlay` or
-`after_children` pass that declares `Needs::backdrop` gets a capture with no room for its outward
-taps — it reads the snapshot's margin. The box becomes the union of the paint's box with every
-phase's `reach().inset`; the capture is allocated at that box; chain depth comes from the same
-box, capped by its own halving limit. `ElementGeo` already carries `capture_x/y/width/height` and
-`capture_uv` already maps absolute positions onto it, so no port changes. This retires open items
-1, 2 and 4 at once, because a region-sized capture makes the landing blend's `geo.origin` read
-wrong by construction rather than by luck.
+**II.4.2 The capture box is a fold, not a phase special case. LANDED** for the box itself.
+`backdrop_rect` grew only for `paint.composite`, so a `underlay`, `surface`, `after_children` or
+mask stage that declares `Needs::backdrop` got a capture with no room for its outward taps and read
+the snapshot's margin — whatever the recycled texture still held. It now folds
+`LayerPaint::sampling_insets`, which is the same question the damage system asks (every phase, the
+shape passes, the mask), and returns the layer's own box untouched when nothing reads the parent
+capture, so a frame that samples no margin pays for none. Chain depth already came from the phases
+that sample (`backdrop_sigma` folds surface, after_children, composite and mask), so the two halves
+of the question now agree. Gate:
+`a_capture_has_room_for_every_phase_that_samples_it` — five phases at one rect each, plus two
+negatives that would otherwise let the fold grow a capture nobody reads (a pass that *paints*
+outward, and dpr scaling of the taps).
+
+What the fold does **not** buy, corrected against the code rather than the earlier claim: the
+snapshot is still surface-sized, so open item 2 stays open. Sizing it per card would be a real
+saving — a 120x80 card currently copies its box out of a 1024x760 slot, though only its box is
+written — but the pool keys a backdrop slot on `(sw, sh, mips)`, so per-card extents would rebuild
+the slot every frame and `target_rebuilds` would go from 0 to one per card. That wants a size-class
+scheme (round to powers of two, say) and a measured number, not a one-line change. And open item 4
+is not the bug it was written as: `layer_ops/end.rs` hands a composite `slot.origin` and the slot's
+extent, not `child.origin`, so the capture mapping is right by construction — it was already right
+when the box was wrong, which is why the bug showed as a sampled margin rather than a shifted
+read.
 
 **II.4.3 Shared captures, with a cost model that survives contact.** Twenty glass buttons over one
 wallpaper build twenty chains today. Sharing is correct only when the captures are equivalent —
@@ -2464,17 +2478,19 @@ constant behind the blit and composite pipelines, so the feature becomes reachab
 II.14's list predates P2 landing, and II.19 is a record rather than a plan. This is the order the
 remaining work takes now, one row per workstream, with what gates it. **P0 is empty**: per-pass GPU
 spans landed with `tests/gpu_time.rs`, and the II.6 cold/warm pair landed with a measurement that
-retired its own gate (see II.6). What follows starts at P1.
+retired its own gate (see II.6). What follows starts at P1. **II.4.2's capture fold has landed**
+(see that section), and measurement work sank to P5: when the choice is between a provable number
+and a frame the user can see, the frame goes first. So the order below is worked as written but
+read for what it is — P1 is proof and repair, P2 and P3 are the visible remainder, P5 waits.
 
 | Priority | Workstream | Why here | Moves when |
 | --- | --- | --- | --- |
 | P1 | II.3's two missing probes: `translated_scene_translates`, `pooled_equals_dedicated` | II.7.1 landed without its gate, and pooled reuse is unproven until the ledger says it happened | both probes green, one of them non-vacuous |
 | P1 | repair the two broken test modules — `riode-bench` and `riode-elements` | `cargo test --workspace` does not even compile today, so every gate named in this file is a `-p` invocation, and a whole crate's tests are dead weight until fixed. `riode-bench`: `report.rs:519` calls a `timeseries_frames` that no longer exists, `main.rs:6999/7009` call `treatment_action_values`/`counter_values` that never did, `recorder.rs:2612` passes 21 arguments to a `make_summary` that takes 1, and `paired_run_median_summary`/`metric_assessment` are called with 6 arguments where they take 4. `riode-elements`: `tests/{scroll_scene_probe,virtual_scroll_probe}.rs` call `.width()`/`.size()` on types that stopped having them | `cargo test --workspace` compiles and is green, and the gates in this file can then be named without a `-p` |
 | P1 | uniform-source seam (II.20.1), if its counter says the per-draw bind cost is real | it is the one refactor that would make immediates, bindless and instancing expressible | the counter first, then the seam, then the same frame |
-| P2 | II.4.2 the capture box as a fold | a surface/overlay backdrop reader still reads the snapshot's margin | a capture rect that equals the union of every phase's inset |
-| P2 | II.2.3 ledger + II.20 #4 allocator report | makes `alias` and the layer budget provable by a number | peak matches across two independent measurements |
 | P2 | bindless page lanes (II.20.1) | merges text and image draws; no dependency on the uniform work | fewer draws for a multi-page frame, same pixels |
 | P3 | II.10.3 compute, with the subgroup rule | needs a reason before a kernel; compaction and tiling are the candidates | a kernel that beats its CPU equivalent |
 | P3 | II.10.1's `Filter` value (resolution + boundary), II.7 leftovers past 2× | quality, but each needs the level map carried in the group uniform | a coarse chain lands on the level the pass asked for |
 | P3 | `riode-platform-wayland` ported to wgpu presentation | chosen over deleting it: a layer-shell overlay for compositors without a Hyprland-style plugin has no other Rust path, and the port is mapped file by file in that crate's README. `WgpuContext::init_with_target` (the prerequisite) has landed, and the 122 lines a glass commit had deleted from the crate are restored. What the port gives up is `damage_buffer` advertising — a surface texture has no damage region, which is why `damage_tiles` now lives in `riode_core::render` | the crate builds with `--manifest-path` and its protocol-only files stay untouched; the overlay runs against `desktop-glass` |
 | P4 | DMA-BUF export, II.9 colour, II.11 materials | projects, not items: each is a section of its own once there is a product reason | an interface and a demo, not a commit |
+| P5 | II.2.3 ledger + II.20 #4 allocator report | **last on purpose:** it makes `alias` and the layer budget provable by a number, and a number is not the product. Moved here from P2 by the developer's call — measurement work waits behind every user-visible item | peak matches across two independent measurements |
