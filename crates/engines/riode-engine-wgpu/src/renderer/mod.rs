@@ -19,7 +19,7 @@ mod imports {
     pub(super) use crate::cache::{
         chunk_key, chunk_translation, CachedChunk, ChunkBases, ChunkCache,
     };
-    pub(super) use crate::command::{Batch, ChunkResources};
+    pub(super) use crate::command::{Batch, ChunkResources, LayerKey};
     pub(super) use crate::context::WgpuContext;
     pub(super) use crate::glyph::atlas::GlyphAtlas;
     pub(super) use crate::glyph::raster::GlyphRasterizer;

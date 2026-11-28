@@ -14,7 +14,7 @@ pub(crate) struct CachedLayer {
 pub(crate) struct CachedSlotSpec<'a> {
     pub(crate) device: &'a wgpu::Device,
     pub(crate) filter_layout: &'a wgpu::BindGroupLayout,
-    pub(crate) id: riode::scene::command::LayerId,
+    pub(crate) key: LayerKey,
     pub(crate) revision: u64,
     pub(crate) scale_q16: u16,
     pub(crate) sw: u32,
@@ -36,7 +36,7 @@ impl LayerPool {
     /// when the retained content is still valid for this revision/scale.
     pub(crate) fn ensure_cached(&mut self, spec: CachedSlotSpec<'_>) -> bool {
         let frame = self.frame;
-        if let Some(entry) = self.cached.get_mut(&spec.id) {
+        if let Some(entry) = self.cached.get_mut(&spec.key) {
             if entry.slot.width == spec.sw.max(1) && entry.slot.height == spec.sh.max(1) {
                 entry.last_frame = frame;
                 return entry.revision == spec.revision && entry.scale_q16 == spec.scale_q16;
@@ -54,9 +54,9 @@ impl LayerPool {
                 mips: 0,
                 mip: None,
             },
-            &format!("riode-wgpu-cached-layer-{}", spec.id.0),
+            &format!("riode-wgpu-cached-layer-{}-{}", spec.key.id.0, spec.key.ordinal),
         );
-        if let Some(entry) = self.cached.get_mut(&spec.id) {
+        if let Some(entry) = self.cached.get_mut(&spec.key) {
             entry.slot = slot;
             entry.revision = spec.revision;
             entry.scale_q16 = spec.scale_q16;
@@ -75,7 +75,7 @@ impl LayerPool {
             self.cached.remove(&victim);
         }
         self.cached.insert(
-            spec.id,
+            spec.key,
             CachedLayer {
                 slot,
                 revision: spec.revision,
@@ -90,7 +90,7 @@ impl LayerPool {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn cached_hit(
         &mut self,
-        id: riode::scene::command::LayerId,
+        key: LayerKey,
         revision: u64,
         scale_q16: u16,
         width: u32,
@@ -100,7 +100,7 @@ impl LayerPool {
             return false;
         }
         let frame = self.frame;
-        let Some(entry) = self.cached.get_mut(&id) else {
+        let Some(entry) = self.cached.get_mut(&key) else {
             return false;
         };
         let hit = entry.revision == revision
@@ -113,14 +113,14 @@ impl LayerPool {
         hit
     }
 
-    pub(crate) fn cached_slot(&self, id: riode::scene::command::LayerId) -> Option<&LayerSlot> {
-        self.cached.get(&id).map(|entry| &entry.slot)
+    pub(crate) fn cached_slot(&self, key: LayerKey) -> Option<&LayerSlot> {
+        self.cached.get(&key).map(|entry| &entry.slot)
     }
 
     /// The content slot for an open layer, whether transient or retained.
     pub(crate) fn content_slot(&self, open: &OpenLayer) -> Option<&LayerSlot> {
         match open.cached {
-            Some(id) => self.cached_slot(id),
+            Some(key) => self.cached_slot(key),
             None => self.pool.get(open.slot),
         }
     }

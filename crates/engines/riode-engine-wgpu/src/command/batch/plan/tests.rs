@@ -107,6 +107,7 @@ fn layer_ops_are_barriers_and_vertex_ranges_are_remapped() {
         clear_start: 0,
         clear_count: 1,
         revision: 1,
+        ordinal: 0,
         cacheable: false,
     });
     push_glyph_quad(&mut batch, 0.0, 0.0, None);

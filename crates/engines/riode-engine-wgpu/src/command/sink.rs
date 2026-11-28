@@ -14,6 +14,7 @@ impl Batch {
     ) {
         self.chunk_revision = revision;
         self.chunk_layer_id = layer_id;
+        self.layer_ordinal = 0;
         let mut sink = WgpuSink {
             batch: self,
             raster: resources.raster,
@@ -113,9 +114,14 @@ impl SceneSink for WgpuSink<'_> {
             .composite
             .as_ref()
             .is_some_and(|chain| !chain.is_empty() && chain.landing() == riode::foundation::BlendMode::Normal);
-        let cacheable = self.batch.chunk_layer_id == Some(layer.id)
-            && self.batch.chunk_revision != 0
-            && (plain || effect);
+        let own = self.batch.chunk_layer_id == Some(layer.id);
+        let ordinal = self.batch.layer_ordinal;
+        self.batch.layer_ordinal += 1;
+        // A plain layer's *content* is retained only when the chunk is exactly that layer's
+        // content: its content is a function of the chunk, and a nested one's is not the chunk.
+        // A composite is different — it lands on a target of its own, so any layer with a
+        // revisioned chunk is keyable, nested ones included, by (chunk, ordinal).
+        let cacheable = self.batch.chunk_revision != 0 && ((plain && own) || effect);
         self.batch.ops.push(Op::BeginLayer {
             id: layer.id,
             region,
@@ -125,6 +131,7 @@ impl SceneSink for WgpuSink<'_> {
             clear_start,
             clear_count,
             revision: self.batch.chunk_revision,
+            ordinal,
             cacheable,
         });
         self.batch.layer_stack.push(LayerStackEntry {

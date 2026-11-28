@@ -59,6 +59,7 @@ impl ChunkCache {
                 clear_start,
                 clear_count,
                 revision,
+                ordinal,
                 cacheable,
                 ..
             } => Op::BeginLayer {
@@ -70,6 +71,7 @@ impl ChunkCache {
                 clear_start: clear_start + rect_base,
                 clear_count,
                 revision,
+                ordinal,
                 cacheable,
             },
             // `start` indexes `rect_verts` (the composite quad written by
@@ -166,6 +168,7 @@ impl ChunkCache {
                 clear_start,
                 clear_count,
                 revision,
+                ordinal,
                 cacheable,
             } => Op::BeginLayer {
                 id,
@@ -176,6 +179,7 @@ impl ChunkCache {
                 clear_start: clear_start - rect_base,
                 clear_count,
                 revision,
+                ordinal,
                 cacheable,
             },
             Op::EndLayer {

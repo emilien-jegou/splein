@@ -4,6 +4,8 @@ use super::imports::*;
 
 #[path = "layers/cache.rs"]
 mod cache;
+#[path = "layers/copies.rs"]
+mod copies;
 #[path = "layers/ensure.rs"]
 mod ensure;
 #[path = "layers/retained.rs"]
@@ -12,7 +14,7 @@ mod retained;
 mod slot;
 
 pub(crate) use cache::{CachedLayer, CachedSlotSpec};
-pub(crate) use retained::{retained_extent, RetainComposite, RetainedComposite};
+pub(crate) use retained::{retained_extent, RetainComposite, RetainedKey, RetainedComposite};
 pub(crate) use slot::{make_filter_slot, max_mips, LayerSlot, MipBindings};
 
 /// Framebuffer geometry of a layer's render target.
@@ -45,13 +47,13 @@ pub(crate) struct OpenLayer {
     /// render into a `region`-sized texture with this origin.
     pub(crate) target: LayerTarget,
     /// Set when this layer's content lives in the retained raster cache.
-    pub(crate) cached: Option<riode::scene::command::LayerId>,
+    pub(crate) cached: Option<LayerKey>,
     /// Set when this layer is showing a retained *composite*: its body was skipped and the
     /// stored pixels are copied back over the parent.
-    pub(crate) retained_composite: Option<riode::scene::command::LayerId>,
+    pub(crate) retained_composite: Option<LayerKey>,
     /// Set when this layer's finished composite should be kept, with what the cache needs to key
     /// it. `EndLayer` reads it before the layer is popped.
-    pub(crate) keep: Option<crate::renderer::scene_pass::KeepComposite>,
+    pub(crate) keep: Option<RetainedKey>,
 }
 
 pub(crate) struct LayerPool {
@@ -68,9 +70,9 @@ pub(crate) struct LayerPool {
     pub(crate) stale_root_layers: Vec<ResolvedRect>,
     /// Retained composite outputs, keyed by layer identity: a backdrop-reading layer's finished
     /// pixels, reused while nothing writes into the region it sampled.
-    pub(crate) retained: rustc_hash::FxHashMap<riode::scene::command::LayerId, RetainedComposite>,
+    pub(crate) retained: rustc_hash::FxHashMap<LayerKey, RetainedComposite>,
     /// Retained layer-content textures keyed by layer identity.
-    pub(crate) cached: rustc_hash::FxHashMap<riode::scene::command::LayerId, CachedLayer>,
+    pub(crate) cached: rustc_hash::FxHashMap<LayerKey, CachedLayer>,
     frame: u64,
     /// GPU byte booking per slot, parallel to the pools (slots are never
     /// replaced, only appended and cleared, so they stay aligned).

@@ -1,6 +1,6 @@
 // Responsibility: The bundle of phase-ordered paint attached to a node.
 
-use crate::foundation::{Chain, Geo, Outsets, ShapeContainer};
+use crate::foundation::{invalidation, Chain, Geo, Invalidation, Outsets, ShapeContainer};
 use std::fmt;
 
 /// What a node paints, grouped by when each phase runs in the layer cycle.
@@ -122,6 +122,27 @@ impl LayerPaint {
             && self.surface == other.surface
             && self.after_children == other.after_children
             && self.composite == other.composite
+    }
+
+    /// The classes of input that can invalidate this bundle's output.
+    ///
+    /// The union over every phase, shape passes included, because a cache that keeps what the
+    /// bundle drew has to re-check whatever any phase of it reads — a shadow in `surface` that
+    /// samples 26 px out makes the whole bundle depend on those 26 px. Deriving it here rather
+    /// than at the cache site is what lets a new pass, or a new phase, arrive without the cache
+    /// being edited.
+    pub fn invalidation(&self) -> Invalidation {
+        let chains = self
+            .chains()
+            .fold(Invalidation::OWN, |classes, chain| {
+                classes.union(chain.invalidation())
+            });
+        let shape = self.shape.as_ref().map_or(Invalidation::NONE, |shape| {
+            shape.passes().iter().fold(Invalidation::NONE, |classes, pass| {
+                classes.union(invalidation::of_pass(&**pass))
+            })
+        });
+        chains.union(shape)
     }
 }
 

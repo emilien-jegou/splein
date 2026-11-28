@@ -55,8 +55,8 @@ impl<'a> ScenePassExecutor<'a> {
             self.plan.record_layer_end(self.layers.stack.len());
         }
         let child = open.target;
-        if let Some(id) = open.retained_composite {
-            return self.restore_retained_composite(enc, id, child);
+        if let Some(key) = open.retained_composite {
+            return self.restore_retained_composite(enc, key);
         }
         self.trace_composite(
             &open,
@@ -150,24 +150,14 @@ impl<'a> ScenePassExecutor<'a> {
     fn restore_retained_composite(
         &mut self,
         enc: *mut wgpu::CommandEncoder,
-        id: riode::scene::command::LayerId,
-        child: LayerTarget,
+        key: LayerKey,
     ) -> Option<(wgpu::RenderPass<'a>, u32)> {
-        let region = ResolvedRect::new(
-            child.origin.x,
-            child.origin.y,
-            child.width as f32,
-            child.height as f32,
-        );
         encode_census::copy();
         let started = encode_census::timer();
         // SAFETY: `enc` is exclusively borrowed for this call; no pass is open here, because the
         // caller closes its pass before an `EndLayer` is executed.
         let encoder = unsafe { &mut *enc };
-        if !self
-            .layers
-            .restore_composite(id, self.gpu, encoder, region)
-        {
+        if !self.layers.restore_composite(key, self.gpu, encoder) {
             return None;
         }
         encode_census::record(started, encode_census::copy_sink);

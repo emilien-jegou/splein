@@ -105,6 +105,7 @@ fn copy_op(op: &Op, src: &Batch, out: &mut Output) -> Op {
             clear_start,
             clear_count,
             revision,
+            ordinal,
             cacheable,
         } => Op::BeginLayer {
             id: *id,
@@ -115,6 +116,7 @@ fn copy_op(op: &Op, src: &Batch, out: &mut Output) -> Op {
             clear_start: copy_rect(out, src, *clear_start, *clear_count),
             clear_count: *clear_count,
             revision: *revision,
+            ordinal: *ordinal,
             cacheable: *cacheable,
         },
         Op::EndLayer {

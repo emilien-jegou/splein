@@ -136,6 +136,19 @@ pub struct Frost;
 pub const FROST_SIGMA: f32 = 24.0;
 
 const FROST_WGSL: &str = r#"
+// Coverage of the node's own box: 1 inside, 0 outside.
+//
+// A composite's quad is the whole target, not the layer's box, so a chain that returns colour
+// unconditionally paints the surface with its own capture — invisible for a region-sized layer
+// target, where the sample clamps to the box's edge, and a smear for a surface-sized one, whose
+// texels outside the box are a pooled slot's leftovers. Every shipped composite masks itself;
+// this fixture has to as well, or it measures the engine's over-draw instead of its work.
+fn box_coverage(p: vec2<f32>) -> f32 {
+    let lo = vec2<f32>(geo.x, geo.y);
+    let hi = lo + vec2<f32>(geo.width, geo.height);
+    return step(lo.x, p.x) * step(lo.y, p.y) * step(p.x, hi.x) * step(p.y, hi.y);
+}
+
 fn pass_apply(payload: ptr<function, FragmentPayload>) {
     // One bilinear tap of the level the radius selects: the contract every backdrop stage
     // relies on, and the reason the capture carries a chain at all.
@@ -145,7 +158,8 @@ fn pass_apply(payload: ptr<function, FragmentPayload>) {
         capture_uv((*payload).pos),
         blur_lod(24.0),
     );
-    (*payload).color = vec4<f32>(px.rgb, 1.0);
+    let mask = box_coverage((*payload).pos);
+    (*payload).color = vec4<f32>(px.rgb * mask, mask);
 }
 "#;
 

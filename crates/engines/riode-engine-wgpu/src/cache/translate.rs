@@ -49,6 +49,7 @@ pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
             clear_start,
             clear_count,
             revision,
+            ordinal,
             cacheable,
         } => Op::BeginLayer {
             id,
@@ -59,6 +60,7 @@ pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
             clear_start,
             clear_count,
             revision,
+            ordinal,
             cacheable,
         },
         Op::EndLayer {

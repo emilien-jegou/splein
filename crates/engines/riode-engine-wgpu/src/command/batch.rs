@@ -32,6 +32,8 @@ pub(crate) struct Batch {
     pub(super) chunk_revision: u64,
     /// Layer id when the chunk is exactly one layer's content.
     pub(super) chunk_layer_id: Option<riode::scene::command::LayerId>,
+    /// How many layers this chunk has opened so far: the ordinal a nested layer is keyed by.
+    pub(super) layer_ordinal: u32,
 }
 
 /// Append cursors captured by [`Batch::checkpoint`].
@@ -64,6 +66,7 @@ impl Batch {
             current_chunk_fresh: false,
             chunk_revision: 0,
             chunk_layer_id: None,
+            layer_ordinal: 0,
         }
     }
 

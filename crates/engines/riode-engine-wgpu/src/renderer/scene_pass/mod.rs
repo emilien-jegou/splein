@@ -1,7 +1,7 @@
 // Responsibility: Executes ordered scene operations through WGPU render passes.
 
 mod imports {
-    pub(super) use crate::command::{Batch, Op};
+    pub(super) use crate::command::{Batch, LayerKey, Op};
     pub(super) use crate::renderer::encode_census;
     pub(super) use crate::context::WgpuContext;
     pub(super) use crate::glyph::atlas::GlyphAtlas;
@@ -13,6 +13,7 @@ mod imports {
     };
     pub(super) use crate::renderer::layers::{
         FilterSlotSpec, LayerPool, LayerTarget, MipBindings, OpenLayer, RetainComposite,
+        RetainedKey,
     };
     pub(super) use crate::renderer::material_runner::{Capture, MaterialRunner, SurfaceDraw};
     pub(super) use riode::foundation::{Geo, LayerPaint, Outsets, Point, ResolvedRect};
@@ -27,7 +28,6 @@ mod layer_trace;
 mod pass_state;
 mod trace;
 use chain::{BundleDraw, PhaseDraw};
-pub(crate) use layer_ops::KeepComposite;
 use layer_ops::{CompositeEnd, LayerCache, LayerRegions, RetainedBegin};
 use pass_state::{
     apply_bind_group_cached, apply_pipeline_cached, apply_scissor_cached, erase_pass, ScissorState,
@@ -334,7 +334,7 @@ impl<'a> ScenePassExecutor<'a> {
         let target = Self::layer_target(region, region_sized, self.sw, self.sh);
         let scale_q16 = (crate::glyph::quantize_raster_scale(self.scale) * 16.0).round() as u16;
         if !self.layers.cached_hit(
-            cache.id,
+            cache.key,
             cache.revision,
             scale_q16,
             target.width,
@@ -364,7 +364,7 @@ impl<'a> ScenePassExecutor<'a> {
             slot,
             backdrop: None,
             target,
-            cached: Some(cache.id),
+            cached: Some(cache.key),
             retained_composite: None,
             keep: None,
         });
@@ -429,7 +429,7 @@ impl<'a> ScenePassExecutor<'a> {
                 },
             );
         }
-        let keep = self.layers.stack.last().and_then(|layer| layer.keep);
+        let keep = self.layers.stack.last().and_then(|layer| layer.keep.clone());
         state.close();
         if let Some((pass, parent_ortho)) = self.execute_end_layer(CompositeEnd {
             enc: enc_ptr,
@@ -455,11 +455,7 @@ impl<'a> ScenePassExecutor<'a> {
                 gpu: self.gpu,
                 filter_layout: &self.pipes.filter_layout,
                 src_origin_buf: &self.buffers.src_origin_buf,
-                id: keep.id,
-                revision: keep.revision,
-                scale_q16: keep.scale_q16,
-                capture: keep.capture,
-                region: keep.region,
+                key: keep,
                 // SAFETY: no pass is open here — the composite's was just closed — and the
                 // encoder is exclusive to this executor for the frame.
                 encoder: unsafe { &mut *enc_ptr },
@@ -480,6 +476,61 @@ impl<'a> ScenePassExecutor<'a> {
             state.ortho_offset = ortho;
         }
         state.reset_caches();
+    }
+
+    /// The `BeginLayer` arm, out of `dispatch_op` so that op stays a dispatch table.
+    #[allow(clippy::too_many_arguments)]
+    fn begin_layer_op(
+        &mut self,
+        state: &mut DrawState<'a>,
+        op: &Op,
+        enc_ptr: *mut wgpu::CommandEncoder,
+        root_layer_regions: &mut Vec<ResolvedRect>,
+        region_sized: &[bool],
+        index: usize,
+        skip: &mut usize,
+        runner: &MaterialRunner<'_>,
+    ) {
+        let Op::BeginLayer {
+            id,
+            region,
+            content,
+            paint,
+            fresh,
+            clear_start,
+            clear_count,
+            revision,
+            ordinal,
+            cacheable,
+        } = op
+        else {
+            return;
+        };
+        let hit = self.begin_layer(
+            state,
+            LayerBegin {
+                enc_ptr,
+                root_layer_regions,
+                region,
+                content,
+                paint,
+                fresh: *fresh,
+                clear_start: *clear_start,
+                clear_count: *clear_count,
+                region_sized: region_sized[index],
+                cache: cacheable.then_some(LayerCache {
+                    key: LayerKey {
+                        id: *id,
+                        ordinal: *ordinal,
+                    },
+                    revision: *revision,
+                }),
+            },
+            runner,
+        );
+        if hit {
+            *skip = 1;
+        }
     }
 
     fn base_quads(&self, state: &mut DrawState<'a>, start: u32, count: u32) {
@@ -828,39 +879,8 @@ impl<'a> ScenePassExecutor<'a> {
         runner: &MaterialRunner<'_>,
     ) {
         match op {
-            Op::BeginLayer {
-                id,
-                region,
-                content,
-                paint,
-                fresh,
-                clear_start,
-                clear_count,
-                revision,
-                cacheable,
-            } => {
-                let hit = self.begin_layer(
-                    state,
-                    LayerBegin {
-                        enc_ptr,
-                        root_layer_regions,
-                        region,
-                        content,
-                        paint,
-                        fresh: *fresh,
-                        clear_start: *clear_start,
-                        clear_count: *clear_count,
-                        region_sized: region_sized[index],
-                        cache: cacheable.then_some(LayerCache {
-                            id: *id,
-                            revision: *revision,
-                        }),
-                    },
-                    runner,
-                );
-                if hit {
-                    *skip = 1;
-                }
+            Op::BeginLayer { .. } => {
+                self.begin_layer_op(state, op, enc_ptr, root_layer_regions, region_sized, index, skip, runner)
             }
             Op::EndLayer {
                 start,

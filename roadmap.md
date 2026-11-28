@@ -1351,8 +1351,8 @@ backend's input.
 | D3 | Slot selection by size instead of slot == depth | rebuilds/frame independent of scene content | **Landed** (`a4f95dcc`, `layers/ensure.rs`, `tests/slot_sizing.rs`). See II.18.13 |
 | G | No product's settings in the DSL: the object shorthand lowers to the owning primitive's macro | `rg -i glass crates/` matches only `riode-primitives` | **Landed** (`8d39bd2b`, `engine/shorthand.rs`, `props::shorthand`). See II.18.15 |
 | C3 | The census covers every pass begun in a frame, not 49 of 97, and charges teardown to the pass that opened it | the encode time adds up | **Landed** (`DrawState::close`). Per-pass cost is the pass *ending*, ~100 us debug / ~10 us release, and passes are 70 % of a release encode. See II.18.14 |
-| C | Baseline table on `RendererCounters` + `riode-bench`, with `RIODE_REFERENCE` as the from-scratch column | numbers recorded here |
-| D | Named invalidation classes per primitive kind; glass gains material-parameter and capture version; then retention for effect layers | class table in code, B green, CPU/frame improved against C | **Partly landed** (`layers/retained.rs`, `scene_pass/layer_ops/retained.rs`, `tests/retained_composite.rs`): retention for root-level effect layers, keyed on the *capture rect* its passes declare, so a frame that repaints elsewhere shows the card for the price of one texture copy. Still open: nested effect layers, and the named invalidation-class table the row asked for. See II.18.18 |
+| C | Baseline table on `RendererCounters` + `riode-bench`, with `RIODE_REFERENCE` as the from-scratch column | numbers recorded here | **Landed** for the part that is a number: `tests/workload_baseline.rs` with both dials, recorded in II.18.11. The `riode-bench` side of the row is not done and is not what the later rows need — the table they are scored against is the workload's, and the bench crate's scenario matrix measures a different thing |
+| D | Named invalidation classes per primitive kind; glass gains material-parameter and capture version; then retention for effect layers | class table in code, B green, CPU/frame improved against C | **Landed** (`layers/retained.rs`, `layers/copies.rs`, `scene_pass/layer_ops/retained.rs`, `foundation/invalidation.rs`, `tests/{retained_composite,retained_nested}.rs`, `primitives/invalidation_tests.rs`). Retention keyed on the *capture rect* the passes declare, at any nesting depth (`LayerKey` gives a nested layer an identity), with the classes to re-check derived from the paint and the parameter identity taken from the paint's own `ptr_eq`. See II.18.18 |
 | E1 | Reach calibration per shipped port against the oracle | minimum reach recorded beside each WGSL | **Landed** (`tests/reach_calibration/`, lab crate). Only `mac26` and `mac27` read outside their own box; the other four read strictly inward. See II.18.16 |
 | E2 | Shared captures keyed on parameters + composition order | B green, glass-heavy scene cheaper on the ledger |
 | F | Fusion re-measured with retention in the loop (a fused chain is opaque to retention) | §2.5's heuristic restated in these terms |
@@ -1662,10 +1662,11 @@ the frame touches rather than what it was asked to touch — and the card's own 
 set, so it intersected its own capture on every single frame and the cache could never hit. The
 damage claim is both tighter and the thing every other cache in the renderer already trusts.
 
-**Root layers only.** A nested effect layer composites into its parent's *content* target, whose
-pooling and reuse this cache would have to track as well. The case that pays — a card laid over the
-desktop — is a root layer, so that is what is retained, and the restriction is stated where the
-decision is made rather than implied by an accident of keying.
+**The host, named.** A composite lands on a target — the frame target at the root, the parent's
+*content* target when nested — and that target is where its pixels are both read from and written
+back to. Naming it (`CompositeHost`) is what makes nesting a parameter of the copy instead of a
+second code path; the first version assumed the frame target and therefore refused nested layers,
+which turned out to be the smaller half of the problem (see the identity note below).
 
 **The probe** (`tests/retained_composite.rs`) asserts all three directions, through the encoder
 census rather than through timing, because the census is exact:
@@ -1677,11 +1678,41 @@ census rather than through timing, because the census is exact:
 | page changed *and* damage reaching the card | `materials > 0`, and the new backdrop is visible through the frost |
 | a damage strip above the card | still `materials == 0` — this is the one that fails if the capture rect is read as the layer box |
 
-**Still open in this row.** Nested effect layers (a card inside a card's content). A *named*
-invalidation-class table — the reachable-class-per-primitive-kind the row asked for — remains prose
-in this document rather than data in code, and the glass primitive has no material-parameter version
-yet, so a card whose props change mid-chunk relies on the chunk revision rather than on a declaration
-of its own.
+**The rest of the row landed in three pieces, and one of them was not where it was expected.**
+
+*Nested layers.* "Root layers only" was hiding a bigger problem than the comment admitted: a nested
+layer had **no cache identity at all**. `cacheable` was `chunk_layer_id == Some(layer.id)` — the
+chunk names exactly one layer — so a card inside a card's chunk could never be keyed, and the
+root-only restriction was enforced twice for two different reasons. The identity is now
+`LayerKey { chunk, ordinal }`: the chunk's id and the position of the layer's `BeginLayer` among the
+layers that chunk opens, which is stable under exactly the same guarantee the chunk revision already
+makes. With an identity, nesting became a property of the copy rather than a second code path: the
+retained pixels are kept from — and restored to — `CompositeHost`, which is the parent's content
+target for a nested layer and the frame target at the root. `tests/retained_nested.rs` is the probe:
+a card in a card, a damage strip inside the parent and clear of the child's capture, and the parent
+rebuilds (`materials == 1`, `pyramid == 4`) while the child is restored (`copies == 3`: parent
+capture, parent keep, child restore).
+
+That probe also found a pre-existing landmine, recorded here because it is not ours to fix in this
+row: `composite_output_bounds` returns the **viewport** for any layer with a composite chain, not
+the layer's box. Every shipped composite masks itself to its own box in WGSL, so the over-draw is
+invisible; a test pass that did not (the fixture's `Frost`) painted the whole frame with its own
+capture. The fixture now masks itself, with the reason written where the shader is.
+
+*The class table, derived rather than declared.* `riode-core` gains `Invalidation`, four named
+classes — `CONTENT`, `PARAMS`, `CAPTURE`, `SCALE` — and `LayerPaint::invalidation()` folds the set
+out of the passes' own `Needs` and blends. Deliberately not a second declaration beside `needs()`:
+two spellings of one fact can disagree, and the pass would be the one believed. The cache consumes
+the mask instead of assuming: `CAPTURE` in the set means the capture rect is compared and the reach
+margin outside the layer's box honoured; without it, only the layer's own rect is checked.
+`primitives/invalidation_tests.rs` is the table as data — every shipped kind, its classes, and a
+second assertion that `reads_backdrop()` agrees with the mask, which is the check a new port would
+break by reading the capture through a helper instead of through `Needs`.
+
+*The material-parameter version.* `LayerPaint::ptr_eq` already existed for exactly this question, so
+the retained entry holds the paint and compares identity: a chain rebuilt because a prop changed is a
+different paint, and the composite is rebuilt with it. That covers `frost` changing mid-chunk without
+waiting for the chunk revision to disagree.
 
 ### II.18.16 E1: what each port actually reads, and why the first harness was blind
 

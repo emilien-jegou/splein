@@ -1,7 +1,8 @@
-// Responsibility: Decides when a backdrop-reading layer may show its retained composite, and keeps
-// the one it just built.
+// Responsibility: Decides when a layer's landed composite may be shown instead of built, and
+// keys the one it just built.
 
 use super::*;
+use riode::foundation::LayerPaint;
 
 /// What a `BeginLayer` needs for the retained-composite decision.
 pub(crate) struct RetainedBegin<'a> {
@@ -14,14 +15,14 @@ pub(crate) struct RetainedBegin<'a> {
     pub root_layer_regions: &'a mut Vec<ResolvedRect>,
 }
 
-/// A composite whose region is worth keeping, and the identity it is kept under.
-#[derive(Clone, Copy)]
-pub(crate) struct KeepComposite {
-    pub id: riode::scene::command::LayerId,
-    pub revision: u64,
-    pub scale_q16: u16,
-    pub capture: ResolvedRect,
-    pub region: ResolvedRect,
+/// The inputs a retained key is built from: the layer's identity, its box, and the paint that
+/// decides which classes of input have to be re-checked.
+pub(crate) struct LayerKeyInputs<'a> {
+    pub(crate) cache: Option<LayerCache>,
+    pub(crate) paint: &'a LayerPaint,
+    pub(crate) region: &'a ResolvedRect,
+    pub(crate) content: &'a ResolvedRect,
+    pub(crate) scale: f32,
 }
 
 impl<'a> ScenePassExecutor<'a> {
@@ -29,7 +30,7 @@ impl<'a> ScenePassExecutor<'a> {
     ///
     /// Two conditions, both structural. It has to have a composite chain — that is what costs, and
     /// what a retained *content* texture cannot save. And its landing blend has to be `Normal`:
-    /// the retained pixels are the target's pixels with the effect composited over them, so
+    /// the retained pixels are the host's pixels with the effect composited over them, so
     /// putting them back is a replace. A multiply or a plus landing would mean the output depends
     /// on what is under it in a way a copy cannot reproduce.
     pub(super) fn retains_composite(paint: &LayerPaint) -> bool {
@@ -53,22 +54,16 @@ impl<'a> ScenePassExecutor<'a> {
             paint,
             root_layer_regions,
         } = begin;
-        let Some(cache) = cache else {
+        let Some(key) = Self::keep_composite(LayerKeyInputs {
+            cache,
+            paint,
+            region,
+            content,
+            scale: self.scale,
+        }) else {
             return false;
         };
-        if !Self::retains_composite(paint) {
-            return false;
-        }
-        let capture = Self::backdrop_rect(paint, region, content, self.scale);
-        let scale_q16 = (crate::glyph::quantize_raster_scale(self.scale) * 16.0).round() as u16;
-        if !self.layers.retained_composite_hit(
-            cache.id,
-            cache.revision,
-            scale_q16,
-            crate::renderer::layers::retained_extent(region),
-            capture,
-            self.damage,
-        ) {
+        if !self.layers.retained_composite_hit(&key, self.damage) {
             return false;
         }
         if fresh && self.layers.stack.is_empty() {
@@ -82,36 +77,39 @@ impl<'a> ScenePassExecutor<'a> {
             backdrop: None,
             target,
             cached: None,
-            retained_composite: Some(cache.id),
+            retained_composite: Some(key.key),
             keep: None,
         });
         true
     }
 
-    /// The composite this layer just built, if it is worth keeping.
+    /// The composite this layer is about to build, keyed so `EndLayer` can keep it.
     ///
-    /// Root layers only: a nested layer composites into its parent's content target, whose pooling
-    /// and reuse this cache does not track. The case that pays — a card over the desktop — is a
-    /// root layer.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn keep_composite(
-        cache: Option<LayerCache>,
-        paint: &LayerPaint,
-        region: &ResolvedRect,
-        content: &ResolvedRect,
-        scale: f32,
-        root: bool,
-    ) -> Option<KeepComposite> {
+    /// Nesting is not a condition any more: the retained copy goes through whatever target the
+    /// composite lands on, so a card inside a card is the same code path as a card on the desktop.
+    /// What the entry re-checks is decided by the paint's own invalidation set — see
+    /// `RetainedComposite` for how the classes map onto comparisons.
+    pub(crate) fn keep_composite(inputs: LayerKeyInputs<'_>) -> Option<RetainedKey> {
+        let LayerKeyInputs {
+            cache,
+            paint,
+            region,
+            content,
+            scale,
+        } = inputs;
         let cache = cache?;
-        if !root || !Self::retains_composite(paint) {
+        if !Self::retains_composite(paint) {
             return None;
         }
-        Some(KeepComposite {
-            id: cache.id,
+        Some(RetainedKey {
+            key: cache.key,
             revision: cache.revision,
+            paint: paint.clone(),
+            invalidation: paint.invalidation(),
             scale_q16: (crate::glyph::quantize_raster_scale(scale) * 16.0).round() as u16,
+            extent: crate::renderer::layers::retained_extent(region),
             capture: Self::backdrop_rect(paint, region, content, scale),
-            // The target the composite landed on: the layer's own region.
+            // The target the composite lands on is the layer's own rect.
             region: *region,
         })
     }

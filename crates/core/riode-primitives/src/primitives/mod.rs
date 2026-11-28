@@ -17,3 +17,7 @@ pub use glass::*;
 pub use shadow::*;
 pub use shapes::*;
 pub use stroke::*;
+
+#[cfg(test)]
+#[path = "invalidation_tests.rs"]
+mod invalidation_tests;

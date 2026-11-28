@@ -4,6 +4,7 @@
 
 use super::blend::BlendMode;
 use super::geo::Geo;
+use super::invalidation::Invalidation;
 use super::pass::{Needs, Pass, Reach, Space};
 use std::fmt;
 use std::sync::Arc;
@@ -121,6 +122,16 @@ impl Chain {
     /// Identity equality: the chain is immutable once authored.
     pub fn ptr_eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.passes, &other.passes)
+    }
+
+    /// The classes of input that can invalidate anything this chain produced.
+    ///
+    /// Derived from the passes' own declarations — never authored beside them — so a pass that
+    /// starts sampling the parent capture is accounted for by the cache without anyone
+    /// remembering to say so. The chain's own content and scale are always included: the texture
+    /// it was drawn from and the density it was rasterised at are inputs no pass has to ask for.
+    pub fn invalidation(&self) -> Invalidation {
+        super::invalidation::of_passes(&self.passes).union(Invalidation::OWN)
     }
 }
 

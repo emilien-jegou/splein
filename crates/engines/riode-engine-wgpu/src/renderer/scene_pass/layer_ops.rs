@@ -6,7 +6,7 @@ use super::layer_trace::{BeginLayerTrace, CompositeTrace, TargetTrace};
 use super::pass_state::{apply_scissor, erase_pass};
 use composite_chain::CompositeChain;
 pub(super) use end::CompositeEnd;
-pub(crate) use retained::KeepComposite;
+pub(super) use retained::LayerKeyInputs;
 pub(super) use retained::RetainedBegin;
 use super::ScenePassExecutor;
 use riode_primitives::GroupPhase;
@@ -39,7 +39,7 @@ pub(super) struct LayerRegions<'a> {
 /// Retained-cache identity carried by a layer begin.
 #[derive(Clone, Copy)]
 pub(crate) struct LayerCache {
-    pub id: riode::scene::command::LayerId,
+    pub key: LayerKey,
     pub revision: u64,
 }
 
@@ -84,7 +84,7 @@ impl<'a> ScenePassExecutor<'a> {
                 .ensure_cached(crate::renderer::layers::CachedSlotSpec {
                     device: &self.gpu.device,
                     filter_layout: &self.pipes.filter_layout,
-                    id: cache.id,
+                    key: cache.key,
                     revision: cache.revision,
                     scale_q16,
                     sw: target.width,
@@ -92,7 +92,7 @@ impl<'a> ScenePassExecutor<'a> {
                     origin: target.origin,
                     src_origin_buf: &self.buffers.src_origin_buf,
                 });
-            Some(cache.id)
+            Some(cache.key)
         });
         // The chain depth is a property of the capture and of the widest radius this paint
         // asks for, not of the layer region: computed once, used both to allocate the
@@ -155,10 +155,16 @@ impl<'a> ScenePassExecutor<'a> {
         if fresh && self.layers.stack.is_empty() {
             root_layer_regions.push(*region);
         }
-        // A composite worth keeping: a root-level backdrop reader whose landing blend is Normal.
+        // A composite worth keeping: an effect layer whose landing blend is Normal, at any depth.
         // Kept here because `EndLayer` carries no cache identity, and by the time the composite
         // has landed the layer this belongs to is gone.
-        let keep = Self::keep_composite(cache, paint, region, content, self.scale, self.layers.stack.is_empty());
+        let keep = Self::keep_composite(LayerKeyInputs {
+            cache,
+            paint,
+            region,
+            content,
+            scale: self.scale,
+        });
         self.layers.stack.push(OpenLayer {
             slot,
             backdrop,

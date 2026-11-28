@@ -80,7 +80,11 @@ pub(crate) enum Op {
         clear_count: u32,
         /// Content revision of the layer chunk (0 = uncacheable).
         revision: u64,
-        /// Whether the executor may retain and reuse this layer's content.
+        /// The layer's ordinal inside its chunk: the discriminator that gives a *nested* layer
+        /// an identity of its own. The chunk's id names one layer, and a chunk can open more
+        /// (a card inside a card), so the pair is the cache key.
+        ordinal: u32,
+        /// Whether the executor may retain and reuse this layer's content or composite.
         cacheable: bool,
     },
     /// Closes the innermost layer: draws overlay before close, and
@@ -95,6 +99,18 @@ pub(crate) enum Op {
         content: ResolvedRect,
         paint: LayerPaint,
     },
+}
+
+/// Identity of a layer for the caches: the chunk that owns its content, and its ordinal there.
+///
+/// A chunk's `layer_id` names exactly one layer, and the retained composite cache was keyed on
+/// it, which is why a *nested* effect layer could never be retained: it has no id the cache
+/// could hold it under. The ordinal — the position of its `BeginLayer` among the layers of that
+/// chunk — is stable for as long as the chunk is, which is the same guarantee the revision makes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct LayerKey {
+    pub(crate) id: riode::scene::command::LayerId,
+    pub(crate) ordinal: u32,
 }
 
 /// One open layer, emission-side: the offscreen region and its paint bundle.
