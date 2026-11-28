@@ -85,9 +85,7 @@ fn begin_scene_pass<'a>(
             multiview_mask: None,
         })
     };
-    // SAFETY: lifetimes are erased by design; the pass is dropped before the
-    // encoder is submitted.
-    let pass = unsafe { erase_pass(init_pass) };
+    let pass = erase_pass(init_pass);
     DrawState {
         pass: Some(pass),
         scissor: None,
@@ -292,8 +290,7 @@ impl<'a> ScenePassExecutor<'a> {
             p.set_vertex_buffer(0, self.buffers.vert_buf.slice(..));
             p.draw(clear_start..clear_start + clear_count, 0..1);
         }
-        // SAFETY: the pass is finished before the encoder is reused.
-        state.pass = Some(unsafe { erase_pass(p) });
+        state.pass = Some(erase_pass(p));
         state.closing = Some(encode_census::layer_open_sink);
         encode_census::record(started, encode_census::layer_open_sink);
         state.reset_caches();

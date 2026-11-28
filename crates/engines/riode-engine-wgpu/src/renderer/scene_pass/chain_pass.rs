@@ -74,9 +74,7 @@ pub(super) fn start_pass<'p>(
         })
     };
     encode_census::record(started, encode_census::start_pass_sink);
-    // SAFETY: lifetimes are erased by design; the pass is dropped before the encoder is
-    // submitted.
-    Some((unsafe { erase_pass(pass) }, ortho))
+    Some((erase_pass(pass), ortho))
 }
 
 impl<'a> ScenePassExecutor<'a> {

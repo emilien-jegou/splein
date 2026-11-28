@@ -51,8 +51,7 @@ pub(super) fn run<'p>(
         if groups > 1 {
             // Each group gets its own target: group 0 leaves the caller's pass for the pair,
             // and the last one lands on the parent.
-            // SAFETY: the group's pass is finished with before the next one begins.
-            drop(slot.take().map(|pass| unsafe { erase_pass(pass) }));
+            drop(slot.take().map(erase_pass));
             let (which, target, load) = if last {
                 (PassTarget::Real, draw.parent, wgpu::LoadOp::Load)
             } else {

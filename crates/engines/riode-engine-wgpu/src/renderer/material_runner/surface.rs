@@ -147,22 +147,12 @@ impl<'a> MaterialRunner<'a> {
             capture,
             accumulated,
         } = binding;
-        // SAFETY: lifetimes are erased so cached pipeline/bind-group handles can be rebound;
-        // every referent outlives this pass.
-        #[allow(clippy::multiple_unsafe_ops_per_block)]
-        unsafe {
-            let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(&mut *pass);
-            let pipe_dyn: &wgpu::RenderPipeline = std::mem::transmute(&entry.pipeline);
-            let geo_bg: &wgpu::BindGroup = std::mem::transmute(&entry.geo_bind_group);
+        pass.set_pipeline(&entry.pipeline);
+        pass.set_bind_group(0, &entry.geo_bind_group, &[geo]);
 
-            pass_dyn.set_pipeline(pipe_dyn);
-            pass_dyn.set_bind_group(0, geo_bg, &[geo]);
-
-            if let Some(u_offset) = uniforms {
-                if let Some(ref u_bg) = entry.uniform_bind_group {
-                    let u_dyn: &wgpu::BindGroup = std::mem::transmute(u_bg);
-                    pass_dyn.set_bind_group(1, u_dyn, &[u_offset]);
-                }
+        if let Some(u_offset) = uniforms {
+            if let Some(ref u_bg) = entry.uniform_bind_group {
+                pass.set_bind_group(1, u_bg, &[u_offset]);
             }
         }
 
@@ -175,16 +165,7 @@ impl<'a> MaterialRunner<'a> {
                 &self.gpu.device,
                 self.effect_sampler,
                 CaptureGroupSpec { layout, view },
-                |bg| {
-                    // SAFETY: as above: the pass outlives this draw, and the cache holds the
-                    // group for as long as the view it names lives.
-                    #[allow(clippy::multiple_unsafe_ops_per_block)]
-                    unsafe {
-                        let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(&mut *pass);
-                        let bg_dyn: &wgpu::BindGroup = std::mem::transmute(bg);
-                        pass_dyn.set_bind_group(group, bg_dyn, &[]);
-                    }
-                },
+                |bg| pass.set_bind_group(group, bg, &[]),
             );
         }
 
@@ -198,23 +179,11 @@ impl<'a> MaterialRunner<'a> {
                 &self.gpu.device,
                 self.effect_sampler,
                 CaptureGroupSpec { layout, view },
-                |bg| {
-                    // SAFETY: as above.
-                    #[allow(clippy::multiple_unsafe_ops_per_block)]
-                    unsafe {
-                        let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(&mut *pass);
-                        let bg_dyn: &wgpu::BindGroup = std::mem::transmute(bg);
-                        pass_dyn.set_bind_group(group, bg_dyn, &[]);
-                    }
-                },
+                |bg| pass.set_bind_group(group, bg, &[]),
             );
         }
 
-        // SAFETY: as above.
-        unsafe {
-            let pass_dyn: &mut wgpu::RenderPass<'_> = std::mem::transmute(&mut *pass);
-            encode_census::draw();
-            pass_dyn.draw(0..6, 0..1);
-        }
+        encode_census::draw();
+        pass.draw(0..6, 0..1);
     }
 }

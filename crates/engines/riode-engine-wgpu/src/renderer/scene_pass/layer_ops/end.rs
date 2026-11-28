@@ -103,8 +103,7 @@ impl<'a> ScenePassExecutor<'a> {
                 multiview_mask: None,
             })
         };
-        // SAFETY: lifetimes are erased by design; the pass is dropped before submit.
-        let mut p = Some(unsafe { erase_pass(begin) });
+        let mut p = Some(erase_pass(begin));
         encode_census::record(started, encode_census::composite_sink);
         let open_scissor = apply_scissor(
             p.as_mut()?,
@@ -113,8 +112,7 @@ impl<'a> ScenePassExecutor<'a> {
             parent,
         );
         if !open_scissor {
-            // SAFETY: lifetimes are erased by design; the pass is dropped before submit.
-            return Some((unsafe { erase_pass(p.take()?) }, parent_ortho));
+            return Some((erase_pass(p.take()?), parent_ortho));
         }
         let src = sources(self.layers, &open, child)?;
         if paint.composite.as_ref().is_some_and(|effect| !effect.is_empty()) {
@@ -140,8 +138,7 @@ impl<'a> ScenePassExecutor<'a> {
                     parent_ortho,
                 },
             )?;
-            // SAFETY: re-erased so the pass carries the executor's lifetime.
-            return Some((unsafe { erase_pass(pass) }, chain_ortho));
+            return Some((erase_pass(pass), chain_ortho));
         }
         self.draw_plain_composite(
             p.as_mut()?,
@@ -153,8 +150,7 @@ impl<'a> ScenePassExecutor<'a> {
             },
         );
         let pass = p.take()?;
-        // SAFETY: the pass is finished with before the encoder is reused.
-        Some((unsafe { erase_pass(pass) }, parent_ortho))
+        Some((erase_pass(pass), parent_ortho))
     }
 
     /// Composites a layer onto its parent with the plain pipeline: one quad, texel-exact or
@@ -227,9 +223,7 @@ impl<'a> ScenePassExecutor<'a> {
                 multiview_mask: None,
             })
         };
-        // SAFETY: lifetimes are erased by design; the pass is closed by the caller before the
-        // encoder is submitted.
-        Some((unsafe { erase_pass(begin) }, ortho))
+        Some((erase_pass(begin), ortho))
     }
 
     /// Records that a layer's pixels have landed on the frame target.

@@ -71,8 +71,7 @@ impl<'a> ScenePassExecutor<'a> {
             pass.set_pipeline(&self.pipes.mip_pipeline);
             pass.set_bind_group(0, bg, &[]);
             pass.draw(0..3, 0..1);
-            // SAFETY: the pass is finished with before the encoder is reused.
-            let _ = unsafe { erase_pass(pass) };
+            let _ = erase_pass(pass);
         }
         encode_census::record(started, encode_census::pyramid_sink);
     }

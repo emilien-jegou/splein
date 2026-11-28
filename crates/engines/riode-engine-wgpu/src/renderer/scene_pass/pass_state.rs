@@ -144,9 +144,10 @@ pub(super) fn apply_bind_group_cached<'a>(
     }
 }
 
+/// Drops the borrows a pass was opened with, so it can be parked in a field between chunks.
+/// wgpu owns this erasure (`forget_lifetime`), which is why it is safe here: the same guarantee
+/// the engine relied on through `transmute`, now stated by the crate that can check it.
 #[inline(always)]
-pub(super) unsafe fn erase_pass<'p, 'q>(p: wgpu::RenderPass<'p>) -> wgpu::RenderPass<'q> {
-    // SAFETY: render-pass lifetimes are erased by design; the caller guarantees
-    // the pass does not outlive the resources it borrows.
-    unsafe { std::mem::transmute(p) }
+pub(super) fn erase_pass<'p>(p: wgpu::RenderPass<'p>) -> wgpu::RenderPass<'static> {
+    p.forget_lifetime()
 }
