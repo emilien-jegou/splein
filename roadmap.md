@@ -1354,7 +1354,7 @@ backend's input.
 | C | Baseline table on `RendererCounters` + `riode-bench`, with `RIODE_REFERENCE` as the from-scratch column | numbers recorded here | **Landed** for the part that is a number: `tests/workload_baseline.rs` with both dials, recorded in II.18.11. The `riode-bench` side of the row is not done and is not what the later rows need — the table they are scored against is the workload's, and the bench crate's scenario matrix measures a different thing |
 | D | Named invalidation classes per primitive kind; glass gains material-parameter and capture version; then retention for effect layers | class table in code, B green, CPU/frame improved against C | **Landed** (`layers/retained.rs`, `layers/copies.rs`, `scene_pass/layer_ops/retained.rs`, `foundation/invalidation.rs`, `tests/{retained_composite,retained_nested}.rs`, `primitives/invalidation_tests.rs`). Retention keyed on the *capture rect* the passes declare, at any nesting depth (`LayerKey` gives a nested layer an identity), with the classes to re-check derived from the paint and the parameter identity taken from the paint's own `ptr_eq`. See II.18.18 |
 | E1 | Reach calibration per shipped port against the oracle | minimum reach recorded beside each WGSL | **Landed** (`tests/reach_calibration/`, lab crate). Only `mac26` and `mac27` read outside their own box; the other four read strictly inward. See II.18.16 |
-| E2 | Shared captures keyed on parameters + composition order | B green, glass-heavy scene cheaper on the ledger | **Landed** (`scene_pass/layer_ops/capture_{plan,share}.rs`, `tests/shared_capture.rs`). Keyed on pixels rather than on parameters: the snapshot is surface-sized, so a card may read what was already copied where nothing has painted since. Two cards over one backdrop: one chain, not two. A card whose backdrop another card painted: two, as it must be. See II.18.19 |
+| E2 | Shared captures keyed on parameters + composition order | B green, glass-heavy scene cheaper on the ledger | **Landed** (`scene_pass/layer_ops/capture_{plan,share}.rs`, `tests/shared_capture.rs`). Keyed on pixels rather than on parameters, and on the *slot* that holds them: the snapshot is surface-sized, so a card may read what was already copied where nothing has painted since — but `depth` is not its identity, `acquire_backdrop` matches on `(size, chain depth)`. Two cards over one backdrop: one chain, not two. A card whose backdrop another card painted: two, as it must be. See II.18.19 |
 | F | Fusion re-measured with retention in the loop (a fused chain is opaque to retention) | §2.5's heuristic restated in these terms | **Landed** (`tests/retention_fusion.rs`, §2.3 restated — see II.18.20). A fused chain is *not* opaque to retention: retention is keyed on the layer, so a reused card costs one copy whatever its chain would have drawn, and fusion's saving is confined to rebuild frames |
 
 ### II.18.9 The shader contract this creates
@@ -1722,11 +1722,25 @@ keyed on **pixels**, and the reason is the shape of the snapshot rather than a p
 The capture is surface-sized and the level chain is built over it, so twenty cards over one
 wallpaper perform the *same* copy twenty times and rebuild the *same* chain twenty times. The unit
 of sharing is therefore not a union box the engine has to invent — it is the snapshot that already
-exists. A later card may read it when two things hold: its own capture rect lies in what was copied,
-and nothing has painted over those pixels since. The second half is what makes this correct rather
-than lucky, and it is why the ledger tracks **writes** (`CaptureShare`): the damage before the first
-op — every top-level draw of a damaged frame is inside it — then each composite that lands on the
-surface, and each retained restore, which writes the same pixels by a different route.
+exists. A later card may read it when three things hold: the snapshot it will sample is the snapshot
+the copy went into, its own capture rect lies in what was copied, and nothing has painted over those
+pixels since. The third is what makes this correct rather than lucky, and it is why the ledger tracks
+**writes** (`CaptureShare`): the damage before the first op, every draw outside a layer, each composite
+that lands on the surface, and each retained restore, which writes the same pixels by a different
+route. The damage cannot stand in for the draws on its own — an op carries its *clip* as its scissor,
+not the damage, so a replayed chunk paints its whole op. Those pixels are *identical* to the ones they
+replace, which is what lets the damage serve in practice, but the ledger no longer leans on a claim
+about another subsystem: it sees what was written.
+
+The first condition is the one that was wrong in the first landing, and it is the interesting one.
+`depth` is not the identity of a snapshot: `acquire_backdrop` matches a pooled texture on
+`(surface size, chain depth)`, so two sibling cards of different radii capture into two different
+textures while both capturing "at depth 0". A holder that answered by depth alone skipped its copy
+and sampled a texture nothing had written — zeroed if it was new, last frame's if it was recycled —
+which a dispersive lens reports as colour fringing and a ghost at the silhouette, far from the page's
+own colours. The ledger's entry is keyed by slot for that reason, and the plan refuses to group cards
+whose chain depths differ, so the widened copy is never spent on a card that cannot read it. Depth
+0 is a *place in the stack*; the slot is the *thing that holds pixels*.
 
 `CapturePlan` predicts from the op stream which cards can share and widens the first member's copy to
 the union of what the group samples; `CaptureShare` decides at run time and falls back to a private

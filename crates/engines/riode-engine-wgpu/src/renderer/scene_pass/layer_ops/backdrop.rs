@@ -56,19 +56,20 @@ impl<'a> ScenePassExecutor<'a> {
             );
         }
         let depth = self.layers.stack.len();
-        if self.capture.holds(depth, &snapshot, mips) {
+        if self.capture.holds(depth, slot, &snapshot, mips) {
             // The tripwire still runs: it is about the kernel, not about who copied it.
             self.prepare_backdrop(enc_ptr, slot, 0);
             return;
         }
-        let (rect, chain) = capture.map_or((snapshot, mips), |join| (join.rect, join.mips));
+        let rect = capture.map_or(snapshot, |join| join.rect);
         let margin = (rect.width - content.width).max(0.0) * 0.5;
         self.copy_backdrop(enc_ptr, slot, &rect, margin);
-        // The copy leaves the snapshot sharp and single-level; whatever the composite asked for
-        // beyond that is built here, while the layer is still the innermost.
-        let chain = chain.max(mips);
-        self.prepare_backdrop(enc_ptr, slot, chain);
-        self.capture.captured(depth, rect, chain);
+        // The copy leaves the snapshot sharp and single-level; the levels this layer's own
+        // composite asks for are built here, while the layer is still the innermost. This slot
+        // was allocated for exactly that depth, and the ledger only ever joins a layer whose own
+        // slot it already wrote, so the group's proposal cannot ask for more than fits.
+        self.prepare_backdrop(enc_ptr, slot, mips);
+        self.capture.captured(depth, slot, rect, mips);
     }
 
     pub(super) fn copy_backdrop(

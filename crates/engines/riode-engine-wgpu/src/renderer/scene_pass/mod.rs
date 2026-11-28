@@ -99,8 +99,6 @@ fn begin_scene_pass<'a>(
 pub(crate) struct CaptureJoin {
     /// The union rect the group's first member copies: every member's capture is inside it.
     pub(crate) rect: ResolvedRect,
-    /// The chain the group builds, deep enough for the deepest member.
-    pub(crate) mips: u32,
 }
 
 struct LayerBegin<'a> {
@@ -502,10 +500,7 @@ impl<'a> ScenePassExecutor<'a> {
         let group = self.capture_plan.group(index)?;
         // A group of one has nothing to share: it copies exactly what it samples, which is what
         // it would do anyway.
-        (group.members > 1).then_some(CaptureJoin {
-            rect: group.rect,
-            mips: group.mips,
-        })
+        (group.members > 1).then_some(CaptureJoin { rect: group.rect })
     }
 
     /// The `BeginLayer` arm, out of `dispatch_op` so that op stays a dispatch table.
@@ -835,9 +830,9 @@ impl<'a> ScenePassExecutor<'a> {
             origin: Point::new(0.0, 0.0),
         };
         let enc_ptr: *mut wgpu::CommandEncoder = enc;
-        // Everything a top-level draw touches this frame is inside the damage: a chunk only
-        // replays for the region that repainted. One note covers them all, and the composites
-        // that land on the surface note themselves as they happen.
+        // The damage covers the *fill*, which is what the frame is told to repaint. It cannot
+        // stand for the draws: an op's scissor is its clip, not the damage, so a replayed chunk
+        // paints its whole op. Each op outside a layer notes itself, in `note_draw_write`.
         let damage_rects: Vec<ResolvedRect> = self.damage.to_vec();
         for rect in damage_rects {
             self.capture.note_write(rect);
@@ -909,6 +904,32 @@ impl<'a> ScenePassExecutor<'a> {
             );
         }
     }
+    /// Notes what an op paints on the frame target, which is what a shared capture has to outlive.
+    ///
+    /// Only ops outside a layer: inside one, the draw lands on the layer's own target and the
+    /// *composite* is the write the surface sees. `BaseQuads` is the damage fill and is noted once
+    /// before the first op; `Glyphs` and `Images` carry no rect of their own, so they are taken as
+    /// the whole surface, as `CapturePlan` takes them.
+    fn note_draw_write(&mut self, op: &Op) {
+        if !self.layers.stack.is_empty() {
+            return;
+        }
+        match op {
+            Op::SurfaceDirect { region, .. } | Op::Chain { region, .. } => {
+                let rect = *region;
+                self.capture.note_write(rect);
+            }
+            Op::Glyphs { scissor, .. } | Op::Images { scissor, .. } => {
+                let rect = match scissor {
+                    Some(rect) => *rect,
+                    None => ResolvedRect::new(0.0, 0.0, self.sw as f32, self.sh as f32),
+                };
+                self.capture.note_write(rect);
+            }
+            _ => {}
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn dispatch_op(
         &mut self,
@@ -921,6 +942,7 @@ impl<'a> ScenePassExecutor<'a> {
         skip: &mut usize,
         runner: &MaterialRunner<'_>,
     ) {
+        self.note_draw_write(op);
         match op {
             Op::BeginLayer { .. } => {
                 self.begin_layer_op(state, op, enc_ptr, root_layer_regions, region_sized, index, skip, runner)

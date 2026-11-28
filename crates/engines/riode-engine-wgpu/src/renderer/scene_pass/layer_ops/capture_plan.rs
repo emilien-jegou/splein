@@ -7,7 +7,8 @@ use super::ScenePassExecutor;
 pub(crate) struct CaptureGroup {
     /// The union of every member's capture rect.
     pub(crate) rect: ResolvedRect,
-    /// The deepest chain any member asks for.
+    /// The chain depth every member asks for: the depth the group's snapshot is built at, and the
+    /// reason its members read one texture. A card wanting a different depth cannot join.
     pub(crate) mips: u32,
     /// How many layers read it. A group of one has nothing to share and copies its own box.
     pub(crate) members: u32,
@@ -74,15 +75,21 @@ pub(crate) fn capture_plan(ops: &[Op], scale: f32, sw: u32, sh: u32) -> CaptureP
                         ScenePassExecutor::backdrop_sigma(paint, content, scale),
                     );
                     let joins = open.as_ref().filter(|open| {
-                        !writes[open.at.min(writes.len())..]
-                            .iter()
-                            .any(|write| write.intersects(&rect))
+                        // The snapshot a card reads is a pooled texture matched on
+                        // `(surface size, chain depth)`, so two cards only ever share one when
+                        // they ask for the same depth — otherwise the second one reads a texture
+                        // the first never wrote. The ledger checks the slot itself; declining
+                        // here keeps the widened copy from being wasted on a card that cannot
+                        // use it.
+                        plan.groups[open.group].mips == mips
+                            && !writes[open.at.min(writes.len())..]
+                                .iter()
+                                .any(|write| write.intersects(&rect))
                     });
                     match joins {
                         Some(open) => {
                             let entry = &mut plan.groups[open.group];
                             entry.rect = union(&entry.rect, &rect);
-                            entry.mips = entry.mips.max(mips);
                             entry.members += 1;
                             plan.member_of[index] = Some(open.group);
                         }

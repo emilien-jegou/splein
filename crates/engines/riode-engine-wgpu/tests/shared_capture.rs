@@ -13,8 +13,8 @@
 
 mod common;
 
-use common::{frost, full_damage, pixel, renderer, HEIGHT, WIDTH};
-use riode::foundation::{DamageRegion, LayerPaint, Point, ResolvedRect};
+use common::{frost, full_damage, look_right, pixel, renderer, HEIGHT, WIDTH};
+use riode::foundation::{Chain, DamageRegion, LayerPaint, Point, ResolvedRect};
 use riode::scene::command::{LayerId, SceneCommand};
 use riode::scene::scene::Scene;
 use riode::scene::SceneChunk;
@@ -33,14 +33,14 @@ fn rect(r: (f32, f32, f32, f32)) -> ResolvedRect {
     ResolvedRect::new(r.0, r.1, r.2, r.3)
 }
 
-fn card(id: u64, at: (f32, f32, f32, f32)) -> Vec<SceneCommand> {
+fn card_with(id: u64, at: (f32, f32, f32, f32), composite: Chain) -> Vec<SceneCommand> {
     vec![
         SceneCommand::BeginLayer {
             id: LayerId(id),
             rect: rect(at),
             extent: rect(at),
             paint: LayerPaint {
-                composite: Some(frost()),
+                composite: Some(composite),
                 ..LayerPaint::default()
             },
         },
@@ -58,6 +58,12 @@ fn card(id: u64, at: (f32, f32, f32, f32)) -> Vec<SceneCommand> {
 
 /// A page and two cards; `first` is where the card drawn *before* the other one is.
 fn scene(first: (f32, f32, f32, f32), page: u32) -> Scene {
+    two_cards(first, page, (frost(), frost()))
+}
+
+/// A page and two cards, `(first, second)` being the composite each one is drawn with.
+fn two_cards(first: (f32, f32, f32, f32), page: u32, composites: (Chain, Chain)) -> Scene {
+    let (first_composite, second_composite) = composites;
     let mut scene = Scene::new();
     let viewport = rect((0.0, 0.0, WIDTH as f32, HEIGHT as f32));
 
@@ -74,10 +80,10 @@ fn scene(first: (f32, f32, f32, f32), page: u32) -> Scene {
 
     let mut cards: SceneChunk = scene.new_chunk(viewport, Point::ZERO);
     cards.layer_id = Some(LayerId(1));
-    for op in card(1, first) {
+    for op in card_with(1, first, first_composite) {
         cards.push(op);
     }
-    for op in card(2, RIGHT) {
+    for op in card_with(2, RIGHT, second_composite) {
         cards.push(op);
     }
     scene.push_chunk(cards);
@@ -154,6 +160,37 @@ fn a_card_whose_backdrop_another_card_painted_captures_for_itself() {
         census.copies, 4,
         "expected two captures and two keeps, got {} copies",
         census.copies
+    );
+}
+
+#[test]
+fn a_card_of_another_radius_does_not_read_the_other_cards_snapshot() {
+    // Two cards that never reach each other, so nothing has painted inside the second one's
+    // capture and the ledger's write test passes. What differs is the *chain depth*: the pool
+    // matches a snapshot on `(surface size, depth)`, so these two capture into two different
+    // textures. Answering "the snapshot already holds it" by depth alone left the clear card
+    // sampling a texture nothing had written, and a lens reports that as colour it never had.
+    let (mut renderer, mut readback) = renderer();
+    set_encode_census_enabled(true);
+    let scene = two_cards(LEFT, 0xE0E0E0, (frost(), look_right()));
+    let (pixels, census) = frame(&mut renderer, &mut readback, &scene, &full_damage());
+
+    let (bx, by) = centre_of(RIGHT);
+    let seen = pixel(&pixels, bx, by);
+    // The clear lens shows the page itself, 40 px to the right of each fragment — flat grey.
+    assert!(
+        seen[0] > 0x80 && seen[1] > 0x80 && seen[2] > 0x80,
+        "the second card read a snapshot that was never copied into ({seen:?})"
+    );
+    assert_eq!(
+        census.copies, 4,
+        "expected two captures and two keeps, got {} copies",
+        census.copies
+    );
+    assert_eq!(
+        census.pyramid, 4,
+        "the clear card built a level chain it does not sample ({} passes)",
+        census.pyramid
     );
 }
 
