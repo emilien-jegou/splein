@@ -65,6 +65,9 @@ pub struct FrameRecord {
     pub renderer_scene_ops: Option<u64>,
     /// Draws the frame issued, against `renderer_scene_ops`: the merge ratio II.8 is about.
     pub renderer_draw_calls: Option<u64>,
+    /// Passes the frame began, against `renderer_draw_calls`: the half of the work a draw count
+    /// cannot express, because a card frame opens several passes per draw.
+    pub renderer_passes: Option<u64>,
     pub renderer_rect_vertices: Option<u64>,
     pub renderer_glyph_vertices: Option<u64>,
     pub renderer_image_vertices: Option<u64>,
@@ -1367,6 +1370,7 @@ impl BenchExtension {
             renderer_chunk_cache_misses: diagnostics.renderer.chunk_cache_misses,
             renderer_scene_ops: diagnostics.renderer.scene_ops,
             renderer_draw_calls: diagnostics.renderer.draw_calls,
+            renderer_passes: diagnostics.renderer.passes,
             renderer_rect_vertices: diagnostics.renderer.rect_vertices,
             renderer_glyph_vertices: diagnostics.renderer.glyph_vertices,
             renderer_image_vertices: diagnostics.renderer.image_vertices,
@@ -1453,6 +1457,7 @@ const FRAME_METRIC_NAMES: &[&str] = &[
     "renderer_chunk_cache_misses",
     "renderer_scene_ops",
     "renderer_draw_calls",
+    "renderer_passes",
     "renderer_rect_vertices",
     "renderer_glyph_vertices",
     "renderer_image_vertices",
@@ -1960,6 +1965,7 @@ fn collect_frame_metrics(
         ),
         ("renderer_scene_ops", frame.renderer_scene_ops),
         ("renderer_draw_calls", frame.renderer_draw_calls),
+        ("renderer_passes", frame.renderer_passes),
         ("renderer_rect_vertices", frame.renderer_rect_vertices),
         ("renderer_glyph_vertices", frame.renderer_glyph_vertices),
         ("renderer_image_vertices", frame.renderer_image_vertices),

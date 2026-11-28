@@ -75,6 +75,12 @@ pub struct RendererCounters {
     /// chunk replays every op it holds under a `chunk ∩ damage` scissor, and only the ops that
     /// scissor actually intersects reach the rasterizer.
     pub culled_draws: Option<u64>,
+    /// Render passes the frame began, of every kind.
+    ///
+    /// The other denominator II.8 needs, and the one a draw count cannot express: a frame of
+    /// cards opens a pass per backdrop level, per fusion group and per composite, so the passes
+    /// outnumber the draws. A lower draw count (instancing) cannot reach a cost that is per pass.
+    pub passes: Option<u64>,
     pub scene_ops: Option<u64>,
     pub rect_vertices: Option<u64>,
     pub glyph_vertices: Option<u64>,

@@ -162,6 +162,7 @@ impl WgpuRenderer {
             draw_calls: self.last_encode.map(|census| u64::from(census.draws)),
             merged_draws: self.last_encode.map(|census| u64::from(census.merged)),
             culled_draws: self.last_encode.map(|census| u64::from(census.culled)),
+            passes: self.last_encode.map(|census| u64::from(census.passes)),
             scene_ops: Some(self.batch.ops.len() as u64),
             rect_vertices: Some(self.batch.rect_verts.len() as u64),
             glyph_vertices: Some(self.batch.glyph_verts.len() as u64),

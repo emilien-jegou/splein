@@ -154,9 +154,14 @@ fn a_repaint_issues_only_the_draws_its_clip_can_reach() {
         let whole_draws = whole.draw_calls.unwrap_or_default();
         let partial_draws = partial.draw_calls.unwrap_or_default();
         let culled = partial.culled_draws.unwrap_or_default();
+        let passes = whole.passes.unwrap_or_default();
         println!(
-            "{COUNT} distinct images: full frame {whole_draws} draws; one-image repaint \
-             {partial_draws} draws, {culled} culled"
+            "{COUNT} distinct images: full frame {whole_draws} draws in {passes} passes; \
+             one-image repaint {partial_draws} draws, {culled} culled"
+        );
+        assert!(
+            passes >= 1,
+            "the census reports no passes: the second denominator II.8 needs is not wired"
         );
 
         assert_eq!(
