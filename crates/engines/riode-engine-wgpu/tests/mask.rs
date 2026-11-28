@@ -184,3 +184,61 @@ fn tiles_with_the_same_passes_do_not_share_a_composition() {
     assert_red(&pixels, (270, 100), "band tile stripe");
     assert_background(&pixels, (270, 74), "band tile above the stripe");
 }
+
+/// A mask on a composited node cuts the *composite*, not the surface under it.
+///
+/// A mask belongs to exactly one phase, and the paint's own shape picks it: a bundle with a
+/// composite chain is cut at its composite, so the cut applies to everything the layer produced.
+/// That is what makes `mask={…}` compose with an effect — a glass card, a shadow, an opacity —
+/// instead of cutting the fill and then having the effect paint over the cut.
+///
+/// The fixture makes the two orders distinguishable: the surface writes red and the composite
+/// writes green over the whole box. Cutting the surface would leave the corner green (the
+/// composite has no cut); cutting the composite leaves it background, which is what a mask on a
+/// glass card must do.
+#[test]
+fn a_mask_cuts_the_composite_not_the_surface_under_it() {
+    let (x, y, w, h) = BOX;
+    let rect = ResolvedRect::new(x, y, w, h);
+    let mut scene = Scene::new();
+    let mut chunk = scene.new_chunk(
+        ResolvedRect::new(0.0, 0.0, common::WIDTH as f32, common::HEIGHT as f32),
+        Point::ZERO,
+    );
+    // The layer's content is red; its composite chain writes green over the whole box, and the
+    // mask hangs off that same bundle.
+    chunk.push(SceneCommand::BeginLayer {
+        id: riode::scene::command::LayerId(1),
+        rect,
+        extent: rect,
+        paint: LayerPaint {
+            composite: Some(riode::foundation::Chain::from_boxes(vec![Box::new(
+                Fill::solid(0x00FF00),
+            )])),
+            mask: Some(Mask::new(MaskEllipse::new())),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::DrawSurface {
+        rect,
+        extent: rect,
+        paint: LayerPaint {
+            surface: Some(Fill::solid(0xFF0000).into()),
+            ..LayerPaint::default()
+        },
+    });
+    chunk.push(SceneCommand::EndLayer {
+        id: riode::scene::command::LayerId(1),
+    });
+    scene.push_chunk(chunk);
+    let (mut renderer, mut readback) = renderer();
+    let pixels = paint(&mut renderer, &mut readback, &scene, &full_damage());
+
+    let centre = pixel(&pixels, (x + w * 0.5) as usize, (y + h * 0.5) as usize);
+    assert!(
+        centre[1] > 100,
+        "the centre is {centre:?}: the composite chain's green must survive the mask, or the \
+         cut landed under it"
+    );
+    assert_background(&pixels, (44, 44), "a composited node's cut corner");
+}
