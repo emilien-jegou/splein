@@ -2493,7 +2493,10 @@ constant behind the blit and composite pipelines, so the feature becomes reachab
 II.14's list predates P2 landing, and II.19 is a record rather than a plan. This is the order the
 remaining work takes now, one row per workstream, with what gates it. **P0 is empty**: per-pass GPU
 spans landed with `tests/gpu_time.rs`, and the II.6 cold/warm pair landed with a measurement that
-retired its own gate (see II.6). What follows starts at P1. **II.4.2's capture fold has landed**
+retired its own gate (see II.6). **P2 is empty as of the layer-unit change in II.5**: II.4.2's
+capture fold landed, the narrower repaint unit landed with `repaint_layers` as its gate, and the
+last row — bindless — was measured and refused on its own number (II.20.1). What follows starts at
+P1. **II.4.2's capture fold has landed**
 (see that section), and measurement work sank to P5: when the choice is between a provable number
 and a frame the user can see, the frame goes first. So the order below is worked as written but
 read for what it is — P1 is proof and repair, P2 and P3 are the visible remainder, P5 waits.
