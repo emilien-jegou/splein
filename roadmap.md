@@ -1232,9 +1232,25 @@ something once a filter may sample past the capture's own rect, which the captur
 prevent. And a *nested* resolved parent is still refused — not by the copy any more, but by
 `region_sized_layers`, which forces a parent that holds a backdrop reader back to a surface-sized
 target. So a coarse capture is reachable from no op stream today: the level map's two halves are
-pinned, but the end-to-end path through a real frame is dormant until that rule is revisited. Say it
-plainly rather than implying the coarse chain is measured: what is measured is the conversion, not
-the frame.
+pinned, but the end-to-end path through a real frame is dormant. Say it plainly rather than implying
+the coarse chain is measured: what is measured is the conversion, not the frame.
+
+*And opening that row showed the frame is not ready.* Letting a declaring layer win over the
+surface-sized rule — one line, `!complex || paint.declares_resolution()`, additive because nothing
+declares one — gets a region-sized container at 0.5× holding a backdrop reader, and the result is
+wrong in a way the conversion tests cannot see. Measured with a scratch fixture (since reverted,
+because it needs the rule change to reach anything): a container over device
+`(40, 20, 240, 160)` painting a hard edge at device x=160, a child reading the capture with **zero**
+offset. At 1:1 the child's read puts the edge at 160. At 0.5× it puts it at ~240. The pieces around the read are each verified correct: the container alone at 0.5× puts its own
+edge at 160, so the parent's content is right; the copy's window is `(0,0)+(120,80)`, which is the
+whole container; and the staged `ElementGeo` carries `capture_origin=(40,20)`,
+`capture_extent=(240,160)`, `capture_ratio=0.5`, which is the right rect and the right grid. So the
+defect is that the capture's *texels* do not hold what the parent's texels hold at a ratio other than
+one — somewhere between the copy and the bind. That is the row's first datum, and it is why the
+refusal stays: a declaration that silently produces the wrong pixels is the exact failure mode this
+section exists to prevent. The next move is a probe that reads the capture texture back *directly*
+at 0.5× rather than through a pass, which separates "the copy wrote the wrong texels" from "the
+sampler bound the wrong thing".
 
 *Also noted:* the roadmap's `BackdropBlur` no longer exists under that name; the pass that reads a
 blurred backdrop is `primitives::Blur` (sigma only) and the glass stack reads the chain through its
@@ -2536,7 +2552,7 @@ read for what it is — P1 is proof and repair, P2 and P3 are the visible remain
 | P3 | II.7 leftovers: ratios past 4× | **the capture space landed** — a capture is the parent target on the parent's grid, so a filter materialised at any ratio is sampled at the level its pass asked for (II.10.1); the 2× leftover landed earlier, the box spanning five texels per axis | a composite chain reconstructs a supersampled source, i.e. the fixed-bound box spans what 4×+ needs |
 | P3 | II.10.3 compute, with the subgroup rule | needs a reason before a kernel; compaction and tiling are the candidates | a kernel that beats its CPU equivalent |
 | P3 | II.10.1's `Filter` value: the `boundary` half | **resolution landed** — `capture_ratio` carries the level map in the group uniform, which is what this row was waiting on. `boundary` still needs a filter allowed to sample past the capture's rect, which the capture outset exists to prevent | a pass asks for a boundary policy and the frame shows the difference |
-| P3 | a resolved **nested** parent | the last thing between II.10.1 and a coarse chain in a real frame: `region_sized_layers` forces a parent holding a backdrop reader back to a surface-sized target, so the level map's conversion is pinned but its end-to-end path is dormant | a card at 0.5× whose children read its capture, and the frost's width measured in device px to prove it |
+| P3 | a resolved **nested** parent | **attempted, and the frame is not ready** (II.10.1): letting a declaring layer be region-sized despite holding a backdrop reader is one additive line and it *renders wrong* — the child's read of a zero-offset capture puts a hard edge at device ~240 where the parent's own edge is at 160, with the copy window, the staged rect and the ratio all verified correct. The refusal stays until the capture's texels hold the parent's texels at a ratio other than one | a readback probe of the capture texture at 0.5× names whether the copy or the bind is wrong, then the same frame matches at 1:1 and 0.5× |
 | P3 | `riode-platform-wayland` ported to wgpu presentation | chosen over deleting it: a layer-shell overlay for compositors without a Hyprland-style plugin has no other Rust path, and the port is mapped file by file in that crate's README. `WgpuContext::init_with_target` (the prerequisite) has landed, and the 122 lines a glass commit had deleted from the crate are restored. What the port gives up is `damage_buffer` advertising — a surface texture has no damage region, which is why `damage_tiles` now lives in `riode_core::render`. **Measured starting point, not a guess:** `cargo check --manifest-path` in a throwaway target dir builds its dependency graph fine and then fails with 32 API-drift errors (imports, `E0407`, `Engine::load_font`), so the work is a file-by-file port against this tree, not a dependency restoration | the crate `cargo check`s with `--manifest-path` in a throwaway tree, its protocol-only files stay untouched, and the overlay runs against `desktop-glass` |
 | P4 | DMA-BUF export, II.9 colour, II.11 materials | projects, not items: each is a section of its own once there is a product reason | an interface and a demo, not a commit |
 | P5 | II.2.3 ledger + II.20 #4 allocator report | **last on purpose:** it makes `alias` and the layer budget provable by a number, and a number is not the product. Moved here from P2 by the developer's call — measurement work waits behind every user-visible item | peak matches across two independent measurements |
