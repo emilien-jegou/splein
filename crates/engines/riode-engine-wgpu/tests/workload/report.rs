@@ -42,6 +42,14 @@ pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovere
     fixed("chunk cache misses / frame", totals.mean(totals.chunk_misses));
     fixed("passes / frame", census.passes as f64 / frames);
     fixed(
+        "of which layer content passes",
+        census.layer_passes as f64 / frames,
+    );
+    fixed(
+        "of which composite passes",
+        census.composite_passes as f64 / frames,
+    );
+    fixed(
         "of which pyramid passes",
         census.pyramid_passes as f64 / frames,
     );

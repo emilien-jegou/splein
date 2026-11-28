@@ -258,7 +258,7 @@ impl<'a> ScenePassExecutor<'a> {
             .unwrap_or(0);
         state.ortho_offset = ortho;
         let started = encode_census::timer();
-        encode_census::pass();
+        encode_census::layer_pass();
         // SAFETY: exclusive access to `enc_ptr` for this pass.
         let mut p = unsafe {
             (&mut *enc_ptr).begin_render_pass(&wgpu::RenderPassDescriptor {

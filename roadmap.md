@@ -1132,6 +1132,21 @@ per *pass*, not per draw, and the lever is the pass count (fusion groups, one ca
 neighbouring cards), not the draw count. II.8's rule was "justified by that number or not at all";
 the number says not.
 
+**Where the passes go, counted rather than inferred.** `EncodeCensus` now splits the total three
+ways, which is what makes the next question answerable: on the same 12-card workload a frame opens
+17 passes — **5 layer-content, 5 composite, 4 pyramid** — at roughly 116 µs each in debug
+(layer open 579 µs, composite 582 µs, pyramids 411 µs). Two things follow, and only one of them is a
+work item:
+
+- The 4 pyramid passes are already the shared-capture dividend (E2 made twelve cards build one
+  chain); there is nothing left there.
+- The 5+5 is *isolation itself*: a card that reads a backdrop must render offscreen and be
+  composited back, which is two pass lifetimes by construction. Consecutive composites cannot be
+  merged into one pass either — each is followed by the next card's content pass, so no two
+  composites are adjacent in the op stream. Reducing this number means reducing the count of
+  isolated layers, which is II.10.1's question (is the effect a node or a pass?), not a batching
+  one.
+
 ## II.9 Colour and dynamic range
 
 A linear FP16 intermediate plus one display encode is most of the way, and the first draft filed

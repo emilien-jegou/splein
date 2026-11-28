@@ -21,6 +21,14 @@ pub struct EncodeCensus {
     pub passes: u32,
     /// Of those, the ones spent building backdrop pyramid levels.
     pub pyramid_passes: u32,
+    /// Render passes opened for a layer's own content.
+    ///
+    /// Counted apart from `passes` because a frame's cost is per pass and the mix says which kind
+    /// to attack: a content pass is unavoidable work, a composite pass is a quad, and a chain pass
+    /// is spent on scratch a fused group does not need.
+    pub layer_passes: u32,
+    /// Render passes opened to composite a finished layer onto its parent.
+    pub composite_passes: u32,
     /// Layer snapshots copied out of a parent target.
     pub copies: u32,
     /// Draw calls issued, of every kind that submits geometry or a blit.
@@ -81,6 +89,8 @@ impl EncodeCensus {
     pub fn merge(&mut self, other: &Self) {
         self.passes += other.passes;
         self.pyramid_passes += other.pyramid_passes;
+        self.layer_passes += other.layer_passes;
+        self.composite_passes += other.composite_passes;
         self.copies += other.copies;
         self.draws += other.draws;
         self.merged += other.merged;
@@ -121,6 +131,8 @@ thread_local! {
     static CENSUS: Cell<EncodeCensus> = const { Cell::new(EncodeCensus {
         passes: 0,
         pyramid_passes: 0,
+        layer_passes: 0,
+        composite_passes: 0,
         copies: 0,
         draws: 0,
         merged: 0,
@@ -156,6 +168,28 @@ fn update(f: impl FnOnce(&mut EncodeCensus)) {
         f(&mut census);
         cell.set(census);
     });
+}
+
+/// A render pass began for a layer's own content.
+///
+/// Counted in `passes` too: the total is the frame's cost and the split is which part of it.
+pub(crate) fn layer_pass() {
+    if enabled() {
+        update(|census| {
+            census.passes += 1;
+            census.layer_passes += 1;
+        });
+    }
+}
+
+/// A render pass began to composite a finished layer onto its parent.
+pub(crate) fn composite_pass() {
+    if enabled() {
+        update(|census| {
+            census.passes += 1;
+            census.composite_passes += 1;
+        });
+    }
 }
 
 /// A render pass began.

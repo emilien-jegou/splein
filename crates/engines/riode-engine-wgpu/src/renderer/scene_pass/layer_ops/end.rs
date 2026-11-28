@@ -82,7 +82,7 @@ impl<'a> ScenePassExecutor<'a> {
         let (parent, parent_ortho) = self.composite_frame(&open, paint)?;
         let parent_view = self.layers.parent_view(&self.gpu.persistent_view);
         let started = encode_census::timer();
-        encode_census::pass();
+        encode_census::composite_pass();
         // SAFETY: `enc` is exclusively borrowed for this call; the pass is closed before the
         // encoder is touched again, so it cannot outlive it.
         let begin = unsafe {
