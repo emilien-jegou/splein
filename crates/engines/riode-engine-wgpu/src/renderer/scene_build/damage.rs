@@ -96,23 +96,37 @@ fn paint_box(extent: &ResolvedRect) -> ResolvedRect {
 /// element's previous bounds depend on the diff, retained-layer bookkeeping and scroll shifts all
 /// landing together), and nothing measured said the repaint was the bottleneck. Repainting a
 /// viewport-sized chunk costs a fraction of a millisecond; a stale frame costs the product.
+///
+/// **Progress is counted in chunks, never in "the region changed", and that is the whole
+/// reason this is a worklist.** [`DamageRegion::push`] stores a rect as `(min_x, max_r −
+/// min_x)`, and re-deriving `right()` as `x + width` in `f32` can land one ulp *short* of the
+/// edge it was built from — around 0.0002 logical px for viewport-sized boxes. The chunk that
+/// was just pushed is then still not `contains_rect`-covered while `overlaps` still matches it,
+/// and since `push` is idempotent the identical bounds go in again on the next pass, forever:
+/// one core at 100 %, no allocation, no panic, no log line, the frame never finishes and the
+/// compositor offers to kill the window. Fractional card geometry makes it a coin flip, so
+/// `glass.scenario.heavy` at 20 cards stalled while 12 cards was clean.
+/// A chunk leaves the worklist on the first pass it is covered or pushed, and a pass that
+/// removes nothing has reached the fixpoint, so this cannot spin on rounding.
 pub(crate) fn expand_unclipped_rebuilds(scene: &Scene, damage: &mut DamageRegion) {
-    loop {
-        let mut grew = false;
-        for chunk in &scene.chunks {
-            if !reads_at_a_distance(chunk) {
-                continue;
-            }
+    let mut pending: Vec<usize> = (0..scene.chunks.len())
+        .filter(|&index| reads_at_a_distance(&scene.chunks[index]))
+        .collect();
+    while !pending.is_empty() {
+        let before = pending.len();
+        pending.retain(|&index| {
+            let bounds = scene.chunks[index].bounds;
             let known = damage.rects();
-            if known.iter().any(|rect| rect.contains_rect(&chunk.bounds)) {
-                continue;
+            if known.iter().any(|rect| rect.contains_rect(&bounds)) {
+                return false;
             }
-            if known.iter().any(|rect| rect.overlaps(&chunk.bounds)) {
-                damage.push(chunk.bounds);
-                grew = true;
+            if known.iter().any(|rect| rect.overlaps(&bounds)) {
+                damage.push(bounds);
+                return false;
             }
-        }
-        if !grew {
+            true
+        });
+        if pending.len() == before {
             return;
         }
     }
