@@ -220,6 +220,16 @@ impl WgpuRenderer {
         };
         let mut plan = crate::renderer::graph::FramePlan::new(self.gpu.target.0.max(1), self.gpu.target.1.max(1));
         let mut capture_share = crate::renderer::scene_pass::CaptureShare::new();
+        // What the frame wrote, as the retains read it: the damage rects *and* the clips a scroll
+        // shift moved. A shift is a write with no rect — the retained-pixel blit moves every pixel
+        // inside its clip — so a cache that only read `rects()` saw an untouched backdrop under a
+        // moved one (II.5.3).
+        let writes: Vec<ResolvedRect> = damage
+            .rects()
+            .iter()
+            .chain(damage.scroll_shifts().iter().map(|shift| &shift.clip))
+            .copied()
+            .collect();
         ScenePassExecutor {
             gpu: &self.gpu,
             pipes: &self.pipes,
@@ -235,7 +245,7 @@ impl WgpuRenderer {
             record: self.plan_recording,
             capture: &mut capture_share,
             capture_plan: Default::default(),
-            damage: damage.rects(),
+            damage: &writes,
         }
         .execute(&mut enc, load_op);
         if let Some((start, count)) = self.damage_tint.take() {

@@ -202,3 +202,38 @@ fn a_wider_damage_that_misses_the_card_still_reuses_it() {
         "a damage strip above the card rebuilt it: its capture rect is being read as the layer box"
     );
 }
+
+/// A scroll shift is a write with no rect: the retained-pixel blit moves *every* pixel inside its
+/// clip, so a card that sampled those pixels has a stale backdrop even though `damage.rects()` is
+/// empty. II.5.3 is that sentence applied to the cache, and the frame is otherwise identical to the
+/// reuse case above — same scene, no rect damage — so the only thing that can make it rebuild is the
+/// shift.
+#[test]
+fn a_scrolled_backdrop_invalidates_the_card() {
+    let mut harness = Harness::new();
+    let page = scene(0xE0E0E0);
+    harness.frame(&page, &damage((0.0, 0.0, WIDTH as f32, HEIGHT as f32)));
+
+    // The card's own box moves by eight pixels: nothing repaints, and the pixels under the card are
+    // not the pixels the retained composite was built from.
+    let mut shifted = DamageRegion::new();
+    shifted.push_scroll_shift(rect(CARD), Point::new(0.0, 8.0));
+    let (_, census) = harness.frame(&page, &shifted);
+    assert!(
+        census.materials > 0,
+        "the card was reused across a scroll shift that moved its backdrop"
+    );
+    assert!(
+        census.pyramid > 0,
+        "the card's level chain was not rebuilt across a scroll shift"
+    );
+
+    // Control: a shift whose clip is nowhere near the card writes nothing the card samples.
+    let mut elsewhere = DamageRegion::new();
+    elsewhere.push_scroll_shift(rect(CORNER), Point::new(0.0, 8.0));
+    let (_, census) = harness.frame(&page, &elsewhere);
+    assert_eq!(
+        census.materials, 0,
+        "a scroll shift outside the card's capture rebuilt it"
+    );
+}

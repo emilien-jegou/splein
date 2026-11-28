@@ -1014,12 +1014,20 @@ cascaded. Quadrature is always ≥ the union, so the wrong rule is merely wastef
 visually wrong, which is exactly the kind of error that survives until someone "optimizes" the
 damage by taking a max and ships a stale panel.
 
-**II.5.3 Invalidation is not revision.** `cached_hit` keys on `revision`/`scale_q16`/size, so a
-layer whose own content is unchanged but whose *backdrop* changed is a cache hit and is skipped.
-The key gains the version of the capture it samples — which the graph names explicitly, so this
-is a lookup rather than a new concept. Proof: the `damage_equals_full` scene, with the card
-retained. Retention is not reachable from the public `Scene` API, so this one is an in-crate test
-over `begin_cached_layer`.
+**II.5.3 Invalidation is not revision. — landed, and the bug was not the one named here.** The
+cache that could go stale is the *composite* one: it stores the host's pixels with the effect in
+them, so it is sound only while the pixels it sampled are unchanged. Both caches already asked the
+damage claim (`intersects_any(writes, capture)`) — and "a content hit skips the composite too" turned
+out to be false, because a reused *content* target still gets a fresh capture and a new composite
+(`begin_cached_layer` hands the layer its texture, `EndLayer` still runs). What was actually missing
+was `writes`: it was `damage.rects()`, and a **scroll shift is a write with no rect**. The retained
+pixel blit moves every pixel inside the shift's clip, so a card over scrolled content was a hit — its
+capture rect untouched by any rect — and showed the pre-scroll backdrop. `ScenePassExecutor` now
+reads the clips as writes too. Proof:
+`tests/retained_composite.rs::a_scrolled_backdrop_invalidates_the_card` — a frame whose only write is
+a shift over the card rebuilds it (effect draw and level chain both run) while the same frame with
+the shift far away still reuses it; the probe fails without the fix, which is how the claim was
+checked.
 
 **II.5.4 Then regional execution.** Once damage is correct outward, executing only damaged tiles
 is a scheduling constraint on the graph rather than a new mechanism: nodes whose region is empty
@@ -2407,7 +2415,6 @@ retired its own gate (see II.6). What follows starts at P1.
 | --- | --- | --- | --- |
 | P1 | II.3's two missing probes: `translated_scene_translates`, `pooled_equals_dedicated` | II.7.1 landed without its gate, and pooled reuse is unproven until the ledger says it happened | both probes green, one of them non-vacuous |
 | P1 | repair the two broken test modules — `riode-bench` and `riode-elements` | `cargo test --workspace` does not even compile today, so every gate named in this file is a `-p` invocation, and a whole crate's tests are dead weight until fixed. `riode-bench`: `report.rs:519` calls a `timeseries_frames` that no longer exists, `main.rs:6999/7009` call `treatment_action_values`/`counter_values` that never did, `recorder.rs:2612` passes 21 arguments to a `make_summary` that takes 1, and `paired_run_median_summary`/`metric_assessment` are called with 6 arguments where they take 4. `riode-elements`: `tests/{scroll_scene_probe,virtual_scroll_probe}.rs` call `.width()`/`.size()` on types that stopped having them | `cargo test --workspace` compiles and is green, and the gates in this file can then be named without a `-p` |
-| P1 | II.5.3 invalidation-is-not-revision | a retained backdrop reader is a cache hit on unchanged content and stale backdrop; this is the top correctness item | `damage_equals_full` with the card retained |
 | P1 | uniform-source seam (II.20.1), if its counter says the per-draw bind cost is real | it is the one refactor that would make immediates, bindless and instancing expressible | the counter first, then the seam, then the same frame |
 | P2 | II.4.2 the capture box as a fold | a surface/overlay backdrop reader still reads the snapshot's margin | a capture rect that equals the union of every phase's inset |
 | P2 | II.2.3 ledger + II.20 #4 allocator report | makes `alias` and the layer budget provable by a number | peak matches across two independent measurements |
