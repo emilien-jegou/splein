@@ -437,7 +437,7 @@ fn shadow_accumulate_layer(
 ) -> f32 {
     let distance = shadow_sd_round_box(point - offset.xy * dpr, half_size, radii);
     let sigma = max(offset.z * dpr, 0.0);
-    var layer_coverage = clamp(0.5 - distance, 0.0, 1.0);
+    var layer_coverage = sdf_coverage(distance);
     if (sigma > 0.0 && distance > 0.0) {
         layer_coverage = exp(-0.5 * distance * distance / (sigma * sigma));
     }
@@ -479,7 +479,7 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: ShadowUniforms)
 
     if (uniforms.params.z > 0.5) {
         let inside_distance = shadow_sd_round_box((*payload).local - center, content_size * 0.5, uniforms.radii * dpr);
-        let interior = clamp(0.5 - inside_distance, 0.0, 1.0);
+        let interior = sdf_coverage(inside_distance);
         coverage = interior * (1.0 - coverage);
     }
 

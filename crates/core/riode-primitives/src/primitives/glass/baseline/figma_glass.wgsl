@@ -219,8 +219,8 @@ fn pass_color(
     let half_size = vec2<f32>(geo.width, geo.height) * 0.5;
     let local = sample_pos - (vec2<f32>(geo.x, geo.y) + half_size);
     let d = glass_distance(local, geo, uniforms);
-    // One pixel of coverage, as the reference covers its outermost pixel fully.
-    let coverage = 1.0 - smoothstep(-0.5, 0.5, d);
+    // One device pixel of coverage, as the reference covers its outermost pixel fully.
+    let coverage = sdf_coverage(d);
     if (coverage <= 0.0) {
         return src_col;
     }

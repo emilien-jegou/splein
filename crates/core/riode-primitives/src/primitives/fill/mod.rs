@@ -7,7 +7,7 @@ use riode_elements_macros::ViewProps;
 
 pub const FILL_WGSL: &str = r#"
 fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
-    let coverage = clamp(0.5 - (*payload).dist, 0.0, 1.0);
+    let coverage = sdf_coverage((*payload).dist);
     let src = uniforms;
     
     // Premultiplied alpha blend over current payload color

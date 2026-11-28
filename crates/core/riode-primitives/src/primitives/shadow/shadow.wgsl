@@ -135,7 +135,7 @@ fn fs_main(in: Vout) -> @location(0) vec4<f32> {
     var alpha: f32;
     if (sigma <= 0.0) {
         let distance = sd_round_box(center_to_point, half_size, in.radii);
-        alpha = clamp(0.5 - distance, 0.0, 1.0);
+        alpha = sdf_coverage(distance);
     } else {
         // The signal is only non-zero in a limited range, so don't
         // waste samples.
@@ -170,7 +170,7 @@ fn fs_main(in: Vout) -> @location(0) vec4<f32> {
         let ohalf = in.obox.zw * 0.5;
         let ocenter = in.obox.xy + ohalf;
         let odist = sd_round_box(in.dpos - ocenter, ohalf, in.radii);
-        let interior = clamp(0.5 - odist, 0.0, 1.0);
+        let interior = sdf_coverage(odist);
         // Inverted occluder: darkness where the (blurred) lid does not
         // reach inside the cavity.
         final_alpha = interior * (1.0 - alpha);

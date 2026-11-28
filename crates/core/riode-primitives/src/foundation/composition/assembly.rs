@@ -17,6 +17,7 @@ pub(super) fn push_module_header(
     passes: &[&dyn Pass],
 ) -> usize {
     wgsl.push_str(prelude::PAYLOAD);
+    wgsl.push_str(edge_coverage::COVERAGE);
     wgsl.push_str(&prelude::lod_block());
     match phase {
         GroupPhase::Composite => wgsl.push_str(prelude::COMPOSITE_HEADER),

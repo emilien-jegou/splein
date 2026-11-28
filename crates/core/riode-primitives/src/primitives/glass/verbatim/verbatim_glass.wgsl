@@ -69,7 +69,7 @@ fn pass_color(
 
     // The depth is the exact field, the same distance the coverage is measured from.
     let d = vb_shape(local, half_size, radius, 2.0, 1.0);
-    let coverage = clamp(0.5 - d, 0.0, 1.0);
+    let coverage = sdf_coverage(d);
     if (coverage <= 0.0) {
         return src_col;
     }

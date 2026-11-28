@@ -55,6 +55,7 @@ fn capture_uv(abs_pos: vec2<f32>) -> vec2<f32> {
 
 "#;
 
+
 /// Surface and overlay phases: a generated quad over the element box, geometry only.
 pub(crate) const SURFACE_VERTEX: &str = r#"
 @group(0) @binding(0) var<uniform> geo: ElementGeo;

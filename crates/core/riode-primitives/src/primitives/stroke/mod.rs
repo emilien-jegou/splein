@@ -14,7 +14,7 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: StrokeUniforms)
 
     // Annulus / border distance: distance to the shape boundary (|d| - half_width)
     let d = abs((*payload).dist) - half_w;
-    let coverage = clamp(0.5 - d, 0.0, 1.0);
+    let coverage = sdf_coverage(d);
 
     let src = uniforms.color;
 

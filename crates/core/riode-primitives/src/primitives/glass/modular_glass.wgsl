@@ -167,7 +167,9 @@ fn glassSilhouette(px: vec2<f32>) -> ShadingCtx {
     g.halfMin = 0.5 * min(rc.z, rc.w);
     let d = outlineDistance(px);
     g.edge_dist = -d;
-    g.coverage = 1.0 - smoothstep(-0.75, 0.75, d);
+    // Half a pixel either side, which is this port's own softer edge: declared as a width so
+    // it is a choice rather than a magic range.
+    g.coverage = sdf_coverage_at(d, 1.5);
     g.n3 = vec3<f32>(0.0, 0.0, 1.0);
     g.path_length = 0.0;
     g.sample_point = px;

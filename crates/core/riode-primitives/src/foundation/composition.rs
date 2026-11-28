@@ -3,7 +3,7 @@
 mod imports {
     pub(super) use crate::primitives::blend::BLEND_LIBRARY_WGSL;
     #[cfg(test)]
-    pub(super) use crate::primitives::{Fill, Glass, Shape, Shadow, Squircle, Stroke};
+    pub(super) use crate::primitives::{Fill, Glass, GlassBackend, Shape, Shadow, Squircle, Stroke};
 }
 
 use self::imports::*;
@@ -307,7 +307,8 @@ fn passes_of<'a>(paint: &'a LayerPaint, phase: GroupPhase) -> Vec<&'a dyn Pass> 
     }
 }
 
-#[cfg(test)]
+#[path = "composition/edge_coverage.rs"]
+mod edge_coverage;
 #[path = "composition/test_support.rs"]
 mod test_support;
 
