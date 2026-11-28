@@ -72,3 +72,6 @@
 # Only the shader sources are needed to build; the analysis stays untracked.
 synthesis/*.md
 synthesis/wgpu/**/*.md
+
+# core dumps
+core.*

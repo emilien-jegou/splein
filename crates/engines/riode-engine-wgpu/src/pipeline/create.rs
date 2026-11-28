@@ -64,25 +64,27 @@ pub(crate) fn create_blit_pipeline(
     });
     let blit_pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("riode-wgpu-blit-pipe-layout"),
-        bind_group_layouts: &[blit_layout],
-        push_constant_ranges: &[],
+        bind_group_layouts: &[Some(blit_layout)],
+        immediate_size: 0,
     });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("riode-wgpu-blit-pipeline"),
         layout: Some(&blit_pipe_layout),
         vertex: wgpu::VertexState {
             module: &blit_shader,
-            entry_point: "vs_main",
+            entry_point: Some("vs_main"),
             compilation_options: Default::default(),
             buffers: &[],
         },
         fragment: Some(wgpu::FragmentState {
             module: &blit_shader,
-            entry_point: "fs_main",
+            entry_point: Some("fs_main"),
             compilation_options: wgpu::PipelineCompilationOptions {
-                constants: &std::collections::HashMap::from([
+                // Overridable constants are a slice of pairs now: the module declares what it
+                // can be specialised on, and the host stops owning a map to prove it.
+                constants: &[
                     (
-                        "SRGB_ENCODE".to_string(),
+                        "SRGB_ENCODE",
                         if crate::formats::encodes_for_display(swapchain_format) {
                             1.0
                         } else {
@@ -90,12 +92,12 @@ pub(crate) fn create_blit_pipeline(
                         },
                     ),
                     (
-                        "DITHER".to_string(),
+                        "DITHER",
                         if crate::formats::dither_enabled() { 1.0 } else { 0.0 },
                     ),
-                    ("RESAMPLE_RATIO".to_string(), f64::from(render_scale)),
-                    ("RESAMPLE_TAPS".to_string(), f64::from(resolve.taps())),
-                ]),
+                    ("RESAMPLE_RATIO", f64::from(render_scale)),
+                    ("RESAMPLE_TAPS", f64::from(resolve.taps())),
+                ],
                 ..Default::default()
             },
             targets: &[Some(wgpu::ColorTargetState {
@@ -111,7 +113,8 @@ pub(crate) fn create_blit_pipeline(
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
-        multiview: None,
+        multiview_mask: None,
+        cache: None,
     })
 }
 
@@ -119,7 +122,7 @@ struct PipelineDesc<'a> {
     label: &'static str,
     pipe_label: &'static str,
     shader: &'a wgpu::ShaderModule,
-    buffers: &'a [wgpu::VertexBufferLayout<'a>],
+    buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
     layouts: &'a [&'a wgpu::BindGroupLayout],
     format: wgpu::TextureFormat,
     blend: Option<wgpu::BlendState>,
@@ -135,23 +138,27 @@ fn build_pipeline(device: &wgpu::Device, desc: PipelineDesc<'_>) -> wgpu::Render
         format,
         blend,
     } = desc;
+    // The layout list became per-group optional: a group may be declared absent (a gap the
+    // shader does not use), which is what lets one pipeline serve backends with different
+    // binding surfaces.
+    let group_layouts = layouts.iter().map(|layout| Some(*layout)).collect::<Vec<_>>();
     let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some(pipe_label),
-        bind_group_layouts: layouts,
-        push_constant_ranges: &[],
+        bind_group_layouts: &group_layouts,
+        immediate_size: 0,
     });
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(label),
         layout: Some(&pipe_layout),
         vertex: wgpu::VertexState {
             module: shader,
-            entry_point: "vs_main",
+            entry_point: Some("vs_main"),
             compilation_options: Default::default(),
             buffers,
         },
         fragment: Some(wgpu::FragmentState {
             module: shader,
-            entry_point: "fs_main",
+            entry_point: Some("fs_main"),
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
                 format,
@@ -162,7 +169,8 @@ fn build_pipeline(device: &wgpu::Device, desc: PipelineDesc<'_>) -> wgpu::Render
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
-        multiview: None,
+        multiview_mask: None,
+        cache: None,
     })
 }
 
@@ -185,7 +193,7 @@ fn create_samplers(device: &wgpu::Device) -> (wgpu::Sampler, wgpu::Sampler, wgpu
         min_filter: wgpu::FilterMode::Linear,
         // Trilinear: a backdrop-reading stage picks a level, and a fractional one has to
         // blend its neighbours rather than snap to the sharper of the two.
-        mipmap_filter: wgpu::FilterMode::Linear,
+        mipmap_filter: wgpu::MipmapFilterMode::Linear,
         address_mode_u: wgpu::AddressMode::ClampToEdge,
         address_mode_v: wgpu::AddressMode::ClampToEdge,
         ..Default::default()
@@ -308,7 +316,7 @@ fn rect_pipeline(
             label: pipe.label,
             pipe_label: pipe.pipe_label,
             shader,
-            buffers: &[RectVertex::layout()],
+            buffers: &[Some(RectVertex::layout())],
             layouts: &[ortho_layout],
             format,
             blend: pipe.blend,
@@ -393,7 +401,7 @@ pub(crate) fn create_pipelines(
             label: "riode-wgpu-glyph-pipeline",
             pipe_label: "riode-wgpu-glyph-pipe-layout",
             shader: &glyph_shader,
-            buffers: &[GlyphVertex::layout()],
+            buffers: &[Some(GlyphVertex::layout())],
             layouts: &[&ortho_layout, &*glyph_layout],
             format: target_format,
             blend: Some(wgpu::BlendState::ALPHA_BLENDING),
@@ -415,7 +423,7 @@ pub(crate) fn create_pipelines(
             label: "riode-wgpu-image-pipeline",
             pipe_label: "riode-wgpu-image-pipe-layout",
             shader: &image_shader,
-            buffers: &[ImageVertex::layout()],
+            buffers: &[Some(ImageVertex::layout())],
             layouts: &[&ortho_layout, &*glyph_layout],
             format: target_format,
             blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
@@ -435,7 +443,7 @@ pub(crate) fn create_pipelines(
             label: "riode-wgpu-composite-pipeline",
             pipe_label: "riode-wgpu-composite-pipe-layout",
             shader: &composite_shader,
-            buffers: &[RectVertex::layout()],
+            buffers: &[Some(RectVertex::layout())],
             layouts: &[&ortho_layout, &filter_layout],
             format: target_format,
             blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),

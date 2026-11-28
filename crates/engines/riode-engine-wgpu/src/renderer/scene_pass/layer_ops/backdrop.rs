@@ -138,13 +138,13 @@ impl<'a> ScenePassExecutor<'a> {
         // encoder reference is live at this point.
         unsafe {
             (&mut *enc_ptr).copy_texture_to_texture(
-                wgpu::ImageCopyTexture {
+                wgpu::TexelCopyTextureInfo {
                     texture: parent_tex,
                     mip_level: 0,
                     origin: wgpu::Origin3d { x: sx, y: sy, z: 0 },
                     aspect: wgpu::TextureAspect::All,
                 },
-                wgpu::ImageCopyTexture {
+                wgpu::TexelCopyTextureInfo {
                     texture: &self.layers.backdrops[backdrop_slot].texture,
                     mip_level: 0,
                     origin: wgpu::Origin3d { x: dx, y: dy, z: 0 },

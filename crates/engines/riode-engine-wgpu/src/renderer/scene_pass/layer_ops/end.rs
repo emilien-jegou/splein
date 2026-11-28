@@ -90,6 +90,7 @@ impl<'a> ScenePassExecutor<'a> {
                 label: Some("riode-wgpu-composite-pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: parent_view,
+                    depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Load,
@@ -99,6 +100,7 @@ impl<'a> ScenePassExecutor<'a> {
                 depth_stencil_attachment: None,
                 occlusion_query_set: None,
                 timestamp_writes: None,
+                multiview_mask: None,
             })
         };
         // SAFETY: lifetimes are erased by design; the pass is dropped before submit.
@@ -211,6 +213,7 @@ impl<'a> ScenePassExecutor<'a> {
             (&mut *enc).begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("riode-wgpu-retained-restore"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                depth_slice: None,
                     view,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -221,6 +224,7 @@ impl<'a> ScenePassExecutor<'a> {
                 depth_stencil_attachment: None,
                 occlusion_query_set: None,
                 timestamp_writes: None,
+                multiview_mask: None,
             })
         };
         // SAFETY: lifetimes are erased by design; the pass is closed by the caller before the

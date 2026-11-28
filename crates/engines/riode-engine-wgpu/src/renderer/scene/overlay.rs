@@ -53,6 +53,7 @@ impl WgpuRenderer {
             label: Some("damage-overlay-pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &self.gpu.persistent_view,
+                depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Load,
@@ -62,6 +63,7 @@ impl WgpuRenderer {
             depth_stencil_attachment: None,
             occlusion_query_set: None,
             timestamp_writes: None,
+            multiview_mask: None,
         });
         pass.set_pipeline(&self.pipes.rect_tint_pipeline);
         pass.set_bind_group(0, &self.buffers.ortho_bg, &[ortho]);

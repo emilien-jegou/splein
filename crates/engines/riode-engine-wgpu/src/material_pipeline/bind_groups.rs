@@ -6,12 +6,15 @@
 /// view id: the entry still pointing at the retired view falls out of the cache rather than
 /// being handed to another layer's draw. That is what lets one cache serve every layer of a
 /// frame, where a cache keyed on the *shader* would pin one layer's snapshot onto the next.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct BindGroupKey {
-    layout: wgpu::Id<wgpu::BindGroupLayout>,
-    first: wgpu::Id<wgpu::TextureView>,
+    /// The resources themselves, not handles to them: `wgpu` 30 dropped `Id`/`global_id`, and its
+    /// handles compare and hash by the resource behind them, so owning a clone in the key is both
+    /// the identity and the guarantee that the key cannot outlive what it names.
+    layout: wgpu::BindGroupLayout,
+    first: wgpu::TextureView,
     /// The target of an effect group. `None` for the one-texture shape a capture binds.
-    second: Option<wgpu::Id<wgpu::TextureView>>,
+    second: Option<wgpu::TextureView>,
     /// The uniform block the group's dynamic offset indexes, or 0 when it has none.
     uniform_size: u64,
 }
@@ -20,8 +23,8 @@ impl BindGroupKey {
     /// A capture or accumulated group: one texture and the sampler.
     pub(super) fn single(layout: &wgpu::BindGroupLayout, view: &wgpu::TextureView) -> Self {
         Self {
-            layout: layout.global_id(),
-            first: view.global_id(),
+            layout: layout.clone(),
+            first: view.clone(),
             second: None,
             uniform_size: 0,
         }
@@ -35,9 +38,9 @@ impl BindGroupKey {
         uniform_size: usize,
     ) -> Self {
         Self {
-            layout: layout.global_id(),
-            first: src.global_id(),
-            second: Some(dst.global_id()),
+            layout: layout.clone(),
+            first: src.clone(),
+            second: Some(dst.clone()),
             uniform_size: uniform_size as u64,
         }
     }
@@ -103,7 +106,7 @@ impl BindGroupCache {
             self.evict_oldest();
         }
         self.groups.insert(
-            key,
+            key.clone(),
             Cached {
                 last_used: self.clock,
                 group,
@@ -118,7 +121,7 @@ impl BindGroupCache {
             .groups
             .iter()
             .min_by_key(|(_, cached)| cached.last_used)
-            .map(|(key, _)| *key)
+            .map(|(key, _)| key.clone())
         else {
             return;
         };

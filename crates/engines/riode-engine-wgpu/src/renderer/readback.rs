@@ -63,15 +63,15 @@ impl ReadbackBuffer {
             });
         resolve_into(&mut encoder, resolve);
         encoder.copy_texture_to_buffer(
-            wgpu::ImageCopyTexture {
+            wgpu::TexelCopyTextureInfo {
                 texture: &resolve.texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
-            wgpu::ImageCopyBuffer {
+            wgpu::TexelCopyBufferInfo {
                 buffer: buf,
-                layout: wgpu::ImageDataLayout {
+                layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(pitch as u32),
                     rows_per_image: Some(h),
@@ -90,13 +90,20 @@ impl ReadbackBuffer {
         slice.map_async(wgpu::MapMode::Read, move |r| {
             drop(tx.send(r));
         });
-        gpu.device.poll(wgpu::Maintain::Wait);
+        gpu.device
+            .poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: None,
+            })
+            .map_err(|e| BackendError::raster(format!("device poll failed: {e:?}")))?;
         rx.recv()
             .map_err(|_| BackendError::raster("readback map channel closed"))?
             .map_err(|e| BackendError::raster(format!("readback map failed: {e:?}")))?;
 
         let out = {
-            let mapped = slice.get_mapped_range();
+            let mapped = slice
+                .get_mapped_range()
+                .map_err(|e| BackendError::raster(format!("readback map failed: {e:?}")))?;
             let mut tight = vec![0u8; (w * h * 4) as usize];
             for y in 0..h as usize {
                 tight[y * w as usize * 4..(y + 1) * w as usize * 4]
@@ -214,6 +221,7 @@ fn resolve_into(encoder: &mut wgpu::CommandEncoder, resolve: &Resolve) {
         label: Some("riode-wgpu-readback-resolve"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
             view: &resolve.view,
+            depth_slice: None,
             resolve_target: None,
             ops: wgpu::Operations {
                 load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
@@ -223,6 +231,7 @@ fn resolve_into(encoder: &mut wgpu::CommandEncoder, resolve: &Resolve) {
         depth_stencil_attachment: None,
         occlusion_query_set: None,
         timestamp_writes: None,
+        multiview_mask: None,
     });
     pass.set_pipeline(&resolve.pipeline);
     pass.set_bind_group(0, &resolve.bind_group, &[]);

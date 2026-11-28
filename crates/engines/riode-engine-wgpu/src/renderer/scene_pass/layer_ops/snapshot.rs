@@ -65,6 +65,7 @@ impl<'a> ScenePassExecutor<'a> {
                     depth_stencil_attachment: None,
                     occlusion_query_set: None,
                     timestamp_writes: None,
+                    multiview_mask: None,
                 })
             };
             pass.set_pipeline(&self.pipes.mip_pipeline);
@@ -81,6 +82,7 @@ impl<'a> ScenePassExecutor<'a> {
 /// of it: every one of these passes writes each texel it owns.
 fn overwrite_attachment(view: &wgpu::TextureView) -> wgpu::RenderPassColorAttachment<'_> {
     wgpu::RenderPassColorAttachment {
+                depth_slice: None,
         view,
         resolve_target: None,
         ops: wgpu::Operations {

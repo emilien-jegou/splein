@@ -166,7 +166,7 @@ impl AtlasPage {
     pub(super) fn flush(&mut self, queue: &wgpu::Queue) {
         for upload in self.pending.drain(..) {
             queue.write_texture(
-                wgpu::ImageCopyTexture {
+                wgpu::TexelCopyTextureInfo {
                     texture: &self.texture,
                     mip_level: 0,
                     origin: wgpu::Origin3d {
@@ -177,7 +177,7 @@ impl AtlasPage {
                     aspect: wgpu::TextureAspect::All,
                 },
                 &upload.data,
-                wgpu::ImageDataLayout {
+                wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(upload.cw),
                     rows_per_image: Some(upload.ch),

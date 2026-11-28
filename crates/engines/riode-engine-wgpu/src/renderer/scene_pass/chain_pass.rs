@@ -59,6 +59,7 @@ pub(super) fn start_pass<'p>(
         (&mut *enc).begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("riode-wgpu-chain"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                depth_slice: None,
                 view,
                 resolve_target: None,
                 ops: wgpu::Operations {
@@ -69,6 +70,7 @@ pub(super) fn start_pass<'p>(
             depth_stencil_attachment: None,
             occlusion_query_set: None,
             timestamp_writes: None,
+            multiview_mask: None,
         })
     };
     encode_census::record(started, encode_census::start_pass_sink);

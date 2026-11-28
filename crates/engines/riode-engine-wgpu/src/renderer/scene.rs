@@ -253,6 +253,7 @@ impl WgpuRenderer {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("blit-pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                depth_slice: None,
                     view,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -263,6 +264,7 @@ impl WgpuRenderer {
                 depth_stencil_attachment: None,
                 occlusion_query_set: None,
                 timestamp_writes: None,
+                multiview_mask: None,
             });
             pass.set_pipeline(&self.pipes.blit_pipeline);
             pass.set_bind_group(0, &self.blit_bg, &[]);

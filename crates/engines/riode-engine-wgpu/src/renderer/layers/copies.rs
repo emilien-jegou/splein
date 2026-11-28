@@ -94,7 +94,7 @@ fn copy_texture(
     extent: (u32, u32),
 ) {
     encoder.copy_texture_to_texture(
-        wgpu::ImageCopyTexture {
+        wgpu::TexelCopyTextureInfo {
             texture: from.texture,
             mip_level: 0,
             origin: wgpu::Origin3d {
@@ -104,7 +104,7 @@ fn copy_texture(
             },
             aspect: wgpu::TextureAspect::All,
         },
-        wgpu::ImageCopyTexture {
+        wgpu::TexelCopyTextureInfo {
             texture: to.texture,
             mip_level: 0,
             origin: wgpu::Origin3d {

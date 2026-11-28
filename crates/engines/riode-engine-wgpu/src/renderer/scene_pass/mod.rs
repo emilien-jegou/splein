@@ -71,6 +71,7 @@ fn begin_scene_pass<'a>(
         (&mut *enc_ptr).begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("riode-wgpu-scene"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                depth_slice: None,
                 view,
                 resolve_target: None,
                 ops: wgpu::Operations {
@@ -81,6 +82,7 @@ fn begin_scene_pass<'a>(
             depth_stencil_attachment: None,
             occlusion_query_set: None,
             timestamp_writes: None,
+            multiview_mask: None,
         })
     };
     // SAFETY: lifetimes are erased by design; the pass is dropped before the
@@ -265,6 +267,7 @@ impl<'a> ScenePassExecutor<'a> {
                 label: Some("riode-wgpu-layer"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: layer_view,
+                    depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Load,
@@ -274,6 +277,7 @@ impl<'a> ScenePassExecutor<'a> {
                 depth_stencil_attachment: None,
                 occlusion_query_set: None,
                 timestamp_writes: None,
+                multiview_mask: None,
             })
         };
         // Every layer target is cleared, backdrop readers included: the

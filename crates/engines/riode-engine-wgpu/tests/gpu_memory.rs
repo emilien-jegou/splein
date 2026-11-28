@@ -26,10 +26,12 @@ fn context() -> Option<WgpuContext> {
 }
 
 /// Live texture objects wgpu has allocated for `backend` so far.
-fn wgpu_texture_allocs(instance: &wgpu::Instance, backend: wgpu::Backend) -> usize {
+fn wgpu_texture_allocs(instance: &wgpu::Instance) -> usize {
+    // The hub report is the whole instance's now: it used to be asked per backend, which was
+    // only ever a way to say "the one backend this instance has".
     instance
         .generate_report()
-        .map(|global| global.hub_report(backend).textures.num_allocated)
+        .map(|global| global.hub_report().textures.num_allocated)
         .unwrap_or(0)
 }
 
@@ -41,18 +43,17 @@ fn renderer_report_matches_wgpu_registry_counts() {
         return;
     };
     let instance = Arc::clone(&gpu.instance());
-    let backend = gpu.adapter_info().backend;
 
     // Counting starts once the context exists: report counts allocations
     // made from here on, so renderer differences are exactly what it counts.
-    let before = wgpu_texture_allocs(&instance, backend);
+    let before = wgpu_texture_allocs(&instance);
     let live_before = process_gpu_bytes();
     // The context booked its persistent target before this baseline; the
     // renderer only reports it.
     let target_bytes = gpu.persistent_bytes();
 
     let renderer = WgpuRenderer::new(gpu);
-    let after = wgpu_texture_allocs(&instance, backend);
+    let after = wgpu_texture_allocs(&instance);
 
     // The engine counts the persistent target, the atlas, and the scratch
     // texture; the driver must have seen them too.

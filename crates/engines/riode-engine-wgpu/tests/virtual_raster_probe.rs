@@ -115,8 +115,21 @@ fn shift_frame(renderer: &mut WgpuRenderer, shift: ScrollShift) {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("probe-shift"),
             });
+        // The shift ping-pongs through a scratch texture, as the engine's `copy_scroll` does:
+        // wgpu 30 rejects copying a subresource onto itself, and a same-texture shift is that.
+        let scratch = gpu.device().create_texture(&wgpu::TextureDescriptor {
+            label: Some("probe-shift-scratch"),
+            size: wgpu::Extent3d { width: sw as u32, height: sh as u32, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: gpu.persistent().format(),
+            usage: wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let extent = wgpu::Extent3d { width: copy_w as u32, height: copy_h as u32, depth_or_array_layers: 1 };
         enc.copy_texture_to_texture(
-            wgpu::ImageCopyTexture {
+            wgpu::TexelCopyTextureInfo {
                 texture: gpu.persistent(),
                 mip_level: 0,
                 origin: wgpu::Origin3d {
@@ -126,7 +139,22 @@ fn shift_frame(renderer: &mut WgpuRenderer, shift: ScrollShift) {
                 },
                 aspect: wgpu::TextureAspect::All,
             },
-            wgpu::ImageCopyTexture {
+            wgpu::TexelCopyTextureInfo {
+                texture: &scratch,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            extent,
+        );
+        enc.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &scratch,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyTextureInfo {
                 texture: gpu.persistent(),
                 mip_level: 0,
                 origin: wgpu::Origin3d {
@@ -136,11 +164,7 @@ fn shift_frame(renderer: &mut WgpuRenderer, shift: ScrollShift) {
                 },
                 aspect: wgpu::TextureAspect::All,
             },
-            wgpu::Extent3d {
-                width: copy_w as u32,
-                height: copy_h as u32,
-                depth_or_array_layers: 1,
-            },
+            extent,
         );
         gpu.queue().submit(Some(enc.finish()));
     }

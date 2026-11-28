@@ -16,23 +16,32 @@ impl WgpuRenderer {
             .surface
             .as_ref()
             .expect("render_frame requires a presentation surface");
+        // wgpu 30 returns the outcome as one enum instead of a `Result`, so the recovery arm is
+        // a match on the variants that mean "try again" rather than on an error type.
         let frame = match surface.get_current_texture() {
-            Ok(t) => t,
-            Err(
-                wgpu::SurfaceError::Outdated
-                | wgpu::SurfaceError::Lost
-                | wgpu::SurfaceError::Timeout,
-            ) => {
+            wgpu::CurrentSurfaceTexture::Success(t)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+            wgpu::CurrentSurfaceTexture::Outdated
+            | wgpu::CurrentSurfaceTexture::Lost
+            | wgpu::CurrentSurfaceTexture::Timeout => {
                 // Reconfigure and retry once. Timeout is often transient, but
                 // retrying is safe; doing so before touching the persistent
                 // target keeps scroll blits from being applied to a frame
                 // that never presents.
                 surface.configure(&self.gpu.device, &self.gpu.config);
-                surface
-                    .get_current_texture()
-                    .map_err(|e| BackendError::surface(format!("recovery failed: {e:?}")))?
+                match surface.get_current_texture() {
+                    wgpu::CurrentSurfaceTexture::Success(t)
+                    | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+                    other => {
+                        return Err(BackendError::surface(format!(
+                            "recovery failed: {other:?}"
+                        )))
+                    }
+                }
             }
-            Err(e) => return Err(BackendError::surface(format!("acquire failed: {e:?}"))),
+            other => {
+                return Err(BackendError::surface(format!("acquire failed: {other:?}")));
+            }
         };
 
         // Retained-pixel scroll moves belong to this acquired frame: if the
@@ -43,7 +52,7 @@ impl WgpuRenderer {
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         let renderer = self.render_scene_offscreen_inner(scene, base_color, damage, Some(&view))?;
-        frame.present();
+        self.gpu.queue.present(frame);
         Ok(renderer)
     }
 }

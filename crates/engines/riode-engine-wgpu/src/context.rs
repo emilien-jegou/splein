@@ -60,12 +60,24 @@ fn select_backends() -> Backends {
     }
 }
 
+/// The Vulkan loader is not thread-safe while it scans the installed ICDs: two threads creating
+/// an instance at the same time both `dlopen` the driver and one of them ends up calling through
+/// a half-filled table (seen as a SIGSEGV in `loader_scanned_icd_add`, e.g. a test suite opening
+/// two contexts in parallel). Instance creation happens once per context and never on the frame
+/// path, so serialising it costs nothing and removes the race.
+static INSTANCE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn create_instance() -> (Instance, Backends) {
     let backends = select_backends();
+    let _guard = INSTANCE_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    // Every field is spelled: wgpu 30 stopped giving `InstanceDescriptor` a `Default`, which is
+    // the whole point of it — a new knob is a compile error rather than a silent default.
     let instance = Instance::new(InstanceDescriptor {
         backends,
         flags: InstanceFlags::default() | InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER,
-        ..Default::default()
+        memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
+        backend_options: wgpu::BackendOptions::default(),
+        display: None,
     });
     (instance, backends)
 }
@@ -78,7 +90,7 @@ fn select_best_adapter(
     surface: Option<&Surface<'_>>,
     backends: Backends,
 ) -> Result<Adapter, String> {
-    let mut adapters: Vec<Adapter> = instance.enumerate_adapters(backends).into_iter().collect();
+    let mut adapters: Vec<Adapter> = pollster::block_on(instance.enumerate_adapters(backends));
 
     if adapters.is_empty() {
         return Err(
@@ -141,14 +153,14 @@ async fn create_device(adapter: &Adapter) -> Result<(Device, Queue), String> {
     let limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
 
     adapter
-        .request_device(
-            &DeviceDescriptor {
-                label: Some("riode-wgpu-device"),
-                required_features: wgpu::Features::empty(),
-                required_limits: limits,
-            },
-            None,
-        )
+        .request_device(&DeviceDescriptor {
+            label: Some("riode-wgpu-device"),
+            required_features: wgpu::Features::empty(),
+            required_limits: limits,
+            memory_hints: wgpu::MemoryHints::Performance,
+            trace: wgpu::Trace::Off,
+            experimental_features: wgpu::ExperimentalFeatures::disabled(),
+        })
         .await
         .map_err(|e| format!("Failed to create GPU device: {e:?}"))
 }
@@ -265,6 +277,7 @@ fn surface_configuration(
             alpha_mode,
             view_formats: vec![],
             desired_maximum_frame_latency: 2,
+            color_space: wgpu::SurfaceColorSpace::Srgb,
         },
         !formats_ready,
     )
@@ -280,6 +293,7 @@ fn headless_configuration(width: u32, height: u32) -> SurfaceConfiguration {
         alpha_mode: CompositeAlphaMode::Auto,
         view_formats: vec![],
         desired_maximum_frame_latency: 2,
+        color_space: wgpu::SurfaceColorSpace::Srgb,
     }
 }
 

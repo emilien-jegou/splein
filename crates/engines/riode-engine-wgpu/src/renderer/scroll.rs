@@ -79,7 +79,7 @@ fn copy_scroll(
         depth_or_array_layers: 1,
     };
     enc.copy_texture_to_texture(
-        wgpu::ImageCopyTexture {
+        wgpu::TexelCopyTextureInfo {
             texture: persistent,
             mip_level: 0,
             origin: wgpu::Origin3d {
@@ -89,7 +89,7 @@ fn copy_scroll(
             },
             aspect: wgpu::TextureAspect::All,
         },
-        wgpu::ImageCopyTexture {
+        wgpu::TexelCopyTextureInfo {
             texture: scratch,
             mip_level: 0,
             origin: wgpu::Origin3d { x: 0, y: 0, z: 0 },
@@ -98,13 +98,13 @@ fn copy_scroll(
         extent,
     );
     enc.copy_texture_to_texture(
-        wgpu::ImageCopyTexture {
+        wgpu::TexelCopyTextureInfo {
             texture: scratch,
             mip_level: 0,
             origin: wgpu::Origin3d { x: 0, y: 0, z: 0 },
             aspect: wgpu::TextureAspect::All,
         },
-        wgpu::ImageCopyTexture {
+        wgpu::TexelCopyTextureInfo {
             texture: persistent,
             mip_level: 0,
             origin: wgpu::Origin3d {
