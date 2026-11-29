@@ -2812,3 +2812,28 @@ Each was blocked on something small and checkable that the roadmap had been desc
 `lod` on a read, an extent on an allocation, a class on a pool. The estimates above are derivations
 from constants in the tree, and each names the gate that would turn it into a measurement, which is
 the convention II.19 and II.21 already hold themselves to.
+
+### II.22.4 What landed, and what is still open
+
+The three prerequisites the three subsections asked for are implemented; the rewrites they unblock
+are not, and this is the line between them.
+
+| Subsection | Status | Evidence in the tree |
+| --- | --- | --- |
+| II.22.1 recorder | **`lod` recorded, plan owns the chain schedule.** `capture_level` is `blur_lod`'s derivation on the host and `backdrop_mips` is its ceiling; `phase_lod` folds the chains a phase draws; a group names the capture it samples, so `FramePlan::levels_live` reports built-against-read and `Census`/`PlanCensus` carry `levels_built`/`levels_read`. `plan_chain` decides the groups and their targets and both the surface chain and the composite draw what it says | `graph/{node,plan,layers,liveness,dump}.rs`; `layer_ops/spec/{level,lod_tests}.rs`; `chain.rs`; `layer_ops/end.rs` |
+| II.22.2 snapshot | **Region-sized, class-pooled.** `capture_target` rounds the snapshot rect outward to `CAPTURE_CLASS = 64` on the parent's texel lattice and clips it to the parent; the copy fills the whole allocation, so `CaptureWindow` now carries the parent's texel *and* the capture's; the chain depth is capped by the allocation it is built in. A 300x200 card costs 0.78 MiB instead of 6.2, and the pool keeps eight shapes instead of four | `layer_ops/spec.rs` (`capture_target`, `capture_mips`), `spec/capture_tests.rs`, `layer_ops/backdrop/{window,backdrop}.rs`, `layers/ensure.rs` |
+| II.22.3 alias | **Measured, not yet spent.** `peak_live_bytes` takes one span per allocation — first touch to last read — and reports the peak overlap; `Census::bytes − peak_bytes` is what an aliasing allocator would give back. It is a number because packing is still the step after it | `graph/liveness.rs`, `liveness_tests.rs` |
+
+**Still open, in order.** (1) `dead` over the level liveness the plan now reports: it needs the
+executor to *build* the chain the plan declares instead of the depth the paint asks for, which is the
+inversion II.22.1 stops short of — the plan decides the schedule, but `ensure_layer_slot` still sizes
+the pool from the paint. (2) `cse` as a guard over equal nodes, whose value is the assertion rather
+than a saving. (3) `region`, still gated on II.5.4's unmeasured question. (4) `alias`, which packs
+into the class table II.22.2 now has.
+
+**What the numbers are now.** These are derivations from constants, not device measurements, with one
+exception: the enclosed-area figures in II.22.2 are arithmetic on `Rgba16Float`, and the frame-level
+saving has not been observed on a device. The instruments that would confirm it exist
+(`encode_census::target_rebuild` for pool churn, `Census`/`PlanCensus` for bytes and levels, the
+`plan.graph` trace line for the schedule) and `slot_sizing` / `shared_capture` are the integration
+tests that exercise them.
