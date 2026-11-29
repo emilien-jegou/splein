@@ -7,6 +7,7 @@ use super::gesture::{scroll_thumb, scroll_viewport_group};
 use super::view::{install_clamp, ClampArgs, ThumbArgs};
 use super::*;
 use crate::g;
+use crate::group::ChildSegment;
 use crate::view;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
@@ -24,11 +25,15 @@ use std::rc::Rc;
 
 const WINDOW_HYSTERESIS: usize = 4;
 
-/// Advances the window tracker once per tick. Runs during the react pass —
-/// before the drain — so a row window rebuilt here reconciles in the very
-/// same frame. `is_active` stays false: the tracker never forces redraws on
-/// its own; it only reacts when frames already exist (input, gestures,
-/// tickers). `advance` always keeps the registration alive.
+/// Advances the window tracker once per tick, before the commit that drains the write.
+///
+/// The half of the bargain that makes this land in the *same* frame is on the other side: the rows
+/// are a `ChildSegment::Dynamic`, so the window read happens inside a builder that the scheduler
+/// re-runs when it drains this write, not in a component body, which is only built once a commit.
+/// Read a window in a body and the rows arrive a frame late — that was the defect II.18.24 records.
+///
+/// `is_active` stays false: the tracker never forces redraws on its own; it only reacts when frames
+/// already exist (input, gestures, tickers). `advance` always keeps the registration alive.
 struct TrackerTicker(Rc<WindowTracker>);
 
 impl riode_core::reactive::ticker::Ticker for TrackerTicker {
@@ -339,8 +344,17 @@ pub fn VirtualScrollView(
         },
     );
 
-    let (start, end) = window.get();
-    let rows = build_rows(start, end, direction, row_size, &row);
+    // The rows are a deferred segment, not a value built here: the scheduler re-runs this builder
+    // inside the subscriber that read the window, in the commit that drained the window's write, so
+    // a jump renders the rows it jumped to in the frame that jumped. Built eagerly in this body the
+    // rows would be one frame behind the offset and the viewport would be blank for that frame.
+    let rows = ChildSegment::Dynamic(Rc::new({
+        let row = row.clone();
+        move || {
+            let (start, end) = window.get();
+            build_rows(start, end, direction, row_size, &row)
+        }
+    }));
     let total_extent = len as f32 * row_size;
     let viewport_children = build_virtual_viewport(VirtualViewport {
         direction,
@@ -475,7 +489,7 @@ struct VirtualViewport<'a> {
     direction: Direction,
     offset: Signal<f32>,
     content_ref: &'a ElementRef,
-    rows: Vec<Element>,
+    rows: ChildSegment,
     total_extent: f32,
     sticky: Option<Element>,
     scrollbar: Scrollbar,
@@ -496,14 +510,15 @@ fn build_virtual_viewport(args: VirtualViewport<'_>) -> Vec<Element> {
     let content_group = match direction {
         Direction::Vertical => view! {
             <g absolute=true isolate_children=true col scroll_offset_y={offset}
-                w={Size::Percent(1.0)} h={total_extent} bind_ref={content_ref.clone()}>{rows}</g>
+                w={Size::Percent(1.0)} h={total_extent} bind_ref={content_ref.clone()} />
         },
         Direction::Horizontal => view! {
             <g absolute=true isolate_children=true row scroll_offset_x={offset}
-                h={Size::Percent(1.0)} w={total_extent} bind_ref={content_ref.clone()}>{rows}</g>
+                h={Size::Percent(1.0)} w={total_extent} bind_ref={content_ref.clone()} />
         },
     };
-    let mut viewport_children = vec![content_group.into_element()];
+    let content_group = content_group.child_segments(vec![rows]).into_element();
+    let mut viewport_children = vec![content_group];
     if let Some(pinned) = sticky {
         viewport_children.push(view! { <g absolute=true>{pinned}</g> }.into_element());
     }

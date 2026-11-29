@@ -42,7 +42,6 @@ impl SceneSink for Probe {
 }
 
 #[test]
-#[ignore = "the row window rebuilds one frame after the offset write, so rows outside the initial window are culled for that frame — roadmap II.18.24"]
 fn virtual_scroll_rows_and_thumb() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();
@@ -315,7 +314,6 @@ fn virtual_scroll_sweep_stability() {
 }
 
 #[test]
-#[ignore = "the row window rebuilds one frame after the offset write, so rows outside the initial window are culled for that frame — roadmap II.18.24"]
 fn virtual_scroll_thumb_drag_lands_every_frame() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     runtime.borrow_mut().begin_build_window();

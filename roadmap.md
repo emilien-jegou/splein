@@ -2258,27 +2258,34 @@ site.
    frame. Fixed by storing the id first; the ordering is the assertion, and the probe that caught it
    (`records_markers_frames_and_summary_without_losing_queued_records`) asserts `frame_id == 7` on
    the frame that presented.
-2. **Virtual scroll's window rebuild lands one frame after the offset write.** Measured, not
-   inferred. `RIODE_TRACE_FRAME=1` on `virtual_scroll_thumb_drag_lands_every_frame` shows a single
-   frame in which `virtual.window action=update … needed=4166..4170 current=0..30 requested=4151..4185`
-   is followed by `layout recomputed=3 cached=30` — three nodes, none of them rows — and then a
-   compile in which every row node is `reason=offscreen-settled` at `y = -149965…`, i.e. the *old*
-   rows 0..30 under the new offset. The needed rows are built in the next commit, which is one frame
-   of blank viewport. The offset is applied at the same time, so the symptom is identical in both
-   probes: `s=360` renders (rows 10..14 happen to sit inside the initial window 0..30), `s=3600`
-   renders nothing. The window write comes from `TrackerTicker::advance`, which the virtual view
-   documents as running "during the react pass — before the drain — so a row window rebuilt here
-   reconciles in the very [frame]"; the trace says the rebuild is not in that commit. Two honest
-   readings, both fixable and both in the reactive commit, not in the element: the write must be
-   applied before the component flush of the frame it belongs to, or the window must be derived
-   during the build from `offset.get()` and the viewport rect so no queued write stands between the
-   scroll and its rows. Which one is right depends on whether a ticker write is *meant* to be seen by
-   the commit that advanced it — that is the question to answer first, and it is a runtime question,
-   so it is filed as its own P1 row rather than guessed at here.
+2. **Virtual scroll's window rebuild landed one frame after the offset write — fixed.** Measured,
+   not inferred. `RIODE_TRACE_FRAME=1` on `virtual_scroll_thumb_drag_lands_every_frame` showed a
+   single frame in which `virtual.window action=update … needed=4166..4170 current=0..30
+   requested=4151..4185` was followed by `layout recomputed=3 cached=30` — three nodes, none of them
+   rows — and then a compile in which every row node was `reason=offscreen-settled` at `y = -149965…`,
+   i.e. the *old* rows 0..30 under the new offset. The needed rows were built one commit later, which
+   is one frame of blank viewport, and it is why the probes read `s=360` fine (rows 10..14 happen to
+   sit inside the initial window 0..30) and `s=3600` empty.
 
-Both probes are `#[ignore]`d with that reason rather than deleted or weakened: the assertions are
-the specification of the behaviour, and `cargo test --workspace` is green again, so a *new* failure
-means something new.
+   The ticker was never the problem: `advance_clock` runs it before `commit_frame`, and `commit_frame`
+   drains the dirty subscribers before it lays out. The rows were. They were built **eagerly in the
+   component body**, from `window.get()`, so the read subscribed the component — and a component body
+   is not one of the things the drain re-runs within a commit. The framework already has the right
+   shape for this: a `ChildSegment::Dynamic` builder is flattened at reconcile time under
+   `Observer::Subscriber` (`group_def`'s "deferred segments flatten HERE, outside any component
+   body"), and `Scheduler::apply_node_binding` re-runs it inside
+   `rebuild_segments()` whenever the drained flags carry `MEASURE|LAYOUT` — which a group with a
+   dynamic segment always registers (`has_dyn_measure`).
+
+   So the rows became a deferred segment that reads `window.get()` inside the builder. The same frame
+   now reports `glyphs=34 glyph_rows=[4166..4170]` for a 150 000 px jump, `[8333..8337]` for the next,
+   and so on to `[41666..41670]` — every stop correct in the frame that moved there, which is exactly
+   what both probes assert. The lesson worth keeping: a value read in a component body is a
+   *frame-late* dependency; a value read in a children builder is a *same-frame* one. Anything that
+   reshapes a list from a signal written outside the build belongs in a builder.
+
+Neither probe is ignored: they were left failing with the defect named, and they now run and pass,
+which is what makes them worth keeping.
 
 ## II.17 Codebase analysis behind this plan
 
@@ -2619,7 +2626,7 @@ read for what it is — P1 is proof and repair, P2 and P3 are the visible remain
 | --- | --- | --- | --- |
 | P1 | II.3's two missing probes: `translated_scene_translates`, `pooled_equals_dedicated` | II.7.1 landed without its gate, and pooled reuse is unproven until the ledger says it happened | both probes green, one of them non-vacuous |
 | P1 | ~~repair the two broken test modules — `riode-bench` and `riode-elements`~~ | **Landed, II.18.24:** `cargo test -p riode-bench` 16 + 54 green, `-p riode-elements` 18 + 1 + 3 green, and the fixtures now sit against the signatures that exist (`make_summary` takes a `&Writer`, `timeseries_frames_view` a typed `&SummaryView`, the policy-carrying paired/assessment calls, the session-backed treatment and counter reads) instead of the ones they were written against. The metadata fixture round-trips through `MetadataView` where it is written, so schema drift breaks next to it. Two defects it exposed: a `first_render` milestone stamped with the previous frame (fixed), and virtual scroll's window rebuild landing a frame late (the row below) | **`cargo test --workspace` minus the cdylib examples and the bench bins** is green: 69 test binaries, 0 failures. Those 19 packages cannot have a test harness at all — `cargo test --workspace` verbatim dies with "cannot satisfy dependencies so `std` only shows up once", because a test harness for a cdylib (the 16 `examples/*` UI modules) or for a bin that links `riode-shared` as a dylib (the three `bench/*` bins) demands a static std that the dylib already owns. The exclusions are the price of the one-shared-image invariant, not a hole: `cargo test -p riode-bench -p riode-elements -p riode-core -p riode-primitives -p riode-shared -p riode -p riode-engine-wgpu` covers every crate that has a test at all |
-| P1 | virtual scroll's window rebuild lands one frame after the offset write | **Measured, II.18.24:** `RIODE_TRACE_FRAME=1` shows `virtual.window action=update … requested=4151..4185` then `layout recomputed=3 cached=30` then a compile where every row node is `reason=offscreen-settled` at `y≈-149965` — the old rows 0..30 under the new offset, so the needed rows are built one commit later and the viewport is blank for a frame. Same cause in both probes: `s=360` renders only because rows 10..14 sit inside the initial window. Two candidate fixes, both in the reactive commit rather than the element: apply the ticker's write before the frame's component flush, or derive the window during the build from `offset.get()` and the viewport rect. Answer "should a ticker write be seen by the commit that advanced it?" first | a deep scroll jump renders its rows in the frame that moved it, and both ignored probes run |
+| P1 | ~~virtual scroll's window rebuild lands one frame after the offset write~~ | **Landed, II.18.24.** Not a ticker-ordering bug, as the first reading suggested: the ticker already ran before `commit_frame`, and the drain runs before layout. The rows were built eagerly in the component body, and a component body is not something the drain re-runs inside a commit — so the read of `window` was a frame-late dependency. They are a `ChildSegment::Dynamic` now, which `Scheduler::apply_node_binding` re-runs through `rebuild_segments()` inside the subscriber that read the window, with the `MEASURE|LAYOUT` flags a group carrying a dynamic segment always registers. Measured after: a 150 000 px jump reports `glyph_rows=[4166..4170]` in the frame that jumped, and each of the ten drag steps lands its own window (`[8333..8337]`, `[12500..12504]`, … `[41666..41670]`) | both probes run and pass (`--test virtual_scroll_probe` 5/5), and `cargo check --workspace` is clean |
 | P1 | uniform-source seam (II.20.1), if its counter says the per-draw bind cost is real | it is the one refactor that would make immediates, bindless and instancing expressible | the counter first, then the seam, then the same frame |
 | — | ~~bindless page lanes (II.20.1)~~ | **Measured and refused, II.20.1:** seven draws saved on an eight-image frame, none on a glass frame, against two features, a raised limit and a fallback path. The counter stays wired (`texture_blocked`) and reopens it from a number | measured |
 | P3 | ~~II.7 leftovers: ratios past 4×~~ | **Landed.** The ceiling was two constants and a guard, not a wider shader: `Resample::MAX_TAPS` 6 → 9, and `MAX_RATIO` (8.0) derived from it so the refusal reads its own ceiling instead of the literal `4.0` it used to compare against. The box now averages nine texels per axis, which is what an 8× footprint covers. Gated by the frame test's 2×/4×/**8×** arms on the same seam average, and by the guard test now honouring `5.0` and `8.0` and refusing `8.5`. Cost, stated: 81 `textureLoad`s per destination pixel at nine taps, paid only by a target that declares such a ratio | seam average within 3 codes of 1:1 at 8× |
