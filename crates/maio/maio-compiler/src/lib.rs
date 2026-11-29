@@ -66,14 +66,18 @@ impl ProcessorRegistry {
 
 #[derive(Clone)]
 pub struct Compiler {
+    root: PathBuf,
     out_dir: PathBuf,
     jobs: Option<usize>,
     registry: ProcessorRegistry,
 }
 
 impl Compiler {
-    pub fn new(out_dir: PathBuf, registry: ProcessorRegistry) -> Self {
+    /// `root` is the workspace the journal belongs to: tasks record
+    /// workspace-relative source paths, so reading one needs the same root.
+    pub fn new(root: PathBuf, out_dir: PathBuf, registry: ProcessorRegistry) -> Self {
         Self {
+            root,
             out_dir,
             jobs: None,
             registry,
@@ -127,8 +131,11 @@ impl Compiler {
     fn process_task(&self, id: &AssetId, task: &AssetTask) -> Result<Compiled, CompilerError> {
         let started = Instant::now();
         let source_bytes = match &task.source {
-            AssetSource::Path { path, .. } => std::fs::read(path)
-                .map_err(|e| CompilerError::Source(format!("{}: {e}", path.display())))?,
+            AssetSource::Path { path, .. } => {
+                let abs = self.root.join(path);
+                std::fs::read(&abs)
+                    .map_err(|e| CompilerError::Source(format!("{}: {e}", abs.display())))?
+            }
             AssetSource::Inline(bytes) => bytes.clone(),
         };
 

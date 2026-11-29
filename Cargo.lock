@@ -2098,6 +2098,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "maio-macro-support"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "maio",
+ "maio-core",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "maio-macros"
+version = "0.1.0"
+dependencies = [
+ "maio-macro-support",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "mask_lab"
 version = "0.2.0"
 dependencies = [
@@ -3284,6 +3305,7 @@ dependencies = [
  "parley",
  "riode-core",
  "riode-elements-macros",
+ "riode-elements-tasks",
  "riode-macros",
  "riode-property-schema",
  "rustc-hash 2.1.3",
@@ -3297,18 +3319,25 @@ dependencies = [
 name = "riode-elements-macros"
 version = "0.2.0"
 dependencies = [
- "blake3",
  "image",
- "maio",
- "maio-core",
+ "maio-macro-support",
  "proc-macro2",
  "quote",
  "resvg",
+ "riode-elements-tasks",
  "riode-property-schema",
  "rstml",
- "serde",
  "syn 2.0.119",
  "tiny-skia",
+]
+
+[[package]]
+name = "riode-elements-tasks"
+version = "0.2.0"
+dependencies = [
+ "maio-core",
+ "maio-macros",
+ "serde",
 ]
 
 [[package]]

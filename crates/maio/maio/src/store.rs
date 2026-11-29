@@ -1,4 +1,4 @@
-// Responsibility: The .maiodb store: lock-guarded open, register, complete, and snapshot.
+// Responsibility: The .maiodb store: lock-guarded open, freshness-aware register, complete, and snapshot.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -20,10 +20,20 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    /// Tasks whose artifact is missing or was baked from different source bytes.
+    ///
+    /// Source content is not part of an asset id, so a stale artifact is the
+    /// normal state after editing a file: the task keeps its identity and the
+    /// recorded source hash is what decides whether a re-bake is owed.
     pub fn pending(&self) -> Vec<(AssetId, &AssetTask)> {
         self.tasks
             .iter()
-            .filter(|(id, _)| !self.artifacts.contains_key(id))
+            .filter(|(id, task)| match self.artifacts.get(id) {
+                Some(meta) => task
+                    .source_content_hash()
+                    .is_some_and(|hash| hash != meta.source_hash),
+                None => true,
+            })
             .map(|(id, task)| (*id, task))
             .collect()
     }
@@ -36,6 +46,7 @@ impl Snapshot {
 #[derive(Debug, Clone)]
 pub struct Maiodb {
     path: PathBuf,
+    root: Option<PathBuf>,
     sync: bool,
 }
 
@@ -49,12 +60,23 @@ impl Maiodb {
         })?;
         Ok(Self {
             path: dir.join(MANIFEST),
+            root: Some(ws_root),
             sync: false,
         })
     }
 
     pub fn at_manifest(path: PathBuf) -> Self {
-        Self { path, sync: false }
+        Self {
+            path,
+            root: None,
+            sync: false,
+        }
+    }
+
+    /// Workspace root the journal was opened against, for resolving the
+    /// workspace-relative source paths tasks are recorded with.
+    pub fn workspace_root(&self) -> Option<&Path> {
+        self.root.as_deref()
     }
 
     pub fn set_sync(&mut self, sync: bool) {
@@ -65,6 +87,12 @@ impl Maiodb {
         &self.path
     }
 
+    /// Record a task and return its identity.
+    ///
+    /// A re-registration is appended only when the bake actually changed: same
+    /// id but newer source bytes, different payload, or a new spec revision.
+    /// Re-expanding an untouched macro therefore costs a replay and no write,
+    /// which is what keeps the journal bounded by the number of call sites.
     pub fn register(&self, task: &AssetTask) -> Result<AssetId> {
         let id = task.compute_id(MAIO_VERSION);
 
@@ -73,8 +101,9 @@ impl Maiodb {
         if replayed.torn.is_some() {
             journal::truncate(&self.path, replayed.len)?;
         }
-        let state = snapshot_of(&replayed);
-        if !state.tasks.contains_key(&id) {
+        let known = snapshot_of(&replayed);
+        let unchanged = known.tasks.get(&id).is_some_and(|prev| prev.matches_bake(task));
+        if !unchanged {
             journal::append(
                 &mut file,
                 &Record::Register {

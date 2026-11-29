@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use super::raster::ImageProcessor;
-use super::task::IMAGE_KIND;
 use maio_core::AssetId;
 use riode_core::scene::image::ImageSource;
+use riode_elements_tasks::IMAGE_KIND;
 
 static IN_FLIGHT: Mutex<Option<HashSet<AssetId>>> = Mutex::new(None);
 
@@ -39,9 +39,12 @@ fn dev_load_source(base_dir: &Path, asset_id: AssetId) -> Option<ImageSource> {
     let db = maio::Maiodb::open_workspace(base_dir).ok()?;
     let snap = db.snapshot().ok()?;
     let task = snap.tasks.get(&asset_id)?;
-    let source_path = task.source_path()?;
+    // Tasks record workspace-relative sources, so the read is rooted at the
+    // workspace, not at whichever crate happened to call in.
+    let root = db.workspace_root().unwrap_or(base_dir);
+    let source_path = task.source_abs(root)?;
 
-    let img = image::open(source_path).ok()?;
+    let img = image::open(&source_path).ok()?;
     let mut rgba = img.into_rgba8();
     for pixel in rgba.as_chunks_mut::<4>().0 {
         let a = pixel[3] as u32;
@@ -92,7 +95,8 @@ fn spawn_jit_bake(asset_id: AssetId, asset_dir: PathBuf, base_dir: PathBuf) {
             tracing::info!(id = %asset_id.short_hex(), "background JIT compiling image...");
             let mut registry = maio_compiler::ProcessorRegistry::new();
             registry.register(IMAGE_KIND, ImageProcessor);
-            let compiler = maio_compiler::Compiler::new(asset_dir, registry);
+            let root = db.workspace_root().unwrap_or(&base_dir).to_path_buf();
+            let compiler = maio_compiler::Compiler::new(root, asset_dir, registry);
             match maio_compiler::compile_and_commit(&db, &compiler, &[(asset_id, task.clone())]) {
                 Ok(rep) => {
                     for f in &rep.failed {

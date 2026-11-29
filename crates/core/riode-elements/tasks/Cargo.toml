@@ -1,0 +1,16 @@
+[package]
+name = "riode-elements-tasks"
+version = "0.2.0"
+edition = "2021"
+publish = false
+description = "Task specs shared verbatim by the element macros that register assets and the runtime processors that bake them"
+license = "OSL-3.0"
+readme = "README.md"
+
+[dependencies]
+maio-core = { path = "../../../maio/maio-core", version = "0.1.0" }
+maio-macros = { path = "../../../maio/maio-macros", version = "0.1.0" }
+serde = { workspace = true }
+
+[lints]
+workspace = true

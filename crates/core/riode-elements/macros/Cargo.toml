@@ -19,11 +19,10 @@ resvg = "0.42"
 tiny-skia = "0.11"
 image = { version = "0.25", default-features = true }
 
-# Asset engine
-maio = { path = "../../../maio/maio", version = "0.1.0" }
-maio-core = { path = "../../../maio/maio-core", version = "0.1.0" }
-serde = { workspace = true }
-blake3 = { workspace = true }
+# Asset engine: registration lives in the support crate so the same resolution,
+# sizing policy and journal append serve every consumer's proc macro.
+maio-macro-support = { path = "../../../maio/maio-macro-support", version = "0.1.0" }
+riode-elements-tasks = { path = "../tasks", version = "0.2.0" }
 
 [lints]
 workspace = true

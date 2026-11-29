@@ -1,7 +1,9 @@
 // Responsibility: Build-time asset pre-computation and host-side rasterization entry points.
 
+pub(crate) mod diagnostic;
 pub(crate) mod image;
 pub(crate) mod svg;
+pub(crate) mod track;
 pub(crate) mod util;
 
 #[allow(unused_imports)]

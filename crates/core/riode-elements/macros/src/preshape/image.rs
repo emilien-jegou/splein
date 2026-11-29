@@ -1,146 +1,95 @@
-// Responsibility: Macro AST lowering registering ImageTask into .maiodb with dependency anchors.
+// Responsibility: Macro AST lowering that registers an image task in .maiodb and emits its runtime handle.
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::{parse::Parser, punctuated::Punctuated, Lit, Token};
 
-use maio::Maiodb;
-use maio_core::{AssetSource, AssetTask, TaskSpec};
-use serde::{Deserialize, Serialize};
+use maio_macro_support::{fit_within, read_asset, register_task, resolve_asset};
+use riode_elements_tasks::ImageTask;
 
-use super::util::{empty_image_source, resolve_asset_path, warn_missing_asset, BakedAsset};
+use super::diagnostic::{input_span, warn};
+use super::track::{track_dependencies, track_intended};
+use super::util::{empty_image_source, BakedAsset};
 
-const IMAGE_KIND: &str = "image:rasterize";
-
-#[derive(Serialize, Deserialize)]
-struct MacroImageTask {
-    width: u32,
-    height: u32,
-}
-
-impl TaskSpec for MacroImageTask {
-    const KIND: &'static str = IMAGE_KIND;
-}
-
+/// Read, size, and register `rel_path`, returning the tokens that load the
+/// baked artifact at runtime.
+///
+/// The source is tracked as a build dependency of the expanding crate, so an
+/// edited or newly created file re-runs this expansion; the artifact itself is
+/// deliberately *not* tracked, because it does not exist until the baker has
+/// run and a crate cannot depend on its own output.
 pub(crate) fn bake_image(
     rel_path: &str,
     target_w: Option<f32>,
     target_h: Option<f32>,
+    span: proc_macro::Span,
 ) -> syn::Result<BakedAsset> {
-    let raw_path = resolve_asset_path(rel_path);
-    let full_path = std::fs::canonicalize(&raw_path).unwrap_or(raw_path);
-
-    let file_bytes = match std::fs::read(&full_path) {
-        Ok(bytes) => bytes,
-        Err(err) => {
-            warn_missing_asset("bake_image", rel_path, &full_path, &err);
-            let w = target_w.unwrap_or(1.0).round() as u32;
-            let h = target_h.unwrap_or(1.0).round() as u32;
-            return Ok(BakedAsset {
-                tokens: empty_image_source(w.max(1), h.max(1)),
-            });
+    let resolved = match resolve_asset(rel_path) {
+        Ok(resolved) => resolved,
+        Err(missing) => {
+            warn(span, &missing.to_string());
+            track_intended(&missing.intended);
+            return Ok(placeholder(target_w, target_h));
         }
     };
 
-    let (orig_w, orig_h) = match image::ImageReader::new(std::io::Cursor::new(&file_bytes))
-        .with_guessed_format()
-        .map_err(|e| e.to_string())
-        .and_then(|r| r.into_dimensions().map_err(|e| e.to_string()))
-    {
-        Ok((w, h)) => (w as f32, h as f32),
+    let asset = match read_asset(resolved) {
+        Ok(asset) => asset,
         Err(err) => {
-            warn_missing_asset(
-                "bake_image",
-                rel_path,
-                &full_path,
-                &std::io::Error::new(std::io::ErrorKind::InvalidData, err),
-            );
-            (1.0, 1.0)
+            warn(span, &format!("could not read `{rel_path}`: {err}"));
+            return Ok(placeholder(target_w, target_h));
         }
     };
 
-    let mut content_hash = [0u8; 16];
-    content_hash.copy_from_slice(&blake3::hash(&file_bytes).as_bytes()[..16]);
-
-    let (pw, ph) = calculate_dimensions(orig_w, orig_h, target_w, target_h);
-
-    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".into());
-    let db = Maiodb::open_workspace(std::path::Path::new(&manifest_dir)).map_err(|e| {
-        syn::Error::new(
-            proc_macro2::Span::call_site(),
-            format!("Failed to open workspace maiodb: {e}"),
-        )
-    })?;
-
-    let callsite = format!("{}:{}", rel_path, pw);
-    let source = AssetSource::Path {
-        path: full_path.clone(),
-        content_hash,
+    let Some(original) = original_size(asset.bytes()) else {
+        warn(span, &format!("`{rel_path}` is not a decodable image"));
+        track_intended(asset.abs());
+        return Ok(placeholder(target_w, target_h));
     };
-    let task = AssetTask::new(
-        source,
-        &MacroImageTask {
-            width: pw,
-            height: ph,
-        },
-        Some(callsite),
-    )
-    .map_err(|e| {
-        syn::Error::new(
-            proc_macro2::Span::call_site(),
-            format!("Task encoding failed: {e}"),
-        )
-    })?;
 
-    let asset_id = db.register(&task).map_err(|e| {
-        syn::Error::new(
-            proc_macro2::Span::call_site(),
-            format!("maio registration failed: {e}"),
-        )
-    })?;
+    let (width, height) = fit_within(original, (target_w, target_h));
+    let registration = register_task(&asset, &ImageTask { width, height }, span.into())
+        .map_err(|err| syn::Error::new(span.into(), format!("maio registration failed: {err}")))?;
 
-    let id_bytes = asset_id.as_bytes();
-    let path_str = full_path.to_string_lossy();
+    track_dependencies(&[asset.abs(), registration.manifest.as_path()]);
 
-    let tokens = quote! {
-        {
-            const _: () = { let _ = include_bytes!(#path_str); };
+    let id = registration.id.as_bytes();
+    Ok(BakedAsset {
+        tokens: quote! {
             ::riode::image::load_asset(
-                [#(#id_bytes),*],
-                #pw,
-                #ph,
+                [#(#id),*],
+                #width,
+                #height,
                 ::std::path::Path::new("target/assets"),
             )
-        }
-    };
-
-    Ok(BakedAsset { tokens })
+        },
+    })
 }
 
-fn calculate_dimensions(orig_w: f32, orig_h: f32, tw: Option<f32>, th: Option<f32>) -> (u32, u32) {
-    let (mut lw, mut lh) = match (tw, th) {
-        (Some(w), Some(h)) => (w, h),
-        (Some(w), None) => (w, (w * orig_h / orig_w).round()),
-        (None, Some(h)) => (((h * orig_w / orig_h).round()), h),
-        (None, None) => (orig_w, orig_h),
-    };
-
-    const MAX_TEX: f32 = 2048.0;
-    if lw > MAX_TEX || lh > MAX_TEX {
-        let factor = (MAX_TEX / lw).min(MAX_TEX / lh);
-        lw = (lw * factor).round();
-        lh = (lh * factor).round();
+fn placeholder(target_w: Option<f32>, target_h: Option<f32>) -> BakedAsset {
+    let (w, h) = fit_within((1.0, 1.0), (target_w, target_h));
+    BakedAsset {
+        tokens: empty_image_source(w, h),
     }
+}
 
-    ((lw.round() as u32).max(1), (lh.round() as u32).max(1))
+/// Natural size, read from the header rather than by decoding the payload.
+fn original_size(bytes: &[u8]) -> Option<(f32, f32)> {
+    image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()
+        .map(|(w, h)| (w as f32, h as f32))
 }
 
 pub(crate) fn include_image_impl(input: proc_macro::TokenStream) -> syn::Result<TokenStream2> {
+    let span = input_span(&input);
     let parser = Punctuated::<Lit, Token![,]>::parse_terminated;
     let args: Vec<Lit> = parser.parse(input)?.into_iter().collect();
     if args.len() != 3 {
         return Err(syn::Error::new(
-            proc_macro2::Span::call_site(),
+            span.into(),
             "expected include_image!(path, w, h)",
         ));
     }
@@ -163,6 +112,6 @@ pub(crate) fn include_image_impl(input: proc_macro::TokenStream) -> syn::Result<
         }
     };
     let (w, h) = (int_arg(&args[1], "width")?, int_arg(&args[2], "height")?);
-    let baked = bake_image(&path, Some(w as f32), Some(h as f32))?;
+    let baked = bake_image(&path, Some(w as f32), Some(h as f32), span)?;
     Ok(baked.tokens)
 }

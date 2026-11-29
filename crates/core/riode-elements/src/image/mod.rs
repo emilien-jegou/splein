@@ -2,7 +2,6 @@
 
 pub mod loader;
 pub mod raster;
-pub mod task;
 pub use crate::property_syntax::sizes::*;
 
 /// Literal syntax macro for the image `fit` property.
@@ -51,7 +50,7 @@ macro_rules! __riode_img_margin_prop {
 
 pub use loader::load_asset;
 pub use raster::ImageProcessor;
-pub use task::{ImageTask, IMAGE_KIND};
+pub use riode_elements_tasks::{ImageTask, IMAGE_KIND};
 
 use crate::config::ImageConfig;
 use riode_core::dsl::leaf::LeafProps;

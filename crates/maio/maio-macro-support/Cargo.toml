@@ -1,0 +1,19 @@
+[package]
+name = "maio-macro-support"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Expansion-time support for maio proc macros: asset resolution, source probing, journal registration"
+license = "OSL-3.0"
+readme = "README.md"
+
+[dependencies]
+maio = { path = "../maio", version = "0.1.0" }
+maio-core = { path = "../maio-core", version = "0.1.0" }
+blake3 = { workspace = true }
+syn = { version = "2", features = ["full"] }
+quote = "1"
+proc-macro2 = { version = "1", features = ["span-locations"] }
+thiserror = { workspace = true }
+
+[lints]

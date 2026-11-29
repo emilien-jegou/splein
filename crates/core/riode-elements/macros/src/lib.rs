@@ -1,6 +1,6 @@
 // Responsibility: Exports the element-owned asset and RSX proc-macro entry points.
 
-#![feature(proc_macro_diagnostic)]
+#![feature(proc_macro_diagnostic, proc_macro_tracked_env, proc_macro_tracked_path)]
 
 use proc_macro::TokenStream;
 use syn::{parse_macro_input, DeriveInput};

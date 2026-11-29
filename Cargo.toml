@@ -5,6 +5,7 @@ members = [
   "crates/core/rstml",
   "crates/core/riode-elements",
   "crates/core/riode-elements/macros",
+  "crates/core/riode-elements/tasks",
   "crates/core/riode-facade",
   "crates/core/riode-primitives",
   "crates/core/riode-core/macros",

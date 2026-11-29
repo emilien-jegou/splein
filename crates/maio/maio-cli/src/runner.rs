@@ -51,7 +51,7 @@ fn run_build(db: &Maiodb, root: &Path, args: BuildArgs) -> Result<(), Box<dyn st
 
     // Generic runner: registers any built-in or plugin processors
     let registry = ProcessorRegistry::new();
-    let mut compiler = Compiler::new(out_dir, registry);
+    let mut compiler = Compiler::new(root.to_path_buf(), out_dir, registry);
     if let Some(jobs) = args.jobs {
         compiler.set_jobs(jobs);
     }

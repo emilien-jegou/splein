@@ -25,6 +25,14 @@ impl AssetId {
         hasher.update(transform_params);
         hasher.update(&[0x01]);
         hasher.update(engine_version.as_bytes());
+        Self::seal(&hasher)
+    }
+
+    /// Truncate a finished hash to the 16-byte identity width.
+    ///
+    /// The truncation point lives here alone, so a new identity scheme cannot
+    /// disagree with [`Self::hash`] about how wide an `AssetId` is.
+    pub(crate) fn seal(hasher: &Hasher) -> Self {
         let mut bytes = [0u8; 16];
         bytes.copy_from_slice(&hasher.finalize().as_bytes()[..16]);
         Self::from_bytes(bytes)
