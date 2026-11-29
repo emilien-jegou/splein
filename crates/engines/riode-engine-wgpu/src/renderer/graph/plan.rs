@@ -54,7 +54,11 @@ pub(crate) struct FramePlan {
     /// Writes so far per resource: the version a read sees is `writes - 1`.
     writes: Vec<u16>,
     surface: ResourceId,
-    scratch: [ResourceId; 2],
+    /// One ping-pong pair per depth: index 0 is the surface chain's own, index `k` belongs to a
+    /// chain inside `k` open layers. Keyed by the same number the engine sizes its pools with
+    /// (`layers.stack.len()`), because one shared pair cannot describe an inner chain writing the
+    /// halves its outer chain is still reading.
+    scratch: Vec<[ResourceId; 2]>,
     /// The target each open layer draws into, by nesting depth. A chain writes the innermost.
     layers: Vec<ResourceId>,
 }
@@ -67,7 +71,7 @@ impl FramePlan {
             nodes: Vec::new(),
             writes: Vec::new(),
             surface: ResourceId(0),
-            scratch: [ResourceId(1), ResourceId(2)],
+            scratch: Vec::new(),
             layers: Vec::new(),
         };
         let spec = |role| ResourceSpec {
@@ -78,8 +82,7 @@ impl FramePlan {
             mips: 0,
         };
         plan.surface = plan.declare(spec(Role::Target));
-        plan.declare(spec(Role::Scratch));
-        plan.declare(spec(Role::Scratch));
+        plan.scratch_pair(0);
         plan
     }
 
@@ -174,13 +177,16 @@ impl FramePlan {
     /// group writes the phase's real target — which is what the runner does, recorded rather than
     /// reconstructed, so the plan cannot disagree with the frame it describes.
     pub(crate) fn record_group(&mut self, record: GroupRecord<'_>) {
+        // A split chain renders through the pair *at its own depth*; a fused one touches no
+        // scratch half, so it declares none.
+        let depth = self.layers.len();
         let target = match record.target {
             Target::Surface => self.innermost(),
-            Target::Scratch { parity } => self.scratch[usize::from(parity % 2)],
+            Target::Scratch { parity } => self.scratch_pair(depth)[usize::from(parity % 2)],
         };
         let mut reads = Vec::new();
         if record.group > 0 {
-            let previous = self.scratch[usize::from((record.group - 1) % 2)];
+            let previous = self.scratch_pair(depth)[usize::from((record.group - 1) % 2)];
             reads.push(Read {
                 resource: previous,
                 version: self.current(previous),
@@ -229,6 +235,36 @@ impl FramePlan {
                 .filter(|spec| spec.role != Role::Target)
                 .map(ResourceSpec::bytes)
                 .sum(),
+        }
+    }
+
+    /// The ping-pong pair a chain at `depth` renders through, declared on first use.
+    ///
+    /// Sized like the target that chain draws into, so a chain inside a half-sized layer halves
+    /// its halves with it — the engine sizes `ensure_scratch(depth, target)` the same way.
+    fn scratch_pair(&mut self, depth: usize) -> [ResourceId; 2] {
+        while self.scratch.len() <= depth {
+            let level = self.scratch.len();
+            let exemplar = *self.spec(self.chain_target(level));
+            let spec = ResourceSpec {
+                role: Role::Scratch,
+                ..exemplar
+            };
+            let halves = [self.declare(spec), self.declare(spec)];
+            self.scratch.push(halves);
+        }
+        self.scratch[depth]
+    }
+
+    /// The target a chain at `level` draws into: the surface, or the layer open at that depth.
+    ///
+    /// Distinct from `innermost`, which is the target of the chain being recorded *now*: a pair
+    /// declared for a depth the recorder walked past is still sized by that depth's own target.
+    fn chain_target(&self, level: usize) -> ResourceId {
+        if level == 0 {
+            self.surface
+        } else {
+            self.layers[level - 1]
         }
     }
 

@@ -2110,12 +2110,18 @@ the arithmetic looked like an off-by-one for a while, and a patch to "fix" it wo
    vertex emission versus hash and lookup? (C)
 2. Does avoiding a repaint actually buy anything measurable on this GPU at 1024x760, or is the whole
    partial-frame path worth less than the risk it carries? (C, then decide whether II.5.4 survives)
-3. How many captures does a real desktop overlay scene produce, and how many are equivalent? (E2)
+3. How many captures does a real desktop overlay scene produce, and how many are equivalent? **Answered
+   in II.18.19: keyed on pixels through `CaptureShare`, because the capture is surface-sized and the
+   shares are bounded by what has painted over those pixels since -- a parameter key would have had
+   to invent a union box the engine does not have.** (E2)
 4. Is the pyramid's extra allocated level (`mips + 1` allocated, `mips` built) ever read? **Answered
    by reading, in II.18.16: the level views are one-based, so `0..mips` builds levels `1..=mips` and
    the chain covers every lod a pass can ask for. The count is a sharp level 0 plus `mips` blurred
    levels — there is no unused level, and the question assumed an off-by-one that is not there.**
-5. What does a fused glass chain cost versus a materialised one when retention is in the loop? (F)
+5. What does a fused glass chain cost versus a materialised one when retention is in the loop?
+   **Answered in II.18.20: fusion changes what a rebuild costs, retention decides whether there is
+   one; on the building frame the fused chain issues 1 effect draw against 2, and on a corner repaint
+   both arms issue none.** (F)
 
 ### II.18.22 Release-build reference: the heavy glass scene, 20 cards
 
@@ -2472,9 +2478,17 @@ The layer stack and the capture are modelled now: `record_layer`/`record_layer_e
 target per depth (truncating on end, so a layer the engine skips -- a retained hit -- cannot leave
 the plan claiming a target that is not open), a chain writes the innermost one, and
 `record_capture` emits the snapshot `Copy` from the parent's target followed by one `Downsample`
-per level built, each reading the version below it. What is still absent, deliberately: the
-scratch pair is not per-depth, and nothing consumes the plan yet -- `dead`/`cse`/`region` rewrites
-and the census assertion per port are the next slices.
+per level built, each reading the version below it. What is still absent, deliberately:
+nothing consumes the plan yet -- `dead`/`cse`/`region` rewrites and the census assertion per port
+are the next slices. **The scratch pair is per depth now** (`graph/plan.rs::scratch_pair`), keyed by
+the same number the engine sizes its pools with (`layers.stack.len()`, `renderer/layers/ensure.rs`)
+and sized like the target that depth draws into. One shared pair described a frame the engine never
+runs: an inner chain writing the halves its outer chain is still reading. Declared on first use, so a
+fused chain -- which touches no scratch half -- declares no pair, and the census' transient bytes do
+not grow for a frame that never splits. Gate: three unit tests in `graph/tests.rs`
+(`a_split_chain_inside_a_layer_gets_a_pair_of_its_own`,
+`a_nested_chain_does_not_reuse_the_pair_above_it`,
+`a_fused_chain_declares_no_pair_of_its_own`).
 
 ### II.19 P2, as it lands
 

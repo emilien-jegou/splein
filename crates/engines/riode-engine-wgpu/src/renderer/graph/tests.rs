@@ -181,6 +181,78 @@ fn a_capture_sees_the_parent_layer_and_not_the_one_it_covers() {
 }
 
 #[test]
+fn a_split_chain_inside_a_layer_gets_a_pair_of_its_own() {
+    let mut plan = FramePlan::new(320, 200);
+    let outer = plan.census().bytes;
+    plan.record_layer(0, target(200, 120));
+    plan.record_group(raster(0, 2, Target::Scratch { parity: 0 }));
+    plan.record_group(raster(1, 3, Target::Surface));
+    let nodes = plan.nodes();
+    let half = nodes[0].writes[0].resource;
+    assert_eq!(
+        plan.spec(half).width,
+        200,
+        "the pair is sized like the layer the chain draws into, not the surface"
+    );
+    assert_eq!(
+        nodes[1].reads[0].resource, half,
+        "the last group continues the half its predecessor wrote, at this depth"
+    );
+    assert_eq!(nodes[1].reads[0].version, nodes[0].writes[0].version);
+    assert!(
+        plan.census().bytes > outer,
+        "a second pair is transient memory the frame really allocates"
+    );
+
+    // The depth-0 pair is untouched: the surface chain still has its own two halves.
+    plan.record_layer_end(0);
+    plan.record_group(raster(0, 2, Target::Scratch { parity: 0 }));
+    plan.record_group(raster(1, 1, Target::Surface));
+    let nodes = plan.nodes();
+    assert_eq!(
+        plan.spec(nodes[2].writes[0].resource).width,
+        320,
+        "after the layer closes, a split surface chain uses the surface-sized pair again"
+    );
+    assert_ne!(
+        nodes[2].writes[0].resource,
+        half,
+        "an inner chain's halves are not the outer chain's halves"
+    );
+}
+
+#[test]
+fn a_nested_chain_does_not_reuse_the_pair_above_it() {
+    let mut plan = FramePlan::new(320, 200);
+    plan.record_layer(0, target(300, 180));
+    plan.record_layer(1, target(200, 120));
+    plan.record_group(raster(0, 2, Target::Scratch { parity: 0 }));
+    plan.record_group(raster(1, 1, Target::Surface));
+    let inner = plan.nodes()[0].writes[0].resource;
+    plan.record_layer_end(1);
+    plan.record_group(raster(0, 2, Target::Scratch { parity: 0 }));
+    plan.record_group(raster(1, 1, Target::Surface));
+    let outer = plan.nodes()[2].writes[0].resource;
+    assert_ne!(inner, outer, "two depths, two pairs");
+    assert_eq!(plan.spec(inner).width, 200, "sized to the depth-2 target");
+    assert_eq!(plan.spec(outer).width, 300, "sized to the depth-1 target");
+}
+
+#[test]
+fn a_fused_chain_declares_no_pair_of_its_own() {
+    let mut plan = FramePlan::new(320, 200);
+    let before = plan.census().bytes;
+    plan.record_layer(0, target(200, 120));
+    plan.record_group(raster(0, 1, Target::Surface));
+    plan.record_layer_end(0);
+    assert_eq!(
+        plan.census().bytes,
+        before,
+        "a one-group chain never touches a scratch half, so no pair is declared for it"
+    );
+}
+
+#[test]
 fn a_layer_end_drops_every_depth_at_or_below_it() {
     let mut plan = FramePlan::new(320, 200);
     plan.record_layer(0, target(300, 180));
