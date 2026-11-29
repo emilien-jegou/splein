@@ -750,7 +750,9 @@ rather than against the prose. What it produced, in the order it was fixed:
    taps land on the snapshot's margin. The comment beside it names a `backdrop_outsets` API
    that does not exist in the tree. Either fold every chain's reach (a few lines) or make the
    declaration per-pass, which is what `Needs::backdrop` already is.
-2. **The snapshot should be region-sized, not surface-sized.** `capture_uv` already maps
+2. **The snapshot should be region-sized, not surface-sized** (costed in **II.22.2**: 8.17 MB per
+   capture at 1024x760 against 0.63 MB for a 300x200 card, same pass count, and the pool key is why
+   it is not a one-line change). `capture_uv` already maps
    absolute positions onto the region, so nothing needs the surface dimensions; a region-sized
    snapshot makes the chain, the copy and its margin proportional to the layer. Until then the
    margin is whatever the slot held, which is only safe because the reach covers the kernel
@@ -2480,7 +2482,9 @@ the plan claiming a target that is not open), a chain writes the innermost one, 
 `record_capture` emits the snapshot `Copy` from the parent's target followed by one `Downsample`
 per level built, each reading the version below it. What is still absent, deliberately:
 nothing consumes the plan yet -- `dead`/`cse`/`region` rewrites and the census assertion per port
-are the next slices. **The scratch pair is per depth now** (`graph/plan.rs::scratch_pair`), keyed by
+are the next slices (the missing `lod` edge, what each rewrite would remove, and why the
+ordering is `dead` then `cse` then `region` are costed in **II.22.1**). **The scratch pair is per
+depth now** (`graph/plan.rs::scratch_pair`), keyed by
 the same number the engine sizes its pools with (`layers.stack.len()`, `renderer/layers/ensure.rs`)
 and sized like the target that depth draws into. One shared pair described a frame the engine never
 runs: an inner chain writing the halves its outer chain is still reading. Declared on first use, so a
@@ -2659,4 +2663,152 @@ read for what it is — P1 is proof and repair, P2 and P3 are the visible remain
 | P3 | ~~rebuild the glass material packer (`pack_glass_wire`)~~ | **Retired on measurement: what the plugin consumes is a snapshot of a material model this engine no longer has**, not a serialisation of today's `Glass`. Read the two sides. `plugins/hyprland-plugin-riode/src/GlassOptics.cpp`'s `GlassU` needs `u_global` (shape count, dpr, light angle, opaque flag), `u_global2` (default smoothing, corner exponent, **high contrast**, **corner zone**), `u_opaque` (an opaque fill colour), `u_touch` (**touch x/y, glow, glow radius**), then per shape: rect, radius, corner exponent, fill scale, tint, **group index, opacity, press light**, **clip rect**, **extra blur sigma/taps**, plus **36 variant-constant vec4s**, **6 glow lobes + 6 glow colours + glow geometry** and an **outer rule carrying a spill length and a blend-mode id 0..15**. Today's `Glass` is seven optical handles and a backend selector — light angle, light intensity, refraction, depth, dispersion, frost, splay — for **one** shape, with no group, clip, glow, outer-spill, contrast or touch channel at all. So "run the glass pass and take its words" cannot produce that frame: the layouts are not the same data. A packer written anyway would be a second model with nothing to verify it against, in a plugin I cannot render or look at here. The channel stays where it is (blur region and shape hint live; material cleared) | the plugin's UBO is updated to the composition pass stream, **or** a material model is re-derived — both are product decisions with a C++ deliverable, so this is filed as the row below rather than burned down here |
 | P3 | **`riode-item-v1` shader channel**: the plugin holds no material model, only modules | **Landed end to end: the wire, the client, the producer and the compositor executor; what is missing is a frame.** Protocol v4 adds `set_stage` (module, uniform block, `ElementGeo` lanes, capture rect + ratio, backdrop need + sigma) and `clear_stages`; `set_glass`, `unset_glass`, `set_glass_stage` are documented as retired in version 4 and `set_effect` is superseded — the `EffectCtx` ABI they speak no longer exists here. `ElementGeoFrame::lanes()` is the single definition of the lane order for both draw paths and the wire. The plugin side is a shader runner: helper ABI 9 latches stages, `ItemHints` hands the plugin owned copies, `ShaderGlue` reflects the engine's layout (Ortho and ElementGeo blocks by struct name, content/backdrop on units 0/1, the module's own block on binding point 2) and derives its vertex stage from the module's own varying declarations, and the executor walks the stack over the capture in stack order. `GlassOptics.cpp`/`GlassOptics.hpp`, `GlassU` and the 799-word frame are gone | a frame on the developer's screen | Landed and gated: protocol v4 in both copies (pinned by `tests/protocol_sync.rs`, which also pins the bound version to the declared one); `ElementGeoFrame` with lane-position and safe-default tests; the plugin builds and links (`make -C plugins/hyprland-plugin-riode`); the composed-module → GLSL path verified by an actual link — `glslangValidator -l --validate-io` on a transpiled composite module plus the vertex the glue now derives passes, and renaming one varying fails with "no matching declaration for statically used input", so the check is sensitive. The producer landed: `riode-platform-wayland`'s `src/stage.rs` composes a paint into a stage stack with the engine's own composer (`compose_group`, `group_count`, `write_group_uniforms`, `ElementGeoFrame::lanes`, `GroupPhase`), one stage per fusion group, geo lanes = surface box and capture = surface box at ratio 1, and `OverlayConfig::backdrop: Option<LayerPaint>` feeds it through `HostConfig` into `upload_surface_hints`, which clears and re-sends the stack on each configure. Only the paint's **composite** chain rides the wire — its surface phase is the compositor's own content, and what the plugin cannot know is the effect over the backdrop — so the contract is `content` = previous stage's output (transparent first) and `backdrop` = parent snapshot at the widest sigma any pass in the stage asks for. Five unit tests cover the mapping; the composed module was transpiled and linked through the glue CLI and exposes exactly the two varyings the derived vertex declares, blocks `ElementGeo`/`Ortho`/`GroupUniforms` on points 0/1/2 and textures on units 0/1. **What remains is a frame**: no click on the developer's screen has yet shown the stack drawing, and that needs the developer, not a test |
 | P4 | DMA-BUF export, II.9 colour, II.11 materials | projects, not items: each is a section of its own once there is a product reason | an interface and a demo, not a commit |
-| P5 | II.2.3 ledger + II.20 #4 allocator report | **Partly here, and the part that landed is the part that makes an argument.** The capture ledger is counted and printed: `captures_copied` / `capture_joins` in `raster.end`, so pooled reuse is a measurement rather than a claim, and `allocate`/`release` account every transient (`report.rs`, gated by `allocations_account_and_release_bytes`) with `LayerPool::gpu_memory_report` summing the slots. What is still missing is the *alias* half: no pass packs non-overlapping versions into one texture yet (II.4.1), so there is nothing for a ledger to prove about it. Stays last on purpose, and stays open | `alias` lands, and the ledger can then name the reuse it claims |
+| P5 | II.2.3 ledger + II.20 #4 allocator report | **Partly here, and the part that landed is the part that makes an argument.** The capture ledger is counted and printed: `captures_copied` / `capture_joins` in `raster.end`, so pooled reuse is a measurement rather than a claim, and `allocate`/`release` account every transient (`report.rs`, gated by `allocations_account_and_release_bytes`) with `LayerPool::gpu_memory_report` summing the slots. What is still missing is the *alias* half: no pass packs non-overlapping versions into one texture yet (II.4.1), so there is nothing for a ledger to prove about it. **Costed in II.22.3**: it is the same size-class table the region-sized snapshot needs, and its ceiling is a fraction of the 30 MB the extent fix removes, which is why it stays last and stays open | `alias` lands, and the ledger can then name the reuse it claims |
+
+## II.22 The three next slices, costed and sourced
+
+Written because "the plan should become the driver", "region-sized snapshot" and "the alias half"
+were each carrying a claim but no arithmetic. What follows re-reads the tree for each one: what
+exists, what is missing, what the change buys *as a number*, why it is not a patch, and where every
+statement comes from. Numbers are derived from the code's own formulas (and say so where they are
+derivations rather than measurements — nothing here was run on a device).
+
+### II.22.1 `dead` / `cse` / `region`: a recorder, and the one edge that is missing
+
+**What exists.** `renderer/graph/` holds the IR the II.1 table asked for: `Node` (with `NodeKind`
+`Raster { phase, group }`, `Copy`, `Downsample { level }`), `Read`/`Write` carrying `(resource,
+version, region, lod)`, versioned `ResourceId`s with a `ResourceSpec { role, w, h, format, mips }`,
+`FramePlan`, `Census`, and `dump`. The recorder is wired at the two places a chain's groups are
+counted — `scene_pass/chain.rs:117` and `scene_pass/layer_ops/end.rs:277` — each of which computes
+`group_pass_counts` for the encoder *and* hands the same counts to `plan.record_chain`. Recording is
+gated on the trace (`if self.record`), so an untraced frame allocates one empty `FramePlan`.
+
+**Why it is a description and not a driver, precisely.** At both recording sites the encoder's own
+decision is made first and independently: `group_count`/`group_pass_counts` come from
+`riode_primitives`, `ensure_scratch(depth, open.target)` sizes the pair the chain will ping-pong
+through, `Batch::plan` decides the ops and their bounds, `DamagePlan` decides the region. The plan
+mirrors each of those; nothing reads it back. So a rewrite over the plan today would compute a
+smaller graph and the frame would still be encoded from the ops — which is why the rewrites are not
+sequenced before the plan is the thing the executor walks.
+
+**The missing edge, and it is one field.** II.1 says a node's edges carry their reason:
+`Sample { offset, lod }`. `Read.lod` exists (`graph/node.rs:31`) and is `None` at all three
+constructor sites (`graph/plan.rs:127`, `:144`, `:194`); no consumer reads it anywhere in the tree.
+`dead` cannot be written soundly without it: a capture's levels are built as a chain
+(`layer_ops/snapshot.rs:51` builds `mips` levels) and read by `textureSampleLevel`, so a level's
+liveness *is* the maximum lod some pass asks for. With every read at `None`, a dead-level analysis
+would have to guess — and the guess would delete a level a glass pass samples.
+
+**What each rewrite would remove, and the honest size of it.** The three are the standard
+render-graph worklist and each is a function `RenderGraph -> Option<RenderGraph>` provable on a graph
+literal with no GPU (II.1's own words):
+
+| Rewrite | What it can remove here | Size of the prize, from numbers already in this document |
+| --- | --- | --- |
+| `dead` | nodes whose output version nothing reads: a chain level no lod reaches, a capture whose composite is culled, a copy superseded by a join | level passes and their encode. II.8 measured a 24-card frame's encode as **layer open 556 µs + composite 556 µs + pyramids 397 µs** against 29 µs of effect draws — so the unit a `dead` level saves is one pyramid pass (~397 µs ÷ passes-per-frame), not a draw. Fill measured nothing: each level is a fullscreen triangle (`snapshot.rs:74`) |
+| `cse` | two nodes with equal inputs, parameters and region | **close to zero, and that is the finding.** `capture_share.rs` already skips the second card's copy *and* chain when the snapshot still holds the pixels (twenty cards over one wallpaper: one copy, one chain, II.18.19), and `acquire_backdrop` keys the pool on `(w, h, mips)` (`layers/ensure.rs:94`) so identical chains already converge. `cse`'s value is the assertion that no frame builds two identical nodes — a guard that reopens if the sharing rule changes, not a saving |
+| `region` | required-input region per node, which is outward damage (II.5.2) and the repaint unit (II.5.4) | the only one of the three with a number that moves a frame, and its gate is II.5.4's open question (does partial repaint pay at 1024x760). `damage_content_reach` already shows the failure mode when the reach is dropped: 800 px differing inside the clip |
+
+**Sequencing, therefore.** (1) record `lod` on backdrop reads — one field, and the level chain
+becomes analysable; (2) make the plan the thing the executor walks, which is II.1's real content and
+moves the `group_count`/`ensure_scratch`/`Batch::plan` decisions into the planning phase; (3) the
+rewrites, `dead` first because it needs no cost model, `cse` as a guard, `region` last because it is
+the damage work and its number is unmeasured. Until (2), (3) can only produce a second opinion.
+
+**Sources.** `renderer/graph/{node,resource,plan,dump,tests}.rs`; `renderer/scene_pass/chain.rs:104-121`;
+`renderer/scene_pass/layer_ops/end.rs:265-290`; `renderer/scene_pass/layer_ops/snapshot.rs:45-75`;
+`renderer/layers/ensure.rs:94`; roadmap II.1 (the rewrite table and its "no GPU needed" proof),
+II.5.2, II.5.4, II.8 (the encode split), II.17.1 (what landed), II.18.19.
+
+### II.22.2 Region-sized snapshot: 13x to 32x less memory, same pass count
+
+**What exists.** A capture is allocated as a copy of the *parent target's whole extent*.
+`scene_pass/layer_ops/spec.rs:253-268` builds the capture's `FilterSlotSpec` from
+`self.capture_parent()` — `sw: capture.width, sh: capture.height` — and the comment beside it states
+the contract: "a capture is a *copy of the parent target*, so it is materialised on the parent's own
+grid: same texel count, same origin, same device extent". `layers/ensure.rs:94` pools those slots on
+`(w, h, mip_views)` with `MAX_CAPTURE_SLOTS = 4` (`:15`), booking each with
+`chain_levels_bytes(w, h, INTERMEDIATE, mips + 1)` (`report.rs:62`). `INTERMEDIATE` is
+`Rgba16Float` (`formats.rs:16`), 8 bytes a texel.
+
+**What is already region-shaped, which is what makes this cheap.** The *copy* is already limited to
+the capture rect: `CaptureWindow { origin, extent }` (`layer_ops/backdrop/window.rs`) is the
+`copy_texture_to_texture` extent, snapped to device texels by II.7.1. And the shader side already
+maps absolute positions onto the region — `capture_uv(abs_pos)` / `capture_size()` in the prelude are
+the only two functions allowed to do it (II.0 item 2). Nothing in the pipeline needs the surface's
+dimensions; only the *allocation* and the *pool key* do.
+
+**The arithmetic.** One snapshot's chain, `Rgba16Float`, `CAPTURE_SIGMA = 3.512` level-0 texels per
+doubling (`foundation/composition/capture.rs:29`), levels from `capture_mips` -> `backdrop_mips`
+(`layer_ops/spec.rs:212`, `:197`), which is why the mip count does not move with the extent: the
+radius crosses over in the parent's texel grid either way, and only `max_mips(w, h)` caps it
+(`layers/slot.rs:56`; 200x120 still allows 7 levels):
+
+| Snapshot extent | mips at 4 px, 7 px | mips at 16 px | chain bytes | vs 1024x760 |
+| --- | --- | --- | --- | --- |
+| 1024x760 (today: the surface) | 2 | 4 | **8.17 MB** (8.29 at mips 4) | 1x |
+| 600x400 | 2 | 4 | 2.52 MB | **3.2x less** |
+| 300x200 | 2 | 4 | 0.63 MB | **13x less** |
+| 200x120 | 2 | 4 | 0.25 MB | **32x less** |
+
+The tail is nearly free — going from 2 to 5 levels adds under 2 % — so the ratio between two extents
+is essentially the ratio of their texel counts. With the pool's four slots the ceiling moves from
+**32.7 MB to 2.5 MB** for a frame of 300x200 cards, on a 1024x760 window. Two things move with it and
+one does not: each level is a fullscreen triangle into that level's view (`snapshot.rs:74`), so
+pyramid *fill* falls by the same area ratio; *pass count* and its encode CPU (II.8's 397 µs per
+24-card frame) do not move at all, because the chain still has one pass per level. So this is a
+memory and GPU-fill win, not an encode win, and it should not be sold as the latter.
+
+**Why it is not a quick patch.** The pool's key is `(w, h, mips)` (`ensure.rs:94`), and a rect-sized
+snapshot has a different extent per card — three differently sized cards would rebuild three slots
+every frame. The fix is a size class: pool by `(class, mips)` with the class's extent, allocate the
+class, and let the copy window place the rect inside it — which is the same shape
+`acquire_slot` already uses for content targets ("chosen by size rather than by nesting depth", so
+twelve differently sized cards keep twelve targets). Second, `CaptureShare` (`capture_share.rs`)
+keys a join on slot identity plus a rect union; with rect-sized slots the union may exceed a slot's
+extent, so a join has to compare against the slot's own window rather than the surface. Third,
+`encode_census::target_rebuild` is the existing counter for exactly this risk, and the ledger books
+each slot (`GpuAllocation`), so the regression is measurable rather than argueable: the gate is
+`capture_probe` (the radius the chain delivers) plus a ledger assertion that a steady frame rebuilds
+zero slots.
+
+**Sources.** `renderer/scene_pass/layer_ops/spec.rs:225-290`; `renderer/layers/ensure.rs:11-15,
+88-130`; `renderer/scene_pass/layer_ops/backdrop/window.rs`; `renderer/scene_pass/layer_ops/
+snapshot.rs:45-75`; `renderer/scene_pass/layer_ops/capture_share.rs`; `renderer/report.rs:62`;
+`formats.rs:16`; `riode-primitives/src/foundation/composition/capture.rs:29`; roadmap II.0 item 2,
+II.7.1, II.18.19.
+
+### II.22.3 The ledger's `alias` half: it is the same size-class work, and it is smaller
+
+**What exists.** `Role` (`graph/resource.rs`) already states the intent — "a transient of one role
+may reuse another's memory when their lifetimes do not overlap, and the ledger reports per role" —
+and nothing aliases. The pools are one per role and each keyed on an exact extent: content slots
+(`MAX_CONTENT_SLOTS = 16`), capture slots (`MAX_CAPTURE_SLOTS = 4`), scratch pairs (per depth, two
+halves each). `Census.bytes` sums every non-`Target` spec, so it reports the *sum of the pools*, not
+the frame's peak live set — which is why no report can currently name reuse: the number that would
+prove it is not collected.
+
+**The prize, and why it is second.** Aliasing is bounded by (sum of pools) − (peak live set). On a
+1024x760 window with two nested 300x200 layers: content 2 x 0.48 MB + scratch 2 pairs x 2 x 0.48 MB =
+1.9 MB, plus captures that II.22.2 takes from 16.3 MB to 1.3 MB. So after the snapshot fix the whole
+transient budget is a few MB and the alias ceiling is a fraction of that — against the 30 MB the
+extent fix removes. It is also the *same* mechanism: a slot shared between roles is a slot in a size
+class, so II.22.2's class table is the prerequisite, not a parallel project. What alias adds on top
+is a lifetime: the frame's versions say which windows overlap (`Write.version`, `Read.version`), so
+the packing rule is derivable from the IR once the IR is trustworthy — which is II.22.1's job.
+
+**Why it is last, on purpose.** II.4.1's own rule is that a claim needs a counter. Today
+`captures_copied` / `capture_joins` / the per-slot booking exist and would let an alias assertion be
+falsifiable; alias lands when a size class exists to pack into, and the ledger then names the reuse
+instead of asserting it.
+
+**Sources.** `renderer/graph/resource.rs` (`Role`, `ResourceSpec::bytes`); `renderer/layers/
+ensure.rs` (the three pools and their bounds); `renderer/report.rs:62` and the booking in
+`gpu_bytes`; roadmap II.2.3, II.4.1, II.4.2, and II.21's P5 row.
+
+### What these three have in common
+
+Each was blocked on something small and checkable that the roadmap had been describing in prose: a
+`lod` on a read, an extent on an allocation, a class on a pool. The estimates above are derivations
+from constants in the tree, and each names the gate that would turn it into a measurement, which is
+the convention II.19 and II.21 already hold themselves to.
