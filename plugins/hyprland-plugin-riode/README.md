@@ -1,4 +1,4 @@
-# `riode-glass` — Hyprland plugin (IPC + desktop-backdrop glass rendering)
+# `hyprland-plugin-riode` — Hyprland plugin (IPC + desktop-backdrop glass rendering)
 
 See `research-hyprland-plugin.md` §5 for the phased plan. The plugin renders:
 load/unload-safe with a version/hash guard, `hyprctl riode status`, the
@@ -30,8 +30,8 @@ in `devenv.nix`, or by `hyprpm` headers on a HyprlandOS/NixOS machine)
 cargo before embedding it):
 
 ```sh
-cd plugins/riode-glass
-make            # -> riode-glass.so (runs cargo for the glue blob)
+cd plugins/hyprland-plugin-riode
+make            # -> hyprland-plugin-riode.so (runs cargo for the glue blob)
 ```
 
 ### Embedded blobs: never reuse a `/proc/self/fd/N` path
@@ -62,22 +62,22 @@ backed, supports `{}`, `{:.Nf}`, `{:016x}`, `{{`/`}}`. Guard the tree
 with:
 
 ```sh
-nm -D riode-glass.so | grep __format   # must print nothing
+nm -D hyprland-plugin-riode.so | grep __format   # must print nothing
 ```
 
 
 Or via hyprpm (handles header provisioning + pinning itself):
 
 ```sh
-hyprpm add /home/emilien/projects/splein/plugins/riode-glass
-hyprpm enable riode-glass
+hyprpm add /home/emilien/projects/splein/plugins/hyprland-plugin-riode
+hyprpm enable hyprland-plugin-riode
 hyprpm reload
 ```
 
 ## Testing scenario (human-eyes gate, per AGENTS.md)
 
-1. `hyprpm reload` (or `hyprctl plugin load ./riode-glass.so` from this dir).
-2. `hyprctl plugin list` — `riode-glass` listed, description is NOT "Paused (...)".
+1. `hyprpm reload` (or `hyprctl plugin load ./hyprland-plugin-riode.so` from this dir).
+2. `hyprctl plugin list` — `hyprland-plugin-riode` listed, description is NOT "Paused (...)".
 3. `hyprctl riode status` — one line: "plugin blur active" (or
    "rendering disabled (hook not installed)").
 4. `hyprctl -j riode status` — JSON with plugin/version/built_for/rendering;
@@ -87,7 +87,7 @@ hyprpm reload
    demo up, `glue_init` is `fresh` (first run) or `adopted`, and
    `stage_programs` counts compiled custom programs (`stage_failures`
    must stay 0 — a nonzero one is logged with its module hash).
-5. `hyprctl plugin unload riode-glass` (or `hyprpm disable riode-glass && hyprpm reload`)
+5. `hyprctl plugin unload hyprland-plugin-riode` (or `hyprpm disable hyprland-plugin-riode && hyprpm reload`)
    — compositor survives, no crash; reload again — still clean (no duplicate-guard trip).
 6. Negative control: `RIODE_GLASS_SKIP_VERSION_CHECK=1` is the only bypass; without
    it, a Hyprland update shows "Paused (hyprland_version)" instead of crashing.
@@ -97,7 +97,8 @@ hyprpm reload
 - renderLayer redirect ("3b") — the cure noted in `GlassBlur.hpp`; the
   current hook cannot hit every case.
 - Node/layer blend and glass/shadow/DSL blend: `plan-blend-mode-full.md`.
-- The producer: nothing composes a stage for `set_stage` yet, so the plugin
-  still draws its Gaussian fallback. The engine side owns that — it has the
-  paint, and `riode_primitives` has the composer (`compose_group`,
-  `write_group_uniforms`, `ElementGeoFrame`).
+- A frame through this executor. The producer exists now
+  (`riode-platform-wayland`'s `stage::stages_for`, driven by
+  `OverlayConfig::backdrop`), and the composed module is known to transpile
+  and link against the vertex this plugin derives — what has not been seen is
+  the picture it makes.

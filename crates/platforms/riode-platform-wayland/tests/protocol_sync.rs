@@ -10,7 +10,7 @@
 //! to be.
 
 /// The bridge crate's copy, and the plugin's, both relative to this crate.
-const THEIRS: &str = "../../../plugins/riode-glass/protocols/riode-item-v1.xml";
+const THEIRS: &str = "../../../plugins/hyprland-plugin-riode/protocols/riode-item-v1.xml";
 
 fn protocol_copy() -> String {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/protocols/riode-item-v1.xml");
@@ -21,7 +21,7 @@ fn protocol_copy() -> String {
 fn the_protocol_copy_matches_the_one_the_plugin_ships() {
     let theirs_path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../plugins/riode-glass/protocols/riode-item-v1.xml"
+        "/../../../plugins/hyprland-plugin-riode/protocols/riode-item-v1.xml"
     );
     let theirs = std::fs::read_to_string(theirs_path)
         .unwrap_or_else(|error| panic!("{THEIRS} is missing or unreadable: {error}"));

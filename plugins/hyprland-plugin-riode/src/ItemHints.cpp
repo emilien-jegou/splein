@@ -136,7 +136,7 @@ bool loadHelper(HANDLE handle) {
     // Both fresh-first and adopt failed (or adopt found only an
     // incompatible generation): no usable helper in this process.
     g_initState = "no-helper";
-    HyprlandAPI::addNotification(handle, "[riode-glass] item helper unavailable — per-item hints disabled",
+    HyprlandAPI::addNotification(handle, "[hyprland-plugin-riode] item helper unavailable — per-item hints disabled",
                                  CHyprColor{1.0, 0.8, 0.2, 1.0}, 5000);
     return false;
 }
@@ -154,7 +154,7 @@ namespace ItemHints {
 
 bool init(HANDLE handle) {
     if (!loadHelper(handle)) {
-        HyprlandAPI::addNotification(handle, "[riode-glass] item helper unavailable — per-item hints disabled",
+        HyprlandAPI::addNotification(handle, "[hyprland-plugin-riode] item helper unavailable — per-item hints disabled",
                                      CHyprColor{1.0, 0.8, 0.2, 1.0}, 5000);
         return false;
     }
@@ -167,14 +167,14 @@ bool init(HANDLE handle) {
                         + " display=" + std::to_string((unsigned long long)g_pCompositor->m_wlDisplay);
         g_api = nullptr;
         g_initState = "start";
-        HyprlandAPI::addNotification(handle, "[riode-glass] item helper start() failed — no global",
+        HyprlandAPI::addNotification(handle, "[hyprland-plugin-riode] item helper start() failed — no global",
                                      CHyprColor{1.0, 0.2, 0.2, 1.0}, 5000);
-        HyprlandAPI::addNotification(handle, "[riode-glass] item helper start() failed — no riode_item_manager global",
+        HyprlandAPI::addNotification(handle, "[hyprland-plugin-riode] item helper start() failed — no riode_item_manager global",
                                      CHyprColor{1.0, 0.2, 0.2, 1.0}, 5000);
         return false;
     }
     HyprlandAPI::addNotification(handle,
-                                 rfmt::format("[riode-glass] item helper ABI {} live", RIODE_ITEM_HELPER_V1_ABI_VERSION),
+                                 rfmt::format("[hyprland-plugin-riode] item helper ABI {} live", RIODE_ITEM_HELPER_V1_ABI_VERSION),
                                  CHyprColor{0.2, 0.9, 0.4, 1.0}, 3000);
     // Recover listeners for items left behind by a load that never ran its
     // exit path: re-attach snapshot/apply so their state keeps latching.

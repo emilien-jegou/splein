@@ -362,7 +362,7 @@ bool reflect(GLuint prog) {
     }
     if (genericBlocks.size() > 1) {
         GlassBlur::logLine(
-            rfmt::format("[riode-glass] shader-glue: {} unrecognized uniform blocks — stage refused", genericBlocks.size()));
+            rfmt::format("[hyprland-plugin-riode] shader-glue: {} unrecognized uniform blocks — stage refused", genericBlocks.size()));
         restore();
         return false;
     }
@@ -404,13 +404,15 @@ bool reflect(GLuint prog) {
                 glUniform1i(loc, 1);
                 b.locBackdrop = loc;
             } else if (group == 1 && binding == 2) {
+                // A separate sampler: naga folds it into the sampler2D uniforms above, so this
+                // only appears if a future module declares one on its own. One unit serves both
+                // textures, which is what the composition prelude assumes.
                 glUniform1i(loc, 0);
-                b.locSampler = loc;
             } else {
                 // A binding this executor has no unit for. Refuse rather than guess: the stage
                 // would sample something that is not what the module asks for.
                 GlassBlur::logLine(rfmt::format(
-                    "[riode-glass] shader-glue: unsupported binding group {} binding {} (`{}`) — stage refused", group,
+                    "[hyprland-plugin-riode] shader-glue: unsupported binding group {} binding {} (`{}`) — stage refused", group,
                     binding, uniform));
                 restore();
                 return false;
@@ -420,7 +422,7 @@ bool reflect(GLuint prog) {
         if (uniform.find("[0]") == std::string::npos) {
             // Active, not on the contract — do not guess.
             GlassBlur::logLine(
-                rfmt::format("[riode-glass] shader-glue: unrecognized uniform `{}` — stage refused", uniform));
+                rfmt::format("[hyprland-plugin-riode] shader-glue: unrecognized uniform `{}` — stage refused", uniform));
             restore();
             return false;
         }
@@ -437,7 +439,7 @@ SP<CShader> compile(const std::string& wgsl, uint64_t hash) {
     std::vector<char> glsl(GLSL_CAP, '\0');
     std::vector<char> err(ERR_CAP, '\0');
     if (g_glue->transpile(wgsl.c_str(), glsl.data(), glsl.size(), err.data(), err.size()) != 1) {
-        GlassBlur::logLine(rfmt::format("[riode-glass] shader-glue: transpile failed (hash {:016x}): {}", hash,
+        GlassBlur::logLine(rfmt::format("[hyprland-plugin-riode] shader-glue: transpile failed (hash {:016x}): {}", hash,
                                        err.data()));
         return nullptr;
     }
@@ -445,7 +447,7 @@ SP<CShader> compile(const std::string& wgsl, uint64_t hash) {
     for (const auto& varying : varyings) {
         if (varying.type != "vec4" && varying.type != "vec2") {
             GlassBlur::logLine(rfmt::format(
-                "[riode-glass] shader-glue: varying `{} {}` has no meaning for a stage — refused (hash {:016x})",
+                "[hyprland-plugin-riode] shader-glue: varying `{} {}` has no meaning for a stage — refused (hash {:016x})",
                 varying.type, varying.name, hash));
             return nullptr;
         }
@@ -453,14 +455,14 @@ SP<CShader> compile(const std::string& wgsl, uint64_t hash) {
     const std::string vertex = vertexFor(varyings);
     auto              shader = makeShared<CShader>();
     if (!shader->createProgram(vertex.c_str(), glsl.data(), true)) {
-        GlassBlur::logLine(rfmt::format("[riode-glass] shader-glue: compile failed (hash {:016x})", hash));
+        GlassBlur::logLine(rfmt::format("[hyprland-plugin-riode] shader-glue: compile failed (hash {:016x})", hash));
         return nullptr;
     }
     if (!reflect(shader->program())) {
-        GlassBlur::logLine(rfmt::format("[riode-glass] shader-glue: reflection failed (hash {:016x})", hash));
+        GlassBlur::logLine(rfmt::format("[hyprland-plugin-riode] shader-glue: reflection failed (hash {:016x})", hash));
         return nullptr;
     }
-    GlassBlur::logLine(rfmt::format("[riode-glass] shader-glue: stage linked (hash {:016x}, program {})", hash,
+    GlassBlur::logLine(rfmt::format("[hyprland-plugin-riode] shader-glue: stage linked (hash {:016x}, program {})", hash,
                                    shader->program()));
     return shader;
 }
@@ -493,7 +495,7 @@ StageProgram programFor(const std::string& wgsl) {
     if (g_glue) {
         shader = compile(wgsl, hash);
     } else {
-        GlassBlur::logLine(rfmt::format("[riode-glass] shader-glue: unavailable — stage skipped (hash {:016x})", hash));
+        GlassBlur::logLine(rfmt::format("[hyprland-plugin-riode] shader-glue: unavailable — stage skipped (hash {:016x})", hash));
     }
     StageProgram sp;
     if (shader) {

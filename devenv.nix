@@ -30,7 +30,7 @@ in {
     pkgs.libxkbcommon
     pkgs.libGL
     pkgs.vulkan-loader
-    # riode-glass Hyprland plugin (C++): compiler, build tool, compositor
+    # hyprland-plugin-riode Hyprland plugin (C++): compiler, build tool, compositor
     # headers + everything hyprland.pc Requires so pkg-config resolves.
     pkgs.gcc
     pkgs.gnumake

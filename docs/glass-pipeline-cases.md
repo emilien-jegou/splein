@@ -4,7 +4,7 @@ Companion to `AGENTS.md`: its visual protocol still governs (the human is
 the only verdict; ship predictions, never claims). This file is the case
 library for the overlay → plugin glass path plus the toolkit that found
 each root cause. Read it BEFORE debugging "no glass", "wrong glass", or
-motion/damage artifacts in `plugins/riode-glass` or the overlay runner.
+motion/damage artifacts in `plugins/hyprland-plugin-riode` or the overlay runner.
 
 ## Where things live
 
@@ -13,11 +13,11 @@ motion/damage artifacts in `plugins/riode-glass` or the overlay runner.
   one, a stage via `set_stage` (a composed WGSL module plus the
   `ElementGeo` lanes and snapshot rect it reads). Nothing composes a stage
   yet, so in practice only the shape hint is sent.
-- **Helper** (`plugins/riode-glass/src/item-helper`, ABI 9, protocol v4):
+- **Helper** (`plugins/hyprland-plugin-riode/src/item-helper`, ABI 9, protocol v4):
   hints go `pending → (snapshot on precommit, apply on commit) → current`;
   `get()` reads `current` only. `pending` survives applies — late
   attachment can still catch up with one snapshot+apply.
-- **Plugin** (`plugins/riode-glass/src`): `hkRenderPassAdd` runs at pass
+- **Plugin** (`plugins/hyprland-plugin-riode/src`): `hkRenderPassAdd` runs at pass
   BUILD time (Hyprland rebuilds the pass every frame): it attaches hint
   listeners, queues `CGlassBlurElement`, records bounding boxes into
   `g_renderBoxes`. `hkRenderPassRender` wraps `CRenderPass::render` and
@@ -139,7 +139,7 @@ AGENTS.md: code-derived motion theories burn sessions):
 
 **Gotchas.**
 
-- Logs span sessions: split at `[riode-glass] exiting`/`loaded` lines
+- Logs span sessions: split at `[hyprland-plugin-riode] exiting`/`loaded` lines
   before comparing (pre-fix traces will lie to you).
 - The change-gated logger shares one `last` string across line types —
   interleaving re-logs lines; near-complete traces are a feature.

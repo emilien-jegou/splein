@@ -12,6 +12,7 @@ pub mod handlers;
 pub mod host;
 pub mod item_hints;
 pub mod runner;
+pub mod stage;
 pub mod surface;
 pub mod surface_target;
 
@@ -21,6 +22,7 @@ pub use item_hints::{
     bind_item_manager, item_for_surface, upload_item_shape, upload_stage, BackdropNeed,
     RiodeItemManagerV1, RiodeItemV1, Stage,
 };
+pub use stage::{stages_for, ComposedStage};
 pub use runner::{overlay_run, HotConfig, OverlayConfig, SurfacePolicy};
 pub use surface::{create_bottom_surface, create_overlay_surface, set_passthrough};
 pub use surface_target::wayland_surface_target;

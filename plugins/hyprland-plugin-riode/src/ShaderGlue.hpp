@@ -4,7 +4,7 @@
 // per-module GL program cache.
 //
 // The glue cdylib (plugins/riode-shader-glue, pure Rust/naga, never
-// linked into this plugin) rides inside riode-glass.so as a blob, is
+// linked into this plugin) rides inside hyprland-plugin-riode.so as a blob, is
 // written to a memfd and dlopen'd with RTLD_NODELETE — the exact
 // item-helper pattern, so a plugin reload cannot orphan it.
 //
@@ -34,7 +34,6 @@ namespace ShaderGlue {
 struct StageBindings {
     int locContent = -1;   // _group_1_binding_0_fs -> texture unit 0
     int locBackdrop = -1;  // _group_1_binding_1_fs -> texture unit 1
-    int locSampler = -1;   // the module's sampler uniform -> unit 0
     int blockOrtho = -1;   // the ortho block        -> binding point 0
     int blockGeo = -1;     // ElementGeo             -> binding point 1
     int blockStage = -1;   // the module's own block -> binding point 2

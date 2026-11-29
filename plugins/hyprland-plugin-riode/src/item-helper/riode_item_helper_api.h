@@ -1,5 +1,5 @@
 // Stable ABI between the persistent riode_item_v1 protocol helper (built
-// as its own shared library, embedded in and loaded by riode-glass.so, but
+// as its own shared library, embedded in and loaded by hyprland-plugin-riode.so, but
 // never unmapped across a plugin reload) and the reloadable plugin itself.
 // Plain C so both a plain-C translation unit (the helper) and a C++ one
 // (the plugin) can share it.

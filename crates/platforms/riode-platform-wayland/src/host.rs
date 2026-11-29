@@ -33,7 +33,8 @@ use riode_shared::prelude::*;
 use riode_shared::runtime::Engine;
 
 use crate::background_effect::upload_blur_region;
-use crate::item_hints::{upload_item_shape, RiodeItemV1};
+use crate::item_hints::{upload_item_shape, upload_stage, RiodeItemV1, Stage};
+use crate::stage::stages_for;
 use crate::WaylandBackend;
 
 /// Longest step the engine may take in one tick, so a stalled host does not fast-forward motion.
@@ -55,6 +56,8 @@ pub(crate) struct HostSurface {
 pub(crate) struct HostConfig {
     pub namespace: String,
     pub interactive: bool,
+    /// The backdrop paint to compose and send, or `None` for the compositor's own fallback.
+    pub backdrop: Option<riode_shared::prelude::LayerPaint>,
 }
 
 fn placeholder_root() -> impl IntoElement {
@@ -196,9 +199,10 @@ impl OverlayHost {
         );
     }
 
-    /// Surface-extent glass hints: the layer *is* the glass area, so the blur region and the input
-    /// region are the surface rectangle. Per-node rects belong to the packed frame, which carries
-    /// the shapes themselves (`riode-item-v1`), not to these two protocols.
+    /// Surface-extent hints: the layer *is* the effect area, so the blur region and the input region
+    /// are the surface rectangle. Three hints describe one surface, and they are sent together so
+    /// they cannot disagree: the blur region, the shape, and — when the app declared a backdrop
+    /// paint — the stage stack the plugin draws.
     pub(crate) fn upload_surface_hints(&mut self) {
         let (w, h) = (self.surface.width, self.surface.height);
         if w == 0 || h == 0 {
@@ -213,11 +217,34 @@ impl OverlayHost {
             );
         }
         if let Some(item) = self.item.as_ref() {
-            // No stage is sent yet: the island's composed module comes from the engine's own
-            // composer (see roadmap II.21), and until that export exists the plugin keeps its
-            // plain-blur fallback. The shape is real: it is the surface, which is what the hint
-            // has to agree with after a resize.
+            // The shape is the surface, which is what the hint has to agree with after a resize.
             upload_item_shape(item, 0.0, 0.0, w as f64, h as f64, [0.0; 4]);
+            // The stack: one stage per fusion group of the app's backdrop paint, composed by the
+            // engine's own composer. A configure is the only time this changes, and restating the
+            // whole stack is how a shrinking one cannot leak — the plugin latches by index.
+            let scale = self.scale.max(1) as f32;
+            let device = (w as f32 * scale, h as f32 * scale);
+            let stages = self
+                .cfg
+                .backdrop
+                .as_ref()
+                .map_or_else(Vec::new, |paint| stages_for(paint, device, scale));
+            item.clear_stages();
+            for (index, stage) in stages.iter().enumerate() {
+                upload_stage(
+                    item,
+                    &Stage {
+                        stack_index: index as i32,
+                        wgsl: &stage.wgsl,
+                        uniforms: &stage.uniforms,
+                        geo: &stage.geo,
+                        capture: stage.capture,
+                        capture_ratio: stage.capture_ratio,
+                        backdrop: stage.backdrop,
+                        backdrop_sigma: stage.backdrop_sigma,
+                    },
+                );
+            }
         }
     }
 

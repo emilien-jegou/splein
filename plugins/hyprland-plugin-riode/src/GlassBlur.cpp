@@ -100,7 +100,7 @@ void logPlacementChanged(const std::string& line) {
         return;
     last = line;
     const char* path = std::getenv("RIODE_GLASS_LOG");
-    FILE*       f    = std::fopen(path && *path ? path : "/tmp/riode-glass.log", "a");
+    FILE*       f    = std::fopen(path && *path ? path : "/tmp/hyprland-plugin-riode.log", "a");
     if (!f)
         return;
     // Wall-clock prefix (change-gated lines still land in real time, so a
@@ -259,7 +259,7 @@ bool ensureShaders() {
     if (!g_blurShader) {
         g_blurShader = makeShared<CShader>();
         if (!g_blurShader->createProgram(BLUR_VERT, BLUR_FRAG, true)) {
-            HyprlandAPI::addNotification(g_handle, "[riode-glass] blur shader failed to compile", CHyprColor{1.0, 0.2, 0.2, 1.0}, 5000);
+            HyprlandAPI::addNotification(g_handle, "[hyprland-plugin-riode] blur shader failed to compile", CHyprColor{1.0, 0.2, 0.2, 1.0}, 5000);
             g_blurShader.reset();
             return false;
         }
@@ -267,7 +267,7 @@ bool ensureShaders() {
     if (!g_copyShader) {
         g_copyShader = makeShared<CShader>();
         if (!g_copyShader->createProgram(BLUR_VERT, COPY_FRAG, true)) {
-            HyprlandAPI::addNotification(g_handle, "[riode-glass] copy shader failed to compile", CHyprColor{1.0, 0.2, 0.2, 1.0}, 5000);
+            HyprlandAPI::addNotification(g_handle, "[hyprland-plugin-riode] copy shader failed to compile", CHyprColor{1.0, 0.2, 0.2, 1.0}, 5000);
             g_copyShader.reset();
             return false;
         }
@@ -426,7 +426,7 @@ void hkRenderPassAdd(Render::CRenderPass* pass, UP<IPassElement>&& el) {
                     if (mon) {
                         const bool haveRect = !regionRects.empty();
                         logPlacementChanged(rfmt::format(
-                            "[riode-glass] place: mon=({:.0f},{:.0f} {:.0f}x{:.0f}) scale={:.2f} global=({:.0f},{:.0f}) "
+                            "[hyprland-plugin-riode] place: mon=({:.0f},{:.0f} {:.0f}x{:.0f}) scale={:.2f} global=({:.0f},{:.0f}) "
                             "surfLocal=({:.0f},{:.0f}) nrects={} regionLocal=[{:.0f},{:.0f},{:.0f},{:.0f}] "
                             "regionScreen=[{:.0f},{:.0f},{:.0f},{:.0f}] shapeScreen=[{:.0f},{:.0f},{:.0f},{:.0f}] stages={}",
                             mon->m_position.x, mon->m_position.y, mon->m_transformedSize.x, mon->m_transformedSize.y, mon->m_scale,
@@ -691,7 +691,7 @@ std::vector<UP<IPassElement>> CGlassBlurElement::draw() {
     glGetIntegerv(GL_STENCIL_REF, &stencilRef);
     glGetIntegerv(GL_STENCIL_VALUE_MASK, &stencilMask);
     logPlacementChanged(rfmt::format(
-        "[riode-glass] draw: fb={}x{} scale={:.2f} surfLocal=({:.0f},{:.0f}) unionFBpx=[{},{},{},{}] "
+        "[hyprland-plugin-riode] draw: fb={}x{} scale={:.2f} surfLocal=({:.0f},{:.0f}) unionFBpx=[{},{},{},{}] "
         "glY=[{},{}] glX=[{},{}] scis={} [{},{},{},{}] vp=[{},{},{},{}] sten={} func={} ref={} mask={}",
         fbW, fbH, scale, m_data.surfacePos.x, m_data.surfacePos.y, ux0, uy0, ux1, uy1, uy0, uy1, ux0, ux1,
         scissorOn ? 1 : 0, scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3], viewport[0], viewport[1],
@@ -963,7 +963,7 @@ bool install(HANDLE handle) {
         }
     }
     if (!address) {
-        HyprlandAPI::addNotification(handle, "[riode-glass] CRenderPass::add not found — blur hook disabled", CHyprColor{1.0, 0.8, 0.2, 1.0},
+        HyprlandAPI::addNotification(handle, "[hyprland-plugin-riode] CRenderPass::add not found — blur hook disabled", CHyprColor{1.0, 0.8, 0.2, 1.0},
                                      10000);
         return false;
     }
@@ -973,7 +973,7 @@ bool install(HANDLE handle) {
             HyprlandAPI::removeFunctionHook(handle, g_hook);
             g_hook = nullptr;
         }
-        HyprlandAPI::addNotification(handle, "[riode-glass] CRenderPass::add hook failed (already owned?) — blur disabled",
+        HyprlandAPI::addNotification(handle, "[hyprland-plugin-riode] CRenderPass::add hook failed (already owned?) — blur disabled",
                                      CHyprColor{1.0, 0.8, 0.2, 1.0}, 10000);
         return false;
     }
@@ -987,7 +987,7 @@ bool install(HANDLE handle) {
         }
     }
     if (!raddress) {
-        HyprlandAPI::addNotification(handle, "[riode-glass] CRenderPass::render not found — hover artifact fix disabled",
+        HyprlandAPI::addNotification(handle, "[hyprland-plugin-riode] CRenderPass::render not found — hover artifact fix disabled",
                                      CHyprColor{1.0, 0.8, 0.2, 1.0}, 10000);
         return false;
     }
@@ -997,7 +997,7 @@ bool install(HANDLE handle) {
             HyprlandAPI::removeFunctionHook(handle, g_renderHook);
             g_renderHook = nullptr;
         }
-        HyprlandAPI::addNotification(handle, "[riode-glass] CRenderPass::render hook failed — hover artifact fix disabled",
+        HyprlandAPI::addNotification(handle, "[hyprland-plugin-riode] CRenderPass::render hook failed — hover artifact fix disabled",
                                      CHyprColor{1.0, 0.8, 0.2, 1.0}, 10000);
         return false;
     }

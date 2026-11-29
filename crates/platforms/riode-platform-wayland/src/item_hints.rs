@@ -54,7 +54,7 @@ use wayland_client::{Dispatch, QueueHandle};
 ///
 /// Version 4 is the stage channel; 2 and 3 predate it and cannot carry a
 /// stage, so a caller that needs one checks [`RiodeItemV1::version`]. Fails
-/// when the riode-glass plugin isn't loaded, or speaks only v1 — the caller
+/// when the hyprland-plugin-riode plugin isn't loaded, or speaks only v1 — the caller
 /// keeps running without hints, same as a missing manager. There is
 /// deliberately no v1 fallback: the preset-name channel is dead.
 pub fn bind_item_manager<State>(

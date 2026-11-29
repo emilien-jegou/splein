@@ -42,13 +42,20 @@ Today this crate uploads:
 - the **blur region** (`ext-background-effect-v1`), live and correct;
 - the **shape hint** (`set_shape`), live and correct.
 
-It does **not** yet upload a stage: `upload_stage` is the wire's client half with no caller,
-because this crate presents a surface and has no painted node to compose a module from. The producer
-belongs on the engine side — `riode_shared::riode_primitives::{compose_group,
-write_group_uniforms, ElementGeoFrame}` is already reachable from here — and until something calls it
-the plugin keeps its Gaussian fallback. The retired material requests are accepted and ignored, and
-`set_effect`'s `EffectCtx` ABI is superseded rather than removed, for the same reason: a protocol
-version may only add.
+It also uploads the **stage stack**, when the app declared one: `OverlayConfig::backdrop` is a
+`LayerPaint`, `src/stage.rs` composes it with the engine's own composer (`compose_group`,
+`write_group_uniforms`, `ElementGeoFrame::lanes`) into one stage per fusion group, and
+`upload_surface_hints` sends the whole stack on each configure. `None` — a plain overlay — keeps the
+compositor's fallback, and the plugin keeps its Gaussian.
+
+Only the paint's **composite** chain rides the wire. Its surface phase is this surface's own content,
+which the compositor already has; what it cannot know is the effect over the backdrop. Two
+conventions follow, and they are the plugin's binding contract: `content` is the previous stage's
+output (transparent for the first), and `backdrop` is the parent snapshot, blurred at the widest
+sigma any pass in that stage asks for.
+
+The retired material requests are accepted and ignored, and `set_effect`'s `EffectCtx` ABI is
+superseded rather than removed, for the same reason: a protocol version may only add.
 
 ## The surface target, which is the only unsafe seam
 
@@ -86,7 +93,7 @@ and because nothing in the live tree consumes it: the desktop and dock apps that
 
 Its protocol-only files (`item_hints.rs`, `background_effect.rs`) are the part worth keeping in sync
 with the plugin: `protocols/riode-item-v1.xml` is byte-identical to
-`plugins/riode-glass/protocols/riode-item-v1.xml`.
+`plugins/hyprland-plugin-riode/protocols/riode-item-v1.xml`.
 
 ## Verifying
 

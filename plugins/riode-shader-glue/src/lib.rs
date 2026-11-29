@@ -1,11 +1,11 @@
 // Single responsibility: WGSL -> GLSL ES 3.00 transpile for the
-// riode-glass compositor plugin.
+// hyprland-plugin-riode compositor plugin.
 //
 // The plugin (C++/GL) receives complete wire modules (effect ABI header
 // + the custom `apply` module, composed client-side) and needs GLSL it
 // can glCompileShader. This crate does the conversion with naga and
 // exposes it over a plain C API, mirroring the item-helper pattern: the
-// cdylib is embedded in riode-glass.so, written to a memfd and
+// cdylib is embedded in hyprland-plugin-riode.so, written to a memfd and
 // dlopen'd with RTLD_NODELETE at PLUGIN_INIT. The plugin stays pure
 // C++/GL; naga never enters its build.
 //

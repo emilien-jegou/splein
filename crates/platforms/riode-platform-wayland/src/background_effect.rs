@@ -2,7 +2,7 @@
 //
 // Binds the manager global, mints one effect object per island surface, and
 // uploads blur regions. This is the *where* channel only: it gates which
-// pixels the compositor may treat (and later, which pixels riode-glass may
+// pixels the compositor may treat (and later, which pixels the plugin may
 // render into) — it carries zero pixels and cannot render glass itself.
 //
 // Embedder contract: the event-loop `State` must implement

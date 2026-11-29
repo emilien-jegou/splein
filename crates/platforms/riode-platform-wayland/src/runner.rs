@@ -69,6 +69,13 @@ pub struct OverlayConfig {
     pub interactive: bool,
     /// Boot font, e.g. `include_bytes!(".../inter-var.ttf")`.
     pub font_bytes: &'static [u8],
+    /// The backdrop treatment the compositor should draw behind this surface, as a paint the engine
+    /// composes. `None` keeps the compositor's own fallback (plain blur), which is what a plain
+    /// overlay wants.
+    ///
+    /// Only the paint's *composite* chain rides the wire: its surface phase is this surface's own
+    /// content, which the compositor already has. See [`crate::stage::stages_for`].
+    pub backdrop: Option<riode_shared::prelude::LayerPaint>,
 }
 
 /// How long the loop waits for wayland traffic before it laps hot reload again.
@@ -186,6 +193,7 @@ pub fn overlay_run(cfg: &OverlayConfig) -> Result<(), Box<dyn std::error::Error>
         HostConfig {
             namespace: cfg.namespace.to_string(),
             interactive: cfg.interactive,
+            backdrop: cfg.backdrop.clone(),
         },
         effect,
         item,

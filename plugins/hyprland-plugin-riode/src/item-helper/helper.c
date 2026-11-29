@@ -2,7 +2,7 @@
 //
 // Built as its own shared library and never dlclose'd (see ItemHelperBlob.S
 // and the plugin's loader): every wl_global/wl_resource/wl_interface this
-// file owns stays valid memory across a riode-glass.so unload+reload. That
+// file owns stays valid memory across a hyprland-plugin-riode.so unload+reload. That
 // is what lets an object become permanently inert instead of being destroyed
 // out from under a client that is still mid-request.
 //

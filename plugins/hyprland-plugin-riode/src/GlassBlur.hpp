@@ -83,7 +83,7 @@ void uninstall(HANDLE handle);
 /// True while the hook is live.
 bool active();
 /// Change-gated placement log for humans: writes to $RIODE_GLASS_LOG, else
-/// /tmp/riode-glass.log. The plugin's own Log::logger copy is unusable (no
+/// /tmp/hyprland-plugin-riode.log. The plugin's own Log::logger copy is unusable (no
 /// libhyprland link), so this is a dedicated file.
 void logLine(const std::string& line);
 /// Runtime blur radius in framebuffer px (IPC-tunable).

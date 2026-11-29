@@ -1,4 +1,4 @@
-# riode-glass plugin
+# hyprland-plugin-riode plugin
 
 CXX ?= g++
 CXXFLAGS = -fPIC -g -O2 -std=c++23
@@ -18,14 +18,14 @@ ifneq ($(shell $(CXX) --version 2>/dev/null | grep -c 'Free Software Foundation'
 	CXXFLAGS += --no-gnu-unique
 endif
 
-TARGET = riode-glass.so
+TARGET = hyprland-plugin-riode.so
 SOURCES = src/main.cpp src/GlassBlur.cpp src/ItemHints.cpp src/ShaderGlue.cpp
 OBJ = $(SOURCES:.cpp=.o)
 HEADERS = $(wildcard src/*.hpp)
 
 # ── riode_item_v1 protocol helper ────────────────────────────────────────────
 # Built as its own shared library and embedded (via ItemHelperBlob.S) inside
-# riode-glass.so, so it can be dlopen'd with RTLD_NODELETE and outlive a plugin
+# hyprland-plugin-riode.so, so it can be dlopen'd with RTLD_NODELETE and outlive a plugin
 # reload — clients' item objects become inert instead of dangling. Depends only
 # on libwayland-server, never on Hyprland headers. The server header is
 # hand-written (no wayland-scanner in the closure); verify it against
@@ -45,9 +45,9 @@ all: $(TARGET)
 
 # ── shader glue (WGSL → GLSL transpile for v3 effect stages) ─────────────────
 # Built by cargo as a cdylib and embedded (via ShaderGlueBlob.S) inside
-# riode-glass.so, then memfd+dlopen'd with RTLD_NODELETE — the same
+# hyprland-plugin-riode.so, then memfd+dlopen'd with RTLD_NODELETE — the same
 # transport as the item helper, so naga never links this plugin and a
-# plugin manager shipping only riode-glass.so still carries it. Requires
+# plugin manager shipping only hyprland-plugin-riode.so still carries it. Requires
 # a Rust toolchain at build time (workspace member ../riode-shader-glue).
 
 SHADER_GLUE_DIR   = src/shader-glue

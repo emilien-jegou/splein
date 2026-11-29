@@ -1,4 +1,4 @@
-// riode-glass — desktop-backdrop glass for riode apps (research-hyprland-plugin.md §5).
+// hyprland-plugin-riode — desktop-backdrop glass for riode apps (research-hyprland-plugin.md §5).
 //
 // IPC + rendering: version/hash guard (pause, never crash), one
 // `hyprctl riode status` command, clean unload; the item-helper (embedded,
@@ -28,7 +28,7 @@
 
 namespace {
 
-constexpr const char* PLUGIN_NAME = "riode-glass";
+constexpr const char* PLUGIN_NAME = "hyprland-plugin-riode";
 constexpr const char* PLUGIN_AUTHOR = "splein";
 constexpr const char* PLUGIN_VERSION = "0.3.0";
 
@@ -136,12 +136,12 @@ void registerCommand(HANDLE handle) {
                                                try {
                                                    const float r = std::stof(std::string(rest.substr(10)));
                                                    GlassBlur::setRadius(r);
-                                                   return rfmt::format("riode-glass: radius set to {:.1f}px\n", GlassBlur::radius());
+                                                   return rfmt::format("hyprland-plugin-riode: radius set to {:.1f}px\n", GlassBlur::radius());
                                                } catch (...) {
-                                                   return "riode-glass: usage: hyprctl riode set radius <px>\n";
+                                                   return "hyprland-plugin-riode: usage: hyprctl riode set radius <px>\n";
                                                }
                                            }
-                                           return "riode-glass: usage: hyprctl riode <status|set radius <px>>  (add -j for JSON)\n";
+                                           return "hyprland-plugin-riode: usage: hyprctl riode <status|set radius <px>>  (add -j for JSON)\n";
                                                                    },
                                                            });
 }
@@ -191,7 +191,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     const bool itemsLive = ItemHints::init(handle);
     const bool glueLive  = ShaderGlue::init(handle);
     const bool hookLive  = GlassBlur::install(handle);
-    GlassBlur::logLine(rfmt::format("[riode-glass] loaded hook={} items={} glue={}", hookLive ? "active" : "FAILED",
+    GlassBlur::logLine(rfmt::format("[hyprland-plugin-riode] loaded hook={} items={} glue={}", hookLive ? "active" : "FAILED",
                                    itemsLive ? "active" : "FAILED", glueLive ? "active" : "FAILED"));
     HyprlandAPI::addNotification(handle,
                                  rfmt::format("[{}] loaded ({}), IPC ready: `hyprctl riode status`, blur hook {}, item hints {}, shader glue {}",
@@ -203,7 +203,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 }
 
 APICALL EXPORT void PLUGIN_EXIT() {
-    GlassBlur::logLine("[riode-glass] exiting");
+    GlassBlur::logLine("[hyprland-plugin-riode] exiting");
     GlassBlur::uninstall(PHANDLE);
     ItemHints::shutdown(PHANDLE);
     if (PHANDLE)

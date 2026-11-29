@@ -24,16 +24,16 @@
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   </copyright>
 
-  <description summary="per-surface glass item hints for riode-glass">
-    A riode-glass-specific extension. It lets a client describe how the
-    riode-glass compositor plugin should render the backdrop effect it
+  <description summary="per-surface glass item hints for hyprland-plugin-riode">
+    A hyprland-plugin-riode-specific extension. It lets a client describe how the
+    hyprland-plugin-riode compositor plugin should render the backdrop effect it
     applies to any surface that also carries an
     ext-background-effect-v1 blur region: the raw liquid-glass material
     (exact engine bytes) and what rounded-rect shape to clip the effect
     to.
 
     This protocol only ever provides hints. A compositor without the
-    riode-glass plugin loaded, or one that unloads it, has no obligation to
+    hyprland-plugin-riode plugin loaded, or one that unloads it, has no obligation to
     honor any request here, and every object created by this protocol
     keeps working (as a silent no-op) rather than becoming a protocol
     error, precisely so that hint state never has to be treated as
@@ -50,14 +50,14 @@
 
   <interface name="riode_item_manager_v1" version="4">
     <description summary="manager to associate glass item hints with surfaces">
-      This is a Hyprland-riode-glass-specific extension. It lets a client hint
-      how the riode-glass compositor plugin should render the effect it
+      This is a Hyprland-hyprland-plugin-riode-specific extension. It lets a client hint
+      how the hyprland-plugin-riode compositor plugin should render the effect it
       applies to any surface that also carries an
       ext-background-effect-v1 blur region: the raw glass material, and
       what rounded-rect shape to clip the effect to.
 
       This protocol only ever provides hints. A compositor without the
-      riode-glass plugin loaded, or one that unloads it, has no obligation to
+      hyprland-plugin-riode plugin loaded, or one that unloads it, has no obligation to
       honor any request here, and every object created by this protocol
       keeps working (as a silent no-op) rather than becoming a protocol
       error, precisely so that hint state never has to be treated as
@@ -90,7 +90,7 @@
     <event name="finished">
       <description summary="the manager is going away">
         Sent when the compositor is about to make this global permanently
-        unusable, for example because the riode-glass plugin is being
+        unusable, for example because the hyprland-plugin-riode plugin is being
         unloaded. The client should stop issuing new requests on this
         manager and any riode_item_v1 objects it created; it does not
         have to destroy them, since they are guaranteed to remain valid,
@@ -105,7 +105,7 @@
 
   <interface name="riode_item_v1" version="4">
     <description summary="glass rendering hints for one surface">
-      Carries optional per-surface hints for the riode-glass effect:
+      Carries optional per-surface hints for the riode effect:
       the raw liquid-glass material, and what rounded-rect shape to clip
       the effect to. The two hints are independent: either can be set
       without the other. None of these requests raises an error for an
