@@ -51,9 +51,25 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// Whether a module brings its own fragment entry.
+///
+/// The test is the definition itself, not a marker comment: a module that defines `fn fs_main`
+/// needs nothing appended, and one that does not is an effect stage this crate gives one.
+pub fn declares_entry(wgsl: &str) -> bool {
+    wgsl.contains("fn fs_main(")
+}
+
 /// Transpile one complete wire module to GLSL ES 3.00.
 pub fn transpile(complete_wgsl: &str) -> Result<String, String> {
-    let full = format!("{complete_wgsl}\n{GLUE_ENTRY}");
+    // Two kinds of module ride the wire. An effect stage defines `apply` and this crate appends
+    // `fs_main` to give it one. A stage carrying the engine's own composed module already *is*
+    // a program — it declares `fs_main` itself, with the bindings the engine draws through — so
+    // appending a second entry would be a duplicate definition, not a scaffold.
+    let full = if declares_entry(complete_wgsl) {
+        complete_wgsl.to_string()
+    } else {
+        format!("{complete_wgsl}\n{GLUE_ENTRY}")
+    };
     let module = naga::front::wgsl::parse_str(&full).map_err(|e| format!("wgsl parse: {e}"))?;
     let info = naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),
@@ -171,3 +187,57 @@ pub static riode_shader_glue_v1_api: riode_shader_glue_v1_api = riode_shader_glu
     abi_version: RIODE_SHADER_GLUE_ABI_VERSION,
     transpile: c_transpile,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A module in the engine's shape: its own entry, its own bindings, no `apply`.
+    ///
+    /// This is what the compositor receives for a stage — the engine's composed program — and
+    /// what used to be un-transpilable, because a second `fs_main` was appended under it.
+    const ENGINE_SHAPED: &str = r#"
+struct Geo {
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+};
+@group(0) @binding(0) var<uniform> ortho: vec4<f32>;
+@group(0) @binding(1) var<uniform> geo: Geo;
+@group(1) @binding(0) var content: texture_2d<f32>;
+@group(1) @binding(2) var pass_sampler: sampler;
+
+struct Vout {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@fragment
+fn fs_main(in: Vout) -> @location(0) vec4<f32> {
+    let at = vec2<f32>(geo.x, geo.y) + in.uv * vec2<f32>(geo.width, geo.height) + ortho.zw * 0.0;
+    return textureSampleLevel(content, pass_sampler, at, 0.0);
+}
+"#;
+
+    /// A stage that brings its own entry transpiles, bindings and all.
+    #[test]
+    fn a_module_with_its_own_entry_transpiles_unscaffolded() {
+        let glsl = transpile(ENGINE_SHAPED).expect("engine-shaped module transpiles");
+        assert!(glsl.contains("main"), "the GLSL needs an entry");
+        assert!(
+            glsl.contains("_group_0_binding_1"),
+            "the geo block keeps its naga binding name, which is what the plugin reflects on"
+        );
+        assert!(glsl.contains("texture"), "the content sampler must survive");
+    }
+
+    /// The scaffold is only for modules that do not have an entry of their own.
+    #[test]
+    fn an_entry_is_detected_by_definition() {
+        assert!(declares_entry(ENGINE_SHAPED));
+        assert!(!declares_entry(
+            "fn apply(ctx: EffectCtx, backdrop: texture_2d<f32>) -> EffectCtx { return ctx; }"
+        ));
+    }
+}
