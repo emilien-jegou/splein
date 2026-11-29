@@ -347,7 +347,26 @@ fn render_scale_from_env() -> f32 {
 /// only rendering path that makes no claims.
 pub(crate) fn reference_mode() -> bool {
     static REFERENCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *REFERENCE.get_or_init(|| std::env::var_os("RIODE_REFERENCE").is_some())
+    match REFERENCE_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => true,
+        0 => false,
+        _ => *REFERENCE.get_or_init(|| std::env::var_os("RIODE_REFERENCE").is_some()),
+    }
+}
+
+/// -1 until something forces an arm, then 0 or 1.
+static REFERENCE_OVERRIDE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
+
+/// Forces the reference arm on or off, ahead of the environment.
+///
+/// The environment is read once per process, which is the right answer for a *frame* — a picture
+/// must not depend on when the variable was consulted — and the wrong one for a probe that has to
+/// render both arms. This is the same shape as `WgpuRenderer::set_damage_overlay`, and for the same
+/// reason. It carries the partition rule too: reference mode is every pass materialised, so the
+/// flag and `force_one_group_per_pass` are one decision, not two.
+pub fn force_reference_mode(on: bool) {
+    REFERENCE_OVERRIDE.store(if on { 1 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
+    riode_primitives::force_one_group_per_pass(on);
 }
 
 /// Whether the damage overlay is on: every region this frame repaints is tinted after the

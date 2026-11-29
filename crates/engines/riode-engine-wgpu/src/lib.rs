@@ -13,7 +13,7 @@ mod renderer;
 mod report;
 
 pub use backend::WgpuBackend;
-pub use context::WgpuContext;
+pub use context::{force_reference_mode, WgpuContext};
 pub use renderer::set_encode_census_enabled;
 pub use renderer::{EncodeCensus, FrameVerify, ReadbackBuffer, WgpuRenderer};
 pub use formats::intermediate_format;
