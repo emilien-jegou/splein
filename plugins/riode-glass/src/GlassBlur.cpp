@@ -39,10 +39,8 @@ inline SP<CShader>          g_copyShader;
 inline SP<Render::IFramebuffer>       g_sampleFB;
 inline SP<Render::IFramebuffer>       g_tempFB;
 inline SP<Render::IFramebuffer>       g_coreFB;
-// v3 stage chain: two box-sized pings (snapshot never written), the
-// ReadBlurred backdrop source, and the offscreen lens card (only while
-// post-glass stages exist — without them optics composites direct as
-// before).
+// Stage chain: two box-sized pings (the snapshot is never written) and the
+// ReadBlurred backdrop source. Allocated only when a draw has stages.
 inline SP<Render::IFramebuffer>       g_fx0;
 inline SP<Render::IFramebuffer>       g_fx1;
 inline SP<Render::IFramebuffer>       g_bdFB;
@@ -52,8 +50,8 @@ inline GLuint                         g_geoUbo = 0;     // binding point 1: Elem
 inline GLuint                         g_vao  = 0;
 inline GLuint                         g_vbo  = 0;
 // Plain (no-material) blur radius in px = 3σ of the iOS core blur
-// sigma (blurSigma 5.9236 ≈ σ 5.9 → 17.8). Optics islands carry their
-// own plateau/rim sigmas and ignore it.
+// sigma (blurSigma 5.9236 ≈ σ 5.9 → 17.8). Islands whose client sent
+// stages finish with this same Gaussian after the stack — see draw().
 inline float                          g_radius      = 17.8f;
 inline int                            g_lastRegions = 0;
 inline uint64_t                       g_totalDraws  = 0;
@@ -76,7 +74,7 @@ inline double g_geoLastPos[2] = {};
 inline double g_geoLastRegion[4] = {};
 inline double g_geoLastShape[4] = {};
 inline double g_geoLastRadii[4] = {};
-inline int    g_geoLastOptics = -1;
+inline int    g_geoLastStages = -1;
 inline uint64_t                       g_addCalls    = 0;
 inline uint64_t                       g_surfaceAdds = 0;
 // Rejection-stage counters (which check drops the surface element).
@@ -169,9 +167,9 @@ void main() {
 
 // Own masked copy-back: gl_FragCoord (GL-px, y-up) mapped into the sample
 // texture. Scissor confines each draw to one region rect. Alpha passes
-// through: the post-stage card composite relies on the optics' rounded
-// silhouette (premultiplied, transparent outside the shape); forcing it
-// to 1.0 would paint a full rectangle and square off the corners.
+// through: what a stage wrote may be premultiplied and transparent outside
+// the shape it drew; forcing it to 1.0 would paint a full rectangle and
+// square off the corners.
 constexpr const char* COPY_FRAG = R"GLSL(
 #version 300 es
 precision highp float;
@@ -363,11 +361,11 @@ void hkRenderPassAdd(Render::CRenderPass* pass, UP<IPassElement>&& el) {
                     data.surfacePos.y -= monitor->m_position.y;
                 }
                 data.radiusPx = g_radius;
-                // Optics when the island carries a material hint; the
+                // The island's stage stack and the shape it draws in. The
                 // shape falls back to the region extents (square) when the
-                // hint has none. No material → Gaussian path. The hint is
-                // re-read every frame the surface draws, so moves and
-                // material edits apply on the next commit without the
+                // client declared none; no stages means the Gaussian path.
+                // The hint is re-read every frame the surface draws, so
+                // moves and edits apply on the next commit without the
                 // client doing anything special.
                 if (rawSurface) {
                     ItemHints::ItemInfo info;
@@ -393,10 +391,10 @@ void hkRenderPassAdd(Render::CRenderPass* pass, UP<IPassElement>&& el) {
                                 data.shapeLocal = CBox{x0, y0, x1 - x0, y1 - y0};
                         }
                         ItemHints::clampRadii(data.shapeRadii, (float)data.shapeLocal.w, (float)data.shapeLocal.h);
-                        g_geoLastOptics = data.stages.empty() ? 0 : 1;
+                        g_geoLastStages = static_cast<int>(data.stages.size());
                     }
                 } else {
-                    g_geoLastOptics = -1;
+                    g_geoLastStages = -1;
                 }
                 {
                     const auto rects = data.region.getRects();
@@ -430,7 +428,7 @@ void hkRenderPassAdd(Render::CRenderPass* pass, UP<IPassElement>&& el) {
                         logPlacementChanged(rfmt::format(
                             "[riode-glass] place: mon=({:.0f},{:.0f} {:.0f}x{:.0f}) scale={:.2f} global=({:.0f},{:.0f}) "
                             "surfLocal=({:.0f},{:.0f}) nrects={} regionLocal=[{:.0f},{:.0f},{:.0f},{:.0f}] "
-                            "regionScreen=[{:.0f},{:.0f},{:.0f},{:.0f}] shapeScreen=[{:.0f},{:.0f},{:.0f},{:.0f}] optics={}",
+                            "regionScreen=[{:.0f},{:.0f},{:.0f},{:.0f}] shapeScreen=[{:.0f},{:.0f},{:.0f},{:.0f}] stages={}",
                             mon->m_position.x, mon->m_position.y, mon->m_transformedSize.x, mon->m_transformedSize.y, mon->m_scale,
                             se->m_data.pos.x, se->m_data.pos.y, data.surfacePos.x, data.surfacePos.y,
                             static_cast<int>(regionRects.size()),
@@ -625,9 +623,9 @@ std::vector<UP<IPassElement>> CGlassBlurElement::draw() {
 
     const float scale  = m_data.monitorScale;
     const float radius = std::clamp(m_data.radiusPx, 1.0f, 64.0f);
-    // Gaussian kernel reach for plain-blur islands. Optics islands use
-    // the wire header's integer sample box verbatim (no recomputation,
-    // no rounding drift) — see the override after the rect loop.
+    // Gaussian kernel reach: the island radius, capped. The box itself is
+    // the union of the region rects, which is what every read is relative
+    // to.
     int pad = static_cast<int>(std::ceil(radius)) + 2;
 
     // Union of region rects, padded for the kernel, in FB-px y-down.
@@ -754,7 +752,7 @@ std::vector<UP<IPassElement>> CGlassBlurElement::draw() {
 
     // Sample: blit the union box into the sample FB. Whole-screen y-down
     // rows on both sides (mirrored capture): no flip anywhere, so every
-    // consumer (optics + gauss) shares the orientation.
+    // consumer (stage + gauss) shares the orientation.
     glBindFramebuffer(GL_READ_FRAMEBUFFER, drawFbid);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbId(g_sampleFB));
     glBlitFramebuffer(ux0, uy0, ux1, uy1, 0, 0, sw, sh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
@@ -906,25 +904,36 @@ std::vector<UP<IPassElement>> CGlassBlurElement::draw() {
 
     // ── the stack ────────────────────────────────────────────────────────────────────────────
     // The capture is never written: every stage reads the current image and writes the other
-    // ping, then the Gaussian at the island radius finishes the look and the masked composite
-    // lands it. An island with no stages is exactly that Gaussian and nothing else.
-    SP<Render::IFramebuffer> chain = g_sampleFB;
-    auto nextPing = [&](const SP<Render::IFramebuffer>& cur) {
-        return cur.get() == g_fx0.get() ? g_fx1 : g_fx0;
-    };
-    for (const auto& stage : stages) {
+    // ping. The Gaussian at the island radius then finishes the look and the masked composite
+    // lands it.
+    //
+    // With no stages there is nothing to ping through and no ping framebuffer is allocated, so
+    // the Gaussian runs in place on the capture — the plain-blur island, which must keep drawing
+    // exactly as it did before stages existed.
+    if (stages.empty()) {
+        runSeparable(g_sampleFB, g_sampleFB, radius, radius, sw, sh);
+        if (!compositeMasked(g_sampleFB))
+            return {};
+    } else {
+        SP<Render::IFramebuffer> chain = g_sampleFB;
+        auto nextPing = [&](const SP<Render::IFramebuffer>& cur) {
+            return cur.get() == g_fx0.get() ? g_fx1 : g_fx0;
+        };
+        for (const auto& stage : stages) {
+            auto dst = nextPing(chain);
+            if (dst && fbId(dst) && runStage(stage, chain, dst))
+                chain = dst;
+        }
         auto dst = nextPing(chain);
-        if (dst && fbId(dst) && runStage(stage, chain, dst))
-            chain = dst;
+        if (!dst || !fbId(dst)) {
+            g_exitStage[0]++;
+            restore();
+            return {};
+        }
+        runSeparable(chain, dst, radius, radius, sw, sh);
+        if (!compositeMasked(dst))
+            return {};
     }
-    auto dst = nextPing(chain);
-    if (!dst || !fbId(dst) || dst.get() == chain.get()) {
-        restore();
-        return {};
-    }
-    runSeparable(chain, dst, radius, radius, sw, sh);
-    if (!compositeMasked(dst))
-        return {};
 
     // Restore the caller's frame state exactly (see SavedGLState).
     restore();
@@ -1051,10 +1060,10 @@ const char* geoSnapshot() {
 }
 const char* geoLastSnapshot() {
     static std::string cache;
-    cache = rfmt::format("pos=({:.1f},{:.1f}) region=[{:.0f},{:.0f},{:.0f},{:.0f}] shape=[{:.0f},{:.0f},{:.0f},{:.0f}] radii=[{:.0f},{:.0f},{:.0f},{:.0f}] optics={}",
+    cache = rfmt::format("pos=({:.1f},{:.1f}) region=[{:.0f},{:.0f},{:.0f},{:.0f}] shape=[{:.0f},{:.0f},{:.0f},{:.0f}] radii=[{:.0f},{:.0f},{:.0f},{:.0f}] stages={}",
                         g_geoLastPos[0], g_geoLastPos[1], g_geoLastRegion[0], g_geoLastRegion[1], g_geoLastRegion[2],
                         g_geoLastRegion[3], g_geoLastShape[0], g_geoLastShape[1], g_geoLastShape[2], g_geoLastShape[3],
-                        g_geoLastRadii[0], g_geoLastRadii[1], g_geoLastRadii[2], g_geoLastRadii[3], g_geoLastOptics);
+                        g_geoLastRadii[0], g_geoLastRadii[1], g_geoLastRadii[2], g_geoLastRadii[3], g_geoLastStages);
     return cache.c_str();
 }
 uint64_t    addCalls() {

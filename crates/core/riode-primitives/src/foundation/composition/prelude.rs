@@ -163,13 +163,12 @@ struct Vin {
 struct Vout {
     @builtin(position) pos: vec4<f32>,
     @location(0) color: vec4<f32>,
-    @location(1) uv: vec2<f32>,
     // The fragment's device position, interpolated from the quad's own device vertices.
     // The builtin `pos` is in the render target's texels, which equals device px only while
     // the target holds one texel per device pixel: a region-sized or supersampled target
     // reports a scaled position. Carrying the device value through the quad is exact for
     // every target, and is what absolute reads (`payload.pos`, a capture uv) are in.
-    @location(2) device: vec2<f32>,
+    @location(1) device: vec2<f32>,
 };
 
 @vertex
@@ -179,7 +178,6 @@ fn vs_main(in: Vin) -> Vout {
     let ny = 1.0 - ((in.pos.y - ortho.oy) / ortho.h) * 2.0;
     out.pos = vec4<f32>(nx, ny, 0.0, 1.0);
     out.color = in.color;
-    out.uv = in.pos / vec2<f32>(ortho.w, ortho.h);
     out.device = in.pos;
     return out;
 }
@@ -269,11 +267,10 @@ pub(crate) const GAMMA_OUT: &str = r#"
 /// The statement that replaces the prologue's base colour with the accumulated one.
 pub(crate) const ACCUMULATED_COLOR: &str = r#"
     // The previous group's output, at this fragment. Its target is this phase's target, so
-    // `pos - origin` is the texel and `textureDimensions` is the size.
-    let accumulated_size = max(
-        vec2<f32>(textureDimensions(accumulated_tex, 0)),
-        vec2<f32>(1.0),
-    );
+    // `pos - origin` is the offset inside it; the extent that turns that offset into a uv is the
+    // target's *device* extent, not its texel count — a supersampled target holds more texels
+    // than the box it covers, and dividing by them samples the wrong place.
+    let accumulated_size = max(vec2<f32>(geo.surface_w, geo.surface_h), vec2<f32>(1.0));
     payload.color = textureSampleLevel(
         accumulated_tex,
         accumulated_sampler,

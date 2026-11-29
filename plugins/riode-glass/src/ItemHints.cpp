@@ -41,7 +41,7 @@ void onItemDestroyed(wl_resource* surfaceResource, void*) {
 // BEFORE the client's first hint commit. Lazy attachment (the GlassBlur
 // draw path) runs only after that commit has already gone through, and a
 // static client never sends another one — its hints would sit unapplied
-// in the helper's `pending` forever (default-blur, no optics).
+// in the helper's `pending` forever (plain blur, no stages).
 void onItemCreated(wl_resource* surfaceResource, void*) {
     ItemHints::ensureTracked(surfaceResource);
 }

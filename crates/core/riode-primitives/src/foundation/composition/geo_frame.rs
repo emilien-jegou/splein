@@ -10,7 +10,7 @@ use super::ELEMENT_GEO_LANES;
 /// every one of those copies is a place the shader and the host can disagree. It is also what
 /// the compositor wire carries for a stage (see `riode_item_v1`): a stage's data is a copy of
 /// what this engine draws with, so there is nothing for a consumer to re-derive.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ElementGeoFrame {
     /// The coverage quad in device px: where the draws happen.
     pub region: [f32; 4],
@@ -39,6 +39,26 @@ impl ElementGeoFrame {
     /// square. What a group that samples no capture stages.
     pub const NO_CAPTURE: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 
+    /// A frame that stages a capture shaped like this one, with no target around it.
+    ///
+    /// Default is `NO_CAPTURE` and one texel per device pixel rather than the derived zeros: a
+    /// capture extent of zero would make every level map infinite, and nothing has a reason to
+    /// build the invalid frame. The fields a caller must think about are the geometry ones, and a
+    /// zeroed rect is visibly "not stated" rather than silently plausible.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            region: [0.0; 4],
+            surface: [0.0; 2],
+            scale: 1.0,
+            content: [0.0; 4],
+            origin: [0.0; 2],
+            capture: Self::NO_CAPTURE,
+            capture_ratio: 1.0,
+            boundary: 0.0,
+        }
+    }
+
     /// The lanes, in the order `ElementGeo` declares them.
     #[must_use]
     pub fn lanes(self) -> [f32; ELEMENT_GEO_LANES] {
@@ -50,6 +70,8 @@ impl ElementGeoFrame {
             self.surface[0],
             self.surface[1],
             self.scale,
+            // `time`: the struct declares it, no shipped module reads it, and the engine has
+            // never stamped it. It stays a zero lane rather than a field nothing sets.
             0.0,
             self.content[0],
             self.content[1],
@@ -64,6 +86,12 @@ impl ElementGeoFrame {
             self.capture_ratio,
             self.boundary,
         ]
+    }
+}
+
+impl Default for ElementGeoFrame {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -96,6 +124,15 @@ mod tests {
         assert_eq!(&lanes[14..18], &frame.capture, "capture rect");
         assert_eq!(lanes[18], frame.capture_ratio, "capture_ratio");
         assert_eq!(lanes[19], frame.boundary, "boundary");
+    }
+
+    /// A default frame is a frame a shader can divide by: the capture is the one-pixel dummy, not
+    /// the derived zeros.
+    #[test]
+    fn a_default_frame_stages_a_safe_capture() {
+        let lanes = ElementGeoFrame::default().lanes();
+        assert_eq!(&lanes[14..18], &ElementGeoFrame::NO_CAPTURE);
+        assert_eq!(lanes[18], 1.0);
     }
 
     /// An unbound capture must divide safely: a zero extent would make every level map infinite.

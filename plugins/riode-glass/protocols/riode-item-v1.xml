@@ -137,10 +137,10 @@
         vec4s, group/extra/clip/blur arrays, glow/blend tail).
         799 words exactly; any
         other size or version is ignored (unset behavior —
-        the plain-blur fallback applies). The client packs
-        (`pack_glass_wire`); the plugin uploads blindly, so there is one
-        source of truth and no C++ pack to drift. There are no preset
-        names. Version history: 1 was the P1 30-float material (retired
+        the plain-blur fallback applied). The client packed it
+        (`pack_glass_wire`, retired with the channel); the plugin
+        uploaded it blindly, so there was one source of truth and no C++
+        pack to drift. There were no preset names. Version history: 1 was the P1 30-float material (retired
         with the P1 port); 2/3 were engine-internal and never consumed;
         4 was the 736-float prefix wire; 5 adds the 56-float glow tail.
       </description>

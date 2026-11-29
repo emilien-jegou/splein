@@ -2,10 +2,9 @@
 //
 // IPC + rendering: version/hash guard (pause, never crash), one
 // `hyprctl riode status` command, clean unload; the item-helper (embedded,
-// ABI 7) latches v5 packed frames and GlassBlur/GlassOptics render the
-// per-island backdrop blur, lens/frost optics, glow and blend modes —
-// line-for-line with the wgpu twin in
-// `crates/core/riode/src/foundation/effect/shaders/glass/`.
+// ABI 9) latches each island's stage stack and GlassBlur draws it. The
+// plugin holds no material of its own: a stage is a module the client
+// composed, so the look on screen is the client's shader.
 //
 // Built against Hyprland 0.56.2 headers (see hyprpm.toml commit_pins).
 

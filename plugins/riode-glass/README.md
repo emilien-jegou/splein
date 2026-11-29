@@ -2,17 +2,25 @@
 
 See `research-hyprland-plugin.md` §5 for the phased plan. The plugin renders:
 load/unload-safe with a version/hash guard, `hyprctl riode status`, the
-item-helper IPC (ABI 8, wire v5 — exact-size packed frames), per-island
-backdrop blur (`GlassBlur`) and the optics pass (`GlassOptics`: lens,
-frost, glow, 16 blend modes — line-for-line with the wgpu twin
-`crates/core/riode/src/foundation/effect/shaders/glass/` (one WGSL file
-per effect, concatenated by `GLASS_COMBINED_WGSL` in
-`effect/shaders.rs`; change both together).
-Program-supplied custom effect stages ride the same helper
-(`set_effect`/`clear_effects`/`set_glass_stage`): the module is
+item-helper IPC (ABI 9, protocol v4), per-island backdrop blur (`GlassBlur`),
+and the stage executor. The plugin holds **no material model**: a stage is a
+complete WGSL module the client composed, plus the data that module reads, so a
+change of look is a change of module and nothing here is revised for it.
+
+Modules ride `set_stage` / `clear_stages`: the client sends its own composed
+program verbatim (the engine's preludes, `FragmentPayload`/`ElementGeo`, and the
+pass body) with the `ElementGeo` lanes it stages for that draw. Each is
 transpiled by the embedded naga glue blob (`src/shader-glue/`, see
-`ShaderGlue.cpp`) and run as GL stages around the lens — no fallback,
-a failed stage is skipped with a once-per-hash log.
+`ShaderGlue.cpp`), bound against the layout the module declares — the Ortho and
+ElementGeo blocks, content and backdrop on texture units 0 and 1, the module's
+own block — and drawn over the capture in stack order. The vertex stage is
+derived from the module's own varying declarations, because GLSL ES 3.00 matches
+varyings by name. No fallback: a module that does not transpile, link or reflect
+is skipped with a once-per-hash log.
+
+The retired v2–v3 requests (`set_glass`, `unset_glass`, `set_glass_stage`,
+`set_effect`, `clear_effects`) stay accepted and ignored: a protocol version may
+only add, and the material they carried no longer exists on either side.
 
 ## Build
 
@@ -89,5 +97,7 @@ hyprpm reload
 - renderLayer redirect ("3b") — the cure noted in `GlassBlur.hpp`; the
   current hook cannot hit every case.
 - Node/layer blend and glass/shadow/DSL blend: `plan-blend-mode-full.md`.
-- The shader twins (`shaders/glass/`, `GlassOptics.cpp`) must stay in
-  sync — a stage retired on one side must be retired on the other.
+- The producer: nothing composes a stage for `set_stage` yet, so the plugin
+  still draws its Gaussian fallback. The engine side owns that — it has the
+  paint, and `riode_primitives` has the composer (`compose_group`,
+  `write_group_uniforms`, `ElementGeoFrame`).

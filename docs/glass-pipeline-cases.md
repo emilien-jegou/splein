@@ -9,13 +9,14 @@ motion/damage artifacts in `plugins/riode-glass` or the overlay runner.
 ## Where things live
 
 - **Client** (`crates/platforms/riode-platform-wayland`): `runner.rs`
-  schedules parent/island repaints; `island_layers.rs` configures island
-  surfaces and uploads glass frames/shapes; `item_hints.rs` sends
-  `set_glass`/`set_shape` (empty list ⇒ `unset_glass`).
-- **Helper** (`plugins/riode-glass/src/item-helper`, ABI 7, wire v5 =
-  799 words): hints go `pending → (snapshot on precommit, apply on
-  commit) → current`; `get()` reads `current` only. `pending` survives
-  applies — late attachment can still catch up with one snapshot+apply.
+  schedules repaints; `item_hints.rs` sends `set_shape` and, when it has
+  one, a stage via `set_stage` (a composed WGSL module plus the
+  `ElementGeo` lanes and snapshot rect it reads). Nothing composes a stage
+  yet, so in practice only the shape hint is sent.
+- **Helper** (`plugins/riode-glass/src/item-helper`, ABI 9, protocol v4):
+  hints go `pending → (snapshot on precommit, apply on commit) → current`;
+  `get()` reads `current` only. `pending` survives applies — late
+  attachment can still catch up with one snapshot+apply.
 - **Plugin** (`plugins/riode-glass/src`): `hkRenderPassAdd` runs at pass
   BUILD time (Hyprland rebuilds the pass every frame): it attaches hint
   listeners, queues `CGlassBlurElement`, records bounding boxes into

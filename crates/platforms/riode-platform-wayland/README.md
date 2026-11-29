@@ -21,35 +21,34 @@ One layer surface, one engine, one backend. A frame is `frame_flow::present_one`
 | `src/handlers.rs` | 195 | The protocol handlers (`Dispatch`, `CompositorHandler`, `LayerShellHandler`, seat/pointer). |
 | `src/runner.rs` | 202 | `overlay_run`: connection, globals, surface, GPU init, event loop. |
 | `src/surface.rs` | 90 | Layer-surface creation (fullscreen overlay / bottom dock) and click-through toggling. |
-| `src/item_hints.rs` | 65 | `riode-item-v1` client plumbing (raw material words, shape hint). |
+| `src/item_hints.rs` | 65 | `riode-item-v1` client plumbing (stage channel, shape hint). |
 | `src/background_effect.rs` | 54 | `ext-background-effect-v1` client plumbing (blur regions). |
 
 The island model is gone from the port: `island_pool.rs` and `island_layers.rs` are deleted. They
 existed because islands were separate SHM buffers attached as subsurfaces, and because a
 per-island layer surface was the workaround for `ext-background-effect-v1` regions being dropped on
-layer *subsurface* surfaces on Hyprland 0.56.2. Under wgpu the overlay is one swapchain, and the
-glass contract already carries several shapes per surface — `riode-item-v1`'s packed frame has
-arrays of 24 shape slots (`u_rects`, `u_info`, `u_tints`, `u_extra`, `u_clip`, `u_blur`) with a
-per-shape corner exponent, which is what capsules and circles use. Three glass circles are three
-slots in one `set_glass`, not three surfaces to keep in sync.
+layer *subsurface* surfaces on Hyprland 0.56.2. Under wgpu the overlay is one swapchain.
 
-## Where the glass material stands
+## Where the glass channel stands
 
-`set_glass` takes a 799-word packed frame (version, blur sigma, sample box, then 792 uniform
-floats). The plugin uploads it **blindly** — the client packs, so there is one source of truth.
+The wire is protocol v4 and carries **stages**, not materials: `set_stage` takes a complete WGSL
+module (the client's own composed program), the module's uniform block, the `ElementGeo` lanes, the
+parent snapshot's device rect and ratio, and which snapshot the module reads. The plugin compiles
+each module and binds what it declares, so the compositor needs no theory of glass — or of blur, or
+of shadow — and this crate interprets nothing it forwards.
 
-That packer (`riode_shared::foundation::pack_glass_wire`) does not exist in the tree any more: the
-foundation refactor moved glass into the composition pass system, and nothing replaced the
-byte-level packer. So today this crate:
+Today this crate uploads:
 
-- uploads the **blur region** (`ext-background-effect-v1`), which is live and correct;
-- uploads the **shape hint** (`set_shape`), live and correct;
-- **clears** the material (`unset_glass`), so the plugin keeps its plain-blur fallback.
+- the **blur region** (`ext-background-effect-v1`), live and correct;
+- the **shape hint** (`set_shape`), live and correct.
 
-The seam is unchanged and one-sided: the moment a packer exists again, `upload_glass_frame` takes
-its words and the crate needs no further change. `set_effect` (compositor-side WGSL stages) is in
-the same position: the `EffectStack` model it serialised is gone, so `upload_effect_stages` was
-removed rather than left calling into types that no longer exist.
+It does **not** yet upload a stage: `upload_stage` is the wire's client half with no caller,
+because this crate presents a surface and has no painted node to compose a module from. The producer
+belongs on the engine side — `riode_shared::riode_primitives::{compose_group,
+write_group_uniforms, ElementGeoFrame}` is already reachable from here — and until something calls it
+the plugin keeps its Gaussian fallback. The retired material requests are accepted and ignored, and
+`set_effect`'s `EffectCtx` ABI is superseded rather than removed, for the same reason: a protocol
+version may only add.
 
 ## The surface target, which is the only unsafe seam
 

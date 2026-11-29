@@ -95,18 +95,6 @@ pub enum BackdropNeed {
     Blurred,
 }
 
-impl BackdropNeed {
-    /// The wire value.
-    #[must_use]
-    pub fn id(self) -> u32 {
-        match self {
-            Self::None => 0,
-            Self::Sharp => 1,
-            Self::Blurred => 2,
-        }
-    }
-}
-
 /// One stage, exactly as the wire carries it: a module, its data, and where its absolute reads
 /// are relative to.
 ///
@@ -150,15 +138,6 @@ pub fn upload_stage(item: &RiodeItemV1, stage: &Stage<'_>) {
         wire_backdrop(stage.backdrop),
         stage.backdrop_sigma,
     );
-}
-
-/// Drops every pending stage, then sends one per entry: the stack a commit carries is exactly
-/// the stack the caller holds, so a shrinking stack cannot leak a stage across commits.
-pub fn upload_stage_stack(item: &RiodeItemV1, stages: &[Stage<'_>]) {
-    item.clear_stages();
-    for stage in stages {
-        upload_stage(item, stage);
-    }
 }
 
 /// Our name for the snapshot, as the generated protocol enum spells it.

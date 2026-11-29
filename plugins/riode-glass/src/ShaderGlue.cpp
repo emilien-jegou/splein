@@ -8,6 +8,7 @@
 #include <hyprland/src/render/Shader.hpp>
 
 #include <dlfcn.h>
+#include <sstream>
 #include <fcntl.h>
 #include <cstdlib>
 #include <cstring>
@@ -247,34 +248,69 @@ uint64_t fnv1a(const std::string& s) {
     return h;
 }
 
-// Own fullscreen vertex: matches GlassBlur's quad VAO layout (location 0 = pos, `proj` resolved
-// through CShader's uniform table exactly like BLUR_VERT).
+// The vertex program is *derived from the module*, not written next to it.
 //
-// A stage's fragment is a composed engine module, and its entry reads the varyings the engine's
-// own vertex stage produces: the quad colour, the normalized box coordinate, and the device
-// position. This supplies all three in the space the executor binds — the box's own device
-// pixels, which for a fullscreen draw over the snapshot is exactly gl_FragCoord scaled by the
-// box size. `uv` is the attribute, so it spans [0,1] over the box and matches the texel the
-// sampler reaches; `device` is that same coordinate in device px.
-constexpr const char* STAGE_VERT = R"GLSL(
-#version 300 es
-layout(location = 0) in vec2 pos;
-layout(location = 1) in vec2 uvIn;
-uniform mat3 proj;
-uniform vec2 boxSize;
-out vec4 vColor;
-out vec2 vUv;
-out vec2 vDevice;
-void main() {
-    vec3 p = proj * vec3(pos, 1.0);
-    gl_Position = vec4(p.xy, 0.0, 1.0);
-    vColor = vec4(1.0);
-    vUv = uvIn;
-    vDevice = uvIn * boxSize;
-}
-)GLSL";
+// naga's GLSL backend declares an entry point's varyings as `smooth in <type> _vs2fs_location<N>;`
+// and GLSL ES 3.00 matches varyings **by name**, not by location — so a fixed vertex shader would
+// have to guess those names and would break the moment a module declares a different set. This
+// reads the declarations out of the fragment source and writes exactly them:
+//
+//   vec4  -> the quad's colour (what the composition epilogue fades by)
+//   vec2  -> the fragment's device position in this box, which is what every absolute read uses
+//
+// Any other varying is a module this executor has no meaning for, and the stage is refused.
+//
+// The space is stated here, once: device pixels of *this* box, `y` rising with the GL row, which
+// is the space of the snapshot bound on texture units 0 and 1 — so a module's
+// `capture_uv(device)` reaches the texel its author meant.
+struct Varying {
+    std::string type;
+    std::string name;
+};
 
-// Per-program binding layout (draw code reads it off the StageProgram).
+std::vector<Varying> entryVaryings(const std::string& glsl) {
+    std::vector<Varying> out;
+    const std::string   tag = "smooth in ";
+    size_t              at = 0;
+    while ((at = glsl.find(tag, at)) != std::string::npos) {
+        const size_t start = at + tag.size();
+        const size_t end = glsl.find(';', start);
+        if (end == std::string::npos)
+            break;
+        std::istringstream decl(glsl.substr(start, end - start));
+        Varying            varying;
+        if (decl >> varying.type >> varying.name) {
+            // Array and block qualifiers have no place in a varying this executor feeds.
+            if (!varying.name.empty() && varying.name.back() != ']')
+                out.push_back(std::move(varying));
+        }
+        at = end;
+    }
+    return out;
+}
+
+std::string vertexFor(const std::vector<Varying>& varyings) {
+    std::string source = "#version 300 es\n"
+                         "layout(location = 0) in vec2 pos;\n"
+                         "layout(location = 1) in vec2 uvIn;\n"
+                         "uniform mat3 proj;\n"
+                         "uniform vec2 boxSize;\n";
+    for (const auto& varying : varyings)
+        source += "out " + varying.type + " " + varying.name + ";\n";
+    source += "void main() {\n"
+              "    vec3 p = proj * vec3(pos, 1.0);\n"
+              "    gl_Position = vec4(p.xy, 0.0, 1.0);\n";
+    for (const auto& varying : varyings) {
+        if (varying.type == "vec4")
+            source += "    " + varying.name + " = vec4(1.0);\n";
+        else
+            source += "    " + varying.name + " = uvIn * boxSize;\n";
+    }
+    source += "}\n";
+    return source;
+}
+
+// Per-program binding layout (draw code reads it off the StageProgram).// Per-program binding layout (draw code reads it off the StageProgram).
 using SBindings = ShaderGlue::StageBindings;
 std::unordered_map<GLuint, SBindings> g_bindings;
 
@@ -405,8 +441,18 @@ SP<CShader> compile(const std::string& wgsl, uint64_t hash) {
                                        err.data()));
         return nullptr;
     }
-    auto shader = makeShared<CShader>();
-    if (!shader->createProgram(STAGE_VERT, glsl.data(), true)) {
+    const auto varyings = entryVaryings(glsl.data());
+    for (const auto& varying : varyings) {
+        if (varying.type != "vec4" && varying.type != "vec2") {
+            GlassBlur::logLine(rfmt::format(
+                "[riode-glass] shader-glue: varying `{} {}` has no meaning for a stage — refused (hash {:016x})",
+                varying.type, varying.name, hash));
+            return nullptr;
+        }
+    }
+    const std::string vertex = vertexFor(varyings);
+    auto              shader = makeShared<CShader>();
+    if (!shader->createProgram(vertex.c_str(), glsl.data(), true)) {
         GlassBlur::logLine(rfmt::format("[riode-glass] shader-glue: compile failed (hash {:016x})", hash));
         return nullptr;
     }
