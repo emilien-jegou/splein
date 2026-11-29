@@ -10,15 +10,28 @@ use super::*;
 pub(crate) fn dump(plan: &FramePlan) -> String {
     let census = plan.census();
     let mut out = format!(
-        "nodes={} passes={} transient_bytes={} groups={:?}",
-        census.nodes, census.passes, census.bytes, census.groups
+        "nodes={} passes={} transient_bytes={} groups={:?} levels={}/{built}",
+        census.nodes,
+        census.passes,
+        census.bytes,
+        census.groups,
+        census.levels_read,
+        built = census.levels_built,
     );
     for (index, node) in plan.nodes().iter().enumerate() {
         let reads: Vec<String> = node
             .reads
             .iter()
             .map(|read| {
-                format!("r{}v{}", plan.spec(read.resource).role as u8, read.version.0)
+                // The level a filtered read names, when it names one: the whole point of recording
+                // it is that a level nobody names is a pass the frame did not need.
+                format!(
+                    "r{}v{}{}",
+                    plan.spec(read.resource).role as u8,
+                    read.version.0,
+                    read.lod
+                        .map_or(String::new(), |lod| format!("@{lod:.2}"))
+                )
             })
             .collect();
         let writes: Vec<String> = node

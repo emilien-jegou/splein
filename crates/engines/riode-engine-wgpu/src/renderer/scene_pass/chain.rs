@@ -112,16 +112,14 @@ impl<'a> ScenePassExecutor<'a> {
         runner: &MaterialRunner<'_>,
         draw: PhaseDraw<'_>,
     ) {
-        let groups = riode_primitives::group_count(draw.paint, draw.phase);
-        if self.record {
-            let passes = riode_primitives::group_pass_counts(draw.paint, draw.phase);
-            self.plan.record_chain(ChainRecord {
-                phase: draw.phase,
-                passes: &passes,
-                region: draw.region,
-            });
-        }
-        if groups <= 1 {
+        // The plan decides the schedule: how many groups this phase's pass list splits into, which
+        // target each writes, and what they read of the capture. The executor draws what it says.
+        let content = draw.content.unwrap_or(draw.region);
+        let backdrop = self.phase_backdrop(draw.paint, draw.phase, content);
+        let chain = self
+            .plan
+            .plan_chain(draw.phase, draw.paint, *draw.region, backdrop);
+        if chain.groups() <= 1 {
             self.draw_group(
                 state,
                 runner,
@@ -138,15 +136,14 @@ impl<'a> ScenePassExecutor<'a> {
         // A chain of its own, at this depth: the scratch pair is sized to the phase target.
         let depth = self.layers.stack.len();
         self.ensure_scratch(depth, target);
-        for group in 0..groups {
-            let last = group + 1 == groups;
-            let which = if last {
-                PassTarget::Real
-            } else {
-                PassTarget::Scratch {
+        for (group, which) in chain.targets() {
+            let last = which == Target::Surface;
+            let which = match which {
+                Target::Surface => PassTarget::Real,
+                Target::Scratch { parity } => PassTarget::Scratch {
                     depth,
-                    parity: group % 2,
-                }
+                    parity: usize::from(parity),
+                },
             };
             let load = if last {
                 wgpu::LoadOp::Load
@@ -168,24 +165,22 @@ impl<'a> ScenePassExecutor<'a> {
                 runner,
                 &draw,
                 GroupDraw {
-                    group,
-                    accumulated: (group > 0).then_some((depth, (group - 1) % 2)),
+                    group: usize::from(group),
+                    accumulated: (group > 0).then_some((depth, usize::from((group - 1) % 2))),
                     replace: !last,
                 },
             );
         }
         // Leave the phase's own pass open for whatever the op stream draws next.
-        if groups > 1 {
-            self.begin_chain_pass(
-                state,
-                ChainPass {
-                    enc: enc_ptr,
-                    which: PassTarget::Real,
-                    target,
-                    load: wgpu::LoadOp::Load,
-                },
-            );
-        }
+        self.begin_chain_pass(
+            state,
+            ChainPass {
+                enc: enc_ptr,
+                which: PassTarget::Real,
+                target,
+                load: wgpu::LoadOp::Load,
+            },
+        );
     }
 
     /// Draws one fusion group into the pass that is open.

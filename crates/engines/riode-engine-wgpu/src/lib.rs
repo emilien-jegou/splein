@@ -24,13 +24,19 @@ pub use report::{process_gpu_bytes, texture_bytes, GpuMemoryReport};
 /// The counts a probe or a profiler needs, in the shape the plan recorded them: `nodes` are the
 /// draws actually issued, `passes` the authored passes they carry, `groups` the fusion groups per
 /// phase in `GroupPhase` order (surface, overlay, composite). Comparing the last two is how a
-/// port that split into a draw nothing asked for is caught.
+/// port that split into a draw nothing asked for is caught. `levels_built` and `levels_read` are
+/// the same question asked of a capture's chain: a level is a downsample pass, so the difference
+/// is what a dead-level pass removes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PlanCensus {
     pub nodes: u32,
     pub passes: u32,
     pub transient_bytes: u64,
     pub groups: [u32; 3],
+    /// Levels of every capture chain the frame built, and how many of them a read reaches. The
+    /// difference is what a dead-level pass would stop paying for.
+    pub levels_built: u32,
+    pub levels_read: u32,
 }
 
 impl From<renderer::graph::Census> for PlanCensus {
@@ -40,6 +46,8 @@ impl From<renderer::graph::Census> for PlanCensus {
             passes: census.passes,
             transient_bytes: census.bytes,
             groups: census.groups.map(u32::from),
+            levels_built: census.levels_built,
+            levels_read: census.levels_read,
         }
     }
 }

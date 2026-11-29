@@ -1,7 +1,11 @@
 // Responsibility: Composites a closed layer target onto its parent.
 
 use super::*;
-use super::super::imports::GpuPhase;
+use super::super::imports::{GpuPhase, LayerSlot};
+
+#[path = "end/sources.rs"]
+mod sources;
+use sources::sources;
 
 /// Everything one ended layer's composite draws with.
 pub(crate) struct CompositeEnd<'a> {
@@ -14,46 +18,11 @@ pub(crate) struct CompositeEnd<'a> {
     pub count: u32,
 }
 
-/// The layer content a composite reads, and the capture it samples.
-struct CompositeSources<'a> {
-    layer: &'a crate::renderer::layers::LayerSlot,
-    capture: &'a wgpu::TextureView,
-    rect: CaptureRect,
-}
-
-/// A `&LayerPool`-shaped helper rather than a method: the composite draws with the layer
-/// pool's views *and* with `&mut materials`, and borrowing the executor whole would alias.
-fn sources<'a>(layers: &'a LayerPool, open: &OpenLayer, child: LayerTarget) -> Option<CompositeSources<'a>> {
-    let layer = layers.content_slot(open).or_else(|| layers.pool.first())?;
-    // Use the snapshot this layer actually owns. Deriving it as `slot + 1` let a
-    // nested layer overwrite the parent's copy.
-    let capture = open.backdrop.and_then(|slot| layers.backdrop(slot));
-    Some(CompositeSources {
-        layer,
-        capture: capture.map_or(&layer.view, |slot| &slot.view),
-        // Device space in both arms: the child's own extent when it holds no snapshot, the
-        // snapshot's when it does -- a snapshot of a resolved parent covers its rect in fewer
-        // texels, and what a pass needs is the rect.
-        rect: capture.map_or_else(
-            || CaptureRect {
-                origin: child.origin,
-                extent: (child.device_width as u32, child.device_height as u32),
-                ratio: child.resolution(),
-            },
-            |slot| CaptureRect {
-                origin: slot.origin,
-                extent: (slot.device_extent.0 as u32, slot.device_extent.1 as u32),
-                ratio: slot.resolution(),
-            },
-        ),
-    })
-}
-
 /// The plain composite's inputs: where it lands, what it reads, and which quad it draws.
 struct PlainComposite<'a> {
     parent_ortho: u32,
     child: LayerTarget,
-    layer: &'a crate::renderer::layers::LayerSlot,
+    layer: &'a LayerSlot,
     range: (u32, u32),
 }
 
@@ -92,7 +61,7 @@ impl<'a> ScenePassExecutor<'a> {
                 count,
             },
         );
-        let (parent, parent_ortho) = self.composite_frame(&open, paint)?;
+        let (parent, parent_ortho) = self.composite_frame(&open, paint, content)?;
         let parent_view = self.layers.parent_view(&self.gpu.persistent_view);
         let started = encode_census::timer();
         encode_census::composite_pass();
@@ -261,32 +230,41 @@ impl<'a> ScenePassExecutor<'a> {
         )
     }
 
-    fn composite_frame(&mut self, open: &OpenLayer, paint: &LayerPaint) -> Option<(LayerTarget, u32)> {
+    fn composite_frame(
+        &mut self,
+        open: &OpenLayer,
+        paint: &LayerPaint,
+        content: &ResolvedRect,
+    ) -> Option<(LayerTarget, u32)> {
         let parent = self.composite_parent();
         let ortho = self
             .buffers
             .alloc_ortho(parent.device_width, parent.device_height, parent.origin)
             .unwrap_or(0);
+        // The plan decides the composite chain, as it does every other: the target each group
+        // writes, and — from `open.backdrop` — the level its passes sample the snapshot at.
+        let target = open.target;
+        let ratio = open
+            .backdrop
+            .and_then(|slot| self.layers.backdrop(slot))
+            .map_or(1.0, |slot| slot.resolution());
+        let backdrop = Self::phase_lod(paint, GroupPhase::Composite, content, self.scale, ratio);
+        let chain = self.plan.plan_chain(
+            GroupPhase::Composite,
+            paint,
+            ResolvedRect::new(
+                target.origin.x,
+                target.origin.y,
+                target.device_width,
+                target.device_height,
+            ),
+            backdrop,
+        );
         // A composite chain of more than one group ping-pongs through the layer-sized pair;
         // size it before any layer view is borrowed.
-        let groups = riode_primitives::group_count(paint, GroupPhase::Composite);
-        if groups > 1 {
+        if chain.groups() > 1 {
             let depth = self.layers.stack.len();
-            self.ensure_scratch(depth, open.target);
-        }
-        if self.record {
-            let passes = riode_primitives::group_pass_counts(paint, GroupPhase::Composite);
-            let target = open.target;
-            self.plan.record_chain(ChainRecord {
-                phase: GroupPhase::Composite,
-                passes: &passes,
-                region: &ResolvedRect::new(
-                    target.origin.x,
-                    target.origin.y,
-                    target.device_width,
-                    target.device_height,
-                ),
-            });
+            self.ensure_scratch(depth, target);
         }
         Some((parent, ortho))
     }

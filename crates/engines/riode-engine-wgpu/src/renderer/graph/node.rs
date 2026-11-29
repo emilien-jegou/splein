@@ -17,6 +17,72 @@ pub(crate) enum NodeKind {
     Downsample { level: u16 },
 }
 
+/// Which texture a group writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Target {
+    /// The phase's real target: the surface, or the open layer's content.
+    Surface,
+    /// One half of a split chain's ping-pong pair.
+    Scratch { parity: u8 },
+}
+
+/// The target group `group` of a `groups`-long chain writes.
+///
+/// The one statement of the rule: the last group lands on the phase's real target, and every group
+/// before it ping-pongs through the pair at its depth. It lives here because it is a property of
+/// the schedule the plan decides, not of the code that draws it.
+pub(crate) fn chain_target(group: u16, groups: u16) -> Target {
+    if group + 1 >= groups.max(1) {
+        Target::Surface
+    } else {
+        Target::Scratch {
+            parity: (group % 2) as u8,
+        }
+    }
+}
+
+/// The schedule the plan hands the executor for one phase's chain.
+///
+/// Groups are draws and the target each writes is the plan's decision, so the executor draws what
+/// this says rather than making the same decision a second time — which is what keeps the recorded
+/// plan and the frame from disagreeing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ChainPlan {
+    groups: u16,
+}
+
+impl ChainPlan {
+    /// A chain of `groups` fusion groups; a phase always has at least one.
+    pub(crate) fn new(groups: u16) -> Self {
+        Self {
+            groups: groups.max(1),
+        }
+    }
+
+    /// How many draws the phase splits into.
+    pub(crate) fn groups(&self) -> u16 {
+        self.groups
+    }
+
+    /// Each group and the target it writes, in the order the executor draws them.
+    pub(crate) fn targets(&self) -> impl Iterator<Item = (u16, Target)> + '_ {
+        (0..self.groups).map(|group| (group, chain_target(group, self.groups)))
+    }
+}
+
+/// What a chain samples from a capture, when it samples one at all.
+///
+/// The level, not the resource: which capture is in scope is the plan's own bookkeeping, while the
+/// level is the chain's own derivation — `blur_lod` in the shader, and the engine's one host-side
+/// statement of it, from the same sigma. Without it a level's liveness cannot be expressed, because
+/// nothing says how deep into the chain a pass reaches.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct BackdropRead {
+    /// The capture level the chain's passes read, as `blur_lod` computes it: level `k` represents
+    /// `CAPTURE_SIGMA * 2^(k-1)` capture texels, and level 0 is the sharp copy.
+    pub(crate) lod: f32,
+}
+
 /// One read of one version of one resource.
 ///
 /// `region` is the part of the write the node actually needs, which is what makes damage a

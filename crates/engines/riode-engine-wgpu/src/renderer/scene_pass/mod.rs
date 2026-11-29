@@ -10,11 +10,11 @@ mod imports {
     pub(super) use crate::pipeline::{GlyphVertex, Pipelines, RectVertex};
     pub(super) use crate::renderer::buffers::StagingBuffers;
     pub(super) use crate::renderer::graph::{
-        ChainRecord, Format, FramePlan, ResourceSpec, Role,
+        BackdropRead, Format, FramePlan, ResourceId, ResourceSpec, Role, Target,
     };
     pub(super) use crate::renderer::layers::{
-        FilterSlotSpec, LayerPool, LayerTarget, MipBindings, OpenLayer, RetainComposite,
-        RetainedKey,
+        FilterSlotSpec, LayerPool, LayerSlot, LayerTarget, MipBindings, OpenLayer,
+        RetainComposite, RetainedKey,
     };
     /// Only the slot/target agreement test reads it; an always-on re-export is a warning.
     #[cfg(test)]
@@ -398,6 +398,7 @@ impl<'a> ScenePassExecutor<'a> {
                     format: Format::Rgba16Float,
                     mips: 0,
                 },
+                None,
             );
         }
         self.layers.stack.push(OpenLayer {

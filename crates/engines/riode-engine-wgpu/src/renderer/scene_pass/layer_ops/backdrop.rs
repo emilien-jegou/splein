@@ -34,7 +34,7 @@ impl<'a> ScenePassExecutor<'a> {
     ///
     /// The plan is a prediction about the op stream, not a promise; the ledger decides here, and a
     /// frame that did something the plan did not model falls back to a private copy.
-    pub(super) fn open_capture(&mut self, open: CaptureOpen<'_>) {
+    pub(super) fn open_capture(&mut self, open: CaptureOpen<'_>) -> Option<ResourceId> {
         let CaptureOpen {
             enc_ptr,
             slot,
@@ -42,11 +42,13 @@ impl<'a> ScenePassExecutor<'a> {
             content,
             paint,
             mips,
-            capture,
+            capture: proposal,
         } = open;
         let snapshot = Self::backdrop_rect(paint, region, content, self.scale);
-        if self.record {
-            // Before the layer's own target is declared: a capture is the parent's pixels.
+        // Before the layer's own target is declared: a capture is the parent's pixels. The
+        // identity goes back to the caller, which repeats it when it records the layer that
+        // samples it -- so the plan knows which chain belongs to which depth.
+        let capture = self.record.then(|| {
             self.plan.record_capture(
                 ResourceSpec {
                     role: Role::Capture,
@@ -57,8 +59,8 @@ impl<'a> ScenePassExecutor<'a> {
                 },
                 u16::try_from(mips).unwrap_or(u16::MAX),
                 snapshot,
-            );
-        }
+            )
+        });
         let depth = self.layers.stack.len();
         if self.capture.holds(depth, slot, &snapshot, mips) {
             // A join is a copy the frame did not pay for. Counted rather than assumed: reuse is
@@ -66,9 +68,9 @@ impl<'a> ScenePassExecutor<'a> {
             encode_census::capture_join();
             // The tripwire still runs: it is about the kernel, not about who copied it.
             self.prepare_backdrop(enc_ptr, slot, 0);
-            return;
+            return capture;
         }
-        let rect = capture.map_or(snapshot, |join| join.rect);
+        let rect = proposal.map_or(snapshot, |join| join.rect);
         let margin = (rect.width - content.width).max(0.0) * 0.5;
         self.copy_backdrop(enc_ptr, slot, &rect, margin);
         // The copy leaves the snapshot sharp and single-level; the levels this layer's own
@@ -77,6 +79,7 @@ impl<'a> ScenePassExecutor<'a> {
         // slot it already wrote, so the group's proposal cannot ask for more than fits.
         self.prepare_backdrop(enc_ptr, slot, mips);
         self.capture.captured(depth, slot, rect, mips);
+        capture
     }
 
     /// The target the layer being opened captures: the innermost open layer's content, or the

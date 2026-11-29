@@ -120,8 +120,9 @@ impl<'a> ScenePassExecutor<'a> {
         };
         self.trace_begin_layer(slot, needs_backdrop, region, content);
 
+        let mut capture_id = None;
         let backdrop = backdrop_slot.inspect(|&slot| {
-            self.open_capture(CaptureOpen {
+            capture_id = self.open_capture(CaptureOpen {
                 enc_ptr,
                 slot,
                 region,
@@ -142,6 +143,7 @@ impl<'a> ScenePassExecutor<'a> {
                     format: Format::Rgba16Float,
                     mips: 0,
                 },
+                capture_id,
             );
         }
         if fresh && self.layers.stack.is_empty() {

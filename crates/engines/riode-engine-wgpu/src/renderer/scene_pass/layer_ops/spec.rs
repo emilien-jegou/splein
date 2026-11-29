@@ -181,6 +181,55 @@ impl ScenePassExecutor<'_> {
             * dpr
     }
 
+    /// The level a `sigma_texels`-radius read lands on: [`blur_lod`](riode_primitives) on the host.
+    ///
+    /// Level `k` represents `CAPTURE_SIGMA * 2^(k-1)` capture texels, so a pass that asks for
+    /// `sigma` reads level `1 + log2(sigma / CAPTURE_SIGMA)`, and a radius below one doubling
+    /// reads the sharp level 0. One derivation, three consumers: the chain is *sized* by the
+    /// ceiling of this ([`Self::backdrop_mips`]), and the plan records it as the level a read
+    /// names — which is what makes a level nobody samples visible instead of implied.
+    pub(crate) fn capture_level(sigma_texels: f32) -> f32 {
+        if sigma_texels <= riode_primitives::CAPTURE_SIGMA {
+            return 0.0;
+        }
+        1.0 + (sigma_texels / riode_primitives::CAPTURE_SIGMA).log2()
+    }
+
+    /// The level one phase's passes sample the capture at, when they sample it at all.
+    ///
+    /// `ratio` is the capture's texels per device pixel — the parent's own resolution, the same
+    /// number `geo.capture_ratio` carries into the shader — because a pass states its radius in
+    /// device px while the chain doubles in capture texels.
+    ///
+    /// The shadow phase draws the underlay and the surface in one chain, so the two are folded: a
+    /// chain is as deep as its widest reader, and recording the wider of the two errs towards
+    /// keeping a level rather than calling a live one dead.
+    pub(crate) fn phase_lod(
+        paint: &LayerPaint,
+        phase: riode_primitives::GroupPhase,
+        content: &ResolvedRect,
+        scale: f32,
+        ratio: f32,
+    ) -> Option<BackdropRead> {
+        let dpr = scale.max(f32::EPSILON);
+        let geo = Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0);
+        let geo = paint.resolve_shape_geo(geo);
+        let mask = paint.mask.as_ref().map_or(0.0, |mask| mask.backdrop_sigma(&geo));
+        let sigma = match phase {
+            riode_primitives::GroupPhase::Surface => [&paint.underlay, &paint.surface],
+            riode_primitives::GroupPhase::Overlay => [&paint.after_children, &None],
+            riode_primitives::GroupPhase::Composite => [&paint.composite, &None],
+        }
+        .into_iter()
+        .flatten()
+        .map(|chain| chain.backdrop_sigma(&geo))
+        .fold(mask, f32::max)
+            * dpr;
+        (sigma > 0.0).then(|| BackdropRead {
+            lod: Self::capture_level(sigma * ratio),
+        })
+    }
+
     /// Chain depth a `sw x sh` device-px capture needs in order to serve `sigma_px`.
     ///
     /// Level `k` represents `CAPTURE_SIGMA * 2^(k-1)` capture texels, so `blur_lod(sigma)` lands
@@ -195,11 +244,22 @@ impl ScenePassExecutor<'_> {
     /// reads; a 484 px-wide card on a 1024 px surface got 9 levels for a 4-level-deep
     /// texture).
     pub(crate) fn backdrop_mips(sw: u32, sh: u32, sigma_texels: f32) -> u32 {
-        if sigma_texels <= riode_primitives::CAPTURE_SIGMA {
-            return 0;
-        }
-        let levels = 1.0 + (sigma_texels / riode_primitives::CAPTURE_SIGMA).log2();
-        (levels.ceil().max(0.0) as u32).min(crate::renderer::layers::max_mips(sw, sh))
+        (Self::capture_level(sigma_texels).ceil().max(0.0) as u32)
+            .min(crate::renderer::layers::max_mips(sw, sh))
+    }
+
+    /// What this phase's chain reads from a capture, in the level it lands on.
+    ///
+    /// `None` when the phase samples no capture: a chain that reads nothing keeps nothing, and
+    /// that is what makes level liveness a property of the plan rather than of the allocation.
+    pub(crate) fn phase_backdrop(
+        &self,
+        paint: &LayerPaint,
+        phase: riode_primitives::GroupPhase,
+        content: &ResolvedRect,
+    ) -> Option<BackdropRead> {
+        let ratio = super::super::capture_of(self.layers).map_or(1.0, |capture| capture.rect.ratio);
+        Self::phase_lod(paint, phase, content, self.scale, ratio)
     }
 
     /// Levels the capture of this layer's parent needs for the radii this paint asks for.
@@ -282,6 +342,9 @@ impl ScenePassExecutor<'_> {
     }
 }
 
+#[cfg(test)]
+#[path = "spec/lod_tests.rs"]
+mod lod_tests;
 #[cfg(test)]
 #[path = "spec/tests.rs"]
 mod tests;
