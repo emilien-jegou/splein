@@ -1247,47 +1247,34 @@ come back if the copy ever covers the surface, which is the outset question belo
 a transparent boundary: the policy changes what an outside read is *worth*, not how much is copied.
 So a transparent paint buys correctness (an honest hole instead of the edge smeared across it) and
 not yet bandwidth. That is now a pure optimization with a measured frame behind it rather than an
-unknown. And a *nested* resolved parent is still refused — not by the copy any more, but by
-`region_sized_layers`, which forces a parent that holds a backdrop reader back to a surface-sized
-target. So a coarse capture is reachable from no op stream today: the level map's two halves are
-pinned, but the end-to-end path through a real frame is dormant. Say it plainly rather than implying
-the coarse chain is measured: what is measured is the conversion, not the frame.
+unknown. A *nested* resolved parent used to be refused — not by the copy, but by
+`region_sized_layers`, which forced a parent holding a backdrop reader back to a surface-sized
+target; that rule now yields to a declaration, and the composite path under it is gated (see the P3
+row and `tests/layer_nested_resolution.rs`). The coarse capture is therefore reachable from a real
+op stream, though the conversion is still what is measured directly: the frame behind it is the
+nested gate, not a workload tier.
 
-*And opening that row showed the frame is not ready.* Letting a declaring layer win over the
-surface-sized rule — one line, `!complex || paint.declares_resolution()`, additive because nothing
-declares one — gets a region-sized container at 0.5× holding a backdrop reader, and the result is
-wrong in a way the conversion tests cannot see. Measured with a scratch fixture (since reverted,
-because it needs the rule change to reach anything): a container over device
-`(40, 20, 240, 160)` painting a hard edge at device x=160, a child reading the capture with **zero**
-offset. At 1:1 the child's read puts the edge at 160. At 0.5× it puts it at ~240. The pieces around the read are each verified correct: the container alone at 0.5× puts its own
-edge at 160, so the parent's content is right; the copy's window is `(0,0)+(120,80)`, which is the
-whole container; and the staged `ElementGeo` carries `capture_origin=(40,20)`,
-`capture_extent=(240,160)`, `capture_ratio=0.5`, which is the right rect and the right grid. So the
-defect is that the capture's *texels* do not hold what the parent's texels hold at a ratio other than
-one — somewhere between the copy and the bind. That is the row's first datum, and it is why the
-refusal stays: a declaration that silently produces the wrong pixels is the exact failure mode this
-section exists to prevent.
+*Opening that row found the frame was not ready, and why.* Letting a declaring layer win over the
+surface-sized rule — one line, `!complex || paint.declares_resolution()` — gets a region-sized
+container at 0.5× holding a backdrop reader, and the frame came out wrong: the child's backdrop read
+landed at its own position instead of 40 px right of it.
 
-Three probes since locate it, and it is **not** the capture. (a) An *identifiable* source — a pass
-painting `pos.x / 280` into the red channel — decodes the read: identity at 1:1 (`x=90` returns source
-`90.5`), `source ≈ 14 + 0.52·x` at 0.5×. (b) A pass sampling the capture at a **fixed** uv, with no
-addressing involved, returns at 0.5× exactly the value the container's own content holds a quarter of
-the way across it — so the capture's texels *do* hold the parent's pixels, and the uv↔texel convention
-is right. (c) A pass reporting `capture_uv(pos)` next to `pos.x / 320` reads, at 1:1,
-`capture_uv(pos).x == pos.x / 320` for every x measured — the recorded rect and grid reproduce exactly.
-At 0.5× it recovers the same capture rect from the same two channels (`capture_x ≈ 42`,
-`capture_size.x ≈ 234`, i.e. 240 within readback error), but `pos` itself no longer tracks the device
-pixel: across device x 90→210 it advances about 44 px where it should advance 120.
+The cause is one mistake repeated in three places: the composite pass derived *absolute* quantities
+from the fragment's builtin position. That builtin is in the **render target's texels**, which equals
+device px only while the target holds one texel per device pixel — exactly what a region-sized or
+supersampled target does not. So `payload.pos`, the capture uv and the content uv were all stated in
+a space nobody meant. The unit now carries the quad's own device position (`Vout.device`, set from
+the vertex's device `Vin.pos`), and the composite prologue and epilogue read it; the content uv is
+taken from the declared `content_*` rect instead of `textureDimensions`. That also explains both
+earlier failed attempts: adding the target *origin* to `capture_uv(in.pos.xy)` is only right at 1:1,
+and a position cannot be recovered from `ortho` alone — it has to come from the quad.
 
-So the defect is *upstream of the capture*: a child pass inside a region-sized parent does not receive
-the device-space position its own passes are written against. That is precisely why
-`region_sized_layers` refuses the case — "nested layers are excluded because their composite pass
-assumes a surface-sized parent" — and why the shipped `tests/capture_resolution.rs` passes: its layer
-is at depth 0 under the surface, where `payload.pos` is right. No capture change can fix it, and the
-copy and the bind are both excluded by measurement. The row's next step is therefore the *composite*
-path for a nested layer under a region-sized parent: make the child's absolute position independent of
-whether its parent is rect-sized, then the same frame matches at 1:1 and 0.5× and the one-line rule can
-land. Read the 1:1 and 0.5× `pos` traces side by side first — the difference is the bug.
+The gate is `tests/layer_nested_resolution.rs`: one child, one backdrop read, two parents. Under a
+device-resolution parent the band seam lands at device column 210, under a 0.5× parent at 211 — one
+device pixel, which is the parent's texel quantum (one target texel spans two device px), not a
+placement error. Reverting `payload.pos` to `in.pos.xy` makes the 0.5× arm find no green column at
+all, so the gate is red without the fix. `layer_boundary`, `layer_resolution`, `region_layer_origin`
+and `retained_nested` still pass.
 
 *Also noted:* the roadmap's `BackdropBlur` no longer exists under that name; the pass that reads a
 blurred backdrop is `primitives::Blur` (sigma only) and the glass stack reads the chain through its
@@ -2589,7 +2576,7 @@ read for what it is — P1 is proof and repair, P2 and P3 are the visible remain
 | P3 | ~~II.7 leftovers: ratios past 4×~~ | **Landed.** The ceiling was two constants and a guard, not a wider shader: `Resample::MAX_TAPS` 6 → 9, and `MAX_RATIO` (8.0) derived from it so the refusal reads its own ceiling instead of the literal `4.0` it used to compare against. The box now averages nine texels per axis, which is what an 8× footprint covers. Gated by the frame test's 2×/4×/**8×** arms on the same seam average, and by the guard test now honouring `5.0` and `8.0` and refusing `8.5`. Cost, stated: 81 `textureLoad`s per destination pixel at nine taps, paid only by a target that declares such a ratio | seam average within 3 codes of 1:1 at 8× |
 | P3 | ~~II.10.3 compute, with the subgroup rule~~ | **Retired on the evidence already in II.18.13 and II.20.1, not on a hunch.** The one kernel the frame asked for is D2 — the backdrop chain as a single compute pass — and wgpu refuses its shape rather than us refusing it: a compute pass may not read and write one texture, and wgpu tracks textures whole, not per mip, so a chain that is generated *and* sampled in one pass cannot validate. The remaining candidates (compaction, tiling) have to beat a CPU step that is a rect walk over damage, which is tens of rects per frame at single-digit µs — a dispatch is the same order. `Node::Compute` stays in the IR so deferring the *kind* never has to be rewritten; the row is closed because nothing on this frame has a reason, and a subgroup rule nobody uses is a dependency rather than a feature | a kernel that beats its CPU equivalent — none does today |
 | P3 | ~~II.10.1's `Filter` value: the `boundary` half~~ | **Landed.** `LayerPaint::boundary` = `Clamp` (default, unchanged behaviour) or `Transparent`, carried as a lane in `ElementGeo` (19 → 20) and applied at the one `sample_backdrop` every capture read goes through — the nine `clamp(uv, 0, 1)` sites are gone, and a module test fails if a new read grows its own. No second sampler, no module variant, so `BindGroupKey` and `composition_signature` are untouched. Mirror and repeat were carried through the frame and **dropped on measurement**: a capture copies a rect on a surface-sized texture, so folding a uv inside the texture reaches unwritten texels (black where clamp reads the backdrop). Gate: `tests/layer_boundary.rs` — clamp holds the green edge outward, transparent contributes nothing, a read inside the capture is identical under both, and the folded-uv measurement is kept as a test | a frame shows the difference between the two policies, and it does |
-| P3 | a resolved **nested** parent | **attempted, and the defect is located — it is not the capture.** The copy, the bind and the capture's texels are each excluded by measurement (II.10.1): a fixed-uv sample of the capture returns exactly the parent's pixel, while `payload.pos` inside a region-sized parent advances ~44 px across a 120 px span. That is the code's own stated reason for the refusal — "their composite pass assumes a surface-sized parent" — so the work is the nested *composite* path, not the capture | a child's absolute position is independent of whether its parent is rect-sized, and the same frame matches at 1:1 and 0.5× | **Two candidate fixes have now been tried and measured, and both are ruled out.** The first was the composite prologue's `capture_uv(in.pos.xy)`, which takes the framebuffer position for a device position; the second was deriving a device position from `in.uv * ortho` instead, which is correct for any target. Neither moves the frame: with the `region_sized_layers` unlock applied (`!complex || paint.declares_resolution()`) a nested parent at 0.5 renders its child's backdrop read at the child's **own** position — the read loses its own 40 px offset, so the child's seam lands at 162 where 1:1 puts it at 120 — and with the unlock reverted the same fixture passes *vacuously*, because the path is unreachable and the refusal above is the reason. So the original conclusion stands and is now sharper: the nested composite path assumes a surface-sized parent, and the offset is lost **upstream of the composite**. First probe for whoever takes it: instrument the child's surface-phase `payload.pos` and its capture rect under the unlock — `SURFACE_VERTEX` builds clip from `geo.x/y/width/height` divided by `geo.surface_w/h`, which are the *surface's* extent, and that is the term to check first. The unlock stays out of the tree until then: it would make a reachable path render wrong. |
+| P3 | a resolved **nested** parent | **Landed.** The defect was never the capture: every absolute quantity a composite pass reads (`payload.pos`, the capture uv, the content uv) was derived from the fragment's builtin position, which is in the *render target's texels* — equal to device px only while the target holds one texel per device pixel. `SURFACE_VERTEX` now interpolates the quad's own device position into `Vout.device`, and `COMPOSITE_PROLOGUE` / the composite epilogue read that; the content uv comes from the declared `content_*` rect instead of `textureDimensions`. `region_sized_layers` then yields to a declaration (`!complex || paint.declares_resolution()`), which the two earlier attempts could not do: adding the target origin to `capture_uv(in.pos.xy)` is only right at 1:1, and a position cannot be recovered from `ortho` at all — it has to come from the quad | a child's absolute position is independent of whether its parent is rect-sized, and the same frame matches at 1:1 and 0.5× | `tests/layer_nested_resolution.rs`: one child, one backdrop read 40 px right, under a device-resolution parent and under a 0.5× one — the band seam lands at device column **210** at 1:1 and **211** at 0.5×, one device pixel, which is the parent's texel quantum (one target texel spans two device px) rather than a placement error. Sensitivity proven by reverting `payload.pos` to `in.pos.xy`: the 0.5× arm then finds no green column at all. `layer_boundary`, `layer_resolution`, `region_layer_origin` and `retained_nested` still pass |
 | P3 | ~~`riode-platform-wayland` ported to wgpu presentation~~ | **Landed.** `cargo check --manifest-path` on the crate is clean: 32 API-drift errors → 0, zero warnings, every file under the code-line budget. The island model was the decision and it went the way the contract already pointed: one swapchain, so `island_pool.rs` and `island_layers.rs` are deleted, and the glass hint carries several shapes per surface because the wire always had 24 slots with a per-shape corner exponent (circles included). Two facts the compiler settled and the README keeps: the `wayland-client` `system` backend is mandatory (wgpu needs the C `wl_surface` pointers), and `frame_flow::present_one` is now `pub` so a host with its own event loop reuses the one frame path instead of a copy. What it gives up is `damage_buffer` advertising — a surface texture has no damage region, which is why `damage_tiles` lives in `riode_core::render` | a window shows the overlay through the swapchain (developer-run, since this crate has no live consumer) |
 | P3 | ~~rebuild the glass material packer (`pack_glass_wire`)~~ | **Retired on measurement: what the plugin consumes is a snapshot of a material model this engine no longer has**, not a serialisation of today's `Glass`. Read the two sides. `plugins/riode-glass/src/GlassOptics.cpp`'s `GlassU` needs `u_global` (shape count, dpr, light angle, opaque flag), `u_global2` (default smoothing, corner exponent, **high contrast**, **corner zone**), `u_opaque` (an opaque fill colour), `u_touch` (**touch x/y, glow, glow radius**), then per shape: rect, radius, corner exponent, fill scale, tint, **group index, opacity, press light**, **clip rect**, **extra blur sigma/taps**, plus **36 variant-constant vec4s**, **6 glow lobes + 6 glow colours + glow geometry** and an **outer rule carrying a spill length and a blend-mode id 0..15**. Today's `Glass` is seven optical handles and a backend selector — light angle, light intensity, refraction, depth, dispersion, frost, splay — for **one** shape, with no group, clip, glow, outer-spill, contrast or touch channel at all. So "run the glass pass and take its words" cannot produce that frame: the layouts are not the same data. A packer written anyway would be a second model with nothing to verify it against, in a plugin I cannot render or look at here. The channel stays where it is (blur region and shape hint live; material cleared) | the plugin's UBO is updated to the composition pass stream, **or** a material model is re-derived — both are product decisions with a C++ deliverable, so this is filed as the row below rather than burned down here |
 | P3 | **`riode-item-v1` material channel**: the plugin's `GlassU` is frozen against a retired engine model | This is the real work the row above turned out to be. Two shapes it can take: (a) the plugin reads the *composition* pass stream — the engine's own `vec4` blocks plus the `ElementGeo` lanes, so the wire is a copy of what the engine already writes and there is one layout to keep; or (b) a material model is re-derived on the engine side with the plugin's semantics as its input, and the wire becomes its serialisation. (a) is less code and less drift; (b) keeps the plugin's richer optics. Either way the deliverable is C++, needs a Hyprland session to verify, and the engine side of (a) is a small export of the uniform stream | a chosen shape, and a frame on the developer's screen |

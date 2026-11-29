@@ -164,6 +164,12 @@ struct Vout {
     @builtin(position) pos: vec4<f32>,
     @location(0) color: vec4<f32>,
     @location(1) uv: vec2<f32>,
+    // The fragment's device position, interpolated from the quad's own device vertices.
+    // The builtin `pos` is in the render target's texels, which equals device px only while
+    // the target holds one texel per device pixel: a region-sized or supersampled target
+    // reports a scaled position. Carrying the device value through the quad is exact for
+    // every target, and is what absolute reads (`payload.pos`, a capture uv) are in.
+    @location(2) device: vec2<f32>,
 };
 
 @vertex
@@ -174,6 +180,7 @@ fn vs_main(in: Vin) -> Vout {
     out.pos = vec4<f32>(nx, ny, 0.0, 1.0);
     out.color = in.color;
     out.uv = in.pos / vec2<f32>(ortho.w, ortho.h);
+    out.device = in.pos;
     return out;
 }
 "#;
@@ -289,25 +296,28 @@ pub(crate) const SURFACE_BACKDROP: &str = r#"
 /// Composite fragment prologue: the layer's content becomes the payload's colour, and the
 /// capture its backdrop. A region-sized source must not clamp-sample its edge across the
 /// rest of the (larger) output quad; outside the source is transparent.
+///
+/// Every absolute quantity here is device-space, and comes from the quad's interpolated
+/// device position rather than the framebuffer texel: the in.pos in the builtin is in the
+/// target's own texels. Device space is what `content_*` and `capture_*` are stated in, so
+/// the conversion below holds whether the target holds one texel per device pixel or not.
 pub(crate) const COMPOSITE_PROLOGUE: &str = r#"
 @fragment
 fn fs_main(in: Vout) -> @location(0) vec4<f32> {
-    let size = vec2<f32>(textureDimensions(content_tex, 0));
-    let src_sample = in.pos.xy + vec2<f32>(ortho.ox, ortho.oy)
-        - vec2<f32>(geo.origin_x, geo.origin_y);
-    if (src_sample.x < 0.0 || src_sample.y < 0.0
-        || src_sample.x >= size.x || src_sample.y >= size.y) {
+    let src_origin = vec2<f32>(geo.origin_x + geo.content_x, geo.origin_y + geo.content_y);
+    let src_size = max(vec2<f32>(geo.content_width, geo.content_height), vec2<f32>(1.0));
+    let uv_sample = (in.device - src_origin) / src_size;
+    if (uv_sample.x < 0.0 || uv_sample.y < 0.0 || uv_sample.x > 1.0 || uv_sample.y > 1.0) {
         return vec4<f32>(0.0);
     }
-    let uv_sample = src_sample / size;
 
     var payload: FragmentPayload;
     payload.color = textureSampleLevel(content_tex, pass_sampler, uv_sample, 0.0);
-    payload.pos = in.pos.xy;
-    payload.local = in.pos.xy - vec2<f32>(ortho.ox, ortho.oy);
+    payload.pos = in.device;
+    payload.local = in.device - vec2<f32>(ortho.ox, ortho.oy);
     payload.uv = uv_sample;
     payload.normal = vec3<f32>(0.0, 0.0, 1.0);
-    payload.backdrop = sample_backdrop(capture_uv(in.pos.xy), 0.0);
+    payload.backdrop = sample_backdrop(capture_uv(in.device), 0.0);
     payload.dist = 0.0;
 "#;
 

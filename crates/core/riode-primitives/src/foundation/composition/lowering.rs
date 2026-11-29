@@ -169,7 +169,7 @@ pub(super) fn push_composite_epilogue(wgsl: &mut String, mode_id: i32) {
     match mode_id {
         -1 => wgsl.push_str("    return payload.color * in.color;\n"),
         id => wgsl.push_str(&format!(
-            r#"    let bd = textureLoad(backdrop_tex, vec2<i32>(floor(in.pos.xy + vec2<f32>(ortho.ox, ortho.oy) - vec2<f32>(geo.origin_x, geo.origin_y))), 0);
+            r#"    let bd = textureLoad(backdrop_tex, vec2<i32>(floor(in.device - vec2<f32>(geo.origin_x, geo.origin_y))), 0);
     if (payload.color.a <= 0.0) {{ return vec4<f32>(0.0); }}
     if (bd.a <= 0.0) {{ return payload.color * in.color; }}
     let cb = bd.rgb / bd.a;

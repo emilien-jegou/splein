@@ -753,15 +753,17 @@ impl<'a> ScenePassExecutor<'a> {
 
 /// Decide, per `BeginLayer`, whether it can render into a region-sized target.
 ///
-/// Nested layers are excluded because their composite pass assumes a
-/// surface-sized parent, and backdrop readers keep surface coordinates for
-/// their snapshot copies. Chain and overlay content is allowed: their
-/// composed WGSL subtracts the target origin.
+/// Content that reads the parent capture, or lands a non-normal blend, forces a surface-sized
+/// target unless the paint declared a resolution of its own: a declaration is a request for a
+/// target at that size, and the composed passes are written against device space
+/// (`in.device`), so a nested child inside a resolved parent is not placed by the parent's
+/// texel grid. Chain and overlay content is allowed either way: their composed WGSL subtracts
+/// the target origin.
 fn region_sized_layers(ops: &[Op], sw: u32, sh: u32) -> Vec<bool> {
-    // A region-sized parent may contain nested layers: their composites are
-    // rebased by the parent's ortho origin. Only children that snapshot the
-    // parent (backdrop readers) or use a non-normal blend force the parent
-    // back to a surface-sized target.
+    // A region-sized parent may contain nested layers: their composites are rebased by the
+    // parent's ortho origin. Only children that snapshot the parent (backdrop readers) or use a
+    // non-normal blend force the parent back to a surface-sized target, unless the parent asked
+    // for a size of its own.
     let mut complex = vec![false; ops.len()];
     let mut stack: Vec<usize> = Vec::new();
     for (index, op) in ops.iter().enumerate() {
@@ -797,7 +799,12 @@ fn region_sized_layers(ops: &[Op], sw: u32, sh: u32) -> Vec<bool> {
             .composite
             .as_ref()
             .is_none_or(|effect| effect.landing().is_normal());
-        out[index] = smaller && !complex[index] && plain_composite;
+        // A paint that declared a resolution asked for a target of its own size, so it keeps one
+        // even when it holds a nested backdrop reader: every absolute quantity a composite pass
+        // reads is device-space (`in.device`), so a nested child is not placed by the parent's
+        // texel grid.
+        let declared = paint.declares_resolution();
+        out[index] = smaller && (!complex[index] || declared) && plain_composite;
     }
     out
 }
