@@ -1,20 +1,10 @@
 // Responsibility: Provides shared declaration macros for group literal props.
 
-macro_rules! define_literal_prop {
-    ($property:ident, $macro:ident, $grammar:ident { $($config:tt)* }) => {
-        #[doc(hidden)]
-        #[macro_export]
-        macro_rules! $macro {
-            ($value:literal) => {
-                $crate::__private::parse_prop! {
-                    $grammar { $($config)* ; $value }
-                }
-            };
-        }
-
-        pub mod $property {
-            pub use $macro as __prop;
-        }
+/// Declares a family of `px`-valued group props from one table: the table is the whole
+/// spelling, `define_literal_prop` is the whole expansion.
+macro_rules! px_props {
+    ($($property:ident => $macro:ident : $name:literal),+ $(,)?) => {
+        $(crate::__riode_define_literal_prop!($property, $macro, px { $name, });)+
     };
 }
 

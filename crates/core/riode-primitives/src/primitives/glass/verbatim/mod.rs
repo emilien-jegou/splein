@@ -1,6 +1,11 @@
 // Responsibility: The verbatim glass backend: one exponential-decay lens, its own
 // superellipse field and normal, and nothing else.
 
+mod imports {
+    pub(super) use crate::foundation::uniform::write_lanes;
+}
+
+use imports::write_lanes;
 use riode::foundation::Geo;
 
 use super::Glass;
@@ -39,9 +44,6 @@ pub fn write(glass: &Glass, geo: &Geo, buffer: &mut [u8]) {
         [LENS_EDGE, LENS_EDGE_DECAY, radius, NORMAL_RADIUS_SCALE],
     ];
     for (slot, values) in vec4s.iter().enumerate() {
-        for (axis, value) in values.iter().enumerate() {
-            let at = (slot * 4 + axis) * 4;
-            buffer[at..at + 4].copy_from_slice(&value.to_ne_bytes());
-        }
+        write_lanes(buffer, slot * 4, values);
     }
 }

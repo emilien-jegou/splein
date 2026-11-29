@@ -45,23 +45,7 @@ impl Size {
     }
 }
 
-impl From<f32> for Size {
-    fn from(value: f32) -> Self {
-        Self::Fixed(value)
-    }
-}
-
-impl From<u32> for Size {
-    fn from(v: u32) -> Self {
-        Size::Fixed(v as f32)
-    }
-}
-
-impl From<i32> for Size {
-    fn from(v: i32) -> Self {
-        Size::Fixed(v as f32)
-    }
-}
+crate::impl_value_from_number!(Size, Size::Fixed);
 
 impl From<&str> for Size {
     fn from(s: &str) -> Self {
@@ -82,11 +66,7 @@ impl From<&str> for Size {
     }
 }
 
-impl From<String> for Size {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
+crate::impl_from_string_via_str!(Size);
 
 /// Width-to-height ratio (`width / height`) for aspect-ratio sizing.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -143,10 +123,12 @@ fn parse_aspect_ratio(s: &str) -> Option<AspectRatio> {
 impl FromStr for AspectRatio {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
-        parse_aspect_ratio(s).ok_or_else(|| "bad aspect_ratio".to_string())
+        parse_aspect_ratio(s).ok_or_else(|| format!("bad aspect_ratio: {s}"))
     }
 }
 
+/// The infallible conversion panics rather than falling back: an aspect ratio has no neutral
+/// value, so a misspelling is a bug in the view, not a default.
 impl From<&str> for AspectRatio {
     fn from(s: &str) -> Self {
         parse_aspect_ratio(s)
@@ -154,8 +136,4 @@ impl From<&str> for AspectRatio {
     }
 }
 
-impl From<String> for AspectRatio {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
+crate::impl_from_string_via_str!(AspectRatio);

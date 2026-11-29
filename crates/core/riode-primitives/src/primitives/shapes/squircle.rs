@@ -1,5 +1,6 @@
-use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Geo, LayerPaint, ShapeContainer, Pass};
+use super::imports::*;
+use riode::foundation::{Geo, Pass};
+use riode::impl_shape_group_prop;
 use riode_elements_macros::ViewProps;
 
 pub const SQUIRCLE_WGSL: &str = r#"
@@ -40,10 +41,7 @@ impl Squircle {
 
     /// Standard squircle with the given radius and default $n = 4.0$ curvature.
     pub fn new(radius: f32) -> Self {
-        Self {
-            radius,
-            exponent: Self::DEFAULT_EXPONENT,
-        }
+        Self::with_exponent(radius, Self::DEFAULT_EXPONENT)
     }
 
     /// Squircle with explicit radius and curvature exponent $n$.
@@ -62,10 +60,7 @@ impl Pass for Squircle {
     }
 
     fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        let uniforms = [self.radius, self.exponent, 0.0f32, 0.0f32];
-        for (i, val) in uniforms.iter().enumerate() {
-            buffer[i * 4..(i + 1) * 4].copy_from_slice(&val.to_ne_bytes());
-        }
+        write_lanes(buffer, 0, &[self.radius, self.exponent, 0.0, 0.0]);
     }
 
     fn resolve_geo(&self, geo: &mut Geo) {
@@ -74,8 +69,4 @@ impl Pass for Squircle {
     }
 }
 
-impl ApplyGroupProp for Squircle {
-    fn apply_group(self, paint: &mut LayerPaint) {
-        paint.shape = Some(ShapeContainer::new(self));
-    }
-}
+impl_shape_group_prop!(Squircle);

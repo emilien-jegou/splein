@@ -86,11 +86,7 @@ impl From<&str> for LineHeight {
     }
 }
 
-impl From<String> for LineHeight {
-    fn from(s: String) -> Self {
-        LineHeight::from(s.as_str())
-    }
-}
+riode_core::impl_from_string_via_str!(LineHeight);
 
 impl LineHeight {
     /// Resolves the policy to an absolute pixel line height for a font size.

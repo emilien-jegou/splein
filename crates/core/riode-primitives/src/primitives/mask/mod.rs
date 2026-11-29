@@ -1,5 +1,10 @@
 // Responsibility: The coverage stages a mask is built from.
 
+mod imports {
+    pub(super) use crate::foundation::uniform::write_lanes;
+}
+
+use imports::write_lanes;
 use riode::foundation::{Approximation, Geo, Pass};
 
 /// A rounded-box coverage mask: covers inside its node's box, feathering inward.
@@ -55,9 +60,7 @@ impl Pass for MaskBox {
     }
 
     fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        for (i, lane) in [self.radius, self.feather, 0.0, 0.0].iter().enumerate() {
-            buffer[i * 4..(i + 1) * 4].copy_from_slice(&lane.to_ne_bytes());
-        }
+        write_lanes(buffer, 0, &[self.radius, self.feather, 0.0, 0.0]);
     }
 }
 
@@ -112,9 +115,7 @@ impl Pass for MaskEllipse {
     }
 
     fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        for (i, lane) in [self.feather, 0.0, 0.0, 0.0].iter().enumerate() {
-            buffer[i * 4..(i + 1) * 4].copy_from_slice(&lane.to_ne_bytes());
-        }
+        write_lanes(buffer, 0, &[self.feather, 0.0, 0.0, 0.0]);
     }
 
     fn approximations(&self) -> &'static [Approximation] {
@@ -175,8 +176,6 @@ impl Pass for MaskBand {
     }
 
     fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        for (i, lane) in [self.angle, self.width, self.feather, 0.0].iter().enumerate() {
-            buffer[i * 4..(i + 1) * 4].copy_from_slice(&lane.to_ne_bytes());
-        }
+        write_lanes(buffer, 0, &[self.angle, self.width, self.feather, 0.0]);
     }
 }

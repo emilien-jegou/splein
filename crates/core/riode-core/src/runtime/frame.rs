@@ -186,10 +186,10 @@ fn publish_geometry(scheduler: &mut FrameScheduler) {
     }
     let watched = scheduler.runtime.borrow().watched_geometry();
     let snapshot = scheduler.runtime.borrow().snapshot().clone();
-    let watched: Vec<NodeId> = watched.iter().map(|&p| NodeId::unpack(p)).collect();
-    scheduler
-        .arena
-        .publish_watched(&watched, |index, rect| snapshot.put(index, rect));
+    scheduler.arena.publish_watched(
+        watched.into_iter().map(NodeId::unpack),
+        |index, rect| snapshot.put(index, rect),
+    );
 }
 
 fn compute_idle(

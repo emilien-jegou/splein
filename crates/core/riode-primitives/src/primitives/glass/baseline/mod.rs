@@ -1,6 +1,11 @@
 // Responsibility: The baseline glass backend: uniforms and shader wiring for the
 // Flutter `figma_glass` 0.1.3 port.
 
+mod imports {
+    pub(super) use crate::foundation::uniform::write_lanes;
+}
+
+use imports::write_lanes;
 use riode::foundation::Geo;
 
 use super::Glass;
@@ -36,7 +41,5 @@ pub fn write(glass: &Glass, geo: &Geo, buffer: &mut [u8]) {
         0.0,
         0.0,
     ];
-    for (index, value) in values.iter().enumerate() {
-        buffer[index * 4..(index + 1) * 4].copy_from_slice(&value.to_ne_bytes());
-    }
+    write_lanes(buffer, 0, &values);
 }

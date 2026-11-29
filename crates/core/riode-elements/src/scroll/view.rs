@@ -19,23 +19,6 @@ use riode_macros::component;
 use std::cell::Cell;
 use std::rc::Rc;
 
-macro_rules! memo_cell {
-    ($scope:expr, $t:ty, $init:expr) => {{
-        let slot = next_slot(&$scope);
-        $scope
-            .is_stable()
-            .then(|| recall_value::<$t>(&$scope, slot))
-            .flatten()
-            .unwrap_or_else(|| {
-                let fresh = $init;
-                if $scope.is_stable() {
-                    remember_value(&$scope, slot, &fresh);
-                }
-                fresh
-            })
-    }};
-}
-
 pub(super) struct ClampArgs<'a> {
     pub(super) direction: Direction,
     pub(super) offset: riode_core::reactive::Signal<f32>,
@@ -164,11 +147,32 @@ pub(super) fn build_viewport(args: ViewportArgs<'_>) -> Vec<Element> {
                 h={Size::Percent(1.0)} bind_ref={content_ref.clone()}>{children}</g>
         },
     };
-    let mut viewport_children = vec![content_group.into_element()];
+    viewport_frame(
+        content_group.into_element(),
+        direction,
+        sticky,
+        (scrollbar != Scrollbar::Hidden).then_some(thumb),
+    )
+}
+
+/// The frame every viewport ends in: the scrolled content, the pinned row above it, and the
+/// thumb beside it.
+///
+/// This is the part a regular and a virtual viewport do identically. What they differ in is the
+/// content group they hand over — a child list, or a windowed row segment with an explicit
+/// extent — and that stays with each caller. `thumb` is `None` for a hidden scrollbar, so the
+/// frame never asks why there is no thumb.
+pub(super) fn viewport_frame(
+    content: Element,
+    direction: Direction,
+    sticky: Option<Element>,
+    thumb: Option<ThumbArgs<'_>>,
+) -> Vec<Element> {
+    let mut viewport_children = vec![content];
     if let Some(pinned) = sticky {
         viewport_children.push(view! { <g absolute=true>{pinned}</g> }.into_element());
     }
-    if scrollbar != Scrollbar::Hidden {
+    if let Some(thumb) = thumb {
         viewport_children.push(scroll_thumb(
             direction,
             &thumb.offset,

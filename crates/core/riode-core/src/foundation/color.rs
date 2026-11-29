@@ -218,11 +218,7 @@ impl From<&str> for Color {
     }
 }
 
-impl From<String> for Color {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
+crate::impl_from_string_via_str!(Color);
 
 /// One sRGB-encoded channel → linear (piecewise IEC 61966-2-1, the exact
 /// transfer the sRGB formats encode/decode in hardware).

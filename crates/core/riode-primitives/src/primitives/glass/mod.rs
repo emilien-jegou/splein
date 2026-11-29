@@ -4,8 +4,8 @@
 pub mod baseline;
 pub mod verbatim;
 
-use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Approximation, Chain, Geo, LayerPaint, Needs, Outsets, Pass, Reach};
+use riode::foundation::{Approximation, Geo, Needs, Outsets, Pass, Reach};
+use riode::impl_chain_group_prop;
 use riode_elements_macros::ViewProps;
 
 /// Which optical model resolves the seven handles.
@@ -198,14 +198,7 @@ impl GlassProp {
     }
 }
 
-impl ApplyGroupProp for GlassProp {
-    fn apply_group(self, paint: &mut LayerPaint) {
-        paint.composite = Some(match paint.composite.take() {
-            Some(effect) => effect.with_pass(self.0),
-            None => Chain::collect([self.0]),
-        });
-    }
-}
+impl_chain_group_prop!(GlassProp, composite);
 
 /// Field shorthand for [`Glass`]: the `glass={{ … }}` of a view, written with the type that
 /// owns it.

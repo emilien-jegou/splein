@@ -1,5 +1,10 @@
 // Single responsibility: Solid fill shader stage conforming to the Section 3 RFC contract.
 
+mod imports {
+    pub(super) use crate::foundation::uniform::write_lanes;
+}
+
+use imports::write_lanes;
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{Color, Geo, LayerPaint, Chain, Pass};
 use riode::reactive::prop::{IntoProp, Prop};
@@ -59,10 +64,7 @@ impl Pass for Fill {
         // sRGB-encoded author color converts once, here, at the CPU
         // boundary); the sRGB-tagged render target re-encodes on store.
         let lin = self.color.to_linear();
-        let c = [lin.r, lin.g, lin.b, lin.a];
-        for (i, val) in c.iter().enumerate() {
-            buffer[i * 4..(i + 1) * 4].copy_from_slice(&val.to_ne_bytes());
-        }
+        write_lanes(buffer, 0, &[lin.r, lin.g, lin.b, lin.a]);
     }
 }
 

@@ -1,38 +1,5 @@
+// Responsibility: The shadow stage: box/alpha shadows as one layered WGSL pass.
+
 pub mod types;
+
 pub use types::*;
-pub mod cpu;
-pub use cpu::*;
-pub mod convert;
-pub use convert::*;
-pub mod raster;
-pub use raster::*;
-pub mod adapter;
-pub use adapter::*;
-pub mod blur;
-pub use blur::*;
-pub mod shape;
-pub use shape::*;
-pub mod gauss;
-pub use gauss::*;
-pub mod cpu_full;
-pub use cpu_full::*;
-pub mod api;
-pub use api::*;
-pub mod wgsl;
-pub use wgsl::*;
-pub mod core;
-pub use core::*;
-pub mod math;
-pub use math::*;
-pub mod compute;
-pub use compute::*;
-pub mod atlas;
-pub use atlas::*;
-pub mod ext_bridge;
-pub use ext_bridge::*;
-pub mod rasterizer;
-pub use rasterizer::*;
-pub mod shadow_ext;
-pub(crate) use shadow_ext::*;
-pub use shape::ShadowShape as ShadowShapeGeom;
-pub use types::ShadowShape;

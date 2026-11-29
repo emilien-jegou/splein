@@ -48,26 +48,7 @@ impl Anchor {
     }
 }
 
-use std::str::FromStr;
-
-impl FromStr for Anchor {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, String> {
-        parse_anchor(s).ok_or_else(|| format!("bad anchor {s}"))
-    }
-}
-
-impl From<&str> for Anchor {
-    fn from(s: &str) -> Self {
-        parse_anchor(s).unwrap_or(Anchor::TopLeft)
-    }
-}
-
-impl From<String> for Anchor {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
+crate::parse_string_enum!(Anchor, parse_anchor, Anchor::TopLeft, "bad anchor");
 
 fn parse_anchor(s: &str) -> Option<Anchor> {
     match s.trim().to_lowercase().replace(['-', '_'], "-").as_str() {

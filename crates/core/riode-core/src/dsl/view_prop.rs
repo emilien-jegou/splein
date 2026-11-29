@@ -39,6 +39,42 @@ pub trait ApplyGroupProp: Clone + 'static {
     fn apply_group(self, paint: &mut LayerPaint);
 }
 
+/// Implements [`ApplyGroupProp`] for a wrapper whose whole effect is one pass appended to a
+/// chain slot of the paint bundle.
+///
+/// The take/append/re-seed dance is the same for every such property, and getting it wrong
+/// (seeding instead of appending, or appending instead of seeding) silently reorders a group's
+/// paint. `$field` names the slot (`composite`, `after_children`) so the property still says
+/// where its contribution lands; `Chain::collect` is the one seed, so no impl picks its own.
+#[macro_export]
+macro_rules! impl_chain_group_prop {
+    ($ty:ty, $field:ident) => {
+        impl $crate::dsl::ApplyGroupProp for $ty {
+            fn apply_group(self, paint: &mut $crate::foundation::LayerPaint) {
+                paint.$field = Some(match paint.$field.take() {
+                    Some(chain) => chain.with_pass(self.0),
+                    None => $crate::foundation::Chain::collect([self.0]),
+                });
+            }
+        }
+    };
+}
+
+/// Implements [`ApplyGroupProp`] for a stage that *is* the node's clip geometry.
+///
+/// A shape owns the `shape` slot outright rather than appending to it — a node has one clip,
+/// and two shapes are a contradiction the slot makes unexpressible.
+#[macro_export]
+macro_rules! impl_shape_group_prop {
+    ($ty:ty) => {
+        impl $crate::dsl::ApplyGroupProp for $ty {
+            fn apply_group(self, paint: &mut $crate::foundation::LayerPaint) {
+                paint.shape = Some($crate::foundation::ShapeContainer::new(self));
+            }
+        }
+    };
+}
+
 /// A named property that can contribute to a group's paint bundle.
 ///
 /// `Args` is the constructor signature exposed to RSX. `Value` is the typed

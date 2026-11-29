@@ -4,7 +4,7 @@ macro_rules! enum_prop {
     ($property:ident, $macro:ident, $name:literal, $help:literal, {
         $($variant:literal => $value:expr),+ $(,)?
     }) => {
-        define_literal_prop!($property, $macro, enum {
+        crate::__riode_define_literal_prop!($property, $macro, enum {
             $name,
             $help,
             $($variant => $value,)+
@@ -117,7 +117,7 @@ enum_prop!(
 
 macro_rules! bool_props {
     ($($property:ident => $macro:ident : $name:literal),+ $(,)?) => {
-        $(define_literal_prop!($property, $macro, bool { $name, });)+
+        $(crate::__riode_define_literal_prop!($property, $macro, bool { $name, });)+
     };
 }
 

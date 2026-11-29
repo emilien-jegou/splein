@@ -3,8 +3,8 @@
 #![allow(clippy::too_many_arguments)] // Component props intentionally expose virtual-scroll configuration.
 
 use super::clamp::ScrollGesture;
-use super::gesture::{scroll_thumb, scroll_viewport_group};
-use super::view::{install_clamp, ClampArgs, ThumbArgs};
+use super::gesture::scroll_viewport_group;
+use super::view::{install_clamp, viewport_frame, ClampArgs, ThumbArgs};
 use super::*;
 use crate::g;
 use crate::group::ChildSegment;
@@ -167,23 +167,6 @@ impl WindowTracker {
         );
         self.window.set_if_changed((start, end));
     }
-}
-
-macro_rules! memo_cell {
-    ($scope:expr, $t:ty, $init:expr) => {{
-        let slot = next_slot(&$scope);
-        $scope
-            .is_stable()
-            .then(|| recall_value::<$t>(&$scope, slot))
-            .flatten()
-            .unwrap_or_else(|| {
-                let fresh = $init;
-                if $scope.is_stable() {
-                    remember_value(&$scope, slot, &fresh);
-                }
-                fresh
-            })
-    }};
 }
 
 fn initial_window(
@@ -517,27 +500,10 @@ fn build_virtual_viewport(args: VirtualViewport<'_>) -> Vec<Element> {
                 h={Size::Percent(1.0)} w={total_extent} bind_ref={content_ref.clone()} />
         },
     };
-    let content_group = content_group.child_segments(vec![rows]).into_element();
-    let mut viewport_children = vec![content_group];
-    if let Some(pinned) = sticky {
-        viewport_children.push(view! { <g absolute=true>{pinned}</g> }.into_element());
-    }
-    if scrollbar != Scrollbar::Hidden {
-        viewport_children.push(scroll_thumb(
-            direction,
-            &thumb.offset,
-            &thumb.max,
-            thumb.fling,
-            thumb.held,
-            thumb.thumb_fill,
-            thumb.pos,
-            thumb.size,
-            thumb.travel,
-            thumb.op,
-            thumb.bounce,
-            thumb.soft,
-            thumb.hovered,
-        ));
-    }
-    viewport_children
+    viewport_frame(
+        content_group.child_segments(vec![rows]).into_element(),
+        direction,
+        sticky,
+        (scrollbar != Scrollbar::Hidden).then_some(thumb),
+    )
 }

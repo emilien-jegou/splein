@@ -51,31 +51,23 @@ pub struct LayoutConfig {
 }
 
 impl LayoutConfig {
+    /// The narrowest constructor: no distribution, no wrapping.
     pub const fn new(direction: Direction, gap: Gap, alignment: Alignment) -> Self {
-        Self {
-            direction,
-            gap,
-            alignment,
-            distribution: Distribution::Start,
-            flow_wrap: FlowWrap::NoWrap,
-        }
+        Self::with_distribution(direction, gap, alignment, Distribution::Start)
     }
 
+    /// Adds an explicit main-axis distribution; wrapping stays off.
     pub const fn with_distribution(
         direction: Direction,
         gap: Gap,
         alignment: Alignment,
         distribution: Distribution,
     ) -> Self {
-        Self {
-            direction,
-            gap,
-            alignment,
-            distribution,
-            flow_wrap: FlowWrap::NoWrap,
-        }
+        Self::with_wrap(direction, gap, alignment, distribution, FlowWrap::NoWrap)
     }
 
+    /// The one initializer: every field is written here, so a new field cannot leave the
+    /// narrower constructors stale.
     pub const fn with_wrap(
         direction: Direction,
         gap: Gap,
@@ -95,17 +87,9 @@ impl LayoutConfig {
 
 impl Default for LayoutConfig {
     fn default() -> Self {
-        Self {
-            direction: Direction::Horizontal,
-            gap: Gap::Fixed(0.0),
-            alignment: Alignment::Start,
-            distribution: Distribution::Start,
-            flow_wrap: FlowWrap::NoWrap,
-        }
+        Self::new(Direction::Horizontal, Gap::Fixed(0.0), Alignment::Start)
     }
 }
-
-use std::str::FromStr;
 
 fn parse_direction(s: &str) -> Option<Direction> {
     match s.trim().to_lowercase().as_str() {
@@ -187,23 +171,6 @@ impl PhysAlign {
     }
 }
 
-impl FromStr for PhysAlign {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, String> {
-        parse_phys_align(s).ok_or_else(|| "bad physical alignment".to_string())
-    }
-}
-impl From<&str> for PhysAlign {
-    fn from(s: &str) -> Self {
-        parse_phys_align(s).unwrap_or(PhysAlign::Start)
-    }
-}
-impl From<String> for PhysAlign {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
-
 fn parse_phys_align(s: &str) -> Option<PhysAlign> {
     match s.trim().to_lowercase().as_str() {
         "start" | "left" | "top" | "before" => Some(PhysAlign::Start),
@@ -215,70 +182,16 @@ fn parse_phys_align(s: &str) -> Option<PhysAlign> {
     }
 }
 
-impl FromStr for Direction {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, String> {
-        parse_direction(s).ok_or_else(|| "bad direction".to_string())
-    }
-}
-impl From<&str> for Direction {
-    fn from(s: &str) -> Self {
-        parse_direction(s).unwrap_or(Direction::Horizontal)
-    }
-}
-impl From<String> for Direction {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
-
-impl FromStr for Alignment {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, String> {
-        parse_alignment(s).ok_or_else(|| "bad alignment".to_string())
-    }
-}
-impl From<&str> for Alignment {
-    fn from(s: &str) -> Self {
-        parse_alignment(s).unwrap_or(Alignment::Start)
-    }
-}
-impl From<String> for Alignment {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
-
-impl FromStr for Distribution {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, String> {
-        parse_distribution(s).ok_or_else(|| "bad distribution".to_string())
-    }
-}
-impl From<&str> for Distribution {
-    fn from(s: &str) -> Self {
-        parse_distribution(s).unwrap_or(Distribution::Start)
-    }
-}
-impl From<String> for Distribution {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
-
-impl FromStr for FlowWrap {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, String> {
-        parse_flow_wrap(s).ok_or_else(|| "bad flow_wrap".to_string())
-    }
-}
-impl From<&str> for FlowWrap {
-    fn from(s: &str) -> Self {
-        parse_flow_wrap(s).unwrap_or(FlowWrap::NoWrap)
-    }
-}
-impl From<String> for FlowWrap {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
+// One parser per enum, one conversion policy for all five: `FromStr` reports the rejected
+// spelling, `From<&str>` falls back to that enum's own default. The aliases live in the
+// parsers above.
+crate::parse_string_enum!(Direction, parse_direction, Direction::Horizontal, "bad direction");
+crate::parse_string_enum!(Alignment, parse_alignment, Alignment::Start, "bad alignment");
+crate::parse_string_enum!(
+    Distribution,
+    parse_distribution,
+    Distribution::Start,
+    "bad distribution"
+);
+crate::parse_string_enum!(FlowWrap, parse_flow_wrap, FlowWrap::NoWrap, "bad flow_wrap");
+crate::parse_string_enum!(PhysAlign, parse_phys_align, PhysAlign::Start, "bad physical alignment");

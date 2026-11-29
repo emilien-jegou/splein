@@ -2,7 +2,7 @@ use riode::foundation::BlendMode;
 use riode::foundation::{Chain, Geo, Outsets, Pass, Reach};
 use riode::reactive::prop::{IntoProp, Prop};
 
-use super::shadow_ext::{ShadowLayerExt, ShadowSpec};
+use crate::foundation::uniform::write_lanes;
 use crate::foundation::{Color, FalloffCurve, LightEnvironment};
 
 /// Which silhouette the shadow is cast from.
@@ -102,12 +102,8 @@ impl Shadow {
     pub fn elevation(elevation: f32) -> Self {
         Self {
             elevation,
-            color: Color::BLACK,
             blend: BlendMode::Multiply,
-            shape: ShadowShape::Box,
             offset: ShadowOffset::Elevation,
-            spread: 0.0,
-            inset: false,
             layers: vec![ShadowLayer {
                 falloff: FalloffCurve::EaseOut,
                 softness: elevation * 0.75,
@@ -115,18 +111,14 @@ impl Shadow {
                 opacity: 0.25,
                 offset: None,
             }],
+            ..Self::layered(Color::BLACK)
         }
     }
 
     pub fn web_like(offset_x: f32, offset_y: f32, blur: f32, spread: f32, color: Color) -> Self {
         Self {
-            elevation: 0.0,
-            color,
-            blend: BlendMode::Normal,
-            shape: ShadowShape::Box,
             offset: ShadowOffset::Explicit { offset_x, offset_y },
             spread,
-            inset: false,
             layers: vec![ShadowLayer {
                 falloff: FalloffCurve::Linear,
                 softness: (blur * 0.5).max(0.0),
@@ -134,6 +126,7 @@ impl Shadow {
                 opacity: 1.0,
                 offset: None,
             }],
+            ..Self::layered(color)
         }
     }
 
@@ -269,30 +262,6 @@ impl Shadow {
     }
 }
 
-impl From<Shadow> for ShadowSpec {
-    fn from(s: Shadow) -> Self {
-        ShadowSpec {
-            color: s.color,
-            layers: s
-                .layers
-                .into_iter()
-                .map(|l| ShadowLayerExt {
-                    softness: l.softness,
-                    extent: l.extent,
-                    opacity: l.opacity,
-                })
-                .collect(),
-            spread: s.spread,
-            offset: match s.offset {
-                ShadowOffset::Elevation => [0.0, 0.0],
-                ShadowOffset::Explicit { offset_x, offset_y } => [offset_x, offset_y],
-            },
-            inset: s.inset,
-            elevation: s.elevation,
-        }
-    }
-}
-
 impl Default for Shadow {
     fn default() -> Self {
         Self {
@@ -405,11 +374,7 @@ impl From<&str> for Shadow {
     }
 }
 
-impl From<String> for Shadow {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
+riode::impl_from_string_via_str!(Shadow);
 
 const SHADOW_STAGE_WGSL: &str = r#"
 fn shadow_sd_round_box(p: vec2<f32>, half_size: vec2<f32>, radii: vec4<f32>) -> f32 {
@@ -525,9 +490,7 @@ impl Pass for Shadow {
             ]);
             values[vector + 4..vector + 8].copy_from_slice(&[layer.opacity, 0.0, 0.0, 0.0]);
         }
-        for (index, value) in values.iter().enumerate() {
-            buffer[index * 4..(index + 1) * 4].copy_from_slice(&value.to_ne_bytes());
-        }
+        write_lanes(buffer, 0, &values);
     }
 
     fn reach(&self, _geo: &Geo) -> Reach {

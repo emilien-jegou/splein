@@ -161,17 +161,9 @@ impl<P: Pass> From<P> for Chain {
     }
 }
 
-impl<P: Pass> From<Vec<P>> for Chain {
-    fn from(passes: Vec<P>) -> Self {
-        Self::collect(passes)
-    }
-}
-
-impl<P: Pass, const N: usize> From<[P; N]> for Chain {
-    fn from(passes: [P; N]) -> Self {
-        Self::collect(passes)
-    }
-}
+// One pass in, one chain out: `From<P>` is the only conversion, because `Chain::collect` already
+// takes any `IntoIterator<Item = P>` and a `Vec<P>`/`[P; N]` impl would only shadow it. The boxed
+// path below stays: it is the heterogeneous bridge the `[…]` list form needs.
 
 impl From<Vec<Box<dyn Pass>>> for Chain {
     fn from(passes: Vec<Box<dyn Pass>>) -> Self {

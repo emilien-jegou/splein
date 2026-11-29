@@ -291,29 +291,35 @@ impl<T> IntoProp<T> for Prop<T> {
     }
 }
 
-impl IntoProp<bool> for bool {
-    fn into_prop(self) -> Prop<bool> {
-        Prop::Static(self)
-    }
+/// The identity conversions: the literal already has the prop's type.
+macro_rules! impl_identity_prop {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            impl IntoProp<$ty> for $ty {
+                fn into_prop(self) -> Prop<$ty> {
+                    Prop::Static(self)
+                }
+            }
+        )*
+    };
 }
 
-impl IntoProp<f32> for f32 {
-    fn into_prop(self) -> Prop<f32> {
-        Prop::Static(self)
-    }
+impl_identity_prop!(bool, f32);
+
+/// Integer literals into an `f32` prop: the cast is the whole conversion.
+macro_rules! impl_integer_f32_prop {
+    ($($number:ty),* $(,)?) => {
+        $(
+            impl IntoProp<f32> for $number {
+                fn into_prop(self) -> Prop<f32> {
+                    Prop::Static(self as f32)
+                }
+            }
+        )*
+    };
 }
 
-impl IntoProp<f32> for i32 {
-    fn into_prop(self) -> Prop<f32> {
-        Prop::Static(self as f32)
-    }
-}
-
-impl IntoProp<f32> for u32 {
-    fn into_prop(self) -> Prop<f32> {
-        Prop::Static(self as f32)
-    }
-}
+impl_integer_f32_prop!(i32, u32);
 
 /// Numbers and bools convert for the content element's string prop.
 /// via `view_child`, `label={true}` on a `Prop<String>` component arg.

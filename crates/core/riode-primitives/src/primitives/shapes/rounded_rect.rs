@@ -1,5 +1,6 @@
-use riode::dsl::ApplyGroupProp;
-use riode::foundation::{Geo, LayerPaint, ShapeContainer, Pass};
+use super::imports::*;
+use riode::foundation::{Geo, Pass};
+use riode::impl_shape_group_prop;
 use riode_elements_macros::ViewProps;
 
 pub const ROUNDED_RECT_WGSL: &str = r#"
@@ -57,9 +58,7 @@ impl Pass for RoundedRect {
     }
 
     fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        for (i, val) in self.radius.iter().enumerate() {
-            buffer[i * 4..(i + 1) * 4].copy_from_slice(&val.to_ne_bytes());
-        }
+        write_lanes(buffer, 0, &self.radius);
     }
 
     fn resolve_geo(&self, geo: &mut Geo) {
@@ -67,8 +66,4 @@ impl Pass for RoundedRect {
     }
 }
 
-impl ApplyGroupProp for RoundedRect {
-    fn apply_group(self, paint: &mut LayerPaint) {
-        paint.shape = Some(ShapeContainer::new(self));
-    }
-}
+impl_shape_group_prop!(RoundedRect);

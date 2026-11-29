@@ -313,8 +313,12 @@ impl TreeArena {
     }
 
     /// Publishes each watched node's geometry, plus its children's, into the frame's table.
-    pub fn publish_watched(&self, watched: &[NodeId], mut put: impl FnMut(u32, MeasuredElement)) {
-        for &node in watched {
+    pub fn publish_watched(
+        &self,
+        watched: impl IntoIterator<Item = NodeId>,
+        mut put: impl FnMut(u32, MeasuredElement),
+    ) {
+        for node in watched {
             if !self.is_valid(node) {
                 // A purged node leaves a stale handle behind. Skipping it is what lets a handle
                 // outlive the element it was bound to without ever reading a dead slot.

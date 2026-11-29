@@ -43,8 +43,4 @@ impl From<&str> for ImageFit {
     }
 }
 
-impl From<String> for ImageFit {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
+crate::impl_from_string_via_str!(ImageFit);

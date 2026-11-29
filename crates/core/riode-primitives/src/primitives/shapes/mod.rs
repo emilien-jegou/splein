@@ -1,3 +1,7 @@
+mod imports {
+    pub(super) use crate::foundation::uniform::write_lanes;
+}
+
 pub mod rounded_rect;
 pub mod squircle;
 

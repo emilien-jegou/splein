@@ -2,23 +2,9 @@
 
 pub use crate::property_syntax::sizes::*;
 
-macro_rules! property_macro {
-    ($name:ident, $kind:ident { $($grammar:tt)* }) => {
-        #[doc(hidden)]
-        #[macro_export]
-        macro_rules! $name {
-            ($value:literal) => {
-                $crate::__private::parse_prop! {
-                    $kind { $($grammar)* ; $value }
-                }
-            };
-        }
-    };
-}
-
 macro_rules! line_height_property {
     ($name:ident, $property:literal) => {
-        property_macro!(
+        crate::__riode_define_prop_macro!(
             $name,
             numeric_unit {
                 $property,
@@ -32,7 +18,7 @@ macro_rules! line_height_property {
     };
 }
 
-property_macro!(
+crate::__riode_define_prop_macro!(
     __riode_text_align_prop,
     enum {
         "align",
@@ -48,7 +34,7 @@ property_macro!(
     }
 );
 
-property_macro!(
+crate::__riode_define_prop_macro!(
     __riode_text_wrap_prop,
     enum {
         "wrap",
@@ -63,7 +49,7 @@ property_macro!(
     }
 );
 
-property_macro!(
+crate::__riode_define_prop_macro!(
     __riode_text_overflow_prop,
     enum {
         "overflow",
@@ -73,7 +59,7 @@ property_macro!(
     }
 );
 
-property_macro!(
+crate::__riode_define_prop_macro!(
     __riode_text_decoration_prop,
     flags {
         "decoration",
@@ -86,18 +72,18 @@ property_macro!(
     }
 );
 
-property_macro!(__riode_text_s_prop, px { "s", });
-property_macro!(
+crate::__riode_define_prop_macro!(__riode_text_s_prop, px { "s", });
+crate::__riode_define_prop_macro!(
     __riode_text_margin_prop,
     box_spacing { "margin", ::riode::foundation::Margin, }
 );
 crate::__private::define_blend_prop!(blend, __riode_text_blend_prop, "blend");
-property_macro!(__riode_text_selectable_prop, bool { "selectable", });
-property_macro!(
+crate::__riode_define_prop_macro!(__riode_text_selectable_prop, bool { "selectable", });
+crate::__riode_define_prop_macro!(
     __riode_text_weight_prop,
     integer { "weight", "u16", 0, 65535, }
 );
-property_macro!(
+crate::__riode_define_prop_macro!(
     __riode_text_max_lines_prop,
     integer { "max_lines", "u32", 0, 4294967295, }
 );

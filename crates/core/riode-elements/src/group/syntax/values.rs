@@ -1,16 +1,10 @@
 // Responsibility: Declares group sizing, position, ratio, and scalar props.
 
-define_literal_prop!(
+crate::__riode_define_literal_prop!(
     aspect_ratio,
     __riode_group_aspect_ratio_prop,
     ratio { "aspect_ratio", }
 );
-
-macro_rules! px_props {
-    ($($property:ident => $macro:ident : $name:literal),+ $(,)?) => {
-        $(define_literal_prop!($property, $macro, px { $name, });)+
-    };
-}
 
 px_props!(
     x => __riode_group_x_prop: "x",
@@ -27,7 +21,7 @@ px_props!(
 
 macro_rules! integer_props {
     ($($property:ident => $macro:ident : $name:literal),+ $(,)?) => {
-        $(define_literal_prop!(
+        $(crate::__riode_define_literal_prop!(
             $property, $macro, integer { $name, "i32", -2147483648, 2147483647, }
         );)+
     };
@@ -38,7 +32,7 @@ integer_props!(
     z_index => __riode_group_z_index_prop: "z_index",
 );
 
-define_literal_prop!(
+crate::__riode_define_literal_prop!(
     opacity,
     __riode_group_opacity_prop,
     number { "opacity", }

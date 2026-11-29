@@ -30,8 +30,6 @@ impl TextWrap {
     }
 }
 
-use std::str::FromStr;
-
 fn parse_text_wrap(s: &str) -> Option<TextWrap> {
     match s.trim().to_lowercase().as_str() {
         "wrap" | "normal" | "prewrap" => Some(TextWrap::Wrap),
@@ -41,19 +39,4 @@ fn parse_text_wrap(s: &str) -> Option<TextWrap> {
     }
 }
 
-impl FromStr for TextWrap {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, String> {
-        parse_text_wrap(s).ok_or_else(|| "bad text_wrap".to_string())
-    }
-}
-impl From<&str> for TextWrap {
-    fn from(s: &str) -> Self {
-        parse_text_wrap(s).unwrap_or(TextWrap::Wrap)
-    }
-}
-impl From<String> for TextWrap {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
+riode_core::parse_string_enum!(TextWrap, parse_text_wrap, TextWrap::Wrap, "bad text_wrap");

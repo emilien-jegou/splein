@@ -121,7 +121,7 @@ impl Count for u32 {
 impl_count!(f32, i8, i16, i32, i64, isize, u8, u16, u64, usize);
 impl<P: Pass, const N: usize> IntoProp<Chain> for [P; N] {
     fn into_prop(self) -> Prop<Chain> {
-        Prop::Static(Chain::from(self))
+        Prop::Static(Chain::collect(self))
     }
 }
 

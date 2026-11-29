@@ -101,3 +101,46 @@ macro_rules! __riode_define_color_prop {
         }
     };
 }
+
+/// Declares one RSX literal macro: the grammar, its help text and its value are the caller's,
+/// the `parse_prop!` lowering is this macro's.
+///
+/// Separate from the module declaration below because one attribute may be reachable under
+/// several property paths (`color` and `text_color`), which is a syntax decision, not a
+/// lowering one.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_define_prop_macro {
+    ($macro:ident, $kind:ident { $($grammar:tt)* }) => {
+        #[doc(hidden)]
+        #[macro_export]
+        macro_rules! $macro {
+            ($value:literal) => {
+                $crate::__private::parse_prop! {
+                    $kind { $($grammar)* ; $value }
+                }
+            };
+        }
+    };
+}
+
+/// Exposes a declared macro under `property::__prop`, the path `view!` resolves an attribute by.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_define_prop_module {
+    ($property:ident, $macro:ident) => {
+        pub mod $property {
+            pub use $macro as __prop;
+        }
+    };
+}
+
+/// Declares one attribute that has exactly one property path: the macro and its module together.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_define_literal_prop {
+    ($property:ident, $macro:ident, $kind:ident { $($grammar:tt)* }) => {
+        $crate::__riode_define_prop_macro!($macro, $kind { $($grammar)* });
+        $crate::__riode_define_prop_module!($property, $macro);
+    };
+}

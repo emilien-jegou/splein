@@ -1,5 +1,10 @@
 // Single responsibility: Stroke/border shader stage conforming to the Section 3 RFC contract.
 
+mod imports {
+    pub(super) use crate::foundation::uniform::{write_lane, write_lanes};
+}
+
+use imports::{write_lane, write_lanes};
 use riode::foundation::{Chain, Color, Geo, Outsets, Pass, Reach};
 use riode::reactive::prop::{IntoProp, Prop};
 
@@ -61,13 +66,10 @@ impl Pass for Stroke {
     fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
         // [0..16]: color (RGBA f32) — linear RGB (see fill::write_uniforms).
         let lin = self.color.to_linear();
-        let c = [lin.r, lin.g, lin.b, lin.a];
-        for (i, val) in c.iter().enumerate() {
-            buffer[i * 4..(i + 1) * 4].copy_from_slice(&val.to_ne_bytes());
-        }
+        write_lanes(buffer, 0, &[lin.r, lin.g, lin.b, lin.a]);
 
         // [16..20]: stroke width
-        buffer[16..20].copy_from_slice(&self.width.to_ne_bytes());
+        write_lane(buffer, 4, self.width);
 
         // [20..32]: zero padding for 16-byte struct alignment
         buffer[20..32].fill(0);

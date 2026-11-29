@@ -1,5 +1,6 @@
 // Responsibility: Multiplies a completed subtree's premultiplied color and alpha.
 
+use super::imports::*;
 use riode::foundation::{Pass, Geo};
 
 /// Scales a composited subtree without changing its internal paint.
@@ -30,6 +31,6 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
     }
 
     fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        buffer[0..4].copy_from_slice(&self.0.to_ne_bytes());
+        write_lane(buffer, 0, self.0);
     }
 }

@@ -253,21 +253,7 @@ impl From<Margin> for Padding {
     }
 }
 
-impl From<f32> for Padding {
-    fn from(val: f32) -> Self {
-        Self::all(val)
-    }
-}
-impl From<i32> for Padding {
-    fn from(val: i32) -> Self {
-        Self::all(val as f32)
-    }
-}
-impl From<u32> for Padding {
-    fn from(val: u32) -> Self {
-        Self::all(val as f32)
-    }
-}
+crate::impl_value_from_number!(Padding, Padding::all);
 
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Gap {
@@ -313,21 +299,7 @@ impl Default for Gap {
         Self::Fixed(0.0)
     }
 }
-impl From<f32> for Gap {
-    fn from(val: f32) -> Self {
-        Self::Fixed(val)
-    }
-}
-impl From<u32> for Gap {
-    fn from(v: u32) -> Self {
-        Gap::Fixed(v as f32)
-    }
-}
-impl From<i32> for Gap {
-    fn from(v: i32) -> Self {
-        Gap::Fixed(v as f32)
-    }
-}
+crate::impl_value_from_number!(Gap, Gap::Fixed);
 
 impl From<&str> for Gap {
     fn from(s: &str) -> Self {
@@ -344,11 +316,7 @@ impl From<&str> for Gap {
     }
 }
 
-impl From<String> for Gap {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
+crate::impl_from_string_via_str!(Gap);
 
 impl From<&str> for Margin {
     fn from(s: &str) -> Self {
@@ -366,23 +334,5 @@ impl From<&str> for Margin {
     }
 }
 
-impl From<f32> for Margin {
-    fn from(v: f32) -> Self {
-        Margin::all(v)
-    }
-}
-impl From<i32> for Margin {
-    fn from(v: i32) -> Self {
-        Margin::all(v as f32)
-    }
-}
-impl From<u32> for Margin {
-    fn from(v: u32) -> Self {
-        Margin::all(v as f32)
-    }
-}
-impl From<String> for Margin {
-    fn from(s: String) -> Self {
-        Self::from(s.as_str())
-    }
-}
+crate::impl_value_from_number!(Margin, Margin::all);
+crate::impl_from_string_via_str!(Margin);

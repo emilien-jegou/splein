@@ -10,7 +10,8 @@ use crate::primitives::Fill;
 use crate::primitives::Opacity;
 use crate::primitives::Squircle;
 use riode::dsl::ApplyGroupProp;
-use riode::foundation::{BlendMode, Chain, Color, LayerPaint};
+use riode::foundation::{BlendMode, Color, LayerPaint};
+use riode::impl_chain_group_prop;
 use riode_elements_macros::ViewProps;
 
 pub use crate::primitives::fill::fill;
@@ -38,14 +39,7 @@ impl BlendProp {
     }
 }
 
-impl ApplyGroupProp for BlendProp {
-    fn apply_group(self, paint: &mut LayerPaint) {
-        paint.composite = Some(match paint.composite.take() {
-            Some(effect) => effect.with_pass(self.0),
-            None => Chain::from(self.0),
-        });
-    }
-}
+impl_chain_group_prop!(BlendProp, composite);
 
 /// Cuts the subtree by a mask (II.10.2): coverage that multiplies what the node paints.
 ///
@@ -78,14 +72,7 @@ impl OpacityProp {
     }
 }
 
-impl ApplyGroupProp for OpacityProp {
-    fn apply_group(self, paint: &mut LayerPaint) {
-        paint.composite = Some(match paint.composite.take() {
-            Some(effect) => effect.with_pass(self.0),
-            None => Chain::from(self.0),
-        });
-    }
-}
+impl_chain_group_prop!(OpacityProp, composite);
 
 /// A border stage applied above a group's children.
 #[derive(Clone, ViewProps)]
@@ -98,14 +85,7 @@ impl StrokeProp {
     }
 }
 
-impl ApplyGroupProp for StrokeProp {
-    fn apply_group(self, paint: &mut LayerPaint) {
-        paint.after_children = Some(match paint.after_children.take() {
-            Some(after_children) => after_children.with_pass(self.0),
-            None => Chain::from(self.0),
-        });
-    }
-}
+impl_chain_group_prop!(StrokeProp, after_children);
 
 /// A fill contribution with explicit alpha, exposed as `glass_tint`.
 #[derive(Clone, ViewProps)]

@@ -1,5 +1,27 @@
 // Architectural goal: Cohesive client-side scroll engine, viewports, hooks, and virtualized scrollers.
 
+/// Reads a per-component value out of the hook slot, building it once per stable scope.
+///
+/// Both scroll viewports own the same set of `Rc<Cell<…>>` gesture cells; that a cell survives a
+/// re-render is one rule, so it is written once, here, and the two viewports only say what
+/// they remember.
+macro_rules! memo_cell {
+    ($scope:expr, $t:ty, $init:expr) => {{
+        let slot = next_slot(&$scope);
+        $scope
+            .is_stable()
+            .then(|| recall_value::<$t>(&$scope, slot))
+            .flatten()
+            .unwrap_or_else(|| {
+                let fresh = $init;
+                if $scope.is_stable() {
+                    remember_value(&$scope, slot, &fresh);
+                }
+                fresh
+            })
+    }};
+}
+
 pub mod axis;
 pub mod clamp;
 pub mod gesture;

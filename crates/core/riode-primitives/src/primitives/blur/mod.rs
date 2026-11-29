@@ -1,3 +1,8 @@
+mod imports {
+    pub(super) use crate::foundation::uniform::write_lane;
+}
+
+use imports::write_lane;
 use riode::foundation::{Geo, Needs, Pass};
 
 pub const BLUR_WGSL: &str = include_str!("blur.wgsl");
@@ -23,7 +28,7 @@ impl Pass for Blur {
     }
 
     fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        buffer[..4].copy_from_slice(&self.sigma.to_ne_bytes());
+        write_lane(buffer, 0, self.sigma);
     }
 
     fn needs(&self) -> Needs {

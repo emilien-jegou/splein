@@ -1,11 +1,5 @@
 // Responsibility: Declares group margin and padding literal properties.
 
-macro_rules! px_props {
-    ($($property:ident => $macro:ident : $name:literal),+ $(,)?) => {
-        $(define_literal_prop!($property, $macro, px { $name, });)+
-    };
-}
-
 px_props!(
     p => __riode_group_p_prop: "p",
     px => __riode_group_px_prop: "px",

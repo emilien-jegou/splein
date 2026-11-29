@@ -20,6 +20,7 @@ pub mod boundary;
 pub mod layer_paint;
 pub mod mask;
 pub mod outsets;
+pub mod conversions;
 pub mod pass;
 pub mod positioning;
 pub mod presence;

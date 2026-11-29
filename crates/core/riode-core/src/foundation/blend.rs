@@ -80,15 +80,4 @@ pub fn parse_blend(s: &str) -> Option<BlendMode> {
     }
 }
 
-impl std::str::FromStr for BlendMode {
-    type Err = String;
-    fn from_str(s: &str) -> Result<Self, String> {
-        parse_blend(s).ok_or_else(|| format!("invalid blend {s}"))
-    }
-}
-
-impl From<&str> for BlendMode {
-    fn from(s: &str) -> Self {
-        parse_blend(s).unwrap_or(BlendMode::Normal)
-    }
-}
+crate::parse_string_enum!(BlendMode, parse_blend, BlendMode::Normal, "invalid blend");
