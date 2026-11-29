@@ -7,7 +7,7 @@ use super::super::{CaptureJoin, ScenePassExecutor};
 
 #[path = "backdrop/window.rs"]
 mod window;
-use window::capture_window;
+pub(super) use window::capture_window;
 
 /// What opening a layer's capture needs.
 pub(crate) struct CaptureOpen<'a> {

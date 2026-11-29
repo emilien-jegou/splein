@@ -125,6 +125,16 @@ impl ScenePassExecutor<'_> {
     /// a bug for the other four: a `surface`, `after_children` or `underlay` pass that declares
     /// [`Needs::backdrop`](riode::foundation::Needs) had no room for its outward taps and read the
     /// snapshot's margin. Reach is not paint, so this grows the capture and never the silhouette.
+    ///
+    /// The box is then snapped outward to device texels, and that is II.7.1's one rounding rule.
+    /// Two consumers read this rect: the copy, which lands on whole texels, and
+    /// `ElementGeo.capture_x/y`, which turns an absolute position into a texel. Let them disagree
+    /// by a fraction and a panel sliding subpixel resamples: its geometry moves by the fraction
+    /// while the snapshot under it stayed put, so the frost and the refraction crawl. Snapped, a
+    /// quarter-pixel sweep leaves the origin identical until the leading edge crosses a texel and
+    /// then moves by exactly one, and both consumers say the same thing at every position.
+    /// Outward, not nearest: the capture exists to cover what its passes read, and rounding in
+    /// would clip the margin the taps need.
     pub(crate) fn backdrop_rect(
         paint: &LayerPaint,
         region: &ResolvedRect,
@@ -141,11 +151,12 @@ impl ScenePassExecutor<'_> {
         // it twice would apply an authored shape offset twice.
         let geo = Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0);
         let reach = paint.sampling_insets(&geo).largest() * dpr;
-        if reach <= 0.0 {
+        let box_ = if reach <= 0.0 {
             *region
         } else {
             region.outset(Outsets::all(reach))
-        }
+        };
+        box_.snapped_to_texels()
     }
 
     /// The widest blur any of this paint's passes asks of the capture, in device px.
@@ -274,3 +285,7 @@ impl ScenePassExecutor<'_> {
 #[cfg(test)]
 #[path = "spec/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "spec/translation.rs"]
+mod translation;

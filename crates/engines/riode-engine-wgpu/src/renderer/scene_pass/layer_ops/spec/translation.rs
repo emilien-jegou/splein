@@ -1,0 +1,59 @@
+// Responsibility: The one rounding rule a capture box obeys, and the two consumers that read it.
+
+use super::super::super::ScenePassExecutor;
+use super::tests::SamplingReader;
+use super::*;
+
+/// II.3 `translated_scene_translates`, which is also II.7.1's gate.
+///
+/// Two consumers read the capture box: the copy, which lands on whole texels, and
+/// `ElementGeo.capture_x/y`, which turns an absolute position back into a texel. If they disagree
+/// by a fraction, a panel sliding subpixel resamples — its geometry moves by the fraction while the
+/// snapshot under it does not — and the frost crawls. So the sweep asserts three things at every
+/// quarter-pixel stop: the box's edges are whole texels, the copy's window starts at the device
+/// pixel the sampler will subtract, and the origin either holds or advances by exactly one texel
+/// (never by a fraction, never retracting, since the rule is outward).
+#[test]
+fn subpixel_translation_moves_the_capture_by_whole_texels_only() {
+    use riode::foundation::Chain;
+    use super::super::backdrop::capture_window;
+    let paint = LayerPaint {
+        composite: Some(Chain::from(SamplingReader(18.0))),
+        ..LayerPaint::default()
+    };
+    let content = ResolvedRect::new(0.0, 0.0, 120.0, 80.0);
+    let surface = ResolvedRect::new(0.0, 0.0, 1024.0, 760.0);
+    let parent = ScenePassExecutor::layer_target(&surface, true, 1024, 760, 1.0);
+    let mut previous: Option<ResolvedRect> = None;
+    for step in 0..=16u8 {
+        let x = 100.0 + f32::from(step) * 0.25;
+        let region = ResolvedRect::new(x, 30.0, 120.0, 80.0);
+        let capture = ScenePassExecutor::backdrop_rect(&paint, &region, &content, 1.0);
+        assert_eq!(
+            (capture.x, capture.y),
+            (capture.x.floor(), capture.y.floor()),
+            "the capture origin is not a texel edge at x={x}: {capture:?}"
+        );
+        assert_eq!(
+            (capture.width, capture.height),
+            (capture.width.ceil(), capture.height.ceil()),
+            "the capture extent is not whole texels at x={x}: {capture:?}"
+        );
+        let window = capture_window(&capture, parent, (1024, 760))
+            .unwrap_or_else(|| panic!("no capture window at x={x}: {capture:?}"));
+        assert_eq!(
+            (parent.origin.x + window.origin.0 as f32, parent.origin.y + window.origin.1 as f32),
+            (capture.x, capture.y),
+            "the copy writes at a different texel than the sampler subtracts, at x={x}"
+        );
+        if let Some(prev) = previous {
+            let moved = capture.x - prev.x;
+            assert!(
+                moved == 0.0 || moved == 1.0,
+                "a quarter-pixel sweep moved the capture origin by {moved} at x={x}: \
+                 {prev:?} → {capture:?}"
+            );
+        }
+        previous = Some(capture);
+    }
+}

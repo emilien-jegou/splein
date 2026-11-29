@@ -947,7 +947,7 @@ The claim every item below makes is "two strategies draw the same image". One pa
 | `damage_equals_full` | a damaged frame equals a reference redraw, over the whole frame | **landed** (`liquid_glass_lab/tests/damage_covers_sampling.rs`, with its non-vacuity control) |
 | `fused_equals_split` | the output does not depend on the fusion partition | to write; driven by a scheduler `force_partition` knob, not by wrapping passes, so the *real* partitioner is exercised |
 | `pooled_equals_dedicated` | scratch/alias reuse leaks nothing | to write; needs the ledger to prove reuse happened |
-| `translated_scene_translates` | subpixel and integral translation behaviour is the stated one | to write; also the probe for II.7.1 |
+| `translated_scene_translates` | subpixel and integral translation behaviour is the stated one | **landed** (`layer_ops/spec/translation.rs`), and it is II.7.1's gate. It found the rule was stated and not applied: `ResolvedRect::snapped_to_texels` existed and `layer_target` used it, but `backdrop_rect` — the box whose origin becomes `ElementGeo.capture_x/y` — did not, so the sampler subtracted 82.25 while the copy wrote at 82.0. `backdrop_rect` now snaps outward, and the probe sweeps a panel a quarter pixel at a time over 4 px asserting three things per stop: every capture edge is a whole texel, `capture_window`'s origin is the same device pixel the sampler subtracts, and the origin holds or advances by exactly one. Reverting the snap fails it at `x=100.25` with `x: 82.25` |
 | `reference_equals_optimized` | reference mode versus the normal path | to write; the generalization of the first row |
 
 `damage_equals_full` is green today for a reason worth keeping in view: a chunk containing a
@@ -1072,12 +1072,20 @@ cliff and doing nothing about it.
 
 ## II.7 Sampling, stability and fidelity
 
-**II.7.1 Texel snapping and temporal stability.** Missing from the first draft entirely, and it
-is the most visible item on this list. A screen-space effect must snap its capture box to device
+**II.7.1 Texel snapping and temporal stability. LANDED.** Missing from the first draft entirely, and
+it is the most visible item on this list. A screen-space effect must snap its capture box to device
 pixels *and* keep the box's origin stable as the element moves subpixel, or the frost and the
-refraction shimmer while a panel slides. The capture origin is `ElementGeo.capture_x/y`, so this
-is one rounding rule stated once, plus a test: animate a panel by a quarter pixel and assert the
+refraction shimmer while a panel slides. The capture origin is `ElementGeo.capture_x/y`, so this is
+one rounding rule stated once, plus a test: animate a panel by a quarter pixel and assert the
 captured content does not shift (or shifts by the quantized amount) rather than resampling.
+
+It was stated and not applied. `ResolvedRect::snapped_to_texels` already carried the rule and
+`layer_target` already used it, but `backdrop_rect` — the box whose origin *becomes*
+`ElementGeo.capture_x/y` — returned a fractional origin while `capture_window` rounded its own copy
+origin to whole texels. Two consumers, two answers, and a panel moving subpixel resampled. It snaps
+outward now, so both read the same integer: the copy lands on a texel and the sampler subtracts
+exactly that texel. Gate in `layer_ops/spec/translation.rs` (also II.3's
+`translated_scene_translates`), 52/52 in the engine's lib tests.
 
 **II.7.2 Derivative-aware sampling, done properly.** `blur_lod_jacobian` exists and Android's lens
 uses it, but it collapses both axes with `max()` twice — including `max(capture_size().x, .y)`,
@@ -2624,7 +2632,7 @@ read for what it is — P1 is proof and repair, P2 and P3 are the visible remain
 
 | Priority | Workstream | Why here | Moves when |
 | --- | --- | --- | --- |
-| P1 | II.3's two missing probes: `translated_scene_translates`, `pooled_equals_dedicated` | II.7.1 landed without its gate, and pooled reuse is unproven until the ledger says it happened | both probes green, one of them non-vacuous |
+| P1 | II.3's two missing probes: ~~`translated_scene_translates`~~, `pooled_equals_dedicated` | **`translated_scene_translates` landed, and it was II.7.1's missing half.** The rule existed — `snapped_to_texels`, outward and idempotent, "sweeping by a quarter pixel leaves the origin identical until the leading edge crosses a texel" — but `backdrop_rect` never applied it, so the capture origin reached `ElementGeo.capture_x/y` fractional while the copy rounded it: a panel moving subpixel resampled the frost instead of translating it. Snapped outward now, both consumers agree at every position. Gate: `layer_ops/spec/translation.rs`, a 4 px quarter-pixel sweep asserting whole-texel edges, copy-origin == sampler-origin, and 0-or-1-texel motion; reverting the snap fails it at `x=100.25` with `x: 82.25` so the check is sensitive. `pooled_equals_dedicated` stays open | `pooled_equals_dedicated` written, since pooled reuse is unproven until the ledger says it happened |
 | P1 | ~~repair the two broken test modules — `riode-bench` and `riode-elements`~~ | **Landed, II.18.24:** `cargo test -p riode-bench` 16 + 54 green, `-p riode-elements` 18 + 1 + 3 green, and the fixtures now sit against the signatures that exist (`make_summary` takes a `&Writer`, `timeseries_frames_view` a typed `&SummaryView`, the policy-carrying paired/assessment calls, the session-backed treatment and counter reads) instead of the ones they were written against. The metadata fixture round-trips through `MetadataView` where it is written, so schema drift breaks next to it. Two defects it exposed: a `first_render` milestone stamped with the previous frame (fixed), and virtual scroll's window rebuild landing a frame late (the row below) | **`cargo test --workspace` minus the cdylib examples and the bench bins** is green: 69 test binaries, 0 failures. Those 19 packages cannot have a test harness at all — `cargo test --workspace` verbatim dies with "cannot satisfy dependencies so `std` only shows up once", because a test harness for a cdylib (the 16 `examples/*` UI modules) or for a bin that links `riode-shared` as a dylib (the three `bench/*` bins) demands a static std that the dylib already owns. The exclusions are the price of the one-shared-image invariant, not a hole: `cargo test -p riode-bench -p riode-elements -p riode-core -p riode-primitives -p riode-shared -p riode -p riode-engine-wgpu` covers every crate that has a test at all |
 | P1 | ~~virtual scroll's window rebuild lands one frame after the offset write~~ | **Landed, II.18.24.** Not a ticker-ordering bug, as the first reading suggested: the ticker already ran before `commit_frame`, and the drain runs before layout. The rows were built eagerly in the component body, and a component body is not something the drain re-runs inside a commit — so the read of `window` was a frame-late dependency. They are a `ChildSegment::Dynamic` now, which `Scheduler::apply_node_binding` re-runs through `rebuild_segments()` inside the subscriber that read the window, with the `MEASURE|LAYOUT` flags a group carrying a dynamic segment always registers. Measured after: a 150 000 px jump reports `glyph_rows=[4166..4170]` in the frame that jumped, and each of the ten drag steps lands its own window (`[8333..8337]`, `[12500..12504]`, … `[41666..41670]`) | both probes run and pass (`--test virtual_scroll_probe` 5/5), and `cargo check --workspace` is clean |
 | P1 | uniform-source seam (II.20.1), if its counter says the per-draw bind cost is real | it is the one refactor that would make immediates, bindless and instancing expressible | the counter first, then the seam, then the same frame |

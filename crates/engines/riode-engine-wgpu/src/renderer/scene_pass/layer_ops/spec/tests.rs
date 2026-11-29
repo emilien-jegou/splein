@@ -184,7 +184,7 @@ fn a_retained_slot_is_sized_like_the_target_it_copies() {
 
 /// A reader that samples `reach` px past its own box, wherever in the bundle it lives.
 #[derive(Clone, Copy)]
-struct SamplingReader(f32);
+pub(super) struct SamplingReader(pub(super) f32);
 
 impl riode::foundation::Pass for SamplingReader {
     fn wgsl(&self) -> &'static str {
