@@ -19,6 +19,9 @@ pub(crate) struct CaptureOpen<'a> {
     pub(crate) paint: &'a LayerPaint,
     /// Levels this layer's own chain asks for.
     pub(crate) mips: u32,
+    /// The capture's allocation: the snapshot rect rounded outward to a pooled class, on the
+    /// parent's texel grid. What the copy fills, and what the plan books.
+    pub(crate) allocation: LayerTarget,
     /// The sharing proposal for this op, when the frame's plan found one.
     pub(crate) capture: Option<CaptureJoin>,
 }
@@ -42,6 +45,7 @@ impl<'a> ScenePassExecutor<'a> {
             content,
             paint,
             mips,
+            allocation,
             capture: proposal,
         } = open;
         let snapshot = Self::backdrop_rect(paint, region, content, self.scale);
@@ -52,8 +56,8 @@ impl<'a> ScenePassExecutor<'a> {
             self.plan.record_capture(
                 ResourceSpec {
                     role: Role::Capture,
-                    width: self.sw,
-                    height: self.sh,
+                    width: allocation.width,
+                    height: allocation.height,
                     format: Format::Rgba16Float,
                     mips,
                 },
@@ -71,8 +75,9 @@ impl<'a> ScenePassExecutor<'a> {
             return capture;
         }
         let rect = proposal.map_or(snapshot, |join| join.rect);
+        // How far the snapshot reaches past the layer's own box, per side: the trace's own number.
         let margin = (rect.width - content.width).max(0.0) * 0.5;
-        self.copy_backdrop(enc_ptr, slot, &rect, margin);
+        self.copy_backdrop(enc_ptr, slot, allocation, margin);
         // The copy leaves the snapshot sharp and single-level; the levels this layer's own
         // composite asks for are built here, while the layer is still the innermost. This slot
         // was allocated for exactly that depth, and the ledger only ever joins a layer whose own
@@ -95,11 +100,18 @@ impl<'a> ScenePassExecutor<'a> {
         )
     }
 
+    /// Copies the parent into a capture, over the capture's whole allocation.
+    ///
+    /// The whole allocation, not the rect that asked for it: the class rounding leaves a band of
+    /// texels outside the layer's own rect, and those texels are *inside* the texture a pass can
+    /// sample. Leaving them stale is how a lens reading two texels past its declared reach picks
+    /// up a previous card's pixels, so the band is filled with the parent's current pixels too —
+    /// it costs nothing, and it narrows the boundary policy to the class edge.
     pub(super) fn copy_backdrop(
         &self,
         enc_ptr: *mut wgpu::CommandEncoder,
         backdrop_slot: usize,
-        region: &ResolvedRect,
+        allocation: LayerTarget,
         margin: f32,
     ) {
         // The parent's *content*, which is a pooled slot or a retained texture: reading
@@ -111,13 +123,17 @@ impl<'a> ScenePassExecutor<'a> {
             None => &self.gpu.persistent,
         };
         let parent = self.capture_parent();
-        let backdrop = &self.layers.backdrops[backdrop_slot];
-        let Some(window) = capture_window(region, parent, (backdrop.width, backdrop.height))
-        else {
+        let rect = ResolvedRect::new(
+            allocation.origin.x,
+            allocation.origin.y,
+            allocation.device_width,
+            allocation.device_height,
+        );
+        let Some(window) = capture_window(&rect, parent, allocation) else {
             return;
         };
         let (width, height) = window.extent;
-        let (dx, dy) = window.origin;
+        let (dx, dy) = window.destination;
         if riode::runtime::frame_trace::enabled() {
             TargetTrace {
                 layers: self.layers,
@@ -132,11 +148,11 @@ impl<'a> ScenePassExecutor<'a> {
                 margin,
             });
         }
-        // Only the region is written; the rest of the surface-sized snapshot keeps whatever
-        // this recycled slot held. That is safe *because* the region is the layer's rect grown
-        // by the reach its passes declare, and the chain's own kernel footprint is smaller:
-        // `backdrop_snapshot_isolation` renders a card after an opposite-coloured page and
-        // fails if any of that history reaches a pixel.
+        // What is not written is the part of the allocation clipped away by the parent: a card at
+        // the surface's edge cannot copy texels the parent does not have, so reads there meet the
+        // boundary policy. Everything inside the parent is current, which is what
+        // `backdrop_snapshot_isolation` checks by rendering a card after an opposite-coloured page
+        // and failing if any of that history reaches a pixel.
         let started = encode_census::timer();
         encode_census::copy();
         // SAFETY: `enc_ptr` is borrowed mutably for this call only; no other
@@ -147,8 +163,8 @@ impl<'a> ScenePassExecutor<'a> {
                     texture: parent_tex,
                     mip_level: 0,
                     origin: wgpu::Origin3d {
-                        x: window.origin.0,
-                        y: window.origin.1,
+                        x: window.source.0,
+                        y: window.source.1,
                         z: 0,
                     },
                     aspect: wgpu::TextureAspect::All,

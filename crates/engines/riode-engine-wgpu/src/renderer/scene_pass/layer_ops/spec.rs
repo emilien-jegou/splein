@@ -3,6 +3,15 @@
 use super::super::imports::*;
 use super::super::ScenePassExecutor;
 
+/// Capture texels a snapshot is rounded outward to before it is pooled.
+///
+/// A class, not a size: the pool is keyed on the allocation's extent, so two cards whose rects
+/// differ by a few pixels share one slot only if they land on the same class. 64 texels is about
+/// the coarsest rounding that stays under a tenth of a card-sized capture, and it turns the dozens
+/// of sizes a scrolling scene asks for into a handful — which is what makes the snapshot pool
+/// small instead of one texture per card.
+pub(crate) const CAPTURE_CLASS: u32 = 64;
+
 impl ScenePassExecutor<'_> {
     /// Framebuffer geometry for a layer target.
     ///
@@ -181,73 +190,6 @@ impl ScenePassExecutor<'_> {
             * dpr
     }
 
-    /// The level a `sigma_texels`-radius read lands on: [`blur_lod`](riode_primitives) on the host.
-    ///
-    /// Level `k` represents `CAPTURE_SIGMA * 2^(k-1)` capture texels, so a pass that asks for
-    /// `sigma` reads level `1 + log2(sigma / CAPTURE_SIGMA)`, and a radius below one doubling
-    /// reads the sharp level 0. One derivation, three consumers: the chain is *sized* by the
-    /// ceiling of this ([`Self::backdrop_mips`]), and the plan records it as the level a read
-    /// names — which is what makes a level nobody samples visible instead of implied.
-    pub(crate) fn capture_level(sigma_texels: f32) -> f32 {
-        if sigma_texels <= riode_primitives::CAPTURE_SIGMA {
-            return 0.0;
-        }
-        1.0 + (sigma_texels / riode_primitives::CAPTURE_SIGMA).log2()
-    }
-
-    /// The level one phase's passes sample the capture at, when they sample it at all.
-    ///
-    /// `ratio` is the capture's texels per device pixel — the parent's own resolution, the same
-    /// number `geo.capture_ratio` carries into the shader — because a pass states its radius in
-    /// device px while the chain doubles in capture texels.
-    ///
-    /// The shadow phase draws the underlay and the surface in one chain, so the two are folded: a
-    /// chain is as deep as its widest reader, and recording the wider of the two errs towards
-    /// keeping a level rather than calling a live one dead.
-    pub(crate) fn phase_lod(
-        paint: &LayerPaint,
-        phase: riode_primitives::GroupPhase,
-        content: &ResolvedRect,
-        scale: f32,
-        ratio: f32,
-    ) -> Option<BackdropRead> {
-        let dpr = scale.max(f32::EPSILON);
-        let geo = Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0);
-        let geo = paint.resolve_shape_geo(geo);
-        let mask = paint.mask.as_ref().map_or(0.0, |mask| mask.backdrop_sigma(&geo));
-        let sigma = match phase {
-            riode_primitives::GroupPhase::Surface => [&paint.underlay, &paint.surface],
-            riode_primitives::GroupPhase::Overlay => [&paint.after_children, &None],
-            riode_primitives::GroupPhase::Composite => [&paint.composite, &None],
-        }
-        .into_iter()
-        .flatten()
-        .map(|chain| chain.backdrop_sigma(&geo))
-        .fold(mask, f32::max)
-            * dpr;
-        (sigma > 0.0).then(|| BackdropRead {
-            lod: Self::capture_level(sigma * ratio),
-        })
-    }
-
-    /// Chain depth a `sw x sh` device-px capture needs in order to serve `sigma_px`.
-    ///
-    /// Level `k` represents `CAPTURE_SIGMA * 2^(k-1)` capture texels, so `blur_lod(sigma)` lands
-    /// on level `1 + log2(sigma_texels / CAPTURE_SIGMA)` and the chain has to reach its ceiling.
-    /// `sigma_texels` is the radius in the capture's own grid, not in device px — see
-    /// [`Self::capture_mips`] for the conversion, which is the wrong way round with no ratio. It
-    /// is
-    /// capped by the capture's own halving limit rather than by the layer region's — the
-    /// snapshot keeps surface dimensions while the content target may be region-sized, so
-    /// sizing the chain off the region stopped it short of the radii the surface could carry
-    /// (and short of its deepest level, which is what a caller wanting the capture's mean
-    /// reads; a 484 px-wide card on a 1024 px surface got 9 levels for a 4-level-deep
-    /// texture).
-    pub(crate) fn backdrop_mips(sw: u32, sh: u32, sigma_texels: f32) -> u32 {
-        (Self::capture_level(sigma_texels).ceil().max(0.0) as u32)
-            .min(crate::renderer::layers::max_mips(sw, sh))
-    }
-
     /// What this phase's chain reads from a capture, in the level it lands on.
     ///
     /// `None` when the phase samples no capture: a chain that reads nothing keeps nothing, and
@@ -262,21 +204,65 @@ impl ScenePassExecutor<'_> {
         Self::phase_lod(paint, phase, content, self.scale, ratio)
     }
 
-    /// Levels the capture of this layer's parent needs for the radii this paint asks for.
+    /// The allocation a snapshot of `rect` occupies: `rect` grown outward to a pooled class.
     ///
-    /// Both arguments are the *capture's*, because that is what the chain is built from: a
-    /// capture is the parent target copied, so it carries the parent's texel count and the
-    /// parent's resolution. A pass states its radius in device px, and a level of the chain
-    /// doubles in capture texels, so the radius crosses over here — the same conversion
-    /// `blur_lod` makes in the shader, made once for the allocation it sizes.
-    pub(crate) fn capture_mips(&self, paint: &LayerPaint, content: &ResolvedRect) -> u32 {
+    /// The capture is a copy of the parent target, so it lives on the parent's *texel grid*: the
+    /// class edge is a whole number of texels from the parent's origin, which is what keeps the
+    /// copy an identity rather than a resample. Rounded outward so a frame of twelve slightly
+    /// different cards asks the pool for one size instead of twelve — the pool is keyed on the
+    /// size, and a size nobody else asks for is a texture nobody else can borrow. Clipped to the
+    /// parent, so a card at the surface's edge cannot claim texels the parent does not have and a
+    /// read past the edge meets the boundary policy rather than whatever the slot held before.
+    ///
+    /// This is the whole of the region-sized snapshot: the copy fills the allocation, so every
+    /// texel inside it is current, and what a layer costs is its own rect plus one class of slack
+    /// instead of the parent's whole surface.
+    pub(crate) fn capture_target(rect: &ResolvedRect, parent: LayerTarget) -> LayerTarget {
+        let q = parent.resolution().max(f32::EPSILON);
+        let quantum = CAPTURE_CLASS as f32;
+        let span = |near: f32, far: f32, origin: f32, limit: u32| {
+            let at = |device: f32| (device - origin) * q;
+            let start = (at(near) / quantum).floor() * quantum;
+            let end = (at(far) / quantum).ceil() * quantum;
+            let start = start.clamp(0.0, limit as f32) as u32;
+            let end = end.clamp(0.0, limit as f32) as u32;
+            (start, end.max(start + 1))
+        };
+        let (x0, x1) = span(rect.x, rect.right(), parent.origin.x, parent.width);
+        let (y0, y1) = span(rect.y, rect.bottom(), parent.origin.y, parent.height);
+        let (width, height) = ((x1 - x0).max(1), (y1 - y0).max(1));
+        LayerTarget {
+            origin: Point::new(
+                parent.origin.x + x0 as f32 / q,
+                parent.origin.y + y0 as f32 / q,
+            ),
+            width,
+            height,
+            device_width: width as f32 / q,
+            device_height: height as f32 / q,
+        }
+    }
+
+    /// Levels this layer's capture needs for the radii its paint asks for.
+    ///
+    /// The sigma is stated in device px and the chain doubles in *capture* texels, so it crosses
+    /// over here through the parent's resolution — the same conversion `blur_lod` makes in the
+    /// shader, made once for the allocation it sizes. The depth is capped by the allocation's own
+    /// halving limit, because that is the texture the levels are built in: asking for a level the
+    /// allocation has no room for would be a plan promising a texture the frame does not have.
+    pub(crate) fn capture_mips(
+        &self,
+        paint: &LayerPaint,
+        content: &ResolvedRect,
+        allocation: LayerTarget,
+    ) -> u32 {
         if !Self::layer_needs_backdrop(paint) {
             return 0;
         }
         let parent = self.capture_parent();
         Self::backdrop_mips(
-            parent.width,
-            parent.height,
+            allocation.width,
+            allocation.height,
             Self::backdrop_sigma(paint, content, self.scale) * parent.resolution(),
         )
     }
@@ -299,6 +285,7 @@ impl ScenePassExecutor<'_> {
         &mut self,
         needs_backdrop: bool,
         target: LayerTarget,
+        capture: LayerTarget,
         mips: u32,
     ) -> (usize, Option<usize>) {
         let (sw, sh) = (target.width, target.height);
@@ -318,10 +305,9 @@ impl ScenePassExecutor<'_> {
         encode_census::record(started, encode_census::targets_sink);
         let backdrop = needs_backdrop.then(|| {
             // A capture is a *copy of the parent target*, so it is materialised on the parent's
-            // own grid: same texel count, same origin, same device extent. That is what makes
-            // the copy an identity in texel space, and it is why a parent that declared a
-            // resolution hands its ratio down to everything the child samples.
-            let capture = self.capture_parent();
+            // own grid: same resolution, an origin on its texel lattice, and a rect `capture_target`
+            // rounded outward. That is what makes the copy an identity in texel space, and it is
+            // why a parent that declared a resolution hands its ratio down to what the child samples.
             self.layers.acquire_backdrop(FilterSlotSpec {
                 device: &self.gpu.device,
                 filter_layout: &self.pipes.filter_layout,
@@ -342,6 +328,11 @@ impl ScenePassExecutor<'_> {
     }
 }
 
+#[path = "spec/level.rs"]
+mod level;
+#[cfg(test)]
+#[path = "spec/capture_tests.rs"]
+mod capture_tests;
 #[cfg(test)]
 #[path = "spec/lod_tests.rs"]
 mod lod_tests;

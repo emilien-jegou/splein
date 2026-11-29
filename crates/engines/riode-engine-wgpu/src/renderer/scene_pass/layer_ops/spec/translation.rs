@@ -39,10 +39,14 @@ fn subpixel_translation_moves_the_capture_by_whole_texels_only() {
             (capture.width.ceil(), capture.height.ceil()),
             "the capture extent is not whole texels at x={x}: {capture:?}"
         );
-        let window = capture_window(&capture, parent, (1024, 760))
+        let allocation = ScenePassExecutor::capture_target(&capture, parent);
+        let window = capture_window(&capture, parent, allocation)
             .unwrap_or_else(|| panic!("no capture window at x={x}: {capture:?}"));
         assert_eq!(
-            (parent.origin.x + window.origin.0 as f32, parent.origin.y + window.origin.1 as f32),
+            (
+                parent.origin.x + window.source.0 as f32,
+                parent.origin.y + window.source.1 as f32
+            ),
             (capture.x, capture.y),
             "the copy writes at a different texel than the sampler subtracts, at x={x}"
         );

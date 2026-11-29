@@ -10,9 +10,15 @@ use super::{make_filter_slot, FilterSlotSpec, LayerPool, LayerSlot, STALE_DEPTH_
 /// recently used free slot is recycled instead of holding a texture per size.
 const MAX_CONTENT_SLOTS: usize = 16;
 
-/// Distinct capture shapes kept resident. A capture is surface-sized *and* carries its level
-/// chain, so this one counts in tens of megabytes and is deliberately smaller.
-const MAX_CAPTURE_SLOTS: usize = 4;
+/// Distinct capture shapes kept resident.
+///
+/// A capture is now the layer's own rect rounded outward to a class rather than the parent's whole
+/// surface — a card-sized snapshot is a few hundred kilobytes where a surface-sized one was eight
+/// megabytes — so the pool can afford more shapes than the four it kept when each one was the
+/// screen. It has to: a scene of differently sized cards asks for several classes, and recycling a
+/// slot per card per frame would rebuild textures (`encode_census::target_rebuild`) that this is
+/// meant to save. Eight region-sized captures are still a fraction of the four this replaced.
+const MAX_CAPTURE_SLOTS: usize = 8;
 
 /// The slot a request takes: the size it already has, else a new one while the pool is under
 /// `limit`, else the least recently used slot no open layer is holding.

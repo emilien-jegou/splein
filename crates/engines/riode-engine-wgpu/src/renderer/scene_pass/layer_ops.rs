@@ -108,15 +108,23 @@ impl<'a> ScenePassExecutor<'a> {
                 });
             Some(cache.key)
         });
-        // The chain depth is a property of the capture and of the widest radius this paint
-        // asks for, not of the layer region: computed once, used both to allocate the
-        // snapshot's levels and to build them.
-        let mips = self.capture_mips(paint, content);
+        // What the snapshot covers, then the allocation the pool serves it in. The copy fills the
+        // whole allocation, so every texel inside it is current and only a read past the class
+        // edge meets the boundary policy. Both are computed here rather than from the parent's
+        // surface: a card's capture now costs its own rect plus one class of slack.
+        let snapshot = Self::backdrop_rect(paint, region, content, self.scale);
+        let allocation = Self::capture_target(
+            &capture.map_or(snapshot, |join| join.rect),
+            self.capture_parent(),
+        );
+        // The chain depth is a property of the allocation and of the widest radius this paint
+        // asks for: computed once, used both to allocate the snapshot's levels and to build them.
+        let mips = self.capture_mips(paint, content, allocation);
         // A retained layer keeps its own texture, so it takes no pooled slot at all.
         let (slot, backdrop_slot) = if cached.is_some() {
             (depth, None)
         } else {
-            self.ensure_layer_slot(needs_backdrop, target, mips)
+            self.ensure_layer_slot(needs_backdrop, target, allocation, mips)
         };
         self.trace_begin_layer(slot, needs_backdrop, region, content);
 
@@ -129,6 +137,7 @@ impl<'a> ScenePassExecutor<'a> {
                 content,
                 paint,
                 mips,
+                allocation,
                 capture,
             });
         });
