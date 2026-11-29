@@ -39,12 +39,16 @@
     error, precisely so that hint state never has to be treated as
     load-bearing by a client.
 
-    Shape of the protocol follows hyprglass-item-v1 (genericized), with
-    the preset-name channel replaced by raw material bytes: client and
-    plugin speak the same `Glass` language, no names anywhere.
+    Shape of the protocol follows hyprglass-item-v1 (genericized), and
+    since version 4 the material channel is gone: a stage carries a
+    complete shader module (the client's own composed WGSL) plus the data
+    that module reads. The protocol has no concept of glass, blur, shadow
+    or any other effect — those live entirely in the modules the client
+    sends — so the plugin is a shader runner and nothing here has to be
+    revised when the engine's look changes.
   </description>
 
-  <interface name="riode_item_manager_v1" version="3">
+  <interface name="riode_item_manager_v1" version="4">
     <description summary="manager to associate glass item hints with surfaces">
       This is a Hyprland-riode-glass-specific extension. It lets a client hint
       how the riode-glass compositor plugin should render the effect it
@@ -99,7 +103,7 @@
     </enum>
   </interface>
 
-  <interface name="riode_item_v1" version="3">
+  <interface name="riode_item_v1" version="4">
     <description summary="glass rendering hints for one surface">
       Carries optional per-surface hints for the riode-glass effect:
       the raw liquid-glass material, and what rounded-rect shape to clip
@@ -118,6 +122,10 @@
 
     <request name="set_glass" since="2">
       <description summary="describe the packed liquid-glass frame">
+        **Retired in version 4** — a stage carries its own module (`set_stage`)
+        and the plugin holds no material model, so this request is accepted and
+        ignored. Kept rather than removed because a protocol version may only add.
+
         Sets the pending material: the packed glass frame as
         little-endian u32 words — version tag 5, frame blur sigma x/y
         (device px), integer sample box x0, y0, w, h (device px, used
@@ -214,6 +222,9 @@
 
     <request name="set_glass_stage" since="3">
       <description summary="position of the glass frame within the ordered stack">
+        **Retired in version 4**: the glass frame is no longer a kind of stage,
+        so there is no position to report. Accepted and ignored, like `set_glass`.
+
         Sets the pending stack index of the glass frame (`set_glass`)
         among all stages: -1 when the stack carries no glass stage
         (every latched stage is a plain backdrop stage). Values below
@@ -222,6 +233,67 @@
         tracks stack edits (moving Glass, then Glass at the bottom).
       </description>
       <arg name="stack_index" type="int"/>
+    </request>
+
+    <request name="set_stage" since="4">
+      <description summary="set one stage: complete WGSL module plus its data">
+        Sets one pending stage: its position in the layer's stage stack
+        (`stack_index`, absolute, bottom to top), the complete WGSL module, the
+        data that module reads, and where it draws.
+
+        The module is the client's own composed program, sent verbatim — the
+        same text its renderer draws with, bindings included:
+
+          group 0  binding 0  ortho: 4 floats (w, h, ox, oy), device px
+                   binding 1  geo: ElementGeo, the `geo` lanes below
+          group 1  binding 0  content: the previous stage's output
+                                       (transparent for the first stage)
+                   binding 1  backdrop: the parent snapshot
+                   binding 2  sampler for both
+          group 2  the module's own uniform block (`uniforms` below)
+          group 2  the module's own uniform block (`uniforms` below)
+
+        A module that declares fewer groups declares fewer bindings; the plugin
+        binds what the module declares, and refuses loudly a stage whose layout
+        it cannot satisfy. Nothing in a module is interpreted: it is compiled.
+
+        `geo` is the client's own `ElementGeo` lane array — the same numbers it
+        stages for that draw, in the order the struct declares them — so a
+        consumer never re-derives a placement rule. `uniforms` is the module's
+        uniform block, little-endian f32, whole vec4s only.
+
+        `capture_x/y/width/height` are the device-space region of the parent
+        snapshot the stage's absolute reads are relative to, and
+        `capture_ratio` its texels per device pixel: modules are written against
+        device pixels, and these are what turn them into the snapshot's texel
+        space. A stage that reads no backdrop still declares them; they are then
+        ignored.
+
+        Indices may arrive in any order; the executor sorts by index. A
+        duplicate index replaces the earlier pending stage at that index, which
+        is what keeps a restated stage from stacking. Out-of-range or misaligned
+        payloads are ignored per-request — hints never raise protocol errors.
+      </description>
+      <arg name="stack_index" type="int" summary="absolute position among all stages, bottom to top"/>
+      <arg name="wgsl" type="string" summary="complete WGSL module, verbatim from the client's composer"/>
+      <arg name="uniforms" type="array" summary="the module's uniform block, packed f32 LE, whole vec4s"/>
+      <arg name="geo" type="array" summary="ElementGeo lanes, f32 LE, in struct order"/>
+      <arg name="capture_x" type="fixed" summary="parent snapshot origin, device px"/>
+      <arg name="capture_y" type="fixed" summary="parent snapshot origin, device px"/>
+      <arg name="capture_width" type="fixed" summary="parent snapshot width, device px"/>
+      <arg name="capture_height" type="fixed" summary="parent snapshot height, device px"/>
+      <arg name="capture_ratio" type="fixed" summary="parent snapshot texels per device pixel"/>
+      <arg name="backdrop_need" type="uint" enum="backdrop_need"/>
+      <arg name="backdrop_sigma" type="fixed" summary="read_blurred sigma, device px (0 when unused)"/>
+    </request>
+
+    <request name="clear_stages" since="4">
+      <description summary="clear all pending stages">
+        Drops every pending stage for the next commit, `set_stage` and the
+        retired `set_effect` alike. Sent at the head of each commit's batch, so
+        the latched stack mirrors the client's current stack exactly and a
+        shrinking stack cannot leak a stage across commits.
+      </description>
     </request>
   </interface>
 </protocol>

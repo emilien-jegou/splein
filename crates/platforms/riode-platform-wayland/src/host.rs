@@ -33,9 +33,7 @@ use riode_shared::prelude::*;
 use riode_shared::runtime::Engine;
 
 use crate::background_effect::upload_blur_region;
-use crate::item_hints::{
-    upload_glass_frame, upload_item_shape, RiodeItemV1,
-};
+use crate::item_hints::{upload_item_shape, RiodeItemV1};
 use crate::WaylandBackend;
 
 /// Longest step the engine may take in one tick, so a stalled host does not fast-forward motion.
@@ -215,10 +213,10 @@ impl OverlayHost {
             );
         }
         if let Some(item) = self.item.as_ref() {
-            // The material channel has no client-side packer yet (see roadmap II.21), so the
-            // frame is cleared and the plugin keeps its plain-blur fallback. The shape is real:
-            // it is the surface, which is what the hint has to agree with after a resize.
-            upload_glass_frame(item, &[]);
+            // No stage is sent yet: the island's composed module comes from the engine's own
+            // composer (see roadmap II.21), and until that export exists the plugin keeps its
+            // plain-blur fallback. The shape is real: it is the surface, which is what the hint
+            // has to agree with after a resize.
             upload_item_shape(item, 0.0, 0.0, w as f64, h as f64, [0.0; 4]);
         }
     }

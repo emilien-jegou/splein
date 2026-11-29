@@ -18,8 +18,8 @@ pub mod surface_target;
 pub use background_effect::{bind_manager, effect_for_surface, upload_blur_region};
 pub use backend::WaylandBackend;
 pub use item_hints::{
-    bind_item_manager, item_for_surface, upload_glass_frame, upload_item_shape, RiodeItemManagerV1,
-    RiodeItemV1,
+    bind_item_manager, item_for_surface, upload_item_shape, upload_stage, upload_stage_stack,
+    BackdropNeed, RiodeItemManagerV1, RiodeItemV1, Stage,
 };
 pub use runner::{overlay_run, HotConfig, OverlayConfig, SurfacePolicy};
 pub use surface::{create_bottom_surface, create_overlay_surface, set_passthrough};

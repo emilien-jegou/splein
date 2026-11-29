@@ -110,30 +110,24 @@ impl<'a> MaterialRunner<'a> {
     ) -> Option<(u32, u32)> {
         let (start, count) = quads;
         let geo_offset = self.buffers.alloc_geo_offset()?;
-        let geo_data = [
-            region.x,
-            region.y,
-            region.width,
-            region.height,
-            self.sw as f32,
-            self.sh as f32,
-            self.scale,
-            0.0,
-            0.0,
-            0.0,
-            region.width,
-            region.height,
-            src_origin.x,
-            src_origin.y,
-            capture.origin.x,
-            capture.origin.y,
-            capture.extent.0 as f32,
-            capture.extent.1 as f32,
-            capture.ratio,
+        let geo_data = riode_primitives::ElementGeoFrame {
+            region: [region.x, region.y, region.width, region.height],
+            surface: [self.sw as f32, self.sh as f32],
+            scale: self.scale,
+            content: [0.0, 0.0, region.width, region.height],
+            origin: [src_origin.x, src_origin.y],
+            capture: [
+                capture.origin.x,
+                capture.origin.y,
+                capture.extent.0 as f32,
+                capture.extent.1 as f32,
+            ],
+            capture_ratio: capture.ratio,
             // An effect pass declares no boundary, so it reads the capture the way every paint did
             // before the policy was declarable. Widening it is a parameter, not a second path.
-            riode::foundation::Boundary::default().id(),
-        ];
+            boundary: riode::foundation::Boundary::default().id(),
+        }
+        .lanes();
         self.buffers
             .stage_geo(geo_offset, bytemuck::cast_slice(&geo_data));
         let u_size = composed.total_uniform_size.max(16);
