@@ -42,7 +42,6 @@ fn render_counter() -> Vec<u8> {
     let mut scene = Scene::new();
     let caps = OverlayCaps {
         backend: "probe",
-        scanline_overlays: false,
         viewport: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
         background: Color::hex(BACKGROUND),
     };
@@ -75,7 +74,6 @@ fn the_counter_repaints_only_when_its_text_changes() {
     text::load_font(text::DEFAULT_FONT);
     let caps = OverlayCaps {
         backend: "probe",
-        scanline_overlays: false,
         viewport: ResolvedRect::new(0.0, 0.0, W as f32, H as f32),
         background: Color::hex(BACKGROUND),
     };

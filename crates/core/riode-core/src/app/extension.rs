@@ -3,7 +3,7 @@
 use crate::app::painter::OverlayPainter;
 use crate::app::runner::backend::BackendStartupPhaseTiming;
 use crate::app::runner::BackendStartupInfo;
-use crate::foundation::{Color, DamageRegion, ResolvedRect};
+use crate::foundation::{Color, ResolvedRect};
 use crate::runtime::{Engine, FrameDiagnostics};
 use std::time::Duration;
 
@@ -13,10 +13,8 @@ use winit::event::WindowEvent;
 /// Presentation capabilities an overlay must adapt itself to.
 #[derive(Copy, Clone, Debug)]
 pub struct OverlayCaps {
-    /// Human-readable backend tag, e.g. `"CPU"` or `"GPU"`.
+    /// Human-readable backend tag, e.g. `"GPU"`.
     pub backend: &'static str,
-    /// Whether `on_present` will run, so scene-chunk overlays must cover the gap.
-    pub scanline_overlays: bool,
     /// Full window bounds in scene coordinates, for overlay framing and damage.
     pub viewport: ResolvedRect,
     /// Window clear color, so overlays can pick contrasting colors (e.g. light
@@ -82,16 +80,6 @@ pub trait AppExtension {
     /// Damaged screen bounds requested by extension overlay.
     fn overlay_damage(&self) -> Option<ResolvedRect> {
         None
-    }
-
-    /// Software scanline post-processing hook, run only on backends supporting it.
-    fn on_present(
-        &mut self,
-        _buffer: &mut [u32],
-        _damage: &DamageRegion,
-        _stride: usize,
-        _height: usize,
-    ) {
     }
 }
 

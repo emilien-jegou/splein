@@ -5,9 +5,8 @@ use std::time::{Duration, Instant};
 
 use crate::app::extension::{AppExtension, OverlayCaps};
 use crate::app::painter::OverlayPainter;
-use crate::app::runner::adapters::ExtensionScanline;
 use crate::app::runner::backend::{
-    Backend, FramePostProcess, Present, PresentReport, SurfaceRequest,
+    Backend, Present, PresentReport, SurfaceRequest,
 };
 use crate::foundation::ResolvedRect;
 use crate::render::BackendError;
@@ -41,7 +40,7 @@ pub fn present_one(
     // this frame would show it for one frame. The engine already scheduled a
     // full repaint for the next clean frame.
     if engine.last_frame_error().is_none() {
-        match present_frame(engine, backend, extensions, &caps, diag.frame_index) {
+        match present_frame(engine, backend, extensions, diag.frame_index) {
             Ok(report) => record_present(backend, &mut diag, report),
             Err(error) => tracing::error!(%error, "frame presentation failed"),
         }
@@ -95,7 +94,6 @@ fn overlay_caps(engine: &Engine, backend: &dyn Backend) -> OverlayCaps {
     let (lw, lh) = engine.logical_size();
     OverlayCaps {
         backend: backend.tag(),
-        scanline_overlays: backend.supports_scanline(),
         viewport: ResolvedRect::new(0.0, 0.0, lw as f32, lh as f32),
         background: engine.background(),
     }
@@ -127,7 +125,6 @@ fn present_frame(
     engine: &mut Engine,
     backend: &mut dyn Backend,
     extensions: &mut [Box<dyn AppExtension>],
-    caps: &OverlayCaps,
     frame_index: u64,
 ) -> Result<PresentReport, BackendError> {
     // Zone mirror of the present phase (see the engine span above).
@@ -137,9 +134,6 @@ fn present_frame(
     let extra_damage = collect_extra_damage(extensions);
     let damage = engine.current_damage().clone();
     let (lw, lh) = engine.logical_size();
-    let mut scanline = caps
-        .scanline_overlays
-        .then(|| ExtensionScanline::new(extensions));
     let frame = Present {
         frame_index,
         scene: engine.scene(),
@@ -150,9 +144,6 @@ fn present_frame(
             width: lw,
             height: lh,
         },
-        post_process: scanline
-            .as_mut()
-            .map(|pass| pass as &mut dyn FramePostProcess),
     };
     backend.present(frame)
 }

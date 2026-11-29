@@ -1,6 +1,5 @@
 // Single responsibility: Winit event loop lifecycle coordination and late-latch frame pacing.
 
-mod adapters;
 pub mod backend;
 pub mod clipboard;
 #[cfg(feature = "desktop")]
@@ -12,9 +11,7 @@ pub mod pointer;
 
 #[cfg(feature = "desktop")]
 pub use backend::BackendFactory;
-pub use backend::{
-    Backend, BackendStartupInfo, FramePostProcess, Present, PresentReport, SurfaceRequest,
-};
+pub use backend::{Backend, BackendStartupInfo, Present, PresentReport, SurfaceRequest};
 pub use pacing::FpsLimit;
 
 #[cfg(feature = "desktop")]

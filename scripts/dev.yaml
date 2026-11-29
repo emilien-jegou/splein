@@ -24,10 +24,7 @@ commands:
     completion:
       positional:
         - ["$(nu -c 'use scripts/toolbox.nu spleen-complete-examples; spleen-complete-examples | each { print }')"]
-        - [
-            "tiny-skia\tSoftware rasterizer",
-            "wgpu\tWebGPU hardware renderer"
-          ]
+        - ["wgpu\tWebGPU hardware renderer"]
       flag:
         overlay:
           description: Transparent layer-shell overlay (desktop_glass, prism_only).

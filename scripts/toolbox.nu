@@ -24,7 +24,7 @@ export def spleen-complete-examples [] {
 }
 
 export def spleen-complete-engines [] {
-  ["tiny-skia", "wgpu"]
+  ["wgpu"]
 }
 
 # List all commands.
@@ -33,7 +33,7 @@ def main [] {
     { command: "build", args: "[args...]", about: "Build the project. Extra args pass through to cargo." },
     { command: "test", args: "[args...]", about: "Run cargo tests. Extra args pass through to cargo." },
     { command: "watch", args: "", about: "Run bacon (watch mode)." },
-    { command: "example", args: "[name=demo1] [engine]", about: "Run an example in hot-reload mode. Engines: tiny-skia, wgpu." },
+    { command: "example", args: "[name=demo1] [engine]", about: "Run an example in hot-reload mode. Engines: wgpu." },
     { command: "desktop-glass", args: "", about: "Run the desktop-glass overlay with hot-reloadable view." },
     { command: "load-plugin", args: "", about: "Rebuild hyprland-plugin-riode.so and reload it into Hyprland." },
     { command: "apps", args: "[app=dock]", about: "Run a standalone overlay app with hot-reloadable UI." },

@@ -9,13 +9,6 @@ use winit::window::Window;
 use crate::foundation::{Color, DamageRegion, ResolvedRect};
 use crate::render::BackendError;
 use crate::scene::Scene;
-#[cfg(feature = "desktop")]
-/// Scanline pass applied to a CPU framebuffer between rasterization and flip.
-pub trait FramePostProcess {
-    /// Post-processes the presentation buffer for the damaged rows in place.
-    fn apply(&mut self, buffer: &mut [u32], damage: &DamageRegion, stride: usize, height: usize);
-}
-
 /// Target surface geometry and clear color for one presented frame.
 pub struct SurfaceRequest {
     /// Base clear color painted behind the scene.
@@ -38,8 +31,6 @@ pub struct Present<'a> {
     pub extra_damage: &'a [ResolvedRect],
     /// Surface geometry and clear color to present into.
     pub surface: SurfaceRequest,
-    /// Scanline pass, only supplied to backends that advertise `supports_scanline`.
-    pub post_process: Option<&'a mut dyn FramePostProcess>,
 }
 
 /// Records what a backend did while presenting one frame.
@@ -126,11 +117,6 @@ pub trait Backend {
     /// Fine-grained synchronous initialization intervals, when available.
     fn startup_phases(&self) -> Vec<BackendStartupPhaseTiming> {
         Vec::new()
-    }
-
-    /// Whether this backend can expose its framebuffer to a scanline post-process pass.
-    fn supports_scanline(&self) -> bool {
-        false
     }
 
     /// Generic renderer counters from the most recently presented frame.
