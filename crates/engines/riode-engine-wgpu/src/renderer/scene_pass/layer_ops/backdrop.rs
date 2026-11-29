@@ -61,6 +61,9 @@ impl<'a> ScenePassExecutor<'a> {
         }
         let depth = self.layers.stack.len();
         if self.capture.holds(depth, slot, &snapshot, mips) {
+            // A join is a copy the frame did not pay for. Counted rather than assumed: reuse is
+            // only worth having if it happens, and II.2.3's ledger says whether it did.
+            encode_census::capture_join();
             // The tripwire still runs: it is about the kernel, not about who copied it.
             self.prepare_backdrop(enc_ptr, slot, 0);
             return;

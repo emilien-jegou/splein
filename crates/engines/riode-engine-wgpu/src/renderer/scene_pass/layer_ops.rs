@@ -13,6 +13,10 @@ use riode_primitives::GroupPhase;
 
 #[path = "layer_ops/backdrop.rs"]
 mod backdrop;
+
+#[cfg(test)]
+#[path = "layer_ops/test_support.rs"]
+pub(crate) mod test_support;
 pub(super) use backdrop::CaptureOpen;
 
 #[path = "layer_ops/composite_chain.rs"]

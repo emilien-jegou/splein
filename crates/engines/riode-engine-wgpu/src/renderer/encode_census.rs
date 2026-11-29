@@ -31,6 +31,9 @@ pub struct EncodeCensus {
     pub composite_passes: u32,
     /// Layer snapshots copied out of a parent target.
     pub copies: u32,
+    /// Backdrops read from a snapshot the frame already held: the numerator beside `copies`,
+    /// and what makes pooled reuse a measurement rather than a claim (II.2.3).
+    pub capture_joins: u32,
     /// Draw calls issued, of every kind that submits geometry or a blit.
     ///
     /// The denominator II.8 needs: a merge or an instance is only a win against a number, and
@@ -105,6 +108,7 @@ impl EncodeCensus {
         self.layer_passes += other.layer_passes;
         self.composite_passes += other.composite_passes;
         self.copies += other.copies;
+        self.capture_joins += other.capture_joins;
         self.draws += other.draws;
         self.merged += other.merged;
         self.texture_blocked += other.texture_blocked;
@@ -149,6 +153,7 @@ thread_local! {
         layer_passes: 0,
         composite_passes: 0,
         copies: 0,
+        capture_joins: 0,
         draws: 0,
         merged: 0,
         texture_blocked: 0,
@@ -223,144 +228,6 @@ pub(crate) fn draw() {
     }
 }
 
-/// A draw was skipped because the op's own clip excludes all of its geometry.
-pub(crate) fn culled() {
-    if enabled() {
-        update(|census| census.culled += 1);
-    }
-}
-
-/// A material module was compiled, which is where a new paint shape stalls a frame.
-pub(crate) fn composition(elapsed: std::time::Duration) {
-    update(|census| {
-        census.compositions += 1;
-        census.compose_ns += elapsed.as_nanos().min(u64::MAX as u128) as u64;
-    });
-}
-
-/// The plan merged `count` draws into others.
-pub(crate) fn merged(count: usize) {
-    if enabled() {
-        update(|census| census.merged += count as u32);
-    }
-}
-
-/// A whole layer was skipped: its box misses the clip it would have painted under.
-pub(crate) fn culled_layer() {
-    if enabled() {
-        update(|census| census.culled_layers += 1);
-    }
-}
-
-/// The plan found `count` draws the texture alone kept apart.
-pub(crate) fn texture_blocked(count: usize) {
-    if enabled() {
-        update(|census| census.texture_blocked += count as u32);
-    }
-}
-
-/// A backdrop pyramid level was built: a pass of its own, one per level.
-pub(crate) fn pyramid_pass() {
-    if enabled() {
-        update(|census| {
-            census.passes += 1;
-            census.pyramid_passes += 1;
-        });
-    }
-}
-
-/// A layer snapshot was copied out of its parent target.
-pub(crate) fn copy() {
-    if enabled() {
-        update(|census| census.copies += 1);
-    }
-}
-
-/// A layer or backdrop target was recreated rather than reused.
-pub(crate) fn target_rebuild() {
-    if enabled() {
-        update(|census| census.target_rebuilds += 1);
-    }
-}
-
-/// Starts a timer for one of the three measured regions. `None` when collection is off.
-#[inline(always)]
-pub(crate) fn timer() -> Option<Instant> {
-    enabled().then(Instant::now)
-}
-
-/// Records elapsed time into one of the measured regions.
-#[inline(always)]
-pub(crate) fn record(start: Option<Instant>, sink: fn(&mut EncodeCensus) -> &mut u64) {
-    let Some(start) = start else {
-        return;
-    };
-    let ns = start.elapsed().as_nanos().min(u64::MAX as u128) as u64;
-    CENSUS.with(|cell| {
-        let mut census = cell.get();
-        *sink(&mut census) += ns;
-        cell.set(census);
-    });
-}
-
-/// An effect draw's bind group was built rather than taken from the view cache.
-pub(crate) fn bind_group_built(built: bool) {
-    if built && enabled() {
-        update(|census| census.bind_groups += 1);
-    }
-}
-
-/// An effect draw was issued.
-pub(crate) fn material() {
-    if enabled() {
-        update(|census| census.materials += 1);
-    }
-}
-
-pub(crate) fn start_pass_sink(census: &mut EncodeCensus) -> &mut u64 {
-    &mut census.start_pass_ns
-}
-
-pub(crate) fn copy_sink(census: &mut EncodeCensus) -> &mut u64 {
-    &mut census.copy_ns
-}
-
-pub(crate) fn material_sink(census: &mut EncodeCensus) -> &mut u64 {
-    &mut census.materials_ns
-}
-
-pub(crate) fn layer_open_sink(census: &mut EncodeCensus) -> &mut u64 {
-    &mut census.layer_open_ns
-}
-
-pub(crate) fn composite_sink(census: &mut EncodeCensus) -> &mut u64 {
-    &mut census.composite_ns
-}
-
-pub(crate) fn chain_pass_sink(census: &mut EncodeCensus) -> &mut u64 {
-    &mut census.chain_pass_ns
-}
-
-pub(crate) fn bind_group_sink(census: &mut EncodeCensus) -> &mut u64 {
-    &mut census.bind_groups_ns
-}
-
-pub(crate) fn targets_sink(census: &mut EncodeCensus) -> &mut u64 {
-    &mut census.targets_ns
-}
-
-pub(crate) fn pyramid_sink(census: &mut EncodeCensus) -> &mut u64 {
-    &mut census.pyramid_ns
-}
-
-pub(crate) fn finish_sink(census: &mut EncodeCensus) -> &mut u64 {
-    &mut census.finish_ns
-}
-
-pub(crate) fn flush_sink(census: &mut EncodeCensus) -> &mut u64 {
-    &mut census.flush_ns
-}
-
-pub(crate) fn submit_sink(census: &mut EncodeCensus) -> &mut u64 {
-    &mut census.submit_ns
-}
+#[path = "encode_census/counters.rs"]
+mod counters;
+pub(crate) use counters::*;

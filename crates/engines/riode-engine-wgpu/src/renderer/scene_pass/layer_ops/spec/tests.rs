@@ -1,5 +1,6 @@
 // Responsibility: Pins the layer geometry rules and the resolution decision they serve.
 
+use super::super::test_support::SamplingReader;
 use super::*;
 
 /// The chain has to reach the radius a pass declares, and stop at the capture's limit.
@@ -179,26 +180,6 @@ fn a_retained_slot_is_sized_like_the_target_it_copies() {
             (target.width, target.height),
             "region {region:?} is stored at a different size than it is rendered into"
         );
-    }
-}
-
-/// A reader that samples `reach` px past its own box, wherever in the bundle it lives.
-#[derive(Clone, Copy)]
-pub(super) struct SamplingReader(pub(super) f32);
-
-impl riode::foundation::Pass for SamplingReader {
-    fn wgsl(&self) -> &'static str {
-        "fn pass_apply(payload: ptr<function, FragmentPayload>) {}\n"
-    }
-    fn uniform_size(&self) -> usize {
-        0
-    }
-    fn write_uniforms(&self, _geo: &Geo, _buffer: &mut [u8]) {}
-    fn needs(&self) -> riode::foundation::Needs {
-        riode::foundation::Needs::backdrop(true)
-    }
-    fn reach(&self, _geo: &Geo) -> riode::foundation::Reach {
-        riode::foundation::Reach::sampling(Outsets::all(self.0))
     }
 }
 

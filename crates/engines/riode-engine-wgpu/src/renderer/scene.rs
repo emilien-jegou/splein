@@ -141,7 +141,7 @@ impl WgpuRenderer {
         riode::runtime::frame_trace::event(
             "raster.end",
             format_args!(
-                "ops={} rect_vertices={} glyph_vertices={} image_vertices={} upload_bytes={} chunk_cache_hits={} chunk_cache_misses={}",
+                "ops={} rect_vertices={} glyph_vertices={} image_vertices={} upload_bytes={} chunk_cache_hits={} chunk_cache_misses={} captures_copied={} capture_joins={}",
                 self.batch.ops.len(),
                 self.batch.rect_verts.len(),
                 self.batch.glyph_verts.len(),
@@ -149,6 +149,10 @@ impl WgpuRenderer {
                 upload_bytes,
                 self.chunks.hits - cache_hits_before,
                 self.chunks.misses - cache_misses_before,
+                // The pool's two halves, side by side: a snapshot copied and a snapshot joined.
+                // Pooled reuse is only worth anything if the second number is real (II.2.3).
+                self.last_encode.map_or(0, |census| census.copies),
+                self.last_encode.map_or(0, |census| census.capture_joins),
             ),
         );
         Ok(riode::runtime::RendererCounters {

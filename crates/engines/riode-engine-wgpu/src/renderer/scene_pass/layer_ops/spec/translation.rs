@@ -1,7 +1,7 @@
 // Responsibility: The one rounding rule a capture box obeys, and the two consumers that read it.
 
 use super::super::super::ScenePassExecutor;
-use super::tests::SamplingReader;
+use super::super::test_support::SamplingReader;
 use super::*;
 
 /// II.3 `translated_scene_translates`, which is also II.7.1's gate.
