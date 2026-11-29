@@ -17,27 +17,44 @@ extern "C" {
 struct wl_display;
 struct wl_resource;
 
-// Bumped to 8 (item v3: the ordered effect-stage list rides the state
-// struct — glass_stack_index + effect_count + fixed effect slots; see
-// riode_effect_stage below. Layout change, hence the bump).
-#define RIODE_ITEM_HELPER_V1_ABI_VERSION 8u
+// Bumped to 9 (item v4: the material is gone and the state carries one
+// ordered list of stages, each a complete shader module plus the data it
+// reads; see riode_stage below. Layout change, hence the bump).
+#define RIODE_ITEM_HELPER_V1_ABI_VERSION 9u
 
-// v5 packed frame: version tag + frame blur σx/σy + integer sample box
-// (x0, y0, w, h, device px) + the full uniform stream (prefix + glow
-// tail) the optics shader consumes directly (box-relative). The engine
-// packs (`pack_glass_wire`); the plugin uploads blindly — no C++ pack to
-// drift from the Rust one.
-#define RIODE_ITEM_HELPER_GLASS_PACKED_WORDS 799
-#define RIODE_ITEM_HELPER_GLASS_PACKED_FLOATS 792
+// A stage is a complete WGSL module plus the data that module reads. Nothing
+// here says what a stage means: glass, blur, shadow and a rounded clip are
+// all the same thing to this API, and a change of look is a change of module.
+//
+// Bounded fixed slots keep the whole state a POD (pending -> cached ->
+// current are by-value copies; pointers would dangle across pending
+// mutations). An engine-composed module is larger than an effect-ABI stub, so
+// the module buffer is 8 KiB: a module that does not fit is dropped
+// per-request, and hints never raise protocol errors.
+#define RIODE_ITEM_HELPER_MAX_STAGES           4
+#define RIODE_ITEM_HELPER_STAGE_WGSL_MAX       8192u
+#define RIODE_ITEM_HELPER_STAGE_UNIFORMS_MAX   256   // f32s (64 whole vec4s)
+#define RIODE_ITEM_HELPER_STAGE_GEO_LANES      20    // ElementGeo, struct order
 
-// Largest accepted set_glass payload in u32 words. Exact match only:
-// the packed frame is fixed-size, so anything else is a corrupt or
-// foreign payload (v1 P1 material included) and clears the hint.
-#define RIODE_ITEM_HELPER_GLASS_MAX_WORDS RIODE_ITEM_HELPER_GLASS_PACKED_WORDS
-
-enum riode_item_glass_mode {
-    RIODE_ITEM_GLASS_NONE     = 0, // plain-blur fallback
-    RIODE_ITEM_GLASS_MATERIAL = 1, // decoded engine material below
+// One latched stage: absolute stack position, the module, the module's own
+// uniform block, the ElementGeo lanes, the parent snapshot the module's
+// absolute reads are relative to (device px, plus its texels per device
+// pixel), and which snapshot it reads (0 none, 1 sharp, 2 frame-blurred).
+struct riode_stage {
+    int32_t  stack_index;
+    uint32_t backdrop_need;
+    float    backdrop_sigma;
+    float    capture_x;
+    float    capture_y;
+    float    capture_width;
+    float    capture_height;
+    float    capture_ratio;
+    uint32_t wgsl_len;      // strlen(wgsl), NUL excluded
+    uint32_t uniform_count; // f32s used of uniforms[]
+    uint32_t geo_count;     // lanes used of geo[]
+    char     wgsl[RIODE_ITEM_HELPER_STAGE_WGSL_MAX];
+    float    uniforms[RIODE_ITEM_HELPER_STAGE_UNIFORMS_MAX];
+    float    geo[RIODE_ITEM_HELPER_STAGE_GEO_LANES];
 };
 
 enum riode_item_shape_mode {
@@ -71,21 +88,11 @@ struct riode_effect_stage {
 
 // Plain C mirror of one surface's latched (post-commit) item state.
 struct riode_item_state {
-    enum riode_item_glass_mode glass_mode;
-    uint32_t                   glass_version; // engine pack version (5)
-    float glass_sigma_x; // frame blur σx, device px
-    float glass_sigma_y; // frame blur σy, device px
-    float glass_box_x;   // integer sample-box origin x0, device px
-    float glass_box_y;   // integer sample-box origin y0, device px
-    float glass_box_w;   // sample-box width, device px
-    float glass_box_h;   // sample-box height, device px
-    float glass_packed[RIODE_ITEM_HELPER_GLASS_PACKED_FLOATS];
     enum riode_item_shape_mode shape_mode;
     double                     x, y, width, height; // surface-local logical px, EXPLICIT only
     double                     radii[4];           // TL, TR, BR, BL, EXPLICIT only
-    int32_t                    glass_stack_index;  // v3: glass position among stages (-1 = none)
-    uint32_t                   effect_count;       // v3: latched custom stages (0..MAX)
-    struct riode_effect_stage  effects[RIODE_ITEM_HELPER_MAX_EFFECTS];
+    uint32_t                   stage_count;        // latched stages (0..MAX, unsorted)
+    struct riode_stage         stages[RIODE_ITEM_HELPER_MAX_STAGES];
 };
 
 typedef void (*riode_item_created_fn)(struct wl_resource* surface, void* userdata);

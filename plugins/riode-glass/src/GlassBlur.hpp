@@ -27,7 +27,6 @@
 #include <hyprutils/math/Region.hpp>
 #include <hyprutils/math/Vector2D.hpp>
 
-#include "GlassOptics.hpp"
 #include "ItemHints.hpp"
 #include "item-helper/riode_item_helper_api.h"
 
@@ -46,29 +45,13 @@ class CGlassBlurElement : public IPassElement {
         PHLMONITORREF monitor;
         float    monitorScale = 1.0f;
         float    radiusPx     = 14.0f; // Gaussian radius, framebuffer px
-        // Optics (v5 packed frame): true when the island carries a packed
-        // glass upload. Shape is island-local logical (hint space ==
-        // region space for our islands); no packed hint falls back to
-        // the Gaussian path.
-        bool useOptics = false;
-        // v5 pack: frame blur sigmas + integer sample box (x0, y0, w, h,
-        // device px, used verbatim for blit/scissor/uSize) + the full
-        // uniform floats (prefix + glow tail). Copied at queue time.
-        float packSigmaX = 0.0f;
-        float packSigmaY = 0.0f;
-        float packBoxX = 0.0f;
-        float packBoxY = 0.0f;
-        float packBoxW = 0.0f;
-        float packBoxH = 0.0f;
-        float packed[RIODE_ITEM_HELPER_GLASS_PACKED_FLOATS] = {};
+        // The stage stack: every stage is a module the client composed, drawn over the capture
+        // in stack order. There is no material and no builtin effect — an island with no stages
+        // gets the plain Gaussian at `radiusPx`. Copied at queue time like everything else here,
+        // so a mid-frame commit cannot change what this draw draws.
+        std::vector<ItemHints::ItemInfo::Stage> stages;
         CBox  shapeLocal{0, 0, 0, 0};
         float shapeRadii[4] = {};
-        // v3: latched custom effect stages (sorted at queue time by
-        // stack_index) + the glass position among them (-1 = none).
-        // Copied at queue time like the pack above — strings/vectors,
-        // still per-draw copies with no shared mutable state.
-        std::vector<ItemHints::ItemInfo::EffectStage> effects;
-        int32_t                                        glassIndex = -1;
     };
 
     explicit CGlassBlurElement(SData data);

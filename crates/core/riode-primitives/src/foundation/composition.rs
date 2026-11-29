@@ -324,6 +324,10 @@ fn passes_of<'a>(paint: &'a LayerPaint, phase: GroupPhase) -> Vec<&'a dyn Pass> 
     }
 }
 
+#[path = "composition/geo_frame.rs"]
+mod geo_frame;
+pub use self::geo_frame::ElementGeoFrame;
+
 #[path = "composition/declaration.rs"]
 mod declaration;
 #[path = "composition/sampling.rs"]

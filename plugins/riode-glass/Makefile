@@ -19,7 +19,7 @@ ifneq ($(shell $(CXX) --version 2>/dev/null | grep -c 'Free Software Foundation'
 endif
 
 TARGET = riode-glass.so
-SOURCES = src/main.cpp src/GlassBlur.cpp src/ItemHints.cpp src/GlassOptics.cpp src/ShaderGlue.cpp
+SOURCES = src/main.cpp src/GlassBlur.cpp src/ItemHints.cpp src/ShaderGlue.cpp
 OBJ = $(SOURCES:.cpp=.o)
 HEADERS = $(wildcard src/*.hpp)
 

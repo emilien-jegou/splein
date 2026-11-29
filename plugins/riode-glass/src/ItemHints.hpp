@@ -11,38 +11,32 @@
 
 #include "item-helper/riode_item_helper_api.h"
 
-#include "GlassOptics.hpp"
-
 #include <string>
 #include <vector>
 
 namespace ItemHints {
 
 struct ItemInfo {
-    // One latched v3 custom effect stage (copies of the helper's POD).
-    struct EffectStage {
-        int32_t       stack_index = 0;   // absolute, glass included
-        uint32_t      backdrop_need = 0;  // 0 none, 1 sharp, 2 frame-blurred
-        float         backdrop_sigma = 0.0f; // ReadBlurred sigma, device px
-        std::string   wgsl;             // complete module (ABI header prepended)
-        std::vector<float> uniforms;
+    // One latched stage: a complete shader module plus the data it reads. Owned copies of the
+    // helper's POD slots — the helper is a different translation unit and may be reloaded under a
+    // newer generation, so nothing here points into it.
+    struct Stage {
+        int32_t            stack_index = 0;    // absolute, bottom to top
+        uint32_t           backdrop_need = 0;   // 0 none, 1 sharp, 2 frame-blurred
+        float              backdrop_sigma = 0.0f; // ReadBlurred sigma, device px
+        std::vector<float> geo;                // ElementGeo lanes, struct order
+        float              capture_x = 0.0f;   // parent snapshot region, device px
+        float              capture_y = 0.0f;
+        float              capture_width = 0.0f;
+        float              capture_height = 0.0f;
+        float              capture_ratio = 1.0f; // snapshot texels per device pixel
+        std::string        wgsl;               // the complete module, verbatim
+        std::vector<float> uniforms;           // the module's uniform block
     };
-    // v5 packed frame: present when the helper latched a packed upload
-    // (plain-blur fallback without it).
-    bool  has_packed = false;
-    float pack_sigma_x = 0.0f;
-    float pack_sigma_y = 0.0f;
-    float pack_box_x = 0.0f;
-    float pack_box_y = 0.0f;
-    float pack_box_w = 0.0f;
-    float pack_box_h = 0.0f;
-    float packed[RIODE_ITEM_HELPER_GLASS_PACKED_FLOATS] = {};
     // "none" or "x,y,wxh r1,r2,r3,r4"
     std::string shape;
-    // v3: glass position among stages + the latched custom stages
-    // (unsorted here; the executor sorts by stack_index).
-    int32_t                   glass_stack_index = -1; // -1 = no glass stage
-    std::vector<EffectStage>  effects;
+    // The latched stage stack, as the client sent it (unsorted; the executor sorts by index).
+    std::vector<Stage> stages;
 };
 
 /// Loads (or adopts) the helper and starts its global. False = protocol
@@ -66,6 +60,11 @@ std::string initState();
 std::string loadDetail();
 /// Attaches snapshot/apply listeners to a surface resource once.
 void ensureTracked(struct wl_resource* surface);
+/// Parses the shape hint (`x,y,wxh r1,r2,r3,r4`, surface-local logical px). False when the
+/// client declared none — the caller falls back to the region's own extents.
+bool parseShape(const std::string& shape, float& x, float& y, float& w, float& h, float radii[4]);
+/// Clamps radii the way CSS does when neighbouring corners would overlap.
+void clampRadii(float radii[4], float w, float h);
 /// Latched state for one surface; false when it has no active item.
 bool get(struct wl_resource* surface, ItemInfo& infoOut);
 /// All currently active items (for status).

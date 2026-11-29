@@ -15,7 +15,6 @@
 #include <hyprland/src/plugins/PluginSystem.hpp>
 
 #include "GlassBlur.hpp"
-#include "GlassOptics.hpp"
 #include "ItemHints.hpp"
 #include "ShaderGlue.hpp"
 
@@ -90,9 +89,7 @@ std::string formatStatus(eHyprCtlOutputFormat format) {
     for (size_t i = 0; i < items.size() && i < 8; ++i) {
         if (i)
             itemList += " | ";
-        itemList += rfmt::format("{}:{}", items[i].has_packed ? "glass" : "-", items[i].shape);
-        if (!items[i].effects.empty())
-            itemList += rfmt::format("+fx{}@{}", items[i].effects.size(), items[i].glass_stack_index);
+        itemList += rfmt::format("{} stage(s):{}", items[i].stages.size(), items[i].shape);
     }
     if (items.size() > 8)
         itemList += rfmt::format(" (+{} more)", items.size() - 8);
@@ -102,7 +99,7 @@ std::string formatStatus(eHyprCtlOutputFormat format) {
                            "\"items\": {}, \"items_detail\": \"{}\", \"hints_live\": {}, \"managers\": {}, \"items_total\": {}, \"items_active\": {}, "
                             "\"pass_adds\": {}, \"surface_adds\": {}, \"no_res\": {}, \"no_view\": {}, "
                             "\"no_effect\": {}, \"empty_region\": {}, \"noview_win\": {}, \"noview_layer\": {}, "
-                            "\"noview_other\": {}, \"geo\": \"{}\", \"geo_last\": \"{}\", \"helper\": \"{}\", \"hints_init\": \"{}\", \"load_detail\": \"{}\", \"global_probe\": \"{}\", \"optics_draws\": {}, \"gl_errors\": {}, \"glue_init\": \"{}\", \"glue_load\": \"{}\", \"stage_programs\": {}, \"stage_failures\": {}}}\n",
+                            "\"noview_other\": {}, \"geo\": \"{}\", \"geo_last\": \"{}\", \"helper\": \"{}\", \"hints_init\": \"{}\", \"load_detail\": \"{}\", \"global_probe\": \"{}\", \"gl_errors\": {}, \"glue_init\": \"{}\", \"glue_load\": \"{}\", \"stage_programs\": {}, \"stage_failures\": {}}}\n",
                            PLUGIN_NAME, PLUGIN_VERSION, BUILT_FOR_TAG, BUILT_FOR_HASH, GlassBlur::active(),
                            GlassBlur::radius(), regions, GlassBlur::totalDraws(), GlassBlur::drawEntry(),
                            GlassBlur::exitStage(0), GlassBlur::exitStage(1), GlassBlur::exitStage(2),
@@ -112,7 +109,7 @@ std::string formatStatus(eHyprCtlOutputFormat format) {
                            GlassBlur::surfaceAdds(), GlassBlur::dbgNoRes(), GlassBlur::dbgNoView(),
                             GlassBlur::dbgNoEffect(), GlassBlur::dbgEmptyRegion(), GlassBlur::dbgNoViewWin(),
                             GlassBlur::dbgNoViewLayer(), GlassBlur::dbgNoViewOther(), GlassBlur::geoSnapshot(), GlassBlur::geoLastSnapshot(),
-                            ItemHints::debugState(), ItemHints::initState(), ItemHints::loadDetail(), probeGlobalCreate(), GlassOptics::opticsDraws(), GlassBlur::glErrors(),
+                            ItemHints::debugState(), ItemHints::initState(), ItemHints::loadDetail(), probeGlobalCreate(), GlassBlur::glErrors(),
                             ShaderGlue::initState(), ShaderGlue::loadDetail(), ShaderGlue::stagePrograms(), ShaderGlue::stageFailures());
     }
     return rfmt::format(

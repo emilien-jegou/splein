@@ -148,11 +148,6 @@ std::string formatShape(const riode_item_state& s) {
                        s.radii[1], s.radii[2], s.radii[3]);
 }
 
-// The P1 field copy retired with the v1 wire: packed frames ride
-// through untouched (the optics shader consumes them directly in 8.4).
-static_assert(RIODE_ITEM_HELPER_GLASS_PACKED_FLOATS == 792,
-              "pack size must match K_GLASS_UNIFORM_FLOATS");
-
 } // namespace
 
 namespace ItemHints {
@@ -258,6 +253,38 @@ void ensureTracked(wl_resource* surface) {
     }
 }
 
+bool parseShape(const std::string& shape, float& x, float& y, float& w, float& h, float radii[4]) {
+    if (shape.empty() || shape == "none")
+        return false;
+    double sx, sy, sw, sh, r[4];
+    if (std::sscanf(shape.c_str(), "%lf,%lf,%lfx%lf %lf,%lf,%lf,%lf", &sx, &sy, &sw, &sh, &r[0], &r[1], &r[2], &r[3]) != 8)
+        return false;
+    if (sw <= 0.0 || sh <= 0.0)
+        return false;
+    x = (float)sx;
+    y = (float)sy;
+    w = (float)sw;
+    h = (float)sh;
+    for (int i = 0; i < 4; ++i)
+        radii[i] = (float)std::max(r[i], 0.0);
+    return true;
+}
+
+void clampRadii(float radii[4], float w, float h) {
+    float      ratio = 1.0f;
+    const auto shrinkFor = [&](float a, float b, float edge) {
+        if (a + b > edge && a + b > 0.0f)
+            ratio = std::min(ratio, edge / (a + b));
+    };
+    shrinkFor(radii[0], radii[1], w);
+    shrinkFor(radii[1], radii[2], h);
+    shrinkFor(radii[2], radii[3], w);
+    shrinkFor(radii[3], radii[0], h);
+    if (ratio < 1.0f)
+        for (int i = 0; i < 4; ++i)
+            radii[i] *= ratio;
+}
+
 bool get(wl_resource* surface, ItemInfo& infoOut) {
     if (!g_api || !surface)
         return false;
@@ -265,35 +292,27 @@ bool get(wl_resource* surface, ItemInfo& infoOut) {
     if (!g_api->get(surface, &state))
         return false;
     infoOut = ItemInfo{};
-    if (state.glass_mode == RIODE_ITEM_GLASS_MATERIAL) {
-        // v5 packed frame: copy through untouched to the optics pass.
-        infoOut.has_packed = true;
-        infoOut.pack_sigma_x = state.glass_sigma_x;
-        infoOut.pack_sigma_y = state.glass_sigma_y;
-        infoOut.pack_box_x = state.glass_box_x;
-        infoOut.pack_box_y = state.glass_box_y;
-        infoOut.pack_box_w = state.glass_box_w;
-        infoOut.pack_box_h = state.glass_box_h;
-        static_assert(sizeof(infoOut.packed) == sizeof(state.glass_packed),
-                      "packed frame size must match the helper state");
-        memcpy(infoOut.packed, state.glass_packed, sizeof(infoOut.packed));
-    }
     infoOut.shape = formatShape(state);
-    // v3 effect stages: bounded POD slots -> owned copies.
-    infoOut.glass_stack_index = state.glass_stack_index;
-    infoOut.effects.clear();
-    infoOut.effects.reserve(state.effect_count);
-    for (uint32_t i = 0; i < state.effect_count && i < RIODE_ITEM_HELPER_MAX_EFFECTS; ++i) {
-        const auto& s = state.effects[i];
-        if (s.wgsl_len == 0 || s.wgsl_len >= RIODE_ITEM_HELPER_EFFECT_WGSL_MAX)
+    // The latched stages: bounded POD slots -> owned copies.
+    infoOut.stages.clear();
+    infoOut.stages.reserve(state.stage_count);
+    for (uint32_t i = 0; i < state.stage_count && i < RIODE_ITEM_HELPER_MAX_STAGES; ++i) {
+        const auto& s = state.stages[i];
+        if (s.wgsl_len == 0 || s.wgsl_len >= RIODE_ITEM_HELPER_STAGE_WGSL_MAX)
             continue;
-        ItemInfo::EffectStage e;
-        e.stack_index    = s.stack_index;
-        e.backdrop_need  = s.backdrop_need;
-        e.backdrop_sigma = s.backdrop_sigma;
-        e.wgsl.assign(s.wgsl, s.wgsl_len);
-        e.uniforms.assign(s.uniforms, s.uniforms + s.uniform_count);
-        infoOut.effects.push_back(std::move(e));
+        ItemInfo::Stage st;
+        st.stack_index    = s.stack_index;
+        st.backdrop_need  = s.backdrop_need;
+        st.backdrop_sigma = s.backdrop_sigma;
+        st.capture_x      = s.capture_x;
+        st.capture_y      = s.capture_y;
+        st.capture_width  = s.capture_width;
+        st.capture_height = s.capture_height;
+        st.capture_ratio  = s.capture_ratio;
+        st.wgsl.assign(s.wgsl, s.wgsl_len);
+        st.geo.assign(s.geo, s.geo + std::min<uint32_t>(s.geo_count, RIODE_ITEM_HELPER_STAGE_GEO_LANES));
+        st.uniforms.assign(s.uniforms, s.uniforms + std::min<uint32_t>(s.uniform_count, RIODE_ITEM_HELPER_STAGE_UNIFORMS_MAX));
+        infoOut.stages.push_back(std::move(st));
     }
     return true;
 }

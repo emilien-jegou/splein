@@ -87,7 +87,7 @@ static const struct wl_message riode_item_manager_v1_events[] = {
 // load-order priority, silently downgrading this instance's interface
 // version (v2 request against a v1 descriptor → wl_global_create
 // refuses). Static keeps each generation on its own descriptors.
-static const struct wl_interface riode_item_manager_v1_interface = {"riode_item_manager_v1", 3, 2, riode_item_manager_v1_requests, 1,
+static const struct wl_interface riode_item_manager_v1_interface = {"riode_item_manager_v1", 4, 2, riode_item_manager_v1_requests, 1,
                                                              riode_item_manager_v1_events};
 
 static const struct wl_message riode_item_v1_requests[] = {
@@ -96,12 +96,16 @@ static const struct wl_message riode_item_v1_requests[] = {
     {"unset_glass", "", NULL},
     {"set_shape", "ffffffff", NULL},
     {"unset_shape", "", NULL},
+    // Retired in v4 (the material channel and the effect-stage list): accepted and ignored, but
+    // the opcodes stay — a protocol version may only add, and a v3 client still sends them.
     {"set_effect", "isauf", NULL},
     {"clear_effects", "", NULL},
     {"set_glass_stage", "i", NULL},
+    {"set_stage", "isaafffffuf", NULL},
+    {"clear_stages", "", NULL},
 };
 
-static const struct wl_interface riode_item_v1_interface = {"riode_item_v1", 3, 8, riode_item_v1_requests, 0, NULL};
+static const struct wl_interface riode_item_v1_interface = {"riode_item_v1", 4, 10, riode_item_v1_requests, 0, NULL};
 
 // ── internals ───────────────────────────────────────────────────────────────
 
@@ -134,71 +138,18 @@ static uint32_t read_le_u32(const unsigned char* p) {
     return ((uint32_t)p[0]) | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-static void clear_pending_glass(struct item_object* item) {
-    item->pending.glass_mode = RIODE_ITEM_GLASS_NONE;
-    item->pending.glass_version = 0;
-    item->pending.glass_sigma_x = 0;
-    item->pending.glass_sigma_y = 0;
-    item->pending.glass_box_x = 0;
-    item->pending.glass_box_y = 0;
-    item->pending.glass_box_w = 0;
-    item->pending.glass_box_h = 0;
-    memset(item->pending.glass_packed, 0, sizeof(item->pending.glass_packed));
-}
-
-// Decodes the v5 packed glass frame: version tag, frame blur σx/σy,
-// integer sample box (x0, y0, w, h, device px), then the full uniform
-// stream (prefix + glow tail) the optics shader consumes directly
-// (box-relative). Exact-size match only — the frame is
-// fixed-size, so anything else (v1 P1 material included) is a corrupt
-// or foreign payload and clears the hint. Hints are sanitised, never
-// protocol errors.
+// Version 4 retired the material channel: the plugin holds no material model, so there is
+// nothing to decode. The request stays accepted and ignored, because a protocol version may only
+// add and a v2 client's `set_glass` must not become an error.
 static void item_handle_set_glass(struct wl_client* client, struct wl_resource* resource, struct wl_array* material) {
     (void)client;
-    struct item_object* item = wl_resource_get_user_data(resource);
-    if (item->inert)
-        return;
-
-    clear_pending_glass(item);
-    if (!material || !material->data || (material->size % 4) != 0)
-        return;
-    size_t words = material->size / 4;
-    if (words != RIODE_ITEM_HELPER_GLASS_PACKED_WORDS)
-        return;
-    const unsigned char* bytes = material->data;
-    if (read_le_u32(bytes) != 5u) // engine pack version
-        return;
-
-    item->pending.glass_mode = RIODE_ITEM_GLASS_MATERIAL;
-    item->pending.glass_version = 5u;
-    uint32_t bits;
-    float value;
-#define READ_FLOAT_AT(word, out)                       \
-    do {                                               \
-        bits = read_le_u32(bytes + (word) * 4);        \
-        memcpy(&value, &bits, sizeof(value));          \
-        (out) = value;                                 \
-    } while (0)
-    READ_FLOAT_AT(1, item->pending.glass_sigma_x);
-    READ_FLOAT_AT(2, item->pending.glass_sigma_y);
-    READ_FLOAT_AT(3, item->pending.glass_box_x);
-    READ_FLOAT_AT(4, item->pending.glass_box_y);
-    READ_FLOAT_AT(5, item->pending.glass_box_w);
-    READ_FLOAT_AT(6, item->pending.glass_box_h);
-    for (size_t i = 0; i < RIODE_ITEM_HELPER_GLASS_PACKED_FLOATS; ++i) {
-        bits = read_le_u32(bytes + (7 + i) * 4);
-        memcpy(&value, &bits, sizeof(value));
-        item->pending.glass_packed[i] = value;
-    }
-#undef READ_FLOAT_AT
+    (void)resource;
+    (void)material;
 }
 
 static void item_handle_unset_glass(struct wl_client* client, struct wl_resource* resource) {
     (void)client;
-    struct item_object* item = wl_resource_get_user_data(resource);
-    if (item->inert)
-        return;
-    clear_pending_glass(item);
+    (void)resource;
 }
 
 static void clear_pending_shape(struct item_object* item) {
@@ -242,72 +193,104 @@ static void item_handle_unset_shape(struct wl_client* client, struct wl_resource
     clear_pending_shape(item);
 }
 
-// v3: one pending custom effect stage. Fixed buffers keep the whole
-// state POD (by-value snapshot/apply); payloads that do not fit are
-// ignored per-request — hints never raise protocol errors.
-static void item_handle_set_effect(struct wl_client* client, struct wl_resource* resource, int32_t stack_index, const char* wgsl,
-                                   struct wl_array* uniforms, uint32_t backdrop_need, wl_fixed_t backdrop_sigma) {
+// One pending stage: a complete module plus the data that module reads. Fixed buffers keep the
+// whole state a POD (by-value snapshot/apply); payloads that do not fit are ignored per-request —
+// hints never raise protocol errors.
+static void item_handle_set_stage(struct wl_client* client, struct wl_resource* resource, int32_t stack_index, const char* wgsl,
+                                  struct wl_array* uniforms, struct wl_array* geo, wl_fixed_t capture_x, wl_fixed_t capture_y,
+                                  wl_fixed_t capture_width, wl_fixed_t capture_height, wl_fixed_t capture_ratio,
+                                  uint32_t backdrop_need, wl_fixed_t backdrop_sigma) {
     (void)client;
     struct item_object* item = wl_resource_get_user_data(resource);
     if (item->inert)
         return;
     if (stack_index < 0 || backdrop_need > 2u)
         return;
-    // ReadBlurred sigma, device px: non-finite or negative -> 0; cap the
-    // absurd (a 640px gaussian already reaches the whole screen).
+    // ReadBlurred sigma, device px: non-finite or negative -> 0; cap the absurd (a 640px gaussian
+    // already reaches the whole screen).
     double sigma = wl_fixed_to_double(backdrop_sigma);
     if (!(sigma > 0.0) || sigma > 640.0)
         sigma = 0.0;
     if (!wgsl || !wgsl[0])
         return;
     size_t wlen = strlen(wgsl);
-    if (wlen >= RIODE_ITEM_HELPER_EFFECT_WGSL_MAX)
+    if (wlen >= RIODE_ITEM_HELPER_STAGE_WGSL_MAX)
         return;
-    if (!uniforms || !uniforms->data || (uniforms->size % 4) != 0)
+    uint32_t ucount = 0;
+    if (uniforms && uniforms->data && (uniforms->size % 4) == 0)
+        ucount = uniforms->size / 4;
+    if (ucount > RIODE_ITEM_HELPER_STAGE_UNIFORMS_MAX)
         return;
-    uint32_t ucount = uniforms->size / 4;
-    if (ucount > RIODE_ITEM_HELPER_EFFECT_UNIFORMS_MAX)
+    uint32_t gcount = 0;
+    if (geo && geo->data && (geo->size % 4) == 0)
+        gcount = geo->size / 4;
+    if (gcount > RIODE_ITEM_HELPER_STAGE_GEO_LANES)
         return;
 
     // Replace at the same stack index, else append; drop when full.
-    struct riode_effect_stage* stage = NULL;
-    for (uint32_t i = 0; i < item->pending.effect_count; ++i) {
-        if (item->pending.effects[i].stack_index == stack_index) {
-            stage = &item->pending.effects[i];
+    struct riode_stage* stage = NULL;
+    for (uint32_t i = 0; i < item->pending.stage_count; ++i) {
+        if (item->pending.stages[i].stack_index == stack_index) {
+            stage = &item->pending.stages[i];
             break;
         }
     }
     if (!stage) {
-        if (item->pending.effect_count >= RIODE_ITEM_HELPER_MAX_EFFECTS) {
-            RIODE_HELPER_LOG("set_effect: full (%u stages), dropping index=%d", item->pending.effect_count, stack_index);
+        if (item->pending.stage_count >= RIODE_ITEM_HELPER_MAX_STAGES) {
+            RIODE_HELPER_LOG("set_stage: full (%u stages), dropping index=%d", item->pending.stage_count, stack_index);
             return;
         }
-        stage = &item->pending.effects[item->pending.effect_count++];
+        stage = &item->pending.stages[item->pending.stage_count++];
     }
+    memset(stage, 0, sizeof(*stage));
     stage->stack_index    = stack_index;
     stage->backdrop_need  = backdrop_need;
     stage->backdrop_sigma = (float)sigma;
-    stage->wgsl_len      = (uint32_t)wlen;
-    stage->uniform_count = ucount;
+    stage->capture_x      = (float)wl_fixed_to_double(capture_x);
+    stage->capture_y      = (float)wl_fixed_to_double(capture_y);
+    stage->capture_width  = (float)wl_fixed_to_double(capture_width);
+    stage->capture_height = (float)wl_fixed_to_double(capture_height);
+    stage->capture_ratio  = (float)wl_fixed_to_double(capture_ratio);
+    stage->wgsl_len       = (uint32_t)wlen;
+    stage->uniform_count  = ucount;
+    stage->geo_count      = gcount;
     memcpy(stage->wgsl, wgsl, wlen + 1);
-    memcpy(stage->uniforms, uniforms->data, (size_t)ucount * 4);
+    if (ucount)
+        memcpy(stage->uniforms, uniforms->data, (size_t)ucount * 4);
+    if (gcount)
+        memcpy(stage->geo, geo->data, (size_t)gcount * 4);
+}
+
+static void item_handle_clear_stages(struct wl_client* client, struct wl_resource* resource) {
+    (void)client;
+    struct item_object* item = wl_resource_get_user_data(resource);
+    if (item->inert)
+        return;
+    item->pending.stage_count = 0;
+}
+
+// v4 supersedes these with `set_stage`. They stay as no-ops rather than as gaps in the interface
+// table: a v3 client calls through them, and a NULL member is a crash, not a hint.
+static void item_handle_set_effect(struct wl_client* client, struct wl_resource* resource, int32_t stack_index, const char* wgsl,
+                                   struct wl_array* uniforms, uint32_t backdrop_need, wl_fixed_t backdrop_sigma) {
+    (void)client;
+    (void)resource;
+    (void)stack_index;
+    (void)wgsl;
+    (void)uniforms;
+    (void)backdrop_need;
+    (void)backdrop_sigma;
 }
 
 static void item_handle_clear_effects(struct wl_client* client, struct wl_resource* resource) {
     (void)client;
-    struct item_object* item = wl_resource_get_user_data(resource);
-    if (item->inert)
-        return;
-    item->pending.effect_count = 0;
+    (void)resource;
 }
 
 static void item_handle_set_glass_stage(struct wl_client* client, struct wl_resource* resource, int32_t stack_index) {
     (void)client;
-    struct item_object* item = wl_resource_get_user_data(resource);
-    if (item->inert)
-        return;
-    // -1 = the stack carries no glass stage (all-latched backdrop-only).
-    item->pending.glass_stack_index = stack_index < -1 ? -1 : stack_index;
+    (void)resource;
+    (void)stack_index;
 }
 
 static const struct riode_item_v1_interface item_impl = {
@@ -319,6 +302,8 @@ static const struct riode_item_v1_interface item_impl = {
     .set_effect      = item_handle_set_effect,
     .clear_effects   = item_handle_clear_effects,
     .set_glass_stage = item_handle_set_glass_stage,
+    .set_stage       = item_handle_set_stage,
+    .clear_stages    = item_handle_clear_stages,
 };
 
 static void handle_surface_destroy(struct wl_listener* listener, void* data) {

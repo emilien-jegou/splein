@@ -46,8 +46,9 @@ inline SP<Render::IFramebuffer>       g_coreFB;
 inline SP<Render::IFramebuffer>       g_fx0;
 inline SP<Render::IFramebuffer>       g_fx1;
 inline SP<Render::IFramebuffer>       g_bdFB;
-inline SP<Render::IFramebuffer>       g_cardFB;
-inline GLuint                         g_fxUbo = 0;
+inline GLuint                         g_fxUbo = 0;      // binding point 2: the module's own block
+inline GLuint                         g_orthoUbo = 0;   // binding point 0: ortho (w, h, ox, oy)
+inline GLuint                         g_geoUbo = 0;     // binding point 1: ElementGeo lanes
 inline GLuint                         g_vao  = 0;
 inline GLuint                         g_vbo  = 0;
 // Plain (no-material) blur radius in px = 3σ of the iOS core blur
@@ -371,28 +372,16 @@ void hkRenderPassAdd(Render::CRenderPass* pass, UP<IPassElement>&& el) {
                 if (rawSurface) {
                     ItemHints::ItemInfo info;
                     if (ItemHints::get(rawSurface, info)) {
-                        data.effects = info.effects;
-                        data.glassIndex = info.glass_stack_index;
-                    }
-                    if (info.has_packed) {
-                        data.useOptics = true;
-                        data.packSigmaX = info.pack_sigma_x;
-                        data.packSigmaY = info.pack_sigma_y;
-                        data.packBoxX = info.pack_box_x;
-                        data.packBoxY = info.pack_box_y;
-                        data.packBoxW = info.pack_box_w;
-                        data.packBoxH = info.pack_box_h;
-                        static_assert(sizeof(data.packed) == sizeof(info.packed),
-                                      "packed frame size must match the item hint");
-                        memcpy(data.packed, info.packed, sizeof(data.packed));
-                        g_geoLastOptics = 1;
+                        data.stages = info.stages;
+                        // The shape hint is where the effect is clipped: island-local logical
+                        // px, which for our islands is the region. A client that declared none
+                        // falls back to the region's own extents with square corners.
                         float sx, sy, sw, sh, radii[4];
-                        if (GlassOptics::parseShape(info.shape, sx, sy, sw, sh, radii)) {
+                        if (ItemHints::parseShape(info.shape, sx, sy, sw, sh, radii)) {
                             data.shapeLocal = CBox{(double)sx, (double)sy, (double)sw, (double)sh};
                             for (int i = 0; i < 4; ++i)
                                 data.shapeRadii[i] = radii[i];
                         } else {
-                            // Region extents, square corners.
                             double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
                             for (const auto& r : data.region.getRects()) {
                                 x0 = std::min(x0, (double)r.x1);
@@ -403,9 +392,8 @@ void hkRenderPassAdd(Render::CRenderPass* pass, UP<IPassElement>&& el) {
                             if (x1 > x0 && y1 > y0)
                                 data.shapeLocal = CBox{x0, y0, x1 - x0, y1 - y0};
                         }
-                        GlassOptics::clampRadii(data.shapeRadii, (float)data.shapeLocal.w, (float)data.shapeLocal.h);
-                    } else {
-                        g_geoLastOptics = 0;
+                        ItemHints::clampRadii(data.shapeRadii, (float)data.shapeLocal.w, (float)data.shapeLocal.h);
+                        g_geoLastOptics = data.stages.empty() ? 0 : 1;
                     }
                 } else {
                     g_geoLastOptics = -1;
@@ -451,7 +439,7 @@ void hkRenderPassAdd(Render::CRenderPass* pass, UP<IPassElement>&& el) {
                             rx0, ry0, rx1, ry1,
                             data.shapeLocal.x + data.surfacePos.x, data.shapeLocal.y + data.surfacePos.y,
                             data.shapeLocal.x + data.surfacePos.x + data.shapeLocal.w,
-                            data.shapeLocal.y + data.surfacePos.y + data.shapeLocal.h, data.useOptics ? 1 : 0));
+                            data.shapeLocal.y + data.surfacePos.y + data.shapeLocal.h, (int)data.stages.size()));
                     }
                 }
                 auto* glassEl = new CGlassBlurElement(data);
@@ -680,41 +668,10 @@ std::vector<UP<IPassElement>> CGlassBlurElement::draw() {
         return {};
     }
     g_geoKept = static_cast<int>(rects.size());
-    if (m_data.useOptics) {
-        // Header box + surface origin: the pack is surface-local
-        // (parent mode) or island-local (island layers, rebased to the
-        // island origin at upload), so the monitor-FB box is
-        // surfacePos·scale + box. Shapes are box-relative, so this is
-        // the only placement that keeps px = fragCoord − boxMin in the
-        // pack's space. Falls back to the recomputed union when the
-        // header box is degenerate (foreign/old payload).
-        int bx0 = static_cast<int>(
-            std::round(m_data.surfacePos.x * scale + m_data.packBoxX));
-        int by0 = static_cast<int>(
-            std::round(m_data.surfacePos.y * scale + m_data.packBoxY));
-        int bx1 = bx0 + static_cast<int>(std::round(m_data.packBoxW));
-        int by1 = by0 + static_cast<int>(std::round(m_data.packBoxH));
-        bx0 = std::clamp(bx0, 0, fbW);
-        by0 = std::clamp(by0, 0, fbH);
-        bx1 = std::clamp(bx1, 0, fbW);
-        by1 = std::clamp(by1, 0, fbH);
-        if (bx1 > bx0 && by1 > by0) {
-            ux0 = bx0;
-            uy0 = by0;
-            ux1 = bx1;
-            uy1 = by1;
-        } else {
-            ux0 = std::clamp(ux0, 0, fbW);
-            uy0 = std::clamp(uy0, 0, fbH);
-            ux1 = std::clamp(ux1, 0, fbW);
-            uy1 = std::clamp(uy1, 0, fbH);
-        }
-    } else {
-        ux0 = std::clamp(ux0, 0, fbW);
-        uy0 = std::clamp(uy0, 0, fbH);
-        ux1 = std::clamp(ux1, 0, fbW);
-        uy1 = std::clamp(uy1, 0, fbH);
-    }
+    ux0 = std::clamp(ux0, 0, fbW);
+    uy0 = std::clamp(uy0, 0, fbH);
+    ux1 = std::clamp(ux1, 0, fbW);
+    uy1 = std::clamp(uy1, 0, fbH);
     if (ux1 <= ux0 || uy1 <= uy0)
         return {};
     // Where the blit/scissor will actually land: FB px y-down box. The
@@ -755,24 +712,12 @@ std::vector<UP<IPassElement>> CGlassBlurElement::draw() {
         restore();
         return {};
     }
-    // v3 latched stack: sort by absolute index; the glass position
-    // splits it into the backdrop walk (before glass: transform the
-    // capture) and the card walk (after glass: transform the lens card).
-    // No pack (or index -1) => every stage is a backdrop stage.
-    std::vector<ItemHints::ItemInfo::EffectStage> stages = m_data.effects;
+    // The stage stack, in the order the client laid it out. Every stage is a module the client
+    // composed, so there is no builtin stage to place among them and no split to maintain: the
+    // walk is simply stack order, capture in, capture out.
+    std::vector<ItemHints::ItemInfo::Stage> stages = m_data.stages;
     std::stable_sort(stages.begin(), stages.end(),
                      [](const auto& a, const auto& b) { return a.stack_index < b.stack_index; });
-    const bool    hasGlass = m_data.useOptics;
-    const int32_t glassAt  = hasGlass ? m_data.glassIndex : -1;
-    std::vector<size_t> preStages, postStages;
-    for (size_t i = 0; i < stages.size(); ++i) {
-        if (glassAt < 0 || stages[i].stack_index < glassAt)
-            preStages.push_back(i);
-        else if (stages[i].stack_index > glassAt)
-            postStages.push_back(i);
-        // stack_index == glassAt: a custom stage on the pack's own slot —
-        // the glass owns it; skip (defensive; client sends distinct slots).
-    }
 
     bool allocOk = true;
     auto ensureBox = [&](const SP<Render::IFramebuffer>& fb) {
@@ -800,12 +745,6 @@ std::vector<UP<IPassElement>> CGlassBlurElement::draw() {
             if (g_bdFB)
                 ensureBox(g_bdFB);
         }
-    }
-    if (hasGlass && !postStages.empty()) {
-        if (!g_cardFB)
-            g_cardFB = g_pHyprRenderer->createFB("riode-glass-card");
-        if (g_cardFB)
-            ensureBox(g_cardFB);
     }
     if (!allocOk || !g_sampleFB->getTexture()) {
         g_exitStage[0]++;
@@ -875,19 +814,35 @@ std::vector<UP<IPassElement>> CGlassBlurElement::draw() {
     if (!g_fxUbo) {
         glGenBuffers(1, &g_fxUbo);
         glBindBuffer(GL_UNIFORM_BUFFER, g_fxUbo);
-        glBufferData(GL_UNIFORM_BUFFER, 32 * sizeof(float), nullptr, GL_STREAM_DRAW);
+        glBufferData(GL_UNIFORM_BUFFER, RIODE_ITEM_HELPER_STAGE_UNIFORMS_MAX * sizeof(float), nullptr, GL_STREAM_DRAW);
         glBindBuffer(GL_UNIFORM_BUFFER, 0);
     }
-    float uData[32] = {};
-    auto runStage = [&](const ItemHints::ItemInfo::EffectStage& st, const SP<Render::IFramebuffer>& src,
+    if (!g_orthoUbo || !g_geoUbo) {
+        glGenBuffers(1, &g_orthoUbo);
+        glBindBuffer(GL_UNIFORM_BUFFER, g_orthoUbo);
+        glBufferData(GL_UNIFORM_BUFFER, 4 * sizeof(float), nullptr, GL_STREAM_DRAW);
+        glGenBuffers(1, &g_geoUbo);
+        glBindBuffer(GL_UNIFORM_BUFFER, g_geoUbo);
+        glBufferData(GL_UNIFORM_BUFFER, RIODE_ITEM_HELPER_STAGE_GEO_LANES * sizeof(float), nullptr, GL_STREAM_DRAW);
+        glBindBuffer(GL_UNIFORM_BUFFER, 0);
+    }
+
+    // The geometry the module reads, in its own terms. The client's `ElementGeo` is stated
+    // against the snapshot it took, so the module's element box is preserved exactly and the
+    // snapshot is placed at this draw's box origin: the plugin substitutes only what is its
+    // (the target's extent, its origin, its capture rect), never the element.
+    std::array<float, RIODE_ITEM_HELPER_STAGE_GEO_LANES> geo = {};
+    float ortho[4] = {static_cast<float>(sw), static_cast<float>(sh), 0.0f, 0.0f};
+
+    auto runStage = [&](const ItemHints::ItemInfo::Stage& st, const SP<Render::IFramebuffer>& src,
                         const SP<Render::IFramebuffer>& dst) -> bool {
         if (!fbId(dst) || !src || !src->getTexture())
             return false;
         const auto sp = ShaderGlue::programFor(st.wgsl);
         if (!sp.shader)
             return false;
-        // Backdrop source: raw capture (none/sharp; sigma-0 read_blurred
-        // is an identity blur), else the frame blur at the stage sigma.
+        // Backdrop source: the raw capture (none/sharp; a sigma-0 read_blurred is an identity
+        // blur), else the frame blur at the stage's sigma.
         SP<Render::IFramebuffer> backdropFb = g_sampleFB;
         if (st.backdrop_need == 2u && st.backdrop_sigma > 0.0f && g_bdFB && fbId(g_bdFB)) {
             runSeparable(g_sampleFB, g_bdFB, 3.0f * st.backdrop_sigma, 3.0f * st.backdrop_sigma, sw, sh);
@@ -897,36 +852,50 @@ std::vector<UP<IPassElement>> CGlassBlurElement::draw() {
         if (!shader)
             return false;
         shader->setUniformMatrix3fv(SHADER_PROJ, 1, GL_FALSE, FULLSCREEN_PROJECTION);
+        const GLint boxLoc = glGetUniformLocation(shader->program(), "boxSize");
+        if (boxLoc >= 0)
+            glUniform2f(boxLoc, static_cast<float>(sw), static_cast<float>(sh));
+
+        for (size_t i = 0; i < geo.size(); ++i)
+            geo[i] = i < st.geo.size() ? st.geo[i] : 0.0f;
+        // Placement, in this target's space. The client stated its box against its own snapshot
+        // origin; this draw's snapshot starts at its own (0, 0), so the element box is
+        // translated by that origin and everything absolute is restated here.
+        geo[0] -= st.capture_x;
+        geo[1] -= st.capture_y;
+        geo[2] = geo[2] > 0.0f ? geo[2] : static_cast<float>(sw);
+        geo[3] = geo[3] > 0.0f ? geo[3] : static_cast<float>(sh);
+        geo[4] = static_cast<float>(sw); // surface_w
+        geo[5] = static_cast<float>(sh); // surface_h
+        geo[12] = 0.0f;                  // origin_x
+        geo[13] = 0.0f;                  // origin_y
+        geo[14] = 0.0f;                  // capture_x
+        geo[15] = 0.0f;                  // capture_y
+        geo[16] = static_cast<float>(sw); // capture_width
+        geo[17] = static_cast<float>(sh); // capture_height
+        geo[18] = 1.0f;                  // capture_ratio: the snapshot is on this grid
+
+        glBindBuffer(GL_UNIFORM_BUFFER, g_orthoUbo);
+        glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(ortho), ortho);
+        glBindBuffer(GL_UNIFORM_BUFFER, g_geoUbo);
+        glBufferSubData(GL_UNIFORM_BUFFER, 0, geo.size() * sizeof(float), geo.data());
+        glBindBuffer(GL_UNIFORM_BUFFER, g_fxUbo);
+        if (st.uniforms.empty()) {
+            const float zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(zero), zero);
+        } else {
+            glBufferSubData(GL_UNIFORM_BUFFER, 0, st.uniforms.size() * sizeof(float), st.uniforms.data());
+        }
+        glBindBufferBase(GL_UNIFORM_BUFFER, 0, g_orthoUbo);
+        glBindBufferBase(GL_UNIFORM_BUFFER, 1, g_geoUbo);
+        glBindBufferBase(GL_UNIFORM_BUFFER, 2, g_fxUbo);
+        glBindBuffer(GL_UNIFORM_BUFFER, 0);
+
         glActiveTexture(GL_TEXTURE0);
         src->getTexture()->bind();
         glActiveTexture(GL_TEXTURE1);
         backdropFb->getTexture()->bind();
-        glActiveTexture(GL_TEXTURE2);
-        g_sampleFB->getTexture()->bind();
-        // Exactly 128 bytes (std140 array<vec4,8>): shorter latched
-        // streams zero-pad, longer ones cannot exist (helper caps).
-        // Phase 5a host fill (mirrors wgpu `run_custom_pass`): the DSL
-        // leaves slot 7 (f32 28..32) empty (see `card_rect_ref` /
-        // `MAX_USER_UNIFORMS`); overwrite it with the card rect
-        // (x, y, w, h, FB px y-down) so card-local `geo.*` sticks to
-        // cards while scrolling (swim fix). Scope = the union-box walk
-        // (`ux0, uy0, sw, sh` below): this lambda runs fullscreen draws
-        // (composited masked later), not per-rect passes, so per-rect
-        // fill would be overwritten per stage anyway — the union box is
-        // the finest granularity this walk can carry. A multi-card
-        // island therefore shares one box until the executor gains a
-        // per-rect stage loop (same caveat as the sample-box uniforms).
-        std::fill(uData, uData + 32, 0.0f);
-        const size_t n = std::min<size_t>(st.uniforms.size(), 28);
-        std::copy_n(st.uniforms.begin(), n, uData);
-        uData[28] = static_cast<float>(ux0);
-        uData[29] = static_cast<float>(uy0);
-        uData[30] = static_cast<float>(sw);
-        uData[31] = static_cast<float>(sh);
-        glBindBuffer(GL_UNIFORM_BUFFER, g_fxUbo);
-        glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(uData), uData);
-        glBindBufferBase(GL_UNIFORM_BUFFER, 0, g_fxUbo);
-        glBindBuffer(GL_UNIFORM_BUFFER, 0);
+        glActiveTexture(GL_TEXTURE0);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbId(dst));
         glViewport(0, 0, sw, sh);
         glBindVertexArray(g_vao);
@@ -935,106 +904,27 @@ std::vector<UP<IPassElement>> CGlassBlurElement::draw() {
         return true;
     };
 
-    // ── v3 pre-glass backdrop walk ────────────────────────────────────────
-    // Mirrors the wgpu backdrop walk: the capture (snapshot) is never
-    // written; every stage reads the current image and writes the other
-    // ping; glass then blurs the walk's current image (below).
+    // ── the stack ────────────────────────────────────────────────────────────────────────────
+    // The capture is never written: every stage reads the current image and writes the other
+    // ping, then the Gaussian at the island radius finishes the look and the masked composite
+    // lands it. An island with no stages is exactly that Gaussian and nothing else.
     SP<Render::IFramebuffer> chain = g_sampleFB;
     auto nextPing = [&](const SP<Render::IFramebuffer>& cur) {
         return cur.get() == g_fx0.get() ? g_fx1 : g_fx0;
     };
-    for (const size_t i : preStages) {
+    for (const auto& stage : stages) {
         auto dst = nextPing(chain);
-        if (dst && fbId(dst) && runStage(stages[i], chain, dst))
+        if (dst && fbId(dst) && runStage(stage, chain, dst))
             chain = dst;
     }
-
-    if (m_data.useOptics) {
-        // v5 packed island: single anisotropic core blur at the wire
-        // σx/σy (the reference's composed blur — one blur per group at
-        // the smallest drawn sigma), then the optics pass over it.
-        if (!GlassOptics::ensureShader(g_handle)) {
-            g_exitStage[0]++;
-            restore();
-            return {};
-        }
-        const float sx = std::max(m_data.packSigmaX, 0.0f);
-        const float sy = std::max(m_data.packSigmaY, 0.0f);
-        // The glass core blur reads the walk's CURRENT image (wgpu:
-        // glass blurs the backdrop after the pre-glass stages; the raw
-        // snapshot stays the sharp source via the blend target).
-        if (std::max(sx, sy) > 0.05f) {
-            runSeparable(chain, g_coreFB, 3.0f * sx, 3.0f * sy, sw, sh);
-        } else {
-            blitFB(fbId(chain), fbId(g_coreFB), 0, 0, sw, sh);
-        }
-        GlassOptics::DrawArgs args;
-        args.coreFb    = g_coreFB;
-        args.drawFbid  = (unsigned int)drawFbid;
-        args.sampleMinX = static_cast<float>(ux0);
-        args.sampleMinY = static_cast<float>(uy0);
-        args.sampleW   = static_cast<float>(sw);
-        args.sampleH   = static_cast<float>(sh);
-        args.fbW = fbW;
-        args.fbH = fbH;
-        args.scissorX = ux0;
-        args.scissorY = uy0;
-        args.scissorW = sw;
-        args.scissorH = sh;
-        args.sigmaX = sx;
-        args.sigmaY = sy;
-        args.packed = m_data.packed;
-        if (!args.coreFb->getTexture()) {
-            g_exitStage[0]++;
-            restore();
-            return {};
-        }
-        if (postStages.empty() || !g_cardFB || !fbId(g_cardFB)) {
-            // No trailing stages (or no card FB): optics composites
-            // straight into the pass target, exactly as before.
-            GlassOptics::draw(args);
-        } else {
-            // Trailing stages transform the lens card: render it to an
-            // offscreen box-sized FB (cleared — card over transparent),
-            // run the chain, composite the result masked like any
-            // sample. Same final math: card srcOver onto the real
-            // backdrop below.
-            GLfloat prevClear[4];
-            glGetFloatv(GL_COLOR_CLEAR_VALUE, prevClear);
-            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbId(g_cardFB));
-            glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-            glClear(GL_COLOR_BUFFER_BIT);
-            glClearColor(prevClear[0], prevClear[1], prevClear[2], prevClear[3]);
-            args.offscreenFbid = fbId(g_cardFB);
-            GlassOptics::draw(args);
-            SP<Render::IFramebuffer> cardChain = g_cardFB;
-            for (const size_t i : postStages) {
-                auto dst = nextPing(cardChain);
-                if (dst && fbId(dst) && runStage(stages[i], cardChain, dst))
-                    cardChain = dst;
-            }
-            if (!compositeMasked(cardChain))
-                return {};
-        }
-    } else {
-        if (stages.empty()) {
-            runSeparable(g_sampleFB, g_sampleFB, radius, radius, sw, sh);
-            if (!compositeMasked(g_sampleFB))
-                return {};
-        } else {
-            // Custom stages without a glass pack: chain over the capture,
-            // then the legacy radius blur, then the masked composite.
-            // The ping (never the snapshot) takes the blur output.
-            auto dst = nextPing(chain);
-            if (!dst || !fbId(dst)) {
-                restore();
-                return {};
-            }
-            runSeparable(chain, dst, radius, radius, sw, sh);
-            if (!compositeMasked(dst))
-                return {};
-        }
+    auto dst = nextPing(chain);
+    if (!dst || !fbId(dst) || dst.get() == chain.get()) {
+        restore();
+        return {};
     }
+    runSeparable(chain, dst, radius, radius, sw, sh);
+    if (!compositeMasked(dst))
+        return {};
 
     // Restore the caller's frame state exactly (see SavedGLState).
     restore();

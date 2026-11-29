@@ -26,11 +26,18 @@
 namespace ShaderGlue {
 
 /// Post-link binding layout of one stage program (naga glsl-out names).
+///
+/// A stage is the client's own composed module, so the layout it declares is the engine's: the
+/// geometry group (ortho + ElementGeo), the texture group (content, backdrop, one sampler) and,
+/// when the module has one, its own uniform block. Nothing here interprets a module — it binds
+/// what the module declares.
 struct StageBindings {
-    int locInput = -1;    // _group_0_binding_2_fs -> texture unit 0
-    int locBackdrop = -1; // _group_0_binding_3_fs -> texture unit 1
-    int locSharp = -1;    // _group_0_binding_4_fs -> texture unit 2
-    int uboBlock = -1;    // CustomUniforms block   -> buffer slot 0
+    int locContent = -1;   // _group_1_binding_0_fs -> texture unit 0
+    int locBackdrop = -1;  // _group_1_binding_1_fs -> texture unit 1
+    int locSampler = -1;   // the module's sampler uniform -> unit 0
+    int blockOrtho = -1;   // the ortho block        -> binding point 0
+    int blockGeo = -1;     // ElementGeo             -> binding point 1
+    int blockStage = -1;   // the module's own block -> binding point 2
     // false when the module failed (cached; logged once per hash).
     bool valid = false;
 };

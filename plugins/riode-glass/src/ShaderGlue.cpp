@@ -247,17 +247,30 @@ uint64_t fnv1a(const std::string& s) {
     return h;
 }
 
-// Own trivial passthrough vertex: matches GlassBlur's quad VAO layout
-// (location 0 = pos, `proj` slot resolved through CShader's uniform
-// table exactly like BLUR_VERT). naga's fragment stage reads
-// gl_FragCoord only, so there are no varyings.
+// Own fullscreen vertex: matches GlassBlur's quad VAO layout (location 0 = pos, `proj` resolved
+// through CShader's uniform table exactly like BLUR_VERT).
+//
+// A stage's fragment is a composed engine module, and its entry reads the varyings the engine's
+// own vertex stage produces: the quad colour, the normalized box coordinate, and the device
+// position. This supplies all three in the space the executor binds — the box's own device
+// pixels, which for a fullscreen draw over the snapshot is exactly gl_FragCoord scaled by the
+// box size. `uv` is the attribute, so it spans [0,1] over the box and matches the texel the
+// sampler reaches; `device` is that same coordinate in device px.
 constexpr const char* STAGE_VERT = R"GLSL(
 #version 300 es
 layout(location = 0) in vec2 pos;
+layout(location = 1) in vec2 uvIn;
 uniform mat3 proj;
+uniform vec2 boxSize;
+out vec4 vColor;
+out vec2 vUv;
+out vec2 vDevice;
 void main() {
     vec3 p = proj * vec3(pos, 1.0);
     gl_Position = vec4(p.xy, 0.0, 1.0);
+    vColor = vec4(1.0);
+    vUv = uvIn;
+    vDevice = uvIn * boxSize;
 }
 )GLSL";
 
@@ -265,16 +278,22 @@ void main() {
 using SBindings = ShaderGlue::StageBindings;
 std::unordered_map<GLuint, SBindings> g_bindings;
 
-// Post-link reflection. The names are the contract between this file and
-// the glue crate's pinned naga version: module-scope uniforms materialize
-// as `_group_0_binding_<N>_fs` (N = WGSL binding number) and the
-// CustomUniforms UBO as the program's one block. Anything unrecognized
-// fails the stage — a silent misbind would sample the wrong texture
-// without ever raising a GL error.
+// Post-link reflection. The names are the contract between this file and the glue crate's
+// pinned naga version: module-scope bindings materialize as `_group_<G>_binding_<N>_fs` and
+// uniform blocks keep the struct name they were declared with.
 //
-// glUniform* targets the CURRENT program on ES 3.0 (no
-// glProgramUniform*): bind for the duration of the reflection, restore
-// after — this runs mid-frame on first compile.
+// A stage is the client's own composed module, so the layout is the engine's:
+//   group 0 binding 0  ortho        (4 floats)      -> block, binding point 0
+//   group 0 binding 1  ElementGeo   (20 floats)     -> block, binding point 1
+//   group 1 binding 0  content      (texture)       -> unit 0
+//   group 1 binding 1  backdrop     (texture)       -> unit 1
+//   group 1 binding 2  sampler                      -> unit 0
+//   any other block                                 -> binding point 2
+// A module that declares fewer binds fewer; anything whose role cannot be named fails the
+// stage, because a silent misbind samples the wrong texture without raising a GL error.
+//
+// glUniform* targets the CURRENT program on ES 3.0 (no glProgramUniform*): bind for the
+// duration of the reflection, restore after — this runs mid-frame on first compile.
 bool reflect(GLuint prog) {
     GLint prevProgram = 0;
     glGetIntegerv(GL_CURRENT_PROGRAM, &prevProgram);
@@ -283,78 +302,92 @@ bool reflect(GLuint prog) {
         glUseProgram(prevProgram);
     };
     SBindings b;
+    // Uniform blocks first: their roles decide the binding points, and block members are what
+    // the active-uniform loop below sees.
+    std::vector<GLint> genericBlocks;
+    GLint              nBlocks = 0;
+    glGetProgramiv(prog, GL_ACTIVE_UNIFORM_BLOCKS, &nBlocks);
+    char name[256];
+    for (GLint bi = 0; bi < nBlocks; ++bi) {
+        GLsizei len = 0;
+        glGetActiveUniformBlockName(prog, static_cast<GLuint>(bi), sizeof(name), &len, name);
+        if (len <= 0)
+            continue;
+        const std::string block(name, static_cast<size_t>(len));
+        if (block.find("ElementGeo") != std::string::npos) {
+            b.blockGeo = bi;
+            glUniformBlockBinding(prog, static_cast<GLuint>(bi), 1);
+        } else if (block.find("Ortho") != std::string::npos) {
+            b.blockOrtho = bi;
+            glUniformBlockBinding(prog, static_cast<GLuint>(bi), 0);
+        } else {
+            genericBlocks.push_back(bi);
+        }
+    }
+    if (genericBlocks.size() > 1) {
+        GlassBlur::logLine(
+            rfmt::format("[riode-glass] shader-glue: {} unrecognized uniform blocks — stage refused", genericBlocks.size()));
+        restore();
+        return false;
+    }
+    if (genericBlocks.size() == 1) {
+        b.blockStage = genericBlocks[0];
+        glUniformBlockBinding(prog, static_cast<GLuint>(b.blockStage), 2);
+    }
+
     GLint nUniforms = 0;
     glGetProgramiv(prog, GL_ACTIVE_UNIFORMS, &nUniforms);
-    char name[256];
     for (GLint i = 0; i < nUniforms; ++i) {
         GLsizei len = 0;
         glGetActiveUniform(prog, static_cast<GLuint>(i), sizeof(name), &len, nullptr, nullptr, name);
         if (len <= 0 || len >= sizeof(name))
             continue;
-        // Our own vertex uniform — not part of the naga contract.
-        if (std::strcmp(name, "proj") == 0)
+        const std::string uniform(name, static_cast<size_t>(len));
+        // Our own vertex uniforms — not part of the module's contract.
+        if (uniform == "proj" || uniform == "boxSize")
             continue;
-        // Parse `_group_0_binding_<N>_fs`.
-        int n = -1;
-        if (std::strncmp(name, "_group_0_binding_", 17) == 0 && len >= 21 &&
-            std::strcmp(name + len - 3, "_fs") == 0) {
-            n = std::atoi(name + 17);
-        }
-        if (n == 1) {
-            GLint  block = -1;
-            const GLuint uidx = static_cast<GLuint>(i);
-            const GLenum pname = GL_UNIFORM_BLOCK_INDEX;
-            glGetActiveUniformsiv(prog, 1, &uidx, pname, &block);
-            if (block >= 0)
-                b.uboBlock = block;
-        } else if (n == 2 || n == 3 || n == 4) {
-            const GLint loc = glGetUniformLocation(prog, name);
+        // Block members carry no location of their own; their block already decided.
+        GLint block = -1;
+        const GLuint uidx = static_cast<GLuint>(i);
+        glGetActiveUniformsiv(prog, 1, &uidx, GL_UNIFORM_BLOCK_INDEX, &block);
+        if (block >= 0)
+            continue;
+        // `_group_<G>_binding_<N>_fs`, or `...[0]` for an array element.
+        int group = -1, binding = -1;
+        const auto at = uniform.find("_group_");
+        if (at != std::string::npos && std::sscanf(uniform.c_str() + at, "_group_%d_binding_%d", &group, &binding) == 2) {
+            const GLint loc = glGetUniformLocation(prog, uniform.c_str());
             if (loc < 0) {
                 restore();
                 return false;
             }
-            // Fixed units: 2 input, 3 backdrop, 4 sharp.
-            glUniform1i(loc, n - 2);
-            (n == 2 ? b.locInput : (n == 3 ? b.locBackdrop : b.locSharp)) = loc;
-        } else if (std::strstr(name, "[0]") == nullptr) {
-            // Active, not on the naga contract — do not guess.
-            GlassBlur::logLine(rfmt::format("[riode-glass] shader-glue: unrecognized uniform `{}` — stage refused", name));
-            restore();
-            return false;
-        }
-    }
-    if (b.uboBlock < 0) {
-        // Block members may be absent from the active-uniform list
-        // (block-scope instance names): consult the block table.
-        GLint nBlocks = 0;
-        glGetProgramiv(prog, GL_ACTIVE_UNIFORM_BLOCKS, &nBlocks);
-        for (GLint bi = 0; bi < nBlocks; ++bi) {
-            GLsizei len = 0;
-            glGetActiveUniformBlockName(prog, static_cast<GLuint>(bi), sizeof(name), &len, name);
-            if (len > 0 && (std::strstr(name, "CustomUniforms") || std::strstr(name, "_group_0_binding_1"))) {
-                b.uboBlock = bi;
-                break;
+            if (group == 1 && binding == 0) {
+                glUniform1i(loc, 0);
+                b.locContent = loc;
+            } else if (group == 1 && binding == 1) {
+                glUniform1i(loc, 1);
+                b.locBackdrop = loc;
+            } else if (group == 1 && binding == 2) {
+                glUniform1i(loc, 0);
+                b.locSampler = loc;
+            } else {
+                // A binding this executor has no unit for. Refuse rather than guess: the stage
+                // would sample something that is not what the module asks for.
+                GlassBlur::logLine(rfmt::format(
+                    "[riode-glass] shader-glue: unsupported binding group {} binding {} (`{}`) — stage refused", group,
+                    binding, uniform));
+                restore();
+                return false;
             }
+            continue;
         }
-        if (b.uboBlock < 0 && nBlocks == 1) {
-            // A custom module has structurally at most one UBO.
-            b.uboBlock = 0;
-        } else if (b.uboBlock < 0 && nBlocks > 1) {
+        if (uniform.find("[0]") == std::string::npos) {
+            // Active, not on the contract — do not guess.
             GlassBlur::logLine(
-                rfmt::format("[riode-glass] shader-glue: {} UBO blocks, none CustomUniforms — stage refused", nBlocks));
+                rfmt::format("[riode-glass] shader-glue: unrecognized uniform `{}` — stage refused", uniform));
             restore();
             return false;
         }
-        // nBlocks == 0: apply() ignores the uniforms — legitimately unbound.
-    }
-    if (b.uboBlock >= 0)
-        glUniformBlockBinding(prog, b.uboBlock, 0);
-    if (b.locInput < 0) {
-        // The entry always samples the input; an inactive input sampler
-        // means the fragment stage got optimized past the ABI contract.
-        GlassBlur::logLine("[riode-glass] shader-glue: input sampler inactive — stage refused");
-        restore();
-        return false;
     }
     b.valid = true;
     g_bindings[prog] = b;
