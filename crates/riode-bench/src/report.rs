@@ -505,18 +505,22 @@ mod projection_tests {
 
     #[test]
     fn sparse_frame_series_do_not_turn_missing_samples_into_zeroes() {
-        let summary = serde_json::json!({
-            "timeseries": {
-                "frame.total_ns": [
-                    {"frame_id": 1, "value": 10.0},
-                    {"frame_id": 3, "value": 30.0}
-                ],
-                "frame.layout_ns": [
-                    {"frame_id": 2, "value": 7.0}
-                ]
-            }
-        });
-        let frames = timeseries_frames(&summary);
+        let point = |sample_index: u64, frame_id: u64, value: f64| session::TimeseriesView {
+            sample_index,
+            frame_id,
+            value,
+        };
+        let summary = session::SummaryView {
+            timeseries: BTreeMap::from([
+                (
+                    "frame.total_ns".into(),
+                    vec![point(0, 1, 10.0), point(1, 3, 30.0)],
+                ),
+                ("frame.layout_ns".into(), vec![point(0, 2, 7.0)]),
+            ]),
+            ..Default::default()
+        };
+        let frames = timeseries_frames_view(&summary);
         let runs = vec![("run".into(), frames, vec![])];
         assert_eq!(
             report_metric_values("frame.total_ns", &runs).0,

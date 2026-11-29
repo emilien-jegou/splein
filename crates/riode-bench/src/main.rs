@@ -41,6 +41,20 @@ struct StatisticPolicy<'a> {
     direction: config::MetricDirection,
 }
 
+/// The policy the tests mean when they name a noise floor and a direction: the paired estimate is
+/// a median, so the statistic is `p50`. `metric_assessment` reads only the floor and the direction.
+#[cfg(test)]
+fn median_policy(
+    noise_floor_percent: f64,
+    direction: config::MetricDirection,
+) -> StatisticPolicy<'static> {
+    StatisticPolicy {
+        noise_floor_percent,
+        statistic: "p50",
+        direction,
+    }
+}
+
 #[derive(Clone, Copy)]
 struct RunPair<'a> {
     baseline: &'a str,
@@ -6576,7 +6590,7 @@ mod tests {
         let session = session(&root);
         assert!(validate_run(&session, "summary-complete").is_ok());
 
-        let store = BenchStore::open(&root).unwrap();
+        let store = session.store().unwrap();
         store.ensure_run("summary-incomplete").unwrap();
         store
             .put_metadata(
@@ -6789,40 +6803,61 @@ mod tests {
         let store = BenchStore::open(&run).unwrap();
         let metadata = serde_json::json!({
             "schema_version": 3,
+            "manifest_schema_version": 6,
+            "manifest_git_blob": "manifest",
             "git_sha": "abc",
+            "git_branch": "branch",
             "dirty_tree": false,
             "warmup_frames": 0,
             "sample_frames": 1,
             "pacing_hz": 60,
             "started_unix_ns": 123,
-            "scenario_parameters": {"logical_rows": 250},
-            "tags": ["scale"],
-            "timeseries": [{
-                "metric": "marker.text_cache",
-                "every_frames": 1,
-                "max_points": 1
-            }],
-            "timeout_seconds": 600,
             "repetitions": 1,
             "repetition_index": 1,
+            "run_group_id": "group",
+            "scenario_parameters": {"logical_rows": 250},
+            "target_environment": {},
+            "tags": ["scale"],
+            // No retention contract, so the run's raw chunks are authoritative and the counters
+            // are read from its events rather than from a summary the recorder would have kept.
+            "timeseries": [],
+            "timeout_seconds": 600,
             "target_id": "test",
             "package": "test",
+            "binary": null,
             "os": "test",
+            "kernel": null,
             "arch": "test",
+            "cpu_model": null,
+            "logical_cpu_count": null,
+            "memory_total_bytes": null,
             "target_triple": "test",
             "rustc": "test",
+            "cargo_version": "test",
+            "cargo_lock_git_blob": "lock",
+            "profile": "test",
+            "features": "",
+            "launch": "test",
             "scenarios": ["scene"],
             "required_metadata": ["logical_rows"],
             "required_actions": ["scroll"],
-            "demanded_markers": ["text_cache"],
-            "demanded_metrics": ["marker.text_cache"]
+            // A demanded marker or metric needs a retained timeseries declaration, and this run
+            // retains none: its counters are events, read from the raw chunks.
+            "demanded_markers": [],
+            "demanded_metrics": []
         });
+        // The session parses metadata strictly, so the fixture is checked here rather than at a
+        // distant call site: a field added to the schema breaks next to the fixture that must
+        // carry it.
+        serde_json::from_value::<session::MetadataView>(metadata.clone()).unwrap();
         store.ensure_run("test-run").unwrap();
         store
             .put_metadata("test-run", &serde_json::to_vec(&metadata).unwrap())
             .unwrap();
         let mut frame = FrameRecord::default();
         frame.frame_id = 1;
+        // A presented frame, because a comparison asks every selected metric to be available.
+        frame.present_interval_ns = Some(16_666_667);
         let mut frame_samples = BTreeMap::new();
         collect_frame_samples(&frame, &mut frame_samples);
         store.write_frame_chunk("test-run", 0, &[frame]).unwrap();
@@ -6945,7 +6980,7 @@ mod tests {
                     },
                     "marker_availability": {"text_cache": {"status": "available"}},
                     "milestones": {},
-                    "timeseries": {"marker.text_cache": [{"sample_index": 1, "frame_id": 1, "value": 0.0}]},
+                    "timeseries": {},
                     "metadata": {"logical_rows": {"U64": 250}}
                 }))
                 .unwrap(),
@@ -6962,6 +6997,7 @@ mod tests {
         let mut large_frame = FrameRecord::default();
         large_frame.frame_id = 1;
         large_frame.total_ns = 2_000;
+        large_frame.present_interval_ns = Some(16_666_667);
         let mut large_frame_samples = BTreeMap::new();
         collect_frame_samples(&large_frame, &mut large_frame_samples);
         store
@@ -7021,7 +7057,7 @@ mod tests {
                     },
                     "marker_availability": {"text_cache": {"status": "available"}},
                     "milestones": {},
-                    "timeseries": {"marker.text_cache": [{"sample_index": 1, "frame_id": 1, "value": 0.0}]},
+                    "timeseries": {},
                     "metadata": {"logical_rows": {"U64": 500}}
                 }))
                 .unwrap(),
@@ -7031,7 +7067,17 @@ mod tests {
         let (durations, present_latencies) = action_values(&store, "test-run").unwrap();
         assert_eq!(durations["scroll"], [100.0]);
         assert_eq!(present_latencies["scroll"], [100.0]);
-        let treatment_samples = treatment_action_values(&store, "test-run").unwrap();
+        assert_eq!(
+            metadata_number(&store, "large-run", "logical_rows").unwrap(),
+            500.0
+        );
+        drop(store);
+
+        let session = session(&run);
+        // Treatment series and counters are run-view reads, so they need the session: the
+        // counters come from the raw event chunks the run already holds.
+        let store = session.store().unwrap();
+        let treatment_samples = session_treatment_action_values(&session, &store, "test-run").unwrap();
         assert_eq!(
             treatment_samples[&(
                 "rendering_strategy".into(),
@@ -7041,19 +7087,13 @@ mod tests {
             [100.0]
         );
         assert_eq!(
-            counter_values(&store, "test-run").unwrap()["visible_rows"],
+            session_counter_values(&session, &store, "test-run").unwrap()["visible_rows"],
             [20.0]
         );
-        assert_eq!(
-            metadata_number(&store, "large-run", "logical_rows").unwrap(),
-            500.0
-        );
         drop(store);
-
-        let session = session(&run);
         let validation = validate_run(&session, "test-run");
         assert!(validation.is_ok(), "{validation:?}");
-        let store = BenchStore::open(&run).unwrap();
+        let store = session.store().unwrap();
         store.write_event_chunk("test-run", 0, &events).unwrap();
         store.flush().unwrap();
         drop(store);
@@ -7070,9 +7110,9 @@ mod tests {
             false,
         )
         .unwrap();
-        let store = BenchStore::open(&run).unwrap();
+        let store = session.store().unwrap();
         drop(store);
-        let store = BenchStore::open(&run).unwrap();
+        let store = session.store().unwrap();
         let mut mismatched_parameter = metadata.clone();
         mismatched_parameter["scenario_parameters"]["logical_rows"] = serde_json::json!(251);
         store
@@ -7088,7 +7128,7 @@ mod tests {
             mismatch_validation.contains("expected 251"),
             "{mismatch_validation}"
         );
-        let store = BenchStore::open(&run).unwrap();
+        let store = session.store().unwrap();
         store.write_event_chunk("test-run", 0, &events).unwrap();
         let mut unmet_metadata = metadata.clone();
         unmet_metadata["required_metadata"] = serde_json::json!(["absent_field"]);
@@ -7100,7 +7140,7 @@ mod tests {
         assert!(validate_run(&session, "test-run")
             .unwrap_err()
             .contains("absent_field"));
-        let store = BenchStore::open(&run).unwrap();
+        let store = session.store().unwrap();
         store
             .put_metadata("test-run", &serde_json::to_vec(&metadata).unwrap())
             .unwrap();
@@ -7117,7 +7157,7 @@ mod tests {
             action_validation.contains("missing_action"),
             "{action_validation}"
         );
-        let store = BenchStore::open(&run).unwrap();
+        let store = session.store().unwrap();
         store
             .put_metadata("test-run", &serde_json::to_vec(&metadata).unwrap())
             .unwrap();
@@ -7129,11 +7169,14 @@ mod tests {
             .unwrap();
         store.flush().unwrap();
         drop(store);
+        // A comparison reads the cached typed metadata, which is the right thing for a command
+        // that opens the store once; a test that writes behind the session has to say so.
+        session.close();
         assert!(compare_runs(&session, "test-run", "test-run", false, 5.0)
             .unwrap_err()
             .contains("dirty-tree"));
         assert!(compare_runs(&session, "test-run", "test-run", true, 5.0).is_ok());
-        let store = BenchStore::open(&run).unwrap();
+        let store = session.store().unwrap();
         store.ensure_run("partial-run").unwrap();
         store
             .finish_run("partial-run", br#"{"dropped_records":1}"#, 1)
@@ -7444,9 +7487,7 @@ mod tests {
             "total_ns",
             &baseline,
             &candidate,
-            5.0,
-            "p50",
-            config::MetricDirection::Lower,
+            median_policy(5.0, config::MetricDirection::Lower),
         )
         .unwrap();
         assert_eq!(summary.baseline_p50, 20.0);
@@ -7464,9 +7505,7 @@ mod tests {
             "layout_ns",
             &baseline,
             &candidate,
-            5.0,
-            "p50",
-            config::MetricDirection::Lower,
+            median_policy(5.0, config::MetricDirection::Lower),
         )
         .unwrap();
         assert_eq!(result.delta_p50, 250.0);
@@ -7835,10 +7874,8 @@ mod tests {
             metric_assessment(
                 10.0,
                 Some(10.0),
-                1.0,
-                20.0,
-                5.0,
-                config::MetricDirection::Lower,
+                (1.0, 20.0),
+                median_policy(5.0, config::MetricDirection::Lower),
             ),
             "regression candidate (within-run separation only)"
         );
@@ -7846,10 +7883,8 @@ mod tests {
             metric_assessment(
                 10.0,
                 Some(2.0),
-                1.0,
-                20.0,
-                5.0,
-                config::MetricDirection::Lower,
+                (1.0, 20.0),
+                median_policy(5.0, config::MetricDirection::Lower),
             ),
             "below noise floor"
         );
@@ -7857,10 +7892,8 @@ mod tests {
             metric_assessment(
                 10.0,
                 Some(10.0),
-                -1.0,
-                20.0,
-                5.0,
-                config::MetricDirection::Lower,
+                (-1.0, 20.0),
+                median_policy(5.0, config::MetricDirection::Lower),
             ),
             "inconclusive"
         );
@@ -7885,11 +7918,11 @@ mod tests {
         assert!(!is_critical_regression(100.0, 120.0, 5.0, Informational));
         assert!(is_critical_regression(100.0, 106.0, 5.0, Lower));
         assert_eq!(
-            metric_assessment(-10.0, Some(-10.0), -20.0, -1.0, 5.0, Higher),
+            metric_assessment(-10.0, Some(-10.0), (-20.0, -1.0), median_policy(5.0, Higher)),
             "regression candidate (within-run separation only)"
         );
         assert_eq!(
-            metric_assessment(10.0, Some(10.0), 1.0, 20.0, 5.0, Higher),
+            metric_assessment(10.0, Some(10.0), (1.0, 20.0), median_policy(5.0, Higher)),
             "improvement candidate (within-run separation only)"
         );
     }

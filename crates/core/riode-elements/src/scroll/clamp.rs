@@ -311,13 +311,13 @@ mod tests {
             (110.0, 1152.0),     // the demo's healthy case (thumb = 24)
             (f32::NAN, 100.0),   // poisoned metric: degrade to 0, never panic
         ] {
-            clamp.update_thumbs(
+            clamp.update_thumbs(ThumbMetrics {
                 view_extent,
                 content_extent,
-                (content_extent - view_extent).max(0.0),
-                0.0,
-                0.0,
-            );
+                max: (content_extent - view_extent).max(0.0),
+                current: 0.0,
+                dt: 0.0,
+            });
             let size = clamp.thumb_size.get();
             assert!(
                 size.is_finite() && size >= 0.0,

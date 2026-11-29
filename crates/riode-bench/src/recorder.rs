@@ -1082,10 +1082,14 @@ impl AppExtension for BenchExtension {
     }
 
     fn on_frame(&mut self, diagnostics: &FrameDiagnostics) {
+        // Before the milestone: a milestone is stamped with the frame that observed it, and the
+        // first presented frame is the one this milestone is about.
+        self.handle
+            .frame_id
+            .store(diagnostics.frame_index, Ordering::Relaxed);
         self.mark_first_render(diagnostics);
         let frame_id = diagnostics.frame_index;
         let handle = &self.handle;
-        handle.frame_id.store(frame_id, Ordering::Relaxed);
         if self.startup_frames_seen < self.startup_frame_limit {
             handle.send(Record::StartupFrame(duration_ns(diagnostics.timings.total)));
             self.startup_frames_seen += 1;
@@ -2661,46 +2665,50 @@ mod tests {
 
     #[test]
     fn schema_two_summary_keeps_qualified_metrics_and_unavailable_reasons() {
-        let summary = make_summary(
-            0,
-            2,
-            0,
-            BTreeMap::new(),
-            Vec::new(),
-            BTreeMap::new(),
-            BTreeMap::new(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-            BTreeMap::new(),
-            BTreeMap::from([("marker.text_cache".into(), vec![0.0, 25.0])]),
-            BTreeMap::from([
-                ("text_cache".into(), "available".into()),
-                ("gpu_upload".into(), "unavailable".into()),
-            ]),
-            BTreeMap::from([(
-                "window_appeared".into(),
-                MilestoneSummary {
-                    elapsed_ns: 10,
-                    origin: "backend".into(),
-                },
-            )]),
-            BTreeMap::from([(
-                "frame.total_ns".into(),
-                vec![TimeseriesPoint {
-                    sample_index: 1,
-                    frame_id: 4,
-                    value: 100.0,
-                }],
-            )]),
-            BTreeMap::new(),
-            BTreeSet::new(),
-            BTreeSet::new(),
-            0,
-            BTreeSet::new(),
-            BTreeMap::new(),
-        );
-        let json = serde_json::to_value(summary).unwrap();
+        // The summary reads a writer, so the test seeds one: `make_summary` takes the writer
+        // and derives every field from it, including the ones this test is about.
+        let root = std::env::temp_dir().join(format!(
+            "riode-bench-schema-two-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let mut writer = Writer::new(WriterConfig {
+            store: BenchStore::open(&root).unwrap(),
+            run_id: "schema-two-run".into(),
+            dropped: Arc::new(AtomicU64::new(0)),
+            timeseries_policy: Vec::new(),
+            demanded_metrics: None,
+            retained_actions: None,
+            action_limit: MAX_ACTION_SAMPLES_PER_NAME,
+            demanded_markers: Vec::new(),
+            retain_raw_chunks: false,
+        });
+        writer.frame_count = 2;
+        writer.semantic_metric_samples =
+            BTreeMap::from([("marker.text_cache".into(), vec![0.0, 25.0])]);
+        writer.marker_availability = BTreeMap::from([
+            ("text_cache".into(), "available".into()),
+            ("gpu_upload".into(), "unavailable".into()),
+        ]);
+        writer.milestones = BTreeMap::from([(
+            "window_appeared".into(),
+            MilestoneSummary {
+                elapsed_ns: 10,
+                origin: "backend".into(),
+            },
+        )]);
+        writer.timeseries = BTreeMap::from([(
+            "frame.total_ns".into(),
+            vec![TimeseriesPoint {
+                sample_index: 1,
+                frame_id: 4,
+                value: 100.0,
+            }],
+        )]);
+        let json = serde_json::to_value(make_summary(&writer)).unwrap();
         assert_eq!(json["schema_version"], 2);
         assert_eq!(json["semantic_metrics"]["marker.text_cache"]["unit"], "ns");
         assert_eq!(

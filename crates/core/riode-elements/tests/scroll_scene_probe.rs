@@ -37,12 +37,12 @@ fn ink() -> Color {
 fn row(index: usize) -> Element {
     let bg: Chain = Chain::empty();
     group()
-        .width(Size::Fill)
-        .height(ROW_H)
+        .w(Size::Fill)
+        .h(ROW_H)
         .surface(Chain::empty())
         .child(
             text(format!("row {index:02} — pack my box"))
-                .size(14.0)
+                .s(14.0)
                 .color(ink())
                 .into_element(),
         )
@@ -53,8 +53,8 @@ fn build_page(offset: &Signal<f32>) -> Element {
     let rows: Vec<Element> = (0..ROWS).map(row).collect();
     let content = group()
         .col()
-        .width(Size::Fixed(1200.0))
-        .height(Size::Fixed(ROWS as f32 * ROW_H))
+        .w(Size::Fixed(1200.0))
+        .h(Size::Fixed(ROWS as f32 * ROW_H))
         .children(rows);
     let scroller = ScrollViewProps::builder()
         .width(Size::Fill)
@@ -65,13 +65,13 @@ fn build_page(offset: &Signal<f32>) -> Element {
         .build();
     group()
         .col()
-        .width(Size::Fill)
-        .height(Size::Fill)
+        .w(Size::Fill)
+        .h(Size::Fill)
         .child(
             group()
                 .row()
-                .width(Size::Fill)
-                .height(VIEW_H)
+                .w(Size::Fill)
+                .h(VIEW_H)
                 .clip(true)
                 .child(scroller)
                 .into_element(),

@@ -25,7 +25,11 @@ use std::{
 };
 
 /// Strict read-side copy of the current schema-2 summary.
-#[derive(Clone, Debug, Deserialize)]
+///
+/// `Default` is an all-empty view, which is what a test that only cares about one field builds
+/// with `..Default::default()`. It does not loosen `Deserialize`: a stored summary still has to
+/// carry every field this schema names.
+#[derive(Clone, Debug, Default, Deserialize)]
 #[allow(dead_code)]
 pub(crate) struct SummaryView {
     pub(super) schema_version: u32,

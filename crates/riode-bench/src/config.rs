@@ -1582,13 +1582,17 @@ mod tests {
             "/../../bench/benchmark.ron"
         )))
         .unwrap();
-        assert_eq!(source_files.len(), 3);
-        assert!(source_files
-            .iter()
-            .any(|path| path.ends_with("scroll_demo/defs.ron")));
-        assert!(source_files
-            .iter()
-            .any(|path| path.ends_with("startup/defs.ron")));
+        assert_eq!(source_files.len(), 4);
+        for expected in [
+            "glass/defs.ron",
+            "scroll_demo/defs.ron",
+            "startup/defs.ron",
+        ] {
+            assert!(
+                source_files.iter().any(|path| path.ends_with(expected)),
+                "{expected}"
+            );
+        }
         let capture = |id: &str| {
             manifest
                 .capture_profiles

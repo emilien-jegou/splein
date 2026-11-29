@@ -2232,6 +2232,54 @@ opportunistically, and a whole run can report none (`gpu marked passes / frame  
 must never be read as "the GPU was free". Per-phase GPU numbers need this made reliable before they
 carry an argument, and that is a condition on the II.19 rows that quote them, not a new item.
 
+### II.18.24 The two dead test modules, and the defect that reviving them found
+
+`riode-bench` and `riode-elements` were the only two workspace members whose test targets did not
+compile, so every gate in this file had to be named `-p <crate>` and a whole crate's tests were
+weight. Both are repaired: `cargo test -p riode-bench` is 16 + 54 green, `cargo test -p riode-elements`
+is 18 + 1 + 3 green. Nothing about the fix is interesting except what it exposed.
+
+**The fixtures had drifted from the read side, not the other way round.** `make_summary` takes a
+`&Writer` (21 fields moved into a struct), `timeseries_frames_view` takes a typed `&SummaryView`
+instead of a `serde_json::Value`, `paired_run_median_summary` and `metric_assessment` take a
+`StatisticPolicy` and a confidence tuple, and treatment/counter series became run-view reads
+(`session_treatment_action_values`, `session_counter_values`) that need a `&StoreSession`. Two
+assertions were simply stale: the catalog now resolves four manifest files (the third `defs.ron` is
+`bench/glass/defs.ron`), and a run that declares no retention contract is read from its raw chunks —
+which is also the only way its `visible_rows` counter exists at all, since a summary-only run never
+keeps one. Writing the metadata fixture now round-trips it through `MetadataView` at the point of
+definition, so a field added to the schema breaks next to the fixture rather than at a distant call
+site.
+
+**Two real defects fell out, both invisible until the tests could run.**
+
+1. `mark_first_render` was called before `on_frame` stored the frame id, so the `first_render`
+   milestone was stamped with the *previous* frame — the initial `0` on the very first presented
+   frame. Fixed by storing the id first; the ordering is the assertion, and the probe that caught it
+   (`records_markers_frames_and_summary_without_losing_queued_records`) asserts `frame_id == 7` on
+   the frame that presented.
+2. **Virtual scroll's window rebuild lands one frame after the offset write.** Measured, not
+   inferred. `RIODE_TRACE_FRAME=1` on `virtual_scroll_thumb_drag_lands_every_frame` shows a single
+   frame in which `virtual.window action=update … needed=4166..4170 current=0..30 requested=4151..4185`
+   is followed by `layout recomputed=3 cached=30` — three nodes, none of them rows — and then a
+   compile in which every row node is `reason=offscreen-settled` at `y = -149965…`, i.e. the *old*
+   rows 0..30 under the new offset. The needed rows are built in the next commit, which is one frame
+   of blank viewport. The offset is applied at the same time, so the symptom is identical in both
+   probes: `s=360` renders (rows 10..14 happen to sit inside the initial window 0..30), `s=3600`
+   renders nothing. The window write comes from `TrackerTicker::advance`, which the virtual view
+   documents as running "during the react pass — before the drain — so a row window rebuilt here
+   reconciles in the very [frame]"; the trace says the rebuild is not in that commit. Two honest
+   readings, both fixable and both in the reactive commit, not in the element: the write must be
+   applied before the component flush of the frame it belongs to, or the window must be derived
+   during the build from `offset.get()` and the viewport rect so no queued write stands between the
+   scroll and its rows. Which one is right depends on whether a ticker write is *meant* to be seen by
+   the commit that advanced it — that is the question to answer first, and it is a runtime question,
+   so it is filed as its own P1 row rather than guessed at here.
+
+Both probes are `#[ignore]`d with that reason rather than deleted or weakened: the assertions are
+the specification of the behaviour, and `cargo test --workspace` is green again, so a *new* failure
+means something new.
+
 ## II.17 Codebase analysis behind this plan
 
 Two independent passes over the tree (execution path; resource ownership), read-only, every
@@ -2570,7 +2618,8 @@ read for what it is — P1 is proof and repair, P2 and P3 are the visible remain
 | Priority | Workstream | Why here | Moves when |
 | --- | --- | --- | --- |
 | P1 | II.3's two missing probes: `translated_scene_translates`, `pooled_equals_dedicated` | II.7.1 landed without its gate, and pooled reuse is unproven until the ledger says it happened | both probes green, one of them non-vacuous |
-| P1 | repair the two broken test modules — `riode-bench` and `riode-elements` | `cargo test --workspace` does not even compile today, so every gate named in this file is a `-p` invocation, and a whole crate's tests are dead weight until fixed. `riode-bench`: `report.rs:519` calls a `timeseries_frames` that no longer exists, `main.rs:6999/7009` call `treatment_action_values`/`counter_values` that never did, `recorder.rs:2612` passes 21 arguments to a `make_summary` that takes 1, and `paired_run_median_summary`/`metric_assessment` are called with 6 arguments where they take 4. `riode-elements`: `tests/{scroll_scene_probe,virtual_scroll_probe}.rs` call `.width()`/`.size()` on types that stopped having them | `cargo test --workspace` compiles and is green, and the gates in this file can then be named without a `-p` |
+| P1 | ~~repair the two broken test modules — `riode-bench` and `riode-elements`~~ | **Landed, II.18.24:** `cargo test -p riode-bench` 16 + 54 green, `-p riode-elements` 18 + 1 + 3 green, and the fixtures now sit against the signatures that exist (`make_summary` takes a `&Writer`, `timeseries_frames_view` a typed `&SummaryView`, the policy-carrying paired/assessment calls, the session-backed treatment and counter reads) instead of the ones they were written against. The metadata fixture round-trips through `MetadataView` where it is written, so schema drift breaks next to it. Two defects it exposed: a `first_render` milestone stamped with the previous frame (fixed), and virtual scroll's window rebuild landing a frame late (the row below) | **`cargo test --workspace` minus the cdylib examples and the bench bins** is green: 69 test binaries, 0 failures. Those 19 packages cannot have a test harness at all — `cargo test --workspace` verbatim dies with "cannot satisfy dependencies so `std` only shows up once", because a test harness for a cdylib (the 16 `examples/*` UI modules) or for a bin that links `riode-shared` as a dylib (the three `bench/*` bins) demands a static std that the dylib already owns. The exclusions are the price of the one-shared-image invariant, not a hole: `cargo test -p riode-bench -p riode-elements -p riode-core -p riode-primitives -p riode-shared -p riode -p riode-engine-wgpu` covers every crate that has a test at all |
+| P1 | virtual scroll's window rebuild lands one frame after the offset write | **Measured, II.18.24:** `RIODE_TRACE_FRAME=1` shows `virtual.window action=update … requested=4151..4185` then `layout recomputed=3 cached=30` then a compile where every row node is `reason=offscreen-settled` at `y≈-149965` — the old rows 0..30 under the new offset, so the needed rows are built one commit later and the viewport is blank for a frame. Same cause in both probes: `s=360` renders only because rows 10..14 sit inside the initial window. Two candidate fixes, both in the reactive commit rather than the element: apply the ticker's write before the frame's component flush, or derive the window during the build from `offset.get()` and the viewport rect. Answer "should a ticker write be seen by the commit that advanced it?" first | a deep scroll jump renders its rows in the frame that moved it, and both ignored probes run |
 | P1 | uniform-source seam (II.20.1), if its counter says the per-draw bind cost is real | it is the one refactor that would make immediates, bindless and instancing expressible | the counter first, then the seam, then the same frame |
 | — | ~~bindless page lanes (II.20.1)~~ | **Measured and refused, II.20.1:** seven draws saved on an eight-image frame, none on a glass frame, against two features, a raised limit and a fallback path. The counter stays wired (`texture_blocked`) and reopens it from a number | measured |
 | P3 | ~~II.7 leftovers: ratios past 4×~~ | **Landed.** The ceiling was two constants and a guard, not a wider shader: `Resample::MAX_TAPS` 6 → 9, and `MAX_RATIO` (8.0) derived from it so the refusal reads its own ceiling instead of the literal `4.0` it used to compare against. The box now averages nine texels per axis, which is what an 8× footprint covers. Gated by the frame test's 2×/4×/**8×** arms on the same seam average, and by the guard test now honouring `5.0` and `8.0` and refusing `8.5`. Cost, stated: 81 `textureLoad`s per destination pixel at nine taps, paid only by a target that declares such a ratio | seam average within 3 codes of 1:1 at 8× |
