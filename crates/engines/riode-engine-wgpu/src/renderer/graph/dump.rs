@@ -10,10 +10,11 @@ use super::*;
 pub(crate) fn dump(plan: &FramePlan) -> String {
     let census = plan.census();
     let mut out = format!(
-        "nodes={} passes={} transient_bytes={} groups={:?} levels={}/{built}",
+        "nodes={} passes={} transient_bytes={} peak_bytes={} groups={:?} levels={}/{built}",
         census.nodes,
         census.passes,
         census.bytes,
+        census.peak_bytes,
         census.groups,
         census.levels_read,
         built = census.levels_built,

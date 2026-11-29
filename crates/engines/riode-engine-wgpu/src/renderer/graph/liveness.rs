@@ -1,4 +1,4 @@
-// Responsibility: How much of a capture's level chain the plan's reads actually demand.
+// Responsibility: What the plan's reads demand of its memory: level liveness, and how much must be resident at once.
 
 use super::*;
 
@@ -18,6 +18,10 @@ pub(crate) struct Census {
     /// never samples cost a pass per unread level, and nothing on screen said so.
     pub(crate) levels_built: u32,
     pub(crate) levels_read: u32,
+    /// The most transient memory the frame has to have resident at once, against `bytes` above,
+    /// which is the sum of what it allocated. The difference is what an aliasing allocator could
+    /// give back — a number to price the work with, not one the frame is spending yet.
+    pub(crate) peak_bytes: u64,
 }
 
 /// How much of one capture's level chain the frame reads.
@@ -69,5 +73,52 @@ impl FramePlan {
             }
         }
         live
+    }
+}
+
+impl FramePlan {
+    /// The most transient memory the frame must have resident at once.
+    ///
+    /// Every version of a resource lives from the node that writes it to the last node that reads
+    /// it; the peak of those overlaps is the smallest an arena that reuses one allocation could
+    /// have been, so `Census::bytes - peak_live_bytes` is what an aliasing allocator gives back.
+    /// Frames' targets are left out, exactly as `bytes` leaves them out: the surface and a layer's
+    /// content are what the frame draws, not what it borrows.
+    ///
+    /// This is the ledger's other half and it is deliberately only a measurement. Sharing a
+    /// texture between two versions that never overlap needs the size-class table the pooled
+    /// captures use, so it is a step after that table, not a promise made here.
+    pub(crate) fn peak_live_bytes(&self) -> u64 {
+        // One span per *allocation*, not per version: a capture's levels are one texture, so a
+        // version's footprint is not the whole chain and summing versions would count it twice.
+        // What an aliasing allocator reuses is the allocation, so the span is the first node that
+        // touches a resource to the last one that does.
+        let mut spans: Vec<(ResourceId, usize, usize)> = Vec::new();
+        let mut touch = |resource: ResourceId, at: usize| match spans.iter_mut().find(|s| s.0 == resource) {
+            Some(span) => span.2 = span.2.max(at),
+            None => spans.push((resource, at, at)),
+        };
+        for (at, node) in self.nodes().iter().enumerate() {
+            for write in &node.writes {
+                touch(write.resource, at);
+            }
+            for read in &node.reads {
+                touch(read.resource, at);
+            }
+        }
+        let transient = |resource: ResourceId| {
+            let spec = self.spec(resource);
+            (spec.role != Role::Target).then(|| spec.bytes())
+        };
+        (0..self.nodes().len())
+            .map(|at| {
+                spans
+                    .iter()
+                    .filter(|span| span.1 <= at && at <= span.2)
+                    .filter_map(|span| transient(span.0))
+                    .sum()
+            })
+            .max()
+            .unwrap_or(0)
     }
 }

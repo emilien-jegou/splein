@@ -37,6 +37,10 @@ pub struct PlanCensus {
     /// difference is what a dead-level pass would stop paying for.
     pub levels_built: u32,
     pub levels_read: u32,
+    /// The most transient memory the frame had to have resident at once, against
+    /// `transient_bytes`, which is what it allocated. The gap is what an aliasing allocator would
+    /// give back.
+    pub peak_bytes: u64,
 }
 
 impl From<renderer::graph::Census> for PlanCensus {
@@ -48,6 +52,7 @@ impl From<renderer::graph::Census> for PlanCensus {
             groups: census.groups.map(u32::from),
             levels_built: census.levels_built,
             levels_read: census.levels_read,
+            peak_bytes: census.peak_bytes,
         }
     }
 }

@@ -162,3 +162,44 @@ fn a_split_chain_ping_pongs_and_lands() {
         ]
     );
 }
+
+#[test]
+fn two_captures_that_never_overlap_price_the_alias_gain() {
+    let mut plan = FramePlan::new(320, 200);
+    let first = plan.record_capture(capture(320, 200, 2), 2, region());
+    plan.record_layer(0, target(300, 180), Some(first));
+    plan.record_group(reading(GroupPhase::Surface, 0, 1.0));
+    plan.record_layer_end(0);
+    // The first chain is fully consumed before the second is copied, so one arena could serve
+    // both: the peak is one chain and the sum is two.
+    let second = plan.record_capture(capture(320, 200, 2), 2, region());
+    plan.record_layer(0, target(300, 180), Some(second));
+    plan.record_group(reading(GroupPhase::Surface, 0, 1.0));
+    let census = plan.census();
+    let one_chain = capture(320, 200, 2).bytes();
+    // `transient_bytes` counts the surface's ping-pong pair as well, which this frame declared
+    // and never wrote; the peak only counts what was touched.
+    let pair = 2 * 320 * 200 * 8;
+    assert_eq!(census.bytes, pair + 2 * one_chain, "two chains allocated");
+    assert_eq!(
+        census.peak_bytes, one_chain,
+        "and never resident at the same time: the whole second chain is the alias gain"
+    );
+}
+
+#[test]
+fn a_version_a_later_node_reads_stays_resident() {
+    let mut plan = FramePlan::new(320, 200);
+    let snapshot = plan.record_capture(capture(320, 200, 1), 1, region());
+    plan.record_layer(0, target(300, 180), Some(snapshot));
+    // Two chains inside the same depth: the second samples the capture after the first, so the
+    // sharp level's span runs through both reads and the chain cannot be given back early.
+    plan.record_group(reading(GroupPhase::Surface, 0, 1.0));
+    plan.record_layer_end(0);
+    plan.record_group(reading(GroupPhase::Composite, 0, 1.0));
+    let census = plan.census();
+    assert_eq!(
+        census.peak_bytes, capture(320, 200, 1).bytes(),
+        "level 0 is whole and level 1 is whole, so a chain that is read twice peaks at itself"
+    );
+}

@@ -223,6 +223,7 @@ impl FramePlan {
                 .iter()
                 .map(|live| live.read.map_or(0, |level| level + 1))
                 .sum(),
+            peak_bytes: self.peak_live_bytes(),
         }
     }
 
