@@ -16,8 +16,11 @@ pub struct ClientInner {
     pub(crate) headers: Vec<(String, String)>,
     pub(crate) limits: Limits,
     pub(crate) transport: Arc<dyn Transport>,
-    pub(crate) middleware: RwLock<Vec<Arc<dyn Fn(WireRequest) -> WireRequest + Send + Sync>>>,
+    pub(crate) middleware: RwLock<Vec<Middleware>>,
 }
+
+/// One middleware step: request in, request out.
+pub(crate) type Middleware = Arc<dyn Fn(WireRequest) -> WireRequest + Send + Sync>;
 
 impl ClientInner {
     /// Runs the middleware chain in registration order.

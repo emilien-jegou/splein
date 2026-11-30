@@ -9,6 +9,9 @@ use std::fmt::{self, Display};
 
 use crate::route::Route;
 
+/// A registered guard: from, to, and what to do about it.
+pub type GuardFn<R> = Box<dyn Fn(&R, &R) -> Guard<R>>;
+
 /// What a guard decides about a navigation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Guard<R> {
@@ -86,11 +89,7 @@ pub enum Decision<R> {
 ///
 /// Last-wins rather than first-wins because guards are registered by different
 /// owners (the shell, then a view), and the more specific one registers later.
-pub fn decide<R: Route>(
-    guards: &[Box<dyn Fn(&R, &R) -> Guard<R>>],
-    from: &R,
-    to: &R,
-) -> Decision<R> {
+pub fn decide<R: Route>(guards: &[GuardFn<R>], from: &R, to: &R) -> Decision<R> {
     let mut decision = Decision::Proceed(to.clone());
     for guard in guards {
         match guard(from, to) {

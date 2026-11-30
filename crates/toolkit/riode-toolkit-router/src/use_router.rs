@@ -11,11 +11,11 @@ use std::rc::Rc;
 use riode_toolkit_common::{use_runtime, Shared};
 use riode_toolkit_query::{use_query_client, QueryClient};
 
-use crate::guard::Guard;
+use crate::guard::{Guard, GuardFn};
 use crate::history::DEFAULT_CAPACITY;
 use crate::layout::{LayoutBuilder, LayoutRoute};
 use crate::route::Route;
-use crate::router::{GuardFn, LoaderFn, Router, RouterState};
+use crate::router::{LoaderFn, Router, RouterState};
 
 /// Starts the router: `use_router(Route::Bar).guard(..).call()`.
 pub fn use_router<R: Route>(initial: R) -> RouterBuilder<R> {

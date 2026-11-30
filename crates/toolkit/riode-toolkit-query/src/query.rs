@@ -7,21 +7,15 @@ use std::time::{Duration, Instant};
 
 use riode_core::reactive::hooks::{use_effect, use_signal, Teardown};
 use riode_core::reactive::signal::Signal;
-use riode_core::reactive::spawn_task_with;
 use riode_toolkit_common::{
-    cancel, clock_of, set_eq, use_cell, use_runtime, Cancel, Canceller, ClockSlot, Equality,
-    HookError, HookResult, Key, Same,
+    clock_of, set_eq, use_cell, use_runtime, Cancel, Canceller, ClockSlot, Equality, HookError,
+    HookResult, Key, Same,
 };
 
 use crate::client::use_query_client;
-use crate::retry::{retryable, Retry};
+use crate::flight::{Fetch, Flight};
+use crate::retry::Retry;
 use crate::status::QueryStatus;
-
-/// The work a query performs: key in, value or failure out.
-///
-/// `Send + Sync` because it runs on a worker thread; that is also why an
-/// `riode-toolkit-net` client is `Send` — a fetch must be able to carry it.
-type Fetch<K, T> = Arc<dyn Fn(&K, &Cancel) -> HookResult<T> + Send + Sync>;
 
 /// A keyed, cached read.
 ///
@@ -137,73 +131,20 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
         }
 
         let cancel_slot: Rc<RefCell<Option<Canceller>>> = Rc::new(RefCell::new(None));
-        let fire = {
-            let runtime = Rc::clone(&runtime);
-            let clock = clock.clone();
-            let fetch = Arc::clone(&self.fetch);
-            let key = self.key.clone();
-            let schedule = self.retry.schedule();
-            let cancel_slot = Rc::clone(&cancel_slot);
-            Rc::new(move || {
-                // One flight per entry: a second mount during a fetch joins it
-                // rather than issuing a duplicate request.
-                if fetching.get() {
-                    return;
-                }
-                let (token, canceller) = cancel::channel();
-                *cancel_slot.borrow_mut() = Some(canceller);
-                fetching.set(true);
-                if data.get().is_none() {
-                    status.set(QueryStatus::Pending);
-                }
-
-                let apply_slot = Rc::clone(&cancel_slot);
-                let apply_clock = clock.clone();
-                let work_fetch = Arc::clone(&fetch);
-                let work_key = key.clone();
-                let work_token = token.clone();
-                let work_schedule = schedule.clone();
-                spawn_task_with(
-                    &runtime,
-                    move || {
-                        let mut outcome = work_fetch(&work_key, &work_token);
-                        for delay in &work_schedule {
-                            let again = matches!(&outcome, Err(failure) if retryable(failure));
-                            if !again {
-                                break;
-                            }
-                            if work_token.is_cancelled() {
-                                return Err(HookError::Cancelled);
-                            }
-                            // Retry gaps are real time on a worker thread; the
-                            // reactive clock is not visible from here.
-                            std::thread::sleep(*delay);
-                            outcome = work_fetch(&work_key, &work_token);
-                        }
-                        outcome
-                    },
-                    move |outcome: HookResult<T>| {
-                        *apply_slot.borrow_mut() = None;
-                        fetching.set(false);
-                        match outcome {
-                            Ok(value) => {
-                                data.set(Some(value));
-                                status.set(QueryStatus::Success);
-                                error.set(None);
-                                updated_at.set(Some(apply_clock.now()));
-                            }
-                            // A cancelled fetch is not a failure: it is a newer
-                            // request replacing this one, or an unmount.
-                            Err(HookError::Cancelled) => {}
-                            Err(failure) => {
-                                error.set(Some(failure));
-                                status.set(QueryStatus::Error);
-                            }
-                        }
-                    },
-                );
-            })
+        let flight = Flight {
+            runtime: Rc::clone(&runtime),
+            clock: clock.clone(),
+            fetch: self.fetch,
+            key: self.key.clone(),
+            schedule: self.retry.schedule(),
+            cancel_slot: Rc::clone(&cancel_slot),
+            data,
+            status,
+            fetching,
+            error,
+            updated_at,
         };
+        let fire = flight.arm();
 
         let enabled = self.enabled.as_ref().map(|gate| gate()).unwrap_or(true);
         let is_stale = entry.is_stale(clock.now());

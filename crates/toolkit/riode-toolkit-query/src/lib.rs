@@ -26,6 +26,7 @@
 
 pub mod client;
 pub mod entry;
+mod flight;
 pub mod mutation;
 pub mod query;
 pub mod retry;

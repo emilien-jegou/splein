@@ -57,7 +57,7 @@
 pub mod catalog;
 pub mod datetime;
 pub mod defaults;
-pub mod formats;
+mod formats;
 mod formatting;
 pub mod i18n;
 pub mod locale;

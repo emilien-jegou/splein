@@ -22,8 +22,11 @@ struct Slot {
     /// Whether a fetch is in flight.
     fetching: Box<dyn Fn() -> bool>,
     /// Tests this slot's key against a pattern the caller supplies.
-    matches: Box<dyn Fn(&dyn KeyMatcher) -> bool>,
+    matches: MatchFn,
 }
+
+/// The erased pattern test a slot applies to its own key.
+type MatchFn = Box<dyn Fn(&dyn KeyMatcher) -> bool>;
 
 /// A pattern test that a slot can apply to its own key.
 ///

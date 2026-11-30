@@ -60,7 +60,7 @@ pub mod route;
 pub mod router;
 pub mod use_router;
 
-pub use guard::{decide, Confirm, Decision, Guard};
+pub use guard::{decide, Confirm, Decision, Guard, GuardFn};
 pub use history::{History, DEFAULT_CAPACITY};
 pub use layout::{LayoutBuilder, LayoutRoute};
 pub use route::{link_of, path_of, query_param, query_string, LinkError, Route, SCHEME};

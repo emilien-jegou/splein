@@ -7,7 +7,7 @@ use riode_core::reactive::signal::Signal;
 use riode_toolkit_common::Shared;
 use riode_toolkit_query::QueryClient;
 
-use crate::guard::{decide, Confirm, Decision, Guard};
+use crate::guard::{decide, Confirm, Decision, GuardFn};
 use crate::history::History;
 use crate::route::{LinkError, Route};
 
@@ -31,7 +31,6 @@ pub struct Pending<R: Route> {
     pub confirm: Confirm,
 }
 
-pub(crate) type GuardFn<R> = Box<dyn Fn(&R, &R) -> Guard<R>>;
 pub(crate) type LoaderFn<R> = Box<dyn Fn(&R, &QueryClient)>;
 
 /// Everything the router owns, per runtime.

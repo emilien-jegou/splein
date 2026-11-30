@@ -30,7 +30,7 @@ type Renderer = Rc<dyn Fn(&jiff::Zoned) -> String>;
 
 /// The formatter cache. One per runtime, reachable from every [`crate::I18n`].
 #[derive(Default)]
-pub struct Formats {
+pub(crate) struct Formats {
     decimals: RefCell<HashMap<String, Option<Rc<DecimalFormatter>>>>,
     lists: RefCell<HashMap<String, Option<Rc<ListFormatter>>>>,
     collators: RefCell<HashMap<String, Option<Rc<CollatorBorrowed<'static>>>>>,
@@ -39,7 +39,7 @@ pub struct Formats {
 
 impl Formats {
     /// An empty cache.
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
@@ -47,7 +47,7 @@ impl Formats {
     ///
     /// `literal` is locale-neutral (see [`crate::number::decimal_literal`]);
     /// a value ICU cannot parse is returned unformatted rather than dropped.
-    pub fn number(&self, locale: &Locale, literal: &str) -> String {
+    pub(crate) fn number(&self, locale: &Locale, literal: &str) -> String {
         let Some(formatter) = self.decimal_formatter(locale) else {
             return literal.to_string();
         };
@@ -59,7 +59,7 @@ impl Formats {
 
     /// A conjunction list ("a, b, and c") in `locale`'s pattern, which decides
     /// both the separators and whether a serial comma appears.
-    pub fn list(&self, locale: &Locale, items: &[String]) -> String {
+    pub(crate) fn list(&self, locale: &Locale, items: &[String]) -> String {
         if items.is_empty() {
             return String::new();
         }
@@ -74,7 +74,7 @@ impl Formats {
 
     /// `a` against `b` under `locale`'s collation, so `Ärger` sorts with `A` in
     /// German instead of after `Z`.
-    pub fn compare(&self, locale: &Locale, a: &str, b: &str) -> Ordering {
+    pub(crate) fn compare(&self, locale: &Locale, a: &str, b: &str) -> Ordering {
         match self.collator(locale) {
             Some(collator) => collator.compare(a, b),
             None => a.cmp(b),
@@ -82,7 +82,7 @@ impl Formats {
     }
 
     /// Formats `zoned` as a date, a time, or both.
-    pub fn stamp(&self, locale: &Locale, zoned: &jiff::Zoned, stamp: Stamp) -> String {
+    pub(crate) fn stamp(&self, locale: &Locale, zoned: &jiff::Zoned, stamp: Stamp) -> String {
         let Some(renderer) = self.stamp_renderer(locale, stamp) else {
             return String::new();
         };

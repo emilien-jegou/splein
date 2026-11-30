@@ -11,6 +11,9 @@ use riode_toolkit_common::{cancel, use_cell, use_runtime, Cancel, Canceller, Hoo
 
 use crate::status::MutationState;
 
+/// The work a mutation performs, shared with the worker that runs it.
+type Work<I, O> = Arc<dyn Fn(I, &Cancel) -> HookResult<O> + Send + Sync>;
+
 /// A write's builder.
 pub struct UseMutation;
 
@@ -31,7 +34,7 @@ impl UseMutation {
         let state = use_signal(MutationState::<O>::Idle);
         // Hook-scoped, so a rebuild keeps the token of a run already in flight.
         let cancel_slot: Rc<RefCell<Option<Canceller>>> = use_cell(|| None);
-        let work: Arc<dyn Fn(I, &Cancel) -> HookResult<O> + Send + Sync> = Arc::new(work);
+        let work: Work<I, O> = Arc::new(work);
 
         let start: Rc<dyn Fn(I)> = {
             let runtime = Rc::clone(&runtime);

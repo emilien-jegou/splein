@@ -82,10 +82,6 @@ impl TimeZone {
         let timestamp = jiff::Timestamp::from_second(unix_seconds).ok()?;
         Some(timestamp.to_zoned(self.rules.clone()))
     }
-
-    pub(crate) fn rules(&self) -> &jiff::tz::TimeZone {
-        &self.rules
-    }
 }
 
 /// The zone to display in.
@@ -104,5 +100,5 @@ pub fn time_zone_signal(runtime: &Runtime) -> Signal<TimeZone> {
     let seed = runtime.clone();
     let shared = Shared::with(runtime, move || Signal::new(seed, TimeZone::system()));
     let signal = shared.rc();
-    (*signal).clone()
+    *signal
 }

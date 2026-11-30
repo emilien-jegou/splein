@@ -109,6 +109,11 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + 'static> Map<K, V> {
     pub fn len(&self) -> usize {
         self.entries.get().len()
     }
+
+    /// Whether the map is empty.
+    pub fn is_empty(&self) -> bool {
+        self.entries.get().is_empty()
+    }
 }
 
 /// A `HashMap` as reactive state.
@@ -162,6 +167,11 @@ impl<T: Clone + Eq + Hash + 'static> Set<T> {
     /// How many items are present.
     pub fn len(&self) -> usize {
         self.items.get().len()
+    }
+
+    /// Whether the set is empty.
+    pub fn is_empty(&self) -> bool {
+        self.items.get().is_empty()
     }
 }
 

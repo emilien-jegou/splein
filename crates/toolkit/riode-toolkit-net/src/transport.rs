@@ -96,13 +96,13 @@ impl Transport for TcpTransport {
         let head = render_head(request);
         stream
             .write_all(head.as_bytes())
-            .map_err(|error| write_error(error))?;
+            .map_err(write_error)?;
         if let Some(body) = &request.body {
             stream
                 .write_all(body)
-                .map_err(|error| write_error(error))?;
+                .map_err(write_error)?;
         }
-        stream.flush().map_err(|error| write_error(error))?;
+        stream.flush().map_err(write_error)?;
 
         let bytes = read_capped(&mut stream, cancel, limits)?;
         let parsed = parse::head(&bytes)?;
