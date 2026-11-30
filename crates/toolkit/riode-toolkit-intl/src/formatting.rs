@@ -63,13 +63,13 @@ impl I18n {
             .stamp(&self.locale.get(), &zoned, Stamp::Time(style))
     }
 
-    /// A duration as its two largest units: `1 h 2 min`.
+    /// A duration as its two largest units: `1 h, 2 min`.
     pub fn duration(&self, seconds: i64) -> String {
         let texts: Vec<String> = duration_parts(seconds)
             .iter()
             .map(|(count, unit)| self.t(unit.unit_key()).count(*count).get())
             .collect();
-        self.inner.formats.list(&self.locale.get(), &texts)
+        self.inner.formats.units(&self.locale.get(), &texts)
     }
 
     /// A conjunction list: `a, b, and c`.

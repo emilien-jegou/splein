@@ -75,6 +75,26 @@ impl Catalog {
         attribute: Option<&str>,
         args: Option<&FluentArgs>,
     ) -> Option<String> {
+        if let Some(text) = self.format_id(locale, key, attribute, args) {
+            return Some(text);
+        }
+        // `mail.unread` is the namespace convention call sites want; FTL ids
+        // cannot hold a dot, so the second attempt folds it to a hyphen.
+        if key.contains('.') {
+            let folded = key.replace('.', "-");
+            return self.format_id(locale, &folded, attribute, args);
+        }
+        None
+    }
+
+    /// One id, walking the chain. `None` when no locale defines it.
+    fn format_id(
+        &self,
+        locale: &Locale,
+        key: &str,
+        attribute: Option<&str>,
+        args: Option<&FluentArgs>,
+    ) -> Option<String> {
         for slot in self.chain(locale) {
             let Some(message) = slot.bundle.get_message(key) else {
                 continue;
@@ -200,5 +220,39 @@ impl CatalogBuilder {
             slots: self.slots,
             fallback: self.fallback,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EN: &str = "mail-unread = { $count } unread";
+
+    #[test]
+    fn a_dotted_key_folds_to_the_ftl_id() {
+        let catalog = Catalog::builder(Locale::en()).add(Locale::en(), EN).build();
+        let mut args = FluentArgs::new();
+        args.set("count", 3);
+        assert_eq!(
+            catalog.format(&Locale::en(), "mail.unread", None, Some(&args)),
+            Some("3 unread".to_string())
+        );
+        // The id itself still resolves, and a genuinely absent key is None.
+        assert_eq!(
+            catalog.format(&Locale::en(), "mail-unread", None, Some(&args)),
+            Some("3 unread".to_string())
+        );
+        assert_eq!(catalog.format(&Locale::en(), "mail.bogus", None, None), None);
+    }
+
+    #[test]
+    fn a_missing_locale_walks_to_the_fallback() {
+        let catalog = Catalog::builder(Locale::en()).add(Locale::en(), EN).build();
+        assert_eq!(
+            catalog.format(&Locale::fr(), "mail-unread", None, None),
+            Some("{$count} unread".to_string()),
+            "an unbound placeholder stays visible rather than blanking"
+        );
     }
 }

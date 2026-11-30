@@ -33,6 +33,7 @@ type Renderer = Rc<dyn Fn(&jiff::Zoned) -> String>;
 pub(crate) struct Formats {
     decimals: RefCell<HashMap<String, Option<Rc<DecimalFormatter>>>>,
     lists: RefCell<HashMap<String, Option<Rc<ListFormatter>>>>,
+    units: RefCell<HashMap<String, Option<Rc<ListFormatter>>>>,
     collators: RefCell<HashMap<String, Option<Rc<CollatorBorrowed<'static>>>>>,
     stamps: RefCell<HashMap<(String, Stamp), Option<Renderer>>>,
 }
@@ -64,6 +65,24 @@ impl Formats {
             return String::new();
         }
         let Some(formatter) = self.list_formatter(locale) else {
+            return items.join(", ");
+        };
+        formatter
+            .format(items.iter().map(String::as_str))
+            .write_to_string()
+            .into_owned()
+    }
+
+    /// A quantity list ("1 h, 2 min"): the unit pattern, which joins with a
+    /// comma where the conjunction pattern joins with "and".
+    ///
+    /// A duration reads as a measurement, not as a sentence, so "1 h and 2 min"
+    /// would be the wrong register.
+    pub(crate) fn units(&self, locale: &Locale, items: &[String]) -> String {
+        if items.is_empty() {
+            return String::new();
+        }
+        let Some(formatter) = self.unit_formatter(locale) else {
             return items.join(", ");
         };
         formatter
@@ -113,6 +132,19 @@ impl Formats {
             .and_then(|icu| ListFormatter::try_new_and(icu.into(), options).ok())
             .map(Rc::new);
         self.lists.borrow_mut().insert(key, built.clone());
+        built
+    }
+
+    fn unit_formatter(&self, locale: &Locale) -> Option<Rc<ListFormatter>> {
+        let key = locale.tag();
+        if let Some(found) = self.units.borrow().get(&key) {
+            return found.clone();
+        }
+        let options = ListFormatterOptions::default().with_length(ListLength::Wide);
+        let built = icu(locale)
+            .and_then(|icu| ListFormatter::try_new_unit(icu.into(), options).ok())
+            .map(Rc::new);
+        self.units.borrow_mut().insert(key, built.clone());
         built
     }
 
