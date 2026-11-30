@@ -1,7 +1,7 @@
 // Responsibility: Shared layout and positioning property block for leaf elements.
 
 use crate::dsl::core_props::{CoreProps, HasCoreProps};
-use crate::foundation::{Anchor, AspectRatio, Key, Padding, Size, Sizing};
+use crate::foundation::{Anchor, AspectRatio, Key, LayerPaint, Mask, Padding, Size, Sizing};
 use crate::reactive::prop::{IntoProp, Prop};
 
 /// The outer layout properties every leaf element shares.
@@ -19,6 +19,18 @@ pub struct LeafProps {
     pub is_absolute: bool,
     pub is_overlay: bool,
     pub has_layer: bool,
+    /// Whether the leaf's paint is cut to its own box, exactly as `clip` is on a group.
+    ///
+    /// The engine already pushes the clip from `NodeStyle::clip` for every node, so this is the one
+    /// field it takes to make `<img clip>` mean what `<g clip>` means.
+    pub clip: bool,
+    /// What the leaf paints around its own content: a shape, a mask, an opacity chain.
+    ///
+    /// A leaf has no box to hang a material on, but it does have an isolated layer once it asks for
+    /// one, and a layer carries the same bundle a node does. So the four things a leaf was missing —
+    /// `rounded`, `shape`, `clip`, `opacity` — are this one field plus the flag beside it, and a
+    /// caller who owns paint stages authors them where stages live (`riode-primitives`).
+    pub paint: LayerPaint,
 }
 
 impl HasCoreProps for LeafProps {
@@ -104,6 +116,36 @@ pub trait LeafBuilder: HasCoreProps + Sized {
 
     fn overlay(mut self, on: bool) -> Self {
         self.leaf().is_overlay = on;
+        self
+    }
+
+    /// Cuts this leaf's paint to its own box.
+    fn clip(mut self, on: impl Into<bool>) -> Self {
+        self.leaf().clip = on.into();
+        self
+    }
+
+    /// Multiplies this leaf's alpha by `mask`'s coverage, e.g. `Mask::new(MaskBox::new(999.0))` for
+    /// a circle.
+    ///
+    /// A mask cuts what the *layer* produced, so asking for one also asks for the layer: without it
+    /// the coverage would apply to a surface a leaf does not have, which is a mask that changes
+    /// nothing.
+    fn mask(mut self, mask: Mask) -> Self {
+        let leaf = self.leaf();
+        leaf.has_layer = true;
+        leaf.paint.mask = Some(mask);
+        self
+    }
+
+    /// The whole paint bundle around this leaf's content, for a caller that authored its stages.
+    ///
+    /// A non-empty bundle opens a layer for the same reason a mask does: its chains run on the
+    /// layer's phases, not on a surface a leaf never draws.
+    fn paint(mut self, paint: LayerPaint) -> Self {
+        let leaf = self.leaf();
+        leaf.has_layer |= !paint.is_empty();
+        leaf.paint = paint;
         self
     }
 }
