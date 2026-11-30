@@ -77,17 +77,20 @@ pub fn VirtualScrollRow(
 }
 
 #[component]
-pub fn SelectionRow(label: &'static str) -> impl IntoElement {
+pub fn SelectionRow(label: &'static str, input: Rc<riode::riode_input::InputController>) -> impl IntoElement {
+    // Reading the window-focus signal here subscribes the card, so losing focus re-renders it with
+    // the receded band instead of leaving a focused-looking selection in a background window.
+    let active = input.window_active();
     view! {
         <g row w="fill" h=150 align="center" gap=16>
             <g w=96 h="fill" align="center">
                 <Eyebrow label={label} />
             </g>
             <g col w="fill" h="fill" p=18 gap=6 fill={SURFACE}>
-                <SelectionLine text="Drag across these lines — one highlight band per line, behind the glyphs." />
-                <SelectionLine text="Double-click a word for a whole-word grab; hold and sweep across nodes." />
-                <SelectionLine text="Release keeps the band; Ctrl+C reaches the OS clipboard; one click clears." />
-                <SelectionLine text="Text without a selection_fill highlight stays selectable and paints nothing." />
+                <SelectionLine text="Drag across these lines — one highlight band per line, behind the glyphs." band={active} />
+                <SelectionLine text="Double-click a word for a whole-word grab; hold and sweep across nodes." band={active} />
+                <SelectionLine text="Release keeps the band; Ctrl+C reaches the OS clipboard; one click clears." band={active} />
+                <SelectionLine text="Text without a selection_fill highlight stays selectable and paints nothing." band={active} />
                 <EditableLine />
                 <CappedField />
             </g>
@@ -143,7 +146,7 @@ pub fn CappedField() -> impl IntoElement {
 }
 
 #[component]
-pub fn SelectionLine(text: &'static str) -> impl IntoElement {
+pub fn SelectionLine(text: &'static str, band: bool) -> impl IntoElement {
     view! {
         <text
             s=14
@@ -151,7 +154,7 @@ pub fn SelectionLine(text: &'static str) -> impl IntoElement {
             color={INK}
             w="fill"
             selectable
-            selection_fill={selection_ink()}
+            selection_fill={selection_ink_active(band)}
             caret_fill={caret_ink()}
         >{text}</text>
     }

@@ -72,7 +72,7 @@ pub fn Page() -> impl IntoElement {
                     <ScrollViewRow label="SCROLLVIEW" handle={sc} />
                     <RevealRow label="TAB REVEAL" handle={rsc} input={input.clone()} />
                     <VirtualScrollRow label="VIRTUAL LIST" handle={vsc} logical_rows={virtual_rows} />
-                    <SelectionRow label="SELECTION" />
+                    <SelectionRow label="SELECTION" input={input.clone()} />
                 </g>
             </Shell>
         </g>

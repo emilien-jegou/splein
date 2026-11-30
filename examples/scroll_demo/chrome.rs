@@ -1,5 +1,6 @@
 // Responsibility: Scroll-demo design-system chrome, color palette, labels, and outer shell framing.
 
+use riode::riode_input::SelectionTheme;
 use riode::{dsl::GroupElement, prelude::*};
 use riode_primitives::props::fill;
 use riode_primitives::Fill;
@@ -17,14 +18,25 @@ pub fn hairline() -> GroupElement {
     }
 }
 
+/// The demo's selection and caret materials, from the client theme rather than hand-built.
+pub fn selection_theme() -> SelectionTheme {
+    SelectionTheme::new(Color::hex(0x0078D6), Color::hex(INK))
+}
+
+/// Band for a window with the keyboard focus. A background window passes `false` and gets the
+/// receded alpha, which is the browser rule.
+pub fn selection_ink_active(window_active: bool) -> Chain {
+    selection_theme().selection_fill(window_active)
+}
+
 pub fn selection_ink() -> Chain {
-    Fill::solid(Color::hex_alpha(0x0078D6, 0.30)).into()
+    selection_ink_active(true)
 }
 
 /// Caret material for the selection showcase: the body ink at full alpha, the
 /// way a browser paints `caret-color: auto`.
 pub fn caret_ink() -> Chain {
-    Fill::solid(INK).into()
+    selection_theme().caret_fill()
 }
 
 pub fn thumb_ink() -> Chain {

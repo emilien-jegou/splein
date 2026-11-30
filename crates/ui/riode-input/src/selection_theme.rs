@@ -1,0 +1,114 @@
+// Responsibility: The appearance theme for selected content and the caret — the two materials a selectable run paints from.
+
+use riode_core::foundation::{Chain, Color};
+use riode_primitives::primitives::fill::Fill;
+
+use crate::theme::DEFAULT_ACCENT;
+
+/// How a selection band and a caret paint.
+///
+/// This lives in the client layer rather than beside the text leaf because a `Chain` needs a
+/// concrete stage and every stage lives in `riode-primitives` — a crate the text element must not
+/// depend on. A themed default here gives apps the two materials they would otherwise hand-author,
+/// without teaching the leaf about colours.
+///
+/// Deliberately not a full token set: it carries the four numbers a band and a caret actually read.
+/// Radii, surfaces and the target's own ink belong to the app.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SelectionTheme {
+    /// The band's colour behind selected glyphs.
+    pub accent: Color,
+    /// Its alpha while the window has the OS keyboard focus. A band that is too opaque hides the
+    /// very glyphs it is supposed to keep legible; browsers sit near 30%.
+    pub alpha: f32,
+    /// Its alpha in a background window.
+    ///
+    /// A selection stays visible when the window loses focus — the user must still see what will be
+    /// replaced — but it recedes, because the keyboard is somewhere else.
+    pub inactive_alpha: f32,
+    /// The caret's colour. A caret marks a position in the text, so its default is the text ink.
+    pub caret: Color,
+}
+
+impl Default for SelectionTheme {
+    fn default() -> Self {
+        Self {
+            accent: Color::hex(DEFAULT_ACCENT),
+            alpha: 0.30,
+            inactive_alpha: 0.12,
+            // A light theme's ink. A dark app sets this to its own foreground; a caret is never
+            // automatic, because the colour that reads against a page is the page's business.
+            caret: Color::hex(0x0A0A0A),
+        }
+    }
+}
+
+impl SelectionTheme {
+    /// A theme that paints its band in `accent` and its caret in `ink`.
+    pub fn new(accent: Color, ink: Color) -> Self {
+        Self {
+            accent,
+            caret: ink,
+            ..Self::default()
+        }
+    }
+
+    /// The band's alpha for a window that is or is not focused.
+    pub fn band_alpha(&self, window_active: bool) -> f32 {
+        let alpha = if window_active {
+            self.alpha
+        } else {
+            self.inactive_alpha
+        };
+        alpha.clamp(0.0, 1.0)
+    }
+
+    /// The material painted behind selected glyphs.
+    ///
+    /// Takes the focus state rather than reading it: the caller owns the window and knows whether
+    /// the keyboard is here, and threading it keeps this a pure function a test can pin.
+    pub fn selection_fill(&self, window_active: bool) -> Chain {
+        let mut band = self.accent;
+        band.a = self.band_alpha(window_active);
+        Fill::solid(band).into()
+    }
+
+    /// The material painted as the caret.
+    pub fn caret_fill(&self) -> Chain {
+        Fill::solid(self.caret).into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_band_recedes_in_a_background_window_without_disappearing() {
+        let theme = SelectionTheme::default();
+        let focused = theme.band_alpha(true);
+        let blurred = theme.band_alpha(false);
+        assert!(blurred < focused, "a blurred selection must recede");
+        assert!(blurred > 0.0, "it must still be visible: it says what will be replaced");
+        assert!(focused <= 1.0, "a band that hides the glyphs is not a band");
+    }
+
+    #[test]
+    fn a_theme_paints_both_materials() {
+        let theme = SelectionTheme::default();
+        assert!(!theme.selection_fill(true).is_empty());
+        assert!(!theme.selection_fill(false).is_empty());
+        assert!(!theme.caret_fill().is_empty());
+    }
+
+    #[test]
+    fn alphas_are_clamped_rather_than_trusted() {
+        let theme = SelectionTheme {
+            alpha: 4.0,
+            inactive_alpha: -1.0,
+            ..SelectionTheme::default()
+        };
+        assert_eq!(theme.band_alpha(true), 1.0);
+        assert_eq!(theme.band_alpha(false), 0.0);
+    }
+}
