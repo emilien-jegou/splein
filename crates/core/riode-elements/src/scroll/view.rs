@@ -3,61 +3,81 @@
 #![allow(clippy::too_many_arguments)] // Component props intentionally expose the scroll configuration directly.
 
 use super::clamp::{ScrollClamp, ScrollGesture};
-use super::gesture::{scroll_thumb, scroll_viewport_group};
+use super::gesture::scroll_viewport_group;
+use super::handle::{use_scroll, OnScroll, ScrollHandle, Scrollbar};
+use super::motion::ScrollMotion;
+use super::thumb::{scroll_thumb, ThumbArgs};
 use super::*;
 use crate::g;
 use crate::view;
 use riode_core::dsl::element::Element;
+use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::flip::use_ref;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Direction, Chain, Size};
+use riode_core::foundation::{Chain, Direction, Size};
 use riode_core::reactive::hooks::{
     current_scope, next_slot, no_scope, recall_value, remember_value, HookScope,
 };
-use riode_core::reactive::use_signal;
+use riode_core::reactive::{use_signal, Signal};
 use riode_macros::component;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+
+/// The four signals one viewport publishes: the offset it is showing, the bound it can move over, the
+/// speed it is moving at, and where its thumb sits.
+pub(super) struct ScrollSignals {
+    pub(super) offset: Signal<f32>,
+    pub(super) max: Signal<f32>,
+    pub(super) velocity: Signal<f32>,
+    pub(super) thumb_pos: Signal<f32>,
+    pub(super) thumb_size: Signal<f32>,
+    pub(super) thumb_travel: Signal<f32>,
+    pub(super) thumb_op: Signal<f32>,
+}
+
+impl ScrollSignals {
+    /// Allocates the published signals in one fixed hook order, so a rebuild recalls them by slot.
+    ///
+    /// `offset` is the caller's when the app supplied one — a view may publish into a signal the app
+    /// already owns — but the slot is allocated either way, or the order would depend on a prop. The
+    /// bound and the speed always come from the handle: they are the motion's, not the view's.
+    pub(super) fn use_signals(offset: Option<Signal<f32>>, handle: &ScrollHandle) -> Self {
+        let own_offset = use_signal(0.0f32);
+        Self {
+            offset: offset.unwrap_or(own_offset),
+            max: handle.max,
+            velocity: handle.velocity,
+            thumb_pos: use_signal(0.0f32),
+            thumb_size: use_signal(0.0f32),
+            thumb_travel: use_signal(0.0f32),
+            thumb_op: use_signal(0.0f32),
+        }
+    }
+}
 
 pub(super) struct ClampArgs<'a> {
     pub(super) direction: Direction,
-    pub(super) offset: riode_core::reactive::Signal<f32>,
-    pub(super) max: riode_core::reactive::Signal<f32>,
-    pub(super) fling: &'a Rc<Cell<f32>>,
-    pub(super) held: &'a Rc<Cell<bool>>,
+    pub(super) motion: Rc<RefCell<ScrollMotion>>,
+    pub(super) signals: &'a ScrollSignals,
     pub(super) bounce: bool,
-    pub(super) viewport: &'a riode_core::dsl::ElementRef,
-    pub(super) content: &'a riode_core::dsl::ElementRef,
-    pub(super) thumb_pos: riode_core::reactive::Signal<f32>,
-    pub(super) thumb_size: riode_core::reactive::Signal<f32>,
-    pub(super) thumb_travel: riode_core::reactive::Signal<f32>,
-    pub(super) thumb_op: riode_core::reactive::Signal<f32>,
+    pub(super) viewport: &'a ElementRef,
+    pub(super) content: &'a ElementRef,
     pub(super) scrollbar: Scrollbar,
     pub(super) on_scroll: Option<OnScroll>,
-    pub(super) soft: &'a Rc<Cell<bool>>,
     pub(super) hovered: &'a Rc<Cell<bool>>,
-    pub(super) target: Rc<Cell<Option<f32>>>,
 }
 
 pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
     let ClampArgs {
         direction,
-        offset,
-        max,
-        fling,
-        held,
+        motion,
+        signals,
         bounce,
         viewport,
         content,
-        thumb_pos,
-        thumb_size,
-        thumb_travel,
-        thumb_op,
         scrollbar,
         on_scroll,
-        soft,
         hovered,
-        target,
     } = args;
     let slot = next_slot(scope);
     let existing = scope
@@ -70,17 +90,17 @@ pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
     }
     let cell = Rc::new(ScrollClamp {
         direction,
-        offset,
-        max,
-        fling: Rc::clone(fling),
-        held: Rc::clone(held),
+        motion,
+        offset: signals.offset,
+        velocity: signals.velocity,
+        max: signals.max,
         bounce,
         viewport: viewport.clone(),
         content: content.clone(),
-        thumb_pos,
-        thumb_size,
-        thumb_travel,
-        thumb_op,
+        thumb_pos: signals.thumb_pos,
+        thumb_size: signals.thumb_size,
+        thumb_travel: signals.thumb_travel,
+        thumb_op: signals.thumb_op,
         idle: Cell::new(f32::INFINITY),
         thumbs: scrollbar != Scrollbar::Hidden,
         on_scroll,
@@ -89,11 +109,7 @@ pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
         last_op: Cell::new(0.0),
         reveal: Cell::new(0.0),
         primed: Cell::new(false),
-        was_beyond: Cell::new(false),
-        soft: Rc::clone(soft),
         hovered: Rc::clone(hovered),
-        target,
-        target_velocity: Cell::new(0.0),
         ticker_generation: Cell::new(None),
     });
     if scope.is_stable() {
@@ -106,41 +122,25 @@ pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
         .register_post_layout(move |dt| cell.resolve(dt));
 }
 
-pub(super) struct ThumbArgs<'a> {
-    pub(super) offset: riode_core::reactive::Signal<f32>,
-    pub(super) max: riode_core::reactive::Signal<f32>,
-    pub(super) fling: &'a Rc<Cell<f32>>,
-    pub(super) held: &'a Rc<Cell<bool>>,
-    pub(super) thumb_fill: Option<Chain>,
-    pub(super) pos: &'a riode_core::reactive::Signal<f32>,
-    pub(super) size: &'a riode_core::reactive::Signal<f32>,
-    pub(super) travel: &'a riode_core::reactive::Signal<f32>,
-    pub(super) op: &'a riode_core::reactive::Signal<f32>,
-    pub(super) bounce: bool,
-    pub(super) soft: &'a Rc<Cell<bool>>,
-    pub(super) hovered: &'a Rc<Cell<bool>>,
-}
-
 pub(super) struct ViewportArgs<'a> {
     pub(super) direction: Direction,
-    pub(super) offset: riode_core::reactive::Signal<f32>,
-    pub(super) content_ref: &'a riode_core::dsl::ElementRef,
+    pub(super) signals: &'a ScrollSignals,
+    pub(super) content_ref: &'a ElementRef,
     pub(super) children: Vec<Element>,
     pub(super) sticky: Option<Element>,
-    pub(super) scrollbar: Scrollbar,
-    pub(super) thumb: ThumbArgs<'a>,
+    pub(super) thumb: Option<ThumbArgs<'a>>,
 }
 
 pub(super) fn build_viewport(args: ViewportArgs<'_>) -> Vec<Element> {
     let ViewportArgs {
         direction,
-        offset,
+        signals,
         content_ref,
         children,
         sticky,
-        scrollbar,
         thumb,
     } = args;
+    let offset = signals.offset;
     let content_group = match direction {
         Direction::Vertical => view! {
             <g absolute=true isolate_children=true col scroll_offset_y={offset}
@@ -151,49 +151,29 @@ pub(super) fn build_viewport(args: ViewportArgs<'_>) -> Vec<Element> {
                 h={Size::Percent(1.0)} bind_ref={content_ref.clone()}>{children}</g>
         },
     };
-    viewport_frame(
-        content_group.into_element(),
-        direction,
-        sticky,
-        (scrollbar != Scrollbar::Hidden).then_some(thumb),
-    )
+    viewport_frame(content_group.into_element(), sticky, thumb)
 }
 
-/// The frame every viewport ends in: the scrolled content, the pinned row above it, and the
-/// thumb beside it.
+/// The frame every viewport ends in: the scrolled content, the pinned row above it, and the thumb
+/// beside it.
 ///
 /// This is the part a regular and a virtual viewport do identically. What they differ in is the
-/// content group they hand over — a child list, or a windowed row segment with an explicit
-/// extent — and that stays with each caller. `thumb` is `None` for a hidden scrollbar, so the
-/// frame never asks why there is no thumb.
+/// content group they hand over — a child list, or a windowed row segment with an explicit extent —
+/// and that stays with each caller. `thumb` is `None` for a hidden scrollbar, so the frame never asks
+/// why there is no thumb.
 pub(super) fn viewport_frame(
     content: Element,
-    direction: Direction,
     sticky: Option<Element>,
     thumb: Option<ThumbArgs<'_>>,
 ) -> Vec<Element> {
-    let mut viewport_children = vec![content];
+    let mut children = vec![content];
     if let Some(pinned) = sticky {
-        viewport_children.push(view! { <g absolute=true>{pinned}</g> }.into_element());
+        children.push(view! { <g absolute=true>{pinned}</g> }.into_element());
     }
     if let Some(thumb) = thumb {
-        viewport_children.push(scroll_thumb(
-            direction,
-            &thumb.offset,
-            &thumb.max,
-            thumb.fling,
-            thumb.held,
-            thumb.thumb_fill,
-            thumb.pos,
-            thumb.size,
-            thumb.travel,
-            thumb.op,
-            thumb.bounce,
-            thumb.soft,
-            thumb.hovered,
-        ));
+        children.push(scroll_thumb(thumb));
     }
-    viewport_children
+    children
 }
 
 #[component]
@@ -202,7 +182,7 @@ pub fn ScrollView(
     height: Size,
     direction: Option<Direction>,
     overscroll: Option<f32>,
-    offset: Option<riode_core::reactive::Signal<f32>>,
+    offset: Option<Signal<f32>>,
     handle: Option<ScrollHandle>,
     on_scroll: Option<OnScroll>,
     sticky: Option<Element>,
@@ -216,23 +196,17 @@ pub fn ScrollView(
     let scrollbar = scrollbar.unwrap_or(Scrollbar::Auto);
     let bounce = bounce.unwrap_or(true);
     let owned = use_scroll(0.0);
-    // One handle carries offset, max, the smooth-scroll target and the published viewport,
-    // whether the app supplied it or the view made its own.
+    // One handle carries the motion, the offset, the bound and the published viewport, whether the
+    // app supplied it or the view made its own.
     let handle = handle.unwrap_or(owned);
-    let offset_sig = offset.unwrap_or(handle.offset);
-    let max_sig = handle.max;
+    let motion = handle.motion();
+    let signals = ScrollSignals::use_signals(offset, &handle);
     let viewport_ref = use_ref();
     let content_ref = use_ref();
     handle.publish_viewport(viewport_ref.clone(), direction);
-    let thumb_pos = use_signal(0.0f32);
-    let thumb_size = use_signal(0.0f32);
-    let thumb_travel = use_signal(0.0f32);
-    let thumb_op = use_signal(0.0f32);
     let Some(scope) = current_scope() else {
         no_scope()
     };
-
-    let fling: Rc<Cell<f32>> = memo_cell!(scope, Rc<Cell<f32>>, Rc::new(Cell::new(0.0f32)));
     let gesture: Rc<ScrollGesture> = memo_cell!(
         scope,
         Rc<ScrollGesture>,
@@ -241,54 +215,43 @@ pub fn ScrollView(
             locked_out: Cell::new(false)
         })
     );
-    let held: Rc<Cell<bool>> = memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false)));
-    let soft: Rc<Cell<bool>> = memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false)));
     let hovered: Rc<Cell<bool>> = memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false)));
 
     install_clamp(
         &scope,
         ClampArgs {
             direction,
-            offset: offset_sig,
-            max: max_sig,
-            fling: &fling,
-            held: &held,
+            motion: Rc::clone(&motion),
+            signals: &signals,
             bounce,
             viewport: &viewport_ref,
             content: &content_ref,
-            thumb_pos,
-            thumb_size,
-            thumb_travel,
-            thumb_op,
             scrollbar,
             on_scroll,
-            soft: &soft,
             hovered: &hovered,
-            target: handle.target_cell(),
         },
     );
 
+    let thumb = (scrollbar != Scrollbar::Hidden).then(|| ThumbArgs {
+        direction,
+        motion: &motion,
+        gesture: &gesture,
+        thumb_fill,
+        pos: &signals.thumb_pos,
+        size: &signals.thumb_size,
+        travel: &signals.thumb_travel,
+        op: &signals.thumb_op,
+        bounce,
+        offset: signals.offset,
+        hovered: &hovered,
+    });
     let viewport_children = build_viewport(ViewportArgs {
         direction,
-        offset: offset_sig,
+        signals: &signals,
         content_ref: &content_ref,
         children,
         sticky,
-        scrollbar,
-        thumb: ThumbArgs {
-            offset: offset_sig,
-            max: max_sig,
-            fling: &fling,
-            held: &held,
-            thumb_fill,
-            pos: &thumb_pos,
-            size: &thumb_size,
-            travel: &thumb_travel,
-            op: &thumb_op,
-            bounce,
-            soft: &soft,
-            hovered: &hovered,
-        },
+        thumb,
     });
     scroll_viewport_group(
         width,
@@ -296,17 +259,14 @@ pub fn ScrollView(
         direction,
         overscroll,
         viewport_ref.clone(),
-        &offset_sig,
-        &max_sig,
-        &fling,
-        &held,
+        &motion,
         &gesture,
-        &viewport_ref,
-        &thumb_pos,
-        &thumb_size,
-        bounce,
-        &soft,
+        &signals.offset,
         &hovered,
+        &viewport_ref,
+        &signals.thumb_pos,
+        &signals.thumb_size,
+        bounce,
         viewport_children,
     )
 }

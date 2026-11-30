@@ -29,9 +29,6 @@ file-length	crates/core/riode-elements/macros/src/engine/for_node.rs
 file-length	crates/core/riode-elements/macros/src/engine/generic.rs
 file-length	crates/core/riode-elements/src/group/mod.rs
 file-length	crates/core/riode-elements/src/group/shorthands.rs
-file-length	crates/core/riode-elements/src/scroll/clamp.rs
-file-length	crates/core/riode-elements/src/scroll/gesture.rs
-file-length	crates/core/riode-elements/src/scroll/view.rs
 file-length	crates/core/riode-elements/src/scroll/virtual_view.rs
 file-length	crates/core/riode-elements/src/text/cache.rs
 file-length	crates/core/riode-elements/src/text/engine.rs

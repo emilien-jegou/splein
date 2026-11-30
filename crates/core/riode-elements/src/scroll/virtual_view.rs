@@ -4,7 +4,10 @@
 
 use super::clamp::ScrollGesture;
 use super::gesture::scroll_viewport_group;
-use super::view::{install_clamp, viewport_frame, ClampArgs, ThumbArgs};
+use super::handle::{use_scroll, OnScroll, ScrollHandle, Scrollbar};
+use super::motion::ScrollMotion;
+use super::thumb::ThumbArgs;
+use super::view::{install_clamp, viewport_frame, ClampArgs, ScrollSignals};
 use super::*;
 use crate::g;
 use crate::group::ChildSegment;
@@ -20,7 +23,7 @@ use riode_core::reactive::hooks::{
 use riode_core::reactive::Readable;
 use riode_core::reactive::{use_signal, Signal};
 use riode_macros::component;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 const WINDOW_HYSTERESIS: usize = 4;
@@ -191,16 +194,10 @@ fn initial_window(
 }
 
 struct ScrollState {
-    offset: Signal<f32>,
-    max: Signal<f32>,
+    signals: ScrollSignals,
     viewport: ElementRef,
     content: ElementRef,
-    thumb_pos: Signal<f32>,
-    thumb_size: Signal<f32>,
-    thumb_travel: Signal<f32>,
-    thumb_op: Signal<f32>,
-    /// Smooth-scroll target, shared with the handle that requested it.
-    target: Rc<Cell<Option<f32>>>,
+    motion: Rc<RefCell<ScrollMotion>>,
 }
 
 fn scroll_state(
@@ -209,29 +206,22 @@ fn scroll_state(
     direction: Direction,
 ) -> ScrollState {
     let owned = use_scroll(0.0);
-    // One handle carries offset, max, the smooth-scroll target and the published viewport.
+    // One handle carries the motion, the offset, the bound and the published viewport.
     let handle = handle.unwrap_or(owned);
-    let offset = offset_in.unwrap_or(handle.offset);
+    let signals = ScrollSignals::use_signals(offset_in, &handle);
     let viewport = use_ref();
     handle.publish_viewport(viewport.clone(), direction);
     ScrollState {
-        offset,
-        max: handle.max,
+        signals,
         viewport,
         content: use_ref(),
-        thumb_pos: use_signal(0.0f32),
-        thumb_size: use_signal(0.0f32),
-        thumb_travel: use_signal(0.0f32),
-        thumb_op: use_signal(0.0f32),
-        target: handle.target_cell(),
+        motion: handle.motion(),
     }
 }
 
+/// The two cells a virtual viewport remembers across renders: the drag ladder and the hover flag.
 struct GestureCells {
-    fling: Rc<Cell<f32>>,
     gesture: Rc<ScrollGesture>,
-    held: Rc<Cell<bool>>,
-    soft: Rc<Cell<bool>>,
     hovered: Rc<Cell<bool>>,
 }
 
@@ -252,22 +242,14 @@ fn install_view_clamp(
         scope,
         ClampArgs {
             direction: config.direction,
-            offset: state.offset,
-            max: state.max,
-            fling: &cells.fling,
-            held: &cells.held,
+            motion: Rc::clone(&state.motion),
+            signals: &state.signals,
             bounce: config.bounce,
             viewport: &state.viewport,
             content: &state.content,
-            thumb_pos: state.thumb_pos,
-            thumb_size: state.thumb_size,
-            thumb_travel: state.thumb_travel,
-            thumb_op: state.thumb_op,
             scrollbar: config.scrollbar,
             on_scroll: config.on_scroll,
-            soft: &cells.soft,
             hovered: &cells.hovered,
-            target: Rc::clone(&state.target),
         },
     );
 }
@@ -300,7 +282,6 @@ pub fn VirtualScrollView(
         no_scope()
     };
     let cells = GestureCells {
-        fling: memo_cell!(scope, Rc<Cell<f32>>, Rc::new(Cell::new(0.0f32))),
         gesture: memo_cell!(
             scope,
             Rc<ScrollGesture>,
@@ -309,8 +290,6 @@ pub fn VirtualScrollView(
                 locked_out: Cell::new(false)
             })
         ),
-        held: memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false))),
-        soft: memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false))),
         hovered: memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false))),
     };
     install_view_clamp(
@@ -328,7 +307,7 @@ pub fn VirtualScrollView(
         &scope,
         TrackerArgs {
             direction,
-            offset: state.offset,
+            offset: state.signals.offset,
             viewport: &state.viewport,
             window,
             len,
@@ -349,28 +328,27 @@ pub fn VirtualScrollView(
         }
     }));
     let total_extent = len as f32 * row_size;
+    let thumb = (scrollbar != Scrollbar::Hidden).then(|| ThumbArgs {
+        direction,
+        motion: &state.motion,
+        gesture: &cells.gesture,
+        thumb_fill,
+        pos: &state.signals.thumb_pos,
+        size: &state.signals.thumb_size,
+        travel: &state.signals.thumb_travel,
+        op: &state.signals.thumb_op,
+        bounce,
+        offset: state.signals.offset,
+        hovered: &cells.hovered,
+    });
     let viewport_children = build_virtual_viewport(VirtualViewport {
         direction,
-        offset: state.offset,
+        offset: state.signals.offset,
         content_ref: &state.content,
         rows,
         total_extent,
         sticky,
-        scrollbar,
-        thumb: ThumbArgs {
-            offset: state.offset,
-            max: state.max,
-            fling: &cells.fling,
-            held: &cells.held,
-            thumb_fill,
-            pos: &state.thumb_pos,
-            size: &state.thumb_size,
-            travel: &state.thumb_travel,
-            op: &state.thumb_op,
-            bounce,
-            soft: &cells.soft,
-            hovered: &cells.hovered,
-        },
+        thumb,
     });
     scroll_viewport_group(
         width,
@@ -378,17 +356,14 @@ pub fn VirtualScrollView(
         direction,
         overscroll,
         state.viewport.clone(),
-        &state.offset,
-        &state.max,
-        &cells.fling,
-        &cells.held,
+        &state.motion,
         &cells.gesture,
-        &state.viewport,
-        &state.thumb_pos,
-        &state.thumb_size,
-        bounce,
-        &cells.soft,
+        &state.signals.offset,
         &cells.hovered,
+        &state.viewport,
+        &state.signals.thumb_pos,
+        &state.signals.thumb_size,
+        bounce,
         viewport_children,
     )
 }
@@ -485,8 +460,7 @@ struct VirtualViewport<'a> {
     rows: ChildSegment,
     total_extent: f32,
     sticky: Option<Element>,
-    scrollbar: Scrollbar,
-    thumb: ThumbArgs<'a>,
+    thumb: Option<ThumbArgs<'a>>,
 }
 
 fn build_virtual_viewport(args: VirtualViewport<'_>) -> Vec<Element> {
@@ -497,7 +471,6 @@ fn build_virtual_viewport(args: VirtualViewport<'_>) -> Vec<Element> {
         rows,
         total_extent,
         sticky,
-        scrollbar,
         thumb,
     } = args;
     let content_group = match direction {
@@ -512,8 +485,7 @@ fn build_virtual_viewport(args: VirtualViewport<'_>) -> Vec<Element> {
     };
     viewport_frame(
         content_group.child_segments(vec![rows]).into_element(),
-        direction,
         sticky,
-        (scrollbar != Scrollbar::Hidden).then_some(thumb),
+        thumb,
     )
 }

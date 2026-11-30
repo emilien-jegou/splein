@@ -1,10 +1,11 @@
-// Single responsibility: Post-layout scroll physics, fling decay, spring interpolation, and thumb animation.
+// Single responsibility: Post-layout scroll settlement, motion publication, and scrollbar thumb animation.
 
+use super::motion::{Regime, ScrollMotion};
 use super::*;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::Direction;
 use riode_core::reactive::{Readable, Signal, Ticker};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 #[derive(Clone)]
@@ -28,14 +29,16 @@ struct ThumbMetrics {
 
 impl ScrollPump {
     fn live(cell: &ScrollClamp) -> bool {
-        if cell.fling.get() != 0.0 || cell.target.get().is_some() {
+        let motion = cell.motion.borrow();
+        if motion.is_active() {
             return true;
         }
-        let (off, max) = (cell.last_emitted.get(), cell.last_max.get());
-        if off < 0.0 || off > max {
+        let shown = cell.publish(&motion);
+        drop(motion);
+        if shown < 0.0 || shown > cell.last_max.get() {
             return true;
         }
-        if !(cell.thumbs && max > 0.0) {
+        if !(cell.thumbs && cell.last_max.get() > 0.0) {
             return false;
         }
         let op = cell.last_op.get();
@@ -55,10 +58,12 @@ impl Ticker for ScrollPump {
 
 pub(crate) struct ScrollClamp {
     pub direction: Direction,
+    /// One axis of motion: the offset, the velocity, and what is steering them (§15.2). The single
+    /// source of truth for both — a `Signal`-only offset is why a retarget used to kill a fling.
+    pub motion: Rc<RefCell<ScrollMotion>>,
     pub offset: Signal<f32>,
+    pub velocity: Signal<f32>,
     pub max: Signal<f32>,
-    pub fling: Rc<Cell<f32>>,
-    pub held: Rc<Cell<bool>>,
     pub bounce: bool,
     pub viewport: ElementRef,
     pub content: ElementRef,
@@ -75,13 +80,6 @@ pub(crate) struct ScrollClamp {
     pub on_scroll: Option<OnScroll>,
     pub last_emitted: Cell<f32>,
     pub primed: Cell<bool>,
-    pub was_beyond: Cell<bool>,
-    pub soft: Rc<Cell<bool>>,
-    /// Where a smooth scroll is heading, shared with the `ScrollHandle` that requested it.
-    pub target: Rc<Cell<Option<f32>>>,
-    /// Velocity of the smooth-scroll spring. Separate from `fling` on purpose: `fling` means
-    /// "the user threw the view", and that is exactly what must cancel a smooth scroll.
-    pub target_velocity: Cell<f32>,
     pub(super) ticker_generation: Cell<Option<u64>>,
 }
 
@@ -98,68 +96,17 @@ impl ScrollClamp {
         self.ticker_generation.set(generation);
     }
 
-    fn resolve_free(&self, dt: f32, max: f32) {
-        let cur = self.offset.get();
-        let beyond = cur < 0.0 || cur > max;
-        let soft = self.soft.take();
-        if beyond && !soft && !self.was_beyond.get() && self.fling.get() == 0.0 {
-            self.offset.set(cur.clamp(0.0, max));
-        } else if dt > 0.0 {
-            if cur < 0.0 || cur > max {
-                let target = cur.clamp(0.0, max);
-                let mut x = cur - target;
-                let mut v = self.fling.get();
-                v += (-SPRING_K * x - SPRING_C * v) * dt;
-                x += v * dt;
-                if x.abs() < SPRING_X_EPS && v.abs() < SPRING_V_EPS {
-                    self.offset.set(target);
-                    self.fling.set(0.0);
-                } else {
-                    self.offset.set(target + x);
-                    self.fling.set(v);
-                }
-            } else {
-                let v = self.fling.get();
-                if v != 0.0 {
-                    self.offset.set(cur + v * dt);
-                    let decayed = v * (-dt * FLING_DECAY).exp();
-                    self.fling.set(if decayed.abs() < FLING_STOP {
-                        0.0
-                    } else {
-                        decayed
-                    });
-                }
-            }
-        }
-        let settled = self.offset.get();
-        self.was_beyond.set(settled < 0.0 || settled > max);
-    }
-
-    /// Springs toward an explicit target, then arrives and clears it.
-    ///
-    /// Same constants as the overscroll spring, so a focus scroll and a bounce have the same
-    /// feel. `max` is re-read every frame: a list can grow or shrink under an animation.
-    fn resolve_target(&self, dt: f32, max: f32, goal: f32) {
-        if dt <= 0.0 {
-            return;
-        }
-        let goal = goal.clamp(0.0, max);
-        let mut x = self.offset.get() - goal;
-        let mut v = self.target_velocity.get();
-        v += (-SPRING_K * x - SPRING_C * v) * dt;
-        x += v * dt;
-        if x.abs() < SPRING_X_EPS && v.abs() < SPRING_V_EPS {
-            self.offset.set(goal);
-            self.target_velocity.set(0.0);
-            self.target.set(None);
+    /// The offset to draw: the motion's `x`, banded when this viewport bounces.
+    fn publish(&self, motion: &ScrollMotion) -> f32 {
+        if self.bounce {
+            motion.shown()
         } else {
-            self.offset.set((goal + x).clamp(0.0, max));
-            self.target_velocity.set(v);
+            motion.x.clamp(0.0, motion.max.max(0.0))
         }
     }
 
+    /// One post-layout frame: refresh the bounds, advance the motion, publish the offset.
     pub(crate) fn resolve(&self, dt: f32) {
-        let dt = dt.min(1.0 / 20.0);
         let (Some(view), Some(content)) = (self.viewport.rect(), self.content.rect()) else {
             return;
         };
@@ -172,42 +119,29 @@ impl ScrollClamp {
         let max = (content_extent - view_extent).max(0.0);
         self.max.set_if_changed(max);
         self.last_max.set(max);
-        // The user wins: a grab or a throw cancels a smooth scroll before it can fight them.
-        if self.held.get() || self.fling.get() != 0.0 {
-            self.target.set(None);
-            self.target_velocity.set(0.0);
-        }
-        if !self.held.get() {
-            if let Some(goal) = self.target.get() {
-                self.resolve_target(dt, max, goal);
-            } else if self.bounce {
-                self.resolve_free(dt, max);
-            } else {
-                let v = self.fling.get();
-                if v != 0.0 && dt > 0.0 {
-                    self.offset.set(self.offset.get() + v * dt);
-                    let decayed = v * (-dt * FLING_DECAY).exp();
-                    self.fling.set(if decayed.abs() < FLING_STOP {
-                        0.0
-                    } else {
-                        decayed
-                    });
-                }
-                let clamped = self.offset.get().clamp(0.0, max);
-                if clamped != self.offset.get() {
-                    self.offset.set(clamped);
-                    self.fling.set(0.0);
-                }
+        let mut motion = self.motion.borrow_mut();
+        motion.max = max;
+        motion.viewport = view_extent.max(1.0);
+        // An offset written from outside while nothing is moving is an intent, not a fight: adopt it,
+        // so an app may still drive this signal directly.
+        if motion.regime == Regime::Idle && prior_offset.is_finite() {
+            let shown = self.publish(&motion);
+            if (prior_offset - shown).abs() > 1e-4 {
+                motion.place(prior_offset);
             }
         }
-        let current = self.offset.get();
+        motion.step(dt, max, view_extent);
+        let current = self.publish(&motion);
+        let velocity = motion.v;
+        drop(motion);
+        self.offset.set_if_changed(current);
+        self.velocity.set_if_changed(velocity);
         if current != prior_offset || max != prior_max {
             riode_core::runtime::frame_trace::event(
                 "scroll.resolve",
                 format_args!(
-                    "direction={:?} offset={prior_offset:.2}->{current:.2} max={prior_max:.2}->{max:.2} viewport={view_extent:.1} content={content_extent:.1} fling={:.2}",
+                    "direction={:?} offset={prior_offset:.2}->{current:.2} max={prior_max:.2}->{max:.2} viewport={view_extent:.1} content={content_extent:.1} velocity={velocity:.2}",
                     self.direction,
-                    self.fling.get(),
                 ),
             );
         }
@@ -297,82 +231,5 @@ impl ScrollClamp {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use riode_core::dsl::element_ref::ElementRef;
-    use riode_core::reactive::{ReactiveRuntime, Signal};
-    use std::cell::{Cell, RefCell};
-    use std::rc::Rc;
-
-    /// A resize transient can hand the thumb math a viewport smaller than
-    /// [`THUMB_MIN`] (a 13.2px viewport was observed mid-resize). The old
-    /// `.clamp(THUMB_MIN, view_extent)` PANICKED on that inversion — every
-    /// resize frame died, the scene froze, and the panic churn read as lag.
-    /// The thumb math must be total for any extent, including zero and NaN.
-    #[test]
-    fn thumb_size_is_total_on_degenerate_viewports() {
-        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-        let sig = |v: f32| Signal::new(Rc::clone(&runtime), v);
-        let clamp = ScrollClamp {
-            direction: Direction::Vertical,
-            offset: sig(0.0),
-            max: sig(0.0),
-            target: Rc::new(Cell::new(None)),
-            target_velocity: Cell::new(0.0),
-            fling: Rc::new(Cell::new(0.0)),
-            held: Rc::new(Cell::new(false)),
-            bounce: false,
-            viewport: ElementRef::new(Rc::clone(&runtime)),
-            content: ElementRef::new(Rc::clone(&runtime)),
-            thumb_pos: sig(0.0),
-            thumb_size: sig(0.0),
-            thumb_travel: sig(0.0),
-            thumb_op: sig(0.0),
-            last_max: Cell::new(0.0),
-            last_op: Cell::new(0.0),
-            reveal: Cell::new(0.0),
-            idle: Cell::new(f32::INFINITY),
-            hovered: Rc::new(Cell::new(false)),
-            thumbs: true,
-            on_scroll: None,
-            last_emitted: Cell::new(f32::NAN),
-            primed: Cell::new(false),
-            was_beyond: Cell::new(false),
-            soft: Rc::new(Cell::new(false)),
-            ticker_generation: Cell::new(None),
-        };
-
-        for (view_extent, content_extent) in [
-            (13.2, 1_000_000.0), // the observed resize transient (< THUMB_MIN)
-            (0.0, 100.0),        // unmeasured viewport
-            (110.0, 1152.0),     // the demo's healthy case (thumb = 24)
-            (f32::NAN, 100.0),   // poisoned metric: degrade to 0, never panic
-        ] {
-            clamp.update_thumbs(ThumbMetrics {
-                view_extent,
-                content_extent,
-                max: (content_extent - view_extent).max(0.0),
-                current: 0.0,
-                dt: 0.0,
-            });
-            let size = clamp.thumb_size.get();
-            assert!(
-                size.is_finite() && size >= 0.0,
-                "thumb size not total at view={view_extent}: {size}"
-            );
-            if view_extent.is_finite() && view_extent > 0.0 {
-                assert!(
-                    size <= view_extent,
-                    "thumb larger than its viewport at view={view_extent}: {size}"
-                );
-            }
-            // The healthy case still floors at THUMB_MIN.
-            if view_extent == 110.0 {
-                assert!(
-                    (size - 24.0).abs() < 0.01,
-                    "healthy-case thumb lost its floor: {size}"
-                );
-            }
-        }
-    }
-}
+#[path = "clamp_tests.rs"]
+mod clamp_tests;

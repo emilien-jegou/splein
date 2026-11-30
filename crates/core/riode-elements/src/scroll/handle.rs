@@ -1,11 +1,13 @@
 // Responsibility: Scroll signal state, programmatic and smooth scroll handles, viewport publication, and configuration enums.
 #![allow(clippy::too_many_arguments)] // The reveal helper takes the complete reveal configuration.
 
+use super::motion::{ScrollMotion, LAMBDA_KEYS};
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::{Direction, ResolvedRect};
+use riode_core::reactive::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
 use riode_core::reactive::{use_signal, Signal};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -29,13 +31,18 @@ pub struct ScrollViewport {
     pub axis: Direction,
 }
 
+/// The client's grip on one scroll axis.
+///
+/// The *state* is the shared [`ScrollMotion`], not these signals: the signals are published mirrors,
+/// so a caller can read the offset and the speed without being able to desynchronise the physics.
+/// Every mutator here speaks in intent — place, aim, brake — and the same motion object answers.
 #[derive(Clone)]
 pub struct ScrollHandle {
     pub offset: Signal<f32>,
     pub max: Signal<f32>,
-    /// Where a smooth scroll is heading. Owned here so a request from outside the view reaches
-    /// the clamp that runs the animation, and cleared by the clamp when it arrives.
-    target: Rc<Cell<Option<f32>>>,
+    /// Current speed, logical px/s: what a fling or an autoscroll is doing right now.
+    pub velocity: Signal<f32>,
+    motion: Rc<RefCell<ScrollMotion>>,
     viewport: Rc<RefCell<Option<ScrollViewport>>>,
 }
 
@@ -44,15 +51,15 @@ impl ScrollHandle {
     pub fn scroll_to(&self, offset: f32) {
         let _span = riode_core::runtime::frame_profile::enabled()
             .then(|| tracing::info_span!("ScrollHandle::scroll_to").entered());
-        self.target.set(None);
-        self.offset.set(offset);
+        let next = offset.clamp(0.0, self.max.get().max(0.0));
+        self.motion.borrow_mut().place(next);
+        self.offset.set(next);
     }
 
     pub fn scroll_by(&self, delta: f32) {
         let _span = riode_core::runtime::frame_profile::enabled()
             .then(|| tracing::info_span!("ScrollHandle::scroll_by").entered());
-        self.target.set(None);
-        self.offset.set(self.offset.get() + delta);
+        self.scroll_to(self.offset.get() + delta);
     }
 
     pub fn scroll_to_index(&self, index: usize, row_size: f32) {
@@ -77,21 +84,42 @@ impl ScrollHandle {
 
     /// Glides to an offset, retargeting if one is already in flight.
     ///
-    /// The curve lives in the scroll view's own clamp (`ScrollClamp::resolve_target`) rather than
-    /// here: that is the only place that knows `dt`, the current `max`, and whether the user has
-    /// grabbed the view since.
+    /// The curve lives in the scroll view's own clamp rather than here: that is the only place that
+    /// knows `dt`, the live `max`, and whether the user has grabbed the view since. Aiming keeps the
+    /// current velocity, so a reveal that interrupts a fling does not restart from a standstill.
     pub fn animate_to(&self, offset: f32) {
-        self.target.set(Some(offset.clamp(0.0, self.max.get().max(0.0))));
+        let target = offset.clamp(0.0, self.max.get().max(0.0));
+        self.motion.borrow_mut().aim(target, LAMBDA_KEYS);
     }
 
     /// Whether a smooth scroll is still in flight.
     pub fn is_animating(&self) -> bool {
-        self.target.get().is_some()
+        self.motion.borrow().is_active()
     }
 
-    /// Stops a smooth scroll where it is.
+    /// Feeds a drag-autoscroll speed, or releases it.
+    ///
+    /// One call per frame per candidate scroller: a non-zero speed ramps the motion up at `λ_accel`,
+    /// and `0` brakes it, so leaving the band decelerates over ~100 ms rather than stopping dead.
+    pub fn crawl(&self, speed: f32) {
+        let mut motion = self.motion.borrow_mut();
+        if speed == 0.0 {
+            motion.brake();
+        } else {
+            let cap = motion.gesture_cap();
+            motion.crawl(speed.clamp(-cap, cap));
+        }
+    }
+
+    /// Stops where it is: a smooth scroll is cancelled, a fling is braked.
     pub fn stop(&self) {
-        self.target.set(None);
+        let mut motion = self.motion.borrow_mut();
+        if motion.v == 0.0 {
+            let x = motion.x;
+            motion.place(x);
+        } else {
+            motion.brake();
+        }
     }
 
     /// Brings `rect` (window coordinates) into the viewport, if it is outside it.
@@ -137,9 +165,9 @@ impl ScrollHandle {
         *self.viewport.borrow_mut() = Some(ScrollViewport { viewport, axis });
     }
 
-    /// The clamp's shared target cell.
-    pub(crate) fn target_cell(&self) -> Rc<Cell<Option<f32>>> {
-        Rc::clone(&self.target)
+    /// The motion this axis is steering. The view and its input handlers share it.
+    pub(crate) fn motion(&self) -> Rc<RefCell<ScrollMotion>> {
+        Rc::clone(&self.motion)
     }
 }
 
@@ -177,11 +205,30 @@ fn reveal_goal(
     ((next - offset).abs() >= 0.5).then_some(next)
 }
 
+/// One handle per scroll axis, with its motion filed under this scope so a rebuild keeps it.
 pub fn use_scroll(initial: f32) -> ScrollHandle {
+    let Some(scope) = current_scope() else {
+        no_scope()
+    };
+    let motion = {
+        let slot = next_slot(&scope);
+        let existing = scope
+            .is_stable()
+            .then(|| recall_value::<Rc<RefCell<ScrollMotion>>>(&scope, slot))
+            .flatten();
+        existing.unwrap_or_else(|| {
+            let fresh = Rc::new(RefCell::new(ScrollMotion::new(0.0)));
+            if scope.is_stable() {
+                remember_value(&scope, slot, &fresh);
+            }
+            fresh
+        })
+    };
     ScrollHandle {
         offset: use_signal(initial),
         max: use_signal(0.0),
-        target: Rc::new(Cell::new(None)),
+        velocity: use_signal(0.0),
+        motion,
         viewport: Rc::new(RefCell::new(None)),
     }
 }
@@ -204,114 +251,5 @@ impl<F: Fn(usize) -> Element + 'static> From<F> for RowFn {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use riode_core::reactive::ReactiveRuntime;
-
-    /// A handle at offset 0 with `max` 400, on a runtime the caller keeps alive — a `Signal` is a
-    /// copy handle and does not hold its engine.
-    fn setup(runtime: &Rc<RefCell<ReactiveRuntime>>) -> ScrollHandle {
-        ScrollHandle {
-            offset: Signal::new(Rc::clone(runtime), 0.0),
-            max: Signal::new(Rc::clone(runtime), 400.0),
-            target: Rc::new(Cell::new(None)),
-            viewport: Rc::new(RefCell::new(None)),
-        }
-    }
-
-    const VIEW: ResolvedRect = ResolvedRect {
-        x: 0.0,
-        y: 100.0,
-        width: 400.0,
-        height: 400.0,
-    };
-
-    fn row(y: f32, height: f32) -> ResolvedRect {
-        ResolvedRect::new(0.0, y, 400.0, height)
-    }
-
-    /// A handle that was never mounted has no viewport, so a reveal cannot measure and must not
-    /// move anything. The controller relies on this: it retries next frame instead of scrolling
-    /// against a guess.
-    #[test]
-    fn reveal_without_a_published_viewport_is_a_no_op() {
-        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-        let handle = setup(&runtime);
-        assert!(!handle.reveal(row(900.0, 20.0), 8.0, true));
-        assert_eq!(handle.offset.get(), 0.0);
-        assert!(!handle.is_animating());
-    }
-
-    /// A stop below the fold pushes the offset by exactly the overshoot past the trailing margin.
-    #[test]
-    fn a_stop_below_the_band_scrolls_down_by_its_overshoot() {
-        // Band is 108..492 in window space. A 20px row at y=600 overshoots by 128.
-        let goal = reveal_goal(row(600.0, 20.0), VIEW, Direction::Vertical, 0.0, 400.0, 8.0);
-        assert_eq!(goal, Some(128.0));
-    }
-
-    /// Above the fold is the mirror: the row's top becomes the leading margin.
-    #[test]
-    fn a_stop_above_the_band_scrolls_up_to_the_leading_margin() {
-        // Row top at y=60 is 48 above the leading margin at 108.
-        let goal = reveal_goal(row(60.0, 20.0), VIEW, Direction::Vertical, 100.0, 400.0, 8.0);
-        assert_eq!(goal, Some(52.0));
-    }
-
-    /// Inside the band is nothing to do — including a stop that is visible but only just.
-    #[test]
-    fn a_stop_inside_the_band_is_left_alone() {
-        assert_eq!(
-            reveal_goal(row(200.0, 20.0), VIEW, Direction::Vertical, 0.0, 400.0, 8.0),
-            None
-        );
-    }
-
-    #[test]
-    fn the_goal_never_leaves_the_scrollable_range() {
-        // Far past the end clamps to max rather than asking for a negative offset.
-        assert_eq!(
-            reveal_goal(row(5_000.0, 20.0), VIEW, Direction::Vertical, 0.0, 400.0, 8.0),
-            Some(400.0)
-        );
-        // A row above the content start clamps at 0.
-        assert_eq!(
-            reveal_goal(row(0.0, 20.0), VIEW, Direction::Vertical, 0.0, 400.0, 8.0),
-            None
-        );
-    }
-
-    /// Half a pixel is where the move stops being worth a spring: 0.2px of overshoot is left
-    /// alone, 0.6px is not.
-    #[test]
-    fn a_sub_pixel_move_is_not_worth_starting() {
-        assert_eq!(
-            reveal_goal(row(472.2, 20.0), VIEW, Direction::Vertical, 0.0, 400.0, 8.0),
-            None
-        );
-        let goal = reveal_goal(row(472.6, 20.0), VIEW, Direction::Vertical, 0.0, 400.0, 8.0);
-        assert!((goal.unwrap() - 0.6).abs() < 0.001, "goal was {goal:?}");
-    }
-
-    /// The horizontal axis reads x/width and ignores y entirely.
-    #[test]
-    fn the_horizontal_axis_measures_widths() {
-        let view = ResolvedRect::new(0.0, 0.0, 300.0, 100.0);
-        let wide = ResolvedRect::new(400.0, 0.0, 50.0, 20.0);
-        assert_eq!(
-            reveal_goal(wide, view, Direction::Horizontal, 0.0, 500.0, 8.0),
-            Some(158.0)
-        );
-    }
-
-    #[test]
-    fn animate_to_clamps_and_stop_cancels() {
-        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-        let handle = setup(&runtime);
-        handle.animate_to(2_000.0);
-        assert_eq!(handle.target.get(), Some(400.0));
-        assert!(handle.is_animating());
-        handle.stop();
-        assert!(!handle.is_animating());
-    }
-}
+#[path = "handle_tests.rs"]
+mod handle_tests;

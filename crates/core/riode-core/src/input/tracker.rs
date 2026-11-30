@@ -9,9 +9,16 @@ pub const DRAG_THRESHOLD: f32 = 4.0;
 
 /// How much of the recent pointer history release velocity is averaged over.
 ///
-/// A short window tracks a flick; a long one drags in the throwaway velocity of the moment
-/// the pointer stopped, which is not what the user meant.
-const VELOCITY_WINDOW_SECS: f32 = 0.09;
+/// A hundred milliseconds is the window `UIPanGestureRecognizer` and every browser use: a short one
+/// tracks jitter instead of a flick, a long one drags in the throwaway velocity of the moment the
+/// pointer stopped, which is not what the user meant.
+const VELOCITY_WINDOW_SECS: f32 = 0.1;
+
+/// The shortest span a release velocity is measured over.
+///
+/// Two samples 5 ms apart say nothing about intent — a click can deliver that — so a span under this
+/// reports zero, and a click becomes a click rather than a tiny fling.
+const MIN_SPAN_SECS: f32 = 0.016;
 
 /// Idle time after which a click burst expires, so two slow clicks are two single clicks.
 const CLICK_BURST_SECS: f32 = 0.4;
@@ -144,7 +151,9 @@ impl PointerTracker {
             .copied()
             .unwrap_or_else(|| *self.history.first().expect("checked length"));
         let dt = newest.at - oldest.at;
-        if dt <= f32::EPSILON {
+        // Under MIN_SPAN there is no flick to measure, and over the window the pointer was still for
+        // longer than the window itself — a pause-then-lift must not fling, or the UI misread the user.
+        if !(MIN_SPAN_SECS..=VELOCITY_WINDOW_SECS).contains(&dt) {
             return Point::ZERO;
         }
         Point::new(
