@@ -16,6 +16,8 @@ pub struct MainAxisItems<'a> {
     pub desired: &'a [f32],
     /// Whether each item's main-axis sizing intent is `Size::Fill`.
     pub is_fill: &'a [bool],
+    /// Share of the free space each item takes: `fill` is `1.0`, and `grow` is the multiplier.
+    pub grow: &'a [f32],
     /// Shrink factor of each item.
     pub shrink: &'a [f32],
     /// Outer margin sum of each item along the main axis.
@@ -43,25 +45,28 @@ pub fn allocate_main_axis(
     }
 
     let floors = resolve_floors(items);
-    let fill_count = items.is_fill.iter().filter(|&&f| f).count();
+    let weights: SmallVec<[f32; 8]> = (0..count)
+        .map(|i| if items.is_fill[i] { items.grow[i].max(1.0) } else { items.grow[i].max(0.0) })
+        .collect();
+    let weight_sum: f32 = weights.iter().sum();
     let mut gap_px = gap.main_px();
     let total_desired: f32 = items.desired.iter().sum();
     let total_fixed_gaps = (count - 1) as f32 * gap_px;
     let mut plan_sizes: SmallVec<[f32; 8]> = items.desired.iter().copied().collect();
 
-    if fill_count > 0 && available_space.is_finite() {
+    if weight_sum > 0.0 && available_space.is_finite() {
         let fixed_sum: f32 = items
             .desired
             .iter()
             .enumerate()
-            .filter(|(i, _)| !items.is_fill[*i])
+            .filter(|(i, _)| weights[*i] <= 0.0)
             .map(|(_, s)| *s)
             .sum();
         let remaining_for_fills = (available_space - total_fixed_gaps - fixed_sum).max(0.0);
-        let per_fill = remaining_for_fills / fill_count as f32;
         for i in 0..count {
-            if items.is_fill[i] {
-                plan_sizes[i] = per_fill.max(floors[i]);
+            if weights[i] > 0.0 {
+                let share = remaining_for_fills * weights[i] / weight_sum;
+                plan_sizes[i] = share.max(floors[i]);
             }
         }
     } else if distribution == Distribution::SpaceBetween && available_space.is_finite() {
@@ -124,9 +129,13 @@ fn distribute_shrink(
             break;
         }
 
+        // Every item in a round shares the *same* overflow. Reading the running total instead gave
+        // the first item twice the share of the second, so two equal boxes split 120 px of overflow
+        // as 80/40 and needed rounds to crawl back to even.
+        let round_overflow = overflow;
         for i in 0..sizes.len() {
             if sizes[i] > floors[i] && shrinks[i] > 0.0 {
-                let share = overflow * (shrinks[i] / shrink_sum);
+                let share = round_overflow * (shrinks[i] / shrink_sum);
                 let new_size = (sizes[i] - share).max(floors[i]);
                 let actual_shrink = sizes[i] - new_size;
                 sizes[i] = new_size;
@@ -135,4 +144,95 @@ fn distribute_shrink(
         }
     }
     sizes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::foundation::Gap;
+
+    fn allocate(
+        available: f32,
+        desired: &[f32],
+        is_fill: &[bool],
+        grow: &[f32],
+        shrink: &[f32],
+        min_sizes: &[f32],
+    ) -> Plan {
+        let margins = vec![0.0; desired.len()];
+        let plan = allocate_main_axis(
+            available,
+            Gap::Fixed(0.0),
+            Distribution::Start,
+            &MainAxisItems {
+                desired,
+                is_fill,
+                grow,
+                shrink,
+                margins: &margins,
+                min_sizes,
+            },
+        );
+        Plan(plan.sizes.to_vec())
+    }
+
+    struct Plan(Vec<f32>);
+
+    impl Plan {
+        fn sizes(&self) -> &[f32] {
+            &self.0
+        }
+    }
+
+    /// The number a reader predicts from `grow`: the free space splits by weight, not evenly.
+    #[test]
+    fn grow_weights_split_the_free_space() {
+        let plan = allocate(300.0, &[0.0, 0.0], &[false, false], &[1.0, 2.0], &[1.0, 1.0], &[0.0, 0.0]);
+        assert_eq!(plan.sizes(), &[100.0, 200.0]);
+    }
+
+    /// And the default is unchanged: two `fill`s still split evenly, because a fill is a grow of one.
+    #[test]
+    fn two_fills_still_split_evenly() {
+        let plan = allocate(300.0, &[0.0, 0.0], &[true, true], &[0.0, 0.0], &[1.0, 1.0], &[0.0, 0.0]);
+        assert_eq!(plan.sizes(), &[150.0, 150.0]);
+        let raised = allocate(
+            300.0,
+            &[0.0, 0.0],
+            &[true, true],
+            &[1.0, 2.0],
+            &[1.0, 1.0],
+            &[0.0, 0.0],
+        );
+        assert_eq!(raised.sizes(), &[100.0, 200.0], "a fill with grow=2 takes two shares");
+    }
+
+    /// `shrink=0` holds the size it asked for while its sibling gives way — the "fixed sidebar in a
+    /// cramped row" case, which had no spelling before.
+    #[test]
+    fn a_zero_shrink_item_holds_while_its_sibling_gives_way() {
+        let plan = allocate(
+            220.0,
+            &[160.0, 160.0],
+            &[false, false],
+            &[0.0, 0.0],
+            &[0.0, 1.0],
+            &[0.0, 0.0],
+        );
+        assert_eq!(plan.sizes(), &[160.0, 60.0]);
+    }
+
+    /// A non-growable item takes nothing even when there is room: `grow` is a request, not a hint.
+    #[test]
+    fn a_zero_grow_item_takes_no_free_space() {
+        let plan = allocate(
+            500.0,
+            &[100.0, 0.0],
+            &[false, false],
+            &[0.0, 0.0],
+            &[1.0, 1.0],
+            &[0.0, 0.0],
+        );
+        assert_eq!(plan.sizes(), &[100.0, 0.0]);
+    }
 }

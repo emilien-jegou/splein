@@ -78,6 +78,8 @@ pub struct GroupElement {
     pub layout: LayoutConfig,
     pub margin: Margin,
     pub padding: Padding,
+    /// Shrink, grow and the four bounds — stored here and handed to the node as `CoreProps::flex`.
+    pub flex: Flex,
     pub clip: bool,
     /// The cursor this group asks for, or `None` to inherit from an ancestor.
     pub cursor: Option<riode_core::input::CursorIcon>,
@@ -696,6 +698,7 @@ impl GroupElement {
             core: CoreProps {
                 z: visuals.z,
                 margin: self.margin,
+                flex: self.flex,
             },
             width: visuals.width,
             height: visuals.height,

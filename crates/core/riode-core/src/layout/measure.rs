@@ -217,6 +217,7 @@ fn compute_child_desired_inner(
 
     let node = arena.get(child_id);
     let (w_size, h_size) = (node.style.width, node.style.height);
+    let flex = node.style.flex();
 
     let needs_intrinsic_w = w_size.is_fit();
     let needs_intrinsic_h = h_size.is_fit();
@@ -230,8 +231,10 @@ fn compute_child_desired_inner(
         }
     };
 
+    // The bounds clamp the *desire*, so the parent distributes against the size the box will
+    // actually have, rather than splitting space for a box that then quietly resizes itself.
     DesiredSize {
-        width: resolve_desired_dimension(w_size, intrinsic.width, parent_width),
-        height: resolve_desired_dimension(h_size, intrinsic.height, parent_height),
+        width: flex.clamp_width(resolve_desired_dimension(w_size, intrinsic.width, parent_width)),
+        height: flex.clamp_height(resolve_desired_dimension(h_size, intrinsic.height, parent_height)),
     }
 }

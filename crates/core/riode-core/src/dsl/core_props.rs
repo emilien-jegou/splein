@@ -1,6 +1,6 @@
 // Responsibility: Canonical storage and blanket fluent modifiers for universal engine element primitives.
 
-use crate::foundation::{Margin, ZIndex};
+use crate::foundation::{Flex, Margin, ZIndex};
 use crate::tree::LayoutNode;
 
 /// Universal layout and depth attributes common to every element in the engine.
@@ -8,18 +8,27 @@ use crate::tree::LayoutNode;
 pub struct CoreProps {
     pub z: i32,
     pub margin: Margin,
+    /// Shrink, grow and the four bounds: how this box competes for its parent's free space.
+    pub flex: Flex,
 }
 
 impl CoreProps {
     pub const ZERO: Self = Self {
         z: 0,
         margin: Margin::ZERO,
+        flex: Flex::DEFAULT,
     };
 
     #[inline(always)]
     pub fn apply_to_node(&self, node: &mut LayoutNode) {
         node.style.margin = self.margin;
         node.style.z_index = ZIndex::from(self.z);
+        node.style.shrink = self.flex.shrink;
+        node.style.grow = self.flex.grow;
+        node.style.min_width = self.flex.min_width;
+        node.style.max_width = self.flex.max_width;
+        node.style.min_height = self.flex.min_height;
+        node.style.max_height = self.flex.max_height;
     }
 }
 
@@ -55,6 +64,45 @@ pub trait CoreElement: HasCoreProps + Sized {
     fn my(mut self, v: impl crate::dsl::prop::Px) -> Self {
         let p = self.core_props_mut();
         p.margin = p.margin.merged(Margin::y(v.px()));
+        self
+    }
+
+    /// How readily this box gives way when its line overflows. `0.0` holds the size it asked for.
+    #[inline(always)]
+    fn shrink(mut self, factor: impl crate::dsl::prop::Px) -> Self {
+        self.core_props_mut().flex.shrink = factor.px().max(0.0);
+        self
+    }
+
+    /// Share of the parent's main-axis free space. `fill` counts as `1`, so two `fill`s split
+    /// evenly and `grow=1` beside `grow=2` splits one to two.
+    #[inline(always)]
+    fn grow(mut self, weight: impl crate::dsl::prop::Px) -> Self {
+        self.core_props_mut().flex.grow = weight.px().max(0.0);
+        self
+    }
+
+    #[inline(always)]
+    fn min_w(mut self, px: impl crate::dsl::prop::Px) -> Self {
+        self.core_props_mut().flex.min_width = Some(px.px());
+        self
+    }
+
+    #[inline(always)]
+    fn max_w(mut self, px: impl crate::dsl::prop::Px) -> Self {
+        self.core_props_mut().flex.max_width = Some(px.px());
+        self
+    }
+
+    #[inline(always)]
+    fn min_h(mut self, px: impl crate::dsl::prop::Px) -> Self {
+        self.core_props_mut().flex.min_height = Some(px.px());
+        self
+    }
+
+    #[inline(always)]
+    fn max_h(mut self, px: impl crate::dsl::prop::Px) -> Self {
+        self.core_props_mut().flex.max_height = Some(px.px());
         self
     }
 }

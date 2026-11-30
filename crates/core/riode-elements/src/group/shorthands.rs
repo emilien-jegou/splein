@@ -321,6 +321,33 @@ impl GroupElement {
         self.padding = self.padding.merged(Padding::right(v.px()));
         self
     }
+    /// How readily this row gives way when its line overflows. `0` holds the size it asked for.
+    pub fn shrink(mut self, factor: impl riode_core::dsl::prop::Px) -> Self {
+        self.flex.shrink = factor.px().max(0.0);
+        self
+    }
+    /// Share of the parent's main-axis free space: `fill` is a weight of 1, so `grow=1` beside
+    /// `grow=2` splits one to two.
+    pub fn grow(mut self, weight: impl riode_core::dsl::prop::Px) -> Self {
+        self.flex.grow = weight.px().max(0.0);
+        self
+    }
+    pub fn min_w(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
+        self.flex.min_width = Some(px.px());
+        self
+    }
+    pub fn max_w(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
+        self.flex.max_width = Some(px.px());
+        self
+    }
+    pub fn min_h(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
+        self.flex.min_height = Some(px.px());
+        self
+    }
+    pub fn max_h(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
+        self.flex.max_height = Some(px.px());
+        self
+    }
     pub fn m(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
         self.margin = self.margin.merged(Margin::all(v.px()));
         self

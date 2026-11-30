@@ -1,6 +1,6 @@
 // Single responsibility: Immutable styling intent and layout constraints for retained nodes.
 
-use crate::foundation::{Anchor, LayerPaint, LayoutConfig, Margin, Padding, Size, ZIndex};
+use crate::foundation::{Anchor, Flex, LayerPaint, LayoutConfig, Margin, Padding, Size, ZIndex};
 use crate::input::{CursorIcon, HitTest};
 
 /// Declared styling specification and layout constraints on a tree node.
@@ -11,7 +11,14 @@ pub struct NodeStyle {
     pub layout: LayoutConfig,
     pub margin: Margin,
     pub padding: Padding,
+    /// How readily this box gives way when its line overflows (`0.0` holds, `1.0` is the default).
     pub shrink: f32,
+    /// Share of the parent's main-axis free space. `Size::Fill` counts as `1.0`.
+    pub grow: f32,
+    pub min_width: Option<f32>,
+    pub max_width: Option<f32>,
+    pub min_height: Option<f32>,
+    pub max_height: Option<f32>,
     pub is_absolute: bool,
     pub clip: bool,
     /// Marks a clipped box as a scroll viewport: compile keeps (rather than
@@ -62,6 +69,11 @@ impl Default for NodeStyle {
             margin: Margin::ZERO,
             padding: Padding::ZERO,
             shrink: 1.0, // W3C Flexbox default
+            grow: 0.0,
+            min_width: None,
+            max_width: None,
+            min_height: None,
+            max_height: None,
             is_absolute: false,
             clip: false,
             scrollable: false,
@@ -75,6 +87,21 @@ impl Default for NodeStyle {
             aspect_ratio: None,
             hit_test: HitTest::Auto,
             cursor: None,
+        }
+    }
+}
+
+impl NodeStyle {
+    /// The five flex answers this box gives, as one value — what the allocator, the measure pass and
+    /// the rect clamp each need together.
+    pub fn flex(&self) -> Flex {
+        Flex {
+            shrink: self.shrink,
+            grow: self.grow,
+            min_width: self.min_width,
+            max_width: self.max_width,
+            min_height: self.min_height,
+            max_height: self.max_height,
         }
     }
 }

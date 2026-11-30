@@ -32,6 +32,16 @@ pub fn layout_node(arena: &mut TreeArena, node_id: NodeId, constraints: Constrai
 /// sibling churn, surviving even resizes). Unchanged slots keep the cache fast
 /// path; the mark fires only on actual change, so layout still reaches fixpoint.
 fn place_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRect) {
+    // The bounds win over the split. The *desire* is clamped in the measure pass, so the parent
+    // already distributed against a clamped size; this catches what allocation imposed afterwards —
+    // a `fill` handed more than its `max_w`, a line band shorter than its `min_h`.
+    let flex = arena.get(child).style.flex();
+    let rect = ResolvedRect::new(
+        rect.x,
+        rect.y,
+        flex.clamp_width(rect.width),
+        flex.clamp_height(rect.height),
+    );
     // A pure translation schedules nothing: children lay out against the
     // tight (w, h) below, which is unchanged, and the cached path still
     // refreshes absolute geometry (see below). Marking here used to dirty
@@ -143,6 +153,7 @@ struct AxisPrep {
     cross_offset: SmallVec<[f32; 8]>,
     desired_main: SmallVec<[f32; 8]>,
     is_fills: SmallVec<[bool; 8]>,
+    grows: SmallVec<[f32; 8]>,
     shrinks: SmallVec<[f32; 8]>,
     margins: SmallVec<[f32; 8]>,
     min_mains: SmallVec<[f32; 8]>,
@@ -162,6 +173,7 @@ fn prepare_axis(input: AxisInput<'_>) -> AxisPrep {
         cross_offset: SmallVec::with_capacity(normal.len()),
         desired_main: SmallVec::with_capacity(normal.len()),
         is_fills: SmallVec::with_capacity(normal.len()),
+        grows: SmallVec::with_capacity(normal.len()),
         shrinks: SmallVec::with_capacity(normal.len()),
         margins: SmallVec::with_capacity(normal.len()),
         min_mains: SmallVec::with_capacity(normal.len()),
@@ -204,6 +216,7 @@ fn prepare_axis(input: AxisInput<'_>) -> AxisPrep {
                 prep.desired_main.push(d.height + n.style.margin.vertical());
                 prep.is_fills
                     .push(n.style.height.is_fill() || n.style.height.is_fold());
+                prep.grows.push(n.style.grow);
                 prep.shrinks.push(n.style.shrink);
                 prep.margins.push(n.style.margin.vertical());
                 prep.min_mains.push(block_floor);
@@ -230,6 +243,7 @@ fn prepare_axis(input: AxisInput<'_>) -> AxisPrep {
                     .push(d.width + n.style.margin.horizontal());
                 prep.is_fills
                     .push(n.style.width.is_fill() || n.style.width.is_fold());
+                prep.grows.push(n.style.grow);
                 prep.shrinks.push(n.style.shrink);
                 prep.margins.push(n.style.margin.horizontal());
                 prep.min_mains.push(inline_floor);
@@ -277,6 +291,7 @@ fn place_single_line(
         &MainAxisItems {
             desired: &prep.desired_main,
             is_fill: &prep.is_fills,
+            grow: &prep.grows,
             shrink: &prep.shrinks,
             margins: &prep.margins,
             min_sizes: &prep.min_mains,
@@ -550,6 +565,7 @@ fn place_wrapped(
         normal,
         desired: &prep.desired_main,
         is_fill: &prep.is_fills,
+        grow: &prep.grows,
         shrink: &prep.shrinks,
         margins: &prep.margins,
         min_sizes: &prep.min_mains,
@@ -683,7 +699,22 @@ fn resolve_node_bounds(
     constraints: Constraints,
 ) -> (f32, f32) {
     let node = arena.get(node_id);
-    let (w_size, h_size) = (node.style.width, node.style.height);
+    let flex = node.style.flex();
+    // A box that asked for a share of the free space has no desire of its own on that axis, so a
+    // `Fit` axis behaves as `Fill` would: it takes the bound the parent gave it. Without this the
+    // intrinsic pass below overwrote the share with the content width (zero, for an empty box).
+    let (w_size, h_size) = (
+        if flex.takes_free_space(node.style.width.is_fit()) && node.style.width.is_fit() {
+            Size::Fill
+        } else {
+            node.style.width
+        },
+        if flex.takes_free_space(node.style.height.is_fill()) && node.style.height.is_fit() {
+            Size::Fill
+        } else {
+            node.style.height
+        },
+    );
 
     let (mut w, mut h) = (
         resolve_axis(w_size, constraints.max_width, constraints.is_tight_width()),
@@ -746,7 +777,12 @@ fn resolve_node_bounds(
         }
     }
 
-    (w.max(0.0), h.max(0.0))
+    // The bounds are the last word on this box's own size: they hold whatever intent, tight bound
+    // or aspect ratio produced it, so a `max_w` is never merely advisory.
+    (
+        flex.clamp_width(w.max(0.0)),
+        flex.clamp_height(h.max(0.0)),
+    )
 }
 
 /// Resolves one axis: a tight bound is already final, so intent must not be re-applied.
