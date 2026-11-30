@@ -1,0 +1,18 @@
+[package]
+name = "riode-toolkit-store"
+version = "0.1.0"
+edition = "2021"
+publish = true
+description = "Scoped, typed, reactive persistence for riode: persistent, session and cache"
+license = "OSL-3.0"
+
+[dependencies]
+riode-core = { path = "../../core/riode-core", version = "0.2.0" }
+riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true
