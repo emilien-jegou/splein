@@ -1,0 +1,133 @@
+// Responsibility: Audit that every conditional (`*_when`) group setter exists, and prove a false
+// condition leaves the layout alone.
+
+//! The schema marks a group property CONDITIONAL when it can be applied under a runtime condition.
+//! That promise is only kept if a `*_when` setter exists for the property, and nothing in the build
+//! notices when one is deleted — the attribute simply stops being accepted by the DSL, quietly. So
+//! every conditional setter is called here on one builder: removing one is a compile error.
+//!
+//! The second half is the other direction. A conditional setter that applied its argument
+//! unconditionally would pass the audit above and still be wrong, so a `never`-conditioned clip is
+//! read back out of the compiled scene and must push no scissor at all.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use riode_core::dsl::element::Element;
+use riode_core::dsl::IntoElement;
+use riode_core::foundation::{Anchor, FlowWrap, PhysAlign, Size, Transform};
+use riode_core::reactive::{Cx, ReactiveRuntime};
+use riode_core::runtime::Engine;
+use riode_core::scene::command::SceneCommand;
+use riode_elements::group::{group, GroupElement};
+use riode_elements::scroll::ScrollAxis;
+
+fn always() -> bool {
+    true
+}
+
+fn never() -> bool {
+    false
+}
+
+/// One call per schema-CONDITIONAL group property. `prop_when` is generic over user props, so it is
+/// not a schema property and is not enumerated here.
+fn every_conditional_setter() -> GroupElement {
+    group()
+        .w_when(always, Size::Fixed(320.0))
+        .h_when(always, Size::Fixed(180.0))
+        .x_when(always, 4.0)
+        .y_when(always, 8.0)
+        .z_when(always, 2)
+        .transform_when(always, Transform::from_translation(1.0, 0.0))
+        .visible_when(always, true)
+        .clip_when(always, true)
+        .is_overlay_when(always, true)
+        .absolute_when(always, true)
+        .anchor_when(always, Anchor::Center)
+        .aspect_ratio_when(always, 1.5)
+        .isolate_children_when(always, true)
+        .scroll_when(always, ScrollAxis::Vertical)
+        .scrollable_when(always, true)
+        .scroll_offset_x_when(always, 12.0)
+        .scroll_offset_y_when(always, 24.0)
+        .overscroll_when(always, 40.0)
+        .flow_wrap_when(always, FlowWrap::Wrap)
+        .col_when(always)
+        .row_when(always)
+        .align_when(always, PhysAlign::Center)
+        .align_h_when(always, PhysAlign::Between)
+        .align_v_when(always, PhysAlign::Stretch)
+        .gap_when(always, 6.0)
+        .gap_x_when(always, 6.0)
+        .gap_y_when(always, 6.0)
+        .p_when(always, 10.0)
+        .px_when(always, 10.0)
+        .py_when(always, 10.0)
+        .pt_when(always, 10.0)
+        .pb_when(always, 10.0)
+        .pl_when(always, 10.0)
+        .pr_when(always, 10.0)
+        .m_when(always, 10.0)
+        .mx_when(always, 10.0)
+        .my_when(always, 10.0)
+        .mt_when(always, 10.0)
+        .mb_when(always, 10.0)
+        .ml_when(always, 10.0)
+        .mr_when(always, 10.0)
+}
+
+/// How many clips the compiled scene pushes for a group configured by `configure`.
+fn clip_pushes(condition: impl Fn() -> bool + 'static) -> usize {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let root: Element = cx.enter_keyed("root", || {
+        group()
+            .col()
+            .w(Size::Fixed(240.0))
+            .h(Size::Fixed(120.0))
+            .child(
+                group()
+                    .w(Size::Fixed(200.0))
+                    .h(Size::Fixed(40.0))
+                    .clip_when(condition, true)
+                    .into_element(),
+            )
+            .into_element()
+    });
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 240, 120);
+    runtime.borrow_mut().end_build_window(true);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    let mut count = 0;
+    for chunk in engine.scene().chunks.iter() {
+        for command in chunk.commands.iter() {
+            if matches!(command, SceneCommand::PushClip { .. }) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+#[test]
+fn every_schema_conditional_group_property_has_a_when_setter() {
+    let mut element = every_conditional_setter();
+    element = element.visible_when(never, false);
+    let _ = element.into_element();
+}
+
+#[test]
+fn a_false_condition_leaves_the_layout_alone() {
+    assert_eq!(
+        clip_pushes(always),
+        1,
+        "a true condition has to reach the layout"
+    );
+    assert_eq!(
+        clip_pushes(never),
+        0,
+        "a false condition has to be inert, or every `*_when` is a lie"
+    );
+}
