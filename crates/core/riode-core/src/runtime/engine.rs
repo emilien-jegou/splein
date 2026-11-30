@@ -107,7 +107,7 @@ impl Engine {
         // The root's key has to be registered here as well as on re-mount, or a keyed root
         // would be unreachable from every key-based lookup while its own subtree worked.
         arena.bind_key(root_key, root_id);
-        Self {
+        let engine = Self {
             scheduler: FrameScheduler::new(arena, router, runtime, root_id),
             scene: Scene::new(),
             logical_size: (width.max(1), height.max(1)),
@@ -126,7 +126,10 @@ impl Engine {
             last_frame_error: None,
             hot_reload: HotReload::new(),
             staged_reload_error: None,
-        }
+        };
+        // The window exists before the first frame, so a view's first build already reads it.
+        engine.publish_viewport();
+        engine
     }
 
     /// Constructs an engine instance with a fresh reactive runtime.
@@ -157,6 +160,30 @@ impl Engine {
     #[inline(always)]
     pub fn logical_size(&self) -> (u32, u32) {
         self.logical_size
+    }
+
+    /// Hands a queued `clip.write(…)` to the router, which is what syncs it to the OS.
+    ///
+    /// Before the frame's own input, so a copy the view asked for last frame is already in the
+    /// clipboard when this frame's paste handler runs.
+    fn drain_clipboard_queue(&mut self) {
+        let queued = { self.scheduler.runtime.borrow_mut().take_clipboard() };
+        if let Some(text) = queued {
+            self.pointer.router_mut().set_clipboard(text);
+        }
+    }
+
+    /// Tells the runtime what window it is laying out in, so `use_window_size()` answers.
+    ///
+    /// The write happens after the borrow: a `Signal::write` re-enters the runtime, so setting the
+    /// value inside `note_viewport`'s borrow would panic on the first resize.
+    fn publish_viewport(&self) {
+        let (w, h) = self.logical_size;
+        let viewport = crate::foundation::Viewport::new(w as f32, h as f32, self.scale_factor);
+        let signal = { self.scheduler.runtime.borrow_mut().note_viewport(viewport) };
+        if let Some(signal) = signal {
+            signal.set(viewport);
+        }
     }
 
     /// Frame ID that the next call to [`Engine::frame`] will produce.
@@ -190,6 +217,7 @@ impl Engine {
         };
         if (next - self.scale_factor).abs() > f32::EPSILON {
             self.scale_factor = next;
+            self.publish_viewport();
             // Cached device-space geometry and the retained canvas are stale
             // at the new ratio.
             let (w, h) = self.logical_size;
@@ -252,6 +280,7 @@ impl Engine {
         }
         let (ow, oh) = self.logical_size;
         self.logical_size = (nw, nh);
+        self.publish_viewport();
         // A size change starts the resize window: content measures against
         // nearby widths for the next few frames, during which nearby-bucket
         // reuse replaces cold reshapes.
@@ -597,6 +626,7 @@ impl Engine {
         let _frame_trace = crate::runtime::frame_trace::enter(self.frame_counter);
         let _frame_profile = crate::runtime::frame_profile::enter(self.frame_counter);
 
+        self.drain_clipboard_queue();
         let context = self.begin_frame();
         self.pump_input_and_damage();
         let (stats, diagnostics) = self.run_passes(&context);

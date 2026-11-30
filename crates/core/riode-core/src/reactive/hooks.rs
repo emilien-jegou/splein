@@ -13,6 +13,7 @@ use crate::reactive::readable::Readable;
 use crate::reactive::runtime::ReactiveRuntime;
 use crate::reactive::scope_identity::ScopeIdentity;
 use crate::reactive::signal::Signal;
+use crate::foundation::Viewport;
 use crate::reactive::ticker::Ticker;
 
 thread_local! {
@@ -244,6 +245,22 @@ impl Cx {
     /// Derives a memoized signal computed from other signals.
     pub fn computed<T: Clone + 'static>(&self, compute: impl Fn() -> T + 'static) -> Computed<T> {
         Computed::new(self.0.borrow().runtime.clone(), compute)
+    }
+
+    /// The window's own geometry, as one signal the engine writes on every size or density change.
+    ///
+    /// Created on first use and installed on the runtime, which is how the engine finds it: the
+    /// engine's next `resize` writes whichever signal the runtime carries, so a view that asks late
+    /// still gets the current window and every change after it.
+    pub fn window_size(&self) -> Signal<Viewport> {
+        let runtime = self.0.borrow().runtime.clone();
+        if let Some(existing) = runtime.borrow().viewport_slot() {
+            return existing;
+        }
+        let current = runtime.borrow().viewport();
+        let out = Signal::new(runtime.clone(), current);
+        runtime.borrow_mut().set_viewport_signal(out);
+        out
     }
 
     /// Signal holding monotonic seconds, advanced once per frame and shared per app.
@@ -490,6 +507,39 @@ impl Ticker for Timer {
             "use_timeout"
         }
     }
+}
+
+/// A clipboard handle: `clip.write("…")` copies text the way `Ctrl+C` would.
+///
+/// The write is queued, not immediate: the router owns the clipboard and syncs it to the OS after
+/// each frame, and a view cannot borrow either. Queuing keeps that ownership where it is while
+/// making the one thing a view needs — "copy this" — a method call.
+#[derive(Clone)]
+pub struct Clipboard {
+    runtime: Rc<RefCell<ReactiveRuntime>>,
+}
+
+impl Clipboard {
+    /// Queues `text` for the system clipboard.
+    pub fn write(&self, text: impl Into<String>) {
+        self.runtime.borrow_mut().write_clipboard(text.into());
+    }
+}
+
+/// The clipboard, for a copy button that has no selection to copy.
+pub fn use_clipboard() -> Clipboard {
+    let cx = Cx::expect_current();
+    let runtime = Rc::clone(&cx.0.borrow().runtime);
+    Clipboard { runtime }
+}
+
+/// The window's geometry: logical size, device-pixel ratio, and the band the platform reserves.
+///
+/// One signal rather than four hooks, because the four are read at the same moment and from the
+/// same fact — and because a responsive decision that read two of them from two signals could see
+/// the pair torn between two frames.
+pub fn use_window_size() -> Signal<Viewport> {
+    Cx::expect_current().window_size()
 }
 
 /// Signal of monotonic seconds, driven by the frame clock.

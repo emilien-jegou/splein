@@ -120,6 +120,18 @@ pub struct ReactiveRuntime {
     /// registrations stay untracked and the non-reload paths behave exactly as before.
     build_tag: Option<u64>,
     frame_seconds: f32,
+    /// The window this runtime is laying out in, written by the engine on every size or density
+    /// change. A plain value as well as a signal, because the signal only exists once a view asked
+    /// for one, and a late reader must not see zero.
+    viewport: crate::foundation::Viewport,
+    /// What `use_window_size()` hands out, created on first use and written by the engine with it.
+    viewport_signal: Option<crate::reactive::Signal<crate::foundation::Viewport>>,
+    /// A clipboard write a view asked for, waiting for the next frame.
+    ///
+    /// The router owns the clipboard and syncs it to the OS after each frame; a view cannot reach
+    /// either. So the write is queued here and the engine hands it over at the top of the frame —
+    /// the same shape as the queued wheel events, and for the same reason.
+    clipboard_out: Option<String>,
     /// Motion hand-off attached to the next write of each signal, consumed once.
     ///
     /// The reactive graph stores this as an opaque number and never interprets it: only a
@@ -255,6 +267,9 @@ impl ReactiveRuntime {
             build_depth: 0,
             build_tag: None,
             frame_seconds: 0.0,
+            viewport: crate::foundation::Viewport::ZERO,
+            viewport_signal: None,
+            clipboard_out: None,
             motion_handoff: FxHashMap::default(),
             hook_states: FxHashMap::default(),
             keyed_hook_states: FxHashMap::default(),
@@ -598,6 +613,49 @@ impl ReactiveRuntime {
     /// Monotonic seconds advanced by the last `tick`, for components that need wall time.
     pub fn frame_seconds(&self) -> f32 {
         self.frame_seconds
+    }
+
+    /// Queues `text` for the clipboard, to be handed to the router at the top of the next frame.
+    pub fn write_clipboard(&mut self, text: String) {
+        self.clipboard_out = Some(text);
+    }
+
+    /// Takes the queued clipboard write, if a view left one.
+    pub fn take_clipboard(&mut self) -> Option<String> {
+        self.clipboard_out.take()
+    }
+
+    /// The window this runtime lays out in.
+    pub fn viewport(&self) -> crate::foundation::Viewport {
+        self.viewport
+    }
+
+    /// Records a new window and returns the signal to write, if a view is already reading one.
+    ///
+    /// The caller writes the signal *after* this borrow is released: a `Signal::write` re-enters the
+    /// runtime, so a value set inside this borrow would panic. Returning the handle is what keeps
+    /// that ordering in one place instead of in every caller.
+    pub fn note_viewport(
+        &mut self,
+        viewport: crate::foundation::Viewport,
+    ) -> Option<crate::reactive::Signal<crate::foundation::Viewport>> {
+        self.viewport = viewport;
+        self.viewport_signal
+    }
+
+    /// The signal `use_window_size()` reads, created on first use.
+    pub fn viewport_slot(
+        &self,
+    ) -> Option<crate::reactive::Signal<crate::foundation::Viewport>> {
+        self.viewport_signal
+    }
+
+    /// Installs the signal a view asked for, so the engine's next window change reaches it.
+    pub fn set_viewport_signal(
+        &mut self,
+        signal: crate::reactive::Signal<crate::foundation::Viewport>,
+    ) {
+        self.viewport_signal = Some(signal);
     }
 
     /// Requests a frame without changing any state.
