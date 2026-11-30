@@ -106,6 +106,29 @@ fn max_w_caps_a_fill() {
     assert_eq!(width(&left), 120.0, "the cap wins over the split");
 }
 
+/// T1.19's gate: `w=clamp(280, "fill", 600)` is the same box as the three-prop spelling, and it
+/// reaches the node through the size prop rather than through `min_w`.
+#[test]
+fn a_clamp_is_the_same_box_as_three_props() {
+    let (engine_a, clamped, _) = row(
+        |_| group().w(riode_core::dsl::prop::clamp(120, "fill", 160)),
+        |_| group().w(Size::Fill),
+    );
+    let (engine_b, spelled, _) = row(
+        |_| group().w(Size::Fill).min_w(120).max_w(160),
+        |_| group().w(Size::Fill),
+    );
+    let box_a = clamped.rect().expect("laid out");
+    let box_b = spelled.rect().expect("laid out");
+    assert_eq!(box_a.width, 160.0, "the cap wins over the 200-px split");
+    assert_eq!((box_a.width, box_a.height), (box_b.width, box_b.height));
+    assert_eq!(
+        engine_a.scene().chunks.len(),
+        engine_b.scene().chunks.len(),
+        "the same box compiles to the same scene"
+    );
+}
+
 /// `min_w` keeps a box off the floor the line would otherwise push it to.
 #[test]
 fn min_w_raises_a_crushed_box() {

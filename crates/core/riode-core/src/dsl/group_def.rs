@@ -21,8 +21,8 @@ use std::rc::Rc;
 pub struct GroupDef {
     pub key: Option<Key>,
     pub core: CoreProps,
-    pub width: Option<Size>,
-    pub height: Option<Size>,
+    pub width: Option<Sizing>,
+    pub height: Option<Sizing>,
     pub transform: Transform,
     pub paint: LayerPaint,
     pub layout: LayoutConfig,
@@ -66,12 +66,6 @@ impl GroupDef {
     /// definition (bindings, segments, handlers) on EVERY re-render.
     fn apply_style(&self, node: &mut LayoutNode) {
         node.state.core.presence = self.presence;
-        if let Some(w) = self.width {
-            node.style.width = w;
-        }
-        if let Some(h) = self.height {
-            node.style.height = h;
-        }
         node.state.core.declared_transform = self.transform;
         node.transform = self.transform;
         node.style.layout = self.layout;
@@ -88,6 +82,14 @@ impl GroupDef {
         node.style.cursor = self.cursor;
         node.style.paint = self.paint.clone();
         self.core.apply_to_node(node);
+        // A `clamp(...)` bound is the more specific of the two statements, so it lands last:
+        // `w=clamp(280, "fill", 600)` and `w="fill" min_w=280 max_w=600` reach the same three fields,
+        // and `apply_to_node` clearing them to `None` cannot erase a bound the size prop declared.
+        for (sizing, is_width) in [(self.width, true), (self.height, false)] {
+            if let Some(sizing) = sizing {
+                crate::dsl::prop::apply_sizing(&mut node.style, is_width, sizing);
+            }
+        }
     }
 
     pub fn reconcile(
@@ -188,7 +190,7 @@ impl GroupDef {
                     .push_observer(Observer::Subscriber(sub));
             }
             let b = n.state.core.bindings.clone();
-            let _ = b.update_layout(&mut n.style.width, &mut n.style.height);
+            let _ = b.update_layout(&mut n.style);
             let _ = b.update_group_layout(&mut GroupLayoutTarget {
                 margin: &mut n.style.margin,
                 padding: &mut n.style.padding,

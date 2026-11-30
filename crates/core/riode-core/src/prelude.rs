@@ -9,6 +9,7 @@ pub use crate::dsl::{
     ApplyGroupProp, Component, Element, ExposedAttribute, GroupViewProp, IntoElement, LeafBuilder,
     LeafProps, Provider,
 };
+pub use crate::dsl::prop::clamp;
 pub use crate::foundation::content::ImageFit;
 pub use crate::foundation::*;
 pub use crate::hot_reload::*;

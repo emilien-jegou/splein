@@ -95,8 +95,10 @@ impl ImageElement {
         if let Some(source) = &self.source {
             if self.props.width.is_none() && self.props.height.is_none() {
                 let (w, h) = (source.width as f32, source.height as f32);
-                self.props.width = Some(riode_core::foundation::Size::fixed(w));
-                self.props.height = Some(riode_core::foundation::Size::fixed(h));
+                self.props.width =
+                    Some(riode_core::foundation::Sizing::of(riode_core::foundation::Size::fixed(w)));
+                self.props.height =
+                    Some(riode_core::foundation::Sizing::of(riode_core::foundation::Size::fixed(h)));
             }
         }
         let config = ImageConfig {

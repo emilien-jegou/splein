@@ -6,7 +6,7 @@ use crate::dsl::element::IntoElement;
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::leaf::{LeafBuilder, LeafProps};
 use crate::dsl::ExposedAttribute;
-use crate::foundation::{Size, ZIndex};
+use crate::foundation::{Size, Sizing, ZIndex};
 use crate::reactive::{Observer, ReactiveRuntime};
 use crate::tree::binding::{DynamicBindings, NodeBindings};
 use crate::tree::kind::LeafChange;
@@ -168,9 +168,20 @@ impl IntoElement for LeafDef {
 }
 
 fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra: DirtyFlags) {
+    let width = props.width.unwrap_or(Sizing::of(Size::Fit));
+    let height = props.height.unwrap_or(Sizing::of(Size::Fit));
+    let (w, min_w, max_w) = width.fold();
+    let (h, min_h, max_h) = height.fold();
     let node = arena.get(id);
-    let changed = node.style.width != props.width.unwrap_or(Size::Fit)
-        || node.style.height != props.height.unwrap_or(Size::Fit)
+    let declared_bound_moved = |current: Option<f32>, declared: Option<f32>| {
+        declared.is_some_and(|value| current != Some(value))
+    };
+    let changed = node.style.width != w
+        || node.style.height != h
+        || declared_bound_moved(node.style.min_width, min_w)
+        || declared_bound_moved(node.style.max_width, max_w)
+        || declared_bound_moved(node.style.min_height, min_h)
+        || declared_bound_moved(node.style.max_height, max_h)
         || node.style.aspect_ratio != props.aspect_ratio
         || node.style.padding != props.padding
         || node.style.anchor != props.anchor
@@ -181,8 +192,8 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
         || node.style.z_index != ZIndex::from(props.core.z);
 
     let node_mut = arena.get_mut(id);
-    node_mut.style.width = props.width.unwrap_or(Size::Fit);
-    node_mut.style.height = props.height.unwrap_or(Size::Fit);
+    node_mut.style.width = w;
+    node_mut.style.height = h;
     node_mut.style.aspect_ratio = props.aspect_ratio;
     node_mut.style.padding = props.padding;
     node_mut.style.anchor = props.anchor;
@@ -190,6 +201,10 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
     node_mut.style.is_overlay = props.is_overlay;
     node_mut.style.has_layer = props.has_layer;
     props.core.apply_to_node(node_mut);
+    // A `clamp(...)` bound is the more specific statement of the two, so it lands last: `w=clamp(..)`
+    // and `w=.. min_w=.. max_w=..` reach the same node.
+    crate::dsl::prop::apply_sizing(&mut node_mut.style, true, width);
+    crate::dsl::prop::apply_sizing(&mut node_mut.style, false, height);
 
     if changed || extra != DirtyFlags::NONE {
         arena.mark_dirty(

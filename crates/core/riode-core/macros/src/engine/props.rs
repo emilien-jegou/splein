@@ -344,7 +344,9 @@ pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> 
 type SetterDef = (&'static str, TokenStream2, fn(TokenStream2) -> TokenStream2);
 
 fn geometry_setter_defs() -> Vec<SetterDef> {
-    let size = quote! { impl ::riode::reactive::prop::IntoProp<::riode::prelude::Size> };
+    // `Sizing` rather than `Size`, so a surface element takes `w=clamp(280, "fill", 600)` like a
+    // group and a leaf do; `Size` and `f32` still convert into it.
+    let size = quote! { impl ::riode::reactive::prop::IntoProp<::riode::prelude::Sizing> };
     let px = quote! { impl ::riode::dsl::prop::Px };
     let f32_p = quote! { impl ::riode::reactive::prop::IntoProp<f32> };
     let i32_p = quote! { impl ::riode::reactive::prop::IntoProp<i32> };

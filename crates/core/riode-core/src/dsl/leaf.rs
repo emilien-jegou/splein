@@ -1,7 +1,7 @@
 // Responsibility: Shared layout and positioning property block for leaf elements.
 
 use crate::dsl::core_props::{CoreProps, HasCoreProps};
-use crate::foundation::{Anchor, AspectRatio, Key, Padding, Size};
+use crate::foundation::{Anchor, AspectRatio, Key, Padding, Size, Sizing};
 use crate::reactive::prop::{IntoProp, Prop};
 
 /// The outer layout properties every leaf element shares.
@@ -9,8 +9,8 @@ use crate::reactive::prop::{IntoProp, Prop};
 pub struct LeafProps {
     pub key: Option<Key>,
     pub core: CoreProps,
-    pub width: Option<Size>,
-    pub height: Option<Size>,
+    pub width: Option<Sizing>,
+    pub height: Option<Sizing>,
     pub aspect_ratio: Option<f32>,
     pub x: Option<f32>,
     pub y: Option<f32>,
@@ -43,19 +43,19 @@ pub trait LeafBuilder: HasCoreProps + Sized {
 
     fn size(mut self, w: f32, h: f32) -> Self {
         let p = self.leaf();
-        p.width = Some(Size::Fixed(w));
-        p.height = Some(Size::Fixed(h));
+        p.width = Some(Sizing::of(Size::Fixed(w)));
+        p.height = Some(Sizing::of(Size::Fixed(h)));
         self
     }
 
-    fn w(mut self, w: impl IntoProp<Size>) -> Self {
+    fn w(mut self, w: impl IntoProp<Sizing>) -> Self {
         if let Prop::Static(s) = w.into_prop() {
             self.leaf().width = Some(s);
         }
         self
     }
 
-    fn h(mut self, h: impl IntoProp<Size>) -> Self {
+    fn h(mut self, h: impl IntoProp<Sizing>) -> Self {
         if let Prop::Static(s) = h.into_prop() {
             self.leaf().height = Some(s);
         }

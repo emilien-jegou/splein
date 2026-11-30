@@ -137,3 +137,104 @@ impl From<&str> for AspectRatio {
 }
 
 crate::impl_from_string_via_str!(AspectRatio);
+
+/// A size with the bounds it must respect: what `w=clamp(280, "fill", 600)` produces.
+///
+/// One value rather than three props because the three are one decision — how big is this box —
+/// and because the fold is where the rule lives: the bounds are written onto the same style fields
+/// `min_w`/`max_w` write, so `w=clamp(280, "fill", 600)` and `w="fill" min_w=280 max_w=600` are the
+/// same box by construction rather than by agreement between two code paths.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Sizing {
+    pub min: Option<f32>,
+    pub size: Size,
+    pub max: Option<f32>,
+}
+
+impl Sizing {
+    /// A size with no bounds of its own.
+    pub const fn of(size: Size) -> Self {
+        Self {
+            min: None,
+            size,
+            max: None,
+        }
+    }
+
+    /// A size that is never below `min` and never above `max`.
+    pub const fn clamp(min: f32, size: Size, max: f32) -> Self {
+        Self {
+            min: Some(min),
+            size,
+            max: Some(max),
+        }
+    }
+
+    /// The three style answers this stands for: the intent, and the bounds it declares (if any).
+    ///
+    /// A bound that was not declared is `None` rather than a default, so a `Sizing` never overrides
+    /// a `min_w` prop that the caller wrote separately.
+    pub fn fold(self) -> (Size, Option<f32>, Option<f32>) {
+        (self.size, self.min, self.max)
+    }
+}
+
+impl From<Size> for Sizing {
+    fn from(size: Size) -> Self {
+        Self::of(size)
+    }
+}
+
+impl From<f32> for Sizing {
+    fn from(px: f32) -> Self {
+        Self::of(Size::Fixed(px))
+    }
+}
+
+impl From<i32> for Sizing {
+    fn from(px: i32) -> Self {
+        Self::of(Size::Fixed(px as f32))
+    }
+}
+
+impl From<u32> for Sizing {
+    fn from(px: u32) -> Self {
+        Self::of(Size::Fixed(px as f32))
+    }
+}
+
+impl From<&str> for Sizing {
+    fn from(s: &str) -> Self {
+        Self::of(Size::from(s))
+    }
+}
+
+impl From<String> for Sizing {
+    fn from(s: String) -> Self {
+        Self::of(Size::from(s.as_str()))
+    }
+}
+
+#[cfg(test)]
+mod sizing_tests {
+    use super::*;
+
+    /// The gate for T1.19: `clamp(280, "fill", 600)` is the same box as the three-prop spelling.
+    #[test]
+    fn a_clamp_is_the_same_box_as_three_props() {
+        let clamped = crate::dsl::prop::clamp(280, "fill", 600);
+        assert_eq!(clamped.fold(), (Size::Fill, Some(280.0), Some(600.0)));
+        let spelled = Sizing {
+            min: Some(280.0),
+            size: Size::Fill,
+            max: Some(600.0),
+        };
+        assert_eq!(clamped.fold(), spelled.fold());
+    }
+
+    #[test]
+    fn a_plain_size_declares_no_bounds() {
+        assert_eq!(Sizing::from(240.0).fold(), (Size::Fixed(240.0), None, None));
+        assert_eq!(Sizing::from("fill").fold(), (Size::Fill, None, None));
+    }
+}

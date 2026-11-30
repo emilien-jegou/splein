@@ -1,8 +1,9 @@
 // Responsibility: Dynamic property evaluation closures on a layout node.
 
 use crate::foundation::{
-    Anchor, LayerPaint, LayoutConfig, LayoutPresence, Margin, Padding, Size, Transform,
+    Anchor, LayerPaint, LayoutConfig, LayoutPresence, Margin, Padding, Sizing, Transform,
 };
+use crate::tree::style::NodeStyle;
 use std::any::Any;
 use std::rc::Rc;
 
@@ -12,8 +13,8 @@ pub type PrimitivePaint = Rc<dyn Fn(&mut dyn Any) -> bool>;
 
 #[derive(Default, Clone)]
 pub struct DynamicBindings {
-    pub width: Option<Rc<dyn Fn() -> Size>>,
-    pub height: Option<Rc<dyn Fn() -> Size>>,
+    pub width: Option<Rc<dyn Fn() -> Sizing>>,
+    pub height: Option<Rc<dyn Fn() -> Sizing>>,
     pub content: Option<Rc<dyn Fn() -> String>>,
     /// Leaf-owned reactive bindings. Core passes the erased primitive state
     /// through unchanged; each leaf implementation downcasts its own config.
@@ -137,25 +138,25 @@ impl NodeBindings {
         }
     }
 
-    pub fn update_layout(&self, width: &mut Size, height: &mut Size) -> bool {
+    /// Writes the dynamic size bindings into a node's style, bounds included.
+    ///
+    /// Takes the style rather than two size slots because a `Sizing` carries its bounds: a
+    /// `w={sig}` bound to a `clamp(...)` has to land its `min_w`/`max_w` too, or a bound would
+    /// track the signal while its bounds stayed frozen at whatever the first frame computed.
+    pub fn update_layout(&self, style: &mut NodeStyle) -> bool {
         let b = match &self.inner {
             Some(b) => b,
             None => return false,
         };
         let mut changed = false;
-        if let Some(w) = &b.width {
-            let f = w();
-            if *width != f {
-                *width = f;
-                changed = true;
-            }
-        }
-        if let Some(h) = &b.height {
-            let f = h();
-            if *height != f {
-                *height = f;
-                changed = true;
-            }
+        for (binding, target) in [
+            (b.width.as_ref(), SizeTarget::Width),
+            (b.height.as_ref(), SizeTarget::Height),
+        ] {
+            let Some(binding) = binding else { continue };
+            let before = style.clone();
+            crate::dsl::prop::apply_sizing(style, matches!(target, SizeTarget::Width), binding());
+            changed |= before != *style;
         }
         changed
     }
@@ -318,4 +319,11 @@ impl NodeBindings {
         }
         false
     }
+}
+
+/// Which axis a size binding writes, so the width and height arms cannot be swapped by a copy error.
+#[derive(Copy, Clone)]
+enum SizeTarget {
+    Width,
+    Height,
 }

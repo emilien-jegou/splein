@@ -224,8 +224,7 @@ impl FrameScheduler {
 
             if flags.contains(DirtyFlags::MEASURE) || flags.contains(DirtyFlags::LAYOUT) {
                 let n = self.arena.get_mut(node);
-                let layout_changed =
-                    bindings.update_layout(&mut n.style.width, &mut n.style.height);
+                let layout_changed = bindings.update_layout(&mut n.style);
                 let group_layout_changed = bindings.update_group_layout(&mut GroupLayoutTarget {
                     margin: &mut n.style.margin,
                     padding: &mut n.style.padding,

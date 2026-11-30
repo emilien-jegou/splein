@@ -67,8 +67,8 @@ fn apply_prop_entries(entries: &[GroupPropEntry], paint: &mut LayerPaint) {
 #[derive(Clone, Default)]
 pub struct GroupElement {
     pub key: Option<Key>,
-    pub width: Option<Prop<Size>>,
-    pub height: Option<Prop<Size>>,
+    pub width: Option<Prop<Sizing>>,
+    pub height: Option<Prop<Sizing>>,
     pub transform: Option<Prop<Transform>>,
     pub shape: Option<Prop<ShapeContainer>>,
     pub underlay: Option<Prop<Chain>>,
@@ -91,8 +91,8 @@ pub struct GroupElement {
     pub z_index: Option<Prop<i32>>,
     pub presence: Option<Prop<LayoutPresence>>,
     conditional_visibility: Conditional<bool>,
-    conditional_width: Conditional<Size>,
-    conditional_height: Conditional<Size>,
+    conditional_width: Conditional<Sizing>,
+    conditional_height: Conditional<Sizing>,
     conditional_z_index: Conditional<i32>,
     conditional_transform: Conditional<Transform>,
     pub x: Option<Prop<f32>>,
@@ -127,10 +127,10 @@ pub fn build() -> GroupElement {
 struct VisualProps {
     z: i32,
     dyn_z: Option<Rc<dyn Fn() -> i32>>,
-    width: Option<Size>,
-    dyn_w: Option<Rc<dyn Fn() -> Size>>,
-    height: Option<Size>,
-    dyn_h: Option<Rc<dyn Fn() -> Size>>,
+    width: Option<Sizing>,
+    dyn_w: Option<Rc<dyn Fn() -> Sizing>>,
+    height: Option<Sizing>,
+    dyn_h: Option<Rc<dyn Fn() -> Sizing>>,
     transform: Transform,
     dyn_tf: Option<Rc<dyn Fn() -> Transform>>,
     presence: LayoutPresence,
@@ -287,11 +287,11 @@ impl GroupElement {
         self.key = Some(k.into());
         self
     }
-    pub fn w<P: IntoProp<Size>>(mut self, p: P) -> Self {
+    pub fn w<P: IntoProp<Sizing>>(mut self, p: P) -> Self {
         self.width = Some(p.into_prop());
         self
     }
-    pub fn h<P: IntoProp<Size>>(mut self, p: P) -> Self {
+    pub fn h<P: IntoProp<Sizing>>(mut self, p: P) -> Self {
         self.height = Some(p.into_prop());
         self
     }
@@ -299,7 +299,7 @@ impl GroupElement {
     pub fn w_when(
         mut self,
         condition: impl Fn() -> bool + 'static,
-        width: impl IntoProp<Size>,
+        width: impl IntoProp<Sizing>,
     ) -> Self {
         self.conditional_width
             .push((Rc::new(condition), width.into_prop()));
@@ -309,7 +309,7 @@ impl GroupElement {
     pub fn h_when(
         mut self,
         condition: impl Fn() -> bool + 'static,
-        height: impl IntoProp<Size>,
+        height: impl IntoProp<Sizing>,
     ) -> Self {
         self.conditional_height
             .push((Rc::new(condition), height.into_prop()));
@@ -727,9 +727,16 @@ impl GroupElement {
 
     fn resolve_visuals(&self) -> VisualProps {
         let (z, dyn_z) = resolve_prop(self.z_index.clone(), &self.conditional_z_index, 0);
-        let (width, dyn_w) = resolve_prop(self.width.clone(), &self.conditional_width, Size::Fit);
-        let (height, dyn_h) =
-            resolve_prop(self.height.clone(), &self.conditional_height, Size::Fit);
+        let (width, dyn_w) = resolve_prop(
+            self.width.clone(),
+            &self.conditional_width,
+            Sizing::of(Size::Fit),
+        );
+        let (height, dyn_h) = resolve_prop(
+            self.height.clone(),
+            &self.conditional_height,
+            Sizing::of(Size::Fit),
+        );
         let (transform, dyn_tf) = resolve_prop(
             self.transform.clone(),
             &self.conditional_transform,

@@ -3,7 +3,7 @@
 use crate::dsl::core_props::CoreProps;
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::reconciler::evaluate_prop;
-use crate::foundation::{Anchor, Key, LayoutPresence, Margin, Size, Transform, ZIndex};
+use crate::foundation::{Anchor, Key, LayoutPresence, Margin, Sizing, Transform, ZIndex};
 use crate::input::{
     ClickInfo, DragInfo, HandlerSet, HoverInfo, KeyEvent, NodeHandlers, PointerEvent, Propagation,
     WheelInfo,
@@ -17,8 +17,8 @@ use std::rc::Rc;
 
 #[derive(Default, Clone)]
 pub struct SurfaceProps {
-    pub width: Option<Prop<Size>>,
-    pub height: Option<Prop<Size>>,
+    pub width: Option<Prop<Sizing>>,
+    pub height: Option<Prop<Sizing>>,
     pub margin: Option<Margin>,
     pub x: Option<Prop<f32>>,
     pub y: Option<Prop<f32>>,
@@ -192,6 +192,8 @@ impl ElementNode for SurfaceElement {
             .cloned()
             .unwrap_or_default();
         let mut pose = store.pose.clone().unwrap_or_default();
+        // A `Sizing` binding keeps its bounds: `w={sig}` where the signal carries a `clamp(...)`
+        // has to move its `min_w`/`max_w` with it, not just the size.
         if let Some(c) = p.width.as_ref().and_then(Prop::dynamic_closure) {
             store.width = Some(c);
         }
@@ -214,11 +216,15 @@ impl ElementNode for SurfaceElement {
         arena.get_mut(id).state.core.bindings = NodeBindings::from_store(store);
 
         let node = arena.get_mut(id);
-        if let Some(w) = evaluate_prop(&p.width, m_sub, runtime) {
-            node.style.width = w;
-        }
-        if let Some(h) = evaluate_prop(&p.height, m_sub, runtime) {
-            node.style.height = h;
+        // The bounds land with the size: a static `clamp(..)` on a surface element and a signal
+        // carrying one both reach the same three fields.
+        for (sizing, is_width) in [
+            (evaluate_prop(&p.width, m_sub, runtime), true),
+            (evaluate_prop(&p.height, m_sub, runtime), false),
+        ] {
+            if let Some(sizing) = sizing {
+                crate::dsl::prop::apply_sizing(&mut node.style, is_width, sizing);
+            }
         }
         if let Some(presence) = evaluate_prop(&p.presence, m_sub, runtime) {
             node.state.core.presence = presence;

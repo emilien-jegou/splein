@@ -2,7 +2,7 @@
 
 use crate::foundation::{
     Alignment, BlendMode, Chain, Color, Direction, Distribution, Gap, Geo, GeoFn, LayoutPresence,
-    Margin, Pass, ShapeContainer, Size, Transform,
+    Margin, Pass, ShapeContainer, Size, Sizing, Transform,
 };
 use crate::reactive::computed::Computed;
 pub use crate::reactive::prop::{IntoProp, Prop};
@@ -18,6 +18,25 @@ impl IntoProp<Size> for f32 {
         Prop::Static(Size::Fixed(self))
     }
 }
+
+impl IntoProp<Sizing> for Sizing {
+    fn into_prop(self) -> Prop<Sizing> {
+        Prop::Static(self)
+    }
+}
+
+impl IntoProp<Sizing> for Size {
+    fn into_prop(self) -> Prop<Sizing> {
+        Prop::Static(Sizing::of(self))
+    }
+}
+
+impl IntoProp<Sizing> for f32 {
+    fn into_prop(self) -> Prop<Sizing> {
+        Prop::Static(Sizing::of(Size::Fixed(self)))
+    }
+}
+
 impl IntoProp<Transform> for Transform {
     fn into_prop(self) -> Prop<Transform> {
         Prop::Static(self)
@@ -41,6 +60,18 @@ impl IntoProp<Size> for Computed<f32> {
     }
 }
 
+impl IntoProp<Sizing> for Signal<f32> {
+    fn into_prop(self) -> Prop<Sizing> {
+        Prop::Dynamic(std::rc::Rc::new(move || Sizing::of(Size::Fixed(self.get()))))
+    }
+}
+
+impl IntoProp<Sizing> for Computed<f32> {
+    fn into_prop(self) -> Prop<Sizing> {
+        Prop::Dynamic(std::rc::Rc::new(move || Sizing::of(Size::Fixed(self.get()))))
+    }
+}
+
 macro_rules! impl_str_prop {
     ($ty:ty) => {
         impl IntoProp<$ty> for &'static str {
@@ -58,6 +89,7 @@ macro_rules! impl_str_prop {
 
 impl_str_prop!(Color);
 impl_str_prop!(Size);
+impl_str_prop!(Sizing);
 impl_str_prop!(Gap);
 impl_str_prop!(Margin);
 impl_str_prop!(Direction);
@@ -81,6 +113,7 @@ macro_rules! impl_num_prop {
 
 impl_num_prop!(Color);
 impl_num_prop!(Size);
+impl_num_prop!(Sizing);
 impl_num_prop!(Gap);
 impl_num_prop!(Margin);
 
@@ -101,6 +134,46 @@ impl Px for f32 {
 }
 
 impl_px!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
+
+/// A size bounded on both sides: `w=clamp(280, "fill", 600)`.
+///
+/// This is a **function, not a grammar**. A string attribute can only be static, so a bound that
+/// moves stays three props; and a `clamp(` arm in the value parser would be the first grammar in the
+/// tree that evaluates, which is the reason `calc()` is refused. A non-literal attribute already
+/// lowers to an ordinary builder call, so this needs no parser support at all — the bounds take the
+/// same `Px` a spacing prop takes, so `280` and `280.0` both read.
+pub fn clamp(min: impl Px, size: impl Into<Size>, max: impl Px) -> Sizing {
+    Sizing::clamp(min.px(), size.into(), max.px())
+}
+
+/// Writes a size and the bounds it declares onto one axis's three style fields.
+///
+/// One home, because four call sites fold this value (a group's style, a leaf's, a surface element's,
+/// and the per-frame dynamic binding) and a bound written in one of them but not the others is a
+/// `max_w` that works in a builder and disappears in RSX. A bound that was *not* declared is left
+/// alone, so `min_w` written as its own prop still wins over a size that declares none.
+pub fn apply_sizing(style: &mut crate::tree::style::NodeStyle, is_width: bool, sizing: Sizing) {
+    let (size, min, max) = sizing.fold();
+    let (size_slot, min_slot, max_slot) = if is_width {
+        (
+            &mut style.width,
+            &mut style.min_width,
+            &mut style.max_width,
+        )
+    } else {
+        (
+            &mut style.height,
+            &mut style.min_height,
+            &mut style.max_height,
+        )
+    };
+    *size_slot = size;
+    for (slot, declared) in [(min_slot, min), (max_slot, max)] {
+        if declared.is_some() {
+            *slot = declared;
+        }
+    }
+}
 
 pub trait Count {
     fn count(self) -> u32;
