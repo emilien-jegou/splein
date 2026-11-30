@@ -16,6 +16,19 @@ pub fn size_property(name: &str) -> Option<SizeProperty> {
         .find(|property| property.name() == name)
 }
 
+/// Whether a property's value is a colour, and therefore whether its literal grammar is `color`.
+///
+/// The list is short because colour is: what it protects is the *integer* spelling, which never
+/// reaches the grammar (`fill=0x101014` lowers to `Color::from(0x101014)` and works). An integer
+/// above `0xFFFFFF` cannot mean what it looks like — `Color::from` reads 24 bits and forces
+/// `a = 1.0` — so the macro refuses it and names the string form instead.
+pub fn color_property(name: &str) -> bool {
+    matches!(
+        name,
+        "fill" | "color" | "text_color" | "caret_fill" | "selection_fill"
+    )
+}
+
 pub fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
     match (target, name) {
         ("g" | "group" | "text" | "img" | "image" | "svg", "width") => Some("w"),

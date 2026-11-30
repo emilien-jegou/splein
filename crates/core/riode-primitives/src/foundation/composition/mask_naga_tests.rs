@@ -1,9 +1,9 @@
 // Responsibility: Validates the WGSL the composer emits for a masked paint, in the phase that owns it.
 
-use super::imports::*;
-use super::naga_tests::card;
-use super::test_support;
-use super::{GroupPhase, compose_group, write_group_uniforms};
+use super::super::imports::*;
+use super::super::naga_tests::card;
+use super::super::test_support;
+use super::super::{GroupPhase, compose_group, write_group_uniforms};
 use riode::foundation::{Chain, LayerPaint, Mask, Pass};
 
 /// A paint cut four ways at once: every operator, and a feather on two stages.
@@ -65,7 +65,7 @@ fn a_mask_numbers_its_lanes_after_the_passes() {
     let mask = paint.mask.as_ref().expect("the paint carries a mask");
 
     // The lane the shader reads its first stage from is the byte offset the host writes it to.
-    let lane = super::masks::lane_offset(group.total_uniform_size, mask);
+    let lane = super::super::masks::lane_offset(group.total_uniform_size, mask);
     let mut buffer = vec![0u8; group.total_uniform_size];
     let written = write_group_uniforms(&paint, GroupPhase::Surface, 0, &Geo::default(), &mut buffer);
     assert_eq!(
@@ -75,7 +75,7 @@ fn a_mask_numbers_its_lanes_after_the_passes() {
     );
     assert_eq!(
         lane * 16,
-        group.total_uniform_size - super::masks::uniform_bytes(mask),
+        group.total_uniform_size - super::super::masks::uniform_bytes(mask),
         "the mask's first lane must follow the passes' lanes"
     );
     // And the stage bodies must be numbered after the passes, not from zero again.

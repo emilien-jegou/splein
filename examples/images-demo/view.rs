@@ -30,7 +30,7 @@ pub fn Page() -> GroupElement {
                 px=14.0
                 py=10.0
                 squircle=16.0
-                fill=0x18181BCC
+                fill="#18181BCC"
                 align_v="center"
                 align_h="center"
             >

@@ -1,5 +1,9 @@
 // Single responsibility: Solid fill shader stage conforming to the Section 3 RFC contract.
 
+mod gradient;
+
+pub use gradient::{Gradient, GRADIENT_WGSL, MAX_STOPS};
+
 mod imports {
     pub(super) use crate::foundation::uniform::write_lanes;
 }
@@ -37,16 +41,6 @@ impl Fill {
 
     pub fn solid(color: impl Into<Color>) -> Self {
         Self::new(color)
-    }
-
-    pub fn linear_gradient<I, C>(_angle_deg: f32, stops: I) -> Self
-    where
-        I: IntoIterator<Item = (f32, C)>,
-        C: Into<Color>,
-    {
-        let mut iter = stops.into_iter();
-        let color = iter.next().map(|(_, c)| c.into()).unwrap_or(Color::WHITE);
-        Self { color }
     }
 }
 

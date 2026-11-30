@@ -14,7 +14,40 @@ fn property_call(path: TokenStream2, key: &str, value: TokenStream2) -> TokenStr
     }
 }
 
+/// Refuses an integer colour that carries alpha it cannot carry.
+///
+/// `fill=0x18181BCC` reads as `#18181B` at full opacity: `Color::from(u32)` keeps 24 bits and
+/// forces `a = 1.0`, so the `CC` is painted as *blue*, not as alpha. The string grammar is the one
+/// spelling that can say alpha, so the integer form is refused where it is written rather than
+/// quietly flattened. Values up to `0xFFFFFF` are unambiguous and keep working.
+fn refuse_alpha_digit_color(key: &str, attr: &KeyedAttribute) -> syn::Result<()> {
+    if !riode_property_schema::color_property(key) {
+        return Ok(());
+    }
+    let Some(syn::Expr::Lit(syn::ExprLit {
+        lit: syn::Lit::Int(int),
+        ..
+    })) = crate::primitives::attr::attr_expr(attr)
+    else {
+        return Ok(());
+    };
+    let Ok(value) = int.base10_parse::<u64>() else {
+        return Ok(());
+    };
+    if value <= 0xFF_FFFF {
+        return Ok(());
+    }
+    Err(syn::Error::new(
+        int.span(),
+        format!(
+            "`{key}={value:#X}` drops its alpha: an integer colour keeps 24 bits. Write it as a \
+             string — `{key}=\"#{value:08X}\"` — or drop the last two digits."
+        ),
+    ))
+}
+
 pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Result<TokenStream2> {
+    refuse_alpha_digit_color(key, attr)?;
     if matches!(target, "g" | "group") {
         let has_group_syntax = riode_property_schema::group_literal_property(key);
         let is_string_literal = matches!(

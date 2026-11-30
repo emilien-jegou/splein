@@ -1,8 +1,8 @@
 // Responsibility: Validates the WGSL the engine's own solid pass emits, in every phase that can carry one.
 
-use super::imports::*;
-use super::test_support;
-use super::{compose_group, GroupPhase};
+use super::super::imports::*;
+use super::super::test_support;
+use super::super::{compose_group, GroupPhase};
 use riode::foundation::{default_selection_fill, Chain, LayerPaint, Pass, Solid};
 
 /// The engine's default selection band is the one material that must never fail to build: it exists

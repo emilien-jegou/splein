@@ -1,8 +1,8 @@
 // Responsibility: Validates the WGSL a floating outline emits, in every phase that can carry one.
 
-use super::imports::*;
-use super::test_support;
-use super::{compose_group, GroupPhase};
+use super::super::imports::*;
+use super::super::test_support;
+use super::super::{compose_group, GroupPhase};
 use riode::foundation::{Chain, LayerPaint, Pass};
 
 /// A focus ring is an edge hairline plus an outline floating a gap outside the box. It is also the
