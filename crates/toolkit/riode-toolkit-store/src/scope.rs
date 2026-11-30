@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 /// The web has two of these (`localStorage`, `sessionStorage`); this project
 /// needs the third because a hot reload is cheap and common here, so "state died
 /// because I edited my shell" is a bug class with no web equivalent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Scope {
     /// `$XDG_DATA_HOME/<shell>`: survives reload and restart, never evicted.
     Persistent,

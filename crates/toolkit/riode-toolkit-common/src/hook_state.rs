@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::reactive::hooks::{
-    current_scope, next_slot, no_scope, recall_value, remember_value,
+    current_scope, next_slot, no_scope, recall_value, remember_value, use_interval,
 };
 
 use crate::shared::Runtime;
@@ -50,4 +50,26 @@ pub fn use_cell<T: Clone + 'static>(initial: impl FnOnce() -> T) -> Rc<RefCell<T
     let cell = Rc::new(RefCell::new(initial()));
     remember_value(&scope, slot, &cell);
     cell
+}
+
+/// Runs `action` every `seconds`, registering the ticker once per component
+/// instance.
+///
+/// `use_interval` in core registers an untethered ticker: no hook slot, no
+/// teardown, no owner. Calling it straight from a body therefore adds a ticker on
+/// *every rebuild* — a settings view open all day ends up with hundreds, all
+/// firing, all waking the same readers. This wraps it in a hook-cell flag so a
+/// rebuild is a no-op.
+///
+/// The remaining leak is not fixable from here and is named rather than hidden: a
+/// component that unmounts leaves its ticker behind, because core owns no
+/// unregister for timers. Everything that arms through this function at least
+/// costs one ticker per instance instead of one per frame.
+pub fn use_interval_once(seconds: f32, action: impl Fn() + 'static) {
+    let armed = use_cell(|| false);
+    if *armed.borrow() {
+        return;
+    }
+    *armed.borrow_mut() = true;
+    use_interval(seconds, action);
 }

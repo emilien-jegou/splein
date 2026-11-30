@@ -8,10 +8,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use riode_core::reactive::hooks::{use_interval, use_signal};
+use riode_core::reactive::hooks::{use_effect, use_signal, Teardown};
 use riode_core::reactive::signal::Signal;
 
-use riode_toolkit_common::{clock_of, use_cell, use_runtime, ClockSlot};
+use riode_toolkit_common::{clock_of, use_cell, use_interval_once, use_runtime, ClockSlot};
 
 /// How often a hook polling `window` re-checks its deadline.
 ///
@@ -33,15 +33,21 @@ pub fn use_debounced<T: Clone + 'static>(source: &Signal<T>, window: Duration) -
     let pending: Rc<RefCell<Option<(T, Instant)>>> = use_cell(|| None);
 
     let source = *source;
-    {
-        let pending = Rc::clone(&pending);
-        let clock = clock.clone();
+    // In an effect, not straight from the body: `watch` adds a subscriber per
+    // call, so arming it per build stacks one per rebuild for the life of the
+    // view.
+    let watch_clock = clock.clone();
+    let watch_pending = Rc::clone(&pending);
+    use_effect(move || {
+        let pending = Rc::clone(&watch_pending);
+        let clock = watch_clock.clone();
         source.watch(move |value| {
             *pending.borrow_mut() = Some((value.clone(), clock.now()));
         });
-    }
+        Box::new(|| {}) as Teardown
+    });
 
-    use_interval(tick_of(window), move || {
+    use_interval_once(tick_of(window), move || {
         let due = pending
             .borrow()
             .as_ref()
@@ -68,9 +74,11 @@ pub fn use_throttled<T: Clone + 'static>(source: &Signal<T>, window: Duration) -
     let state: Rc<RefCell<(Option<Instant>, Option<T>)>> = use_cell(|| (None, None));
 
     let source = *source;
-    {
-        let state = Rc::clone(&state);
-        let clock = clock.clone();
+    let watch_clock = clock.clone();
+    let watch_state = Rc::clone(&state);
+    use_effect(move || {
+        let state = Rc::clone(&watch_state);
+        let clock = watch_clock.clone();
         source.watch(move |value| {
             let ready = match state.borrow().0 {
                 Some(last) => clock.elapsed_since(last) >= window,
@@ -83,9 +91,10 @@ pub fn use_throttled<T: Clone + 'static>(source: &Signal<T>, window: Duration) -
                 state.borrow_mut().1 = Some(value.clone());
             }
         });
-    }
+        Box::new(|| {}) as Teardown
+    });
 
-    use_interval(tick_of(window), move || {
+    use_interval_once(tick_of(window), move || {
         let due = match state.borrow().0 {
             Some(last) => clock.elapsed_since(last) >= window,
             None => false,
@@ -116,16 +125,18 @@ pub struct Countdown {
 pub fn use_countdown(deadline: Instant) -> Countdown {
     let runtime = use_runtime();
     let clock: ClockSlot = ClockSlot::clone(&clock_of(&runtime));
-    let remaining = use_signal(Duration::ZERO);
-    let expired = use_signal(false);
+    // Seeded from the clock, not written during the body: a write while the
+    // body runs dirties every subscriber mid-build, which costs another pass
+    // this frame for a value the ticker is about to publish anyway.
+    let left = deadline.saturating_duration_since(clock.now());
+    let remaining = use_signal(left);
+    let expired = use_signal(left.is_zero());
 
-    let refresh = move || {
+    use_interval_once(0.25, move || {
         let left = deadline.saturating_duration_since(clock.now());
-        remaining.set(left);
-        expired.set(left.is_zero());
-    };
-    refresh();
-    use_interval(0.25, refresh);
+        remaining.set_if_changed(left);
+        expired.set_if_changed(left.is_zero());
+    });
 
     Countdown { remaining, expired }
 }
@@ -194,7 +205,7 @@ pub fn use_stopwatch() -> Stopwatch {
     let started_at = use_signal(Option::<Instant>::None);
 
     let ticking = clock.clone();
-    use_interval(0.05, move || {
+    use_interval_once(0.05, move || {
         if !running.get() {
             return;
         }
@@ -221,7 +232,7 @@ pub fn use_interval_when(
     period: Duration,
     action: impl Fn() + 'static,
 ) {
-    use_interval(period.as_secs_f32().max(0.001), move || {
+    use_interval_once(period.as_secs_f32().max(0.001), move || {
         if condition() {
             action();
         }
@@ -238,8 +249,8 @@ pub fn use_idle(last_activity: &Signal<Instant>, threshold: Duration) -> Signal<
     let idle = use_signal(false);
     let last = *last_activity;
 
-    use_interval(tick_of(threshold), move || {
-        idle.set(clock.elapsed_since(last.get()) >= threshold);
+    use_interval_once(tick_of(threshold), move || {
+        idle.set_if_changed(clock.elapsed_since(last.get()) >= threshold);
     });
 
     idle

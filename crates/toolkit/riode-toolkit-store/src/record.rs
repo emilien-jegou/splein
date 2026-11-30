@@ -3,9 +3,9 @@
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use riode_core::reactive::hooks::use_signal;
+use riode_core::reactive::hooks::{use_effect, use_signal, Teardown};
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::Shared;
+use std::rc::Rc;
 
 use crate::scope::Scope;
 use crate::storage::{use_storage, Storage};
@@ -93,23 +93,30 @@ where
 
         let keyed = self.key.clone();
         let version = self.version;
-        let storage_sink = Shared::clone(&storage);
-        value.watch(move |current: &T| {
-            let Ok(payload) = serde_json::to_value(current) else {
-                return;
-            };
-            let envelope = Envelope {
-                version,
-                value: payload,
-            };
-            match serde_json::to_vec(&envelope) {
-                Ok(bytes) => storage_sink.write(&keyed, bytes),
-                Err(failure) => tracing::warn!(
-                    target: "riode::toolkit",
-                    key = keyed.as_str(),
-                    "store: record did not serialize: {failure}"
-                ),
-            }
+        let storage_sink = Rc::clone(&storage);
+        // In an effect, so a rebuild re-arms one subscriber instead of adding
+        // another (see `use_stored`).
+        use_effect(move || {
+            let storage_sink = Rc::clone(&storage_sink);
+            let keyed = keyed.clone();
+            value.watch(move |current: &T| {
+                let Ok(payload) = serde_json::to_value(current) else {
+                    return;
+                };
+                let envelope = Envelope {
+                    version,
+                    value: payload,
+                };
+                match serde_json::to_vec(&envelope) {
+                    Ok(bytes) => storage_sink.write(&keyed, bytes),
+                    Err(failure) => tracing::warn!(
+                        target: "riode::toolkit",
+                        key = keyed.as_str(),
+                        "store: record did not serialize: {failure}"
+                    ),
+                }
+            });
+            Box::new(|| {}) as Teardown
         });
 
         Record {
@@ -127,7 +134,7 @@ where
 pub struct Record<T: Clone + 'static> {
     value: Signal<T>,
     error: Signal<Option<String>>,
-    storage: Shared<Storage>,
+    storage: Rc<Storage>,
     key: String,
     version: u32,
 }

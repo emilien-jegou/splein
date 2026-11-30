@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use riode_core::reactive::hooks::{use_effect, use_signal, Teardown};
 use riode_core::reactive::signal::Signal;
 use riode_toolkit_common::{
-    clock_of, set_eq, use_cell, use_runtime, Cancel, Canceller, ClockSlot, Equality, HookError,
-    HookResult, Key, Same,
+    clock_of, use_cell, use_runtime, Cancel, Canceller, ClockSlot, Equality, HookError, HookResult,
+    Key, Same,
 };
 
 use crate::client::use_query_client;
@@ -105,15 +105,16 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
         }
 
         let stale = use_signal(false);
+        // The value this call site last saw. Kept *here* rather than written
+        // into the entry: an entry is shared by key, so publishing the previous
+        // key's value through it would show key A's data to every reader of key
+        // B — and the cache would hand it back long after A was gone.
         let previous: Rc<RefCell<Option<T>>> = use_cell(|| None);
-
-        // The value the previous key produced, so a changing key does not blank
-        // the list between keystrokes.
-        if self.keep_previous && entry.data.get().is_none() {
-            if let Some(carried) = previous.borrow().clone() {
-                entry.data.set(Some(carried));
-            }
-        }
+        let carried = if self.keep_previous && entry.data.get().is_none() {
+            previous.borrow().clone()
+        } else {
+            None
+        };
 
         let data = entry.data;
         let status = entry.status;
@@ -130,7 +131,9 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
             });
         }
 
-        let cancel_slot: Rc<RefCell<Option<Canceller>>> = Rc::new(RefCell::new(None));
+        // Recalled, not reallocated: a rebuild between a fetch and a cancel must
+        // find the live canceller, or `cancel` silently cancels nothing.
+        let cancel_slot: Rc<RefCell<Option<Canceller>>> = use_cell(|| None);
         let flight = Flight {
             runtime: Rc::clone(&runtime),
             clock: clock.clone(),
@@ -155,6 +158,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
 
         Query {
             data,
+            carried,
             status,
             fetching,
             stale,
@@ -171,6 +175,9 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
 pub struct Query<T: Clone + 'static> {
     /// The last successful value, kept across a failed refetch.
     pub data: Signal<Option<T>>,
+    /// The previous key's value, when `keep_previous` is on — a *view* fallback
+    /// for this call site, never written into the shared cache.
+    pub carried: Option<T>,
     /// Where the read stands.
     pub status: Signal<QueryStatus>,
     /// Whether a fetch is in flight.
@@ -209,9 +216,22 @@ impl<T: Clone + 'static> Query<T> {
     ) -> Signal<Option<U>> {
         let selected = use_signal(None::<U>);
         let data = self.data;
+        // What was last written, kept beside the signal rather than read back
+        // from it: reading `selected` inside the effect would subscribe the
+        // effect to its own output, and with `Equality::Never` the write re-runs
+        // the effect, which writes again — a synchronous loop until the stack
+        // ends.
+        let written: Rc<RefCell<Option<Option<U>>>> = use_cell(|| None);
         use_effect(move || {
             let next = data.get().map(|value| project(&value));
-            set_eq(&selected, next, equality);
+            let changed = match &*written.borrow() {
+                Some(last) => !equality.same(last, &next),
+                None => true,
+            };
+            if changed {
+                *written.borrow_mut() = Some(next.clone());
+                selected.set(next);
+            }
             Box::new(|| {}) as Teardown
         });
         selected

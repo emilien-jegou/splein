@@ -6,7 +6,6 @@
 
 use std::path::PathBuf;
 
-use riode_core::reactive::hooks::use_interval;
 use riode_core::reactive::signal::Signal;
 use riode_toolkit_common::{use_runtime, Shared};
 
@@ -88,10 +87,17 @@ impl I18nBuilder {
         let runtime = use_runtime();
         let seed = runtime.clone();
         let inner = Shared::with(&runtime, move || self.build_inner(&seed));
-        // The ticker lives in the shared state, so a second call site adds a
-        // redundant interval rather than a second signal.
+        // One ticker per *call site*, armed once — not one per rebuild, and not
+        // one per relative timestamp. The tick itself is shared, so every
+        // `relative()` in the app wakes from the same counter; fifty timestamps
+        // cost one interval.
+        //
+        // The arm call is unconditional on purpose: a conditional hook call
+        // would shift every later slot in the caller's body.
         let tick = inner.tick;
-        use_interval(1.0, move || tick.update(|count| *count = count.wrapping_add(1)));
+        riode_toolkit_common::use_interval_once(1.0, move || {
+            tick.update(|count| *count = count.wrapping_add(1));
+        });
         I18n::new(inner.clone())
     }
 

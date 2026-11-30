@@ -46,7 +46,7 @@ pub use bridge::{Bridge, BridgeSender, WatcherId};
 pub use cancel::{Cancel, Canceller};
 pub use clock::{clock_of, set_clock, Clock, ClockSlot, ManualClock, SystemClock};
 pub use equality::{set_eq, Equality, Same};
-pub use hook_state::{use_cell, use_runtime};
+pub use hook_state::{use_cell, use_interval_once, use_runtime};
 pub use error::{HookError, HookResult};
 pub use key::{fingerprint_of, All, Exact, Key, KeyPattern, Pat};
 pub use poll::{Poll, PollLease, PollWarden};

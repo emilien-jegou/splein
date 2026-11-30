@@ -84,8 +84,14 @@ impl<K: Key + Send, T: Clone + Send + 'static> Flight<K, T> {
                             updated_at.set(Some(apply_clock.now()));
                         }
                         // A cancelled fetch is not a failure: it is a newer
-                        // request replacing this one, or an unmount.
-                        Err(HookError::Cancelled) => {}
+                        // request replacing this one, or an unmount. It must not
+                        // leave `Pending` behind either, or a view that renders
+                        // from `status` shows a spinner with nothing behind it.
+                        Err(HookError::Cancelled) => {
+                            if data.get().is_none() {
+                                status.set(QueryStatus::Idle);
+                            }
+                        }
                         Err(failure) => {
                             error.set(Some(failure));
                             status.set(QueryStatus::Error);
@@ -116,6 +122,11 @@ fn run<K: Key + Send, T: Send + 'static>(
             return Err(HookError::Cancelled);
         }
         std::thread::sleep(*delay);
+        // Re-check after the gap: a cancel that arrives mid-backoff is exactly
+        // the case this ladder would otherwise ignore for up to ten seconds.
+        if token.is_cancelled() {
+            return Err(HookError::Cancelled);
+        }
         outcome = fetch(&key, &token);
     }
     outcome

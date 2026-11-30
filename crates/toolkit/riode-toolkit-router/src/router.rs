@@ -182,6 +182,7 @@ impl<R: Route> Router<R> {
     pub fn restore(&self, route: R) {
         let mut stack = self.state.stack.get();
         stack.reset(route);
+        self.state.pending.set(None);
         self.state.stack.set(stack);
     }
 
@@ -218,6 +219,10 @@ impl<R: Route> Router<R> {
             Mode::Replace => stack.replace(route),
         };
         if moved {
+            // Any navigation that lands retires a prompt: leaving it armed would
+            // render a question about a target the shell already left, and
+            // answering it would navigate somewhere nobody asked for.
+            self.state.pending.set(None);
             self.state.stack.set(stack);
         }
     }
@@ -225,6 +230,7 @@ impl<R: Route> Router<R> {
     fn step(&self, step: impl FnOnce(&mut History<R>) -> bool) {
         let mut stack = self.state.stack.get();
         if step(&mut stack) {
+            self.state.pending.set(None);
             self.state.stack.set(stack);
         }
     }

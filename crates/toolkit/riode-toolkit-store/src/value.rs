@@ -1,10 +1,11 @@
 // Responsibility: use_stored and use_cached — a typed value backed by a scope.
 
+use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use riode_core::reactive::hooks::{use_interval, use_signal};
+use riode_core::reactive::hooks::{use_effect, use_signal, Teardown};
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::Shared;
+use riode_toolkit_common::use_interval_once;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
@@ -39,13 +40,24 @@ where
 
     // Every write re-serializes and enqueues. The queue coalesces, so a slider
     // dragged across its range writes once per window, not once per frame.
-    value.watch(move |current: &T| match serde_json::to_vec(current) {
-        Ok(bytes) => storage.write(&key, bytes),
-        Err(error) => tracing::warn!(
-            target: "riode::toolkit",
-            key = key.as_str(),
-            "store: value did not serialize: {error}"
-        ),
+    //
+    // Registered inside an effect, not straight from the body: `watch` adds a
+    // subscriber per call, so arming it per build would stack one writer per
+    // rebuild for as long as the view lives.
+    let watched_key = key.clone();
+    let watched_storage = Rc::clone(&storage);
+    use_effect(move || {
+        let key = watched_key.clone();
+        let storage = Rc::clone(&watched_storage);
+        value.watch(move |current: &T| match serde_json::to_vec(current) {
+            Ok(bytes) => storage.write(&key, bytes),
+            Err(error) => tracing::warn!(
+                target: "riode::toolkit",
+                key = key.as_str(),
+                "store: value did not serialize: {error}"
+            ),
+        });
+        Box::new(|| {}) as Teardown
     });
 
     value
@@ -56,7 +68,7 @@ where
 pub struct Cached<T: Clone + 'static> {
     value: Signal<Option<T>>,
     stored_at: Signal<Option<u64>>,
-    storage: Shared<Storage>,
+    storage: Rc<Storage>,
     key: String,
     ttl: Duration,
 }
@@ -150,7 +162,7 @@ where
     // Expiry is observed on a tick rather than computed at read time: a signal
     // read cannot return "expired", and a poll is honest about the cost.
     let expiry = cached.clone();
-    use_interval(1.0, move || {
+    use_interval_once(1.0, move || {
         if let Some(stamp) = expiry.stored_at.get() {
             if now_secs().saturating_sub(stamp) > ttl.as_secs() {
                 expiry.invalidate();

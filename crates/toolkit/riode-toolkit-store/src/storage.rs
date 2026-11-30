@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -33,12 +34,14 @@ impl Storage {
         thread::Builder::new()
             .name(format!("riode-store-{scope:?}"))
             .spawn(move || loop {
-                // Exit when the store is gone: nothing holds the queue but us.
+                thread::sleep(Duration::from_millis(40));
+                drain(&flushing, &thread_dir);
+                // Exit when the store is gone — but flush first: returning
+                // straight from the sleep would drop the last window of writes,
+                // which is exactly the "my setting did not stick" report.
                 if Arc::strong_count(&flushing) == 1 {
                     return;
                 }
-                thread::sleep(Duration::from_millis(40));
-                drain(&flushing, &thread_dir);
             })
             .ok();
         Self {
@@ -84,7 +87,8 @@ impl Storage {
             .flatten()
             .filter_map(|entry| {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                name.strip_suffix(".json").map(|stem| stem.to_string())
+                let stem = name.strip_suffix(".json")?;
+                decode(stem)
             })
             .collect()
     }
@@ -98,13 +102,62 @@ impl Storage {
     }
 
     fn path_for(&self, key: &str) -> PathBuf {
-        // A key is a path segment, so it must not be able to contain one.
-        let safe: String = key
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' })
-            .collect();
-        self.dir.join(format!("{safe}.json"))
+        self.dir.join(file_name(key))
     }
+}
+
+/// A monotonic counter, so every drain in this process gets its own temp names.
+fn drain_stamp() -> u64 {
+    use std::cell::Cell;
+    thread_local! {
+        static NEXT: Cell<u64> = const { Cell::new(0) };
+    }
+    NEXT.with(|next| {
+        let value = next.get();
+        next.set(value.wrapping_add(1));
+        value
+    })
+}
+
+/// A key's file name.
+///
+/// Percent-escaped, which the obvious sanitizer is not: folding every punctuation
+/// mark to `_` maps `theme/accent`, `theme accent` and `theme?accent` onto one
+/// file, so two stores silently overwrite each other. Escaping is injective *and*
+/// reversible, so [`Storage::keys`] can still hand back the keys a caller stored,
+/// and a key can never contain a path separator.
+fn file_name(key: &str) -> String {
+    format!("{}.json", encode(key))
+}
+
+/// Escapes everything outside `[A-Za-z0-9._-]` as `%XX`, byte by byte.
+fn encode(key: &str) -> String {
+    let mut out = String::with_capacity(key.len());
+    for byte in key.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => out.push(byte as char),
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
+}
+
+/// The inverse of [`encode`]. `None` for a file this store did not write.
+fn decode(stem: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(stem.len());
+    let mut rest = stem.as_bytes().iter().copied();
+    while let Some(byte) = rest.next() {
+        if byte != b'%' {
+            bytes.push(byte);
+            continue;
+        }
+        let hi = rest.next()?;
+        let lo = rest.next()?;
+        let pair = [hi, lo];
+        let text = std::str::from_utf8(&pair).ok()?;
+        bytes.push(u8::from_str_radix(text, 16).ok()?);
+    }
+    String::from_utf8(bytes).ok()
 }
 
 /// Writes everything queued into `dir`, atomically per key.
@@ -119,13 +172,14 @@ fn drain(pending: &Arc<Mutex<HashMap<String, Vec<u8>>>>, dir: &std::path::Path) 
         std::mem::take(&mut *pending)
     };
     let count = queued.len();
+    let stamp = drain_stamp();
     for (key, bytes) in queued {
-        let safe = key
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' })
-            .collect::<String>();
-        let path = dir.join(format!("{safe}.json"));
-        let temp = dir.join(format!(".{safe}.tmp"));
+        let name = file_name(&key);
+        let path = dir.join(&name);
+        // Unique per writer *and* per drain: two runtimes or two shells sharing a
+        // directory would otherwise write the same temp file, and the loser's
+        // rename would publish a half-written one.
+        let temp = dir.join(format!(".{name}.{}.{stamp}.tmp", std::process::id()));
         if std::fs::write(&temp, &bytes).is_ok() {
             std::fs::rename(&temp, &path).ok();
         }
@@ -133,10 +187,26 @@ fn drain(pending: &Arc<Mutex<HashMap<String, Vec<u8>>>>, dir: &std::path::Path) 
     count
 }
 
+/// Every scope's storage on one runtime.
+///
+/// A single `Shared<Storage>` would be keyed by type alone — the runtime holds
+/// one — so whichever scope opened first would serve all three, and a cache
+/// entry would land in the data directory or a setting in the cache directory.
+/// One map, filled on demand, is what keeps the lifetimes distinct.
+#[derive(Default)]
+struct ScopeMap {
+    opened: std::cell::RefCell<HashMap<Scope, Rc<Storage>>>,
+}
+
 /// The runtime's storage for `scope`.
-pub fn use_storage(scope: Scope) -> Shared<Storage> {
+pub fn use_storage(scope: Scope) -> Rc<Storage> {
     let runtime = use_runtime();
-    let paths = crate::scope::Paths::detect();
-    let dir = paths.dir(scope).to_path_buf();
-    Shared::with(&runtime, move || Storage::open(dir, scope))
+    let map = Shared::with(&runtime, ScopeMap::default);
+    if let Some(existing) = map.opened.borrow().get(&scope) {
+        return Rc::clone(existing);
+    }
+    let dir = crate::scope::Paths::detect().dir(scope).to_path_buf();
+    let opened = Rc::new(Storage::open(dir, scope));
+    map.opened.borrow_mut().insert(scope, Rc::clone(&opened));
+    opened
 }

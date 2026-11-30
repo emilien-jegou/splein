@@ -18,7 +18,11 @@ struct Slot {
     /// The key, for devtools and test assertions.
     key_debug: String,
     /// Forces the next read to refetch.
-    invalidate: Box<dyn Fn()>,
+    ///
+    /// An `Rc`, not a `Box`, so it can be cloned out of the map before it runs:
+    /// clearing freshness dispatches effects synchronously, and an effect that
+    /// calls back into the client would meet a borrowed map and panic the frame.
+    invalidate: Rc<dyn Fn()>,
     /// Whether a fetch is in flight.
     fetching: Box<dyn Fn() -> bool>,
     /// Tests this slot's key against a pattern the caller supplies.
@@ -104,7 +108,7 @@ impl QueryClient {
                 key_debug: format!("{:?}", created.key),
                 invalidate: {
                     let updated_at = created.updated_at;
-                    Box::new(move || updated_at.set(None))
+                    Rc::new(move || updated_at.set(None))
                 },
                 fetching: {
                     let fetching = created.fetching;
@@ -132,23 +136,42 @@ impl QueryClient {
     /// whole point, so invalidation clears *freshness*, not data.
     pub fn invalidate<K: Key + Send + 'static, P: KeyPattern<K>>(&self, pattern: &P) -> usize {
         let matcher = Pattern(pattern, std::marker::PhantomData::<K>);
-        let mut hits = 0;
-        for slot in self.entries.borrow().values() {
-            if (slot.matches)(&matcher) {
-                (slot.invalidate)();
-                hits += 1;
-            }
+        let actions = self.collect(&matcher);
+        let hits = actions.len();
+        for action in &actions {
+            action();
         }
         hits
     }
 
     /// Marks every entry stale.
     pub fn invalidate_all(&self) -> usize {
-        let entries = self.entries.borrow();
-        for slot in entries.values() {
-            (slot.invalidate)();
+        let actions = self.collect_all();
+        let hits = actions.len();
+        for action in &actions {
+            action();
         }
-        entries.len()
+        hits
+    }
+
+    /// The invalidations matching `matcher`, borrowed out so the map is released
+    /// before any of them runs.
+    fn collect(&self, matcher: &dyn KeyMatcher) -> Vec<Rc<dyn Fn()>> {
+        let entries = self.entries.borrow();
+        entries
+            .values()
+            .filter(|slot| (slot.matches)(matcher))
+            .map(|slot| Rc::clone(&slot.invalidate))
+            .collect()
+    }
+
+    /// Every invalidation, by the same rule.
+    fn collect_all(&self) -> Vec<Rc<dyn Fn()>> {
+        let entries = self.entries.borrow();
+        entries
+            .values()
+            .map(|slot| Rc::clone(&slot.invalidate))
+            .collect()
     }
 
     /// Drops one entry. A later mount is a cold fetch.

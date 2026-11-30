@@ -8,7 +8,7 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-use crate::shared::{self, Runtime, Shared};
+use crate::shared::{Runtime, Shared};
 
 /// The scheduler's clock: what `stale_after`, `gc_after`, backoff and debounce
 /// measure against.
@@ -78,38 +78,51 @@ impl Clock for ManualClock {
 /// The clock for this runtime, installed on first use.
 pub fn clock_of(runtime: &Runtime) -> Shared<ClockSlot> {
     Shared::with(runtime, || ClockSlot {
-        clock: std::rc::Rc::new(SystemClock),
+        clock: std::rc::Rc::new(std::cell::RefCell::new(std::rc::Rc::new(SystemClock))),
     })
 }
 
-/// Replaces this runtime's clock. Tests call this before mounting anything.
+/// Replaces this runtime's clock.
+///
+/// The slot is written *through*, not replaced: a `Stopwatch`, a flight or a
+/// timer built before the swap cloned the slot, and replacing the shared value
+/// would leave every one of them reading the old clock forever.
 pub fn set_clock(runtime: &Runtime, clock: impl Clock) -> Shared<ClockSlot> {
-    shared::set(runtime, ClockSlot::new(clock));
-    clock_of(runtime)
+    let slot = clock_of(runtime);
+    slot.install(clock);
+    slot
 }
 
 /// The indirection that lets one runtime hold any clock.
+///
+/// Interior mutability in the inner `Rc` is what makes [`set_clock`] reachable
+/// from a consumer that captured the slot: cloning the slot shares the clock.
 #[derive(Clone)]
 pub struct ClockSlot {
-    clock: std::rc::Rc<dyn Clock>,
+    clock: std::rc::Rc<std::cell::RefCell<std::rc::Rc<dyn Clock>>>,
 }
 
 impl ClockSlot {
     /// Wraps a clock.
     pub fn new(clock: impl Clock) -> Self {
         Self {
-            clock: std::rc::Rc::new(clock),
+            clock: std::rc::Rc::new(std::cell::RefCell::new(std::rc::Rc::new(clock))),
         }
+    }
+
+    /// Swaps the clock every clone of this slot reads.
+    pub fn install(&self, clock: impl Clock) {
+        *self.clock.borrow_mut() = std::rc::Rc::new(clock);
     }
 
     /// The current reading.
     pub fn now(&self) -> Instant {
-        self.clock.now()
+        self.clock.borrow().now()
     }
 
     /// How long since `then`.
     pub fn elapsed_since(&self, then: Instant) -> Duration {
-        self.clock.now().saturating_duration_since(then)
+        self.now().saturating_duration_since(then)
     }
 
     /// Whether `then` is further back than `limit`.

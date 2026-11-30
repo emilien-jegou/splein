@@ -14,6 +14,10 @@ use crate::shared::Runtime;
 
 thread_local! {
     static PUMPS: RefCell<Vec<PumpSlot>> = const { RefCell::new(Vec::new()) };
+    /// Monotonic, so an id is never re-issued. Deriving it from the live pumps
+    /// would reuse an unregistered id, and a teardown that runs twice would then
+    /// remove the pump that took the number over.
+    static NEXT_PUMP: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 struct PumpSlot {
@@ -35,12 +39,11 @@ pub fn register(runtime: &Runtime, pump: Rc<dyn Fn() -> usize>) -> PumpId {
     PUMPS.with(|pumps| {
         let mut pumps = pumps.borrow_mut();
         pumps.retain(|slot| slot.owner.strong_count() > 0);
-        let id = pumps
-            .iter()
-            .filter(|slot| Weak::ptr_eq(&slot.owner, &owner))
-            .map(|slot| slot.id + 1)
-            .max()
-            .unwrap_or(0);
+        let id = NEXT_PUMP.with(|next| {
+            let id = next.get();
+            next.set(id.wrapping_add(1));
+            id
+        });
         pumps.push(PumpSlot { owner, id, pump });
         PumpId(id)
     })
