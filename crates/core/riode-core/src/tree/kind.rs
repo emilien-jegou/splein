@@ -33,6 +33,15 @@ pub struct LeafChange {
     pub clear_selection: bool,
 }
 
+/// What one editing key did to a leaf's content.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EditOutcome {
+    /// Whether the content itself changed. Changed content must re-measure; a caret move must not.
+    pub changed: bool,
+    /// Where the selection is left.
+    pub span: ContentSpan,
+}
+
 /// The open leaf contract. One method per engine phase a leaf can participate
 /// in — measure, layout refit, paint, reactive update, input selection,
 /// reconcile. Defaults make every capability opt-in, so a minimal third-party
@@ -144,6 +153,79 @@ pub trait Primitive {
         None
     }
 
+    /// Applies one platform composition step (an input method's preedit/commit) to this leaf.
+    ///
+    /// Same contract as [`Primitive::edit_content`] — `None` means "this leaf does not take typed
+    /// text" — because it is the other half of the same capability: a leaf that accepts a keystroke
+    /// but not a composition would be a text field that works for Latin and breaks for everything
+    /// else. The composing text goes straight into the leaf's content (see [`Composition`]), so the
+    /// returned span is an ordinary content offset.
+    fn compose(
+        &self,
+        state: &mut NodeState,
+        event: &crate::input::Composition,
+    ) -> Option<EditOutcome> {
+        let _ = (state, event);
+        None
+    }
+
+    /// Records which side of a wrap boundary the caret is on.
+    ///
+    /// Only a leaf that wraps has an ambiguity to resolve, so the default is silence: a node that
+    /// does not implement it simply never reports a different caret for the same offset.
+    fn set_caret_affinity(
+        &self,
+        state: &mut NodeState,
+        affinity: crate::input::CaretAffinity,
+    ) {
+        let _ = (state, affinity);
+    }
+
+    /// Undoes the run's last edit, when it keeps a history at all.
+    ///
+    /// `None` means "this leaf has no history", which is every readonly run and every leaf that
+    /// merely displays text. `Some` with `changed: false` means the run *does* keep a history and
+    /// there was nothing to undo — a `Ctrl+Z` in a fresh field is still the field's key, not the
+    /// app's shortcut.
+    fn undo(&self, state: &mut NodeState) -> Option<EditOutcome> {
+        let _ = state;
+        None
+    }
+
+    /// Re-applies an edit `undo` walked away from.
+    fn redo(&self, state: &mut NodeState) -> Option<EditOutcome> {
+        let _ = state;
+        None
+    }
+
+    /// Ends a live composition, keeping the text it already wrote.
+    ///
+    /// Called when the caret leaves a leaf. The platform promises a commit before focus moves, but
+    /// a window that loses focus mid-composition has nobody to ask, and a range left behind would
+    /// make the *next* composition over that run replace text the user already saw committed.
+    fn end_composition(&self, state: &mut NodeState) {
+        let _ = state;
+    }
+
+    /// Whether this leaf accepts typed text at all.
+    ///
+    /// The platform asks this before opening an input method, so it must be answerable without an
+    /// event: it is the leaf's own declaration, not a state of the current gesture.
+    fn editable(&self) -> bool {
+        false
+    }
+
+    /// Interprets an editing key against this leaf's content.
+    ///
+    /// Separate from [`Primitive::key_on_content`] because the two have different costs and different
+    /// owners: navigation only reads, while editing *mutates* the leaf's content and must tell the
+    /// caller to re-measure. `None` means "this leaf does not edit" — every readonly run, which is
+    /// almost all of them.
+    fn edit_content(&self, state: &mut NodeState, event: &KeyEvent) -> Option<EditOutcome> {
+        let _ = (state, event);
+        None
+    }
+
     /// Snaps an offset to the nearest content boundary (grapheme edge).
     fn snap_offset(&self, state: &NodeState, offset: usize) -> Option<usize> {
         let _ = (state, offset);
@@ -170,6 +252,17 @@ pub trait Primitive {
         None
     }
 
+    /// The caret's rect inside this leaf's content box for byte `offset`, in content-local
+    /// coordinates.
+    ///
+    /// Read-only geometry for a client that has to follow a live caret — selection autoscroll is the
+    /// case that forced it: the scroller that must move lives in the client, and only the leaf knows
+    /// where a wrapped caret actually is. `None` when the leaf has no geometry for that offset.
+    fn caret_geometry(&self, state: &NodeState, offset: usize) -> Option<ResolvedRect> {
+        let _ = (state, offset);
+        None
+    }
+
     /// The selection span this leaf currently stores, if any.
     fn selected_span(&self, state: &NodeState) -> Option<ContentSpan> {
         let _ = state;
@@ -179,6 +272,14 @@ pub trait Primitive {
     /// Stores (or clears) this leaf's selection span.
     fn set_selected_span(&self, state: &mut NodeState, span: Option<ContentSpan>) {
         let _ = (state, span);
+    }
+
+    /// Reports whether this leaf is the live content-selection owner.
+    ///
+    /// A leaf that paints something for the caret needs the flag in its own
+    /// state: paint runs from the retained chunk and never sees the router.
+    fn set_content_focused(&self, state: &mut NodeState, focused: bool) {
+        let _ = (state, focused);
     }
 
     /// Whether this leaf's content has finished settling (no glide, no

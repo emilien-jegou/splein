@@ -11,20 +11,23 @@
 
 use crate::text::config::TextConfig;
 use crate::text::layout::TextLayout;
+use crate::text::paint::{emit, ContentPaint};
 use crate::text::selection::{
-    caret_at_point, caret_line_col, expand_selection, line_byte_ranges, move_grapheme,
-    offset_at_visual_line, selection_rects, snap_to_boundary, word_bounds, word_edge,
+    caret_at_point, caret_line_col_at, caret_rect_at, expand_selection,
+    line_byte_ranges, move_grapheme,
+    offset_at_visual_line, snap_to_boundary, word_bounds, word_edge,
 };
 use riode_core::foundation::{
-    Constraints, Direction, IntrinsicSize, LayerPaint, Point, ResolvedRect, Size,
+    Constraints, Direction, IntrinsicSize, Point, ResolvedRect, Size,
 };
 use riode_core::input::keyboard::{KeyCode, KeyEvent};
 use riode_core::input::selection::{ContentSpan, SelectionGranularity};
+use riode_core::input::{CaretAffinity, Composition};
 use riode_core::scene::context::PaintContext;
 use riode_core::scene::SceneCommand;
 use riode_core::tree::binding::NodeBindings;
 use riode_core::tree::flags::DirtyFlags;
-use riode_core::tree::kind::{LeafChange, MeasureCtx, Primitive};
+use riode_core::tree::kind::{EditOutcome, LeafChange, MeasureCtx, Primitive};
 use riode_core::tree::state::NodeState;
 use riode_core::tree::style::NodeStyle;
 use std::cell::RefCell;
@@ -113,12 +116,80 @@ struct TextLeafState {
     /// Written by the engine's selection orchestration through the leaf
     /// protocol; only dirties paint, never layout.
     selection: Option<ContentSpan>,
+    /// Whether this run owns the content selection right now. Also written
+    /// through the protocol, and the only reason the caret can be painted:
+    /// paint runs from the retained chunk and never sees the router.
+    focused: bool,
+    /// Which side of a wrap boundary the caret is on.
+    ///
+    /// Set by the router from the key that moved it and read back by vertical movement and by the
+    /// caret's own geometry, so the line the user *means* is the line they see.
+    affinity: CaretAffinity,
+    /// Past states, newest last, and the states undo has walked away from.
+    ///
+    /// Whole-content snapshots rather than deltas. A run's content is small and a delta model would
+    /// have to stay correct through compositions, pastes and selection replaces — exactly where an
+    /// undo stack rots. `HISTORY_LIMIT` bounds it so a long-lived field cannot grow without end.
+    history: Vec<Snapshot>,
+    future: Vec<Snapshot>,
+    /// Whether the newest history entry is a run of typed characters that further typing extends.
+    ///
+    /// Browsers undo a word, not a keystroke. Without a clock the rule has to be structural: a run
+    /// of printable inserts coalesces until something else edits the text.
+    coalescing: bool,
+    /// Byte range of a live input-method composition, in *content* offsets.
+    ///
+    /// The composing text is already part of `content` (see `input::Composition`), so this records
+    /// what the next composition step replaces rather than holding a second copy of the text. `None`
+    /// means nothing is composing.
+    composition: Option<(usize, usize)>,
     /// Desired/displayed Y record driving the subpixel-while-moving /
     /// integer-when-resting decision. See `text::settle::TextPlacement`.
     placement: crate::text::settle::TextPlacement,
 }
 
 type SharedLeafState = Rc<RefCell<TextLeafState>>;
+
+/// One undo step: the text and the span that were there before an edit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Snapshot {
+    content: String,
+    anchor: usize,
+    focus: usize,
+}
+
+/// What a publication should do to the undo history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HistoryStep {
+    /// Record the state being replaced as a new step.
+    Push,
+    /// Extend the current run of typed characters instead of opening a new step.
+    Coalesce,
+    /// Extend nothing and invalidate nothing: a composition's later updates replace their own range,
+    /// which is still an edit as far as redo is concerned.
+    Skip,
+    /// Restore from the history itself: no step recorded, and the future kept — otherwise walking
+    /// back one step would throw away the step it just came from.
+    Restore,
+}
+
+impl Snapshot {
+    /// The span this snapshot carries.
+    fn contents(&self) -> ContentSpan {
+        ContentSpan::new(self.anchor, self.focus)
+    }
+}
+
+/// One publication: the text to install, and the bookkeeping that has to move with it.
+struct Publication {
+    next: String,
+    span: ContentSpan,
+    composition: Option<(usize, usize)>,
+    step: HistoryStep,
+}
+
+/// How many undo steps a run keeps. Bounded because each step is a whole-content clone.
+const HISTORY_LIMIT: usize = 100;
 
 /// The retained text leaf: a declarative [`TextConfig`] plus interior mutability
 /// for the reactive content the scheduler pushes in between frames.
@@ -156,6 +227,144 @@ impl TextLeaf {
             .downcast::<RefCell<TextLeafState>>()
             .ok()
     }
+
+    /// The state an edit is about to overwrite.
+    fn snapshot(&self, slot: &SharedLeafState) -> Snapshot {
+        let span = slot
+            .borrow()
+            .selection
+            .unwrap_or(ContentSpan::new(0, 0));
+        Snapshot {
+            content: self.config.borrow().content.clone(),
+            anchor: span.anchor,
+            focus: span.focus,
+        }
+    }
+
+    /// Publishes new text: writes it, drops the stale layout, snaps the span and records the step.
+    ///
+    /// Returns the outcome plus the write-back handler the caller must invoke once every borrow is
+    /// gone — an `on_input` that re-renders synchronously would otherwise hit a live `RefCell`. A
+    /// publication that changed nothing still normalises the span: an inert key must not leave it
+    /// half-way through a cluster.
+    fn publish(
+        &self,
+        slot: &SharedLeafState,
+        edit: Publication,
+    ) -> (EditOutcome, Option<crate::text::TextInput>) {
+        let Publication {
+            next,
+            span,
+            composition,
+            step,
+        } = edit;
+        let before = self.snapshot(slot);
+        let changed = {
+            let mut config = self.config.borrow_mut();
+            if config.content == next {
+                false
+            } else {
+                config.content = next.clone();
+                // The cached layout measured the old text; dropping it makes the next measure re-shape.
+                slot.borrow_mut().cached_layout = None;
+                true
+            }
+        };
+        if changed {
+            let mut leaf_state = slot.borrow_mut();
+            match step {
+                HistoryStep::Restore | HistoryStep::Skip => {}
+                HistoryStep::Push => {
+                    leaf_state.coalescing = false;
+                    leaf_state.history.push(before);
+                }
+                // The first insert of a run opens the step; the rest extend it, so a typed word
+                // undoes as one edit instead of one character at a time.
+                HistoryStep::Coalesce => {
+                    if !leaf_state.coalescing {
+                        leaf_state.coalescing = true;
+                        leaf_state.history.push(before);
+                    }
+                }
+            }
+            if leaf_state.history.len() > HISTORY_LIMIT {
+                leaf_state.history.remove(0);
+            }
+            if step != HistoryStep::Restore {
+                // Any new edit invalidates what undo walked away from.
+                leaf_state.future.clear();
+            }
+        }
+        let handler = self.config.borrow().on_input.clone().filter(|_| changed);
+        let span = ContentSpan::new(
+            snap_to_boundary(&next, span.anchor.min(next.len())),
+            snap_to_boundary(&next, span.focus.min(next.len())),
+        );
+        let mut leaf_state = slot.borrow_mut();
+        leaf_state.selection = Some(span);
+        leaf_state.composition = composition;
+        // An edit always leaves a caret that thinks of itself as the start of what follows.
+        leaf_state.affinity = CaretAffinity::Downstream;
+        drop(leaf_state);
+        (EditOutcome { changed, span }, handler)
+    }
+
+    /// Walks one step back (`forward == false`) or forward through the history.
+    ///
+    /// A run with nothing to undo still *consumes* the key: `Ctrl+Z` in a field is never the app's
+    /// shortcut, even when the field has no history.
+    fn step_history(&self, state: &mut NodeState, forward: bool) -> Option<EditOutcome> {
+        if !self.config.borrow().editable {
+            return None;
+        }
+        let slot = Self::state_slot(state);
+        let current = self.snapshot(&slot);
+        let step = {
+            let mut leaf_state = slot.borrow_mut();
+            if forward {
+                leaf_state.future.pop()
+            } else {
+                leaf_state.history.pop()
+            }
+        };
+        let Some(step) = step else {
+            return Some(EditOutcome {
+                changed: false,
+                span: current.contents(),
+            });
+        };
+        {
+            let mut leaf_state = slot.borrow_mut();
+            leaf_state.coalescing = false;
+            if forward {
+                leaf_state.history.push(current);
+            } else {
+                leaf_state.future.push(current);
+            }
+        }
+        let span = ContentSpan::new(step.anchor, step.focus);
+        let (outcome, handler) = self.publish(
+            &slot,
+            Publication {
+                next: step.content,
+                span,
+                composition: None,
+                step: HistoryStep::Restore,
+            },
+        );
+        self.notify(handler);
+        Some(outcome)
+    }
+
+    /// Runs the write-back handler, if any, with the text now on screen.
+    fn notify(&self, handler: Option<crate::text::TextInput>) {
+        let Some(handler) = handler else {
+            return;
+        };
+        let content = self.config.borrow().content.clone();
+        (handler.0)(&content);
+    }
+
 
     /// Inline width text wraps against, from the node's width intent and offered space.
     ///
@@ -293,12 +502,7 @@ fn select_all_on_command(event: &KeyEvent, len: usize) -> Option<ContentSpan> {
     if !event.command_modifier() {
         return None;
     }
-    let command_char = match &event.code {
-        KeyCode::Char(c) => Some(*c),
-        KeyCode::Text(text) => text.chars().next(),
-        _ => None,
-    };
-    let c = command_char?;
+    let c = event.command_char()?;
     c.eq_ignore_ascii_case(&'a').then_some(ContentSpan {
         anchor: 0,
         focus: len,
@@ -307,6 +511,7 @@ fn select_all_on_command(event: &KeyEvent, len: usize) -> Option<ContentSpan> {
 
 struct NavInput<'a> {
     layout: &'a TextLayout,
+    affinity: CaretAffinity,
     content: &'a str,
     caret: usize,
     anchor: usize,
@@ -318,6 +523,7 @@ struct NavInput<'a> {
 fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
     let NavInput {
         layout,
+        affinity,
         content,
         caret,
         anchor,
@@ -332,7 +538,7 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
     let next: Option<(usize, usize)> = match &event.code {
         KeyCode::Escape => Some((caret, caret)),
         KeyCode::Left => {
-            if event.word_modifier() {
+            if event.command_modifier() {
                 let f = word_edge(content, caret, -1);
                 Some(extend(anchor, f))
             } else if !shift && !collapsed {
@@ -344,7 +550,7 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
             }
         }
         KeyCode::Right => {
-            if event.word_modifier() {
+            if event.command_modifier() {
                 let f = word_edge(content, caret, 1);
                 Some(extend(anchor, f))
             } else if !shift && !collapsed {
@@ -361,8 +567,7 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
             } else {
                 1
             };
-            let v = caret_line_col(layout, content, caret)?;
-            let (line, x) = v;
+            let (line, x) = caret_line_col_at(layout, content, caret, affinity)?;
             let gx = goal_x.unwrap_or(x);
             let target = (line as i32 + dir).clamp(0, layout.lines.len() as i32 - 1) as usize;
             let f = offset_at_visual_line(layout, content, target, gx)?;
@@ -370,14 +575,14 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
             Some(extend(anchor, f))
         }
         KeyCode::Home | KeyCode::End => {
-            let f = if event.word_modifier() {
+            let f = if event.command_modifier() {
                 if matches!(&event.code, KeyCode::Home) {
                     0
                 } else {
                     len
                 }
             } else {
-                let (line, _) = caret_line_col(layout, content, caret)?;
+                let (line, _) = caret_line_col_at(layout, content, caret, affinity)?;
                 let ranges = line_byte_ranges(layout, content);
                 let (ls, le) = ranges[line];
                 if matches!(&event.code, KeyCode::Home) {
@@ -493,7 +698,14 @@ impl Primitive for TextLeaf {
         if adj != 0.0 {
             ctx.command(SceneCommand::PushOffset(Point::new(0.0, adj)));
         }
-        Self::emit(&config, &layout, ctx, slot.borrow().selection);
+        let content = {
+            let slot = slot.borrow();
+            ContentPaint {
+                selection: slot.selection,
+                focused: slot.focused,
+            }
+        };
+        emit(&config, &layout, ctx, content);
         if adj != 0.0 {
             ctx.command(SceneCommand::PopOffset);
         }
@@ -513,7 +725,9 @@ impl Primitive for TextLeaf {
     }
 
     fn selectable(&self) -> bool {
-        self.config.borrow().selectable
+        let config = self.config.borrow();
+        // An editable run is selectable whether or not the caller said so: a caret needs a span.
+        config.selectable || config.editable
     }
 
     fn content(&self) -> Option<String> {
@@ -553,6 +767,187 @@ impl Primitive for TextLeaf {
         Some(word_bounds(&content, offset))
     }
 
+    /// Editing is the one leaf capability that mutates, so it reports the re-measure itself.
+    ///
+    /// The caret is taken from the leaf's own stored span: the engine has already synced it, and
+    /// reading it here keeps "where am I editing" a leaf fact rather than a second source of truth.
+    fn edit_content(&self, state: &mut NodeState, event: &KeyEvent) -> Option<EditOutcome> {
+        if !self.config.borrow().editable {
+            return None;
+        }
+        let slot = Self::state_slot(state);
+        let span = slot.borrow().selection.unwrap_or(ContentSpan::new(0, 0));
+        let (start, end) = span.normalized();
+        let content = self.config.borrow().content.clone();
+        let (start, end) = (start.min(content.len()), end.min(content.len()));
+        let caret = span.focus.min(content.len());
+        let insert = |text: &str| {
+            let mut next = content.clone();
+            next.replace_range(start..end, text);
+            let caret = start + text.len();
+            (next, caret)
+        };
+        let (next, caret) = match &event.code {
+            KeyCode::Char(c) if !event.command_modifier() => {
+                let mut buf = [0u8; 4];
+                insert(c.encode_utf8(&mut buf))
+            }
+            KeyCode::Text(text) if !event.command_modifier() => insert(text),
+            KeyCode::Enter => insert("\n"),
+            KeyCode::Backspace => {
+                // A non-collapsed span deletes the selection; a collapsed one deletes the cluster
+                // before the caret, so a combining sequence never comes apart.
+                let from = if start < end {
+                    start
+                } else {
+                    move_grapheme(&content, caret, -1)
+                };
+                let to = if start < end { end } else { caret };
+                let mut next = content.clone();
+                next.replace_range(from..to, "");
+                (next, from)
+            }
+            KeyCode::Delete => {
+                let to = if start < end {
+                    end
+                } else {
+                    move_grapheme(&content, caret, 1)
+                };
+                let mut next = content.clone();
+                next.replace_range(start..to, "");
+                (next, start)
+            }
+            _ => return None,
+        };
+        // A printable insert into a collapsed caret is one step per *run*. Every other edit is a
+        // step of its own: merging a delete, an Enter or a selection replace into the typing run
+        // would make undo skip the thing the user just did.
+        let step = match &event.code {
+            KeyCode::Char(_) | KeyCode::Text(_) if start == end => HistoryStep::Coalesce,
+            _ => HistoryStep::Push,
+        };
+        let (outcome, handler) = self.publish(
+            &slot,
+            Publication {
+                next,
+                span: ContentSpan::new(caret, caret),
+                composition: None,
+                step,
+            },
+        );
+        self.notify(handler);
+        Some(outcome)
+    }
+
+    /// Applies an input-method step the way [`Primitive::edit_content`] applies a keystroke.
+    ///
+    /// Inline composition: the preedit text is written into `content` now and its range is kept in
+    /// the leaf's state, so the next step knows what to replace. That is why no display offset ever
+    /// has to be mapped back — the reason an IME normally breaks selection, hit testing and copy.
+    fn compose(&self, state: &mut NodeState, event: &Composition) -> Option<EditOutcome> {
+        if !self.config.borrow().editable {
+            return None;
+        }
+        let slot = Self::state_slot(state);
+        let content = self.config.borrow().content.clone();
+        let stored = slot.borrow().composition;
+        let span = slot.borrow().selection.unwrap_or(ContentSpan::new(0, 0));
+        // A composition replaces what it covers: its own previous range, or the selection when it is
+        // starting, which is what typing over a selection does too. Clamped, because the app may
+        // have rewritten the content underneath it.
+        let (sel_start, sel_end) = span.normalized();
+        let (start, end) = stored.unwrap_or((sel_start, sel_end));
+        let (start, end) = (start.min(content.len()), end.min(content.len()));
+        if matches!(event, Composition::Cancel) && stored.is_none() {
+            // Nothing was composing, so there is nothing to discard — and the selection must survive.
+            return Some(EditOutcome {
+                changed: false,
+                span,
+            });
+        }
+        if start > end {
+            return Some(EditOutcome {
+                changed: false,
+                span,
+            });
+        }
+        let (next, caret, composition) = match event {
+            Composition::Update(text) => {
+                let mut next = content.clone();
+                next.replace_range(start..end, text);
+                (next, start + text.len(), Some((start, start + text.len())))
+            }
+            Composition::Commit(text) => {
+                let mut next = content.clone();
+                next.replace_range(start..end, text);
+                (next, start + text.len(), None)
+            }
+            Composition::Cancel => {
+                let mut next = content.clone();
+                next.replace_range(start..end, "");
+                (next, start, None)
+            }
+        };
+        // The composition opens one step when it starts and extends nothing after that: each update
+        // replaces the range it already wrote, so a step per update would leave undo walking back
+        // through half-composed kana.
+        let step = if stored.is_none() && composition.is_some() {
+            HistoryStep::Push
+        } else {
+            HistoryStep::Skip
+        };
+        let (outcome, handler) = self.publish(
+            &slot,
+            Publication {
+                next,
+                span: ContentSpan::new(caret, caret),
+                composition,
+                step,
+            },
+        );
+        if matches!(event, Composition::Cancel) {
+            // The step the composition opened now names exactly the state we just went back to, so
+            // keeping it would make the next undo do nothing visible.
+            let mut leaf_state = slot.borrow_mut();
+            if leaf_state.coalescing || leaf_state.history.last().is_some() {
+                leaf_state.history.pop();
+                leaf_state.coalescing = false;
+            }
+        }
+        self.notify(handler);
+        Some(outcome)
+    }
+
+    /// Steps the run's history one edit backwards.
+    fn undo(&self, state: &mut NodeState) -> Option<EditOutcome> {
+        self.step_history(state, false)
+    }
+
+    /// Steps the run's history one edit forwards again.
+    fn redo(&self, state: &mut NodeState) -> Option<EditOutcome> {
+        self.step_history(state, true)
+    }
+
+    fn end_composition(&self, state: &mut NodeState) {
+        if let Some(slot) = Self::state_view(state) {
+            slot.borrow_mut().composition = None;
+        }
+    }
+
+    fn editable(&self) -> bool {
+        self.config.borrow().editable
+    }
+
+    fn caret_geometry(&self, state: &NodeState, offset: usize) -> Option<ResolvedRect> {
+        let slot = Self::state_view(state)?;
+        let affinity = slot.borrow().affinity;
+        let layout = slot.borrow().cached_layout.clone()?;
+        let content = self.config.borrow().content.clone();
+        // The painted caret uses the same affinity the movement used, or a caret that "went down"
+        // would be drawn back on the line above.
+        caret_rect_at(&layout, &content, offset, affinity)
+    }
+
     fn selected_span(&self, state: &NodeState) -> Option<ContentSpan> {
         let slot = Self::state_view(state)?;
         let selection = slot.borrow().selection;
@@ -564,6 +959,18 @@ impl Primitive for TextLeaf {
         // leaf type belongs to that leaf and the reconciler drops it.
         if let Some(slot) = Self::state_view(state) {
             slot.borrow_mut().selection = span;
+        }
+    }
+
+    fn set_caret_affinity(&self, state: &mut NodeState, affinity: CaretAffinity) {
+        if let Some(slot) = Self::state_view(state) {
+            slot.borrow_mut().affinity = affinity;
+        }
+    }
+
+    fn set_content_focused(&self, state: &mut NodeState, focused: bool) {
+        if let Some(slot) = Self::state_view(state) {
+            slot.borrow_mut().focused = focused;
         }
     }
 
@@ -612,8 +1019,10 @@ impl Primitive for TextLeaf {
             return Some((span, None));
         }
 
+        let affinity = Self::state_view(state)?.borrow().affinity;
         let (next, keep_goal) = next_span(NavInput {
             layout: &layout,
+            affinity,
             content: &content,
             caret,
             anchor,
@@ -664,44 +1073,327 @@ impl Primitive for TextLeaf {
     }
 }
 
-impl TextLeaf {
-    /// Emits a shaped run: selection highlight bands, then glyphs.
+
+#[cfg(test)]
+mod edit_tests {
+    use super::{Primitive, TextLeaf};
+    use crate::text::text;
+    use riode_core::input::keyboard::{KeyCode, KeyEvent};
+    use riode_core::input::Composition;
+    use riode_core::input::selection::ContentSpan;
+    use riode_core::tree::state::NodeState;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    fn leaf(content: &'static str) -> Rc<dyn Primitive> {
+        let leaf = text(content).editable(true).into_leaf();
+        leaf.primitive
+    }
+
+    /// A node state with the leaf's slot already created and the caret placed.
     ///
-    /// Core contributes geometry only — one `DrawSurface` stamp per
-    /// overlapped line, carrying whatever material stages the caller authored
-    /// on `selection_fill` (concrete fill stages live in `riode-primitives`). The
-    /// bands are plain normal-blend chains: no backdrop, no overlay, so they
-    /// stamp directly into the current pass behind the glyphs. Decorations
-    /// and the caret remain purged.
-    fn emit(
-        config: &TextConfig,
-        layout: &Arc<TextLayout>,
-        chunk_ctx: &mut PaintContext,
-        selection: Option<ContentSpan>,
-    ) {
-        if let (Some(sel), Some(fill)) = (selection, config.selection_fill.as_ref()) {
-            // One band per line, behind the glyphs: emitted in stream order
-            // before `DrawGlyphs`, each stamped directly — the engine's
-            // material path composites it in place.
-            let text_sel = crate::text::selection::TextSelection {
-                anchor: sel.anchor,
-                focus: sel.focus,
-            };
-            for band in selection_rects(layout, &config.content, &text_sel) {
-                chunk_ctx.command(SceneCommand::DrawSurface {
-                    rect: band,
-                    extent: band,
-                    paint: LayerPaint {
-                        surface: Some(fill.clone()),
-                        ..LayerPaint::default()
-                    },
-                });
-            }
+    /// The slot only exists after the first measure in a real tree; a test that wants a caret has
+    /// to create it the same way, because `set_selected_span` refuses to author a slot that is not
+    /// the leaf's own.
+    fn state_with_span(leaf: &dyn Primitive, span: ContentSpan) -> NodeState {
+        let mut state = NodeState::default();
+        TextLeaf::state_slot(&mut state);
+        leaf.set_selected_span(&mut state, Some(span));
+        state
+    }
+
+    fn content_of(leaf: &dyn Primitive) -> String {
+        leaf.content().unwrap_or_default()
+    }
+
+    fn press(leaf: &dyn Primitive, state: &mut NodeState, code: KeyCode) -> Option<(bool, usize)> {
+        let outcome = leaf.edit_content(state, &KeyEvent::new(code))?;
+        Some((outcome.changed, outcome.span.focus))
+    }
+
+    #[test]
+    fn typing_inserts_at_the_caret_and_consumes_the_key() {
+        let leaf = leaf("hello");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(5, 5));
+        assert_eq!(press(&*leaf, &mut state, KeyCode::Char('!')), Some((true, 6)));
+        assert_eq!(content_of(&*leaf), "hello!");
+        // The caret stays owned by the leaf: it moved past what was typed.
+        assert_eq!(
+            leaf.selected_span(&state),
+            Some(ContentSpan::new(6, 6))
+        );
+    }
+
+    #[test]
+    fn deleting_selection_then_typing_replaces_the_span() {
+        let leaf = leaf("hello world");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(6, 11));
+        assert_eq!(press(&*leaf, &mut state, KeyCode::Char('X')), Some((true, 7)));
+        assert_eq!(content_of(&*leaf), "hello X");
+    }
+
+    #[test]
+    fn backspace_at_offset_zero_is_consumed_but_inert() {
+        let leaf = leaf("abc");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(0, 0));
+        // `changed: false` is what keeps the router from re-measuring for a no-op.
+        assert_eq!(press(&*leaf, &mut state, KeyCode::Backspace), Some((false, 0)));
+        assert_eq!(content_of(&*leaf), "abc");
+    }
+
+    #[test]
+    fn backspace_deletes_a_whole_grapheme_cluster() {
+        let leaf = leaf("a🇫🇷");
+        let mut state = state_with_span(&*leaf, ContentSpan::new("a🇫🇷".len(), "a🇫🇷".len()));
+        // The flag emoji is one cluster: one Backspace must not leave half of it behind.
+        assert_eq!(press(&*leaf, &mut state, KeyCode::Backspace), Some((true, 1)));
+        assert_eq!(content_of(&*leaf), "a");
+    }
+
+    #[test]
+    fn backspace_on_a_selection_deletes_the_selection_not_a_cluster() {
+        let leaf = leaf("abcdef");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(4, 1));
+        assert_eq!(press(&*leaf, &mut state, KeyCode::Backspace), Some((true, 1)));
+        assert_eq!(content_of(&*leaf), "aef");
+    }
+
+    #[test]
+    fn enter_breaks_the_line_and_delete_joins_it_back() {
+        let leaf = leaf("ab");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(1, 1));
+        assert_eq!(press(&*leaf, &mut state, KeyCode::Enter), Some((true, 2)));
+        assert_eq!(content_of(&*leaf), "a\nb");
+        // Delete joins the lines only when the caret sits at the break; a caret after it deletes
+        // the following cluster instead, exactly like a browser.
+        leaf.set_selected_span(&mut state, Some(ContentSpan::new(1, 1)));
+        assert_eq!(press(&*leaf, &mut state, KeyCode::Delete), Some((true, 1)));
+        assert_eq!(content_of(&*leaf), "ab");
+    }
+
+    #[test]
+    fn readonly_runs_do_not_edit() {
+        let leaf = text("readonly").into_leaf().primitive;
+        let mut state = NodeState::default();
+        assert!(leaf.edit_content(&mut state, &KeyEvent::new(KeyCode::Char('x'))).is_none());
+        assert_eq!(content_of(&*leaf), "readonly");
+    }
+
+    #[test]
+    fn navigation_keys_are_left_to_the_navigation_path() {
+        let leaf = leaf("abc");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(1, 1));
+        assert!(leaf.edit_content(&mut state, &KeyEvent::new(KeyCode::Left)).is_none());
+        assert_eq!(content_of(&*leaf), "abc");
+    }
+
+    fn compose(leaf: &dyn Primitive, state: &mut NodeState, event: Composition) -> (bool, usize) {
+        let outcome = leaf
+            .compose(state, &event)
+            .expect("an editable run takes compositions");
+        (outcome.changed, outcome.span.focus)
+    }
+
+    fn composition_of(state: &NodeState) -> Option<(usize, usize)> {
+        TextLeaf::state_view(state).and_then(|slot| slot.borrow().composition)
+    }
+
+    #[test]
+    fn a_composition_replaces_its_own_range_instead_of_appending() {
+        let leaf = leaf("ab");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(1, 1));
+        assert_eq!(compose(&*leaf, &mut state, Composition::Update("k".into())), (true, 2));
+        assert_eq!(content_of(&*leaf), "akb");
+        assert_eq!(composition_of(&state), Some((1, 2)));
+        // The next step replaces what the last one wrote, which is the whole point of the range.
+        assert_eq!(
+            compose(&*leaf, &mut state, Composition::Update("kyo".into())),
+            (true, 4)
+        );
+        assert_eq!(content_of(&*leaf), "akyob");
+    }
+
+    #[test]
+    fn a_commit_writes_the_text_and_ends_the_composition() {
+        let leaf = leaf("ab");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(1, 1));
+        compose(&*leaf, &mut state, Composition::Update("kyo".into()));
+        assert_eq!(
+            compose(&*leaf, &mut state, Composition::Commit("今日".into())),
+            (true, 7)
+        );
+        assert_eq!(content_of(&*leaf), "a今日b");
+        assert_eq!(composition_of(&state), None, "a commit retires the range");
+    }
+
+    #[test]
+    fn a_cancelled_composition_discards_only_its_own_text() {
+        let leaf = leaf("ab");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(1, 1));
+        compose(&*leaf, &mut state, Composition::Update("k".into()));
+        assert_eq!(compose(&*leaf, &mut state, Composition::Cancel), (true, 1));
+        assert_eq!(content_of(&*leaf), "ab");
+        assert_eq!(composition_of(&state), None);
+    }
+
+    #[test]
+    fn cancelling_without_a_composition_keeps_the_selection() {
+        let leaf = leaf("abcdef");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(1, 4));
+        // Nothing was composing, so there is nothing to discard and the selected text must survive.
+        assert_eq!(
+            compose(&*leaf, &mut state, Composition::Cancel),
+            (false, 4)
+        );
+        assert_eq!(content_of(&*leaf), "abcdef");
+    }
+
+    #[test]
+    fn a_composition_starting_on_a_selection_replaces_it() {
+        let leaf = leaf("hello world");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(6, 11));
+        assert_eq!(
+            compose(&*leaf, &mut state, Composition::Update("地".into())),
+            (true, 9)
+        );
+        assert_eq!(content_of(&*leaf), "hello 地");
+    }
+
+    #[test]
+    fn a_keystroke_ends_a_live_composition_so_the_next_step_cannot_replace_typed_text() {
+        let leaf = leaf("ab");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(1, 1));
+        compose(&*leaf, &mut state, Composition::Update("k".into()));
+        press(&*leaf, &mut state, KeyCode::Char('x'));
+        assert_eq!(composition_of(&state), None);
+        compose(&*leaf, &mut state, Composition::Update("z".into()));
+        assert_eq!(content_of(&*leaf), "akxzb");
+    }
+
+    #[test]
+    fn leaving_the_caret_ends_the_range_but_keeps_the_text() {
+        let leaf = leaf("ab");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(1, 1));
+        compose(&*leaf, &mut state, Composition::Update("k".into()));
+        leaf.end_composition(&mut state);
+        assert_eq!(composition_of(&state), None);
+        assert_eq!(content_of(&*leaf), "akb");
+        // A composition after the blur starts at the caret instead of replacing committed text.
+        compose(&*leaf, &mut state, Composition::Update("z".into()));
+        assert_eq!(content_of(&*leaf), "akzb");
+    }
+
+    fn undo(leaf: &dyn Primitive, state: &mut NodeState) -> (bool, String) {
+        let outcome = leaf.undo(state).expect("an editable run keeps a history");
+        (outcome.changed, content_of(leaf))
+    }
+
+    #[test]
+    fn a_run_of_typed_characters_undoes_as_one_edit() {
+        let leaf = leaf("");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(0, 0));
+        for c in ['a', 'b', 'c'] {
+            press(&*leaf, &mut state, KeyCode::Char(c));
         }
-        chunk_ctx.command(SceneCommand::DrawGlyphs {
-            origin: Point::ZERO,
-            run: Arc::clone(&layout.run),
-            color: config.color,
-        });
+        assert_eq!(content_of(&*leaf), "abc");
+        // A word, not a keystroke: one undo takes all three back.
+        assert_eq!(undo(&*leaf, &mut state), (true, String::new()));
+        assert_eq!(undo(&*leaf, &mut state), (false, String::new()));
+    }
+
+    #[test]
+    fn a_delete_is_its_own_step_and_redo_puts_it_back() {
+        let leaf = leaf("ab");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(2, 2));
+        press(&*leaf, &mut state, KeyCode::Char('c'));
+        press(&*leaf, &mut state, KeyCode::Backspace);
+        assert_eq!(content_of(&*leaf), "ab");
+        assert_eq!(undo(&*leaf, &mut state), (true, "abc".to_string()));
+        let outcome = leaf.redo(&mut state).expect("a redoable step");
+        assert!(outcome.changed);
+        assert_eq!(content_of(&*leaf), "ab");
+    }
+
+    #[test]
+    fn a_new_edit_drops_what_redo_walked_away_from() {
+        let leaf = leaf("ab");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(2, 2));
+        press(&*leaf, &mut state, KeyCode::Char('c'));
+        undo(&*leaf, &mut state);
+        assert_eq!(content_of(&*leaf), "ab");
+        press(&*leaf, &mut state, KeyCode::Char('z'));
+        // The future is gone: redo has nothing to put back.
+        let outcome = leaf.redo(&mut state).expect("a run that keeps a history");
+        assert!(!outcome.changed);
+        assert_eq!(content_of(&*leaf), "abz");
+    }
+
+    #[test]
+    fn replacing_a_selection_is_its_own_step_even_though_it_types_a_character() {
+        let leaf = leaf("");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(0, 0));
+        for c in ['a', 'b'] {
+            press(&*leaf, &mut state, KeyCode::Char(c));
+        }
+        leaf.set_selected_span(&mut state, Some(ContentSpan::new(0, 2)));
+        press(&*leaf, &mut state, KeyCode::Char('x'));
+        assert_eq!(content_of(&*leaf), "x");
+        // One undo restores what the replace consumed, not the whole typing run behind it.
+        assert_eq!(undo(&*leaf, &mut state), (true, "ab".to_string()));
+    }
+
+    #[test]
+    fn undoing_a_paste_removes_its_whole_text_at_once() {
+        let leaf = leaf("[]");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(1, 1));
+        press(&*leaf, &mut state, KeyCode::Text("pasted".into()));
+        assert_eq!(content_of(&*leaf), "[pasted]");
+        assert_eq!(undo(&*leaf, &mut state), (true, "[]".to_string()));
+    }
+
+    #[test]
+    fn a_composition_is_one_step_and_cancelling_leaves_no_step_behind() {
+        let leaf = leaf("ab");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(1, 1));
+        compose(&*leaf, &mut state, Composition::Update("k".into()));
+        compose(&*leaf, &mut state, Composition::Update("ky".into()));
+        compose(&*leaf, &mut state, Composition::Commit("今日".into()));
+        assert_eq!(content_of(&*leaf), "a今日b");
+        assert_eq!(undo(&*leaf, &mut state), (true, "ab".to_string()));
+        // Cancelling returns to the state the composition opened from, so it must not leave a step
+        // that would undo to the very same text.
+        compose(&*leaf, &mut state, Composition::Update("x".into()));
+        compose(&*leaf, &mut state, Composition::Cancel);
+        assert_eq!(undo(&*leaf, &mut state), (false, "ab".to_string()));
+    }
+
+    #[test]
+    fn readonly_runs_do_not_keep_a_history() {
+        let leaf = text("readonly").into_leaf().primitive;
+        let mut state = NodeState::default();
+        assert!(leaf.undo(&mut state).is_none());
+        assert!(leaf.redo(&mut state).is_none());
+    }
+
+    #[test]
+    fn readonly_runs_do_not_compose() {
+        let leaf = text("readonly").into_leaf().primitive;
+        let mut state = NodeState::default();
+        assert!(leaf
+            .compose(&mut state, &Composition::Update("x".into()))
+            .is_none());
+        assert!(!leaf.editable());
+        assert_eq!(content_of(&*leaf), "readonly");
+    }
+
+    #[test]
+    fn edits_report_the_new_content_to_the_input_handler() {
+        let seen = Rc::new(Cell::new(String::new()));
+        let sink = Rc::clone(&seen);
+        let leaf = text("a").editable(true).on_input(move |next| sink.set(next.to_string()));
+        let primitive = leaf.into_leaf().primitive;
+        let mut state = state_with_span(&*primitive, ContentSpan::new(1, 1));
+        press(&*primitive, &mut state, KeyCode::Char('b'));
+        assert_eq!(seen.take(), "ab");
     }
 }

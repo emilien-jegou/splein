@@ -8,6 +8,9 @@ pub use riode_core::*;
 // + shaping stack + selection math). The engine core holds no text at all.
 pub use riode_elements::text;
 pub use riode_elements::{g, group, image, img, svg};
+// The client-side input layer: focus, tab order, key routing. A plugin over the engine, not
+// part of it — re-exported here so a demo reaches it through the one name it already uses.
+pub use riode_input;
 pub use riode_elements_macros::bake_src;
 
 /// The facade's `App`: the engine's [`AppConfig`] plus the text bootstrap.

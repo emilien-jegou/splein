@@ -11,6 +11,8 @@ use crate::app::runner::backend::{
 use crate::foundation::ResolvedRect;
 use crate::render::BackendError;
 use crate::runtime::{Engine, FrameDiagnostics};
+#[cfg(feature = "desktop")]
+use winit::window::Window;
 
 /// Ticks the engine, injects extension overlays, and presents exactly one frame.
 ///
@@ -155,3 +157,45 @@ fn record_present(backend: &dyn Backend, diag: &mut FrameDiagnostics, report: Pr
     diag.timings.present_interval = backend.present_interval();
     diag.renderer = backend.renderer_counters();
 }
+
+/// What one presented frame reports back to the loop.
+#[cfg(feature = "desktop")]
+pub struct FrameOutcome {
+    /// How long the frame took, for the pacing average.
+    pub compute: Duration,
+    /// Whether an extension asked for another frame.
+    pub wants_redraw: bool,
+}
+
+/// Runs one frame: extension updates, presentation, and the timing the loop averages.
+///
+/// Split out of the event arm because "drive a frame" and "decide what a window event means" are two
+/// jobs, and the arm was already the largest thing in this file.
+#[cfg(feature = "desktop")]
+pub fn drive_frame(
+    window: &Window,
+    engine: &mut Engine,
+    backend: &mut dyn Backend,
+    extensions: &mut [Box<dyn AppExtension>],
+    pending_resize: Option<(u32, u32)>,
+) -> FrameOutcome {
+    let mut wants_redraw = false;
+    for ext in extensions.iter_mut() {
+        wants_redraw |= ext.on_update(engine);
+    }
+    for ext in extensions.iter_mut() {
+        ext.on_window(window, engine);
+    }
+    let compute = present_one(
+        engine,
+        backend,
+        extensions,
+        pending_resize,
+        window.scale_factor(),
+    );
+    FrameOutcome {
+        compute,
+        wants_redraw,
+    }
+}
+

@@ -43,6 +43,22 @@ impl ContentSpan {
     }
 }
 
+/// Which visual line a caret offset belongs to when the offset is a wrap boundary.
+///
+/// A soft wrap makes one byte offset two positions: the end of the line above and the start of the
+/// line below. Nothing in the offset says which one the user means — only how they got there does.
+/// Pressing Down at the end of a wrapped line must land on the line below; pressing Up must stay on
+/// the line above. Without this the caret appears to flip lines between two frames, and `Up` on a
+/// boundary becomes a no-op.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum CaretAffinity {
+    /// The caret sits at the end of the line that ends at this offset.
+    Upstream,
+    /// The caret sits at the start of the line that begins at this offset.
+    #[default]
+    Downstream,
+}
+
 /// Granularity of a selection gesture: how far expansion snaps.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum SelectionGranularity {
@@ -429,6 +445,54 @@ impl PointerRouter {
         Some(parts.join("\n"))
     }
 
+    /// The node and byte offset the live gesture's caret currently sits at.
+    ///
+    /// Read-only, and only meaningful while a gesture exists: this is what a client needs to follow
+    /// the caret with a scroller, and the whole reason the engine publishes it rather than the leaf
+    /// geometry directly.
+    pub fn selection_focus(&self) -> Option<(NodeId, usize)> {
+        let active = self.active_selection.as_ref()?;
+        Some((active.focus_node, active.focus))
+    }
+
+    /// Selects every selectable leaf in the document, in document order.
+    ///
+    /// This is Ctrl+A's browser meaning, and it is deliberately *not* the per-leaf path an earlier
+    /// version of the key router used: a document-wide selection has to span runs, so every leaf gets
+    /// its own full span while the router records one active selection from the first leaf's start to
+    /// the last leaf's end. Copy and the cross-node reads then see one continuous run.
+    ///
+    /// Returns whether anything was selected.
+    pub(crate) fn select_all(&mut self, arena: &mut TreeArena) -> bool {
+        let Some(root) = self.root else {
+            return false;
+        };
+        let order = selectable_order(arena, root);
+        let (Some(&first), Some(&last)) = (order.first(), order.last()) else {
+            return false;
+        };
+        for &id in &order {
+            let len = content_len(arena, id);
+            let primitive = arena.get(id).kind.primitive_rc();
+            if let Some(primitive) = primitive {
+                let span = ContentSpan::new(0, len);
+                primitive.set_selected_span(&mut arena.get_mut(id).state, Some(span));
+            }
+            arena.mark_dirty(id, DirtyFlags::PAINT);
+        }
+        let tail = content_len(arena, last);
+        self.active_selection = Some(ActiveSelection {
+            anchor_node: first,
+            anchor: 0,
+            focus_node: last,
+            focus: tail,
+            granularity: SelectionGranularity::Character,
+            involved: order,
+        });
+        self.last_extend_trace = None;
+        true
+    }
+
     pub(crate) fn set_focus(&mut self, arena: &mut TreeArena, node: Option<NodeId>) {
         let node = node.filter(|n| arena.is_valid(*n));
         if self.focused == node {
@@ -436,13 +500,13 @@ impl PointerRouter {
         }
         if let Some(old) = self.focused.take() {
             if arena.is_valid(old) {
-                arena.get_mut(old).state.input.content_focused = false;
+                set_leaf_focused(arena, old, false);
                 arena.mark_dirty(old, DirtyFlags::PAINT);
             }
         }
         self.focused = node;
         if let Some(n) = node {
-            arena.get_mut(n).state.input.content_focused = true;
+            set_leaf_focused(arena, n, true);
             arena.mark_dirty(n, DirtyFlags::PAINT);
         }
         self.key_goal_x = None;
@@ -676,6 +740,20 @@ fn caret_for(arena: &TreeArena, node: NodeId, position: Point) -> Option<usize> 
     let origin = arena.node_absolute_point(node);
     let local = Point::new(position.x - origin.x, position.y - origin.y);
     primitive.caret_at(&node_ref.state, local)
+}
+
+/// Reports focus ownership to the leaf, which is the only place that can paint
+/// something for the caret.
+fn set_leaf_focused(arena: &mut TreeArena, node: NodeId, focused: bool) {
+    let primitive = match arena.get(node).kind.primitive_rc() {
+        Some(p) => p,
+        None => return,
+    };
+    primitive.set_content_focused(&mut arena.get_mut(node).state, focused);
+    if !focused {
+        // Leaving the caret ends any input-method composition: the text stays, the range does not.
+        primitive.end_composition(&mut arena.get_mut(node).state);
+    }
 }
 
 fn clear_selection(arena: &mut TreeArena, node: NodeId) {

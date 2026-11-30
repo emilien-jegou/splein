@@ -79,6 +79,7 @@ crate::__riode_define_prop_macro!(
 );
 crate::__private::define_blend_prop!(blend, __riode_text_blend_prop, "blend");
 crate::__riode_define_prop_macro!(__riode_text_selectable_prop, bool { "selectable", });
+crate::__riode_define_prop_macro!(__riode_text_editable_prop, bool { "editable", });
 crate::__riode_define_prop_macro!(
     __riode_text_weight_prop,
     integer { "weight", "u16", 0, 65535, }
@@ -94,6 +95,22 @@ macro_rules! __riode_text_selection_fill_prop {
         $crate::__private::parse_prop! {
             stage_list {
                 "selection_fill",
+                ::riode::prelude::Chain,
+                ::riode::prelude::Pass,
+                ::riode::prelude::GeoFn,
+                ; $($value)*
+            }
+        }
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_text_caret_fill_prop {
+    ($($value:tt)*) => {
+        $crate::__private::parse_prop! {
+            stage_list {
+                "caret_fill",
                 ::riode::prelude::Chain,
                 ::riode::prelude::Pass,
                 ::riode::prelude::GeoFn,

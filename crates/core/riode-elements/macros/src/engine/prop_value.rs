@@ -48,7 +48,7 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
                 ..
             }))
         );
-        if is_literal || key == "selection_fill" {
+        if is_literal || key == "selection_fill" || key == "caret_fill" {
             let value = attr_value(key, attr);
             return Ok(property_call(quote! { text::syntax }, key, value));
         }

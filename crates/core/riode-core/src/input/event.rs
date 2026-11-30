@@ -95,11 +95,43 @@ pub struct WheelInfo {
 }
 
 /// Pointer cursor shape the engine asks the platform for.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+///
+/// Backend-neutral like every other engine vocabulary: the platform crates map it, so nothing above
+/// this point names a winit (or any other) type. The set is the browser's useful middle — enough to
+/// say "clickable", "text", "movable", "resizable" and "busy" without becoming a table of every cursor
+/// any toolkit ever drew.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CursorIcon {
     /// The ordinary arrow.
     #[default]
     Default,
-    /// The I-beam over editable content surfaces.
+    /// The pointing hand: this can be clicked.
+    Pointer,
+    /// The I-beam: text that can be selected or edited.
     Ibeam,
+    Crosshair,
+    /// The four-way arrow: this can be dragged.
+    Move,
+    /// An open hand: press and drag to pan.
+    Grab,
+    /// The closed hand while a pan is in flight.
+    Grabbing,
+    /// A forbidden action — a disabled control, a drop target that will not take this.
+    NotAllowed,
+    Wait,
+    Progress,
+    Help,
+    ZoomIn,
+    ZoomOut,
+    AllScroll,
+    /// Horizontal resize.
+    ResizeEw,
+    /// Vertical resize.
+    ResizeNs,
+    /// Diagonal resize, top-left to bottom-right.
+    ResizeNwse,
+    /// Diagonal resize, top-right to bottom-left.
+    ResizeNesw,
+    /// Something will be copied.
+    Copy,
 }

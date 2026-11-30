@@ -86,16 +86,29 @@ impl PointerRouter {
         self.tracker.velocity()
     }
 
+    /// The cursor for the current pointer situation.
+    ///
+    /// While a drag is in flight the *captured* node decides, not whatever the pointer is over: a
+    /// hand panning a map must stay a hand when it leaves the map's box, which is the same rule that
+    /// routes the events.
+    ///
+    /// Resolution walks the hit chain outward and stops at the first declaration, in this order:
+    /// an explicit `cursor` on the node, then "this node holds selectable content" (the I-beam),
+    /// then the parent. The arrow is what is left when nothing on the chain speaks. Nearest wins, so
+    /// a text run inside a clickable card keeps its I-beam while the card's padding keeps the hand.
     pub fn cursor_icon(&self, arena: &TreeArena) -> CursorIcon {
         let node = if self.tracker.is_dragging() {
             self.tracker.capture()
         } else {
             self.hovered
         };
-        match node {
-            Some(id) if arena.is_valid(id) && selectable(arena, id) => CursorIcon::Ibeam,
-            _ => CursorIcon::Default,
-        }
+        let Some(start) = node.filter(|id| arena.is_valid(*id)) else {
+            return CursorIcon::Default;
+        };
+        let chain = std::iter::successors(Some(start), |id| arena.parent(*id))
+            .take_while(|id| arena.is_valid(*id))
+            .map(|id| (arena.get(id).style.cursor, selectable(arena, id)));
+        resolve_cursor(chain)
     }
 
     #[inline]
@@ -103,8 +116,14 @@ impl PointerRouter {
         self.focused
     }
 
+
     pub fn clipboard(&self) -> Option<&str> {
         self.clipboard.as_deref()
+    }
+
+    /// Replaces the internal clipboard, the way an explicit copy path does.
+    pub fn set_clipboard(&mut self, text: String) {
+        self.clipboard = Some(text);
     }
 
     pub fn advance_clock(&mut self, dt: f32) {
@@ -245,10 +264,14 @@ impl PointerRouter {
     }
 
     fn fire_key_chain(&mut self, arena: &mut TreeArena, key: &KeyEvent) -> bool {
-        let Some(focused) = self.focused.filter(|n| arena.is_valid(*n)) else {
-            return false;
+        // A key with no focus owner still rises from the root: an application-level
+        // shortcut layer lives there, and gating the walk on a focused node would put
+        // every global binding behind a pointer press.
+        let start = match self.focused.filter(|n| arena.is_valid(*n)) {
+            Some(focused) => Some(focused),
+            None => self.root.filter(|n| arena.is_valid(*n)),
         };
-        let mut id = Some(focused);
+        let mut id = start;
         while let Some(n) = id {
             let slot = match arena.get(n).state.input.handlers.get() {
                 Some(handlers) => handlers.key.clone(),
@@ -256,8 +279,10 @@ impl PointerRouter {
             };
             if let Some(f) = slot {
                 let _eval_node = crate::reactive::context::enter_node(n, &*arena);
-                crate::runtime::callback_budget::measure("input:key", || f(key));
-                return true;
+                let propagation = crate::runtime::callback_budget::measure("input:key", || f(key));
+                if propagation == Propagation::Stop {
+                    return true;
+                }
             }
             id = arena.parent(n);
         }
@@ -404,12 +429,16 @@ impl PointerRouter {
         handled
     }
 
-    pub fn dispatch_key(&mut self, arena: &mut TreeArena, key: &KeyEvent) -> bool {
+    pub fn dispatch_key(&mut self, arena: &mut TreeArena, root: NodeId, key: &KeyEvent) -> bool {
+        // Kept current the same way `dispatch` keeps it: the key walk starts at the
+        // root when nothing owns focus, so it must not depend on a pointer having
+        // happened first.
+        self.root = Some(root);
         let route_to_handlers_first = matches!(
             &key.code,
             KeyCode::PageUp
                 | KeyCode::PageDown
-                | KeyCode::Char(' ')
+                | KeyCode::Char(_)
                 | KeyCode::Text(_)
                 | KeyCode::Enter
                 | KeyCode::Backspace
@@ -417,6 +446,15 @@ impl PointerRouter {
                 | KeyCode::Tab
         );
         let handler_fired = route_to_handlers_first && self.fire_key_chain(arena, key);
+        // Document-wide select-all is the page's action, not the focused run's: it answers Ctrl+A
+        // wherever the pointer or focus happens to be, which is what a browser does. It used to be
+        // the focused leaf's business, which quietly made Ctrl+A a paragraph action.
+        let selects_all = key
+            .command_char()
+            .is_some_and(|c| c.eq_ignore_ascii_case(&'a'));
+        if !handler_fired && key.command_modifier() && selects_all && self.select_all(arena) {
+            return true;
+        }
         let Some(node) = self
             .focused
             .filter(|n| arena.is_valid(*n) && selectable(arena, *n))
@@ -433,12 +471,7 @@ impl PointerRouter {
         // (With no laid-out content no span can exist anywhere, so skipping
         // the old content/line gates for the copy path is behavior-identical.)
         if key.command_modifier() {
-            let command_char = match &key.code {
-                KeyCode::Char(c) => Some(*c),
-                KeyCode::Text(text) => text.chars().next(),
-                _ => None,
-            };
-            if let Some(c) = command_char {
+            if let Some(c) = key.command_char() {
                 if c.eq_ignore_ascii_case(&'c') {
                     if let Some(copied) = self.clipboard_content_for(arena) {
                         if !copied.is_empty() {
@@ -446,6 +479,19 @@ impl PointerRouter {
                         }
                     }
                     return false;
+                }
+                // Undo/redo are the run's, not the window's: `Ctrl+Z` with the caret in a field is
+                // never an app shortcut, and with the caret nowhere it falls through untouched.
+                // `Ctrl+Shift+Z` and `Ctrl+Y` both redo, because both are what platforms teach.
+                let history = match (c.to_ascii_lowercase(), key.shift) {
+                    ('z', false) => Some(false),
+                    ('z', true) | ('y', false) => Some(true),
+                    _ => None,
+                };
+                if let Some(forward) = history {
+                    if self.dispatch_history(arena, node, forward) {
+                        return true;
+                    }
                 }
             }
         }
@@ -458,12 +504,24 @@ impl PointerRouter {
         let Some(primitive) = arena.get(node).kind.primitive_rc() else {
             return false;
         };
+        // An editable run owns its content: typing, Enter and Backspace/Delete mutate the leaf
+        // instead of moving a caret, so this runs before navigation. The leaf reports whether the
+        // text really changed, which keeps a consumed-but-inert key (Backspace at offset 0) from
+        // re-measuring the whole subtree.
+        if let Some(outcome) = primitive.edit_content(&mut arena.get_mut(node).state, key) {
+            // Consumed either way: in an editable run an edit key is never a navigation key.
+            self.key_goal_x = None;
+            return self.apply_edit(arena, node, outcome);
+        }
         let Some((span, goal)) =
             primitive.key_on_content(&arena.get(node).state, key, self.key_goal_x)
         else {
             return false;
         };
         self.key_goal_x = goal;
+        // Before the span is applied: an Up/Down move has to be interpreted against the affinity the
+        // *previous* move left, and then recorded for the next one.
+        self.record_affinity(arena, node, key);
         if current_selection(arena, node) == Some(span) {
             return false;
         }
@@ -512,4 +570,58 @@ impl Default for PointerRouter {
 #[inline]
 pub fn is_press(event: &PointerEvent) -> bool {
     event.phase == PointerPhase::Down
+}
+
+/// The cursor a hit chain resolves to.
+///
+/// Pure over the pairs seen while walking outward — `(explicit cursor, holds selectable content)` —
+/// so the precedence is testable without a laid-out tree: an explicit declaration always beats an
+/// implicit I-beam, and the arrow is what a silent chain ends with.
+fn resolve_cursor(chain: impl Iterator<Item = (Option<CursorIcon>, bool)>) -> CursorIcon {
+    for (explicit, is_selectable) in chain {
+        if let Some(cursor) = explicit {
+            return cursor;
+        }
+        if is_selectable {
+            return CursorIcon::Ibeam;
+        }
+    }
+    CursorIcon::Default
+}
+
+#[cfg(test)]
+mod cursor_tests {
+    use super::*;
+
+    fn resolve(chain: &[(Option<CursorIcon>, bool)]) -> CursorIcon {
+        resolve_cursor(chain.iter().copied())
+    }
+
+    #[test]
+    fn an_empty_chain_is_the_arrow() {
+        assert_eq!(resolve(&[]), CursorIcon::Default);
+        assert_eq!(resolve(&[(None, false), (None, false)]), CursorIcon::Default);
+    }
+
+    #[test]
+    fn the_nearest_declaration_wins() {
+        let chain = [
+            (Some(CursorIcon::Pointer), false),
+            (Some(CursorIcon::Grab), false),
+        ];
+        assert_eq!(resolve(&chain), CursorIcon::Pointer, "nearest is first");
+    }
+
+    #[test]
+    fn an_explicit_cursor_beats_the_implicit_beam_on_the_same_node() {
+        assert_eq!(resolve(&[(Some(CursorIcon::Pointer), true)]), CursorIcon::Pointer);
+        assert_eq!(resolve(&[(None, true)]), CursorIcon::Ibeam);
+    }
+
+    #[test]
+    fn selectable_content_stops_the_walk_before_an_ancestor_speaks() {
+        // A text run inside a card that asks for a hand: the text keeps its I-beam.
+        let chain = [(None, true), (Some(CursorIcon::Pointer), false)];
+        assert_eq!(resolve(&chain), CursorIcon::Ibeam);
+    }
 }

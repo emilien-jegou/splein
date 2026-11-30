@@ -1,0 +1,1288 @@
+# dsl.md — how Riode actually behaves
+
+Riode is a retained tree of boxes, solved by its own layout engine and painted by
+its own renderer. There is no DOM, no CSS file and no cascade. The tags look like
+JSX and the props look like Tailwind, but the behaviour underneath is a flex
+solver with a very small vocabulary — so knowing *what the solver does* matters
+more than knowing the prop names.
+
+Start with §0 for a working skeleton, then §1 for the model everything is hung on.
+
+- §0 a first screen, end to end
+- §1 mental model
+- §2 the elements
+- §3 layout: what the solver does, every pass
+- §4 layout: what HTML gets for free and Riode does not
+- §5 paint: the five layers
+- §6 reactivity: what re-runs and what freezes
+- §7 pointer, keyboard, focus
+- §8 scrolling
+- §9 text, and the editable run that is the input element
+- §10 pictures and icons
+- §11 motion
+- §12 app, build, debug, test
+- §13 gotcha index
+- §14 short answers to the questions that fit no section
+- §15 extending the DSL: a new tag, a new paint stage, a new prop
+
+Feature-parity gaps (things the web has and Riode does not) live in
+[`html-gap.md`](../html-gap.md); the plan for closing them in
+[`dsl-plan.md`](../dsl-plan.md); the string spelling every concept should have in
+[`dsl-shorthands.md`](../dsl-shorthands.md).
+
+---
+
+## 0. A first screen, end to end
+
+Everything below is explained later; this is the shortest path to something on
+screen that you can then read the rest against.
+
+```rust
+use riode::dsl::IntoElement;
+use riode::prelude::*;
+use riode_primitives::props::{fill, rounded};
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let count = use_signal(0);
+    view! {
+        <g w="fill" h="fill" col gap={12} p={24} fill="#101014">
+            <text s={20} weight={700} color="#ffffff">"Riode"</text>
+
+            <g row gap={8} align_v="center">
+                <g rounded={10} p={10} fill="#1C1C22"
+                   on:click={count.increment}>
+                    <text s={13} color="#E4E4E7">"Click me"</text>
+                </g>
+                <text s={13} color="#9CA3AF">{count.map(|n| format!("{n} clicks"))}</text>
+            </g>
+        </g>
+    }
+}
+
+fn main() {
+    App::config().title("Riode").size(900, 600).run(Page);
+}
+```
+
+What that skeleton already encodes, in the order you would get it wrong:
+
+| Line | Why |
+| :--- | :--- |
+| `w="fill" h="fill"` on the root | boxes are `fit` by default, so a page states its size |
+| `col` | children sit in a **row** by default |
+| `s`, `weight`, `color` on every `<text>` | nothing is inherited |
+| `{count.map(...)}` | a derived value bound to a prop stays live, where `{count.get()}` would freeze |
+| `on:click={count.increment}` | handlers are stored as closures; a `Copy` signal moves in |
+| `rounded`/`fill` imported | layout props are built in, paint props are imported (`riode_primitives::props`) |
+
+### The order to read this document
+
+If you are writing your first screen: **§1 → §3.1–3.3 → §5 → §6 → §7**. That
+covers defaults, how space is divided, where paint goes, what stays live, and
+clicks. §4 and §13 are the same material as a checklist of surprises.
+
+If you are porting a CSS layout: read **§3 and §4** together — §3 says what the
+solver does, §4 says which CSS reflexes to drop.
+
+If you are debugging: **§13** first.
+
+---
+
+## 1. The mental model
+
+A `<g>` is a **flex container**. Five rules describe almost everything:
+
+1. **Children go in a row by default.** `col` stacks them.
+2. **A box is as big as its content by default** (`w`/`h` = `fit`). Nothing is
+   block-level and nothing stretches to its parent unless you say `fill`.
+3. **Nothing clips.** A child larger than its parent paints outside it and stays
+   clickable out there. `clip` is a decision, not a default.
+4. **Nothing is inherited.** Every `<text>` states its own colour and size; every
+   box states its own paint.
+5. **A component body runs once.** What stays live is props bound to signals and
+   the three control-flow tags. Everything else is captured at build time.
+
+```
+<g w="fill" h="fill" col>…</g>
+<div class="flex h-screen w-screen flex-col">…</div>
+```
+
+Sizes are logical pixels everywhere; the platform scale factor is applied once,
+at the window, and never shows up in your numbers.
+
+---
+
+## 2. The elements
+
+| Riode | Web | What it is |
+| :--- | :--- | :--- |
+| `<g>` / `<group>` | `<div class="flex">` | a box: layout, paint, events |
+| `<text>` | `<span>` | one run of type, holds a string |
+| `<img>` | `<img>` | a picture, `object-fit` via `fit` |
+| `<svg>` | `<img>` | an icon, baked to pixels at build time |
+| `<if>` / `<else>` | nothing | branch, adds no box, re-evaluates |
+| `<for>` | nothing | list with keys, adds no box, re-evaluates |
+| `<match>` / `<case>` | nothing | Rust `match`, adds no box, re-evaluates |
+| `<Focusable>` | `<button tabindex>` | a tab stop (see §7) |
+| `<ScrollView>` | `overflow-y-auto` + JS | a scroll viewport (see §8) |
+| `<AutoGrid>` | `grid-template-columns:repeat(auto-fit,…)` | columns from a width (see §4) |
+
+`"text"` or `{expr}` inside a box adds a child. `<if>`, `<for>` and `<match>`
+splice into the parent's flex line, so a `<for>` in a row yields row items.
+
+---
+
+## 3. Layout: what the solver does
+
+It is a **custom solver, not Taffy and not a browser**. The subset it implements
+is standard flexbox — direction, gap, main-axis distribution, cross-axis
+alignment, wrapping, fill-until-crowded, shrink-down-to-content, aspect ratio,
+out-of-flow children — and that is the whole list. If a flexbox feature is not in
+this section, assume it does not exist rather than assuming it works.
+
+One pass does:
+
+1. **measure** each child's intrinsic size (content-driven);
+2. **allocate the main axis** — who gets space, who shrinks;
+3. **allocate the cross axis** — placement across, or stretch to fill;
+4. **wrap**, if `flow_wrap="wrap"`, bucketing children into lines;
+5. **place absolute children** against the parent's content box;
+6. **finalise**: rects, caches, damage.
+
+### 3.1 Direction, gap, alignment
+
+```
+<g col gap={8} align_v="center" align_h="between">…</g>
+<div class="flex flex-col gap-2 items-center justify-between">…</div>
+```
+
+| Prop | Values | Flex equivalent |
+| :--- | :--- | :--- |
+| `col` / `row` | bare | `flex-direction: column` / `row` (default) |
+| `gap` | px | `gap` |
+| `gap_x` | px | **main-axis** gap → `column-gap` in a row, `row-gap` in a col |
+| `gap_y` | px | **cross-axis** gap |
+| `align_h` | `start` `center` `end` `between` `stretch` | **main** distribution = `justify-content` |
+| `align_v` | same | **cross** alignment = `align-items` |
+| `align` | same | both |
+| `flow_wrap` | `"wrap"` `"nowrap"` | `flex-wrap` |
+
+`align_h`/`align_v` **follow the children's direction, not the screen**. In a
+`col`, `align_h="end"` pushes children *down* and `align_v="center"` centres them
+*across*. Whether that is a mistake or a feature, it is what the solver does —
+read them as `justify-*` and `items-*` and you will never be surprised. For
+centring, `align="center"` is direction-proof.
+
+`between` is main-axis only and `stretch` is cross-axis only; each degrades to
+`start` on the other axis. `between` with one child, or in a box with no leftover
+room (a `fit` box), is identical to `start` — the gap simply becomes 0.
+
+### 3.2 Who gets the space
+
+| Child | What it gets |
+| :--- | :--- |
+| `w="fill"` | an **equal share** of what is left after the non-fill children |
+| `w="fold"` | an equal share too, but with no content floor — it may shrink to nothing |
+| `w="fit"` (default) | its content |
+| `w={320}` | 320, as a *desire*, see 3.3 |
+| `w="50%"` | half the parent's content width |
+
+There is **no grow weight**: three `fill` children split the leftover three ways,
+and that is the whole story: `flex-grow` do not exist, `w="50%"` is how you
+express 1-2-1 ratios.
+
+**`fill` inside a `fit` parent** is not a cycle and not zero: the fill child asks
+for the available width, which drags the fit parent out to that width. The pair
+ends up as wide as the room they were given. When there is no finite bound (an
+unbounded axis), `fill` resolves to 0.
+
+### 3.3 Who shrinks
+
+When the row is too full, every child shrinks **toward its own content floor**.
+The floor is the node's min-content size:
+
+| Node | Min-content floor |
+| :--- | :--- |
+| text, `wrap` | the longest word |
+| text, `nowrap` | the whole line — it never shrinks |
+| image | its intrinsic pixel width |
+| a group | the sum of its children's mains (0 if `clip`) |
+| **any node with `clip`** | **0 — it can be squeezed to nothing** |
+| `fold` | 0 |
+
+Consequences worth internalising:
+
+- `w={320}` is a **starting size, not a guarantee**. Under pressure the box
+  shrinks toward its content, and a `clip` box shrinks all the way to 0.
+- The only real "don't shrink me" is content that cannot shrink: `nowrap` text,
+  a picture, or an explicit `clip` on the *parent* so the row stops shrinking and
+  starts overflowing instead.
+- There is no `flex-shrink`, no `flex-basis`, no `min-width`/`max-width`. This
+  floor mechanism is the whole knob.
+
+### 3.4 Cross axis and stretch
+
+Cross sizing is `fill` → parent's cross size; otherwise the child's own size. The
+cross *placement* is `align_v`. `stretch` grows a child to the parent's cross size
+**only when the child's cross size is not fixed** — the same exception as CSS
+`align-items: stretch` versus `height: 20px`.
+
+### 3.5 Percentages, and the one place they die
+
+A percentage resolves against the parent's **content box**. If the parent has no
+finite size on that axis — an unbounded scroll axis, an intrinsic-only probe — a
+percentage collapses to **0**, not to `auto`. Prefer `fill` when you mean "the
+whole thing".
+
+### 3.6 `aspect_ratio`
+
+One-directional: it derives **height from width**, never width from height. It
+applies only when **height is `fit`** and the width is a fixed px, a percentage or
+`fill` with a finite bound. If both sides are set, it is ignored. If the width is
+itself `fit`, it never fires — which is the usual reason "my aspect ratio does
+nothing".
+
+```
+<g w="fill" aspect_ratio="16:9" />
+<div class="aspect-video w-full">
+```
+
+### 3.7 Margins and padding
+
+```
+<g m={16} />          all sides          <div style="margin:16px">
+<g mx={16} />         left + right       .mx
+<g my={16} />         top + bottom       .my
+<g mt={8} mb={12} />  one side each      .mt .mb .ml .mr
+<g p={16} px={24} />  same set with `p`  .p .px .py .pt .pr .pb .pl
+```
+
+Both sets exist on `<g>` and on every leaf, and they **accumulate in declaration
+order**. The rule is not CSS precedence, it is: *a non-zero value wins, zero means
+"not set"*.
+
+```
+<g p={16} px={4} />    left/right 4, top/bottom 16   (px ran last, and is non-zero)
+<g px={4} p={16} />    all four 16                   (p ran last and overwrote it)
+<g p={16} px={0} />    all four 16                   (0 is not a value, it is "unset")
+```
+
+That last line is the trap: **you cannot zero a side out** by writing `px={0}` after
+a `p`. Start from a box that never had the broad value — build padding from the
+narrowest sides outward, never outward-in.
+
+Margins are plain pixel offsets. They **do not collapse** (unlike CSS block
+margins), they can be **negative** to pull or overlap, and the shrink floor treats
+them as zero, so don't build critical layout on a negative margin.
+
+Padding is **inside** the box: `w={100} p={10}` leaves 80 for the content, while
+`w="fit"` grows to `content + 20`. It insets the content, the hit area's content
+region and a scroll viewport's clamp, but **not the clip and not the fill** — a
+`clip` box clips at its own border box, padding included, so padding never buys you
+a gutter between the content and a scrollbar-less edge; use a margin on the children
+if you want the content to stop short.
+
+### 3.8 Absolute children
+
+`absolute` takes a child out of the flow, so siblings close up. It is positioned
+against **its direct parent's content box** — there is no "nearest positioned
+ancestor" hunt, and the parent needs no `relative` flag. Move the node one level
+deeper and it pins to a different rectangle.
+
+Offsets come from **margins**, not from `top`/`left`:
+
+```
+<g absolute ml={12} mt={12} />
+<div class="absolute left-3 top-3">
+```
+
+`anchor` picks the edge pair and implies `absolute`. With `anchor="center"` a
+one-sided margin shifts the box by **half** its value, because the centring maths
+uses `(m_start − m_end) / 2`:
+
+```
+<g absolute anchor="center" mr={20} />    <!-- 10px right of centre -->
+<div class="absolute inset-0 m-auto translate-x-[10px]">
+```
+
+Absolute children are excluded from the parent's own intrinsic size, so they never
+widen it. They still need a `w`/`h` or they will `fit` onto their content.
+
+`x`/`y` are different: a **paint-time translation** composed into the box's
+transform. They move the painted box *and* its hit area, and move nothing else —
+no reflow, no sibling change. Use them for animation, margins/`anchor` for
+placement. On `<text>`/`<img>` they only switch `absolute` on; the offset is
+dropped, so place leaves with margins.
+
+### 3.9 Hiding things: three different things
+
+| You write | Box keeps its space | Node stays mounted (state, refs, handlers alive) | CSS |
+| :--- | :--- | :--- | :--- |
+| `layout_presence="absent"` | no | **yes** | `display: none` |
+| `visible={false}` | no | **yes** — it is `absent` | `display: none` |
+| `layout_presence="placeholder"` | **yes** | **yes**, draws nothing | `visibility: hidden` |
+| `<if false>…</if>` | no | **no** — the subtree is torn down | conditional render |
+
+So: `absent` hides without losing state (a collapsed panel keeps its scroll
+offset, its signals, its refs), and `<if>` destroys (the branch's `use_signal`s
+are gone when it comes back). There is no third kind that keeps the box and the
+paint but drops the state.
+
+---
+
+## 4. What HTML gets for free and Riode does not
+
+| You expect | Reality |
+| :--- | :--- |
+| block layout | everything is flex; use `col` for stacking |
+| `min-width` / `max-width` | none. Centred column capped at 600: `<g w="fill"><g w="fill" mx="auto">` does **not** work — use `w={600}` inside a centred `align_v="center"` column, or clamp in Rust: `w={width.min(600)}` |
+| `flex-grow` weights | none; `fill` splits equally |
+| `flex-shrink` / `flex-basis` / `order` / `align-self` | none |
+| `display: grid` | none. `<AutoGrid width={sig} min_child={180.0} gap={12.0}>` computes `columns_for(width, min_child, gap)` and builds one row box per chunk, each cell wrapped in `<g w={cell_w} h="fit">`. Note the types: `width` is a **`Signal<f32>`** (pass a signal, not `{900.0}`), while `min_child` and `gap` are plain floats. There is no per-cell span, no 2D placement, and the cells are equal width by construction |
+| `position: sticky` | only through `<ScrollView sticky={element}>`, which pins one row above the content |
+| `position: fixed` | none; use `is_overlay` inside a root-sized box |
+| `display: contents` | not needed: `<if>`/`<for>`/`<match>` already add no box |
+| `vw` / `vh` / container queries | none. The root is `w="fill" h="fill"`; the window size is not exposed as a signal today, so key off an `ElementRef` or clamp in Rust |
+| `overflow-x` / `overflow-y` separately | `clip` is both; `scroll` picks one axis or both |
+| margin collapsing | does not happen (a feature) |
+| `box-sizing` | no box model to get wrong: `w` is the outer box, `p` is inside it |
+| RTL, writing modes, vertical text | none; left-to-right, top-to-bottom |
+| `z-index: auto` inheritance | `z` is per box; any non-zero `z` makes a stacking level; `is_overlay` clamps above siblings |
+
+---
+
+## 5. Paint: the five layers
+
+A box is not a background+border+shadow; it is up to five paint slots, drawn in
+this order. Everything CSS expresses with background/border/shadow/filter lands in
+one of them.
+
+| Slot | Drawn | CSS |
+| :--- | :--- | :--- |
+| `shape` | the outline everything is cut to | `border-radius`, `clip-path` |
+| `underlay` | beneath the box | `box-shadow` (outer), glow |
+| `surface` | the box, behind the children | `background`, `backdrop-filter` |
+| `after_children` | over the children, cut to the outline | `border`, `::after`, sheen, inner shadow |
+| `composite` | the finished box as one image | `mix-blend-mode`, `filter`, `opacity` |
+
+```
+<g fill="#18181bcc" squircle={16} />
+<div class="bg-zinc-900/80 rounded-2xl">
+
+<g surface={[Fill::solid(c), Blur::new(8)]} />
+<div class="bg-… backdrop-blur-sm">
+
+<g underlay={Shadow::drop((0, 8), 24, "#00000066")} />
+<div class="shadow-[0_8px_24px_#0006]">
+
+<g after_children={Stroke::new(1.0, c)} />
+<div class="border border-…">
+
+<g opacity={0.5} blend="multiply" />
+<div class="opacity-50 mix-blend-multiply">
+```
+
+Values are **lists**: `surface={[Fill::solid(c), Glass::builder().build()]}` paints
+one over the other in the order written.
+
+### The stage catalog
+
+These are the paint stages that ship. If a stage is not here, it does not exist —
+in particular there is no generic `Effect::…` library.
+
+| Stage | Goes in | What it draws |
+| :--- | :--- | :--- |
+| `Fill` | any slot | flat colour (`Fill::solid`, and the `fill=` prop) |
+| `Glass` | `composite` | frosted/refracting glass, tuned with `glass={{ … }}` |
+| `Blur` | `surface`/`composite` | blurs the backdrop behind the box |
+| `Shadow` | `underlay`/`after_children` | drop, inset, layered, elevation |
+| `Stroke` | `after_children` | a border inside the outline |
+| `Opacity` (`opacity=`) | `composite` | multiplies subtree alpha |
+| `Blend` (`blend=`) | `composite` | mixes the subtree with what is behind it |
+| `Mask` (`mask=`) | — | coverage that cuts the box (`MaskBox`, `MaskEllipse`, `MaskBand`) |
+| `RoundedRect`, `Squircle` | `shape` | the outline (usually via `rounded=`/`squircle=`) |
+
+Anything else in a slot is your own `Pass` impl — see §15.
+
+### 5.1 `fill` versus `surface`
+
+Same slot. `fill` is the short spelling: it appends a solid stage to the surface
+chain, so if you write both, `surface` is painted first and `fill` on top of it.
+Use `fill` for one flat colour, `surface` when you need more than one stage
+(glass, blur, two tints).
+
+> **Naming.** This document describes the vocabulary as it is today, so it says
+> `surface`, `underlay`, `after_children`, `composite` — engine phase names.
+> [`dsl-shorthands.md`](../dsl-shorthands.md) §5 proposes renaming the first to
+> `material` (with `surface` kept as an alias) and the others to `shadow`, `border`
+> and `effect`. When you read a proposal table and see `material=`, it means the
+> slot this section calls `surface`.
+
+### 5.2 Shadows, rings, glows
+
+| Want | Where | How |
+| :--- | :--- | :--- |
+| drop shadow | `underlay` | `Shadow::drop((0, 8), 24, "#00000066")` |
+| CSS-shaped shadow | `underlay` | `Shadow::web_like(x, y, blur, spread, color)` |
+| CSS-shaped string | `underlay` | `Shadow::from("0 4 12 0 #00000033")` — bare numbers, no `px`, or they parse as 0 |
+| inner shadow | `after_children` | `Shadow::web_like(…).inset()` |
+| ring / outline | `after_children` | `Stroke::new(2.0, c)` |
+| glow | `underlay` | a shadow with no offset and a big blur |
+| elevation stack | `underlay` | `Shadow::elevation(8)` / `.drops(&[(0,2,4),(0,8,16)])` |
+
+`Stroke` paints **inside** the outline: the border eats into the box rather than
+growing it. An outer ring is a shadow with spread and no offset — there is no
+`outline-offset`, and there are no per-side border widths.
+
+`stroke={Stroke::new(w, c)}` and `after_children={Stroke::new(w, c)}` are the same
+thing; the prop is a shorthand for the slot.
+
+### 5.2.1 How to write a colour
+
+| Spelling | Alpha? | Notes |
+| :--- | :--- | :--- |
+| `"#rrggbb"` | no | the safest form |
+| `"#rrggbbaa"` | yes | 8 digits, alpha last |
+| `"white"`, `"black"`, `"red"`, `"green"`, `"blue"`, `"transparent"` | — | the whole named list |
+| `Color::WHITE`, `Color::hex(0x336699)`, `Color::hex_alpha(0x18181B, 0.8)`, `Color::rgba(r, g, b, a)` | yes, on the last two | Rust-side |
+| `0x336699` | **no** | a bare integer goes through `Color::hex`, which reads only the low three bytes and forces alpha to 1 |
+
+That last row is a trap: `fill=0x18181BCC` is *not* an 80 % colour — it is read as
+`rgb(0x18, 0x1B, 0xCC)` and fully opaque. There is no `#rgb` shorthand either. For
+translucency write `"#18181bcc"` or `Color::hex_alpha(0x18181B, 0.8)`.
+
+There is no `#rgb` shorthand and no `rgb()`/`hsl()` function syntax. A bad colour
+fails two different ways: as a **prop literal** (`fill="#0006"`) it is a compile
+error that lists the accepted forms; as a **Rust string** (`Shadow::drop(…, "#0006")`)
+the conversion falls back to magenta in debug builds and transparent in release, so
+prefer the literal form where you can.
+
+### 5.3 Corners
+
+| Prop | Unit | Notes |
+| :--- | :--- | :--- |
+| `rounded` | logical px | one radius, all four corners |
+| `squircle` | logical px | superellipse, exponent 4; the radius is **clamped to half the short side**, so `999` is a pill |
+| `shape` | any shape stage | the only way to get per-corner radii or a custom exponent |
+
+```
+<g shape={Shape::rounded(12.0)} />
+<g shape={Shape::corners(4, 16, 4, 16)} />        <!-- tl tr br bl -->
+<g shape={Shape::squircle(24.0)} />
+<g shape={Shape::superellipse(24.0, 3.0)} />      <!-- radius, exponent -->
+```
+
+`Shape::…` builds the container; the individual stage types (`RoundedRect`,
+`Squircle`) work too if you need to hold one in a variable.
+
+`rounded`, `squircle` and `superellipse` are mutually exclusive on one box — using
+two is a compile error, not a silent override.
+
+### 5.4 Blend, opacity, masking
+
+- A child's `blend` mixes its finished subtree with what is painted **beneath it
+  in the same layer** — usually its parent's backdrop, not the window's.
+- A parent's `opacity` multiplies its finished subtree afterwards, so a child
+  cannot escape it.
+- `mask` cuts the box with SDF coverage, built from `MaskBox` (rounded box),
+  `MaskEllipse`, `MaskBand` (an angled strip), each with `.feather()`, combined
+  with `.union()`, `.intersect()`, `.subtract()`. Not an image and not a path.
+
+### 5.5 Cost
+
+`composite` work (`blend`, `opacity`, `glass`, `mask`, any composite stage) makes
+the box its own isolated layer: the subtree renders offscreen, then composites. On
+one card that is nothing; on thousands of list rows it is the difference between
+one pass and thousands. Put composite effects on the container, not the rows.
+
+`isolate_children` is unrelated to looks: it compiles every child as its own scene
+chunk, so a scroll tick replays unchanged rows instead of re-encoding them. It is
+a straight win on long or churning lists and a bookkeeping cost on tiny ones; it
+never changes pixels.
+
+---
+
+## 6. Reactivity: what re-runs and what freezes
+
+| Written as | Live? |
+| :--- | :--- |
+| `w={sig}`, `fill={computed}` — any prop | yes, re-applied when its source changes |
+| `<if {cond}>`, `<for each>`, `<match {expr}>` | yes, re-evaluated |
+| `on:click={…}` handlers | yes, called on the event |
+| `if @flag == 2 { col }` conditional props | yes, re-resolved |
+| `{expr}` spliced as a **child of a `<g>`** | **no, captured at build** |
+| `{expr}` as a **`<text>`'s content** | yes — it is the content prop, so `Computed<String>` stays live |
+
+That row is the one that bites: `{count.get()}` between two boxes is evaluated
+once, because a spliced child is an `Element` value, not a binding. The same
+expression inside `<text>` is a **prop** (its content), so it does stay live. To
+keep a spliced region live, use a prop, or `<if>`, or a `<for>`, or a component
+that takes the signal and re-binds it.
+
+```
+<g>{count.get()}</g>                                  <!-- frozen at build -->
+<text>{count.map(|n| format!("{n}"))}</text>          <!-- live: it is a prop -->
+```
+
+A **component body runs once per mount**. Local variables inside it are constants;
+state lives in `use_signal`.
+
+```rust
+let count = use_signal(0);           // Copy handle: free to move into any closure
+count.set(count.get() + 1);
+count.toggle(); count.increment(); count.update(|n| n += 2);
+let label = count.map(|n| format!("{n} items"));   // derived, memoised
+```
+
+`Signal<T>` is `Copy` — pass it everywhere, no clone dance. There is no
+`use_computed`: derive with `.map()` when the value is reused, or build a one-off
+prop from a closure with `computed(move || …)`. `Signal::combine` merges handles.
+
+```
+let fill = computed(move || if dark.get() { 0x101014 } else { 0xFFFFFF });
+<g fill={fill} />
+```
+
+**Sharing state between siblings** is plain Rust: create the signal in the parent
+and hand the `Copy` handle to each child, either as a `#[component]` argument or
+through `<Provider>` when the chain is deep. There is no store and no per-key
+subscription — a handle passed down is the whole mechanism.
+
+```
+let open = use_signal(false);
+<Sidebar open={open} />            // one value, two views, no plumbing
+<Main open={open} />
+```
+
+### 6.1 Which props cost what
+
+Changing `w`/`h`/`visible`/`layout_presence`/layout props re-measures and
+re-lays-out. Changing paint (`fill`, `transform`, `z`, `surface`) only
+re-encodes. This split is why animating a colour never causes a reflow.
+
+Rust-side conditionals exist for the layout props: `w_when`, `h_when`, `gap_when`,
+`align_v_when`, `p_when`, `visible_when`, `z_when`, `transform_when` … They chain
+like setters, and the last active condition wins.
+
+### 6.2 Control flow
+
+```
+<if {*on}>…</if> <else>…</else>
+<if score.get() >= 90>…</if> <else if score.get() >= 50>…</else> <else>…</else>
+```
+
+The header is one Rust expression; `{*on}` is whatever you need to turn a handle
+into a `bool`.
+
+```
+<for each={items.get()} key={|i| i.id}>{|index, item| … }</for>
+```
+
+`key` is a stable identity: with it, a reorder keeps each row's state; without it
+the diff falls back to position, so state follows the slot instead of the item.
+The closure receives `(index, item)`.
+
+```
+<match {*state.get()}>
+    <case Status::Loading>…</case>
+    <case Ok(x) if x > 0>…</case>     <!-- `|` alternation and guards work -->
+    <case _>…</case>                  <!-- required: this is a real Rust match -->
+</match>
+```
+
+`items.map(|i| …)` in a component body is just Rust building a `Vec<Element>` once
+— splicing it adds children but it never updates. `<for>` is the reactive version.
+
+### 6.3 Exposed values and per-element conditions
+
+`@name={value}` puts a value on the box; `if @name …` switches props on it. This is
+a **prop switch on an existing node**, not a branch — the node stays mounted.
+
+```
+<g @hovered={hovered.clone()}
+   fill={0xFFFFFF}
+   if @hovered { fill={0xEEEEEE} }
+   if @mode == 3 && !@disabled { col gap={8} }>
+```
+
+Comparators: `==`, `!=`, `<`, `<=`, `>`, `>=`, combinable with `&&` and `||`.
+
+### 6.4 Context
+
+```rust
+static THEME: Context<Theme> = initContext!();
+
+<Provider grant={THEME.provide(theme_signal)}>…</Provider>
+```
+
+A context is read as a **prop value**, not as a function call in a body:
+
+```
+<text color={THEME.get().map(|t| t.ink)}>…</text>
+```
+
+`THEME.get()` is a marker; it resolves during evaluation against the nearest
+`Provider`, so a component body (which has no node yet) cannot read it eagerly.
+`Context::get_or(default)` supplies a fallback.
+
+### 6.5 Effects
+
+`use_signal_keyed("name", initial)` is the same as `use_signal`, but its identity is
+a `&'static str` instead of the call order. Reach for it when a component's hooks
+sit behind a branch and the usual "nth hook in the body" address could shift.
+
+```rust
+use_effect(move || {              // after mount, and when its reads change
+    let id = start_timer();
+    move || stop_timer(id)        // returned closure runs on teardown
+});
+use_interval(1.0 / 60.0, move || tick());
+let blink = use_interval_toggle(0.5);   // Signal<bool> that flips every 0.5 s
+use_timeout(0.3, move || close());
+use_effect_post_layout(move |dt| { /* after layout, with frame delta */ });
+```
+
+For async work, `use_async(move || fetch()) -> Signal<AsyncValue<T>>` gives the
+pending/ready/error states so a view can branch on them. `spawn_task(work, apply)`
+is the lower-level form when you want to decide where the result lands;
+`pump_tasks(&runtime)` is what drains them on the UI thread. `batch(&runtime, || …)`
+coalesces several writes into one redraw instead of one per `set`.
+
+---
+
+## 7. Pointer, keyboard, focus
+
+```
+<g on:click={|info: &ClickInfo| go(info)} />
+```
+
+| Handler | Payload |
+| :--- | :--- |
+| `on:click` | `ClickInfo { position, click_count }` |
+| `on:pointer_down` | `PointerEvent { position, button, phase, click_count, shift, alt, ctrl, meta }` |
+| `on:pointer_up` | `PointerEvent` |
+| `on:pointer_move` | `PointerEvent` |
+| `on:pointer_enter` | `HoverInfo { position }` |
+| `on:pointer_leave` | `HoverInfo` |
+| `on:wheel` | `WheelInfo { position, delta_x, delta_y, … }` |
+| `on:drag_start` | `DragInfo { position, delta, velocity, held }` |
+| `on:drag_step` | `DragInfo` |
+| `on:drag_end` | `DragInfo` |
+| `on:key` | `KeyEvent { code, shift, alt, ctrl, meta, repeat }` |
+
+Each of those eleven has an `_handled` twin — `on:click_handled`,
+`on:pointer_down_handled`, `on:wheel_handled`, and so on.
+
+Every name in that table is one attribute: `on:click` and `on_click` are the same
+key (`:` and `-` both become `_`, so `on:pointer-down` works too), and `ref={…}` is
+stored as `bind_ref`. The colon is the spelling used in the examples because it
+reads as a namespace, not because it is a different mechanism.
+
+The `…_handled` twins receive the same payload but must return `Propagation`:
+`Bubble` (default) or `Stop` (don't call ancestors). Everything else bubbles
+automatically. Use a `_handled` variant only where you actually want to stop the
+chain — a card whose inner chip should not also fire the card's click.
+
+`hit_test` decides whether a box can be hit at all: `"auto"` (default — only
+where it has a handler), `"opaque"` (swallows every click, for modal backdrops),
+`"passthrough"` (invisible to the pointer).
+
+`cursor="pointer"` asks for a pointer shape while the mouse is over the box, and it
+inherits: `default`, `pointer`, `text`, `crosshair`, `move`, `grab`, `grabbing`,
+`not_allowed`, `wait`, `progress`, `help`, `zoom_in`, `zoom_out`, `all_scroll`,
+`resize_ew`, `resize_ns`, `resize_nwse`, `resize_nesw`, `copy`. An undeclared box
+keeps the engine's own rule — I-beam over selectable text, arrow elsewhere — so
+declaring one only overrides where you say it.
+
+**Hover, active and focus are not pseudo-classes.** They are signals:
+
+```
+<g on:pointer_enter={move |_| hov.set(true)}
+   on:pointer_leave={move |_| hov.set(false)}
+   fill={hov.map(|h| if h { 0xEEEEEE } else { 0xFFFFFF })} />
+```
+
+**Focus and the keyboard live in `riode-input`**, not in the elements:
+
+```rust
+let input = use_input();                                  // once, at the root
+let on_activate = Rc::new(move || save()) as Rc<dyn Fn()>;
+view! {
+    <g w="fill" h="fill" on_key_handled={input.key_handler()}>
+        <Focusable input={input.clone()} name="save" on_activate={on_activate}>
+            <text>"Save"</text>
+        </Focusable>
+    </g>
+}
+```
+
+Out of the box the controller already answers Tab (next stop), Shift+Tab (previous),
+Enter and Space (activate) — all as ordinary keymap bindings, so an app can rebind
+them with `input.keymap_mut().bind("Ctrl+N", "focus-next", …)` without touching the
+focus code. Held Tab repeats on purpose: crossing a long form is the feature.
+
+The ring is themeable: `input.set_theme(FocusTheme { accent, contrast, width })`,
+or `FocusTheme::plain(color)` for a single-colour ring.
+
+`Focusable` registers a tab stop, routes press and Enter/Space, and paints a focus
+ring (`focus_wash`). Its props: `input`, `name` (a stable `&'static str`
+identity), `tab_index`, `on_activate`, `scrollers` (scroll views Tab should reveal
+through), `scope` (which focus scope it belongs to — declared, not inherited).
+`on_activate` is `Option<Rc<dyn Fn()>>`, so pass an `Rc<dyn Fn()>`, not a bare
+closure.
+
+Keys are not handled by `Focusable`: the controller's root handler owns
+Tab/Shift+Tab/Enter/Space, which is why `on_key_handled={input.key_handler()}` goes
+on the root. A `on_key` handler elsewhere only sees what reaches it.
+
+**Dragging has a builder.** Wiring `on:pointer_down` + `on:drag_step` +
+`on:drag_end` by hand is the long way; `Drag` does the state for you:
+
+```rust
+let at = use_gesture();                       // Signal<Option<Point>>, None when not held
+view! {
+    <g w={80} h={80} attach={Drag::start(at).step(|d| log(d.velocity)).end(|d| snap())} />
+}
+```
+
+`Drag::start(signal)` tracks the pointer into that signal and clears it on release.
+`.grab(f)` fires on press, `.step(f)`, `.end(f)` on the `DragInfo`s. It is attached
+with `attach=`, not with a prop — `attach` takes any `Behavior`, and `Drag` is the
+only one the elements crate ships, so a custom gesture is `impl Behavior for
+MyThing { fn attach(self, row: GroupElement) -> GroupElement { … } }` and then
+`attach={MyThing}`.
+
+`use_gesture()` and `use_flip()` are the two reactive helpers; §11 covers `use_flip`.
+
+There is no `<input>` tag, but text entry is not missing: an **editable `<text>`**
+run takes typing, Enter, Backspace/Delete, IME composition and paste, and reports
+every change through `on_input`. §9.1 is the whole story.
+
+---
+
+## 8. Scrolling
+
+`<ScrollView>` owns the viewport, the clamping, the fling, the rubber band and the
+thumb. The `<g scroll="vertical">` path is the low-level version: it clips, marks
+the box as a viewport with a preload band, and hands you the offset signal to
+drive.
+
+The low-level pieces, and what each one does **not** do:
+
+| Prop | What it actually does |
+| :--- | :--- |
+| `scroll="vertical"` / `"horizontal"` / `"both"` | sets `clip`, marks the box a viewport, sets `direction` to match, and gives `overscroll` its default band if unset. This is the whole thing in one prop |
+| `scrollable={true}` | **nothing on its own.** It is a damage/compile hint: "this clipped box is a viewport, keep the preload band around it and apply the scroll damage rule". A box with `scrollable` and no offset binding never moves |
+| `overscroll={px}` | the preload band kept encoded beyond each edge, so scrolling replays retained chunks instead of re-encoding entering rows. Explicit pixels; `0` means viewport-only |
+| `scroll_offset_x={sig}` / `scroll_offset_y={sig}` | the live translation itself. Put these on the **content child** of the viewport — the offset lives on a child binding, not on the viewport node |
+
+So the hand-rolled form is: a `clip` viewport (`scrollable` if you want the
+damage rule), plus a content child whose `scroll_offset_y` binding is a signal you
+move. `scroll="vertical"` sets up most of that; reach for the individual props when
+you need the axis, the band and the clipping to differ.
+
+```rust
+let sc = use_scroll(0.0);
+view! {
+    <ScrollView width="fill" height={320} handle={sc.clone()} sticky={header}>
+        {rows}
+    </ScrollView>
+}
+```
+
+| `ScrollView` prop | Meaning |
+| :--- | :--- |
+| `width`, `height` | viewport size (explicit, not `fit`) |
+| `direction` | `{Direction::Vertical}` (default) or `{Direction::Horizontal}` |
+| `handle` | your `ScrollHandle`; omit and it makes its own |
+| `offset` | drive the offset yourself |
+| `on_scroll` | callback with the new offset |
+| `sticky` | one element pinned above the content |
+| `scrollbar` | `Auto` / `Visible` / `Hidden` |
+| `thumb_fill` | the thumb's paint chain |
+| `bounce` | rubber band on/off (default on) |
+| `overscroll` | preload band in px (default 512) |
+
+`ScrollHandle`: `scroll_to`, `scroll_by`, `scroll_to_index`, `scroll_into_view`,
+`animate_to` (glides, retargetable), `reveal(rect, margin, smooth)`, `stop`,
+`is_animating`, `viewport_rect`, plus live `offset` and `max` signals.
+
+`VirtualScrollView` takes `len`, `row_height` and `row: |index| -> Element` and
+only builds the visible window plus the preload band — the answer for long lists.
+
+There is **no scroll snapping**, and `animate_to` is the only smooth scroll.
+
+---
+
+## 9. Text
+
+```
+<text s={16} weight={700} color="#ffffff">"Title"</text>
+<span class="text-base font-bold text-white">Title</span>
+
+<text s={14} lh="1.4" align="center" wrap="balance">…</text>
+<p class="text-sm leading-snug text-center text-balance">…</p>
+
+<text max_lines={2} overflow="ellipsis">…</text>
+<p class="line-clamp-2">…</p>
+```
+
+| Prop | CSS | Notes |
+| :--- | :--- | :--- |
+| `s` | `font-size` | px |
+| `weight` | `font-weight` | 100–900 |
+| `font_family` | `font-family` | resolved against loaded fonts |
+| `color` | `color` | hex, `"#rrggbb"`, named, `Color` |
+| `lh` | `line-height` | `"1.5"`/`"120%"` multiple, `"24px"` absolute |
+| `align` | `text-align` | `start` `center` `end` `justify` |
+| `wrap` | `text-wrap` | `wrap` `nowrap` `balance` |
+| `overflow` | `text-overflow` | `clip` `ellipsis` |
+| `max_lines` | `-webkit-line-clamp` | |
+| `decoration` | `text-decoration` | `underline`, `line-through`, `overline`, join with `\|` |
+| `selectable` | `user-select:text` | drag-select, Ctrl+C |
+| `selection_fill` | `::selection` | highlight chain |
+| `caret_fill` | `caret-color` | paints the caret of a `selectable` or `editable` run |
+| `editable` | `contenteditable` | see below |
+| `on_input` | `oninput` | called with the new content after every edit |
+| `blend` | `mix-blend-mode` | |
+
+### 9.1 Editable text is the input element
+
+There is no `<input>`, but there **is** an input: a `<text>` with `editable`. The
+leaf owns the caret and the text; you mirror the result through `on_input`.
+
+```rust
+let value = use_signal(String::from("click and type"));
+let sink = value.clone();
+view! {
+    <text s={14} lh={20.0} w="fill"
+          editable caret_fill={caret_ink()}
+          on_input={move |next: &str| sink.set(next.to_string())}>
+        {value.get()}
+    </text>
+}
+```
+
+What the run handles by itself, with no code from you:
+
+- **Typing** — including `KeyCode::Text`, so multi-character input from a
+  platform event is one edit, not one per grapheme.
+- **Enter** — inserts `\n`. It is a single run with an internal line break, not a
+  one-line field, so a multi-line composer is the same element.
+- **Backspace / Delete** — selection-aware, and grapheme-aware at a collapsed
+  caret, so a combining sequence never comes apart.
+- **IME composition** — preedit text is written into the content inline and the
+  leaf remembers the range it covers. Selection, caret geometry, hit testing and
+  copy therefore keep speaking content offsets, with no display string and no
+  mapping. The trade is that `content()` includes uncommitted text during a
+  composition — which is what is on screen.
+- **Paste, copy, and arrows/word-edges/select-all** — the router sends every
+  non-edit key to the focused leaf as content navigation, and Ctrl/Cmd+C/V to the
+  clipboard.
+
+`editable` implies `selectable` (a caret needs a span). Clicking the run places
+the caret; nothing else is required to focus it. What you still own: the visual
+box around it (a `<g>` with a fill and padding), a placeholder when the value is
+empty, and whatever `on_input` writes back to.
+
+Note this is a **leaf capability**, not a widget: there is no `Input` component
+with validation, masking, or a form protocol. Those are yours to compose.
+
+`color={expr}` and `weight={expr}` take a runtime value, so a live colour needs no
+extra machinery; the named form is `text_color` (a `TextViewProp`, exported from the
+prelude) when you want to route the colour through `prop::<text_color>` the way a
+library would.
+
+**Nothing is inherited.** Defaults: 14px, weight 400, white, wrap, clip. No
+`letter-spacing`, no italic, no `text-shadow` props today.
+
+Fonts: an Inter variable face is embedded and always available;
+`font_family("…")` picks another once you load it with `load_font(bytes)` or
+`load_font_file(path)` at startup.
+
+---
+
+## 10. Pictures and icons
+
+```
+<img src="assets/photo.jpg" w="fill" />
+<img class="w-full" src="photo.jpg">
+
+<img src="assets/a.png" fit="contain" w={64} h={64} />
+<img class="h-16 w-16 object-contain" src="a.png">
+
+<svg src="assets/icon.svg" />
+<img src="icon.svg">
+```
+
+| Prop | CSS | Notes |
+| :--- | :--- | :--- |
+| `src` | `src` | a path literal, baked at build time |
+| `fit` | `object-fit` | `cover` (default for `<img>`), `contain` (default for `<svg>`), `center-crop`, `fill`, `none` |
+
+With neither `w` nor `h`, a picture takes its intrinsic pixel size; with only `w`,
+its height follows its proportions. An `<svg>` is a picture of an icon — you cannot
+recolour a single path, and there is no inline vector mode: the markup must live in a
+file and be named by `src=` (writing `<svg><path …/></svg>` in a view does not
+compile yet; `dsl-plan.md` T4.1 designs it, T1.6 the `tint=` that would make a baked
+icon recolourable).
+
+**A literal `src=` is baked at compile time, at the size you declared.** `view!`
+turns `src="icon.svg"` into a rasterized bitmap; `.svg` is rasterized at the
+element's literal `w` and `h` (or its natural size when either is missing), and any
+other extension is decoded and resampled. Two consequences:
+
+- The asset must exist at build time, and changing it needs a rebuild. There is no
+  network fetch, no lazy loading, no cache key.
+- A **missing** asset is a compile *warning*, not an error: the element becomes a
+  transparent placeholder sized to what you asked for. An icon that silently stops
+  appearing is usually a path typo and a warning you did not read.
+- **An icon baked at 24px and stretched to 96px is a blurry icon.** Bake at the
+  largest size you will ever draw it, or use `fit` with an intrinsic-size element.
+
+The explicit forms, when you want to pick the resolution by hand:
+
+```rust
+let icon = include_svg!("assets/icon.svg", 96, 96);   // rasterize at 96
+let photo = include_image!("assets/photo.jpg", 512, 512);
+```
+
+A **runtime** image is `ImageSource { width, height, data }` — raw RGBA8:
+
+```rust
+let src = ImageSource::from_rgba8(w, h, rgba_bytes);   // you decode, the engine paints
+view! { <img src={src} w={w} h={h} /> }
+```
+
+So "images from the network" is: fetch and decode wherever you like, hand the pixels
+over. Everything stays synchronous and local to the paint; there is no loader in the
+DSL.
+
+Leaf placement props: `w` `h` `aspect_ratio` `absolute` `anchor` `m` `mx` `my` `z`
+`padding` `key`. Note that **leaves have no `clip`, no `rounded`, no `clip` shape** —
+rounding an image means clipping a parent `<g>`, not styling the image.
+
+---
+
+## 11. Motion
+
+Springs and transitions are hooks, not CSS transitions.
+
+```rust
+let t = use_transition(Transition::spring(Spring::snappy()), target_signal);
+// t is a Signal<f32>; use it in any prop
+```
+
+| Tool | What it does |
+| :--- | :--- |
+| `Spring::snappy()` / `bouncy()` / `smooth()` / `Spring::new(k, c, m)` / `.with_velocity(v)` | spring feel |
+| `Transition::ease(duration, Ease::…)` / `Transition::spring(spring)` | a value transition |
+| `use_transition(transition, target)` | `Signal<f32>` following the target |
+| `use_playback(transition, from, to)` | `(Signal<f32>, ControllerHandle)` to drive |
+| `use_flip(ref, trigger, spring)` | layout-shift animation; returns a `Signal<Transform>` |
+| `use_follow(ref, centre, grab_dy)` | a box that trails a target |
+| `Drag::start(sig).grab(…).step(…).end(…)` | drag with velocity handoff |
+| `use_gesture()` | `Signal<Option<Point>>` of the pointer |
+| `use_frame_clock()` | frame time, for hand-rolled animation |
+
+`x`/`y` are the cheap translate channel; `transform` is the full matrix; `w`/`h`/
+`fill` are animatable but re-layout — animate transform or paint unless you
+actually need to resize.
+
+---
+
+## 12. App, build, debug, test
+
+```rust
+App::config()
+    .title("Riode")
+    .size(1200, 800)
+    .background(0x101014)
+    .resizable(true)                 // default
+    .font("Inter", include_bytes!("path/to/font.ttf"))
+    .fps_limit(FpsLimit::Auto)       // or a cap
+    .hot_reload(true)                // default in debug builds
+    .dev_console(DevConsole::Normal) // default in debug builds
+    .parse_cli()                     // --width --height --fps --uncapped
+    .run(Page);
+```
+
+`.parse_cli()` reads `--width`, `--height`, `--fps`, `--uncapped`, which is how the
+examples are driven from a shell. `.extension(impl AppExtension)` and
+`.backend_factory(…)` are the hooks for adding platform or renderer behaviour.
+
+Build and run through devenv (`direnv exec . cargo run -p <example>`). Hot reload
+is on by default in debug builds (`--no-hot` or `.hot_reload(false)` turns it off):
+a watcher rebuilds the example as a dynamic library and swaps the component body
+in place, keeping runtime state. So the loop for a view tweak is one incremental
+cargo build of that example crate — I have not measured it on this machine, and it
+is dominated by whatever in the crate graph changed. Targets: Wayland, Windows,
+macOS, iOS, Android — no web or wasm. All layout is logical pixels; the window's
+scale factor is applied by the platform layer.
+
+Debugging:
+
+| Need | How |
+| :--- | :--- |
+| where did a box land | `NodeQuery::flow_rect(key)` / `render_rect` / `absolute_rect` on the engine |
+| a handle on one box | `use_ref()` + `ref={handle}`, then `handle.rect()` / `.size()` / `.center()` — pull, not reactive |
+| frame timings | `FrameDiagnostics` (layout/spatial/compile/renderer counters) |
+| drawing your own debug overlay | `AppExtension::render_overlay(&mut OverlayPainter, &OverlayCaps)` — `OverlayCaps` carries the backend tag, the viewport rect and the clear colour; this is how the FPS overlay is built |
+| console overlay already there | `.dev_console(…)` draws a log/A-diagnostics panel without writing a painter |
+| dev console | `.dev_console(DevConsole::Verbose \| Normal \| Off)` |
+| frame trace | `RIODE_TRACE_FRAME=1`, events on stderr |
+| runaway callbacks | `RIODE_CALLBACK_BUDGET_MS` sets the per-frame callback time budget |
+
+Testing: there is no DOM inspector and no click-simulation API. What exists is
+pixel testing — build a `Scene`, render with the wgpu renderer into a texture,
+assert pixels (see `examples/demo1/tests/fps_overlay.rs`), plus geometry assertions
+through `NodeQuery` and plain Rust tests over view-builder output.
+
+---
+
+## 13. Gotcha index
+
+| Symptom | Cause | See |
+| :--- | :--- | :--- |
+| children stack vertically in HTML, not here | default is `row` | §1 |
+| my box is tiny / hugs its text | default size is `fit` | §1, §3.2 |
+| child paints outside the rounded card | nothing clips by default | §5.3 |
+| `align_h="end"` moved things down | main axis, not screen axis | §3.1 |
+| `gap_x` spaced vertically | main axis again | §3.1 |
+| `w={320}` shrank to nothing | fixed size is a desire; the floor is min-content, and `clip` floors at 0 | §3.3 |
+| aspect ratio did nothing | height must be `fit`, width must be bounded | §3.6 |
+| `w="50%"` became 0 | the parent had no finite size on that axis | §3.5 |
+| `fill` inside `fit` looks wrong | `fill` claims the room and drags the `fit` parent | §3.2 |
+| absolute pinned to the wrong box | it uses the *direct* parent, always | §3.8 |
+| `mt` on an absolute child moved it right | margins are insets for absolute, and centre bias is half | §3.8 |
+| animated `x` didn't move siblings | `x`/`y` are translate, not layout | §3.8 |
+| `{sig.get()}` in a view froze | `{}` children are built once | §6 |
+| my component's local variable is stale | bodies run once | §6 |
+| `use_computed` doesn't exist | derive with `.map()` | §6 |
+| two shape props failed to compile | `rounded`/`squircle`/`superellipse` are exclusive | §5.3 |
+| border grew the box | `Stroke` paints inside the outline | §5.2 |
+| `blend` looked wrong on a list | child blends with its parent's layer, not the window | §5.4 |
+| list janked with shadows/blur | composite effects force a layer per row | §5.5 |
+| hover styling did nothing | there are no pseudo-classes; drive a signal | §7 |
+| `on:key` never fired | the key handler belongs on the root with `use_input` | §7 |
+| no pointer hand on a clickable card | `cursor` is not implied by a handler; declare it | §7 |
+| scroll area has no offset | you own the offset signal or the `ScrollView` handle | §8 |
+| text is white on white | text colour is not inherited | §9 |
+| rounded image corners ignored | leaves have no shape/clip | §10 |
+| `fill=0x18181BCC` came out opaque | a bare integer hex drops alpha | §5.2.1 |
+| a shadow string did nothing | the CSS-string parser does not take `px` | §5.2 |
+| `{sig.get()}` froze in one place and worked in another | spliced children freeze, `<text>` content is a prop | §6 |
+| `wx={0}` would not zero the padding out | a side value of `0` means "unset", not "zero it" | §3.7 |
+| padding did not keep content off the clip edge | padding is inside; the clip is at the border box | §3.7 |
+| `scrollable={true}` scrolls nothing | it is a damage hint; the offset lives on a child binding | §8 |
+| an icon looks soft when enlarged | a literal `src` was baked at its declared size | §10 |
+| an icon silently vanished | a missing asset is a warning plus a transparent placeholder | §10 |
+| no cursor appeared in my text field | `caret_fill` is required, and the run must be `selectable`/`editable` | §9.1 |
+| `AutoGrid` rejected a plain number | `width` is a `Signal<f32>`; `min_child`/`gap` are floats | §4 |
+| `<badge>` did not resolve | `view!` calls `tag::build()`, so the module must be named after the tag | §15.1 |
+
+---
+
+## 14. Questions the manual does not answer by accident
+
+Short answers to the things a CSS reader asks that do not belong to one section.
+
+**Which props need an import, and why are some built in?**
+Built-in props are the ones the box itself owns — layout, clipping, presence,
+scroll, events — and they cost no import. Paint materials are values, so they are
+imported:
+
+```rust
+use riode_primitives::props::{fill, rounded, squircle, opacity, blend};
+use riode_primitives::props::{stroke, mask, glass_tint};
+```
+
+The rule is "layout is built in, paint is imported".
+
+**What is `view!`, and how do closures and borrowing behave?**
+It is a macro that turns tags into builder calls: `<g w={x}>` becomes a group
+builder with a width setter. Braces are ordinary Rust; quoted values are parsed as
+prop literals at compile time. Handlers are stored as `Fn(&Event) + 'static`, so
+capture `Copy` signals or `Rc` clones — never a `&mut` borrow of something that
+outlives the frame.
+
+**`{*state.get()}` — what is the star?**
+`Signal<T>` does not implement `Deref`, so the star is dereferencing whatever your
+own expression produced (an `Rc<bool>`, a `&bool`, a deref-wrapper). The form you
+usually want is `<if on.get()>`. Inside `{}` you are writing Rust, so any
+expression that yields a `bool` is fine.
+
+**Can a child read the parent's `@name`?**
+No. `@name` belongs to that one element: only that element's own `if @name`
+conditions can test it. To share it, pass the signal down as an argument.
+
+**Is `ref={handle}` ready on the first render?**
+No. It is unbound until the node mounts, and `rect()` returns `None` before the
+first layout and after unmount. It is a **pull** read: nothing re-runs when the box
+changes, so sample it from a ticker, a gesture, or `use_effect_post_layout`.
+
+**How do I pass props and children to a component?**
+`#[component] fn Card(title: String, children: Vec<Element>)`, then
+`<Card title="Hi">…</Card>`. `children` is the only slot — there are no named slots,
+no `slot` attribute, no render props.
+
+**How do I avoid repeating text styling with no inheritance?**
+Wrap it: a `#[component] Label` that renders `<text s={13} color={INK}>`, or a
+`fn label(text: &str) -> impl IntoElement` helper. There is no style bundle and no
+CSS variable to hang one on.
+
+**Which props are cheap to animate?**
+Paint-side ones: `fill`, `surface`, `opacity`, `transform`, `x`/`y`. `w`/`h`
+animate too, but they re-measure and re-lay-out every frame.
+
+**Safe areas, notches, dynamic scale factor?**
+The window's scale factor is applied by the platform layer; layout numbers are
+logical px. There is no safe-area inset API — pad the root by a constant on the
+platforms that need it.
+
+**Can I turn window decorations off?**
+Not from `App::config()` today: it exposes title, size, resizable, background, fps
+limit, fonts, hot reload and the dev console.
+
+**Async data, routing, network images?**
+`use_async(move || fetch())` returns `Signal<AsyncValue<T>>` you can branch on.
+There is no router — own a signal and branch. Images are baked at build time, so a
+remote picture means fetching bytes yourself and handing over an
+`ImageSource::from_rgba8`.
+
+**Does the wheel scroll the area under the pointer?**
+The scroll viewport's clamp consumes wheel deltas while the pointer is over it, and
+`on:wheel` handlers still see the event. No scroll snapping exists.
+
+**Can I move focus from code?**
+`input.focus(&Key::from("save"))`, `input.focus_next()`, `input.focus_prev()` on
+the controller from `use_input()`.
+
+---
+
+## 15. Extending the DSL
+
+The tags and stages that ship are not privileged. A new `<video>` or a new paint
+stage is what `riode-elements` and `riode-primitives` do — a third party does the
+same thing, and `view!` resolves a tag by **plain name lookup at the call site**, so
+there is no registry to touch.
+
+### 15.1 A new leaf tag
+
+Three pieces: a config, a shape, a builder.
+
+```rust
+// 1. what the leaf is made of (cheap to clone, compared for reconciliation)
+#[derive(Clone, PartialEq)]
+pub struct BadgeConfig { label: String, tint: Color }
+
+// 2. how it measures and paints
+pub struct BadgeShape;
+impl LeafShape for BadgeShape {
+    type Config = BadgeConfig;
+    fn measure(&self, config: &BadgeConfig, _style: &NodeStyle, _state: &mut NodeState,
+               ctx: &MeasureCtx) -> IntrinsicSize { /* text width + padding */ }
+    fn paint(&self, config: &BadgeConfig, input: LeafPaint<'_, '_, '_, '_>) { /* draw */ }
+}
+
+// 3. the tag: `view!` calls `<badge>` → `badge::build()` plus one setter per attribute
+pub mod badge {
+    use super::*;
+    #[derive(Clone, LeafElement)]
+    #[leaf_element(core = riode)]
+    pub struct Element {
+        props: LeafProps,                        // w/h/anchor/absolute/margin/z/padding/key
+        #[prop(default = None)]
+        label: Option<String>,
+    }
+    // no `build()` here: the derive writes it from the `#[prop(default = ...)]` values
+    impl Element {
+        // you write this one: it is where config and live bindings are assembled
+        pub fn into_leaf(self) -> LeafDef {
+            let config = BadgeConfig { label: self.label.clone().unwrap_or_default(), .. };
+            let mut def = LeafDef::new(LeafAdapter::new(BadgeShape, config));
+            def.props = self.props;
+            def
+        }
+        // one setter per attribute, or `view!` has nothing to call for `label="new"`
+        pub fn label(mut self, label: impl Into<String>) -> Self {
+            self.label = Some(label.into());
+            self
+        }
+    }
+}
+```
+
+Notes that save an hour:
+
+- The derive writes `build()` (from the defaults) plus `HasCoreProps`, `LeafBuilder`
+  and `IntoElement`, so every core prop — `w`, `h`, `anchor`, `absolute`, `margin`,
+  `z`, `padding`, `key` — works with no code of yours. It does **not** write your
+  element-specific setters; those are the hand-written `impl` above. Opt out of the
+  generated `build()` with `#[leaf_element(core = riode, build = false)]`.
+- `LeafBuilder` is what makes the core props fluent; the tag only needs to be a
+  module named after the tag with a `build()` in it — `view!` emits `tag::build()`
+  verbatim (`engine/generic.rs:301`).
+- Implementing `LeafShape` + `LeafAdapter` gives you a typed `Config` and the
+  reconcile/dirty plumbing for free; implement `Primitive` directly only if you need
+  full control.
+- A dynamic value (`label={sig}`) belongs in `LeafDef::bindings` — a content binding
+  re-runs when its source changes, which is what keeps a leaf live the way §6
+  describes. `child()` on a text leaf is the same mechanism.
+- Look at `examples/primitive/hello.rs` for a complete one, including a custom
+  attribute type with its own parser.
+- A crate can also **replace** a built-in tag: define your own `pub mod img` and
+  import it — the import shadows the prelude glob.
+
+### 15.2 A new paint stage
+
+A stage is a `Pass`: three required methods and seven optional ones.
+
+```rust
+impl Pass for Glow {
+    // WGSL helpers plus the entry point the engine calls, by this exact name:
+    //   fn pass_apply(payload: ptr<function, FragmentPayload>, u: …)
+    fn wgsl(&self) -> &'static str { MY_WGSL }
+    fn uniform_size(&self) -> usize { 16 }               // multiples of 16
+    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) { /* geo in, bytes out */ }
+
+    // optional, and the ones that are easy to get wrong:
+    fn reach(&self, geo: &Geo) -> Reach {
+        // how far it *samples* (grows the capture) vs how far it *paints*
+        // (grows the layer rect, draw quads, scissor, damage). A glow paints out
+        // and samples nothing: `Reach::painting(Outsets::all(radius))`.
+        Reach::painting(Outsets::all(8.0))
+    }
+    fn needs(&self) -> Needs { Needs::NONE }             // Needs::backdrop(true) to read behind
+    fn backdrop_sigma(&self, geo: &Geo) -> f32 { 0.0 }   // blur radius asked of the pyramid
+    fn space(&self) -> Space { Space::Linear }           // Gamma if the shader is sRGB-shaped
+    fn blend_mode(&self) -> BlendMode { BlendMode::Normal }
+    fn resolve_geo(&self, geo: &mut Geo) {}              // shape-driven geo before uniforms
+    fn approximations(&self) -> &'static [Approximation] { &[] }
+}
+```
+
+`reach` is the one to think about: forgetting an `outset` clips the glow to the box,
+and forgetting an `inset` makes a pass that samples outside read garbage at the edges.
+`needs().backdrop` is a promise — a stage that samples behind without declaring it
+still compiles and renders wrong.
+
+Drop it in a slot — `material={[Fill::solid(c), Glow]}` — and it composes with the
+shipped stages in list order.
+
+### 15.3 A new named prop
+
+When a stage deserves its own attribute, `#[derive(ViewProps)]` with
+`#[prop(name = glow, order = 850, ctor = new, args = f32)]` plus `ApplyGroupProp` (or
+`impl_chain_group_prop!` for the common "append to this slot" case) gives you
+`glow={8}`, sorted into the paint order the same way the built-ins are. Adding a
+string form for it is the grammar work in `dsl-shorthands.md` §1.
+
+### 15.4 Where a prop belongs
+
+| Kind | Crate | Why |
+| :--- | :--- | :--- |
+| changes the box (size, flow, presence, clipping) | `riode-core` | it must reach the solver |
+| paints (colour, stage, blend, mask) | `riode-primitives` | it must only reach the paint chain |
+| a new element | `riode-elements` (or your own crate) | leaves depend on core one-way; core never learns about them |

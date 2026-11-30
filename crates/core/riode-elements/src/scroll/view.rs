@@ -36,6 +36,7 @@ pub(super) struct ClampArgs<'a> {
     pub(super) on_scroll: Option<OnScroll>,
     pub(super) soft: &'a Rc<Cell<bool>>,
     pub(super) hovered: &'a Rc<Cell<bool>>,
+    pub(super) target: Rc<Cell<Option<f32>>>,
 }
 
 pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
@@ -56,6 +57,7 @@ pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
         on_scroll,
         soft,
         hovered,
+        target,
     } = args;
     let slot = next_slot(scope);
     let existing = scope
@@ -90,6 +92,8 @@ pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
         was_beyond: Cell::new(false),
         soft: Rc::clone(soft),
         hovered: Rc::clone(hovered),
+        target,
+        target_velocity: Cell::new(0.0),
         ticker_generation: Cell::new(None),
     });
     if scope.is_stable() {
@@ -212,12 +216,14 @@ pub fn ScrollView(
     let scrollbar = scrollbar.unwrap_or(Scrollbar::Auto);
     let bounce = bounce.unwrap_or(true);
     let owned = use_scroll(0.0);
-    let offset_sig = offset
-        .or_else(|| handle.clone().map(|h| h.offset))
-        .unwrap_or(owned.offset);
-    let max_sig = handle.map(|h| h.max).unwrap_or_else(|| owned.max);
+    // One handle carries offset, max, the smooth-scroll target and the published viewport,
+    // whether the app supplied it or the view made its own.
+    let handle = handle.unwrap_or(owned);
+    let offset_sig = offset.unwrap_or(handle.offset);
+    let max_sig = handle.max;
     let viewport_ref = use_ref();
     let content_ref = use_ref();
+    handle.publish_viewport(viewport_ref.clone(), direction);
     let thumb_pos = use_signal(0.0f32);
     let thumb_size = use_signal(0.0f32);
     let thumb_travel = use_signal(0.0f32);
@@ -258,6 +264,7 @@ pub fn ScrollView(
             on_scroll,
             soft: &soft,
             hovered: &hovered,
+            target: handle.target_cell(),
         },
     );
 

@@ -1,0 +1,160 @@
+// Responsibility: Key dispatch — the resolution order for one press: typing suppression, sequences, capture, scoped bindings, then decline.
+//
+// Separate from the table because the two have different lifetimes: a `Keymap` is built once and
+// read many times, while a dispatcher holds the state of the *conversation* — a half-typed
+// sequence, a deadline, whether text has the keyboard. Keeping that state out of the table is what
+// lets a test install a table and drive presses through it with no runtime at all.
+
+use crate::chord::Chord;
+use crate::keymap::{Binding, Keymap, ScopeId};
+use riode_core::input::keyboard::KeyEvent;
+use std::cell::{Cell, RefCell};
+
+/// What happened to a press.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// A binding ran, a sequence is pending, or the press was consumed by policy.
+    Handled,
+    /// Nothing in the table claimed it: the event should continue to the engine chain.
+    Ignored,
+}
+
+/// The default window in which the second chord of a sequence must arrive.
+pub const DEFAULT_SEQUENCE_TIMEOUT_MS: f64 = 400.0;
+
+/// The live state of sequence resolution.
+pub struct KeyDispatcher {
+    pending: RefCell<Vec<Chord>>,
+    expires_at: Cell<f64>,
+    now_ms: Cell<f64>,
+    timeout_ms: Cell<f64>,
+    suppress_printables: Cell<bool>,
+}
+
+impl Default for KeyDispatcher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl KeyDispatcher {
+    pub fn new() -> Self {
+        Self {
+            pending: RefCell::new(Vec::new()),
+            expires_at: Cell::new(0.0),
+            now_ms: Cell::new(0.0),
+            timeout_ms: Cell::new(DEFAULT_SEQUENCE_TIMEOUT_MS),
+            suppress_printables: Cell::new(false),
+        }
+    }
+
+    /// Turns the typing rule on: while it is set, an unmodified printable never resolves to a
+    /// binding.
+    ///
+    /// This is the rule that keeps a future editor usable — with it off, a single-letter global
+    /// shortcut would fire while the user types into a field. The client sets it from "does a text
+    /// node own the keyboard", which is why it is a flag here rather than a query.
+    pub fn set_suppress_printables(&self, suppress: bool) {
+        self.suppress_printables.set(suppress);
+    }
+
+    pub fn set_sequence_timeout_ms(&self, timeout_ms: f64) {
+        self.timeout_ms.set(timeout_ms.max(0.0));
+    }
+
+    /// Advances the dispatcher's clock and expires a stale prefix.
+    ///
+    /// The client drives this from its frame loop; a dispatcher that is never ticked simply never
+    /// expires a prefix, which is the honest degradation for a headless test.
+    pub fn tick(&self, dt_ms: f64) {
+        self.now_ms.set(self.now_ms.get() + dt_ms.max(0.0));
+        if !self.pending.borrow().is_empty() && self.now_ms.get() >= self.expires_at.get() {
+            self.pending.borrow_mut().clear();
+        }
+    }
+
+    /// The prefix waiting for its next chord — what a "pending" indicator paints.
+    pub fn pending(&self) -> Vec<Chord> {
+        self.pending.borrow().clone()
+    }
+
+    /// Forgets a pending prefix. What a click or a focus change does before the next press.
+    pub fn cancel(&self) {
+        self.pending.borrow_mut().clear();
+    }
+
+    /// Resolves one press against the table.
+    ///
+    /// Order, and the reason for each step:
+    ///
+    /// 1. **Typing suppression.** An unmodified printable is the user typing; a global single-letter
+    ///    binding must never see it. Skipped while a prefix is pending, because the second chord of
+    ///    a sequence is allowed to be a bare letter.
+    /// 2. **Sequences.** A prefix that is still alive is prepended, so `Ctrl+K` followed by `Ctrl+C`
+    ///    reaches a two-chord binding. A live prefix reports `Handled`: the press was *consumed*,
+    ///    even though nothing ran yet, which is what keeps the engine from also acting on it.
+    /// 3. **Capture, then scopes.** [`Keymap::candidates`] hands back the order; the first binding
+    ///    whose condition holds wins.
+    /// 4. **Repeat policy.** A matched binding that disallows repeat still consumes the press — its
+    ///    absence of a second action is the point.
+    /// 5. **`Ignored`.** Nothing claimed it, so the event continues to the engine's own chain.
+    ///
+    /// A chord that completes nothing and starts nothing is not lost: a stale prefix dies and the
+    /// press is retried on its own, so a mistyped prefix costs one press rather than swallowing the
+    /// next one.
+    pub fn dispatch(&self, keymap: &Keymap, event: &KeyEvent, scopes: &[ScopeId]) -> Outcome {
+        let ordered = keymap.candidates(scopes);
+        let press = Chord::from_event(event);
+        let continuing = !self.pending.borrow().is_empty();
+        if !continuing && self.suppress_printables.get() && press.is_typing() {
+            return Outcome::Ignored;
+        }
+        let mut buffer = self.pending.borrow().clone();
+        buffer.push(press.clone());
+        if self.feed(&ordered, &buffer, event) {
+            return Outcome::Handled;
+        }
+        if !continuing {
+            return Outcome::Ignored;
+        }
+        // The prefix led nowhere. Drop it and give the press its own chance.
+        self.cancel();
+        if self.feed(&ordered, std::slice::from_ref(&press), event) {
+            return Outcome::Handled;
+        }
+        Outcome::Ignored
+    }
+
+    /// Tries `buffer` against the ordered candidates: fires an exact match, holds a live prefix, or
+    /// reports that nothing was claimed.
+    fn feed(&self, ordered: &[&Binding], buffer: &[Chord], event: &KeyEvent) -> bool {
+        for binding in ordered {
+            if binding.sequence.len() != buffer.len() || binding.sequence != buffer {
+                continue;
+            }
+            if !binding.applies() {
+                continue;
+            }
+            self.cancel();
+            if binding.accepts_repeat(event.repeat) {
+                (binding.handler)();
+            }
+            return true;
+        }
+        let holds_prefix = ordered.iter().any(|binding| {
+            binding.sequence.len() > buffer.len()
+                && binding.sequence.starts_with(buffer)
+                && binding.applies()
+        });
+        if holds_prefix {
+            *self.pending.borrow_mut() = buffer.to_vec();
+            self.expires_at
+                .set(self.now_ms.get() + self.timeout_ms.get());
+            return true;
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests;

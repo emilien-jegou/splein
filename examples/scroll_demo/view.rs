@@ -1,8 +1,11 @@
 // Responsibility: Scroll-demo page assembly, clock drivers, auto-scroll interval, and root shell layout.
 
 use super::chrome::*;
+use super::dialog::*;
+use super::reveal::*;
 use super::rows::*;
 use riode::prelude::*;
+use riode::riode_input::use_input;
 
 #[component(name = "scroll_demo::Page")]
 pub fn Page() -> impl IntoElement {
@@ -36,22 +39,42 @@ pub fn Page() -> impl IntoElement {
         });
     }
 
+    // The input layer: one controller at the root, one key handler on the root element, and
+    // every `Focusable` below registers into it.
+    let input = use_input();
     let vsc = use_scroll(0.0);
+    let rsc = use_scroll(0.0);
+    // The keymap is data: two app bindings on top of the defaults (Tab, Shift+Tab, Enter, Space).
+    // The sequence spelling is whitespace-separated, and the pending prefix holds for 400 ms.
+    {
+        let mut keymap = input.keymap_mut();
+        let top = rsc.clone();
+        keymap.bind("Primary+Home", "reveal-top", move || top.scroll_to(0.0));
+        let bottom = rsc.clone();
+        keymap.bind("Primary+K Primary+C", "reveal-end", move || {
+            bottom.scroll_to(bottom.max.get())
+        });
+    }
     let virtual_rows = VIRTUAL_ROW_COUNT;
-    let copy = "Rows 1-3 drift at ~20px/s. Row 4 auto-scrolls a 24-row ScrollView; row 5 is a manually-driven VirtualScrollView (wheel, drag, thumb, keys). The SELECTION card is selectable text: drag for the band, double-click for a word, Ctrl+C copies.";
+    let copy = "Rows 1-3 drift at ~20px/s. Row 4 auto-scrolls a 24-row ScrollView; row 6 is a manually-driven VirtualScrollView (wheel, drag, thumb, keys). Row 5 is six tab stops spread through a ScrollView: Tab glides each into view, Cmd/Ctrl+Home jumps back to the top, and Cmd/Ctrl+K then C jumps to the end (a two-chord sequence). The SELECTION card is selectable text: drag for the band, double-click for a word, Ctrl+C copies, and Cmd/Ctrl+A selects every run in the document at once.";
 
     view! {
-        <Shell
-            eyebrow_label="SCROLL · THUMB · SELECTION"
-            title="Scroll channel drift, scrollbar thumb paint, live text selection."
-            copy={copy}
-        >
-            <g col w="fill" h="fill" gap=16>
-                <DriftRows x={x} y={y} xy={xy} />
-                <ScrollViewRow label="SCROLLVIEW" handle={sc} />
-                <VirtualScrollRow label="VIRTUAL LIST" handle={vsc} logical_rows={virtual_rows} />
-                <SelectionRow label="SELECTION" />
-            </g>
-        </Shell>
+        <g w="fill" h="fill" on_key_handled={input.key_handler()}>
+            <Shell
+                eyebrow_label="SCROLL · THUMB · SELECTION"
+                title="Scroll channel drift, scrollbar thumb paint, live text selection."
+                copy={copy}
+            >
+                <g col w="fill" h="fill" gap=16>
+                    <DriftRows x={x} y={y} xy={xy} />
+                    <FocusRow input={input.clone()} />
+                    <DialogRow input={input.clone()} />
+                    <ScrollViewRow label="SCROLLVIEW" handle={sc} />
+                    <RevealRow label="TAB REVEAL" handle={rsc} input={input.clone()} />
+                    <VirtualScrollRow label="VIRTUAL LIST" handle={vsc} logical_rows={virtual_rows} />
+                    <SelectionRow label="SELECTION" />
+                </g>
+            </Shell>
+        </g>
     }
 }

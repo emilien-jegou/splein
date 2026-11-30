@@ -154,6 +154,45 @@ pub struct TextConfig {
     /// stages live in `riode-primitives`, see `foundation::material`); `None`
     /// highlights nothing.
     pub selection_fill: Option<Chain>,
+    /// Material painted as the caret while this run owns the content selection
+    /// and its span is collapsed. Stages are authored by the caller like
+    /// [`Self::selection_fill`]; `None` paints no caret.
+    ///
+    /// Off by default, matching the web: a browser shows no caret in
+    /// non-editable text, so a caret here means the caller asked for caret
+    /// browsing or is building an editable surface.
+    pub caret_fill: Option<Chain>,
+    /// Whether this run accepts editing keys and mutates its own content.
+    ///
+    /// Editing implies selection: a caret has nowhere to live without a span, so an editable run is
+    /// selectable whether or not `selectable` was also set.
+    pub editable: bool,
+    /// Called with the new content after every edit, so the app can own the value.
+    ///
+    /// The leaf is still the source of truth for what is on screen — this is a notification, not a
+    /// round trip: the app writes its model, and if it re-renders with a different `content` the run
+    /// simply takes the new text.
+    pub on_input: Option<TextInput>,
+}
+
+/// A write-back the leaf calls when its own content changes.
+///
+/// A newtype because `TextConfig` is `PartialEq` (the reconciler diffs it) and a `dyn Fn` is not:
+/// two handlers are "the same" only if they are the same allocation, which is exactly the identity a
+/// diff wants.
+#[derive(Clone)]
+pub struct TextInput(pub std::rc::Rc<dyn Fn(&str)>);
+
+impl PartialEq for TextInput {
+    fn eq(&self, other: &Self) -> bool {
+        std::rc::Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl std::fmt::Debug for TextInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TextInput(..)")
+    }
 }
 
 impl Default for TextConfig {
@@ -176,6 +215,9 @@ impl Default for TextConfig {
             color: Color::WHITE,
             selectable: false,
             selection_fill: None,
+            caret_fill: None,
+            editable: false,
+            on_input: None,
         }
     }
 }

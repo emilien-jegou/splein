@@ -100,7 +100,7 @@ pub use cache::LayoutCache;
 pub use flags::DirtyFlags;
 pub use id::NodeId;
 pub use invalidation::mark_node_dirty;
-pub use kind::{LeafChange, MeasureCtx, NodeKind, Primitive};
+pub use kind::{EditOutcome, LeafChange, MeasureCtx, NodeKind, Primitive};
 pub use leaf_adapter::{LeafAdapter, LeafPaint, LeafRefit, LeafShape};
 pub use node::{LayoutNode, PaintLayer};
 pub use registry::KeyRegistry;

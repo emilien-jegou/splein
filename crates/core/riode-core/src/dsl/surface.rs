@@ -109,6 +109,10 @@ impl SurfaceProps {
             Propagation::Bubble
         }));
     }
+    /// The declining form: the handler reports whether it consumed the key.
+    pub fn on_key_handled(&mut self, f: impl Fn(&KeyEvent) -> Propagation + 'static) {
+        self.handlers.key = Some(Rc::new(f));
+    }
 
     /// Wraps the element so the surface properties apply when it reconciles.
     ///

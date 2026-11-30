@@ -427,6 +427,10 @@ fn event_setter_defs() -> Vec<SetterDef> {
         let event = format_ident!("{event}");
         quote! { impl Fn(&::riode::prelude::#event) + 'static }
     };
+    let handled = |event: &str| {
+        let event = format_ident!("{event}");
+        quote! { impl Fn(&::riode::prelude::#event) -> ::riode::prelude::Propagation + 'static }
+    };
     vec![
         (
             "on_click",
@@ -482,6 +486,11 @@ fn event_setter_defs() -> Vec<SetterDef> {
             "on_key",
             handler("KeyEvent"),
             |v| quote! { self.surface.on_key(#v); self },
+        ),
+        (
+            "on_key_handled",
+            handled("KeyEvent"),
+            |v| quote! { self.surface.on_key_handled(#v); self },
         ),
     ]
 }

@@ -40,6 +40,7 @@ pub struct GroupDef {
     pub aspect_ratio: Option<f32>,
     pub presence: LayoutPresence,
     pub hit_test: HitTest,
+    pub cursor: Option<crate::input::CursorIcon>,
     pub handlers: HandlerSet,
     pub element_ref: Option<ElementRef>,
     pub bindings: DynamicBindings,
@@ -84,6 +85,7 @@ impl GroupDef {
         node.style.scrollable = self.scrollable;
         node.style.isolate_children = self.isolate_children;
         node.style.hit_test = self.hit_test;
+        node.style.cursor = self.cursor;
         node.style.paint = self.paint.clone();
         self.core.apply_to_node(node);
     }
@@ -330,6 +332,7 @@ mod tests {
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
                 hit_test: Default::default(),
+                cursor: None,
                 handlers: Default::default(),
                 element_ref: None,
                 bindings: DynamicBindings {
@@ -401,6 +404,7 @@ mod tests {
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
                 hit_test: Default::default(),
+                cursor: None,
                 handlers: Default::default(),
                 element_ref: None,
                 bindings: DynamicBindings {
@@ -463,6 +467,7 @@ mod tests {
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
                 hit_test: Default::default(),
+                cursor: None,
                 handlers: Default::default(),
                 element_ref: None,
                 bindings: DynamicBindings {

@@ -28,7 +28,7 @@ struct ThumbMetrics {
 
 impl ScrollPump {
     fn live(cell: &ScrollClamp) -> bool {
-        if cell.fling.get() != 0.0 {
+        if cell.fling.get() != 0.0 || cell.target.get().is_some() {
             return true;
         }
         let (off, max) = (cell.last_emitted.get(), cell.last_max.get());
@@ -77,6 +77,11 @@ pub(crate) struct ScrollClamp {
     pub primed: Cell<bool>,
     pub was_beyond: Cell<bool>,
     pub soft: Rc<Cell<bool>>,
+    /// Where a smooth scroll is heading, shared with the `ScrollHandle` that requested it.
+    pub target: Rc<Cell<Option<f32>>>,
+    /// Velocity of the smooth-scroll spring. Separate from `fling` on purpose: `fling` means
+    /// "the user threw the view", and that is exactly what must cancel a smooth scroll.
+    pub target_velocity: Cell<f32>,
     pub(super) ticker_generation: Cell<Option<u64>>,
 }
 
@@ -130,6 +135,29 @@ impl ScrollClamp {
         self.was_beyond.set(settled < 0.0 || settled > max);
     }
 
+    /// Springs toward an explicit target, then arrives and clears it.
+    ///
+    /// Same constants as the overscroll spring, so a focus scroll and a bounce have the same
+    /// feel. `max` is re-read every frame: a list can grow or shrink under an animation.
+    fn resolve_target(&self, dt: f32, max: f32, goal: f32) {
+        if dt <= 0.0 {
+            return;
+        }
+        let goal = goal.clamp(0.0, max);
+        let mut x = self.offset.get() - goal;
+        let mut v = self.target_velocity.get();
+        v += (-SPRING_K * x - SPRING_C * v) * dt;
+        x += v * dt;
+        if x.abs() < SPRING_X_EPS && v.abs() < SPRING_V_EPS {
+            self.offset.set(goal);
+            self.target_velocity.set(0.0);
+            self.target.set(None);
+        } else {
+            self.offset.set((goal + x).clamp(0.0, max));
+            self.target_velocity.set(v);
+        }
+    }
+
     pub(crate) fn resolve(&self, dt: f32) {
         let dt = dt.min(1.0 / 20.0);
         let (Some(view), Some(content)) = (self.viewport.rect(), self.content.rect()) else {
@@ -144,8 +172,15 @@ impl ScrollClamp {
         let max = (content_extent - view_extent).max(0.0);
         self.max.set_if_changed(max);
         self.last_max.set(max);
+        // The user wins: a grab or a throw cancels a smooth scroll before it can fight them.
+        if self.held.get() || self.fling.get() != 0.0 {
+            self.target.set(None);
+            self.target_velocity.set(0.0);
+        }
         if !self.held.get() {
-            if self.bounce {
+            if let Some(goal) = self.target.get() {
+                self.resolve_target(dt, max, goal);
+            } else if self.bounce {
                 self.resolve_free(dt, max);
             } else {
                 let v = self.fling.get();
@@ -282,6 +317,8 @@ mod tests {
             direction: Direction::Vertical,
             offset: sig(0.0),
             max: sig(0.0),
+            target: Rc::new(Cell::new(None)),
+            target_velocity: Cell::new(0.0),
             fling: Rc::new(Cell::new(0.0)),
             held: Rc::new(Cell::new(false)),
             bounce: false,

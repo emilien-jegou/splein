@@ -79,6 +79,8 @@ pub struct GroupElement {
     pub margin: Margin,
     pub padding: Padding,
     pub clip: bool,
+    /// The cursor this group asks for, or `None` to inherit from an ancestor.
+    pub cursor: Option<riode_core::input::CursorIcon>,
     pub is_absolute: bool,
     pub is_overlay: bool,
     pub has_layer: bool,
@@ -412,6 +414,12 @@ impl GroupElement {
         self.clip = c;
         self
     }
+    /// Asks for a cursor while the pointer is over this group.
+    pub fn cursor(mut self, cursor: riode_core::input::CursorIcon) -> Self {
+        self.cursor = Some(cursor);
+        self
+    }
+
     pub fn clip_when(mut self, condition: impl Fn() -> bool + 'static, clip: bool) -> Self {
         self.push_conditional_layout(condition, move |layout| layout.clip = clip);
         self
@@ -696,6 +704,7 @@ impl GroupElement {
             layout: self.layout,
             padding: self.padding,
             clip: self.clip,
+            cursor: self.cursor,
             is_absolute: self.is_absolute,
             is_overlay: self.is_overlay,
             has_layer: self.has_layer,

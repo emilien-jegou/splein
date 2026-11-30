@@ -35,6 +35,7 @@ pub mod layout;
 pub mod leaf;
 pub(crate) mod min_content;
 pub mod overflow;
+pub(crate) mod paint;
 pub mod props;
 pub mod runs;
 pub mod selection;
@@ -46,7 +47,7 @@ pub mod wrap;
 
 pub use align::TextAlign;
 pub use cache::ShapedTextCache;
-pub use config::{LineHeight, TextConfig, TextShapeParams};
+pub use config::{LineHeight, TextConfig, TextInput, TextShapeParams};
 pub use context::TextContext;
 pub use decoration::TextDecoration;
 pub use engine::ParleyEngine;
@@ -56,10 +57,12 @@ pub use layout::TextLayout;
 pub use overflow::TextOverflow;
 pub use props::{text_color, TextViewProp};
 pub use selection::{
-    caret_at_point, caret_line_col, caret_rect, expand_selection, grapheme_boundaries,
+    caret_at_point, caret_line_col, caret_line_col_at, caret_rect, caret_rect_at, expand_selection,
+    grapheme_boundaries,
     is_word_char, line_byte_ranges, move_grapheme, offset_at_visual_line, selection_rects,
     snap_to_boundary, word_bounds, word_edge, SelectionGranularity, TextSelection, CARET_WIDTH,
 };
+pub use riode_core::input::CaretAffinity;
 pub use settle::TextPlacement;
 pub use wrap::TextWrap;
 
@@ -144,6 +147,12 @@ pub struct TextElement {
     pub color: Color,
     pub selectable: bool,
     pub selection_fill: Option<Chain>,
+    /// Material painted as the caret while this run owns the content selection.
+    pub caret_fill: Option<Chain>,
+    /// Whether this run accepts editing keys and mutates its own content.
+    pub editable: bool,
+    /// Notified with the new content after every edit.
+    pub on_input: Option<TextInput>,
     pub blend: riode_core::foundation::BlendMode,
     text_prop_entries: Vec<TextPropEntry>,
     exposed_attributes: Vec<ExposedAttribute>,
@@ -169,6 +178,9 @@ pub fn text<P: IntoProp<String>>(content: P) -> TextElement {
         color: Color::WHITE,
         selectable: false,
         selection_fill: None,
+        caret_fill: None,
+        editable: false,
+        on_input: None,
         blend: riode_core::foundation::BlendMode::Normal,
         text_prop_entries: Vec::new(),
         exposed_attributes: Vec::new(),
@@ -260,6 +272,9 @@ impl TextElement {
             color: self.color,
             selectable: self.selectable,
             selection_fill: self.selection_fill,
+            caret_fill: self.caret_fill,
+            editable: self.editable,
+            on_input: self.on_input,
         };
         let paint_dynamic = self.text_prop_entries.iter().any(|entry| entry.dynamic);
         if !paint_dynamic {

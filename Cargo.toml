@@ -11,6 +11,7 @@ members = [
   "crates/core/riode-core/macros",
   "crates/core/riode-property-schema",
   "crates/core/riode-shared",
+  "crates/ui/riode-input",
   "crates/engines/riode-engine-wgpu",
   "crates/riode-bench",
   "crates/riode-lint",
@@ -50,6 +51,7 @@ default-members = [
   "crates/core/riode-facade",
   "crates/core/riode-core/macros",
   "crates/core/riode-shared",
+  "crates/ui/riode-input",
   "crates/engines/riode-engine-wgpu",
   "crates/riode-bench",
 ]

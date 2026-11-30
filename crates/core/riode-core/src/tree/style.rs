@@ -1,7 +1,7 @@
 // Single responsibility: Immutable styling intent and layout constraints for retained nodes.
 
 use crate::foundation::{Anchor, LayerPaint, LayoutConfig, Margin, Padding, Size, ZIndex};
-use crate::input::HitTest;
+use crate::input::{CursorIcon, HitTest};
 
 /// Declared styling specification and layout constraints on a tree node.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,6 +45,12 @@ pub struct NodeStyle {
     pub aspect_ratio: Option<f32>,
     /// Hit-test participation; retained so hit testing mirrors paint order.
     pub hit_test: HitTest,
+    /// The cursor this node asks for, or `None` to inherit from its nearest ancestor that declares
+    /// one (falling back to the I-beam over selectable content, then the arrow).
+    ///
+    /// Declared on the node rather than derived by the client: hit testing lives here, and a
+    /// client-side re-implementation would drift from clipping, transforms and stacking.
+    pub cursor: Option<CursorIcon>,
 }
 
 impl Default for NodeStyle {
@@ -68,6 +74,7 @@ impl Default for NodeStyle {
             has_layer: false,
             aspect_ratio: None,
             hit_test: HitTest::Auto,
+            cursor: None,
         }
     }
 }

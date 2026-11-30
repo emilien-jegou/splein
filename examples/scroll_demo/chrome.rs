@@ -21,6 +21,12 @@ pub fn selection_ink() -> Chain {
     Fill::solid(Color::hex_alpha(0x0078D6, 0.30)).into()
 }
 
+/// Caret material for the selection showcase: the body ink at full alpha, the
+/// way a browser paints `caret-color: auto`.
+pub fn caret_ink() -> Chain {
+    Fill::solid(INK).into()
+}
+
 pub fn thumb_ink() -> Chain {
     Fill::solid(Color::hex_alpha(0x0A0A0A, 0.5)).into()
 }

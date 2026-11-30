@@ -103,6 +103,35 @@ enum_prop!(
 );
 
 enum_prop!(
+    cursor,
+    __riode_group_cursor_prop,
+    "cursor",
+    "Use `pointer`, `text`, `grab`, `grabbing`, `move`, `crosshair`, `not_allowed`, `wait`, `progress`, `help`, `zoom_in`, `zoom_out`, `all_scroll`, `resize_ew`, `resize_ns`, `resize_nwse`, `resize_nesw`, `copy`, or `default`.",
+    {
+        "default" => ::riode::prelude::CursorIcon::Default,
+        "pointer" => ::riode::prelude::CursorIcon::Pointer,
+        "text" => ::riode::prelude::CursorIcon::Ibeam,
+        "ibeam" => ::riode::prelude::CursorIcon::Ibeam,
+        "crosshair" => ::riode::prelude::CursorIcon::Crosshair,
+        "move" => ::riode::prelude::CursorIcon::Move,
+        "grab" => ::riode::prelude::CursorIcon::Grab,
+        "grabbing" => ::riode::prelude::CursorIcon::Grabbing,
+        "not_allowed" => ::riode::prelude::CursorIcon::NotAllowed,
+        "wait" => ::riode::prelude::CursorIcon::Wait,
+        "progress" => ::riode::prelude::CursorIcon::Progress,
+        "help" => ::riode::prelude::CursorIcon::Help,
+        "zoom_in" => ::riode::prelude::CursorIcon::ZoomIn,
+        "zoom_out" => ::riode::prelude::CursorIcon::ZoomOut,
+        "all_scroll" => ::riode::prelude::CursorIcon::AllScroll,
+        "resize_ew" => ::riode::prelude::CursorIcon::ResizeEw,
+        "resize_ns" => ::riode::prelude::CursorIcon::ResizeNs,
+        "resize_nwse" => ::riode::prelude::CursorIcon::ResizeNwse,
+        "resize_nesw" => ::riode::prelude::CursorIcon::ResizeNesw,
+        "copy" => ::riode::prelude::CursorIcon::Copy,
+    }
+);
+
+enum_prop!(
     layout_presence,
     __riode_group_layout_presence_prop,
     "layout_presence",

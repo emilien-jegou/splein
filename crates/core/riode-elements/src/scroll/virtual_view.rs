@@ -199,22 +199,31 @@ struct ScrollState {
     thumb_size: Signal<f32>,
     thumb_travel: Signal<f32>,
     thumb_op: Signal<f32>,
+    /// Smooth-scroll target, shared with the handle that requested it.
+    target: Rc<Cell<Option<f32>>>,
 }
 
-fn scroll_state(offset: Option<Signal<f32>>, handle: Option<ScrollHandle>) -> ScrollState {
+fn scroll_state(
+    offset_in: Option<Signal<f32>>,
+    handle: Option<ScrollHandle>,
+    direction: Direction,
+) -> ScrollState {
     let owned = use_scroll(0.0);
-    let offset = offset
-        .or_else(|| handle.clone().map(|h| h.offset))
-        .unwrap_or(owned.offset);
+    // One handle carries offset, max, the smooth-scroll target and the published viewport.
+    let handle = handle.unwrap_or(owned);
+    let offset = offset_in.unwrap_or(handle.offset);
+    let viewport = use_ref();
+    handle.publish_viewport(viewport.clone(), direction);
     ScrollState {
         offset,
-        max: handle.map(|h| h.max).unwrap_or_else(|| owned.max),
-        viewport: use_ref(),
+        max: handle.max,
+        viewport,
         content: use_ref(),
         thumb_pos: use_signal(0.0f32),
         thumb_size: use_signal(0.0f32),
         thumb_travel: use_signal(0.0f32),
         thumb_op: use_signal(0.0f32),
+        target: handle.target_cell(),
     }
 }
 
@@ -258,6 +267,7 @@ fn install_view_clamp(
             on_scroll: config.on_scroll,
             soft: &cells.soft,
             hovered: &cells.hovered,
+            target: Rc::clone(&state.target),
         },
     );
 }
@@ -284,7 +294,7 @@ pub fn VirtualScrollView(
     let scrollbar = scrollbar.unwrap_or(Scrollbar::Auto);
     let bounce = bounce.unwrap_or(true);
     let row_size = row_height.max(1.0);
-    let state = scroll_state(offset, handle);
+    let state = scroll_state(offset, handle, direction);
     let (window, overscan) = initial_window(direction, (width, height), overscroll, row_size, len);
     let Some(scope) = current_scope() else {
         no_scope()

@@ -30,7 +30,7 @@ pub mod view;
 pub mod virtual_view;
 
 pub use axis::{finalize_scroll, ScrollAxis};
-pub use handle::{use_scroll, OnScroll, RowFn, ScrollHandle, Scrollbar};
+pub use handle::{use_scroll, OnScroll, RowFn, ScrollHandle, ScrollViewport, Scrollbar};
 pub use view::{ScrollView, ScrollViewProps, ScrollViewPropsBuilder};
 pub use virtual_view::{VirtualScrollView, VirtualScrollViewProps, VirtualScrollViewPropsBuilder};
 

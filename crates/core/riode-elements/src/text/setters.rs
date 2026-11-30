@@ -72,6 +72,26 @@ impl TextElement {
         self
     }
 
+    /// Material painted as the caret while this run owns the content selection
+    /// and its span is collapsed (needs `selectable`).
+    pub fn caret_fill(mut self, fill: impl Into<Chain>) -> Self {
+        self.caret_fill = Some(fill.into());
+        self
+    }
+
+    /// Makes this run editable: it accepts typing, Backspace/Delete and Enter, and mutates its own
+    /// content. Implies `selectable`.
+    pub fn editable(mut self, editable: bool) -> Self {
+        self.editable = editable;
+        self
+    }
+
+    /// Called with the new content after every edit.
+    pub fn on_input(mut self, handler: impl Fn(&str) + 'static) -> Self {
+        self.on_input = Some(crate::text::TextInput(std::rc::Rc::new(handler)));
+        self
+    }
+
     /// Composite blend mode applied when this text is painted into its parent layer.
     pub fn blend(mut self, mode: impl Into<BlendMode>) -> Self {
         self.blend = mode.into();

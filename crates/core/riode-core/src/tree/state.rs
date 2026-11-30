@@ -74,9 +74,6 @@ pub struct InputState {
     /// Kept beside the bindings because both are per-node closures that survive
     /// reconciliation behind one pointer clone.
     pub handlers: NodeHandlers,
-    /// Whether this node owns keyboard focus for content interaction
-    /// (selection editing, key-driven navigation).
-    pub content_focused: bool,
 }
 
 /// Retained paint output: owned by the scene domain.

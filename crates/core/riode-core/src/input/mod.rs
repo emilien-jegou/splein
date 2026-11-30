@@ -59,6 +59,7 @@
 //! | [`selection`] | Readonly content selection: press/extend/release, word snap, cross-node ranges, clipboard reads |
 //! | [`handlers`] | [`HandlerSet`]/[`NodeHandlers`]: per-node closure storage + [`Propagation`] |
 //! | [`keyboard`] | [`KeyEvent`], [`KeyCode`] |
+//! | [`text_input`] | [`Composition`]: platform text input (input-method steps, clipboard paste) routed to the focused editable leaf |
 //!
 //! # Pitfalls
 //!
@@ -68,6 +69,13 @@
 //!   clicks on two different buttons never merge into a double-click.
 //! - Selection drags bypass the draggable rule — selectable content is natively draggable,
 //!   no handlers required.
+
+pub mod text_input;
+/// Outside dependencies of this folder, gathered for the submodules that may not name them.
+mod imports {
+    pub(super) use crate::tree::kind::EditOutcome;
+    pub(super) use crate::tree::{DirtyFlags, NodeId, TreeArena};
+}
 
 pub mod event;
 pub mod handlers;
@@ -83,6 +91,8 @@ pub use event::{
 };
 pub use handlers::{HandlerSet, NodeHandlers, Propagation};
 pub use hit::{hit_chain, HitNode, HitTest};
+pub use text_input::Composition;
 pub use keyboard::{KeyCode, KeyEvent};
+pub use selection::CaretAffinity;
 pub use router::{PointerOutcome, PointerRouter};
 pub use tracker::{PointerTracker, TrackerChange, DRAG_THRESHOLD};

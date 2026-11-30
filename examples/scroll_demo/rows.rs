@@ -2,6 +2,8 @@
 
 use riode::prelude::*;
 use riode_primitives::props::fill;
+use riode::riode_input::FocusableProps;
+use std::rc::Rc;
 
 use super::chrome::*;
 
@@ -34,7 +36,7 @@ pub fn ScrollViewRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
             <g w=96 h="fill" align="center">
                 <Eyebrow label={label} />
             </g>
-            <g w="fill" h="fill" clip>
+            <g w="fill" h="fill" clip cursor="grab">
                 <ScrollView
                     width="fill"
                     height="fill"
@@ -86,8 +88,29 @@ pub fn SelectionRow(label: &'static str) -> impl IntoElement {
                 <SelectionLine text="Double-click a word for a whole-word grab; hold and sweep across nodes." />
                 <SelectionLine text="Release keeps the band; Ctrl+C reaches the OS clipboard; one click clears." />
                 <SelectionLine text="Text without a selection_fill highlight stays selectable and paints nothing." />
+                <EditableLine />
             </g>
         </g>
+    }
+}
+
+/// An editable run: the leaf owns the caret and the text, the app mirrors it back through
+/// `on_input`. Click to place the caret, type, Backspace/Delete, Enter for a new line.
+#[component]
+pub fn EditableLine() -> impl IntoElement {
+    let value = use_signal(String::from("Editable — click and type; the app mirrors every keystroke."));
+    let sink = value;
+    let on_input = move |next: &str| sink.set(next.to_string());
+    view! {
+        <text
+            s=14
+            lh=20.0
+            color={INK}
+            w="fill"
+            editable
+            caret_fill={caret_ink()}
+            on_input={on_input}
+        >{value.get()}</text>
     }
 }
 
@@ -101,7 +124,50 @@ pub fn SelectionLine(text: &'static str) -> impl IntoElement {
             w="fill"
             selectable
             selection_fill={selection_ink()}
+            caret_fill={caret_ink()}
         >{text}</text>
+    }
+}
+
+/// One keyboard-reachable chip: the wrapper owns the tab stop, the label shows activations.
+#[component]
+pub fn FocusChip(
+    input: Rc<riode::riode_input::InputController>,
+    name: &'static str,
+    label: &'static str,
+    hits: Signal<u32>,
+) -> impl IntoElement {
+    let on_activate = { Rc::new(move || hits.set(hits.get() + 1)) as Rc<dyn Fn()> };
+    view! {
+        <Focusable input={input} name={name} on_activate={on_activate}>
+            <g w=132 h=44 fill={SURFACE} align="center">
+                <text s=13 color={INK}>{label}</text>
+            </g>
+        </Focusable>
+    }
+}
+
+/// Tab-stop strip: Tab/Shift+Tab move focus, Enter/Space activates the focused chip.
+#[component]
+pub fn FocusRow(input: Rc<riode::riode_input::InputController>) -> impl IntoElement {
+    let hits = use_signal(0u32);
+    view! {
+        <g row w="fill" h=132 align="center" gap=16>
+            <g w=96 h="fill" align="center">
+                <Eyebrow label="KEYBOARD" />
+            </g>
+            <g col w="fill" h="fill" p=18 gap=10 fill={SURFACE}>
+                <g row gap=12 align_v="center">
+                    <FocusChip input={input.clone()} name="chip-a" label="Tab 1" hits={hits.clone()} />
+                    <FocusChip input={input.clone()} name="chip-b" label="Tab 2" hits={hits.clone()} />
+                    <FocusChip input={input.clone()} name="chip-c" label="Tab 3" hits={hits.clone()} />
+                </g>
+                <text s=12 lh=16.0 color={BODY} selectable>
+                    "Tab / Shift+Tab move the wash; Enter or Space fires the focused chip."
+                </text>
+                <text s=12 lh=16.0 color={INK}>{format!("activations: {}", hits.get())}</text>
+            </g>
+        </g>
     }
 }
 

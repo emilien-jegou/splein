@@ -3253,6 +3253,7 @@ dependencies = [
  "riode-core",
  "riode-elements",
  "riode-elements-macros",
+ "riode-input",
 ]
 
 [[package]]
@@ -3354,6 +3355,18 @@ dependencies = [
  "tracing",
  "wgpu",
  "winit",
+]
+
+[[package]]
+name = "riode-input"
+version = "0.2.0"
+dependencies = [
+ "riode-core",
+ "riode-elements",
+ "riode-elements-macros",
+ "riode-macros",
+ "riode-primitives",
+ "tracing",
 ]
 
 [[package]]

@@ -6,7 +6,10 @@ use winit::keyboard::ModifiersKeyState;
 use winit::keyboard::{Key, NamedKey};
 
 use crate::foundation::Point;
-use crate::input::{KeyCode, KeyEvent, PointerButton, PointerEvent, PointerPhase, WheelInfo};
+use crate::input::{
+    Composition, KeyCode, KeyEvent, PointerButton, PointerEvent, PointerPhase, WheelInfo,
+};
+use crate::app::runner::clipboard::{clipboard_chord, ClipboardEdit};
 use crate::runtime::Engine;
 
 /// Bridges a platform's window events to the engine's pointer vocabulary.
@@ -79,10 +82,25 @@ impl PointerBridge {
             }
             WindowEvent::MouseWheel { delta, .. } => self.on_wheel(*delta, scale, engine),
             WindowEvent::KeyboardInput { event, .. } => self.on_keyboard(event, engine),
+            WindowEvent::Ime(ime) => self.on_ime(ime, engine),
             WindowEvent::CursorLeft { .. } => self.on_cursor_left(engine),
             WindowEvent::Focused(false) => self.on_focus_lost(engine),
             _ => false,
         }
+    }
+
+    /// The clipboard edit a key event spells, if any.
+    ///
+    /// Separate from [`PointerBridge::dispatch`] because the clipboard is not the engine's to read:
+    /// only the runner can reach the OS, and only the engine knows whether a caret is focused. The
+    /// runner asks this, decides, and queues the result; the key itself still reaches the engine as
+    /// an ordinary event, where a command-modified character is not text and so edits nothing.
+    pub fn clipboard_edit(&self, event: &winit::event::KeyEvent) -> Option<ClipboardEdit> {
+        if event.state != ElementState::Pressed || event.repeat {
+            return None;
+        }
+        let (_, _, ctrl, meta) = self.modifier_flags();
+        clipboard_chord(&event.logical_key, ctrl || meta)
     }
 
     fn modifier_flags(&self) -> (bool, bool, bool, bool) {
@@ -174,9 +192,8 @@ impl PointerBridge {
         let Some(code) = map_logical_key(&event.logical_key) else {
             return false;
         };
-        if !engine.has_keyboard_target() {
-            return false;
-        }
+        // No focus gate: a key with no focus owner rises from the root, so an
+        // application-level shortcut layer sees it without a prior pointer press.
         let (shift, alt, ctrl, meta) = self.modifier_flags();
         engine.queue_key_event(KeyEvent {
             code,
@@ -186,6 +203,25 @@ impl PointerBridge {
             meta,
             repeat: event.repeat,
         });
+        true
+    }
+
+    /// Text an input method produced.
+    ///
+    /// The mapping is the whole policy: winit reports a preedit as `(text, cursor)` where the
+    /// cursor offset is the platform's own cursor inside the preedit, which the inline composition
+    /// model does not need — the composing text ends at the caret either way. An *empty* preedit is
+    /// how winit says the composition ended without a commit, so it maps to `Cancel` rather than to
+    /// an update with no text: one deletes the composing range, the other would delete the
+    /// selection.
+    fn on_ime(&mut self, ime: &winit::event::Ime, engine: &mut Engine) -> bool {
+        let composition = match ime {
+            winit::event::Ime::Preedit(text, _) if text.is_empty() => Composition::Cancel,
+            winit::event::Ime::Preedit(text, _) => Composition::Update(text.clone()),
+            winit::event::Ime::Commit(text) => Composition::Commit(text.clone()),
+            _ => return false,
+        };
+        engine.queue_composition(composition);
         true
     }
 
@@ -245,7 +281,13 @@ pub fn map_logical_key(key: &Key) -> Option<KeyCode> {
             NamedKey::Space => Some(KeyCode::Char(' ')),
             _ => None,
         },
-        Key::Character(chars) if !chars.is_empty() => Some(KeyCode::Text(chars.to_string())),
+        // One scalar is the ordinary press, and the shape a keymap compares chords against. Only a
+        // composition that produces several scalars is `Text`.
+        Key::Character(chars) => match (chars.chars().next(), chars.chars().nth(1)) {
+            (Some(c), None) => Some(KeyCode::Char(c)),
+            (None, _) => None,
+            _ => Some(KeyCode::Text(chars.to_string())),
+        },
         _ => None,
     }
 }

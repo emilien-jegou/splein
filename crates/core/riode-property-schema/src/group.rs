@@ -45,6 +45,7 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("clip", BUILTIN | LITERAL | CONDITIONAL),
     property!("col", BUILTIN | CONDITIONAL, "col", false),
     property!("composite", BUILTIN | LITERAL),
+    property!("cursor", BUILTIN | LITERAL),
     property!("fill", LITERAL),
     property!("flow_wrap", BUILTIN | LITERAL | CONDITIONAL),
     property!("gap", BUILTIN | LITERAL | CONDITIONAL),

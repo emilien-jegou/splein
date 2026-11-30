@@ -11,7 +11,9 @@ use crate::dsl::IntoElement;
 use crate::foundation::{Color, DamageRegion, Key, Point, ResolvedRect, Transform};
 use crate::hot_reload::{HotReload, HotReloadStats, ReloadReport, SharedFactory};
 use crate::input::selection::ContentSpan;
-use crate::input::{CursorIcon, KeyEvent, PointerEvent, PointerOutcome, WheelInfo};
+use crate::input::{
+    Composition, CursorIcon, KeyEvent, PointerEvent, PointerOutcome, WheelInfo,
+};
 use crate::reactive::{Cx, ReactiveRuntime, Signal};
 use crate::runtime::diagnostics::EngineDiagnostics;
 use crate::runtime::frame::{run_frame_passes, FramePass};
@@ -47,6 +49,8 @@ pub struct Engine {
     /// Key presses waiting for the next frame, drained after pointer events so a
     /// press that moves focus lands before the key that uses it.
     queued_keys: Vec<KeyEvent>,
+    queued_compositions: Vec<Composition>,
+    queued_pastes: Vec<Option<String>>,
     /// Wheel scrolls waiting for the next frame, drained with the keys.
     queued_wheels: Vec<WheelInfo>,
     /// Panic message from the last frame that unwound, if any. Set when the
@@ -116,6 +120,8 @@ impl Engine {
             pending_preserved_canvas_rect: None,
             pointer: PointerInput::new(),
             queued_keys: Vec::new(),
+            queued_compositions: Vec::new(),
+            queued_pastes: Vec::new(),
             queued_wheels: Vec::new(),
             last_frame_error: None,
             hot_reload: HotReload::new(),
@@ -764,6 +770,54 @@ impl Engine {
         self.queued_keys.push(event);
     }
 
+    /// Queues one platform text-input step for the focused editable leaf.
+    ///
+    /// Queued rather than dispatched inline for the same reason a key is: the step mutates a leaf's
+    /// content and therefore the tree, which must happen inside the frame boundary, not inside the
+    /// platform callback.
+    pub fn queue_composition(&mut self, composition: Composition) {
+        self.queued_compositions.push(composition);
+    }
+
+    /// Queues a paste into the focused editable run.
+    ///
+    /// `None` means "paste this app's own clipboard", i.e. what `Ctrl+C` last copied. That is the
+    /// headless path and the fallback: a real window prefers the OS clipboard, because the user's
+    /// last copy may well have been in another program.
+    pub fn queue_paste(&mut self, text: Option<String>) {
+        self.queued_pastes.push(text);
+    }
+
+    /// Copies the live selection into the internal clipboard, the way `Ctrl+C` does.
+    ///
+    /// Exposed because cut is copy-then-delete, and because an app with its own Edit menu needs the
+    /// copy half without synthesising a key.
+    pub fn copy_selection(&mut self) -> bool {
+        let Some(copied) = self
+            .pointer
+            .router()
+            .clipboard_content_for(&self.scheduler.arena)
+        else {
+            return false;
+        };
+        if copied.is_empty() {
+            return false;
+        }
+        self.pointer.router_mut().set_clipboard(copied);
+        true
+    }
+
+    /// Whether the focused node accepts typed text, and so whether the platform should open an
+    /// input method on this window.
+    ///
+    /// Read once per frame by the runner: focus moves without a window event, so a value pushed
+    /// only on key or pointer events would leave an IME open over a readonly view.
+    pub fn wants_text_input(&self) -> bool {
+        self.pointer
+            .router()
+            .edits_focused_content(&self.scheduler.arena)
+    }
+
     /// Queues a wheel scroll for dispatch at the start of the next frame.
     pub fn queue_wheel_event(&mut self, event: WheelInfo) {
         self.queued_wheels.push(event);
@@ -865,6 +919,62 @@ impl Engine {
         true
     }
 
+    /// Selects every selectable leaf in the document — what Ctrl+A means.
+    ///
+    /// The chord is routed by the key chain (which returns `true` when it acts), so a client binding
+    /// that wants to own the shortcut can claim it first; this is the programmatic half.
+    pub fn select_all(&mut self) -> bool {
+        self.pointer.router_mut().select_all(&mut self.scheduler.arena)
+    }
+
+    /// Undoes the focused editable run's last edit.
+    ///
+    /// The keyboard path (`Ctrl+Z`) is the same code; this is for an Edit menu that has no key to
+    /// synthesise. `false` means nothing undid — no leaf, no history, or nothing left to undo.
+    pub fn undo(&mut self) -> bool {
+        self.pointer
+            .router_mut()
+            .undo_focused(&mut self.scheduler.arena)
+    }
+
+    /// Re-applies the focused editable run's last undone edit.
+    pub fn redo(&mut self) -> bool {
+        self.pointer
+            .router_mut()
+            .redo_focused(&mut self.scheduler.arena)
+    }
+
+    /// Where the live selection's caret is, in window coordinates.
+    ///
+    /// The seam a client-side autoscroller needs (E4): the drag state and the wrapped caret geometry
+    /// both live here, and the scrollers that would have to move live in the client, so this is the
+    /// only value that lets the two meet. `None` when nothing is selected, the leaf has no caret
+    /// geometry yet, or the node is gone.
+    pub fn selection_caret_rect(&self) -> Option<ResolvedRect> {
+        self.with_arena(|arena, _| {
+            let (node, offset) = match self.pointer.router().selection_focus() {
+                Some(focus) => focus,
+                None => {
+                    let node = self.pointer.router().focused()?;
+                    let span = arena.get(node).kind.primitive()?.selected_span(&arena.get(node).state)?;
+                    (node, span.focus)
+                }
+            };
+            if !arena.is_valid(node) {
+                return None;
+            }
+            let layout_node = arena.get(node);
+            let local = layout_node.kind.primitive()?.caret_geometry(&layout_node.state, offset)?;
+            let origin = layout_node.absolute_rect;
+            Some(ResolvedRect::new(
+                origin.x + local.x,
+                origin.y + local.y,
+                local.width.max(1.0),
+                local.height.max(1.0),
+            ))
+        })
+    }
+
     /// Key of the content node owning keyboard focus, if any.
     pub fn focused_content(&self) -> Option<Key> {
         self.with_arena(|arena, _| {
@@ -873,28 +983,6 @@ impl Engine {
                 return None;
             }
             arena.get(id).key.clone()
-        })
-    }
-
-    /// Whether a key press would reach anything: focused selectable content or a
-    /// focused node with a key handler (e.g. a scroll viewport). The bridge
-    /// uses this (not `focused_content`) to decide whether forwarding a key can
-    /// change anything.
-    pub fn has_keyboard_target(&self) -> bool {
-        self.with_arena(|arena, _| {
-            let Some(id) = self.pointer.router().focused() else {
-                return false;
-            };
-            if !arena.is_valid(id) {
-                return false;
-            }
-            let node = arena.get(id);
-            node.state
-                .input
-                .handlers
-                .get()
-                .is_some_and(|h| h.key.is_some())
-                || node.kind.primitive().is_some_and(|p| p.selectable())
         })
     }
 
@@ -951,6 +1039,8 @@ impl Engine {
     fn dispatch_queued_events(&mut self) -> Option<PointerOutcome> {
         let _probe = (self.pointer.has_queued()
             || !self.queued_keys.is_empty()
+            || !self.queued_compositions.is_empty()
+            || !self.queued_pastes.is_empty()
             || !self.queued_wheels.is_empty())
         .then(|| crate::runtime::semantic_probe(crate::runtime::Marker::EventDispatch));
         let last_delta = self.scheduler.clock.last_delta();
@@ -962,9 +1052,27 @@ impl Engine {
         // before the key that uses it. Wheels run with them: position-routed,
         // needing no focus, but sharing the frame boundary for signal writes.
         for key in std::mem::take(&mut self.queued_keys) {
-            self.pointer
-                .router_mut()
-                .dispatch_key(&mut self.scheduler.arena, &key);
+            self.pointer.router_mut().dispatch_key(
+                &mut self.scheduler.arena,
+                self.scheduler.root,
+                &key,
+            );
+        }
+        // Compositions run after keys and before wheels: an input method's step belongs with the
+        // typing it continues, and must see focus as the last key left it.
+        for composition in std::mem::take(&mut self.queued_compositions) {
+            self.pointer.router_mut().dispatch_composition(
+                &mut self.scheduler.arena,
+                &composition,
+            );
+        }
+        for paste in std::mem::take(&mut self.queued_pastes) {
+            let text = paste.or_else(|| self.pointer.router().clipboard().map(str::to_string));
+            if let Some(text) = text {
+                self.pointer
+                    .router_mut()
+                    .dispatch_paste(&mut self.scheduler.arena, &text);
+            }
         }
         for wheel in std::mem::take(&mut self.queued_wheels) {
             self.pointer.router_mut().dispatch_wheel(

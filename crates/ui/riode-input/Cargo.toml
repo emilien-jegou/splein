@@ -1,0 +1,19 @@
+[package]
+name = "riode-input"
+version = "0.2.0"
+edition = "2021"
+publish = true
+description = "Client-side focus, tab order and key routing for Riode: a plugin layer over the engine, not an engine feature"
+license = "OSL-3.0"
+readme = "README.md"
+
+[dependencies]
+riode-core = { path = "../../core/riode-core", version = "0.2.0" }
+riode-elements = { path = "../../core/riode-elements", version = "0.2.0" }
+riode-elements-macros = { path = "../../core/riode-elements/macros", version = "0.2.0" }
+riode-macros = { path = "../../core/riode-core/macros", version = "0.2.0" }
+riode-primitives = { path = "../../core/riode-primitives", version = "0.2.0" }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

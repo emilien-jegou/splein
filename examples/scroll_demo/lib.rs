@@ -1,6 +1,8 @@
 // Responsibility: UI component library exporting the hot-reloadable root entry point.
 
 pub mod chrome;
+pub mod dialog;
+pub mod reveal;
 pub mod rows;
 pub mod view;
 
