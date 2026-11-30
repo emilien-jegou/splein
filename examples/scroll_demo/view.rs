@@ -5,6 +5,7 @@ use super::dialog::*;
 use super::drag_rows::*;
 use super::reveal::*;
 use super::rows::*;
+use super::selection::*;
 use riode::prelude::*;
 use riode::riode_input::use_input;
 
@@ -57,7 +58,7 @@ pub fn Page() -> impl IntoElement {
         });
     }
     let virtual_rows = VIRTUAL_ROW_COUNT;
-    let copy = "Rows 1-3 drift at ~20px/s. Row 4 auto-scrolls a 24-row ScrollView; row 6 is a manually-driven VirtualScrollView (wheel, drag, thumb, keys). Row 5 is six tab stops spread through a ScrollView: Tab glides each into view, Cmd/Ctrl+Home jumps back to the top, and Cmd/Ctrl+K then C jumps to the end (a two-chord sequence). The SELECTION card is selectable text: drag for the band, double-click for a word, Ctrl+C copies, and Cmd/Ctrl+A selects every run in the document at once.";
+    let copy = "Rows 1-3 drift at ~20px/s. Row 4 auto-scrolls a 24-row ScrollView; row 6 is a manually-driven VirtualScrollView (wheel, drag, thumb, keys). Row 5 is six tab stops spread through a ScrollView: Tab glides each into view, Cmd/Ctrl+Home jumps back to the top, and Cmd/Ctrl+K then C jumps to the end (a two-chord sequence). The SELECTION card is selectable text: drag for the band, double-click for a word, triple for a paragraph, quadruple for the whole document (as does Cmd/Ctrl+A). Ctrl+C copies, Ctrl+X cuts (Ctrl+Insert and Shift+Insert are the Windows spellings), and a drag that starts inside a band moves the text. Anything selected is also on PRIMARY, so middle-click pastes it. The caret blinks 530 ms on, 530 ms off, and restarts on every keystroke.";
 
     view! {
         <g w="fill" h="fill" on_key_handled={input.key_handler()}>
