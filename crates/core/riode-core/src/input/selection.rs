@@ -424,7 +424,9 @@ impl PointerRouter {
             let content = primitive.content()?;
             (e > s).then(|| content.get(s..e).unwrap_or("").to_string())
         };
-        let Some(active) = self.active_selection.as_ref() else {
+        // The binding is only a guard here: what belongs to the copy is decided per node below,
+        // by the span it carries, not by the id list the gesture recorded.
+        let Some(_active) = self.active_selection.as_ref() else {
             let node = self.focused?;
             if !arena.is_valid(node) {
                 return None;
@@ -432,15 +434,26 @@ impl PointerRouter {
             return span_slice(arena.get(node));
         };
         let root = self.root?;
-        let mut tracked = active.involved.clone();
-        tracked.push(active.anchor_node);
-        tracked.push(active.focus_node);
         let mut parts = Vec::new();
         for id in selectable_order(arena, root) {
-            if !tracked.contains(&id) || !arena.is_valid(id) {
+            if !arena.is_valid(id) {
                 continue;
             }
-            if let Some(part) = span_slice(arena.get(id)) {
+            // Membership by span, not by the ids the gesture happened to touch: a row destroyed
+            // and rebuilt under the same key comes back with a *new* id, so an id filter would
+            // silently drop it from the copy while its band is plainly on screen. The engine keeps
+            // the other half of the bargain — a node leaving the selection has its span cleared
+            // (`paint_cross_selection`), so a live non-collapsed span *is* membership.
+            let node = arena.get(id);
+            let carries = node
+                .kind
+                .primitive()
+                .and_then(|p| p.selected_span(&node.state))
+                .is_some_and(|span| !span.is_collapsed());
+            if !carries {
+                continue;
+            }
+            if let Some(part) = span_slice(node) {
                 parts.push(part);
             }
         }

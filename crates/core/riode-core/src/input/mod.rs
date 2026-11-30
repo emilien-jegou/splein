@@ -84,6 +84,10 @@ pub mod keyboard;
 pub mod router;
 pub mod selection;
 pub mod selection_memory;
+
+#[cfg(test)]
+#[path = "selection_tests.rs"]
+mod selection_tests;
 pub mod tracker;
 
 pub use event::{
