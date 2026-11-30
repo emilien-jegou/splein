@@ -83,7 +83,7 @@ pub fn SelectionRow(label: &'static str, input: Rc<riode::riode_input::InputCont
     // the receded band instead of leaving a focused-looking selection in a background window.
     let active = input.window_active();
     view! {
-        <g row w="fill" h=210 align="center" gap=16>
+        <g row w="fill" h=240 align="center" gap=16>
             <g w=96 h="fill" align="center">
                 <Eyebrow label={label} />
             </g>
@@ -95,6 +95,7 @@ pub fn SelectionRow(label: &'static str, input: Rc<riode::riode_input::InputCont
                 <EditableLine />
                 <CappedField />
                 <LiveAppendLine />
+                <RemountLine />
             </g>
         </g>
     }

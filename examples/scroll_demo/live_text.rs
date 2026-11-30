@@ -29,3 +29,35 @@ pub fn LiveAppendLine() -> impl IntoElement {
         >{content}</text>
     }
 }
+
+/// A row that leaves the tree and comes back.
+///
+/// This is the unmount case in miniature: the row dies on a timer, so its selection state dies with
+/// it, and the engine files the span under the node's key before removing it. When the same key
+/// returns, the span comes back — which is what a browser gets for free from a `Range` pointing at
+/// DOM nodes nothing destroys.
+#[component]
+pub fn RemountLine() -> impl IntoElement {
+    let shown = use_signal(true);
+    use_interval(2.0, move || shown.set(!shown.get()));
+    let rows: Vec<&'static str> = if shown.get() {
+        vec!["remount \u{00B7} select this line, then let it blink out and back"]
+    } else {
+        Vec::new()
+    };
+    view! {
+        <g col w="fill" h=20.0>
+            <for row in rows key=_>
+                <text
+                    s=14
+                    lh=20.0
+                    color={INK}
+                    w="fill"
+                    selectable
+                    selection_fill={selection_ink()}
+                    caret_fill={caret_ink()}
+                >{row}</text>
+            </for>
+        </g>
+    }
+}
