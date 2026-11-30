@@ -7,6 +7,8 @@ mod imports {
         Fill, Glass, GlassBackend, Gradient, MaskBand, MaskBox, MaskEllipse, OutsetStroke, Shape,
         Shadow, Squircle, Stroke,
     };
+    #[cfg(test)]
+    pub(super) use crate::props::{BlurProp, OutlineProp};
 }
 
 use self::imports::*;

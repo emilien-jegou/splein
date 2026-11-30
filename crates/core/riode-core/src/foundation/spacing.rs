@@ -1,246 +1,198 @@
 // Single responsibility: External margin, internal padding, and inter-element gap spatial models.
 
-/// External spacing offset applied around element bounding boxes.
-#[derive(Copy, Clone, Debug, Default, PartialEq)]
-pub struct Margin {
-    pub top: f32,
-    pub right: f32,
-    pub bottom: f32,
-    pub left: f32,
+// ── Precedence, not "last non-zero" ─────────────────────────────────────────
+//
+// A side carries *how* it was declared, because zero is a value: `p=16 px=0` is a box with 16
+// vertical and no horizontal padding, and the old "a zero means unset" rule could not express it —
+// it kept the 16 and let write order decide the rest. The rank is CSS's own precedence, `all` <
+// `px`/`py` < `pt`/..., with declaration order breaking ties. `UNSET` is a side nothing wrote, and
+// it never wins.
+const UNSET: u8 = 0;
+const ALL: u8 = 1;
+const AXIS: u8 = 2;
+const SIDE: u8 = 3;
+
+/// One side's winner: the incoming value when it was declared at least as specifically as the one
+/// already there.
+const fn pick(mine: f32, my_rank: u8, theirs: f32, their_rank: u8) -> f32 {
+    if their_rank >= my_rank && their_rank > UNSET {
+        theirs
+    } else {
+        mine
+    }
 }
 
-impl Margin {
-    pub const ZERO: Self = Self {
-        top: 0.0,
-        right: 0.0,
-        bottom: 0.0,
-        left: 0.0,
+macro_rules! four_sided {
+    ($name:ident, $doc:literal) => {
+        #[doc = $doc]
+        #[derive(Copy, Clone, Debug, Default)]
+        pub struct $name {
+            pub top: f32,
+            pub right: f32,
+            pub bottom: f32,
+            pub left: f32,
+            /// How each side was declared, top/right/bottom/left. Deliberately outside equality:
+            /// re-declaring the same geometry must not read as a change.
+            rank: [u8; 4],
+        }
+
+        impl $name {
+            pub const ZERO: Self = Self {
+                top: 0.0,
+                right: 0.0,
+                bottom: 0.0,
+                left: 0.0,
+                rank: [UNSET; 4],
+            };
+
+            pub const fn all(val: f32) -> Self {
+                Self {
+                    top: val,
+                    right: val,
+                    bottom: val,
+                    left: val,
+                    rank: [ALL; 4],
+                }
+            }
+
+            pub const fn symmetric(y: f32, x: f32) -> Self {
+                Self {
+                    top: y,
+                    right: x,
+                    bottom: y,
+                    left: x,
+                    rank: [AXIS; 4],
+                }
+            }
+
+            pub const fn xy(x: f32, y: f32) -> Self {
+                Self::symmetric(y, x)
+            }
+
+            pub const fn x(val: f32) -> Self {
+                Self {
+                    top: 0.0,
+                    right: val,
+                    bottom: 0.0,
+                    left: val,
+                    rank: [UNSET, AXIS, UNSET, AXIS],
+                }
+            }
+
+            pub const fn y(val: f32) -> Self {
+                Self {
+                    top: val,
+                    right: 0.0,
+                    bottom: val,
+                    left: 0.0,
+                    rank: [AXIS, UNSET, AXIS, UNSET],
+                }
+            }
+
+            pub const fn top(val: f32) -> Self {
+                Self {
+                    top: val,
+                    ..Self::ZERO
+                }
+                .with_rank(0)
+            }
+
+            pub const fn right(val: f32) -> Self {
+                Self {
+                    right: val,
+                    ..Self::ZERO
+                }
+                .with_rank(1)
+            }
+
+            pub const fn bottom(val: f32) -> Self {
+                Self {
+                    bottom: val,
+                    ..Self::ZERO
+                }
+                .with_rank(2)
+            }
+
+            pub const fn left(val: f32) -> Self {
+                Self {
+                    left: val,
+                    ..Self::ZERO
+                }
+                .with_rank(3)
+            }
+
+            const fn with_rank(mut self, side: usize) -> Self {
+                self.rank[side] = SIDE;
+                self
+            }
+
+            pub const fn sides(top: f32, right: f32, bottom: f32, left: f32) -> Self {
+                Self {
+                    top,
+                    right,
+                    bottom,
+                    left,
+                    rank: [SIDE; 4],
+                }
+            }
+
+            /// Overlays `over` on `self` by precedence: a more specific declaration wins whatever
+            /// the write order, and an equal one wins because it was written later.
+            pub const fn merged(self, over: Self) -> Self {
+                Self {
+                    top: pick(self.top, self.rank[0], over.top, over.rank[0]),
+                    right: pick(self.right, self.rank[1], over.right, over.rank[1]),
+                    bottom: pick(self.bottom, self.rank[2], over.bottom, over.rank[2]),
+                    left: pick(self.left, self.rank[3], over.left, over.rank[3]),
+                    rank: [
+                        if over.rank[0] >= self.rank[0] && over.rank[0] > UNSET {
+                            over.rank[0]
+                        } else {
+                            self.rank[0]
+                        },
+                        if over.rank[1] >= self.rank[1] && over.rank[1] > UNSET {
+                            over.rank[1]
+                        } else {
+                            self.rank[1]
+                        },
+                        if over.rank[2] >= self.rank[2] && over.rank[2] > UNSET {
+                            over.rank[2]
+                        } else {
+                            self.rank[2]
+                        },
+                        if over.rank[3] >= self.rank[3] && over.rank[3] > UNSET {
+                            over.rank[3]
+                        } else {
+                            self.rank[3]
+                        },
+                    ],
+                }
+            }
+
+            pub fn horizontal(&self) -> f32 {
+                self.left + self.right
+            }
+
+            pub fn vertical(&self) -> f32 {
+                self.top + self.bottom
+            }
+
+            /// The same four values, as a tuple — what a caller wants when it only measures.
+            pub fn to_array(&self) -> [f32; 4] {
+                [self.top, self.right, self.bottom, self.left]
+            }
+        }
+
+        impl PartialEq for $name {
+            fn eq(&self, other: &Self) -> bool {
+                self.to_array() == other.to_array()
+            }
+        }
     };
-    pub const fn all(val: f32) -> Self {
-        Self {
-            top: val,
-            right: val,
-            bottom: val,
-            left: val,
-        }
-    }
-    pub const fn symmetric(y: f32, x: f32) -> Self {
-        Self {
-            top: y,
-            right: x,
-            bottom: y,
-            left: x,
-        }
-    }
-    pub const fn top(val: f32) -> Self {
-        Self {
-            top: val,
-            right: 0.0,
-            bottom: 0.0,
-            left: 0.0,
-        }
-    }
-    pub const fn right(val: f32) -> Self {
-        Self {
-            top: 0.0,
-            right: val,
-            bottom: 0.0,
-            left: 0.0,
-        }
-    }
-    pub const fn bottom(val: f32) -> Self {
-        Self {
-            top: 0.0,
-            right: 0.0,
-            bottom: val,
-            left: 0.0,
-        }
-    }
-    pub const fn left(val: f32) -> Self {
-        Self {
-            top: 0.0,
-            right: 0.0,
-            bottom: 0.0,
-            left: val,
-        }
-    }
-    pub const fn xy(x: f32, y: f32) -> Self {
-        Self::symmetric(y, x)
-    }
-    pub const fn x(val: f32) -> Self {
-        Self {
-            top: 0.0,
-            right: val,
-            bottom: 0.0,
-            left: val,
-        }
-    }
-    pub const fn y(val: f32) -> Self {
-        Self {
-            top: val,
-            right: 0.0,
-            bottom: val,
-            left: 0.0,
-        }
-    }
-    pub const fn sides(top: f32, right: f32, bottom: f32, left: f32) -> Self {
-        Self {
-            top,
-            right,
-            bottom,
-            left,
-        }
-    }
-
-    pub const fn merged(self, over: Self) -> Self {
-        Self {
-            top: if over.top != 0.0 { over.top } else { self.top },
-            right: if over.right != 0.0 {
-                over.right
-            } else {
-                self.right
-            },
-            bottom: if over.bottom != 0.0 {
-                over.bottom
-            } else {
-                self.bottom
-            },
-            left: if over.left != 0.0 {
-                over.left
-            } else {
-                self.left
-            },
-        }
-    }
-
-    pub fn horizontal(&self) -> f32 {
-        self.left + self.right
-    }
-    pub fn vertical(&self) -> f32 {
-        self.top + self.bottom
-    }
 }
 
-/// Internal spacing inset applied inside an element's bounding box.
-#[derive(Copy, Clone, Debug, Default, PartialEq)]
-pub struct Padding {
-    pub top: f32,
-    pub right: f32,
-    pub bottom: f32,
-    pub left: f32,
-}
-
-impl Padding {
-    pub const ZERO: Self = Self {
-        top: 0.0,
-        right: 0.0,
-        bottom: 0.0,
-        left: 0.0,
-    };
-    pub const fn all(val: f32) -> Self {
-        Self {
-            top: val,
-            right: val,
-            bottom: val,
-            left: val,
-        }
-    }
-    pub const fn symmetric(y: f32, x: f32) -> Self {
-        Self {
-            top: y,
-            right: x,
-            bottom: y,
-            left: x,
-        }
-    }
-    pub const fn top(val: f32) -> Self {
-        Self {
-            top: val,
-            right: 0.0,
-            bottom: 0.0,
-            left: 0.0,
-        }
-    }
-    pub const fn right(val: f32) -> Self {
-        Self {
-            top: 0.0,
-            right: val,
-            bottom: 0.0,
-            left: 0.0,
-        }
-    }
-    pub const fn bottom(val: f32) -> Self {
-        Self {
-            top: 0.0,
-            right: 0.0,
-            bottom: val,
-            left: 0.0,
-        }
-    }
-    pub const fn left(val: f32) -> Self {
-        Self {
-            top: 0.0,
-            right: 0.0,
-            bottom: 0.0,
-            left: val,
-        }
-    }
-    pub const fn xy(x: f32, y: f32) -> Self {
-        Self::symmetric(y, x)
-    }
-    pub const fn x(val: f32) -> Self {
-        Self {
-            top: 0.0,
-            right: val,
-            bottom: 0.0,
-            left: val,
-        }
-    }
-    pub const fn y(val: f32) -> Self {
-        Self {
-            top: val,
-            right: 0.0,
-            bottom: val,
-            left: 0.0,
-        }
-    }
-    pub const fn sides(top: f32, right: f32, bottom: f32, left: f32) -> Self {
-        Self {
-            top,
-            right,
-            bottom,
-            left,
-        }
-    }
-
-    pub const fn merged(self, over: Self) -> Self {
-        Self {
-            top: if over.top != 0.0 { over.top } else { self.top },
-            right: if over.right != 0.0 {
-                over.right
-            } else {
-                self.right
-            },
-            bottom: if over.bottom != 0.0 {
-                over.bottom
-            } else {
-                self.bottom
-            },
-            left: if over.left != 0.0 {
-                over.left
-            } else {
-                self.left
-            },
-        }
-    }
-
-    pub fn horizontal(&self) -> f32 {
-        self.left + self.right
-    }
-    pub fn vertical(&self) -> f32 {
-        self.top + self.bottom
-    }
-}
+four_sided!(Margin, "External spacing offset applied around element bounding boxes.");
+four_sided!(Padding, "Internal spacing inset applied inside an element's bounding box.");
 
 impl From<Margin> for Padding {
     fn from(m: Margin) -> Self {
@@ -249,6 +201,7 @@ impl From<Margin> for Padding {
             right: m.right,
             bottom: m.bottom,
             left: m.left,
+            rank: m.rank,
         }
     }
 }
@@ -336,3 +289,47 @@ impl From<&str> for Margin {
 
 crate::impl_value_from_number!(Margin, Margin::all);
 crate::impl_from_string_via_str!(Margin);
+
+#[cfg(test)]
+mod precedence_tests {
+    use super::*;
+
+    /// The gate from `dsl-plan.md` T0.4: `p=16 px=0` is a box with no horizontal padding.
+    #[test]
+    fn a_declared_zero_beats_a_wider_declaration() {
+        let padding = Padding::ZERO.merged(Padding::all(16.0)).merged(Padding::x(0.0));
+        assert_eq!(padding.horizontal(), 0.0, "px=0 is a value");
+        assert_eq!(padding.vertical(), 32.0, "the p=16 sides are untouched");
+    }
+
+    /// And precedence does not depend on the order the author wrote them in: a side beats an axis
+    /// beats `all`, whenever each was written.
+    #[test]
+    fn a_side_wins_whatever_the_write_order() {
+        let written_first = Padding::ZERO
+            .merged(Padding::top(4.0))
+            .merged(Padding::all(16.0));
+        assert_eq!(written_first.top, 4.0, "an `all` written later cannot reach a side");
+        let written_last = Padding::ZERO
+            .merged(Padding::all(16.0))
+            .merged(Padding::top(4.0));
+        assert_eq!(written_last.top, 4.0);
+    }
+
+    #[test]
+    fn two_of_the_same_rank_keep_the_later() {
+        let padding = Padding::ZERO
+            .merged(Padding::x(8.0))
+            .merged(Padding::x(0.0));
+        assert_eq!(padding.right, 0.0);
+    }
+
+    /// Equality is geometry, not provenance: re-declaring the same box must not read as a change.
+    #[test]
+    fn rank_is_not_part_of_equality() {
+        let declared = Padding::ZERO.merged(Padding::all(0.0));
+        assert_eq!(declared, Padding::ZERO);
+        let other = Margin::ZERO.merged(Margin::sides(1.0, 2.0, 3.0, 4.0));
+        assert_eq!(other.to_array(), [1.0, 2.0, 3.0, 4.0]);
+    }
+}

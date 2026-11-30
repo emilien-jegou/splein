@@ -6,7 +6,7 @@ use crate::dsl::element::IntoElement;
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::leaf::{LeafBuilder, LeafProps};
 use crate::dsl::ExposedAttribute;
-use crate::foundation::{Size, Sizing, ZIndex};
+use crate::foundation::{Size, Sizing, Transform, ZIndex};
 use crate::reactive::{Observer, ReactiveRuntime};
 use crate::tree::binding::{DynamicBindings, NodeBindings};
 use crate::tree::kind::LeafChange;
@@ -168,6 +168,9 @@ impl IntoElement for LeafDef {
 }
 
 fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra: DirtyFlags) {
+    // `x`/`y` on a leaf are a translate. The builders wrote these fields and nothing read them, so
+    // an `<svg x=8 y=4>` sat at the origin: the same failure mode as a prop that changes nothing.
+    let transform = Transform::from_translation(props.x.unwrap_or(0.0), props.y.unwrap_or(0.0));
     let width = props.width.unwrap_or(Sizing::of(Size::Fit));
     let height = props.height.unwrap_or(Sizing::of(Size::Fit));
     let (w, min_w, max_w) = width.fold();
@@ -176,7 +179,8 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
     let declared_bound_moved = |current: Option<f32>, declared: Option<f32>| {
         declared.is_some_and(|value| current != Some(value))
     };
-    let changed = node.style.width != w
+    let changed = node.transform != transform
+        || node.style.width != w
         || node.style.height != h
         || declared_bound_moved(node.style.min_width, min_w)
         || declared_bound_moved(node.style.max_width, max_w)
@@ -192,6 +196,7 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
         || node.style.z_index != ZIndex::from(props.core.z);
 
     let node_mut = arena.get_mut(id);
+    node_mut.transform = transform;
     node_mut.style.width = w;
     node_mut.style.height = h;
     node_mut.style.aspect_ratio = props.aspect_ratio;

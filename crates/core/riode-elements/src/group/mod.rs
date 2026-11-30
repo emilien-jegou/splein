@@ -532,8 +532,19 @@ impl GroupElement {
         });
         self
     }
+    /// Marks this box as a scroll viewport.
+    ///
+    /// Implies `clip`: `scrollable` alone is a damage and preload hint, and a hint with nothing to
+    /// hint at is a box that "looks like it scrolls" and does not. The direction comes from
+    /// `scroll=`, which also sets this.
     pub fn scrollable(mut self, s: bool) -> Self {
         self.scrollable = s;
+        if s {
+            self.clip = true;
+            if self.overscroll == 0.0 {
+                self.overscroll = crate::scroll::DEFAULT_OVERSCROLL;
+            }
+        }
         self
     }
     pub fn scrollable_when(
@@ -541,7 +552,11 @@ impl GroupElement {
         condition: impl Fn() -> bool + 'static,
         scrollable: bool,
     ) -> Self {
-        self.push_conditional_layout(condition, move |layout| layout.scrollable = scrollable);
+        self.push_conditional_layout(condition, move |layout| {
+            layout.scrollable = scrollable;
+            // The hint is only meaningful on a viewport that clips, so the two travel together.
+            layout.clip |= scrollable;
+        });
         self
     }
     pub fn overscroll(mut self, px: f32) -> Self {

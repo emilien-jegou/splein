@@ -12,10 +12,23 @@ pub(crate) struct BakedAsset {
 ///
 /// Emitted when a source is missing or unreadable: the build warns and keeps
 /// going, and the frame draws an empty texture instead of failing to compile.
+/// The source a *missing* asset falls back to.
+///
+/// Magenta in a debug build and fully transparent in a release one. The typo already costs a
+/// rebuild and a compile warning; a box that is completely invisible costs a screenshot review or
+/// nothing at all. Magenta is the one colour no design uses by accident, and the guard means a
+/// missed placeholder can never ship as a paint.
 pub(crate) fn empty_image_source(w: u32, h: u32) -> TokenStream2 {
-    let zeros = vec![0u8; (w.saturating_mul(h).saturating_mul(4)) as usize];
-    let lit = syn::LitByteStr::new(&zeros, proc_macro2::Span::call_site());
-    quote!(::riode::scene::ImageSource::from_static_rgba8(#w, #h, #lit))
+    let len = (w.saturating_mul(h).saturating_mul(4)) as usize;
+    let debug = syn::LitByteStr::new(&vec![0xFFu8; len], proc_macro2::Span::call_site());
+    let release = syn::LitByteStr::new(&vec![0u8; len], proc_macro2::Span::call_site());
+    quote! {
+        ::riode::scene::ImageSource::from_static_rgba8(
+            #w,
+            #h,
+            if cfg!(debug_assertions) { #debug } else { #release },
+        )
+    }
 }
 
 pub(crate) fn bytes_literal(bytes: &[u8]) -> TokenStream2 {

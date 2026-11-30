@@ -78,6 +78,18 @@ impl AppConfig {
         self
     }
 
+    /// Opens the window fullscreen. A kiosk build reads better as a builder call than as a fork.
+    pub fn fullscreen(mut self, fullscreen: bool) -> Self {
+        self.fullscreen = fullscreen;
+        self
+    }
+
+    /// Creates the window hidden, for an app that shows it when its first frame is ready.
+    pub fn visible(mut self, visible: bool) -> Self {
+        self.visible = visible;
+        self
+    }
+
     pub fn background(mut self, color: impl Into<Color>) -> Self {
         self.background = color.into();
         self

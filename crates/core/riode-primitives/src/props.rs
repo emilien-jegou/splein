@@ -4,8 +4,8 @@
 //! Marker types are imported into scope and named by `view!`, e.g.
 //! `use riode_primitives::props::*;`.
 
-use crate::primitives::stroke::Stroke;
-use crate::primitives::Blend;
+use crate::primitives::stroke::{OutsetStroke, Stroke};
+use crate::primitives::{Blend, Blur};
 use crate::primitives::Fill;
 use crate::primitives::Opacity;
 use crate::primitives::Squircle;
@@ -126,3 +126,39 @@ impl ApplyGroupProp for Superellipse {
         self.0.apply_group(paint);
     }
 }
+
+/// A backdrop blur, reachable as `blur=8`.
+///
+/// `Blur` is a backdrop pass — `Needs::backdrop`, its own WGSL, a capture pyramid — that no RSX
+/// could reach: `composite={Blur::new(8.0)}` was the only spelling, and a reader looking for the
+/// obvious name found nothing. It appends to `composite`, the slot a pass that reads the parent's
+/// pixels belongs in.
+#[derive(Clone, ViewProps)]
+#[prop(name = blur, order = 850, ctor = new, args = f32)]
+pub struct BlurProp(Blur);
+
+impl BlurProp {
+    pub fn new(sigma: f32) -> Self {
+        Self(Blur::new(sigma))
+    }
+}
+
+impl_chain_group_prop!(BlurProp, composite);
+
+/// An outline that floats outside the box, reachable as `outline=2`.
+///
+/// `OutsetStroke` shipped with its own WGSL, its own `reach()` and an export nobody imported, so
+/// every focus ring in the tree drew itself with a spread shadow instead. It appends to
+/// `after_children`: a ring is drawn over the box and its contents, which is what makes it
+/// legible on a filled control.
+#[derive(Clone, ViewProps)]
+#[prop(name = outline, order = 900, ctor = new, args = (f32, Color, f32))]
+pub struct OutlineProp(OutsetStroke);
+
+impl OutlineProp {
+    pub fn new(width: f32, color: Color, gap: f32) -> Self {
+        Self(OutsetStroke::new(width, color, gap))
+    }
+}
+
+impl_chain_group_prop!(OutlineProp, after_children);

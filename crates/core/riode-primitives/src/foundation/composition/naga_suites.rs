@@ -16,3 +16,6 @@ mod solid;
 
 #[path = "gradient_naga_tests.rs"]
 mod gradient;
+
+#[path = "props_naga_tests.rs"]
+mod props;
