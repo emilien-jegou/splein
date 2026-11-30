@@ -35,6 +35,7 @@ fn scene_with_image_layer() -> Scene {
     chunk.push(SceneCommand::DrawImage {
         rect: layer(),
         image: solid_image(),
+        tint: Color::WHITE,
     });
     chunk.push(SceneCommand::EndLayer { id: LayerId(1) });
     scene.push_chunk(chunk);

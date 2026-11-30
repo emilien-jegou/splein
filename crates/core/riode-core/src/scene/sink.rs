@@ -65,6 +65,8 @@ pub struct PlacedImage<'a> {
     pub rect: ResolvedRect,
     pub image: &'a ImageSource,
     pub transform: Transform,
+    /// The colour the image is modulated by; white paints it as it is.
+    pub tint: Color,
 }
 
 /// A material chain stamped as one direct draw, fully placed.
@@ -231,10 +233,11 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
                     },
                 })
             }
-            SceneCommand::DrawImage { rect, image } => sink.image(&PlacedImage {
+            SceneCommand::DrawImage { rect, image, tint } => sink.image(&PlacedImage {
                 rect: *rect,
                 image,
                 transform: stack.transform(),
+                tint: *tint,
             }),
             SceneCommand::DrawSurface { rect, extent, paint } => {
                 sink.material(&PlacedMaterial {

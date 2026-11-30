@@ -186,7 +186,7 @@ impl SceneSink for WgpuSink<'_> {
     fn image(&mut self, i: &PlacedImage) {
         if let Some(gpu) = self.images.get_or_insert(self.device, self.queue, i.image) {
             let t = self.batch.device_tx(&i.transform);
-            self.batch.emit_image_quad(&i.rect, gpu, t, 1.0);
+            self.batch.emit_image_quad(&i.rect, gpu, t, i.tint);
         }
     }
 

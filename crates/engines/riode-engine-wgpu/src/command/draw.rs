@@ -10,7 +10,7 @@ impl Batch {
         rect: &ResolvedRect,
         gpu: Arc<ImageGpu>,
         t: Transform,
-        op: f32,
+        tint: Color,
     ) {
         if rect.width <= 0.0 || rect.height <= 0.0 || gpu.w == 0 || gpu.h == 0 {
             return;
@@ -37,7 +37,10 @@ impl Batch {
             self.image_verts.push(ImageVertex {
                 pos: [p.x, p.y],
                 uv,
-                color: [1.0, 1.0, 1.0, op],
+                // The vertex colour is the pipeline's tint slot: rgb modulates the premultiplied
+                // sample and alpha scales both channels, so one colour carries the tint and the
+                // opacity together (`image.wgsl`). White is the identity.
+                color: [tint.r, tint.g, tint.b, tint.a],
             });
         }
         // One bind per distinct image, not one per draw.

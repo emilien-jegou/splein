@@ -74,9 +74,12 @@ impl<'a> PaintContext<'a> {
         self.abs_origin_y
     }
 
-    /// Appends a raster image drawing command.
-    pub fn draw_image(&mut self, rect: ResolvedRect, image: ImageSource) {
-        self.chunk.push(SceneCommand::DrawImage { rect, image });
+    /// Appends a raster image drawing command, modulated by `tint`.
+    ///
+    /// `Color::WHITE` paints the image's own pixels; anything else modulates them, which is what
+    /// makes one monochrome icon serve every state a control has.
+    pub fn draw_image(&mut self, rect: ResolvedRect, image: ImageSource, tint: Color) {
+        self.chunk.push(SceneCommand::DrawImage { rect, image, tint });
     }
 
     /// Appends a shaped glyph-run command.

@@ -5,7 +5,7 @@
 // runtime SVG parsing. Default fit is `Contain`, the right semantics for icons.
 
 use crate::image::ImageElement;
-use riode_core::foundation::ImageFit;
+use riode_core::foundation::{Color, ImageFit};
 
 /// `<svg>` lowers to `svg::build()`; `src=` fills it through `.src(...)`.
 pub fn build() -> ImageElement {
@@ -13,5 +13,6 @@ pub fn build() -> ImageElement {
         props: riode_core::dsl::leaf::LeafProps::default(),
         source: None,
         fit: ImageFit::Contain,
+        tint: Color::WHITE,
     }
 }

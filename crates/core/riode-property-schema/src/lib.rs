@@ -25,7 +25,7 @@ pub fn size_property(name: &str) -> Option<SizeProperty> {
 pub fn color_property(name: &str) -> bool {
     matches!(
         name,
-        "fill" | "color" | "text_color" | "caret_fill" | "selection_fill"
+        "fill" | "color" | "text_color" | "caret_fill" | "selection_fill" | "tint"
     )
 }
 

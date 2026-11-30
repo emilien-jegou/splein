@@ -1,6 +1,8 @@
 // Single responsibility: Declarative image leaf data — source pixels and object-fit policy.
 
-use riode_core::foundation::{Constraints, Direction, ImageFit, IntrinsicSize, ResolvedRect};
+use riode_core::foundation::{
+    Color, Constraints, Direction, ImageFit, IntrinsicSize, ResolvedRect,
+};
 use riode_core::scene::context::PaintContext;
 use riode_core::scene::image::ImageSource;
 use riode_core::tree::{LeafPaint, LeafShape, MeasureCtx, NodeState, NodeStyle};
@@ -10,6 +12,8 @@ use riode_core::tree::{LeafPaint, LeafShape, MeasureCtx, NodeState, NodeStyle};
 pub struct ImageConfig {
     pub image: ImageSource,
     pub fit: ImageFit,
+    /// The colour the image is modulated by. White paints it as it is.
+    pub tint: Color,
 }
 
 impl ImageConfig {
@@ -76,10 +80,10 @@ impl ImageConfig {
 
         if needs_clip {
             ctx.with_clip(bounds, |c| {
-                c.draw_image(draw_rect, self.image.clone());
+                c.draw_image(draw_rect, self.image.clone(), self.tint);
             });
         } else {
-            ctx.draw_image(draw_rect, self.image.clone());
+            ctx.draw_image(draw_rect, self.image.clone(), self.tint);
         }
     }
 }

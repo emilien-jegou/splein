@@ -46,9 +46,16 @@ pub enum SceneCommand {
     EndLayer {
         id: LayerId,
     },
+    /// A raster image, tinted by `tint` on its way to the target.
+    ///
+    /// The tint is one colour for the whole quad, and white is the identity: an image that names
+    /// none paints its own pixels. It rides on the command rather than on the paint because an
+    /// image leaf has no layer — the vertex colour slot the pipeline already carries is the whole
+    /// of what a tint costs.
     DrawImage {
         rect: ResolvedRect,
         image: ImageSource,
+        tint: Color,
     },
     /// A surface chain stamped as one direct draw (no isolation needed —
     /// see [`LayerPaint::requires_isolation`]). Isolation chains keep
@@ -150,10 +157,13 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 rect_bits(rect).hash(&mut h);
                 hash_chain(paint.after_children.as_ref().map(|c| &c.passes), &mut h);
             }
-            SceneCommand::DrawImage { rect, image } => {
+            SceneCommand::DrawImage { rect, image, tint } => {
                 11u8.hash(&mut h);
                 rect_bits(rect).hash(&mut h);
                 image_bits(image).hash(&mut h);
+                // Two tints of one image are two different pixels, so the hash has to tell them
+                // apart or a re-tint would reuse the frame the untinted one encoded.
+                color_bits(tint).hash(&mut h);
             }
             SceneCommand::DrawGlyphs { origin, run, color } => {
                 14u8.hash(&mut h);

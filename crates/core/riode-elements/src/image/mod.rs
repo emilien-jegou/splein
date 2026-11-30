@@ -16,6 +16,11 @@ pub mod margin {
 }
 
 #[doc(hidden)]
+pub mod tint {
+    pub use crate::__riode_img_tint_prop as __prop;
+}
+
+#[doc(hidden)]
 #[macro_export]
 macro_rules! __riode_img_fit_prop {
     ($value:literal) => {
@@ -40,6 +45,24 @@ macro_rules! __riode_img_fit_prop {
 
 #[doc(hidden)]
 #[macro_export]
+macro_rules! __riode_img_tint_prop {
+    ($value:literal) => {
+        $crate::__private::parse_prop! {
+            color {
+                "tint",
+                ::riode::foundation::Color::hex,
+                ::riode::foundation::Color::rgba,
+                "transparent" => ::riode::foundation::Color::TRANSPARENT,
+                "black" => ::riode::foundation::Color::BLACK,
+                "white" => ::riode::foundation::Color::WHITE,
+                ; $value
+            }
+        }
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
 macro_rules! __riode_img_margin_prop {
     ($value:literal) => {
         $crate::__private::parse_prop! {
@@ -54,7 +77,7 @@ pub use riode_elements_tasks::{ImageTask, IMAGE_KIND};
 
 use crate::config::ImageConfig;
 use riode_core::dsl::leaf::LeafProps;
-use riode_core::foundation::ImageFit;
+use riode_core::foundation::{Color, ImageFit};
 use riode_core::scene::image::ImageSource;
 use riode_core::tree::LeafAdapter;
 use riode_elements_macros::LeafElement;
@@ -67,6 +90,10 @@ pub struct ImageElement {
     pub source: Option<ImageSource>,
     #[prop(default = ImageFit::Cover)]
     pub fit: ImageFit,
+    /// The colour this image is modulated by: `tint=0x9CA3AF` makes one monochrome SVG serve every
+    /// state a control has. White is the identity.
+    #[prop(default = Color::WHITE)]
+    pub tint: Color,
 }
 
 pub fn image(source: ImageSource) -> ImageElement {
@@ -77,12 +104,22 @@ pub fn image(source: ImageSource) -> ImageElement {
         },
         source: Some(source),
         fit: ImageFit::Cover,
+        tint: Color::WHITE,
     }
 }
 
 impl ImageElement {
     pub fn fit(mut self, fit: impl Into<ImageFit>) -> Self {
         self.fit = fit.into();
+        self
+    }
+    /// Modulates the image by a colour, so a monochrome icon takes the theme's ink.
+    ///
+    /// A multiply tint suits a white-on-transparent icon, which is what an icon font or a
+    /// single-colour SVG produces. Anything else — a photo, a coloured mark — is modulated too, and
+    /// the result is what the arithmetic says rather than what the caller hoped for.
+    pub fn tint(mut self, tint: impl Into<Color>) -> Self {
+        self.tint = tint.into();
         self
     }
     pub fn src(mut self, source: ImageSource) -> Self {
@@ -104,6 +141,7 @@ impl ImageElement {
         let config = ImageConfig {
             image: self.source.clone().unwrap_or_else(ImageSource::empty),
             fit: self.fit,
+            tint: self.tint,
         };
         let mut def = riode_core::dsl::leaf_def::LeafDef::new(LeafAdapter::new(
             crate::config::ImageShape,
