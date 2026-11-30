@@ -258,6 +258,11 @@ impl PointerRouter {
     }
 
     pub(crate) fn extend_active_selection(&mut self, arena: &mut TreeArena, position: Point) {
+        // A live text move owns the pointer: the band is the thing being carried, so a sample must not
+        // extend it. This is the whole difference between dragging a selection and selecting.
+        if self.drag_source.is_some() {
+            return;
+        }
         if self.active_selection.is_none() {
             if let Some(pending) = self.pending_press {
                 if !arena.is_valid(pending.node)

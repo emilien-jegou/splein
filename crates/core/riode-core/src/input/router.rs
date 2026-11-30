@@ -191,9 +191,6 @@ impl PointerRouter {
     ) -> PointerOutcome {
         self.chain = hit_chain(&*arena, root, event.position);
         self.root = Some(root);
-        // Before this event can clear the band: PRIMARY holds the last thing selected (X11), so it has
-        // to be read while that is still true.
-        self.refresh_primary(arena);
         let captured = self.tracker.capture();
         let change = self.tracker.feed(event, self.clock, self.wall_now);
 
@@ -334,6 +331,10 @@ impl PointerRouter {
     }
 
     fn handle_press(&mut self, arena: &mut TreeArena, event: &PointerEvent) -> bool {
+        // Before a press can clear the band: PRIMARY holds the last thing selected (X11), so it has to
+        // be read while that is still true. Deliberately here and not on every pointer sample — a walk
+        // of every selectable leaf per move would be paid on the hottest path in the engine.
+        self.refresh_primary(arena);
         if self.paste_primary(arena, event) {
             return true;
         }
@@ -481,6 +482,8 @@ impl PointerRouter {
         // root when nothing owns focus, so it must not depend on a pointer having
         // happened first.
         self.root = Some(root);
+        // A key can move or clear the band, so PRIMARY is read before it lands.
+        self.refresh_primary(arena);
         let route_to_handlers_first = matches!(
             &key.code,
             KeyCode::PageUp
