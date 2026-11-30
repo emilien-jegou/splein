@@ -11,6 +11,8 @@ crate::__riode_define_prop_module!(s, __riode_text_s_prop);
 crate::__riode_define_prop_module!(margin, __riode_text_margin_prop);
 crate::__riode_define_prop_module!(selectable, __riode_text_selectable_prop);
 crate::__riode_define_prop_module!(editable, __riode_text_editable_prop);
+crate::__riode_define_prop_module!(single_line, __riode_text_single_line_prop);
+crate::__riode_define_prop_module!(max_chars, __riode_text_max_chars_prop);
 crate::__riode_define_prop_module!(weight, __riode_text_weight_prop);
 crate::__riode_define_prop_module!(max_lines, __riode_text_max_lines_prop);
 crate::__riode_define_prop_module!(selection_fill, __riode_text_selection_fill_prop);

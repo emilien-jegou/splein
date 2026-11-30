@@ -167,6 +167,16 @@ pub struct TextConfig {
     /// Editing implies selection: a caret has nowhere to live without a span, so an editable run is
     /// selectable whether or not `selectable` was also set.
     pub editable: bool,
+    /// Whether this run is a single line: `Enter` inserts nothing and the text never soft-wraps.
+    ///
+    /// The two halves are one flag on purpose — a field that refuses to break lines but reflows onto
+    /// a second one is not single-line, and a caller who wants one almost always wants the other.
+    pub single_line: bool,
+    /// Largest number of `char`s this run accepts, or `None` for unbounded.
+    ///
+    /// Counted in `char`s, not bytes: the unit the user sees. An edit that would overshoot is
+    /// truncated to fit, so the limit is a property of the content rather than of the keystroke.
+    pub max_chars: Option<usize>,
     /// Called with the new content after every edit, so the app can own the value.
     ///
     /// The leaf is still the source of truth for what is on screen — this is a notification, not a
@@ -195,6 +205,17 @@ impl std::fmt::Debug for TextInput {
     }
 }
 
+impl TextConfig {
+    /// The wrapping this run actually shapes with: a single-line run never soft-wraps.
+    pub fn effective_wrap(&self) -> TextWrap {
+        if self.single_line {
+            TextWrap::NoWrap
+        } else {
+            self.wrap
+        }
+    }
+}
+
 impl Default for TextConfig {
     fn default() -> Self {
         Self {
@@ -217,6 +238,8 @@ impl Default for TextConfig {
             selection_fill: None,
             caret_fill: None,
             editable: false,
+            single_line: false,
+            max_chars: None,
             on_input: None,
         }
     }

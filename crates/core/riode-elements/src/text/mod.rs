@@ -151,6 +151,10 @@ pub struct TextElement {
     pub caret_fill: Option<Chain>,
     /// Whether this run accepts editing keys and mutates its own content.
     pub editable: bool,
+    /// Whether this run is a single line: no `Enter`, no soft wrap.
+    pub single_line: bool,
+    /// Largest number of `char`s this run accepts.
+    pub max_chars: Option<usize>,
     /// Notified with the new content after every edit.
     pub on_input: Option<TextInput>,
     pub blend: riode_core::foundation::BlendMode,
@@ -180,6 +184,8 @@ pub fn text<P: IntoProp<String>>(content: P) -> TextElement {
         selection_fill: None,
         caret_fill: None,
         editable: false,
+        single_line: false,
+        max_chars: None,
         on_input: None,
         blend: riode_core::foundation::BlendMode::Normal,
         text_prop_entries: Vec::new(),
@@ -274,6 +280,8 @@ impl TextElement {
             selection_fill: self.selection_fill,
             caret_fill: self.caret_fill,
             editable: self.editable,
+            single_line: self.single_line,
+            max_chars: self.max_chars,
             on_input: self.on_input,
         };
         let paint_dynamic = self.text_prop_entries.iter().any(|entry| entry.dynamic);

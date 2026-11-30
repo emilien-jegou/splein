@@ -80,6 +80,11 @@ crate::__riode_define_prop_macro!(
 crate::__private::define_blend_prop!(blend, __riode_text_blend_prop, "blend");
 crate::__riode_define_prop_macro!(__riode_text_selectable_prop, bool { "selectable", });
 crate::__riode_define_prop_macro!(__riode_text_editable_prop, bool { "editable", });
+crate::__riode_define_prop_macro!(__riode_text_single_line_prop, bool { "single_line", });
+crate::__riode_define_prop_macro!(
+    __riode_text_max_chars_prop,
+    integer { "max_chars", "u32", 0, 1_000_000, }
+);
 crate::__riode_define_prop_macro!(
     __riode_text_weight_prop,
     integer { "weight", "u16", 0, 65535, }

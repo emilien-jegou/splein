@@ -86,6 +86,18 @@ impl TextElement {
         self
     }
 
+    /// Makes this run a single line: `Enter` inserts nothing and the text never soft-wraps.
+    pub fn single_line(mut self, single: bool) -> Self {
+        self.single_line = single;
+        self
+    }
+
+    /// Caps the run at `max` `char`s. Edits that would overshoot are truncated to fit.
+    pub fn max_chars(mut self, max: u32) -> Self {
+        self.max_chars = Some(max as usize);
+        self
+    }
+
     /// Called with the new content after every edit.
     pub fn on_input(mut self, handler: impl Fn(&str) + 'static) -> Self {
         self.on_input = Some(crate::text::TextInput(std::rc::Rc::new(handler)));

@@ -228,6 +228,32 @@ impl TextLeaf {
             .ok()
     }
 
+    /// Applies the single-line rule to text about to be inserted.
+    ///
+    /// A newline becomes a space rather than disappearing — that is what a browser does with a
+    /// multi-line paste into a single-line input, and it keeps the words apart.
+    fn sanitize(text: &str, single_line: bool) -> String {
+        if single_line {
+            text.replace('\n', " ").replace('\r', "")
+        } else {
+            text.to_string()
+        }
+    }
+
+    /// Trims an insert so the run stays within `max_chars`.
+    ///
+    /// The budget is the limit minus what survives the edit, i.e. everything except the span being
+    /// replaced — which is why a paste over a selection may be longer than the limit on its own.
+    fn truncate(content: &str, start: usize, end: usize, text: &str, max_chars: Option<usize>) -> String {
+        let Some(max) = max_chars else {
+            return text.to_string();
+        };
+        let kept = content.chars().count()
+            - content.get(start..end).map_or(0, |s| s.chars().count());
+        let room = max.saturating_sub(kept);
+        text.chars().take(room).collect()
+    }
+
     /// The state an edit is about to overwrite.
     fn snapshot(&self, slot: &SharedLeafState) -> Snapshot {
         let span = slot
@@ -395,10 +421,10 @@ impl TextLeaf {
         // item sizing takes the full offer, height sizing takes the offer
         // directly so the search runs inside the final box.
         let available = constraints.max_width;
-        if config.wrap.is_nowrap() {
+        if config.effective_wrap().is_nowrap() {
             return f32::INFINITY;
         }
-        if config.wrap.is_balance() {
+        if config.effective_wrap().is_balance() {
             if for_height && available.is_finite() {
                 return available.max(0.0);
             }
@@ -781,9 +807,17 @@ impl Primitive for TextLeaf {
         let content = self.config.borrow().content.clone();
         let (start, end) = (start.min(content.len()), end.min(content.len()));
         let caret = span.focus.min(content.len());
+        let (policy, max_chars) = {
+            let config = self.config.borrow();
+            (config.single_line, config.max_chars)
+        };
         let insert = |text: &str| {
+            // Policy first, then the budget: a newline dropped by the single-line rule must not eat
+            // a character's worth of the limit.
+            let text = Self::sanitize(text, policy);
+            let text = Self::truncate(&content, start, end, &text, max_chars);
             let mut next = content.clone();
-            next.replace_range(start..end, text);
+            next.replace_range(start..end, &text);
             let caret = start + text.len();
             (next, caret)
         };
@@ -793,6 +827,12 @@ impl Primitive for TextLeaf {
                 insert(c.encode_utf8(&mut buf))
             }
             KeyCode::Text(text) if !event.command_modifier() => insert(text),
+            // A single-line run consumes `Enter` and does nothing: submitting is the app's call, and
+            // a field that quietly grew a second line would not be a field.
+            KeyCode::Enter if policy => return Some(EditOutcome {
+                changed: false,
+                span,
+            }),
             KeyCode::Enter => insert("\n"),
             KeyCode::Backspace => {
                 // A non-collapsed span deletes the selection; a collapsed one deletes the cluster
@@ -871,15 +911,26 @@ impl Primitive for TextLeaf {
                 span,
             });
         }
+        let (policy, max_chars) = {
+            let config = self.config.borrow();
+            (config.single_line, config.max_chars)
+        };
+        let fit = |text: &str| {
+            let text = Self::sanitize(text, policy);
+            Self::truncate(&content, start, end, &text, max_chars)
+        };
         let (next, caret, composition) = match event {
             Composition::Update(text) => {
+                let text = fit(text);
                 let mut next = content.clone();
-                next.replace_range(start..end, text);
-                (next, start + text.len(), Some((start, start + text.len())))
+                next.replace_range(start..end, &text);
+                let caret = start + text.len();
+                (next, caret, Some((start, caret)))
             }
             Composition::Commit(text) => {
+                let text = fit(text);
                 let mut next = content.clone();
-                next.replace_range(start..end, text);
+                next.replace_range(start..end, &text);
                 (next, start + text.len(), None)
             }
             Composition::Cancel => {
@@ -1373,6 +1424,105 @@ mod edit_tests {
         let mut state = NodeState::default();
         assert!(leaf.undo(&mut state).is_none());
         assert!(leaf.redo(&mut state).is_none());
+    }
+
+    fn single_line_leaf(content: &'static str) -> Rc<dyn Primitive> {
+        text(content).editable(true).single_line(true).into_leaf().primitive
+    }
+
+    #[test]
+    fn a_single_line_run_consumes_enter_and_stays_one_line() {
+        let leaf = single_line_leaf("ab");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(2, 2));
+        // Consumed — a field that let Enter through would turn into the page's problem — but inert.
+        assert_eq!(press(&*leaf, &mut state, KeyCode::Enter), Some((false, 2)));
+        assert_eq!(content_of(&*leaf), "ab");
+    }
+
+    #[test]
+    fn a_single_line_run_turns_a_pasted_newline_into_a_space() {
+        let leaf = single_line_leaf("");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(0, 0));
+        press(&*leaf, &mut state, KeyCode::Text("two\nlines".into()));
+        // A browser keeps the words apart rather than gluing them together.
+        assert_eq!(content_of(&*leaf), "two lines");
+    }
+
+    #[test]
+    fn a_multi_line_run_still_accepts_enter_and_newlines() {
+        let leaf = leaf("ab");
+        let mut state = state_with_span(&*leaf, ContentSpan::new(1, 1));
+        press(&*leaf, &mut state, KeyCode::Enter);
+        assert_eq!(content_of(&*leaf), "a\nb");
+    }
+
+    fn capped_leaf(content: &'static str, max: u32) -> Rc<dyn Primitive> {
+        text(content)
+            .editable(true)
+            .max_chars(max)
+            .into_leaf()
+            .primitive
+    }
+
+    #[test]
+    fn typing_stops_at_the_character_limit() {
+        let leaf = capped_leaf("abc", 4);
+        let mut state = state_with_span(&*leaf, ContentSpan::new(3, 3));
+        assert_eq!(press(&*leaf, &mut state, KeyCode::Char('d')), Some((true, 4)));
+        // Full: the key is consumed but changes nothing, so neither layout nor history moves.
+        assert_eq!(press(&*leaf, &mut state, KeyCode::Char('e')), Some((false, 4)));
+        assert_eq!(content_of(&*leaf), "abcd");
+    }
+
+    #[test]
+    fn the_limit_counts_characters_not_bytes() {
+        let leaf = capped_leaf("", 2);
+        let mut state = state_with_span(&*leaf, ContentSpan::new(0, 0));
+        // Three-byte characters: a byte budget would refuse the second one.
+        press(&*leaf, &mut state, KeyCode::Text("今日は".into()));
+        assert_eq!(content_of(&*leaf), "今日");
+    }
+
+    #[test]
+    fn a_paste_is_trimmed_to_the_room_left_and_a_selection_frees_it_again() {
+        let leaf = capped_leaf("abc", 5);
+        let mut state = state_with_span(&*leaf, ContentSpan::new(3, 3));
+        press(&*leaf, &mut state, KeyCode::Text("defgh".into()));
+        assert_eq!(content_of(&*leaf), "abcde");
+        // Replacing a three-character selection frees three slots, so three more characters fit.
+        leaf.set_selected_span(&mut state, Some(ContentSpan::new(0, 3)));
+        press(&*leaf, &mut state, KeyCode::Text("xyz12".into()));
+        assert_eq!(content_of(&*leaf), "xyzde");
+    }
+
+    #[test]
+    fn a_composition_obeys_the_limit_as_well() {
+        let leaf = capped_leaf("ab", 4);
+        let mut state = state_with_span(&*leaf, ContentSpan::new(2, 2));
+        assert_eq!(
+            compose(&*leaf, &mut state, Composition::Update("今日".into())),
+            (true, 8)
+        );
+        assert_eq!(content_of(&*leaf), "ab今日");
+        // Out of room: the update truncates to nothing and the run keeps what it had.
+        assert_eq!(
+            compose(&*leaf, &mut state, Composition::Commit("今日は".into())),
+            (false, 8)
+        );
+        assert_eq!(content_of(&*leaf), "ab今日");
+    }
+
+    #[test]
+    fn a_single_line_run_never_soft_wraps() {
+        let config = crate::text::TextConfig {
+            single_line: true,
+            ..crate::text::TextConfig::default()
+        };
+        assert_eq!(
+            config.effective_wrap(),
+            crate::text::TextWrap::NoWrap,
+            "a single-line run that reflows is not single-line"
+        );
     }
 
     #[test]

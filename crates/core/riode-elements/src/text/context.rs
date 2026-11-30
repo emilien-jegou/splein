@@ -110,7 +110,7 @@ impl TextContext {
                 line_height: config.line_height.resolve(config.size),
                 letter_spacing: config.letter_spacing,
                 align: config.align,
-                wrap: config.wrap,
+                wrap: config.effective_wrap(),
                 overflow: config.overflow,
                 max_lines: config.max_lines,
                 weight: config.weight,
