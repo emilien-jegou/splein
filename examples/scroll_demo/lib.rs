@@ -3,6 +3,7 @@
 pub mod autoscroll;
 pub mod chrome;
 pub mod drag_rows;
+pub mod live_text;
 pub mod dialog;
 pub mod reveal;
 pub mod rows;

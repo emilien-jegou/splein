@@ -1107,7 +1107,13 @@ impl Primitive for TextLeaf {
         let old = self.config.borrow();
         let fresh = next.config.borrow();
         let changed = *old != *fresh;
-        let clear_selection = old.content != fresh.content || !fresh.selectable;
+        // An append is the one content change where every existing offset still means what it
+        // meant, so the span keeps pointing at the same characters — which is what a browser
+        // does when a text node grows under a live selection. Any other rewrite is a different
+        // text at the same offsets: keeping the span there would highlight arbitrary characters,
+        // so it is dropped, exactly as replacing a leaf's text used to drop it.
+        let rewritten = !fresh.content.starts_with(old.content.as_str());
+        let clear_selection = rewritten || !fresh.selectable;
         let dirty = if changed {
             DirtyFlags::MEASURE | DirtyFlags::LAYOUT | DirtyFlags::PAINT
         } else {
@@ -1151,6 +1157,23 @@ mod edit_tests {
         TextLeaf::state_slot(&mut state);
         leaf.set_selected_span(&mut state, Some(span));
         state
+    }
+
+    /// A selectable run, the shape every selection test needs: the editable helper above is the
+    /// other one, and the two differ only in what the leaf may do with a key.
+    fn run(content: &'static str) -> Rc<dyn Primitive> {
+        text(content).selectable(true).into_leaf().primitive
+    }
+
+    /// Whether a live selection survives replacing `previous` with `next`.
+    ///
+    /// `clear_selection` is the whole contract: false means the caller keeps the span in the node
+    /// state untouched, true means it is retired.
+    fn survives(previous: &dyn Primitive, next: &dyn Primitive) -> bool {
+        !previous
+            .reconcile(next)
+            .expect("same leaf type reconciles")
+            .clear_selection
     }
 
     fn content_of(leaf: &dyn Primitive) -> String {
@@ -1534,6 +1557,26 @@ mod edit_tests {
             .is_none());
         assert!(!leaf.editable());
         assert_eq!(content_of(&*leaf), "readonly");
+    }
+    #[test]
+    fn an_append_keeps_the_selection_and_a_rewrite_drops_it() {
+        let before = run("row 01 — selected");
+        // Appending keeps every offset pointing at the same character: a streaming line, a log
+        // tail, a counter that only grows its suffix.
+        assert!(survives(&*before, &*run("row 01 — selected and growing")));
+        // A rewrite is different text under the same offsets.
+        assert!(!survives(&*before, &*run("row 02 — selected")));
+        // Truncation is a rewrite in the direction that invalidates offsets outright.
+        assert!(!survives(&*before, &*run("row 01 — sel")));
+        // An unchanged run has nothing to retire.
+        assert!(survives(&*before, &*run("row 01 — selected")));
+    }
+
+    #[test]
+    fn a_run_that_stops_being_selectable_drops_the_selection() {
+        let before = run("still selectable");
+        let after = text("still selectable").selectable(false).into_leaf().primitive;
+        assert!(!survives(&*before, &*after));
     }
 
     #[test]

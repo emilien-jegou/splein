@@ -6,6 +6,7 @@ use riode::riode_input::FocusableProps;
 use std::rc::Rc;
 
 use super::chrome::*;
+use super::live_text::*;
 
 pub const TRAVEL: f32 = 160.0;
 pub const SCROLL_VIEW_ROW_COUNT: usize = 24;
@@ -82,7 +83,7 @@ pub fn SelectionRow(label: &'static str, input: Rc<riode::riode_input::InputCont
     // the receded band instead of leaving a focused-looking selection in a background window.
     let active = input.window_active();
     view! {
-        <g row w="fill" h=150 align="center" gap=16>
+        <g row w="fill" h=210 align="center" gap=16>
             <g w=96 h="fill" align="center">
                 <Eyebrow label={label} />
             </g>
@@ -93,6 +94,7 @@ pub fn SelectionRow(label: &'static str, input: Rc<riode::riode_input::InputCont
                 <SelectionLine text="Text without a selection_fill highlight stays selectable and paints nothing." band={active} />
                 <EditableLine />
                 <CappedField />
+                <LiveAppendLine />
             </g>
         </g>
     }
