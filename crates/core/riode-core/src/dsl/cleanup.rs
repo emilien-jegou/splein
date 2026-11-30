@@ -1,5 +1,6 @@
 // Single responsibility: Retained node removal and subscriber disposal helpers.
 
+use crate::input::selection_memory;
 use crate::reactive::ReactiveRuntime;
 use crate::tree::NodeId;
 use crate::tree::SubscriberRouter;
@@ -27,6 +28,31 @@ pub fn clean_orphaned_children(
     arena.set_children(id, Vec::new());
 }
 
+/// Files the spans of a subtree that is about to be destroyed, keyed by node identity.
+///
+/// Only keyed nodes are filed: an unkeyed node has no identity to come back as, so nothing could
+/// ever be restored onto it. The walk is an explicit stack for the same reason the removal is —
+/// a deep tree must not recurse.
+fn remember_spans(arena: &TreeArena, node: NodeId) {
+    let mut stack = vec![node];
+    while let Some(current) = stack.pop() {
+        if !arena.is_valid(current) {
+            continue;
+        }
+        let current_node = arena.get(current);
+        if let Some(key) = current_node.key.clone() {
+            let span = current_node
+                .kind
+                .primitive()
+                .and_then(|p| p.selected_span(&current_node.state));
+            if let Some(span) = span {
+                selection_memory::remember(key, span);
+            }
+        }
+        stack.extend(arena.each_child(current));
+    }
+}
+
 /// Removes a node subtree from the arena and disposes all its bound reactive subscribers.
 ///
 /// A keyed row leaving the tree also takes its hook state with it — React semantics: unmount
@@ -40,6 +66,9 @@ pub fn purge_node(
     router: &mut SubscriberRouter,
     node: NodeId,
 ) {
+    // Before the state is gone, not after: a selected row that scrolls out of a virtual list has
+    // to hand its span to the memory while there is still something to read.
+    remember_spans(arena, node);
     let mut instances = Vec::new();
     arena.remove_with(node, |removed_id, key| {
         let orphaned_subs = router.unbind_node(removed_id);

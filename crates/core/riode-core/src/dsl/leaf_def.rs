@@ -146,6 +146,17 @@ impl ElementNode for LeafDef {
         }
         apply_leaf_style(arena, id, &self.props, change.dirty);
         arena.get_mut(id).kind = NodeKind::Leaf(fresh);
+        // A keyed leaf that comes back is the same row, not a new one, so a selection that was
+        // destroyed with it belongs here again. The memory is scoped to the live selection (it is
+        // emptied whenever a new gesture starts), which is what keeps this from resurrecting a
+        // selection the user already abandoned.
+        if let Some(key) = arena.get(id).key.clone() {
+            if let Some(span) = crate::input::selection_memory::take(&key) {
+                if let Some(restore) = arena.get(id).kind.primitive_rc() {
+                    restore.set_selected_span(&mut arena.get_mut(id).state, Some(span));
+                }
+            }
+        }
         id
     }
 }

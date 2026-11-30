@@ -9,6 +9,7 @@
 use super::router::PointerRouter;
 use crate::foundation::Point;
 use crate::input::event::PointerEvent;
+use crate::input::selection_memory;
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId};
 
@@ -106,6 +107,7 @@ pub(crate) struct PendingPress {
 
 impl PointerRouter {
     pub(crate) fn press_selection(&mut self, arena: &mut TreeArena, event: &PointerEvent) {
+        selection_memory::forget_all();
         self.last_extend_trace = None;
         let target = self
             .press_chain
@@ -367,6 +369,7 @@ impl PointerRouter {
     }
 
     pub(crate) fn clear_active_selection(&mut self, arena: &mut TreeArena) {
+        selection_memory::forget_all();
         if let Some(active) = self.active_selection.take() {
             clear_selection(arena, active.anchor_node);
             clear_selection(arena, active.focus_node);
@@ -377,6 +380,7 @@ impl PointerRouter {
     }
 
     pub(crate) fn clear_active_selection_except(&mut self, arena: &mut TreeArena, except: NodeId) {
+        selection_memory::forget_all();
         let touches = self.active_selection.as_ref().is_some_and(|a| {
             a.anchor_node == except || a.focus_node == except || a.involved.contains(&except)
         });
@@ -391,6 +395,7 @@ impl PointerRouter {
         node: NodeId,
         sel: ContentSpan,
     ) -> bool {
+        selection_memory::forget_all();
         self.pending_collapse = None;
         let root = self.root;
         let prev = self
@@ -464,6 +469,7 @@ impl PointerRouter {
     ///
     /// Returns whether anything was selected.
     pub(crate) fn select_all(&mut self, arena: &mut TreeArena) -> bool {
+        selection_memory::forget_all();
         let Some(root) = self.root else {
             return false;
         };

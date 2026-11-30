@@ -1009,6 +1009,15 @@ impl Primitive for TextLeaf {
         // Only touch the slot when it is ours: a stale slot from a different
         // leaf type belongs to that leaf and the reconciler drops it.
         if let Some(slot) = Self::state_view(state) {
+            // Clamped, not trusted. The engine now hands spans back to nodes that were destroyed
+            // and rebuilt under the same key, and such a node may be showing shorter or different
+            // text than the one the span was taken from: an offset past the end would paint a band
+            // over nothing and read past it on copy.
+            let span = span.map(|span| {
+                let content = &self.config.borrow().content;
+                let clamp = |offset: usize| snap_to_boundary(content, offset.min(content.len()));
+                ContentSpan::new(clamp(span.anchor), clamp(span.focus))
+            });
             slot.borrow_mut().selection = span;
         }
     }
@@ -1558,6 +1567,19 @@ mod edit_tests {
         assert!(!leaf.editable());
         assert_eq!(content_of(&*leaf), "readonly");
     }
+    #[test]
+    fn a_span_past_the_end_is_clamped_on_the_way_in() {
+        // Restored spans come from nodes that may have been showing different text, so the leaf
+        // clamps instead of trust: a band must never reach past the content it covers.
+        let leaf = run("short");
+        let mut state = NodeState::default();
+        TextLeaf::state_slot(&mut state);
+        leaf.set_selected_span(&mut state, Some(ContentSpan::new(2, 9999)));
+        let span = leaf.selected_span(&state).expect("the span was stored");
+        assert_eq!(span.focus, "short".len());
+        assert_eq!(span.anchor, 2);
+    }
+
     #[test]
     fn an_append_keeps_the_selection_and_a_rewrite_drops_it() {
         let before = run("row 01 — selected");

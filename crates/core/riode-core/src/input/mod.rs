@@ -83,6 +83,7 @@ pub mod hit;
 pub mod keyboard;
 pub mod router;
 pub mod selection;
+pub mod selection_memory;
 pub mod tracker;
 
 pub use event::{
