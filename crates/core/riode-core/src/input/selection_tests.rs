@@ -22,6 +22,7 @@ use std::rc::Rc;
 struct Run {
     text: &'static str,
     span: RefCell<Option<ContentSpan>>,
+    inline: bool,
 }
 
 impl Run {
@@ -29,6 +30,16 @@ impl Run {
         Rc::new(Self {
             text,
             span: RefCell::new(span),
+            inline: false,
+        })
+    }
+
+    /// A run that continues the line its neighbours are on, which is what a copy has to know.
+    fn inline(text: &'static str, span: Option<ContentSpan>) -> Rc<Self> {
+        Rc::new(Self {
+            text,
+            span: RefCell::new(span),
+            inline: true,
         })
     }
 }
@@ -66,6 +77,10 @@ impl Primitive for Run {
     fn set_selected_span(&self, _state: &mut NodeState, span: Option<ContentSpan>) {
         *self.span.borrow_mut() = span;
     }
+
+    fn flows_inline(&self) -> bool {
+        self.inline
+    }
 }
 
 /// A root with `rows` leaves under it, in document order.
@@ -97,6 +112,48 @@ fn selecting(root: NodeId, root_ids: &[NodeId]) -> PointerRouter {
         involved: root_ids.to_vec(),
     });
     router
+}
+
+/// §13.5's separator rule end to end: a paragraph made of styled runs copies as one line, and two
+/// blocks copy one per line. The default `Run` is a block, so the existing tests already pin the
+/// block half; this is the inline half.
+#[test]
+fn inline_runs_copy_as_one_line_and_blocks_do_not() {
+    let mut arena = TreeArena::default();
+    let root = arena.insert(LayoutNode::new(NodeKind::Group));
+    let ids: Vec<NodeId> = [
+        Run::inline("Hello, ", Some(ContentSpan::new(0, 7))),
+        Run::inline("world", Some(ContentSpan::new(0, 5))),
+        Run::new("second", Some(ContentSpan::new(0, 6))),
+    ]
+    .into_iter()
+    .map(|run| arena.insert(LayoutNode::new(NodeKind::Leaf(run))))
+    .collect();
+    arena.set_children(root, ids.clone());
+    let router = selecting(root, &ids);
+    assert_eq!(
+        router.clipboard_content_for(&arena).as_deref(),
+        Some("Hello, world\nsecond"),
+        "two inline runs are one line; a block after them starts a new one"
+    );
+}
+
+/// §13.5's ladder, as a table: one click is a character, two a word, three a paragraph, and the
+/// document is the router's answer above three — not a fourth granularity.
+#[test]
+fn the_click_ladder_is_character_word_paragraph() {
+    assert_eq!(super::selection::ladder(0), SelectionGranularity::Character);
+    assert_eq!(super::selection::ladder(1), SelectionGranularity::Word);
+    assert_eq!(
+        super::selection::ladder(2),
+        SelectionGranularity::Paragraph,
+        "a triple-click is a paragraph, unchanged from before the ladder was written down"
+    );
+    assert_ne!(
+        super::selection::ladder(3),
+        SelectionGranularity::Line,
+        "line is deliberately off the ladder"
+    );
 }
 
 #[test]

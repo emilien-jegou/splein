@@ -333,6 +333,44 @@ pub fn caret_at_point(layout: &TextLayout, content: &str, local: Point) -> usize
 }
 
 /// Expands an anchor/focus pair by granularity.
+/// The display lines two offsets fall on, joined: from the first line's start to the last line's end,
+/// excluding any break.
+///
+/// §13.5: `Line` is a granularity callers may ask for but deliberately *not* a click rung — a
+/// triple-click that means "line" in a field and "paragraph" in a document is exactly the ambiguity
+/// the ladder exists to remove. So the definition lives here, on the layout, and the ladder never
+/// reaches it.
+pub fn line_span(
+    layout: &TextLayout,
+    content: &str,
+    anchor: usize,
+    focus: usize,
+) -> (usize, usize) {
+    let ranges = line_byte_ranges(layout, content);
+    if ranges.is_empty() {
+        return (anchor.min(content.len()), focus.min(content.len()));
+    }
+    let line_of = |offset: usize| {
+        let offset = offset.min(content.len());
+        ranges
+            .iter()
+            .position(|(start, end)| offset >= *start && offset <= *end)
+            .unwrap_or_else(|| ranges.len() - 1)
+    };
+    let (first, last) = if anchor <= focus {
+        (line_of(anchor), line_of(focus))
+    } else {
+        (line_of(focus), line_of(anchor))
+    };
+    let start = ranges[first].0;
+    let mut end = ranges[last].1;
+    // The break belongs to neither line: a line selection ends before it.
+    while end > start && content.as_bytes().get(end - 1) == Some(&b'\n') {
+        end -= 1;
+    }
+    (start, end)
+}
+
 pub fn expand_selection(
     content: &str,
     anchor: usize,
@@ -343,6 +381,11 @@ pub fn expand_selection(
     let focus = snap_to_boundary(content, focus);
     match granularity {
         SelectionGranularity::Character => TextSelection { anchor, focus },
+        // A display line needs the layout, so it never reaches this content-only function: the leaf
+        // answers `Line` itself and only delegates the rest here. Degrading to the character pair is
+        // the honest fallback for a caller that got here anyway — it selects what it was given
+        // rather than a line it cannot measure.
+        SelectionGranularity::Line => TextSelection { anchor, focus },
         SelectionGranularity::Word => {
             if focus >= anchor {
                 let (s, _) = word_bounds(content, anchor);

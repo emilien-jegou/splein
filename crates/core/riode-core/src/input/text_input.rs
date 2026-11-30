@@ -97,6 +97,32 @@ impl PointerRouter {
         insert(self, arena, node, text)
     }
 
+    /// `Primary+X`: copy the focused run's span, then delete it as one history step.
+    ///
+    /// The steps are ordered (§13.5) so a cut can never leave the clipboard and the text disagree:
+    /// read the payload, put it on the clipboard, replace the span with nothing — which is the paste
+    /// path, so it inherits one undo step, a caret at the span start and a cleared selection — and
+    /// only then report. A read-only run cuts *nothing at all*, not even a copy.
+    pub(crate) fn cut_focused(&mut self, arena: &mut TreeArena, node: NodeId) -> bool {
+        let Some(primitive) = arena.get(node).kind.primitive_rc() else {
+            return false;
+        };
+        let Some(content) = primitive.content() else {
+            return false;
+        };
+        let span = primitive
+            .selected_span(&arena.get(node).state)
+            .map(|span| (span.anchor, span.focus));
+        let Some(cut) =
+            crate::input::clipboard::CutPayload::read(primitive.editable(), &content, span)
+        else {
+            return false;
+        };
+        self.clipboard = Some(cut.text);
+        self.dispatch_paste(arena, "");
+        true
+    }
+
     /// Records which side of a wrap boundary the caret is on, from the key that just moved it.
     ///
     /// Only a vertical move is ambiguous: `Up` means "the line above", so the caret belongs to the

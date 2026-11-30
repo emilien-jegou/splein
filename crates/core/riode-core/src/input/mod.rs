@@ -77,6 +77,7 @@ mod imports {
     pub(super) use crate::tree::{DirtyFlags, NodeId, TreeArena};
 }
 
+pub mod clipboard;
 pub mod event;
 pub mod handlers;
 pub mod hit;
@@ -90,6 +91,7 @@ pub mod selection_memory;
 mod selection_tests;
 pub mod tracker;
 
+pub use clipboard::{join_parts, CutPayload};
 pub use event::{
     ClickInfo, CursorIcon, DragInfo, HoverInfo, PointerButton, PointerEvent, PointerPhase,
     WheelInfo,

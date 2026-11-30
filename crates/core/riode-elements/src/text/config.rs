@@ -1,6 +1,7 @@
 // Single responsibility: Configuration and layout parameters for styled typography.
 
 use crate::text::align::TextAlign;
+use crate::text::caret::CaretTheme;
 use crate::text::decoration::TextDecoration;
 use crate::text::fonts::{FontId, FontStyle, FontVariation};
 use crate::text::overflow::TextOverflow;
@@ -162,6 +163,17 @@ pub struct TextConfig {
     /// non-editable text, so a caret here means the caller asked for caret
     /// browsing or is building an editable surface.
     pub caret_fill: Option<Chain>,
+    /// How the caret blinks, or `None` for the platform default (530 ms on, 530 ms off).
+    ///
+    /// A period is a platform preference rather than a per-run style, so it is a theme the caller may
+    /// leave alone rather than a property every field must restate.
+    pub caret_theme: Option<CaretTheme>,
+    /// Whether this run continues the line its neighbours are on.
+    ///
+    /// Concatenation only: it decides whether a copy of a selection spanning this leaf and the next
+    /// joins them with a line break. A paragraph built from several styled runs sets it; a standalone
+    /// run does not, and a copy of it ends the line.
+    pub inline: bool,
     /// Whether this run accepts editing keys and mutates its own content.
     ///
     /// Editing implies selection: a caret has nowhere to live without a span, so an editable run is
@@ -237,6 +249,8 @@ impl Default for TextConfig {
             selectable: false,
             selection_fill: None,
             caret_fill: None,
+            caret_theme: None,
+            inline: false,
             editable: false,
             single_line: false,
             max_chars: None,

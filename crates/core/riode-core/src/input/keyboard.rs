@@ -25,6 +25,9 @@ pub enum KeyCode {
     Enter,
     Backspace,
     Delete,
+    /// The `Insert` key, which carries copy/paste on Windows and X11: `Ctrl+Insert` copies and
+    /// `Shift+Insert` pastes, the spellings those platforms teach.
+    Insert,
     Tab,
     /// One printable character, already resolved through the platform layout.
     ///
@@ -89,6 +92,7 @@ impl FromStr for KeyCode {
             "enter" | "return" => Some(KeyCode::Enter),
             "backspace" => Some(KeyCode::Backspace),
             "delete" | "del" => Some(KeyCode::Delete),
+            "insert" | "ins" => Some(KeyCode::Insert),
             "tab" => Some(KeyCode::Tab),
             "space" => Some(KeyCode::Char(' ')),
             _ => None,

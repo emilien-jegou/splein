@@ -1,6 +1,6 @@
 // Responsibility: Inherent fluent typography and layout modifier methods on TextElement.
 
-use super::TextElement;
+use super::{CaretTheme, TextElement};
 use riode_core::foundation::{BlendMode, Color, Chain};
 
 impl TextElement {
@@ -76,6 +76,21 @@ impl TextElement {
     /// and its span is collapsed (needs `selectable`).
     pub fn caret_fill(mut self, fill: impl Into<Chain>) -> Self {
         self.caret_fill = Some(fill.into());
+        self
+    }
+
+    /// How the caret blinks. Left alone it is the platform default: 530 ms on, 530 ms off.
+    pub fn caret_theme(mut self, theme: CaretTheme) -> Self {
+        self.caret_theme = Some(theme);
+        self
+    }
+
+    /// Declares this run an inline continuation of the line its neighbours are on.
+    ///
+    /// Only a copy reads it: two inline runs in one paragraph copy as one line, while two block runs
+    /// copy one per line. Layout is unaffected — Riode's leaf is always its own box.
+    pub fn inline(mut self, inline: bool) -> Self {
+        self.inline = inline;
         self
     }
 

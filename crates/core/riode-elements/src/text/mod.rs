@@ -37,6 +37,7 @@ pub(crate) mod min_content;
 pub mod overflow;
 pub(crate) mod paint;
 pub mod props;
+pub mod caret;
 pub mod runs;
 pub mod selection;
 pub mod settle;
@@ -47,6 +48,7 @@ pub mod wrap;
 
 pub use align::TextAlign;
 pub use cache::ShapedTextCache;
+pub use caret::{CaretBlink, CaretTheme};
 pub use config::{LineHeight, TextConfig, TextInput, TextShapeParams};
 pub use context::TextContext;
 pub use decoration::TextDecoration;
@@ -149,6 +151,10 @@ pub struct TextElement {
     pub selection_fill: Option<Chain>,
     /// Material painted as the caret while this run owns the content selection.
     pub caret_fill: Option<Chain>,
+    /// How the caret blinks, or `None` for 530 ms on / 530 ms off.
+    pub caret_theme: Option<CaretTheme>,
+    /// Whether this run continues the line its neighbours are on, which is how a copy joins it.
+    pub inline: bool,
     /// Whether this run accepts editing keys and mutates its own content.
     pub editable: bool,
     /// Whether this run is a single line: no `Enter`, no soft wrap.
@@ -183,6 +189,8 @@ pub fn text<P: IntoProp<String>>(content: P) -> TextElement {
         selectable: false,
         selection_fill: None,
         caret_fill: None,
+        caret_theme: None,
+        inline: false,
         editable: false,
         single_line: false,
         max_chars: None,
@@ -279,6 +287,8 @@ impl TextElement {
             selectable: self.selectable,
             selection_fill: self.selection_fill,
             caret_fill: self.caret_fill,
+            caret_theme: self.caret_theme,
+            inline: self.inline,
             editable: self.editable,
             single_line: self.single_line,
             max_chars: self.max_chars,

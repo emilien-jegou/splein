@@ -8,7 +8,7 @@
 
 use super::router::PointerRouter;
 use crate::foundation::Point;
-use crate::input::event::PointerEvent;
+use crate::input::event::{PointerButton, PointerEvent};
 use crate::input::selection_memory;
 use crate::tree::TreeArena;
 use crate::tree::{DirtyFlags, NodeId};
@@ -70,6 +70,32 @@ pub enum SelectionGranularity {
     Word,
     /// Whole paragraphs (triple click).
     Paragraph,
+    /// One display line: the wrapped line containing the offset, from its first to its last grapheme,
+    /// excluding the break.
+    ///
+    /// Deliberately *not* a click rung (§13.5). A line is what a text field's triple-click means and
+    /// a paragraph is what a document's means, and having both on one ladder is the ambiguity the
+    /// ladder exists to remove. This exists for a caller that asks for a line by name — keyboard
+    /// line selection is the case that wants it.
+    Line,
+}
+
+/// The click ladder: how many clicks in a burst map to how much text.
+///
+/// §13.5, and it is a table rather than an expression on purpose — the numbers are the contract.
+/// `count` is the burst count *before* this press, so the first click of a burst is 0.
+///
+/// `Line` is absent by design: see [`SelectionGranularity::Line`].
+pub fn ladder(count: u32) -> SelectionGranularity {
+    match count {
+        0 => SelectionGranularity::Character,
+        1 => SelectionGranularity::Word,
+        // Three or more is the document, which is not a granularity: the router answers it with
+        // `select_all`, because a document selection spans runs. Anything that lands here with a
+        // count above two is asking for the paragraph inside one run, which is what a stale burst
+        // means and what the paragraph rung already does.
+        _ => SelectionGranularity::Paragraph,
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -135,11 +161,16 @@ impl PointerRouter {
             return;
         }
 
-        let granularity = match self.tracker.burst_count() {
-            0 => SelectionGranularity::Character,
-            1 => SelectionGranularity::Word,
-            _ => SelectionGranularity::Paragraph,
-        };
+        // The ladder's top rung is the whole document, and a document selection spans runs — so it is
+        // `select_all`, not a wider expansion inside this leaf. §13.5: quad-click and up.
+        if self.tracker.burst_count() >= 3 && !event.shift {
+            self.set_focus(arena, Some(node));
+            self.pending_press = None;
+            self.pending_collapse = None;
+            self.select_all(arena);
+            return;
+        }
+        let granularity = ladder(self.tracker.burst_count());
         let Some(caret) = caret_for(arena, node, event.position) else {
             tracing::debug!(node = ?arena.get(node).key, "press with no laid-out content; deferring anchor");
             self.set_focus(arena, Some(node));
@@ -324,6 +355,171 @@ impl PointerRouter {
         self.active_selection = Some(ActiveSelection { involved, ..next });
     }
 
+    /// X11 middle-click paste: PRIMARY goes in at the pointer, replacing that run's selection.
+    ///
+    /// Linux users reach for this constantly and it is the other half of select-to-primary: without
+    /// it the engine publishes a selection nothing can consume.
+    pub(crate) fn paste_primary(&mut self, arena: &mut TreeArena, event: &PointerEvent) -> bool {
+        if event.button != PointerButton::Middle {
+            return false;
+        }
+        let Some(text) = self.primary.clone() else {
+            return false;
+        };
+        let Some(node) = self.chain.iter().map(|hit| hit.id).find(|id| {
+            arena.is_valid(*id)
+                && arena
+                    .get(*id)
+                    .kind
+                    .primitive()
+                    .is_some_and(|primitive| primitive.editable())
+        }) else {
+            return false;
+        };
+        let Some(caret) = caret_for(arena, node, event.position) else {
+            return false;
+        };
+        self.set_focus(arena, Some(node));
+        if let Some(primitive) = arena.get(node).kind.primitive_rc() {
+            primitive.set_selected_span(
+                &mut arena.get_mut(node).state,
+                Some(ContentSpan::new(caret, caret)),
+            );
+        }
+        self.dispatch_paste(arena, &text)
+    }
+
+    /// Re-reads PRIMARY from the live selection. Called as input arrives, before it can clear the band.
+    pub(crate) fn refresh_primary(&mut self, arena: &TreeArena) {
+        if let Some(text) = self.clipboard_content_for(arena) {
+            if !text.is_empty() {
+                self.primary = Some(text);
+            }
+        }
+    }
+
+    /// Arms a text move from inside a band, keeping the band where it is.
+    ///
+    /// Returns whether this press became a drag of the selection, so the caller knows not to collapse.
+    /// Only an editable run can give up its text, so a read-only selection drags nothing and collapses
+    /// the caret as it always did — the browser agrees: you cannot drag text out of a page.
+    fn begin_selection_drag(&mut self, arena: &mut TreeArena, node: NodeId) -> bool {
+        if !arena.is_valid(node) {
+            return false;
+        }
+        let Some(primitive) = arena.get(node).kind.primitive_rc() else {
+            return false;
+        };
+        if !primitive.editable() {
+            return false;
+        }
+        let Some(span) = primitive.selected_span(&arena.get(node).state) else {
+            return false;
+        };
+        let (start, end) = span.normalized();
+        let Some(text) = primitive
+            .content()
+            .and_then(|content| super::clipboard::span_text(&content, start, end))
+        else {
+            return false;
+        };
+        self.drag_source = Some(crate::input::router::DragSource {
+            text,
+            node,
+            span: (start, end),
+        });
+        // The band is the drag's own preview, so it must stay painted: re-anchor the active selection
+        // on the span the press had just collapsed.
+        let root = self.root;
+        let active = ActiveSelection {
+            anchor_node: node,
+            anchor: span.anchor,
+            focus_node: node,
+            focus: span.focus,
+            granularity: SelectionGranularity::Character,
+            involved: Vec::new(),
+        };
+        let involved = paint_cross_selection(arena, root, &active, &[]);
+        self.active_selection = Some(ActiveSelection { involved, ..active });
+        true
+    }
+
+    /// Drops a dragged selection at `at`: lifts the text out and puts it back where the pointer is.
+    ///
+    /// Deliberately limited to the run the drag started in. A cross-run drop needs a *drop target* — a
+    /// container that accepts a payload — and this engine has no drag-and-drop model; faking half of
+    /// one would let a drag silently delete text in a run nothing could give it back to. So a drop
+    /// outside the source run moves nothing, which is also what a drag that misses should do.
+    ///
+    /// Returns whether text moved.
+    pub(crate) fn drop_drag_source(&mut self, arena: &mut TreeArena, at: Point) -> bool {
+        let Some(source) = self.drag_source.take() else {
+            return false;
+        };
+        let keep_band = |router: &mut Self, arena: &mut TreeArena| {
+            let root = router.root;
+            let active = ActiveSelection {
+                anchor_node: source.node,
+                anchor: source.span.0,
+                focus_node: source.node,
+                focus: source.span.1,
+                granularity: SelectionGranularity::Character,
+                involved: Vec::new(),
+            };
+            let involved = paint_cross_selection(arena, root, &active, &[]);
+            router.active_selection = Some(ActiveSelection { involved, ..active });
+        };
+        if self.focused != Some(source.node) || !arena.is_valid(source.node) {
+            keep_band(self, arena);
+            return false;
+        }
+        let Some(caret) = caret_for(arena, source.node, at) else {
+            keep_band(self, arena);
+            return false;
+        };
+        let Some(target) = super::clipboard::move_destination(source.span, caret) else {
+            // Dropped inside itself: nothing moved, and the band stays exactly as it was.
+            keep_band(self, arena);
+            return false;
+        };
+        let Some(primitive) = arena.get(source.node).kind.primitive_rc() else {
+            keep_band(self, arena);
+            return false;
+        };
+        // Lift: select the span and paste nothing over it, which is one undo step and leaves the caret
+        // at the span's start.
+        primitive.set_selected_span(
+            &mut arena.get_mut(source.node).state,
+            Some(ContentSpan::new(source.span.0, source.span.1)),
+        );
+        if !self.dispatch_paste(arena, "") {
+            keep_band(self, arena);
+            return false;
+        }
+        // Place: the caret goes to the drop point, measured in the shortened string, and the text
+        // arrives there. The moved text stays selected, as it does in every editor.
+        primitive.set_selected_span(
+            &mut arena.get_mut(source.node).state,
+            Some(ContentSpan::new(target, target)),
+        );
+        if !self.dispatch_paste(arena, &source.text) {
+            keep_band(self, arena);
+            return false;
+        }
+        let moved = ActiveSelection {
+            anchor_node: source.node,
+            anchor: target,
+            focus_node: source.node,
+            focus: target + source.text.len(),
+            granularity: SelectionGranularity::Character,
+            involved: Vec::new(),
+        };
+        let root = self.root;
+        let involved = paint_cross_selection(arena, root, &moved, &[]);
+        self.active_selection = Some(ActiveSelection { involved, ..moved });
+        true
+    }
+
     pub(crate) fn release_selection(&mut self, arena: &mut TreeArena, click: u32) {
         if click == 0 {
             self.pending_collapse = None;
@@ -348,6 +544,11 @@ impl PointerRouter {
             }
         }
         if let Some((node, caret)) = self.pending_collapse.take() {
+            // §13.5 item 6: a drag that starts inside a band drags *the text*. The press armed a
+            // collapse for the no-drag case; a real drag re-arms it as a move and the band survives.
+            if self.begin_selection_drag(arena, node) {
+                return;
+            }
             if arena.is_valid(node) {
                 let granularity = self
                     .active_selection
@@ -434,7 +635,7 @@ impl PointerRouter {
             return span_slice(arena.get(node));
         };
         let root = self.root?;
-        let mut parts = Vec::new();
+        let mut parts: Vec<(String, bool)> = Vec::new();
         for id in selectable_order(arena, root) {
             if !arena.is_valid(id) {
                 continue;
@@ -445,22 +646,23 @@ impl PointerRouter {
             // the other half of the bargain — a node leaving the selection has its span cleared
             // (`paint_cross_selection`), so a live non-collapsed span *is* membership.
             let node = arena.get(id);
-            let carries = node
-                .kind
-                .primitive()
-                .and_then(|p| p.selected_span(&node.state))
+            let Some(primitive) = node.kind.primitive() else {
+                continue;
+            };
+            let carries = primitive
+                .selected_span(&node.state)
                 .is_some_and(|span| !span.is_collapsed());
             if !carries {
                 continue;
             }
             if let Some(part) = span_slice(node) {
-                parts.push(part);
+                parts.push((part, primitive.flows_inline()));
             }
         }
         if parts.is_empty() {
             return None;
         }
-        Some(parts.join("\n"))
+        Some(super::clipboard::join_parts(&parts))
     }
 
     /// The node and byte offset the live gesture's caret currently sits at.

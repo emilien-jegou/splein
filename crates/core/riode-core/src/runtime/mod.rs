@@ -63,6 +63,7 @@
 //!   diagnostics and tests, not for passes. Passes that need writes should grow narrow
 //!   `TreeArena` methods instead of reaching through it.
 
+pub use clock::now_secs;
 pub use component_metrics::{set_component_build_metrics_enabled, ComponentBuildMetric};
 pub use diagnostics::{
     renderer_timing_enabled, set_renderer_timing_enabled, CompileDiagnostics, EngineDiagnostics,
@@ -80,6 +81,7 @@ pub use semantic_markers::{
 
 pub mod boundary;
 pub(crate) mod callback_budget;
+pub mod clock;
 pub(crate) mod component_metrics;
 pub mod diagnostics;
 pub mod engine;

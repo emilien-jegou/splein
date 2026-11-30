@@ -10,12 +10,16 @@ use riode_core::input::selection::ContentSpan;
 use riode_core::scene::context::PaintContext;
 use riode_core::scene::SceneCommand;
 
-/// What the leaf's owner state contributes to one paint: the span to
-/// highlight, and whether this run owns the caret.
+/// What the leaf's owner state contributes to one paint: the span to highlight, whether this run owns
+/// the caret, and whether that caret is in its visible half of the blink this frame.
 #[derive(Copy, Clone, Default)]
 pub(super) struct ContentPaint {
     pub(super) selection: Option<ContentSpan>,
     pub(super) focused: bool,
+    /// The blink phase, resolved before paint: `false` means this frame is one of the off ones.
+    pub(super) caret_visible: bool,
+    /// Caret stroke width from the caller's theme.
+    pub(super) caret_width: f32,
 }
 
 impl ContentPaint {
@@ -36,7 +40,7 @@ impl ContentPaint {
 /// are plain normal-blend chains: no backdrop, no overlay, so they stamp
 /// directly into the current pass behind the glyphs. Decorations remain purged;
 /// the caret is one stamp above the glyphs, drawn only when the caller supplied
-/// a `caret_fill` and this run owns the selection.
+/// a `caret_fill`, this run owns the selection, and the blink is in its visible half.
 pub(super) fn emit(
     config: &TextConfig,
     layout: &Arc<TextLayout>,
@@ -67,15 +71,18 @@ pub(super) fn emit(
         run: Arc::clone(&layout.run),
         color: config.color,
     });
-    if !content.focused {
+    if !content.focused || !content.caret_visible {
         return;
     }
     let (Some(fill), Some(offset)) = (config.caret_fill.as_ref(), content.caret_offset()) else {
         return;
     };
-    let Some(caret) = caret_rect(layout, &config.content, offset) else {
+    let Some(mut caret) = caret_rect(layout, &config.content, offset) else {
         return;
     };
+    if content.caret_width > 0.0 {
+        caret.width = content.caret_width;
+    }
     chunk_ctx.command(SceneCommand::DrawSurface {
         rect: caret,
         extent: caret,

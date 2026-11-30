@@ -34,9 +34,28 @@ pub struct PointerRouter {
     pub(crate) pending_press: Option<PendingPress>,
     pub(crate) key_goal_x: Option<f32>,
     pub(crate) clipboard: Option<String>,
+    /// X11's PRIMARY: the last thing selected, kept after the band is gone. See [`Self::primary`].
+    pub(crate) primary: Option<String>,
+    /// A selection being dragged as text, once the drag is real. See [`Self::drag_source`].
+    pub(crate) drag_source: Option<DragSource>,
     pub(crate) pending_collapse: Option<(NodeId, usize)>,
     pub(crate) last_extend_trace: Option<(NodeId, NodeId, usize, usize)>,
     pub(crate) root: Option<NodeId>,
+}
+
+/// A selection the user is dragging as text (§13.5, item 6).
+///
+/// A drag that starts *inside* a band drags the text, not a new selection. Nothing has moved until it
+/// is dropped, so this is the payload and not the effect: [`PointerRouter::drag_source`] publishes it
+/// while the drag is live, and the release decides where — or whether — it lands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DragSource {
+    /// The text to move.
+    pub text: String,
+    /// The run it came from, which must be editable for the move to be possible.
+    pub node: NodeId,
+    /// Its byte range in that run, normalized.
+    pub span: (usize, usize),
 }
 
 #[derive(Clone, Copy)]
@@ -60,6 +79,8 @@ impl PointerRouter {
             pending_press: None,
             key_goal_x: None,
             clipboard: None,
+            primary: None,
+            drag_source: None,
             pending_collapse: None,
             last_extend_trace: None,
             root: None,
@@ -126,6 +147,23 @@ impl PointerRouter {
         self.clipboard = Some(text);
     }
 
+    /// X11's PRIMARY selection: whatever was selected most recently, kept after the band is gone.
+    ///
+    /// Refreshed from the live selection whenever input arrives, *before* that input can clear it —
+    /// which is exactly the X11 rule. PRIMARY holds the last thing selected, not the current band, so
+    /// middle-click paste keeps working after a click that merely placed a caret.
+    pub fn primary(&self) -> Option<&str> {
+        self.primary.as_deref()
+    }
+
+    /// The selection currently being dragged as text, once the drag has passed its threshold.
+    ///
+    /// Published so a drop target outside this router can take it: moving text *inside* one run is
+    /// the router's own business (it owns the edit path), and everything else is a drop target's.
+    pub fn drag_source(&self) -> Option<&DragSource> {
+        self.drag_source.as_ref()
+    }
+
     pub fn advance_clock(&mut self, dt: f32) {
         self.clock += dt;
     }
@@ -153,6 +191,9 @@ impl PointerRouter {
     ) -> PointerOutcome {
         self.chain = hit_chain(&*arena, root, event.position);
         self.root = Some(root);
+        // Before this event can clear the band: PRIMARY holds the last thing selected (X11), so it has
+        // to be read while that is still true.
+        self.refresh_primary(arena);
         let captured = self.tracker.capture();
         let change = self.tracker.feed(event, self.clock, self.wall_now);
 
@@ -193,7 +234,8 @@ impl PointerRouter {
                         held: true,
                     },
                 );
-                self.pending_collapse = None;
+                // `pending_collapse` survives: `extend_active_selection` turns it into a *move* of the
+                // selection when the run can give up its text, which is the gesture it arms.
                 self.extend_active_selection(arena, event.position);
             }
             TrackerChange::Dragged => {
@@ -224,6 +266,8 @@ impl PointerRouter {
                 );
                 self.press_chain.clear();
                 self.pending_collapse = None;
+                // The drag is over: a selection dragged as text lands here, or not at all.
+                handled |= self.drop_drag_source(arena, position);
                 handled |= self.update_hover(&*arena, position);
             }
         }
@@ -290,6 +334,9 @@ impl PointerRouter {
     }
 
     fn handle_press(&mut self, arena: &mut TreeArena, event: &PointerEvent) -> bool {
+        if self.paste_primary(arena, event) {
+            return true;
+        }
         let mut handled = false;
         let Some(index) = self.chain.iter().position(|hit| absorbs(&*arena, hit.id)) else {
             self.tracker.set_drag_enabled(true);
@@ -466,14 +513,33 @@ impl PointerRouter {
             };
         };
 
-        // Ctrl+C: the clipboard is engine state, so the copy reads the active
-        // selection through the leaves' protocol here, before delegation.
-        // (With no laid-out content no span can exist anywhere, so skipping
-        // the old content/line gates for the copy path is behavior-identical.)
-        if key.command_modifier() {
+        // `Ctrl+Insert`/`Shift+Insert`: the Windows and X11 spellings of copy and paste. They are
+        // separate from the letter chords because `Insert` types nothing, so neither path can be
+        // written in terms of `command_char`.
+        if matches!(key.code, KeyCode::Insert) && !key.alt && !key.meta {
+            if key.ctrl {
+                if let Some(copied) = self.clipboard_content_for(arena) {
+                    if !copied.is_empty() {
+                        self.clipboard = Some(copied);
+                    }
+                }
+                return false;
+            }
+            if key.shift {
+                let text = self.clipboard.clone().unwrap_or_default();
+                return self.dispatch_paste(arena, &text);
+            }
+        }
+
+        // The clipboard is engine state, so copy and cut read the active selection through the
+        // leaves' protocol here, before delegation. (With no laid-out content no span can exist
+        // anywhere, so skipping the old content/line gates for these paths is behavior-identical.)
+        if key.command_modifier() || key.ctrl {
             if let Some(c) = key.command_char() {
-                if c.eq_ignore_ascii_case(&'c') {
-                    if let Some(copied) = self.clipboard_content_for(arena) {
+                if c.eq_ignore_ascii_case(&'c') || c.eq_ignore_ascii_case(&'x') {
+                    if c.eq_ignore_ascii_case(&'x') {
+                        self.cut_focused(arena, node);
+                    } else if let Some(copied) = self.clipboard_content_for(arena) {
                         if !copied.is_empty() {
                             self.clipboard = Some(copied);
                         }

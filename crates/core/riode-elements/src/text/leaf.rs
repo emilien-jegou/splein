@@ -14,7 +14,7 @@ use crate::text::layout::TextLayout;
 use crate::text::paint::{emit, ContentPaint};
 use crate::text::selection::{
     caret_at_point, caret_line_col_at, caret_rect_at, expand_selection,
-    line_byte_ranges, move_grapheme,
+    line_byte_ranges, line_span, move_grapheme,
     offset_at_visual_line, snap_to_boundary, word_bounds, word_edge,
 };
 use riode_core::foundation::{
@@ -146,6 +146,9 @@ struct TextLeafState {
     /// Desired/displayed Y record driving the subpixel-while-moving /
     /// integer-when-resting decision. See `text::settle::TextPlacement`.
     placement: crate::text::settle::TextPlacement,
+    /// The caret's blink phase. Owned here rather than in the config so it survives a re-render, and
+    /// so two fields on screen blink on their own schedules.
+    blink: crate::text::caret::CaretBlink,
 }
 
 type SharedLeafState = Rc<RefCell<TextLeafState>>;
@@ -625,6 +628,7 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
         | KeyCode::Enter
         | KeyCode::Backspace
         | KeyCode::Delete
+        | KeyCode::Insert
         | KeyCode::Tab => return Some((None, false)),
     };
     if !keep_goal {
@@ -726,9 +730,19 @@ impl Primitive for TextLeaf {
         }
         let content = {
             let slot = slot.borrow();
+            let focused = slot.focused && slot.selection.is_some_and(|s| s.anchor == s.focus);
+            let caret = config.caret_theme.unwrap_or_default();
+            slot.blink.set_theme(caret);
+            // A caret that must blink has to keep the pacer awake: a settled scene is not repainted,
+            // so the off half would never arrive.
+            if focused && config.caret_fill.is_some() {
+                ctx.and_settled(false);
+            }
             ContentPaint {
                 selection: slot.selection,
                 focused: slot.focused,
+                caret_visible: focused && slot.blink.visible_at(riode_core::runtime::now_secs()),
+                caret_width: caret.width,
             }
         };
         emit(&config, &layout, ctx, content);
@@ -760,6 +774,10 @@ impl Primitive for TextLeaf {
         Some(self.config.borrow().content.clone())
     }
 
+    fn flows_inline(&self) -> bool {
+        self.config.borrow().inline
+    }
+
     fn caret_at(&self, state: &NodeState, local: Point) -> Option<usize> {
         let slot = Self::state_view(state)?;
         let layout = slot.borrow().cached_layout.clone()?;
@@ -774,8 +792,14 @@ impl Primitive for TextLeaf {
         focus: usize,
         granularity: SelectionGranularity,
     ) -> Option<(usize, usize)> {
-        let _ = state;
         let content = self.config.borrow().content.clone();
+        if granularity == SelectionGranularity::Line {
+            // The one granularity defined on the layout rather than on the content: a display line is
+            // what a wrap produced, and no content offset can say where it ended.
+            let slot = Self::state_view(state)?;
+            let layout = slot.borrow().cached_layout.clone()?;
+            return Some(line_span(&layout, &content, anchor, focus));
+        }
         let expanded = expand_selection(&content, anchor, focus, granularity);
         let (s, e) = expanded.normalized();
         Some((s, e))
@@ -802,6 +826,9 @@ impl Primitive for TextLeaf {
             return None;
         }
         let slot = Self::state_slot(state);
+        // A keystroke restarts the blink at *visible*: a caret caught in its off half while the user
+        // types reads as a dropped keystroke (§13.5).
+        slot.borrow().blink.reset();
         let span = slot.borrow().selection.unwrap_or(ContentSpan::new(0, 0));
         let (start, end) = span.normalized();
         let content = self.config.borrow().content.clone();
@@ -1018,19 +1045,29 @@ impl Primitive for TextLeaf {
                 let clamp = |offset: usize| snap_to_boundary(content, offset.min(content.len()));
                 ContentSpan::new(clamp(span.anchor), clamp(span.focus))
             });
-            slot.borrow_mut().selection = span;
+            let mut slot = slot.borrow_mut();
+            slot.selection = span;
+            // Every caret move and every pointer press restarts the blink at *visible*, so the frame a
+            // keystroke lands on is never one of the blank ones (§13.5).
+            slot.blink.reset();
         }
     }
 
     fn set_caret_affinity(&self, state: &mut NodeState, affinity: CaretAffinity) {
         if let Some(slot) = Self::state_view(state) {
-            slot.borrow_mut().affinity = affinity;
+            let mut slot = slot.borrow_mut();
+            slot.affinity = affinity;
+            slot.blink.reset();
         }
     }
 
     fn set_content_focused(&self, state: &mut NodeState, focused: bool) {
         if let Some(slot) = Self::state_view(state) {
-            slot.borrow_mut().focused = focused;
+            let mut slot = slot.borrow_mut();
+            slot.focused = focused;
+            // Focusing a field shows a caret at once; blurring it stops the blink where it is, so
+            // refocusing does not resume a phase from minutes ago.
+            slot.blink.reset();
         }
     }
 

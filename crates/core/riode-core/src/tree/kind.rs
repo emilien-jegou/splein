@@ -290,6 +290,17 @@ pub trait Primitive {
         true
     }
 
+    /// Whether this leaf continues the line its neighbours are on.
+    ///
+    /// Concatenation, not layout: a Riode leaf is always its own box, so nothing here moves anything.
+    /// What it decides is how a document-wide copy joins this leaf to the next one — `""` for an
+    /// inline run, a line break for a block — which is the one thing a copy of two styled spans in a
+    /// paragraph and a copy of two paragraphs must disagree about. A block by default, because a
+    /// standalone `<text>` is a block in every document that has ever used one.
+    fn flows_inline(&self) -> bool {
+        false
+    }
+
     /// The substring of this leaf's content in a normalized byte range.
     fn content_in_range(&self, state: &NodeState, start: usize, end: usize) -> Option<String> {
         let _ = (state, start, end);
