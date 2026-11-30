@@ -3,7 +3,7 @@
 use crate::focus::FocusMode;
 use crate::theme::FocusTheme;
 use riode_core::foundation::Chain;
-use riode_primitives::primitives::stroke::Stroke;
+use riode_primitives::primitives::stroke::{OutsetStroke, Stroke};
 
 /// Whether a control in this state shows a ring.
 ///
@@ -17,28 +17,37 @@ pub fn shows(focused: bool, mode: FocusMode, window_active: bool) -> bool {
     focused && window_active && mode == FocusMode::Keyboard
 }
 
-/// The ring material: an accent annulus with a contrasting core.
+/// The ring material: an accent annulus floating `theme.gap` outside the box, with a contrasting
+/// hairline on the box edge.
 ///
-/// Both stages are strokes, so the annulus is centred on the box edge — half its width inside, half
-/// outside — and it inherits the target's `rounded` shape for free. A ring with a *gap* between the
-/// box and the stroke is not expressible yet: pass outsets grow the paint coverage but the shape
-/// geometry keeps reading the node box (`foundation/outsets.rs`), so the ring hugs the edge rather
-/// than floating beside it. Saying so here is cheaper than a fake `offset` field nothing honours.
-pub fn ring_material(theme: &FocusTheme, focused: bool, mode: FocusMode, window_active: bool) -> Chain {
+/// Two stages, and the order is the point. The hairline is a plain [`Stroke`], so it hugs the edge
+/// and separates the control from the gap; the accent is an [`OutsetStroke`], so it sits beside the
+/// box instead of straddling its edge — `outline-offset`, which is what keeps a ring legible over a
+/// control that already draws its own border. `radius` is the control's corner radius, so a rounded
+/// control gets a concentric ring rather than a square one around it.
+pub fn ring_material(
+    theme: &FocusTheme,
+    focused: bool,
+    mode: FocusMode,
+    window_active: bool,
+    radius: f32,
+) -> Chain {
     if !shows(focused, mode, window_active) {
         return Chain::empty();
     }
-    let accent = Stroke::new(theme.width.max(0.5), theme.accent);
+    let accent = OutsetStroke::new(theme.width.max(0.5), theme.accent, theme.gap.max(0.0))
+        .radius(radius);
     if theme.contrast.a <= 0.0 {
         return Chain::collect([accent]);
     }
     let core = Stroke::new((theme.width * 0.5).clamp(0.5, 1.5), theme.contrast);
-    Chain::collect([accent, core])
+    Chain::collect([core]).with_pass(accent)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use riode_core::foundation::Geo;
 
     #[test]
     fn only_keyboard_focus_in_a_live_window_rings() {
@@ -51,16 +60,21 @@ mod tests {
     #[test]
     fn an_unfocused_control_paints_nothing_at_all() {
         let theme = FocusTheme::default();
-        assert!(ring_material(&theme, false, FocusMode::Keyboard, true).is_empty());
-        assert!(!ring_material(&theme, true, FocusMode::Keyboard, true).is_empty());
+        assert!(ring_material(&theme, false, FocusMode::Keyboard, true, 0.0).is_empty());
+        assert!(!ring_material(&theme, true, FocusMode::Keyboard, true, 0.0).is_empty());
     }
 
     #[test]
     fn a_theme_without_contrast_paints_one_stage() {
         let mut theme = FocusTheme::default();
         theme.contrast.a = 0.0;
-        let ring = ring_material(&theme, true, FocusMode::Keyboard, true);
+        let ring = ring_material(&theme, true, FocusMode::Keyboard, true, 0.0);
         assert_eq!(ring.passes().len(), 1);
-        assert_eq!(ring_material(&FocusTheme::default(), true, FocusMode::Keyboard, true).passes().len(), 2);
+        let both = ring_material(&FocusTheme::default(), true, FocusMode::Keyboard, true, 0.0);
+        assert_eq!(both.passes().len(), 2);
+        assert!(
+            matches!(both.passes().last(), Some(pass) if pass.reach(&Geo::default()).outset.top > 0.0),
+            "the accent stage paints outside the box, so the coverage region must grow"
+        );
     }
 }

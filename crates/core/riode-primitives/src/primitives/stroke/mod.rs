@@ -4,6 +4,10 @@ mod imports {
     pub(super) use crate::foundation::uniform::{write_lane, write_lanes};
 }
 
+mod outset;
+
+pub use outset::{OutsetStroke, OUTSET_STROKE_WGSL};
+
 use imports::{write_lane, write_lanes};
 use riode::foundation::{Chain, Color, Geo, Outsets, Pass, Reach};
 use riode::reactive::prop::{IntoProp, Prop};

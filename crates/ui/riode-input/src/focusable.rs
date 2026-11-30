@@ -37,6 +37,9 @@ pub fn Focusable(
     // Scroll views wrapping this control, nearest first: Tab reveals the stop through them.
     #[prop(default = Vec::new())]
     scrollers: Vec<riode_elements::scroll::ScrollHandle>,
+    // The control's corner radius, so the ring follows a rounded box instead of squaring it off.
+    #[prop(default = 0.0)]
+    ring_radius: f32,
     // The focus scope this control belongs to, if any. Declared rather than inherited, because a
     // riode component builds before its parent, so there is no ambient scope to inherit.
     scope: Option<ScopeId>,
@@ -80,6 +83,7 @@ pub fn Focusable(
                     ring_input.is_focused(&ring_key),
                     ring_input.mode(),
                     ring_input.window_active(),
+                    ring_radius,
                 )
             })}
             on_pointer_down={move |_: &PointerEvent| {

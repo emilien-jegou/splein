@@ -4,7 +4,8 @@ mod imports {
     pub(super) use crate::primitives::blend::BLEND_LIBRARY_WGSL;
     #[cfg(test)]
     pub(super) use crate::primitives::{
-        Fill, Glass, GlassBackend, MaskBand, MaskBox, MaskEllipse, Shape, Shadow, Squircle, Stroke,
+        Fill, Glass, GlassBackend, MaskBand, MaskBox, MaskEllipse, OutsetStroke, Shape, Shadow,
+        Squircle, Stroke,
     };
 }
 
@@ -348,6 +349,10 @@ mod naga_tests;
 #[cfg(test)]
 #[path = "composition/mask_naga_tests.rs"]
 mod mask_naga_tests;
+
+#[cfg(test)]
+#[path = "composition/outset_naga_tests.rs"]
+mod outset_naga_tests;
 
 #[cfg(test)]
 #[path = "composition/module_tests.rs"]

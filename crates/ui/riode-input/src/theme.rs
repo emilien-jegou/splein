@@ -17,9 +17,14 @@ pub struct FocusTheme {
     /// A hairline painted just inside the accent ring, so the ring separates from a surface of
     /// similar colour. Browsers do this with a contrasting inner edge; so does this.
     pub contrast: Color,
-    /// Ring stroke width in logical px. The stroke is centred on the box edge, so half of it paints
-    /// inside the box and half outside.
+    /// Ring stroke width in logical px.
     pub width: f32,
+    /// Distance between the control's edge and the ring, in logical px — `outline-offset`.
+    ///
+    /// Browsers default to none, which makes the ring read as a thicker border. A gap is what makes
+    /// it read as a ring: it separates the indicator from the control's own fill and survives a
+    /// control that already draws a border.
+    pub gap: f32,
 }
 
 impl Default for FocusTheme {
@@ -28,6 +33,7 @@ impl Default for FocusTheme {
             accent: Color::hex_alpha(DEFAULT_ACCENT, 1.0),
             contrast: Color::hex_alpha(0xFFFFFF, 0.85),
             width: 2.0,
+            gap: 2.0,
         }
     }
 }
@@ -40,6 +46,7 @@ impl FocusTheme {
             accent,
             contrast: Color::hex_alpha(accent_ink(accent), 0.0),
             width: 2.0,
+            gap: 2.0,
         }
     }
 }
@@ -68,6 +75,7 @@ mod tests {
         assert!(theme.accent.a > 0.9, "the default accent is opaque");
         assert!(theme.contrast.a > 0.0, "the default has a contrast hairline");
         assert_eq!(theme.width, 2.0);
+        assert!(theme.gap > 0.0, "the ring floats clear of the control's edge");
     }
 
     #[test]
