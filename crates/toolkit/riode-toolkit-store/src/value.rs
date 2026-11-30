@@ -107,7 +107,7 @@ where
     }
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize)]
 struct Envelope<'a, T> {
     stored_at: u64,
     value: &'a T,

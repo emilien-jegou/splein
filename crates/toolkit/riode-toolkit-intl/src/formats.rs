@@ -11,11 +11,14 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use icu_collator::{Collator, CollatorOptions};
+use icu_collator::options::CollatorOptions;
+use icu_collator::CollatorBorrowed;
 use icu_datetime::{fieldsets, DateTimeFormatter};
 use icu_decimal::input::Decimal;
-use icu_decimal::{DecimalFormatter, DecimalFormatterOptions};
-use icu_list::{ListFormatter, ListFormatterOptions, ListLength};
+use icu_decimal::options::DecimalFormatterOptions;
+use icu_decimal::DecimalFormatter;
+use icu_list::options::{ListFormatterOptions, ListLength};
+use icu_list::ListFormatter;
 use icu_locale::Locale as IcuLocale;
 use writeable::Writeable;
 
@@ -30,7 +33,7 @@ type Renderer = Rc<dyn Fn(&jiff::Zoned) -> String>;
 pub struct Formats {
     decimals: RefCell<HashMap<String, Option<Rc<DecimalFormatter>>>>,
     lists: RefCell<HashMap<String, Option<Rc<ListFormatter>>>>,
-    collators: RefCell<HashMap<String, Option<Rc<Collator>>>>,
+    collators: RefCell<HashMap<String, Option<Rc<CollatorBorrowed<'static>>>>>,
     stamps: RefCell<HashMap<(String, Stamp), Option<Renderer>>>,
 }
 
@@ -113,13 +116,13 @@ impl Formats {
         built
     }
 
-    fn collator(&self, locale: &Locale) -> Option<Rc<Collator>> {
+    fn collator(&self, locale: &Locale) -> Option<Rc<CollatorBorrowed<'static>>> {
         let key = locale.tag();
         if let Some(found) = self.collators.borrow().get(&key) {
             return found.clone();
         }
         let built = icu(locale)
-            .and_then(|icu| Collator::try_new(icu.into(), CollatorOptions::default()).ok())
+            .and_then(|icu| CollatorBorrowed::try_new(icu.into(), CollatorOptions::default()).ok())
             .map(Rc::new);
         self.collators.borrow_mut().insert(key, built.clone());
         built

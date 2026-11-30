@@ -89,7 +89,7 @@ pub struct Router<R: Route> {
     pub(crate) client: Shared<QueryClient>,
 }
 
-impl<R: Route> Router {
+impl<R: Route> Router<R> {
     pub(crate) fn new(state: Shared<RouterState<R>>, client: Shared<QueryClient>) -> Self {
         Self { state, client }
     }

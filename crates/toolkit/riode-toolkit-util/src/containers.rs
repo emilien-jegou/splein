@@ -227,8 +227,8 @@ impl<T: Clone + 'static> List<T> {
     }
 
     /// Keeps only the items the predicate accepts (a filter).
-    pub fn retain(&self, keep: impl FnMut(&T) -> bool) {
-        self.items.update(|items| items.retain_mut(keep));
+    pub fn retain(&self, mut keep: impl FnMut(&T) -> bool) {
+        self.items.update(|items| items.retain(|item| keep(item)));
     }
 
     /// Empties the list.

@@ -4,7 +4,7 @@ use std::any::{Any, TypeId};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use riode_toolkit_common::{fingerprint_of, use_runtime, Key, KeyPattern, Runtime, Shared};
 
@@ -21,8 +21,6 @@ struct Slot {
     invalidate: Box<dyn Fn()>,
     /// Whether a fetch is in flight.
     fetching: Box<dyn Fn() -> bool>,
-    /// When the value landed.
-    updated_at: Box<dyn Fn() -> Option<Instant>>,
     /// Tests this slot's key against a pattern the caller supplies.
     matches: Box<dyn Fn(&dyn KeyMatcher) -> bool>,
 }
@@ -108,10 +106,6 @@ impl QueryClient {
                 fetching: {
                     let fetching = created.fetching;
                     Box::new(move || fetching.get())
-                },
-                updated_at: {
-                    let updated_at = created.updated_at;
-                    Box::new(move || updated_at.get())
                 },
                 matches: {
                     let key = created.key.clone();

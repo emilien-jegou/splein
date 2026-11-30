@@ -96,7 +96,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
     /// Reads this key, one flight at a time.
     pub fn call(self) -> Query<T> {
         let runtime = use_runtime();
-        let clock: ClockSlot = clock_of(&runtime).clone();
+        let clock: ClockSlot = ClockSlot::clone(&clock_of(&runtime));
         let client = use_query_client();
 
         let entry = client.entry::<K, T>(&runtime, self.key.clone(), self.stale_after);
@@ -158,6 +158,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
                 }
 
                 let apply_slot = Rc::clone(&cancel_slot);
+                let apply_clock = clock.clone();
                 let work_fetch = Arc::clone(&fetch);
                 let work_key = key.clone();
                 let work_token = token.clone();
@@ -189,7 +190,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
                                 data.set(Some(value));
                                 status.set(QueryStatus::Success);
                                 error.set(None);
-                                updated_at.set(Some(clock.now()));
+                                updated_at.set(Some(apply_clock.now()));
                             }
                             // A cancelled fetch is not a failure: it is a newer
                             // request replacing this one, or an unmount.
@@ -265,7 +266,7 @@ impl<T: Clone + 'static> Query<T> {
         project: impl Fn(&T) -> U + 'static,
         equality: Equality,
     ) -> Signal<Option<U>> {
-        let selected = use_signal(None::<Option<U>>);
+        let selected = use_signal(None::<U>);
         let data = self.data;
         use_effect(move || {
             let next = data.get().map(|value| project(&value));

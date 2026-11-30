@@ -20,7 +20,7 @@ pub struct History<R: Route> {
     capacity: usize,
 }
 
-impl<R: Route> History {
+impl<R: Route> History<R> {
     /// A stack holding just the starting route.
     pub fn new(root: R) -> Self {
         Self {

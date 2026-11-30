@@ -27,7 +27,7 @@ fn tick_of(window: Duration) -> f32 {
 /// no stale-closure bug, and the caller keeps reading a `Signal`.
 pub fn use_debounced<T: Clone + 'static>(source: &Signal<T>, window: Duration) -> Signal<T> {
     let runtime = use_runtime();
-    let clock: ClockSlot = clock_of(&runtime).clone();
+    let clock: ClockSlot = ClockSlot::clone(&clock_of(&runtime));
     let settled = use_signal(source.get());
     // The write waiting for its window: the value and when it arrived.
     let pending: Rc<RefCell<Option<(T, Instant)>>> = use_cell(|| None);
@@ -62,7 +62,7 @@ pub fn use_debounced<T: Clone + 'static>(source: &Signal<T>, window: Duration) -
 /// A value that updates at most once per `window`, leading edge first.
 pub fn use_throttled<T: Clone + 'static>(source: &Signal<T>, window: Duration) -> Signal<T> {
     let runtime = use_runtime();
-    let clock: ClockSlot = clock_of(&runtime).clone();
+    let clock: ClockSlot = ClockSlot::clone(&clock_of(&runtime));
     let emitted = use_signal(source.get());
     // (last emission, value waiting for the window to close)
     let state: Rc<RefCell<(Option<Instant>, Option<T>)>> = use_cell(|| (None, None));
@@ -115,7 +115,7 @@ pub struct Countdown {
 /// Counts down to `deadline`, checking the injected clock on a coarse tick.
 pub fn use_countdown(deadline: Instant) -> Countdown {
     let runtime = use_runtime();
-    let clock: ClockSlot = clock_of(&runtime).clone();
+    let clock: ClockSlot = ClockSlot::clone(&clock_of(&runtime));
     let remaining = use_signal(Duration::ZERO);
     let expired = use_signal(false);
 
@@ -187,18 +187,19 @@ impl Stopwatch {
 /// An elapsed-time counter with start, stop and reset.
 pub fn use_stopwatch() -> Stopwatch {
     let runtime = use_runtime();
-    let clock: ClockSlot = clock_of(&runtime).clone();
+    let clock: ClockSlot = ClockSlot::clone(&clock_of(&runtime));
     let elapsed = use_signal(Duration::ZERO);
     let running = use_signal(false);
     let accumulated = use_signal(Duration::ZERO);
     let started_at = use_signal(Option::<Instant>::None);
 
+    let ticking = clock.clone();
     use_interval(0.05, move || {
         if !running.get() {
             return;
         }
         if let Some(started) = started_at.get() {
-            elapsed.set(accumulated.get() + clock.elapsed_since(started));
+            elapsed.set(accumulated.get() + ticking.elapsed_since(started));
         }
     });
 
@@ -233,7 +234,7 @@ pub fn use_interval_when(
 /// timestamp somebody else feeds, not a timer this crate can start.
 pub fn use_idle(last_activity: &Signal<Instant>, threshold: Duration) -> Signal<bool> {
     let runtime = use_runtime();
-    let clock: ClockSlot = clock_of(&runtime).clone();
+    let clock: ClockSlot = ClockSlot::clone(&clock_of(&runtime));
     let idle = use_signal(false);
     let last = *last_activity;
 
