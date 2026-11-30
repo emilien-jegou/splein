@@ -114,7 +114,7 @@ impl DamagePlan {
 
         // Layout path: Full / boundary tree resolution with hierarchical pruning
         let root_node = arena.get(root);
-        let root_clip = if root_node.style.clip {
+        let root_clip = if root_node.style.clip.any() {
             Some(ResolvedRect::new(
                 0.0,
                 0.0,
@@ -124,7 +124,7 @@ impl DamagePlan {
         } else {
             None
         };
-        let root_viewport = if root_node.style.clip && root_node.style.scrollable {
+        let root_viewport = if root_node.style.clip.any() && root_node.style.scrollable {
             root_clip
         } else {
             None
@@ -160,7 +160,7 @@ fn scroll_viewport_node(
     let mut current = arena.parent(id);
     while let Some(parent) = current {
         let node = arena.get(parent);
-        if node.style.clip && node.style.scrollable {
+        if node.style.clip.any() && node.style.scrollable {
             return Some(parent);
         }
         current = arena.parent(parent);
@@ -311,7 +311,7 @@ fn ancestor_clipping(
     let mut current = arena.parent(id);
     while let Some(parent) = current {
         let node = arena.get(parent);
-        if node.style.clip {
+        if node.style.clip.any() {
             let origin = arena.node_absolute_point(parent);
             let box_rect = ResolvedRect::new(
                 origin.x,
@@ -517,8 +517,8 @@ fn resolve_spatial_and_damage(
         }
         (
             tx,
-            node.style.clip,
-            node.style.clip && node.style.scrollable,
+            node.style.clip.any(),
+            node.style.clip.any() && node.style.scrollable,
             painted,
         )
     };

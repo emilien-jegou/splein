@@ -80,7 +80,8 @@ pub struct GroupElement {
     pub padding: Padding,
     /// Shrink, grow and the four bounds — stored here and handed to the node as `CoreProps::flex`.
     pub flex: Flex,
-    pub clip: bool,
+    /// Which axes this box cuts at its own edge. `clip` states both, `clip_x`/`clip_y` one.
+    pub clip: ClipAxes,
     /// The cursor this group asks for, or `None` to inherit from an ancestor.
     pub cursor: Option<riode_core::input::CursorIcon>,
     pub is_absolute: bool,
@@ -392,7 +393,20 @@ impl GroupElement {
         self
     }
     pub fn clip(mut self, c: bool) -> Self {
-        self.clip = c;
+        self.clip = ClipAxes::from(c);
+        self
+    }
+    /// Cuts horizontally only: content may still paint above and below the box.
+    ///
+    /// The pair is separate on purpose — a horizontally scrolling strip that wants its drop shadow
+    /// to escape vertically is the case that a single `clip` cannot express.
+    pub fn clip_x(mut self, on: bool) -> Self {
+        self.clip = self.clip.with_axis(true, on);
+        self
+    }
+    /// Cuts vertically only.
+    pub fn clip_y(mut self, on: bool) -> Self {
+        self.clip = self.clip.with_axis(false, on);
         self
     }
     /// Asks for a cursor while the pointer is over this group.
@@ -402,7 +416,9 @@ impl GroupElement {
     }
 
     pub fn clip_when(mut self, condition: impl Fn() -> bool + 'static, clip: bool) -> Self {
-        self.push_conditional_layout(condition, move |layout| layout.clip = clip);
+        self.push_conditional_layout(condition, move |layout| {
+            layout.clip = ClipAxes::from(clip);
+        });
         self
     }
     pub fn is_overlay(mut self, on: bool) -> Self {
@@ -494,7 +510,7 @@ impl GroupElement {
         axis: crate::scroll::ScrollAxis,
     ) -> Self {
         self.push_conditional_layout(condition, move |layout| {
-            layout.clip = true;
+            layout.clip = ClipAxes::BOTH;
             layout.scrollable = true;
             if layout.overscroll == 0.0 {
                 layout.overscroll = crate::scroll::DEFAULT_OVERSCROLL;
@@ -519,7 +535,7 @@ impl GroupElement {
     pub fn scrollable(mut self, s: bool) -> Self {
         self.scrollable = s;
         if s {
-            self.clip = true;
+            self.clip = ClipAxes::BOTH;
             if self.overscroll == 0.0 {
                 self.overscroll = crate::scroll::DEFAULT_OVERSCROLL;
             }
@@ -534,7 +550,9 @@ impl GroupElement {
         self.push_conditional_layout(condition, move |layout| {
             layout.scrollable = scrollable;
             // The hint is only meaningful on a viewport that clips, so the two travel together.
-            layout.clip |= scrollable;
+            if scrollable {
+                layout.clip = ClipAxes::BOTH;
+            }
         });
         self
     }

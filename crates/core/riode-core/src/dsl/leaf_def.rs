@@ -193,7 +193,7 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
         || node.style.is_overlay != props.is_overlay
         || node.style.has_layer != props.has_layer
         || node.style.visible != props.visible
-        || node.style.clip != props.clip
+        || node.style.clip != props.clip.into()
         || node.style.paint != props.paint
         || node.style.margin != props.core.margin
         || node.style.z_index != ZIndex::from(props.core.z);
@@ -209,7 +209,7 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
     node_mut.style.is_overlay = props.is_overlay;
     node_mut.style.has_layer = props.has_layer;
     node_mut.style.visible = props.visible;
-    node_mut.style.clip = props.clip;
+    node_mut.style.clip = props.clip.into();
     node_mut.style.paint = props.paint.clone();
     props.core.apply_to_node(node_mut);
     // A `clamp(...)` bound is the more specific statement of the two, so it lands last: `w=clamp(..)`

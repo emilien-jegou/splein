@@ -152,6 +152,8 @@ macro_rules! bool_props {
 bool_props!(
     visible => __riode_group_visible_prop: "visible",
     clip => __riode_group_clip_prop: "clip",
+    clip_x => __riode_group_clip_x_prop: "clip_x",
+    clip_y => __riode_group_clip_y_prop: "clip_y",
     absolute => __riode_group_absolute_prop: "absolute",
     is_overlay => __riode_group_is_overlay_prop: "is_overlay",
     scrollable => __riode_group_scrollable_prop: "scrollable",

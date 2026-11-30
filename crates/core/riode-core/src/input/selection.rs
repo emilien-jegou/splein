@@ -147,7 +147,7 @@ impl PointerRouter {
             self.pending_press = None;
             let viewport = self.press_chain.iter().copied().find(|id| {
                 let style = &arena.get(*id).style;
-                style.scrollable && style.clip
+                style.scrollable && style.clip.any()
             });
             self.set_focus(arena, viewport);
             return;

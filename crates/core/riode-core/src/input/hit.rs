@@ -91,9 +91,16 @@ fn node_bounds(
         .multiply(&Transform::from_translation(painted.x, painted.y))
         .multiply(&node.effective_transform());
     let bounds = node.compute_visual_bounds(&child_tx, active_clip);
-    let next_clip = if node.style.clip {
+    let axes = node.style.clip;
+    let next_clip = if axes.any() {
         let box_rect = ResolvedRect::new(child_tx.tx, child_tx.ty, painted.width, painted.height);
-        Some(active_clip.map_or(box_rect, |c| c.intersect(&box_rect)))
+        // A clip that cuts one axis must stay reachable on the other: hit testing reads the same
+        // axes the scissor does, or a shadow escaping a horizontally-clipped strip would be drawn
+        // and not clickable.
+        Some(active_clip.map_or_else(
+            || axes.bound(&box_rect),
+            |c| axes.narrow(&c, &box_rect),
+        ))
     } else {
         active_clip
     };

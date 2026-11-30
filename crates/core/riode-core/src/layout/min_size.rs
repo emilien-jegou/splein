@@ -28,7 +28,7 @@ fn cached_min_size(cache: &LayoutCache, axis: Direction) -> Option<f32> {
 }
 
 fn measure_min_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
-    if arena.get(id).style.clip {
+    if arena.get(id).style.clip.any() {
         return 0.0;
     }
 

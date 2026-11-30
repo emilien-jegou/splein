@@ -1,6 +1,6 @@
 // Single responsibility: Scoped builder context for emitting display list commands directly into chunks.
 
-use crate::foundation::{Color, Point, ResolvedRect, Transform};
+use crate::foundation::{ClipAxes, Color, Point, ResolvedRect, Transform};
 use crate::scene::chunk::SceneChunk;
 use crate::scene::command::SceneCommand;
 use crate::scene::glyph::GlyphRun;
@@ -96,9 +96,22 @@ impl<'a> PaintContext<'a> {
     }
 
     /// Scopes commands within a rectangular clip boundary (square — `radius`
-    /// was purged).
+    /// was purged), on both axes.
     pub fn with_clip<F: FnOnce(&mut PaintContext)>(&mut self, rect: ResolvedRect, f: F) {
-        self.chunk.push(SceneCommand::PushClip { rect });
+        self.with_clip_axes(rect, ClipAxes::BOTH, f);
+    }
+
+    /// Scopes commands within a clip that cuts only the axes named.
+    ///
+    /// `clip_y={false}` is what lets a horizontally scrolling strip keep the shadow its children
+    /// cast above the box: the scissor is narrowed on x and left alone on y.
+    pub fn with_clip_axes<F: FnOnce(&mut PaintContext)>(
+        &mut self,
+        rect: ResolvedRect,
+        axes: ClipAxes,
+        f: F,
+    ) {
+        self.chunk.push(SceneCommand::PushClip { rect, axes });
         f(self);
         self.chunk.push(SceneCommand::PopClip);
     }

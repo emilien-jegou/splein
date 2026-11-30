@@ -43,7 +43,7 @@ fn clips_imposed_by(
     abs_origin: Point,
 ) -> crate::scene::chunk::InheritedClips {
     let mut clips = crate::scene::chunk::InheritedClips::new();
-    if node.style.clip {
+    if node.style.clip.any() {
         let painted = node.resolved_rect;
         clips.push(InheritedClip {
             rect: ResolvedRect::new(abs_origin.x, abs_origin.y, painted.width, painted.height),
@@ -101,7 +101,7 @@ pub fn build_stacking_tree(
         // the row chunks the isolating content group had already spawned
         // (the thumb-behind-rows regression). A subtree root per sibling
         // keeps painter's order exactly: tree order, stable sort below.
-        let own_window = child.style.clip || child.style.is_absolute;
+        let own_window = child.style.clip.any() || child.style.is_absolute;
         if child.creates_stacking_context() || isolate || own_window {
             *walk.count += 1;
             // The chunk origin is the child's rendered box origin, before its own transform.

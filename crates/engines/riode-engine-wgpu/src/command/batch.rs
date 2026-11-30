@@ -142,15 +142,18 @@ impl Batch {
 
     pub(crate) fn push_clip_device(&mut self, rect: &ResolvedRect) {
         let s = self.scale;
-        self.clip.push(&ResolvedRect::new(
-            rect.x * s,
-            rect.y * s,
-            rect.width * s,
-            rect.height * s,
-        ));
+        self.clip.push(
+            &ResolvedRect::new(rect.x * s, rect.y * s, rect.width * s, rect.height * s),
+            riode::foundation::ClipAxes::BOTH,
+        );
     }
 
-    pub(crate) fn push_clip_local(&mut self, rect: &ResolvedRect, t: Transform) {
+    pub(crate) fn push_clip_local(
+        &mut self,
+        rect: &ResolvedRect,
+        t: Transform,
+        axes: riode::foundation::ClipAxes,
+    ) {
         let mut x0 = f32::INFINITY;
         let mut y0 = f32::INFINITY;
         let mut x1 = f32::NEG_INFINITY;
@@ -167,13 +170,10 @@ impl Batch {
             x1 = x1.max(p.x);
             y1 = y1.max(p.y);
         }
-        self.clip
-            .push(&riode::scene::integerize_damage(&ResolvedRect::new(
-                x0,
-                y0,
-                x1 - x0,
-                y1 - y0,
-            )));
+        self.clip.push(
+            &riode::scene::integerize_damage(&ResolvedRect::new(x0, y0, x1 - x0, y1 - y0)),
+            axes,
+        );
     }
 
     pub(super) fn push_glyph_run(&mut self, count: u32, linear: bool, page: u16) {

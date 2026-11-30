@@ -43,6 +43,8 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("bind_ref", BUILTIN),
     property!("blend", LITERAL),
     property!("clip", BUILTIN | LITERAL | CONDITIONAL),
+    property!("clip_x", BUILTIN | LITERAL),
+    property!("clip_y", BUILTIN | LITERAL),
     property!("col", BUILTIN | CONDITIONAL, "col", false),
     property!("composite", BUILTIN | LITERAL),
     property!("cursor", BUILTIN | LITERAL),

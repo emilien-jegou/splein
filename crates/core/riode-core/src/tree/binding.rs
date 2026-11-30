@@ -1,6 +1,7 @@
 // Responsibility: Dynamic property evaluation closures on a layout node.
 
 use crate::foundation::{
+    ClipAxes,
     Anchor, LayerPaint, LayoutConfig, LayoutPresence, Margin, Padding, Sizing, Transform,
 };
 use crate::tree::style::NodeStyle;
@@ -42,7 +43,7 @@ pub struct DynamicGroupLayout {
     pub margin: Margin,
     pub padding: Padding,
     pub layout: LayoutConfig,
-    pub clip: bool,
+    pub clip: ClipAxes,
     pub is_absolute: bool,
     pub anchor: Option<Anchor>,
     pub aspect_ratio: Option<f32>,
@@ -80,7 +81,7 @@ pub struct GroupLayoutTarget<'a> {
     pub margin: &'a mut Margin,
     pub padding: &'a mut Padding,
     pub layout: &'a mut LayoutConfig,
-    pub clip: &'a mut bool,
+    pub clip: &'a mut ClipAxes,
     pub is_absolute: &'a mut bool,
     pub anchor: &'a mut Option<Anchor>,
     pub aspect_ratio: &'a mut Option<f32>,

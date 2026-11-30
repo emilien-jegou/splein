@@ -37,13 +37,37 @@ fn layer_decision(
     (needs_layer, direct_paint, overlay)
 }
 
-fn should_cull(
+/// Whether any child paints in a window of its own, which decides whether this node's overlay can
+/// stay in-pass.
+fn context_child(arena: &TreeArena, id: NodeId, isolates: bool) -> bool {
+    arena.children(id).iter().any(|&child_id| {
+        let child = arena.get(child_id);
+        child.creates_stacking_context()
+            || isolates
+            || child.style.clip.any()
+            || child.style.is_absolute
+    })
+}
+
+fn isolates_children(node: &LayoutNode) -> bool {
+    node.style.isolate_children
+}
+
+/// Whether this subtree contributes nothing to the frame: it is off the viewport, or not drawn.
+///
+/// One rule with two reasons, because both mean the same thing downstream -- compile nothing, and
+/// mark the chunk incomplete so a reveal replays content that never included it. A hidden node
+/// keeps its slot (this walk never touches layout) and its state, because the node is still there.
+fn skips_subtree(
     node: &LayoutNode,
     id: NodeId,
     visual_screen: ResolvedRect,
     viewport: ResolvedRect,
     is_stacking_root: bool,
 ) -> bool {
+    if !node.contributes_paint() {
+        return true;
+    }
     let dirty = node.state.core.dirty;
     let subtree_settled = !dirty.contains(DirtyFlags::SUBTREE_DIRTY)
         && !dirty.contains(
@@ -118,11 +142,7 @@ pub fn compile_node_hierarchy(
     // Only settled subtrees cull: a dirty offscreen node encodes (once,
     // cheap) and clears together with its parent, so reveal always replays
     // complete content.
-    // One rule, two reasons: the subtree is off the viewport, or it is not drawn at all. Both mean
-    // nothing of it is emitted and the chunk says so, so a reveal replays content that never
-    // included it. A hidden node keeps its slot -- this walk never touches layout -- and its state.
-    if should_cull(node, id, visual_screen, viewport, is_stacking_root) || !node.contributes_paint()
-    {
+    if skips_subtree(node, id, visual_screen, viewport, is_stacking_root) {
         chunk.content_complete = false;
         return;
     }
@@ -151,11 +171,8 @@ pub fn compile_node_hierarchy(
     // pass, which for normal blends is pixel-equal to the layer round trip
     // at a fraction of the cost.
     let kids = arena.children(id);
-    let isolates = arena.get(id).style.isolate_children;
-    let has_context_child = kids.iter().any(|&child_id| {
-        let child = arena.get(child_id);
-        child.creates_stacking_context() || isolates || child.style.clip || child.style.is_absolute
-    });
+    let isolates = isolates_children(node);
+    let has_context_child = context_child(arena, id, isolates);
     let (needs_layer, direct_paint, overlay) =
         layer_decision(&paint, node_has_layer, has_context_child);
     if needs_layer {
@@ -207,7 +224,7 @@ pub fn compile_node_hierarchy(
         let child_id = kids[i];
         let child = arena.get(child_id);
         let creates_context = child.creates_stacking_context();
-        let own_window = child.style.clip || child.style.is_absolute;
+        let own_window = child.style.clip.any() || child.style.is_absolute;
         if !creates_context && !isolates && !own_window {
             compile_node_hierarchy(
                 arena,

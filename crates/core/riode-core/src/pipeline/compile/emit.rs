@@ -66,8 +66,11 @@ pub fn enter_node_frame(
             paint,
         });
     }
-    if node.style.clip {
-        chunk.push(SceneCommand::PushClip { rect: layer.extent });
+    if node.style.clip.any() {
+        chunk.push(SceneCommand::PushClip {
+            rect: layer.extent,
+            axes: node.style.clip,
+        });
     }
 }
 
@@ -85,7 +88,7 @@ pub fn exit_node_frame(
             paint: overlay.clone(),
         });
     }
-    if node.style.clip {
+    if node.style.clip.any() {
         chunk.push(SceneCommand::PopClip);
     }
     if layer.needs_layer {

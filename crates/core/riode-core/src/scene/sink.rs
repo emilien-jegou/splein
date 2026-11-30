@@ -20,7 +20,9 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use crate::foundation::{Color, LayerPaint, Point, ResolvedRect, Transform};
+use crate::foundation::{
+    ClipAxes, Color, LayerPaint, Point, ResolvedRect, Transform,
+};
 use crate::scene::chunk::SceneChunk;
 use crate::scene::command::SceneCommand;
 use crate::scene::glyph::GlyphRun;
@@ -45,6 +47,8 @@ pub enum GlyphRaster {
 pub struct PlacedClip {
     pub rect: ResolvedRect,
     pub transform: Transform,
+    /// Which axes this clip cuts. Both, unless a view asked for one.
+    pub axes: ClipAxes,
 }
 
 /// A shaped glyph run, fully placed. `origin` is absolute in chunk-local
@@ -170,6 +174,7 @@ pub trait SceneSink {
         self.push_clip(&PlacedClip {
             rect: layer.extent,
             transform: layer.transform,
+            axes: ClipAxes::BOTH,
         });
     }
     /// Closes the most recent layer (matching pop for the default clip).
@@ -201,9 +206,10 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
             SceneCommand::PopTransform => stack.pop_transform(),
             SceneCommand::PushOffset(p) => stack.push_offset(*p),
             SceneCommand::PopOffset => stack.pop_transform(),
-            SceneCommand::PushClip { rect } => sink.push_clip(&PlacedClip {
+            SceneCommand::PushClip { rect, axes } => sink.push_clip(&PlacedClip {
                 rect: *rect,
                 transform: stack.transform(),
+                axes: *axes,
             }),
             SceneCommand::PopClip => sink.pop_clip(),
             SceneCommand::BeginLayer {

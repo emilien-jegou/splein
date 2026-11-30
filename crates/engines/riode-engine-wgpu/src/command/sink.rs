@@ -69,7 +69,7 @@ fn transform_region(t: Transform, rect: &ResolvedRect) -> ResolvedRect {
 impl SceneSink for WgpuSink<'_> {
     fn push_clip(&mut self, clip: &PlacedClip) {
         let t = self.batch.device_tx(&clip.transform);
-        self.batch.push_clip_local(&clip.rect, t);
+        self.batch.push_clip_local(&clip.rect, t, clip.axes);
     }
 
     fn pop_clip(&mut self) {

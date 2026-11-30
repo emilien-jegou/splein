@@ -8,6 +8,7 @@
 pub mod alignment;
 pub mod blend;
 pub mod chain;
+pub mod clip_axes;
 pub mod color;
 pub mod constraints;
 pub mod content;
@@ -39,6 +40,7 @@ pub use alignment::*;
 pub use blend::*;
 pub use boundary::*;
 pub use chain::*;
+pub use clip_axes::*;
 pub use color::*;
 pub use constraints::*;
 pub use content::*;

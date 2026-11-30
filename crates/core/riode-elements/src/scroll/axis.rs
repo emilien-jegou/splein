@@ -18,7 +18,7 @@ pub fn finalize_scroll(mut def: GroupElement) -> GroupElement {
         return def;
     };
 
-    def.clip = true;
+    def.clip = riode_core::foundation::ClipAxes::BOTH;
     def.scrollable = true;
     if def.overscroll == 0.0 {
         def.overscroll = DEFAULT_OVERSCROLL;

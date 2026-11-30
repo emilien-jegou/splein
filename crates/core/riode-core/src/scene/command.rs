@@ -1,6 +1,6 @@
 // Single responsibility: Backend-agnostic display list drawing commands.
 
-use crate::foundation::{Color, LayerPaint, Point, ResolvedRect, Transform};
+use crate::foundation::{ClipAxes, Color, LayerPaint, Point, ResolvedRect, Transform};
 use crate::scene::glyph::GlyphRun;
 use crate::scene::image::ImageSource;
 use std::hash::{Hash, Hasher};
@@ -31,6 +31,8 @@ pub enum SceneCommand {
     PopOffset,
     PushClip {
         rect: ResolvedRect,
+        /// Which axes this clip cuts: `clip` states both, `clip_x`/`clip_y` one.
+        axes: ClipAxes,
     },
     PopClip,
     /// Opens an isolated layer. `rect` is the node's own box (shape
@@ -117,9 +119,10 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 point_bits(p).hash(&mut h);
             }
             SceneCommand::PopOffset => 3u8.hash(&mut h),
-            SceneCommand::PushClip { rect } => {
+            SceneCommand::PushClip { rect, axes } => {
                 4u8.hash(&mut h);
                 rect_bits(rect).hash(&mut h);
+                [axes.x, axes.y].hash(&mut h);
             }
             SceneCommand::PopClip => 5u8.hash(&mut h),
             SceneCommand::BeginLayer {
