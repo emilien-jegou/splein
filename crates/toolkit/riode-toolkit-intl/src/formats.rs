@@ -1,0 +1,192 @@
+// Responsibility: The per-locale ICU formatters, built once and cached.
+
+// Building an ICU formatter loads CLDR data, so a bar that formats forty numbers
+// per frame must build forty nothings. Each is created on first use for a locale
+// and kept until the runtime dies; a locale switch adds one entry, it does not
+// invalidate the old one (a settings pane that toggles back and forth pays
+// twice, once).
+
+use std::cell::RefCell;
+use std::cmp::Ordering;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use icu_collator::{Collator, CollatorOptions};
+use icu_datetime::{fieldsets, DateTimeFormatter};
+use icu_decimal::input::Decimal;
+use icu_decimal::{DecimalFormatter, DecimalFormatterOptions};
+use icu_list::{ListFormatter, ListFormatterOptions, ListLength};
+use icu_locale::Locale as IcuLocale;
+use writeable::Writeable;
+
+use crate::datetime::Stamp;
+use crate::locale::Locale;
+
+/// A date renderer with its field set erased, so one map holds every style.
+type Renderer = Rc<dyn Fn(&jiff::Zoned) -> String>;
+
+/// The formatter cache. One per runtime, reachable from every [`crate::I18n`].
+#[derive(Default)]
+pub struct Formats {
+    decimals: RefCell<HashMap<String, Option<Rc<DecimalFormatter>>>>,
+    lists: RefCell<HashMap<String, Option<Rc<ListFormatter>>>>,
+    collators: RefCell<HashMap<String, Option<Rc<Collator>>>>,
+    stamps: RefCell<HashMap<(String, Stamp), Option<Renderer>>>,
+}
+
+impl Formats {
+    /// An empty cache.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A decimal number in `locale`'s digits and separators.
+    ///
+    /// `literal` is locale-neutral (see [`crate::number::decimal_literal`]);
+    /// a value ICU cannot parse is returned unformatted rather than dropped.
+    pub fn number(&self, locale: &Locale, literal: &str) -> String {
+        let Some(formatter) = self.decimal_formatter(locale) else {
+            return literal.to_string();
+        };
+        let Ok(decimal) = literal.parse::<Decimal>() else {
+            return literal.to_string();
+        };
+        formatter.format(&decimal).write_to_string().into_owned()
+    }
+
+    /// A conjunction list ("a, b, and c") in `locale`'s pattern, which decides
+    /// both the separators and whether a serial comma appears.
+    pub fn list(&self, locale: &Locale, items: &[String]) -> String {
+        if items.is_empty() {
+            return String::new();
+        }
+        let Some(formatter) = self.list_formatter(locale) else {
+            return items.join(", ");
+        };
+        formatter
+            .format(items.iter().map(String::as_str))
+            .write_to_string()
+            .into_owned()
+    }
+
+    /// `a` against `b` under `locale`'s collation, so `Ärger` sorts with `A` in
+    /// German instead of after `Z`.
+    pub fn compare(&self, locale: &Locale, a: &str, b: &str) -> Ordering {
+        match self.collator(locale) {
+            Some(collator) => collator.compare(a, b),
+            None => a.cmp(b),
+        }
+    }
+
+    /// Formats `zoned` as a date, a time, or both.
+    pub fn stamp(&self, locale: &Locale, zoned: &jiff::Zoned, stamp: Stamp) -> String {
+        let Some(renderer) = self.stamp_renderer(locale, stamp) else {
+            return String::new();
+        };
+        renderer(zoned)
+    }
+
+    fn decimal_formatter(&self, locale: &Locale) -> Option<Rc<DecimalFormatter>> {
+        let key = locale.tag();
+        if let Some(found) = self.decimals.borrow().get(&key) {
+            return found.clone();
+        }
+        let built = icu(locale)
+            .and_then(|icu| {
+                DecimalFormatter::try_new(icu.into(), DecimalFormatterOptions::default()).ok()
+            })
+            .map(Rc::new);
+        self.decimals.borrow_mut().insert(key, built.clone());
+        built
+    }
+
+    fn list_formatter(&self, locale: &Locale) -> Option<Rc<ListFormatter>> {
+        let key = locale.tag();
+        if let Some(found) = self.lists.borrow().get(&key) {
+            return found.clone();
+        }
+        let options = ListFormatterOptions::default().with_length(ListLength::Wide);
+        let built = icu(locale)
+            .and_then(|icu| ListFormatter::try_new_and(icu.into(), options).ok())
+            .map(Rc::new);
+        self.lists.borrow_mut().insert(key, built.clone());
+        built
+    }
+
+    fn collator(&self, locale: &Locale) -> Option<Rc<Collator>> {
+        let key = locale.tag();
+        if let Some(found) = self.collators.borrow().get(&key) {
+            return found.clone();
+        }
+        let built = icu(locale)
+            .and_then(|icu| Collator::try_new(icu.into(), CollatorOptions::default()).ok())
+            .map(Rc::new);
+        self.collators.borrow_mut().insert(key, built.clone());
+        built
+    }
+
+    fn stamp_renderer(&self, locale: &Locale, stamp: Stamp) -> Option<Renderer> {
+        let key = (locale.tag(), stamp);
+        if let Some(found) = self.stamps.borrow().get(&key) {
+            return found.clone();
+        }
+        let built = icu(locale).and_then(|icu| build_renderer(icu, stamp));
+        self.stamps.borrow_mut().insert(key, built.clone());
+        built
+    }
+}
+
+/// The locale as ICU4X wants it. `None` when the tag is one BCP-47 rejects,
+/// which `Locale::parse` has already screened.
+fn icu(locale: &Locale) -> Option<IcuLocale> {
+    IcuLocale::try_from_str(&locale.tag()).ok()
+}
+
+/// Chooses the field set for a style and boxes its formatter.
+///
+/// The field set is a *type* in ICU4X — that is how unneeded data gets dropped
+/// from the binary — so the style is matched here, once, rather than carried
+/// around as a value and resolved per format call.
+fn build_renderer(locale: IcuLocale, stamp: Stamp) -> Option<Renderer> {
+    match stamp {
+        Stamp::Date(style) => {
+            let field_set = date_field_set(style);
+            let formatter = DateTimeFormatter::try_new(locale.into(), field_set).ok()?;
+            Some(Rc::new(move |zoned: &jiff::Zoned| {
+                formatter.format(zoned).write_to_string().into_owned()
+            }))
+        }
+        Stamp::Time(style) => {
+            let field_set = time_field_set(style);
+            let formatter = DateTimeFormatter::try_new(locale.into(), field_set).ok()?;
+            Some(Rc::new(move |zoned: &jiff::Zoned| {
+                formatter.format(zoned).write_to_string().into_owned()
+            }))
+        }
+        Stamp::DateAndTime(date, time) => {
+            let field_set = match time {
+                crate::datetime::TimeStyle::Short => date_field_set(date).with_time_hm(),
+                crate::datetime::TimeStyle::Medium => date_field_set(date).with_time_hms(),
+            };
+            let formatter = DateTimeFormatter::try_new(locale.into(), field_set).ok()?;
+            Some(Rc::new(move |zoned: &jiff::Zoned| {
+                formatter.format(zoned).write_to_string().into_owned()
+            }))
+        }
+    }
+}
+
+fn date_field_set(style: crate::datetime::DateStyle) -> fieldsets::YMD {
+    match style {
+        crate::datetime::DateStyle::Short => fieldsets::YMD::short(),
+        crate::datetime::DateStyle::Medium => fieldsets::YMD::medium(),
+        crate::datetime::DateStyle::Long => fieldsets::YMD::long(),
+    }
+}
+
+fn time_field_set(style: crate::datetime::TimeStyle) -> fieldsets::T {
+    match style {
+        crate::datetime::TimeStyle::Short => fieldsets::T::short(),
+        crate::datetime::TimeStyle::Medium => fieldsets::T::medium(),
+    }
+}

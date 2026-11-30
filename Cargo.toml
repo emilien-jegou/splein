@@ -13,6 +13,7 @@ members = [
   "crates/core/riode-shared",
   "crates/ui/riode-input",
   "crates/engines/riode-engine-wgpu",
+  "crates/toolkit/*",
   "crates/riode-bench",
   "crates/riode-lint",
   "crates/riode-project-lint",
@@ -63,6 +64,25 @@ clap = { version = "4.5", features = ["derive"] }
 ron = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Toolkit plumbing (crates/toolkit/*)
+notify = "8"
+
+# Application toolkit: internationalization (crates/toolkit/riode-toolkit-intl).
+# Nothing here is hand-rolled: Fluent owns messages and plurals, unic-langid the
+# BCP-47 tag grammar and script direction, sys-locale detection, jiff calendar
+# math and time zone rules, and ICU4X the CLDR data (digit grouping, date/time
+# patterns, list conjunctions, collation).
+fluent-bundle = "0.16"
+unic-langid = "0.9"
+sys-locale = "0.3"
+jiff = "0.2"
+icu_locale = "2"
+icu_decimal = "2"
+icu_list = "2"
+icu_collator = "2"
+icu_datetime = { version = "2", features = ["unstable_jiff_0_2"] }
+writeable = "0.6"
 
 # Asset engine (maio suite)
 blake3 = "1.8"

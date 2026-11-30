@@ -1,0 +1,25 @@
+[package]
+name = "riode-toolkit-intl"
+version = "0.1.0"
+edition = "2021"
+publish = true
+description = "Locale, messages, formatting and time zones for riode"
+license = "OSL-3.0"
+
+[dependencies]
+riode-core = { path = "../../core/riode-core", version = "0.2.0" }
+riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
+fluent-bundle = { workspace = true }
+unic-langid = { workspace = true }
+sys-locale = { workspace = true }
+jiff = { workspace = true }
+icu_locale = { workspace = true }
+icu_decimal = { workspace = true }
+icu_list = { workspace = true }
+icu_collator = { workspace = true }
+icu_datetime = { workspace = true }
+writeable = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

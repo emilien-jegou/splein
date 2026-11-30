@@ -1,0 +1,167 @@
+// Responsibility: A message handle — a key, its arguments, and the render that resolves them late.
+
+use std::fmt::{self, Display};
+
+use fluent_bundle::{FluentArgs, FluentValue};
+
+use crate::i18n::I18n;
+
+/// One argument value.
+///
+/// Owned rather than borrowed, because a [`Text`] outlives the call site that
+/// built it: `i18n.t("x").arg("app", &name.get())` must stay renderable after
+/// `name` is dropped and replaced by the next frame's string.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ArgValue {
+    /// Text, inserted verbatim.
+    Text(String),
+    /// A whole number — also what drives plural selection.
+    Int(i64),
+    /// A fraction.
+    Float(f64),
+}
+
+impl From<&str> for ArgValue {
+    fn from(value: &str) -> Self {
+        Self::Text(value.to_string())
+    }
+}
+
+impl From<&String> for ArgValue {
+    fn from(value: &String) -> Self {
+        Self::Text(value.clone())
+    }
+}
+
+impl From<String> for ArgValue {
+    fn from(value: String) -> Self {
+        Self::Text(value)
+    }
+}
+
+impl From<i64> for ArgValue {
+    fn from(value: i64) -> Self {
+        Self::Int(value)
+    }
+}
+
+impl From<usize> for ArgValue {
+    fn from(value: usize) -> Self {
+        Self::Int(value as i64)
+    }
+}
+
+impl From<i32> for ArgValue {
+    fn from(value: i32) -> Self {
+        Self::Int(value.into())
+    }
+}
+
+impl From<f64> for ArgValue {
+    fn from(value: f64) -> Self {
+        Self::Float(value)
+    }
+}
+
+/// A message waiting to be rendered.
+///
+/// Late binding is the whole point: the locale, the arguments and the catalog
+/// are all read at [`Text::get`], so one handle is correct in every
+/// configuration and a locale change re-renders without rebuilding the tree.
+#[derive(Clone)]
+pub struct Text {
+    i18n: I18n,
+    key: String,
+    attribute: Option<String>,
+    args: Vec<(String, ArgValue)>,
+}
+
+impl Text {
+    pub(crate) fn new(i18n: I18n, key: impl Into<String>) -> Self {
+        Self {
+            i18n,
+            key: key.into(),
+            attribute: None,
+            args: Vec::new(),
+        }
+    }
+
+    /// Selects the plural category. `count` is also exposed as `$count`, which
+    /// is the name Fluent's selectors conventionally read.
+    pub fn count(mut self, count: impl Into<i64>) -> Self {
+        let count = count.into();
+        self.args.push(("count".to_string(), ArgValue::Int(count)));
+        self
+    }
+
+    /// Binds a placeholder (`{ $app }`).
+    pub fn arg(mut self, key: impl Into<String>, value: impl Into<ArgValue>) -> Self {
+        self.args.push((key.into(), value.into()));
+        self
+    }
+
+    /// Reads a compound message's attribute (`.label`, `.tooltip`) instead of
+    /// its value.
+    pub fn attribute(mut self, name: impl Into<String>) -> Self {
+        self.attribute = Some(name.into());
+        self
+    }
+
+    /// Whether the catalog defines this key. A missing key renders as itself;
+    /// this answers the question the dev overlay asks.
+    pub fn is_missing(&self) -> bool {
+        self.render().is_none()
+    }
+
+    /// The rendered string. A key no catalog defines renders as the key: never
+    /// empty (indistinguishable from a layout bug) and never a panic (a missing
+    /// translation must not take down a bar).
+    pub fn get(&self) -> String {
+        self.render().unwrap_or_else(|| self.key.clone())
+    }
+
+    /// The key, for a caller that reports misses.
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    fn render(&self) -> Option<String> {
+        let locale = self.i18n.locale_value();
+        let args = self.build_args();
+        self.i18n
+            .render(&locale, &self.key, self.attribute.as_deref(), args.as_ref())
+    }
+
+    fn build_args(&self) -> Option<FluentArgs<'_>> {
+        if self.args.is_empty() {
+            return None;
+        }
+        let mut args = FluentArgs::new();
+        for (key, value) in &self.args {
+            let value = match value {
+                ArgValue::Text(text) => FluentValue::from(text.as_str()),
+                ArgValue::Int(number) => FluentValue::from(*number),
+                ArgValue::Float(number) => FluentValue::from(*number),
+            };
+            args.set(key.as_str(), value);
+        }
+        Some(args)
+    }
+}
+
+impl Display for Text {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.get())
+    }
+}
+
+impl fmt::Debug for Text {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Text")
+            .field("key", &self.key)
+            .field("attribute", &self.attribute)
+            .field("args", &self.args)
+            .finish()
+    }
+}

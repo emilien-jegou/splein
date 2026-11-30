@@ -1,0 +1,233 @@
+// Responsibility: Date and time styles, and the bucketing that relative time and durations need.
+
+// The calendar and zone arithmetic is `jiff`'s and the localized patterns are
+// ICU4X's (`icu_datetime`): "Nov 30, 2026" against "30 nov. 2026" is CLDR data,
+// not a format string a shell should carry. What lives here is the small amount
+// of arithmetic that decides *which* pattern and *which* bucket.
+
+/// How much of a date to show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DateStyle {
+    /// `30/11/26`, `11/30/26`.
+    Short,
+    /// `Nov 30, 2026`.
+    Medium,
+    /// `November 30, 2026`.
+    Long,
+}
+
+/// How much of a time to show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TimeStyle {
+    /// `14:05`, `2:05 PM`.
+    Short,
+    /// `14:05:09`.
+    Medium,
+}
+
+/// Which formatter a cached renderer is: the field set, as a value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Stamp {
+    /// A date alone.
+    Date(DateStyle),
+    /// A time alone.
+    Time(TimeStyle),
+    /// Both, for a timestamp a user must be able to place.
+    DateAndTime(DateStyle, TimeStyle),
+}
+
+/// Now, in Unix seconds.
+///
+/// Deliberately not the injected [`riode_toolkit_common::Clock`]: that clock
+/// measures `Instant`s for TTLs and retries, while relative time compares a Unix
+/// timestamp. Mixing the two would silently shift every "3 minutes ago" by the
+/// difference between the process epoch and 1970.
+pub fn now_unix() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// The unit a span of time is reported in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgeUnit {
+    /// Seconds.
+    Second,
+    /// Minutes.
+    Minute,
+    /// Hours.
+    Hour,
+    /// Days.
+    Day,
+    /// Months, counted as 30 days.
+    Month,
+    /// Years, counted as 365 days.
+    Year,
+}
+
+impl AgeUnit {
+    /// The catalog key for "<n> unit ago".
+    pub fn ago_key(self) -> &'static str {
+        match self {
+            Self::Second => "time.second-ago",
+            Self::Minute => "time.minute-ago",
+            Self::Hour => "time.hour-ago",
+            Self::Day => "time.day-ago",
+            Self::Month => "time.month-ago",
+            Self::Year => "time.year-ago",
+        }
+    }
+
+    /// The catalog key for "in <n> unit".
+    pub fn ahead_key(self) -> &'static str {
+        match self {
+            Self::Second => "time.in-second",
+            Self::Minute => "time.in-minute",
+            Self::Hour => "time.in-hour",
+            Self::Day => "time.in-day",
+            Self::Month => "time.in-month",
+            Self::Year => "time.in-year",
+        }
+    }
+
+    /// The catalog key for a bare quantity: "3 hours".
+    pub fn unit_key(self) -> &'static str {
+        match self {
+            Self::Second => "unit.second",
+            Self::Minute => "unit.minute",
+            Self::Hour => "unit.hour",
+            Self::Day => "unit.day",
+            Self::Month => "unit.month",
+            Self::Year => "unit.year",
+        }
+    }
+
+    /// How many seconds one of these is, for the ladder.
+    fn seconds(self) -> i64 {
+        match self {
+            Self::Second => 1,
+            Self::Minute => 60,
+            Self::Hour => 3_600,
+            Self::Day => 86_400,
+            Self::Month => 2_592_000,
+            Self::Year => 31_536_000,
+        }
+    }
+}
+
+/// A relative time, ready to be worded by the catalog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Age {
+    /// The unit to count in.
+    pub unit: Option<AgeUnit>,
+    /// How many of them, rounded down, always positive.
+    pub count: i64,
+    /// Whether the timestamp is in the future.
+    pub ahead: bool,
+}
+
+impl Age {
+    /// Whether this is "just now" — under five seconds either way, where any
+    /// unit would read as noise.
+    pub fn is_now(&self) -> bool {
+        self.unit.is_none()
+    }
+
+    /// The catalog key for this age.
+    pub fn key(&self) -> &'static str {
+        match self.unit {
+            None => "time.now",
+            Some(unit) if self.ahead => unit.ahead_key(),
+            Some(unit) => unit.ago_key(),
+        }
+    }
+}
+
+/// Buckets `seconds` (now minus the timestamp; negative means the future) into
+/// the unit a person would use.
+///
+/// The thresholds are the ones every mail client settled on: coarse enough that
+/// a value does not flicker between two spellings, fine enough that "2 minutes
+/// ago" does not read as "1 minute ago" for half a minute.
+pub fn age_of(seconds: i64) -> Age {
+    let ahead = seconds < 0;
+    let magnitude = seconds.unsigned_abs();
+    if magnitude < 5 {
+        return Age {
+            unit: None,
+            count: 0,
+            ahead,
+        };
+    }
+    let ladder = [
+        AgeUnit::Year,
+        AgeUnit::Month,
+        AgeUnit::Day,
+        AgeUnit::Hour,
+        AgeUnit::Minute,
+        AgeUnit::Second,
+    ];
+    for unit in ladder {
+        let size = unit.seconds() as u64;
+        if magnitude >= size {
+            return Age {
+                unit: Some(unit),
+                count: (magnitude / size) as i64,
+                ahead,
+            };
+        }
+    }
+    Age {
+        unit: Some(AgeUnit::Second),
+        count: magnitude as i64,
+        ahead,
+    }
+}
+
+/// A duration, split into its two largest units — "1 h 2 min", not
+/// "1:02:05.000".
+///
+/// Two units is the readable depth: a file transfer that took 3 days, 4 hours
+/// and 19 minutes is "3 d 4 h", and the seconds column is never the answer.
+pub fn duration_parts(seconds: i64) -> Vec<(i64, AgeUnit)> {
+    let mut remaining = seconds.max(0);
+    let mut parts = Vec::new();
+    for unit in [AgeUnit::Day, AgeUnit::Hour, AgeUnit::Minute, AgeUnit::Second] {
+        let size = unit.seconds();
+        if remaining >= size {
+            parts.push((remaining / size, unit));
+            remaining %= size;
+        }
+        if parts.len() == 2 {
+            break;
+        }
+    }
+    if parts.is_empty() {
+        parts.push((0, AgeUnit::Second));
+    }
+    parts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ages_use_the_coarse_unit() {
+        assert!(age_of(2).is_now());
+        assert_eq!(age_of(30).unit, Some(AgeUnit::Second));
+        assert_eq!(age_of(90).count, 1);
+        assert_eq!(age_of(90).unit, Some(AgeUnit::Minute));
+        assert!(age_of(-90).ahead);
+        assert_eq!(age_of(400 * 86_400).unit, Some(AgeUnit::Year));
+    }
+
+    #[test]
+    fn durations_keep_two_units() {
+        assert_eq!(
+            duration_parts(3_725),
+            vec![(1, AgeUnit::Hour), (2, AgeUnit::Minute)]
+        );
+    }
+}
