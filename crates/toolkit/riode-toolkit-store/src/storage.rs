@@ -210,3 +210,26 @@ pub fn use_storage(scope: Scope) -> Rc<Storage> {
     map.opened.borrow_mut().insert(scope, Rc::clone(&opened));
     opened
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_that_differ_never_share_a_file() {
+        let keys = ["theme/accent", "theme accent", "theme?accent", "theme_accent"];
+        let mut names: Vec<String> = keys.iter().map(|key| file_name(key)).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), keys.len(), "distinct keys must not collide");
+    }
+
+    #[test]
+    fn a_file_name_round_trips_to_its_key() {
+        for key in ["theme", "mail.unread", "a/b", "café", "100%", "../up"] {
+            let stem = encode(key);
+            assert!(!stem.contains('/'), "{stem} must stay one path segment");
+            assert_eq!(decode(&stem).as_deref(), Some(key));
+        }
+    }
+}

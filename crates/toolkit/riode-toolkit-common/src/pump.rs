@@ -88,3 +88,29 @@ pub fn count(runtime: &Runtime) -> usize {
             .count()
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    fn runtime() -> Runtime {
+        Rc::new(RefCell::new(ReactiveRuntime::new()))
+    }
+
+    #[test]
+    fn an_id_is_never_reissued() {
+        let rt = runtime();
+        let first = register(&rt, Rc::new(|| 0));
+        unregister(&rt, first);
+        let second = register(&rt, Rc::new(|| 0));
+        assert_ne!(first, second, "a reused id lets a stale teardown kill a live pump");
+
+        // The stale handle must not remove its successor.
+        unregister(&rt, first);
+        assert_eq!(count(&rt), 1);
+        unregister(&rt, second);
+        assert_eq!(count(&rt), 0);
+    }
+}

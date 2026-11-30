@@ -143,3 +143,29 @@ impl std::fmt::Debug for ClockSlot {
         f.debug_struct("ClockSlot").finish_non_exhaustive()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::time::Duration;
+
+    fn runtime() -> Runtime {
+        Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()))
+    }
+
+    #[test]
+    fn a_slot_cloned_before_the_swap_still_sees_the_new_clock() {
+        let rt = runtime();
+        let early = ClockSlot::clone(&clock_of(&rt));
+        let manual = ManualClock::from_offset(Duration::from_secs(3_600));
+
+        set_clock(&rt, manual.clone());
+
+        // The consumer captured the slot before the swap; it must still advance.
+        let before = early.now();
+        manual.advance(Duration::from_secs(30));
+        assert_eq!(early.now().duration_since(before), Duration::from_secs(30));
+    }
+}
