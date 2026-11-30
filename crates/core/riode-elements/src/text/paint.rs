@@ -36,18 +36,31 @@ impl ContentPaint {
 ///
 /// Core contributes geometry only — one `DrawSurface` stamp per overlapped
 /// line, carrying whatever material stages the caller authored on
-/// `selection_fill` (concrete fill stages live in `riode-primitives`). The bands
-/// are plain normal-blend chains: no backdrop, no overlay, so they stamp
-/// directly into the current pass behind the glyphs. Decorations remain purged;
-/// the caret is one stamp above the glyphs, drawn only when the caller supplied
-/// a `caret_fill`, this run owns the selection, and the blink is in its visible half.
+/// `selection_fill`. The bands are plain normal-blend chains: no backdrop, no
+/// overlay, so they stamp directly into the current pass behind the glyphs. With
+/// no authored material the engine's own solid band is used
+/// (`riode_core::foundation::default_selection_fill`), so a selectable run is
+/// never *invisibly* selected. Decorations remain purged.
+///
+/// The caret is the exception: it is one stamp above the glyphs, drawn only when
+/// the caller supplied a `caret_fill`, this run owns the selection, and the
+/// blink is in its visible half. There is no default caret colour, because a
+/// caret is the text's own ink and the engine does not know what that is — a
+/// caret in the wrong colour reads as a broken field, where a missing one reads
+/// as read-only text.
 pub(super) fn emit(
     config: &TextConfig,
     layout: &Arc<TextLayout>,
     chunk_ctx: &mut PaintContext,
     content: ContentPaint,
 ) {
-    if let (Some(sel), Some(fill)) = (content.selection, config.selection_fill.as_ref()) {
+    if let Some(sel) = content.selection {
+        // A run with a span and no material still highlights: the engine's own solid band is the
+        // fallback, because an invisible selection is the one defect this project cannot see. A
+        // caller that wants its own colour supplies one; nothing has to be supplied for a selection
+        // to be visible at all.
+        let fallback = || riode_core::foundation::default_selection_fill();
+        let fill = config.selection_fill.clone().unwrap_or_else(fallback);
         // One band per line, behind the glyphs: emitted in stream order before
         // `DrawGlyphs`, each stamped directly — the engine's material path
         // composites it in place.

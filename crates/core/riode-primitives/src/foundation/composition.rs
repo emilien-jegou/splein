@@ -355,5 +355,9 @@ mod mask_naga_tests;
 mod outset_naga_tests;
 
 #[cfg(test)]
+#[path = "composition/solid_naga_tests.rs"]
+mod solid_naga_tests;
+
+#[cfg(test)]
 #[path = "composition/module_tests.rs"]
 mod module_tests;

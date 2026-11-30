@@ -22,7 +22,7 @@ pub fn SelectionRow(label: &'static str, input: Rc<InputController>) -> impl Int
                 <SelectionLine text="Drag across these lines — one highlight band per line, behind the glyphs." band={active} />
                 <SelectionLine text="Double-click a word for a whole-word grab; hold and sweep across nodes." band={active} />
                 <SelectionLine text="Release keeps the band; Ctrl+C reaches the OS clipboard; one click clears." band={active} />
-                <SelectionLine text="Text without a selection_fill highlight stays selectable and paints nothing." band={active} />
+                <DefaultBandLine />
                 <EditableLine />
                 <CappedField />
                 <LiveAppendLine />
@@ -118,5 +118,19 @@ pub fn SelectionLine(text: &'static str, band: bool) -> impl IntoElement {
             selection_fill={selection_ink_active(band)}
             caret_fill={caret_ink()}
         >{text}</text>
+    }
+}
+
+/// A selectable run with no material at all.
+///
+/// It paints the engine's own band — a 30 % blue — because a selection nobody can see is worse than a
+/// selection in the wrong colour. Supplying `selection_fill` is how an app says what colour it wants,
+/// not how it makes a selection visible in the first place.
+#[component]
+pub fn DefaultBandLine() -> impl IntoElement {
+    view! {
+        <text s=14 lh=20.0 color={INK} w="fill" selectable>
+            "No selection_fill anywhere: the engine's default band, which is why this line highlights at all."
+        </text>
     }
 }

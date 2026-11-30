@@ -12,8 +12,14 @@ use crate::theme::DEFAULT_ACCENT;
 /// depend on. A themed default here gives apps the two materials they would otherwise hand-author,
 /// without teaching the leaf about colours.
 ///
-/// Deliberately not a full token set: it carries the four numbers a band and a caret actually read.
+/// Deliberately not a full token set: it carries the numbers a band and a caret actually read.
 /// Radii, surfaces and the target's own ink belong to the app.
+///
+/// Note what this is *for*: a themed band is a *choice*, not a requirement. A selectable run with no
+/// `selection_fill` already highlights, using the engine's own solid band
+/// (`riode_core::foundation::default_selection_fill`), so an app that never mentions a selection still
+/// gets a visible one. The caret is the exception and has no engine default: a caret is the text's own
+/// ink, which the engine does not know.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SelectionTheme {
     /// The band's colour behind selected glyphs.

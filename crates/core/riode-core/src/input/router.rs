@@ -87,6 +87,16 @@ impl PointerRouter {
         }
     }
 
+    /// Points the router at the tree it dispatches into, without an event.
+    ///
+    /// Needed by programmatic entry points (a menu's Select All) that must act before anything has
+    /// been clicked: `dispatch` and `dispatch_key` set this themselves, which is why the omission
+    /// only ever showed up as a call that quietly returned `false`.
+    #[inline]
+    pub(crate) fn set_root(&mut self, root: NodeId) {
+        self.root = Some(root);
+    }
+
     #[inline]
     pub fn cursor(&self) -> Option<Point> {
         self.tracker.cursor

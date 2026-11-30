@@ -924,6 +924,11 @@ impl Engine {
     /// The chord is routed by the key chain (which returns `true` when it acts), so a client binding
     /// that wants to own the shortcut can claim it first; this is the programmatic half.
     pub fn select_all(&mut self) -> bool {
+        // The router learns the root from the first event it dispatches, which makes this
+        // programmatic half a silent no-op until something has been clicked or typed. An Edit menu
+        // has no such event, so the root is primed here from the arena the engine already owns.
+        let root = self.with_arena(|_, root| root);
+        self.pointer.router_mut().set_root(root);
         self.pointer.router_mut().select_all(&mut self.scheduler.arena)
     }
 
