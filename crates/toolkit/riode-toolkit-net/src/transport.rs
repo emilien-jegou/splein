@@ -36,7 +36,7 @@ impl Default for Limits {
 /// One method, because everything above it (cache, retry, policy) must not know
 /// which transport is under it — that is what keeps `riode-toolkit-query`
 /// transport-agnostic.
-pub trait Transport: 'static {
+pub trait Transport: Send + Sync + 'static {
     /// Performs one exchange. Blocking, by contract.
     fn exchange(
         &self,

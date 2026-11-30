@@ -13,14 +13,14 @@ use std::hash::{Hash, Hasher};
 /// Blanket-implemented for every `Hash + Clone + 'static` type, so a key is a
 /// plain struct with a derive and nothing else: two keys that fingerprint equal
 /// are the same request.
-pub trait Key: Hash + Clone + 'static {
+pub trait Key: Hash + Clone + std::fmt::Debug + 'static {
     /// This key's identity.
     fn fingerprint(&self) -> u64 {
         fingerprint_of(self)
     }
 }
 
-impl<T: Hash + Clone + 'static> Key for T {}
+impl<T: Hash + Clone + std::fmt::Debug + 'static> Key for T {}
 
 /// The fingerprint of any hashable value (the one place the hasher is named).
 pub fn fingerprint_of<T: Hash + ?Sized>(value: &T) -> u64 {

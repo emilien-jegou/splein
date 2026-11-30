@@ -1,6 +1,6 @@
 // Responsibility: The request builder, and the one place a request becomes IO.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use riode_toolkit_common::Cancel;
 use serde::de::DeserializeOwned;
@@ -18,7 +18,7 @@ use crate::wire::{Method, WireRequest};
 /// `&`, `=` or a space means something else in a URL, and a builder that lets
 /// the caller spell that wrong is a builder that silently changes requests.
 pub struct Request {
-    inner: Rc<ClientInner>,
+    inner: Arc<ClientInner>,
     method: Method,
     path: String,
     headers: Vec<(String, String)>,
@@ -28,7 +28,7 @@ pub struct Request {
 }
 
 impl Request {
-    pub(crate) fn new(inner: Rc<ClientInner>, method: Method, path: String) -> Self {
+    pub(crate) fn new(inner: Arc<ClientInner>, method: Method, path: String) -> Self {
         Self {
             inner,
             method,
@@ -133,7 +133,7 @@ impl Request {
     pub fn send(self, cancel: &Cancel) -> NetResult<Response> {
         // The client is cloned before `build` consumes the request: everything
         // a send needs (limits, transport, middleware) lives on the client.
-        let inner = Rc::clone(&self.inner);
+        let inner = Arc::clone(&self.inner);
         let request = inner.rewrite(self.build()?);
         let wire = inner.transport.exchange(&request, cancel, inner.limits)?;
         Ok(Response::new(wire))

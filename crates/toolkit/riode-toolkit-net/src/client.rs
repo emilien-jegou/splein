@@ -1,7 +1,6 @@
 // Responsibility: The shared client, its configuration, and the hook that installs it.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use riode_toolkit_common::{use_runtime, Shared};
@@ -16,14 +15,19 @@ pub struct ClientInner {
     pub(crate) base: Option<Url>,
     pub(crate) headers: Vec<(String, String)>,
     pub(crate) limits: Limits,
-    pub(crate) transport: Rc<dyn Transport>,
-    pub(crate) middleware: RefCell<Vec<Rc<dyn Fn(WireRequest) -> WireRequest>>>,
+    pub(crate) transport: Arc<dyn Transport>,
+    pub(crate) middleware: RwLock<Vec<Arc<dyn Fn(WireRequest) -> WireRequest + Send + Sync>>>,
 }
 
 impl ClientInner {
     /// Runs the middleware chain in registration order.
     pub(crate) fn rewrite(&self, mut request: WireRequest) -> WireRequest {
-        for layer in self.middleware.borrow().iter() {
+        let layers = self
+            .middleware
+            .read()
+            .expect("http middleware poisoned")
+            .clone();
+        for layer in layers {
             request = layer(request);
         }
         request
@@ -36,7 +40,11 @@ impl ClientInner {
 /// the same limits — two clients with different timeouts sharing one pool is
 /// the kind of ambiguity that surfaces as a mystery timeout.
 #[derive(Clone)]
-pub struct Http(Shared<ClientInner>);
+pub struct Http(Arc<ClientInner>);
+
+// `Send`/`Sync` are the point: a query fetch runs on a worker thread and must
+// be able to carry the client into it. Everything the inner holds is
+// thread-safe by construction (an `Arc` transport, an `RwLock` chain).
 
 impl Http {
     /// A `GET` request against `path`, resolved against the base URL.
@@ -74,8 +82,12 @@ impl Http {
     /// Not a global interceptor registry: a mutable process-wide chain cannot
     /// be tested hermetically (two tests mutate it in either order), and the
     /// auth case it exists for belongs to whoever owns the token.
-    pub fn middleware(&self, layer: impl Fn(WireRequest) -> WireRequest + 'static) {
-        self.0.middleware.borrow_mut().push(Rc::new(layer));
+    pub fn middleware(&self, layer: impl Fn(WireRequest) -> WireRequest + Send + Sync + 'static) {
+        self.0
+            .middleware
+            .write()
+            .expect("http middleware poisoned")
+            .push(Arc::new(layer));
     }
 
     /// The configured base URL, if any.
@@ -89,7 +101,7 @@ impl Http {
     }
 
     fn request(&self, method: Method, path: String) -> Request {
-        Request::new(self.0.rc(), method, path)
+        Request::new(Arc::clone(&self.0), method, path)
     }
 }
 
@@ -98,7 +110,7 @@ pub struct HttpClient {
     base_url: Option<String>,
     headers: Vec<(String, String)>,
     limits: Limits,
-    transport: Option<Rc<dyn Transport>>,
+    transport: Option<Arc<dyn Transport>>,
 }
 
 /// The runtime's HTTP client, configured on first use.
@@ -147,7 +159,7 @@ impl HttpClient {
 
     /// Replaces the transport (a test's loopback fake, or a TLS backend).
     pub fn transport(mut self, transport: impl Transport) -> Self {
-        self.transport = Some(Rc::new(transport));
+        self.transport = Some(Arc::new(transport));
         self
     }
 
@@ -155,14 +167,14 @@ impl HttpClient {
     pub fn call(self) -> Http {
         let runtime = use_runtime();
         let base = self.base_url.as_deref().and_then(|text| Url::parse(text).ok());
-        if let Some(existing) = Shared::<ClientInner>::of(&runtime) {
+        if let Some(existing) = Shared::<Arc<ClientInner>>::of(&runtime) {
             if base.is_some() && existing.base.is_some() && existing.base != base {
                 tracing::warn!(
                     target: "riode::toolkit",
                     "use_http_client called twice with different base URLs; the first wins"
                 );
             }
-            return Http(existing);
+            return Http((*existing).clone());
         }
         let inner = ClientInner {
             base,
@@ -170,9 +182,10 @@ impl HttpClient {
             limits: self.limits,
             transport: self
                 .transport
-                .unwrap_or_else(|| Rc::new(TcpTransport)),
-            middleware: RefCell::new(Vec::new()),
+                .unwrap_or_else(|| Arc::new(TcpTransport)),
+            middleware: RwLock::new(Vec::new()),
         };
-        Http(Shared::with(&runtime, move || inner))
+        let shared = Shared::with(&runtime, move || Arc::new(inner));
+        Http((*shared).clone())
     }
 }
