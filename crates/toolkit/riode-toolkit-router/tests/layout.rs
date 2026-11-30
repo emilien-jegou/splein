@@ -1,17 +1,15 @@
-// Responsibility: The router hook inside a real component scope — history, guards, layouts, links.
+// Responsibility: The router hook inside a real component scope — layouts, links, overlays.
 
-// The unit tests cover the stack and the guard arithmetic. These cover what a
-// view actually does: navigate, get denied, confirm, and read a layout — with
-// the handle built the way a component builds it.
+// The second half of the hook's behaviour: what a shell reads to decide which
+// chrome to render, what a deep link parses into, and why an overlay closing on
+// Back is a property of the stack rather than of the modal.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::reactive::hooks::Cx;
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
-use riode_toolkit_router::{
-    link_of, path_of, query_param, Guard, LinkError, Route, Router,
-};
+use riode_toolkit_router::{link_of, path_of, query_param, LinkError, Route, Router};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Test {
@@ -83,147 +81,6 @@ fn harness() -> (Rc<RefCell<ReactiveRuntime>>, impl Drop) {
 fn router(runtime: &Rc<RefCell<ReactiveRuntime>>) -> Router<Test> {
     let cx = Cx::new(Rc::clone(runtime));
     cx.enter_keyed("shell", || riode_toolkit_router::use_router(Test::Bar).call())
-}
-
-#[test]
-fn push_back_and_forward_move_the_location() {
-    let (runtime, _ambient) = harness();
-    let nav = router(&runtime);
-
-    assert_eq!(nav.location_value(), Test::Bar);
-
-    nav.push(Test::Settings { page: "network" });
-    assert_eq!(nav.location_value(), Test::Settings { page: "network" });
-    assert!(nav.can_go_back().get());
-    assert_eq!(nav.depth().get(), 2);
-
-    nav.back();
-    assert_eq!(nav.location_value(), Test::Bar);
-    assert!(!nav.can_go_back().get());
-    assert!(nav.can_go_forward().get());
-
-    nav.forward();
-    assert_eq!(nav.location_value(), Test::Settings { page: "network" });
-}
-
-#[test]
-fn navigating_to_where_you_are_is_not_a_navigation() {
-    let (runtime, _ambient) = harness();
-    let nav = router(&runtime);
-
-    nav.push(Test::Bar);
-    assert_eq!(nav.depth().get(), 1);
-
-    nav.push(Test::Palette);
-    nav.push(Test::Palette);
-    assert_eq!(nav.depth().get(), 2);
-}
-
-#[test]
-fn replace_overwrites_instead_of_growing_the_stack() {
-    let (runtime, _ambient) = harness();
-    let nav = router(&runtime);
-
-    nav.push(Test::Settings { page: "network" });
-    nav.replace(Test::Settings { page: "display" });
-    assert_eq!(nav.depth().get(), 2);
-    assert_eq!(nav.location_value(), Test::Settings { page: "display" });
-}
-
-#[test]
-fn a_denied_navigation_leaves_the_location_untouched() {
-    let (runtime, _ambient) = harness();
-    let cx = Cx::new(Rc::clone(&runtime));
-    let nav = cx.enter_keyed("shell", || {
-        riode_toolkit_router::use_router(Test::Bar)
-            .guard(|_from, to| {
-                if matches!(to, Test::Settings { .. }) {
-                    Guard::Deny
-                } else {
-                    Guard::Allow
-                }
-            })
-            .call()
-    });
-
-    nav.push(Test::Settings { page: "network" });
-    assert_eq!(nav.location_value(), Test::Bar);
-    assert_eq!(nav.depth().get(), 1);
-}
-
-#[test]
-fn a_confirm_parks_the_navigation_until_the_user_answers() {
-    let (runtime, _ambient) = harness();
-    let cx = Cx::new(Rc::clone(&runtime));
-    let nav = cx.enter_keyed("shell", || {
-        riode_toolkit_router::use_router(Test::Bar)
-            .guard(|_from, to| {
-                if matches!(to, Test::Palette) {
-                    Guard::Confirm(riode_toolkit_router::Confirm::new("Discard draft?"))
-                } else {
-                    Guard::Allow
-                }
-            })
-            .call()
-    });
-
-    nav.push(Test::Palette);
-    assert_eq!(nav.location_value(), Test::Bar);
-    let pending = nav.pending().get().expect("a question is waiting");
-    assert_eq!(pending.confirm.prompt, "Discard draft?");
-
-    nav.resolve(false);
-    assert_eq!(nav.location_value(), Test::Bar);
-    assert!(nav.pending().get().is_none());
-
-    nav.push(Test::Palette);
-    nav.resolve(true);
-    assert_eq!(nav.location_value(), Test::Palette);
-}
-
-#[test]
-fn a_redirect_goes_somewhere_else_entirely() {
-    let (runtime, _ambient) = harness();
-    let cx = Cx::new(Rc::clone(&runtime));
-    let nav = cx.enter_keyed("shell", || {
-        riode_toolkit_router::use_router(Test::Bar)
-            .guard(|_from, to| match to {
-                Test::Settings { .. } => Guard::Redirect(Test::Launcher {
-                    query: "settings".to_string(),
-                }),
-                _ => Guard::Allow,
-            })
-            .call()
-    });
-
-    nav.push(Test::Settings { page: "display" });
-    assert_eq!(
-        nav.location_value(),
-        Test::Launcher {
-            query: "settings".to_string()
-        }
-    );
-}
-
-#[test]
-fn a_loader_warms_the_cache_before_the_route_becomes_current() {
-    let (runtime, _ambient) = harness();
-    let seen: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
-    let log = Rc::clone(&seen);
-    let cx = Cx::new(Rc::clone(&runtime));
-    let nav = cx.enter_keyed("shell", || {
-        riode_toolkit_router::use_router(Test::Bar)
-            .loader(move |route, _client| log.borrow_mut().push(route.to_uri()))
-            .call()
-    });
-
-    nav.push(Test::Settings { page: "network" });
-    assert_eq!(
-        seen.borrow().as_slice(),
-        &["riode://settings/network".to_string()]
-    );
-    // The loader ran for the destination, not for the route we left.
-    assert_eq!(nav.location_value(), Test::Settings { page: "network" });
 }
 
 #[test]
