@@ -1,0 +1,71 @@
+// Responsibility: The transport's error vocabulary and its flattening into HookError.
+
+use riode_toolkit_common::HookError;
+
+/// Where a timeout happened. Two requests can time out at different points and
+/// need different fixes, so the phase is carried rather than guessed at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    /// Establishing the TCP connection.
+    Connect,
+    /// Waiting for the response head.
+    Headers,
+    /// Reading the body.
+    Body,
+}
+
+/// Everything the transport can fail at.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum NetError {
+    /// A deadline expired. `phase` says which one.
+    #[error("timed out during {phase:?}")]
+    Timeout {
+        /// Which deadline expired.
+        phase: Phase,
+    },
+    /// The host did not resolve.
+    #[error("dns: {0}")]
+    Dns(String),
+    /// The connection failed.
+    #[error("connect: {0}")]
+    Connect(String),
+    /// The URL did not parse, or the scheme has no backend.
+    #[error("url: {0}")]
+    Url(String),
+    /// The response head was malformed.
+    #[error("protocol: {0}")]
+    Protocol(String),
+    /// An HTTP status the caller asked to treat as an error.
+    #[error("http {status}")]
+    Http {
+        /// The status code.
+        status: u16,
+        /// The response body, when it was text.
+        body: Option<String>,
+    },
+    /// A body exceeded the cap the client allows.
+    #[error("body too large: {limit} bytes")]
+    BodyTooLarge {
+        /// The cap that was hit.
+        limit: u64,
+    },
+    /// A payload did not decode.
+    #[error("decode: {0}")]
+    Decode(String),
+    /// The work was abandoned.
+    #[error("cancelled")]
+    Cancelled,
+}
+
+impl From<NetError> for HookError {
+    fn from(error: NetError) -> Self {
+        match error {
+            NetError::Cancelled => HookError::Cancelled,
+            NetError::Timeout { .. } => HookError::Timeout,
+            other => HookError::Backend(other.to_string()),
+        }
+    }
+}
+
+/// The transport's result alias.
+pub type NetResult<T> = Result<T, NetError>;
