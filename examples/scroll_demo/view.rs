@@ -2,6 +2,7 @@
 
 use super::chrome::*;
 use super::dialog::*;
+use super::drag_rows::*;
 use super::reveal::*;
 use super::rows::*;
 use riode::prelude::*;
@@ -73,6 +74,7 @@ pub fn Page() -> impl IntoElement {
                     <RevealRow label="TAB REVEAL" handle={rsc} input={input.clone()} />
                     <VirtualScrollRow label="VIRTUAL LIST" handle={vsc} logical_rows={virtual_rows} />
                     <SelectionRow label="SELECTION" input={input.clone()} />
+                    <DragScrollRow label="DRAG SCROLL" />
                 </g>
             </Shell>
         </g>

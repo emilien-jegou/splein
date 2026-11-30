@@ -24,6 +24,7 @@ pub use riode_core::reactive;
 pub use riode_elements::{g, group, GroupElement};
 pub use riode_elements_macros::view;
 
+mod autoscroll;
 mod chord;
 mod controller;
 mod defaults;
@@ -40,6 +41,9 @@ mod scope;
 mod tab_order;
 mod theme;
 
+pub use autoscroll::{
+    drag_autoscroll, overshoot, velocity, EDGE_BAND, MAX_SPEED, MAX_STEP_SECS, RAMP,
+};
 pub use chord::{parse_sequence, Chord, ChordError};
 pub use controller::{use_input, InputController};
 pub use focus::{FocusMode, TabIndex};

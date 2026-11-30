@@ -13,6 +13,7 @@ fn main() {
         .backend_factory(riode_engine_wgpu::create_backend)
         .parse_cli()
         .extension(fps::Fps::new())
+        .extension(scroll_demo::autoscroll::DragScroll::new())
         .hot_reload(true);
     config.run(scroll_demo::Page);
 }
