@@ -1,0 +1,142 @@
+// Responsibility: The viewport-progress reader — how far a box has crossed the viewport.
+//
+// A per-frame imperative read over the element's resolved rect (the post-layout
+// slot is the honest place: the rect exists only after layout), written into a
+// signal the reactive graph consumes. The threshold boolean and any range
+// mapping are derived with `.map()` — one primitive, no second API.
+
+use crate::dsl::element_ref::ElementRef;
+use crate::reactive::hooks::{use_effect_post_layout, use_signal, use_window_size};
+use crate::reactive::Signal;
+
+/// `0.0→1.0` as the bound box crosses the viewport: `0.0` when its top enters
+/// the viewport bottom, `1.0` when its bottom leaves the viewport top — the
+/// same framing Motion's `useScroll({ target, offset: ["start end", "end start"] })`
+/// uses. `0.0` while the ref is unbound or unmounted.
+///
+/// The threshold boolean is derived, never a second hook:
+///
+/// ```ignore
+/// let p = use_viewport_progress(ref);
+/// let in_view = p.map(|v| v >= 0.5);
+/// ```
+pub fn use_viewport_progress(ref_handle: &ElementRef) -> Signal<f32> {
+    let handle = ref_handle.clone();
+    let viewport = use_window_size();
+    let progress = use_signal(0.0);
+    use_effect_post_layout(move |_dt| {
+        let viewport_h = viewport.get().h;
+        let Some(rect) = handle.rect() else {
+            return;
+        };
+        let span = (viewport_h + rect.height).max(1.0);
+        progress.set_if_changed(((viewport_h - rect.y) / span).clamp(0.0, 1.0));
+    });
+    progress
+}
+
+#[cfg(test)]
+mod viewport_tests {
+    use super::use_viewport_progress;
+    use crate::dsl::element_ref::ElementRef;
+    use crate::dsl::{ChildSegment, Element};
+    use crate::foundation::{Key, Sizing, Size, Transform};
+    use crate::runtime::{Engine, FrameReport};
+    use std::rc::Rc;
+
+    #[test]
+    #[ntest::timeout(30_000)]
+    fn the_box_crossing_the_viewport_reports_progress() {
+        let mut engine = Engine::headless(400, 300);
+        let box_ref = ElementRef::new(engine.runtime());
+        let read = engine.signal(0.0f32);
+        let read_mirror = read;
+        let box_ref_for_body = box_ref.clone();
+        let segments = vec![ChildSegment::Dynamic(Rc::new(move || {
+            // A keyed scope: the post-layout registration must be recalled
+            // across rebuilds, and an anonymous scope never recalls.
+            let cx = crate::reactive::Cx::expect_current();
+            let box_ref_for_hook = box_ref_for_body.clone();
+            cx.enter_keyed("viewport", move || {
+                let progress = use_viewport_progress(&box_ref_for_hook);
+                let box_ref = box_ref_for_hook.clone();
+                progress.watch(move |v| read_mirror.set(*v));
+                vec![Element::new(crate::dsl::GroupDef {
+                key: Some(Key::from("box")),
+                core: Default::default(),
+                width: Some(Sizing::of(Size::Fixed(100.0))),
+                height: Some(Sizing::of(Size::Fixed(100.0))),
+                transform: Transform::IDENTITY,
+                paint: Default::default(),
+                layout: Default::default(),
+                padding: Default::default(),
+                clip: Default::default(),
+                is_absolute: false,
+                is_overlay: false,
+                has_layer: false,
+                scrollable: false,
+                exit: None,
+                enter: None,
+                isolate_children: false,
+                anchor: None,
+                aspect_ratio: None,
+                presence: Default::default(),
+                visible: true,
+                hit_test: Default::default(),
+                cursor: None,
+                handlers: Default::default(),
+                element_ref: Some(box_ref),
+                bindings: Default::default(),
+                child_segments: Vec::new(),
+                exposed_attributes: Vec::new(),
+                layout_id: None,
+                })]
+            })
+        }))];
+        let bindings = crate::tree::binding::DynamicBindings {
+            children: Some(segments.clone()),
+            ..Default::default()
+        };
+        let root = Element::new(crate::dsl::GroupDef {
+            key: None,
+            core: Default::default(),
+            width: Some(Sizing::of(Size::Fixed(400.0))),
+            height: Some(Sizing::of(Size::Fixed(300.0))),
+            transform: Transform::IDENTITY,
+            paint: Default::default(),
+            layout: Default::default(),
+            padding: Default::default(),
+            clip: Default::default(),
+            is_absolute: false,
+            is_overlay: false,
+            has_layer: false,
+            scrollable: false,
+            exit: None,
+            enter: None,
+            isolate_children: false,
+            anchor: None,
+            aspect_ratio: None,
+            presence: Default::default(),
+            visible: true,
+            hit_test: Default::default(),
+            cursor: None,
+            handlers: Default::default(),
+            element_ref: None,
+            child_segments: segments,
+            bindings,
+            exposed_attributes: Vec::new(),
+            layout_id: None,
+        });
+        engine.mount(root);
+        let FrameReport { .. } = engine.frame();
+        // The first frame's post-layout may run before the hook registered;
+        // one more frame guarantees the reader is live.
+        engine.advance(1.0 / 60.0);
+        let FrameReport { .. } = engine.frame();
+        let _ = &read;
+        // The box sits fully inside the viewport: its top is above the bottom,
+        // so progress is past zero.
+        assert!(read.get() > 0.0, "progress started climbing: {}", read.get());
+        assert!(read.get() < 1.0, "not fully crossed: {}", read.get());
+    }
+}

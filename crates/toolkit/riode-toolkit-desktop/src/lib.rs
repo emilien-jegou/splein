@@ -1,0 +1,90 @@
+// Responsibility: Facade of riode-toolkit-desktop — desktop entries and icons.
+
+mod entry;
+mod head;
+mod icons;
+
+pub use entry::{expand_exec, parse, AppEntry, DesktopAction};
+pub use head::{scan, xdg_data_dirs, DesktopEntries, DesktopEvent};
+pub use icons::IconTheme;
+
+use riode_core::reactive::ReactiveRuntime;
+use riode_toolkit_common::Bridge;
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::thread;
+use std::time::Duration;
+
+/// How often the XDG data dirs are rescanned.
+pub const POLL_INTERVAL: Duration = Duration::from_secs(2);
+
+/// The default icon theme root.
+pub const ICONS_ROOT: &str = "/usr/share/icons";
+
+/// A fresh desktop-entries head, live over the XDG data dirs. Events feed
+/// through [`DesktopEntries::handle`] — tests drive it directly.
+pub fn use_desktop_entries(runtime: Rc<RefCell<ReactiveRuntime>>) -> DesktopEntries {
+    use_desktop_entries_at(runtime, xdg_data_dirs(), "C")
+}
+
+/// [`use_desktop_entries`] with explicit dirs and locale (tests, sandboxes).
+pub fn use_desktop_entries_at(
+    runtime: Rc<RefCell<ReactiveRuntime>>,
+    dirs: Vec<PathBuf>,
+    locale: &str,
+) -> DesktopEntries {
+    let head = DesktopEntries::new(Rc::clone(&runtime));
+    let (bridge, sender) = Bridge::channel();
+    let apply = {
+        let head = head.clone();
+        move |event: &DesktopEvent| head.handle(event)
+    };
+    bridge.on_event(apply);
+    let locale = locale.to_string();
+    thread::Builder::new()
+        .name("riode-desktop-entries".into())
+        .spawn(move || {
+            let mut previous: Option<Vec<AppEntry>> = None;
+            loop {
+                let entries = scan(&dirs, &locale);
+                if previous.as_ref() != Some(&entries) {
+                    previous = Some(entries.clone());
+                    sender.emit(DesktopEvent::Synced(entries));
+                }
+                thread::sleep(POLL_INTERVAL);
+            }
+        })
+        .expect("spawn desktop entries backend");
+    head
+}
+
+/// The icon theme head: name lookups over the freedesktop icon dirs.
+///
+/// Desktop entries, as a launcher would use them:
+///
+/// ```rust,no_run
+/// use riode_toolkit_desktop::{use_desktop_entries, use_icon_theme};
+/// use std::{cell::RefCell, rc::Rc};
+///
+/// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+/// let apps = use_desktop_entries(runtime);
+///
+/// apps.all().get();                  // Vec<AppEntry>, no_display filtered out
+/// let firefox = apps.by_id("firefox");
+/// if let Some(entry) = firefox {
+///     entry.argv(&[]);               // the Exec line expanded to argv
+///     entry.action_argv("new-private-window", &[]);
+/// }
+///
+/// let icons = use_icon_theme("breeze-dark");
+/// icons.path("firefox");             // Option<PathBuf> for <img>
+/// ```
+pub fn use_icon_theme(name: &str) -> IconTheme {
+    use_icon_theme_at(PathBuf::from(ICONS_ROOT), name)
+}
+
+/// [`use_icon_theme`] with an explicit icons root (tests).
+pub fn use_icon_theme_at(icons_root: PathBuf, name: &str) -> IconTheme {
+    IconTheme::load(&icons_root, name)
+}

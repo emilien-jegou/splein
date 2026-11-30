@@ -1,0 +1,247 @@
+// Responsibility: The polkit flow — one auth request's reactive conversation.
+
+use crate::types::{AuthRequest, PolkitEvent, PolkitIdentity};
+use riode_core::reactive::{ReactiveRuntime, Signal};
+use riode_toolkit_auth::{PamConversation, PamResult};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// The per-request conversation head, modelled on quickshell's `AuthFlow`.
+/// The PAM conversation underneath restarts on failure (the quickshell rule:
+/// the user may retry until the authority cancels).
+#[derive(Clone)]
+pub struct AuthFlow {
+    /// The in-flight request, `None` while idle.
+    request: Signal<Option<AuthRequest>>,
+    /// Index into the request's identity list of the identity being authenticated.
+    selected: Signal<usize>,
+    /// Whether the conversation is waiting for user input.
+    response_required: Signal<bool>,
+    /// The prompt to show while `response_required` is true.
+    prompt: Signal<String>,
+    /// Whether typed input should be shown (false for passwords).
+    response_visible: Signal<bool>,
+    /// An extra message to show (errors and hints).
+    supplementary: Signal<String>,
+    /// Whether `supplementary` is an error rather than a hint.
+    supplementary_is_error: Signal<bool>,
+    /// Whether the request has finished (success, error, or cancellation).
+    is_completed: Signal<bool>,
+    /// Whether the conversation authenticated successfully.
+    is_successful: Signal<bool>,
+    /// Whether the request was cancelled (by the user or the authority).
+    is_cancelled: Signal<bool>,
+    /// Whether at least one attempt failed during this request.
+    failed: Signal<bool>,
+    /// The PAM conversation driving the session.
+    pub(crate) pam: PamConversation,
+}
+
+impl AuthFlow {
+    /// A fresh flow head: no request, idle PAM conversation.
+    pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
+        let pam = PamConversation::new(Rc::clone(&runtime));
+        fn fresh<T: Default + Clone>(runtime: &Rc<RefCell<ReactiveRuntime>>) -> Signal<T> {
+            Signal::new(Rc::clone(runtime), T::default())
+        }
+        let flow = Self {
+            request: fresh(&runtime),
+            selected: fresh(&runtime),
+            response_required: fresh(&runtime),
+            prompt: fresh(&runtime),
+            response_visible: fresh(&runtime),
+            supplementary: fresh(&runtime),
+            supplementary_is_error: fresh(&runtime),
+            is_completed: fresh(&runtime),
+            is_successful: fresh(&runtime),
+            is_cancelled: fresh(&runtime),
+            failed: fresh(&runtime),
+            pam,
+        };
+        // Route the PAM conversation's own signals into the flow surface.
+        {
+            let head = flow.clone();
+            flow.pam.message().watch(move |message| {
+                if let Some(message) = message {
+                    head.on_pam_message(&message);
+                }
+            });
+        }
+        {
+            let head = flow.clone();
+            flow.pam.result().watch(move |result| {
+                if let Some(result) = result {
+                    head.on_pam_result(*result);
+                }
+            });
+        }
+        flow
+    }
+
+    /// The in-flight authentication request, from `Begin` until it completes.
+    pub fn request(&self) -> Signal<Option<AuthRequest>> {
+        self.request
+    }
+
+    /// The identity the conversation authenticates as (defaults to the
+    /// first one the authority offered).
+    pub fn selected_identity(&self) -> Option<PolkitIdentity> {
+        self.request.get().as_ref().and_then(|request| {
+            request.identities.get(self.selected.get()).cloned()
+        })
+    }
+
+    /// Authenticates as a different identity (by index into the request's
+    /// list). Aborts the current conversation and starts a fresh session —
+    /// quickshell's rule: switching identity restarts the conversation.
+    pub fn select_identity(&self, index: usize) {
+        let Some(request) = self.request.get() else {
+            return;
+        };
+        if index >= request.identities.len() || index == self.selected.get() {
+            return;
+        }
+        self.selected.set(index);
+        self.pam.abort();
+        self.start_session();
+    }
+
+    /// Whether the conversation is waiting for user input.
+    pub fn response_required(&self) -> Signal<bool> {
+        self.response_required
+    }
+
+    /// The prompt to show while `response_required` is true.
+    pub fn prompt(&self) -> Signal<String> {
+        self.prompt
+    }
+
+    /// Whether the input should be shown as typed (false for passwords).
+    pub fn response_visible(&self) -> Signal<bool> {
+        self.response_visible
+    }
+
+    /// An extra message to show (errors and hints); see `supplementary_is_error`.
+    pub fn supplementary(&self) -> Signal<String> {
+        self.supplementary
+    }
+
+    /// Whether `supplementary` is an error (red text) rather than a hint.
+    pub fn supplementary_is_error(&self) -> Signal<bool> {
+        self.supplementary_is_error
+    }
+
+    /// Whether the request has finished (success, error, or cancellation).
+    pub fn is_completed(&self) -> Signal<bool> {
+        self.is_completed
+    }
+
+    /// Whether the conversation authenticated successfully.
+    pub fn is_successful(&self) -> Signal<bool> {
+        self.is_successful
+    }
+
+    /// Whether the request was cancelled (by the user or the authority).
+    pub fn is_cancelled(&self) -> Signal<bool> {
+        self.is_cancelled
+    }
+
+    /// Whether at least one attempt has failed during this request
+    /// (the session restarts, so failure does not complete the flow).
+    pub fn failed(&self) -> Signal<bool> {
+        self.failed
+    }
+
+    /// Applies one authority event. Runs on the reactive thread.
+    pub fn handle(&self, event: &PolkitEvent) {
+        match event {
+            PolkitEvent::Begin(request) => self.begin(request.clone()),
+            PolkitEvent::Cancel(_) => self.cancel(),
+        }
+    }
+
+    fn begin(&self, request: AuthRequest) {
+        self.request.set(Some(request));
+        self.selected.set(0);
+        self.is_completed.set(false);
+        self.is_successful.set(false);
+        self.is_cancelled.set(false);
+        self.failed.set(false);
+        self.start_session();
+    }
+
+    fn start_session(&self) {
+        let (user, config) = self.session_config();
+        self.pam.start(&config_dir(&config), &config, &user);
+    }
+
+    /// The user name and PAM config for the selected identity. PolKit's
+    /// default is the `polkit-1` PAM stack for the requesting user.
+    fn session_config(&self) -> (String, String) {
+        match self.selected_identity() {
+            Some(identity) => (identity.id, "polkit-1".to_string()),
+            None => ("root".to_string(), "polkit-1".to_string()),
+        }
+    }
+
+    /// A PAM prompt arrived: forward it to the UI surface.
+    pub fn on_pam_message(&self, message: &riode_toolkit_auth::PamMessage) {
+        if message.error {
+            self.supplementary.set(message.message.clone());
+            self.supplementary_is_error.set(true);
+            return;
+        }
+        self.response_required.set(true);
+        self.prompt.set(message.message.clone());
+        self.response_visible.set(message.echo);
+    }
+
+    /// The PAM conversation finished. `AuthFailed`/`MaxTries` restart the
+    /// session (retry-on-failure); everything else completes the flow.
+    pub fn on_pam_result(&self, result: PamResult) {
+        match result {
+            PamResult::Success => {
+                self.is_completed.set(true);
+                self.is_successful.set(true);
+            }
+            PamResult::AuthFailed | PamResult::MaxTries => {
+                self.failed.set(true);
+                self.response_required.set(false);
+                self.start_session();
+            }
+            PamResult::Aborted => self.cancel(),
+            PamResult::StartFailed | PamResult::PamError => {
+                self.failed.set(true);
+                self.is_completed.set(true);
+                self.supplementary.set("Authentication error".into());
+                self.supplementary_is_error.set(true);
+            }
+        }
+    }
+
+    /// The user submitted a response (typically a password).
+    pub fn submit(&self, value: &str) {
+        self.response_required.set(false);
+        self.pam.respond(value, true);
+    }
+
+    /// Cancelled — by the user or the authority.
+    pub fn cancel(&self) {
+        self.pam.abort();
+        self.is_cancelled.set(true);
+        self.is_completed.set(true);
+    }
+}
+
+/// The directory holding a PAM config, given the config name or path.
+fn config_dir(config: &str) -> String {
+    if config.contains('/') {
+        config.rsplit_once('/').map(|(dir, _)| dir.to_string()).unwrap_or_default()
+    } else {
+        "/etc/pam.d".to_string()
+    }
+}
+
+#[cfg(test)]
+#[path = "flow_tests.rs"]
+mod flow_tests;

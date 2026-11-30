@@ -32,8 +32,9 @@ pub struct CoreState {
     pub presence: LayoutPresence,
     /// Keys of the children this node last reconciled.
     ///
-    /// A node whose children come from reactive state is re-reconciled only when this
-    /// sequence actually differs, so an unchanged list costs one comparison per frame.
+    /// Informational baseline (presence/`<leaving>` bookkeeping reads it);
+    /// reconciliation itself runs on every segments rebuild — equal keys can
+    /// still carry changed static props, which only the rebuilt defs know.
     pub child_keys: Vec<Option<Key>>,
     /// Context values this node provides to its subtree: `(context id,
     /// erased signal reader)` pairs, nearest entry wins on lookup.
@@ -54,6 +55,24 @@ pub struct CoreState {
     /// Cleared on the node + ancestors whenever bindings, providers, or
     /// structure change (see `TreeArena::invalidate_static_up`).
     pub subtree_static: Option<bool>,
+    /// The exit run in flight, when presence is keeping this removed node
+    /// mounted. Set by reconciliation's Remove arm, advanced by the engine's
+    /// presence step, cleared when the node is purged.
+    pub leaving: Option<crate::dsl::presence::ExitRun>,
+    /// The enter run in flight, when the node declared `enter=` and mounted
+    /// fresh. Started at mount (with the stagger delay), advanced by the
+    /// engine's presence step, dropped when the axes land.
+    pub entering: Option<crate::dsl::presence::ExitRun>,
+    /// The removal contract this node was mounted under: `Wait` keeps the
+    /// leaver in flow until the exit lands, `Pop` takes it out of the child
+    /// order the moment removal is decided. Set at mount from the element's
+    /// presence-mode transport, read by reconciliation's Remove arm.
+    pub exit_mode: crate::dsl::presence::PresenceMode,
+    /// The leaving signal the presence container published for its subtree:
+    /// the engine's Remove arm sets it `true` the moment the exit run
+    /// starts. `None` — the common case — for nodes mounted without a
+    /// presence wrapper.
+    pub leave_signal: Option<crate::reactive::Signal<bool>>,
 }
 
 /// Opaque per-node state owned by a leaf implementation (cached layouts,

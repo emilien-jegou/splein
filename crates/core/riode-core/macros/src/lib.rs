@@ -6,6 +6,15 @@ use syn::parse::Parser;
 use syn::{parse_macro_input, ItemFn};
 
 mod engine;
+
+use engine::fmt as fmt_engine;
+
+/// Formats a template string with reactive holes, producing a computed value.
+#[proc_macro]
+pub fn use_format(input: TokenStream) -> TokenStream {
+    fmt_engine::format_impl_entry(input)
+}
+
 /// Marks a function as a component with reactive hook scope and typed props builder.
 #[proc_macro_attribute]
 pub fn component(attr: TokenStream, item: TokenStream) -> TokenStream {

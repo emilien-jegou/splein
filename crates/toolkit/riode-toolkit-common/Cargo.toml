@@ -1,0 +1,15 @@
+[package]
+name = "riode-toolkit-common"
+version = "0.1.0"
+edition = "2021"
+publish = true
+description = "Shared plumbing for riode toolkit hooks: reactive bridge, availability head, poll policy"
+license = "OSL-3.0"
+
+[dependencies]
+riode-core = { path = "../../core/riode-core", version = "0.2.0" }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

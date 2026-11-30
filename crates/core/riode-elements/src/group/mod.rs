@@ -102,6 +102,18 @@ pub struct GroupElement {
     pub y: Option<Prop<f32>>,
     conditional_x: Conditional<f32>,
     conditional_y: Conditional<f32>,
+    /// The element-level word that animates gated changes: when set, a
+    /// gate activating or deactivating follows the transition instead of
+    /// snapping (see `crate::anim::gate`).
+    transition: Option<riode_core::anim::Transition>,
+    /// The exit declaration consumed by presence: how this group animates
+    /// out when a presence container keeps it mounted for removal.
+    exit: Option<String>,
+    /// The enter declaration the engine plays on first mount.
+    enter: Option<String>,
+    /// The shared-element identity (§5.2): the id this holder records its
+    /// rect under, so a later holder of the same id springs from here.
+    layout_id: Option<String>,
     pub scroll: Option<crate::scroll::ScrollAxis>,
     pub scrollable: bool,
     pub overscroll: f32,
@@ -117,6 +129,34 @@ pub struct GroupElement {
     pub child_segments: Vec<ChildSegment>,
     prop_entries: Vec<GroupPropEntry>,
     exposed_attributes: Vec<ExposedAttribute>,
+}
+
+pub mod props;
+pub use props::GroupProps;
+// The literal form, spelled `g::props! { x: 100.0 }` — the macro namespace
+// alongside the module namespace, both named `props`.
+pub use crate::__riode_g_props as props;
+
+#[cfg(test)]
+#[path = "props_tests.rs"]
+mod props_tests;
+
+#[cfg(test)]
+#[path = "gate_tests.rs"]
+mod gate_tests;
+
+/// The typed props value for a `<g>`: build a bundle, spread it (`{..p}`).
+pub fn props() -> GroupProps {
+    GroupProps::new()
+}
+
+/// The literal form of [`props`]: `g::props! { x: 100.0, opacity: 0.5 }` is
+/// the builder chain spelled as pairs.
+#[macro_export]
+macro_rules! __riode_g_props {
+    ($($name:ident : $value:expr),* $(,)?) => {
+        $crate::g::props() $(.$name($value))*
+    };
 }
 
 pub fn group() -> GroupElement {
@@ -587,6 +627,36 @@ impl GroupElement {
     }
     /// Adds a conditional x-position assignment. Later active assignments win;
     /// when none are active, the ordinary x-position (or zero) is retained.
+    /// Sets how gated changes animate. A string reads as the transition
+    /// literal (`transition="spring snappy"`, `"ease-out 300ms"`).
+    pub fn transition(mut self, t: impl Into<riode_core::anim::Transition>) -> Self {
+        self.transition = Some(t.into());
+        self
+    }
+    /// Declares how this group animates out when removed under a presence
+    /// container — the exit grammar (`exit="opacity 0 y -20"`). The
+    /// transition is the element's `transition=` (or ease-out 200 ms). A
+    /// group with no `exit` leaves immediately.
+    pub fn exit(mut self, s: impl Into<String>) -> Self {
+        self.exit = Some(s.into());
+        self
+    }
+    /// Names this holder a shared element (§5.2): its rect is recorded under
+    /// `id` while mounted, and the next holder of the same id springs from
+    /// where it sat. Combine with `use_layout_id` on the mounting side.
+    pub fn layout_id(mut self, id: impl Into<String>) -> Self {
+        self.layout_id = Some(id.into());
+        self
+    }
+    /// How this group animates IN on first mount — the enter grammar
+    /// (`enter="opacity 0 y 20"`), the inverse of the exit: the axes glide
+    /// from the declared values to where the element sits. Timing words:
+    /// `ease <secs> <in|out|inout|linear?>` overrides this phase's
+    /// transition; `stagger <secs>` delays each child by index × secs.
+    pub fn enter(mut self, s: impl Into<String>) -> Self {
+        self.enter = Some(s.into());
+        self
+    }
     pub fn x_when(mut self, condition: impl Fn() -> bool + 'static, x: impl IntoProp<f32>) -> Self {
         self.conditional_x.push((Rc::new(condition), x.into_prop()));
         self
@@ -676,7 +746,33 @@ impl GroupElement {
             .any(|s| matches!(s, ChildSegment::Dynamic(_)))
     }
 
-    pub fn into_def(self) -> GroupDef {
+    pub fn into_def(mut self) -> GroupDef {
+        // The declared transition serves two consumers, in priority order:
+        // gated prop changes, then the exit. Whichever doesn't claim it gets
+        // the element's default (or the exit's).
+        let declared_transition = self.transition.take();
+        // The gated-transition routing: with `transition=` armed, each gated
+        // follower prop resolves through the animated layer instead of
+        // snapping. x and y are the surface the follower supports today
+        // (`ScalarTrack` is scalar); width/transform followers are future work.
+        if let Some(transition) = declared_transition {
+            if !self.conditional_x.is_empty() {
+                self.x = Some(riode_core::anim::gate::use_gated_transition(
+                    transition,
+                    self.x.take(),
+                    std::mem::take(&mut self.conditional_x),
+                    0.0,
+                ));
+            }
+            if !self.conditional_y.is_empty() {
+                self.y = Some(riode_core::anim::gate::use_gated_transition(
+                    transition,
+                    self.y.take(),
+                    std::mem::take(&mut self.conditional_y),
+                    0.0,
+                ));
+            }
+        }
         let has_dyn_kids = self.has_dynamic_segments();
         let visuals = self.resolve_visuals();
         let (static_paint, dyn_paint) = self.resolve_paint();
@@ -720,6 +816,23 @@ impl GroupElement {
             is_overlay: self.is_overlay,
             has_layer: self.has_layer,
             scrollable: self.scrollable,
+            exit: self.exit.take().and_then(|s| {
+                riode_core::dsl::presence::ExitDeclaration::parse(
+                    &s,
+                    declared_transition.unwrap_or_else(|| {
+                        riode_core::anim::Transition::ease(0.2, riode_core::anim::Ease::OutCubic)
+                    }),
+                )
+            }),
+            layout_id: self.layout_id.take(),
+            enter: self.enter.take().and_then(|s| {
+                riode_core::dsl::presence::ExitDeclaration::parse(
+                    &s,
+                    declared_transition.unwrap_or_else(|| {
+                        riode_core::anim::Transition::ease(0.3, riode_core::anim::Ease::OutCubic)
+                    }),
+                )
+            }),
             isolate_children: self.isolate_children,
             anchor: self.anchor,
             aspect_ratio: self.aspect_ratio,

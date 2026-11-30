@@ -18,6 +18,7 @@ blocks the commit. See `.agents/skills/riode-lint.md`.
 
 # Rules of Thumb
 - **Hard 250 Code-Line Limit:** A file over 250 code lines is a sign of unclean procedural code. Blank lines, `//` comments, and `///`/`//!` doc comments are excluded.
+- **Doc Comments Never Count Toward the Limit:** `///`/`//!` doc comments are documentation, not code — they never count toward the 250 code-line budget, no matter how many a file accumulates. Document every exported item (`pub fn`, `pub struct`, `pub enum`, `pub trait`, `pub const`, `pub mod`); a bare `pub` item without a doc comment is a lint failure, not a style preference. Split a file because its *code* outgrew 250 lines, never because its documentation did.
 - **Analyze Before Splitting:** Split the code before proposing any workaround. Before dividing the code into files, analyze the domain model carefully.
 - **Single Responsibility Header:** Every single source file **must** start with a one-line comment stating its single responsibility:
   ```rust

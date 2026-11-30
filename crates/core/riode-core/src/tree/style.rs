@@ -68,6 +68,15 @@ pub struct NodeStyle {
     /// Declared on the node rather than derived by the client: hit testing lives here, and a
     /// client-side re-implementation would drift from clipping, transforms and stacking.
     pub cursor: Option<CursorIcon>,
+    /// The enter declaration the engine plays when this node mounts.
+    pub enter: Option<crate::dsl::presence::ExitDeclaration>,
+    /// The shared-element identity (§5.2): while this node is mounted, its
+    /// absolute rect is recorded under this id, so the next holder of the id
+    /// can spring from where it sat.
+    pub layout_id: Option<String>,
+    /// The exit declaration presence honours when this node is removed.
+    /// `None` — the default — purges the node immediately.
+    pub exit: Option<crate::dsl::presence::ExitDeclaration>,
 }
 
 impl Default for NodeStyle {
@@ -98,6 +107,9 @@ impl Default for NodeStyle {
             aspect_ratio: None,
             hit_test: HitTest::Auto,
             cursor: None,
+            layout_id: None,
+            enter: None,
+            exit: None,
         }
     }
 }

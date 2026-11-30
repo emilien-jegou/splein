@@ -10,7 +10,7 @@ seconds what a paragraph of description argues for two minutes.
 
 Two sections go deeper than the list. **§10** is the other half of the question: *where
 each item lands*, and whether the plan keeps `riode-core` as lean as it is today — with
-the five things currently on the wrong side of a crate boundary and the six rules that
+the five things currently on the wrong side of a crate boundary and the seven rules that
 keep them from coming back. **§11** is the one item that changes who owns a value:
 `@hovered`/`@pressed`/`@focused` as engine-owned state an editor can enumerate, which is a
 different thing from a prop and needs its own staging — and where the elegant answer turned
@@ -18,7 +18,13 @@ out to be *no new table at all*.
 
 Companion documents: `.agents/dsl.md` (how it behaves today), `html-gap.md` (parity
 gaps with a proposed spelling each), `dsl-shorthands.md` (the string form every
-concept should get, and why `surface` becomes `material` rather than disappearing).
+concept should get, and why `fill` absorbs the `surface` slot rather than `material`
+being introduced as a third name for it).
+
+The plan applies seven rules rather than listing wishes (§0.1), and every example is
+written the way `examples/` writes it: a literal takes no braces (`w=240`,
+`fill=0x101014`), a value that has a grammar is a string (`fill="#18181BCC"`), and a
+Rust constructor appears only where the DSL has no spelling for the thing yet.
 
 ---
 
@@ -32,7 +38,7 @@ new authoring mode asks you to relearn what a tag is.
 | :--- | :--- | :--- | :--- |
 | **0** | the engine quietly does the wrong thing | anyone who hit it, silently | none: behaviour only becomes *correct*, or loud |
 | **1** | additive prop, engine support already there | nobody unless they opt in | none: existing views are untouched |
-| **2** | alias: additive, but the old name stops being taught | anyone reading new docs | none at compile, some at review |
+| **2** | a rename: the old word is removed in the same change | whoever wrote the old word | none: the compiler names every site |
 | **3** | new engine state or a new concept on an existing element | anyone writing interaction | low: new surface, no removed surface |
 | **4** | a new element or subsystem | anyone building a real app | medium: new code paths, new tests |
 | **5** | the shape of the API changes | everyone, at the next touch | high: renames, grammars, a new meaning for a tag |
@@ -41,6 +47,32 @@ new authoring mode asks you to relearn what a tag is.
 The tiers are also a shipping order: 0 and 1 can land in a week without breaking a
 single example, and each one makes the next tier cheaper to argue about.
 
+Why a rename is tier 2 and not tier 5, despite breaking every view: **the compiler performs
+the migration.** A removed prop fails at every call site with a name, and the fix is a
+mechanical edit. A tier-5 item changes what an existing spelling *means*, which no compiler
+can find — that is the expensive kind of break, and it belongs at the bottom.
+
+### 0.1 The rules every item obeys
+
+This is not a list of wishes. Almost every item below is one of seven rules applied to one
+prop, and naming the rules is what stops the document from reading like thirty unrelated
+opinions.
+
+| Rule | What it means | Where it bites |
+| :--- | :--- | :--- |
+| **A value, not a constructor** | if a prop needs a type name, a `::new` and a bracket to say one thing, it has no spelling | T0.1–T0.3, T1.8, T1.18, T5.1, T5.2 |
+| **One prop per visual concept** | the phase a paint lands in is the pipeline's business, not the author's | T0.5, T5.1 |
+| **One prop per axis** | a prop that changes layout *and* paint at once is read wrong, always | T0.6, T1.9, T5.4 |
+| **CSS already named it** | where CSS has a word for the concept, that word is the answer: `outline`, `justify`/`items`, `gap`, `position` | T1.8, T2.1, T2.2, T5.4 |
+| **A literal is a literal** | `fill="#F00"` and `w=240` need no braces; braces are for expressions | every example below |
+| **Alias an opaque name; remove a lying one** | `surface` teaches nothing, `align_h` teaches something false. An alias keeps a wrong mental model alive in code that still compiles; a removal forces the fix at a compile error | T2.1, T2.3, T5.1 |
+| **A grammar parses; a function computes** | a string form earns its place when the value is a constant a designer pastes. A value that is computed, bounded or live is a Rust function returning the prop value — never a grammar that evaluates | T1.19, and the `calc()` refusal in §9 |
+
+An eighth rule is about the build: **a mistake is a warning and a loud fallback in dev, never
+a blocking error.** A build that stops on a mistyped asset path costs a full recompile of
+the view crate; a magenta box in the corner costs a glance. Nothing in this plan adds a
+compile error to a correct-looking view.
+
 ---
 
 ## 1. Diagnosis
@@ -48,15 +80,22 @@ single example, and each one makes the next tier cheaper to argue about.
 Three separate problems, often mistaken for one:
 
 **(a) Names that lie.** `align_h`/`align_v` are main/cross, not horizontal/
-vertical. `gap_x`/`gap_y` are main/cross. `x`/`y` are a translate on `<g>` and a
-silently-dropped offset on leaves. `visible={false}` removes the space. `fold`
-means "fill without a floor". Every one of these is a sentence the docs have to
+vertical — and `PhysAlign` accepts `between` for both, silently resolving to `start` on the
+axis where it means nothing. `gap_x`/`gap_y` are main/cross. `x`/`y` are a translate on `<g>` and a
+silently-dropped offset on leaves. `visible={false}` removes the space.
+`fold` means "fill without a floor". `underlay`/`surface`/`after_children` are
+pipeline phase names where the reader expects a thing they can see. Every one of
+these is a sentence the docs have to
 spend to undo an impression the name created.
 
 **(b) Silent divergences.** Row default, `fit` default, no clipping, absolute
 against the direct parent, margins-as-insets, min-content shrink floors. None is
 wrong; all are invisible until they bite. Docs can fix the surprise, not the
-underlying need to read a manual.
+underlying need to read a manual. Three of these are not surprises but outright
+lies, and they are the first three Tier 0 items: a colour literal that drops its
+alpha, a shadow string that parses to zero, a gradient that paints one stop. A
+fourth is worse — `layout_presence="placeholder"` is accepted, documented, and
+**does nothing at all** (T0.6).
 
 **(c) One-way surface.** You can express things in CSS that have no spelling here,
 and the absence is not discoverable: no `min_w`, no grow weights, no per-leaf
@@ -84,7 +123,18 @@ a lying name sends them to the docs once.
 | Logical px everywhere | one DPR conversion at the window | nothing | DPR bugs in every shader |
 
 `align_h`/`align_v` sit awkwardly between "deliberate" and "accidental": the model
-(main/cross) is deliberate, the *names* are not.
+(main/cross) is deliberate, the *names* are not — and because the names are the only way to
+reach the model, T2.1 replaces rather than aliases them.
+
+"Paint slots, not a box model" needs one qualification, because the plan changes half of
+it. The **pipeline** keeps its phases — `underlay`, `surface`, `after_children`,
+`composite`, `mask` are what makes AA-free borders and glass cheap. Those phase *names*
+should never have been attributes. `riode-primitives/src/props.rs` already has the right
+mechanism: a named prop declares its phase and its order
+(`#[prop(name = stroke, order = 900)]` → `after_children`), and inserts itself. So the
+slots stay and the slot-named attributes go (T5.1). Same distinction as `Pass`/`Chain`
+being core vocabulary while `Fill` is not: the machinery is deliberate, the vocabulary it
+leaked into the DSL is not.
 
 ---
 
@@ -94,23 +144,37 @@ Nothing here adds a prop. Each is a case where the engine accepts something and 
 something other than what it says, which is the only failure mode a UI DSL cannot
 afford: it costs a debugging session and produces no error.
 
-#### T0.1 `Color::from(u32)` must not drop alpha
+#### T0.1 A colour literal must not drop its alpha
 
 ```rust
 #[component]
 fn Scrim() -> impl IntoElement {
     view! {
         // today: opaque rgb(0x18, 0x1B, 0xCC) — the CC is read as BLUE, not alpha
-        <g absolute w="fill" h="fill" fill={0x18181BCC} />
-        // workaround, and the only one: a string
+        <g absolute w="fill" h="fill" fill=0x18181BCC />
+        // the spelling that works, and the only one the guide should teach
         <g absolute w="fill" h="fill" fill="#18181BCC" />
     }
 }
 ```
 
-Eight hex digits read as though alpha were included and then throw it away. Either
-honour `0xRRGGBBAA` in `From<u32>`, or make an 8-digit integer a compile error whose
-message names `"#rrggbbaa"`. The second is cheaper and honest.
+`view!` sends a *string* through the compile-time colour grammar, which understands
+`#RRGGBB` and `#RRGGBBAA` and keeps the alpha; every other expression goes to the setter
+as a plain `Color`, and `Color::hex` reads the low 24 bits and hard-codes `a = 1.0`. So
+alpha cannot be written as an integer at all. `examples/images-demo/view.rs:33` writes
+exactly the first line, today, and gets a blue scrim.
+
+The fix is one screen in `macros/src/engine/prop_value.rs`: when a colour prop receives an
+integer literal above `0xFFFFFF`, refuse it at compile time — *"8-digit hex colours are
+written as a string: `fill="#18181BCC"`"*. Values up to `0xFFFFFF` are unambiguous and
+keep working, so the forty-odd `fill=0x101014` call sites in `examples/` are untouched, and
+`Color::from(u32)` stays a low-level API for code, not for attributes. The lie is in the
+attribute, so the attribute is where it gets caught.
+
+Two conventions fall out and are applied to every example in this document: **a literal
+takes no braces** (`w=240`, not `w=240` — `examples/` already writes it this way, braces
+are for expressions), and **the guide teaches the string form only**, because a string is
+the one spelling that can also carry a named colour and a gradient (T5.2).
 
 #### T0.2 `Shadow::from("0 4px 12px …")` must strip units
 
@@ -118,34 +182,39 @@ message names `"#rrggbbaa"`. The second is cheaper and honest.
 #[component]
 fn Card() -> impl IntoElement {
     view! {
-        // today: every dimension parses to 0.0, so this draws a hard edge
-        <g w={240} h={120} underlay={Shadow::from("0 8px 24px 0 #00000040")} />
+        // today: every dimension parses to 0.0 — `8px` is not a number — so this draws a hard edge
+        <g w=240 h=120 underlay={Shadow::from("0 8px 24px 0 #00000040")} />
         // the form that works today, because there are no units to strip
-        <g w={240} h={120} underlay={Shadow::from("0 8 24 0 #00000040")} />
+        <g w=240 h=120 underlay={Shadow::from("0 8 24 0 #00000040")} />
     }
 }
 ```
 
-A CSS-shaped string is what everyone writes first; it must either work or fail. Strip
-`px`, and reject the string when it cannot be parsed rather than silently flattening
-the shadow.
+A CSS-shaped string is what everyone writes first; it must either work or fail. Today it
+does neither: `Shadow::from_str` splits on whitespace and commas and then `unwrap_or(0.0)`
+each token, so `8px` and `24px` both become `0.0` and the shadow collapses to a hard edge
+with no blur — and `From<&str>` swallows a total parse failure into
+`Shadow::elevation(0.0)`, i.e. no shadow.
 
-#### T0.3 `Fill::linear_gradient` must paint its stops
+Strip `px` (and accept `em` as px with a warning), and stop partially parsing: a token
+that is not a number after unit stripping is a loud dev failure — panic in debug, no
+shadow in release — never a silent zero.
 
-```rust
-#[component]
-fn Panel() -> impl IntoElement {
-    view! {
-        // today: paints ONE flat colour — the first stop — and drops the rest
-        <g w="fill" h={160}
-           surface={[Fill::linear_gradient(90.0, [(0.0, 0x101014), (1.0, 0x1C1C22)])]} />
-    }
-}
-```
+The spelling this is working toward is `shadow="0 8 24 0 #00000040"`, same string, no
+wrapper: T5.1. So this item is the parser half of that, and it is worth doing first
+because it is where the wrong answer currently lives.
 
-The signature already takes an angle and a stop list, so the API is not in question;
-the shader currently collapses it to `stops.next()`. A gradient that renders as a
-solid is worse than no gradient function at all, because the call site looks right.
+#### T0.3 `Fill::linear_gradient` must paint its stops — **DONE**
+
+Landed as `Gradient::linear(angle, stops)` (`primitives/fill/gradient.rs`): up to
+`MAX_STOPS` (8) sorted stops, all written to uniform lanes; naga tests assert both stops
+reach the shader. The old `Fill::linear_gradient` the "today" example named is deleted —
+that example no longer compiles and is kept only as the record of why the item existed
+(a gradient that rendered as one flat colour, because the shader collapsed it to
+`stops.next()`).
+
+What remains of this item is only the string grammar half, which belongs to **T5.2**
+(`fill="linear-gradient(90deg, #101014, #1C1C22)"`) and waits there.
 
 #### T0.4 Spacing: zero means "unset", and declaration order decides
 
@@ -153,9 +222,9 @@ solid is worse than no gradient function at all, because the call site looks rig
 #[component]
 fn Field() -> impl IntoElement {
     view! {
-        // today: 16 on all four sides. px={0} is not a value, it is "no value"
-        <g p={16} px={0} clip>
-            <text s={14}>"the input never reaches the edge"</text>
+        // today: 16 on all four sides. px=0 is not a value, it is "no value"
+        <g p=16 px=0 clip>
+            <text s=14>"the input never reaches the edge"</text>
         </g>
     }
 }
@@ -163,52 +232,107 @@ fn Field() -> impl IntoElement {
 
 `Padding::merged` keeps the receiver wherever the incoming side is `0.0`, so a zero can
 never win, and the *last non-zero* value wins by write order rather than by specificity
-(side > axis > all). Fix by carrying "specified" alongside the value, so `px={0}` is
+(side > axis > all). Fix by carrying "specified" alongside the value, so `px=0` is
 expressible and precedence matches what a CSS developer predicts.
 
 Two related facts worth a doc line while in here: padding sits inside the box, but the
-clip is at the border box, so padding never buys a gutter against a clip edge.
+clip is at the border box, so padding never buys a gutter against a clip edge. And the
+one-argument form is already CSS: `p="10 20"` is top/bottom then left/right, up to four
+values, parsed at compile time (`value_parser/layout.rs`) — that grammar is the precedent
+T5.2 reuses for `gap` and `stroke`.
 
-#### T0.5 Two spellings for one slot: say which wins
+#### T0.5 `fill` and `surface` are the same slot: there must be one of them
 
 ```rust
 #[component]
 fn Badge() -> impl IntoElement {
     view! {
-        // both go to the surface chain; fill is appended after surface, so fill is on top
-        <g surface={[Fill::solid(0x22C55E)]} fill={0x16A34A} rounded={999} p={4}>
-            <text s={11}>"new"</text>
+        // both append to the surface chain; `fill` is applied after `surface`, so it is on top
+        <g surface={[Fill::solid(0x22C55E)]} fill=0x16A34A rounded=999 p=4>
+            <text s=11>"new"</text>
         </g>
     }
 }
 ```
 
-Deliberate — the spellings are sugar for the same slot — but undocumented, so a reader
-cannot predict the order. One table in `.agents/dsl.md` §5.1 settles `fill`/`surface`,
-`stroke`/`after_children`, `rounded`/`squircle`/`superellipse`. No code.
+Two names, one slot. NB (mechanism corrected): the interaction is no longer "which
+setter ran last" inside one list — `fill` landed as a sorted **named prop**
+(`#[prop(name = fill, order = 100, ctor = solid, args = Color)]`, `Fill::apply_group`
+appends to `paint.surface`), while `surface` is a direct builder field
+(`group/mod.rs`); the winner is now decided between prop order and attribute position,
+which is still invisible to the reader. Documenting it would be documenting an accident.
 
-#### T0.6 Three ways to hide: put the triage first
+The answer is not a table. It is **T5.1**: `fill` becomes the single prop for "what paints
+this surface", accepting a colour *or* a gradient *or* a named stage, and
+`surface`/`underlay`/`after_children`/`composite` stop being taught on `<g>`. Until that
+lands, one row in `.agents/dsl.md` §5.1 states the order, and every example in this
+document uses `fill` alone.
+
+#### T0.6 Three ways to hide, and one of them does nothing — **MOSTLY DONE, folded into T1.9/T5.4**
+
+Status: `Placeholder` is deleted; `foundation/presence.rs` is two-valued
+(`Present`/`Absent`); `visible` is the independent paint fact (`NodeStyle.visible`,
+`contributes_paint()` in `tree/node.rs`, read by the compile cull and the hit chain).
+The item's findings about `layout_presence="placeholder"` describe a deleted API. The one
+open piece — a `display="none"`-style spelling for the footprint reading — is **T5.4**'s
+item, not this one. Kept as the record of the bug.
 
 ```rust
 #[component]
 fn Tabs() -> impl IntoElement {
     let editing = use_signal(false);
     view! {
-        // keeps the node, keeps the space, paints nothing
+        // today: a NO-OP. The box lays out and paints exactly like the default
         <g layout_presence="placeholder" />
-        // keeps the node, gives the space back
+        // today: no footprint, and therefore nothing to paint — the box is measured to 0x0
         <g visible={false} />
         // destroys the node and its state
         <if {editing.get()}>
-            <text s={13}>"editing"</text>
+            <text s=13>"editing"</text>
         </if>
     }
 }
 ```
 
-All three are needed; the problem is that the guide explains them in three places and
-the reader meets them in the wrong order. Make the triage table the first answer.
-No code.
+Four findings from the code, and the first two contradict the guide:
+
+1. **`layout_presence="placeholder"` is unread.** `LayoutPresence::Placeholder` exists, is
+   reachable from a literal grammar (`group/syntax/flow.rs`), and is consulted by exactly
+   one predicate — `occupies_space()`, which answers `true` for both `Present` and
+   `Placeholder`. No paint, scene or pipeline path looks at presence at all. So the
+   attribute is accepted, documented in `.agents/dsl.md` §3.9 as "draws nothing", and
+   changes nothing. That row is wrong and gets corrected with this item.
+2. **`visible={false}` sets `Absent`, which is one thing with two effects.** It removes the
+   footprint, and because the box is measured away its subtree never gets a rect, so it
+   also stops painting. The name covers the second effect and not the first.
+3. **`layout_presence="hidden"` is a third spelling whose value means *absent*** — the
+   opposite of what `hidden` means in CSS.
+4. **Even `Placeholder`'s own doc comment describes something the solver cannot do.** It
+   reads *"holds its footprint while its visuals are rendered elsewhere"* — which reads as
+   the useful thing: an element placed out of flow whose size still counts towards its
+   parent. The layout engine cannot produce that either: `classify_children`,
+   `measure_group_intrinsic` and `compute_min_size` all test `is_absolute` *first*, so an
+   absolute child is dropped from every measurement before presence is consulted, and
+   `place_absolute` runs after the content box is already decided. The value therefore has
+   two coherent readings and implements neither.
+
+So the value has two documented meanings, one plausible user reading, and no
+implementation of any of them — which is what a field carrying two facts looks like from
+the outside. The cause is structural, not a missing prop: **`LayoutPresence` is a layout
+enum trying to carry a paint fact.** The fix is a deletion plus two homes, not an
+addition:
+
+| want | today | after T1.9 + T5.4 |
+| :--- | :--- | :--- |
+| paints, occupies space | default | default |
+| **paints nothing, keeps its space** | **impossible** | `visible={false}` — the word finally means it |
+| paints nothing, no space | `visible={false}` | `display="none"` |
+| no node, no state | `<if>` | `<if>` |
+
+`LayoutPresence` keeps the one question it answers honestly — does this box take space —
+loses `Placeholder`, and stops being the home of a paint decision. T1.9 is two lines in
+the paint walk; T5.4 names the two axes with CSS's own two props (`display`, `position`).
+No `hidden`, no `placeholder`, no third value anywhere.
 
 #### T0.7 `w={320}` is a desire, not a floor
 
@@ -217,7 +341,7 @@ No code.
 fn Sidebar() -> impl IntoElement {
     view! {
         // today: 320 is what it ASKS for; in a cramped row it shrinks to min-content
-        <g w={320} shrink={0} />
+        <g w=320 shrink=0 />
         // until shrink exists, the only honest way to hold the width is to not be in the row
     }
 }
@@ -226,34 +350,50 @@ fn Sidebar() -> impl IntoElement {
 Not fixable by naming: a fixed size that ignores content is the wrong default for a
 content-driven engine. Fixed by T1.1/T1.3 plus one honest sentence in the guide.
 
-#### T0.8 A missing asset must not pass silently
+#### T0.8 A missing asset is a warning and a magenta box, never an error
 
 ```rust
 #[component]
 fn Logo() -> impl IntoElement {
     view! {
-        // today: a compile WARNING and a transparent placeholder sized 0x0
-        <svg src="assets/logo.svgg" w={24} h={24} />
+        // today: a compile WARNING and a fully transparent box at the size you asked for
+        <svg src="assets/logo.svgg" w=24 h=24 />
+        // proposed: the same warning, plus a magenta box at the same size, in dev only
     }
 }
 ```
 
-The typo costs a rebuild and shows nothing. Make it an error, or make the placeholder
-a visible magenta box so it cannot survive a screenshot review. Error is better: the
-macro already knows the file is absent.
+The typo costs a rebuild and then shows nothing: `placeholder()` in `preshape/image.rs`
+already builds a transparent source at `fit_within((1,1), (w, h))`, so the box is exactly
+the size you asked for and completely invisible. You notice it in a screenshot review or
+not at all.
 
-#### T0.9 `scrollable={true}` alone scrolls nothing
+The instinct is to make it a compile error. Resist it: a blocking error on a path typo
+stops the build for something fixed in one keystroke, and the whole view crate recompiles
+to find out. This is the one place the DSL should be loud rather than strict.
+
+So: keep the `warn` that `preshape/image.rs` and `preshape/svg.rs` already emit, and change
+the fallback from a transparent source to an opaque magenta one, behind
+`cfg!(debug_assertions)` — a release binary keeps the invisible placeholder so debug paint
+can never ship. The size is already right, so this is a one-line change plus the colour.
+
+The same principle is already true, and is worth one line of the guide rather than any
+work: **fonts are loaded at runtime** (`load_font_file` returns `io::Result`), so a missing
+font file is a loggable result, never a compile error. `src=` is the only build-time
+resolution in the DSL.
+
+#### T0.9 `scrollable` alone scrolls nothing
 
 ```rust
 #[component]
 fn List() -> impl IntoElement {
     view! {
         // today: compiles, looks like it scrolls, and does nothing
-        <g w="fill" h={320} clip scrollable>
+        <g w="fill" h=320 clip scrollable>
             <g col>{/* rows */}</g>
         </g>
         // scroll="vertical" is the prop that actually sets clip + viewport + direction
-        <g w="fill" h={320} scroll="vertical">
+        <g w="fill" h=320 scroll="vertical">
             <g col>{/* rows */}</g>
         </g>
     }
@@ -268,10 +408,17 @@ it imply the rest, or reject it without `clip` and point at `scroll=`.
 
 ## 4. Tier 1 — additive props: nothing you write today changes
 
-Each of these is a prop over an engine capability that already works. No existing view
-compiles differently, and no existing view renders differently. This is the tier to
-ship first, because it is where "unsupported" turns into "supported" at the lowest
-price.
+Each of these is a prop over an engine capability that already works, or one predicate
+away from working. No existing view compiles differently. This is the tier to ship first,
+because it is where "unsupported" turns into "supported" at the lowest price, and because
+five of the items are things the engine already has and nothing can reach: `shrink`'s field,
+`OutsetStroke`, `TextConfig::variations`, `LeafProps::x`, `AppConfig::fullscreen`.
+
+Two items deserve naming as the cheap end of the tier: **T1.8** is a re-export plus a
+grammar over a stage that already renders, and **T1.9** is two lines beside a cull the
+compiler already performs. One item is the exception to "nothing you write changes": T1.9
+makes `visible` mean paint, so a view using it as `display: none` gains a gap — two sites
+in `examples/`, and it is the only reason this tier needs a release note.
 
 #### T1.1 `shrink={0}` — a child that refuses to give way
 
@@ -279,12 +426,12 @@ price.
 #[component]
 fn Toolbar() -> impl IntoElement {
     view! {
-        <g row w="fill" gap={8} p={12}>
-            <g shrink={0} w={180} fill="#1C1C22" p={8}>
-                <text s={13}>"project name, never truncated"</text>
+        <g row w="fill" gap=8 p=12>
+            <g shrink=0 w=180 fill="#1C1C22" p=8>
+                <text s=13>"project name, never truncated"</text>
             </g>
-            <g w="fill" fill="#15151A" p={8}>
-                <text s={13} overflow="ellipsis">"the long description"</text>
+            <g w="fill" fill="#15151A" p=8>
+                <text s=13 overflow="ellipsis">"the long description"</text>
             </g>
         </g>
     }
@@ -303,9 +450,9 @@ missing. Without it, the only way to protect a width is to take the box out of t
 fn SplitPane() -> impl IntoElement {
     view! {
         <g row w="fill" h="fill">
-            <g grow={2} h="fill" fill="#101014" />
-            <g w={1} h="fill" fill="#27272A" />
-            <g grow={1} h="fill" fill="#15151A" />
+            <g grow=2 h="fill" fill="#101014" />
+            <g w=1 h="fill" fill="#27272A" />
+            <g grow=1 h="fill" fill="#15151A" />
         </g>
     }
 }
@@ -321,19 +468,27 @@ child gets exactly the same share, so a 70/30 pane is impossible. Weighted split
 #[component]
 fn Article() -> impl IntoElement {
     view! {
-        <g w="fill" col align_v="center" p={24}>
-            <g w="fill" max_w={600} min_w={280} col gap={12}>
-                <text s={15} lh="1.5">"reads at 600, keeps shrinking below 600"</text>
+        <g w="fill" col items="center" p=24>
+            <g w="fill" max_w=600 min_w=280 col gap=12>
+                <text s=15 lh="1.5">"reads at 600, keeps shrinking below 600"</text>
             </g>
         </g>
     }
 }
 ```
 
-**Today** there is no cap: `w={600}` is a request that neither shrinks nor grows, and
+**Today** there is no cap: `w=600` is a request that neither shrinks nor grows, and
 `w="fill"` has no ceiling. This is the single most-requested parity item and the only
 way to write the most ordinary page in the world. **Cost** four `NodeStyle` fields and
 a clamp after desired size, before shrink; min wins over max. **Breaking** no.
+
+NB (premise corrected by the landing): the setters take **plain values** —
+`pub fn min_w(mut self, px: impl Px)` (`group/shorthands.rs`), and `Px` is implemented
+for numbers only, so `min_w={sig}` **cannot type-check**; the item's original
+"the props are the live spelling" premise is false. A bound that moves does not live on
+`min_w`: it rides `clamp()` through `w`/`h`, where `IntoProp<Sizing>` is implemented for
+`Signal<f32>`/`Computed<f32>` (T1.19). Static bounds are props; live bounds are one
+`Sizing` value.
 
 #### T1.4 `ls` — letter-spacing
 
@@ -341,31 +496,60 @@ a clamp after desired size, before shrink; min wins over max. **Breaking** no.
 #[component]
 fn Wordmark() -> impl IntoElement {
     view! {
-        <text s={12} weight={700} ls={1.6} color="#E4E4E7">"R I O D E"</text>
+        <text s=12 weight=700 ls=1.6 color="#E4E4E7">"R I O D E"</text>
     }
 }
 ```
 
 **Today** `TextConfig::letter_spacing` exists and `shape.rs` already applies it through
-Parley — there is simply no prop and no literal parser. Accept `ls={1.6}` and
+Parley — there is simply no prop and no literal parser. Accept `ls=1.6` and
 `ls="0.05em"`. **Breaking** no.
 
-#### T1.5 `italic` and `variations` — the rest of the font
+#### T1.5 `italic`, `variations`, `features` — the rest of the font
 
 ```rust
 #[component]
 fn Quote() -> impl IntoElement {
     view! {
-        <text s={17} italic lh="1.5" color="#A1A1AA">"quoted"</text>
-        <text s={28} weight={300} variations="opsz 32, wght 320">"display"</text>
+        <text s=17 italic lh="1.5" color="#A1A1AA">"quoted"</text>
+        <text s=15 decoration="underline">"a link"</text>
+        <text s=28 weight=300 variations="opsz 32, wght 320">"display"</text>
+        <text s=13 features="ss01, tnum">"tabular figures"</text>
     }
 }
 ```
 
-**Today** `TextConfig.style: FontStyle` and `TextConfig.variations: Vec<FontVariation>`
-are both passed straight into shaping; nothing exposes them. Italic needs an italic
-face loaded with `load_font` — Parley picks the face, so the prop selects, it does not
-slant. **Breaking** no.
+**Today** `TextConfig.style: FontStyle`, `TextConfig.variations: Vec<FontVariation>` and
+`TextConfig.decoration: TextDecoration` are all passed straight into shaping — the
+`decoration="underline line-through overline"` prop already exists
+(`text/syntax.rs`, a `flags` grammar), and `italic`/`variations` have no prop at all.
+Italic needs an italic face loaded with `load_font` — Parley picks the face, so the prop
+selects, it does not slant. `features` (`ss01`, `tnum`, ligatures) is CSS
+`font-feature-settings` and has no field yet. **Breaking** no.
+
+**The one member of this family that is not a pass-through: `uppercase`.** CSS
+`text-transform: uppercase | capitalize | lowercase` has the shape of everything above —
+one axis, one enum, CSS's name — and it is the only one that changes the *glyph run*. Case
+mapping can change the character count (`ß` → `SS`), so a selection or caret offset that
+`content()` owns in source bytes stops matching the shaped run. If Parley exposes a case
+feature it is a fourth field and this is free; if it does not, the leaf shapes a transformed
+copy while keeping the original offsets, which is a mapping table, not a prop. **Verify
+before promising it**: `selection`/caret correctness is the gate, not the glyphs.
+
+**Why not one `font="italic underline ss01"` prop.** It is tempting — it reads like a
+CSS `font` shorthand, and it collapses four names into one — and it is wrong here, for
+three reasons:
+
+| Reason | Detail |
+| :--- | :--- |
+| The axes are independent | style, decoration and OpenType features are three CSS properties (`font-style`, `text-decoration`, `font-feature-settings`) with three value types. One bundle means three parsers anyway, sharing a tokenizer |
+| A bundle cannot be live per axis | `italic={sig}` is a `Prop<FontStyle>`; a string prop can only be recomputed as a whole, so toggling italic would re-parse decoration and features too |
+| It reads as its opposite | `decoration` already exists and is already CSS-named; renaming a working prop to a union slot is churn for a shorter line |
+
+The `font-italic`-style prefix idea lands in the same place: those prefixes are Tailwind
+utility *class* names, invented because CSS has no prop-per-utility authoring surface.
+This DSL already has one prop per axis, so a prefix adds a parsing convention to save no
+keystrokes. Use the axe names.
 
 #### T1.6 `tint=` — a picture that takes the theme colour
 
@@ -373,10 +557,10 @@ slant. **Breaking** no.
 #[component]
 fn NavItem(hovered: Signal<bool>) -> impl IntoElement {
     view! {
-        <g row gap={8} align_v="center">
-            <svg src="assets/icon-home.svg" w={18} h={18}
+        <g row gap=8 items="center">
+            <svg src="assets/icon-home.svg" w=18 h=18
                  tint={hovered.map(|h| if h { 0xF4F4F5 } else { 0x9CA3AF })} />
-            <text s={14}>"Home"</text>
+            <text s=14>"Home"</text>
         </g>
     }
 }
@@ -388,45 +572,76 @@ it. This is the difference between "icons are files in one colour" and "icons ar
 content". A multiply tint suits a white-on-transparent icon; anything else wants an
 alpha-as-coverage mode, which is the second half of the same work. **Breaking** no.
 
-#### T1.7 Leaf `rounded` / `shape` / `clip` — an avatar can be a circle
+#### T1.7 Leaf `rounded` / `shape` / `clip` / `opacity` — an avatar can be a circle
 
 ```rust
 #[component]
 fn Avatar(name: String) -> impl IntoElement {
     view! {
-        <g row gap={10} align_v="center">
-            <img src="assets/me.jpg" w={36} h={36} rounded={999} />
-            <svg src="assets/logo.svg" w={28} h={28} rounded={8} />
-            <text s={13} clip max_lines={1} overflow="ellipsis">"a long label"</text>
+        <g row gap=10 items="center">
+            <img src="assets/me.jpg" w=36 h=36 rounded=999 />
+            <svg src="assets/logo.svg" w=28 h=28 rounded=8 />
+            <text s=13 clip max_lines=1 overflow="ellipsis">"a long label"</text>
+            // a faded picture: today `<g opacity={0.5}><img …/></g>` — a box and a layer per image
+            <img src="assets/old.jpg" w=36 h=36 rounded=999 opacity=0.5 />
         </g>
     }
 }
 ```
 
-**Today** a leaf has `padding` but no `clip`, no `shape`, no `rounded`, so a round
-avatar means wrapping the image in a clipping `<g>` — one box and one layer per avatar.
-**Cost** `LeafProps` fields, `apply_leaf_style`, and a rounded clip on the leaf's paint;
-the group path already does this. **Breaking** no.
+**Today** a leaf has `padding` but no `clip`, no `shape`, no `rounded`, and **no
+`opacity`** (`LeafProps` carries key, size, `x`/`y`, padding, anchor and the absolute flags
+— the group path has `opacity`, the leaf path does not), so a round or faded avatar means
+wrapping the image in a `<g>` — one box and one layer per avatar. The four are one item
+because they are one omission: a leaf's paint is as capable as a box's *minus* what needs a
+subtree, and none of these do. **Cost** `LeafProps` fields, `apply_leaf_style`, and a
+rounded clip on the leaf's paint; the group path already does all four. **Breaking** no.
 
-#### T1.8 `Stroke::align` — a ring that grows outward
+#### T1.8 `outline=` — a ring that grows outward
 
 ```rust
 #[component]
 fn FocusRing() -> impl IntoElement {
     view! {
         // today: 2px of stroke eats 2px of the box, so the inner layout shifts
-        <g w={120} h={40} stroke={(2.0, 0x6366F1)} />
-        // proposed: an outline of the same width that paints outside the box
-        <g w={120} h={40} stroke={Stroke::new(2.0, 0x6366F1).align(StrokeAlign::Outside)} />
+        <g w=120 h=40 stroke="2 #6366F1" />
+        // proposed: an outline of the same width, drawn outside the box, floating by a gap
+        <g w=120 h=40 outline="2 #6366F1" />
+        // and the CSS word for the distance, which is what makes a focus ring read as a ring
+        <g w=120 h=40 outline="2 #6366F1 2" />
     }
 }
 ```
 
-**Today** `Stroke` paints inside the outline, so a border is subtracted from the content
-box, unlike CSS. `align(Inside/Center/Outside)` is outset math in one stage; per-side
-`border` sugar rides the same change. **Breaking** no.
+The capability already exists and is reachable from nothing:
+`primitives/stroke/outset.rs` implements `OutsetStroke { width, color, gap, radius }`,
+with its own WGSL, its own `reach()` and a doc comment explaining that it exists to do
+what `outline-offset` does. It is exported by no prelude and named by no prop — search the
+tree and the only hits are its own file. So this item is **not** new engine work, which is
+what the earlier draft assumed.
 
-#### T1.9 `hidden` — invisible but still in the layout
+Two decisions, both from CSS:
+
+- **The word is `outline`, not `align="outside"`.** "Outside" is a value the author has to
+  invent; `outline` is the noun CSS already gave the concept, and `OutsetStroke` in the
+  stage library already matches it.
+- **The value is a string, not a constructor.** `Stroke::new(2.0, C).align(StrokeAlign::Outside)`
+  says the same thing as `outline="2 #6366F1"` in four times the tokens and two imports.
+  Three positional values: width, colour, optional `outline-offset` gap (the CSS default is
+  `0`, which reproduces the outward half of a centred stroke).
+  NB (premise corrected by the landing): the landed prop is
+  `#[prop(name = outline, order = 900, args = (f32, Color, f32))]` — a tuple constructor
+  (`OutlineProp::new(2.0, c, 2.0)` works; `outline="2 #6366F1"` **does not compile**,
+  because there is no `IntoPropValue<(f32, Color, f32)> for &str` and no grammar arm).
+  The remaining work of this item is exactly that grammar arm, or re-spelling the
+  examples with the constructor form.
+
+`Stroke::align(Inside/Center/Outside)` is the Rust spelling and stays available for the
+centre case, which has no shorthand. **Breaking** no. **Lands in** `riode-primitives`
+(re-export `OutsetStroke`, one named prop `#[prop(name = outline, order = 900)]` →
+`after_children`), `elements` (grammar), zero core.
+
+#### T1.9 `visible` means visible: one cull, no new state
 
 ```rust
 #[component]
@@ -434,15 +649,60 @@ fn Step() -> impl IntoElement {
     let done = use_signal(false);
     view! {
         // today: this removes the box from the layout AND its space
-        <g visible={!done.get()} w={24} h={24} fill="#22C55E" />
-        // proposed: paints nothing, keeps its footprint — what visibility:hidden does
-        <g hidden={done.map(|d| !d)} w={24} h={24} fill="#22C55E" />
+        <g visible={!done.get()} w=24 h=24 fill="#22C55E" />
+        // proposed: the same prop, meaning what the word says — nothing of it is drawn,
+        // its 24x24 slot stays reserved
+        <g visible={done.map(|d| !d)} w=24 h=24 fill="#22C55E" />
+        // and the box axis gets its own word, because it is a different fact
+        <g display="none" w=24 h=24 fill="#22C55E" />
     }
 }
 ```
 
-**Today** the "keep the footprint" behaviour exists under `layout_presence="placeholder"`,
-which nobody guesses. `hidden` is an alias for it and a better name. **Breaking** no.
+**Today** none of these three lines does the middle one's job. The previous draft of this item added a
+`hidden` prop and implemented it by making `LayoutPresence::Placeholder` mean something;
+that was the wrong repair, and it is worth saying why, because the wrongness is the design
+lesson: `LayoutPresence` is a *layout* enum, `Placeholder` was an attempt to smuggle a
+*paint* fact into it, and the reason the value is unread today is that the paint pipeline is
+the only place that could read it and the paint pipeline does not know the enum exists. Two
+facts in one field produce exactly one liar. So: delete `Placeholder`, keep the enum
+one-dimensional, and put the paint fact where paint is decided.
+
+Nothing is lost by the deletion, because neither of its two readings was implemented and
+both have a better home: *paint nothing, keep the flow slot* is `visible` (this item), and
+*out of flow, still counted by the parent* is a **placement** question, which is T3.5. That
+split is also the answer to "why not tie `placeholder` to `position`": the half that belongs
+to `position` is exactly T3.5, and the half that does not is paint.
+
+**The implementation is a cull, and the compiler already has one.**
+`compile_node_hierarchy` opens with an early return that says *"compile nothing for this
+node or its subtree, and mark the chunk incomplete so a later reveal replays it"*
+(`should_cull(...)` → `chunk.content_complete = false; return;`). Viewport culling is that
+rule for offscreen boxes; visibility is the same rule for invisible ones. So the change is:
+
+1. one `bool` on `NodeStyle` (`visible`, default `true`) and one predicate on the node —
+   `contributes_paint() = style.visible && presence.occupies_space()`;
+2. the guard beside `should_cull`, plus the same term at the chunk-root selection in
+   `build_stacking_tree`, because a clip/absolute child is compiled from its own context
+   loop and would otherwise paint — the two walkers already have to mirror each other
+   (there is a comment in the tree saying so);
+3. the same predicate in `input/hit.rs::hit_chain` and in the focus walk, so a box that is
+   not drawn cannot be clicked or tabbed to — CSS `visibility: hidden` behaves the same,
+   and "can the user see and reach it" is one question with four readers.
+
+No new enum value, no new scene command, no stage, no per-node state beyond a bool that
+`NodeStyle` was already missing. `LayoutPresence::Placeholder` is **deleted** — the plan
+removes a concept rather than implementing it.
+
+Semantics worth one line of the guide: visibility hides the subtree, not just the box
+(the guard is at the node, and children compile inside it), and no *value* flows down, so
+the "no inheritance" rule is intact — the fact is about that box's pixels, which includes
+everything drawn in it. A subtree that should stop existing, state and all, is still `<if>`.
+
+**Breaking** yes, cheaply: `visible={false}` stops removing the space. Two sites in
+`examples/` say `visible=` (`demo1/view.rs:226`, `:232`); the one that wants the gap gone
+becomes `display="none"`. Nothing loses state either way, and the compiler cannot warn,
+because both spellings stay valid — so this one needs a release note, not a deprecation.
 
 #### T1.10 Leaves honour `x` / `y`
 
@@ -451,8 +711,8 @@ which nobody guesses. `hidden` is an alias for it and a better name. **Breaking*
 fn Compass() -> impl IntoElement {
     let offset = use_signal(0.0f32);
     view! {
-        <g w={200} h={200} clip>
-            <svg src="assets/needle.svg" w={8} h={40} x={offset.get()} y={-20} />
+        <g w=200 h=200 clip>
+            <svg src="assets/needle.svg" w=8 h=40 x={offset.get()} y=-20 />
         </g>
     }
 }
@@ -476,8 +736,9 @@ fn main() {
 }
 ```
 
-**Today** both are `pub(crate)` fields of `AppConfig` and unreachable from any builder,
-so a kiosk build has to fork the crate. Two methods. **Breaking** no.
+**Status: DONE.** `app/config.rs:82,88` exposes `.fullscreen()`/`.visible()` as builder
+methods. (The item's premise — "`pub(crate)` fields, unreachable, a kiosk build forks
+the crate" — described the pre-landing tree.) **Breaking** no.
 
 #### T1.12 `use_clipboard()` — copy without a selection
 
@@ -486,17 +747,18 @@ so a kiosk build has to fork the crate. Two methods. **Breaking** no.
 fn InviteLink() -> impl IntoElement {
     let clip = use_clipboard();
     view! {
-        <g row gap={8} align_v="center" cursor="pointer"
+        <g row gap=8 items="center" cursor="pointer"
            on:click={move |_| clip.write("https://…/invite/abc")}>
-            <text s={13}>"Copy invite link"</text>
+            <text s=13>"Copy invite link"</text>
         </g>
     }
 }
 ```
 
-**Today** the router owns a clipboard synced to the OS, with `clipboard()` /
-`set_clipboard()`, but nothing hands it to a view — only Ctrl+C on selected text reaches
-it. Expose it on `use_input()`. **Breaking** no.
+**Status: DONE.** `use_clipboard()` exists as a standalone hook
+(`reactive/hooks.rs:530`), not on `use_input()` as the item proposed — the standalone
+hook is the better route anyway, since clipboard access has nothing to do with input
+policy. **Breaking** no.
 
 #### T1.13 `use_window_size()` — a layout that knows how wide it is
 
@@ -506,17 +768,23 @@ fn Header() -> impl IntoElement {
     let win = use_window_size();
     let wide = win.map(|v| v.w >= 900.0);
     view! {
-        <g row={wide.get()} gap={16} p={16}>
-            <text s={16} weight={600}>"Riode"</text>
+        <g row={wide.get()} gap=16 p=16>
+            <text s=16 weight=600>"Riode"</text>
         </g>
+        // the same signal read as a number: the notch band becomes a padding
+        <g p={win.map(|v| v.safe.top)} />
     }
 }
 ```
 
 **Today** `Engine::logical_size()`, `scale_factor()` and `resize()` know all of this, and
 no view can reach it, so `100vh` layouts and any responsive decision are impossible.
-Needs a `Viewport { w, h }` — not `Size`, which is already the sizing-intent enum — and a
-signal the engine writes on resize. **Breaking** no.
+Needs a `Viewport { w, h, scale, safe }` — not `Size`, which is already the sizing-intent
+enum — and a signal the engine writes on resize. The struct carries all four because they
+are read at the same moment and from the same fact: `scale` is the DPI factor (so a view can
+say 1 px is not 1 physical pixel, which is the answer to "are pixels logical or physical" —
+they are logical, and this is the ratio), and `safe` is the inset band a notched phone
+reserves. One struct, one signal, one hook. **Breaking** no.
 
 #### T1.14 `use_reduced_motion()` — respect the platform setting
 
@@ -533,33 +801,51 @@ fn Toast(open: Signal<bool>) -> impl IntoElement {
 }
 ```
 
-**Today** only `riode-input`'s reveal honours it internally; view code cannot ask.
-One signal from the platform layer. **Breaking** no.
+**Status: DONE.** `use_reduced_motion()` exists (`riode-input/src/motion.rs:27`, plus
+`MotionConfig::reduced_motion`); it reads the app-level config flag, not the OS setting
+— the OS query is the open piece. **Breaking** no.
 
-#### T1.15 A design-token recipe, as documentation
+#### T1.15 A design-token recipe, as documentation — and not a theming system
 
 ```rust
 static THEME: Context<Theme> = initContext!();
 
 #[derive(Clone, Copy)]
-struct Theme { ink: Color, muted: Color, accent: Color, gap: f32 }
+struct Theme { ink: Color, muted: Color, accent: Color }
+
+const GAP: f32 = 12.0;   // a `Px` is a number, not a prop: lengths cannot ride a context
 
 #[component]
 fn App_() -> impl IntoElement {
-    let theme = use_signal(Theme { ink: 0xF4F4F5, muted: 0x9CA3AF, accent: 0x6366F1, gap: 12.0 });
+    let theme = use_signal(Theme {
+        ink: Color::hex(0xF4F4F5), muted: Color::hex(0x9CA3AF),
+        accent: Color::hex(0x6366F1),
+    });
     view! {
         <Provider grant={THEME.provide(theme)}>
-            <g col gap={theme.map(|t| t.gap)}>
-                <text color={theme.map(|t| t.ink)} s={14}>"themed"</text>
+            <g col gap={GAP} fill={THEME.get().map(|t| t.accent)}>
+                <text s={14} text_color={THEME.get().map(|t| t.ink)}>"themed"</text>
             </g>
         </Provider>
     }
 }
 ```
 
+The read is `THEME.get().map(..)` — a marker bound to a prop, never a value a component
+body could inspect — and only props with a prop-shaped surface (`Color`, `Size`,
+`Mask`, `Chain`, strings, flags) can carry a token. A spacing token is a `const`
+today; `gap_when(move || dense.get(), 8.0)` is the live form.
+
 **Today** it works — `Context`/`Provider`/`initContext!` are all there — but it is
 discoverable only by reading the source. A worked recipe in the guide costs nothing and
 answers "is there theming?" without an engine feature. **Breaking** no.
+
+**Scope, explicitly: this item is a paragraph, not a subsystem.** Do not grow it into
+`Theme`/`ThemeExt`/token tables here. A real theming story — variant selection, light/dark
+switching, per-widget token resolution, a studio that can edit tokens — is its own epic,
+and it wants the manifest work in §11.7 (component properties) underneath it. Anything
+built now would be replaced by that, so the plan's job is to say "inject a struct through
+`Provider` and stop" and to leave the word *theme* out of the DSL until then.
 
 #### T1.16 Two lints that catch silent layout mistakes
 
@@ -568,15 +854,19 @@ answers "is there theming?" without an engine feature. **Breaking** no.
 fn Broken() -> impl IntoElement {
     view! {
         // lint: `absolute` with no w/h and no fixed-size content collapses to 0x0
-        <g absolute anchor="center"><text s={13}>"are you sure"</text></g>
+        <g absolute anchor="center"><text s=13>"are you sure"</text></g>
     }
 }
 ```
 
 The second lint is an audit, not a rule: every layout prop that can change should have a
-`*_when` / `if @` path (`w_when`, `gap_when`, `p_when`, `align_v_when`, `visible_when`,
+`*_when` / `if @` path (`w_when`, `gap_when`, `p_when`, `items_when`, `visible_when`,
 `z_when`, `transform_when`, `col_when`, `row_when` exist — confirm nothing else is
-missing). `cargo lint` is already the gate, so a new rule is one visitor. **Breaking** no.
+missing; T2.1 renames the three alignment ones). NB (premise corrected): "a new rule is
+one visitor" does not hold — Rust has no stable proc-macro warning mechanism (§15.1),
+and rule 8 forbids the compile-error form, so the `absolute` lint stays deferred; the
+setter-audit half of this item **shipped** (`tests/conditional_setters_probe.rs`).
+**Breaking** no.
 
 #### T1.17 `clip_x` / `clip_y` — one axis, not both
 
@@ -584,7 +874,7 @@ missing). `cargo lint` is already the gate, so a new rule is one visitor. **Brea
 #[component]
 fn Marquee() -> impl IntoElement {
     view! {
-        <g w={240} h={40} clip_x={true} clip_y={false}>
+        <g w=240 h=40 clip_x={true} clip_y={false}>
             <g row w="fit">{/* slides horizontally, overflows vertically on purpose */}</g>
         </g>
     }
@@ -595,14 +885,17 @@ fn Marquee() -> impl IntoElement {
 wants a drop shadow to escape vertically cannot be written. Two booleans in `NodeStyle`
 plus the clip command carrying a mask instead of a rect. **Breaking** no.
 
-#### T1.18 `text-shadow`
+#### T1.18 `text_shadow=`
 
 ```rust
 #[component]
 fn Hero() -> impl IntoElement {
     view! {
-        <text s={48} weight={800} color="#FFFFFF"
+        // the constructor says the same thing in three times the tokens
+        <text s=48 weight=800 color="#FFFFFF"
               text_shadow={Shadow::from("0 2 12 0 #00000080")}>"Riode"</text>
+        // proposed: the same grammar `shadow=` takes on a box (T5.1, T0.2)
+        <text s=48 weight=800 color="#FFFFFF" text_shadow="0 2 12 0 #00000080">"Riode"</text>
     }
 }
 ```
@@ -611,51 +904,315 @@ fn Hero() -> impl IntoElement {
 blurred copy of the text yourself. A stage over the glyph run, reusing `Shadow`. The
 one item in this tier that touches a shader. **Breaking** no.
 
+Note the string is the *same* string `shadow=` takes, which is the point: one grammar for
+one concept, whether the silhouette is a box or a glyph run. If only one of the two ends up
+with a string spelling, the pair is worse than neither.
+
+#### T1.19 `w=clamp(280, "fill", 600)` — bounds are a value, not a grammar
+
+```rust
+#[component]
+fn Page() -> impl IntoElement {
+    let win = use_window_size();
+    // a live width, as a prop: `IntoProp<Sizing>` is implemented for `Signal<f32>` and
+    // `Computed<f32>`, so the signal carries the number, not a `Size`
+    let rail = win.map(|v| v.w * 0.2);
+    view! {
+        <g w="fill" min_w={280} max_w={600} />
+        // the same box as one value: numbers and words, no `Size::…` in sight
+        <g w=clamp(280, "fill", 600) />
+        <g h=clamp(120, "fit", 320) />
+        <g w=clamp(45, "fit", 720) />
+        // and a bound that moves: `clamp` takes the same `Px` a spacing prop takes
+        // NB (corrected): min_w/max_w take plain values only (Px); the moving bound
+        // is the Sizing signal itself, clamped in the closure:
+        <g w={rail.map(|v| v.clamp(v * 0.5, 600.0).into_sizing())} />  // sketch
+    }
+}
+```
+
+**Today** the size grammar is five values and no bounds —
+`fill | fit | fold | <px> | <pct>` (`foundation/sizing.rs`, `value_parser/layout.rs`) — and
+`Size` has no min or max at all, so the *only* way to cap a box is to clamp the number in
+Rust before it reaches the prop. T1.3 gives the box its two bounds as props; this item gives
+the three numbers a **value type**, `Sizing { min, size, max }`, and makes `clamp` a plain
+function over it.
+
+**Why not `w="clamp(280, fill, 600)"`, the string.** It was the first draft of this item and
+it is wrong, for three reasons in order of weight:
+
+| | |
+| :--- | :--- |
+| **It cannot be live** | a string prop is `Prop::Static` by construction, so the moving-bound case above — the one a real page hits first, because "no wider than 60 % of the window" is the whole reason to want bounds — stays three props. A grammar that covers half a concept leaves the other half on the old spelling |
+| **It puts a computation in the parser** | `parse_prop!` is a *parser*: tokens in, a value out. A clamp arm would be the first grammar in the tree that evaluates, and it would be untestable without expanding a `view!`. As a function it is a line of Rust with a unit test, and §9 already refuses `calc()` with exactly this argument — "arithmetic belongs in Rust where it is typed and testable". A `clamp` grammar takes that back on the one concept whose whole content is arithmetic |
+| **It costs more, not less** | the size grammar returns one `Size`; bounds are three values. The arm has to return a compound anyway — so it needs `Sizing` *and* a parser arm. The function needs `Sizing` and no arm |
+
+**No macro work at all**, which is the part worth knowing: an attribute value that is not a
+string literal already falls through to a plain builder call
+(`elements/macros/src/engine/prop_value.rs`), so `w=clamp(…)` is just
+`pub fn w<P: IntoProp<Sizing>>(p: P)`. The diff is the *type of the field*, and
+`Sizing: From<f32>` / `From<&str>` / `From<Size>` keeps `w=240`, `w="fill"` and `w={sig}`
+compiling untouched. **The DSL surface does not change; the crate types do** — which is why
+this is Tier 1 and not Tier 5.
+
+Two boundaries, so the type does not spread: **only `w` and `h` take a `Sizing`**;
+`min_w`/`max_w`/`min_h`/`max_h` keep taking a plain `Size`, because a bound is a size and
+`min_w=clamp(…)` says nothing. They write into the same three fields, so the four props and
+the one function are two spellings of one value. And `clamp`/`pct`/`fill`/`fit`/`fold` sit in
+the prelude beside `use_signal` — a prop function a reader has to import by path is a prop
+function nobody finds.
+
+**The family, and the rule it sets.** `clamp` is the first *stateful prop function* — a free
+function returning a value a prop accepts — and the pattern outlives the function. Anything
+whose value is a computation rather than a literal gets one:
+
+| Function | Returns | What it replaces |
+| :--- | :--- | :--- |
+| `clamp(min, base, max)` | `Sizing` | two extra props, or a `.min().max()` in the caller |
+| `pct(45.0)` | `Size` | `"45%"` inside a Rust expression, which parses at mount and panics on a typo |
+| `fill()` / `fit()` / `fold()` | `Size` | `Size::Fill` — so a computed base reads `clamp(280, fill(), max)` |
+
+`Size` for the arguments and `Sizing` for the result is the whole shape: a bound and a base
+are plain sizes, and only the combination carries bounds.
+
+The rule this establishes, now in §0.1: **a grammar parses, a function computes.** A string
+earns its place when the value is a constant a designer pastes (`fill="#18181BCC"`,
+`shadow="0 8 24 #00000040"`, `p="12 16"`); a function earns its place when the value is
+computed or live. No concept gets both spellings *for the same computation* (T0.5) —
+`w="45%"` stays the taught form because a constant percentage is a pasted literal, and
+`pct(x)` exists for the computed one.
+
+**Rules** `min` wins over `max` when they cross (T1.3); a percentage bound resolves against
+the parent's content box like any other percentage, and against an indefinite parent it is
+`0` (the deliberate behaviour, `dsl.md` §3.5). **Cost** one struct, three constructors and
+their `From` impls in `foundation/sizing.rs`; `IntoProp<Size> for &'static str` (one line, so
+a bound can be written `"fill"` — it goes through `From<&str>`, which panics on a typo, and
+a panic at mount is the loud dev failure the eighth rule asks for); `Option<Size>` →
+`Option<Sizing>` on the group and leaf props (mechanical); and one diagnostic — a size string
+that begins `clamp(` must say *"`clamp` is a function: `w=clamp(280, \"fill\", 600)`"* rather
+than "invalid size". **Order** land together with T1.3: they share the storage. **Breaking**
+no.
+
+#### T1.20 `use_input().reveal(&ref)` — a reveal that is not a focus change
+
+```rust
+#[component]
+fn Find(results: Signal<Vec<Row>>) -> impl IntoElement {
+    let input = use_input();
+    let hit = use_element_ref();
+    view! {
+        <ScrollView handle={scroll} width="fill" height="fill">
+            <g col>
+                <for each={results.get()} key={|r| r.id}>
+                    <g ref={hit} w="fill" />
+                </for>
+            </g>
+        </ScrollView>
+        // today: reach for the scroll handle, unwrap the rect, pick a margin, read the
+        //        reduced-motion policy yourself, and you still have not registered the
+        //        nested chain the focus reveal uses
+        // proposed: the same path Tab already takes, one call
+        // NB (corrected): the landed entry point keeps the scroller chain on the
+        // caller — "which views enclose a row is knowledge the view has":
+        <g on:click={move |_| input.reveal(&hit, &scrollers)} />
+    }
+}
+```
+
+**The mechanism has landed** (`ui-ux-roadmap.md` Phase 3) and it is more than a scroll call:
+`ScrollHandle::reveal(rect, margin, smooth)`, `animate_to` with a retargetable spring,
+`viewport_rect`, a pure `reveal_goal(rect, viewport, axis, offset, max, margin)`, a
+nearest-first scroller chain registered by `Focusable::scrollers([...])`, `resolve_reveal`
+run in `use_effect_post_layout` (geometry and `max` are only final after layout), one
+scroller per frame innermost first, at most eight levels outward, cancellation when the
+user wheels or drags, and an instant jump when reduced motion is set. So "press Tab and
+land on the thing" works today, and **none of this is engine work**.
+
+What is missing is the *non-focus* caller. The three values a reveal needs are split
+across two objects a view holds neither of: geometry on the `ScrollHandle`
+(`reveal(rect, …)`, `viewport_rect`, `axis`), and *policy* on the input controller — the
+`scroll-margin` default of 8 px and `InputPolicy::reduced_motion`. So a view that reveals
+a row because a filter changed reassembles the policy by hand, and it cannot register the
+nested chain at all, because `scrollers` is a property of a focusable, not of a click
+handler.
+
+`InputController::reveal(&ElementRef, &[ScrollHandle])` (with `reveal_when` for the `if @`
+path) closes that: it takes the rect from the ref and pushes it through `resolve_reveal`,
+so the — NB (corrected): the landed signature (`riode-input/src/controller.rs:306`)
+deliberately keeps the scrollers on the caller, so the original one-argument
+`reveal(&hit)` spelling cannot compile; the item's remaining work is the `use_input()`
+exposure, not the controller entry point, which exists. So the
+margin, the reduced-motion jump, the spring, the cancellation and the nested chain are the
+ones the Tab path already uses. `&ElementRef` rather than a rect so the caller cannot pass
+a stale rect it computed itself.
+
+**Cost** one entry point on the controller plus one on `use_input()`, reusing the reveal
+queue that exists; no engine, no scene, no new state. **Breaking** no. **Not in scope**:
+`ScrollScope`'s ambient chain lookup, which the roadmap deliberately left out.
+
+#### T1.21 `blur={8}` — a frosted pane without naming a pass
+
+```rust
+#[component]
+fn Sheet() -> impl IntoElement {
+    view! {
+        // today: the only spelling, and it is the pipeline's word for it
+        <g composite={Blur::new(8.0)} fill="#18181BCC" rounded=16 />
+        // proposed: the effect, not the stage that implements it
+        <g blur=8 fill="#18181BCC" rounded=16 />
+    }
+}
+```
+
+**Today** `Blur` exists, works, and has its own WGSL — but `Blur` is a *backdrop* pass
+(`Needs::backdrop(true)`: it samples what is behind the box), so it was reachable only
+through `composite` — a stage chain named after nothing a reader can recognise. NB
+(corrected): `blur=` **shipped** (`#[prop(name = blur, order = 850, args = f32)]`,
+`props.rs:137`) and the pass was rewritten as a `pass_apply` body; the paragraph above
+describes the pre-landing tree. The rule it applied stands: the author says the effect,
+the pipeline keeps the phase.
+
+**Cost** one `#[prop(name = blur, order = …)]` on the group that appends `Blur` to the
+composite chain, one schema entry, no engine change and no new pass. **Breaking** no.
+
+**Not in scope, and worth recording**: CSS's `backdrop-filter` is a *chain* —
+`blur(8px) saturate(1.2)` — and this tree has no colour-matrix pass, so a
+`backdrop="blur 8 saturate 1.2"` grammar would ship with one member. §9 keeps the chain
+until a second effect exists; `blur=` is the one that has a shader today. (`filter:` on the
+box's *own* paint is a different chain and is also §9.)
+
+### 4.5 Layout management — the model, and a cookbook
+
+The layout items are scattered across four tiers because they cost different amounts, but a
+reader needs the *model* in one place. It is four sentences, and everything else in this
+document is a consequence:
+
+1. **A box has one size and two bounds.** `w`, `min_w`, `max_w` — never a fourth concept
+   (T1.3, T1.19), and the three of them are one value, so `w=clamp(280, "fill", 600)` is the
+   same box written once. `fit` is content, `fill` is the parent, `fold` is fill without the
+   floor.
+2. **A box has one direction, two distributions and one content distribution.** `row`/`col`,
+   `justify="between"` for the main axis, `items="center"` for the cross axis, `content=`
+   for the lines of a wrapped box (T2.1, T3.6).
+3. **A grid is that same flow with a column count.** Not a second algorithm (T4.3).
+4. **Nothing else exists, and that is the design.** No `display` (a box flows or it does
+   not), no `float`, no `position: relative` nudges (that is `x`/`y`), no `calc`, no
+   container queries (a signal is the idiom). §2 states why each is deliberate.
+
+A cookbook, so the model is checkable against real pages:
+
+| What a page needs | Spelling after this plan | Needs |
+| :--- | :--- | :--- |
+| a centred column, capped at 600 | `<g w="fill" max_w={600}>` inside `place="center"` | T1.3, T2.1 |
+| at least 280, prefer the room, at most 600 | `<g w=clamp(280, "fill", 600)>` | T1.19 |
+| a 70/30 split | `<g grow={7}>` `<g grow={3}>` | T1.2 |
+| a sidebar that never gives way | `<g w={280} shrink={0}>` | T1.1 |
+| a toolbar row: title fixed, description ellipsised | `shrink={0}` + `overflow="ellipsis"` | T1.1 |
+| a grid of cards that reflows | `<g cols="repeat(auto-fit, 180)" gap={12}>` | T4.3 |
+| a hero at the window's size | `<g w="100vw" h="100vh">` | T3.3 |
+| a 16:9 media box filling its column | `<g w="fill" aspect_ratio="16/9">` | ✓ today |
+| a header pinned while the list scrolls | `<g position="sticky" top={0}>` | T6 |
+| a corner badge that still grows the card | `<g position="absolute reserve" anchor="top-right">` | T3.5 |
+| a dialog over everything | `<g position="fixed" layer="overlay">` | T3.2 |
+| jump a row into view | `input.reveal(&row)` | T1.20 |
+| hide a step but keep its slot | `<g visible={false}>` | T1.9 |
+| drop a panel's space, keep its state | `<g display="none">` | T5.4 |
+| a heading that wraps with a ceiling | `<text max_lines={2} overflow="ellipsis">` | ✓ today |
+
+Three questions this table leans on, answered once: a percentage of an indefinite parent is
+`0`, not content (`dsl.md` §3.5); `min` beats `max` when a clamp is inverted; and an
+absolute box measures against its **direct** parent's content box, which is why
+`w="fill" h="fill"` on an absolute child is `inset: 0` and needs no new prop.
+
 ---
 
-## 5. Tier 2 — aliases: additive, but the old name stops being taught
+## 5. Tier 2 — renames: the old word is removed
 
-An alias compiles alongside the old name forever; what changes is that the guide stops
-using the old one. The cost is one more word to recognise, and the benefit is that the
-first sentence a CSS developer reads is true.
+Four props whose name contradicts what they do. Each is *removed* rather than aliased, and
+the distinction from T5 is the one from §0.1: an alias keeps a wrong mental model alive in
+code that still compiles. `surface` teaches nothing, so it can live on as an alias; `align_h`
+teaches "horizontal" for a main axis, so every view that keeps compiling keeps the bug.
 
-#### T2.1 `justify` / `items` — the names flexbox already taught
+The migration is a compiler's job, which is what makes this tier cheap despite touching
+~131 call sites in `examples/`: three `sed`s, then the compiler names whatever a regex
+missed. Two of the four also add a *grammar* (`gap="8 16"`, `position="absolute reserve"`).
+
+#### T2.1 `justify` / `items` / `place` — and `align_h`/`align_v` are deleted
 
 ```rust
 #[component]
 fn Bar() -> impl IntoElement {
     view! {
-        // today: align_h is MAIN axis and align_v is CROSS, so in a col align_h is vertical
+        // today: align_h is the MAIN axis, so in a col it is vertical; align_v is CROSS
         <g row align_h="between" align_v="center" />
-        // proposed: the words a CSS developer predicts
+        <g col align="center" />                  // both axes, one value
+        // proposed: the names the web already taught, one prop per CSS property
         <g row justify="between" items="center" />
+        <g col place="center" />                  // both axes, one value
+        <g row place="center between" />          // <cross> then <main>, as in place-*
     }
 }
 ```
 
-`align_h`/`align_v` are not wrong, they are *screen*-named for *flow*-meaning. Keep both
-working; `justify` = main distribution, `items` = cross alignment. **Cost** two schema
-rows, four shorthand methods. **Breaking** no.
+Three names replace three, and their value sets stop being one enum pretending to be two:
 
-#### T2.2 `gap_main` / `gap_cross` — same problem, same fix
+| prop | CSS | values | today |
+| :--- | :--- | :--- | :--- |
+| `justify` | `justify-content` | `start` `center` `end` `between` **`around`** **`evenly`** | `align_h`, minus the two bold values |
+| `items` | `align-items` | `start` `center` `end` `stretch` (`baseline` when T6 lands) | `align_v` |
+| `place` | `place-items` / `place-content` | `<cross>` or `<cross> <main>` | `align` (both axes, one value) |
+
+**What that fixes beyond the names.** `PhysAlign` is one enum with `Between` and `Stretch`
+in it, and `Between` only means anything on a main axis — so `<g row align_v="between">`
+is accepted today and silently resolves to `Start` (`resolved_layout`). Typing the props to
+the enum each axis actually uses turns that into a parse error at compile time, and lets
+`PhysAlign`, `as_distribution()`, `as_alignment()` and the fall-back doc delete. The rename
+is the occasion; the type split is the win.
+
+**Two values are genuinely missing, and they are arithmetic in the function that already
+distributes.** `Distribution` is `Start | Center | End | SpaceBetween`
+(`foundation/alignment.rs`), so `justify="around"` and `justify="evenly"` are two variants
+plus the space division in `allocate_main` next to `SpaceBetween`'s. There is no CSS
+alignment capability other than these left out: `baseline` needs text ascent (T6), and
+`align-content` for wrapped lines needs line bands distributed on the cross axis (T3.6).
+
+**The rename also removes a collision.** `align` on `<text>` is `text-align`; `align` on
+`<g>` was "both axes". One word, two meanings, one tag apart. After this item `align` means
+text alignment only, and a box uses `justify`/`items`/`place`.
+
+**Migration** `align_h="x"` → `justify="x"`, `align_v="y"` → `items="y"`,
+`align="z"` → `place="z"`; 131 sites in `examples/`, 16 in `crates/`, all mechanical, and
+`align_h_when`/`align_v_when`/`align_when` become `justify_when`/`items_when`/`place_when`.
+**Cost** three schema rows, six shorthand methods, two `Distribution` variants, one pair
+grammar, and the deletion of `PhysAlign` and its two mapping functions. **Breaking** yes, by
+design — and it is the only item in this tier that removes a name.
+
+#### T2.2 `gap=` takes two values — and the axis names stop lying
 
 ```rust
 #[component]
 fn List() -> impl IntoElement {
     view! {
         // today: in a col, gap_x spaces the rows VERTICALLY
-        <g col gap_x={8} />
-        // proposed
-        <g col gap_main={8} />
+        <g col gap_x=8 gap_y=16 />
+        // proposed: the CSS pair, positional, same order as `p="10 20"`
+        <g col gap="8 16" />
+        // and where only one axis is set, a name that says which
+        <g col gap_main=8 />
     }
 }
 ```
 
-**Cost** two rows, two methods. Note the existing `gap_x`/`gap_y` already change meaning
-with direction, so the alias is a rename of the *concept*, not the behaviour.
-**Breaking** no.
+`gap="<main> <cross>"`, one to two values, parsed at compile time by the same grammar
+`p="10 20"` uses (`value_parser/layout.rs`). Reusing the existing positional convention is
+the whole change: no new parser, no new concepts. `gap_main`/`gap_cross` alias the two
+existing setters. **Breaking** no.
 
-#### T2.3 `overlay` — a z clamp, not a position
+The renames above do not fix the underlying complaint from §1 (a) — that `gap_x` means
+*main* and therefore vertical inside a `col`. Naming the main/cross pair honestly is the
+additive half; making `gap_x` mean x is a behaviour change and lives in T5.5.
+
+#### T2.3 `layer` — a paint order, not a position
 
 ```rust
 #[component]
@@ -663,17 +1220,18 @@ fn Dropdown() -> impl IntoElement {
     view! {
         // today: is_overlay is a paint-order clamp, named as though it were a position
         <g absolute anchor="top" is_overlay={true} />
-        // proposed: reads as "paints above siblings", which is all it does
-        <g absolute overlay={true} />
+        // proposed: one word for the paint layer, shared with T3.2's window-anchored boxes
+        <g absolute anchor="top" layer="overlay" />
     }
 }
 ```
 
-`is_overlay` raises paint order and clamps against siblings; it is not `position: fixed`.
-Alias plus one line of documentation, which is what stops the "my dropdown is clipped by
-the window" afternoon. **Breaking** no.
+`is_overlay` raises paint order and clamps against siblings; it is not `position: fixed`,
+and the attribute name teaches the opposite. `layer="overlay"` says what it does, and it is
+the same prop T3.2 needs for a box anchored to the window — one vocabulary for one concept
+instead of `is_overlay` here and `layer` there. **Breaking** no (alias).
 
-#### T2.4 `fill_min` — `fold` by another name
+#### T2.4 `w="fill-min"` — `fold` inside the size grammar
 
 ```rust
 #[component]
@@ -681,21 +1239,28 @@ fn Scroller() -> impl IntoElement {
     view! {
         // today: "fold" is the scroll-child idiom — fills the room, asks for none of it
         <g w="fold" h="fold" />
-        // proposed: the name says what it does
-        <g w="fill_min" h="fill_min" />
+        // proposed: same grammar, a value that says what it does
+        <g w="fill-min" h="fill-min" />
     }
 }
 ```
 
-Keep the mechanism, keep the old spelling, teach the new one. **Breaking** no.
+This is one line in `parse_size` (`value_parser/layout.rs`), not a new prop: the size
+grammar already has `fill`, `fit`, `fold`, px and `%`, and `fill-min` is a fourth
+spelling for the second one. Keeping `fold` working costs nothing. **Breaking** no.
+
+Note what is *not* here: no `fill_min={}` prop. A size is already a one-slot grammar;
+adding a second prop name for a variant of that slot is the mistake T0.5 and T5.1 exist to
+undo.
 
 ---
 
 ## 6. Tier 3 — new engine state and concepts on existing elements
 
 These do not add an element or change the shape of the API, but they do add a thing to
-learn. Each is only worth it if the ergonomic return is large, which is why there are
-four of them and not fourteen.
+learn. Each is only worth it if the ergonomic return is large, which is why there are five
+of them and not fifteen — and why two of the five (T3.4, T3.5) are *reuses* of a mechanism
+the solver already runs rather than new machinery.
 
 #### T3.1 `@hovered` / `@pressed` / `@focused` — state without a handler
 
@@ -703,11 +1268,11 @@ four of them and not fourteen.
 #[component]
 fn Button(label: String) -> impl IntoElement {
     view! {
-        <g row align_v="center" justify="center"
-           p={10} rounded={10} cursor="pointer" fill={0x1C1C22} on:click={|_| go()}
-           if @hovered { fill={0x27272A} }
-           if @pressed { fill={0x3F3F46} }>
-            <text s={13}>{label}</text>
+        <g row justify="center" items="center"
+           p=10 rounded=10 cursor="pointer" fill=0x1C1C22 on:click={|_| go()}
+           if @hovered { fill=0x27272A }
+           if @pressed { fill=0x3F3F46 }>
+            <text s=13>{label}</text>
         </g>
     }
 }
@@ -731,9 +1296,9 @@ fn Shell() -> impl IntoElement {
             <g w="fill" h="fill" clip>{/* the page, scrolls */}</g>
             // today: is_overlay inside a root-sized box, one per layer, by hand
             // proposed: anchored to the window, painted last
-            <g fixed bottom={0} left={0} right={0} h={56} layer="overlay"
-               fill={0x18181B} p={12}>
-                <text s={12}>"status bar"</text>
+            <g fixed bottom=0 left=0 right=0 h=56 layer="overlay"
+               fill=0x18181B p=12>
+                <text s=12>"status bar"</text>
             </g>
         </g>
     }
@@ -742,7 +1307,13 @@ fn Shell() -> impl IntoElement {
 
 `is_overlay` is paint order only, so a tooltip or a toast must live inside a root-sized
 box to be positioned against the window. `fixed` is a new containing block (the window)
-and `layer="overlay"` is the paint layer. **Breaking** no.
+and `layer="overlay"` is the paint layer — the same `layer` T2.3 introduces, which is the
+argument for one word rather than two. **Breaking** no.
+
+T5.4 turns `fixed` into `position="fixed"`, so if these land together the prop is written
+once. **Lands in** core `foundation/sizing`-adjacent layout (`Position::Fixed`) plus
+`pipeline/compile`, the only item in this tier that asks the solver for a concept it does
+not have.
 
 #### T3.3 `vw` / `vh` — sizes relative to the window
 
@@ -759,7 +1330,10 @@ fn Hero() -> impl IntoElement {
 ```
 
 Only meaningful after T1.13. The unit is sugar over "the window signal, resolved once";
-the value is that `h="50vh"` is one prop instead of a signal plus a hook.
+the value is that `h="50vh"` is one prop instead of a signal plus a hook. The grammar takes
+all four units while it is being written — `vw`, `vh`, `vmin`, `vmax` — because `vmin` is
+one `min()` over two numbers already resolved, and "a square that fits the window" is the
+one layout the other three cannot say.
 
 #### T3.4 `disabled` — a state, not a convention
 
@@ -768,10 +1342,10 @@ the value is that `h="50vh"` is one prop instead of a signal plus a hook.
 fn Submit(valid: Signal<bool>) -> impl IntoElement {
     view! {
         <g disabled={valid.map(|v| !v)} cursor="pointer"
-           p={10} rounded={10} fill={0x6366F1}
+           p=10 rounded=10 fill=0x6366F1
            // the engine owns the dim and the hit block; the view owns nothing
-           if @disabled { opacity={0.45} }>
-            <text s={13} color="#FFFFFF">"Save"</text>
+           if @disabled { opacity=0.45 }>
+            <text s=13 color="#FFFFFF">"Save"</text>
         </g>
     }
 }
@@ -781,7 +1355,78 @@ fn Submit(valid: Signal<bool>) -> impl IntoElement {
 cursor, repeated per control. This is a state flag the engine understands: it blocks
 hits, refuses focus, and exposes `@disabled` for the view to style. **Breaking** no.
 
----
+#### T3.5 `position="absolute reserve"` — placed by anchor, sized by the flow
+
+```rust
+#[component]
+fn Card(title: String) -> impl IntoElement {
+    view! {
+        // the badge hangs off the corner, and the card is still as tall as it needs to be
+        <g col p=16 gap=8 w=280 fill=0x1C1C22 rounded=12>
+            <g position="absolute reserve" anchor="top-right" mt=-8 mr=-8
+               p=4 rounded=999 fill=0xEF4444>
+                <text s=11 color="#FFFFFF">"3"</text>
+            </g>
+            <text s=15 weight=600>"{title}"</text>
+            <text s=13 color="#A1A1AA">"body copy"</text>
+        </g>
+        // without the keyword: out of flow AND out of the measurement, which is CSS
+        <g position="absolute" anchor="top-right" mt=-8 mr=-8 />
+    }
+}
+```
+
+**Today this is impossible, and it is the useful half of what `layout_presence="placeholder"`
+was reaching for** (T0.6). An absolute child is dropped from every measurement — the
+`is_absolute` test in `classify_children`, `measure_group_intrinsic` and `compute_min_size`
+comes before anything else — so a badge anchored to a corner cannot make its card one line
+taller. The workaround is a spacer sibling, which then has to be kept in sync by hand.
+
+The mechanism is a third bucket, and the two passes already disagree in the right way:
+**the measure pass decides contribution, the place pass decides position.** So
+`ChildBuckets` gains `reserved`, measured *with* `normal` (main-axis sum, cross-axis max,
+inclusive of its margins) and placed *with* `absolute` (`resolve_absolute_child` against the
+finished content box). It is the same idea as `grow`, applied to placement: one number the
+solver reads in a second place.
+
+Semantics, stated once because there is no CSS precedent to lean on: a reserved child
+contributes **as if it were in the flow at its measured size**, and is then placed by its
+anchor. So in a `col` it adds its height to the parent's content height; its margins still
+count; it never takes a gap slot. If that is not what a view wants, `position="absolute"`
+is the CSS behaviour and one word shorter.
+
+**Cost** one `Position` variant carrying a `reserve` flag, one extra bucket, one extra term
+in two measure loops. **Breaking** no (a new value on a new prop). Grammar rides T5.4:
+`position="absolute reserve"` is a positional value plus a keyword, the same shape as
+`stroke="2 #6366F1 2"`.
+
+#### T3.6 `content=` — distributing the lines of a wrapped box
+
+```rust
+#[component]
+fn Tags(items: Vec<Element>) -> impl IntoElement {
+    view! {
+        <g row flow_wrap="wrap" gap="8 8" w=280 h=200
+           items="start" content="between">
+            {items}
+        </g>
+    }
+}
+```
+
+**Today** `flow_wrap="wrap"` buckets children into lines and stacks them from the cross
+start with the cross gap; `items` positions children *within* their line band. There is no
+way to spread the bands themselves, which is CSS `align-content` — the third alignment
+property, and the one a wrapped row of chips in a fixed-height card is missing.
+
+`content` takes the `align-content` set (`start` `center` `end` `between` `around`
+`stretch`), where `stretch` grows each band to fill the cross axis. The line bands already
+exist as a computed structure in the solver (`FlowWrap`'s doc names them), so this is
+distribution arithmetic over a `Vec` the layout pass already builds — the same function
+T2.1 extends for `around`/`evenly`, applied to bands instead of children.
+
+**Cost** one `Distribution`-shaped field on `LayoutConfig`, one distribution call over the
+line bands. **Breaking** no.
 
 ## 7. Tier 4 — new elements and subsystems
 
@@ -795,7 +1440,7 @@ before `@focused`.
 #[component]
 fn Bell() -> impl IntoElement {
     view! {
-        <svg w={20} h={20} tint={0xE4E4E7}>
+        <svg w=20 h=20 tint=0xE4E4E7>
             <path d="M12 2a6 6 0 0 0-6 6v4l-2 4h16l-2-4V8a6 6 0 0 0-6-6Z"
                   fill="none" stroke="#fff" stroke-width="1.6"/>
             <circle cx="12" cy="19" r="1.5" fill="#fff"/>
@@ -819,9 +1464,10 @@ icon usable. **Cost** one config line, one function split, one macro branch.
 fn Search() -> impl IntoElement {
     let q = use_signal(String::new());
     view! {
-        <Input value={q} placeholder="Search" s={14} w={280} h={36}
-               rounded={8} p={10} fill={0x18181B}
-               on_change={|next: &str| q.set(next.to_owned())} />
+        <Input value={q} placeholder="Search" s=14 w=280 h=36
+               rounded=8 p=10 fill=0x18181B
+               single_line max_chars=64
+               on_input={|next: &str| q.set(next.to_owned())} />
     }
 }
 ```
@@ -831,27 +1477,70 @@ run takes typing, Enter, Backspace/Delete, paste and inline IME, and reports thr
 `on_input`. What is missing is the box around it — placeholder, padding, focus ring,
 shrink-to-fit, a caret colour default. **Breaking** no (a new component).
 
-#### T4.3 A grid, not a helper
+The widget is a *wrapper*, so everything the run already takes must be passed through and
+nothing invented: NB (corrected) `max_chars` and `single_line` are **text-element
+fields** (`text/setters.rs:138-145`), not `LeafProps` fields — the original claim was
+wrong about where they live, though the conclusion (pass them through, invent nothing)
+stands, `s`, `lh`, `weight`, `color`, `caret_fill` and `selection_fill` come
+from the text path, and `on_input` (not `on_change`) is the existing callback name — the
+`on_change` above is the widget's own rename of it, and worth taking only because a form
+reads `on_change`. Two names for one callback is a T0.5 violation, so: **keep `on_input`,
+do not add `on_change`.**
+
+#### T4.3 `cols=` — the flow with a column count
 
 ```rust
 #[component]
 fn Gallery(cards: Vec<Element>) -> impl IntoElement {
-    let win = use_window_size();
     view! {
-        // today: AutoGrid takes a Signal<f32> width and wraps each cell by hand
-        <AutoGrid width={win.map(|v| v.w)} min_child={180.0} gap={12.0}>
-            {cards}
-        </AutoGrid>
-        // proposed: a container that computes its own columns
+        // today: a component that needs a width number it cannot obtain
+        <AutoGrid width={win.map(|v| v.w)} min_child=180.0 gap=12.0>{cards}</AutoGrid>
+        // proposed: the container computes its own columns, every frame
         <g cols="repeat(auto-fit, 180)" gap={12}>{cards}</g>
+        <g cols={3} gap=12>{cards}</g>
+        <g cols="repeat(auto-fill, 120)" gap=8>{chips}</g>
     }
 }
 ```
 
-`AutoGrid` is a component that reads a width signal it cannot obtain (T1.13) and wraps
-children in boxes it invents. Promoting it to a container means the solver owns the
-column count, and `cols={3}` / `cols="repeat(auto-fit,180)"` is the whole DSL. No spans,
-no 2D placement — say so and stop. **Breaking** no.
+`AutoGrid` is a component with three defects that are all the same defect — it computes
+layout in a place that has no layout:
+
+- **it needs a width number it cannot obtain.** `width: Signal<f32>` must be supplied from
+  outside, so it only works when the caller already knows the container's width; inside a
+  `fill` parent of unknown width — exactly where a grid is wanted — there is nothing to pass.
+- **it is frozen at mount.** The body reads `width.get()` once and builds rows from it, and
+  a component body runs once (`.agents/dsl.md` §6). So resizing the window leaves the
+  column count at whatever it was on the first frame. This is the same shape as the
+  virtual-scroll bug `roadmap.md` II.18.24 records: a build-time `.get()` is a constant.
+- **it invents boxes.** Every cell becomes a `<g w={child_w} h="fit">`, so the children's
+  own sizing intent is overridden and their identities are rebuilt on each pass.
+
+Nothing in `examples/` references it; `columns_for` has no other caller.
+
+So the column count moves to the solver, where it is recomputed every layout like every
+other number. `cols` is a **mode on the existing flow**, not a second layout algorithm:
+
+| value | meaning |
+| :--- | :--- |
+| `cols={3}` | exactly three columns, cells share the width |
+| `cols="repeat(auto-fit, 180)"` | as many 180-wide columns as fit; the last row's cells stretch to fill the row |
+| `cols="repeat(auto-fill, 120)"` | as many as fit, cells keep 120 and the row keeps its leftover space |
+
+The work is the arithmetic `columns_for` already has (`floor((avail + gap) / (min + gap))`,
+then `(avail - gaps) / cols`), moved into the measure pass so the column count is an input
+to sizing rather than a constant: cells are measured with a tight cross bound and placed in
+row bands, which is the placement pass `flow_wrap` already runs.
+
+**What it refuses, and why it stops there**: no column spans, no named tracks, no
+`minmax()`/`fr` weights beyond equal, no explicit row heights, no 2D placement. Those need
+tracks and a second constraint solver, which is what §2 calls deliberate to avoid; a page
+that needs them wants a nested `row`/`col` or `cols` with a different minimum. Roadmap
+II.10's rule applies — a capability is added with the thing that needs it, not before.
+
+**Cost** one mode on `LayoutConfig`, the column arithmetic moved into `measure`, and cells
+placed by the existing wrap band code. **Breaking** no (and `AutoGrid` is retired, not
+deprecated — nothing uses it).
 
 #### T4.4 Accessibility that is more than a marker
 
@@ -859,9 +1548,9 @@ no 2D placement — say so and stop. **Breaking** no.
 #[component]
 fn IconButton() -> impl IntoElement {
     view! {
-        <g role="button" label="Close dialog" tab_index={0}
+        <g role="button" label="Close dialog" tab_index=0
            on:click={|_| close()} on:key={|k| if k.code == KeyCode::Enter { close() }}>
-            <svg src="assets/close.svg" w={16} h={16} tint={0xE4E4E7} />
+            <svg src="assets/close.svg" w=16 h=16 tint=0xE4E4E7 />
         </g>
     }
 }
@@ -878,8 +1567,8 @@ version. **Breaking** no.
 fn Carousel() -> impl IntoElement {
     let sc = use_scroll(0.0);
     view! {
-        <ScrollView width="fill" height={320} handle={sc} direction={Direction::Horizontal}
-                    snap="start" snap_offset={16.0}>
+        <ScrollView width="fill" height=320 handle={sc} direction={Direction::Horizontal}
+                    snap="start" snap_offset=16.0>
             {/* slides at 320 wide each */}
         </ScrollView>
     }
@@ -898,10 +1587,10 @@ fn Profile(url: String) -> impl IntoElement {
     view! {
         <match {img.get()}>
             <case AsyncValue::Ready(src)>
-                <img src={src} w={64} h={64} rounded={32} />
+                <img src={src} w=64 h=64 rounded=32 />
             </case>
             <case _>
-                <g w={64} h={64} rounded={32} fill={0x27272A} />
+                <g w=64 h=64 rounded=32 fill=0x27272A />
             </case>
         </match>
     }
@@ -933,31 +1622,73 @@ no.
 The bottom of the ladder. Each of these changes something a reader already knows, so each
 needs agreement, a deprecation path, and a reason worth the churn.
 
-#### T5.1 `surface` becomes `material`, and its siblings get real names
+#### T5.1 The paint slots stop being attributes
 
 ```rust
 #[component]
 fn GlassPanel() -> impl IntoElement {
     view! {
-        // today
-        <g w={320} p={16} rounded={16}
+        // today: four phase names, three constructors, one array literal
+        <g w=320 p=16 rounded=16
            surface={[Fill::solid(0x1C1C2299), Glass::builder().sigma(12.0).build()]}
            underlay={Shadow::from("0 8 32 0 #00000060")}
            after_children={[Stroke::new(1.0, 0xFFFFFF1A)]} />
-        // proposed: what the box is made of, what it casts, what is drawn over it
-        <g w={320} p={16} rounded={16}
-           material="linear-gradient(#1C1C2299, #18181B99), frosted 12"
+        // proposed: one prop per thing you can see, no phase, no constructor
+        <g w=320 p=16 rounded=16
+           fill="linear-gradient(#1C1C2299, #18181B99), frosted 12"
            shadow="0 8 32 0 #00000060"
-           border="1 #FFFFFF1A" />
+           outline="1 #FFFFFF1A" />
     }
 }
 ```
 
-`surface`, `underlay`, `after_children` and `composite` are engine phase names. Rename to
-`material`, `shadow`, `border`/`overlay`, `effect`, keep every old name as an alias, and
-delete the dead `material`/`overlay`/`effect` branches in `prop_value.rs` that a previous
-rename left behind. Verdict and grammar are in `dsl-shorthands.md` §5. **Breaking** no
-(aliases), **churn** high: every example and the guide.
+`underlay`, `surface`, `after_children`, `composite` are the five slots of `LayerPaint`.
+They are a good pipeline and a bad vocabulary: `underlay` says nothing about a shadow,
+`after_children` says nothing about a border, and splitting one visual result across two
+attributes is why T0.5 exists at all.
+
+**This is a rename of the authoring surface, not a change to the pipeline.** The
+mechanism is already in the tree and already used: `riode-primitives/src/props.rs` declares
+named props that carry their own phase and order —
+
+```rust
+#[derive(Clone, ViewProps)]
+#[prop(name = stroke, order = 900, ctor = new, args = (f32, Color))]
+pub struct StrokeProp(Stroke);
+impl_chain_group_prop!(StrokeProp, after_children);
+```
+
+— so the phase is a constant in the prop's definition, one file, next to the stage it
+belongs to. A new visual concept is one `ViewProps` struct and one grammar; it never
+touches `view!`, `riode-core`, or the author's mental model.
+
+| today | proposed | phase (internal) |
+| :--- | :--- | :--- |
+| `underlay={Shadow::from(…)}` | `shadow="0 8 24 0 #00000040"` | `underlay` |
+| `surface={[Fill::solid(c)]}` | `fill="#RRGGBBAA"` | `surface` |
+| `surface={[Fill::linear_gradient(…)]}` | `fill="linear-gradient(90deg, #a, #b)"` | `surface` |
+| `surface={[Glass::builder()…]}` | `fill="… , frosted 12"` (a material list) | `surface` |
+| `after_children={[Stroke::new(…)]}` | `stroke="1 #FFFFFF14"` | `after_children` |
+| `after_children={[OutsetStroke…]}` | `outline="2 #6366F1 2"` | `after_children` (T1.8) |
+| `composite={[Blend::new(…)]}` | `blend="overlay"` | `composite` |
+| `composite={[Opacity::new(v)]}` | `opacity=0.6` | `composite` |
+
+`fill` grows from "a colour" to "the material painted on this box": a colour, a gradient,
+or an ordered list, which is exactly what `dsl-shorthands.md` §5 argues and why the answer
+is neither "keep `surface`" nor "rename it to `material`". NB (corrected): the landed
+`fill` is **colour-only** (`args = Color`, `define_color_prop`), so landing this row means
+changing `Fill`'s `Args` — the gradient and material-list rows are new value shapes, not
+aliases; and the table's `shadow="…"` row has **no target type anywhere** (there is no
+shadow named prop, only `underlay=`), so a `ShadowProp` must be created, not renamed.
+Keep the four old names as aliases forever; the dead `material`/`overlay`/`effect`
+branches in `prop_value.rs` are still present (`prop_value.rs:60-70`) — they are dead
+arms that never match, not code that "cannot compile today".
+
+**What happens to the escape hatch.** A view that needs two stages in the *same* phase, or
+an arbitrary chain, still needs the array form. Do not grow it back onto `<g>`: give it a
+separate element (`<layer>` — a box whose children are stages, or `.surface(chain)` as a
+Rust builder call for the rare case). `<g>` then has one prop per visible thing and no
+forwarding slot, which is the whole point. **Breaking** no (aliases), **churn** high.
 
 #### T5.2 A string form for every concept
 
@@ -965,11 +1696,12 @@ rename left behind. Verdict and grammar are in `dsl-shorthands.md` §5. **Breaki
 #[component]
 fn Card() -> impl IntoElement {
     view! {
-        <g w="fill" p={16}
+        <g w="fill" p=16
            fill="linear-gradient(180deg, #1C1C22, #101014)"
            shape="rounded 16, tl 24"
            mask="box 24, subtract band 60% 40"
-           stroke="1 #FFFFFF14"
+           shadow="inset 0 1 2 #FFFFFF20"
+           opacity=0.6
            transform="translate(0, -2) scale(1.01)" />
     }
 }
@@ -989,11 +1721,11 @@ rather than the default. **Breaking** no, **churn** high.
 fn Terms(on_open: Rc<dyn Fn()>) -> impl IntoElement {
     view! {
         // today: impossible — one <text> is one TextConfig, one style
-        <text s={14} lh="1.6">
+        <text s=14 lh="1.6">
             "By continuing you agree to the "
-            <span weight={600}>"Terms"</span>
+            <span weight=600>"Terms"</span>
             " and the "
-            <span weight={600} color={0x6366F1} on:click={move |_| on_open()}>"Privacy Policy"</span>
+            <span weight=600 color=0x6366F1 on:click={move |_| on_open()}>"Privacy Policy"</span>
             "."
         </text>
     }
@@ -1006,6 +1738,80 @@ across runs. `runs.rs` currently merges a Parley line's runs into one sequence, 
 line-level machinery assumes one style. Do not start this without a decision about what
 a selection offset means. **Breaking** no, **churn** high.
 
+#### T5.4 `display` and `position` — two facts, two props, no `placeholder`
+
+```rust
+#[component]
+fn Toolbar() -> impl IntoElement {
+    view! {
+        // today: four spellings for two facts, one of which does nothing
+        <g absolute w="fill" h=56 />
+        <g visible={false} />
+        <g layout_presence="absent" />
+        <g layout_presence="placeholder" />   // a no-op (T0.6)
+        // proposed: CSS's own three properties, one fact each
+        <g position="absolute" w="fill" h=56 />
+        <g display="none" />
+        <g visible={false} />                 // T1.9: paint only
+        <g position="fixed" bottom=0 layer="overlay" />   // T3.2
+        <g position="sticky" top=0 />                     // T6, when it lands
+    }
+}
+```
+
+Three questions, and CSS already separated them: *is it in the flow* (`display`), *what is
+it measured against* (`position`), *is it drawn* (`visibility`). The DSL has one prop per
+question and a new one to learn, and two of the three answers are crammed into a third:
+
+| Question | Prop after this item | Values | Today |
+| :--- | :--- | :--- | :--- |
+| is it in the flow / does it take space? | `display` | `flow` (default), `none` | `layout_presence="absent"`, `visible={false}` |
+| what is it measured against? | `position` | `flow`, `absolute` (+ `reserve`), `fixed`, `sticky` | the `absolute` bool, `fixed` in T3.2, nothing for sticky |
+| is it drawn? | `visible` | `true`, `false` | mapped onto `layout_presence`, so it also moved the box (T1.9) |
+
+`position` carries one keyword beyond its value, `reserve` — `position="absolute reserve"`
+is anchored like an absolute box and still counted by its parent's measurement (T3.5). It is
+the placement half of what `layout_presence="placeholder"` was documented as doing, which is
+why "tie `placeholder` to `position`" was half right: the placement half lands here, the paint
+half is `visible` (T1.9) and nothing is left over.
+
+The first draft of this item tried to fold all three into one `position` prop including
+`placeholder` and `none`. That was the same mistake as the enum it replaced — a position
+value that means "invisible" — and it is dropped. `LayoutPresence` survives internally as
+the two-valued answer to the first question; `Placeholder` is gone (T1.9).
+
+**Cost** one `Position` enum replacing `style.is_absolute`, one `Display`-shaped
+two-valued field replacing `LayoutPresence` at the prop boundary, and alias mappers for
+`absolute`, `layout_presence` and `visible`-as-space-removal. **Breaking** yes, with the
+same release-note treatment as T1.9: `absolute` and `layout_presence` keep working forever;
+`visible={false}` changes meaning once, and that is the point.
+
+#### T5.5 `gap_x` / `gap_y` mean x and y
+
+```rust
+#[component]
+fn Grid() -> impl IntoElement {
+    view! {
+        // today: in a col, gap_x is the VERTICAL gap and gap_y does nothing
+        <g col gap_x=8 gap_y=16 />
+        // proposed: x is horizontal, y is vertical, in every direction
+        <g col gap_x=16 gap_y=8 />
+    }
+}
+```
+
+The last of the §1 (a) name lies, and the only one that cannot be fixed by adding a better
+name: `gap_x`/`gap_y` are wired to main/cross, so inside a `col` they swap meaning, and a
+wrapped `row` uses them for row-gap/column-gap — which is correct there and inverted
+everywhere else. Adding `gap_main`/`gap_cross` (T2.2) gives the concept an honest name;
+this item makes the *physical* names honest too, by pointing them at the physical fields
+and letting `gap_main`/`gap_cross` keep the flow-relative meaning.
+
+**Breaking** yes: a `col` that says `gap_x=8` today gets vertical spacing and would get
+horizontal spacing after. That is why it is at the bottom of the ladder and not in T2 —
+the compiler cannot warn, because both spellings are valid, so this needs a release note
+and a grep of `examples/` (there are few) rather than a deprecation cycle.
+
 ---
 
 ## 9. Tier 6 — researched, not justified yet
@@ -1016,21 +1822,34 @@ asked for. Listed so they stop being rediscovered, not because they are bad idea
 | Item | What it would look like | Why it is here |
 | :--- | :--- | :--- |
 | A vector `<path>` element | `<path d="M0 0 L10 10" stroke={(2.0, 0xFF0000)} />` | paint here is SDF-shaped (rects, squircles, strokes); a general path is a second geometry pipeline, and T4.1 covers the icon case |
-| `order` / `align-self` | `<g order={2} align_self="end" />` | per-child flexbox overrides; the solver is small on purpose and `grow`/`shrink` cover the common cases |
+| `order` / `align-self` | `<g order=2 align_self="end" />` | per-child flexbox overrides; the solver is small on purpose and `grow`/`shrink` cover the common cases |
 | Baseline alignment | `<g row items="baseline">` | needs text ascent exposed to the solver, which is a real coupling between layout and shaping |
-| Per-element sticky | `<g sticky="top" />` | `ScrollView` already pins one element; per-child sticky is the general case and needs the clamp to own child geometry |
+| Per-element sticky | `<g position="sticky" top=0 />` | `ScrollView` already pins one element; per-child sticky is the general case and needs the clamp to own child geometry |
 | `display: contents` | — | already unnecessary: `<if>`, `<for>` and `<match>` add no box |
+| `calc()` | `w="calc(100% - 24)"` | a value here is a number or a signal; arithmetic belongs in Rust where it is typed and testable, and a `calc` grammar is a parser plus a runtime evaluator for something `let w = parent - 24.0` says better |
+| `em` / `rem` units | `p="1.5em"` | no inheritance means a box has no font size, so `em` on a `<g>` has no base; text-relative spacing would be a `<text>` prop with its own rules (T5.3 territory) |
+| Column spans, named tracks | `col_span={2}` | needs tracks and a second constraint solver; `cols=` (T4.3) covers the reflowing-grid case, and a span is expressible as a nested `row` |
 | Container queries | `<g container>{/* children branch on this box's width */}</g>` | needs a per-node size signal readable during evaluation — a real feature, not a prop |
 | RTL and writing modes | `dir="rtl"`, `writing_mode="vertical"` | the solver is LTR/TTB throughout; this is a solver change, not a prop |
 | Multi-window | `App::config().window(...)` per window | nothing in the runtime is per-window |
 | Window decorations, icon, min size | `.decorations(false).min_size(400, 300)` | platform layer, not DSL; only worth it when a shipping app asks |
 | Web / wasm target | — | no story for the GPU path yet |
 | A test harness with click simulation | `harness.click(key); harness.assert_rect(key, r);` | today: pixel tests plus `NodeQuery` geometry; a real harness is a router-level feature |
-| `#rgb` / `#rgba` colour shorthand | `fill="#fff"` | three digits is a parsing nicety; the 8-digit form already exists and T0.1 is the real problem |
+| `#rgb` / `#rgba` colour shorthand | `fill="#fff"` | three digits is a parsing nicety; the 8-digit form already exists and T0.1 is the real problem. Note the *decision* it implies: strings are the taught colour form, so this is a grammar line, not a prop |
+| `pointer-events` | `<g hit="none" />` | a decorative overlay that must not swallow clicks has no spelling today, and no prop guards the hit chain. Cheap (a `NodeStyle` flag read in `input/hit.rs`), but it needs a name decision first: CSS's word is a compound that means the opposite of what it looks like |
+| `transition` / `animation` | `<g transition="w 180 ease-out" />` | `anim/` already has `Ease`, `Spring`, `Tween`, `Transition` and `ScalarTrack`, and a view drives them imperatively through `use_playback`. An implicit per-prop transition is a *state machine per attribute* — which is what CSS `transition` is, and why the roadmap treats it as an epic, not a prop |
+| Colour-matrix effects | `filter="grayscale 1"`, `backdrop="blur 8 saturate 1.2"` | no colour-matrix pass exists in `primitives/`, so a filter chain grammar would ship with exactly one member (= T1.21's `blur=`). The stage is the missing half; the spelling is trivial after it |
+| Percentage padding and gap | `p="5%"`, `gap="2%"` | `parse_box_spacing` takes 1–4 pixel numbers, and `Padding` has no parent-size input. A percentage box is resolved at measure time; a percentage inset has to be resolved twice, so this waits for a reason to exist |
+| Per-side stroke width | `stroke="1 2 1 2 #000"` | `Stroke` is one width; four widths are four SDFs on one box, which the outline pipeline can do but nothing has asked for. Revisit with T1.8's grammar in place |
+| Font fallback chains | `font_family="Inter, system-ui"` | `load_font` registers faces and `font_family` names one; a comma list is a grammar plus a resolver rule ("first loaded family wins"). Worth a line once a second font actually ships, because until then every app has exactly one fallback: whatever the shaper picks |
+| Video and audio | `<video src={url} />` | not a gap in the DSL: `examples/fixture_video` proves a third-party element resolves through `tag::build()`, so a media element is a crate, not a prop. Worth stating because the question comes up |
+| `text-transform` | `<text uppercase>` | belongs in T1.5 — listed here only so the same idea is not re-proposed: the glyphs are free, the selection offsets are not |
 
-Two of these are worth watching rather than planning: **container queries** because the
-window-size signal (T1.13) is 80 % of the machinery, and **per-element sticky** because
-`ScrollView` already has the clamp that would have to generalise.
+Three of these are worth watching rather than planning: **container queries** because the
+window-size signal (T1.13) is 80 % of the machinery; **per-element sticky** because
+`ScrollView` already has the clamp that would have to generalise; and **the colour-matrix
+pass** because T1.21 puts the first backdrop stage behind a named prop, so the second one
+turns `blur=` into the chain grammar it is standing in for.
 
 ---
 
@@ -1077,7 +1896,7 @@ mechanism is what keeps the plan cheap.
 | `Pass` + `Chain`, one slot per phase | core (vocabulary), primitive (stage) | a new paint effect | T0.3, T1.8, T1.18 |
 | `Reach { inset, outset }` | core | a stage that paints or samples outside the box | T1.18 |
 | `compose_group` → `ComposedGroup` (WGSL + uniform layout) | primitives today | any chain, any stage, no engine change | T0.3, every paint item |
-| named prop (`ViewProps` + `order`) | macros + schema | a new attribute that lands in a chain slot in sorted order | T1.8, T1.18, T5.1 |
+| named prop (`ViewProps` + `order`) | macros + schema | a new attribute that lands in a chain slot in sorted order, with the phase declared in the prop's own definition | T1.8, T1.18, T5.1 — and it is the seam T5.1 is built on |
 | `*_when` / `if @name` | core (conditional layout) + elements setter | a prop that changes without a re-render | T1.1–T1.3, T3.1 |
 | exposed attributes (`@name={v}`) | core `GroupElement` | a value owned by the element, readable by `if @` | T3.1, T3.4 |
 | `Behavior::attach` | elements | a gesture | already `Drag` |
@@ -1088,6 +1907,8 @@ mechanism is what keeps the plan cheap.
 | `AppExtension` | core | overlay, telemetry, devtools | T4.7 |
 | `backend_factory` | core | a different renderer | T6 web target |
 | `text-runtime` feature + stub engine | elements | a different shaper | — (template for "replaceable") |
+| the `should_cull` early return in `compile_node_hierarchy` | core pipeline | "compile nothing for this node or its subtree, and mark the chunk so a reveal replays it" — already written for the viewport | T1.9 |
+| `OutsetStroke` (stage exists, exported nowhere) | primitives | an outline drawn outside the box, no new WGSL | T1.8 |
 | `maio-macro-support` | maio | build-time asset resolution and journalling | T0.8, T4.1 |
 
 ### 10.3 Item by item
@@ -1099,12 +1920,13 @@ lean crate?** Every `no` is a win for the maintainer.
 
 | Item | Lands in | Mechanism | Core? |
 | :--- | :--- | :--- | :--- |
-| T0.1 alpha in `Color::from(u32)` | `core/foundation/color.rs` | a `From` impl — the value is core vocabulary, so the fix is too | fix, no field |
+| T0.1 alpha in a colour literal | `elements/macros/engine/prop_value.rs` | reject an integer literal above `0xFFFFFF` at compile time; the string grammar already keeps alpha at compile time. Core's `Color::from(u32)` is left alone | no |
 | T0.2 `Shadow::from` units | `primitives/shadow/types.rs` | parse in the stage's own type; core never sees a shadow string | no |
 | T0.3 gradient stops | `primitives/fill/` + its WGSL | stops go in the stage's uniforms; `Geo` has no gradient slot and needs none | no |
 | T0.4 spacing merge | `core/foundation/spacing.rs` | `Padding`/`Margin` carry "specified"; the setters in elements are untouched | one field each |
-| T0.5/T0.6/T0.7 | docs | — | no |
-| T0.8 missing asset | `elements/macros/preshape` | the macro already knows the file is absent | no |
+| T0.5/T0.7 | docs | — | no |
+| T0.6 `placeholder` is unread | docs now, T1.9 for the behaviour | no paint path consults `LayoutPresence`; the doc row that claims otherwise gets corrected with the finding | no |
+| T0.8 missing asset | `elements/macros/preshape/util.rs` | keep the existing `warn`; `empty_image_source` already receives the right `w`/`h`, so the fallback becomes magenta behind `cfg!(debug_assertions)` | no |
 | T0.9 `scrollable` alone | `elements/group/syntax/flow.rs` | the `scrollable` setter also sets `clip`, or rejects; core's flag stays dumb | no |
 
 #### Tier 1
@@ -1115,11 +1937,11 @@ lean crate?** Every `no` is a win for the maintainer.
 | T1.2 `grow` | core style + `layout/allocate_main` + schema | weighted split | one field |
 | T1.3 `min/max` ×4 | core style + `layout/measure` + schema | clamp after desire | four fields |
 | T1.4 `ls` | elements/text (config, setter, syntax) | text stays entirely out of core | no |
-| T1.5 `italic`, `variations` | elements/text | same | no |
+| T1.5 `italic`, `variations`, `features` | elements/text (config, setter, grammar) | same; `decoration` is already a `flags` grammar in `text/syntax.rs`, so the new axes copy it. No `font=` bundle | no |
 | T1.6 `tint` | core IR + elements + **engine** | `DrawImage` gains a `Color`, the vertex write fills it | one IR field |
 | T1.7 leaf `rounded`/`clip` | elements first, core only if needed | **prefer the seam**: append a `Shape`/`Mask` stage to the leaf's paint chain. If it proves impossible, then a leaf clip command | maybe none |
-| T1.8 `Stroke::align` | primitives only | `Reach::painting(outset)` already exists in core; the stage just reports it | no |
-| T1.9 `hidden` | elements only | alias to the existing `LayoutPresence::Placeholder` | no |
+| T1.8 `outline=` | primitives only | `OutsetStroke` already exists and is exported by nothing: re-export it, add one `#[prop(name = outline, order = 900)]`, one grammar. `Reach::painting(outset)` is already in core | no |
+| T1.9 `visible` = paint | core `NodeStyle` (one bool) + the two compile walkers + `input/hit.rs` | one predicate `contributes_paint()`, read by the cull guard, the chunk-root selection, the hit chain and the focus walk; `LayoutPresence::Placeholder` is deleted | one field, one predicate |
 | T1.10 leaf `x`/`y` | core `LeafProps` + pose binding | one field pair, shared with the group path | two fields |
 | T1.11 `fullscreen`/`visible` | core `app/config.rs` | two builder methods over fields that exist | no |
 | T1.12 `use_clipboard` | core hook over the router | the router owns the clipboard already | no |
@@ -1129,17 +1951,22 @@ lean crate?** Every `no` is a win for the maintainer.
 | T1.16 lints | `cargo lint` rules + macro diagnostics | the AST is available in the macro for the `absolute` case | no |
 | T1.17 `clip_x`/`clip_y` | core style + pipeline + **engine scissor** | the clip command carries a mask instead of a rect | one field, one command |
 | T1.18 `text-shadow` | engine glyph path + primitives stage | glyphs are rasterized in the engine, so the shadow follows the glyph pipeline | no |
+| T1.19 `clamp(a, b, c)` | `core/foundation/sizing.rs` + elements setters | a `Sizing { min, size, max }` value type with `From<f32>`/`From<&str>`/`From<Size>`, three constructor functions, and the existing `w<P: IntoProp<Size>>` becomes `IntoProp<Sizing>`. **No parser arm**: a non-literal attribute already lowers to a builder call | one struct |
+| T1.20 `reveal(&ref)` | `riode-input` (controller) | one entry point into the reveal queue `ui-ux-roadmap.md` Phase 3 landed: rect from the ref, policy from the controller | no |
+| T1.21 `blur=` | `elements/group` + schema | one `#[prop]` appending the existing `Blur` pass to the composite chain. The pass, its WGSL and `Needs::backdrop` are already there | no |
 
 #### Tier 2 — all of it
 
 | Item | Lands in | Mechanism | Core? |
 | :--- | :--- | :--- | :--- |
-| T2.1 `justify`/`items` | schema + elements aliases | two rows, four methods, mapping onto existing fields | no |
-| T2.2 `gap_main`/`gap_cross` | schema + elements aliases | same | no |
-| T2.3 `overlay` | schema + elements alias | same | no |
-| T2.4 `fill_min` | schema + elements alias | same | no |
+| T2.1 `justify`/`items`/`place` | schema + elements setters + core `foundation/alignment.rs` | three rows, six methods, one pair grammar; `Distribution` gains `Around`/`Evenly`, and `PhysAlign` + its two mapping functions are **deleted**, so the setters address `Distribution`/`Alignment` directly | two variants, minus one enum |
+| T2.2 `gap="main cross"` + `gap_main`/`gap_cross` | schema + elements + a `box_spacing`-style grammar | reuses the positional parser `p="10 20"` already has | no |
+| T2.3 `layer` | schema + elements alias | maps onto `is_overlay`'s field; shared with T3.2 | no |
+| T2.4 `w="fill-min"` | `elements/macros/value_parser/layout.rs` | one match arm in `parse_size`, next to `fold` | no |
 
-Every alias is a mapping in a setter. Renaming the *teaching* never touches the solver.
+T2.1 is the one rename that touches core, and it removes as much as it adds: `PhysAlign`
+exists only to let one prop express two axes, so typing each prop to the enum its axis uses
+deletes it. The other three never reach the solver.
 
 #### Tier 3 — where core does grow, and by how little
 
@@ -1149,6 +1976,7 @@ Every alias is a mapping in a setter. Renaming the *teaching* never touches the 
 | T3.2 `fixed` + `layer` | core layout + `pipeline/compile` | a new containing block (the window) and a paint layer — the only item that asks the solver for a concept it does not have | `Position` variant |
 | T3.3 `vw`/`vh` | core `foundation/sizing` + macros grammar | a `Size::Viewport(f32)` next to `Percent`, resolved against T1.13's signal | one variant |
 | T3.4 `disabled` | elements first | **prefer the seam**: `hit_test="passthrough"` exists, `opacity` exists, `expose("disabled", …)` exists — a component-level convention is enough until proven otherwise | none |
+| T3.5 `position="absolute reserve"` | core `layout` (a third child bucket) + `Position` | measured with `normal`, placed with `absolute`: the two passes disagree in exactly the way the feature needs, so no new pass exists to write | one bucket |
 
 T3.4 is the one to watch: the tempting implementation is a core state, and the cheap one
 is a setter that reuses three mechanisms core already has.
@@ -1159,7 +1987,7 @@ is a setter that reuses three mechanisms core already has.
 | :--- | :--- | :--- | :--- |
 | T4.1 inline `<svg>` | `elements/macros` + `elements/svg` | `raw_text_elements` + `bake_svg_source`; the result is an `ImageSource`, which core already carries | no |
 | T4.2 `Input`/`TextArea` | **a new `riode-widgets` crate** | composes the editable `<text>` leaf; see §10.5 | no |
-| T4.3 grid | decision, see §10.4 | container in the solver, or `AutoGrid` fixed by T1.13 | maybe a layout mode |
+| T4.3 `cols=` | core `foundation::alignment` (`LayoutConfig`) + `layout/measure` + the wrap band placement; `elements/grid.rs` retired | a mode on the existing flow: the column arithmetic moves into measure, cells are placed by the bands `flow_wrap` already builds | one field, one mode |
 | T4.4 accessibility | **a new `riode-a11y` crate** + a core `role`/`label` field | the tree is the data, the bridge is the platform | two fields |
 | T4.5 scroll snap | `elements/scroll` | the clamp owns the geometry; snapping is arithmetic in the clamp | no |
 | T4.6 async media | `elements/image/loader` | it already exists as a seam with a placeholder path | no |
@@ -1169,9 +1997,11 @@ is a setter that reuses three mechanisms core already has.
 
 | Item | Lands in | Mechanism | Core? |
 | :--- | :--- | :--- | :--- |
-| T5.1 `material`/`shadow`/`border`/`effect` | schema + primitives `props.rs` + elements setters | the slots in `LayerPaint` are already phase-named; only the *attribute* names change, so aliases are pure surface | no |
+| T5.1 `fill` / `shadow` / `stroke` / `outline` / `blend` / `opacity` replace the phase slots | primitives `props.rs` (the `ViewProps` derive already carries phase + order) + scripts + elements setters + aliases for the four old names | the slots in `LayerPaint` are untouched; only the *attribute* names change, so aliases are pure surface. The one real decision is where the multi-stage escape hatch lives (`<layer>` element or a Rust builder), and both are outside core | no |
 | T5.2 string grammars | `elements/macros` (`parse_prop!`) + schema + each stage's parser | three touch points per prop, all outside core | no |
 | T5.3 rich text | elements/text + maybe core `Primitive` | if a run list is needed, the `Primitive` trait grows a "runs" concept — the one place this plan could leak into core's trait surface | maybe |
+| T5.4 `display` + `position` | core `dsl` (`Position` replaces the `absolute` bool; `LayoutPresence` narrows to present/absent at the prop boundary) + elements aliases | the layout side already switches on `is_absolute`; `fixed`/`sticky` are match arms, and no paint fact enters the enum | one enum, one field replaced |
+| T5.5 `gap_x`/`gap_y` point at x/y | elements setters only | two setter bodies change target field; `Gap` already carries both axes | no |
 
 ### 10.4 The core surface ledger
 
@@ -1182,14 +2012,20 @@ Total new core vocabulary the whole plan asks for, if every item lands:
 | `NodeStyle` | `grow`, `min_w`/`max_w`/`min_h`/`max_h`, `clip` split per axis |
 | `foundation::spacing` | a "specified" mask on `Padding`/`Margin` |
 | `foundation::sizing` | `Size::Viewport(f32)` |
+| `foundation::sizing` | a `Sizing { min, size, max }` value type and its constructors (`clamp`, `pct`, `fill`, `fit`, `fold`) — the box's width becomes this instead of `Option<Size>` (T1.19) |
 | `LeafProps` | `x`/`y` honoured (fields already exist) |
 | `dsl/axes` | an `Axes` handle (`Rc<Cell<AxisMask>>` + a dev-only pinned cell) and `HasAxes` (§11) |
 | `tree/node` | `role`, `label` |
 | `scene::command` | `DrawImage { tint }`, clip-with-mask |
-| `dsl` | `Position::Fixed` |
+| `NodeStyle` | `visible` (one bool) and one predicate on the node, `contributes_paint()` (§T1.9) |
+| `dsl` | a `Position` enum (`flow`/`absolute`/`fixed`/`sticky`, plus the `reserve` keyword on `absolute`) replacing the `absolute` bool |
+| `layout` | a third child bucket, `reserved`: measured with the flow, placed with the absolutes (T3.5) |
+| `layout` | a `cols` mode on `LayoutConfig` (T4.3), and a `content` distribution field for wrapped bands (T3.6) |
+| `foundation::alignment` | `PhysAlign` **deleted** (T2.1): one enum per axis, two new `Distribution` variants, one `content` field (T3.6) |
+| `foundation::presence` | `Placeholder` **deleted**: the enum goes back to two values, one fact |
 | `runtime` | a `Viewport` signal |
 
-That is **nine additions, no new trait, and no new dependency direction** — and the
+That is **fifteen additions, no new trait, and no new dependency direction** — and the
 state-axis row is a handle plus a trait *constant*, not a registry (§11). Everything
 else in the plan — 30-plus items — lives in a stage crate, an element crate, a macro
 crate, or a new leaf crate. That ratio is the argument that the plan is layered
@@ -1262,12 +2098,13 @@ follow), and the window/runner code (`winit`, `arboard`, `crossterm` behind the
 6. **A feature that might be swapped gets a stub and a feature flag** — the
    `text-runtime` pattern, which is the precedent for "replaceable" everywhere else.
 
-### 10.7 Three decisions this analysis forces
+### 10.7 The decisions this analysis forces
 
-- **Grid**: a solver mode (core grows, `cols=` is one prop) or a component fixed by the
-  window-size signal (no core growth, one component that lies less). Recommend the
-  component until someone profiles it; `display: grid` in the solver is a second layout
-  algorithm, which §2 calls deliberate to avoid.
+- **Grid**: **decided — a solver mode (T4.3).** The component alternative was the plan's
+  first answer and it cannot work: `AutoGrid` needs a width number it cannot obtain and
+  freezes it at mount, and nothing in `examples/` uses it. `cols=` is a column count on the
+  existing flow, not `display: grid` in the solver — no tracks, no spans, no second
+  algorithm.
 - **`@hovered`**: core-owned state (a handle per box, automatic everywhere) or an elements
   convention (a component, not a box). Recommending core ownership is the one vocabulary
   concession in this document; §11 shows the declarer stays in the element, so the cost is
@@ -1275,6 +2112,18 @@ follow), and the window/runner code (`winit`, `arboard`, `crossterm` behind the
 - **Rich text**: if it lands, does `Primitive` grow a run list, or does the text leaf
   become an element with children? The second keeps core's trait surface unchanged and
   belongs to T5.3; the first is a core change that should be resisted.
+- **The paint escape hatch**: once `fill`/`shadow`/`stroke`/`outline` are named props
+  (T5.1), a view that wants two stages in one phase needs somewhere to say so. A `<layer>`
+  element is honest and costs one element; a `.surface(chain)` builder method is cheaper
+  but only reachable from Rust. Do not answer this by leaving the four old slot attributes
+  on `<g>` — that is how T0.5 happened.
+- **`visible` changing meaning**: T1.9 makes `visible={false}` stop removing the space, so
+  a view that used it as `display: none` gains a gap. The compiler cannot warn, because
+  both spellings stay valid. Options: a one-release `rustc`-style note in `CHANGELOG` plus
+  a `cargo lint` field-name check, or keeping `visible` as-is and adding `display` beside
+  it, which preserves the wrong answer forever. Recommend the change: two example sites,
+  and the alternative is a prop whose name contradicts its behaviour in every view that
+  uses it.
 
 ---
 
@@ -1436,12 +2285,12 @@ its body. Three legitimate patterns, no forwarding protocol:
 #[component]
 fn Card(variant: Variant, on_click: Rc<dyn Fn()>) -> impl IntoElement {
     view! {
-        <g p={16} rounded={12} on:click={on_click}
+        <g p=16 rounded=12 on:click={on_click}
            // the component's own enum prop — a *property* in the panel
            fill={match variant { Variant::Quiet => 0x18181B, Variant::Loud => 0x6366F1 }}
            // engine state — a *variant switch* in the panel; replaces `fill` while active
-           if @hovered { fill={0x1F1F23} }>
-            <text s={14}>"Card"</text>
+           if @hovered { fill=0x1F1F23 }>
+            <text s=14>"Card"</text>
         </g>
     }
 }
@@ -1511,38 +2360,44 @@ answered thinly (now covered in `dsl §14`), **✗** gap, with the plan item tha
 
 | Question | Home | Plan |
 | :--- | :--- | :--- |
-| centred column, max 600 | dsl §4, G §1 | T1.3 |
+| centred column, max 600 | dsl §4, G §1 | T1.3, T1.19 (`clamp`) |
 | what is `fold` | dsl §3.2 | T2.4 |
 | how `fill` children divide | dsl §3.2 | ✓ |
 | shrink / flex-basis | dsl §3.3 | T1.1 |
-| grid | dsl §4 AutoGrid | T4.3 |
+| grid | dsl §4 AutoGrid (frozen at mount; nothing uses it) | T4.3 (`cols=`) |
 | sticky | dsl §4, §8 | T6 |
 | percentage with a `fit` parent | dsl §3.5 | ✓ |
 | `stretch` vs own size | dsl §3.4 | ✓ |
+| `justify`/`items` vs `align_h`/`align_v`, missing values | dsl §3.1 | T2.1 (`around`/`evenly`), T3.6 (`content=`) |
 | safe areas / resize / DPI | dsl §14, §1 | T1.13 |
 | real flexbox, or custom | dsl §3 opener | ✓ |
 | `fill` inside a `fit` parent | dsl §3.2 | ✓ |
 | `gap_x` in a `col` | dsl §3.1 | T2.2 |
 | `aspect_ratio` conflicts | dsl §3.6 | T1.17, plus a doc note |
 | margin model, negative, centre shift | dsl §3.7, §3.8 | ✓ |
+| absolute box still counted by its parent | dsl §3.8 (workaround: a spacer sibling) | T3.5 |
 | `between` with one child | dsl §3.1 | ✓ |
-| `absent` vs `visible` vs `<if>` state | dsl §3.9 | T1.9 |
+| `align-content` for wrapped lines | dsl §3.3 | T3.6 |
+| `absent` vs `visible` vs `<if>` state | dsl §3.9 (corrected: `placeholder` is unread) | T0.6, T1.9 (paint cull), T5.4 (`display`) |
 | `display: contents`, container queries, `vw`/`vh` | dsl §4 | T1.13, T3.3, T6 |
 
 ### 12.2 Styling and painting
 
 | Question | Home | Plan |
 | :--- | :--- | :--- |
-| gradients, shadows, paint types | dsl §5, §5.2 | T0.3 |
+| gradients, shadows, paint types | dsl §5, §5.2 | T0.2, T0.3, T5.1, T5.2 |
 | hover / active / focus / disabled | dsl §7 | T3.1 / T3.4 |
 | where imports come from, built-in vs not | dsl §14 | ✓ |
-| theming / tokens | dsl §14, G §7 | T1.15 |
+| theming / tokens | dsl §14, G §7 | T1.15 (recipe only; the system is its own epic) |
 | text reuse without inheritance | dsl §14 | ✓ |
-| custom fonts and fallbacks | dsl §9 | ✓ |
-| transitions, springs, animating props | dsl §11 | ✓ |
-| `fill` vs `surface` | dsl §5.1 | ✓ |
-| `underlay` vs `after_children` | dsl §5.2 | ✓ |
-| `stroke` vs `after_children` vs outer border | dsl §5.2 | T1.8 |
+| custom fonts and fallbacks | dsl §9 | ✓ for loading; a fallback *list* is a §9 row |
+| transitions, springs, animating props | dsl §11 | ✓; an implicit `transition=` is a §9 row |
+| uppercase / `text-transform` | dsl §9 (absent), G §4 | T1.5, gated on selection offsets |
+| how to spell a frosted pane | dsl §5.2 (`composite={Blur::new(8.0)}` — the only way) | T1.21 (`blur={8}`) |
+| `pointer-events`, a box that ignores the mouse | dsl §7 (nothing does) | §9 |
+| `fill` vs `surface` | dsl §5.1 | T0.5, T5.1 (one prop, one slot) |
+| `underlay` vs `after_children` | dsl §5.2 | T5.1 (both become named props) |
+| `stroke` vs `after_children` vs outer border | dsl §5.2 | T1.8 (`outline=`), T5.1 |
 | composite cost on lists | dsl §5.5 | ✓ |
 | what a `mask` is made of | dsl §5.4 | ✓ |
 | `isolate_children` win / hazard | dsl §5.5 | ✓ |
@@ -1576,7 +2431,7 @@ answered thinly (now covered in `dsl §14`), **✗** gap, with the plan item tha
 | event payloads, modifiers, stopPropagation | dsl §7 | ✓ |
 | keyboard focus, tab order, autofocus | dsl §7, §14 | T3.1 |
 | text input | dsl §9.1, G §5 | T4.2 |
-| scroll + wheel, `use_scroll`, into view, snap | dsl §8, §14 | T4.5 |
+| scroll + wheel, `use_scroll`, into view, snap | dsl §8, §14 | ✓ for reveal (roadmap Phase 3); T1.20 for the non-focus caller; T4.5 for snap |
 | file format, macros, closures, borrowing | dsl §14 | ✓ |
 | debug layout, dump rects | dsl §12 | T4.7 |
 | routing, async, network images | dsl §14 | T4.6 |
@@ -1608,6 +2463,29 @@ The repeatable check is the one that produced this list: extract every name from
 A name that appears in neither is either an omission or an accident — both worth
 knowing about.
 
+### 12.6 The option sweep — running it a fourth way
+
+A fourth pass asked a narrower question than the third: *for every prop we do have, is
+every **option** of it reachable, and is every capability of the pipeline spellable at
+all?* The method is the inverse of the one above: walk `primitives/`, `LeafProps`, the
+sizing enums and the `anim/` module, and ask of each "what spells this?". What it found:
+
+| Found | Where it went |
+| :--- | :--- |
+| `Blur` — a working backdrop pass with its own WGSL that **no RSX reaches** (only `composite={Blur::new(8.0)}` in engine tests) | T1.21 `blur=` |
+| `opacity` exists on the group path and **nowhere on the leaf path**, so a faded `<img>` costs a wrapper and a layer | T1.7 (folded in: leaves get the same four) |
+| `use_window_size()` was planned as `{ w, h }` while `scale_factor()` and safe-area insets are read from the same fact | T1.13 (`Viewport { w, h, scale, safe }`) |
+| `vw`/`vh` were planned without `vmin`/`vmax`, i.e. without the one unit pair that says "a square that fits" | T3.3 |
+| `max_chars` and `single_line` exist as setters on `<text>` and had no line in the `Input` widget | T4.2 |
+| `text-transform` is a shaping axis like `italic`/`features`, and the only one whose offsets move | T1.5, with the caveat |
+| `clamp` was specified as a **grammar** while §9 refuses `calc()` for doing exactly that | T1.19, rewritten as a function (§0.1's eighth rule comes from here) |
+| `anim/` has `Ease`, `Spring`, `Tween`, `Transition`, `ScalarTrack` and **no prop** — a view drives them by hand | §9 (`transition`), and T1.14's reduced-motion hook already respects the setting |
+| 1–4-number padding, one stroke width, no hit-test opt-out, no colour matrix, no `%` inset, no media element | §9, each with the reason it waits |
+
+The lesson worth keeping: the third pass found *names with no documentation*; this one
+found **capabilities with no name**. Both are one grep away from the code, and neither
+document can be trusted until the other has been run.
+
 Everything above is now answerable from the two documents. The remainder is work,
 not writing.
 
@@ -1617,7 +2495,9 @@ not writing.
 
 - **Do not add inheritance or a cascade.** It is the thing the model is designed
   without; components are the answer.
-- **Do not rename `align_h`/`align_v` outright.** Alias, then stop teaching them.
+- **Do not keep `align_h`/`align_v` as aliases.** The name *is* the bug — it says horizontal
+  and means main — so an alias preserves the bug in every view that still compiles. Remove
+  them (T2.1). Opaque names like `surface` may live on as aliases; lying ones may not.
 - **Do not make clipping implicit** to match `overflow: hidden` expectations —
   silent offscreen buffers are how HTML got its reputation.
 - **Do not add block layout** to please muscle memory; `col` is one word.
@@ -1626,6 +2506,23 @@ not writing.
   imports uniform; "layout built in, paint imported" is a workable rule.
 - **Do not let composite effects become the default styling path** — every one is
   an offscreen layer, and lists are where that shows.
+- **Do not encode two facts in one enum value.** `LayoutPresence::Placeholder` is the
+  cautionary case: a layout enum carrying a paint decision gained a value, the value has no
+  reader, and the docs promised its behaviour for months. One fact per field, one field per
+  fact (T0.6, T1.9).
+- **Do not add a second attribute for a slot that already has one.** `surface` vs `fill`,
+  `material` vs `surface`, `border` vs `stroke` — every one of these began as a
+  convenience and ended as a precedent question no reader can answer (T0.5, T5.1).
+- **Do not make a missing asset a compile error.** A warning plus a magenta box in dev is
+  the loud-est non-blocking answer; a build that stops on a path typo costs more than the
+  bug (T0.8).
+- **Do not bundle independent axes into one prop** (`font="italic underline ss01"`).
+  Independent axes stay independent, because a bundle cannot be live per axis and hides
+  which axis changed (T1.5).
+- **Do not grow T1.15 into a theme system.** Tokens are a recipe until the manifest work in
+  §11.7 exists; anything built sooner is replaced by it.
+- **Do not let `riode-widgets` become `riode-elements`.** T4.x is where that either stays
+  true or quietly stops being true (§10.5, item 3).
 
 ---
 
@@ -1637,23 +2534,132 @@ need a new file rather than a bigger one (`cargo lint` enforces 250 code lines).
 
 | Change | Landing zone | Mechanism | Acceptance |
 | :--- | :--- | :--- | :--- |
-| **T1.1** `shrink={0}` | `NodeStyle` already has `shrink` (default 1.0) and `layout/engine.rs` already pushes `n.style.shrink` into `MainAxisItems` | only the prop + schema row + shorthand are missing | a row with `shrink={0}` keeps its size while its sibling gives way |
+| **T1.1** `shrink=0` | `NodeStyle` already has `shrink` (default 1.0) and `layout/engine.rs` already pushes `n.style.shrink` into `MainAxisItems` | only the prop + schema row + shorthand are missing | a row with `shrink=0` keeps its size while its sibling gives way |
 | **T1.3** `min_w`/`max_w`/`min_h`/`max_h` | `tree/style.rs` (four fields), `layout/measure.rs::resolve_desired_dimension`, `layout/engine.rs::resolve_axis` | clamp after desired size, before shrink; min wins over max | centred column clamped at 600 stays 600 at 1200 wide and shrinks below |
-| **T1.2** `grow={n}` | `layout/allocate_main.rs` (equal split today) + `NodeStyle.grow` | replace `per_fill = remaining / fill_count` with a weighted split, `fill` = weight 1 | `grow={1}` + `grow={2}` yields 1:2 |
+| **T1.2** `grow={n}` | `layout/allocate_main.rs` (equal split today) + `NodeStyle.grow` | replace `per_fill = remaining / fill_count` with a weighted split, `fill` = weight 1 | `grow=1` + `grow=2` yields 1:2 |
 | **T3.1** `@hovered` / `@pressed` / `@focused` | `input/router.rs` hover tracking, `tree/state.rs` per-node flags, `dsl/group` conditional plumbing | engine writes the flag, the existing `if @…` machinery reads it — no new evaluation path | `if @hovered { fill=… }` repaints on enter and reverts on leave, no handler written |
 | ~~`cursor="pointer"`~~ (done) | done in the working tree: `NodeStyle.cursor`, `resolve_cursor` in `input/router.rs`, literal enum in `group/syntax/flow.rs` | — | `cursor="pointer"` beats the I-beam rule only when declared on the node |
 | **T1.7** leaf `shape`/`clip` | `LeafProps`, `dsl/leaf_def.rs::apply_leaf_style`, `scene/context.rs` | the group path already clips to an SDF; a leaf needs a rounded clip command in the scene IR, or an image stage that takes the shape | a rounded image shows no corner pixels and clips its hit area the same way |
 | **T0.3** real gradients | `primitives/fill/mod.rs` (`linear_gradient` collapsed to one stop), fill WGSL, vertex gradient slot | stops + angle in the stage's uniforms | a two-stop gradient shows a ramp, and the existing single-colour path is unchanged |
-| **T1.4/T1.5** `ls` / `italic` / `variations` | `text/setters.rs`, `text/syntax.rs`, `TextConfig` (fields already exist) | two setters + two literal parsers | tracking and italic render, defaults unchanged |
+| **T1.19** `w=clamp(280, "fill", 600)` | `core/foundation/sizing.rs` (a `Sizing { min, size, max }` value type + `clamp`/`pct`/`fill`/`fit`/`fold`), `elements/group/mod.rs` + `dsl/leaf*` (the `IntoProp<Size>` bound becomes `IntoProp<Sizing>`), `elements/macros/value_parser/layout.rs` (the `clamp(` message only) | a `Sizing` and its `From` impls; the parser is *not* extended, because a non-literal attribute already lowers to a builder call | `w=240`, `w="fill"`, `w={sig}` and `w=clamp(280, "fill", 600)` all compile and the last equals `w="fill" min_w={280} max_w={600}`; a bound from a signal tracks; `min > max` yields `min` |
+| **T1.21** `blur=` | `elements/group/mod.rs` (`ViewProps`), `riode-property-schema/src/group.rs`, `elements/group/syntax/paint.rs` | append the existing `Blur` pass to the composite chain — the pass, its WGSL and `Needs::backdrop` are already in `primitives/blur` | `blur=8` frosts what is behind the box exactly as `composite={Blur::new(8.0)}` does today, and a box without the prop is pixel-identical |
+| **T1.20** `reveal(&ref)` | `riode-input` (`InputController`): one entry point beside `resolve_reveal`, exposed on `use_input()` | rect from the `ElementRef`, margin and reduced-motion from the policy the controller already holds, then the existing reveal queue | a row revealed from a click lands like a Tab reveal: 8 px band, spring, cancelled by a wheel, instant under reduced motion |
+| **T4.3** `cols=` | `foundation/alignment.rs` (`LayoutConfig.cols`), `layout/measure.rs` + `layout/engine.rs` (column arithmetic in measure, cells placed by the wrap bands), retire `elements/grid.rs` | the arithmetic `columns_for` already has, moved where the width is known | a `cols="repeat(auto-fit, 180)"` gallery reflows when the window resizes, which `AutoGrid` cannot do |
+| **T1.4/T1.5** `ls` / `italic` / `variations` / `features` | `text/setters.rs`, `text/syntax.rs`, `TextConfig` (`style`, `variations` and `decoration` fields already exist; `features` does not) | three setters + three grammars, copying the existing `decoration` `flags` macro | tracking, italic and features render, defaults unchanged |
+| **T0.1** colour literal alpha | **landed** | `riode_property_schema::color_property` names the colour props; `prop_value::refuse_alpha_digit_color` raises the compile error. `examples/images-demo/view.rs` moved to the string form |
+| **T0.2** `Shadow::from` units | **landed** | the parser moved to `primitives/shadow/parse.rs`; `px` is stripped, a non-length is an `Err`, `From<&str>` panics in debug and paints nothing in release |
+| **T0.3** gradients | **landed** | `primitives/fill/gradient.rs` — `Gradient::linear`, up to 8 stops walked in linear light, CSS's angle convention, `Fill::linear_gradient` deleted (no call sites outside a doc) |
+| **T0.4** zero padding | **landed** | `foundation/spacing.rs` carries a per-side *rank* (`all` < `axis` < `side`), so `p=16 px=0` is a vertical-only box. Zero became a value; declaration order only breaks ties |
+| **T0.5/T0.6b/T0.7** the doc corrections | **landed** | `.agents/dsl.md` §3.7, §3.9, §5.1, §8, §9, §10 and the cheat sheet now describe this tree, not the old one |
+| **T0.8** missing asset fallback | **landed** | `preshape/util.rs::empty_image_source` emits magenta under `debug_assertions` and transparent otherwise, so a typo is visible and cannot ship as a paint |
+| **T0.9** `scrollable` alone | **landed** | `GroupElement::scrollable(true)` implies `ClipAxes::BOTH` and takes the default `overscroll` band when unset, so the hint can no longer be a box that "looks like it scrolls" |
+| **T1.1** `shrink` | **landed** | `foundation::Flex` on `CoreProps`, so every element has it |
+| **T1.2** `grow` | **landed** | `Flex::weight`; the allocator splits by weight, `fill` is a weight of 1; `resolve_node_bounds` treats a growable `Fit` axis as `Fill` |
+| **T1.3** `min_w`/`max_w`/`min_h`/`max_h` | **landed** | clamped in three places (desire, placement, own bounds); `min` beats `max` |
+| **T1.4/T1.5** `ls`/`italic`/`variations`/`features` | **landed** | `text/setters.rs`; the shaping path already took the fields, so this was the spelling and nothing else. `LetterSpacing`, `Variations` are the grammars |
+| **T1.6** `tint` | **landed** | `DrawImage.tint` in the scene IR, threaded through `PlacedImage` and `ImageVertex` to the image shader. `svg.rs`/`image/mod.rs` expose the prop |
+| **T1.7** leaf `rounded`/`shape`/`clip` | **landed, at the seam** | `LeafProps.clip` + `LeafProps.paint: LayerPaint`; `clip`/`mask`/`paint` are on the `LeafBuilder` trait for every leaf. Not a `rounded=` shorthand — see the boundary note below |
+| **T1.8** `outline` | **landed** | `primitives::props::OutlineProp` (`#[prop(name = outline, order = 850)]`) appends `OutsetStroke` to `after_children` |
+| **T1.9** `visible` = paint | **landed** | `NodeStyle.visible`; `compile_node_hierarchy` skips a subtree that `!contributes_paint()`, so the cost is zero draw calls. `LayoutPresence::Placeholder` is gone — presence and paint are two props |
+| **T1.10** leaf `x`/`y` | **landed** | `LeafProps` `x`/`y` fold into the paint transform, so the box *and* its hit area move; they no longer just switch `absolute` on |
+| **T1.11** `.fullscreen()` / `.visible()` | **landed** | `app::config` carries both; `fullscreen` sizes to the viewport, `visible` is the paint fact on a surface element |
+| **T1.12** `use_clipboard()` | **landed** | `reactive::Clipboard` — a runtime-carried signal plus a queued write drained at frame start, so a view can read and set it |
+| **T1.13** `use_window_size()` | **landed** | `foundation::Viewport` published through `Engine::publish_viewport` and read as a signal |
+| **T1.14** `use_reduced_motion` | **landed** | `riode_input::motion` — one flag, one writer, a pull for views |
+| **T1.15** tokens recipe | **landed** | `.agents/dsl.md` §6.4 — a `Context<Struct>` plus `Provider`, with the limit stated: a length token cannot ride a context because `Px` is a number, not a prop |
+| **T1.16** the two lints | **half** | lint 2 shipped: `riode-elements/tests/conditional_setters_probe.rs` calls every schema-CONDITIONAL `*_when` on one builder, so a deleted setter is a build failure, and asserts a `never`-conditioned clip pushes no scissor. Lint 1 is deferred — see the note below |
+| **T1.17** `clip_x`/`clip_y` | **landed** | `foundation::ClipAxes`, `PushClip.axes`, `PlacedClip.axes`, a per-axis engine `ClipStack` and a per-axis hit chain: a horizontal marquee can keep a shadow above it |
+| **T1.18** `text_shadow` | **open** | the one item that is a new glyph subsystem, not a prop — see the note below |
+| **T1.19** `clamp(...)` | **landed** | `foundation::Sizing` + `dsl::prop::clamp`, folded by `dsl::prop::apply_sizing` in all four call sites |
+| **T1.20** `input.reveal` | **landed** | `InputController::reveal(&ref, &scrollers)`; the reveal queue's target is `Stop` or `Element` |
+| **T1.21** `blur=` | **landed** | `primitives::props::BlurProp` (`#[prop(name = blur, order = 850)]`) appends `Blur` to `composite`. The pass itself had never compiled — see the note below |
 
-The first three are the same change viewed from three sides: **`shrink`** is a prop over
-an engine field that already works, **`min/max`** is a clamp in one function, **`grow`**
-is arithmetic in one function. Together they remove the "I cannot lay out a page"
-blocker and touch no shader. `@hovered` is the highest ergonomic return but needs engine
-state; leaf shape/clip is the one that needs scene-IR work.
+Three things the implementation taught that the plan did not predict, recorded because they change
+how the rest should be built:
 
-Three engine surprises found while auditing, now T0.1–T0.3 and listed in `html-gap.md`
-§9, worth fixing before the gap list grows: `Color::from(u32)` silently drops alpha,
-`Shadow::from("…px…")` silently parses to zero, and `Fill::linear_gradient`
-silently paints one stop. All three fail *quietly*, which is the worst failure
-mode a UI DSL can have.
+1. **A prop is not landed until a probe measures a *box*.** `shrink` had a style field and an
+   allocator push and still could not be written from RSX; `grow` and the four bounds had neither.
+   `riode-elements/tests/flex_layout_probe.rs` is the gate that would have caught all of that, and
+   it caught two real defects: the shrink rounds shared the *running* overflow (two equal boxes
+   settled at 180/220), and a size prop folded before `CoreProps::apply_to_node` had its `clamp`
+   erased to `None`.
+2. **`grow` needed a second half in `resolve_node_bounds`.** Allocation handing a box a share is not
+   enough: a `Fit` box re-derives its own width from content, so the share was overwritten with
+   zero. The rule is that a growable axis has no desire of its own — the same statement `Fill`
+   makes — so it takes the bound the parent gave.
+3. **`Sizing` wanted one home.** Four call sites (group, leaf, surface element, dynamic binding)
+   each needed the same fold, and a bound written in three of them is a `max_w` that works in a
+   builder and disappears in RSX. `dsl::prop::apply_sizing` is that home, and the dynamic binding
+   takes the *style* rather than two size slots because a signal carrying `clamp(..)` has to move
+   its bounds with it.
+
+### 15.1 Three boundaries the implementation hit, and what was decided
+
+**T1.7 stops at the seam: there is no `rounded=` on a leaf.** The plan preferred a shape
+stage on the leaf's chain, but a *shorthand* cannot live on an element: `riode-elements`
+does not depend on `riode-primitives`, and `riode-primitives` depends on the `riode`
+facade, so a `rounded=` on `<img>` would be a cycle. What landed instead is the seam
+`riode-core` can hold: `LeafProps.clip` (one bool, the same meaning as on a group) and
+`LeafProps.paint: LayerPaint`, with `mask(Mask)` and `paint(LayerPaint)` on
+`LeafBuilder`. A leaf has no surface for a mask or a shape to cut, so asking for either
+also sets `has_layer` — otherwise the chains would compose and cut nothing, which is this
+project's signature failure. A caller who wants rounded corners writes the stage
+(`Shape::rounded(12.0)` from `riode-primitives`) or clips a parent `<g>`.
+
+**T1.16's first lint is deliberately deferred, not forgotten.** The plan wanted a
+compile-time warning for `<g absolute>` with no `w`/`h` (a box that `fit`s onto nothing).
+A stable proc macro cannot emit warnings on today's Rust, and rule 8 forbids new compile
+*errors* for code that works today, so there is no honest mechanism for it yet. The
+second lint did ship, as an audit rather than a rule:
+`riode-elements/tests/conditional_setters_probe.rs` calls every schema-CONDITIONAL
+`*_when` setter on one builder — deleting a setter now fails the build instead of
+quietly narrowing the DSL — and asserts that a `never`-conditioned `clip_when` pushes no
+scissor, because a conditional setter that applied itself unconditionally would pass the
+first half and still be wrong. When `proc_macro_diagnostic` stabilises, or when the
+schema becomes a build-time code generator, the warning is one visitor away.
+
+**`blur=` was not a missing prop, it was a pass that had never compiled.** Adding
+`BlurProp` exposed `primitives/blur/blur.wgsl`: a legacy standalone module with its own
+`vs_main` and `src_tex`, written before passes were composed into one group shader. Put
+in a `composite` chain it produced a group with two vertex entry points — a shader that
+cannot compile, and nothing referenced it, so nothing had ever asked. It is now a
+`pass_apply` body that reads the capture level the radius names and puts what is behind
+*under* the layer's own content: `fill` + `blur` is frosted glass, not a filter that
+erases the panel. The separable tap kernel it used to carry was also the wrong tool once
+the capture had a Gaussian pyramid — the taps were a hand-rolled substitute for a level
+read.
+
+### 15.2 The one item still open, and why it is not a prop
+
+**T1.18 `text_shadow=`** is the only Tier 0/Tier 1 item left, and the reason is
+structural rather than a matter of time. Everything else in this tier is a field, a
+grammar, or a slot in an existing chain; a glyph shadow is a new *subsystem*:
+
+- Glyphs are not painted through the layer chain. They are quads in a vertex buffer that
+  sample the glyph atlas (`shaders/glyph.wgsl`), drawn straight into whatever target is
+  bound. A `shadow=` today is a `Pass` over a node's `ShapeContainer` — an SDF of the
+  box, accumulated per layer. There is no box to cast from here, and no chain to append
+  to.
+- A per-glyph blur cannot be the answer. Each glyph is a separate quad whose UVs are
+  pinned to its own atlas rectangle, so a wide kernel samples clamped texels: every
+  glyph gets a halo clipped to its own box, letters never merge into one silhouette, and
+  the result is visibly wrong beside Firefox or Chrome, which gaussian the *union* of the
+  run's coverage. The atlas is also packed, so reading wider would bleed neighbouring
+  glyphs in.
+- The correct shape of the feature is therefore: render the run's coverage into an
+  offscreen target, blur it (two separable passes, or a level of a pyramid), composite it
+  offset and tinted *under* the sharp run. That is a render-target lifetime, a blur
+  pipeline, a composite step, and a cache keyed by run identity — a subsystem like the
+  one `layers/` is, and one that cannot be reviewed by reading a diff alone.
+
+It is left out deliberately rather than shipped as a lie. The DSL's worst failure mode —
+a value that is accepted and painted as something else, the subject of commit `adf88eaf`
+— is exactly what a half-glyph-shadow would be, and the alternative (drawing the run
+offset a few times) is a blur that says `text-shadow` and means "smear". The spelling is
+already reserved and unambiguous, `text_shadow="0 2 12 0 #00000080"`, because it is the
+same grammar `shadow=` takes; what is missing is the stage, and the stage is the work.
+
+When it lands, the invariants to keep are the ones above: one grammar for both
+silhouettes, sigma in logical px scaled by `geo.dpr` (matching `blur=` and the rewritten
+`Shadow`), the shadow painted under the run and clipped by the same clip stack, and a
+cache keyed by run identity so a stationary label pays for the blur once.

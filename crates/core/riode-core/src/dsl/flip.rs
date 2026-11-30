@@ -125,6 +125,49 @@ pub fn use_flip(
     (cell.out, FlipHandle(Rc::clone(&cell)))
 }
 
+/// `use_layout` — the `<g layout>` hook: any relayout of this box animates.
+///
+/// [`use_flip`] needs a trigger because "position changed" is not always an
+/// arrangement change; `layout` IS that sentence — the box's move is its own
+/// trigger, every post-layout sample that reports a delta plays a spring back
+/// to rest. Recalls the same cell across rebuilds (position and velocity
+/// survive), the same honesty [`use_flip`] shows.
+pub fn use_layout(target: ElementRef, spring: Spring) -> (Signal<Transform>, FlipHandle) {
+    let Some(scope) = current_scope() else {
+        no_scope()
+    };
+    let slot = next_slot(&scope);
+    let cell = match scope
+        .is_stable()
+        .then(|| recall_value::<Rc<FlipCell>>(&scope, slot))
+        .flatten()
+    {
+        Some(existing) => existing,
+        None => {
+            let fresh = Rc::new(FlipCell::new_layout(target, spring));
+            if scope.is_stable() {
+                remember_value(&scope, slot, &fresh);
+            }
+            fresh
+        }
+    };
+    if cell.register_post_layout_once() {
+        cell.runtime().borrow_mut().register_post_layout({
+            let cell = Rc::clone(&cell);
+            move |dt| {
+                if let Some(delta) = cell.sample() {
+                    cell.invert(delta.0, delta.1);
+                }
+                cell.advance(dt);
+            }
+        });
+        FlipCell::refresh_ticker(&cell, true);
+    } else {
+        FlipCell::refresh_ticker(&cell, false);
+    }
+    (cell.out, FlipHandle(Rc::clone(&cell)))
+}
+
 /// Synchronous control over a recalled FLIP cell: reseed its offset and read
 /// whether it is still gliding. Mirrors [`FollowHandle`].
 ///
@@ -225,6 +268,9 @@ struct FlipCell {
     /// An `Effect` unsubscribes when dropped, so holding it here is what makes the trigger
     /// observation outlive the call that created it.
     effect: RefCell<Option<Effect>>,
+    /// The `layout` mode: every rect move is its own trigger, no external
+    /// effect needed. `false` for `use_flip` (trigger-armed).
+    any_move: Cell<bool>,
     /// Whether this cell's post-layout callback has been registered.
     registered: Cell<bool>,
     /// Build generation the keepalive ticker was last registered under (`None`
@@ -234,6 +280,15 @@ struct FlipCell {
 
 impl FlipCell {
     fn new(target: ElementRef, spring: Spring) -> Self {
+        Self::build(target, spring, false)
+    }
+
+    /// The `layout` cell: every rect move animates.
+    fn new_layout(target: ElementRef, spring: Spring) -> Self {
+        Self::build(target, spring, true)
+    }
+
+    fn build(target: ElementRef, spring: Spring, any_move: bool) -> Self {
         Self {
             out: Signal::new(target.runtime(), Transform::IDENTITY),
             x: RefCell::new(ScalarTrack::new(spring, 0.0, 0.0)),
@@ -247,6 +302,7 @@ impl FlipCell {
             effect: RefCell::new(None),
             registered: Cell::new(false),
             ticker_gen: Cell::new(None),
+            any_move: Cell::new(any_move),
         }
     }
 
@@ -335,7 +391,7 @@ impl FlipCell {
         let dy = previous.y - now.y;
         let moved = dx.abs() >= MOVE_EPSILON || dy.abs() >= MOVE_EPSILON;
 
-        (owed && moved).then_some((dx, dy))
+        ((owed || self.any_move.get()) && moved).then_some((dx, dy))
     }
 
     /// Inverts to `delta` and springs back to rest.

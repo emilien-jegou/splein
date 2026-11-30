@@ -147,6 +147,11 @@ fn collect(
     if !arena.get(id).contributes_paint() {
         return false;
     }
+    // A leaver is out of interaction the moment removal is decided: no clicks
+    // on a ghost, whatever its handlers still say.
+    if arena.get(id).state.core.leaving.is_some() {
+        return false;
+    }
     let passthrough = arena.get(id).style.hit_test == HitTest::Passthrough;
     let (child_tx, bounds, next_clip) = node_bounds(arena, id, parent_tx, active_clip);
     let ChildLayers { above, below, flow } = child_layers(arena, id);

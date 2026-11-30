@@ -9,6 +9,7 @@ extern crate self as riode;
 
 pub mod anim;
 pub mod app;
+pub mod dev;
 pub mod dsl;
 pub mod foundation;
 pub mod hot_reload;

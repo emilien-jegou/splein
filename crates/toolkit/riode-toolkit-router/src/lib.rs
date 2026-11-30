@@ -5,24 +5,45 @@
 //! parameters and loaders**, not a component tree — which maps onto an enum
 //! better than onto React.
 //!
-//! ```text
-//! #[derive(Clone, PartialEq)]
-//! enum Route {
-//!     Bar,
-//!     Launcher { query: String },
-//!     Settings { page: SettingsPage },
-//! }
-//!
-//! impl Route for Route { /* to_uri / from_uri: the enum is the wire format */ }
-//!
-//! let nav = use_router(Route::Bar)
-//!     .guard(|from, to| if dirty(from) { Guard::Confirm(..) } else { Guard::Allow })
-//!     .loader(|route, client| match route { Route::Launcher { .. } => warm(client), _ => {} })
+//! ```rust
+//! # use std::cell::RefCell;
+//! # use std::rc::Rc;
+//! # use riode_core::reactive::hooks::Cx;
+//! # use riode_core::reactive::{ambient_guard, ReactiveRuntime};
+//! use riode_toolkit_router::{link_of, path_of, use_router, Guard, LinkError, Route};
+//! # #[derive(Clone, Debug, PartialEq, Eq)]
+//! # enum Screen { Bar, Settings { page: &'static str } }
+//! # impl Route for Screen {
+//! #     fn to_uri(&self) -> String {
+//! #         match self {
+//! #             Self::Bar => link_of(&["bar"]),
+//! #             Self::Settings { page } => link_of(&["settings", page]),
+//! #         }
+//! #     }
+//! #     fn from_uri(uri: &str) -> Result<Self, LinkError> {
+//! #         let (path, _query) = path_of(uri)?;
+//! #         match path {
+//! #             "bar" => Ok(Self::Bar),
+//! #             _settings => Ok(Self::Settings { page: "network" }),
+//! #         }
+//! #     }
+//! # }
+//! # let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+//! # let _ambient = ambient_guard(&runtime);
+//! # let cx = Cx::new(Rc::clone(&runtime));
+//! # cx.enter_keyed("shell", || {
+//! let nav = use_router(Screen::Bar)
+//!     .guard(|_from, to| match to {
+//!         Screen::Settings { .. } => Guard::Deny,
+//!         Screen::Bar => Guard::Allow,
+//!     })
 //!     .call();
 //!
-//! nav.push(Route::Settings { page: SettingsPage::Network });
-//! nav.location().get();      // a projection: rebuilds on navigation only
-//! nav.can_go_back().get();
+//! // Denied: the decision is made before the stack moves, so nothing moves.
+//! nav.push(Screen::Settings { page: "network" });
+//! nav.location_value();       // Screen::Bar
+//! nav.can_go_back().get();    // false
+//! # });
 //! ```
 //!
 //! A parameter cannot be missing (it is a field), a new required parameter is a
@@ -53,11 +74,17 @@
 //! codegen (no file system router in a compiled binary), and transition
 //! ownership (a route says *what*, the animation layer says *how it appears*).
 
+/// The `guard` module.
 pub mod guard;
+/// The `history` module.
 pub mod history;
+/// The `layout` module.
 pub mod layout;
+/// The `route` module.
 pub mod route;
+/// The `router` module.
 pub mod router;
+/// The `use_router` module.
 pub mod use_router;
 
 pub use guard::{decide, Confirm, Decision, Guard, GuardFn};

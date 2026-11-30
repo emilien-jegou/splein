@@ -135,3 +135,28 @@ pub enum CursorIcon {
     /// Something will be copied.
     Copy,
 }
+
+use std::rc::Rc;
+
+/// The unified input occurrence an observer is notified about.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum ObsEvent {
+    /// A pointer occurrence (press, release, move, drag).
+    Pointer(PointerEvent),
+    /// A wheel occurrence.
+    Wheel(WheelInfo),
+}
+
+/// A registered global input observer: what it listens for and what to call.
+pub struct GlobalObserver {
+    /// Bitmask of [`ObsEvent`] kinds this observer wants.
+    pub kinds: u8,
+    /// Ignore events with speed below this, in logical px per second.
+    pub tolerance: f32,
+    /// The callback.
+    pub action: Rc<dyn Fn(&ObsEvent)>,
+}
+
+/// Which observers an event reaches: bit 0 = pointer observers, bit 1 = wheel.
+pub const POINTER_KIND: u8 = 1;
+pub const WHEEL_KIND: u8 = 2;

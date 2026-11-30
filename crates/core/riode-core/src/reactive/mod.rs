@@ -75,10 +75,12 @@
 //!   dependency-first order without re-entering user handles.
 
 pub mod ambient;
+pub mod animated;
 pub mod batch;
 pub mod computed;
 pub mod context;
 pub mod effect;
+pub mod fmt;
 pub mod hooks;
 pub mod id;
 pub mod observer;
@@ -89,8 +91,18 @@ pub(crate) mod scope_identity;
 pub mod signal;
 pub mod task;
 pub mod ticker;
+pub mod viewport;
+pub mod watch;
+
+#[cfg(test)]
+#[path = "fmt_tests.rs"]
+mod fmt_tests;
+#[cfg(test)]
+#[path = "watch_tests.rs"]
+mod watch_tests;
 
 pub use ambient::{guard as ambient_guard, AmbientGuard};
+pub use animated::{use_animated, use_spring, Animated, AnimatedExt};
 pub use batch::batch;
 pub use computed::Computed;
 pub use context::{Context, Ctx, Provided};
@@ -108,3 +120,4 @@ pub use runtime::{run_post_layout, tick, PostLayoutId, ReactiveRuntime};
 pub use signal::Signal;
 pub use task::{pump_tasks, spawn_task, spawn_task_with, AsyncValue, TaskHandle, TaskId};
 pub use ticker::Ticker;
+pub use viewport::use_viewport_progress;

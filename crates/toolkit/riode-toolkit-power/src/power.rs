@@ -1,0 +1,179 @@
+// Responsibility: The UPower head — display device, all batteries, on-battery — as reactive state.
+
+use crate::device::UpDevice;
+use riode_core::reactive::Computed;
+use riode_core::reactive::ReactiveRuntime;
+use riode_core::reactive::Signal;
+use riode_toolkit_common::Availability;
+use riode_toolkit_dbus::{DBusConnection, PropertyGroup};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+/// Backend events, applied on the reactive thread via [`Power::handle`].
+#[derive(Clone, Debug)]
+pub enum PowerEvent {
+    /// The aggregate system device resolved.
+    DisplayDevice(String),
+    /// The initial device enumeration.
+    Devices(Vec<String>),
+    /// A device appeared (hot-plug).
+    DeviceAdded(String),
+    /// A device went away.
+    DeviceRemoved(String),
+    /// The daemon (or the bus) is gone; the head degrades.
+    Gone,
+}
+
+/// The UPower head. Built detached (no bus — tests, degraded start), then
+/// optionally attached to a connection; the backend feeds [`PowerEvent`]s in.
+#[derive(Clone)]
+pub struct Power {
+    /// The reactive runtime every signal belongs to.
+    runtime: Rc<RefCell<ReactiveRuntime>>,
+    /// The service-level property group (`OnBattery`, `WarningLevel`, ...).
+    service_group: PropertyGroup,
+    /// The aggregate display device, once resolved.
+    display_device: Signal<Option<UpDevice>>,
+    /// Every enumerated device.
+    batteries: Signal<Vec<UpDevice>>,
+    /// One property group per known device path.
+    device_groups: Rc<RefCell<HashMap<String, PropertyGroup>>>,
+    /// The attached connection, if any.
+    conn: Option<DBusConnection>,
+    /// Whether the backing service is present and synced.
+    availability: Availability,
+}
+
+impl Power {
+    /// The detached head: nothing synced. Chain [`Power::on_connection`] to go live.
+    pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
+        let availability = Availability::new(Rc::clone(&runtime));
+        let service_group = PropertyGroup::detached(Rc::clone(&runtime));
+        Self {
+            service_group,
+            display_device: Signal::new(Rc::clone(&runtime), None),
+            batteries: Signal::new(Rc::clone(&runtime), Vec::new()),
+            device_groups: Rc::new(RefCell::new(HashMap::new())),
+            conn: None,
+            runtime,
+            availability,
+        }
+    }
+
+    /// Attaches the shared system-bus connection: device property groups
+    /// subscribe live; `on_battery` tracks the service property.
+    pub fn on_connection(mut self, conn: DBusConnection) -> Self {
+        self.service_group = PropertyGroup::subscribe_conn(
+            Rc::clone(&self.runtime),
+            &conn,
+            "org.freedesktop.UPower",
+            "/org/freedesktop/UPower",
+            "org.freedesktop.UPower",
+        );
+        self.conn = Some(conn);
+        self
+    }
+
+    /// The service property group (`OnBattery`, `WarningLevel`, …).
+    pub fn service_group(&self) -> &PropertyGroup {
+        &self.service_group
+    }
+
+    /// Whether the system as a whole is running on battery (the service's
+    /// `OnBattery`); `false` until the service syncs.
+    pub fn on_battery(&self) -> Computed<bool> {
+        let group = self.service_group.clone();
+        Computed::new(Rc::clone(&self.runtime), move || {
+            group.get::<bool>("OnBattery").unwrap_or(false)
+        })
+    }
+
+    /// The aggregate display device (what a battery widget shows).
+    pub fn display_device(&self) -> Signal<Option<UpDevice>> {
+        self.display_device
+    }
+
+    /// Every enumerated device (batteries, line power, peripherals, …).
+    pub fn devices(&self) -> Signal<Vec<UpDevice>> {
+        self.batteries
+    }
+
+    /// Whether the backing service is present and synced.
+    pub fn availability(&self) -> Availability {
+        self.availability.clone()
+    }
+
+    /// Resolves (or creates) the reactive device for `path`, subscribing
+    /// through the attached connection when there is one.
+    fn device_for(&self, path: &str) -> UpDevice {
+        if let Some(existing) = self.device_groups.borrow().get(path) {
+            return UpDevice::new(Rc::clone(&self.runtime), path.to_string(), existing.clone());
+        }
+        let group = match &self.conn {
+            Some(conn) => PropertyGroup::subscribe_conn(
+                Rc::clone(&self.runtime),
+                conn,
+                "org.freedesktop.UPower",
+                path,
+                "org.freedesktop.UPower.Device",
+            ),
+            None => PropertyGroup::detached(Rc::clone(&self.runtime)),
+        };
+        self.device_groups
+            .borrow_mut()
+            .insert(path.to_string(), group.clone());
+        UpDevice::new(Rc::clone(&self.runtime), path.to_string(), group)
+    }
+
+    /// Applies one backend event. Runs on the reactive thread (bridge pump).
+    pub fn handle(&self, event: &PowerEvent) {
+        match event {
+            PowerEvent::DisplayDevice(path) => {
+                self.display_device.set(Some(self.device_for(path)));
+            }
+            PowerEvent::Devices(paths) => {
+                self.batteries
+                    .set(paths.iter().map(|p| self.device_for(p)).collect());
+            }
+            PowerEvent::DeviceAdded(path) => {
+                let mut devices = self.batteries.get();
+                devices.push(self.device_for(path));
+                self.batteries.set(devices);
+            }
+            PowerEvent::DeviceRemoved(path) => {
+                self.device_groups.borrow_mut().remove(path);
+                self.batteries
+                    .set(self.batteries.get().into_iter().filter(|d| d.path() != path).collect());
+                if self.display_device.get().as_ref().is_some_and(|d| d.path() == path) {
+                    self.display_device.set(None);
+                }
+            }
+            PowerEvent::Gone => {
+                self.availability.set_available(false);
+                self.batteries.set(Vec::new());
+                self.display_device.set(None);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod live_tests {
+    /// Live test, `#[ignore]`d by default (rule 2: mock-first, live-second):
+    /// `cargo test -p riode-toolkit-power -- --ignored` in a devenv shell
+    /// with UPower installed.
+    #[test]
+    #[ignore = "needs a real system bus with UPower"]
+    fn upower_is_on_the_system_bus() {
+        let conn = riode_toolkit_dbus::DBusConnection::connect(
+            riode_toolkit_dbus::BusKind::System,
+        )
+        .expect("system bus");
+        assert!(
+            conn.name_available("org.freedesktop.UPower")
+                .expect("ListNames"),
+            "UPower not installed on this system"
+        );
+    }
+}

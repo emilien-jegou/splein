@@ -309,6 +309,13 @@ pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> 
         }
 
         impl #impl_g #public_props #ty_g #where_c {
+            /// The props value's entry point: the same builder, spelled
+            /// `Name::props()` so a bundle reads like the element's own
+            /// `g::props()`.
+            pub fn props() -> #builder_name #ty_g {
+                Self::builder()
+            }
+
             pub fn builder() -> #builder_name #ty_g {
                 #builder_name {
                     #(#builder_inits,)*

@@ -1,0 +1,61 @@
+// Responsibility: The availability head every toolkit hook struct carries.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use riode_core::reactive::ReactiveRuntime;
+use riode_core::reactive::signal::Signal;
+
+/// The availability head every toolkit hook struct carries.
+///
+/// Two signals, one contract: `available` says the backing daemon/protocol is
+/// present and the hook's commands are live; `ready` says the first real value
+/// has landed (mirrors quickshell's UPower/PipeWire `ready`, which gate until
+/// the initial sync completes). Every hook struct mixes this in, so user code
+/// learns availability the same way everywhere; commands on a hook no-op while
+/// `available` is false.
+#[derive(Clone)]
+pub struct Availability {
+    available: Signal<bool>,
+    ready: Signal<bool>,
+}
+
+impl Availability {
+    /// Creates an availability head, initially unavailable and not ready.
+    pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
+        Self {
+            available: Signal::new(Rc::clone(&runtime), false),
+            ready: Signal::new(Rc::clone(&runtime), false),
+        }
+    }
+
+    /// The degraded head: daemon absent, never ready. This is what every hook
+    /// constructs from when its daemon is missing — inert defaults, no panics.
+    pub fn degraded(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
+        let head = Self::new(Rc::clone(&runtime));
+        head.set_ready(false);
+        head
+    }
+
+    /// Whether the backing daemon/protocol is present and commands are live.
+    pub fn available(&self) -> Signal<bool> {
+        self.available
+    }
+
+    /// Whether the hook's first real value has landed.
+    pub fn ready(&self) -> Signal<bool> {
+        self.ready
+    }
+
+    /// Marks the backing daemon/protocol present (or gone — e.g. a DBus name
+    /// was lost). Commands no-op while false.
+    pub fn set_available(&self, available: bool) {
+        self.available.set(available);
+    }
+
+    /// Marks the hook's first real value as landed (or reverted, e.g. after a
+    /// daemon reconnect wipes state).
+    pub fn set_ready(&self, ready: bool) {
+        self.ready.set(ready);
+    }
+}

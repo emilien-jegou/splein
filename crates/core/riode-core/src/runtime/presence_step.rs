@@ -1,0 +1,83 @@
+// Single responsibility: The engine's per-frame presence step — advance leavers, apply their
+// fade and offsets over the captured bases, purge the settled.
+
+use crate::dsl::cleanup::purge_node;
+use crate::dsl::presence::ExitRun;
+use crate::runtime::scheduler::FrameScheduler;
+use crate::tree::DirtyFlags;
+
+/// Advances every leaving and entering node by `dt` seconds.
+///
+/// Called once per frame, after the clock ticks and before the passes: a
+/// run's fade and offset land in the same frame's layout and paint, so an
+/// exit never strobes one un-faded frame. A node whose tree was purged by
+/// another path (an ancestor's teardown) is dropped from the list silently.
+pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
+    if scheduler.arena.leavers.is_empty() && scheduler.arena.enterers.is_empty() {
+        return;
+    }
+    // Leavers: advance, re-apply over the captured bases, purge the settled.
+    let ids = std::mem::take(&mut scheduler.arena.leavers);
+    let mut settled = Vec::new();
+    for id in ids {
+        if !scheduler.arena.is_valid(id) {
+            continue;
+        }
+        let done = {
+            let Some(run) = scheduler.arena.get_mut(id).state.core.leaving.as_mut() else {
+                continue;
+            };
+            run.advance(dt)
+        };
+        let run = scheduler.arena.get(id).state.core.leaving.clone().expect("just checked");
+        apply_run(scheduler, id, &run);
+        if done {
+            settled.push(id);
+        } else {
+            scheduler.arena.leavers.push(id);
+        }
+    }
+    for id in settled {
+        tracing::debug!("riode: presence exit complete, purging {:?}", id);
+        purge_node(&scheduler.runtime, &mut scheduler.arena, &mut scheduler.router, id);
+    }
+
+    // Enterers: same per-frame application, but the node is fully live —
+    // in interaction and in layout — and simply drops off the list when the
+    // axes land, returning the declared composite and transform.
+    let ids = std::mem::take(&mut scheduler.arena.enterers);
+    for id in ids {
+        if !scheduler.arena.is_valid(id) {
+            continue;
+        }
+        let done = {
+            let Some(run) = scheduler.arena.get_mut(id).state.core.entering.as_mut() else {
+                continue;
+            };
+            run.advance(dt)
+        };
+        let run = scheduler.arena.get(id).state.core.entering.clone().expect("just checked");
+        apply_run(scheduler, id, &run);
+        if done {
+            tracing::debug!("riode: presence enter complete on {:?}", id);
+            scheduler.arena.get_mut(id).state.core.entering = None;
+        } else {
+            scheduler.arena.enterers.push(id);
+        }
+    }
+}
+
+/// Applies a run's current paint state to its node.
+fn apply_run(scheduler: &mut FrameScheduler, id: crate::tree::NodeId, run: &ExitRun) {
+    let (composite, offset) = run.paint();
+    scheduler.arena.mark_dirty(id, DirtyFlags::PAINT | DirtyFlags::INTERACTION);
+    let node = scheduler.arena.get_mut(id);
+    if let Some(composite) = composite {
+        node.style.paint.composite = Some(composite);
+    }
+    if let Some(translation) = offset {
+        node.transform = run.base_transform.multiply(&translation);
+    } else {
+        node.transform = run.base_transform;
+    }
+}

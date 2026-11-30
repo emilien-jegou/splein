@@ -69,9 +69,12 @@ pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<Toke
             Ok(quote! { ::std::vec![::riode::internal::IntoElement::into_element(#e)] })
         }
         Node::Text(t) => {
-            let s = t.value_string();
+            // A text child with `{ident}` holes is an interpolation: the
+            // tracked computed lands in the same `IntoProp<String>` slot a
+            // literal would. Hole-free literals stay `&str`.
+            let content = super::interpolate::text_child(&t.value_string());
             Ok(
-                quote! { ::std::vec![::riode::internal::IntoElement::into_element(text::build().child(#s))] },
+                quote! { ::std::vec![::riode::internal::IntoElement::into_element(text::build().child(#content))] },
             )
         }
         Node::Block(b) => {

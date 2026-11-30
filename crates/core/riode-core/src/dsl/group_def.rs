@@ -35,6 +35,14 @@ pub struct GroupDef {
     /// Viewport semantics: this group is a scroll viewport (damage's
     /// ancestor-clip threading + the blit shift rule key on it).
     pub scrollable: bool,
+    /// How this group animates out under a presence container (`exit=`).
+    /// `None` — the default — leaves immediately.
+    pub exit: Option<crate::dsl::presence::ExitDeclaration>,
+    /// How this group animates IN on first mount (`enter=`). `None` — the
+    /// default — mounts at its declared values.
+    pub enter: Option<crate::dsl::presence::ExitDeclaration>,
+    /// The shared-element identity (§5.2).
+    pub layout_id: Option<String>,
     /// Children compile as their own chunks (the virtual-list split).
     pub isolate_children: bool,
     pub anchor: Option<Anchor>,
@@ -84,6 +92,9 @@ impl GroupDef {
         node.style.isolate_children = self.isolate_children;
         node.style.hit_test = self.hit_test;
         node.style.cursor = self.cursor;
+        node.style.exit = self.exit.clone();
+        node.style.enter = self.enter.clone();
+        node.style.layout_id = self.layout_id.clone();
         node.style.paint = self.paint.clone();
         self.core.apply_to_node(node);
         // A `clamp(...)` bound is the more specific of the two statements, so it lands last:
@@ -311,6 +322,9 @@ mod tests {
             }));
             GroupDef {
                 key: None,
+                exit: None,
+            enter: None,
+            layout_id: None,
                 core: Default::default(),
                 width: None,
                 height: None,
@@ -384,6 +398,9 @@ mod tests {
             }));
             Element::new(GroupDef {
                 key: Some(Key::from("mover")),
+                exit: None,
+            enter: None,
+            layout_id: None,
                 core: Default::default(),
                 width: None,
                 height: None,
@@ -448,6 +465,9 @@ mod tests {
             }));
             Element::new(GroupDef {
                 key: Some(Key::from("mover")),
+                exit: None,
+            enter: None,
+            layout_id: None,
                 core: Default::default(),
                 width: None,
                 height: None,

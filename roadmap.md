@@ -2650,6 +2650,7 @@ read for what it is — P1 is proof and repair, P2 and P3 are the visible remain
 
 | Priority | Workstream | Why here | Moves when |
 | --- | --- | --- | --- |
+| P1 | **II.23 — the DSL's T0/T1** (28 rows, its own order) | they are the same defect class as the probes below, plus five props over fields the engine already carries; itemised and gated in II.23 | a transparent frame shows the right shape — `fill` alpha, shadow blur, a two-stop gradient, `visible` culling |
 | P1 | ~~II.3's two missing probes~~, then the rest of the table | **All five probes are written and green.** `translated_scene_translates` found II.7.1's rule stated and never applied and fixed it; `pooled_equals_dedicated` proved reuse moves the copies and not the pixels, and made the ledger count it (`capture_joins`); `fused_equals_split` and `reference_equals_optimized` landed together because they were the same missing thing — a knob to see the other arm in one process. `force_one_group_per_pass` already existed for the partition; reference mode was process-wide from the environment and now takes `force_reference_mode`, mirroring `set_damage_overlay`. Both new probes assert non-vacuity first (the group counts differ; the fixture's passes do not commute) and only then compare pixels | every II.3 probe green, and one of them sensitive in each arm |
 | P1 | ~~repair the two broken test modules — `riode-bench` and `riode-elements`~~ | **Landed, II.18.24:** `cargo test -p riode-bench` 16 + 54 green, `-p riode-elements` 18 + 1 + 3 green, and the fixtures now sit against the signatures that exist (`make_summary` takes a `&Writer`, `timeseries_frames_view` a typed `&SummaryView`, the policy-carrying paired/assessment calls, the session-backed treatment and counter reads) instead of the ones they were written against. The metadata fixture round-trips through `MetadataView` where it is written, so schema drift breaks next to it. Two defects it exposed: a `first_render` milestone stamped with the previous frame (fixed), and virtual scroll's window rebuild landing a frame late (the row below) | **`cargo test --workspace` minus the cdylib examples and the bench bins** is green: 69 test binaries, 0 failures. Those 19 packages cannot have a test harness at all — `cargo test --workspace` verbatim dies with "cannot satisfy dependencies so `std` only shows up once", because a test harness for a cdylib (the 16 `examples/*` UI modules) or for a bin that links `riode-shared` as a dylib (the three `bench/*` bins) demands a static std that the dylib already owns. The exclusions are the price of the one-shared-image invariant, not a hole: `cargo test -p riode-bench -p riode-elements -p riode-core -p riode-primitives -p riode-shared -p riode -p riode-engine-wgpu` covers every crate that has a test at all |
 | P1 | ~~virtual scroll's window rebuild lands one frame after the offset write~~ | **Landed, II.18.24.** Not a ticker-ordering bug, as the first reading suggested: the ticker already ran before `commit_frame`, and the drain runs before layout. The rows were built eagerly in the component body, and a component body is not something the drain re-runs inside a commit — so the read of `window` was a frame-late dependency. They are a `ChildSegment::Dynamic` now, which `Scheduler::apply_node_binding` re-runs through `rebuild_segments()` inside the subscriber that read the window, with the `MEASURE|LAYOUT` flags a group carrying a dynamic segment always registers. Measured after: a 150 000 px jump reports `glyph_rows=[4166..4170]` in the frame that jumped, and each of the ten drag steps lands its own window (`[8333..8337]`, `[12500..12504]`, … `[41666..41670]`) | both probes run and pass (`--test virtual_scroll_probe` 5/5), and `cargo check --workspace` is clean |
@@ -2837,3 +2838,92 @@ saving has not been observed on a device. The instruments that would confirm it 
 (`encode_census::target_rebuild` for pool churn, `Census`/`PlanCensus` for bytes and levels, the
 `plan.graph` trace line for the schedule) and `slot_sizing` / `shared_capture` are the integration
 tests that exercise them.
+
+## II.23 The DSL's Tier 0 and Tier 1, as P1 workstreams
+
+`dsl-plan.md` argues the DSL's gaps; this section puts the first two tiers of it into *this* roadmap,
+because they are not view-layer polish. Four of them are engine defects of the kind this document
+exists to remove — a value accepted and painted as something else, and one enum value documented as
+working that no code reads — and five touch the renderer (two shaders, one stage nothing exports, the
+compile walk, the glyph path). The rest are props over fields that already work.
+
+Scope, stated so it cannot grow: **T0 and T1 of `dsl-plan.md`, nothing below.** T2 aliases, T3 state
+axes, T4 elements and T5 shape changes stay in that document; they need agreement this roadmap is not
+the place for.
+
+### II.23.1 Why these are P1 and not P3
+
+The three silent ones share a failure mode the rest of this roadmap already treats as P1 everywhere
+else (see II.3's probes): the call site looks correct and the frame is wrong, with no error and no
+trace line. `fill=0x18181BCC` paints blue; `Shadow::from("0 8px 24px")` paints a hard edge because
+every token parses to `0.0`; `Fill::linear_gradient` paints its first stop. `layout_presence="placeholder"`
+is worse: the guide promises it draws nothing and it draws everything. A renderer that spends a
+roadmap on 16 px facets because they were *visible* cannot leave a class of defects that are invisible
+by construction.
+
+The T1 half is cheap by measurement, not by assertion: `shrink`'s field and its push into
+`MainAxisItems` exist, `OutsetStroke` exists with its own WGSL and `reach()` and is exported by nobody,
+`italic`/`variations`/`decoration` fields exist and are read by shaping, and `linear_gradient`'s
+signature already takes the stops.
+
+### II.23.2 The workstreams, one row per item
+
+Every row names the gate that makes it done, so "landed" is a test rather than a claim. Design and
+examples live in `dsl-plan.md`; the grammars in `dsl-shorthands.md`.
+
+| Item | Where | Gate | Note |
+| --- | --- | --- | --- |
+| **T0.1** a colour literal cannot carry alpha | `elements/macros/engine/prop_value.rs` | `fill=0x18181BCC` is a compile error naming `fill="#18181BCC"`; `fill=0x101014` unchanged; `fill="#18181BCC"` keeps alpha | `Color::hex` reads the low 24 bits and forces `a = 1.0`; the string grammar already carries alpha at compile time. The gate is one live site: `examples/images-demo/view.rs:33` |
+| **T0.2** `Shadow::from` swallows `px` | `primitives/shadow/types.rs` | `"0 8px 24px 0 #00000040"` produces the blur it says; an unparseable token panics in debug, paints nothing in release | `from_str` maps each token through `unwrap_or(0.0)`; `From<&str>` then hides the failure as `elevation(0.0)` |
+| **T0.3** gradients paint one stop | `primitives/fill/` + its WGSL | a two-stop gradient ramps; the single-colour path is byte-identical | the signature takes the stops; the shader takes `stops.next()` |
+| **T0.4** zero padding is "unset" | `core/foundation/spacing.rs` | `p=16 px=0` yields 0 horizontally; precedence is side > axis > all | `Padding::merged` keeps the receiver on `0.0`, so write order decides |
+| **T0.5/0.6/0.7** the three documentation corrections | `.agents/dsl.md` | the guide stops teaching `placeholder`, stops promising `w={320}` is a floor, and states the paint order it currently leaves to a reader | pure prose; the code finding behind 0.6 is below |
+| **T0.6b** `Placeholder` is unread | docs now, T1.9 for the behaviour | `rg 'LayoutPresence' crates/` shows one reader, `occupies_space()`, which answers `true` for it | the enum value carries a paint fact in a layout enum; T1.9 deletes it |
+| **T0.8** a missing asset is invisible | `elements/macros/preshape/util.rs` | the fallback is magenta in debug and transparent in release, at the size already computed | keep the existing `warn`: a compile error here costs a full recompile for a path typo |
+| **T0.9** `scrollable` alone scrolls nothing | `elements/group/syntax/flow.rs` | `scrollable` sets `clip` too, or is rejected without it and points at `scroll=` | it is a damage/bake hint, not a behaviour |
+| **T1.1** `shrink={0}` | core style + schema + elements | a row keeps its width while its sibling gives way | the field and its push already exist |
+| **T1.2** `grow={n}` | `layout/allocate_main.rs` | `grow=1` + `grow=2` is 1:2; `fill` stays weight 1 | `per_fill = remaining / fill_count` today |
+| **T1.3** `min_w`/`max_w`/`min_h`/`max_h` | `tree/style.rs`, `layout/measure.rs`, `layout/engine.rs` | a centred column clamped at 600 is 600 at 1200 wide and shrinks below; min beats max | the one parity item that gates every real page |
+| **T1.4/1.5** `ls`, `italic`, `variations`, `features` | `elements/text` | tracking, italic and features render; defaults unchanged | fields exist and reach shaping; `decoration` is already a `flags` grammar to copy |
+| **T1.6** `tint=` | core IR + elements + **engine** | a white-on-transparent icon takes the colour and the alpha | `DrawImage` carries no colour although the image shader already multiplies one |
+| **T1.7** leaf `rounded`/`shape`/`clip` | elements first, core only if needed | a rounded image shows no corner pixels and clips its hit area the same way | prefer the seam: a `Shape`/`Mask` stage on the leaf's chain before a new command |
+| **T1.8** `outline=` | `primitives/stroke/outset.rs` + `props.rs` + a grammar | the ring paints outside the box and the inner layout does not shift | `OutsetStroke` exists and is exported by nothing; this is a re-export plus one `ViewProps` |
+| **T1.9** `visible` means visible | `tree/node.rs` (`NodeStyle.visible`, `contributes_paint()`), `pipeline/compile/hierarchy.rs`, `input/hit.rs`, the focus walk | a `visible={false}` box keeps its rect, draws nothing, is not clickable or tabbable, and replays correctly on reveal | the compile walk already has the shape — `should_cull` → `content_complete = false` → `return`. Visibility is that cull for an invisible box. `LayoutPresence::Placeholder` is deleted: it is unread today, and its two documented meanings get their own homes — paint in this item, footprint in `dsl-plan.md` T3.5, which is out of this tier's scope |
+| **T1.10** leaves honour `x`/`y` | core `LeafProps` + pose binding | an `<svg>` translates like a `<g>` | the fields are written by the builders and read by nothing |
+| **T1.11** `.fullscreen()` / `.visible()` | `app/config.rs` | a kiosk build needs no fork | two `pub(crate)` fields with no setter |
+| **T1.12** `use_clipboard()` | core hook over the router | a view can set the clipboard | the router owns it; only Ctrl+C reaches it |
+| **T1.13** `use_window_size()` | core runtime | a layout branches on window width | `Engine::logical_size` knows it; no view does |
+| **T1.14** `use_reduced_motion()` | `riode-input` | a view can ask | only the reveal honours it today |
+| **T1.15** a tokens recipe | `.agents/dsl.md` | one worked `Provider` example; no theme API | explicitly not a subsystem — a real one waits on the manifest work |
+| **T1.16** two lints | `cargo lint` + macro diagnostics | an `absolute` box with no size is flagged; every layout prop has a `*_when` | `cargo lint` is already the gate |
+| **T1.17** `clip_x`/`clip_y` | core style + pipeline + **engine scissor** | a horizontal strip clips one axis and lets a shadow escape vertically | the clip command carries a mask instead of a rect |
+| **T1.18** `text_shadow=` | engine glyph path + a primitives stage | a glyph run casts a shadow from the same string `shadow=` takes | the one T1 item with a new glyph stage |
+| **T1.19** `w=clamp(280, "fill", 600)` | `core/foundation/sizing.rs` (a `Sizing { min, size, max }` value type + `clamp`/`pct`/`fill`/`fit`/`fold`) and the `IntoProp<Size>` bounds on the sizing setters | `w=240`, `w="fill"`, `w={sig}` and `w=clamp(280, "fill", 600)` all compile; the last is the same box as `w="fill" min_w={280} max_w={600}`; a bound read from a signal tracks; `min > max` yields `min` | a **function**, not a grammar: a string prop can only be static, so a bound that moves stays three props, and a clamp arm would be the first grammar in the tree that evaluates (the reason `calc()` is refused in `dsl-plan.md` §9). No parser work at all — a non-literal attribute already lowers to a builder call |
+| **T1.20** `input.reveal(&ref)` | `riode-input` (`InputController`, beside `resolve_reveal`) | a row revealed from a click lands exactly like a Tab reveal: `scroll-margin` band, spring, cancelled by a wheel, instant under reduced motion | the reveal machinery landed with `ui-ux-roadmap.md` Phase 3 (`ScrollHandle::reveal`, `reveal_goal`, `scrollers`, `resolve_reveal` post-layout). What is missing is only the non-focus caller: geometry lives on the handle, policy on the controller, and a view holds neither — so this is one entry point, not a feature |
+| **T1.21** `blur={8}` | `elements/group` + `riode-property-schema` | `blur=8` frosts the backdrop exactly as `composite={Blur::new(8.0)}` does, and a box without it is pixel-identical | `Blur` is a backdrop pass (`Needs::backdrop(true)`) with its own WGSL that **no RSX reaches** — the capability exists and has no name. One `#[prop]` appending it to the composite chain; no engine change |
+
+### II.23.3 The order inside the tier, and what it unlocks
+
+1. **The four silent wrong answers first** (T0.1–T0.3, T0.6b) — they are defects of this roadmap's
+   own kind, they are small, and each one is currently making some example lie about what the engine
+   does.
+2. **The layout trio** (T1.1–T1.3) — three views of one change: a prop over an existing field, a
+   clamp in one function, arithmetic in one function. Together they retire "I cannot lay out a page"
+   and touch no shader, so they can land while the renderer is mid-migration.
+3. **The paint-backed rest** (T1.6–T1.8, T1.17, T1.18, T1.21) — each is a stage, a `ViewProps`, an IR field
+   or a scissor mask; all of them should be scheduled *against* the II.5/II.10 work rather than beside
+   it, because they touch the same compile paths.
+4. **The hooks and the docs** (T1.11–T1.16, T1.19, T1.20, T0.5/0.7/0.8/0.9) — no renderer
+   involvement, no gate beyond their own line. T1.19 is worth taking with the layout trio
+   above, because `clamp()` is the same three fields as a value rather than as three props.
+
+The one thing this tier does **not** do is change the authoring surface: nothing here adds a prop
+whose name a reader has to relearn, with the single exception of T1.9, which makes `visible` mean what
+it says and hands space removal to `display="none"` in T5.4. That exception is why it is the last item
+of the tier and not the first.
+
+**The natural follow-on is `dsl-plan.md` T2.1**, and it is deliberately not in this section: removing
+`align_h`/`align_v` for `justify`/`items`/`place` is a rename with a compiler-checked migration (~131
+sites in `examples/`, 16 in `crates/`) that wants its own commit and a release note, not a slice of a
+renderer tier. It also deletes `PhysAlign`, whose job is to let one enum serve two axes — the same
+"two facts in one field" shape as T0.6.

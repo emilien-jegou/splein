@@ -75,6 +75,11 @@ pub struct Transition {
 }
 
 impl Transition {
+    /// The mode this transition animates in — a timeline reads it to size its steps.
+    pub const fn mode(&self) -> Mode {
+        self.mode
+    }
+
     /// Declares a fixed-duration transition under an easing curve.
     pub const fn ease(duration: f32, ease: Ease) -> Self {
         Self {

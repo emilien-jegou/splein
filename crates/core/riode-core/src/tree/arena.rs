@@ -47,6 +47,12 @@ pub struct TreeArena {
     free_indices: Vec<u32>,
     /// On-screen bounding boxes of nodes unmounted since the last paint pass.
     pub removed_damage: Vec<ResolvedRect>,
+    /// Nodes removed by reconciliation but kept mounted, running their exit
+    /// (`exit=` + presence). The engine's presence step advances and purges
+    /// them; entries for already-purged nodes are skipped by validity checks.
+    pub leavers: Vec<NodeId>,
+    /// Nodes running an enter declaration (first-mount animation).
+    pub enterers: Vec<NodeId>,
     /// Stable key index used to reach retained nodes across frames.
     keys: KeyRegistry,
     /// Every node marked dirty since the last frame commit, with its flags.
@@ -78,6 +84,8 @@ impl TreeArena {
             slots: Vec::new(),
             free_indices: Vec::new(),
             removed_damage: Vec::new(),
+            leavers: Vec::new(),
+            enterers: Vec::new(),
             keys: KeyRegistry::new(),
             dirty_outbox: SmallVec::new(),
             tx_frame: 1,

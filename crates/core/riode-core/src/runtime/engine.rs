@@ -656,7 +656,10 @@ impl Engine {
         // against this frame's own deltas: pointer velocity measures the
         // frame it arrives in, and the click burst sees an idle stretch in
         // full on the very first frame back rather than one frame late.
-        self.scheduler.clock.tick();
+        // Presence: leavers advance on the same clock tick the frame consumed,
+        // so a removed node's exit lands in this frame's layout and paint.
+        let dt = self.scheduler.clock.tick();
+        crate::runtime::presence_step::run_presence_step(&mut self.scheduler, dt);
         crate::runtime::frame_trace::event("tick", format_args!("complete"));
         // Pointer handlers run before any pass so a write they make is picked up by this
         // frame's layout and damage, rather than landing one frame late.
@@ -1110,6 +1113,10 @@ impl Engine {
             }
         }
         for wheel in std::mem::take(&mut self.queued_wheels) {
+            self.scheduler
+                .runtime
+                .borrow_mut()
+                .notify_observers(&crate::input::event::ObsEvent::Wheel(wheel));
             self.pointer.router_mut().dispatch_wheel(
                 &mut self.scheduler.arena,
                 self.scheduler.root,

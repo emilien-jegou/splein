@@ -161,7 +161,12 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                 let val = crate::primitives::attr::attr_value(&key, attr);
                 chain = quote! { #chain.#method(#val) };
             }
-            NodeAttribute::Block(_) => {}
+            NodeAttribute::Block(block) => {
+                // `{..p}`: the builder value becomes the chain itself, so
+                // later attributes chain on it — typed, and later wins.
+                let props = crate::engine::spread::spread_expr(block, "component")?;
+                chain = quote! { #props };
+            }
         }
     }
     if !el.children.is_empty() {

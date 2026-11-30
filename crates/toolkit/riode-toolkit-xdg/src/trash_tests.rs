@@ -1,0 +1,77 @@
+//! Tests for the trash operations, over a synthetic trash root.
+
+use crate::trash::Trash;
+use std::fs;
+use std::path::PathBuf;
+
+fn temp_root(tag: &str) -> (PathBuf, Trash) {
+    let root = std::env::temp_dir().join(format!("riode-trash-{tag}-{}", std::process::id()));
+    fs::remove_dir_all(&root).ok();
+    let trash = Trash::at(root.clone());
+    (root, trash)
+}
+
+#[test]
+fn trashing_moves_the_file_and_writes_the_info_record() {
+    let (root, trash) = temp_root("basic");
+    let file = root.parent().unwrap().join("nota.txt");
+    fs::write(&file, "hello").expect("write");
+    let entry = trash.trash(&file).expect("trash");
+    assert!(!file.exists());
+    assert!(root.join("files").join("nota.txt").exists());
+    assert_eq!(entry.file_name, "nota.txt");
+    assert!(entry.original_path.ends_with("nota.txt"));
+    let listed = trash.list();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].file_name, "nota.txt");
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn name_collisions_get_a_counter_suffix() {
+    let (root, trash) = temp_root("collide");
+    let dir = root.parent().unwrap().join("duplicated");
+    let other = root.parent().unwrap().join("duplicated-2");
+    fs::create_dir_all(&dir).expect("mkdir");
+    fs::create_dir_all(&other).expect("mkdir");
+    fs::write(dir.join("a.txt"), "one").expect("write");
+    fs::write(other.join("a.txt"), "two").expect("write");
+    trash.trash(&dir.join("a.txt")).expect("first");
+    trash.trash(&other.join("a.txt")).expect("second");
+    let names: Vec<String> = trash.list().iter().map(|e| e.file_name.clone()).collect();
+    assert!(names.contains(&"a.txt".to_string()));
+    assert!(names.contains(&"a.txt.2".to_string()));
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn restore_puts_the_file_back() {
+    let (root, trash) = temp_root("restore");
+    let file = root.parent().unwrap().join("gone.txt");
+    fs::write(&file, "content").expect("write");
+    let entry = trash.trash(&file).expect("trash");
+    trash.restore(&entry).expect("restore");
+    assert!(file.exists());
+    assert!(trash.list().is_empty());
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn empty_removes_everything_but_keeps_the_dirs() {
+    let (root, trash) = temp_root("empty");
+    let file = root.parent().unwrap().join("junk.txt");
+    fs::write(&file, "x").expect("write");
+    trash.trash(&file).expect("trash");
+    trash.empty().expect("empty");
+    assert!(trash.list().is_empty());
+    assert!(root.join("files").is_dir());
+    assert!(root.join("info").is_dir());
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn a_trash_without_dirs_lists_empty() {
+    let (root, trash) = temp_root("missing");
+    assert!(trash.list().is_empty());
+    fs::remove_dir_all(&root).ok();
+}

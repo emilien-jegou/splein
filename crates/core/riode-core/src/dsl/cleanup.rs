@@ -69,6 +69,19 @@ pub fn purge_node(
     // Before the state is gone, not after: a selected row that scrolls out of a virtual list has
     // to hand its span to the memory while there is still something to read.
     remember_spans(arena, node);
+    // Shared-element hand-off (§5.2): while the unmounting holder is still
+    // readable, record the rect its layout_id names, so the next holder can
+    // spring from it.
+    {
+        let style = &arena.get(node).style;
+        if let Some(id) = style.layout_id.clone() {
+            let rt = runtime.borrow();
+            let rect = rt.snapshot().get(node.index);
+            if let Some(rect) = rect {
+                crate::dsl::layout_id::record(id, rect);
+            }
+        }
+    }
     let mut instances = Vec::new();
     arena.remove_with(node, |removed_id, key| {
         let orphaned_subs = router.unbind_node(removed_id);

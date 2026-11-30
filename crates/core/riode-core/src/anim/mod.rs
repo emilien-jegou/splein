@@ -57,8 +57,12 @@
 //!   transitions are fully driven by their target signal and need no handle.
 
 pub mod clock;
+pub mod config;
 pub mod ease;
+pub mod gate;
 pub mod spring;
+pub mod timeline;
+pub mod timeline_seq;
 pub mod track;
 pub mod transition;
 pub mod tween;
@@ -67,5 +71,7 @@ pub use clock::Clock;
 pub use ease::Ease;
 pub use spring::{Spring, SpringState};
 pub use track::{RectTrack, RectVector, ScalarTrack};
+pub use timeline::TimelineHandle;
+pub use timeline_seq::{animate, animate_with, scrub, timeline};
 pub use transition::{ControllerHandle, PlayState, Repeat, Transition};
 pub use tween::{Millis, Tween};

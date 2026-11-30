@@ -28,17 +28,29 @@
 //! bridge's pump is a plain call, so a test or a standalone daemon pumps its
 //! own bridge — which is what keeps every toolkit testable without the engine.
 
+/// Whether the backing service is present and synced.
 pub mod availability;
+/// The `bridge` module.
 pub mod bridge;
+/// The `cancel` module.
 pub mod cancel;
+/// The `clock` module.
 pub mod clock;
+/// The `equality` module.
 pub mod equality;
+/// The `hook_state` module.
 pub mod hook_state;
+/// The `error` module.
 pub mod error;
+/// The `key` module.
 pub mod key;
+/// The `poll` module.
 pub mod poll;
+/// The `pump` module.
 pub mod pump;
+/// The `shared` module.
 pub mod shared;
+/// The `watch` module.
 pub mod watch;
 
 pub use availability::Availability;

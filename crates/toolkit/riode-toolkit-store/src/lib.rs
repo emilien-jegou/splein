@@ -26,11 +26,33 @@
 //! `MtimeWatch`), the cross-process writer lock (`fs4`), the fjall backend for
 //! large values, and LRU eviction under a byte budget for the cache scope.
 
+//! The one-line join is [`use_persist`]: it takes any existing signal and
+//! gives it a durable home in a scope, without the store becoming the source
+//! of truth.
+//!
+//! ```rust,no_run
+//! use riode_core::prelude::*;
+//! use riode_toolkit_store::{use_persist, use_stored, Scope};
+//!
+//! // a value that lives in a scope from birth:
+//! let volume = use_stored("audio.volume", 0.8);
+//!
+//! // or attach durability to a signal you already own:
+//! let filter = use_signal(String::new());
+//! let filter = use_persist(filter, Scope::Session, "launcher.filter");
+//! ```
+/// The `persist` module.
+pub mod persist;
+/// The `record` module.
 pub mod record;
+/// The `scope` module.
 pub mod scope;
+/// The `storage` module.
 pub mod storage;
+/// The `value` module.
 pub mod value;
 
+pub use persist::use_persist;
 pub use record::{use_record, Migration, Record, UseRecord};
 pub use scope::{Paths, Scope};
 pub use storage::{use_storage, Storage};

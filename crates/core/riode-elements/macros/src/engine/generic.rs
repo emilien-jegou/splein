@@ -301,6 +301,13 @@ fn apply_attributes(
     let mut out = quote! { #tag_ident::build() };
     let mut conditional_prop_checks = Vec::new();
     for a in el.attributes() {
+        if let NodeAttribute::Block(block) = a {
+            // `{..p}`: the bundle applies at its position, so attributes
+            // written after it override it, exactly like later setters.
+            let props = super::spread::spread_expr(block, "element")?;
+            out = quote! { (#props).apply_to(#out) };
+            continue;
+        }
         if let NodeAttribute::Conditional(conditional) = a {
             if !matches!(tag, "g" | "group" | "text") {
                 return Err(syn::Error::new_spanned(
@@ -416,8 +423,11 @@ fn append_children(
         for child in &el.children {
             let val = match child {
                 Node::Text(t) => {
-                    let s = t.value_string();
-                    quote! { #s }
+                    // A text child with `{ident}` holes is an interpolation:
+                    // the tracked computed lands in the same
+                    // `IntoProp<String>` slot a literal would. Hole-free
+                    // literals stay `&str`.
+                    super::interpolate::text_child(&t.value_string())
                 }
                 Node::Block(b) => match b {
                     rstml::node::NodeBlock::ValidBlock(blk) => strip_braces(blk),

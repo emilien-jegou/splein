@@ -1,0 +1,57 @@
+// Responsibility: Facade of riode-toolkit-system — the use_logind hook.
+
+mod logind;
+mod power;
+mod session;
+mod types;
+
+pub use logind::{Logind, LogindEvent};
+pub use power::{power, Inhibitor, PowerAction};
+pub use session::{LoginSession, MANAGER_INTERFACE, MANAGER_PATH, SESSION_INTERFACE};
+pub use types::{InhibitMode, InhibitWhat, SessionState};
+
+use riode_core::reactive::ReactiveRuntime;
+use riode_toolkit_common::Bridge;
+use riode_toolkit_dbus::{BusKind, DBusConnection};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// The logind head, live over the system bus. With no logind (containers,
+/// sandboxes) the head is inert; events feed through [`Logind::handle`] only.
+///
+/// The conversation runs on one backend thread: `ListSessions` for the
+/// initial session list, then the manager's SessionNew/SessionRemoved/
+/// PrepareForSleep/PrepareForShutdown signals.
+/// The session, as a shell would drive it:
+///
+/// ```rust,no_run
+/// use riode_toolkit_system::{use_logind, InhibitWhat, InhibitMode, Inhibitor, power, PowerAction};
+/// use std::{cell::RefCell, rc::Rc};
+///
+/// let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+/// let logind = use_logind(runtime);
+///
+/// logind.sleeping().watch(|sleeping| if *sleeping { /* fade the screen */ });
+/// // hold an inhibitor for as long as the guard lives:
+/// let _inhibitor = Inhibitor::take(InhibitWhat::IDLE_ONLY, "rio-shell", "on battery", InhibitMode::Block);
+/// power(PowerAction::Suspend);
+/// ```
+pub fn use_logind(runtime: Rc<RefCell<ReactiveRuntime>>) -> Logind {
+    let logind = Logind::new(Rc::clone(&runtime));
+    let conn = DBusConnection::connect(BusKind::System);
+    let Ok(conn) = conn else {
+        logind.handle(&LogindEvent::Gone);
+        return logind;
+    };
+    let (bridge, sender) = Bridge::channel();
+    let apply = {
+        let logind = logind.clone();
+        move |event: &LogindEvent| logind.handle(event)
+    };
+    bridge.on_event(apply);
+    std::thread::Builder::new()
+        .name("riode-logind".into())
+        .spawn(move || logind::run_backend(sender, &conn))
+        .expect("spawn logind backend");
+    logind
+}

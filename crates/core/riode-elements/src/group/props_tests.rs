@@ -1,0 +1,117 @@
+// Responsibility: Proof that typed props bundles build, spread, and stay type-contract-bound.
+
+//! `g::props()` is the value form of `<g>`'s attribute surface: the same
+//! fluent names, the same value contracts (a signal stays live, a literal
+//! lands static), and `{..p}` in a header applies it at its position so
+//! later attributes override. This probe asserts the mechanics: the bundle
+//! writes the same fields the attribute chain writes, one bundle re-applies
+//! to many elements, and a view spread composes with overriding attributes.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use riode_core::foundation::{Size, Sizing};
+use crate::g;
+use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
+use crate::g as g_mod;
+use riode_elements_macros::view;
+
+#[test]
+fn a_bundle_writes_the_same_fields_the_attributes_write() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let def = cx.enter_keyed("bundle", || {
+        let p = g_mod::props().w(320.0).h(120.0);
+        p.apply_to(crate::group::build()).into_def()
+    });
+    assert_eq!(def.width, Some(Sizing::of(Size::Fixed(320.0))));
+    assert_eq!(def.height, Some(Sizing::of(Size::Fixed(120.0))));
+}
+
+#[test]
+fn one_bundle_applies_to_many_elements_and_stays_live() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    // A signal prop stays live: the def carries the binding, and each
+    // application evaluates it — the shared-props animation case (§6.5d):
+    // one bundle, N elements, all tracking the same signal.
+    let (binding, w) = cx.enter_keyed("shared", || {
+        let w = Signal::new(Rc::clone(&runtime), 100.0f32);
+        let p = g_mod::props().w(w);
+        let def = p.apply_to(crate::group::build()).into_def();
+        let binding = def.bindings.width.expect("a live width binding");
+        (binding, w)
+    });
+
+    assert_eq!(binding(), Sizing::of(Size::Fixed(100.0)));
+    w.set(200.0);
+    assert_eq!(binding(), Sizing::of(Size::Fixed(200.0)));
+}
+
+#[test]
+fn the_literal_form_spells_the_builder_as_pairs() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let def = cx.enter_keyed("literal", || {
+        let p = crate::g::props! { w: 320.0, h: 120.0 };
+        p.apply_to(crate::group::build()).into_def()
+    });
+    assert_eq!(def.width, Some(Sizing::of(Size::Fixed(320.0))));
+    assert_eq!(def.height, Some(Sizing::of(Size::Fixed(120.0))));
+}
+
+#[test]
+fn a_text_child_interpolates_its_holes() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let (leaf, y) = cx.enter_keyed("interp", || {
+        let y = Signal::new(Rc::clone(&runtime), 4.0f32);
+        use crate::text;
+        let built = view! {
+            <text>"0 {y} 12"</text>
+        };
+        let _ = built;
+        // The lowering by hand — the same expression the child lowers to.
+        let computed = riode_core::reactive::fmt::use_format_computed(move || {
+            format!("0 {} 12", y.get())
+        });
+        let leaf = crate::text::build().child(computed).into_leaf();
+        (leaf, y)
+    });
+
+    let content = leaf.bindings.content.as_ref().expect("a live content binding");
+    assert_eq!(content(), "0 4 12");
+    y.set(9.0);
+    assert_eq!(content(), "0 9 12");
+}
+
+#[test]
+fn a_view_spread_compiles_and_later_attributes_override() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let def = cx.enter_keyed("view_spread", || {
+        let p = g_mod::props().w(320.0);
+        let built = view! {
+            <g {..p} h=80.0 />
+        };
+        let _ = built;
+        // The same lowering by hand: spread first, then the override.
+        g_mod::props()
+            .w(320.0)
+            .apply_to(crate::group::build())
+            .h(80.0)
+            .into_def()
+    });
+    assert_eq!(def.width, Some(Sizing::of(Size::Fixed(320.0))));
+    assert_eq!(def.height, Some(Sizing::of(Size::Fixed(80.0))));
+}

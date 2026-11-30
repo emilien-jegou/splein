@@ -178,6 +178,12 @@ centring, `align="center"` is direction-proof.
 `start` on the other axis. `between` with one child, or in a box with no leftover
 room (a `fit` box), is identical to `start` — the gap simply becomes 0.
 
+The names are the weak part of this table: one enum serves both axes, so the
+cross-axis prop accepts `between` and silently resolves it to `start`. A rename to
+`justify` (`justify-content`), `items` (`align-items`) and `place` (both, `align` then
+meaning text alignment only) is planned, along with `justify="around"`/`"evenly"`, which
+the solver does not have, and `content=` for the lines of a wrapped box.
+
 ### 3.2 Who gets the space
 
 | Child | What it gets |
@@ -188,9 +194,9 @@ room (a `fit` box), is identical to `start` — the gap simply becomes 0.
 | `w={320}` | 320, as a *desire*, see 3.3 |
 | `w="50%"` | half the parent's content width |
 
-There is **no grow weight**: three `fill` children split the leftover three ways,
-and that is the whole story: `flex-grow` do not exist, `w="50%"` is how you
-express 1-2-1 ratios.
+Three `fill` children split the leftover three ways; `grow={n}` is how you say it
+is not equal — `fill` is a weight of 1, so `grow=1` beside `grow=2` splits one to
+two. `w="50%"` is still how you express a ratio that is not about leftover space.
 
 **`fill` inside a `fit` parent** is not a cycle and not zero: the fill child asks
 for the available width, which drags the fit parent out to that width. The pair
@@ -218,8 +224,9 @@ Consequences worth internalising:
 - The only real "don't shrink me" is content that cannot shrink: `nowrap` text,
   a picture, or an explicit `clip` on the *parent* so the row stops shrinking and
   starts overflowing instead.
-- There is no `flex-shrink`, no `flex-basis`, no `min-width`/`max-width`. This
-  floor mechanism is the whole knob.
+- Three knobs adjust it: `shrink={0}` refuses to give way at all, `min_w`/`min_h`
+  raise the floor and `max_w`/`max_h` cap the desire (`min` beats `max` when they
+  cross). There is no `flex-basis` and no `order`/`align-self`.
 
 ### 3.4 Cross axis and stretch
 
@@ -258,19 +265,21 @@ nothing".
 <g p={16} px={24} />  same set with `p`  .p .px .py .pt .pr .pb .pl
 ```
 
-Both sets exist on `<g>` and on every leaf, and they **accumulate in declaration
-order**. The rule is not CSS precedence, it is: *a non-zero value wins, zero means
-"not set"*.
+Both sets exist on `<g>` and on every leaf, and they **merge by precedence, not by
+write order**. Each declaration carries how specific it is — `p`/`m` are the broadest,
+`px`/`py`/`mx`/`my` next, `pt`/`pl`/... the narrowest — and a more specific side wins
+whatever the order, with an equally specific one winning because it came later. Zero is
+a value.
 
 ```
-<g p={16} px={4} />    left/right 4, top/bottom 16   (px ran last, and is non-zero)
-<g px={4} p={16} />    all four 16                   (p ran last and overwrote it)
-<g p={16} px={0} />    all four 16                   (0 is not a value, it is "unset")
+<g p={16} px={4} />    left/right 4, top/bottom 16   (px is narrower than p)
+<g px={4} p={16} />    left/right 4, top/bottom 16   (p is broad, and cannot overwrite px)
+<g p={16} px={0} />    left/right 0, top/bottom 16   (0 is a value: it zeroes a side)
+<g pt={8} p={16} />    top 8, the other three 16      (a side beats the broad form)
 ```
 
-That last line is the trap: **you cannot zero a side out** by writing `px={0}` after
-a `p`. Start from a box that never had the broad value — build padding from the
-narrowest sides outward, never outward-in.
+That is CSS's own rule, and it means a padding can be built outward-in as well as
+inward-out: `p={16} px={0}` is the vertical-only box.
 
 Margins are plain pixel offsets. They **do not collapse** (unlike CSS block
 margins), they can be **negative** to pull or overlap, and the shrink floor treats
@@ -307,27 +316,39 @@ uses `(m_start − m_end) / 2`:
 ```
 
 Absolute children are excluded from the parent's own intrinsic size, so they never
-widen it. They still need a `w`/`h` or they will `fit` onto their content.
+widen or heighten it. They still need a `w`/`h` or they will `fit` onto their content.
+
+That exclusion is unconditional: there is currently **no** way to anchor a box and
+still have its size count towards its parent, so a corner badge cannot make its card
+one line taller. The workaround is a spacer sibling. `position="absolute reserve"`
+is planned for it.
 
 `x`/`y` are different: a **paint-time translation** composed into the box's
 transform. They move the painted box *and* its hit area, and move nothing else —
 no reflow, no sibling change. Use them for animation, margins/`anchor` for
-placement. On `<text>`/`<img>` they only switch `absolute` on; the offset is
-dropped, so place leaves with margins.
+placement. Leaves take them too: `<text x="4">` and `<img y="-2">` translate the
+painted glyph run / bitmap and its hit area, and (like a box) imply nothing about
+`absolute`.
 
-### 3.9 Hiding things: three different things
+### 3.9 Hiding things: two questions, two props
 
-| You write | Box keeps its space | Node stays mounted (state, refs, handlers alive) | CSS |
-| :--- | :--- | :--- | :--- |
-| `layout_presence="absent"` | no | **yes** | `display: none` |
-| `visible={false}` | no | **yes** — it is `absent` | `display: none` |
-| `layout_presence="placeholder"` | **yes** | **yes**, draws nothing | `visibility: hidden` |
-| `<if false>…</if>` | no | **no** — the subtree is torn down | conditional render |
+| You write | Box keeps its space | Paints | Node stays mounted (state, refs, handlers alive) | CSS |
+| :--- | :--- | :--- | :--- | :--- |
+| `layout_presence="absent"` | no | no | **yes** | `display: none` |
+| `visible={false}` | **yes** | no | **yes** | `visibility: hidden` |
+| `<if false>…</if>` | no | no | **no** — the subtree is torn down | conditional render |
 
-So: `absent` hides without losing state (a collapsed panel keeps its scroll
-offset, its signals, its refs), and `<if>` destroys (the branch's `use_signal`s
-are gone when it comes back). There is no third kind that keeps the box and the
-paint but drops the state.
+Whether a box takes room and whether it is drawn are separate questions, and each
+has exactly one prop. `absent` answers the first (no footprint) and `visible`
+answers the second (no paint), so the pair composes: `absent` keeps state without
+taking a slot, and `visible={false}` keeps the slot without drawing into it — a
+collapsed panel keeps its scroll offset, its signals and its refs in both cases,
+while `<if>` destroys them (the branch's `use_signal`s are gone when it comes back).
+
+`visible={false}` is enforced in the compiler, not the painter: the subtree is skipped
+the same way an offscreen one is, so a hidden box costs no draw calls and no glyph
+runs. `layout_presence="placeholder"` used to be a third value promising both at once
+and delivering neither; it is gone, and the two props above are what replaced it.
 
 ---
 
@@ -336,15 +357,15 @@ paint but drops the state.
 | You expect | Reality |
 | :--- | :--- |
 | block layout | everything is flex; use `col` for stacking |
-| `min-width` / `max-width` | none. Centred column capped at 600: `<g w="fill"><g w="fill" mx="auto">` does **not** work — use `w={600}` inside a centred `align_v="center"` column, or clamp in Rust: `w={width.min(600)}` |
-| `flex-grow` weights | none; `fill` splits equally |
-| `flex-shrink` / `flex-basis` / `order` / `align-self` | none |
+| `min-width` / `max-width` | `min_w` / `max_w` / `min_h` / `max_h`, and `w=clamp(280, "fill", 600)` for one value. A capped centred column is `<g w=clamp(280, "fill", 600)>`; `mx="auto"` does not centre |
+| `flex-grow` weights | `grow={n}`; `fill` is a weight of 1 |
+| `flex-shrink` | `shrink={0}` refuses to give way; the default is 1. There is no `flex-basis`, no `order`, no `align-self` |
 | `display: grid` | none. `<AutoGrid width={sig} min_child={180.0} gap={12.0}>` computes `columns_for(width, min_child, gap)` and builds one row box per chunk, each cell wrapped in `<g w={cell_w} h="fit">`. Note the types: `width` is a **`Signal<f32>`** (pass a signal, not `{900.0}`), while `min_child` and `gap` are plain floats. There is no per-cell span, no 2D placement, and the cells are equal width by construction |
 | `position: sticky` | only through `<ScrollView sticky={element}>`, which pins one row above the content |
 | `position: fixed` | none; use `is_overlay` inside a root-sized box |
 | `display: contents` | not needed: `<if>`/`<for>`/`<match>` already add no box |
-| `vw` / `vh` / container queries | none. The root is `w="fill" h="fill"`; the window size is not exposed as a signal today, so key off an `ElementRef` or clamp in Rust |
-| `overflow-x` / `overflow-y` separately | `clip` is both; `scroll` picks one axis or both |
+| `vw` / `vh` / container queries | `use_window_size()` gives the viewport as a live size; there is no `vw` unit and no container query |
+| `overflow-x` / `overflow-y` separately | `clip` is both, `clip_x` / `clip_y` are one at a time; `scroll` picks an axis and implies clipping it |
 | margin collapsing | does not happen (a feature) |
 | `box-sizing` | no box model to get wrong: `w` is the outer box, `p` is inside it |
 | RTL, writing modes, vertical text | none; left-to-right, top-to-bottom |
@@ -395,7 +416,7 @@ in particular there is no generic `Effect::…` library.
 | :--- | :--- | :--- |
 | `Fill` | any slot | flat colour (`Fill::solid`, and the `fill=` prop) |
 | `Glass` | `composite` | frosted/refracting glass, tuned with `glass={{ … }}` |
-| `Blur` | `surface`/`composite` | blurs the backdrop behind the box |
+| `Blur` (`blur=`) | `composite` | blurs the backdrop behind the box, at a sigma in **logical px** (`blur={8}`). It reads the backdrop (`Needs::backdrop(true)`) and paints it *under* the box's own content, so `fill` + `blur` is frosted glass rather than a filter that erases the panel |
 | `Shadow` | `underlay`/`after_children` | drop, inset, layered, elevation |
 | `Stroke` | `after_children` | a border inside the outline |
 | `Opacity` (`opacity=`) | `composite` | multiplies subtree alpha |
@@ -414,10 +435,11 @@ Use `fill` for one flat colour, `surface` when you need more than one stage
 
 > **Naming.** This document describes the vocabulary as it is today, so it says
 > `surface`, `underlay`, `after_children`, `composite` — engine phase names.
-> [`dsl-shorthands.md`](../dsl-shorthands.md) §5 proposes renaming the first to
-> `material` (with `surface` kept as an alias) and the others to `shadow`, `border`
-> and `effect`. When you read a proposal table and see `material=`, it means the
-> slot this section calls `surface`.
+> [`dsl-shorthands.md`](../dsl-shorthands.md) §5 proposes that `fill` absorbs the
+> surface slot (one prop per visual concept, and `material` is explicitly *not* the
+> name), with `shadow=`, `stroke=`, `outline=`, `blur=` and `opacity=` as named props
+> that declare their own phase. When you read a proposal table and see `shadow=`, it
+> means the slot this section calls `underlay`.
 
 ### 5.2 Shadows, rings, glows
 
@@ -626,6 +648,53 @@ A context is read as a **prop value**, not as a function call in a body:
 `Provider`, so a component body (which has no node yet) cannot read it eagerly.
 `Context::get_or(default)` supplies a fallback.
 
+**Design tokens are this, not a theming system.** There is no `Theme`, no
+`ThemeExt`, no token table and no light/dark switch — a context holding a plain
+struct is the whole recipe, and the reason is that a real theming story (variant
+selection, per-widget resolution, an editor for the tokens) needs component
+properties underneath it, which is its own epic.
+
+```rust
+static TOKENS: Context<Tokens> = initContext!();
+
+#[derive(Clone, Copy)]
+struct Tokens { ink: Color, muted: Color, accent: Color }
+
+const GAP: f32 = 12.0;   // a number is not a prop: spacing tokens are constants
+
+#[component]
+fn App_() -> impl IntoElement {
+    let tokens = use_signal(Tokens {
+        ink: Color::hex(0xF4F4F5), muted: Color::hex(0x9CA3AF),
+        accent: Color::hex(0x6366F1),
+    });
+    view! {
+        <Provider grant={TOKENS.provide(tokens)}>
+            <g col gap={GAP} fill={TOKENS.get().map(|t| t.accent)}>
+                <text s={14} text_color={TOKENS.get().map(|t| t.ink)}>"themed"</text>
+            </g>
+        </Provider>
+    }
+}
+```
+
+Three things to notice, and the third is the limit of the recipe:
+
+- The provided value is a `Signal`, so writing it (a theme switch, a density
+  setting) re-runs exactly the props that read it through `.map()`.
+- Every read is a **marker bound to a prop**, so a token reaches a leaf without any
+  component threading it through its parameters — that is the whole point, and it
+  is why the read is `.map()` and not a function call: a component body has no node
+  and cannot read a marker eagerly.
+- A **number** prop (`gap`, `p`, `w`, `s`, `lh`) takes a number, not a prop, so a
+  token that is a length cannot ride the context. It is a `const`, or a value you
+  write at build time; a *live* length is a size prop fed an `f32` signal
+  (`w={width}` — `IntoProp<Sizing>` is implemented for `Signal<f32>`,
+  `Computed<f32>`, `f32` and `Sizing`) or a conditional setter
+  (`gap_when(move || dense.get(), 8.0)`). Do not expect
+  `gap={TOKENS.get().map(|t| t.gap)}` to compile: `gap`/`p`/`s`/`lh` take a `Px`,
+  which is a number, not a prop.
+
 ### 6.5 Effects
 
 `use_signal_keyed("name", initial)` is the same as `use_signal`, but its identity is
@@ -773,7 +842,7 @@ The low-level pieces, and what each one does **not** do:
 | Prop | What it actually does |
 | :--- | :--- |
 | `scroll="vertical"` / `"horizontal"` / `"both"` | sets `clip`, marks the box a viewport, sets `direction` to match, and gives `overscroll` its default band if unset. This is the whole thing in one prop |
-| `scrollable={true}` | **nothing on its own.** It is a damage/compile hint: "this clipped box is a viewport, keep the preload band around it and apply the scroll damage rule". A box with `scrollable` and no offset binding never moves |
+| `scrollable={true}` | the viewport hint without choosing an axis: it implies `clip` on both axes and, when `overscroll` is unset, gives it the default band. It still does not move anything — the offset lives on a child binding, so a `scrollable` box with no offset binding is a clipped box that never scrolls |
 | `overscroll={px}` | the preload band kept encoded beyond each edge, so scrolling replays retained chunks instead of re-encoding entering rows. Explicit pixels; `0` means viewport-only |
 | `scroll_offset_x={sig}` / `scroll_offset_y={sig}` | the live translation itself. Put these on the **content child** of the viewport — the offset lives on a child binding, not on the viewport node |
 
@@ -806,12 +875,38 @@ view! {
 
 `ScrollHandle`: `scroll_to`, `scroll_by`, `scroll_to_index`, `scroll_into_view`,
 `animate_to` (glides, retargetable), `reveal(rect, margin, smooth)`, `stop`,
-`is_animating`, `viewport_rect`, plus live `offset` and `max` signals.
+`is_animating`, `viewport_rect`, `axis`, plus live `offset` and `max` signals.
+
+### 8.1 Scroll into view
+
+Focus does this for you. A focused element is revealed on the frame after layout, through a
+registered chain of scrollers, and the rules are worth knowing because they are what makes
+Tab usable in a nested list:
+
+| Rule | Behaviour |
+| :--- | :--- |
+| when | after layout, never at build time — `max` and the viewport rect are only final then |
+| how far | the minimum distance, with a `scroll-margin` band (8 px) so the target is not flush against the edge |
+| a target taller than the viewport | its start is aligned instead of centring something that cannot fit |
+| nested scrollers | one per frame, innermost first, then outward up to 8 levels |
+| motion | a spring, retargeted rather than restarted, so holding Tab glides |
+| your wheel or drag mid-flight | the smooth scroll is cancelled: the user wins |
+| reduced motion | instant jump |
+| virtual list | the row is materialised first (`scroll_to_index`), then revealed |
+
+The chain is **registered, not discovered**: `Focusable::scrollers([inner, outer])` takes
+the handles of the containers that wrap it, nearest first. There is no ambient lookup — a
+descendant cannot find a scroller it was not told about.
+
+For a reveal that is *not* a focus change (a filter re-ran, a search jumped), call
+`ScrollHandle::reveal(rect, margin, smooth)` yourself with `ref.rect()`. The margin and the
+reduced-motion decision are then yours to repeat, which is why
+`use_input().reveal(&ref)` is planned.
 
 `VirtualScrollView` takes `len`, `row_height` and `row: |index| -> Element` and
 only builds the visible window plus the preload band — the answer for long lists.
 
-There is **no scroll snapping**, and `animate_to` is the only smooth scroll.
+There is **no scroll snapping**. `animate_to` and the reveal spring are the smooth scrolls.
 
 ---
 
@@ -894,8 +989,13 @@ extra machinery; the named form is `text_color` (a `TextViewProp`, exported from
 prelude) when you want to route the colour through `prop::<text_color>` the way a
 library would.
 
-**Nothing is inherited.** Defaults: 14px, weight 400, white, wrap, clip. No
-`letter-spacing`, no italic, no `text-shadow` props today.
+**Nothing is inherited.** Defaults: 14px, weight 400, white, wrap, clip. What a run
+*can* say about its own typography: `ls=` (letter spacing, a `LetterSpacing`: number =
+px, `em`-relative, or `normal`), `italic=`, `variations={Variations::new().weight(…)}`
+(the variable-font axes, which is how weight/optical size/slant are really asked for),
+`features="smcp, tabular-nums"` (OpenType feature tags), and `tint` for a baked icon.
+There is no `text-shadow` yet — legibility over a busy image means a blurred copy of
+the run painted by you (`dsl-plan.md` T1.18 is the missing glyph stage).
 
 Fonts: an Inter variable face is embedded and always available;
 `font_family("…")` picks another once you load it with `load_font(bytes)` or
@@ -925,8 +1025,8 @@ With neither `w` nor `h`, a picture takes its intrinsic pixel size; with only `w
 its height follows its proportions. An `<svg>` is a picture of an icon — you cannot
 recolour a single path, and there is no inline vector mode: the markup must live in a
 file and be named by `src=` (writing `<svg><path …/></svg>` in a view does not
-compile yet; `dsl-plan.md` T4.1 designs it, T1.6 the `tint=` that would make a baked
-icon recolourable).
+compile yet; `dsl-plan.md` T4.1 designs it). A baked icon is recoloured as a whole
+with `tint=`, which multiplies the bitmap it was baked into.
 
 **A literal `src=` is baked at compile time, at the size you declared.** `view!`
 turns `src="icon.svg"` into a rasterized bitmap; `.svg` is rasterized at the
@@ -936,8 +1036,9 @@ other extension is decoded and resampled. Two consequences:
 - The asset must exist at build time, and changing it needs a rebuild. There is no
   network fetch, no lazy loading, no cache key.
 - A **missing** asset is a compile *warning*, not an error: the element becomes a
-  transparent placeholder sized to what you asked for. An icon that silently stops
-  appearing is usually a path typo and a warning you did not read.
+  **magenta** block sized to what you asked for (transparent in a release build, so
+  magenta can never ship as a paint). An icon that silently stops appearing is
+  usually a path typo and a warning you did not read.
 - **An icon baked at 24px and stretched to 96px is a blurry icon.** Bake at the
   largest size you will ever draw it, or use `fit` with an intrinsic-size element.
 
@@ -959,9 +1060,19 @@ So "images from the network" is: fetch and decode wherever you like, hand the pi
 over. Everything stays synchronous and local to the paint; there is no loader in the
 DSL.
 
-Leaf placement props: `w` `h` `aspect_ratio` `absolute` `anchor` `m` `mx` `my` `z`
-`padding` `key`. Note that **leaves have no `clip`, no `rounded`, no `clip` shape** —
-rounding an image means clipping a parent `<g>`, not styling the image.
+Leaf placement props: `w` `h` `aspect_ratio` `absolute` `anchor` `m` `mx` `my` `x` `y`
+`z` `padding` `key`. Paint props: `clip` (cut to the leaf's own box, same meaning as on
+a `<g>`), `mask={Mask::…}` and `paint={…}` — the last two carry a paint bundle, which is
+how a leaf gets rounded corners: the bundle names the stage, and asking for one also
+asks for the isolated layer it runs on. There is no `rounded=` shorthand on a leaf,
+because a number cannot say *which* stage it means:
+
+```rust
+let rounded = LayerPaint { shape: Some(Shape::rounded(12.0)), ..Default::default() };
+view! { <img src="a.png" w={64} h={64} paint={rounded} /> }
+```
+
+or clip a parent `<g>` and let the group carry the corner.
 
 ---
 
@@ -1069,15 +1180,15 @@ through `NodeQuery` and plain Rust tests over view-builder output.
 | no pointer hand on a clickable card | `cursor` is not implied by a handler; declare it | §7 |
 | scroll area has no offset | you own the offset signal or the `ScrollView` handle | §8 |
 | text is white on white | text colour is not inherited | §9 |
-| rounded image corners ignored | leaves have no shape/clip | §10 |
+| rounded image corners ignored | a leaf has no `rounded=`; hand it a shape stage with `paint=` | §10 |
 | `fill=0x18181BCC` came out opaque | a bare integer hex drops alpha | §5.2.1 |
-| a shadow string did nothing | the CSS-string parser does not take `px` | §5.2 |
+| a shadow string did nothing | `px` is accepted, and a non-length is a compile-time `Err` | §5.2 |
 | `{sig.get()}` froze in one place and worked in another | spliced children freeze, `<text>` content is a prop | §6 |
-| `wx={0}` would not zero the padding out | a side value of `0` means "unset", not "zero it" | §3.7 |
+| `wx={0}` zeroed nothing | it used to: `0` meant "unset"; now it is a value that wins on its axis | §3.7 |
 | padding did not keep content off the clip edge | padding is inside; the clip is at the border box | §3.7 |
-| `scrollable={true}` scrolls nothing | it is a damage hint; the offset lives on a child binding | §8 |
+| `scrollable={true}` scrolls nothing | it implies the clip and the band, not motion; the offset lives on a child binding | §8 |
 | an icon looks soft when enlarged | a literal `src` was baked at its declared size | §10 |
-| an icon silently vanished | a missing asset is a warning plus a transparent placeholder | §10 |
+| an icon silently vanished | a missing asset is a warning plus a magenta block (transparent in release) | §10 |
 | no cursor appeared in my text field | `caret_fill` is required, and the run must be `selectable`/`editable` | §9.1 |
 | `AutoGrid` rejected a plain number | `width` is a `Signal<f32>`; `min_child`/`gap` are floats | §4 |
 | `<badge>` did not resolve | `view!` calls `tag::build()`, so the module must be named after the tag | §15.1 |

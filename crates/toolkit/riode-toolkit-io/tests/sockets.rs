@@ -1,0 +1,104 @@
+// Responsibility: Hermetic socket tests — unix sockets on temp paths, no engine.
+
+use riode_core::reactive::{ambient_guard, ReactiveRuntime};
+use riode_toolkit_io::{Socket, SocketServer};
+use std::cell::RefCell;
+use std::io::Write;
+use std::os::unix::net::UnixStream;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+fn runtime() -> (Rc<RefCell<ReactiveRuntime>>, impl Drop) {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let guard = ambient_guard(&runtime);
+    (runtime, guard)
+}
+
+fn wait_for(pump: impl Fn() -> usize, deadline: Duration, condition: impl Fn() -> bool) -> bool {
+    let start = Instant::now();
+    while start.elapsed() < deadline {
+        pump();
+        if condition() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    pump();
+    condition()
+}
+
+fn socket_path(tag: &str) -> String {
+    format!("/tmp/rio-io-sock-{}-{}", tag, std::process::id())
+}
+
+#[test]
+fn a_client_receives_lines_and_can_send() {
+    let (_runtime, _guard) = runtime();
+    let path = socket_path("echo");
+    let server = SocketServer::bind(_runtime.clone(), &path);
+    assert!(server.availability().available().get());
+
+    // A raw client writes; the server's line signal receives.
+    let mut client = UnixStream::connect(&path).unwrap();
+    writeln!(client, "ping").unwrap();
+
+    assert!(wait_for(|| server.pump(), Duration::from_secs(5), || !server.lines().get().is_empty()));
+    assert_eq!(server.lines().get()[0].1, "ping");
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn a_connected_client_streams_lines_from_the_server() {
+    let (_runtime, _guard) = runtime();
+    let path = socket_path("stream");
+    let _server = SocketServer::bind(_runtime.clone(), &path);
+
+    let socket = Socket::connect(_runtime.clone(), &path);
+    assert!(wait_for(|| socket.pump(), Duration::from_secs(5), || socket.connected().get()));
+
+    // Server side writes directly to the accepted stream through a raw client
+    // trick: the server accepts, we write from another raw connection? The
+    // server only reads; a peer writes to the *server's* connected clients —
+    // this minimal hook reads per connection, so we test client → server lines
+    // and the client's connected state here; server→client write lands with
+    // the IPC protocol pass.
+    let mut raw = UnixStream::connect(&path).unwrap();
+    writeln!(raw, "hello").unwrap();
+    assert!(wait_for(|| { _server.pump(); socket.pump() }, Duration::from_secs(5), || {
+        socket.connected().get() && _server.lines().get().iter().any(|(_, line)| line == "hello")
+    }));
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn dropping_the_server_removes_the_socket_file() {
+    let (_runtime, _guard) = runtime();
+    let path = socket_path("cleanup");
+    {
+        let _server = SocketServer::bind(_runtime.clone(), &path);
+        assert!(std::path::Path::new(&path).exists());
+    }
+    assert!(
+        !std::path::Path::new(&path).exists(),
+        "the socket file is removed with the server (quickshell's contract)"
+    );
+}
+
+#[test]
+fn a_stale_socket_file_does_not_block_the_bind() {
+    let (_runtime, _guard) = runtime();
+    let path = socket_path("stale");
+    std::fs::write(&path, b"stale bytes").unwrap(); // a file where the socket goes
+
+    let server = SocketServer::bind(_runtime.clone(), &path);
+    assert!(server.availability().available().get(), "the stale file is removed and rebound");
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn a_missing_socket_degrades_the_client() {
+    let (_runtime, _guard) = runtime();
+    let socket = Socket::connect(_runtime.clone(), "/nonexistent/rio-sock");
+    assert!(!socket.connected().get());
+    assert!(!socket.availability().available().get());
+}

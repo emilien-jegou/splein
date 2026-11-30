@@ -5,18 +5,31 @@
 //! formatted in a locale *and* a zone, and splitting them produces two
 //! conventions.
 //!
-//! ```text
+//! ```rust
+//! # use std::cell::RefCell;
+//! # use std::rc::Rc;
+//! # use riode_core::reactive::hooks::Cx;
+//! # use riode_core::reactive::{ambient_guard, ReactiveRuntime};
+//! use riode_toolkit_intl::{use_i18n, use_time_zone, DateStyle, Locale, NumberStyle};
+//! # const EN: &str = "mail-unread =\n    { $count ->\n        [one] { $count } unread\n       *[other] { $count } unread\n    }";
+//! # const FR: &str = "mail-unread =\n    { $count ->\n        [one] { $count } non lu\n       *[other] { $count } non lus\n    }";
+//! # const NOON: i64 = 1_796_040_000;
+//! # let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+//! # let _ambient = ambient_guard(&runtime);
+//! # let cx = Cx::new(Rc::clone(&runtime));
+//! # cx.enter_keyed("status", || {
 //! let i18n = use_i18n()
-//!     .catalog(Locale::en(), include_str!("../locales/en.ftl"))
-//!     .catalog(Locale::fr(), include_str!("../locales/fr.ftl"))
+//!     .catalog(Locale::en(), EN)
+//!     .catalog(Locale::fr(), FR)
 //!     .fallback(Locale::en())
 //!     .call();
 //!
-//! i18n.t("mail.unread").count(unread.get()).get();   // "3 unread"
-//! i18n.number(1234.5, NumberStyle::Decimal);         // "1,234.5" / "1 234,5"
-//! i18n.date(updated_at, DateStyle::Medium);          // "Nov 30, 2026"
-//! i18n.relative(signal).get();                       // "3 minutes ago", and it ages
-//! use_time_zone().get().offset_at(now);              // DST-correct seconds
+//! i18n.t("mail.unread").count(3).get();       // "3 unread"
+//! i18n.number(1234.5, NumberStyle::Decimal);  // "1,234.5" / "1 234,5"
+//! i18n.date(NOON, DateStyle::Medium);         // "Nov 30, 2026"
+//! i18n.relative_at(NOON - 180);               // "3 minutes ago", and it ages
+//! use_time_zone().get().offset_at(NOON);      // DST-correct seconds
+//! # });
 //! ```
 //!
 //! The locale is a signal rather than a global, so `i18n.set_locale(..)`
@@ -54,16 +67,25 @@
 //! compile-time `t!()` codegen (it bakes the locale into the binary and blocks
 //! runtime switching), and per-zone *names* ("Pacific Time") rather than offsets.
 
+/// The `catalog` module.
 pub mod catalog;
+/// The `datetime` module.
 pub mod datetime;
+/// The `defaults` module.
 pub mod defaults;
 mod formats;
 mod formatting;
+/// The `i18n` module.
 pub mod i18n;
+/// The `locale` module.
 pub mod locale;
+/// The `number` module.
 pub mod number;
+/// The `text` module.
 pub mod text;
+/// The `use_i18n` module.
 pub mod use_i18n;
+/// The `zone` module.
 pub mod zone;
 
 pub use catalog::{Catalog, CatalogBuilder};

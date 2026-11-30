@@ -1,0 +1,18 @@
+[package]
+name = "riode-toolkit-system"
+version = "0.1.0"
+edition = "2021"
+publish = true
+description = "System toolkit hooks for riode: logind sessions, power actions, sleep inhibitors"
+license = "OSL-3.0"
+
+[dependencies]
+riode-core = { path = "../../core/riode-core", version = "0.2.0" }
+riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
+riode-toolkit-dbus = { path = "../riode-toolkit-dbus", version = "0.1.0" }
+zbus = { version = "5", features = ["p2p"] }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

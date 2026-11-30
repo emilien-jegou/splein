@@ -1,0 +1,23 @@
+[package]
+name = "riode-toolkit-display"
+version = "0.1.0"
+edition = "2021"
+publish = true
+description = "Display toolkit hooks for riode: sysfs backlight and leds, DDC/CI behind a feature"
+license = "OSL-3.0"
+
+[features]
+default = []
+# DDC/CI over /dev/i2c (external monitors), via ddc-hi.
+ddc = ["ddc-hi"]
+
+[dependencies]
+riode-core = { path = "../../core/riode-core", version = "0.2.0" }
+riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
+zbus = { version = "5", features = ["p2p"] }
+tracing = { workspace = true }
+thiserror = { workspace = true }
+ddc-hi = { version = "0.4", optional = true, features = ["ddc-i2c"] }
+
+[lints]
+workspace = true

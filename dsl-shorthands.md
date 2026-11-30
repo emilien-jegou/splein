@@ -61,13 +61,14 @@ need either a schema row or an explicit case in `lower`. A `shadow` named prop a
 | shadow stack | `.drops(&[(0,2,4),(0,8,16)])` | `shadow="0 2 4 #0002, 0 8 16 #0003"` | new `shadows` |
 | inset shadow | `after_children={Shadow::web_like(…).inset()}` | `shadow="inset 0 1 2 #ffffff20"` | new `shadows` |
 | elevation | `underlay={Shadow::elevation(8)}` | `shadow="elevation 8"` | new `shadows` |
-| **border** | `stroke={Stroke::new(2.0, Color::WHITE)}` | `stroke="2 #ffffff"` (alias `border=`) | new `stroke` |
+| **border** | `stroke={Stroke::new(2.0, Color::WHITE)}` | `stroke="2 #ffffff"` | new `stroke` |
+| **outer ring** | `after_children={[OutsetStroke::new(2.0, C, 0.0)]}` (unexported) | `outline="2 #6366F1 2"` | new `stroke`, same grammar |
 | **corners** | `shape={RoundedRect::corners(4, 8, 16, 8)}` | `shape="rounded 4 8 16 8"` | new `shape` |
 | superellipse | `shape={Squircle::with_exponent(24.0, 3.2)}` | `shape="squircle 24 3.2"` | new `shape` |
 | **mask** | `mask={Mask::new(MaskBox::new(24.0).feather(8.0)).subtract(MaskBand::new(45.0, 40.0))}` | `mask="box(24, 8) minus band(45, 40)"` | new `mask_expr` |
 | **transform** | `transform={Transform::from_rotation_degrees(12.0)}` | `transform="rotate 12 scale 1.2 translate 4 8"` | new `transform_list` |
-| backdrop blur | `surface={[Blur::new(8.0)]}` | `blur={8}` | named prop |
-| material stack | `surface={[Fill::solid(A), Glass::builder().build()]}` | `material="linear-gradient(…), frosted 8"` | `stage_list` + `paint` |
+| backdrop blur | `composite={Blur::new(8.0)}` (`Blur` reads the backdrop: `Needs::backdrop(true)`) | `blur={8}` | named prop |
+| material stack | `surface={[Fill::solid(A), Glass::builder().build()]}` | `fill="linear-gradient(…), frosted 8"` | `stage_list` + `paint` |
 | selection/caret paint | `selection_fill={[Fill::solid(c)]}` | `selection="#3355ff55"` | reuse `paint` |
 | font family | `font_family={name}` ✓ (string already works) | — | exists |
 | font axes | `variations={vec![FontVariation::new(…)]}` | `variations="wght 600 opsz 20"` | new |
@@ -92,7 +93,7 @@ Shared lexical rules, so the languages stay one family:
 - **Colours use the prop-literal rules** (`#rrggbb`, `#rrggbbaa`, named). Not the
   integer form, which silently drops alpha.
 
-### 3.1 `paint` — `fill`, `selection`, `caret`, and the first stage of `material`
+### 3.1 `paint` — `fill`, `selection`, `caret`
 
 ```
 paint        := color
@@ -141,11 +142,14 @@ stroke := number color?
 ```
 stroke="1 #ffffff1a"
 stroke="2"                    <!-- default colour -->
-border="1 #00000014"          <!-- CSS-named alias -->
 ```
 
-When `Stroke::align(inside|center|outside)` lands (`dsl-plan.md` T1.8), this grammar
-grows a leading keyword: `stroke="outside 1 #fff"`.
+`stroke` is the border that hugs the box edge, which is what a CSS developer means by a
+border. The ring that floats *outside* is a different CSS concept and gets the CSS word:
+`outline="2 #6366F1"`, plus an optional third value for the gap (`outline-offset`):
+`outline="2 #6366F1 2"` (`dsl-plan.md` T1.8 — the stage already exists, unexported).
+Do not spell it `stroke="outside 1 #fff"`: then the same prop names two different paint
+regions, which is the mistake `surface`/`fill` already made.
 
 ### 3.4 `shape` — `shape=`
 
@@ -200,65 +204,78 @@ transform="scale 1.2 translate 4 8"     <!-- applied left to right -->
 
 The five paint slots accumulate stages. Two rules decide order:
 
-1. **A slot prop sets the base; a named prop appends.** `material="…"` (or
-   `surface=[…]`) is the base chain; `fill=`, `blend=`, `opacity=`, `stroke=`,
-   `mask=`, `glass=` then merge into it.
+1. **A slot prop sets the base; a named prop appends.** `surface=[…]` is the base
+   chain; `fill=`, `blend=`, `opacity=`, `stroke=`, `mask=`, `glass=` then merge into
+   it. Once `fill=` accepts a list (T5.1 / §5), the base and the append are the same
+   spelling and the distinction is internal.
 2. **Named props apply in `ORDER`, not source order.** Today: shape `0`,
    fill `100`, glass_tint `200`, glass `600`, blend `700`, mask `750`,
    opacity `800`, stroke `900`. Source order never matters; the doc must say so.
 
 Consequence to write down once, in both the guide and every prop table: *`fill` on a
-box that also has `material=` is a tint over the material, not a replacement.*
+box that also has `surface=[…]` appends to that chain; it is a layer over the material,
+not a replacement.* (Once `fill=` itself takes a list, T5.1, the two are one prop and the
+question disappears.)
 
 ---
 
-## 5. `surface={…}` — keep the slot, change the spelling
+## 5. `surface={…}` — `fill` absorbs the slot, and `material` is not a name
 
-**Verdict: do not remove it.** Rename it to `material`, give it a string form, and
-demote it in the docs. The reason is not sentiment: the slot is the API.
+**Verdict: `fill` becomes the spelling for the whole slot, and the slot itself stays.**
+`material` is rejected. `surface`, `underlay`, `after_children` and `composite` survive
+as aliases and as the Rust builder path; they stop being taught on `<g>`.
 
-### Why removing it is tempting
+### Why removing the slot is tempting — and wrong
 
 - Two spellings for one thing (`fill="#fff"` vs `surface={[Fill::solid(WHITE)]}`).
 - `fill` covers 90 % of real boxes, so `surface` looks like ceremony.
 - One way to do a thing is easier to teach.
 
-### Why it should stay
+All true, and none of them argues for deleting the *slot*: a box genuinely can carry
+tint + frost, glass over a gradient, two tints under one shadow. What those arguments
+argue for is deleting a second *name* for the slot.
 
-1. **It is the only spelling for a multi-stage material.** Tint + frost, two tints
-   under a gradient, glass over a gradient. Delete the slot and every new paint
-   primitive needs its own named prop — a closed schema that grows forever.
-2. **It is the honest representation of the paint model.** The five slots *are* the
-   rendering pipeline. Hiding one makes paint order unexplainable and leaves the
-   remaining four looking arbitrary.
-3. **It is the escape hatch for third parties.** A `Pass` written outside the crate
-   can only reach a box through a stage list; with `fill`-only, user stages would be
-   unreachable, and the "no privileges" extension contract breaks.
-4. **`fill` is a one-stage convenience, not a competitor.** Its own implementation
-   appends to the surface chain — it *is* `surface` with one entry and a nicer name.
+### Why `fill` is the right name, and `material` is not
+
+1. **`fill` already is the slot.** Its implementation appends a `Fill` to the surface
+   chain, so `fill="…"` and `surface={[…]}` are the same code path with a nicer word.
+   Absorbing is a widening of the value grammar, not a merge of two mechanisms.
+2. **`material` is a third word for the same thing,** and the one the codebase already
+   has a dead branch for (`prop_value.rs` special-cases `material`, `overlay`, `effect`
+   while `riode-property-schema` has no rows for them, so none can compile). Finishing
+   that rename means every doc, every example and every muscle memory changes to say
+   something `fill` already said. That is the mistake T0.5 in `dsl-plan.md` exists to
+   stop.
+3. **The phase names stay untaught.** `underlay`/`after_children`/`composite` are
+   pipeline vocabulary. They leak into the DSL only because a stage list has to land in
+   *some* slot; a named prop declaring its own phase (`#[prop(name = shadow, order = …)]`
+   in `riode-primitives/src/props.rs`) removes the need for the author to know it.
+4. **The escape hatch survives.** The value grammar accepts a stage value and a list, so
+   a `Pass` written in another crate still reaches a box through `fill=`; and the Rust
+   builder keeps the chain form for a view that needs two stages in one phase.
 
 ### The three moves that fix the real problem
 
 | Move | Detail |
 | :--- | :--- |
-| **rename to `material`** | `material=` reads as "what this box is made of", which is the actual concept. Keep `surface=` as a deprecated alias. `prop_value.rs` already special-cases the key `material` (and `overlay`/`effect`) — the rename was started and left dead; finish it or delete the branch |
-| **give it a string form** | `material="linear-gradient(90deg, #f00, #00f), frosted 8"` — one grammar, stages separated by `,` |
-| **rename the other slots too** | `underlay` → `shadow`, `after_children` → `border`/`overlay`, `composite` → `effect`. These are engine-phase names, not user concepts. Aliases only; no removal |
+| **widen `fill` to a paint list** | `fill="#RRGGBBAA"`, `fill="linear-gradient(90deg, #f00, #00f 60%)"`, `fill="linear-gradient(…), frosted 8"` — one grammar, stages separated by `,`, exactly the `stage_list` kind that already exists |
+| **one named prop per visible thing** | `shadow=` → `underlay`, `stroke=`/`outline=` → `after_children`, `blend=`/`opacity=` → `composite`. Phase and order live in each prop's definition, not in the attribute |
+| **delete the dead branches** | `material`/`overlay`/`effect` in `prop_value::lower` are unreachable through the schema. Either delete them or make `material` a hard error that points at `fill` |
 
 ```
-<g material="linear-gradient(180deg, #1C1C22, #101014), frosted 12"
+<g fill="linear-gradient(180deg, #1C1C22, #101014), frosted 12"
    shadow="0 8 24 0 #00000066"
-   border="1 #ffffff14" />
+   stroke="1 #ffffff14" />
 ```
 
-That is a card in three lines, no imports, no Rust types. `fill` remains for the
-single-colour case, and a lint can suggest it when `material` holds exactly one
-`Fill::solid`.
+That is a card in three lines, no imports, no Rust types. The four old names keep
+compiling forever, because a rename in a UI DSL is a one-way door.
 
 ### What not to do
 
-Do not delete `surface` and later re-add it as `stages=` when someone needs glass
-over a gradient. The slot is load-bearing; only its spelling is wrong.
+Do not delete the slot and later re-add it as `stages=` when someone needs glass over a
+gradient, and do not re-introduce `material` as a "more honest" rename of `fill`: both
+are the same mistake in opposite directions.
 
 ---
 
@@ -268,7 +285,7 @@ over a gradient. The slot is load-bearing; only its spelling is wrong.
 | :--- | :--- | :--- |
 | 1 | `shadow=`, `stroke=`/`border=`, `paint` for `fill` (incl. gradients) | highest value, no engine change — `Shadow::from_str` already exists, fills are already a stage |
 | 2 | `shape=` string | removes the per-corner cliff |
-| 3 | `material=` rename + aliases (`surface`, `underlay`, `after_children`, `composite`), `blur={n}` | vocabulary, then removal of the dead `overlay`/`effect` branches |
+| 3 | `fill=` absorbs the slot (paint list), `outline=`, aliases for the four phase names, `blur={n}` | vocabulary; then delete the dead `material`/`overlay`/`effect` branches |
 | 4 | `mask=`, `transform=` | smaller audiences |
 | 5 | text `selection`/`caret` paint, `variations=` | polish |
 
@@ -281,14 +298,22 @@ working.
 
 - **Compile-time only.** A shorthand is a grammar, not a `FromStr` at runtime.
   Typos must be compile errors, and the error must quote the accepted forms.
-- **Never degrade silently.** The three current offenders (`Color::from(u32)` alpha,
-  `Shadow::from` `px`, `Fill::linear_gradient`) are the anti-pattern: they accept
-  input and paint something else.
+- **Never degrade silently.** The current offenders — a colour literal that drops alpha,
+  `Shadow::from` swallowing `px`, `Fill::linear_gradient` painting one stop, and
+  `layout_presence="placeholder"` doing nothing at all — are the anti-pattern: they
+  accept input and paint something else. A grammar that cannot parse its input must say
+  so at compile time; a runtime value that cannot parse must fail loudly in dev.
 - **Full words for new props.** `s` and `lh` are existing tax; new paint props are
-  `shadow`, `stroke`, `material`, `mask`, `transform`.
+  `shadow`, `stroke`, `outline`, `fill`, `mask`, `transform`. (No `material`: `fill` is the
+  name for what paints the surface, and a second name for the same slot is the bug, not the fix.)
 - **One keyword per kind.** No polymorphic parse ("it's a gradient because it has
   commas"). Local errors, local fixes.
 - **Strings are for statics; expressions remain first-class.** `fill={computed}`
   must stay as easy as `fill="#fff"`, and every shorthand needs its expression twin.
+- **A grammar parses; a function computes.** A shorthand is for a constant a designer
+  pastes. A value that is bounded, derived or live is a Rust function returning the prop
+  value — `w=clamp(280, "fill", 600)`, not `w="clamp(280, fill, 600)"` — so the bound can
+  read a signal and the logic is testable without expanding a `view!` (dsl-plan T1.19).
+  This is also why there is no `calc()` grammar.
 - **Document the ORDER.** Every shorthand table says where its slot sits relative to
   the others, or paint order becomes folklore again.

@@ -108,6 +108,11 @@ impl PointerInput {
         // mid-dispatch), so the two cannot invalidate each other.
         let mut last = None;
         for event in self.queued.drain(..) {
+            // Global observers see every event the per-node routing saw.
+            scheduler
+                .runtime
+                .borrow_mut()
+                .notify_observers(&crate::input::event::ObsEvent::Pointer(event));
             last = Some(
                 self.router
                     .dispatch(&mut scheduler.arena, scheduler.root, &event),

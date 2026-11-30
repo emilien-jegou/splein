@@ -305,19 +305,24 @@ impl FrameScheduler {
         // Reconciliation writes styles and marks nodes, so it runs with no observer
         // installed rather than being attributed to the subscriber that triggered it.
         if let Some((spec, keys)) = pending_children {
-            if keys != self.arena.get(node).state.core.child_keys {
-                let runtime = Rc::clone(&self.runtime);
-                let arena = &mut self.arena;
-                let router = &mut self.router;
-                crate::dsl::reconcile_children::reconcile_children(
-                    &runtime, arena, router, node, spec,
-                );
-                arena.get_mut(node).state.core.child_keys = keys;
-                // Reordering moves every sibling, so this subtree re-lays out and repaints
-                // even though nothing about the node's own style changed.
-                arena.mark_dirty(node, DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
-                effective.insert(DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
-            }
+            // Reconcile on EVERY rebuild of the segments, not only when the key
+            // sequence changed: a rebuild that produces the same keys can still
+            // carry changed static props (a row's text, colour, height), and the
+            // rebuilt defs are the only place those changes exist. Skipping on
+            // equal keys silently swallowed them — the def diff is cheap
+            // (keyed reuse, no remount); the drain only runs when a signal the
+            // segments read actually moved.
+            let runtime = Rc::clone(&self.runtime);
+            let arena = &mut self.arena;
+            let router = &mut self.router;
+            crate::dsl::reconcile_children::reconcile_children(
+                &runtime, arena, router, node, spec,
+            );
+            arena.get_mut(node).state.core.child_keys = keys;
+            // Reordering moves every sibling, so this subtree re-lays out and repaints
+            // even though nothing about the node's own style changed.
+            arena.mark_dirty(node, DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
+            effective.insert(DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
         }
         // Close the rebuild window opened above, whether or not the keys changed:
         // builders ran either way and their registrations tagged this generation. Only

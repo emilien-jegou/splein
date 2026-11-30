@@ -1,0 +1,150 @@
+// Responsibility: A typed JSON config file — reactive reads, atomic write-back.
+
+use crate::file_view::FileView;
+use riode_core::reactive::ReactiveRuntime;
+use riode_core::reactive::signal::Signal;
+use riode_toolkit_common::Bridge;
+use std::cell::RefCell;
+use std::marker::PhantomData;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::thread;
+use std::time::Duration;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+
+/// A typed JSON config file: the `JsonAdapter` pattern, typed.
+///
+/// The config's current value is a signal; writes go back to disk atomically
+/// (through [`FileView::write`]). External edits land live via a mtime watcher
+/// on a backend thread; a parse failure keeps the last good value and reports
+/// the error — the config never becomes unreadable state.
+#[derive(Clone)]
+pub struct JsonConfig<T: DeserializeOwned + Serialize + Clone + 'static> {
+    file: FileView,
+    value: Signal<T>,
+    error: Signal<Option<String>>,
+    types: PhantomData<fn() -> T>,
+    /// Kept alive: the bridge is the pipe between the watcher and these signals.
+    bridge: Bridge<WatchEvent>,
+}
+
+enum WatchEvent {
+    Parsed(String),
+}
+
+impl<T: DeserializeOwned + Serialize + Clone + 'static> JsonConfig<T> {
+    /// Opens (or starts with `default` when absent) a JSON config at `path`.
+    ///
+    /// The file is created on the first write, not on open — opening never
+    /// dirties a config dir.
+    pub fn open(runtime: Rc<RefCell<ReactiveRuntime>>, path: impl Into<PathBuf>, default: T) -> Self {
+        let path = path.into();
+        let file = FileView::read(Rc::clone(&runtime), &path);
+        let initial = Self::parse(&file).unwrap_or(default);
+        let value = Signal::new(Rc::clone(&runtime), initial);
+        let error = file.error();
+        let (bridge, sender) = Bridge::channel();
+        let apply = {
+            let (value, error) = (value, error);
+            move |event: &WatchEvent| match event {
+                WatchEvent::Parsed(text) => match serde_json::from_str::<T>(text) {
+                    Ok(parsed) => {
+                        value.set(parsed);
+                        error.set(None);
+                    }
+                    Err(e) => {
+                        tracing::warn!(target: "riode::toolkit", "config parse: {e}");
+                        error.set(Some(format!("parse: {e}")));
+                    }
+                },
+            }
+        };
+        bridge.on_event(apply);
+        let watch_path = path.clone();
+        // The mtime baseline is captured synchronously, on this thread, before
+        // the watcher starts: a write that lands before the thread's first
+        // tick must still be seen as a change (a baseline taken inside the
+        // thread would race the very edit it is meant to catch).
+        let mut state = WatchState::initial(&path);
+        thread::spawn(move || {
+            loop {
+                thread::sleep(Duration::from_millis(500));
+                if let Some(text) = state.reload_if_changed(&watch_path) {
+                    sender.emit(WatchEvent::Parsed(text));
+                }
+            }
+        });
+        Self {
+            file,
+            value,
+            error,
+            types: PhantomData,
+            bridge,
+        }
+    }
+
+    /// The config's current value.
+    pub fn value(&self) -> Signal<T> {
+        self.value
+    }
+
+    /// The last parse/write failure, if any (cleared on the next good value).
+    pub fn error(&self) -> Signal<Option<String>> {
+        self.error
+    }
+
+    /// Writes the config back atomically.
+    pub fn set(&self, value: T) -> Result<(), std::io::Error> {
+        let text = serde_json::to_string_pretty(&value)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        self.file.write(&text)?;
+        self.value.set(value);
+        self.error.set(None);
+        Ok(())
+    }
+
+    /// Drains watcher events into the signals (host-paced; see `Process::pump`).
+    pub fn pump(&self) -> usize {
+        self.bridge.pump()
+    }
+
+    /// The backing file, for path queries.
+    pub fn path(&self) -> &Path {
+        self.file.path()
+    }
+
+    fn parse(file: &FileView) -> Option<T> {
+        let text = file.contents().get()?;
+        match serde_json::from_str::<T>(&text) {
+            Ok(value) => Some(value),
+            Err(e) => {
+                tracing::warn!(target: "riode::toolkit", "config parse: {e}");
+                None
+            }
+        }
+    }
+}
+
+/// The mtime state of the watched file; reloads only on change.
+struct WatchState {
+    last_modified: Option<std::time::SystemTime>,
+}
+
+impl WatchState {
+    fn initial(path: &Path) -> Self {
+        Self {
+            last_modified: std::fs::metadata(path).and_then(|m| m.modified()).ok(),
+        }
+    }
+
+    fn reload_if_changed(&mut self, path: &Path) -> Option<String> {
+        let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+        if modified == self.last_modified {
+            return None;
+        }
+        let text = std::fs::read_to_string(path).ok()?;
+        self.last_modified = modified;
+        Some(text)
+    }
+}

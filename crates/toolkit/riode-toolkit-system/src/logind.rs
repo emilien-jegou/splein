@@ -1,0 +1,197 @@
+// Responsibility: The logind head — sessions, power verbs, sleep inhibitors.
+
+use crate::session::{LoginSession, MANAGER_INTERFACE, MANAGER_PATH};
+use riode_core::reactive::{ReactiveRuntime, Signal};
+use riode_toolkit_common::{Availability, BridgeSender};
+use riode_toolkit_dbus::{BusKind, DBusConnection};
+use std::cell::RefCell;
+use std::rc::Rc;
+use zbus::zvariant::OwnedObjectPath;
+
+/// logind backend events, marshalled to the reactive thread.
+#[derive(Clone, Debug)]
+pub enum LogindEvent {
+    /// `SessionNew(s o)` — id and object path.
+    SessionNew(String, String),
+    /// `SessionRemoved(s o)`.
+    SessionRemoved(String, String),
+    /// `PrepareForSleep(b)` — true when sleep starts, false on wake.
+    PrepareForSleep(bool),
+    /// `PrepareForShutdown(b)`.
+    PrepareForShutdown(bool),
+    /// The initial `ListSessions` reply: (id, path) pairs.
+    InitialSessions(Vec<(String, String)>),
+    /// The manager went away; the head degrades.
+    Gone,
+}
+
+/// The logind head: the session list and the sleep/shutdown lifecycle as
+/// reactive state, the power verbs and inhibitors as calls.
+#[derive(Clone)]
+pub struct Logind {
+    sessions: Signal<Vec<LoginSession>>,
+    addresses: Signal<Vec<(String, String)>>,
+    sleeping: Signal<bool>,
+    availability: Availability,
+    runtime: Rc<RefCell<ReactiveRuntime>>,
+}
+
+impl Logind {
+    /// The detached head: tests feed [`LogindEvent`]s through [`Logind::handle`].
+    pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
+        Self {
+            sessions: Signal::new(Rc::clone(&runtime), Vec::new()),
+            addresses: Signal::new(Rc::clone(&runtime), Vec::new()),
+            sleeping: Signal::new(Rc::clone(&runtime), false),
+            availability: Availability::new(Rc::clone(&runtime)),
+            runtime,
+        }
+    }
+
+    /// Every session logind knows about.
+    pub fn sessions(&self) -> Signal<Vec<LoginSession>> {
+        self.sessions
+    }
+
+    /// The `(id, path)` list behind the sessions (includes ones still syncing).
+    pub fn addresses(&self) -> Signal<Vec<(String, String)>> {
+        self.addresses
+    }
+
+    /// True while a `PrepareForSleep(true)` is outstanding (no wake yet).
+    pub fn sleeping(&self) -> Signal<bool> {
+        self.sleeping
+    }
+
+    /// Whether logind is reachable.
+    pub fn availability(&self) -> Availability {
+        self.availability.clone()
+    }
+
+    /// Applies one backend event. Runs on the reactive thread (bridge pump).
+    pub fn handle(&self, event: &LogindEvent) {
+        match event {
+            LogindEvent::SessionNew(id, path) => {
+                if self.addresses.get().iter().any(|(i, _)| i == id) {
+                    return;
+                }
+                let session = match DBusConnection::connect(BusKind::System) {
+                    Ok(conn) => LoginSession::subscribe(
+                        Rc::clone(&self.runtime),
+                        &conn,
+                        id.clone(),
+                        path,
+                    ),
+                    Err(_) => LoginSession::new(
+                        Rc::clone(&self.runtime),
+                        riode_toolkit_dbus::PropertyGroup::detached(Rc::clone(&self.runtime)),
+                        id.clone(),
+                        path.clone(),
+                    ),
+                };
+                self.addresses
+                    .update(|list| list.push((id.clone(), path.clone())));
+                self.sessions.update(|list| list.push(session));
+            }
+            LogindEvent::SessionRemoved(id, _) => {
+                self.addresses.update(|list| list.retain(|(i, _)| i != id));
+                self.sessions
+                    .update(|list| list.retain(|session| session.id() != id));
+            }
+            LogindEvent::InitialSessions(pairs) => {
+                for (id, path) in pairs {
+                    self.handle(&LogindEvent::SessionNew(id.clone(), path.clone()));
+                }
+            }
+            LogindEvent::PrepareForSleep(starting) => self.sleeping.set(*starting),
+            LogindEvent::PrepareForShutdown(_) => {}
+            LogindEvent::Gone => {
+                self.availability.set_available(false);
+                self.sessions.set(Vec::new());
+                self.addresses.set(Vec::new());
+            }
+        }
+    }
+
+    /// Bulk-syncs the initial session list (the `ListSessions` reply:
+    /// `a(suso)` — id, path, user name, seat).
+    pub fn sync(&self, sessions: &[(String, String)]) {
+        for (id, path) in sessions {
+            self.handle(&LogindEvent::SessionNew(id.clone(), path.clone()));
+        }
+    }
+}
+
+/// The backend pump: ListSessions, then the manager signals. Blocks forever.
+pub(crate) fn run_backend(sender: BridgeSender<LogindEvent>, conn: &DBusConnection) {
+    let Ok(proxy) = zbus::blocking::Proxy::new_owned(
+        conn.raw().clone(),
+        "org.freedesktop.login1".to_string(),
+        MANAGER_PATH.to_string(),
+        MANAGER_INTERFACE.to_string(),
+    ) else {
+        sender.emit(LogindEvent::Gone);
+        return;
+    };
+    let sessions: Result<Vec<(String, OwnedObjectPath, String, String)>, _> =
+        proxy.call("ListSessions", &());
+    match sessions {
+        Ok(list) => {
+            let pairs: Vec<(String, String)> = list
+                .into_iter()
+                .map(|(id, path, _user, _seat)| (id, path.to_string()))
+                .collect();
+            sender.emit(LogindEvent::InitialSessions(pairs));
+        }
+        Err(error) => tracing::warn!(target: "riode::toolkit", "ListSessions: {error}"),
+    }
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender("org.freedesktop.login1")
+        .expect("valid sender")
+        .path(MANAGER_PATH)
+        .expect("valid path")
+        .build();
+    let Ok(stream) = zbus::blocking::MessageIterator::for_match_rule(rule, conn.raw(), None) else {
+        sender.emit(LogindEvent::Gone);
+        return;
+    };
+    for message in stream {
+        let Ok(message) = message else { continue };
+        let member = message
+            .header()
+            .member()
+            .map(|m| m.to_string())
+            .unwrap_or_default();
+        emit_member(&message, &member, &sender);
+    }
+    sender.emit(LogindEvent::Gone);
+}
+
+fn emit_member(message: &zbus::message::Message, member: &str, sender: &BridgeSender<LogindEvent>) {
+    match member {
+        "SessionNew" | "SessionRemoved" => {
+            let parsed: Result<(String, OwnedObjectPath), _> = message.body().deserialize();
+            if let Ok((id, path)) = parsed {
+                let event = if member == "SessionNew" {
+                    LogindEvent::SessionNew(id, path.to_string())
+                } else {
+                    LogindEvent::SessionRemoved(id, path.to_string())
+                };
+                sender.emit(event);
+            }
+        }
+        "PrepareForSleep" | "PrepareForShutdown" => {
+            let parsed: Result<(bool,), _> = message.body().deserialize();
+            if let Ok((starting,)) = parsed {
+                let event = if member == "PrepareForSleep" {
+                    LogindEvent::PrepareForSleep(starting)
+                } else {
+                    LogindEvent::PrepareForShutdown(starting)
+                };
+                sender.emit(event);
+            }
+        }
+        _ => {}
+    }
+}

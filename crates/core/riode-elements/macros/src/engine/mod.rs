@@ -8,9 +8,11 @@ pub(crate) mod flow_util;
 pub(crate) mod for_node;
 pub(crate) mod generic;
 pub(crate) mod shorthand;
+mod spread;
 pub(crate) mod if_node;
 pub(crate) mod match_node;
 pub(crate) mod nested;
+mod interpolate;
 mod prop_value;
 
 pub(crate) use ast::element_expr;
@@ -56,8 +58,11 @@ pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
             let expr = match single {
                 Node::Element(el) => element_expr(el, &flow)?,
                 Node::Text(t) => {
+                    // A root text child with `{ident}` holes is an
+                    // interpolation, same as any text child.
                     let s = t.value_string();
-                    quote! { ::riode::internal::IntoElement::into_element(text::build().child(#s)) }
+                    let content = quote! { ::iode::prelude::text_literal!(#s) };
+                    quote! { ::riode::internal::IntoElement::into_element(text::build().child(#content)) }
                 }
                 Node::Block(b) => {
                     let inner = match b {

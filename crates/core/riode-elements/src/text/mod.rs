@@ -340,6 +340,10 @@ impl TextElement {
     }
 }
 
+#[cfg(test)]
+#[path = "interpolation_tests.rs"]
+mod interpolation_tests;
+
 #[cfg(all(test, feature = "text-runtime"))]
 mod run_tests {
     use super::*;

@@ -57,6 +57,9 @@ pub struct ReactiveRuntime {
     /// Indices of free slots; popped (LIFO) by `create_signal`.
     free_slots: Vec<usize>,
     pub(crate) subscribers: FxHashMap<SignalId, smallvec::SmallVec<[Observer; 4]>>,
+    /// Global input observers, notified by the engine's input pump after
+    /// per-node routing (see `input::GlobalObserver`).
+    pub(crate) global_observers: Vec<crate::input::event::GlobalObserver>,
     pub(crate) effects: FxHashMap<SubscriberId, Rc<dyn Fn()>>,
     pub(crate) listeners: FxHashMap<SubscriberId, Rc<dyn Fn()>>,
     pub(crate) computed_dirty: FxHashSet<SignalId>,
@@ -92,6 +95,7 @@ pub struct ReactiveRuntime {
     invalidate_stack: Vec<SignalId>,
     next_subscriber_id: usize,
     on_dirty: Option<Rc<dyn Fn()>>,
+
     tickers: TickerRegistry,
     /// Mount epoch stamping ticker registrations. Full-tree replacement
     /// (`Engine::switch_root`) bumps it and retires older tickers, so the
@@ -120,6 +124,7 @@ pub struct ReactiveRuntime {
     /// registrations stay untracked and the non-reload paths behave exactly as before.
     build_tag: Option<u64>,
     frame_seconds: f32,
+
     /// The window this runtime is laying out in, written by the engine on every size or density
     /// change. A plain value as well as a signal, because the signal only exists once a view asked
     /// for one, and a late reader must not see zero.
@@ -246,6 +251,7 @@ impl ReactiveRuntime {
             subscribers: FxHashMap::default(),
             effects: FxHashMap::default(),
             listeners: FxHashMap::default(),
+            global_observers: Vec::new(),
             computed_dirty: FxHashSet::default(),
             computed_recompute: FxHashMap::default(),
             computed_sources: FxHashMap::default(),
@@ -256,6 +262,10 @@ impl ReactiveRuntime {
             pending_roots: FxHashSet::default(),
             next_subscriber_id: 1,
             on_dirty: None,
+            // Test mode adopted at creation: a runtime created while the
+            // pending flag was set skips animation; runtimes created before
+            // it never see the flag, so tests cannot race each other.
+
             tickers: TickerRegistry::default(),
             ticker_epoch: 0,
             effect_owners: FxHashMap::default(),
@@ -267,6 +277,7 @@ impl ReactiveRuntime {
             build_depth: 0,
             build_tag: None,
             frame_seconds: 0.0,
+
             viewport: crate::foundation::Viewport::ZERO,
             viewport_signal: None,
             clipboard_out: None,
@@ -1051,6 +1062,23 @@ pub fn tick(runtime: &Rc<RefCell<ReactiveRuntime>>, dt: f32) {
         runtime.borrow_mut().restore_tickers(tickers);
     }
     runtime.borrow_mut().frame_seconds += dt.max(0.0);
+}
+
+impl ReactiveRuntime {
+    /// Notifies every global input observer matching `kinds` — the engine's
+    /// input pump calls this after per-node routing.
+    pub fn notify_observers(&mut self, event: &crate::input::event::ObsEvent) {
+        let kinds = match event {
+            crate::input::event::ObsEvent::Pointer(_) => crate::input::event::POINTER_KIND,
+            crate::input::event::ObsEvent::Wheel(_) => crate::input::event::WHEEL_KIND,
+        };
+        for observer in &self.global_observers {
+            if observer.kinds & kinds == 0 {
+                continue;
+            }
+            (observer.action)(event);
+        }
+    }
 }
 
 impl Default for ReactiveRuntime {

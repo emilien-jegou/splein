@@ -10,6 +10,12 @@ use std::rc::Rc;
 pub trait ElementNode {
     fn key(&self) -> Option<Key>;
     fn core_props(&self) -> &CoreProps;
+    /// The presence mode this element asks the engine to mount under, if any.
+    /// Carried by wrappers (a `<if presence=…>` control tag's transport); the
+    /// default is `None` — mount under the engine default (`Wait`).
+    fn presence_mode(&self) -> Option<crate::dsl::presence::PresenceMode> {
+        None
+    }
     fn reconcile(
         &self,
         runtime: &Rc<RefCell<ReactiveRuntime>>,
@@ -46,6 +52,12 @@ impl Element {
     #[inline(always)]
     pub fn key(&self) -> Option<Key> {
         self.0.key()
+    }
+
+    /// The presence mode this element asks the engine to mount under, if any.
+    #[inline(always)]
+    pub fn presence_mode(&self) -> Option<crate::dsl::presence::PresenceMode> {
+        self.0.presence_mode()
     }
 
     #[inline(always)]

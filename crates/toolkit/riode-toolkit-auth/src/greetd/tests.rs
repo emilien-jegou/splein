@@ -1,0 +1,102 @@
+//! Tests for the greetd client: wire shape and scripted-socket conversations.
+
+use super::*;
+use std::os::unix::net::UnixListener;
+use std::thread;
+
+/// A scripted greetd server on a throwaway socket: one line in, one out.
+fn scripted_server(script: Vec<GreetdResponse>) -> (String, thread::JoinHandle<()>) {
+    let path = std::env::temp_dir().join(format!(
+        "riode-greetd-test-{}-{:?}",
+        std::process::id(),
+        thread::current().id()
+    ));
+    std::fs::remove_file(&path).ok();
+    let listener = UnixListener::bind(&path).expect("bind");
+    let handle = thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("accept");
+        let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+        for response in script {
+            let mut line = String::new();
+            reader.read_line(&mut line).expect("read request");
+            let _request: GreetdRequest = serde_json::from_str(&line).expect("request");
+            // the echo stub answers StartSession with Success
+            let reply = response;
+            let mut out = serde_json::to_string(&reply).expect("reply");
+            out.push('\n');
+            (&stream).write_all(out.as_bytes()).expect("write");
+        }
+    });
+    (path.to_string_lossy().into_owned(), handle)
+}
+
+#[test]
+fn requests_serialise_the_greetd_shape() {
+    assert_eq!(
+        serde_json::to_string(&GreetdRequest::CreateSession {
+            username: "emilien".into()
+        })
+        .unwrap(),
+        r#"{"type":"create_session","username":"emilien"}"#
+    );
+}
+
+#[test]
+fn a_secret_message_yields_the_answer_and_start() {
+    let (path, server) = scripted_server(vec![
+        GreetdResponse::AuthMessage {
+            auth_message: "Password: ".into(),
+            auth_message_type: "secret".into(),
+            auth_error: false,
+        },
+        GreetdResponse::Success, // authenticated: start the session
+        GreetdResponse::Success, // session started
+    ]);
+    let step = run_auth(
+        &path,
+        "emilien",
+        &["rio-shell".to_string()],
+        |_secret| Some("hunter2".into()),
+        Duration::from_secs(5),
+    );
+    server.join().expect("server");
+    assert_eq!(step, GreetdStep::Authenticated);
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn an_error_reply_surfaces_the_description() {
+    let (path, server) = scripted_server(vec![GreetdResponse::Error {
+        error_type: "auth_error".into(),
+        description: "Authentication failed".into(),
+    }]);
+    let step = run_auth(
+        &path,
+        "emilien",
+        &[],
+        |_secret| Some("wrong".into()),
+        Duration::from_secs(5),
+    );
+    server.join().expect("server");
+    assert_eq!(step, GreetdStep::Failed("Authentication failed".into()));
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn cancelling_the_answer_ends_the_conversation() {
+    let (path, server) = scripted_server(vec![GreetdResponse::AuthMessage {
+        auth_message: "Password: ".into(),
+        auth_message_type: "secret".into(),
+        auth_error: false,
+    }]);
+    let step = run_auth(
+        &path,
+        "emilien",
+        &[],
+        |_secret| None,
+        Duration::from_secs(5),
+    );
+    server.join().expect("server");
+    assert_eq!(step, GreetdStep::Failed("cancelled".into()));
+    std::fs::remove_file(&path).ok();
+}

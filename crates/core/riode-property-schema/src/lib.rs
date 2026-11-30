@@ -1,6 +1,7 @@
 // Responsibility: Shares canonical property metadata across Riode macro crates.
 
 mod group;
+pub mod holes;
 mod sizes;
 
 pub use group::{

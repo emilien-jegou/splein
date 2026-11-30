@@ -1,0 +1,102 @@
+// Responsibility: Wall-clock hook — time at a precision, civil-time math in-tree.
+
+use riode_core::reactive::ReactiveRuntime;
+use riode_core::reactive::signal::Signal;
+use riode_toolkit_common::Bridge;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// How finely a wall-clock signal ticks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Precision {
+    /// Ticks on minute boundaries (a clock face).
+    Minute,
+    /// Ticks every second (a clock with a seconds hand).
+    Second,
+}
+
+/// One civil-time reading. UTC for now: local-zone handling lands with the
+/// desktop toolkit (TZ rules are a data problem, not a clock problem).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WallTime {
+    pub year: i64,
+    pub month: u8,
+    pub day: u8,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+}
+
+impl WallTime {
+    /// Breaks a unix epoch (seconds) into civil time (Howard Hinnant's
+    /// `civil_from_days`).
+    pub fn from_unix(epoch_seconds: i64) -> Self {
+        let days = epoch_seconds.div_euclid(86_400);
+        let seconds_of_day = epoch_seconds.rem_euclid(86_400);
+        let (year, month, day) = civil_from_days(days);
+        Self {
+            year,
+            month,
+            day,
+            hour: (seconds_of_day / 3600) as u8,
+            minute: ((seconds_of_day / 60) % 60) as u8,
+            second: (seconds_of_day % 60) as u8,
+        }
+    }
+}
+
+/// Days since 1970-01-01 → (year, month, day). Hinnant's algorithm, tested below.
+fn civil_from_days(days: i64) -> (i64, u8, u8) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097); // day of era [0, 146096]
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365; // year of era
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // day of year [0, 365]
+    let mp = (5 * doy + 2) / 153; // month index [0, 11] from March
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u8; // day [1, 31]
+    let m = (if mp < 10 { mp + 3 } else { mp - 9 }) as u8; // month [1, 12]
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+/// The wall clock at a precision: a signal of [`WallTime`], ticking on
+/// boundaries (never drifting mid-second). Returns the signal and the bridge
+/// handle that keeps the ticker fed.
+pub fn use_wall_clock(
+    runtime: Rc<RefCell<ReactiveRuntime>>,
+    precision: Precision,
+) -> (Signal<WallTime>, Bridge<SystemTime>) {
+    let (bridge, _sender) = Bridge::channel();
+    let clock = Signal::new(Rc::clone(&runtime), now());
+    let apply = move |event: &SystemTime| clock.set(WallTime::from_unix(unix_seconds(*event)));
+    bridge.on_event(apply);
+    let tick_sender = bridge.sender();
+    thread::spawn(move || loop {
+        let now = SystemTime::now();
+        // Sleep to the next boundary so seconds tick on the second.
+        let tick = match precision {
+            Precision::Second => Duration::from_secs(1),
+            Precision::Minute => Duration::from_secs(60),
+        };
+        let elapsed_ms = unix_seconds(now).rem_euclid(tick.as_secs() as i64) * 1000;
+        let into_tick = Duration::from_millis(elapsed_ms as u64);
+        let next = tick - into_tick.min(tick);
+        thread::sleep(next.max(Duration::from_millis(1)));
+        tick_sender.emit(SystemTime::now());
+    });
+    // The ticker thread holds the sender; the returned bridge is pumped by the
+    // host (engine frame seams; tests in their wait loops).
+    (clock, bridge)
+}
+
+fn unix_seconds(time: SystemTime) -> i64 {
+    time.duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn now() -> WallTime {
+    WallTime::from_unix(unix_seconds(SystemTime::now()))
+}

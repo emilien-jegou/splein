@@ -1,0 +1,16 @@
+[package]
+name = "riode-toolkit-color"
+version = "0.1.0"
+edition = "2021"
+publish = true
+description = "Color toolkit hooks for riode: median-cut image quantization"
+license = "OSL-3.0"
+
+[dependencies]
+riode-core = { path = "../../core/riode-core", version = "0.2.0" }
+riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
+image = { workspace = true }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

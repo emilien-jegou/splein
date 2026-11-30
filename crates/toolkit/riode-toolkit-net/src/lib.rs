@@ -17,15 +17,51 @@
 //!
 //! Deferred: `on_status` retry hooks, multipart bodies, cookie jars, compression
 //! and HTTP/2 — each is listed in `desired-more-toolkit-api.md` §3.9.
+//!
+//! ```rust,no_run
+//! # use std::cell::RefCell;
+//! # use std::rc::Rc;
+//! # use riode_core::reactive::hooks::Cx;
+//! # use riode_core::reactive::{ambient_guard, ReactiveRuntime};
+//! use riode_toolkit_common::Cancel;
+//! use riode_toolkit_net::{use_http_client, NetError};
+//! # let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+//! # let _ambient = ambient_guard(&runtime);
+//! # let cx = Cx::new(Rc::clone(&runtime));
+//! # use std::time::Duration;
+//! # struct Health { ok: bool }
+//! # cx.enter_keyed("shell", || {
+//! let http = use_http_client()
+//!     .base_url("https://api.example.com")
+//!     .header("accept", "application/json")
+//!     .timeout(Duration::from_secs(10))
+//!     .call();
+//!
+//! // One call site, blocking, cancellable: a non-2xx is a value here, not a panic.
+//! let response = http.get("/status").send(&Cancel::never())?;
+//! response.status();                       // 200
+//! response.error_for_status()?.json::<Health>()?;
+//! # Ok::<(), NetError>(())
+//! # }).expect("the snippet compiles");
+//! ```
 
+/// The `client` module.
 pub mod client;
+/// The `connectivity` module.
 pub mod connectivity;
+/// The `error` module.
 pub mod error;
+/// The `parse` module.
 pub mod parse;
+/// The `request` module.
 pub mod request;
+/// The `response` module.
 pub mod response;
+/// The `transport` module.
 pub mod transport;
+/// The `url` module.
 pub mod url;
+/// The `wire` module.
 pub mod wire;
 
 pub use client::{use_http_client, ClientInner, Http, HttpClient};

@@ -13,9 +13,44 @@
 //! Refused on purpose: `use_memo(f, deps)` (a dependency array restates what
 //! `Computed` already tracks), and any storage-backed hook — that is
 //! `riode-toolkit-store`, and it must not hide in the bag of tricks.
+//!
+//! The bag of tricks, as a widget reaches for it:
+//!
+//! ```rust
+//! # use std::cell::RefCell;
+//! # use std::rc::Rc;
+//! # use riode_core::reactive::hooks::Cx;
+//! # use riode_core::reactive::{ambient_guard, ReactiveRuntime};
+//! use riode_toolkit_util::{use_counter, use_list, use_previous, use_toggle};
+//! # let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+//! # let _ambient = ambient_guard(&runtime);
+//! # let cx = Cx::new(Rc::clone(&runtime));
+//! # cx.enter_keyed("demo", || {
+//! let counter = use_counter(0);
+//! counter.increment();
+//! counter.get();                                 // 1
+//!
+//! let light = use_toggle(false);
+//! light.set(true);
+//!
+//! let rows = use_list::<String>();
+//! rows.push("first".to_string());
+//! rows.get();                                    // ["first"]
+//!
+//! let before = use_previous(&counter.signal());   // None on the first build
+//! # assert_eq!(counter.get(), 1);
+//! # assert_eq!(before, None);
+//! # assert_eq!(rows.get(), vec!["first".to_string()]);
+//! # });
+//! ```
 
+/// The `containers` module.
 pub mod containers;
+/// The `paths` module.
+pub mod paths;
+/// The `remembered` module.
 pub mod remembered;
+/// The `timed` module.
 pub mod timed;
 
 pub use containers::{use_counter, use_list, use_map, use_set, use_toggle, Counter, List, Map, Set};

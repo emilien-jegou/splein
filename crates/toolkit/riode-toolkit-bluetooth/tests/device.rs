@@ -1,0 +1,83 @@
+// Responsibility: Hermetic tests for the BlueZ typed views — no engine, no bus.
+
+use riode_core::reactive::{ambient_guard, ReactiveRuntime};
+use riode_toolkit_bluetooth::{BtDevice, DeviceState};
+use riode_toolkit_dbus::{ManagedObject, ManagedObjects, ObjectEvent, ObjectManager};
+use std::cell::RefCell;
+use std::rc::Rc;
+use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+
+fn owned(value: Value) -> OwnedValue {
+    value.try_to_owned().expect("owned")
+}
+
+fn tree_with_device(entries: &[(&str, Value)]) -> (Rc<RefCell<ReactiveRuntime>>, impl Drop, ObjectManager, BtDevice) {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let ambient = ambient_guard(&runtime);
+    let objects = ObjectManager::detached(Rc::clone(&runtime));
+    let mut device = std::collections::HashMap::new();
+    device.insert("Name".to_string(), owned(Value::from("Headphones")));
+    for (key, value) in entries {
+        device.insert(key.to_string(), owned(value.clone()));
+    }
+    let mut tree = ManagedObjects::new();
+    let mut interfaces = std::collections::HashMap::new();
+    interfaces.insert("org.bluez.Device1".to_string(), device);
+    tree.insert(
+        OwnedObjectPath::try_from("/org/bluez/hci0/dev_0").expect("path"),
+        interfaces,
+    );
+    objects.handle(&ObjectEvent::Sync(tree));
+    let object = ManagedObject::new(
+        Rc::clone(&runtime),
+        objects.clone(),
+        "/org/bluez/hci0/dev_0".to_string(),
+        "org.bluez.Device1",
+    );
+    (runtime, ambient, objects, BtDevice::new(object))
+}
+
+#[test]
+fn a_device_reads_its_flags() {
+    let (_rt, _ambient, _objects, device) =
+        tree_with_device(&[("Connected", Value::from(true)), ("Paired", Value::from(true))]);
+    assert_eq!(device.name().get(), "Headphones");
+    assert!(device.connected().get());
+    assert!(device.paired().get());
+    assert_eq!(device.state().get(), DeviceState::Connected);
+}
+
+#[test]
+fn an_unpaired_device_reads_as_disconnected() {
+    let (_rt, _ambient, _objects, device) = tree_with_device(&[]);
+    assert_eq!(device.state().get(), DeviceState::Disconnected);
+}
+
+#[test]
+fn a_paired_but_disconnected_device_is_paired() {
+    let (_rt, _ambient, _objects, device) = tree_with_device(&[("Paired", Value::from(true))]);
+    assert_eq!(device.state().get(), DeviceState::Paired);
+}
+
+#[test]
+fn battery_reads_the_battery_interface_fraction() {
+    let (_rt, _ambient, _objects, device) = tree_with_device(&[("Percentage", Value::from(42u8))]);
+    assert_eq!(device.battery().get(), Some(0.42));
+}
+
+#[test]
+fn battery_absent_reads_none() {
+    let (_rt, _ambient, _objects, device) = tree_with_device(&[]);
+    assert_eq!(device.battery().get(), None);
+}
+
+#[test]
+fn the_head_starts_empty_and_degrades() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let bt = riode_toolkit_bluetooth::Bluetooth::new(Rc::clone(&runtime));
+    assert!(bt.devices().get().is_empty());
+    assert!(bt.default_adapter().get().is_none());
+    bt.handle(&riode_toolkit_bluetooth::BluezEvent::Gone);
+    assert!(!bt.availability().available().get());
+}

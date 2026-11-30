@@ -23,13 +23,43 @@
 //! live until the process ends), `use_infinite_query`, `use_queries`, the
 //! persistence adapter, and refetch-on-focus/reconnect/interval policies. Each
 //! is specced in `desired-more-toolkit-api.md` §4.
+//!
+//! ```rust,no_run
+//! # use std::cell::RefCell;
+//! # use std::rc::Rc;
+//! # use riode_core::reactive::hooks::Cx;
+//! # use riode_core::reactive::{ambient_guard, ReactiveRuntime};
+//! use std::time::Duration;
+//! use riode_toolkit_common::HookError;
+//! use riode_toolkit_query::use_query;
+//! # let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+//! # let _ambient = ambient_guard(&runtime);
+//! # let cx = Cx::new(Rc::clone(&runtime));
+//! # cx.enter_keyed("status", || {
+//! let unread = use_query("mail.unread")
+//!     .fetch(|_key, _cancel| Ok::<u32, HookError>(3))
+//!     .stale_after(Duration::from_secs(30))
+//!     .call();
+//!
+//! unread.data.get();          // Option<u32>, kept across a failed refetch
+//! unread.status.get();        // Pending | Success | Error | Idle
+//! unread.fetching.get();      // a spinner that never wakes on a data write
+//! unread.refetch();           // ignoring `stale_after`
+//! # });
+//! ```
 
+/// The `client` module.
 pub mod client;
+/// The `entry` module.
 pub mod entry;
 mod flight;
+/// The `mutation` module.
 pub mod mutation;
+/// The `query` module.
 pub mod query;
+/// The `retry` module.
 pub mod retry;
+/// The `status` module.
 pub mod status;
 
 pub use client::{use_query_client, QueryClient};
