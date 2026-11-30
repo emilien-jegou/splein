@@ -1,0 +1,16 @@
+[package]
+name = "riode-toolkit-router"
+version = "0.1.0"
+edition = "2021"
+publish = true
+description = "Typed navigation for riode: routes as data, history, guards, layouts"
+license = "OSL-3.0"
+
+[dependencies]
+riode-core = { path = "../../core/riode-core", version = "0.2.0" }
+riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
+riode-toolkit-query = { path = "../riode-toolkit-query", version = "0.1.0" }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

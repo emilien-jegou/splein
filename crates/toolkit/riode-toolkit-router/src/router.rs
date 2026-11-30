@@ -1,0 +1,232 @@
+// Responsibility: The Router handle — one navigation stack per runtime, guarded and preloaded.
+
+use std::cell::RefCell;
+
+use riode_core::reactive::computed::Computed;
+use riode_core::reactive::signal::Signal;
+use riode_toolkit_common::Shared;
+use riode_toolkit_query::QueryClient;
+
+use crate::guard::{decide, Confirm, Decision, Guard};
+use crate::history::History;
+use crate::route::{LinkError, Route};
+
+/// Whether a navigation adds an entry or overwrites the current one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// Grows the stack.
+    Push,
+    /// Overwrites the current entry.
+    Replace,
+}
+
+/// A navigation waiting on the user.
+#[derive(Clone, Debug)]
+pub struct Pending<R: Route> {
+    /// Where the navigation wants to go.
+    pub target: R,
+    /// How it wants to get there.
+    pub mode: Mode,
+    /// The question to ask.
+    pub confirm: Confirm,
+}
+
+pub(crate) type GuardFn<R> = Box<dyn Fn(&R, &R) -> Guard<R>>;
+pub(crate) type LoaderFn<R> = Box<dyn Fn(&R, &QueryClient)>;
+
+/// Everything the router owns, per runtime.
+///
+/// One stack per route type per runtime: two components that call `use_router`
+/// with the same enum are looking at the same location, which is the only
+/// behaviour that makes a layout projection (§6.3) possible at all.
+pub(crate) struct RouterState<R: Route> {
+    stack: Signal<History<R>>,
+    location: Computed<R>,
+    back: Computed<bool>,
+    ahead: Computed<bool>,
+    depth: Computed<usize>,
+    pending: Signal<Option<Pending<R>>>,
+    guards: RefCell<Vec<GuardFn<R>>>,
+    loaders: RefCell<Vec<LoaderFn<R>>>,
+}
+
+impl<R: Route> RouterState<R> {
+    pub(crate) fn new(root: R, capacity: usize, runtime: &riode_toolkit_common::Runtime) -> Self {
+        let stack = Signal::new(runtime.clone(), History::with_capacity(root, capacity));
+        let location = Computed::new(runtime.clone(), move || stack.get().current().clone());
+        let cursor = stack;
+        let back = Computed::new(runtime.clone(), move || cursor.get().can_go_back());
+        let ahead_seed = stack;
+        let ahead = Computed::new(runtime.clone(), move || ahead_seed.get().can_go_forward());
+        let depth_seed = stack;
+        let depth = Computed::new(runtime.clone(), move || depth_seed.get().depth());
+        let pending = Signal::new(runtime.clone(), None);
+        Self {
+            stack,
+            location,
+            back,
+            ahead,
+            depth,
+            pending,
+            guards: RefCell::new(Vec::new()),
+            loaders: RefCell::new(Vec::new()),
+        }
+    }
+
+    pub(crate) fn guards_mut(&self) -> std::cell::RefMut<'_, Vec<GuardFn<R>>> {
+        self.guards.borrow_mut()
+    }
+
+    pub(crate) fn loaders_mut(&self) -> std::cell::RefMut<'_, Vec<LoaderFn<R>>> {
+        self.loaders.borrow_mut()
+    }
+}
+
+/// The navigation handle a view calls.
+#[derive(Clone)]
+pub struct Router<R: Route> {
+    pub(crate) state: Shared<RouterState<R>>,
+    pub(crate) client: Shared<QueryClient>,
+}
+
+impl<R: Route> Router {
+    pub(crate) fn new(state: Shared<RouterState<R>>, client: Shared<QueryClient>) -> Self {
+        Self { state, client }
+    }
+
+    /// The runtime's cache, for a loader that prefetches.
+    pub fn client(&self) -> &QueryClient {
+        &self.client
+    }
+
+    /// The current route, as a projection: a view that reads it rebuilds on
+    /// navigation and on nothing else.
+    pub fn location(&self) -> Computed<R> {
+        self.state.location.clone()
+    }
+
+    /// The current route right now.
+    pub fn location_value(&self) -> R {
+        self.state.location.get()
+    }
+
+    /// Whether `back` would move.
+    pub fn can_go_back(&self) -> Computed<bool> {
+        self.state.back.clone()
+    }
+
+    /// Whether `forward` would move.
+    pub fn can_go_forward(&self) -> Computed<bool> {
+        self.state.ahead.clone()
+    }
+
+    /// How many entries the stack holds.
+    pub fn depth(&self) -> Computed<usize> {
+        self.state.depth.clone()
+    }
+
+    /// The navigation waiting on a confirmation, if any. A host renders the
+    /// prompt from here and answers with [`Router::resolve`].
+    pub fn pending(&self) -> Signal<Option<Pending<R>>> {
+        self.state.pending
+    }
+
+    /// Navigates, growing the stack.
+    ///
+    /// Navigating to the current route is a no-op; a guard that denies leaves
+    /// the stack untouched.
+    pub fn push(&self, route: R) {
+        self.navigate(route, Mode::Push);
+    }
+
+    /// Navigates, overwriting the current entry.
+    pub fn replace(&self, route: R) {
+        self.navigate(route, Mode::Replace);
+    }
+
+    /// Follows a link (`riode://settings/network`), reporting a bad one.
+    ///
+    /// One parser, two front doors: this is what `riode ipc navigate` calls.
+    pub fn push_uri(&self, uri: &str) -> Result<(), LinkError> {
+        let route = R::from_uri(uri)?;
+        self.push(route);
+        Ok(())
+    }
+
+    /// Steps back. Not guarded: `back` is the user's own history.
+    pub fn back(&self) {
+        self.step(History::back);
+    }
+
+    /// Steps forward.
+    pub fn forward(&self) {
+        self.step(History::forward);
+    }
+
+    /// Answers a pending confirmation.
+    pub fn resolve(&self, accepted: bool) {
+        let Some(pending) = self.state.pending.get() else {
+            return;
+        };
+        self.state.pending.set(None);
+        if accepted {
+            self.commit(pending.target, pending.mode);
+        }
+    }
+
+    /// Drops a pending confirmation without navigating.
+    pub fn cancel(&self) {
+        self.state.pending.set(None);
+    }
+
+    /// Rebases the stack onto a restored location (§6.8).
+    pub fn restore(&self, route: R) {
+        let mut stack = self.state.stack.get();
+        stack.reset(route);
+        self.state.stack.set(stack);
+    }
+
+    fn navigate(&self, route: R, mode: Mode) {
+        let from = self.location_value();
+        let decision = decide(&self.state.guards.borrow(), &from, &route);
+        match decision {
+            Decision::Deny => tracing::debug!(
+                target: "riode::toolkit",
+                to = route.to_uri().as_str(),
+                "router: navigation denied by a guard"
+            ),
+            Decision::Proceed(target) => self.commit(target, mode),
+            Decision::Ask { target, confirm } => {
+                self.state.pending.set(Some(Pending {
+                    target,
+                    mode,
+                    confirm,
+                }));
+            }
+        }
+    }
+
+    fn commit(&self, route: R, mode: Mode) {
+        // Loaders run *before* the route becomes current, so the destination's
+        // first build finds its data cached or in flight. A loader that fails
+        // only warms less of the cache; it never blocks the navigation.
+        for loader in self.state.loaders.borrow().iter() {
+            loader(&route, &self.client);
+        }
+        let mut stack = self.state.stack.get();
+        let moved = match mode {
+            Mode::Push => stack.push(route),
+            Mode::Replace => stack.replace(route),
+        };
+        if moved {
+            self.state.stack.set(stack);
+        }
+    }
+
+    fn step(&self, step: impl FnOnce(&mut History<R>) -> bool) {
+        let mut stack = self.state.stack.get();
+        if step(&mut stack) {
+            self.state.stack.set(stack);
+        }
+    }
+}
