@@ -13,6 +13,8 @@ use crate::reveal::RevealQueue;
 use crate::roving::Roving;
 use crate::scope::ScopeStack;
 use crate::tab_order::Registry;
+use riode_core::dsl::element_ref::ElementRef;
+use riode_elements::scroll::ScrollHandle;
 use crate::theme::FocusTheme;
 use riode_core::foundation::Key;
 use riode_core::input::handlers::Propagation;
@@ -287,9 +289,28 @@ impl InputController {
     }
 
 
-    /// Makes reveals jump instead of gliding.
+    /// Makes reveals jump instead of gliding, and answers [`prefers_reduced_motion`] for every
+    /// view that asks.
     pub fn set_reduced_motion(&self, reduced: bool) {
+        crate::motion::set_prefers_reduced_motion(reduced);
         self.reveal.set_reduced_motion(reduced);
+    }
+
+    /// Scrolls an element into view exactly as a Tab reveal does, without moving focus.
+    ///
+    /// The policy is the controller's — the 8 px band, one scroller per frame, instant under
+    /// reduced motion, cancelled by the next wheel — and the *scrollers* are the caller's, because
+    /// which views enclose a row is knowledge the view has: a geometric search cannot tell an
+    /// enclosing viewport from an adjacent one, which is the same reason `focusable` registers the
+    /// chain instead of finding it.
+    pub fn reveal(&self, element: &ElementRef, scrollers: &[ScrollHandle]) {
+        self.reveal
+            .request_element(element.clone(), scrollers.to_vec());
+    }
+
+    /// Cancels a pending reveal, for a caller that wants a scroll position left alone.
+    pub fn cancel_reveal(&self) {
+        self.reveal.cancel();
     }
 
     /// Switches the modality flag, without moving focus.

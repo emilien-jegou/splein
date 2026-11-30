@@ -5,7 +5,9 @@
 // move. That also makes it testable with no focus bookkeeping at all.
 
 use crate::tab_order::Registry;
-use riode_core::foundation::Key;
+use riode_core::dsl::element_ref::ElementRef;
+use riode_core::foundation::{Key, ResolvedRect};
+use riode_elements::scroll::ScrollHandle;
 use std::cell::{Cell, RefCell};
 
 /// Inset applied to a scroller's visible band when revealing a stop, so focus never lands flush
@@ -16,17 +18,54 @@ pub(crate) const REVEAL_MARGIN: f32 = 8.0;
 /// depth budget, not a distance one — eight levels of nesting is already pathological.
 pub(crate) const REVEAL_DEPTH: u8 = 8;
 
-/// The stop whose reveal has not reached a fixed point yet.
+/// What a reveal is aimed at.
+///
+/// Two arms because there are two callers with different knowledge: a focus move knows the *stop*
+/// and the registry holds its scrollers, while a click or a hover knows an `ElementRef` and the
+/// view that owns it holds the scrollers. Neither can be derived from the other — that is why
+/// registries carry the chain instead of searching for it geometrically.
+#[derive(Clone)]
+enum Target {
+    Stop(Key),
+    Element {
+        node: ElementRef,
+        scrollers: Vec<ScrollHandle>,
+    },
+}
+
+/// The stop or element whose reveal has not reached a fixed point yet.
+#[derive(Clone)]
+struct Pending {
+    target: Target,
+    budget: u8,
+}
+
+/// The pending reveal, and how many frames it may still take.
 #[derive(Default)]
 pub(crate) struct RevealQueue {
-    pending: RefCell<Option<(Key, u8)>>,
+    pending: RefCell<Option<Pending>>,
     reduced_motion: Cell<bool>,
 }
 
 impl RevealQueue {
     /// Asks for a stop to be revealed, restarting the budget.
     pub(crate) fn request(&self, key: Key) {
-        *self.pending.borrow_mut() = Some((key, REVEAL_DEPTH));
+        *self.pending.borrow_mut() = Some(Pending {
+            target: Target::Stop(key),
+            budget: REVEAL_DEPTH,
+        });
+    }
+
+    /// Asks for an element to be revealed through the scrollers its view holds, nearest first.
+    ///
+    /// The rect is read at resolve time, post-layout, exactly as a stop's is: a click that lands
+    /// while a scroll is still settling must reveal where the row ended up, not where it was when
+    /// the handler ran.
+    pub(crate) fn request_element(&self, node: ElementRef, scrollers: Vec<ScrollHandle>) {
+        *self.pending.borrow_mut() = Some(Pending {
+            target: Target::Element { node, scrollers },
+            budget: REVEAL_DEPTH,
+        });
     }
 
     /// Cancels a pending reveal, for a focus move that should not scroll.
@@ -45,24 +84,30 @@ impl RevealQueue {
     /// stale until the inner one has moved, so doing them together would overshoot. Clears once
     /// nothing moves, the stop disappears, or the depth budget runs out.
     pub(crate) fn resolve(&self, order: &Registry) {
-        let Some((key, budget)) = self.pending.borrow().clone() else {
+        let Some(pending) = self.pending.borrow().clone() else {
             return;
         };
-        let Some(entry) = order.entry(&key) else {
-            self.cancel();
-            return;
+        let (rect, scrollers) = match &pending.target {
+            Target::Stop(key) => {
+                let Some(entry) = order.entry(key) else {
+                    self.cancel();
+                    return;
+                };
+                (entry.node.rect(), entry.scrollers.clone())
+            }
+            Target::Element { node, scrollers } => (node.rect(), scrollers.clone()),
         };
-        let Some(rect) = entry.node.rect() else {
+        let Some(rect) = rect else {
             self.cancel();
             return;
         };
         let smooth = !self.reduced_motion.get();
-        let moved = entry
-            .scrollers
-            .iter()
-            .any(|scroller| scroller.reveal(rect, REVEAL_MARGIN, smooth));
-        if moved && budget > 1 {
-            *self.pending.borrow_mut() = Some((key, budget - 1));
+        let moved = reveal_through(&scrollers, rect, smooth);
+        if moved && pending.budget > 1 {
+            *self.pending.borrow_mut() = Some(Pending {
+                budget: pending.budget - 1,
+                ..pending
+            });
         } else {
             self.cancel();
         }
@@ -72,8 +117,19 @@ impl RevealQueue {
     /// to assert "the request survived this frame" has no other way in.
     #[cfg(test)]
     pub(crate) fn pending_key(&self) -> Option<Key> {
-        self.pending.borrow().as_ref().map(|(key, _)| key.clone())
+        match self.pending.borrow().as_ref().map(|pending| &pending.target) {
+            Some(Target::Stop(key)) => Some(key.clone()),
+            _ => None,
+        }
     }
+}
+
+/// Asks each scroller, nearest first, to bring `rect` into its band. One per frame in practice:
+/// the outer scroller's view of the target is stale until the inner one has moved.
+fn reveal_through(scrollers: &[ScrollHandle], rect: ResolvedRect, smooth: bool) -> bool {
+    scrollers
+        .iter()
+        .any(|scroller| scroller.reveal(rect, REVEAL_MARGIN, smooth))
 }
 
 #[cfg(test)]
@@ -115,6 +171,16 @@ mod tests {
         queue.request(Key::from("chip"));
         queue.resolve(&order);
         assert_eq!(queue.pending_key(), None, "no rect means no reveal, not a blind one");
+    }
+
+    /// A view-revealed element goes through the same ladder: no published rect means no scroll.
+    #[test]
+    fn an_element_with_no_published_rect_clears_the_request() {
+        let queue = RevealQueue::default();
+        queue.request_element(ElementRef::default(), Vec::new());
+        queue.resolve(&Registry::default());
+        assert_eq!(queue.pending_key(), None);
+        assert!(queue.pending.borrow().is_none(), "the element arm cleared too");
     }
 
     #[test]
