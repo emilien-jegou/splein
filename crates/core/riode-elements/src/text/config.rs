@@ -1,6 +1,7 @@
 // Single responsibility: Configuration and layout parameters for styled typography.
 
 use crate::text::align::TextAlign;
+use super::axes::LetterSpacing;
 use crate::text::caret::CaretTheme;
 use crate::text::decoration::TextDecoration;
 use crate::text::fonts::{FontId, FontStyle, FontVariation};
@@ -37,6 +38,8 @@ pub struct TextShapeParams<'a> {
     pub weight: u16,
     /// Variable-font axis settings applied as Parley `FontVariations`.
     pub variations: &'a [FontVariation],
+    /// OpenType feature settings, in CSS `font-feature-settings` spelling; Parley parses them.
+    pub features: Option<&'a str>,
     /// Layout constraints for line wrapping and bounding.
     pub constraints: Constraints,
 }
@@ -128,10 +131,16 @@ pub struct TextConfig {
     pub weight: u16,
     /// Variable-font axis settings applied during shaping.
     pub variations: Vec<FontVariation>,
+    /// OpenType feature settings (`"ss01, tnum"`), which Parley parses at shaping time.
+    ///
+    /// Stored as the authored string because Parley's own grammar is the reference: a parser here
+    /// would be a second opinion on `"ss01" 1` versus `"ss01" off`, and the run would still be
+    /// described to the shaper as a string either way.
+    pub features: Option<String>,
     /// Line height policy resolved against the font size.
     pub line_height: LineHeight,
-    /// Tracking offset added between characters.
-    pub letter_spacing: f32,
+    /// Tracking between characters: a pixel gap, or a fraction of the type size.
+    pub letter_spacing: LetterSpacing,
     /// Horizontal alignment of lines within the paragraph box.
     pub align: TextAlign,
     /// Line-breaking policy: wrap, refuse, or balance.
@@ -238,8 +247,9 @@ impl Default for TextConfig {
             size: 14.0,
             weight: 400,
             variations: Vec::new(),
+            features: None,
             line_height: LineHeight::Multiple(1.2),
-            letter_spacing: 0.0,
+            letter_spacing: LetterSpacing::Px(0.0),
             align: TextAlign::Start,
             wrap: TextWrap::Wrap,
             decoration: TextDecoration::NONE,

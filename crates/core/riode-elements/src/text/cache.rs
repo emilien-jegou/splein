@@ -55,6 +55,9 @@ struct StyleKey {
     size_bits: u32,
     weight: u16,
     variations: Vec<([u8; 4], u32)>,
+    /// The authored feature string. Compared whole rather than parsed: Parley owns the grammar, so
+    /// two runs share a layout only when they were told exactly the same thing.
+    features: Option<String>,
     line_height_bits: u32,
     letter_spacing_bits: u32,
     align: TextAlign,
@@ -74,6 +77,7 @@ impl StyleKey {
             && self.size_bits == other.size_bits
             && self.weight == other.weight
             && self.variations == other.variations
+            && self.features == other.features
             && self.line_height_bits == other.line_height_bits
             && self.letter_spacing_bits == other.letter_spacing_bits
             && self.align == other.align
@@ -100,6 +104,7 @@ impl StyleKey {
                 .iter()
                 .map(|v| (v.tag, v.value.to_bits()))
                 .collect(),
+            features: params.features.map(str::to_string),
             line_height_bits: quantize_bits(params.line_height),
             letter_spacing_bits: quantize_bits(params.letter_spacing),
             align: params.align,
@@ -309,6 +314,7 @@ mod tests {
             max_lines: None,
             weight: 400,
             variations: &[],
+            features: None,
             constraints: Constraints::loose(max_width, f32::INFINITY),
         }
     }

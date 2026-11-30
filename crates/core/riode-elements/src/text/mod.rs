@@ -24,6 +24,7 @@ use riode_elements_macros::LeafElement;
 // ── Public surface (long-form module map) ────────────────────────────────
 
 pub mod align;
+pub mod axes;
 pub mod cache;
 pub mod config;
 pub mod context;
@@ -47,6 +48,7 @@ pub mod syntax;
 pub mod wrap;
 
 pub use align::TextAlign;
+pub use axes::{LetterSpacing, Variations};
 pub use cache::ShapedTextCache;
 pub use caret::{CaretBlink, CaretTheme};
 pub use config::{LineHeight, TextConfig, TextInput, TextShapeParams};
@@ -139,8 +141,10 @@ pub struct TextElement {
     pub size: f32,
     pub weight: u16,
     pub variations: Vec<FontVariation>,
+    /// OpenType feature settings, in CSS `font-feature-settings` spelling.
+    pub features: Option<String>,
     pub line_height: LineHeight,
-    pub letter_spacing: f32,
+    pub letter_spacing: LetterSpacing,
     pub align: TextAlign,
     pub wrap: TextWrap,
     pub decoration: TextDecoration,
@@ -178,8 +182,9 @@ pub fn text<P: IntoProp<String>>(content: P) -> TextElement {
         size: 14.0,
         weight: 400,
         variations: Vec::new(),
+        features: None,
         line_height: LineHeight::Multiple(1.2),
-        letter_spacing: 0.0,
+        letter_spacing: LetterSpacing::Px(0.0),
         align: TextAlign::Start,
         wrap: TextWrap::Wrap,
         decoration: TextDecoration::NONE,
@@ -276,6 +281,7 @@ impl TextElement {
             size: self.size,
             weight: self.weight,
             variations: self.variations,
+            features: self.features.clone(),
             line_height: self.line_height,
             letter_spacing: self.letter_spacing,
             align: self.align,

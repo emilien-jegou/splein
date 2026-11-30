@@ -13,8 +13,8 @@ use crate::text::runs::extract_lines;
 use crate::text::wrap::TextWrap;
 #[cfg(feature = "text-runtime")]
 use parley::{
-    FontFamily, FontStyle as ParleyStyle, FontWeight, Layout, LayoutContext, LineHeight,
-    OverflowWrap, StyleProperty, TextWrapMode,
+    FontFamily, FontFeatures, FontStyle as ParleyStyle, FontWeight, Layout, LayoutContext,
+    LineHeight, OverflowWrap, StyleProperty, TextWrapMode,
 };
 use riode_core::foundation::{Constraints, IntrinsicSize};
 
@@ -217,6 +217,11 @@ fn shape_at_width(
             builder.push_default(StyleProperty::FontVariations(
                 parley_variations.as_slice().into(),
             ));
+        }
+        // Features stay a source string: the grammar is Parley's (`"ss01" 1`, `"tnum" on`), and a
+        // parser here would be a second, differently-wrong copy of it.
+        if let Some(features) = params.features {
+            builder.push_default(StyleProperty::FontFeatures(FontFeatures::from(features)));
         }
         let mut layout: Layout<()> = builder.build(text);
         layout.break_all_lines(wrap);

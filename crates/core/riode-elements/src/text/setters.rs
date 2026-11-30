@@ -1,6 +1,7 @@
 // Responsibility: Inherent fluent typography and layout modifier methods on TextElement.
 
 use super::{CaretTheme, TextElement};
+use super::fonts::FontStyle;
 use riode_core::foundation::{BlendMode, Color, Chain};
 
 impl TextElement {
@@ -18,6 +19,38 @@ impl TextElement {
 
     pub fn weight(mut self, w: u16) -> Self {
         self.weight = w;
+        self
+    }
+
+    /// Tracking between characters: `ls=1.6`, or `ls="0.05em"` for a gap that scales with `s`.
+    pub fn ls(mut self, spacing: impl Into<crate::text::LetterSpacing>) -> Self {
+        self.letter_spacing = spacing.into();
+        self
+    }
+
+    /// Selects the italic face.
+    ///
+    /// A face, not a slant: this picks the italic the font provides, and a family that ships only
+    /// an upright face renders upright. Synthesising an oblique is a different operation with a
+    /// different name, and every browser that has both keeps them apart for this reason.
+    pub fn italic(mut self, italic: bool) -> Self {
+        self.style = if italic {
+            FontStyle::Italic
+        } else {
+            FontStyle::Normal
+        };
+        self
+    }
+
+    /// Variable-font axes: `variations="opsz 32, wght 320"`.
+    pub fn variations(mut self, axes: impl Into<crate::text::Variations>) -> Self {
+        self.variations = axes.into().0;
+        self
+    }
+
+    /// OpenType features: `features="ss01, tnum"`, in CSS `font-feature-settings` spelling.
+    pub fn features(mut self, features: impl Into<String>) -> Self {
+        self.features = Some(features.into());
         self
     }
 
