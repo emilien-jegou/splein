@@ -1,5 +1,6 @@
 // Responsibility: Paint-prop setters on the typed group props bundle — the marker-backed extension.
 
+use crate::primitives::fill::Paint;
 use crate::props::{blend, fill, mask, opacity, rounded, stroke};
 use riode::dsl::GroupViewProp;
 use riode::foundation::{BlendMode, Color, Mask};
@@ -17,7 +18,7 @@ pub trait GroupPaintProps: Sized {
     /// Multiplies the alpha of the completed subtree.
     fn opacity(self, value: impl IntoPropValue<f32>) -> Self;
     /// A solid (or gradient) fill stage.
-    fn fill(self, value: impl IntoPropValue<Color>) -> Self;
+    fn fill(self, value: impl IntoPropValue<Paint>) -> Self;
     /// Corner radius.
     fn rounded(self, value: impl IntoPropValue<f32>) -> Self;
     /// A subtree composite blend mode.
@@ -35,7 +36,7 @@ impl GroupPaintProps for GroupProps {
         self
     }
 
-    fn fill(mut self, value: impl IntoPropValue<Color>) -> Self {
+    fn fill(mut self, value: impl IntoPropValue<Paint>) -> Self {
         let args = value.into_prop_value();
         self.push_op(move |b| b.prop::<fill>(args.clone()));
         self

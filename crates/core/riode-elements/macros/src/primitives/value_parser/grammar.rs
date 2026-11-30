@@ -24,6 +24,9 @@ impl Parse for Grammar {
             "numeric_unit" => parse_numeric_unit(&content)?,
             "flags" => enums::parse_flags(&content)?,
             "stage_list" => parse_stage_list(&content)?,
+            "shadow" => super::paint_syntax::parse_shadow(&content)?,
+            "outline" => super::paint_syntax::parse_outline(&content)?,
+            "paint" => super::paint_syntax::parse_paint(&content)?,
             "passthrough" => Grammar::Passthrough(content.parse()?),
             _ => return Err(syn::Error::new(grammar.span(), "unknown literal grammar")),
         };

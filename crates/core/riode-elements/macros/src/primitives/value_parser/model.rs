@@ -55,6 +55,28 @@ pub(super) enum Grammar {
         syntax: StageListSyntax,
         value: TokenStream2,
     },
+    /// A CSS-shaped shadow: offsets, optional spread, optional colour —
+    /// lowered to the stage's args tuple at macro expansion.
+    Shadow {
+        prop: LitStr,
+        value: LitStr,
+    },
+    /// An outset ring: width, colour, optional `outline-offset` gap.
+    Outline {
+        prop: LitStr,
+        value: LitStr,
+    },
+    /// A paint: everything the colour grammar accepts, plus
+    /// `linear-gradient(<angle>deg, <stop>, …)` — stops are colours, or
+    /// `<fraction> <colour>` pairs.
+    Paint {
+        prop: LitStr,
+        hex: Path,
+        rgba: Path,
+        gradient_ctor: Path,
+        named: Vec<(LitStr, Expr)>,
+        value: LitStr,
+    },
     Passthrough(TokenStream2),
 }
 

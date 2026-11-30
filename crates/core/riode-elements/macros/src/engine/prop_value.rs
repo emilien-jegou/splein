@@ -70,7 +70,11 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         if has_group_syntax && (is_string_literal || is_stage_array || is_material_closure) {
             let target = format_ident!("{target}");
             let value = attr_value(key, attr);
-            return Ok(property_call(quote! { #target::syntax }, key, value));
+            return Ok(property_call(
+                quote! { ::riode_elements::#target::syntax },
+                key,
+                value,
+            ));
         }
     }
     if target == "text" {
@@ -83,7 +87,11 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         );
         if is_literal || key == "selection_fill" || key == "caret_fill" {
             let value = attr_value(key, attr);
-            return Ok(property_call(quote! { text::syntax }, key, value));
+            return Ok(property_call(
+                quote! { ::riode_elements::text::syntax },
+                key,
+                value,
+            ));
         }
     }
     if matches!(target, "img" | "image") {

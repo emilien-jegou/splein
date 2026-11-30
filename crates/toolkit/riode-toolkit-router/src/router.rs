@@ -180,10 +180,8 @@ impl<R: Route> Router<R> {
 
     /// Rebases the stack onto a restored location (§6.8).
     pub fn restore(&self, route: R) {
-        let mut stack = self.state.stack.get();
-        stack.reset(route);
+        self.state.stack.update(|stack| stack.reset(route));
         self.state.pending.set(None);
-        self.state.stack.set(stack);
     }
 
     fn navigate(&self, route: R, mode: Mode) {
@@ -213,25 +211,30 @@ impl<R: Route> Router<R> {
         for loader in self.state.loaders.borrow().iter() {
             loader(&route, &self.client);
         }
-        let mut stack = self.state.stack.get();
-        let moved = match mode {
-            Mode::Push => stack.push(route),
-            Mode::Replace => stack.replace(route),
-        };
+        // In place, not read-modify-write: `get()` clones the whole `History`
+        // (up to 64 routes, strings included) on every navigation, and `set()`
+        // re-notifies even when nothing moved.
+        let mut moved = false;
+        self.state.stack.update(|stack| {
+            moved = match mode {
+                Mode::Push => stack.push(route),
+                Mode::Replace => stack.replace(route),
+            };
+        });
         if moved {
             // Any navigation that lands retires a prompt: leaving it armed would
             // render a question about a target the shell already left, and
             // answering it would navigate somewhere nobody asked for.
             self.state.pending.set(None);
-            self.state.stack.set(stack);
         }
     }
 
     fn step(&self, step: impl FnOnce(&mut History<R>) -> bool) {
-        let mut stack = self.state.stack.get();
-        if step(&mut stack) {
+        let mut moved = false;
+        self.state.stack.update(|stack| moved = step(stack));
+        if moved {
             self.state.pending.set(None);
-            self.state.stack.set(stack);
         }
     }
 }
+

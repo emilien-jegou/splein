@@ -1,9 +1,74 @@
 // Responsibility: Declares group paint, color, blend, and stage-list props.
 
-crate::__private::define_color_prop!(__riode_group_fill_prop, "fill");
+// `fill` takes the paint grammar: every colour spelling, plus
+// `linear-gradient(...)` — lowered at macro expansion, no runtime parser.
+// The gradient constructor is an absolute path into `riode-primitives`;
+// token emission only, resolved in the downstream crate.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_group_fill_prop {
+    ($value:literal) => {
+        $crate::__private::parse_prop! {
+            paint {
+                "fill",
+                ::riode::foundation::Color::hex,
+                ::riode::foundation::Color::rgba,
+                ::riode_primitives::primitives::fill::Gradient::linear,
+                "transparent" => ::riode::foundation::Color::TRANSPARENT,
+                "black" => ::riode::foundation::Color::BLACK,
+                "white" => ::riode::foundation::Color::WHITE,
+                "red" => ::riode::foundation::Color::RED,
+                "green" => ::riode::foundation::Color::GREEN,
+                "blue" => ::riode::foundation::Color::BLUE,
+                ;
+                $value
+            }
+        }
+    };
+}
 
 pub mod fill {
     pub use __riode_group_fill_prop as __prop;
+}
+
+// `shadow` is the CSS box-shadow grammar minus inset, lowered at macro
+// expansion to `ShadowProp::css(x, y, blur, spread, color)`.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_group_shadow_prop {
+    ($value:literal) => {
+        $crate::__private::parse_prop! {
+            shadow {
+                "shadow",
+                ;
+                $value
+            }
+        }
+    };
+}
+
+pub mod shadow {
+    pub use __riode_group_shadow_prop as __prop;
+}
+
+// `outline` is width, colour, optional offset gap, lowered at macro
+// expansion to `OutlineProp::new(width, color, gap)`.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_group_outline_prop {
+    ($value:literal) => {
+        $crate::__private::parse_prop! {
+            outline {
+                "outline",
+                ;
+                $value
+            }
+        }
+    };
+}
+
+pub mod outline {
+    pub use __riode_group_outline_prop as __prop;
 }
 
 crate::__private::define_blend_prop!(blend, __riode_group_blend_prop, "blend");

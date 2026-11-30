@@ -1,0 +1,56 @@
+// Responsibility: Parses the paint-family literal grammar declarations —
+// shadow, outline, and the paint value (colour grammar plus `linear-gradient`).
+
+use super::model::Grammar;
+use syn::parse::ParseStream;
+use syn::{LitStr, Path, Token};
+
+/// `shadow { <prop> ; <value> }`
+pub(super) fn parse_shadow(content: ParseStream<'_>) -> syn::Result<Grammar> {
+    let prop: LitStr = content.parse()?;
+    content.parse::<Token![,]>()?;
+    content.parse::<Token![;]>()?;
+    let value: LitStr = content.parse()?;
+    Ok(Grammar::Shadow { prop, value })
+}
+
+/// `outline { <prop> ; <value> }` — same shape as shadow.
+pub(super) fn parse_outline(content: ParseStream<'_>) -> syn::Result<Grammar> {
+    parse_shadow(content).map(|grammar| match grammar {
+        Grammar::Shadow { prop, value } => Grammar::Outline { prop, value },
+        _ => unreachable!("parse_shadow only builds Shadow"),
+    })
+}
+
+/// `paint { <prop>, <hex>, <rgba>, <gradient_ctor>, <named…> ; <value> }` —
+/// the colour grammar's declaration with one gradient constructor added.
+pub(super) fn parse_paint(content: ParseStream<'_>) -> syn::Result<Grammar> {
+    let prop: LitStr = content.parse()?;
+    content.parse::<Token![,]>()?;
+    let hex: Path = content.parse()?;
+    content.parse::<Token![,]>()?;
+    let rgba: Path = content.parse()?;
+    content.parse::<Token![,]>()?;
+    let gradient_ctor: Path = content.parse()?;
+    content.parse::<Token![,]>()?;
+    let mut named = Vec::new();
+    while content.peek(LitStr) {
+        let name: LitStr = content.parse()?;
+        content.parse::<Token![=>]>()?;
+        let value = content.parse()?;
+        named.push((name, value));
+        if content.peek(Token![,]) {
+            content.parse::<Token![,]>()?;
+        }
+    }
+    content.parse::<Token![;]>()?;
+    let value: LitStr = content.parse()?;
+    Ok(Grammar::Paint {
+        prop,
+        hex,
+        rgba,
+        gradient_ctor,
+        named,
+        value,
+    })
+}

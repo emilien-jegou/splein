@@ -1,4 +1,4 @@
-// Single responsibility: Solid fill shader stage conforming to the Section 3 RFC contract.
+// Single responsibility: The surface-slot fill stage — solid colour or gradient — and the `Paint` value its prop takes.
 
 mod gradient;
 
@@ -11,7 +11,7 @@ mod imports {
 use imports::write_lanes;
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{Color, Geo, LayerPaint, Chain, Pass};
-use riode::reactive::prop::{IntoProp, Prop};
+use riode::reactive::prop::{IntoProp, IntoPropValue, Prop};
 use riode_elements_macros::ViewProps;
 
 pub const FILL_WGSL: &str = r#"
@@ -27,38 +27,56 @@ fn pass_apply(payload: ptr<function, FragmentPayload>, uniforms: vec4<f32>) {
 "#;
 
 #[derive(Clone, Debug, PartialEq, ViewProps)]
-#[prop(name = fill, order = 100, ctor = solid, args = Color)]
+#[prop(name = fill, order = 100, ctor = paint, args = Paint)]
 pub struct Fill {
-    pub color: Color,
+    pub paint: Paint,
 }
 
 impl Fill {
     pub fn new(color: impl Into<Color>) -> Self {
         Self {
-            color: color.into(),
+            paint: Paint::Solid(color.into()),
         }
     }
 
     pub fn solid(color: impl Into<Color>) -> Self {
         Self::new(color)
     }
+
+    /// The marker's constructor: any paint — a colour, a gradient, the enum.
+    pub fn paint(paint: impl Into<Paint>) -> Self {
+        Self {
+            paint: paint.into(),
+        }
+    }
 }
 
 impl Pass for Fill {
     fn wgsl(&self) -> &'static str {
-        FILL_WGSL
+        match &self.paint {
+            Paint::Solid(_) => FILL_WGSL,
+            Paint::Gradient(gradient) => gradient.wgsl(),
+        }
     }
 
     fn uniform_size(&self) -> usize {
-        16 // vec4<f32> (RGBA)
+        match &self.paint {
+            Paint::Solid(_) => 16, // vec4<f32> (RGBA)
+            Paint::Gradient(gradient) => gradient.uniform_size(),
+        }
     }
 
-    fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        // Linear-light contract: shader uniforms carry linear RGB (the
-        // sRGB-encoded author color converts once, here, at the CPU
-        // boundary); the sRGB-tagged render target re-encodes on store.
-        let lin = self.color.to_linear();
-        write_lanes(buffer, 0, &[lin.r, lin.g, lin.b, lin.a]);
+    fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
+        match &self.paint {
+            Paint::Solid(color) => {
+                // Linear-light contract: shader uniforms carry linear RGB (the
+                // sRGB-encoded author color converts once, here, at the CPU
+                // boundary); the sRGB-tagged render target re-encodes on store.
+                let lin = color.to_linear();
+                write_lanes(buffer, 0, &[lin.r, lin.g, lin.b, lin.a]);
+            }
+            Paint::Gradient(gradient) => gradient.write_uniforms(geo, buffer),
+        }
     }
 }
 
@@ -74,5 +92,67 @@ impl ApplyGroupProp for Fill {
 impl IntoProp<Chain> for Fill {
     fn into_prop(self) -> Prop<Chain> {
         Prop::Static(Chain::collect([self]))
+    }
+}
+
+/// What a surface slot paints: a solid colour or a gradient.
+///
+/// The `fill` prop takes this (`#[prop(args = Paint)]`), so both the array
+/// literal form (`surface={[Gradient::linear(…)]}`) and the plain forms
+/// (`fill=0x…`, `fill="#…"`) lower into one value that knows how to append
+/// itself to a box's surface chain.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Paint {
+    Solid(Color),
+    Gradient(Gradient),
+}
+
+impl From<Color> for Paint {
+    fn from(color: Color) -> Self {
+        Self::Solid(color)
+    }
+}
+
+impl From<Gradient> for Paint {
+    fn from(gradient: Gradient) -> Self {
+        Self::Gradient(gradient)
+    }
+}
+
+impl IntoPropValue<Paint> for Paint {
+    fn into_prop_value(self) -> Prop<Paint> {
+        Prop::Static(self)
+    }
+}
+
+impl IntoPropValue<Paint> for Color {
+    fn into_prop_value(self) -> Prop<Paint> {
+        Prop::Static(Paint::Solid(self))
+    }
+}
+
+impl IntoPropValue<Paint> for Gradient {
+    fn into_prop_value(self) -> Prop<Paint> {
+        Prop::Static(Paint::Gradient(self))
+    }
+}
+
+impl IntoPropValue<Paint> for u32 {
+    fn into_prop_value(self) -> Prop<Paint> {
+        Prop::Static(Paint::Solid(Color::from(self)))
+    }
+}
+
+impl ApplyGroupProp for Paint {
+    fn apply_group(self, paint: &mut LayerPaint) {
+        match self {
+            Self::Solid(color) => Fill::solid(color).apply_group(paint),
+            Self::Gradient(gradient) => {
+                paint.surface = Some(match paint.surface.take() {
+                    Some(material) => material.with_pass(gradient),
+                    None => Chain::collect([gradient]),
+                });
+            }
+        }
     }
 }

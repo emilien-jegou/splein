@@ -237,8 +237,19 @@ impl<T: Clone + 'static> List<T> {
     }
 
     /// Keeps only the items the predicate accepts (a filter).
+    ///
+    /// The predicate runs against a copy, not inside `Signal::update`: that
+    /// closure executes while the runtime is mutably borrowed, so the obvious
+    /// `rows.retain(|row| filter.get().matches(row))` would panic on re-borrow
+    /// instead of filtering.
     pub fn retain(&self, mut keep: impl FnMut(&T) -> bool) {
-        self.items.update(|items| items.retain(|item| keep(item)));
+        let kept: Vec<T> = self
+            .items
+            .get()
+            .into_iter()
+            .filter(|item| keep(item))
+            .collect();
+        self.items.set(kept);
     }
 
     /// Empties the list.

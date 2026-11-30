@@ -81,10 +81,21 @@ pub fn byte_parts(bytes: f64) -> (f64, ByteUnit) {
     if !bytes.is_finite() || bytes < 1024.0 {
         return (bytes.max(0.0), ByteUnit::B);
     }
-    let exponent = (bytes.log(1024.0).floor() as usize).min(ByteUnit::LADDER.len() - 1);
-    let unit = ByteUnit::LADDER[exponent];
-    let scaled = bytes / 1024f64.powi(exponent as i32);
-    (scaled, unit)
+    let mut exponent = (bytes.log(1024.0).floor() as usize).min(ByteUnit::LADDER.len() - 1);
+    let mut scaled = round_to_one_decimal(bytes / 1024f64.powi(exponent as i32));
+    // Rounding happens *before* the rung is final: 1_048_575.9 is not
+    // "1024 KB", it is "1 MB", and a ladder that picks the rung from the
+    // unrounded value prints the boundary case wrong every time.
+    if scaled >= 1024.0 && exponent + 1 < ByteUnit::LADDER.len() {
+        exponent += 1;
+        scaled = round_to_one_decimal(bytes / 1024f64.powi(exponent as i32));
+    }
+    (scaled, ByteUnit::LADDER[exponent])
+}
+
+/// The mantissa as a size column shows it: one decimal place.
+fn round_to_one_decimal(value: f64) -> f64 {
+    (value * 10.0).round() / 10.0
 }
 
 /// A locale-neutral literal ICU can parse: an optional sign, digits, and a `.`

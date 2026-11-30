@@ -3,6 +3,11 @@
 // only if this crate answers to the name `riode` from inside itself (same trick as riode-core).
 extern crate self as riode;
 
+// Lets the macros' emitted `::riode_elements::…` paths resolve from inside
+// this crate too (its own tests included), the same trick as riode-core's
+// `extern crate self as riode`.
+extern crate self as riode_elements;
+
 pub use riode_core::dsl;
 pub use riode_core::foundation;
 pub use riode_core::internal;

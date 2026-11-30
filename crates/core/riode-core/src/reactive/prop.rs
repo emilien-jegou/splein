@@ -182,6 +182,44 @@ impl IntoPropValue<Mask> for Mask {
     }
 }
 
+/// The five fields of a box shadow, as one args value —
+/// `shadow="0 8 32 0 #00000060"` lowers to this tuple, and the stage's
+/// constructor takes it expanded.
+impl<A, B, C, D, E, IA, IB, IC, ID, IE> IntoPropValue<(A, B, C, D, E)> for (IA, IB, IC, ID, IE)
+where
+    A: Clone + 'static,
+    B: Clone + 'static,
+    C: Clone + 'static,
+    D: Clone + 'static,
+    E: Clone + 'static,
+    IA: IntoPropValue<A>,
+    IB: IntoPropValue<B>,
+    IC: IntoPropValue<C>,
+    ID: IntoPropValue<D>,
+    IE: IntoPropValue<E>,
+{
+    fn into_prop_value(self) -> Prop<(A, B, C, D, E)> {
+        let (a, b, c, d, e) = self;
+        let a = a.into_prop_value();
+        let b = b.into_prop_value();
+        let c = c.into_prop_value();
+        let d = d.into_prop_value();
+        let e = e.into_prop_value();
+        match (a, b, c, d, e) {
+            (
+                Prop::Static(a),
+                Prop::Static(b),
+                Prop::Static(c),
+                Prop::Static(d),
+                Prop::Static(e),
+            ) => Prop::Static((a, b, c, d, e)),
+            (a, b, c, d, e) => Prop::Dynamic(Rc::new(move || {
+                (a.evaluate(), b.evaluate(), c.evaluate(), d.evaluate(), e.evaluate())
+            })),
+        }
+    }
+}
+
 impl<T: Clone + 'static> IntoPropValue<T> for Signal<T> {
     fn into_prop_value(self) -> Prop<T> {
         Prop::Dynamic(Rc::new(move || self.get()))

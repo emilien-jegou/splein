@@ -88,9 +88,11 @@ impl Text {
 
     /// Selects the plural category. `count` is also exposed as `$count`, which
     /// is the name Fluent's selectors conventionally read.
-    pub fn count(mut self, count: impl Into<i64>) -> Self {
-        let count = count.into();
-        self.args.push(("count".to_string(), ArgValue::Int(count)));
+    pub fn count(mut self, count: impl Into<ArgValue>) -> Self {
+        // `impl Into<ArgValue>`, not `i64`: the count a caller actually has is
+        // `items.len()`, and a `usize` that does not compile here pushes people
+        // onto `.arg("count", len)`, which selects no plural category at all.
+        self.args.push(("count".to_string(), count.into()));
         self
     }
 

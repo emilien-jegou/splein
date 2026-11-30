@@ -35,7 +35,10 @@ pub fn use_previous<T: Clone + 'static>(source: &Signal<T>) -> Option<T> {
 pub fn use_mounted() -> Signal<bool> {
     let mounted = use_signal(false);
     use_effect(move || {
-        mounted.set(true);
+        // `set_if_changed`, not `set`: this effect re-runs on every rebuild of a
+        // stable body, and an unconditional write would re-notify every reader
+        // once per build for a value that cannot change after the first one.
+        mounted.set_if_changed(true);
         Box::new(|| {}) as Teardown
     });
     mounted

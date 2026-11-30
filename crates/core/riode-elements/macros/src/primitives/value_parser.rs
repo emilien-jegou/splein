@@ -3,10 +3,13 @@
 mod color;
 mod composite;
 mod expand;
+mod gradient;
 mod grammar;
+mod paint;
 mod layout;
 mod model;
 mod numeric;
+mod paint_syntax;
 mod scalar;
 
 pub(crate) fn expand(input: proc_macro2::TokenStream) -> syn::Result<proc_macro2::TokenStream> {

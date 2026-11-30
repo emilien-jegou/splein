@@ -67,7 +67,7 @@ pub enum AgeUnit {
 }
 
 impl AgeUnit {
-    /// The catalog key for "<n> unit ago".
+    /// The catalog key for `"<n> unit ago"`.
     pub fn ago_key(self) -> &'static str {
         match self {
             Self::Second => "time.second-ago",
@@ -79,7 +79,7 @@ impl AgeUnit {
         }
     }
 
-    /// The catalog key for "in <n> unit".
+    /// The catalog key for `"in <n> unit"`.
     pub fn ahead_key(self) -> &'static str {
         match self {
             Self::Second => "time.in-second",

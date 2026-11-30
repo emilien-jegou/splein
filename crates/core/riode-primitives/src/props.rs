@@ -8,6 +8,7 @@ use crate::primitives::stroke::{OutsetStroke, Stroke};
 use crate::primitives::{Blend, Blur};
 use crate::primitives::Fill;
 use crate::primitives::Opacity;
+use crate::primitives::Shadow;
 use crate::primitives::Squircle;
 use riode::dsl::ApplyGroupProp;
 use riode::foundation::{BlendMode, Color, LayerPaint};
@@ -162,3 +163,26 @@ impl OutlineProp {
 }
 
 impl_chain_group_prop!(OutlineProp, after_children);
+
+/// A box shadow, reachable as `shadow="0 8 32 0 #00000060"`.
+///
+/// The value is the CSS `box-shadow` grammar minus `inset` and multiple
+/// shadows: offsets, optional spread, optional colour. `Shadow::web_like` is
+/// the constructor the build-time grammar lowers to; `inset` is spelled by
+/// putting the prop in the `inset` slot (`inset={ShadowProp::new(…)}`
+/// composes with the box's own fill rather than replacing it).
+#[derive(Clone, ViewProps)]
+#[prop(name = shadow, order = 880, ctor = new, args = (f32, f32, f32, f32, Color))]
+pub struct ShadowProp(Shadow);
+
+impl ShadowProp {
+    /// The build-time grammar's constructor: the CSS box-shadow offsets in
+    /// one call (`shadow="0 8 32 0 #00000060"` lowers to this tuple).
+    pub fn new(offset_x: f32, offset_y: f32, softness: f32, spread: f32, color: Color) -> Self {
+        Self(crate::primitives::Shadow::web_like(
+            offset_x, offset_y, softness, spread, color,
+        ))
+    }
+}
+
+impl_chain_group_prop!(ShadowProp, underlay);
