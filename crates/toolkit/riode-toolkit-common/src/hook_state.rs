@@ -1,0 +1,53 @@
+// Responsibility: The two scope helpers every hook-shaped toolkit needs.
+
+// `use_signal` covers a value that is itself the state. A hook whose state is an
+// `Rc<RefCell<_>>` (a pending debounce, an in-flight cancel token, a queue) has
+// nothing in core to reach for: the slot API is `#[doc(hidden)]` plumbing, and
+// re-deriving it per crate is how two crates end up disagreeing about recall.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use riode_core::reactive::hooks::{
+    current_scope, next_slot, no_scope, recall_value, remember_value,
+};
+
+use crate::shared::Runtime;
+
+/// The runtime the current component body runs on.
+///
+/// Panics outside a component body, with the same message core uses — a hook
+/// called from a handler or an effect is a bug, not a degradation.
+pub fn use_runtime() -> Runtime {
+    let Some(scope) = current_scope() else {
+        no_scope()
+    };
+    scope.runtime()
+}
+
+/// Whether the current body's identity is reproducible, so state can be recalled.
+pub fn is_stable() -> bool {
+    match current_scope() {
+        Some(scope) => scope.is_stable(),
+        None => false,
+    }
+}
+
+/// A hook-scoped `Rc<RefCell<T>>`, recalled across rebuilds of the same body.
+///
+/// `initial` runs only when the slot is empty, so a cell that holds a queue, a
+/// pending write or a token is not quietly reset by a rebuild.
+pub fn use_cell<T: Clone + 'static>(initial: impl FnOnce() -> T) -> Rc<RefCell<T>> {
+    let Some(scope) = current_scope() else {
+        no_scope()
+    };
+    let slot = next_slot(&scope);
+    if scope.is_stable() {
+        if let Some(existing) = recall_value::<Rc<RefCell<T>>>(&scope, slot) {
+            return existing;
+        }
+    }
+    let cell = Rc::new(RefCell::new(initial()));
+    remember_value(&scope, slot, &cell);
+    cell
+}
