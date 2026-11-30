@@ -77,7 +77,7 @@ pub enum FailReason {
 pub enum WifiSecurity {
     #[default]
     Open,
-    /// WPA3 SAE (RSN flag 0x800 in NM's terms).
+    /// WPA3 SAE (RSN key-management flag 0x400 in NM's terms).
     Sae,
     /// WPA2 enterprise (802.1X in the RSN key management).
     Wpa2Eap,
@@ -94,8 +94,8 @@ pub fn security_from_flags(privacy: bool, wpa: u32, rsn: u32) -> WifiSecurity {
     if !privacy {
         return WifiSecurity::Open;
     }
-    // NM key-management flags (nm-dbus-api): SAE 0x800, EAP 0x200, PSK 0x100.
-    const SAE: u32 = 0x800;
+    // NM key-management flags (nm-dbus-api): SAE 0x400, EAP 0x200, PSK 0x100.
+    const SAE: u32 = 0x400;
     const EAP: u32 = 0x200;
     const PSK: u32 = 0x100;
     if rsn & SAE != 0 {

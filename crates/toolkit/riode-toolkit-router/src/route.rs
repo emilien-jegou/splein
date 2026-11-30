@@ -84,17 +84,14 @@ pub fn path_of(uri: &str) -> Result<(&str, &str), LinkError> {
             tail
         }
         None => {
-            // A colon in the first path segment is a scheme (`riode:settings`,
-            // `mailto:foo`); a colon after a slash or inside a query is not.
-            let head = rest.split('?').next().unwrap_or(rest);
+            // A colon in the first path segment names a scheme (`riode:settings`,
+            // `mailto:foo`); one after a slash is part of the path, and a query
+            // (`?q=a:b`) never names one. Only the first segment decides.
+            let head = rest.split(['/', '?']).next().unwrap_or(rest);
             match head.split_once(':') {
-                // `riode:settings/network` — the no-slashes form.
                 Some((scheme, _)) if scheme == SCHEME => &rest[SCHEME.len() + 1..],
-                // `https:x` is still a scheme the router does not own.
-                Some((scheme, _)) if !head.contains('/') => {
-                    return Err(LinkError::Scheme(scheme.to_string()))
-                }
-                _ => rest,
+                Some((scheme, _)) => return Err(LinkError::Scheme(scheme.to_string())),
+                None => rest,
             }
         },
     };

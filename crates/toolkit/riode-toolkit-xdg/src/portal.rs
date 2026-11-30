@@ -137,6 +137,9 @@ pub fn watch_settings(
         .expect("valid member")
         .build();
     let Ok(stream) = zbus::blocking::MessageIterator::for_match_rule(rule, conn.raw(), None) else {
+        // Without the subscription the head would freeze "available" forever
+        // (the initial sync already landed) — degrade instead.
+        sender.emit(XdgEvent::Gone);
         return;
     };
     for message in stream.flatten() {

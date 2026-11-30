@@ -181,7 +181,9 @@ impl SocketServer {
                     received.push((*conn, line.clone()));
                     lines.set(received);
                 }
-                ServerEvent::Closed => availability.set_available(false),
+                // A `Closed` is one connection ending, never the server: the
+                // listener stays available until its own handle is dropped.
+                ServerEvent::Closed => {}
             }
         };
         bridge.on_event(apply);

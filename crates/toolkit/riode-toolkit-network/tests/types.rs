@@ -32,7 +32,10 @@ fn device_state_buckets_nm_ranges() {
 fn security_reads_the_flag_sets() {
     // Privacy flag clear → open, whatever the other flags say.
     assert_eq!(WifiSecurity::Open, security(false, 0, 0));
-    assert_eq!(WifiSecurity::Sae, security(true, 0, 0x800));
+    // NM's RSN key-management SAE flag is 0x400 (nm-dbus-interface.h
+    // `NM_802_11_AP_SEC_KEY_MGMT_SAE`); 0x800 names no flag.
+    assert_eq!(WifiSecurity::Sae, security(true, 0, 0x400));
+    assert_eq!(WifiSecurity::Wep, security(true, 0, 0x800));
     assert_eq!(
         WifiSecurity::Wpa2Eap,
         security(true, 0x200, 0)

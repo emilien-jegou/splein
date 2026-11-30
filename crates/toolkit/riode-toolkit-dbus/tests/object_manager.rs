@@ -67,3 +67,32 @@ fn a_change_on_an_unknown_object_adds_it() {
     ));
     assert!(manager.objects().get().contains_key(&path("/org/example/late")));
 }
+
+#[test]
+fn an_added_interface_merges_into_a_known_object() {
+    // InterfacesAdded can name a path that already exists (BlueZ attaches a
+    // new interface to a live object): the existing interfaces must survive.
+    let (_runtime, _ambient, manager) = detached_manager();
+    manager.handle(&ObjectEvent::Sync(HashMap::from([(
+        path("/org/example/dev0"),
+        HashMap::from([(
+            "org.example.Device1".to_string(),
+            props(&[("name", Value::Str("dev".into()))]),
+        )]),
+    )])));
+
+    manager.handle(&ObjectEvent::Added(
+        path("/org/example/dev0"),
+        HashMap::from([(
+            "org.example.Battery1".to_string(),
+            props(&[("level", Value::U8(77))]),
+        )]),
+    ));
+
+    let object = &manager.objects().get()[&path("/org/example/dev0")];
+    assert!(
+        object.contains_key("org.example.Device1"),
+        "the pre-existing interface was wiped by the Added event"
+    );
+    assert!(object.contains_key("org.example.Battery1"));
+}

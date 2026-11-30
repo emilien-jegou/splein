@@ -50,6 +50,22 @@ fn dead_stream() -> UnixStream {
     dead
 }
 
+impl Drop for ChildHandle {
+    fn drop(&mut self) {
+        // SAFETY: kill(2)/waitpid(2) on a pid from our own fork. A still-running
+        // helper must die — its writer is going away, so the conversation cannot
+        // continue. Blocking waitpid reclaims the freshly killed child; a
+        // non-blocking pass clears a helper that already exited (ECHILD is
+        // harmless there).
+        unsafe {
+            libc::kill(self.pid, libc::SIGKILL);
+            if libc::waitpid(self.pid, std::ptr::null_mut(), 0) < 0 {
+                libc::waitpid(self.pid, std::ptr::null_mut(), libc::WNOHANG);
+            }
+        }
+    }
+}
+
 /// Reaps the child if it has exited; never blocks. A child that just sent
 /// its final `Exit` event is gone by the time we look, so this clears the
 /// zombie; the `Ok(0)` (still running) case is left to `abort`/drop.
@@ -296,15 +312,9 @@ mod tests {
             pam.start("/etc/pam.d", "polkit-1", "emilien");
             assert!(pam.active().get(), "round {round}: conversation should be active");
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-            loop {
+            while pam.result().get().is_none() {
                 pam.pump(); // the host's pump_all drains through the registered pump
-                if pam.result().get().is_some() {
-                    break;
-                }
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "round {round}: conversation never finished"
-                );
+                assert!(std::time::Instant::now() < deadline, "round {round}: never finished");
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             assert_eq!(pam.result().get(), Some(PamResult::Success));

@@ -9,7 +9,7 @@
 use crate::connection::{BusKind, DBusConnection};
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{Availability, Bridge, BridgeSender};
+use riode_toolkit_common::{pump, Availability, Bridge, BridgeSender};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -75,6 +75,10 @@ impl PropertyGroup {
         let properties = Signal::new(Rc::clone(&runtime), None);
         let apply = Rc::new(apply_events(properties, availability.clone()));
         bridge.on_event(move |event| apply(event));
+        // Keep the bridge drainable by the host's pump_all: without a
+        // registration the receiver dies with this scope and every later
+        // event is dropped.
+        pump::register(&runtime, Rc::new(move || bridge.pump()));
         spawn_collector(sender, conn, destination, path, interface);
         Self {
             properties,

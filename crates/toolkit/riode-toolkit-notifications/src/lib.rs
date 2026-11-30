@@ -12,7 +12,7 @@ pub use notification::Notification;
 pub fn action_pairs(wire: &[String]) -> Vec<NotificationAction> {
     NotificationAction::pairs(wire)
 }
-pub use server::{NotificationServer, ServerCapabilities};
+pub use server::{NotificationServer, ServerCapabilities, ServerEvent};
 pub use types::{CloseReason, NotificationAction, RawImage, Urgency};
 
 use riode_core::reactive::ReactiveRuntime;

@@ -68,6 +68,13 @@ impl<T: DeserializeOwned + Serialize + Clone + 'static> JsonConfig<T> {
         // thread would race the very edit it is meant to catch).
         let mut state = WatchState::initial(&path);
         thread::spawn(move || {
+            // Initial load: the file's content at open time. `FileView::read`
+            // lands on a different bridge, and the mtime watcher fires only on
+            // a change — without this read a config that exists on disk would
+            // never be parsed and `value` would stay `default` forever.
+            if let Ok(text) = std::fs::read_to_string(&watch_path) {
+                sender.emit(WatchEvent::Parsed(text));
+            }
             loop {
                 thread::sleep(Duration::from_millis(500));
                 if let Some(text) = state.reload_if_changed(&watch_path) {

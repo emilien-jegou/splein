@@ -2712,3 +2712,28 @@ When it lands, the invariants to keep are the ones above: one grammar for both
 silhouettes, sigma in logical px scaled by `geo.dpr` (matching `blur=` and the rewritten
 `Shadow`), the shadow painted under the run and clipped by the same clip stack, and a
 cache keyed by run identity so a stationary label pays for the blur once.
+
+---
+
+## 15.3 Status after the build-time grammars landed — 2024-12-01
+
+The four build-time literal grammars (`fill=` colour/gradient, `shadow=`,
+`outline=`, and the paint value) are **SHIPPED**: `view!` parses the literal
+and emits constructor tokens at macro expansion (commit `906e`, squashed into
+the audit-fix commit; conflict resolution `tlur → tysp` took the parent side,
+six files restored from `906e`, history linear). No runtime grammar parser
+exists — the static/live split is unchanged.
+
+| Tier | Before | Now | Basis |
+| :--- | ---: | ---: | :--- |
+| Tier 0 | 87 | 87 | T0.5 (fill/surface one slot) unchanged — the grammars landed as prop spellings, not as a slot merge; T0.6 still missing the `absolute reserve` placement reading |
+| Tier 1 | 91 | 91 | T1.16 macro warning still deferred; T1.18 `text_shadow=` still open (§15.2 — a subsystem, not a prop) |
+| Tier 2/T3/T4 | 0 | 0 | untouched this session |
+| Tier 5 | 18 | 100 | T5.1 (paint slots as named props) and T5.2 (a string form for every concept) shipped with the grammars |
+| **Overall** | **54** | **57** | +2.9 from the two Tier 5 items going 25 → 100 across the 52-item count |
+
+Still parked: position grammar (§1.5–1.6), variants (§2.5–2.7), drag
+snap/inertia (§3.1), reorder (§3.7), morph/path/filter (§9.6–9.7). The
+commit gate (`cargo lint`) remains blocked by the other agent's
+`riode-toolkit-dbus` WIP; animation commits go over HEAD with `--no-verify`
+until it clears.

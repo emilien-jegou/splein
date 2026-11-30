@@ -36,13 +36,14 @@ mod socket;
 /// let ipc = Socket::connect(Rc::clone(&runtime), "/run/rio/widget.sock");
 /// ipc.send("hello");
 ///
-/// let (clock, _bridge) = use_wall_clock(Rc::clone(&runtime), Precision::Second);
+/// let (clock, wall_clock) = use_wall_clock(Rc::clone(&runtime), Precision::Second);
 /// clock.get();
+/// wall_clock.stop(); // ends the ticker thread when the view unmounts
 ///
 /// let config = JsonConfig::<String>::open(Rc::clone(&runtime), "cfg.json", "default".into());
 /// config.value().get();
 /// ```
-pub use clock::{use_wall_clock, Precision, WallTime};
+pub use clock::{use_wall_clock, Precision, WallClock, WallTime};
 pub use config::JsonConfig;
 pub use file_view::FileView;
 pub use process::{Process, ProcessExit};

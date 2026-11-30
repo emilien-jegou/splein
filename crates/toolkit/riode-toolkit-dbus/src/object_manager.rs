@@ -8,7 +8,7 @@
 use crate::connection::{BusKind, DBusConnection};
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{Availability, Bridge, BridgeSender, HookError};
+use riode_toolkit_common::{pump, Availability, Bridge, BridgeSender, HookError};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -76,6 +76,10 @@ impl ObjectManager {
         let objects = Signal::new(Rc::clone(&runtime), ManagedObjects::new());
         let apply = Rc::new(apply_events(objects, availability.clone()));
         bridge.on_event(move |event| apply(event));
+        // Keep the bridge drainable by the host's pump_all: without a
+        // registration the receiver dies with this scope and every later
+        // event is dropped.
+        pump::register(&runtime, Rc::new(move || bridge.pump()));
         spawn_collector(sender, conn.clone(), destination, path);
         Self {
             objects,
@@ -122,8 +126,14 @@ fn apply_event(objects: Signal<ManagedObjects>, availability: Availability, even
             availability.set_available(true);
         }
         ObjectEvent::Added(path, interfaces) => {
+            // InterfacesAdded carries full state per interface, and can name a
+            // path that already exists (BlueZ adds an interface to a live
+            // object): merge per interface, never replace the whole object.
             let mut current = objects.get();
-            current.insert(path.clone(), interfaces.clone());
+            let object = current.entry(path.clone()).or_default();
+            for (interface, properties) in interfaces {
+                object.insert(interface.clone(), properties.clone());
+            }
             objects.set(current);
         }
         ObjectEvent::Removed(path, interfaces) => {

@@ -129,3 +129,24 @@ fn a_broken_external_edit_keeps_the_last_good_value() {
     assert!(config.error().get().is_some(), "the failure is surfaced");
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn a_config_that_exists_on_disk_is_loaded_at_open() {
+    // FileView::read is async and the mtime watcher fires only on a change,
+    // so the file's content must be read explicitly at open — without it
+    // `value` stays `default` forever even though the file parses fine.
+    let (_runtime, _guard) = runtime();
+    let dir = unique_dir("preexisting");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("config.json");
+    std::fs::write(&path, r#"{"height": 24.0, "label": "disk"}"#).unwrap();
+
+    let config: JsonConfig<BarConfig> =
+        JsonConfig::open(_runtime.clone(), &path, BarConfig { height: 48.0, label: String::new() });
+    assert!(
+        wait_for(|| config.pump(), Duration::from_secs(5), || config.value().get().height == 24.0),
+        "the on-disk value must replace the default"
+    );
+    assert_eq!(config.value().get().label, "disk");
+    std::fs::remove_dir_all(&dir).ok();
+}

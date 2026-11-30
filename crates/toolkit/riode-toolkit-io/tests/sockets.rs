@@ -146,3 +146,34 @@ fn a_client_connects_from_a_backend_thread() {
     ));
     std::fs::remove_file(&path).ok();
 }
+
+#[test]
+fn a_client_disconnect_does_not_take_the_server_down() {
+    // One connection closing is a per-connection event: the server's
+    // availability tracks the listener, not any client's lifecycle.
+    let (_runtime, _guard) = runtime();
+    let path = socket_path("client-gone");
+    let server = SocketServer::bind(_runtime.clone(), &path);
+    {
+        let mut client = UnixStream::connect(&path).unwrap();
+        writeln!(client, "ping").unwrap();
+    } // client drops: its connection closes
+    assert!(wait_for(
+        || server.pump(),
+        Duration::from_secs(5),
+        || !server.lines().get().is_empty()
+    ));
+    assert!(
+        server.availability().available().get(),
+        "a client disconnect must not mark the server unavailable"
+    );
+    // The listener still accepts after the disconnect.
+    let mut second = UnixStream::connect(&path).unwrap();
+    writeln!(second, "again").unwrap();
+    assert!(wait_for(|| server.pump(), Duration::from_secs(5), || server
+        .lines()
+        .get()
+        .iter()
+        .any(|(_, line)| line == "again")));
+    std::fs::remove_file(&path).ok();
+}

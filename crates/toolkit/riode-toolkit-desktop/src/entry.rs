@@ -70,7 +70,9 @@ pub fn expand_exec(exec: &str, args: &[String]) -> Vec<String> {
     let mut chars = exec.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
-            '\'' => in_single_quotes = !in_single_quotes,
+            '\'' if !in_quotes => in_single_quotes = !in_single_quotes,
+            // A single quote inside double quotes is literal, not a toggle.
+            '\'' => current.push('\''),
             // Everything inside single quotes is literal, including the quote
             // characters a doubled `''` would still terminate — the spec's
             // single-quoted region has no escapes at all.

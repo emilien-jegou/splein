@@ -180,6 +180,9 @@ fn run_pam(
 }
 
 /// The pam_conv callback: relay PAM's messages over the pipe, read answers.
+/// For `msg_count > 1` libpam reads an array of `msg_count` responses, so the
+/// array is allocated up front and filled per message — a single overwrite
+/// would leave libpam reading uninitialized entries past index 0.
 extern "C" fn conversation(
     msg_count: libc::c_int,
     msg: *const *const PamMessageStr,
@@ -188,6 +191,17 @@ extern "C" fn conversation(
 ) -> libc::c_int {
     // SAFETY: libpam passes our own appdata back.
     let state = unsafe { &mut *(appdata as *mut Conversation) };
+    if msg_count <= 0 || msg.is_null() || resp.is_null() {
+        return 4; // PAM_CONV_ERR
+    }
+    // SAFETY: the reply array libpam frees (with each entry's `resp` string,
+    // per its contract); calloc zeroes the retcode fields we never touch.
+    let replies = unsafe {
+        libc::calloc(msg_count as usize, size_of::<PamResponseStr>()) as *mut PamResponseStr
+    };
+    if replies.is_null() {
+        return 4; // PAM_CONV_ERR
+    }
     for index in 0..msg_count as isize {
         // SAFETY: reading libpam-owned message pointers, one annotated unit.
         #[allow(clippy::multiple_unsafe_ops_per_block)]
@@ -208,22 +222,28 @@ extern "C" fn conversation(
             error: style == 3,
         };
         if write_event(&mut state.writer, &PamEvent::Message(message)).is_err() {
-            return 4; // PAM_CONV_ERR
+            return 4; // PAM_CONV_ERR (libpam frees the array)
         }
         if style != 3 && style != 4 {
             match read_event(&mut state.reader) {
                 Ok(PamEvent::Response(PamResponse { response, .. })) => {
                     let answer = CString::new(response).unwrap_or_default().into_raw();
-                    let reply = Box::new(PamResponseStr {
-                        resp: answer,
-                        resp_retcode: 0,
-                    });
-                    // SAFETY: libpam owns (and frees) the reply we hand over.
-                    unsafe { *resp = Box::into_raw(reply) };
+                    // SAFETY: entry `index` of our calloc'd array; libpam owns
+                    // (and frees) the array and each `resp` string.
+                    #[allow(clippy::multiple_unsafe_ops_per_block)]
+                    unsafe {
+                        (*replies.offset(index)).resp = answer;
+                        (*replies.offset(index)).resp_retcode = 0;
+                    }
                 }
-                _ => return 4,
+                _ => return 4, // PAM_CONV_ERR (libpam frees the array)
             }
         }
+    }
+    // SAFETY: libpam reads replies[0..msg_count]; hand the array over once.
+    #[allow(clippy::multiple_unsafe_ops_per_block)]
+    unsafe {
+        *resp = replies;
     }
     0 // PAM_SUCCESS
 }

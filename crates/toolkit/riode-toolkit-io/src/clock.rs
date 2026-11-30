@@ -5,6 +5,8 @@ use riode_core::reactive::signal::Signal;
 use riode_toolkit_common::Bridge;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -62,33 +64,61 @@ fn civil_from_days(days: i64) -> (i64, u8, u8) {
 }
 
 /// The wall clock at a precision: a signal of [`WallTime`], ticking on
-/// boundaries (never drifting mid-second). Returns the signal and the bridge
-/// handle that keeps the ticker fed.
+/// boundaries (never drifting mid-second). Returns the signal and a
+/// [`WallClock`] handle: `pump()` drains the ticker, `stop()` ends the
+/// ticker thread — without it a clock whose view unmounts leaks a thread
+/// that wakes every tick for the rest of the process.
 pub fn use_wall_clock(
     runtime: Rc<RefCell<ReactiveRuntime>>,
     precision: Precision,
-) -> (Signal<WallTime>, Bridge<SystemTime>) {
+) -> (Signal<WallTime>, WallClock) {
     let (bridge, _sender) = Bridge::channel();
     let clock = Signal::new(Rc::clone(&runtime), now());
     let apply = move |event: &SystemTime| clock.set(WallTime::from_unix(unix_seconds(*event)));
     bridge.on_event(apply);
     let tick_sender = bridge.sender();
-    thread::spawn(move || loop {
-        let now = SystemTime::now();
-        // Sleep to the next boundary so seconds tick on the second.
-        let tick = match precision {
-            Precision::Second => Duration::from_secs(1),
-            Precision::Minute => Duration::from_secs(60),
-        };
-        let elapsed_ms = unix_seconds(now).rem_euclid(tick.as_secs() as i64) * 1000;
-        let into_tick = Duration::from_millis(elapsed_ms as u64);
-        let next = tick - into_tick.min(tick);
-        thread::sleep(next.max(Duration::from_millis(1)));
-        tick_sender.emit(SystemTime::now());
+    let stop = Arc::new(AtomicBool::new(false));
+    let stopped = Arc::clone(&stop);
+    thread::spawn(move || {
+        while !stopped.load(Ordering::Acquire) {
+            let now = SystemTime::now();
+            // Sleep to the next boundary so seconds tick on the second.
+            let tick = match precision {
+                Precision::Second => Duration::from_secs(1),
+                Precision::Minute => Duration::from_secs(60),
+            };
+            let elapsed_ms = unix_seconds(now).rem_euclid(tick.as_secs() as i64) * 1000;
+            let into_tick = Duration::from_millis(elapsed_ms as u64);
+            let next = tick - into_tick.min(tick);
+            thread::sleep(next.max(Duration::from_millis(1)));
+            if stopped.load(Ordering::Acquire) {
+                break;
+            }
+            tick_sender.emit(SystemTime::now());
+        }
     });
-    // The ticker thread holds the sender; the returned bridge is pumped by the
-    // host (engine frame seams; tests in their wait loops).
-    (clock, bridge)
+    // The ticker thread holds a sender; the handle is pumped by the host
+    // (engine frame seams; tests in their wait loops).
+    (clock, WallClock { bridge, stop })
+}
+
+/// The handle over a running [`use_wall_clock`]: drain + stop.
+pub struct WallClock {
+    bridge: Bridge<SystemTime>,
+    stop: Arc<AtomicBool>,
+}
+
+impl WallClock {
+    /// Drains ticker events into the clock signal.
+    pub fn pump(&self) -> usize {
+        self.bridge.pump()
+    }
+
+    /// Stops the ticker thread (idempotent). The signal keeps its last
+    /// reading; the thread exits on its current lap.
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::Release);
+    }
 }
 
 fn unix_seconds(time: SystemTime) -> i64 {

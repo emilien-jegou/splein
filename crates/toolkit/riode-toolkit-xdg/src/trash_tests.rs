@@ -86,6 +86,25 @@ fn the_deletion_date_is_a_local_timestamp() {
 }
 
 #[test]
+fn trashing_a_symlink_records_the_link_not_its_target() {
+    let (root, trash) = temp_root("symlink");
+    let file = root.parent().unwrap().join("target.txt");
+    let link = root.parent().unwrap().join("link.txt");
+    // the temp names are pid-derived: clear leftovers from earlier runs
+    fs::remove_file(&file).ok();
+    fs::remove_file(&link).ok();
+    fs::write(&file, "content").expect("write");
+    std::os::unix::fs::symlink(&file, &link).expect("symlink");
+    let entry = trash.trash(&link).expect("trash");
+    // the info record names the link itself, not its resolved target
+    assert!(entry.original_path.ends_with("link.txt"));
+    trash.restore(&entry).expect("restore");
+    assert!(fs::symlink_metadata(&link).is_ok());
+    assert_eq!(fs::read_link(&link).unwrap(), file);
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
 fn empty_removes_everything_but_keeps_the_dirs() {
     let (root, trash) = temp_root("empty");
     let file = root.parent().unwrap().join("junk.txt");

@@ -2,7 +2,8 @@
 
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
 use riode_toolkit_notifications::{
-    CloseReason, Notification, NotificationServer, ServerCapabilities, Urgency,
+    CloseReason, Notification, NotificationServer, ServerCapabilities, ServerEvent,
+    Urgency,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -87,4 +88,28 @@ fn action_pairs_read_the_wire_array() {
     assert_eq!(pairs.len(), 1);
     assert_eq!(pairs[0].id, "default");
     assert_eq!(pairs[0].label, "Open");
+}
+
+/// The exact wiring `register` uses: the wire iface's bridge drain lives in
+/// the pump registry, so a client's `Notify` reaches the models when the host
+/// pumps — without it the receiver dies and every event is dropped.
+#[test]
+fn a_wire_notify_flows_through_the_pump() {
+    let (runtime, _ambient, server) = server();
+    let (bridge, sender) = riode_toolkit_common::Bridge::<ServerEvent>::channel();
+    bridge.on_event({
+        let server = server.clone();
+        move |event| server.apply(event)
+    });
+    riode_toolkit_common::pump::register(&runtime, Rc::new(move || bridge.pump()));
+
+    sender.emit(ServerEvent::Notify {
+        id: 7,
+        notification: notification(7, Urgency::Normal),
+    });
+    riode_toolkit_common::pump_all(&runtime);
+
+    assert_eq!(server.tracked().get().len(), 1);
+    assert_eq!(server.incoming().get().len(), 1);
+    assert_eq!(server.tracked().get()[0].id(), 7);
 }

@@ -60,9 +60,10 @@ impl Trash {
         std::fs::create_dir_all(self.root.join("files"))?;
         std::fs::create_dir_all(self.root.join("info"))?;
         let name = unique_name(&self.root.join("files"), path)?;
-        // Canonicalize BEFORE the rename: after it, the source path is gone
-        // and the .trashinfo would record a non-restorable relative path.
-        let original_path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        // Absolute WITHOUT resolving symlinks: the spec's `Path=` is the file
+        // as it was before deletion — a trashed symlink must restore to its
+        // own location, not to its target's.
+        let original_path = absolute_path(path);
         // The info record goes down first: a rename that succeeds without a
         // matching .trashinfo would strand the file as an unlistable orphan.
         let info_path = self.root.join("info").join(format!("{name}.trashinfo"));
@@ -140,6 +141,16 @@ impl Trash {
             return None; // no Path record: not restorable, not listed
         }
         Some(entry)
+    }
+}
+
+fn absolute_path(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("/"))
+            .join(path)
     }
 }
 

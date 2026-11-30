@@ -26,16 +26,29 @@ struct AgentIface {
 }
 
 fn parse_identities(values: Vec<OwnedValue>) -> Vec<PolkitIdentity> {
-    values
-        .iter()
-        .filter_map(|value| {
-            value
-                .downcast_ref::<zbus::zvariant::Str>()
-                .ok()
-                .map(|s| s.to_string())
-        })
-        .filter_map(|wire| PolkitIdentity::parse(&wire))
-        .collect()
+    values.iter().filter_map(parse_identity).collect()
+}
+
+/// One identity arrives as the PolKit `(sa{sv})` struct: a kind string plus a
+/// variant dict (`unix-user` carries a `uid` u32, `unix-group` a `gid`). The
+/// bare `kind:id` string form is kept as a fallback (tests, legacy senders).
+fn parse_identity(value: &OwnedValue) -> Option<PolkitIdentity> {
+    if let Ok((kind, details)) =
+        <(String, std::collections::HashMap<String, OwnedValue>)>::try_from(value.clone())
+    {
+        let id = detail_u32(&details, "uid")
+            .or_else(|| detail_u32(&details, "gid"))
+            .map(|id| id.to_string())
+            .or_else(|| details.get("name").and_then(|v| v.downcast_ref::<String>().ok()));
+        return id.map(|id| PolkitIdentity { kind, id });
+    }
+    PolkitIdentity::parse(&value.downcast_ref::<zbus::zvariant::Str>().ok()?.to_string())
+}
+
+/// Reads one u32 detail from the identity dict (variants unwrap through
+/// `downcast_ref`).
+fn detail_u32(details: &std::collections::HashMap<String, OwnedValue>, key: &str) -> Option<u32> {
+    details.get(key).and_then(|v| v.downcast_ref::<u32>().ok())
 }
 
 #[zbus::interface(name = "org.freedesktop.PolicyKit1.AuthenticationAgent")]
@@ -120,4 +133,45 @@ pub fn authentication_response(
 
 fn parse_uid(subject: &str) -> u32 {
     subject.rsplit(':').next().and_then(|id| id.parse().ok()).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The authority sends identities as `(sa{sv})` structs: kind plus a
+    /// details dict whose `uid` names the user.
+    #[test]
+    fn identities_parse_from_the_polkit_struct_form() {
+        let mut details = std::collections::HashMap::new();
+        details.insert("uid".to_string(), Value::from(1000u32));
+        let identity = OwnedValue::try_from(Value::from(("unix-user", details))).expect("owned");
+        let parsed = parse_identities(vec![identity]);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].kind, "unix-user");
+        assert_eq!(parsed[0].id, "1000");
+        assert!(parsed[0].is_user());
+        assert_eq!(parsed[0].numeric_id(), Some(1000));
+    }
+
+    #[test]
+    fn group_identities_parse_their_gid() {
+        let mut details = std::collections::HashMap::new();
+        details.insert("gid".to_string(), Value::from(10u32));
+        let identity = OwnedValue::try_from(Value::from(("unix-group", details))).expect("owned");
+        let parsed = parse_identities(vec![identity]);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].kind, "unix-group");
+        assert_eq!(parsed[0].id, "10");
+        assert!(!parsed[0].is_user());
+    }
+
+    /// The bare `kind:id` string form still parses (fallback).
+    #[test]
+    fn identities_still_parse_from_the_string_form() {
+        let wire = OwnedValue::try_from(Value::from("unix-user:emilien")).expect("owned");
+        let parsed = parse_identities(vec![wire]);
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].id, "emilien");
+    }
 }

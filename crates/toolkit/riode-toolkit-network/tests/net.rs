@@ -101,3 +101,49 @@ fn saved_profiles_land_through_events() {
     network.handle(&NetworkEvent::SavedProfiles(vec![profile.clone()]));
     assert_eq!(network.saved_profiles().get(), vec![profile]);
 }
+
+/// The saved-profiles path rides a Bridge whose drain the head registers with
+/// the pump registry: `emit` from a backend thread, `pump_all` on the reactive
+/// thread, the signal updates. A dropped receiver would discard the event.
+#[test]
+fn saved_profiles_flow_through_the_pump() {
+    let (runtime, _ambient, network) = detached_network();
+    let (bridge, sender) = riode_toolkit_common::Bridge::<NetworkEvent>::channel();
+    bridge.on_event({
+        let network = network.clone();
+        move |event| network.handle(event)
+    });
+    riode_toolkit_common::pump::register(&runtime, Rc::new(move || bridge.pump()));
+
+    let profile = SavedProfile {
+        id: "home".into(),
+        uuid: "uuid-1".into(),
+        kind: "802-11-wireless".into(),
+        path: "/org/freedesktop/NetworkManager/Settings/1".into(),
+    };
+    sender.emit(NetworkEvent::SavedProfiles(vec![profile.clone()]));
+    riode_toolkit_common::pump_all(&runtime);
+
+    let saved = network.saved_profiles().get();
+    assert_eq!(saved, vec![profile], "the pump must drain the bridge onto the signal");
+}
+
+/// Same rule for the failure surface: a backend `Failed` event reaches the head.
+#[test]
+fn a_failure_event_flows_through_the_pump() {
+    let (runtime, _ambient, network) = detached_network();
+    let (bridge, sender) = riode_toolkit_common::Bridge::<NetworkEvent>::channel();
+    bridge.on_event({
+        let network = network.clone();
+        move |event| network.handle(event)
+    });
+    riode_toolkit_common::pump::register(&runtime, Rc::new(move || bridge.pump()));
+
+    sender.emit(NetworkEvent::Failed(riode_toolkit_network::FailReason::NoSecrets));
+    assert_eq!(network.last_failure().get(), None, "unpumped events must not land");
+    riode_toolkit_common::pump_all(&runtime);
+    assert_eq!(
+        network.last_failure().get(),
+        Some(riode_toolkit_network::FailReason::NoSecrets)
+    );
+}

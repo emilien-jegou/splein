@@ -52,6 +52,9 @@ pub fn use_network(runtime: std::rc::Rc<std::cell::RefCell<ReactiveRuntime>>) ->
                 move |event: &NetworkEvent| network.handle(event)
             };
             bridge.on_event(apply);
+            // Keep the bridge alive and drainable by the host's pump_all:
+            // a dropped receiver would silently discard every event.
+            riode_toolkit_common::pump::register(&runtime, std::rc::Rc::new(move || bridge.pump()));
             // Saved profiles fetch once; they refresh after every forget.
             std::thread::Builder::new()
                 .name("riode-nm-settings".into())

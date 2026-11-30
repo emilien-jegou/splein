@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, RwLock};
 
 use riode_core::reactive::{ReactiveRuntime, Signal};
-use riode_toolkit_common::{Availability, Bridge};
+use riode_toolkit_common::{pump, use_runtime, Availability, Bridge};
 use tracing::instrument;
 
 use crate::daemon::{DaemonCommand, NotificationsIface};
@@ -58,8 +58,6 @@ pub struct NotificationServer {
     tracked: Signal<Vec<crate::notification::Notification>>,
     capabilities: Signal<ServerCapabilities>,
     availability: Availability,
-    /// The bridge from the wire daemon, installed by [`NotificationServer::register`].
-    events: std::cell::RefCell<Option<Bridge<ServerEvent>>>,
     /// Shellward commands, consumed by the daemon thread.
     commands: Arc<Mutex<Option<std::sync::mpsc::Sender<DaemonCommand>>>>,
 }
@@ -73,7 +71,6 @@ impl NotificationServer {
             incoming: Signal::new(Rc::clone(&runtime), Vec::new()),
             tracked: Signal::new(Rc::clone(&runtime), Vec::new()),
             availability: Availability::new(Rc::clone(&runtime)),
-            events: std::cell::RefCell::new(None),
             commands: Arc::new(Mutex::new(None)),
         }
     }
@@ -154,7 +151,9 @@ impl NotificationServer {
         let (bridge, sender) = Bridge::channel();
         let head = self.clone();
         bridge.on_event(move |event: &ServerEvent| head.apply(event));
-        self.events.borrow_mut().replace(bridge);
+        // The bridge lives inside its pump registration; without it the
+        // receiver would die here and every client Notify would be dropped.
+        pump::register(&use_runtime(), Rc::new(move || bridge.pump()));
 
         // Capabilities stay live: the head's signal is watched on the reactive
         // thread, mirrored into the snapshot the iface reads per call.
