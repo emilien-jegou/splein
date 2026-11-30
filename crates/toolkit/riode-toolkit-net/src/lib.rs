@@ -29,6 +29,7 @@
 //! # let _ambient = ambient_guard(&runtime);
 //! # let cx = Cx::new(Rc::clone(&runtime));
 //! # use std::time::Duration;
+//! # #[derive(serde::Deserialize)]
 //! # struct Health { ok: bool }
 //! # cx.enter_keyed("shell", || {
 //! let http = use_http_client()

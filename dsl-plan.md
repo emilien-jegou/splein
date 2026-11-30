@@ -938,6 +938,17 @@ Rust before it reaches the prop. T1.3 gives the box its two bounds as props; thi
 the three numbers a **value type**, `Sizing { min, size, max }`, and makes `clamp` a plain
 function over it.
 
+**Is the live form reactive?** Yes — but only through `w`/`h`, and that is the
+design, not a limitation: `w={rail}` is a live prop, so the bound updates every
+frame the signal moves. `min_w`/`max_w` are static by the same rule T1.19
+states for `clamp`: a prop that both bounds and moves is two concepts in one
+name. The moving bound is the `Sizing` signal itself:
+
+```rust
+<g w={rail.map(|v| sizing(v.clamp(v * 0.5, 600.0)))} />   // live, bounded, one prop
+<g min_w={280} max_w={600} />                              // static, plain props
+```
+
 **Why not `w="clamp(280, fill, 600)"`, the string.** It was the first draft of this item and
 it is wrong, for three reasons in order of weight:
 
@@ -1049,6 +1060,23 @@ a stale rect it computed itself.
 **Cost** one entry point on the controller plus one on `use_input()`, reusing the reveal
 queue that exists; no engine, no scene, no new state. **Breaking** no. **Not in scope**:
 `ScrollScope`'s ambient chain lookup, which the roadmap deliberately left out.
+
+NB (the two-arg stopgap is not the destination). The landed
+`reveal(&ElementRef, &[ScrollHandle])` forces every caller to name the
+enclosing scrollers — capture noise for the common case, and wrong the day a
+row moves under a new scroller. The target API is **zero captures**: each
+`ScrollView` grants its `ScrollHandle` through a context stack (the same
+nearest-first chain the focus path already resolves, minus the registration
+ceremony), and `reveal` walks it from the ref:
+
+```rust
+<g on:click={move |_| input.reveal(&hit)} />        // the hit is the only capture
+// mechanism: <ScrollView> grants its ScrollHandle in a context; reveal
+// resolves the enclosing chain nearest-first — the knowledge moves from the
+// caller (who holds it by accident) to the view that encloses the row
+// (which holds it by construction). The explicit-chain argument stays as the
+// escape hatch for a chain context cannot see.
+```
 
 #### T1.21 `blur={8}` — a frosted pane without naming a pass
 
@@ -1680,6 +1708,24 @@ is neither "keep `surface`" nor "rename it to `material`". NB (corrected): the l
 changing `Fill`'s `Args` — the gradient and material-list rows are new value shapes, not
 aliases; and the table's `shadow="…"` row has **no target type anywhere** (there is no
 shadow named prop, only `underlay=`), so a `ShadowProp` must be created, not renamed.
+
+NB (the grammars are BUILD-TIME, not runtime): the view! macro already parses
+literal props at compile time (`parse_prop!` → constructor tokens), so every
+string row in the table lowers to the constructor at macro expansion — the
+props machinery IS the well-integrated shorthand, and no runtime grammar
+parser is ever built:
+
+```rust
+<g fill="linear-gradient(90deg, #101014, #1C1C22)"
+   shadow="0 8 32 0 #00000060"
+   outline="2 #6366F1 2" />
+// lowered by the macro to:
+//   .fill(Gradient::linear(90.0, [(0.0, 0x101014), (1.0, 0x1C1C22)]))
+//   .shadow(Shadow::from("0 8 32 0 #00000060"))
+//   .outline(OutlineProp::new(2.0, 0x6366F1, 2.0))
+// a non-literal (a signal, an expression) keeps the constructor form — the
+// same static/live split every other prop already has.
+```
 Keep the four old names as aliases forever; the dead `material`/`overlay`/`effect`
 branches in `prop_value.rs` are still present (`prop_value.rs:60-70`) — they are dead
 arms that never match, not code that "cannot compile today".
@@ -1712,7 +1758,10 @@ a mask needs `Mask::new(MaskBox::new(24.0)).subtract(MaskBand::new(0.6, 40.0))`.
 grammars are specified in `dsl-shorthands.md` §4 and the machinery exists (`parse_prop!`
 is a compile-time grammar, and there are three touch points per prop). The opinion here
 is real: it makes the DSL a small CSS and makes the Rust constructors the escape hatch
-rather than the default. **Breaking** no, **churn** high.
+rather than the default. NB (ruling, from the T5.1 review): these grammars are
+**build-time only** — the macro parses the literal and emits the constructor call; there
+is no runtime grammar parser, and a non-literal value keeps the constructor form. The
+static/live split is the same one every other prop already has. **Breaking** no, **churn** high.
 
 #### T5.3 Rich text: a paragraph with more than one style
 
