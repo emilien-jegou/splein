@@ -9,7 +9,7 @@ pub use trash::{Trash, TrashEntry};
 pub use types::{Appearance, ColorScheme, XdgEvent};
 
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::Bridge;
+use riode_toolkit_common::{pump, Bridge};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -23,6 +23,9 @@ pub fn use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSetti
         let head = head.clone();
         move |event: &XdgEvent| head.handle(event)
     });
+    // Keep the bridge alive and register its drain, or the portal's events
+    // would queue into a dropped receiver and the head would never see them.
+    pump::register(&runtime, Rc::new(move || bridge.pump()));
     std::thread::Builder::new()
         .name("riode-xdg-portal".into())
         .spawn(move || {

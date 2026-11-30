@@ -58,6 +58,9 @@ pub struct RawImage {
 impl RawImage {
     /// Reads the spec-2.1 `icon_data` hint layout: (w i32, h i32, rowstride
     /// i32, has_alpha b, bits_per_sample i32, channels i32, data ay).
+    ///
+    /// Rejects geometry the pixel data cannot back — a malformed hint must not
+    /// hand the shell an image whose declared rows run past its buffer.
     #[allow(clippy::too_many_arguments)] // the spec's icon_data layout is a 7-tuple
     pub fn from_hint(
         width: i32,
@@ -68,7 +71,23 @@ impl RawImage {
         channels: i32,
         data: Vec<u8>,
     ) -> Option<Self> {
-        (width > 0 && height > 0 && rowstride >= width * channels && !data.is_empty()).then_some(Self {
+        // Bits per sample and the channel count are part of the geometry; a
+        // negative `channels` would otherwise make the row check trivially true.
+        let bytes_per_pixel = (bits_per_sample / 8).max(0) as i64 * channels.max(0) as i64;
+        let needed = if height > 1 {
+            (height - 1) as i64 * rowstride as i64 + width as i64 * bytes_per_pixel
+        } else {
+            width as i64 * bytes_per_pixel
+        };
+        let valid = width > 0
+            && height > 0
+            && bits_per_sample > 0
+            && bits_per_sample % 8 == 0
+            && channels > 0
+            && rowstride as i64 >= width as i64 * bytes_per_pixel
+            && !data.is_empty()
+            && data.len() as i64 >= needed;
+        valid.then_some(Self {
             width,
             height,
             rowstride,
@@ -77,5 +96,25 @@ impl RawImage {
             channels,
             data,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_malformed_icon_data_hint_is_rejected() {
+        // A negative `channels` made the old row check trivially true.
+        assert!(RawImage::from_hint(4, 4, 16, true, 8, -1, vec![0; 16]).is_none());
+        // A non-byte-multiple of bits per sample is not a spec image.
+        assert!(RawImage::from_hint(4, 4, 16, true, 3, 4, vec![0; 16]).is_none());
+        // The data must back the declared rows: 3 rows of 16 bytes cannot
+        // cover height 4.
+        assert!(RawImage::from_hint(4, 4, 16, true, 8, 4, vec![0; 3 * 16]).is_none());
+        // A well-formed hint passes, padded rowstride included.
+        assert!(RawImage::from_hint(4, 4, 16, true, 8, 4, vec![0; 4 * 16]).is_some());
+        // A padded last row (data longer than the minimum) passes too.
+        assert!(RawImage::from_hint(3, 2, 16, false, 8, 4, vec![0; 32]).is_some());
     }
 }

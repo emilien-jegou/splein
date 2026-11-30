@@ -29,7 +29,8 @@ pub struct Bridge<E: Send + 'static> {
     /// whole life and so a dropped `BridgeSender` never closes the channel.
     sender: Sender<E>,
     handlers: HandlerRegistry<E>,
-    watchers: Cell<u64>,
+    /// Shared across clones, so two clones never issue the same `WatcherId`.
+    watchers: Rc<Cell<u64>>,
     pending: Arc<AtomicUsize>,
 }
 
@@ -50,7 +51,7 @@ impl<E: Send + 'static> Clone for Bridge<E> {
             receiver: Rc::clone(&self.receiver),
             sender: self.sender.clone(),
             handlers: Rc::clone(&self.handlers),
-            watchers: Cell::new(self.watchers.get()),
+            watchers: Rc::clone(&self.watchers),
             pending: Arc::clone(&self.pending),
         }
     }
@@ -65,7 +66,7 @@ impl<E: Send + 'static> Bridge<E> {
             receiver: Rc::new(RefCell::new(receiver)),
             sender: sender.clone(),
             handlers: Rc::new(RefCell::new(Vec::new())),
-            watchers: Cell::new(0),
+            watchers: Rc::new(Cell::new(0)),
             pending: Arc::clone(&pending),
         };
         (bridge, BridgeSender { sender, pending })
@@ -144,5 +145,22 @@ impl<E: Send + 'static> BridgeSender<E> {
         if self.sender.send(event).is_ok() {
             self.pending.fetch_add(1, Ordering::Release);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clones_never_issue_the_same_watcher_id() {
+        let bridge = Bridge::<u8>::channel().0;
+        let clone = bridge.clone();
+        let first = bridge.on_event(|_| ());
+        let second = clone.on_event(|_| ());
+        assert_ne!(first, second, "a shared id lets one teardown kill another's handler");
+
+        clone.off_event(first);
+        assert_eq!(bridge.handlers.borrow().len(), 1);
     }
 }

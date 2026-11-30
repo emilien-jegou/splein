@@ -63,14 +63,19 @@ impl Trash {
         // Canonicalize BEFORE the rename: after it, the source path is gone
         // and the .trashinfo would record a non-restorable relative path.
         let original_path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-        std::fs::rename(path, self.root.join("files").join(&name))?;
-        let original_path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        // The info record goes down first: a rename that succeeds without a
+        // matching .trashinfo would strand the file as an unlistable orphan.
+        let info_path = self.root.join("info").join(format!("{name}.trashinfo"));
         let info = format!(
             "[Trash Info]\nPath={}\nDeletionDate={}\n",
             percent_encode(&original_path.to_string_lossy()),
             timestamp()
         );
-        std::fs::write(self.root.join("info").join(format!("{name}.trashinfo")), info)?;
+        std::fs::write(&info_path, info)?;
+        if let Err(error) = std::fs::rename(path, self.root.join("files").join(&name)) {
+            std::fs::remove_file(&info_path).ok(); // no orphan record
+            return Err(error);
+        }
         Ok(TrashEntry {
             original_path: original_path.to_string_lossy().into_owned(),
             deletion_date: timestamp(),
@@ -78,9 +83,16 @@ impl Trash {
         })
     }
 
-    /// Restores an entry to its original path.
+    /// Restores an entry to its original path. Refuses to overwrite: the
+    /// trash spec forbids clobbering a file now living at the original path.
     pub fn restore(&self, entry: &TrashEntry) -> std::io::Result<()> {
         let target = PathBuf::from(&entry.original_path);
+        if target.symlink_metadata().is_ok() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AlreadyExists,
+                format!("restore target exists: {}", target.display()),
+            ));
+        }
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -132,43 +144,50 @@ impl Trash {
 }
 
 fn unique_name(files_dir: &Path, source: &Path) -> std::io::Result<String> {
-    let stem = source
+    let file_name = source
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "item".to_string());
-    let mut name = stem.clone();
+    let source = Path::new(&file_name);
+    // The trash spec puts the counter before the extension: foo.txt becomes
+    // foo.2.txt, foo.3.txt, …
+    let stem = source
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| file_name.clone());
+    let extension = source
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    let mut name = format!("{stem}{extension}");
     let mut counter = 1u32;
     while files_dir.join(&name).exists() {
         counter += 1;
-        name = format!("{stem}.{counter}");
+        name = format!("{stem}.{counter}{extension}");
     }
     Ok(name)
 }
 
 fn timestamp() -> String {
-    // Local-time-free, spec-legal minimal form: UTC date+time.
+    // Spec: the local date and time of deletion, `YYYY-MM-DDThh:mm:ss`.
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
-        .as_secs();
-    let days = now / 86_400;
-    let secs = now % 86_400;
-    // Civil-from-days (Howard Hinnant's algorithm), UTC.
-    let (y, m, d) = civil_from_days(days as i64);
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}", secs / 3600, (secs % 3600) / 60, secs % 60)
-}
-
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (if m <= 2 { y + 1 } else { y }, m, d)
+        .as_secs() as libc::time_t;
+    // SAFETY: zeroed is valid for a `tm`; localtime_r fills our own struct
+    // from libc's timezone data and cannot fail on a valid pointer.
+    let mut broken: libc::tm = unsafe { std::mem::zeroed() };
+// SAFETY: `broken` is a valid, fully-owned `tm` and `now` a valid time_t.
+    unsafe { libc::localtime_r(&now, &mut broken) };
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+        broken.tm_year + 1900,
+        broken.tm_mon + 1,
+        broken.tm_mday,
+        broken.tm_hour,
+        broken.tm_min,
+        broken.tm_sec
+    )
 }
 
 fn percent_encode(text: &str) -> String {

@@ -69,6 +69,8 @@ impl Sound {
             SoundEvent::Gone => {
                 self.availability.set_available(false);
                 self.nodes.set(Vec::new());
+                self.default_sink.set(None);
+                self.default_source.set(None);
             }
         }
     }
@@ -107,11 +109,13 @@ mod tests {
         let sound = Sound::new(rt);
         sound.handle(&SoundEvent::Sync(
             vec![SoundNode::default()],
-            None,
-            None,
+            Some("54".into()),
+            Some("55".into()),
         ));
         sound.handle(&SoundEvent::Gone);
         assert!(sound.nodes().get().is_empty());
+        assert_eq!(sound.default_sink().get(), None);
+        assert_eq!(sound.default_source().get(), None);
         assert!(!sound.availability().available().get());
     }
 }

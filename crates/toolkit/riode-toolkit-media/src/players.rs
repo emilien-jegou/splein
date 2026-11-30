@@ -11,11 +11,14 @@ use std::time::Duration;
 use tracing::instrument;
 
 /// The MPRIS players head. Built detached (tests); `use_media_players`
-/// attaches the name watcher.
+/// attaches the session connection and the name watcher.
 #[derive(Clone)]
 pub struct MediaPlayers {
     players: Signal<Vec<MprisPlayer>>,
     availability: Availability,
+    /// The live session bus, when there is one: player groups subscribe
+    /// through it; `None` keeps every group detached (tests, no bus).
+    conn: Option<riode_toolkit_dbus::DBusConnection>,
 }
 
 /// The bus-name prefix every MPRIS player carries.
@@ -24,9 +27,18 @@ pub const MPRIS_PREFIX: &str = "org.mpris.MediaPlayer2.";
 impl MediaPlayers {
     /// The detached head: no players. Tests feed name lists through [`MediaPlayers::handle`].
     pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>) -> Self {
+        Self::attached(runtime, None)
+    }
+
+    /// The head over a live (or absent) session bus.
+    pub fn attached(
+        runtime: Rc<RefCell<ReactiveRuntime>>,
+        conn: Option<riode_toolkit_dbus::DBusConnection>,
+    ) -> Self {
         Self {
             players: Signal::new(Rc::clone(&runtime), Vec::new()),
             availability: Availability::new(Rc::clone(&runtime)),
+            conn,
         }
     }
 
@@ -40,12 +52,14 @@ impl MediaPlayers {
         self.availability.clone()
     }
 
-    /// Applies one listing. Diffing is by bus name: existing players keep
-    /// their state, vanished ones leave, new ones get a fresh group.
+    /// Applies one listing. Diffing is by bus name AS A SET (ListNames order
+    /// is arbitrary): existing players keep their state, vanished ones leave,
+    /// new ones get a fresh group.
     pub fn handle(&self, names: &[String]) {
-        let known: Vec<String> =
+        let listed: HashSet<String> = names.iter().cloned().collect();
+        let known: HashSet<String> =
             self.players.get().iter().map(|player| player.name().to_string()).collect();
-        if names == known {
+        if listed == known {
             return;
         }
         let runtime = self.availability_runtime();
@@ -58,12 +72,43 @@ impl MediaPlayers {
                     .find(|player| player.name() == name)
                     .cloned()
                     .unwrap_or_else(|| {
-                        let group = riode_toolkit_dbus::PropertyGroup::detached(Rc::clone(&runtime));
-                        MprisPlayer::new(Rc::clone(&runtime), name.clone(), group)
+                        let (group, root) = self.fresh_groups(Rc::clone(&runtime), name);
+                        MprisPlayer::new(Rc::clone(&runtime), name.clone(), group, root)
                     })
             })
             .collect();
         self.players.set(players);
+    }
+
+    /// A new player's property groups: subscribed to the player's two MPRIS
+    /// interfaces over the session bus, or detached without one.
+    fn fresh_groups(
+        &self,
+        runtime: Rc<RefCell<ReactiveRuntime>>,
+        name: &str,
+    ) -> (riode_toolkit_dbus::PropertyGroup, riode_toolkit_dbus::PropertyGroup) {
+        match &self.conn {
+            Some(conn) => (
+                riode_toolkit_dbus::PropertyGroup::subscribe_conn(
+                    Rc::clone(&runtime),
+                    conn,
+                    name,
+                    crate::player::PLAYER_PATH,
+                    crate::player::PLAYER_INTERFACE,
+                ),
+                riode_toolkit_dbus::PropertyGroup::subscribe_conn(
+                    runtime,
+                    conn,
+                    name,
+                    crate::player::PLAYER_PATH,
+                    crate::player::ROOT_INTERFACE,
+                ),
+            ),
+            None => (
+                riode_toolkit_dbus::PropertyGroup::detached(Rc::clone(&runtime)),
+                riode_toolkit_dbus::PropertyGroup::detached(runtime),
+            ),
+        }
     }
 
     /// One listing of the session bus's MPRIS names, run on a backend thread.
@@ -74,7 +119,12 @@ impl MediaPlayers {
     pub fn run_watcher(&self, sender: riode_toolkit_common::BridgeSender<Vec<String>>) {
         let mut known: HashSet<String> = HashSet::new();
         loop {
-            let names = list_players().unwrap_or_default();
+            // A failed listing is no data, not an empty bus: skip the tick
+            // and keep the players (one hiccup must not wipe the state).
+            let Some(names) = list_players() else {
+                std::thread::sleep(Duration::from_secs(2));
+                continue;
+            };
             let listed: HashSet<String> = names.iter().cloned().collect();
             if listed != known {
                 known = names.iter().cloned().collect();

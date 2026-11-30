@@ -13,6 +13,7 @@ riode-toolkit-dbus = { path = "../riode-toolkit-dbus", version = "0.1.0" }
 riode-toolkit-auth = { path = "../riode-toolkit-auth", version = "0.1.0" }
 zbus = { version = "5", features = ["p2p"] }
 serde = { workspace = true }
+libc = "0.2"
 tracing = { workspace = true }
 
 [lints]

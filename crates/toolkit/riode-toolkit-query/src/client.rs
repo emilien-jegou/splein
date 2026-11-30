@@ -6,7 +6,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
-use riode_toolkit_common::{fingerprint_of, use_runtime, Key, KeyPattern, Runtime, Shared};
+use riode_toolkit_common::{
+    clock_of, fingerprint_of, use_runtime, ClockSlot, Key, KeyPattern, Runtime, Shared,
+};
 
 use crate::entry::Entry;
 
@@ -54,6 +56,9 @@ impl<'a, K: Key + 'static, P: KeyPattern<K>> KeyMatcher for Pattern<'a, K, P> {
 /// The runtime's request cache.
 pub struct QueryClient {
     entries: RefCell<HashMap<u64, Slot>>,
+    /// The scheduler's clock, for stamping imperative writes (`set_data`) the
+    /// same way a flight stamps a landed value.
+    clock: ClockSlot,
 }
 
 impl Default for QueryClient {
@@ -63,10 +68,19 @@ impl Default for QueryClient {
 }
 
 impl QueryClient {
-    /// An empty cache.
+    /// An empty cache, on the system clock.
     pub fn new() -> Self {
         Self {
             entries: RefCell::new(HashMap::new()),
+            clock: ClockSlot::default(),
+        }
+    }
+
+    /// An empty cache on an injected clock.
+    pub fn with_clock(clock: ClockSlot) -> Self {
+        Self {
+            entries: RefCell::new(HashMap::new()),
+            clock,
         }
     }
 
@@ -184,12 +198,16 @@ impl QueryClient {
 
     /// Seeds an existing entry — an optimistic write, or a value that arrived
     /// over some other channel.
+    ///
+    /// The seed stamps the value as landed now, so the optimistic write reads
+    /// as fresh and is not immediately refetched over.
     pub fn set_data<K: Key + Send, T: Clone + 'static>(&self, key: &K, value: T) -> bool {
         match self.find::<K, T>(key) {
             Some(entry) => {
                 entry.data.set(Some(value));
                 entry.status.set(crate::status::QueryStatus::Success);
                 entry.error.set(None);
+                entry.updated_at.set(Some(self.clock.now()));
                 true
             }
             None => false,
@@ -221,5 +239,7 @@ fn slot_of<K: Key + Send, T: 'static>(key: &K) -> u64 {
 
 /// The runtime's cache.
 pub fn use_query_client() -> Shared<QueryClient> {
-    Shared::with(&use_runtime(), QueryClient::new)
+    let runtime = use_runtime();
+    let clock: ClockSlot = ClockSlot::clone(&clock_of(&runtime));
+    Shared::with(&runtime, move || QueryClient::with_clock(clock))
 }

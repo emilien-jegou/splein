@@ -8,7 +8,7 @@
 use crate::connection::{BusKind, DBusConnection};
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{Availability, Bridge, BridgeSender};
+use riode_toolkit_common::{Availability, Bridge, BridgeSender, HookError};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -34,6 +34,10 @@ pub enum ObjectEvent {
     Added(OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>),
     /// One object lost interfaces.
     Removed(OwnedObjectPath, Vec<String>),
+    /// One object's properties changed on one interface (a `PropertiesChanged`
+    /// relayed from the tree's namespace). Merged in, never a replace: the
+    /// changed map carries only the properties the daemon named.
+    Changed(OwnedObjectPath, String, HashMap<String, OwnedValue>),
     /// The daemon went away; the hook degrades to unavailable.
     Gone,
 }
@@ -134,6 +138,18 @@ fn apply_event(objects: Signal<ManagedObjects>, availability: Availability, even
             }
             objects.set(current);
         }
+        ObjectEvent::Changed(path, interface, changed) => {
+            // Merge per-interface/per-property: the change map carries only the
+            // properties the daemon named, so replacing here would drop every
+            // other interface and every unchanged property of the object.
+            let mut current = objects.get();
+            let object = current.entry(path.clone()).or_default();
+            let interface_map = object.entry(interface.clone()).or_default();
+            for (name, value) in changed {
+                interface_map.insert(name.clone(), value.clone());
+            }
+            objects.set(current);
+        }
         ObjectEvent::Gone => {
             // The daemon is gone; its objects are no longer valid.
             objects.set(ManagedObjects::new());
@@ -142,33 +158,54 @@ fn apply_event(objects: Signal<ManagedObjects>, availability: Availability, even
     }
 }
 
-/// The backend thread: GetManagedObjects, then the add/remove streams, forever.
-fn spawn_collector(
-    sender: BridgeSender<ObjectEvent>,
-    conn: DBusConnection,
-    destination: &str,
-    path: &str,
-) {
+/// The backend thread: wait for the daemon, subscribe, GetManagedObjects, then
+/// relay tree events for as long as the stream lives.
+fn spawn_collector(sender: BridgeSender<ObjectEvent>, conn: DBusConnection, destination: &str, path: &str) {
     let destination = destination.to_string();
     let path = path.to_string();
     thread::spawn(move || {
-        if conn.is_p2p() || conn.name_available(&destination).unwrap_or(false) {
-            collect_objects(&conn, &sender, &destination, &path);
-            collect_events(&conn, &sender, &destination, &path);
+        // A daemon that starts after the hook is picked up here; no daemon
+        // (or a dead connection) degrades the hook.
+        if !conn.wait_for_name(&destination) {
+            sender.emit(ObjectEvent::Gone);
+            return;
         }
+        // One rule, every tree event, registered before the initial
+        // GetManagedObjects: `InterfacesAdded`/`InterfacesRemoved` and the
+        // `PropertiesChanged` relay (the BlueZ gotcha — property updates ride
+        // `org.freedesktop.DBus.Properties` on each object's own path, not the
+        // object-manager signals) all queue on this stream, so nothing in the
+        // sync window is lost. Dispatch is by header member.
+        let Ok(stream) = events_stream(&conn, &destination, &path) else {
+            sender.emit(ObjectEvent::Gone);
+            return;
+        };
+        collect_objects(&conn, &sender, &destination, &path);
+        relay_events(&conn, &sender, &destination, stream);
+        // The stream ended: the daemon or the connection is gone.
         sender.emit(ObjectEvent::Gone);
     });
 }
 
-fn collect_objects(
-    conn: &DBusConnection,
-    sender: &BridgeSender<ObjectEvent>,
-    destination: &str,
-    path: &str,
-) {
-    let proxy = match manager_proxy(conn, destination, path) {
-        Ok(proxy) => proxy,
-        Err(_) => return,
+fn events_stream(conn: &DBusConnection, destination: &str, path: &str) -> Result<zbus::blocking::MessageIterator, HookError> {
+    let mut builder = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .path_namespace(path)
+        .expect("valid path");
+    // Match rules are a bus-daemon feature; on p2p the peer is the only
+    // possible sender, so the filter would be vacuous anyway.
+    if !conn.is_p2p() {
+        builder = builder.sender(destination).expect("valid sender");
+    }
+    zbus::blocking::MessageIterator::for_match_rule(builder.build(), conn.raw(), None).map_err(|e| {
+        tracing::warn!(target: "riode::toolkit", "event stream: {e}");
+        HookError::Backend(format!("event stream: {e}"))
+    })
+}
+
+fn collect_objects(conn: &DBusConnection, sender: &BridgeSender<ObjectEvent>, destination: &str, path: &str) {
+    let Ok(proxy) = manager_proxy(conn, destination, path) else {
+        return;
     };
     match proxy.call::<_, _, ManagedObjects>("GetManagedObjects", &()) {
         Ok(objects) => sender.emit(ObjectEvent::Sync(objects)),
@@ -176,102 +213,72 @@ fn collect_objects(
     }
 }
 
-fn collect_events(
-    conn: &DBusConnection,
-    sender: &BridgeSender<ObjectEvent>,
-    destination: &str,
-    path: &str,
-) {
-    let proxy = match manager_proxy(conn, destination, path) {
-        Ok(proxy) => proxy,
-        Err(_) => return,
-    };
-    for signal_name in ["InterfacesAdded", "InterfacesRemoved"] {
-        if forward_signal(&proxy, sender, signal_name).is_err() {
-            return;
-        }
-    }
-    // The BlueZ gotcha (quickshell handles it in their shared properties
-    // plumbing): property updates ride `org.freedesktop.DBus.Properties` on
-    // each object's own path, not the object-manager signals. One match rule
-    // over the tree's namespace picks them all up; changed properties merge
-    // exactly like an `InterfacesAdded` of the same shape.
-    let rule = zbus::MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .sender(destination)
-        .expect("valid sender")
-        .interface("org.freedesktop.DBus.Properties")
-        .expect("valid interface")
-        .member("PropertiesChanged")
-        .expect("valid member")
-        .path_namespace(path)
-        .expect("valid path")
-        .build();
-    let Ok(stream) = zbus::blocking::MessageIterator::for_match_rule(rule, conn.raw(), None) else {
-        return;
-    };
+fn relay_events(conn: &DBusConnection, sender: &BridgeSender<ObjectEvent>, destination: &str, stream: zbus::blocking::MessageIterator) {
     for message in stream {
+        // A malformed frame degrades one signal, never the watch: skip it.
         let Ok(message) = message else { continue };
-        if let Some(event) = parse_properties_changed(&message) {
+        let Some(member) = message.header().member().map(|m| m.to_string()) else { continue };
+        let event = match member.as_str() {
+            "InterfacesAdded" => parse_added(&message),
+            "InterfacesRemoved" => parse_removed(&message),
+            "PropertiesChanged" => parse_changed(conn, destination, &message),
+            _ => None, // another signal in the namespace; not ours to relay
+        };
+        if let Some(event) = event {
             sender.emit(event);
         }
     }
 }
 
-fn parse_properties_changed(message: &zbus::message::Message) -> Option<ObjectEvent> {
-    let (interface, changed, _invalidated): (String, HashMap<String, OwnedValue>, Vec<String>) =
-        message.body().deserialize().ok()?;
+fn parse_added(message: &zbus::message::Message) -> Option<ObjectEvent> {
+    // InterfacesAdded(o path, a{sa{sv}} interfaces) — full interface state.
+    let (path, interfaces) = message
+        .body()
+        .deserialize::<(OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>)>()
+        .ok()?;
+    Some(ObjectEvent::Added(path, interfaces))
+}
+
+fn parse_removed(message: &zbus::message::Message) -> Option<ObjectEvent> {
+    // InterfacesRemoved(o path, as interfaces)
+    let (path, interfaces) = message.body().deserialize::<(OwnedObjectPath, Vec<String>)>().ok()?;
+    Some(ObjectEvent::Removed(path, interfaces))
+}
+
+fn parse_changed(conn: &DBusConnection, destination: &str, message: &zbus::message::Message) -> Option<ObjectEvent> {
+    // PropertiesChanged(s interface, a{sv} changed_properties, as invalidated)
+    let (interface, mut changed, invalidated) = message
+        .body()
+        .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
+        .ok()?;
     let path = message.header().path()?.to_string();
-    (!changed.is_empty()).then(|| {
-        ObjectEvent::Added(
-            OwnedObjectPath::try_from(path).expect("valid path"),
-            HashMap::from([(interface, changed)]),
-        )
-    })
-}
-
-fn forward_signal(
-    proxy: &zbus::blocking::Proxy<'_>,
-    sender: &BridgeSender<ObjectEvent>,
-    signal_name: &str,
-) -> Result<(), ()> {
-    let stream = proxy.receive_signal(signal_name).map_err(|_| ())?;
-    for message in stream {
-        if let Some(event) = parse_object_event(signal_name, &message) {
-            sender.emit(event);
+    // Invalidated properties are re-read, never guessed: the spec withholds
+    // the value, so a stale reading must not survive in the tree.
+    for name in invalidated {
+        if let Some(value) = fetch_property(conn, destination, &path, &interface, &name) {
+            changed.insert(name, value);
         }
     }
-    Err(()) // the stream ended: the daemon is gone
-}
-
-fn parse_object_event(signal_name: &str, message: &zbus::message::Message) -> Option<ObjectEvent> {
-    let body = message.body();
-    match signal_name {
-        "InterfacesAdded" => {
-            let (path, interfaces): (OwnedObjectPath, _) = body.deserialize().ok()?;
-            Some(ObjectEvent::Added(path, interfaces))
-        }
-        "InterfacesRemoved" => {
-            let (path, interfaces): (OwnedObjectPath, Vec<String>) = body.deserialize().ok()?;
-            Some(ObjectEvent::Removed(path, interfaces))
-        }
-        _ => None,
+    if changed.is_empty() {
+        return None;
     }
+    let Ok(path) = OwnedObjectPath::try_from(path) else {
+        return None;
+    };
+    Some(ObjectEvent::Changed(path, interface, changed))
 }
 
-fn manager_proxy(
-    conn: &DBusConnection,
-    destination: &str,
-    path: &str,
-) -> Result<zbus::blocking::Proxy<'static>, riode_toolkit_common::HookError> {
-    zbus::blocking::Proxy::new_owned(
-        conn.raw().clone(),
-        destination.to_string(),
-        path.to_string(),
-        "org.freedesktop.DBus.ObjectManager".to_string(),
-    )
-    .map_err(|e| {
+/// Reads one property through `org.freedesktop.DBus.Properties.Get`.
+fn fetch_property(conn: &DBusConnection, destination: &str, path: &str, interface: &str, name: &str) -> Option<OwnedValue> {
+    let properties = "org.freedesktop.DBus.Properties".to_string();
+    let proxy = zbus::blocking::Proxy::new_owned(conn.raw().clone(), destination.to_string(), path.to_string(), properties).ok()?;
+    proxy.call::<_, _, OwnedValue>("Get", &(interface, name)).ok()
+}
+
+fn manager_proxy(conn: &DBusConnection, destination: &str, path: &str) -> Result<zbus::blocking::Proxy<'static>, HookError> {
+    let manager = "org.freedesktop.DBus.ObjectManager".to_string();
+    zbus::blocking::Proxy::new_owned(conn.raw().clone(), destination.to_string(), path.to_string(), manager).map_err(|e| {
         tracing::warn!(target: "riode::toolkit", "object manager proxy: {e}");
-        riode_toolkit_common::HookError::Backend(format!("object manager proxy: {e}"))
+        HookError::Backend(format!("object manager proxy: {e}"))
     })
 }

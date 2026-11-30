@@ -36,3 +36,32 @@ fn a_gone_bus_degrades_and_empties_the_head() {
     assert!(!players.availability().available().get());
     assert!(players.players().get().is_empty());
 }
+
+#[test]
+fn a_reordered_listing_is_not_churn() {
+    let (_rt, _ambient, players) = detached_players();
+    players.handle(&[
+        "org.mpris.MediaPlayer2.a".to_string(),
+        "org.mpris.MediaPlayer2.b".to_string(),
+    ]);
+    let before: Vec<String> =
+        players.players().get().iter().map(|p| p.name().to_string()).collect();
+    // ListNames order is arbitrary; the same SET must keep the state.
+    players.handle(&[
+        "org.mpris.MediaPlayer2.b".to_string(),
+        "org.mpris.MediaPlayer2.a".to_string(),
+    ]);
+    let after: Vec<String> =
+        players.players().get().iter().map(|p| p.name().to_string()).collect();
+    assert_eq!(after, before);
+}
+
+#[test]
+fn a_failing_listing_keeps_the_players() {
+    // The watcher skips a failed ListNames tick — it never becomes an empty
+    // listing — so a hiccup leaves the head untouched (idempotent re-apply).
+    let (_rt, _ambient, players) = detached_players();
+    players.handle(&["org.mpris.MediaPlayer2.a".to_string()]);
+    players.handle(&["org.mpris.MediaPlayer2.a".to_string()]);
+    assert_eq!(players.players().get().len(), 1);
+}

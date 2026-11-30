@@ -54,7 +54,8 @@ fn read_profile(
         "org.freedesktop.NetworkManager.Settings.Connection",
     )
     .ok()?;
-    let settings: zbus::zvariant::OwnedValue = proxy.get_property("Settings").ok()?;
+    let settings: zbus::zvariant::OwnedValue =
+        proxy.call("GetSettings", &()).ok()?;
     let settings = zbus::zvariant::Dict::try_from(zbus::zvariant::Value::from(settings)).ok()?;
     let connection =
         settings.get::<&str, &zbus::zvariant::Dict>(&"connection").ok().flatten()?;
@@ -75,7 +76,7 @@ fn read_profile(
 /// the bridge (the caller re-fetches after the delete).
 #[instrument(skip_all, fields(profile = path))]
 pub(crate) fn forget(path: String) {
-    crate::wifi::with_wifi_device(&path, move |proxy| {
+    crate::wifi::with_dbus_object(&path, "org.freedesktop.NetworkManager.Settings.Connection", move |proxy| {
         proxy
             .call::<&str, _, ()>("DeleteConnection", &())
             .ok();

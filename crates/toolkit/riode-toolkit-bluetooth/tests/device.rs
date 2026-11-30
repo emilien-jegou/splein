@@ -16,13 +16,23 @@ fn tree_with_device(entries: &[(&str, Value)]) -> (Rc<RefCell<ReactiveRuntime>>,
     let ambient = ambient_guard(&runtime);
     let objects = ObjectManager::detached(Rc::clone(&runtime));
     let mut device = std::collections::HashMap::new();
+    let mut battery = std::collections::HashMap::new();
     device.insert("Name".to_string(), owned(Value::from("Headphones")));
     for (key, value) in entries {
-        device.insert(key.to_string(), owned(value.clone()));
+        // BlueZ publishes Percentage on org.bluez.Battery1, everything else on
+        // Device1.
+        if *key == "Percentage" {
+            battery.insert(key.to_string(), owned(value.clone()));
+        } else {
+            device.insert(key.to_string(), owned(value.clone()));
+        }
     }
     let mut tree = ManagedObjects::new();
     let mut interfaces = std::collections::HashMap::new();
     interfaces.insert("org.bluez.Device1".to_string(), device);
+    if !battery.is_empty() {
+        interfaces.insert("org.bluez.Battery1".to_string(), battery);
+    }
     tree.insert(
         OwnedObjectPath::try_from("/org/bluez/hci0/dev_0").expect("path"),
         interfaces,

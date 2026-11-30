@@ -137,9 +137,13 @@ impl Power {
                     .set(paths.iter().map(|p| self.device_for(p)).collect());
             }
             PowerEvent::DeviceAdded(path) => {
-                let mut devices = self.batteries.get();
-                devices.push(self.device_for(path));
-                self.batteries.set(devices);
+                // Replace-or-push: the initial enumeration and the add signal
+                // race, so a path can arrive twice (never duplicate a widget).
+                let device = self.device_for(path);
+                self.batteries.update(|devices| {
+                    devices.retain(|d| d.path() != path);
+                    devices.push(device);
+                });
             }
             PowerEvent::DeviceRemoved(path) => {
                 self.device_groups.borrow_mut().remove(path);

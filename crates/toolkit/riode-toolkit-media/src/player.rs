@@ -10,6 +10,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
+/// The object path MPRIS players serve.
+pub(crate) const PLAYER_PATH: &str = "/org/mpris/MediaPlayer2";
+/// The player control interface (playback state, verbs).
+pub(crate) const PLAYER_INTERFACE: &str = "org.mpris.MediaPlayer2.Player";
+/// The root interface (Identity, DesktopEntry).
+pub(crate) const ROOT_INTERFACE: &str = "org.mpris.MediaPlayer2";
+
 /// An MPRIS player (one `org.mpris.MediaPlayer2.*` name) as reactive state.
 /// Accessors are `Computed`s over the property group; commands run as
 /// one-shot calls — the confirmed state arrives through the property updates.
@@ -18,6 +25,8 @@ pub struct MprisPlayer {
     /// The bus name — identity (`org.mpris.MediaPlayer2.spotify`).
     name: String,
     group: PropertyGroup,
+    /// The root `org.mpris.MediaPlayer2` interface (Identity, DesktopEntry).
+    root: PropertyGroup,
     volume: Computed<f64>,
     status: Computed<PlaybackStatus>,
     loop_status: Computed<LoopStatus>,
@@ -33,14 +42,31 @@ fn track_meta(map: &HashMap<String, zbus::zvariant::OwnedValue>) -> TrackMeta {
         map.get(key)
             .and_then(|value| <String>::try_from(value.clone()).ok())
     };
+    // xesam:artist is an ARRAY of strings on the wire; a lone string is the
+    // common players' shortcut — accept both.
+    let artist = map.get("xesam:artist").and_then(|value| {
+        if let Ok(artists) = <Vec<String>>::try_from(value.clone()) {
+            Some(artists.join(", "))
+        } else {
+            text("xesam:artist")
+        }
+    });
+    // mpris:trackid is an object path (`o`) on the wire; some players send a
+    // plain string instead — accept both.
+    let track_id = map.get("mpris:trackid").and_then(|value| {
+        <zbus::zvariant::OwnedObjectPath>::try_from(value.clone())
+            .map(|path| path.to_string())
+            .or_else(|_| <String>::try_from(value.clone()))
+            .ok()
+    });
     let length = map.get("mpris:length").and_then(|value| <i64>::try_from(value.clone()).ok());
     TrackMeta {
         title: text("xesam:title"),
-        artist: text("xesam:artist"),
+        artist,
         album: text("xesam:album"),
         length: length.map(|micros| Duration::from_micros(micros.max(0) as u64)),
         art_url: text("mpris:artUrl"),
-        track_id: text("mpris:trackid"),
+        track_id,
     }
 }
 
@@ -68,7 +94,12 @@ where
 
 impl MprisPlayer {
     /// A player handle over one MPRIS bus name. Not constructed directly; see [`MediaPlayers`].
-    pub fn new(runtime: Rc<RefCell<ReactiveRuntime>>, name: String, group: PropertyGroup) -> Self {
+    pub fn new(
+        runtime: Rc<RefCell<ReactiveRuntime>>,
+        name: String,
+        group: PropertyGroup,
+        root: PropertyGroup,
+    ) -> Self {
         let metadata_group = group.clone();
         let metadata = Computed::new(Rc::clone(&runtime), move || {
             metadata_group
@@ -80,6 +111,7 @@ impl MprisPlayer {
         Self {
             name,
             group: group.clone(),
+            root: root.clone(),
             volume: mapped(&runtime, &group, "Volume", |volume: f64| volume.clamp(0.0, 1.0)),
             status: mapped(&runtime, &group, "PlaybackStatus", |wire: String| PlaybackStatus::from_wire(&wire)),
             loop_status: mapped(&runtime, &group, "LoopStatus", |wire: String| LoopStatus::from_wire(&wire)),
@@ -102,12 +134,12 @@ impl MprisPlayer {
 
     /// The player's own name ("Spotify", "mpv").
     pub fn identity(&self) -> Computed<String> {
-        self.string_property("Identity")
+        self.root_string("Identity")
     }
 
     /// The desktop entry, for icon lookups.
     pub fn desktop_entry(&self) -> Computed<String> {
-        self.string_property("DesktopEntry")
+        self.root_string("DesktopEntry")
     }
 
     /// The playback status.
@@ -142,27 +174,27 @@ impl MprisPlayer {
         self.flag("CanControl")
     }
 
-    /// The value as reactive state: `bool`.
+    /// Whether the player can currently play.
     pub fn can_play(&self) -> Computed<bool> {
         self.flag("CanPlay")
     }
 
-    /// The value as reactive state: `bool`.
+    /// Whether the player can currently pause.
     pub fn can_pause(&self) -> Computed<bool> {
         self.flag("CanPause")
     }
 
-    /// The value as reactive state: `bool`.
+    /// Whether seeking within the track is supported.
     pub fn can_seek(&self) -> Computed<bool> {
         self.flag("CanSeek")
     }
 
-    /// The value as reactive state: `bool`.
+    /// Whether the player can skip to the next track.
     pub fn can_go_next(&self) -> Computed<bool> {
         self.flag("CanGoNext")
     }
 
-    /// The value as reactive state: `bool`.
+    /// Whether the player can skip to the previous track.
     pub fn can_go_previous(&self) -> Computed<bool> {
         self.flag("CanGoPrevious")
     }
@@ -223,17 +255,17 @@ impl MprisPlayer {
         });
     }
 
+    fn root_string(&self, name: &'static str) -> Computed<String> {
+        let root = self.root.clone();
+        Computed::new(self.root.properties().runtime(), move || {
+            root.get::<String>(name).unwrap_or_default()
+        })
+    }
+
     fn flag(&self, flag: &'static str) -> Computed<bool> {
         let group = self.group.clone();
         Computed::new(self.group.properties().runtime(), move || {
             group.get::<bool>(flag).unwrap_or(false)
-        })
-    }
-
-    fn string_property(&self, name: &'static str) -> Computed<String> {
-        let group = self.group.clone();
-        Computed::new(self.group.properties().runtime(), move || {
-            group.get::<String>(name).unwrap_or_default()
         })
     }
 

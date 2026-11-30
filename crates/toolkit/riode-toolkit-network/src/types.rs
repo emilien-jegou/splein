@@ -37,13 +37,17 @@ pub enum DeviceState {
 }
 
 impl DeviceState {
-    /// Parses the wire representation into this value; unrecognized values fall back to the documented default.
+    /// Parses the wire representation (nm-dbus-types `NMDeviceState`:
+    /// 10 unmanaged, 20 unavailable, 30 disconnected, 40..=90 the connecting
+    /// walk, 100 activated, 110 deactivating, 120 failed); unrecognized values
+    /// fall back to the documented default.
     pub fn from_wire(wire: u32) -> Self {
         match wire {
-            1..=30 => Self::Connecting,
+            30 => Self::Disconnected,
+            40..=90 => Self::Connecting,
             100 => Self::Connected,
-            40..=90 => Self::Disconnecting,
-            110..=130 => Self::Disconnected,
+            110 => Self::Disconnecting,
+            120..=130 => Self::Disconnected,
             _ => Self::Unknown,
         }
     }

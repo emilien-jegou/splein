@@ -75,7 +75,6 @@ fn an_exchange_lands_with_its_status_headers_and_body() {
 #[test]
 fn a_query_value_that_would_change_the_meaning_is_escaped() {
     let address = serve(1, 200, r#"{"ok":true}"#);
-    let http = client(&format!("http://{address}"));
     let url = Url::parse(&format!("http://{address}")).expect("url");
 
     let mut url = url;
@@ -128,4 +127,27 @@ fn a_malformed_url_is_an_error_before_any_socket() {
     let good = Url::parse("http://example.com:8080/a/b?q=1").expect("url");
     assert_eq!(good.effective_port(), 8080);
     assert_eq!(good.target(), "/a/b?q=1");
+}
+
+#[test]
+fn an_ipv6_literal_resolves_bracket_free() {
+    // The host is stored bracket-free (std's resolver rejects brackets) but the
+    // `Host` header re-brackets per RFC 3986.
+    let url = Url::parse("http://[::1]:8080/x").expect("url");
+    assert_eq!(url.host, "::1");
+    assert_eq!(url.effective_port(), 8080);
+    assert_eq!(url.authority(), "[::1]:8080");
+    assert_eq!(url.resolve("/y").expect("resolve").authority(), "[::1]:8080");
+
+    let no_port = Url::parse("http://[fe80::1]/").expect("url");
+    assert_eq!(no_port.host, "fe80::1");
+    assert_eq!(no_port.authority(), "[fe80::1]");
+    assert_eq!(no_port.effective_port(), 80);
+}
+
+#[test]
+fn a_bare_ipv6_host_is_rejected_rather_than_mis_split() {
+    // `::1` split on its last colon would read as host `::`, port 1.
+    let failure = Url::parse("http://::1/x").expect_err("ambiguous bare ipv6");
+    assert!(failure.to_string().contains("brackets"), "{failure:?}");
 }

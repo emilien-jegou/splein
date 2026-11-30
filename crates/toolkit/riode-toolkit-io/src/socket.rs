@@ -9,8 +9,10 @@ use std::path::PathBuf;
 use std::os::unix::net::UnixListener;
 use std::os::unix::net::UnixStream;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 /// A connected unix stream client as reactive state.
 #[derive(Clone)]
@@ -27,11 +29,17 @@ pub struct Socket {
 
 enum SocketEvent {
     Line(String),
+    Connected,
+    Failed,
     Closed,
 }
 
 impl Socket {
     /// Connects to `path` on a backend thread; received lines land live.
+    ///
+    /// The connect itself never touches the reactive thread: a stalled peer
+    /// must not freeze the shell. Until the `Connected` event is pumped, `send`
+    /// silently drops (the same no-while-unavailable contract as every hook).
     pub fn connect(runtime: Rc<RefCell<ReactiveRuntime>>, path: impl Into<String>) -> Self {
         let path = path.into();
         let (bridge, sender) = Bridge::channel();
@@ -48,7 +56,12 @@ impl Socket {
                     received.push(line.clone());
                     lines.set(received);
                 }
-                SocketEvent::Closed => {
+                SocketEvent::Connected => {
+                    connected.set(true);
+                    availability.set_available(true);
+                    availability.set_ready(true);
+                }
+                SocketEvent::Failed | SocketEvent::Closed => {
                     connected.set(false);
                     availability.set_available(false);
                 }
@@ -56,27 +69,30 @@ impl Socket {
         };
         bridge.on_event(apply);
 
-        match UnixStream::connect(&path) {
-            Ok(stream) => {
-                match stream.try_clone() {
-                    Ok(write_half) => {
-                        *writer.lock().expect("socket writer lock") = Some(write_half);
-                    }
-                    Err(error) => {
-                        tracing::warn!(target: "riode::toolkit", "clone stream: {error}");
-                    }
+        let connect_path = path.clone();
+        let connect_writer = Arc::clone(&writer);
+        thread::spawn(move || {
+            let stream = match UnixStream::connect(&connect_path) {
+                Ok(stream) => stream,
+                Err(error) => {
+                    tracing::warn!(target: "riode::toolkit", "connect {connect_path}: {error}");
+                    sender.emit(SocketEvent::Failed);
+                    return;
                 }
-                let read_half = stream;
-                spawn_reader(sender, read_half);
-                connected.set(true);
-                availability.set_available(true);
-                availability.set_ready(true);
+            };
+            match stream.try_clone() {
+                Ok(write_half) => {
+                    *connect_writer.lock().expect("socket writer lock") = Some(write_half);
+                }
+                Err(error) => {
+                    tracing::warn!(target: "riode::toolkit", "clone stream: {error}");
+                }
             }
-            Err(error) => {
-                tracing::warn!(target: "riode::toolkit", "connect {path}: {error}");
-                availability.set_available(false);
-            }
-        }
+            // The reader is spawned after the connect lands, so the bridge
+            // delivers `Connected` before any line it reads.
+            sender.emit(SocketEvent::Connected);
+            spawn_reader(sender, stream);
+        });
         Self {
             lines,
             connected,
@@ -231,21 +247,46 @@ impl Drop for SocketServer {
 }
 
 fn accept_loop(sender: BridgeSender<ServerEvent>, listener: Arc<Mutex<Option<UnixListener>>>) {
-    let listener_handle = listener.lock().expect("listener lock").take();
-    let Some(listener_handle) = listener_handle else {
+    // Non-blocking + short laps: `Drop` closes the listener through the same
+    // shared handle, and this loop notices on its next lap instead of parking
+    // in `accept` with the lock held.
+    let ok = listener
+        .lock()
+        .expect("listener lock")
+        .as_ref()
+        .map(|l| l.set_nonblocking(true).is_ok())
+        .unwrap_or(false);
+    if !ok {
         return;
-    };
-    for (conn_id, stream) in listener_handle.incoming().flatten().enumerate() {
-        let sender = sender.clone();
-        let conn_id = conn_id as u64;
-        thread::spawn(move || {
-            for line in BufReader::new(stream).lines() {
-                match line {
-                    Ok(line) => sender.emit(ServerEvent::Line { conn: conn_id, line }),
-                    Err(_) => break,
-                }
+    }
+    static NEXT_CONN: AtomicU64 = AtomicU64::new(0);
+    loop {
+        let stream = {
+            let mut guard = listener.lock().expect("listener lock");
+            match guard.as_mut() {
+                Some(l) => match l.accept() {
+                    Ok((stream, _)) => Some(stream),
+                    // No connection waiting; or the handle is gone (dropped).
+                    Err(_) => None,
+                },
+                None => return, // dropped: the server is closed
             }
-            sender.emit(ServerEvent::Closed);
-        });
+        };
+        match stream {
+            Some(stream) => {
+                let sender = sender.clone();
+                let conn_id = NEXT_CONN.fetch_add(1, Ordering::Relaxed);
+                thread::spawn(move || {
+                    for line in BufReader::new(stream).lines() {
+                        match line {
+                            Ok(line) => sender.emit(ServerEvent::Line { conn: conn_id, line }),
+                            Err(_) => break,
+                        }
+                    }
+                    sender.emit(ServerEvent::Closed);
+                });
+            }
+            None => thread::sleep(Duration::from_millis(50)),
+        }
     }
 }

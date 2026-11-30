@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use riode_core::reactive::hooks::Cx;
 use riode_core::reactive::{ambient_guard, pump_tasks, ReactiveRuntime};
-use riode_toolkit_common::{pump_all, HookError, Runtime};
-use riode_toolkit_query::{use_query, QueryStatus};
+use riode_toolkit_common::{pump_all, Exact, HookError, Runtime};
+use riode_toolkit_query::{use_query, use_query_client, QueryStatus};
 
 fn harness() -> (Rc<RefCell<ReactiveRuntime>>, impl Drop) {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
@@ -169,5 +169,53 @@ fn an_error_is_a_value_and_the_previous_data_survives_it() {
         query.data.get(),
         Some(7),
         "a failed refetch keeps the last good value: the screen must not blank"
+    );
+}
+
+#[test]
+fn an_invalidation_reaches_the_stale_projection_without_a_rebuild() {
+    let (runtime, _ambient) = harness();
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let query = cx.enter_keyed("status", || {
+        use_query("invited")
+            .fetch(|_key, _cancel| Ok(1u32))
+            .stale_after(Duration::from_secs(60))
+            .call()
+    });
+    settle(&runtime, || query.status.get() == QueryStatus::Success);
+    assert!(!query.stale.get(), "a landed value is fresh");
+
+    let client = cx.enter_keyed("devtools", use_query_client);
+    assert_eq!(client.invalidate(&Exact("invited")), 1);
+    assert!(
+        query.stale.get(),
+        "invalidation is observed by every reader, without a rebuild"
+    );
+
+    query.refetch();
+    settle(&runtime, || !query.stale.get());
+    assert_eq!(query.data.get(), Some(1));
+}
+
+#[test]
+fn a_seeded_value_reads_as_fresh() {
+    let (runtime, _ambient) = harness();
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let query = cx.enter_keyed("status", || {
+        use_query("seeded")
+            .fetch(|_key, _cancel| Ok(1u32))
+            .stale_after(Duration::from_secs(60))
+            .call()
+    });
+    settle(&runtime, || query.status.get() == QueryStatus::Success);
+
+    let client = cx.enter_keyed("devtools", use_query_client);
+    assert!(client.set_data(&"seeded", 42u32));
+    assert_eq!(query.data.get(), Some(42));
+    assert!(
+        !query.stale.get(),
+        "an optimistic write is stamped as landed, not as stale"
     );
 }

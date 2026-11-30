@@ -47,7 +47,12 @@ impl PortalSettings {
     /// Applies one portal event. Runs on the reactive thread.
     pub fn handle(&self, event: &XdgEvent) {
         match event {
-            XdgEvent::Appearance(appearance) => self.appearance.set(appearance.clone()),
+            // The initial sync landed: the portal is present and usable.
+            XdgEvent::Appearance(appearance) => {
+                self.appearance.set(appearance.clone());
+                self.available.set_available(true);
+                self.available.set_ready(true);
+            }
             XdgEvent::SettingChanged {
                 namespace,
                 key,
@@ -150,4 +155,28 @@ pub fn watch_settings(
         });
     }
     sender.emit(XdgEvent::Gone);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use riode_core::reactive::ambient_guard;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    /// Regression: the initial sync set the appearance but never the
+    /// availability head, so a working portal still read as unavailable.
+    #[test]
+    fn the_first_synced_appearance_marks_the_portal_available() {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        let _ambient = ambient_guard(&runtime);
+        let portal = PortalSettings::new(runtime);
+        assert!(!portal.available().available().get());
+        portal.handle(&XdgEvent::Appearance(Appearance::default()));
+        assert!(portal.available().available().get());
+        assert!(portal.available().ready().get());
+        // and the portal going away degrades the head again
+        portal.handle(&XdgEvent::Gone);
+        assert!(!portal.available().available().get());
+    }
 }

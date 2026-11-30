@@ -28,6 +28,8 @@ pub(crate) struct Flight<K: Key + Send, T: Clone + Send + 'static> {
     pub(crate) key: K,
     pub(crate) schedule: Vec<Duration>,
     pub(crate) cancel_slot: Rc<RefCell<Option<Canceller>>>,
+    /// Which run this call site is on. See [`Query::cancel`].
+    pub(crate) generation: Rc<RefCell<u64>>,
     pub(crate) data: Signal<Option<T>>,
     pub(crate) status: Signal<QueryStatus>,
     pub(crate) fetching: Signal<bool>,
@@ -47,6 +49,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> Flight<K, T> {
         let key = self.key.clone();
         let schedule = self.schedule.clone();
         let cancel_slot = Rc::clone(&self.cancel_slot);
+        let generation = Rc::clone(&self.generation);
         let data = self.data;
         let status = self.status;
         let fetching = self.fetching;
@@ -57,6 +60,11 @@ impl<K: Key + Send, T: Clone + Send + 'static> Flight<K, T> {
             if fetching.get() {
                 return;
             }
+            let run_id = {
+                let mut generation = generation.borrow_mut();
+                *generation += 1;
+                *generation
+            };
             let (token, canceller) = cancel::channel();
             *cancel_slot.borrow_mut() = Some(canceller);
             fetching.set(true);
@@ -65,6 +73,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> Flight<K, T> {
             }
 
             let apply_slot = Rc::clone(&cancel_slot);
+            let apply_generation = Rc::clone(&generation);
             let apply_clock = clock.clone();
             let work_fetch = Arc::clone(&fetch);
             let work_key = key.clone();
@@ -74,6 +83,13 @@ impl<K: Key + Send, T: Clone + Send + 'static> Flight<K, T> {
                 &runtime,
                 move || run(work_fetch, work_key, work_token, work_schedule),
                 move |outcome: HookResult<T>| {
+                    // A cancelled or superseded run must not publish. Its token
+                    // fired, but a body blocked in a call may never have looked:
+                    // writing here would clobber the newer run's value, or the
+                    // `Idle` a cancel just wrote.
+                    if *apply_generation.borrow() != run_id {
+                        return;
+                    }
                     *apply_slot.borrow_mut() = None;
                     fetching.set(false);
                     match outcome {

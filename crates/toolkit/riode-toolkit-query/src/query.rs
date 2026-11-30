@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use riode_core::reactive::computed::Computed;
 use riode_core::reactive::hooks::{use_effect, use_signal, Teardown};
 use riode_core::reactive::signal::Signal;
 use riode_toolkit_common::{
@@ -104,7 +105,18 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
             );
         }
 
-        let stale = use_signal(false);
+        // Derived, not a stored flag: invalidation writes `updated_at` from
+        // wherever it runs, and a `Computed` over it is how every call site
+        // observes that without the client knowing its readers.
+        let stale = {
+            let updated_at = entry.updated_at;
+            let clock = clock.clone();
+            let window = entry.stale_after;
+            Computed::new(Rc::clone(&runtime), move || match updated_at.get() {
+                None => true,
+                Some(at) => clock.elapsed_since(at) > window,
+            })
+        };
         // The value this call site last saw. Kept *here* rather than written
         // into the entry: an entry is shared by key, so publishing the previous
         // key's value through it would show key A's data to every reader of key
@@ -125,8 +137,13 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
         if self.keep_previous {
             let previous = Rc::clone(&previous);
             use_effect(move || {
+                // Only a value that actually landed is worth carrying. This runs
+                // eagerly on the rebuild that a new key causes, so writing `None`
+                // here would blank the fallback on the very frame it is for.
                 let value = data.get();
-                *previous.borrow_mut() = value;
+                if value.is_some() {
+                    *previous.borrow_mut() = value;
+                }
                 Box::new(|| {}) as Teardown
             });
         }
@@ -134,6 +151,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
         // Recalled, not reallocated: a rebuild between a fetch and a cancel must
         // find the live canceller, or `cancel` silently cancels nothing.
         let cancel_slot: Rc<RefCell<Option<Canceller>>> = use_cell(|| None);
+        let generation: Rc<RefCell<u64>> = use_cell(|| 0u64);
         let flight = Flight {
             runtime: Rc::clone(&runtime),
             clock: clock.clone(),
@@ -141,6 +159,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
             key: self.key.clone(),
             schedule: self.retry.schedule(),
             cancel_slot: Rc::clone(&cancel_slot),
+            generation: Rc::clone(&generation),
             data,
             status,
             fetching,
@@ -150,9 +169,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
         let fire = flight.arm();
 
         let enabled = self.enabled.as_ref().map(|gate| gate()).unwrap_or(true);
-        let is_stale = entry.is_stale(clock.now());
-        stale.set(is_stale);
-        if enabled && is_stale {
+        if enabled && entry.is_stale(clock.now()) {
             (fire)();
         }
 
@@ -166,6 +183,7 @@ impl<K: Key + Send, T: Clone + Send + 'static> UseQueryCall<K, T> {
             updated_at,
             fire,
             cancel_slot,
+            generation,
         }
     }
 }
@@ -182,14 +200,18 @@ pub struct Query<T: Clone + 'static> {
     pub status: Signal<QueryStatus>,
     /// Whether a fetch is in flight.
     pub fetching: Signal<bool>,
-    /// Whether the value is older than `stale_after` (or was invalidated).
-    pub stale: Signal<bool>,
+    /// Whether the value is older than `stale_after`, or was invalidated.
+    ///
+    /// Derived over `updated_at`: an invalidation flips this to `true` for
+    /// every reader without a rebuild, and a landed fetch flips it back.
+    pub stale: Computed<bool>,
     /// The last failure.
     pub error: Signal<Option<HookError>>,
     /// When the current value landed.
     pub updated_at: Signal<Option<Instant>>,
     fire: Rc<dyn Fn()>,
     cancel_slot: Rc<RefCell<Option<Canceller>>>,
+    generation: Rc<RefCell<u64>>,
 }
 
 impl<T: Clone + 'static> Query<T> {
@@ -199,10 +221,23 @@ impl<T: Clone + 'static> Query<T> {
     }
 
     /// Abandons the in-flight fetch, leaving the value on hand.
+    ///
+    /// The generation is bumped first and `fetching` cleared immediately: a
+    /// fetch body blocked in a call does not poll its token, so waiting for the
+    /// apply step would leave `fetching == true` and make the next `refetch`
+    /// return early as "already fetching" — a cancel that cancels the future
+    /// too.
     pub fn cancel(&self) {
+        *self.generation.borrow_mut() += 1;
         if let Some(canceller) = self.cancel_slot.borrow_mut().take() {
             canceller.cancel();
         }
+        self.fetching.set(false);
+        self.status.set(if self.data.get().is_some() {
+            QueryStatus::Success
+        } else {
+            QueryStatus::Idle
+        });
     }
 
     /// A projection that only wakes its readers when `equality` says it changed.

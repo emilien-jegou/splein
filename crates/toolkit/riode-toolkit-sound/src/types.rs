@@ -34,7 +34,7 @@ impl NodeKind {
     /// The video media-class bit.
     pub const VIDEO_SINK: Self = Self(Self::VIDEO.0 | Self::SINK.0);
 
-    Whether this mask includes `other`.
+    /// Whether this mask includes `other`.
     pub fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0
     }

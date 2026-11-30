@@ -3,8 +3,10 @@
 use crate::types::{AuthRequest, PolkitEvent, PolkitIdentity};
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use riode_toolkit_auth::{PamConversation, PamResult};
+use std::cell::Cell;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::mpsc::Sender;
 
 /// The per-request conversation head, modelled on quickshell's `AuthFlow`.
 /// The PAM conversation underneath restarts on failure (the quickshell rule:
@@ -35,6 +37,13 @@ pub struct AuthFlow {
     failed: Signal<bool>,
     /// The PAM conversation driving the session.
     pub(crate) pam: PamConversation,
+    /// Set while an identity switch aborts and restarts the session: the
+    /// resulting `Aborted` result must not be read as a user cancellation.
+    /// Shared across clones (the watchers hold a clone of the head).
+    switching: Rc<Cell<bool>>,
+    /// The agent backend's channel: a successful cookie is handed back so the
+    /// backend can report `AuthenticationAgentResponse2` to the authority.
+    authority_tx: RefCell<Option<Sender<PolkitEvent>>>,
 }
 
 impl AuthFlow {
@@ -57,13 +66,15 @@ impl AuthFlow {
             is_cancelled: fresh(&runtime),
             failed: fresh(&runtime),
             pam,
+            switching: Rc::new(Cell::new(false)),
+            authority_tx: RefCell::new(None),
         };
         // Route the PAM conversation's own signals into the flow surface.
         {
             let head = flow.clone();
             flow.pam.message().watch(move |message| {
                 if let Some(message) = message {
-                    head.on_pam_message(&message);
+                    head.on_pam_message(message);
                 }
             });
         }
@@ -102,8 +113,10 @@ impl AuthFlow {
             return;
         }
         self.selected.set(index);
+        self.switching.set(true);
         self.pam.abort();
         self.start_session();
+        self.switching.set(false);
     }
 
     /// Whether the conversation is waiting for user input.
@@ -156,7 +169,14 @@ impl AuthFlow {
     pub fn handle(&self, event: &PolkitEvent) {
         match event {
             PolkitEvent::Begin(request) => self.begin(request.clone()),
-            PolkitEvent::Cancel(_) => self.cancel(),
+            // Only the cookie the authority began may cancel this flow; other
+            // requests' cancels are not ours.
+            PolkitEvent::Cancel(cookie) => {
+                if self.request.get().as_ref().is_some_and(|r| r.cookie == *cookie) {
+                    self.cancel();
+                }
+            }
+            PolkitEvent::Authenticated { .. } => {} // flow→backend direction
         }
     }
 
@@ -167,7 +187,15 @@ impl AuthFlow {
         self.is_successful.set(false);
         self.is_cancelled.set(false);
         self.failed.set(false);
+        self.supplementary.set(String::new());
+        self.supplementary_is_error.set(false);
         self.start_session();
+    }
+
+    /// Hands the finished cookie to the agent backend (which reports
+    /// `AuthenticationAgentResponse2`). No-op without a backend channel.
+    pub fn on_authority_events(&self, tx: Sender<PolkitEvent>) {
+        *self.authority_tx.borrow_mut() = Some(tx);
     }
 
     fn start_session(&self) {
@@ -176,10 +204,20 @@ impl AuthFlow {
     }
 
     /// The user name and PAM config for the selected identity. PolKit's
-    /// default is the `polkit-1` PAM stack for the requesting user.
+    /// default is the `polkit-1` PAM stack for the requesting user; only
+    /// user identities can authenticate over PAM, so a group (or an
+    /// unresolvable numeric id) falls back to the first user offered.
     fn session_config(&self) -> (String, String) {
-        match self.selected_identity() {
-            Some(identity) => (identity.id, "polkit-1".to_string()),
+        let identity = self
+            .selected_identity()
+            .and_then(|i| i.pam_user())
+                        .or_else(|| {
+                self.request.get().and_then(|request| {
+                    request.identities.iter().find_map(|i| i.pam_user())
+                })
+            });
+        match identity {
+            Some(user) => (user, "polkit-1".to_string()),
             None => ("root".to_string(), "polkit-1".to_string()),
         }
     }
@@ -203,12 +241,22 @@ impl AuthFlow {
             PamResult::Success => {
                 self.is_completed.set(true);
                 self.is_successful.set(true);
+                // Report to the authority: it waits on the cookie.
+                if let Some(request) = self.request.get() {
+                    if let Some(tx) = self.authority_tx.borrow().as_ref() {
+                        tx.send(PolkitEvent::Authenticated { cookie: request.cookie })
+                            .ok();
+                    }
+                }
             }
             PamResult::AuthFailed | PamResult::MaxTries => {
                 self.failed.set(true);
                 self.response_required.set(false);
                 self.start_session();
             }
+            // An identity switch aborts and restarts the session itself;
+            // that abort is not a cancellation.
+            PamResult::Aborted if self.switching.get() => {}
             PamResult::Aborted => self.cancel(),
             PamResult::StartFailed | PamResult::PamError => {
                 self.failed.set(true);

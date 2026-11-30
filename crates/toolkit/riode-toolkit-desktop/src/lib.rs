@@ -13,6 +13,7 @@ use riode_toolkit_common::Bridge;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -42,6 +43,10 @@ pub fn use_desktop_entries_at(
     };
     bridge.on_event(apply);
     let locale = locale.to_string();
+    // The poller's lease: it exits when the last handle drops, so a head a
+    // component threw away stops scanning instead of polling for the process's
+    // whole life.
+    let lease = Arc::clone(&head.live);
     thread::Builder::new()
         .name("riode-desktop-entries".into())
         .spawn(move || {
@@ -53,6 +58,9 @@ pub fn use_desktop_entries_at(
                     sender.emit(DesktopEvent::Synced(entries));
                 }
                 thread::sleep(POLL_INTERVAL);
+                if Arc::strong_count(&lease) == 1 {
+                    return;
+                }
             }
         })
         .expect("spawn desktop entries backend");

@@ -73,14 +73,13 @@ pub(crate) fn session_connection() -> Option<DBusConnection> {
         .clone()
 }
 
-/// The watcher conversation on a backend thread. Blocks forever while the
-/// watcher lives; exits (emitting `Gone`) when it cannot serve us.
+/// Backoff before retrying a watcher that went away.
+const RECONNECT_BACKOFF: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The watcher conversation on a backend thread. Blocks forever: one session
+/// with the watcher at a time, and on `Gone` a backed-off retry (the watcher
+/// may have restarted).
 fn run_watcher(conn: &DBusConnection, sender: BridgeSender<TrayEvent>) {
-    // No watcher on the bus (non-KDE session): become one, then host up as
-    // usual — items register against us directly.
-    if !conn.name_available(WATCHER_NAME).unwrap_or(true) {
-        serve_fallback_watcher(conn);
-    }
     let host = format!(
         "org.kde.StatusNotifierHost-{pid}-{ts}",
         pid = std::process::id(),
@@ -89,13 +88,27 @@ fn run_watcher(conn: &DBusConnection, sender: BridgeSender<TrayEvent>) {
             .map(|d| d.as_millis())
             .unwrap_or_default(),
     );
+    loop {
+        watch_once(conn, &host, &sender);
+        sender.emit(TrayEvent::Gone);
+        std::thread::sleep(RECONNECT_BACKOFF);
+    }
+}
+
+/// One session with the watcher: register, read the initial item property,
+/// then stream the registration signals. Returns when the watcher goes away.
+fn watch_once(conn: &DBusConnection, host: &str, sender: &BridgeSender<TrayEvent>) {
+    // No watcher on the bus (non-KDE session): become one, then host up as
+    // usual — items register against us directly.
+    if !conn.name_available(WATCHER_NAME).unwrap_or(true) {
+        serve_fallback_watcher(conn);
+    }
     let Ok(proxy) = zbus::blocking::Proxy::new_owned(
         conn.raw().clone(),
         WATCHER_NAME.to_string(),
         WATCHER_PATH.to_string(),
         WATCHER_INTERFACE.to_string(),
     ) else {
-        sender.emit(TrayEvent::Gone);
         return;
     };
     if proxy
@@ -104,11 +117,9 @@ fn run_watcher(conn: &DBusConnection, sender: BridgeSender<TrayEvent>) {
     {
         tracing::warn!(target: "riode::toolkit", "tray: host registration failed");
     }
-    // Initial items, then the registration signals.
-    match proxy.call::<_, _, Vec<String>>("RegisteredStatusNotifierItems", &()) {
-        Ok(items) => sender.emit(TrayEvent::RegisteredMany(items)),
-        Err(error) => tracing::warn!(target: "riode::toolkit", "tray: initial items: {error}"),
-    }
+    // The signal subscription goes up BEFORE the initial read: an item
+    // registering in between is buffered in the stream (a duplicate of the
+    // snapshot, deduped by the head) instead of being lost.
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender(WATCHER_NAME)
@@ -117,9 +128,14 @@ fn run_watcher(conn: &DBusConnection, sender: BridgeSender<TrayEvent>) {
         .expect("valid interface")
         .build();
     let Ok(stream) = zbus::blocking::MessageIterator::for_match_rule(rule, conn.raw(), None) else {
-        sender.emit(TrayEvent::Gone);
         return;
     };
+    // Initial items — `RegisteredStatusNotifierItems` is a PROPERTY, not a
+    // method; read it through `org.freedesktop.DBus.Properties.Get`.
+    match proxy.get_property::<Vec<String>>("RegisteredStatusNotifierItems") {
+        Ok(items) => sender.emit(TrayEvent::RegisteredMany(items)),
+        Err(error) => tracing::warn!(target: "riode::toolkit", "tray: initial items: {error}"),
+    }
     for message in stream {
         let Ok(message) = message else { continue };
         let member = message
@@ -138,7 +154,7 @@ fn run_watcher(conn: &DBusConnection, sender: BridgeSender<TrayEvent>) {
             _ => continue,
         }
     }
-    sender.emit(TrayEvent::Gone);
+    // The stream ended: the watcher (or the bus) is gone; the caller retries.
 }
 
 /// The bus's tray watcher (KDE protocol).

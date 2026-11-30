@@ -34,13 +34,23 @@ impl WifiNetwork {
         self.object.computed::<u8, f64>("Strength", |s| f64::from(s) / 100.0)
     }
 
-    /// The network's security requirements.
+    /// The network's security requirements, derived over all three flag
+    /// properties so a change to any of them re-evaluates.
     pub fn security(&self) -> Computed<WifiSecurity> {
         let object = self.object.clone();
-        object.clone().computed::<u32, WifiSecurity>("RsnFlags", move |rsn: u32| {
-            let flags = object.get::<u32>("Flags").unwrap_or(0);
-            let wpa = object.get::<u32>("WpaFlags").unwrap_or(0);
-            security_from_flags(flags & 0x1 != 0, wpa, rsn)
+        Computed::new(object.runtime(), move || {
+            let map = object.map().unwrap_or_default();
+            let read = |name: &str| {
+                map.get(name)
+                    .and_then(|value| value.clone().try_into().ok())
+                    .unwrap_or(0u32)
+            };
+            let privacy = map
+                .get("Flags")
+                .and_then(|value| value.clone().try_into().ok())
+                .map(|flags: u32| flags & 0x1 != 0)
+                .unwrap_or(false);
+            security_from_flags(privacy, read("WpaFlags"), read("RsnFlags"))
         })
     }
 
@@ -122,32 +132,33 @@ impl WifiDevice {
     /// Asks NM to scan now (fire-and-forget; the list updates live).
     pub fn scan(&self) {
         let path = self.object.path.clone();
-        with_wifi_device(&path, move |proxy| {
+        with_dbus_object(&path, WIFI, move |proxy| {
             proxy
                 .call::<&str, _, ()>(
                     "RequestScan",
-                    &std::collections::HashMap::<String, String>::new(),
+                    &std::collections::HashMap::<String, zbus::zvariant::Value>::new(),
                 )
                 .ok();
         });
     }
 }
 
-/// Runs `job` with a device proxy on its own thread (connection outlives the
-/// proxy inside this scope).
-pub(crate) fn with_wifi_device(
+/// Runs `job` with a proxy at `path` on `interface`, on its own thread (a fresh
+/// system-bus connection; the connection outlives the proxy inside this scope).
+pub(crate) fn with_dbus_object(
     path: &str,
+    interface: &'static str,
     job: impl FnOnce(&zbus::blocking::Proxy) + Send + 'static,
 ) {
     let path = path.to_string();
     std::thread::spawn(move || {
         let Ok(conn) = zbus::blocking::connection::Connection::system() else {
-            tracing::warn!(target: "riode::toolkit", "scan {path}: no system bus");
+            tracing::warn!(target: "riode::toolkit", "{interface} {path}: no system bus");
             return;
         };
-        let Ok(proxy) = zbus::blocking::Proxy::new(&conn, "org.freedesktop.NetworkManager", path.clone(), WIFI)
+        let Ok(proxy) = zbus::blocking::Proxy::new(&conn, "org.freedesktop.NetworkManager", path.clone(), interface)
         else {
-            tracing::warn!(target: "riode::toolkit", "scan {path}: no device proxy");
+            tracing::warn!(target: "riode::toolkit", "{interface} {path}: no proxy");
             return;
         };
         job(&proxy);

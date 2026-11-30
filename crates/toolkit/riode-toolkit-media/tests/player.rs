@@ -9,11 +9,21 @@ use std::rc::Rc;
 use zbus::zvariant::{OwnedValue, Value};
 
 fn player_with(entries: &[(&str, Value)]) -> (Rc<RefCell<ReactiveRuntime>>, impl Drop, MprisPlayer) {
+    player_with_root(entries, &[])
+}
+
+/// The same, with entries for the root `org.mpris.MediaPlayer2` interface.
+fn player_with_root(
+    player_entries: &[(&str, Value)],
+    root_entries: &[(&str, Value)],
+) -> (Rc<RefCell<ReactiveRuntime>>, impl Drop, MprisPlayer) {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let ambient = ambient_guard(&runtime);
     let group = PropertyGroup::detached(Rc::clone(&runtime));
-    group.handle(&PropertyEvent::Sync(map(entries)));
-    let player = MprisPlayer::new(Rc::clone(&runtime), "org.mpris.test".into(), group);
+    group.handle(&PropertyEvent::Sync(map(player_entries)));
+    let root = PropertyGroup::detached(Rc::clone(&runtime));
+    root.handle(&PropertyEvent::Sync(map(root_entries)));
+    let player = MprisPlayer::new(Rc::clone(&runtime), "org.mpris.test".into(), group, root);
     (runtime, ambient, player)
 }
 
@@ -75,4 +85,35 @@ fn a_change_lands_through_the_views() {
     ])));
     assert_eq!(player.status().get(), PlaybackStatus::Playing);
     assert_eq!(player.volume().get(), 0.4);
+}
+
+#[test]
+fn artist_reads_the_wire_string_array() {
+    let (_rt, _ambient, player) =
+        player_with(&[("xesam:artist", Value::from(vec!["Alpha", "Beta"]))]);
+    let meta = player.metadata().get();
+    assert_eq!(meta.artist.as_deref(), Some("Alpha, Beta"));
+}
+
+#[test]
+fn artist_accepts_a_lone_string_too() {
+    let (_rt, _ambient, player) = player_with(&[("xesam:artist", Value::from("Solo"))]);
+    assert_eq!(player.metadata().get().artist.as_deref(), Some("Solo"));
+}
+
+#[test]
+fn track_id_reads_the_object_path_wire_shape() {
+    let path = zbus::zvariant::ObjectPath::try_from("/org/mpris/test/track/1").expect("path");
+    let (_rt, _ambient, player) = player_with(&[("mpris:trackid", Value::ObjectPath(path))]);
+    assert_eq!(
+        player.metadata().get().track_id.as_deref(),
+        Some("/org/mpris/test/track/1")
+    );
+}
+
+#[test]
+fn identity_reads_the_root_interface() {
+    let (_rt, _ambient, player) =
+        player_with_root(&[], &[("Identity", Value::from("Test Player"))]);
+    assert_eq!(player.identity().get(), "Test Player");
 }

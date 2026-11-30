@@ -5,8 +5,8 @@ use std::rc::Rc;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
-use riode_core::reactive::hooks::{use_effect, Teardown};
-use riode_core::reactive::signal::Signal;
+use riode_core::reactive::hooks::{use_effect, Teardown};use riode_core::reactive::signal::Signal;
+use riode_toolkit_common::use_cell;
 
 use crate::scope::Scope;
 use crate::storage::{use_storage, Storage};
@@ -41,9 +41,16 @@ where
     T: Serialize + DeserializeOwned + Clone + 'static,
 {
     let key = key.into();
-    if let Some(bytes) = storage.read(&key) {
-        if let Ok(stored) = serde_json::from_slice::<T>(&bytes) {
-            signal.set(stored);
+    // The load is a first-attempt fact, not a per-rebuild one: a rebuild that
+    // re-read the file would overwrite edits the signal made after its last
+    // read but before the coalescing flusher landed them on disk.
+    let loaded = use_cell(|| false);
+    if !*loaded.borrow() {
+        *loaded.borrow_mut() = true;
+        if let Some(bytes) = storage.read(&key) {
+            if let Ok(stored) = serde_json::from_slice::<T>(&bytes) {
+                signal.set(stored);
+            }
         }
     }
     use_effect(move || {
@@ -67,6 +74,7 @@ fn write_behind<T: Serialize>(storage: &Storage, key: &str, value: &T) {
 }#[cfg(test)]
 mod tests {
     use super::*;
+    use riode_core::reactive::hooks::use_signal;
     use riode_core::reactive::{ambient_guard, ReactiveRuntime};
     use std::cell::RefCell;
     use std::path::PathBuf;
@@ -123,5 +131,43 @@ mod tests {
             persist_with(Signal::new(Rc::clone(&rt), "kept".to_string()), storage, "junk")
         });
         assert_eq!(again.get(), "kept");
+    }
+
+    #[test]
+    fn a_rebuild_does_not_reload_the_file_over_a_fresh_edit() {
+        let rt = runtime();
+        let _ambient = ambient_guard(&rt);
+        let (dir, storage) = shared_store("rebuild");
+        std::fs::write(dir.join("filter.json"), b"\"old\"").expect("write");
+        let cx = riode_core::reactive::hooks::Cx::new(Rc::clone(&rt));
+
+        let build = {
+            let storage = Rc::clone(&storage);
+            move || {
+                // Recalled across rebuilds, the way `use_persist`'s caller
+                // holds its signal.
+                let signal = use_signal(String::new());
+                persist_with(signal, Rc::clone(&storage), "filter")
+            }
+        };
+        let persisted = cx.enter_keyed("persist", build.clone());
+        assert_eq!(persisted.get(), "old");
+
+        // An edit that may not have reached the disk yet (the flusher
+        // coalesces)...
+        persisted.set("new".to_string());
+
+        // ...must survive a rebuild: the stored value loads once, not per build.
+        let again = cx.enter_keyed("persist", build);
+        assert_eq!(again.get(), "new");
+
+        // And the edit still lands on disk.
+        storage.flush();
+        assert_eq!(
+            storage.read("filter").as_deref(),
+            Some(&b"\"new\""[..]),
+            "the edit must still land on disk"
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

@@ -1,5 +1,6 @@
 // Responsibility: Facade of riode-toolkit-notifications — the daemon side of org.freedesktop.Notifications.
 
+mod daemon;
 mod notification;
 mod server;
 mod types;
@@ -19,8 +20,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// Registers this process as the notification daemon. Capabilities must be
-/// set before any client connects (spec rule) — call them through the
-/// builder-style [`NotificationServer::capabilities`] first.
+/// set before any client connects (spec rule) — see
+/// [`NotificationServer::set_capabilities`].
 ///
 /// The daemon name is held by the toolkit process, not the shell tree: a
 /// reload never drops it (quickshell's `keep_on_reload` maps to Riode's

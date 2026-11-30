@@ -1,7 +1,7 @@
 // Responsibility: Peak metering — the observation-driven level taps.
 
 use riode_core::reactive::{ReactiveRuntime, Signal};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// One peak sample from a node. The CLI backend reads `pw-top -b`, which
@@ -21,6 +21,8 @@ pub struct PeakSample {
 pub struct Peaks {
     levels: Signal<Vec<f32>>,
     enabled: Signal<bool>,
+    /// Live observers of this tap; sampling stops when the count hits zero.
+    observers: Rc<Cell<usize>>,
 }
 
 impl Peaks {
@@ -29,6 +31,7 @@ impl Peaks {
         Self {
             levels: Signal::new(Rc::clone(&runtime), vec![0.0; channel_count]),
             enabled: Signal::new(runtime, false),
+            observers: Rc::new(Cell::new(0)),
         }
     }
 
@@ -48,11 +51,14 @@ impl Peaks {
     }
 
     /// Marks the tap as observed. The returned guard disables it on drop, so
-    /// the poller can idle while no meter is on screen.
+    /// the poller can idle while no meter is on screen. Guards are refcounted:
+    /// the tap stays enabled until the LAST guard drops.
     pub fn observe(&self) -> Observation {
+        self.observers.set(self.observers.get() + 1);
         self.enabled.set(true);
         Observation {
             enabled: self.enabled,
+            observers: Rc::clone(&self.observers),
         }
     }
 
@@ -68,14 +74,20 @@ impl Peaks {
     }
 }
 
-/// The observation guard: dropping it stops the tap.
+/// The observation guard: dropping it stops the tap — but only when it is the
+/// last live guard for the head.
 pub struct Observation {
     enabled: Signal<bool>,
+    observers: Rc<Cell<usize>>,
 }
 
 impl Drop for Observation {
     fn drop(&mut self) {
-        self.enabled.set_false();
+        let remaining = self.observers.get().saturating_sub(1);
+        self.observers.set(remaining);
+        if remaining == 0 {
+            self.enabled.set_false();
+        }
     }
 }
 

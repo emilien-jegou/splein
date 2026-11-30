@@ -28,7 +28,7 @@ fn trashing_moves_the_file_and_writes_the_info_record() {
 }
 
 #[test]
-fn name_collisions_get_a_counter_suffix() {
+fn name_collisions_get_a_counter_before_the_extension() {
     let (root, trash) = temp_root("collide");
     let dir = root.parent().unwrap().join("duplicated");
     let other = root.parent().unwrap().join("duplicated-2");
@@ -40,7 +40,8 @@ fn name_collisions_get_a_counter_suffix() {
     trash.trash(&other.join("a.txt")).expect("second");
     let names: Vec<String> = trash.list().iter().map(|e| e.file_name.clone()).collect();
     assert!(names.contains(&"a.txt".to_string()));
-    assert!(names.contains(&"a.txt.2".to_string()));
+    // spec: the counter goes before the extension (foo.txt -> foo.2.txt)
+    assert!(names.contains(&"a.2.txt".to_string()));
     fs::remove_dir_all(&root).ok();
 }
 
@@ -53,6 +54,34 @@ fn restore_puts_the_file_back() {
     trash.restore(&entry).expect("restore");
     assert!(file.exists());
     assert!(trash.list().is_empty());
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn restore_refuses_to_overwrite_a_file_at_the_original_path() {
+    let (root, trash) = temp_root("restore-overwrite");
+    let file = root.parent().unwrap().join("precious.txt");
+    fs::write(&file, "original").expect("write");
+    let entry = trash.trash(&file).expect("trash");
+    fs::write(&file, "newer").expect("rewrite");
+    let error = trash.restore(&entry).expect_err("must not clobber");
+    assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+    // the newer file and the trash entry are both untouched
+    assert_eq!(fs::read_to_string(&file).unwrap(), "newer");
+    assert!(root.join("files").join("precious.txt").exists());
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn the_deletion_date_is_a_local_timestamp() {
+    let (root, trash) = temp_root("date");
+    let file = root.parent().unwrap().join("dated.txt");
+    fs::write(&file, "x").expect("write");
+    let entry = trash.trash(&file).expect("trash");
+    // YYYY-MM-DDThh:mm:ss
+    assert_eq!(entry.deletion_date.len(), 19);
+    assert_eq!(entry.deletion_date.as_bytes()[10], b'T');
+    assert_eq!(entry.deletion_date.as_bytes()[4], b'-');
     fs::remove_dir_all(&root).ok();
 }
 

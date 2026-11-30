@@ -72,3 +72,17 @@ fn a_path_icon_passes_through_and_missing_icons_are_none() {
     assert!(!theme.has("nonexistent-icon"));
     fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn spec_sized_directories_like_48x48_are_searched() {
+    let root = temp_root("sized");
+    fs::create_dir_all(root.join("breeze/48x48/apps")).expect("mkdir");
+    fs::write(root.join("breeze/48x48/apps/zoom.svg"), "").expect("write");
+    let theme = IconTheme::load(&root, "breeze");
+    assert_eq!(
+        theme.path("zoom"),
+        Some(root.join("breeze/48x48/apps/zoom.svg")),
+        "the spec's WIDTHxHEIGHT size dirs must count"
+    );
+    fs::remove_dir_all(&root).ok();
+}

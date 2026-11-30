@@ -33,13 +33,15 @@ impl CpuSample {
     }
 
     /// Busy fraction 0..1 against an earlier sample. `None` when nothing
-    /// changed (sampling too fast, or the counter went backwards).
+    /// changed (sampling too fast) or the counters went backwards (wrap,
+    /// stale re-read) — a backwards delta is never reported, never wraps.
     pub fn usage_since(&self, earlier: &CpuSample) -> Option<f32> {
-        let total = self.total() - earlier.total();
+        let total = self.total().checked_sub(earlier.total())?;
+        let idle = (self.idle + self.iowait).checked_sub(earlier.idle + earlier.iowait)?;
         if total == 0 {
             return None;
         }
-        let busy = total - (self.idle + self.iowait - (earlier.idle + earlier.iowait));
+        let busy = total.saturating_sub(idle);
         Some((busy as f32 / total as f32).clamp(0.0, 1.0))
     }
 
@@ -157,6 +159,16 @@ mod tests {
     fn identical_samples_read_none() {
         let sample = CpuSample::parse(STAT).expect("cpu line");
         assert_eq!(sample.usage_since(&sample), None);
+    }
+
+    #[test]
+    fn backwards_counters_read_none_never_wrap() {
+        let earlier = CpuSample { user: 100, system: 0, idle: 200, iowait: 0, irq: 0, softirq: 0, steal: 0 };
+        let later = CpuSample { user: 0, system: 0, idle: 100, iowait: 0, irq: 0, softirq: 0, steal: 0 };
+        assert_eq!(later.usage_since(&earlier), None);
+        // a backwards idle delta against a growing total is also None
+        let later = CpuSample { user: 150, system: 0, idle: 100, iowait: 0, irq: 0, softirq: 0, steal: 0 };
+        assert_eq!(later.usage_since(&earlier), None);
     }
 
     #[test]

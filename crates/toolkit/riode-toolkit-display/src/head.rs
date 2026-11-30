@@ -69,19 +69,17 @@ impl Display {
 /// Sets a backlight's brightness, unprivileged, via logind's
 /// `Session.SetBrightness` — the path desktop sessions allow. Falls back to
 /// a direct sysfs write (works when the shell runs privileged or a udev
-/// rule grants the group). Fire-and-forget on a backend thread.
+/// rule grants the group). Fire-and-forget: everything, including the
+/// sysfs reads, runs on the backend thread.
 pub fn set_brightness(device: &str, level: f32) {
     let device = device.to_string();
     let level = level.clamp(0.0, 1.0);
-    let max = std::fs::read_to_string(format!("/sys/class/backlight/{device}/max_brightness"))
-        .ok()
-        .and_then(|text| text.trim().parse::<u32>().ok());
-    let Some(max) = max else {
-        tracing::warn!(target: "riode::toolkit", "display: unknown backlight {device}");
-        return;
-    };
-    let value = scale_brightness(level, max);
     thread::spawn(move || {
+        let Some(max) = read_max("/sys/class/backlight", &device) else {
+            tracing::warn!(target: "riode::toolkit", "display: unknown backlight {device}");
+            return;
+        };
+        let value = scale_brightness(level, max);
         if set_via_logind("backlight", &device, value) {
             return;
         }
@@ -93,20 +91,25 @@ pub fn set_brightness(device: &str, level: f32) {
 pub fn set_led_brightness(device: &str, level: f32) {
     let device = device.to_string();
     let level = level.clamp(0.0, 1.0);
-    let max = std::fs::read_to_string(format!("/sys/class/leds/{device}/max_brightness"))
-        .ok()
-        .and_then(|text| text.trim().parse::<u32>().ok());
-    let Some(max) = max else {
-        tracing::warn!(target: "riode::toolkit", "display: unknown led {device}");
-        return;
-    };
-    let value = scale_brightness(level, max);
     thread::spawn(move || {
+        let Some(max) = read_max("/sys/class/leds", &device) else {
+            tracing::warn!(target: "riode::toolkit", "display: unknown led {device}");
+            return;
+        };
+        let value = scale_brightness(level, max);
         if set_via_logind("leds", &device, value) {
             return;
         }
         set_via_sysfs("leds", &device, value);
     });
+}
+
+/// A device's max_brightness, read off the caller's thread's behalf (backend
+/// thread only — a sysfs read can block on a wedged driver).
+fn read_max(class_dir: &str, device: &str) -> Option<u32> {
+    std::fs::read_to_string(format!("{class_dir}/{device}/max_brightness"))
+        .ok()
+        .and_then(|text| text.trim().parse::<u32>().ok())
 }
 
 /// The level fraction scaled to a device's raw range: clamped, rounded,
@@ -156,7 +159,9 @@ fn set_via_sysfs(subsystem: &str, device: &str, value: u32) {
     }
 }
 
-/// The sampling loop over the class dirs. Blocks forever.
+/// The sampling loop over the class dirs. Blocks forever: an empty tick is
+/// a transient state (drivers load late, sandboxes mount sysfs late), so the
+/// loop never exits — a later tick with devices brings the head back.
 pub(crate) fn run_backend(
     backlight_dir: std::path::PathBuf,
     led_dir: std::path::PathBuf,
@@ -168,9 +173,9 @@ pub(crate) fn run_backend(
         let leds = crate::sysfs::read_leds(&led_dir, led_suffix);
         if backlights.is_empty() && leds.is_empty() {
             sender.emit(DisplayEvent::Gone);
-            return;
+        } else {
+            sender.emit(DisplayEvent::Sync(backlights, leds));
         }
-        sender.emit(DisplayEvent::Sync(backlights, leds));
         thread::sleep(crate::POLL_INTERVAL);
     }
 }
@@ -207,5 +212,26 @@ mod tests {
         assert!(head.availability.available().get());
         head.handle(&DisplayEvent::Gone);
         assert!(head.backlights().get().is_empty());
+    }
+
+    #[test]
+    fn a_device_appearing_late_brings_the_head_back() {
+        // the backend loop no longer exits on an empty tick: after Gone, a
+        // later tick with devices restores the head (drivers load late)
+        let rt = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        let head = Display::new(Rc::clone(&rt));
+        head.handle(&DisplayEvent::Gone);
+        assert!(!head.availability().available().get());
+        head.handle(&DisplayEvent::Sync(
+            vec![Backlight {
+                name: "intel_backlight".into(),
+                kind: BacklightType::Raw,
+                brightness: 400,
+                max_brightness: 1000,
+            }],
+            Vec::new(),
+        ));
+        assert!(head.availability().available().get());
+        assert_eq!(head.backlights().get().len(), 1);
     }
 }

@@ -59,13 +59,22 @@ impl AppEntry {
 }
 
 /// Expands an Exec line into argv, per the desktop entry spec's field codes.
+///
+/// Arguments may be quoted with `"` or `'`; inside single quotes everything is
+/// literal — no field codes, no backslash escapes, no splits.
 pub fn expand_exec(exec: &str, args: &[String]) -> Vec<String> {
     let mut argv = Vec::new();
     let mut current = String::new();
     let mut in_quotes = false;
+    let mut in_single_quotes = false;
     let mut chars = exec.chars().peekable();
     while let Some(c) = chars.next() {
         match c {
+            '\'' => in_single_quotes = !in_single_quotes,
+            // Everything inside single quotes is literal, including the quote
+            // characters a doubled `''` would still terminate — the spec's
+            // single-quoted region has no escapes at all.
+            c if in_single_quotes => current.push(c),
             ' ' if !in_quotes => {
                 if !current.is_empty() {
                     argv.push(std::mem::take(&mut current));
@@ -104,6 +113,10 @@ pub fn parse(id: &str, path: &std::path::Path, text: &str, locale: &str) -> AppE
         ..Default::default()
     };
     let mut section = String::new();
+    // Kept apart so line order cannot let a plain `Name` overwrite a localized
+    // one that matched: the spec's precedence is localized over plain.
+    let mut plain_name: Option<String> = None;
+    let mut localized_name: Option<String> = None;
     for line in text.lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -118,10 +131,10 @@ pub fn parse(id: &str, path: &std::path::Path, text: &str, locale: &str) -> AppE
         };
         let (key, value) = (key.trim(), value.trim());
         match (section.as_str(), key) {
-            ("Desktop Entry", "Name") => entry.name = value.to_string(),
+            ("Desktop Entry", "Name") => plain_name = Some(value.to_string()),
             ("Desktop Entry", key) if key.starts_with("Name[") => {
                 if locale_tag(key).is_none_or(|tag| tag == locale) {
-                    entry.name = value.to_string();
+                    localized_name = Some(value.to_string());
                 }
             }
             ("Desktop Entry", "Icon") => entry.icon = value.to_string(),
@@ -157,6 +170,7 @@ pub fn parse(id: &str, path: &std::path::Path, text: &str, locale: &str) -> AppE
             }
         }
     }
+    entry.name = localized_name.or(plain_name).unwrap_or_default();
     entry
 }
 

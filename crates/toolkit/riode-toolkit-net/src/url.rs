@@ -43,6 +43,21 @@ impl Url {
             }
             _ => (authority.to_string(), None),
         };
+        // IPv6 literals arrive bracketed (`[::1]:8080`); std's resolver needs
+        // them bare. A bare colon-hex host is ambiguous with a port, so it is
+        // rejected rather than mis-split.
+        let host = match (host.starts_with('['), host.ends_with(']')) {
+            (true, true) => host[1..host.len() - 1].to_string(),
+            (true, false) | (false, true) => {
+                return Err(NetError::Url(format!("bad host: {host}")));
+            }
+            (false, false) if host.contains(':') => {
+                return Err(NetError::Url(format!(
+                    "bare ipv6 host needs brackets: {host}"
+                )));
+            }
+            (false, false) => host,
+        };
         let (path, query) = match tail.find('?') {
             Some(index) => (&tail[..index], Some(tail[index + 1..].to_string())),
             None => (tail, None),
@@ -66,11 +81,16 @@ impl Url {
             .unwrap_or(if self.scheme == "https" { 443 } else { 80 })
     }
 
-    /// The `Host` header value.
+    /// The `Host` header value (IPv6 literals re-bracketed, per RFC 3986).
     pub fn authority(&self) -> String {
+        let host = if self.host.contains(':') {
+            format!("[{}]", self.host)
+        } else {
+            self.host.clone()
+        };
         match self.port {
-            Some(port) => format!("{}:{port}", self.host),
-            None => self.host.clone(),
+            Some(port) => format!("{host}:{port}"),
+            None => host,
         }
     }
 

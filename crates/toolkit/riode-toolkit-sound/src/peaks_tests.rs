@@ -55,3 +55,16 @@ fn dropping_the_observation_disables_the_tap() {
     peaks.handle(&sample, 56);
     assert_eq!(peaks.levels().get(), vec![0.0]);
 }
+#[test]
+fn the_tap_survives_until_the_last_observer_drops() {
+    let rt = runtime();
+    let _ambient = ambient_guard(&rt);
+    let peaks = Peaks::new(Rc::clone(&rt), 1);
+    let first = peaks.observe();
+    let _second = peaks.observe();
+    drop(first);
+    assert!(peaks.enabled().get());
+    let sample = PeakSample { node_id: 56, levels: vec![0.5] };
+    peaks.handle(&sample, 56);
+    assert_eq!(peaks.levels().get(), vec![0.5]);
+}

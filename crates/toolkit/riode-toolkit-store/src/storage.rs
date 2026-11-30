@@ -1,8 +1,9 @@
 // Responsibility: One scope's files — atomic reads, coalesced writes, and a flush.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -21,6 +22,19 @@ pub struct Storage {
     dir: PathBuf,
     scope: Scope,
     pending: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    /// Keys removed while a drain may hold them. `remove` records the key under
+    /// the same mutex the drain renames under, so a delete cannot lose to a
+    /// write that was already on its way out.
+    removed: Arc<Mutex<HashSet<String>>>,
+    /// Identifies this storage's temp files against any other storage — another
+    /// runtime, another scope's flusher — pointing at the same directory.
+    id: u64,
+}
+
+/// The source of per-storage identity.
+fn next_storage_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 impl Storage {
@@ -29,13 +43,16 @@ impl Storage {
     pub fn open(dir: PathBuf, scope: Scope) -> Self {
         std::fs::create_dir_all(&dir).ok();
         let pending = Arc::new(Mutex::new(HashMap::new()));
+        let removed = Arc::new(Mutex::new(HashSet::new()));
         let flushing = Arc::clone(&pending);
+        let flushing_removed = Arc::clone(&removed);
         let thread_dir = dir.clone();
+        let id = next_storage_id();
         thread::Builder::new()
             .name(format!("riode-store-{scope:?}"))
             .spawn(move || loop {
                 thread::sleep(Duration::from_millis(40));
-                drain(&flushing, &thread_dir);
+                drain(&flushing, &flushing_removed, &thread_dir, id);
                 // Exit when the store is gone — but flush first: returning
                 // straight from the sleep would drop the last window of writes,
                 // which is exactly the "my setting did not stick" report.
@@ -48,6 +65,8 @@ impl Storage {
             dir,
             scope,
             pending,
+            removed,
+            id,
         }
     }
 
@@ -67,15 +86,20 @@ impl Storage {
     }
 
     /// Enqueues a key's bytes; the flusher or [`Storage::flush`] writes them.
+    /// A write after a [`Storage::remove`] is a fresh value: it clears the
+    /// removal so the flusher publishes it.
     pub fn write(&self, key: &str, bytes: Vec<u8>) {
         if let Ok(mut pending) = self.pending.lock() {
             pending.insert(key.to_string(), bytes);
+        }
+        if let Ok(mut removed) = self.removed.lock() {
+            removed.remove(key);
         }
     }
 
     /// Writes everything queued, now. Returns how many keys landed.
     pub fn flush(&self) -> usize {
-        drain(&self.pending, &self.dir)
+        drain(&self.pending, &self.removed, &self.dir, self.id)
     }
 
     /// Every key present on disk.
@@ -94,7 +118,14 @@ impl Storage {
     }
 
     /// Deletes a key, from disk and from the queue.
+    ///
+    /// The removal is recorded *before* the unlink, under the same mutex the
+    /// drain renames under: a drain that already took the key learns it was
+    /// deleted and drops its copy, instead of renaming a deleted key back.
     pub fn remove(&self, key: &str) -> bool {
+        if let Ok(mut removed) = self.removed.lock() {
+            removed.insert(key.to_string());
+        }
         if let Ok(mut pending) = self.pending.lock() {
             pending.remove(key);
         }
@@ -161,7 +192,18 @@ fn decode(stem: &str) -> Option<String> {
 }
 
 /// Writes everything queued into `dir`, atomically per key.
-fn drain(pending: &Arc<Mutex<HashMap<String, Vec<u8>>>>, dir: &std::path::Path) -> usize {
+///
+/// The temp file is written outside the locks (the slow part); the publish —
+/// or the drop, when the key was removed in the meantime — happens under the
+/// removal mutex, so a concurrent [`Storage::remove`] cannot be reordered
+/// around a rename: either the tombstone lands first and the drain skips, or
+/// the rename lands first and the remove's unlink deletes the file.
+fn drain(
+    pending: &Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    removed: &Arc<Mutex<HashSet<String>>>,
+    dir: &std::path::Path,
+    id: u64,
+) -> usize {
     let queued = {
         let Ok(mut pending) = pending.lock() else {
             return 0;
@@ -175,13 +217,30 @@ fn drain(pending: &Arc<Mutex<HashMap<String, Vec<u8>>>>, dir: &std::path::Path) 
     let stamp = drain_stamp();
     for (key, bytes) in queued {
         let name = file_name(&key);
-        let path = dir.join(&name);
-        // Unique per writer *and* per drain: two runtimes or two shells sharing a
-        // directory would otherwise write the same temp file, and the loser's
-        // rename would publish a half-written one.
-        let temp = dir.join(format!(".{name}.{}.{stamp}.tmp", std::process::id()));
-        if std::fs::write(&temp, &bytes).is_ok() {
-            std::fs::rename(&temp, &path).ok();
+        // Unique per storage, per process and per drain: two runtimes or two
+        // shells sharing a directory would otherwise write the same temp file,
+        // and the loser's rename would publish a half-written one. The stamp
+        // is thread-local, so it disambiguates only one storage's own drains —
+        // the storage id does the rest.
+        let temp = dir.join(format!(".{name}.{id}.{}.{}.tmp", std::process::id(), stamp));
+        if std::fs::write(&temp, &bytes).is_err() {
+            continue;
+        }
+        let deleted = {
+            let Ok(mut removed) = removed.lock() else {
+                continue;
+            };
+            // Under the lock: publish or drop, atomically against `remove`.
+            if removed.contains(&key) {
+                removed.remove(&key);
+                true
+            } else {
+                std::fs::rename(&temp, dir.join(&name)).ok();
+                false
+            }
+        };
+        if deleted {
+            std::fs::remove_file(&temp).ok();
         }
     }
     count
@@ -231,5 +290,52 @@ mod tests {
             assert!(!stem.contains('/'), "{stem} must stay one path segment");
             assert_eq!(decode(&stem).as_deref(), Some(key));
         }
+    }
+
+    fn scratch_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "riode-store-{tag}-{}-{:?}",
+            std::process::id(),
+            thread::current().id()
+        ));
+        std::fs::remove_dir_all(&dir).ok();
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        dir
+    }
+
+    #[test]
+    fn a_remove_wins_over_a_write_already_in_a_drain() {
+        let dir = scratch_dir("remove-race");
+        let storage = Storage::open(dir.clone(), Scope::Session);
+        storage.write("gone", b"stale".to_vec());
+
+        // The half of a concurrent drain that runs before `remove`: the take.
+        let taken = {
+            let mut pending = storage.pending.lock().expect("lock");
+            Arc::new(Mutex::new(std::mem::take(&mut *pending)))
+        };
+        assert_eq!(taken.lock().expect("lock").len(), 1);
+
+        storage.remove("gone");
+
+        // The other half: the taken window publishes — but the key was
+        // tombstoned in between, so it must stay deleted.
+        drain(&taken, &storage.removed, &dir, storage.id);
+        assert!(storage.read("gone").is_none());
+        assert!(storage.keys().is_empty());
+
+        // A write after the remove is a fresh value, not a resurrected one.
+        storage.write("gone", b"fresh".to_vec());
+        storage.flush();
+        assert_eq!(storage.read("gone").as_deref(), Some(b"fresh".as_slice()));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn two_storages_over_one_dir_get_distinct_temp_names() {
+        let dir = scratch_dir("temp-names");
+        let first = Storage::open(dir.clone(), Scope::Session);
+        let second = Storage::open(dir, Scope::Session);
+        assert_ne!(first.id, second.id, "temp files must not collide");
     }
 }

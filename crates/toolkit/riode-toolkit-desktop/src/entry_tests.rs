@@ -54,6 +54,28 @@ fn field_codes_expand_the_launcher_way() {
 }
 
 #[test]
+fn single_quoted_arguments_stay_one_argument() {
+    assert_eq!(
+        expand_exec("sh -c 'echo two words'", &[]),
+        vec!["sh", "-c", "echo two words"],
+        "the spec's single quotes quote literally"
+    );
+    assert_eq!(expand_exec("app '%u not a code'", &[]), vec!["app", "%u not a code"]);
+    assert_eq!(
+        expand_exec("app 'a \"b' c", &[]),
+        vec!["app", "a \"b", "c"],
+        "double quotes are literal inside single quotes"
+    );
+}
+
+#[test]
+fn the_localized_name_wins_over_a_later_plain_name() {
+    let text = "[Desktop Entry]\nName=Firefox\nName[fr]=Feu\nName=Plain\nExec=x\n";
+    assert_eq!(parse("f", Path::new("f"), text, "fr").name, "Feu");
+    assert_eq!(parse("f", Path::new("f"), text, "C").name, "Plain");
+}
+
+#[test]
 fn hidden_entries_are_not_launchable() {
     let text = "[Desktop Entry]\nName=X\nExec=x\nNoDisplay=true\n";
     let entry: AppEntry = parse("x", Path::new("/x.desktop"), text, "C");

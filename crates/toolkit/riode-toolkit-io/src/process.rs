@@ -44,7 +44,8 @@ enum ProcessEvent {
 impl Process {
     /// Spawns `command` (argv — never a shell) and streams its output.
     ///
-    /// Output lines and the exit land as reactive state via the bridge. The
+    /// Output lines and the exit land as reactive state via the bridge. An
+    /// empty argv degrades the hook (unavailable), it never panics. The
     /// quickshell contract carries over: the child dies with the shell unless
     /// detached spawning is used (not yet exposed).
     pub fn spawn(runtime: Rc<RefCell<ReactiveRuntime>>, command: &[&str]) -> Self {
@@ -56,12 +57,22 @@ impl Process {
         let child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(None));
 
         let (bridge, sender) = Bridge::channel();
-        let spawn = Command::new(command[0])
-            .args(&command[1..])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .stdin(Stdio::null())
-            .spawn();
+        // An empty argv is malformed input, not a panic: it takes the same
+        // degraded path as any other spawn failure.
+        let spawn = command.split_first().map_or(
+            Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "empty command",
+            )),
+            |(program, args)| {
+                Command::new(program)
+                    .args(args)
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .stdin(Stdio::null())
+                    .spawn()
+            },
+        );
 
         match spawn {
             Ok(spawned) => {

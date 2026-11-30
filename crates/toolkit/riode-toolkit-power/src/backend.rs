@@ -9,24 +9,23 @@ use zbus::zvariant::OwnedObjectPath;
 /// The UPower service conversation, run on a backend thread.
 ///
 /// Emits [`PowerEvent`]s through the bridge; never touches signals directly.
-/// The daemon may not be running when we connect (quickshell tries to launch
-/// it via activation — DBus activation does that for us on a real bus, so a
-/// missing name here is a missing daemon).
+/// UPower is DBus-activatable: the service calls below start it when it is
+/// installed but not yet running, so the name is never pre-gated with
+/// `ListNames` (that would only see running names). `Gone` means the calls
+/// themselves failed — an absent or unactivatable daemon.
 #[instrument(skip_all, fields(service = "upower"))]
 pub(crate) fn run(conn: &DBusConnection, sender: BridgeSender<PowerEvent>) {
-    if !conn.name_available("org.freedesktop.UPower").unwrap_or(false) {
-        tracing::warn!(target: "riode::toolkit", "UPower is not on the system bus");
-        sender.emit(PowerEvent::Gone);
-        return;
-    }
-
     let proxy = service_proxy(conn);
     if let Some(path) = call_display_device(&proxy) {
         sender.emit(PowerEvent::DisplayDevice(path));
     }
     match call_enumerate(&proxy) {
         Ok(paths) => sender.emit(PowerEvent::Devices(paths)),
-        Err(error) => tracing::warn!(target: "riode::toolkit", "EnumerateDevices: {error}"),
+        Err(error) => {
+            // The activation attempt failed too: no daemon to talk to.
+            tracing::warn!(target: "riode::toolkit", "EnumerateDevices: {error}");
+            sender.emit(PowerEvent::Gone);
+        }
     }
 
     watch_device_signals(conn, "DeviceAdded", PowerEvent::DeviceAdded, sender.clone());

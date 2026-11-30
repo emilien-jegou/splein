@@ -81,7 +81,7 @@ pub fn median_cut(pixels: &[Rgb], depth: u8) -> Vec<Rgb> {
 /// `KeepAspectRatio` rescale), returning the sampled pixels. A `rescale` of 0
 /// means no rescale. Alpha is the caller's concern (fully transparent pixels
 /// are dropped before this point).
-pub fn rescale(pixels: &[Rgb], width: u32, height: u32, rescale: u32) -> (Vec<Rgb>, u32, u32) {
+pub fn rescale<T: Copy>(pixels: &[T], width: u32, height: u32, rescale: u32) -> (Vec<T>, u32, u32) {
     if width == 0 || height == 0 {
         return (Vec::new(), 0, 0);
     }

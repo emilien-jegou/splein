@@ -101,9 +101,19 @@ impl Formats {
     }
 
     /// Formats `zoned` as a date, a time, or both.
+    ///
+    /// A locale whose formatter could not be built renders as ISO-8601 and
+    /// reports: a blank slot is indistinguishable from a layout bug, the same
+    /// rule the message chain follows.
     pub(crate) fn stamp(&self, locale: &Locale, zoned: &jiff::Zoned, stamp: Stamp) -> String {
         let Some(renderer) = self.stamp_renderer(locale, stamp) else {
-            return String::new();
+            tracing::warn!(
+                target: "riode::toolkit",
+                locale = locale.tag().as_str(),
+                ?stamp,
+                "intl: no date formatter; rendering ISO-8601"
+            );
+            return zoned.to_string();
         };
         renderer(zoned)
     }
@@ -223,5 +233,37 @@ fn time_field_set(style: crate::datetime::TimeStyle) -> fieldsets::T {
     match style {
         crate::datetime::TimeStyle::Short => fieldsets::T::short(),
         crate::datetime::TimeStyle::Medium => fieldsets::T::medium(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::datetime::{DateStyle, TimeStyle};
+
+    /// Mock-first: a `jiff::Zoned` built by hand, no daemon, no system zone.
+    fn noon() -> jiff::Zoned {
+        jiff::Timestamp::from_second(1_796_040_000)
+            .expect("valid")
+            .to_zoned(jiff::tz::TimeZone::UTC)
+    }
+
+    #[test]
+    fn a_stamp_never_renders_blank_for_the_builtin_locales() {
+        let formats = Formats::new();
+        for tag in ["en", "fr", "fr-CA", "de", "ar", "ja"] {
+            let Some(locale) = Locale::parse(tag) else {
+                continue;
+            };
+            for stamp in [
+                Stamp::Date(DateStyle::Short),
+                Stamp::Date(DateStyle::Medium),
+                Stamp::Time(TimeStyle::Short),
+                Stamp::DateAndTime(DateStyle::Medium, TimeStyle::Short),
+            ] {
+                let text = formats.stamp(&locale, &noon(), stamp);
+                assert!(!text.trim().is_empty(), "{tag}/{stamp:?} rendered blank");
+            }
+        }
     }
 }

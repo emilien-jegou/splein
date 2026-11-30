@@ -102,3 +102,47 @@ fn a_missing_socket_degrades_the_client() {
     assert!(!socket.connected().get());
     assert!(!socket.availability().available().get());
 }
+
+#[test]
+fn dropping_the_server_removes_the_file_after_connections_ran() {
+    // The accept loop must keep the listener in the shared handle: a server
+    // that served at least one connection still cleans up its socket file.
+    let (_runtime, _guard) = runtime();
+    let path = socket_path("cleanup-live");
+    let server = SocketServer::bind(_runtime.clone(), &path);
+    {
+        let mut client = UnixStream::connect(&path).unwrap();
+        writeln!(client, "ping").unwrap();
+    }
+    assert!(wait_for(
+        || server.pump(),
+        Duration::from_secs(5),
+        || !server.lines().get().is_empty()
+    ));
+    drop(server);
+    assert!(
+        !std::path::Path::new(&path).exists(),
+        "the socket file is removed even after the accept loop ran"
+    );
+}
+
+#[test]
+fn a_client_connects_from_a_backend_thread() {
+    // The connect itself never blocks the reactive thread; connected lands
+    // through the bridge like every other event.
+    let (_runtime, _guard) = runtime();
+    let path = socket_path("async-connect");
+    let _server = SocketServer::bind(_runtime.clone(), &path);
+
+    let socket = Socket::connect(_runtime.clone(), &path);
+    assert!(!socket.connected().get(), "the connect has not landed yet");
+    assert!(wait_for(|| socket.pump(), Duration::from_secs(5), || socket.connected().get()));
+
+    let missing = Socket::connect(_runtime.clone(), socket_path("no-peer"));
+    assert!(wait_for(
+        || missing.pump(),
+        Duration::from_secs(5),
+        || !missing.availability().available().get()
+    ));
+    std::fs::remove_file(&path).ok();
+}

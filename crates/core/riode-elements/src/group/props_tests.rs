@@ -115,3 +115,27 @@ fn a_view_spread_compiles_and_later_attributes_override() {
     assert_eq!(def.width, Some(Sizing::of(Size::Fixed(320.0))));
     assert_eq!(def.height, Some(Sizing::of(Size::Fixed(80.0))));
 }
+
+#[test]
+fn literal_grammars_lower_to_constructors_at_macro_expansion() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let def = cx.enter_keyed("paint_grammar", || {
+        view! {
+            <g fill="linear-gradient(90deg, #101014, #1C1C22)"
+               shadow="0 8 32 0 #00000060"
+               outline="2 #6366F1 2" />
+        }
+        .into_def()
+    });
+
+    let paint = &def.paint;
+    // Gradient in the surface slot, lowered at macro expansion.
+    let surface = paint.surface.as_ref().expect("the gradient landed in surface");
+    assert_eq!(surface.passes.len(), 1, "one gradient stage");
+    // Shadow in the underlay slot; outline in the after_children slot.
+    assert!(paint.underlay.is_some(), "the shadow landed in underlay");
+    assert!(paint.after_children.is_some(), "the outline landed after children");
+}

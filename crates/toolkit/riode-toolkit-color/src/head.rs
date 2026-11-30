@@ -1,7 +1,6 @@
 // Responsibility: The quantizer head — reactive colors over an async job.
 
 use crate::quantize::{median_cut, rescale, Rgb};
-use image::GenericImageView;
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use riode_toolkit_common::BridgeSender;
 use std::cell::RefCell;
@@ -101,26 +100,30 @@ impl ColorQuantizer {
     }
 }
 
-/// Quantizes an image file: decode, rescale to fit `rescale_size` on the
-/// long side, drop fully transparent pixels, median-cut at `depth`
+/// Quantizes an image file: decode, rescale the FULL grid to fit
+/// `rescale_size` on the long side (sampling must run over the unfiltered,
+/// dense pixel grid — filtering first misaligns the sampling indices), THEN
+/// drop fully transparent pixels, then median-cut at `depth`
 /// (depth 3 → 8 colors). An unreadable image yields an empty palette.
 pub fn quantize_file(path: &PathBuf, depth: u8, rescale_size: u32) -> Vec<Rgb> {
     let Ok(image) = image::open(path) else {
         tracing::warn!(target: "riode::toolkit", "color: failed to load {}", path.display());
         return Vec::new();
     };
-    let (width, height) = image.dimensions();
-    let pixels: Vec<Rgb> = image
-        .to_rgba8()
+    let rgba = image.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    let grid: Vec<(Rgb, u8)> = rgba
         .pixels()
-        .filter(|pixel| pixel.0[3] != 0)
-        .map(|pixel| Rgb {
-            r: pixel.0[0],
-            g: pixel.0[1],
-            b: pixel.0[2],
+        .map(|pixel| {
+            (
+                Rgb { r: pixel.0[0], g: pixel.0[1], b: pixel.0[2] },
+                pixel.0[3],
+            )
         })
         .collect();
-    let (pixels, _, _) = rescale(&pixels, width, height, rescale_size);
+    let (sampled, _, _) = rescale(&grid, width, height, rescale_size);
+    let pixels: Vec<Rgb> =
+        sampled.into_iter().filter(|(_, alpha)| *alpha != 0).map(|(rgb, _)| rgb).collect();
     median_cut(&pixels, depth)
 }
 
@@ -160,6 +163,27 @@ mod head_tests {
         assert!(hexes.contains(&"#ff0000".to_string()));
         assert!(hexes.contains(&"#00ff00".to_string()));
         assert!(hexes.contains(&"#0000ff".to_string()));
+    }
+
+    #[test]
+    fn sampling_runs_over_the_unfiltered_grid() {
+        // 3x1: opaque red, transparent, opaque blue. Rescaling to 2 samples
+        // source pixels 0 and 1 (crate's floor sampling) — the transparent
+        // pixel must be dropped AFTER sampling, so blue never reaches the
+        // palette even at depth 1.
+        let path = std::env::temp_dir().join(format!(
+            "riode-color-grid-{}-{:?}.png",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let mut image = image::RgbaImage::new(3, 1);
+        image.put_pixel(0, 0, image::Rgba([255, 0, 0, 255]));
+        image.put_pixel(1, 0, image::Rgba([0, 0, 255, 0]));
+        image.put_pixel(2, 0, image::Rgba([0, 0, 255, 255]));
+        image.save(&path).expect("save png");
+        let palette = quantize_file(&path, 1, 2);
+        std::fs::remove_file(&path).ok();
+        assert_eq!(palette, vec![Rgb { r: 255, g: 0, b: 0 }]);
     }
 
     #[test]

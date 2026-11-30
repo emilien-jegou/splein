@@ -171,10 +171,19 @@ impl HttpClient {
         let runtime = use_runtime();
         let base = self.base_url.as_deref().and_then(|text| Url::parse(text).ok());
         if let Some(existing) = Shared::<Arc<ClientInner>>::of(&runtime) {
-            if base.is_some() && existing.base.is_some() && existing.base != base {
+            // The client is shared, so a second configuration cannot apply —
+            // warn about any part that differs, not just the base URL, or the
+            // dropped timeout/transport surfaces as a mystery behavior.
+            let different_base = base != existing.base;
+            let different_headers = self.headers != existing.headers;
+            let different_limits = self.limits != existing.limits;
+            let different_transport = !transport_matches(&existing.transport, self.transport.as_deref());
+            if different_base || different_headers || different_limits || different_transport {
                 tracing::warn!(
                     target: "riode::toolkit",
-                    "use_http_client called twice with different base URLs; the first wins"
+                    "use_http_client called again with a different configuration \
+                     (base: {different_base}, headers: {different_headers}, \
+                     limits: {different_limits}, transport: {different_transport}); the first wins"
                 );
             }
             return Http((*existing).clone());
@@ -190,5 +199,17 @@ impl HttpClient {
         };
         let shared = Shared::with(&runtime, move || Arc::new(inner));
         Http((*shared).clone())
+    }
+}
+
+/// Whether the installed transport is the same as the candidate's: an explicit
+/// candidate must be the very same object; no candidate counts as matching only
+/// the default `TcpTransport` (identified by concrete type, since the trait
+/// object carries no `Any`).
+fn transport_matches(installed: &Arc<dyn Transport>, candidate: Option<&dyn Transport>) -> bool {
+    match candidate {
+        Some(candidate) => std::any::type_name_of_val(candidate)
+            == std::any::type_name_of_val(installed.as_ref()),
+        None => std::any::type_name_of_val(installed.as_ref()) == std::any::type_name::<TcpTransport>(),
     }
 }

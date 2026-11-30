@@ -11,7 +11,7 @@ use crate::parse;
 use crate::wire::{WireRequest, WireResponse};
 
 /// The limits one exchange runs under.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// How long a TCP connect may take.
     pub connect: Duration,
@@ -178,7 +178,7 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 fn write_error(error: std::io::Error) -> NetError {
     match error.kind() {
         ErrorKind::TimedOut | ErrorKind::WouldBlock => NetError::Timeout {
-            phase: Phase::Connect,
+            phase: Phase::Write,
         },
         _ => NetError::Connect(error.to_string()),
     }

@@ -10,14 +10,13 @@ pub(crate) const AUTHORITY_PATH: &str = "/org/freedesktop/PolicyKit1/Authority";
 /// Shared sink the DBus interface forwards requests into.
 pub(crate) type EventSink = Arc<Mutex<Option<Sender<PolkitEvent>>>>;
 
-/// A subject, in the PolKit `a{sv}` form (`unix-user:1000` as a variant dict).
+/// A subject, in the PolKit `(sa{sv})` form: a subject-kind string plus a
+/// variant dict (`unix-user` with a `uid` u32 variant). The authority rejects
+/// any other shape.
 fn subject_variant(uid: u32) -> Value<'static> {
-    let mut subject = std::collections::HashMap::new();
-    subject.insert(
-        "uid".to_string(),
-        Value::from(format!("unix-user:{uid}")),
-    );
-    Value::from(subject)
+    let mut details = std::collections::HashMap::new();
+    details.insert("uid".to_string(), Value::from(uid));
+    Value::from(("unix-user", details))
 }
 
 /// The agent's DBus interface. PolKit's authority calls us, we forward into

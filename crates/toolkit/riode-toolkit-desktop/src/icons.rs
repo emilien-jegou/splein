@@ -76,6 +76,10 @@ impl IconTheme {
 
 /// Looks for `<root>/<size>/<category>/<name>.<ext>` (scalable first, then
 /// the largest size), also trying the size dir itself for flat themes.
+///
+/// Size dirs are named per the icon theme spec: `48x48` (WIDTHxHEIGHT) or a
+/// bare number; both must count, or every standard theme resolves only its
+/// `scalable` icons.
 fn search_tree(root: &Path, icon: &str) -> Option<PathBuf> {
     let mut sizes: Vec<(u32, PathBuf)> = std::fs::read_dir(root)
         .ok()?
@@ -87,7 +91,8 @@ fn search_tree(root: &Path, icon: &str) -> Option<PathBuf> {
             let size = if name == "scalable" {
                 u32::MAX
             } else {
-                name.parse().unwrap_or(0)
+                let width = name.split_once('x').map(|(w, _)| w).unwrap_or(name);
+                width.parse().unwrap_or(0)
             };
             (size, path)
         })

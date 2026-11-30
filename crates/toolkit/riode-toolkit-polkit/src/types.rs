@@ -37,6 +37,36 @@ impl PolkitIdentity {
     pub fn numeric_id(&self) -> Option<u32> {
         self.id.parse().ok()
     }
+
+    /// The PAM username for this identity, when it names an authenticatable
+    /// user: a group is not a user, and a numeric uid resolves through the
+    /// user database. `None` means the identity cannot drive a PAM session.
+    pub fn pam_user(&self) -> Option<String> {
+        if !self.is_user() {
+            return None;
+        }
+        match self.numeric_id() {
+            Some(uid) => user_name_for_uid(uid),
+            None => Some(self.id.clone()),
+        }
+    }
+}
+
+/// Resolves a uid through the user database (PAM wants the name).
+fn user_name_for_uid(uid: u32) -> Option<String> {
+    use std::ffi::CStr;
+    // SAFETY: getpwuid returns a pointer into libc's static user data; we
+    // copy the name out before anything else touches it.
+    let passwd = unsafe { libc::getpwuid(uid) };
+    if passwd.is_null() {
+        None
+    } else {
+        // SAFETY: `passwd` points into libc's static user data, valid until
+        // the next call; the name is copied out before anything else runs.
+        let name = unsafe { (*passwd).pw_name };
+        // SAFETY: `name` is a valid NUL-terminated C string from `passwd`.
+        Some(unsafe { CStr::from_ptr(name) }.to_string_lossy().into_owned())
+    }
 }
 
 /// One authentication request from the PolKit authority — the "enter your
@@ -56,12 +86,16 @@ pub struct AuthRequest {
 }
 
 /// Agent events, marshalled from the DBus interface to the reactive thread.
+/// `Authenticated` travels the other way — flow → backend, over the same
+/// channel — when PAM accepted and the cookie must reach the authority.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PolkitEvent {
     /// The authority wants an authentication for this request.
     Begin(AuthRequest),
     /// The authority cancelled the request with this cookie.
     Cancel(String),
+    /// The flow finished authenticating; the backend reports the cookie.
+    Authenticated { cookie: String },
 }
 
 #[cfg(test)]

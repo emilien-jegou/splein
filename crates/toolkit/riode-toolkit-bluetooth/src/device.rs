@@ -36,7 +36,7 @@ impl BtDevice {
         self.object.computed::<String, String>("Alias", |alias| alias)
     }
 
-    /// The value as reactive state: `String`.
+    /// The icon name for the device class (e.g. `phone`, `audio-headset`).
     pub fn icon(&self) -> Computed<String> {
         self.object.computed::<String, String>("Icon", |icon| icon)
     }
@@ -52,34 +52,40 @@ impl BtDevice {
     }
 
     /// Battery fraction 0.0..1.0 via `org.bluez.Battery1` on the same object;
-    /// `None` while absent (most devices).
+    /// `None` while absent (most devices). The property lives on its own
+    /// interface, not `Device1`, so it gets its own handle.
     pub fn battery(&self) -> Computed<Option<f32>> {
-        self.object
-            .computed::<u8, Option<f32>>("Percentage", |level| {
-                if level > 0 {
-                    Some(f32::from(level) / 100.0)
-                } else {
-                    None
-                }
-            })
+        let battery = ManagedObject::new(
+            self.object.runtime(),
+            self.object.tree().clone(),
+            self.object.path.clone(),
+            "org.bluez.Battery1",
+        );
+        battery.computed::<u8, Option<f32>>("Percentage", |level| {
+            if level > 0 {
+                Some(f32::from(level) / 100.0)
+            } else {
+                None
+            }
+        })
     }
 
-    /// The value as reactive state: `bool`.
+    /// Whether an ACL connection to the device is up.
     pub fn connected(&self) -> Computed<bool> {
         self.object.computed("Connected", |connected: bool| connected)
     }
 
-    /// The value as reactive state: `bool`.
+    /// Whether pairing has been completed (keys exchanged).
     pub fn paired(&self) -> Computed<bool> {
         self.object.computed("Paired", |paired: bool| paired)
     }
 
-    /// The value as reactive state: `bool`.
+    /// Whether the device may connect without user confirmation.
     pub fn trusted(&self) -> Computed<bool> {
         self.object.computed("Trusted", |trusted: bool| trusted)
     }
 
-    /// The value as reactive state: `bool`.
+    /// Whether incoming connections from the device are rejected.
     pub fn blocked(&self) -> Computed<bool> {
         self.object.computed("Blocked", |blocked: bool| blocked)
     }
@@ -112,15 +118,21 @@ impl BtDevice {
     pub fn forget(&self) {
         let path = self.object.path.clone();
         std::thread::spawn(move || {
-            let Ok(adapter) = default_adapter_proxy() else {
-            return;
-        };
+            // BlueZ device paths are always `<adapter>/dev_XX:…`; the owning
+            // adapter is the prefix — hardcoding `hci0` breaks multi-adapter
+            // machines and renamed radios.
+            let Some(adapter_path) = adapter_path_for(&path) else {
+                tracing::warn!(target: "riode::toolkit", "forget {path}: no adapter in path");
+                return;
+            };
             let Ok(device) = zbus::zvariant::OwnedObjectPath::try_from(path.as_str()) else {
                 return;
             };
-            if let Err(error) = adapter.call::<&str, _, ()>("RemoveDevice", &(device,)) {
-                tracing::warn!(target: "riode::toolkit", "forget: {error}");
-            }
+            with_proxy("org.bluez", &adapter_path, "org.bluez.Adapter1", |proxy| {
+                if let Err(error) = proxy.call::<&str, _, ()>("RemoveDevice", &(device,)) {
+                    tracing::warn!(target: "riode::toolkit", "forget: {error}");
+                }
+            });
         });
     }
 
@@ -188,23 +200,23 @@ impl BtAdapter {
         self.object.computed("Powered", |powered: bool| powered)
     }
 
-    /// The value as reactive state: `bool`.
+    /// Whether the adapter is in a discovery session.
     pub fn discovering(&self) -> Computed<bool> {
         self.object.computed("Discovering", |value: bool| value)
     }
 
-    /// The value as reactive state: `AdapterState`.
+    /// The discovery session state as a coarse enum (idle, scanning, stopping).
     pub fn discovering_state(&self) -> Computed<AdapterState> {
         self.object
             .computed::<bool, AdapterState>("Discovering", AdapterState::from_discovering)
     }
 
-    /// The value as reactive state: `bool`.
+    /// Whether the adapter is visible to other devices while not discovering.
     pub fn discoverable(&self) -> Computed<bool> {
         self.object.computed("Discoverable", |value: bool| value)
     }
 
-    /// The value as reactive state: `bool`.
+    /// Whether the adapter may accept new pairings.
     pub fn pairable(&self) -> Computed<bool> {
         self.object.computed("Pairable", |value: bool| value)
     }
@@ -268,11 +280,29 @@ fn with_proxy(
     job(&proxy);
 }
 
-fn default_adapter_proxy() -> zbus::Result<zbus::blocking::Proxy<'static>> {
-    // The blocking proxy holds its own handle to the connection (an Arc
-    // internally), so the 'static lifetime is fine once moved in.
-    let conn = zbus::blocking::connection::Connection::system()?;
-    let path = zbus::zvariant::ObjectPath::try_from("/org/bluez/hci0")?;
-    let proxy = zbus::blocking::Proxy::new(&conn, "org.bluez", path, "org.bluez.Adapter1")?;
-    Ok(proxy)
+/// The adapter path owning a BlueZ device path (`/org/bluez/hci0/dev_AA_BB`
+/// → `/org/bluez/hci0`), or `None` when the path does not name a device.
+fn adapter_path_for(device_path: &str) -> Option<String> {
+    let index = device_path.rfind("/dev_")?;
+    Some(device_path[..index].to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_adapter_path_is_the_device_path_prefix() {
+        assert_eq!(
+            adapter_path_for("/org/bluez/hci0/dev_AA_BB_CC").as_deref(),
+            Some("/org/bluez/hci0")
+        );
+        assert_eq!(
+            adapter_path_for("/org/bluez/hci1/dev_11_22").as_deref(),
+            Some("/org/bluez/hci1"),
+            "multi-adapter machines must not be pinned to hci0"
+        );
+        assert_eq!(adapter_path_for("/org/bluez/hci0"), None);
+        assert_eq!(adapter_path_for("/org/bluez/hci0/dev_XX/inner/dev_YY").as_deref(), Some("/org/bluez/hci0/dev_XX/inner"));
+    }
 }

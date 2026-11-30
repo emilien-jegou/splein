@@ -9,12 +9,18 @@
 //!   thread. The quickshell pattern (buffer changes until the initial `GetAll`
 //!   lands) is built in: nothing is delivered before `ready`.
 //! - [`use_object_manager`]: an `org.freedesktop.DBus.ObjectManager` watch —
-//!   the initial `GetManagedObjects` plus `InterfacesAdded`/`InterfacesRemoved`.
+//!   the initial `GetManagedObjects` plus `InterfacesAdded`/`InterfacesRemoved`
+//!   and the `PropertiesChanged` relay from the tree's namespace (the BlueZ
+//!   pattern: property updates ride `org.freedesktop.DBus.Properties`, not the
+//!   object-manager signals).
 //!
 //! Hooks run their DBus work on backend threads and marshal state through a
 //! [`riode_toolkit_common::Bridge`]; signals resolve on the reactive thread
-//! only. Availability follows the quickshell rule: `available` tracks the
-//! service name, changes arriving before `GetAll` completes are buffered.
+//! only. Signal match rules register before the initial sync call, so nothing
+//! in the sync window is lost. Availability follows the quickshell rule:
+//! `available` tracks the service name — a daemon that starts after the hook
+//! is picked up via `NameOwnerChanged`, and changes arriving before the sync
+//! completes are buffered.
 
 mod connection;
 mod managed;

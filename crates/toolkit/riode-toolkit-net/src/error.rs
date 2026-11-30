@@ -8,6 +8,8 @@ use riode_toolkit_common::HookError;
 pub enum Phase {
     /// Establishing the TCP connection.
     Connect,
+    /// Sending the request (head or body) to the server.
+    Write,
     /// Waiting for the response head.
     Headers,
     /// Reading the body.

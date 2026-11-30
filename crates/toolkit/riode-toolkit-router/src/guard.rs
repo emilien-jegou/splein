@@ -128,11 +128,11 @@ mod tests {
         }
     }
 
-    fn deny() -> Box<dyn Fn(&Test, &Test) -> Guard<Test>> {
+    fn deny() -> GuardFn<Test> {
         Box::new(|_, _| Guard::Deny)
     }
 
-    fn redirect() -> Box<dyn Fn(&Test, &Test) -> Guard<Test>> {
+    fn redirect() -> GuardFn<Test> {
         Box::new(|_, _| Guard::Redirect(Test::A))
     }
 

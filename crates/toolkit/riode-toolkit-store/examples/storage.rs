@@ -17,7 +17,7 @@ use riode_toolkit_store::{
 
 fn main() {
     let root = std::env::temp_dir().join(format!("riode-store-example-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    std::fs::remove_dir_all(&root).ok();
     std::fs::create_dir_all(&root).expect("temp root");
     // `Paths::detect` reads these once, so the example never touches the real
     // `~/.local/share` — an example that writes there is a bug.
@@ -27,7 +27,7 @@ fn main() {
 
     write();
     read_back(&root);
-    let _ = std::fs::remove_dir_all(&root);
+    std::fs::remove_dir_all(&root).ok();
     println!("ok");
 }
 
@@ -42,7 +42,7 @@ fn write() {
         let visits = use_record::<u32>("stats.visits")
             .version(2)
             .default(|| 0)
-            .migrate(1, |value| Ok(value))
+            .migrate(1, Ok)
             .call();
         let recent = use_cached::<Vec<String>>("search.recent", Duration::from_secs(60));
 

@@ -56,9 +56,13 @@ pub fn use_sound(runtime: Rc<RefCell<ReactiveRuntime>>) -> Sound {
     sound
 }
 
+/// How long the backend waits after a failed tick before retrying. A
+/// transient failure (daemon restart, tool hiccup) must not end monitoring.
+const RETRY_INTERVAL: Duration = Duration::from_secs(1);
+
 /// The dump backend loop: one `pw-dump` + `wpctl status` pair per tick,
-/// marshalled through the bridge. Exits (emitting `Gone`) when the tools
-/// disappear — the graph is unreachable.
+/// marshalled through the bridge. A failed tick emits `Gone` (the head
+/// degrades) and retries with a backoff — it never stops polling.
 fn run_dump_backend(sender: riode_toolkit_common::BridgeSender<SoundEvent>) {
     loop {
         let dump = std::process::Command::new("pw-dump")
@@ -66,10 +70,12 @@ fn run_dump_backend(sender: riode_toolkit_common::BridgeSender<SoundEvent>) {
             .ok()
             .filter(|out| out.status.success())
             .map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
-        let Some(dump) = dump else {
+        let nodes = dump.map(|dump| parse_dump(&dump)).unwrap_or_default();
+        if nodes.is_empty() {
             sender.emit(SoundEvent::Gone);
-            return;
-        };
+            thread::sleep(RETRY_INTERVAL);
+            continue;
+        }
         let defaults = std::process::Command::new("wpctl")
             .arg("status")
             .output()
@@ -78,11 +84,6 @@ fn run_dump_backend(sender: riode_toolkit_common::BridgeSender<SoundEvent>) {
             .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
             .map(|status| parse_wpctl_defaults(&status))
             .unwrap_or((None, None));
-        let nodes = parse_dump(&dump);
-        if nodes.is_empty() {
-            sender.emit(SoundEvent::Gone);
-            return;
-        }
         sender.emit(SoundEvent::Sync(nodes, defaults.0, defaults.1));
         thread::sleep(POLL_INTERVAL);
     }
@@ -135,8 +136,9 @@ pub enum DefaultKind {
     Source,
 }
 
+/// Runs `pw-cli` (SPA-JSON param writes; `wpctl` has no `set-param`).
 fn run_pw_cli(args: &[&str], what: &str) {
-    match std::process::Command::new("wpctl").args(args).output() {
+    match std::process::Command::new("pw-cli").args(args).output() {
         Ok(out) if out.status.success() => {}
         Ok(out) => tracing::warn!(
             target: "riode::toolkit",

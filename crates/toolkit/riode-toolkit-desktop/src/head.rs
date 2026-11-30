@@ -6,6 +6,7 @@ use riode_toolkit_common::Availability;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// Head events, applied on the reactive thread.
 #[derive(Clone, Debug)]
@@ -20,6 +21,8 @@ pub enum DesktopEvent {
 pub struct DesktopEntries {
     all: Signal<Vec<AppEntry>>,
     availability: Availability,
+    /// The poller's lease: the thread exits when only its own clone remains.
+    pub(crate) live: Arc<()>,
 }
 
 impl DesktopEntries {
@@ -29,6 +32,7 @@ impl DesktopEntries {
         Self {
             all: Signal::new(Rc::clone(&runtime), Vec::new()),
             availability: Availability::new(runtime),
+            live: Arc::new(()),
         }
     }
 
@@ -142,7 +146,7 @@ mod tests {
             "[Desktop Entry]\nName=Broken\nNoDisplay=true\n",
         )
         .expect("write");
-        let entries = scan(&[dir.clone()], "C");
+        let entries = scan(std::slice::from_ref(&dir), "C");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].id, "firefox");
         fs::remove_dir_all(&dir).ok();

@@ -3,7 +3,7 @@
 use crate::session::{LoginSession, MANAGER_INTERFACE, MANAGER_PATH};
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use riode_toolkit_common::{Availability, BridgeSender};
-use riode_toolkit_dbus::{BusKind, DBusConnection};
+use riode_toolkit_dbus::DBusConnection;
 use std::cell::RefCell;
 use std::rc::Rc;
 use zbus::zvariant::OwnedObjectPath;
@@ -33,6 +33,9 @@ pub struct Logind {
     addresses: Signal<Vec<(String, String)>>,
     sleeping: Signal<bool>,
     availability: Availability,
+    /// The shared system-bus connection (resolved once, in `use_logind` —
+    /// never a blocking connect inside [`Logind::handle`]).
+    conn: Option<DBusConnection>,
     runtime: Rc<RefCell<ReactiveRuntime>>,
 }
 
@@ -44,8 +47,16 @@ impl Logind {
             addresses: Signal::new(Rc::clone(&runtime), Vec::new()),
             sleeping: Signal::new(Rc::clone(&runtime), false),
             availability: Availability::new(Rc::clone(&runtime)),
+            conn: None,
             runtime,
         }
+    }
+
+    /// Attaches the shared system-bus connection: new sessions subscribe
+    /// live through it instead of degrading to detached groups.
+    pub fn on_connection(mut self, conn: DBusConnection) -> Self {
+        self.conn = Some(conn);
+        self
     }
 
     /// Every session logind knows about.
@@ -75,14 +86,16 @@ impl Logind {
                 if self.addresses.get().iter().any(|(i, _)| i == id) {
                     return;
                 }
-                let session = match DBusConnection::connect(BusKind::System) {
-                    Ok(conn) => LoginSession::subscribe(
+                // The connection was resolved once at attach time; a blocking
+                // connect here would run on the reactive thread.
+                let session = match &self.conn {
+                    Some(conn) => LoginSession::subscribe(
                         Rc::clone(&self.runtime),
-                        &conn,
+                        conn,
                         id.clone(),
                         path,
                     ),
-                    Err(_) => LoginSession::new(
+                    None => LoginSession::new(
                         Rc::clone(&self.runtime),
                         riode_toolkit_dbus::PropertyGroup::detached(Rc::clone(&self.runtime)),
                         id.clone(),

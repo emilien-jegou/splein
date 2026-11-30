@@ -153,7 +153,8 @@ fn apply_event(
     }
 }
 
-/// The backend thread: GetAll, then the PropertiesChanged stream, forever.
+/// The backend thread: wait for the daemon, subscribe, GetAll, then relay
+/// changes for as long as the stream lives.
 fn spawn_collector(
     sender: BridgeSender<PropertyEvent>,
     conn: &DBusConnection,
@@ -167,12 +168,57 @@ fn spawn_collector(
     let conn_owned = conn.clone();
     thread::spawn(move || {
         let conn = conn_owned;
-        if conn.is_p2p() || conn.name_available(&destination).unwrap_or(false) {
-            collect_sync(&conn, &sender, &destination, &path, &interface);
-            collect_changes(&conn, &sender, &destination, &path, &interface);
+        // A daemon that starts after the hook is picked up here; no daemon
+        // (or a dead connection) degrades the hook.
+        if !conn.wait_for_name(&destination) {
+            sender.emit(PropertyEvent::Gone);
+            return;
         }
+        // Subscribe before the initial GetAll: a change landing in the sync
+        // window queues on this stream and applies after the sync — nothing
+        // is lost (the quickshell rule; quickshell subscribes first too).
+        let stream = match changes_stream(&conn, &destination, &path) {
+            Ok(stream) => stream,
+            Err(_) => {
+                sender.emit(PropertyEvent::Gone);
+                return;
+            }
+        };
+        collect_sync(&conn, &sender, &destination, &path, &interface);
+        relay_changes(&conn, &sender, &destination, &path, &interface, stream);
+        // The stream ended: the daemon or the connection is gone.
         sender.emit(PropertyEvent::Gone);
     });
+}
+
+/// The `PropertiesChanged` stream for one object: a match rule on the
+/// `org.freedesktop.DBus.Properties` interface — the signal's own interface —
+/// never the watched interface. zbus filters a proxy-based `receive_signal`
+/// by the proxy's interface, which would match nothing.
+fn changes_stream(
+    conn: &DBusConnection,
+    destination: &str,
+    path: &str,
+) -> Result<zbus::blocking::MessageIterator, riode_toolkit_common::HookError> {
+    let mut builder = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .interface("org.freedesktop.DBus.Properties")
+        .expect("valid interface")
+        .member("PropertiesChanged")
+        .expect("valid member")
+        .path(path)
+        .expect("valid path");
+    // Match rules are a bus-daemon feature; on p2p the peer is the only
+    // possible sender, so the filter would be vacuous anyway.
+    if !conn.is_p2p() {
+        builder = builder.sender(destination).expect("valid sender");
+    }
+    zbus::blocking::MessageIterator::for_match_rule(builder.build(), conn.raw(), None).map_err(
+        |e| {
+            tracing::warn!(target: "riode::toolkit", "change stream: {e}");
+            riode_toolkit_common::HookError::Backend(format!("change stream: {e}"))
+        },
+    )
 }
 
 fn collect_sync(
@@ -192,39 +238,54 @@ fn collect_sync(
     }
 }
 
-fn collect_changes(
+#[allow(clippy::too_many_arguments)] // one struct would just re-list the same fields
+fn relay_changes(
     conn: &DBusConnection,
     sender: &BridgeSender<PropertyEvent>,
     destination: &str,
     path: &str,
     interface: &str,
+    stream: zbus::blocking::MessageIterator,
 ) {
-    let proxy = match blocking_proxy(conn, destination, path, interface) {
-        Ok(proxy) => proxy,
-        Err(_) => return,
-    };
-    let stream = match proxy.receive_signal("PropertiesChanged") {
-        Ok(stream) => stream,
-        Err(error) => {
-            tracing::warn!(target: "riode::toolkit", "change stream: {error}");
-            return;
-        }
-    };
     for message in stream {
+        // A malformed body degrades one signal, never the watch: skip it.
+        let Ok(message) = message else { continue };
         // PropertiesChanged(s interface, a{sv} changed_properties, as invalidated)
-        let parsed: Result<(String, HashMap<String, OwnedValue>, Vec<String>), _> =
-            message.body().deserialize();
-        match parsed {
-            Ok((emitted, changed, _invalidated)) if emitted == interface => {
-                sender.emit(PropertyEvent::Changed(changed));
-            }
-            Ok(_) => continue, // another interface's change on the same object
-            Err(error) => {
-                tracing::warn!(target: "riode::toolkit", "change body: {error}");
-                return;
+        let Ok((emitted, mut changed, invalidated)) = message
+            .body()
+            .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
+        else {
+            continue;
+        };
+        if emitted != interface {
+            continue; // another interface's change on the same object
+        }
+        // Invalidated properties are re-read, never guessed: the spec withholds
+        // the value, so a stale reading must not survive in the map.
+        for name in invalidated {
+            if let Some(value) = fetch_one(conn, destination, path, interface, &name) {
+                changed.insert(name, value);
             }
         }
+        if changed.is_empty() {
+            continue;
+        }
+        sender.emit(PropertyEvent::Changed(changed));
     }
+}
+
+/// Reads one property through `org.freedesktop.DBus.Properties.Get`.
+fn fetch_one(
+    conn: &DBusConnection,
+    destination: &str,
+    path: &str,
+    interface: &str,
+    name: &str,
+) -> Option<OwnedValue> {
+    let proxy = blocking_proxy(conn, destination, path, "org.freedesktop.DBus.Properties").ok()?;
+    proxy
+        .call::<_, _, OwnedValue>("Get", &(interface, name))
+        .ok()
 }
 
 fn blocking_proxy(

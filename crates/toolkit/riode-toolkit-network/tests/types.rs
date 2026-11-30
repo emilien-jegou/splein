@@ -15,10 +15,17 @@ fn connectivity_maps_nm_wire_values() {
 
 #[test]
 fn device_state_buckets_nm_ranges() {
+    // nm-dbus-types NMDeviceState: 10 unmanaged, 20 unavailable, 30
+    // disconnected, 40..=90 the connecting walk, 100 activated, 110
+    // deactivating, 120 failed.
     assert_eq!(DeviceState::from_wire(100), DeviceState::Connected);
-    assert_eq!(DeviceState::from_wire(20), DeviceState::Connecting);
+    assert_eq!(DeviceState::from_wire(30), DeviceState::Disconnected);
+    assert_eq!(DeviceState::from_wire(50), DeviceState::Connecting);
+    assert_eq!(DeviceState::from_wire(90), DeviceState::Connecting);
+    assert_eq!(DeviceState::from_wire(110), DeviceState::Disconnecting);
     assert_eq!(DeviceState::from_wire(120), DeviceState::Disconnected);
-    assert_eq!(DeviceState::from_wire(50), DeviceState::Disconnecting);
+    // Out-of-band values degrade to Unknown, never panic.
+    assert_eq!(DeviceState::from_wire(5), DeviceState::Unknown);
 }
 
 #[test]

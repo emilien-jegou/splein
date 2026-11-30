@@ -43,6 +43,9 @@ pub fn use_logind(runtime: Rc<RefCell<ReactiveRuntime>>) -> Logind {
         logind.handle(&LogindEvent::Gone);
         return logind;
     };
+    // Sessions subscribe through this shared connection; the head never
+    // connects inside `handle` (that would block the reactive thread).
+    let logind = logind.on_connection(conn.clone());
     let (bridge, sender) = Bridge::channel();
     let apply = {
         let logind = logind.clone();

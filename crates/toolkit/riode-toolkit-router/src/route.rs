@@ -83,7 +83,20 @@ pub fn path_of(uri: &str) -> Result<(&str, &str), LinkError> {
             }
             tail
         }
-        None => rest.strip_prefix("riode:").unwrap_or(rest),
+        None => {
+            // A colon in the first path segment is a scheme (`riode:settings`,
+            // `mailto:foo`); a colon after a slash or inside a query is not.
+            let head = rest.split('?').next().unwrap_or(rest);
+            match head.split_once(':') {
+                // `riode:settings/network` — the no-slashes form.
+                Some((scheme, _)) if scheme == SCHEME => &rest[SCHEME.len() + 1..],
+                // `https:x` is still a scheme the router does not own.
+                Some((scheme, _)) if !head.contains('/') => {
+                    return Err(LinkError::Scheme(scheme.to_string()))
+                }
+                _ => rest,
+            }
+        },
     };
     let rest = rest.trim_start_matches('/');
     Ok(match rest.split_once('?') {
@@ -149,5 +162,20 @@ mod tests {
     fn query_parameters_are_found_by_name() {
         assert_eq!(query_param("query=firefox&sort=asc", "query"), Some("firefox"));
         assert_eq!(query_param("query=firefox", "missing"), None);
+    }
+
+    #[test]
+    fn a_foreign_scheme_without_slashes_is_still_rejected() {
+        assert_eq!(
+            path_of("mailto:foo@bar"),
+            Err(LinkError::Scheme("mailto".into()))
+        );
+        assert_eq!(
+            path_of("https:example.com"),
+            Err(LinkError::Scheme("https".into()))
+        );
+        assert_eq!(path_of("riode:settings/network"), Ok(("settings/network", "")));
+        // A colon after a slash or inside a query is part of the path, not a scheme.
+        assert_eq!(path_of("settings/network?q=a:b"), Ok(("settings/network", "q=a:b")));
     }
 }

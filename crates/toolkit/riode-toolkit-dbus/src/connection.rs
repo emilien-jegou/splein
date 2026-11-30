@@ -62,7 +62,8 @@ impl DBusConnection {
     /// Whether a service currently owns its name on this bus.
     ///
     /// Reads the bus's `ListNames` — a cheap, race-free answer for the
-    /// availability head; the hook re-probes on `NameOwnerChanged`.
+    /// availability head; a daemon that starts later is picked up by
+    /// [`DBusConnection::wait_for_name`].
     pub fn name_available(&self, name: &str) -> Result<bool, HookError> {
         let dbus = zbus::blocking::Proxy::new(
             &self.inner,
@@ -75,6 +76,51 @@ impl DBusConnection {
             .call("ListNames", &())
             .map_err(dbus_error)?;
         Ok(names.iter().any(|owned| owned == name))
+    }
+
+    /// Blocks until `name` is owned on this bus (p2p: always true — there is no
+    /// name space to consult).
+    ///
+    /// Returns immediately when the name is already owned; otherwise it watches
+    /// the bus's `NameOwnerChanged` for that name and re-probes on an owner
+    /// appearing. A daemon that starts after the hook is picked up here — the
+    /// quickshell availability rule — instead of a single probe reporting the
+    /// daemon permanently gone. Returns `false` only when the connection itself
+    /// is gone. Runs on a backend thread; it blocks by design.
+    pub fn wait_for_name(&self, name: &str) -> bool {
+        if self.p2p || self.name_available(name).unwrap_or(false) {
+            return true;
+        }
+        let rule = zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .sender("org.freedesktop.DBus")
+            .expect("valid sender")
+            .path("/org/freedesktop/DBus")
+            .expect("valid path")
+            .interface("org.freedesktop.DBus")
+            .expect("valid interface")
+            .member("NameOwnerChanged")
+            .expect("valid member")
+            .add_arg(name)
+            .expect("valid arg")
+            .build();
+        let Ok(stream) = zbus::blocking::MessageIterator::for_match_rule(rule, &self.inner, None)
+        else {
+            return false;
+        };
+        for message in stream {
+            let Ok(message) = message else { continue };
+            let Ok((_, _, new_owner)) = message
+                .body()
+                .deserialize::<(String, String, String)>()
+            else {
+                continue;
+            };
+            if !new_owner.is_empty() && self.name_available(name).unwrap_or(false) {
+                return true;
+            }
+        }
+        false // the connection is gone
     }
 }
 

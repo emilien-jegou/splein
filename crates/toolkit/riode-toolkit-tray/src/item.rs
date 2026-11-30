@@ -218,16 +218,17 @@ impl TrayItem {
     }
 
     /// One-shot verb call on a backend thread; fire-and-forget by design.
+    /// The bus connect happens on that thread too — never on the reactive
+    /// thread (a busy bus would freeze the caller).
     fn call<T>(&self, method: &str, body: T)
     where
         T: serde::Serialize + zbus::zvariant::DynamicType + Send + Sync + 'static,
     {
-        let conn = DBusConnection::connect(BusKind::Session);
         let bus = self.bus.clone();
         let path = self.path.clone();
         let method = method.to_string();
         std::thread::spawn(move || {
-            let Ok(conn) = conn else { return };
+            let Ok(conn) = DBusConnection::connect(BusKind::Session) else { return };
             let Ok(proxy) = zbus::blocking::Proxy::new_owned(
                 conn.raw().clone(),
                 bus,

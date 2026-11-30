@@ -92,11 +92,60 @@ fn success_completes_the_flow() {
 }
 
 #[test]
+fn a_pam_success_hands_the_cookie_back_to_the_backend() {
+    let rt = runtime();
+    let _ambient = ambient_guard(&rt);
+    let (tx, rx) = std::sync::mpsc::channel::<PolkitEvent>();
+    let flow = AuthFlow::new(rt);
+    flow.on_authority_events(tx);
+    flow.handle(&PolkitEvent::Begin(request()));
+    flow.on_pam_result(PamResult::Success);
+    match rx.try_recv().expect("cookie handed back") {
+        PolkitEvent::Authenticated { cookie } => assert_eq!(cookie, "c0ffee"),
+        other => panic!("unexpected event: {other:?}"),
+    }
+}
+
+#[test]
+fn switching_identity_is_not_a_cancellation() {
+    let rt = runtime();
+    let _ambient = ambient_guard(&rt);
+    let flow = AuthFlow::new(rt);
+    let mut request = request();
+    request.identities.push(PolkitIdentity {
+        kind: "unix-user".into(),
+        id: "root".into(),
+    });
+    flow.handle(&PolkitEvent::Begin(request));
+    flow.select_identity(1); // aborts the session, restarts for the new identity
+    assert!(!flow.is_cancelled().get());
+    assert!(!flow.is_completed().get());
+}
+
+#[test]
+fn group_identities_do_not_drive_a_pam_session() {
+    let group = PolkitIdentity {
+        kind: "unix-group".into(),
+        id: "wheel".into(),
+    };
+    assert!(group.pam_user().is_none());
+    let named = PolkitIdentity {
+        kind: "unix-user".into(),
+        id: "emilien".into(),
+    };
+    assert_eq!(named.pam_user().as_deref(), Some("emilien"));
+}
+
+#[test]
 fn cancellation_from_the_authority_closes_the_dialog() {
     let rt = runtime();
     let _ambient = ambient_guard(&rt);
     let flow = AuthFlow::new(rt);
     flow.handle(&PolkitEvent::Begin(request()));
+    // a cancel for another request's cookie is ignored
+    flow.handle(&PolkitEvent::Cancel("other-cookie".into()));
+    assert!(!flow.is_cancelled().get());
+    assert!(!flow.is_completed().get());
     flow.handle(&PolkitEvent::Cancel("c0ffee".into()));
     assert!(flow.is_cancelled().get());
     assert!(flow.is_completed().get());

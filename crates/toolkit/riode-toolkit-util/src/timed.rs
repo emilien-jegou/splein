@@ -175,22 +175,32 @@ impl Stopwatch {
     }
 
     /// Stops timing, folding the current run into the accumulated total.
+    ///
+    /// A watch whose run was rebased away (see [`Stopwatch::reset`]) still
+    /// stops: it folds nothing in, it just leaves the running state.
     pub fn stop(&self) {
-        let Some(started) = self.started_at.get() else {
-            return;
+        let total = match self.started_at.get() {
+            Some(started) => self.accumulated.get() + self.clock.elapsed_since(started),
+            None => self.accumulated.get(),
         };
-        let total = self.accumulated.get() + self.clock.elapsed_since(started);
         self.accumulated.set(total);
         self.started_at.set(None);
         self.running.set(false);
         self.elapsed.set(total);
     }
 
-    /// Stops and returns to zero.
+    /// Stops and returns to zero. A running watch keeps running from zero.
     pub fn reset(&self) {
         self.accumulated.set(Duration::ZERO);
-        self.started_at.set(None);
-        self.running.set(false);
+        // A running watch is rebased, not disarmed: clearing `started_at` while
+        // `running` stays true would leave the ticker nothing to read and both
+        // `start` (already running) and `stop` (no start to fold) unable to
+        // recover it.
+        if self.running.get() {
+            self.started_at.set(Some(self.clock.now()));
+        } else {
+            self.started_at.set(None);
+        }
         self.elapsed.set(Duration::ZERO);
     }
 }
@@ -255,3 +265,7 @@ pub fn use_idle(last_activity: &Signal<Instant>, threshold: Duration) -> Signal<
 
     idle
 }
+
+#[cfg(test)]
+#[path = "timed_tests.rs"]
+mod timed_tests;

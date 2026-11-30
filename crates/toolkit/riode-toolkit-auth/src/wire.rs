@@ -42,10 +42,17 @@ pub enum PamEvent {
     Exit(PamResult),
 }
 
-pub(crate) fn write_event(stream: &mut impl std::io::Write, event: &PamEvent) -> std::io::Result<()> {
+pub(crate) fn write_event(
+    stream: &mut impl std::io::Write,
+    event: &PamEvent,
+) -> std::io::Result<()> {
     let mut line = serde_json::to_string(event).expect("frame serializes");
     line.push('\n');
-    stream.write_all(line.as_bytes())
+    // Flush unconditionally: the conversation is line-delimited lockstep, and
+    // a buffered writer (BufWriter) would otherwise hold the frame until the
+    // 8 KiB buffer fills — deadlocking both sides of the socketpair.
+    stream.write_all(line.as_bytes())?;
+    stream.flush()
 }
 
 pub(crate) fn read_event(stream: &mut impl std::io::BufRead) -> std::io::Result<PamEvent> {
@@ -91,6 +98,18 @@ mod tests {
             read_event(&mut reader).expect("read"),
             PamEvent::Response(PamResponse::default())
         );
+    }
+
+    #[test]
+    fn events_round_trip_through_a_buffered_writer() {
+        // Regression: the conversation heads write through BufWriters; a frame
+        // must reach the peer without a drop or explicit flush by the caller.
+        let (write_end, read_end) = unix_socket_pair();
+        let mut buffered = std::io::BufWriter::new(write_end);
+        write_event(&mut buffered, &PamEvent::Message(PamMessage::default()))
+            .expect("write");
+        let mut reader = BufReader::new(read_end);
+        assert_eq!(read_event(&mut reader).expect("read"), PamEvent::Message(PamMessage::default()));
     }
 
     #[test]

@@ -61,6 +61,16 @@ fn the_same_path_resolves_to_one_device_state() {
 }
 
 #[test]
+fn a_repeat_added_device_never_duplicates() {
+    let (_rt, _ambient, power) = detached_power();
+    power.handle(&PowerEvent::Devices(vec!["/battery0".into()]));
+    // the enumeration and the hot-plug signal race: the same path arrives twice
+    power.handle(&PowerEvent::DeviceAdded("/battery0".into()));
+    assert_eq!(power.devices().get().len(), 1);
+    assert_eq!(power.devices().get()[0].path(), "/battery0");
+}
+
+#[test]
 fn a_removed_device_leaves_the_lists() {
     let (_rt, _ambient, power) = detached_power();
     power.handle(&PowerEvent::DisplayDevice("/display".into()));

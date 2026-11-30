@@ -83,12 +83,15 @@ fn default_in_section(status: &str, header: &str) -> Option<String> {
     let lines: Vec<&str> = status.lines().collect();
     let start = lines.iter().position(|line| line.contains(header))?;
     for entry in &lines[start + 1..] {
-        // rows carry tree-drawing prefixes ("│  *   54. ..."): strip them,
-        // remembering whether the default marker was there
-        let is_default = entry.contains("* ");
-        let trimmed = entry
-            .trim_start_matches(['│', '├', '└', ' ', '*', '-'])
-            .trim_start();
+        // rows carry tree-drawing prefixes ("│  *   54. ..."): strip the
+        // glyphs, then check the default marker — ONLY in the prefix region
+        // (a description containing "* " is not a default marker)
+        let mut row = entry.trim_start_matches(['│', '├', '└', ' ', '-']);
+        let is_default = row.starts_with('*');
+        if is_default {
+            row = row.trim_start_matches(['*', ' ']);
+        }
+        let trimmed = row.trim_start();
         if trimmed.is_empty() {
             continue;
         }
@@ -179,5 +182,19 @@ Audio\n\
         let (sink, source) = parse_wpctl_defaults("no audio here");
         assert_eq!(sink, None);
         assert_eq!(source, None);
+    }
+
+    #[test]
+    fn a_star_in_a_description_is_not_a_default_marker() {
+        let status = "Sinks:\n 99. Music * rated       [vol: 1.00]\n";
+        let (sink, _) = parse_wpctl_defaults(status);
+        assert_eq!(sink, None);
+    }
+
+    #[test]
+    fn the_default_marker_is_read_only_in_the_prefix() {
+        let status = "Sinks:\n *   54. Speakers * rated  [vol: 0.30]\n";
+        let (sink, _) = parse_wpctl_defaults(status);
+        assert_eq!(sink.as_deref(), Some("54"));
     }
 }

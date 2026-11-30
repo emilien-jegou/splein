@@ -29,9 +29,9 @@ use std::rc::Rc;
 /// }
 /// ```
 pub fn use_media_players(runtime: Rc<RefCell<ReactiveRuntime>>) -> MediaPlayers {
-    let players = MediaPlayers::new(Rc::clone(&runtime));
     match riode_toolkit_dbus::DBusConnection::connect(riode_toolkit_dbus::BusKind::Session) {
-        Ok(_conn) => {
+        Ok(conn) => {
+            let players = MediaPlayers::attached(Rc::clone(&runtime), Some(conn));
             // The watcher polls ListNames on a backend thread; players are
             // built on arrival through the bridge pump.
             let (bridge, sender) = riode_toolkit_common::Bridge::channel();
@@ -50,6 +50,7 @@ pub fn use_media_players(runtime: Rc<RefCell<ReactiveRuntime>>) -> MediaPlayers 
             players
         }
         Err(_) => {
+            let players = MediaPlayers::new(Rc::clone(&runtime));
             players.handle(&[]);
             players
         }
@@ -62,6 +63,7 @@ pub fn player_group(
     name: String,
 ) -> (MprisPlayer, riode_toolkit_dbus::PropertyGroup) {
     let group = riode_toolkit_dbus::PropertyGroup::detached(Rc::clone(&runtime));
-    let player = MprisPlayer::new(runtime, name, group.clone());
+    let root = riode_toolkit_dbus::PropertyGroup::detached(Rc::clone(&runtime));
+    let player = MprisPlayer::new(runtime, name, group.clone(), root);
     (player, group)
 }

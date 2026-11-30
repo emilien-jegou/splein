@@ -77,3 +77,11 @@ fn a_long_living_child_streams_lines_live() {
         "lines land incrementally, in order"
     );
 }
+
+#[test]
+fn an_empty_argv_degrades_instead_of_panicking() {
+    let p = spawn(&[]);
+    assert!(!p.running().get());
+    assert!(!p.availability().available().get());
+    assert_eq!(p.exit().get(), None);
+}
