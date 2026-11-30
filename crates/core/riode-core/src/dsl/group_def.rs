@@ -39,6 +39,8 @@ pub struct GroupDef {
     pub anchor: Option<Anchor>,
     pub aspect_ratio: Option<f32>,
     pub presence: LayoutPresence,
+    /// Whether this group is drawn. A paint fact: the box keeps its slot (see `VisibleProp`).
+    pub visible: bool,
     pub hit_test: HitTest,
     pub cursor: Option<crate::input::CursorIcon>,
     pub handlers: HandlerSet,
@@ -66,6 +68,7 @@ impl GroupDef {
     /// definition (bindings, segments, handlers) on EVERY re-render.
     fn apply_style(&self, node: &mut LayoutNode) {
         node.state.core.presence = self.presence;
+        node.style.visible = self.visible;
         node.state.core.declared_transform = self.transform;
         node.transform = self.transform;
         node.style.layout = self.layout;
@@ -148,6 +151,7 @@ impl GroupDef {
         let has_dyn_paint = store.paint.is_some()
             || store.transform.is_some()
             || store.z_index.is_some()
+            || store.visible.is_some()
             || pose_bound;
         let has_dyn_scroll = store.scroll_offset_x.is_some() || store.scroll_offset_y.is_some();
 
@@ -191,19 +195,7 @@ impl GroupDef {
             }
             let b = n.state.core.bindings.clone();
             let _ = b.update_layout(&mut n.style);
-            let _ = b.update_group_layout(&mut GroupLayoutTarget {
-                margin: &mut n.style.margin,
-                padding: &mut n.style.padding,
-                layout: &mut n.style.layout,
-                clip: &mut n.style.clip,
-                is_absolute: &mut n.style.is_absolute,
-                anchor: &mut n.style.anchor,
-                aspect_ratio: &mut n.style.aspect_ratio,
-                scrollable: &mut n.style.scrollable,
-                overscroll: &mut n.style.overscroll,
-                isolate_children: &mut n.style.isolate_children,
-                is_overlay: &mut n.style.is_overlay,
-            });
+            let _ = b.update_group_layout(&mut GroupLayoutTarget::of(&mut n.style));
             let _ = b.update_presence(&mut n.state.core.presence);
             if m_sub.is_some() {
                 runtime.borrow_mut().pop_observer();
@@ -221,6 +213,7 @@ impl GroupDef {
             let _ = b.update_transform(n.state.core.declared_transform, &mut n.transform);
             let _ = b.update_paint(&mut n.style.paint);
             let _ = b.update_z(&mut n.style.z_index);
+            let _ = b.update_visible(&mut n.style.visible);
             if paint_sub.is_some() {
                 runtime.borrow_mut().pop_observer();
             }
@@ -333,6 +326,7 @@ mod tests {
                 anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
+                visible: true,
                 hit_test: Default::default(),
                 cursor: None,
                 handlers: Default::default(),
@@ -405,6 +399,7 @@ mod tests {
                 anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
+                visible: true,
                 hit_test: Default::default(),
                 cursor: None,
                 handlers: Default::default(),
@@ -468,6 +463,7 @@ mod tests {
                 anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
+                visible: true,
                 hit_test: Default::default(),
                 cursor: None,
                 handlers: Default::default(),

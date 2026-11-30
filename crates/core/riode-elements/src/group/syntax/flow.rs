@@ -140,7 +140,6 @@ enum_prop!(
         "present" => ::riode::foundation::LayoutPresence::Present,
         "absent" => ::riode::foundation::LayoutPresence::Absent,
         "hidden" => ::riode::foundation::LayoutPresence::Absent,
-        "placeholder" => ::riode::foundation::LayoutPresence::Placeholder,
     }
 );
 

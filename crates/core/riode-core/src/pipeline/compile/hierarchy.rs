@@ -118,7 +118,11 @@ pub fn compile_node_hierarchy(
     // Only settled subtrees cull: a dirty offscreen node encodes (once,
     // cheap) and clears together with its parent, so reveal always replays
     // complete content.
-    if should_cull(node, id, visual_screen, viewport, is_stacking_root) {
+    // One rule, two reasons: the subtree is off the viewport, or it is not drawn at all. Both mean
+    // nothing of it is emitted and the chunk says so, so a reveal replays content that never
+    // included it. A hidden node keeps its slot -- this walk never touches layout -- and its state.
+    if should_cull(node, id, visual_screen, viewport, is_stacking_root) || !node.contributes_paint()
+    {
         chunk.content_complete = false;
         return;
     }

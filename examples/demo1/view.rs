@@ -61,7 +61,7 @@ fn compile_only_probes(active: Signal<bool>) {
                 clip="false"
                 gap="8px"
                 overscroll="12px"
-                layout_presence="placeholder"
+                visible="false"
                 fill="#336699"
                 blend="multiply"
                 opacity="0.5"

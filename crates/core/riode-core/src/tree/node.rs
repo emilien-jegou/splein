@@ -119,6 +119,16 @@ impl LayoutNode {
         }
     }
 
+    /// Whether this node draws anything at all: the one predicate the paint walk, the hit chain and
+    /// the focus walk share, so a node that is not drawn cannot be clicked or tabbed to either.
+    ///
+    /// Two facts, because they are two: `visible` is the node's own pixels, `presence` is whether it
+    /// holds a slot at all.
+    #[inline(always)]
+    pub fn contributes_paint(&self) -> bool {
+        self.style.visible && self.state.core.presence.occupies_space()
+    }
+
     #[inline(always)]
     pub fn creates_stacking_context(&self) -> bool {
         !self.style.z_index.is_auto() || self.style.is_overlay

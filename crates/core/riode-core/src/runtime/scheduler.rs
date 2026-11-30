@@ -225,19 +225,8 @@ impl FrameScheduler {
             if flags.contains(DirtyFlags::MEASURE) || flags.contains(DirtyFlags::LAYOUT) {
                 let n = self.arena.get_mut(node);
                 let layout_changed = bindings.update_layout(&mut n.style);
-                let group_layout_changed = bindings.update_group_layout(&mut GroupLayoutTarget {
-                    margin: &mut n.style.margin,
-                    padding: &mut n.style.padding,
-                    layout: &mut n.style.layout,
-                    clip: &mut n.style.clip,
-                    is_absolute: &mut n.style.is_absolute,
-                    anchor: &mut n.style.anchor,
-                    aspect_ratio: &mut n.style.aspect_ratio,
-                    scrollable: &mut n.style.scrollable,
-                    overscroll: &mut n.style.overscroll,
-                    isolate_children: &mut n.style.isolate_children,
-                    is_overlay: &mut n.style.is_overlay,
-                });
+                let group_layout_changed =
+                    bindings.update_group_layout(&mut GroupLayoutTarget::of(&mut n.style));
                 let content_changed = match n.kind.primitive() {
                     Some(p) => p.update_bindings(&bindings),
                     None => false,
@@ -304,7 +293,11 @@ impl FrameScheduler {
                         .is_some_and(|primitive| primitive.update_paint_bindings(&bindings));
                 // Stacking rides the paint path: it reorders paint without touching layout.
                 let z_changed = bindings.update_z(&mut n.style.z_index);
-                if tx_changed || paint_changed || primitive_paint_changed || z_changed {
+                // Visibility does too: it draws nothing of the node, and moves no box.
+                let visible_changed = bindings.update_visible(&mut n.style.visible);
+                if tx_changed || paint_changed || primitive_paint_changed || z_changed
+                    || visible_changed
+                {
                     effective.insert(flags & (DirtyFlags::PAINT | DirtyFlags::SCROLL));
                 }
             }

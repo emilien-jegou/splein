@@ -5,7 +5,7 @@ use crate::foundation::{Anchor, AspectRatio, Key, LayerPaint, Mask, Padding, Siz
 use crate::reactive::prop::{IntoProp, Prop};
 
 /// The outer layout properties every leaf element shares.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct LeafProps {
     pub key: Option<Key>,
     pub core: CoreProps,
@@ -19,6 +19,8 @@ pub struct LeafProps {
     pub is_absolute: bool,
     pub is_overlay: bool,
     pub has_layer: bool,
+    /// Whether this leaf is drawn at all, the same fact `visible` states on a group.
+    pub visible: bool,
     /// Whether the leaf's paint is cut to its own box, exactly as `clip` is on a group.
     ///
     /// The engine already pushes the clip from `NodeStyle::clip` for every node, so this is the one
@@ -31,6 +33,31 @@ pub struct LeafProps {
     /// `rounded`, `shape`, `clip`, `opacity` — are this one field plus the flag beside it, and a
     /// caller who owns paint stages authors them where stages live (`riode-primitives`).
     pub paint: LayerPaint,
+}
+
+impl Default for LeafProps {
+    /// Written out rather than derived, because `visible` defaults to `true`: a derived `Default`
+    /// would make every leaf in the tree invisible, which is the exact shape of a regression that
+    /// only a scene probe catches.
+    fn default() -> Self {
+        Self {
+            key: None,
+            core: CoreProps::default(),
+            width: None,
+            height: None,
+            aspect_ratio: None,
+            x: None,
+            y: None,
+            padding: Padding::ZERO,
+            anchor: None,
+            is_absolute: false,
+            is_overlay: false,
+            has_layer: false,
+            visible: true,
+            clip: false,
+            paint: LayerPaint::default(),
+        }
+    }
 }
 
 impl HasCoreProps for LeafProps {
@@ -116,6 +143,12 @@ pub trait LeafBuilder: HasCoreProps + Sized {
 
     fn overlay(mut self, on: bool) -> Self {
         self.leaf().is_overlay = on;
+        self
+    }
+
+    /// Whether this leaf is drawn at all. The box keeps its slot, `visible` on a group too.
+    fn visible(mut self, on: impl Into<bool>) -> Self {
+        self.leaf().visible = on.into();
         self
     }
 

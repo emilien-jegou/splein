@@ -135,6 +135,11 @@ fn collect(
     // Passthrough nodes are invisible to collision themselves, but their children
     // are still hittable: the node never joins the chain, so it can neither
     // swallow input nor observe it (DOM `pointer-events: none` semantics).
+    // Not drawn, not reachable: `visibility: hidden` in a browser is unhittable for the same
+    // reason, and "can the user see and reach it" is one question with one answer.
+    if !arena.get(id).contributes_paint() {
+        return false;
+    }
     let passthrough = arena.get(id).style.hit_test == HitTest::Passthrough;
     let (child_tx, bounds, next_clip) = node_bounds(arena, id, parent_tx, active_clip);
     let ChildLayers { above, below, flow } = child_layers(arena, id);

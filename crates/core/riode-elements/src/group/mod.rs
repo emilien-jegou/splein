@@ -90,6 +90,8 @@ pub struct GroupElement {
     pub aspect_ratio: Option<f32>,
     pub z_index: Option<Prop<i32>>,
     pub presence: Option<Prop<LayoutPresence>>,
+    /// Whether this group is drawn at all, `visible={…}`. Independent of whether it holds a slot.
+    pub visible: Option<Prop<bool>>,
     conditional_visibility: Conditional<bool>,
     conditional_width: Conditional<Sizing>,
     conditional_height: Conditional<Sizing>,
@@ -135,6 +137,8 @@ struct VisualProps {
     dyn_tf: Option<Rc<dyn Fn() -> Transform>>,
     presence: LayoutPresence,
     dyn_presence: Option<Rc<dyn Fn() -> LayoutPresence>>,
+    visible: bool,
+    dyn_visible: Option<Rc<dyn Fn() -> bool>>,
 }
 
 struct AuxBindings {
@@ -178,32 +182,7 @@ where
     }
 }
 
-fn resolve_presence(
-    base: Option<Prop<LayoutPresence>>,
-    assignments: &Conditional<bool>,
-) -> ResolvedProp<LayoutPresence> {
-    if !assignments.is_empty() {
-        let assignments = assignments.clone();
-        let dynamic: Rc<dyn Fn() -> LayoutPresence> = Rc::new(move || {
-            assignments
-                .iter()
-                .rev()
-                .find(|(condition, _)| condition())
-                .map(|(_, visible)| {
-                    if visible.evaluate() {
-                        LayoutPresence::Present
-                    } else {
-                        LayoutPresence::Absent
-                    }
-                })
-                .unwrap_or_else(|| {
-                    base.as_ref()
-                        .map(Prop::evaluate)
-                        .unwrap_or(LayoutPresence::Present)
-                })
-        });
-        return (None, Some(dynamic));
-    }
+fn resolve_presence(base: Option<Prop<LayoutPresence>>) -> ResolvedProp<LayoutPresence> {
     match base {
         Some(Prop::Static(value)) => (Some(value), None),
         Some(dynamic) => (None, dynamic.dynamic_closure()),
@@ -617,23 +596,18 @@ impl GroupElement {
         self.presence = Some(p.into_prop());
         self
     }
+    /// Whether this group is drawn at all.
+    ///
+    /// A paint fact, not a layout one: the box keeps its slot, its children keep their geometry and
+    /// the subtree keeps its state, and nothing of it reaches the frame. That is what the word
+    /// means, and what a step that is "done" needs — the tick has to leave the space it reserved.
+    /// A box that should not take space is `layout_presence="absent"`.
     pub fn visible<P: IntoProp<bool>>(mut self, v: P) -> Self {
-        let to_presence = |on: bool| {
-            if on {
-                LayoutPresence::Present
-            } else {
-                LayoutPresence::Absent
-            }
-        };
-        self.presence = Some(match v.into_prop() {
-            Prop::Static(on) => Prop::Static(to_presence(on)),
-            Prop::Dynamic(f) => Prop::Dynamic(Rc::new(move || to_presence(f()))),
-            Prop::Context(m) => Prop::Context(m.map(to_presence)),
-        });
+        self.visible = Some(v.into_prop());
         self
     }
     /// Adds a conditional visibility assignment. Later active assignments win;
-    /// when none are active, the ordinary presence value is retained.
+    /// when none are active, the ordinary `visible` value is retained.
     pub fn visible_when(
         mut self,
         condition: impl Fn() -> bool + 'static,
@@ -697,6 +671,7 @@ impl GroupElement {
             transform: visuals.dyn_tf,
             paint: dyn_paint,
             presence: visuals.dyn_presence,
+            visible: visuals.dyn_visible,
             z_index: visuals.dyn_z,
             pose: aux.pose,
             scroll_offset_x: aux.scroll_x,
@@ -731,6 +706,7 @@ impl GroupElement {
             anchor: self.anchor,
             aspect_ratio: self.aspect_ratio,
             presence: visuals.presence,
+            visible: visuals.visible,
             hit_test: self.hit_test,
             handlers: self.handlers,
             element_ref: self.element_ref,
@@ -757,8 +733,9 @@ impl GroupElement {
             &self.conditional_transform,
             Transform::IDENTITY,
         );
-        let (presence, dyn_presence) =
-            resolve_presence(self.presence.clone(), &self.conditional_visibility);
+        let (presence, dyn_presence) = resolve_presence(self.presence.clone());
+        let (visible, dyn_visible) =
+            resolve_prop(self.visible.clone(), &self.conditional_visibility, true);
         VisualProps {
             z: z.unwrap_or(0),
             dyn_z,
@@ -770,6 +747,8 @@ impl GroupElement {
             dyn_tf,
             presence: presence.unwrap_or(LayoutPresence::Present),
             dyn_presence,
+            visible: visible.unwrap_or(true),
+            dyn_visible,
         }
     }
 

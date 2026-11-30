@@ -22,6 +22,9 @@ pub struct DynamicBindings {
     pub transform: Option<Rc<dyn Fn() -> Transform>>,
     pub paint: Option<Rc<dyn Fn() -> LayerPaint>>,
     pub presence: Option<Rc<dyn Fn() -> LayoutPresence>>,
+    /// Whether the node is drawn, when a view computes that. A paint fact, so it drains with PAINT:
+    /// toggling it changes no box and re-lays-out nothing.
+    pub visible: Option<Rc<dyn Fn() -> bool>>,
     pub z_index: Option<Rc<dyn Fn() -> i32>>,
     pub pose: Option<crate::tree::pose::PoseBindings>,
     pub scroll_offset_x: Option<Rc<dyn Fn() -> f32>>,
@@ -50,6 +53,29 @@ pub struct DynamicGroupLayout {
 }
 
 /// Mutable style fields written by a group-layout binding.
+impl<'a> GroupLayoutTarget<'a> {
+    /// Every style field a group-layout binding may rewrite, borrowed from one style.
+    ///
+    /// Written once because there are two drains -- reconcile's first evaluation and the scheduler's
+    /// MEASURE arm -- and a field added to one of them and forgotten in the other is a prop that
+    /// works on mount and freezes on change.
+    pub fn of(style: &'a mut NodeStyle) -> Self {
+        Self {
+            margin: &mut style.margin,
+            padding: &mut style.padding,
+            layout: &mut style.layout,
+            clip: &mut style.clip,
+            is_absolute: &mut style.is_absolute,
+            anchor: &mut style.anchor,
+            aspect_ratio: &mut style.aspect_ratio,
+            scrollable: &mut style.scrollable,
+            overscroll: &mut style.overscroll,
+            isolate_children: &mut style.isolate_children,
+            is_overlay: &mut style.is_overlay,
+        }
+    }
+}
+
 pub struct GroupLayoutTarget<'a> {
     pub margin: &'a mut Margin,
     pub padding: &'a mut Padding,
@@ -79,6 +105,7 @@ impl DynamicBindings {
             && self.transform.is_none()
             && self.paint.is_none()
             && self.presence.is_none()
+            && self.visible.is_none()
             && self.z_index.is_none()
             && self.pose.as_ref().is_none_or(|p| !p.is_bound())
             && self.scroll_offset_x.is_none()
@@ -286,6 +313,21 @@ impl NodeBindings {
         b.primitive_paint
             .as_ref()
             .is_some_and(|update| update(primitive))
+    }
+
+    pub fn update_visible(&self, visible: &mut bool) -> bool {
+        let b = match &self.inner {
+            Some(b) => b,
+            None => return false,
+        };
+        if let Some(f) = &b.visible {
+            let fresh = f();
+            if *visible != fresh {
+                *visible = fresh;
+                return true;
+            }
+        }
+        false
     }
 
     pub fn update_presence(&self, presence: &mut LayoutPresence) -> bool {

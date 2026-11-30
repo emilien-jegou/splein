@@ -8,8 +8,6 @@ pub enum LayoutPresence {
     Present,
     /// Contributes no footprint, as if the view had collapsed to nothing.
     Absent,
-    /// Holds its footprint while its visuals are rendered elsewhere.
-    Placeholder,
 }
 
 impl LayoutPresence {

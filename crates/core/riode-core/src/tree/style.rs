@@ -46,6 +46,13 @@ pub struct NodeStyle {
     pub z_index: ZIndex,
     pub is_overlay: bool,
     pub has_layer: bool,
+    /// Whether this node and everything drawn in it are drawn at all.
+    ///
+    /// A *paint* fact, deliberately: the box keeps its slot, its layout and its state, and the
+    /// compiler skips its subtree the same way it skips an offscreen one. That is what makes
+    /// `visible={false}` mean "not drawn" rather than "gone" — the axes are separate props because
+    /// they are separate questions (T1.9).
+    pub visible: bool,
     /// Width-to-height ratio (`width / height`). When set and exactly one axis
     /// is determined (fixed/fill/tight/percent) while the other is `Fit`, the
     /// `Fit` axis derives from the determined one instead of content.
@@ -84,6 +91,7 @@ impl Default for NodeStyle {
             z_index: ZIndex::AUTO,
             is_overlay: false,
             has_layer: false,
+            visible: true,
             aspect_ratio: None,
             hit_test: HitTest::Auto,
             cursor: None,
