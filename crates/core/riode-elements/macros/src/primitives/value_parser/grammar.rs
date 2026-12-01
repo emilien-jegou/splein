@@ -26,6 +26,7 @@ impl Parse for Grammar {
             "stage_list" => parse_stage_list(&content)?,
             "shadow" => super::paint_syntax::parse_shadow(&content)?,
             "outline" => super::paint_syntax::parse_outline(&content)?,
+            "stroke" => super::paint_syntax::parse_stroke(&content)?,
             "paint" => super::paint_syntax::parse_paint(&content)?,
             "passthrough" => Grammar::Passthrough(content.parse()?),
             _ => return Err(syn::Error::new(grammar.span(), "unknown literal grammar")),

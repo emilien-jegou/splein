@@ -47,6 +47,7 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
         Grammar::StageList { syntax, value } => super::composite::parse_stage_list(syntax, value),
         Grammar::Shadow { prop, value } => super::paint::parse_shadow(&prop, &value),
         Grammar::Outline { prop, value } => super::paint::parse_outline(&prop, &value),
+        Grammar::Stroke { prop, value } => super::paint::parse_stroke(&prop, &value),
         Grammar::Paint {
             prop,
             hex,

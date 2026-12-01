@@ -22,6 +22,14 @@ pub(super) fn parse_outline(content: ParseStream<'_>) -> syn::Result<Grammar> {
     })
 }
 
+/// `stroke { <prop> ; <value> }` — same shape as shadow.
+pub(super) fn parse_stroke(content: ParseStream<'_>) -> syn::Result<Grammar> {
+    parse_shadow(content).map(|grammar| match grammar {
+        Grammar::Shadow { prop, value } => Grammar::Stroke { prop, value },
+        _ => unreachable!("parse_shadow only builds Shadow"),
+    })
+}
+
 /// `paint { <prop>, <hex>, <rgba>, <gradient_ctor>, <named…> ; <value> }` —
 /// the colour grammar's declaration with one gradient constructor added.
 pub(super) fn parse_paint(content: ParseStream<'_>) -> syn::Result<Grammar> {

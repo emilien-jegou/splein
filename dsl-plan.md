@@ -1650,7 +1650,7 @@ no.
 The bottom of the ladder. Each of these changes something a reader already knows, so each
 needs agreement, a deprecation path, and a reason worth the churn.
 
-#### T5.1 The paint slots stop being attributes
+#### T5.1 The paint slots stop being attributes — MOSTLY DONE (named props landed; material list open)
 
 ```rust
 #[component]
@@ -1729,6 +1729,24 @@ parser is ever built:
 Keep the four old names as aliases forever; the dead `material`/`overlay`/`effect`
 branches in `prop_value.rs` are still present (`prop_value.rs:60-70`) — they are dead
 arms that never match, not code that "cannot compile today".
+
+Landed: the named props exist and route on `<g>` — `fill` takes the paint
+grammar (every colour spelling plus `linear-gradient(...)`), `shadow` the CSS
+box-shadow grammar, `outline` width/colour/offset, `blend` and `opacity` and
+`blur` and `mask` their own; the four old slot names (`underlay`, `surface`,
+`after_children`, `composite`) remain as the escape hatch for multi-stage
+chains. Grammars are build-time: `parse_prop!` lowers each literal to its
+constructor at macro expansion; a non-literal keeps the constructor form. This
+iteration added the missing table row: `stroke="1 #FFFFFF14"` — a new
+`stroke` grammar arm (width, optional colour, black default) lowering to
+`StrokeProp::new`, registered in the group schema, covered by
+`props_tests::literal_grammars_lower_to_constructors_at_macro_expansion`.
+
+Open: the material-list row — `fill="linear-gradient(...), frosted 12"` — an
+ordered list of materials in one prop. It changes `Fill`'s args value shape
+(`IntoPropValue<Paint>` → a list that appends several surface stages, plus a
+`frosted <sigma>` arm naming the glass primitive), so it is a value-shape
+design step, not an alias.
 
 **What happens to the escape hatch.** A view that needs two stages in the *same* phase, or
 an arbitrary chain, still needs the array form. Do not grow it back onto `<g>`: give it a

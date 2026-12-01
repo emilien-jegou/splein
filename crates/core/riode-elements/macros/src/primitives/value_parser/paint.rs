@@ -87,6 +87,45 @@ pub(super) fn parse_outline(prop: &LitStr, input: &LitStr) -> syn::Result<TokenS
     Ok(quote! { (#width, #color, #gap) })
 }
 
+/// `stroke="1 #FFFFFF14"` → `<ctor>(1.0, <color>)`.
+///
+/// Width, optional colour — the inset border. A missing colour is black, the
+/// same default the shadow grammar applies.
+pub(super) fn parse_stroke(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
+    let raw = input.value();
+    let tokens: Vec<&str> = raw
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|t| !t.is_empty())
+        .collect();
+    if tokens.is_empty() || tokens.len() > 2 {
+        return Err(stroke_error(prop, input));
+    }
+    let width = parse_length(tokens[0]).ok_or_else(|| stroke_error(prop, input))?;
+    let width = finite_number(width, input.span(), prop, input)?;
+    let color = match tokens.get(1) {
+        Some(color_token) if color_token.starts_with('#') => {
+            parse_single_color(prop, input, color_token)?
+        }
+        Some(_) => return Err(stroke_error(prop, input)),
+        None => quote! { ::riode::foundation::Color::BLACK },
+    };
+    // The args tuple: width, colour — the stage ctor takes it expanded.
+    Ok(quote! { (#width, #color) })
+}
+
+fn stroke_error(prop: &LitStr, input: &LitStr) -> syn::Error {
+    syn::Error::new(
+        input.span(),
+        format!(
+            "`{}=\"{}\"` is not a stroke: write width and an optional \"#RRGGBBAA\" colour — \
+             e.g. {}=\"1 #FFFFFF14\".",
+            prop.value(),
+            input.value(),
+            prop.value()
+        ),
+    )
+}
+
 /// The paint value: everything `color` accepts, plus CSS `linear-gradient`.
 pub(super) fn parse_paint(
     syntax: ColorSyntax,

@@ -107,6 +107,7 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("scrollable", BUILTIN | LITERAL | CONDITIONAL),
     property!("shape", BUILTIN),
     property!("shadow", LITERAL),
+    property!("stroke", LITERAL),
     property!("squircle", LITERAL),
     property!("surface", BUILTIN | LITERAL),
     property!("surface_opt", BUILTIN),

@@ -66,6 +66,11 @@ pub(super) enum Grammar {
         prop: LitStr,
         value: LitStr,
     },
+    /// An inset border: width, optional colour.
+    Stroke {
+        prop: LitStr,
+        value: LitStr,
+    },
     /// A paint: everything the colour grammar accepts, plus
     /// `linear-gradient(<angle>deg, <stop>, …)` — stops are colours, or
     /// `<fraction> <colour>` pairs.

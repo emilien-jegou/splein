@@ -71,6 +71,26 @@ pub mod outline {
     pub use __riode_group_outline_prop as __prop;
 }
 
+// `stroke` is width, optional colour, lowered at macro expansion to
+// `StrokeProp::new(width, color)`.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_group_stroke_prop {
+    ($value:literal) => {
+        $crate::__private::parse_prop! {
+            stroke {
+                "stroke",
+                ;
+                $value
+            }
+        }
+    };
+}
+
+pub mod stroke {
+    pub use __riode_group_stroke_prop as __prop;
+}
+
 crate::__private::define_blend_prop!(blend, __riode_group_blend_prop, "blend");
 
 #[doc(hidden)]

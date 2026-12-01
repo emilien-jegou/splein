@@ -15,7 +15,7 @@ use riode_core::reactive::{Cx, ReactiveRuntime, Signal, fmt::use_format_computed
 use super::imports::g as g_mod;
 // Non-builtin group prop markers are resolved in the caller's scope by `view!`
 // (see the paint shorthand in group/syntax): the grammar lives in primitives.
-use riode_primitives::props::{fill, outline, shadow};
+use riode_primitives::props::{fill, outline, shadow, stroke};
 use riode_elements_macros::view;
 
 #[test]
@@ -128,7 +128,8 @@ fn literal_grammars_lower_to_constructors_at_macro_expansion() {
         view! {
             <g fill="linear-gradient(90deg, #101014, #1C1C22)"
                shadow="0 8 32 0 #00000060"
-               outline="2 #6366F1 2" />
+               outline="2 #6366F1 2"
+               stroke="1 #FFFFFF14" />
         }
         .into_def()
     });
@@ -137,7 +138,10 @@ fn literal_grammars_lower_to_constructors_at_macro_expansion() {
     // Gradient in the surface slot, lowered at macro expansion.
     let surface = paint.surface.as_ref().expect("the gradient landed in surface");
     assert_eq!(surface.passes.len(), 1, "one gradient stage");
-    // Shadow in the underlay slot; outline in the after_children slot.
+    // Shadow in the underlay slot; outline and stroke after the children.
     assert!(paint.underlay.is_some(), "the shadow landed in underlay");
-    assert!(paint.after_children.is_some(), "the outline landed after children");
+    assert!(
+        paint.after_children.is_some(),
+        "the outline and the stroke landed after children"
+    );
 }
