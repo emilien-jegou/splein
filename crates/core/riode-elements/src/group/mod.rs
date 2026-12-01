@@ -138,6 +138,13 @@ pub use props::GroupProps;
 pub mod position_props;
 pub use position_props::GroupPositionProps;
 
+pub mod marker_props;
+pub use marker_props::GroupMarkerProps;
+
+#[cfg(test)]
+#[path = "marker_props_tests.rs"]
+mod marker_props_tests;
+
 #[cfg(test)]
 #[path = "position_props_tests.rs"]
 mod position_props_tests;

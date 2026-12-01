@@ -35,6 +35,10 @@ pub fn component(attr: TokenStream, item: TokenStream) -> TokenStream {
 struct ScopeArgs {
     path: Option<syn::Path>,
     name: Option<syn::LitStr>,
+    /// T5.7: the marker props a caller may paint onto the component —
+    /// `paint(fill, shadow)`. The listed idents resolve in the component's
+    /// scope (`use riode_primitives::props::fill;`), exactly like `view!`.
+    paint: Vec<syn::Ident>,
 }
 
 fn parse_scope_arg(attr: TokenStream) -> syn::Result<ScopeArgs> {
@@ -56,10 +60,25 @@ fn parse_scope_arg(attr: TokenStream) -> syn::Result<ScopeArgs> {
                     input.parse::<syn::Token![=]>()?;
                     let path: syn::Path = input.parse()?;
                     out.path = Some(path);
+                } else if ident == "paint" {
+                    let list;
+                    syn::parenthesized!(list in input);
+                    while !list.is_empty() {
+                        out.paint.push(list.parse::<syn::Ident>()?);
+                        if !list.is_empty() {
+                            list.parse::<syn::Token![,]>()?;
+                        }
+                    }
+                    if out.paint.is_empty() {
+                        return Err(syn::Error::new_spanned(
+                            ident,
+                            "paint(...) lists at least one marker prop",
+                        ));
+                    }
                 } else {
                     return Err(syn::Error::new_spanned(
                         ident,
-                        "unknown option, expected `name = ...` or `scope = ...`",
+                        "unknown option, expected `name = ...`, `scope = ...`, or `paint(...)`",
                     ));
                 }
             }
@@ -141,7 +160,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     let props_tokens = if custom_scope {
         quote! {}
     } else {
-        engine::props::expand_props(&input, &runtime)?.unwrap_or_else(|| quote! {})
+        engine::props::expand_props(&input, &runtime, &args.paint)?.unwrap_or_else(|| quote! {})
     };
 
     let build_tokens = if custom_scope || !input.sig.generics.params.is_empty() {

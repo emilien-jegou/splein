@@ -87,11 +87,11 @@ fn synthesize_lifetime(fields: &mut [Field]) -> bool {
 fn generate_setters(
     fields: &[Field],
     runtime: &TokenStream2,
-    passthrough: Option<&syn::Ident>,
+    held: &[syn::Ident],
 ) -> Vec<TokenStream2> {
     let mut out = Vec::new();
     for f in fields {
-        if Some(&f.name) == passthrough {
+        if held.contains(&f.name) {
             continue;
         }
         let (n, t) = (&f.name, &f.ty);
@@ -203,11 +203,11 @@ fn conditional_setter(f: &Field, runtime: &TokenStream2) -> TokenStream2 {
 fn generate_takes(
     fields: &[Field],
     name: &syn::Ident,
-    passthrough: Option<&syn::Ident>,
+    held: &[syn::Ident],
 ) -> Vec<TokenStream2> {
     fields
         .iter()
-        .filter(|f| Some(&f.name) != passthrough)
+        .filter(|f| !held.contains(&f.name))
         .map(|f| {
             let (n, comp) = (&f.name, name.to_string());
             let base = if let Some(default_expr) = &f.default {
@@ -245,6 +245,7 @@ fn generate_takes(
 pub(crate) fn expand_props(
     input: &ItemFn,
     runtime: &TokenStream2,
+    paint_markers: &[syn::Ident],
 ) -> syn::Result<Option<TokenStream2>> {
     let name = &input.sig.ident;
     let type_stem = {
@@ -263,6 +264,28 @@ pub(crate) fn expand_props(
     // positional setters, and the component spreads it onto its own box.
     let passthrough = passthrough_field(&fields);
 
+    // T5.7: `#[component(paint(...))]` — the component takes a paint bundle
+    // under `paint`, and the listed markers become builder setters.
+    if !paint_markers.is_empty() {
+        let declared = fields.iter().any(|f| {
+            f.name == "paint"
+                && matches!(
+                    &f.ty,
+                    Type::Path(p)
+                        if p.path
+                            .segments
+                            .last()
+                            .is_some_and(|seg| seg.ident.to_string().ends_with("MarkerProps"))
+                )
+        });
+        if !declared {
+            return Err(syn::Error::new_spanned(
+                input.sig.ident.clone(),
+                "#[component(paint(...))] requires a `paint: GroupMarkerProps` argument to spread onto the component's box",
+            ));
+        }
+    }
+
     let mut generics = input.sig.generics.clone();
     if synthesize_lifetime(&mut fields) {
         let lt_param: syn::GenericParam = syn::parse_quote!('__riode_a);
@@ -274,18 +297,15 @@ pub(crate) fn expand_props(
     let (impl_g, ty_g, where_c) = generics.split_for_impl();
 
     let struct_fields = builder_field_lines(&fields);
-    let builder_fields = builder_stored_lines(&fields, passthrough.as_ref());
-    let builder_inits = builder_init_lines(&fields, passthrough.as_ref());
+    let direct = direct_held(&fields, passthrough.as_ref(), paint_markers);
+    let builder_fields = builder_stored_lines(&fields, &direct);
+    let builder_inits = builder_init_lines(&fields, &direct);
+    let mut takes = generate_takes(&fields, name, &direct);
 
-    let setters = generate_setters(
-        &fields,
-        runtime,
-        passthrough.as_ref(),
-    );
+    let setters = generate_setters(&fields, runtime, &direct);
 
-    let mut takes = generate_takes(&fields, name, passthrough.as_ref());
-    if let Some(pt) = &passthrough {
-        takes.push(quote! { #pt: self.#pt });
+    for h in &direct {
+        takes.push(quote! { #h: self.#h });
     }
 
     let arg_names = fields.iter().map(|f| {
@@ -302,6 +322,7 @@ pub(crate) fn expand_props(
         .as_ref()
         .map(|_| passthrough_setters(runtime))
         .unwrap_or_default();
+    let marker_setters = marker_setters(runtime, paint_markers);
 
     Ok(Some(quote! {
         pub struct #public_props #ty_g #where_c {
@@ -337,6 +358,7 @@ pub(crate) fn expand_props(
             #(#setters)*
             #(#surface_setters)*
             #(#passthrough_setters)*
+            #(#marker_setters)*
 
             pub fn key(mut self, k: impl Into<#runtime::foundation::Key>) -> Self {
                 self.key = Some(k.into()); self
@@ -711,13 +733,13 @@ fn builder_field_lines(fields: &[Field]) -> Vec<TokenStream2> {
 /// directly; every other argument is optional plus its condition list.
 fn builder_stored_lines(
     fields: &[Field],
-    passthrough: Option<&syn::Ident>,
+    held: &[syn::Ident],
 ) -> Vec<TokenStream2> {
     fields
         .iter()
         .map(|f| {
             let (n, t) = (&f.name, &f.ty);
-            if Some(&f.name) == passthrough {
+            if held.contains(&f.name) {
                 return quote! { #n: #t };
             }
             if f.is_children {
@@ -741,13 +763,13 @@ fn builder_stored_lines(
 /// The builder constructor's initializer lines, matching the stored fields.
 fn builder_init_lines(
     fields: &[Field],
-    passthrough: Option<&syn::Ident>,
+    held: &[syn::Ident],
 ) -> Vec<TokenStream2> {
     fields
         .iter()
         .map(|f| {
             let (n, t) = (&f.name, &f.ty);
-            if Some(&f.name) == passthrough {
+            if held.contains(&f.name) {
                 return quote! { #n: #t ::new() };
             }
             if f.is_children {
@@ -757,6 +779,38 @@ fn builder_init_lines(
             quote! {
                 #n: ::std::option::Option::None,
                 #when: ::std::vec::Vec::new()
+            }
+        })
+        .collect()
+}
+
+/// The arguments the builder holds directly instead of behind `Option`:
+/// the positional passthrough bundle and the paint-marker bundle.
+fn direct_held(fields: &[Field], passthrough: Option<&syn::Ident>, markers: &[syn::Ident]) -> Vec<syn::Ident> {
+    let mut held: Vec<syn::Ident> = Vec::new();
+    if let Some(pt) = passthrough {
+        held.push(pt.clone());
+    }
+    if !markers.is_empty() {
+        if let Some(f) = fields.iter().find(|f| f.name == "paint") {
+            held.push(f.name.clone());
+        }
+    }
+    held
+}
+
+/// One builder setter per declared paint marker: the marker ident resolves
+/// in the component's scope (`use riode_primitives::props::fill;`), the same
+/// contract `view!` applies on a `<g>` attribute.
+fn marker_setters(runtime: &TokenStream2, markers: &[syn::Ident]) -> Vec<TokenStream2> {
+    markers
+        .iter()
+        .map(|m| {
+            quote! {
+                pub fn #m(mut self, args: impl #runtime::reactive::prop::IntoPropValue<<#m as #runtime::dsl::GroupViewProp>::Args>) -> Self {
+                    self.paint = self.paint.prop::<#m>(args);
+                    self
+                }
             }
         })
         .collect()

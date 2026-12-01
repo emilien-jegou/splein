@@ -13,6 +13,9 @@ pub use crate::bundle_props::GroupPaintProps;
 // T5.6: the positional passthrough bundle a component takes and spreads onto
 // its own box.
 pub use riode_elements::group::GroupPositionProps;
+// T5.7: the paint-marker passthrough bundle a component takes and spreads onto
+// its own box.
+pub use riode_elements::group::GroupMarkerProps;
 
 /// Hidden runtime-contract re-export used by generated element macro paths.
 #[doc(hidden)]

@@ -1929,7 +1929,27 @@ insides). **Breaking** yes: a component that silently accepted `<g>` props today
 them until it declares the `props` argument — which is the point, but it is a churn item
 across every existing component call site.
 
-#### T5.7 Component prop markers — primitives participate in components
+#### T5.7 Component prop markers — primitives participate in components — DONE (this iteration)
+
+Implemented: `GroupMarkerProps` (`riode-elements/src/group/marker_props.rs`)
+is the paint-side bundle — the same op-list shape as the other two, holding
+one op per marker NAME with a loud duplicate collision. A component declares
+its marker set with `#[component(paint(fill, shadow, ...))]` and takes
+`paint: GroupMarkerProps`; the macro validates the argument, generates one
+builder setter per listed marker (bound `impl IntoPropValue<<marker as
+GroupViewProp>::Args>`, so literals, signals, and computed all satisfy it and
+a signal stays live), and the body spreads `<g {..paint}>` — application
+order is the element's `(ORDER, NAME)` composition, the same stage a direct
+attribute would land in. The marker idents resolve in the component's scope
+(`use riode_primitives::props::fill;`) — no registry, same as `view!`.
+Facade: `riode::GroupMarkerProps`. Tests: `group/marker_props_tests.rs`
+(marker recorded; duplicate panics; bundle lands in the paint stage; the
+macro wiring carries a caller's `.fill(...)` onto the component's box).
+Note: `M::Args` needs `Clone` for the shared-op capture — every current
+marker satisfies it; making `Args: Clone` a `GroupViewProp` requirement is
+left to the T5.8 pass if a counterexample appears.
+
+Original design:
 
 ```rust
 #[component]

@@ -609,7 +609,6 @@ fn virtual_wheel_damage_coverage() {
         let d = &report.diagnostics;
         let chunk_bounds: Vec<ResolvedRect> =
             engine.scene().chunks.iter().map(|c| c.bounds).collect();
-        let window_rect = ResolvedRect::new(0.0, 0.0, 960.0, 540.0);
         let verdicts =
             visible_cover_verdicts(&d.spatial.damaged_rects, &chunk_bounds);
         let _rows: Vec<usize> = {
