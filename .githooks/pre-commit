@@ -1,4 +1,9 @@
 #!/usr/bin/env sh
 # Responsibility: Blocks commits when `cargo lint` reports policy or Clippy regressions.
+#
+# `direnv exec .` activates the devenv toolchain for exactly one command, so
+# the gate runs the same toolchain and the same CARGO_HOME as every other
+# build in this tree — from any shell, without a sourced .envrc. Running bare
+# `cargo` here is what poisoned `target/` with a second unit universe.
 set -eu
-exec cargo lint
+exec direnv exec . cargo lint

@@ -1986,7 +1986,10 @@ order = bit order. Probe: `riode-elements/tests/component_axes_probe.rs`
 component still builds).
 
 Still open (needs the runtime wiring, which does not exist yet even for
-`<g>`): the condition path. Today `if @x` in `view!` resolves ONLY against
+`<g>`): the condition path. The writer design — handle storage, condition
+capture at build, router bit-writing, and the three ownership options with a
+recommendation — is drafted in `docs/research/axes-writer.md`; steps 1–2 of
+its sequencing are option-independent. Today `if @x` in `view!` resolves ONLY against
 exposed attributes (`@x={expr}`); no macro path reads a tag's `AXES`, and the
 router never writes an `Axes` handle — the vocabulary and the consts are
 scaffolding awaiting the writer. When that lands: the call-site arm
