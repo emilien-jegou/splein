@@ -7160,7 +7160,7 @@ mod tests {
             .unwrap();
     }
 
-    fn a_fresh_validation_dir(name: &str) -> std::path::PathBuf {
+    fn a_fresh_validation_dir(name: &str) -> PathBuf {
         let run = std::env::temp_dir().join(format!(
             "{name}-{}-{}",
             std::process::id(),

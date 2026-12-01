@@ -13,13 +13,17 @@ use std::rc::Rc;
 
 use riode_core::dsl::axis::{declares, HasAxes};
 use riode_core::dsl::{Element, IntoElement};
+use riode_core::reactive::{Cx, ReactiveRuntime};
+use riode_core::runtime::Engine;
+use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
 use riode_macros::component;
 use riode_elements_macros::view;
+use riode_primitives::props::fill;
 
 #[component(axes(hovered, pressed))]
 fn Button(label: String) -> impl IntoElement {
     view! {
-        <g row>
+        <g axes={axes} row w=120.0 h=40.0 if @hovered { fill=0x27272A }>
             <text s=13>{label}</text>
         </g>
     }
@@ -56,10 +60,75 @@ fn declaration_order_is_the_bit_order() {
 
 #[test]
 fn the_component_still_builds_under_the_annotation() {
-    let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = riode_core::reactive::ambient_guard(&runtime);
-    let cx = riode_core::reactive::Cx::new(Rc::clone(&runtime));
+    let cx = Cx::new(Rc::clone(&runtime));
     cx.enter_keyed("button", || {
         let _el: Element = ButtonProps::props().label("go".to_string()).build();
     });
+}
+
+/// Counts the material stamps the compiled scene draws.
+struct MaterialProbe {
+    materials: usize,
+}
+
+impl SceneSink for MaterialProbe {
+    fn push_clip(&mut self, _clip: &PlacedClip) {}
+    fn pop_clip(&mut self) {}
+    fn material(&mut self, _m: &PlacedMaterial) {
+        self.materials += 1;
+    }
+    fn glyphs(&mut self, _g: &PlacedGlyphs) {}
+    fn image(&mut self, _i: &PlacedImage) {}
+}
+
+fn compiled_materials(engine: &Engine) -> usize {
+    let mut probe = MaterialProbe { materials: 0 };
+    for chunk in &engine.scene().chunks {
+        riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
+    }
+    probe.materials
+}
+
+#[test]
+fn one_mask_flows_from_the_builder_through_the_body_to_the_router() {
+    let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    // Build the component the way a view does: the builder mints the mask,
+    // the body shares it with its box (`axes={axes}`), the box's own
+    // `if @hovered` arm reads it.
+    let (element, handle) = cx.enter_keyed("button", || {
+        let builder = ButtonProps::props().label("go".to_string());
+        let handle = builder.axes_handle();
+        (builder.build(), handle)
+    });
+
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
+    runtime.borrow_mut().end_build_window(true);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+
+    // Hover the button: the ROUTER writes the shared mask; the body's arm
+    // re-resolves and the fill compiles.
+    engine.queue_pointer_move(60.0, 20.0);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    assert!(
+        handle.has(0),
+        "the router wrote the builder's mask: builder, body, and node share it"
+    );
+    assert_eq!(
+        compiled_materials(&engine),
+        1,
+        "the body's `if @hovered` fill resolved on the shared mask"
+    );
+
+    engine.queue_pointer_move(500.0, 500.0);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+    assert!(!handle.has(0), "unhover cleared the shared mask");
+    assert_eq!(compiled_materials(&engine), 0, "the fill withdrew");
 }

@@ -246,51 +246,20 @@ pub(crate) fn expand_props(
     input: &ItemFn,
     runtime: &TokenStream2,
     paint_markers: &[syn::Ident],
+    axes_declared: bool,
 ) -> syn::Result<Option<TokenStream2>> {
     let name = &input.sig.ident;
-    let type_stem = {
-        let s = name.to_string();
-        let mut c = s.chars();
-        match c.next() {
-            Some(f) => format!("{}{}", f.to_uppercase(), c.as_str()),
-            None => s,
-        }
-    };
+    let type_stem = type_stem_of(name);
 
     let mut fields = parse_fields(input)?;
 
     // T5.6: an argument named `props` typed as a positional passthrough bundle
     // (`*PositionProps`) is not a plain field — the builder fills it with
     // positional setters, and the component spreads it onto its own box.
+    require_paint_bundle(input, &fields, paint_markers)?;
     let passthrough = passthrough_field(&fields);
 
-    // T5.7: `#[component(paint(...))]` — the component takes a paint bundle
-    // under `paint`, and the listed markers become builder setters.
-    if !paint_markers.is_empty() {
-        let declared = fields.iter().any(|f| {
-            f.name == "paint"
-                && matches!(
-                    &f.ty,
-                    Type::Path(p)
-                        if p.path
-                            .segments
-                            .last()
-                            .is_some_and(|seg| seg.ident.to_string().ends_with("MarkerProps"))
-                )
-        });
-        if !declared {
-            return Err(syn::Error::new_spanned(
-                input.sig.ident.clone(),
-                "#[component(paint(...))] requires a `paint: GroupMarkerProps` argument to spread onto the component's box",
-            ));
-        }
-    }
-
-    let mut generics = input.sig.generics.clone();
-    if synthesize_lifetime(&mut fields) {
-        let lt_param: syn::GenericParam = syn::parse_quote!('__riode_a);
-        generics.params.insert(0, lt_param);
-    }
+    let generics = lifted_generics(input, &mut fields);
 
     let public_props = format_ident!("{}Props", type_stem);
     let builder_name = format_ident!("{}PropsBuilder", type_stem);
@@ -301,27 +270,23 @@ pub(crate) fn expand_props(
     let builder_fields = builder_stored_lines(&fields, &direct);
     let builder_inits = builder_init_lines(&fields, &direct);
     let mut takes = generate_takes(&fields, name, &direct);
-
     let setters = generate_setters(&fields, runtime, &direct);
-
-    for h in &direct {
-        takes.push(quote! { #h: self.#h });
-    }
+    finalize_takes(&mut takes, &direct);
 
     let arg_names = fields.iter().map(|f| {
         let n = &f.name;
         quote! { props.#n }
     });
+    let arg_names: Vec<TokenStream2> = arg_names.collect();
+    let (axes_init, axes_builder_methods) = axes_support(name, runtime, axes_declared);
+    let component_call = component_call(name, &arg_names, axes_declared);
 
     // Universal surface setters: every `#[component]` props builder carries a
     // `SurfaceProps`, and `SurfaceProps::apply` routes geometry, spacing, and
     // position onto container and leaf nodes alike — no per-tag facet table.
     let skip: Vec<String> = fields.iter().map(|f| f.name.to_string()).collect();
     let surface_setters = surface_setters(&skip, runtime, passthrough.is_some());
-    let passthrough_setters = passthrough
-        .as_ref()
-        .map(|_| passthrough_setters(runtime))
-        .unwrap_or_default();
+    let passthrough_setters = passthrough_setters_of(passthrough.as_ref(), runtime);
     let marker_setters = marker_setters(runtime, paint_markers);
 
     Ok(Some(quote! {
@@ -335,6 +300,7 @@ pub(crate) fn expand_props(
             #(#builder_fields,)*
             key: ::std::option::Option<#runtime::foundation::Key>,
             surface: #runtime::dsl::SurfaceProps,
+            axes: #runtime::dsl::axis::AxisBits,
         }
 
         impl #impl_g #public_props #ty_g #where_c {
@@ -350,6 +316,7 @@ pub(crate) fn expand_props(
                     #(#builder_inits,)*
                     key: None,
                     surface: #runtime::dsl::SurfaceProps::new(),
+                    axes: #axes_init,
                 }
             }
         }
@@ -359,14 +326,17 @@ pub(crate) fn expand_props(
             #(#surface_setters)*
             #(#passthrough_setters)*
             #(#marker_setters)*
+            #(#axes_builder_methods)*
 
             pub fn key(mut self, k: impl Into<#runtime::foundation::Key>) -> Self {
                 self.key = Some(k.into()); self
             }
 
+
             pub fn build(self) -> #runtime::internal::Element {
                 let props = #public_props { #(#takes,)* key: self.key, surface: self.surface };
-                let el = #runtime::dsl::component::IntoElement::into_element(#name(#(#arg_names),*));
+                let axes_handle = self.axes.handle.clone();
+                let el = #runtime::dsl::component::IntoElement::into_element(#component_call);
                 let el = props.surface.apply(el);
                 match props.key {
                     Some(__k) => #runtime::internal::Element::with_key(el, __k),
@@ -814,4 +784,111 @@ fn marker_setters(runtime: &TokenStream2, markers: &[syn::Ident]) -> Vec<TokenSt
             }
         })
         .collect()
+}
+/// T5.7: `#[component(paint(...))]` — the component takes a paint bundle
+/// under `paint`, and the listed markers become builder setters.
+fn require_paint_bundle(input: &ItemFn, fields: &[Field], markers: &[syn::Ident]) -> syn::Result<()> {
+    if markers.is_empty() {
+        return Ok(());
+    }
+    let declared = fields.iter().any(|f| {
+        f.name == "paint"
+            && matches!(
+                &f.ty,
+                Type::Path(p)
+                    if p.path
+                        .segments
+                        .last()
+                        .is_some_and(|seg| seg.ident.to_string().ends_with("MarkerProps"))
+            )
+    });
+    if declared {
+        Ok(())
+    } else {
+        Err(syn::Error::new_spanned(
+            input.sig.ident.clone(),
+            "#[component(paint(...))] requires a `paint: GroupMarkerProps` argument to spread onto the component's box",
+        ))
+    }
+}
+
+
+/// The capitalized name stem the generated props types build on.
+fn type_stem_of(name: &syn::Ident) -> String {
+    let s = name.to_string();
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => format!("{}{}", f.to_uppercase(), c.as_str()),
+        None => s,
+    }
+}
+
+/// The axes support an axes-declaring component's builder carries: the
+/// initialized `AxisBits` field and the two support methods.
+fn axes_support(
+    name: &syn::Ident,
+    runtime: &TokenStream2,
+    declared: bool,
+) -> (TokenStream2, Vec<TokenStream2>) {
+    if !declared {
+        return (quote! { #runtime::dsl::axis::AxisBits::default() }, Vec::new());
+    }
+    let init = quote! { #runtime::dsl::axis::AxisBits::from_specs(
+        <#name as #runtime::dsl::HasAxes>::AXES,
+    ) };
+    let methods = vec![
+        quote! {
+            pub fn with_axes(mut self, handle: #runtime::dsl::axis::Axes) -> Self {
+                self.axes.handle = handle;
+                self
+            }
+        },
+        quote! {
+            pub fn axes_handle(&self) -> #runtime::dsl::axis::Axes {
+                self.axes.handle.clone()
+            }
+        },
+    ];
+    (init, methods)
+}
+
+/// The component's generics, with a synthesized lifetime added when any
+/// argument's type carried an elided one.
+fn lifted_generics(input: &ItemFn, fields: &mut [Field]) -> syn::Generics {
+    let mut generics = input.sig.generics.clone();
+    if synthesize_lifetime(fields) {
+        let lt_param: syn::GenericParam = syn::parse_quote!('__riode_a);
+        generics.params.insert(0, lt_param);
+    }
+    generics
+}
+
+/// The held-directly bundles are not `Option`-unwrapped: build() passes them
+/// through as they stand.
+fn finalize_takes(takes: &mut Vec<TokenStream2>, held: &[syn::Ident]) {
+    for h in held {
+        takes.push(quote! { #h: self.#h });
+    }
+}
+
+/// The generated build()'s component call: an axes-declaring component takes
+/// its mask handle as the trailing argument.
+fn component_call(
+    name: &syn::Ident,
+    arg_names: &[TokenStream2],
+    axes_declared: bool,
+) -> TokenStream2 {
+    if axes_declared {
+        quote! { #name(#(#arg_names),*, axes_handle) }
+    } else {
+        quote! { #name(#(#arg_names),*) }
+    }
+}
+
+/// The positional-bundle setters, when the component declares one.
+fn passthrough_setters_of(
+    passthrough: Option<&syn::Ident>,
+    runtime: &TokenStream2,
+) -> Vec<TokenStream2> {
+    passthrough.map(|_| passthrough_setters(runtime)).unwrap_or_default()
 }

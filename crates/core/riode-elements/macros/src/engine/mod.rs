@@ -1,6 +1,7 @@
 // Responsibility: Host-agnostic RSX compilation engine, token stream tree lowering, and primitive dispatch.
 
 pub(crate) mod ast;
+pub(crate) mod component_arms;
 pub(crate) mod attr_node;
 pub(crate) mod children;
 pub(crate) mod flow;

@@ -170,6 +170,10 @@ struct AttributeScan {
     /// Axis names an `if @name` condition tests that no `@name=` exposure
     /// backs: they read the tag's own axes handle (T5.8 step 3).
     axis_conditions: Vec<String>,
+    /// An explicit `axes={handle}` attribute: the handle this tag's axis
+    /// conditions read instead of a minted one — how a component shares its
+    /// mask with its box (T5.8 step 4).
+    axes_binding: Option<TokenStream2>,
 }
 
 fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
@@ -178,6 +182,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         prop_types: Vec::new(),
         exposed_values: HashMap::new(),
         axis_conditions: Vec::new(),
+        axes_binding: None,
     };
     let mut seen_props = std::collections::HashSet::new();
     for a in el.attributes() {
@@ -186,6 +191,16 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         };
         let key = node_name_string(&attr.key);
         reject_longhand(tag, &key, &attr.key)?;
+        if key == "axes" && matches!(tag, "g" | "group") {
+            if scan.axes_binding.is_some() {
+                return Err(syn::Error::new_spanned(
+                    &attr.key,
+                    "view!: `axes=` is assigned more than once",
+                ));
+            }
+            scan.axes_binding = Some(attr_value("axes", attr));
+            continue;
+        }
         if let Some(name) = key.strip_prefix('@') {
             if !matches!(tag, "g" | "group" | "text") {
                 return Err(syn::Error::new_spanned(
@@ -336,7 +351,8 @@ fn apply_attributes(
     // the router writes the same mask the conditions read), and every
     // `if @axis` closure captures a clone.
     let has_axis_conditions = !scan.axis_conditions.is_empty();
-    let mut out = if has_axis_conditions {
+    let axes_bound = has_axis_conditions || scan.axes_binding.is_some();
+    let mut out = if axes_bound {
         quote! { #tag_ident::build().axes(__axes.clone()) }
     } else {
         quote! { #tag_ident::build() }
@@ -357,26 +373,8 @@ fn apply_attributes(
                     "view!: conditional declarations are unsupported on this element",
                 ));
             }
-            let mut exposed = scan.exposed_values.clone();
-            for name in &scan.axis_conditions {
-                let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
-                let elements = crate::runtime_paths::elements_path();
-                conditional_prop_checks.push(quote! {
-                    const _: () = assert!(
-                        ::riode::dsl::axis::declares(#elements::group::AXES, #name_lit),
-                        concat!("view!: this element does not declare `@", #name_lit, "`")
-                    );
-                });
-                exposed.insert(
-                    name.clone(),
-                    quote! {
-                        __axes.has(::riode::dsl::axis::bit(
-                            #elements::group::AXES,
-                            #name_lit,
-                        ))
-                    },
-                );
-            }
+            let (exposed, axis_checks) = axis_seeded_exposed(scan);
+            conditional_prop_checks.extend(axis_checks);
             let lowered = lower_conditional_attributes(
                 &[NodeAttribute::Conditional(conditional.clone())],
                 tag,
@@ -393,6 +391,9 @@ fn apply_attributes(
             continue;
         };
         let key = node_name_string(&attr.key);
+        if key == "axes" && scan.axes_binding.is_some() {
+            continue;
+        }
         if let Some(name) = key.strip_prefix('@') {
             let name_lit = syn::LitStr::new(name, attr.key.span());
             let value = attr_value(name, attr);
@@ -429,9 +430,13 @@ fn apply_attributes(
             out = quote! { #out.#method(#val) };
         }
     }
-    if has_axis_conditions {
+    if axes_bound {
+        let minted = scan
+            .axes_binding
+            .clone()
+            .unwrap_or_else(|| quote! { ::riode::dsl::axis::Axes::new() });
         out = quote! {{
-            let __axes = ::riode::dsl::axis::Axes::new();
+            let __axes = #minted;
             #out
         }};
     }
@@ -558,4 +563,35 @@ mod builtin_tests {
         assert!(!is_group_builtin("fill"));
         assert!(!is_group_builtin("custom_property"));
     }
+}
+
+/// The exposure map an element's conditional lowering sees, extended with the
+/// tag's axis conditions: each condition-less `@name` reads the tag's own
+/// axes handle, backed by a `declares` assertion that fails the build naming
+/// the axis.
+fn axis_seeded_exposed(
+    scan: &AttributeScan,
+) -> (HashMap<String, TokenStream2>, Vec<TokenStream2>) {
+    let mut exposed = scan.exposed_values.clone();
+    let mut checks = Vec::new();
+    for name in &scan.axis_conditions {
+        let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
+        let elements = crate::runtime_paths::elements_path();
+        checks.push(quote! {
+            const _: () = assert!(
+                ::riode::dsl::axis::declares(#elements::group::AXES, #name_lit),
+                concat!("view!: this element does not declare `@", #name_lit, "`")
+            );
+        });
+        exposed.insert(
+            name.clone(),
+            quote! {
+                __axes.has(::riode::dsl::axis::bit(
+                    #elements::group::AXES,
+                    #name_lit,
+                ))
+            },
+        );
+    }
+    (exposed, checks)
 }

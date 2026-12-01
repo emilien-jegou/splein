@@ -2,13 +2,16 @@
 
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::parse::Parser;
 use syn::{parse_macro_input, ItemFn};
 
+mod component_axes;
 mod engine;
 mod runtime_path;
+mod scope_args;
 
+use component_axes::axes_tokens;
 use engine::fmt as fmt_engine;
+use scope_args::{parse_scope_arg, ScopeArgs};
 
 /// Formats a template string with reactive holes, producing a computed value.
 #[proc_macro]
@@ -29,90 +32,6 @@ pub fn component(attr: TokenStream, item: TokenStream) -> TokenStream {
         Ok(tokens) => tokens.into(),
         Err(err) => err.to_compile_error().into(),
     }
-}
-
-#[derive(Default)]
-struct ScopeArgs {
-    path: Option<syn::Path>,
-    name: Option<syn::LitStr>,
-    /// T5.7: the marker props a caller may paint onto the component —
-    /// `paint(fill, shadow)`. The listed idents resolve in the component's
-    /// scope (`use riode_primitives::props::fill;`), exactly like `view!`.
-    paint: Vec<syn::Ident>,
-    /// T5.8: the axis states the component's tag offers —
-    /// `axes(hovered, pressed)`. Each name must be an engine axis; the
-    /// declaration order is the bit order.
-    axes: Vec<syn::Ident>,
-}
-
-fn parse_scope_arg(attr: TokenStream) -> syn::Result<ScopeArgs> {
-    if attr.is_empty() {
-        return Ok(ScopeArgs::default());
-    }
-
-    let parser = |input: syn::parse::ParseStream| -> syn::Result<ScopeArgs> {
-        let mut out = ScopeArgs::default();
-
-        while !input.is_empty() {
-            if input.peek(syn::Ident) {
-                let ident: syn::Ident = input.parse()?;
-                if ident == "name" {
-                    input.parse::<syn::Token![=]>()?;
-                    let lit: syn::LitStr = input.parse()?;
-                    out.name = Some(lit);
-                } else if ident == "scope" {
-                    input.parse::<syn::Token![=]>()?;
-                    let path: syn::Path = input.parse()?;
-                    out.path = Some(path);
-                } else if ident == "axes" {
-                    let list;
-                    syn::parenthesized!(list in input);
-                    while !list.is_empty() {
-                        out.axes.push(list.parse::<syn::Ident>()?);
-                        if !list.is_empty() {
-                            list.parse::<syn::Token![,]>()?;
-                        }
-                    }
-                    if out.axes.is_empty() {
-                        return Err(syn::Error::new_spanned(
-                            ident,
-                            "axes(...) lists at least one axis name",
-                        ));
-                    }
-                } else if ident == "paint" {
-                    let list;
-                    syn::parenthesized!(list in input);
-                    while !list.is_empty() {
-                        out.paint.push(list.parse::<syn::Ident>()?);
-                        if !list.is_empty() {
-                            list.parse::<syn::Token![,]>()?;
-                        }
-                    }
-                    if out.paint.is_empty() {
-                        return Err(syn::Error::new_spanned(
-                            ident,
-                            "paint(...) lists at least one marker prop",
-                        ));
-                    }
-                } else {
-                    return Err(syn::Error::new_spanned(
-                        ident,
-                        "unknown option, expected `name = ...`, `scope = ...`, `paint(...)`, or `axes(...)`",
-                    ));
-                }
-            }
-
-            if input.peek(syn::Token![,]) {
-                input.parse::<syn::Token![,]>()?;
-            } else {
-                break;
-            }
-        }
-
-        Ok(out)
-    };
-
-    parser.parse(attr)
 }
 
 fn strip_prop_attrs(sig: &mut syn::Signature) {
@@ -144,6 +63,25 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     let mut clean_sig = sig.clone();
     strip_prop_attrs(&mut clean_sig);
 
+    // T5.8 step 4: an axes-declaring component owns one mask. The builder
+    // mints it, the call-site arms read clones, and the wrapper threads it
+    // into the body as an implicit trailing `axes` parameter — the body
+    // hands it to its box with `<g axes={axes}>`, so the call-site arms,
+    // the body's arms, and the router all share one mask.
+    let declares_axes = !args.axes.is_empty();
+    if declares_axes {
+        if clean_sig.inputs.iter().any(
+            |i| matches!(i, syn::FnArg::Typed(pt) if matches!(&*pt.pat, syn::Pat::Ident(p) if p.ident == "axes")),
+        ) {
+            return Err(syn::Error::new_spanned(
+                &input.sig.ident,
+                "#[component(axes(...))] threads an implicit `axes` parameter; rename the component's own argument",
+            ));
+        }
+        let param: syn::FnArg = syn::parse_quote!(axes: #runtime::dsl::axis::Axes);
+        clean_sig.inputs.push(param);
+    }
+
     let mut body_sig = clean_sig.clone();
     body_sig.ident = body_name.clone();
     let body_fn: ItemFn = syn::parse2(quote! {
@@ -153,6 +91,13 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         #body_sig #block
     })?;
 
+    let call_args = if declares_axes {
+        let mut args = arg_names.clone();
+        args.push(quote! { axes });
+        args
+    } else {
+        arg_names.clone()
+    };
     let custom_scope = args.path.is_some();
     let mut wrapper_sig = clean_sig.clone();
     let scope_call = if let Some(path) = args.path {
@@ -164,7 +109,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
             Some(n) => quote! { #n },
             None => quote! { ::std::concat!(::std::file!(), "::", ::std::stringify!(#name)) },
         };
-        quote! { #runtime::internal::component_scope_named(#identity, ::std::file!(), || #body_name(#(#arg_names),*)) }
+        quote! { #runtime::internal::component_scope_named(#identity, ::std::file!(), || #body_name(#(#call_args),*)) }
     };
 
     let wrapper = quote! {
@@ -179,7 +124,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     let props_tokens = if custom_scope {
         quote! {}
     } else {
-        engine::props::expand_props(&input, &runtime, &args.paint)?.unwrap_or_else(|| quote! {})
+        engine::props::expand_props(&input, &runtime, &args.paint, declares_axes)?.unwrap_or_else(|| quote! {})
     };
 
     let axes_tokens = axes_tokens(&name, &args.axes, &runtime);
@@ -197,7 +142,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
             impl #name {
                 #[allow(clippy::too_many_arguments)]
                     #vis fn build(#inputs) -> #runtime::internal::Element {
-                    #name(#(#arg_names),*)
+                    #name(#(#call_args),*)
                 }
             }
         }
@@ -210,59 +155,6 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         #build_tokens
         #axes_tokens
     })
-}
-
-/// T5.8: the axis declaration — `#[component(axes(hovered, pressed))]`
-/// generates the `AXES` export and the `HasAxes` impl from one declaration,
-/// with the engine axis vocabulary as the only legal names. Declaration
-/// order is the bit order; a duplicated name is a compile error.
-fn axes_tokens(
-    name: &syn::Ident,
-    axes: &[syn::Ident],
-    runtime: &proc_macro2::TokenStream,
-) -> proc_macro2::TokenStream {
-    if axes.is_empty() {
-        return quote! {};
-    }
-    let mut seen: Vec<String> = Vec::new();
-    let specs: Vec<proc_macro2::TokenStream> = axes
-        .iter()
-        .map(|axis| {
-            let spec = match axis.to_string().as_str() {
-                "hovered" => quote! { #runtime::dsl::axis::HOVERED },
-                "pressed" => quote! { #runtime::dsl::axis::PRESSED },
-                "focused" => quote! { #runtime::dsl::axis::FOCUSED },
-                "disabled" => quote! { #runtime::dsl::axis::DISABLED },
-                "selected" => quote! { #runtime::dsl::axis::SELECTED },
-                other => {
-                    return syn::Error::new_spanned(
-                        axis,
-                        format!(
-                            "unknown axis `{other}`; the engine vocabulary is hovered, pressed, focused, disabled, selected"
-                        ),
-                    )
-                    .to_compile_error()
-                }
-            };
-            let key = axis.to_string();
-            if seen.contains(&key) {
-                return syn::Error::new_spanned(axis, format!("axis `{}` is declared twice", axis))
-                    .to_compile_error();
-            }
-            seen.push(key);
-            spec
-        })
-        .collect();
-    quote! {
-        #[doc = "The axis states this component's tag offers — `if @name` may test these."]
-        impl #name {
-            pub const AXES: &'static [#runtime::dsl::AxisSpec] = &[ #(#specs),* ];
-        }
-
-        impl #runtime::dsl::HasAxes for #name {
-            const AXES: &'static [#runtime::dsl::AxisSpec] = Self::AXES;
-        }
-    }
 }
 
 fn call_arg_names(input: &ItemFn) -> Vec<proc_macro2::TokenStream> {

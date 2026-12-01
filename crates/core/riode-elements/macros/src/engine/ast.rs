@@ -1,6 +1,7 @@
 // Responsibility: Concrete RSTML AST node types, token inspection, and element expression lowering.
 
 use super::children::children_vec;
+use super::component_arms::{component_axis_arms, lower_component_conditionals};
 use super::flow::FlowTables;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
@@ -135,12 +136,26 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
             }
         }
     }
+    // T5.8 step 4: `if @name` arms on a component tag with no backing
+    // exposure read the component's axes. One handle is minted at the wrap
+    // below, handed to the builder, and every arm's condition captures a
+    // clone — one mask from the call site through the body to the router.
+    let (axis_conditions, cond_exposed, axis_assertions) =
+        component_axis_arms(el, &exposed, &tag);
+    let has_axis_conditions = !axis_conditions.is_empty();
+    if has_axis_conditions {
+        chain = quote! { #chain.with_axes(__caxes.clone()) };
+    }
+    for assertion in &axis_assertions {
+        chain = quote! { #assertion #chain };
+    }
+
     for a in el.attributes() {
         match a {
             NodeAttribute::Conditional(conditional) => {
                 for operation in lower_component_conditionals(
                     &[NodeAttribute::Conditional(conditional.clone())],
-                    &exposed,
+                    &cond_exposed,
                     None,
                 )? {
                     chain = quote! { #chain #operation };
@@ -173,51 +188,12 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
         let kids = children_vec(&el.children, flow)?;
         chain = quote! { #chain.children(#kids) };
     }
+    if has_axis_conditions {
+        chain = quote! {{
+            let __caxes = ::riode::dsl::axis::Axes::new();
+            #chain
+        }};
+    }
     Ok(quote! { #chain.build() })
 }
 
-fn lower_component_conditionals(
-    attrs: &[NodeAttribute],
-    exposed: &HashMap<String, TokenStream2>,
-    parent: Option<TokenStream2>,
-) -> syn::Result<Vec<TokenStream2>> {
-    let mut out = Vec::new();
-    for attr in attrs {
-        match attr {
-            NodeAttribute::Attribute(attr) => {
-                let key = node_name_string(&attr.key);
-                if key.starts_with('@') {
-                    return Err(syn::Error::new_spanned(
-                        &attr.key,
-                        "view!: exposed attributes cannot be declared inside a condition",
-                    ));
-                }
-                let condition = parent.as_ref().ok_or_else(|| {
-                    syn::Error::new_spanned(attr, "view!: missing component condition")
-                })?;
-                let method = format_ident!("__when_{}", key);
-                let value = crate::primitives::attr::attr_value(&key, attr);
-                out.push(quote! { .#method(move || #condition, #value) });
-            }
-            NodeAttribute::Conditional(conditional) => {
-                let own = condition_expression(conditional, exposed)?;
-                let condition = match &parent {
-                    Some(parent) => quote! { (#parent) && (#own) },
-                    None => own,
-                };
-                out.extend(lower_component_conditionals(
-                    &conditional.attributes,
-                    exposed,
-                    Some(condition),
-                )?);
-            }
-            NodeAttribute::Block(_) => {
-                return Err(syn::Error::new_spanned(
-                    attr,
-                    "view!: computed attributes are not supported in component conditions",
-                ));
-            }
-        }
-    }
-    Ok(out)
-}

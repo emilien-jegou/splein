@@ -2743,7 +2743,7 @@ mod tests {
 
     /// Sends three frame/counter pairs through the writer loop under the
     /// bounded timeseries policy and returns the re-opened store.
-    fn write_bounded_series(root: &std::path::Path) -> BenchStore {
+    fn write_bounded_series(root: &Path) -> BenchStore {
         let store = BenchStore::open(root).unwrap();
         store.ensure_run("series-run").unwrap();
         let (sender, receiver) = mpsc::channel();

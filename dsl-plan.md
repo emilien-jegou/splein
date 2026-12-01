@@ -1974,7 +1974,8 @@ not mix. With this, "a value, not a constructor" (rule §0.1) holds at component
 granularity, and wrapping a component in a `<g>` just to paint it stops being the
 idiom. **Breaking** no: additive next to T5.6's bundle.
 
-#### T5.8 Component tag states — `if @hovered` on a component tag — PARTIAL (generator done)
+#### T5.8 Component tag states — `if @hovered` on a component tag — MOSTLY DONE (steps 1–3 + mask sharing landed)
+
 
 Implemented (this iteration): `#[component(axes(hovered, pressed))]` parses an
 `axes(...)` list, restricted to the engine vocabulary (hovered, pressed,
@@ -1985,11 +1986,27 @@ order = bit order. Probe: `riode-elements/tests/component_axes_probe.rs`
 (the annotation is the whole vocabulary; `HasAxes` agrees; order holds; the
 component still builds).
 
-Still open (needs the runtime wiring, which does not exist yet even for
-`<g>`): the condition path. The writer design — handle storage, condition
-capture at build, router bit-writing, and the three ownership options with a
-recommendation — is drafted in `docs/research/axes-writer.md`; steps 1–2 of
-its sequencing are option-independent. Today `if @x` in `view!` resolves ONLY against
+Landed (steps 1–4 of `docs/research/axes-writer.md`, element-owned masks —
+the recommended option A): the router writes `hovered`/`pressed`/`focused`
+bits on the node's stored `AxisBits` handle and dirties paint on a flip;
+`if @name` on a `<g>` reads the tag's own handle (minted per tag, or the one
+an explicit `axes={handle}` attribute supplies) with a `declares` assertion
+naming the tag on an undeclared name; a component's mask flows from the
+builder (`axes_handle()`/`with_axes()`) through the body's implicit `axes`
+parameter into its `<g axes={axes}>`, so the call-site, the body's arms, and
+the router share one mask — proven end-to-end in
+`component_axes_probe.rs` (hover → the body's fill compiles; unhover → it
+withdraws). Hover tracking widened: a node declaring a hovered axis is
+tracked even without handlers. External writes (input/engine) now re-apply
+their paint bindings in the post-layout drain — without that, a conditional
+prop's first evaluation froze forever.
+
+Still open: call-site RUNTIME arms. `if @hovered { opacity=... }` on a
+component tag lowers to the `__when_*` machinery, which polls at BUILD time —
+wrong for hover (always false at build). The mask sharing is in place; the
+missing piece is a pass-through that carries (condition, value) pairs into
+the body's runtime-conditional machinery — a T5.9-shaped design (component
+prop-when pass-through), not more mask work. Today `if @x` in `view!` resolves ONLY against
 exposed attributes (`@x={expr}`); no macro path reads a tag's `AXES`, and the
 router never writes an `Axes` handle — the vocabulary and the consts are
 scaffolding awaiting the writer. When that lands: the call-site arm
