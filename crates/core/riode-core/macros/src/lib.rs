@@ -39,6 +39,10 @@ struct ScopeArgs {
     /// `paint(fill, shadow)`. The listed idents resolve in the component's
     /// scope (`use riode_primitives::props::fill;`), exactly like `view!`.
     paint: Vec<syn::Ident>,
+    /// T5.8: the axis states the component's tag offers —
+    /// `axes(hovered, pressed)`. Each name must be an engine axis; the
+    /// declaration order is the bit order.
+    axes: Vec<syn::Ident>,
 }
 
 fn parse_scope_arg(attr: TokenStream) -> syn::Result<ScopeArgs> {
@@ -60,6 +64,21 @@ fn parse_scope_arg(attr: TokenStream) -> syn::Result<ScopeArgs> {
                     input.parse::<syn::Token![=]>()?;
                     let path: syn::Path = input.parse()?;
                     out.path = Some(path);
+                } else if ident == "axes" {
+                    let list;
+                    syn::parenthesized!(list in input);
+                    while !list.is_empty() {
+                        out.axes.push(list.parse::<syn::Ident>()?);
+                        if !list.is_empty() {
+                            list.parse::<syn::Token![,]>()?;
+                        }
+                    }
+                    if out.axes.is_empty() {
+                        return Err(syn::Error::new_spanned(
+                            ident,
+                            "axes(...) lists at least one axis name",
+                        ));
+                    }
                 } else if ident == "paint" {
                     let list;
                     syn::parenthesized!(list in input);
@@ -78,7 +97,7 @@ fn parse_scope_arg(attr: TokenStream) -> syn::Result<ScopeArgs> {
                 } else {
                     return Err(syn::Error::new_spanned(
                         ident,
-                        "unknown option, expected `name = ...`, `scope = ...`, or `paint(...)`",
+                        "unknown option, expected `name = ...`, `scope = ...`, `paint(...)`, or `axes(...)`",
                     ));
                 }
             }
@@ -163,6 +182,8 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         engine::props::expand_props(&input, &runtime, &args.paint)?.unwrap_or_else(|| quote! {})
     };
 
+    let axes_tokens = axes_tokens(&name, &args.axes, &runtime);
+
     let build_tokens = if custom_scope || !input.sig.generics.params.is_empty() {
         quote! {}
     } else {
@@ -187,7 +208,61 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         #wrapper
         #props_tokens
         #build_tokens
+        #axes_tokens
     })
+}
+
+/// T5.8: the axis declaration — `#[component(axes(hovered, pressed))]`
+/// generates the `AXES` export and the `HasAxes` impl from one declaration,
+/// with the engine axis vocabulary as the only legal names. Declaration
+/// order is the bit order; a duplicated name is a compile error.
+fn axes_tokens(
+    name: &syn::Ident,
+    axes: &[syn::Ident],
+    runtime: &proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    if axes.is_empty() {
+        return quote! {};
+    }
+    let mut seen: Vec<String> = Vec::new();
+    let specs: Vec<proc_macro2::TokenStream> = axes
+        .iter()
+        .map(|axis| {
+            let spec = match axis.to_string().as_str() {
+                "hovered" => quote! { #runtime::dsl::axis::HOVERED },
+                "pressed" => quote! { #runtime::dsl::axis::PRESSED },
+                "focused" => quote! { #runtime::dsl::axis::FOCUSED },
+                "disabled" => quote! { #runtime::dsl::axis::DISABLED },
+                "selected" => quote! { #runtime::dsl::axis::SELECTED },
+                other => {
+                    return syn::Error::new_spanned(
+                        axis,
+                        format!(
+                            "unknown axis `{other}`; the engine vocabulary is hovered, pressed, focused, disabled, selected"
+                        ),
+                    )
+                    .to_compile_error()
+                }
+            };
+            let key = axis.to_string();
+            if seen.contains(&key) {
+                return syn::Error::new_spanned(axis, format!("axis `{}` is declared twice", axis))
+                    .to_compile_error();
+            }
+            seen.push(key);
+            spec
+        })
+        .collect();
+    quote! {
+        #[doc = "The axis states this component's tag offers — `if @name` may test these."]
+        impl #name {
+            pub const AXES: &'static [#runtime::dsl::AxisSpec] = &[ #(#specs),* ];
+        }
+
+        impl #runtime::dsl::HasAxes for #name {
+            const AXES: &'static [#runtime::dsl::AxisSpec] = Self::AXES;
+        }
+    }
 }
 
 fn call_arg_names(input: &ItemFn) -> Vec<proc_macro2::TokenStream> {

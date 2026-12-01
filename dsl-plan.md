@@ -1974,7 +1974,28 @@ not mix. With this, "a value, not a constructor" (rule §0.1) holds at component
 granularity, and wrapping a component in a `<g>` just to paint it stops being the
 idiom. **Breaking** no: additive next to T5.6's bundle.
 
-#### T5.8 Component tag states — `if @hovered` on a component tag
+#### T5.8 Component tag states — `if @hovered` on a component tag — PARTIAL (generator done)
+
+Implemented (this iteration): `#[component(axes(hovered, pressed))]` parses an
+`axes(...)` list, restricted to the engine vocabulary (hovered, pressed,
+focused, disabled, selected — anything else is a compile error naming the
+vocabulary; a duplicate is a compile error), and generates the component's
+`pub const AXES: &'static [AxisSpec]` plus the `HasAxes` impl, declaration
+order = bit order. Probe: `riode-elements/tests/component_axes_probe.rs`
+(the annotation is the whole vocabulary; `HasAxes` agrees; order holds; the
+component still builds).
+
+Still open (needs the runtime wiring, which does not exist yet even for
+`<g>`): the condition path. Today `if @x` in `view!` resolves ONLY against
+exposed attributes (`@x={expr}`); no macro path reads a tag's `AXES`, and the
+router never writes an `Axes` handle — the vocabulary and the consts are
+scaffolding awaiting the writer. When that lands: the call-site arm
+(`<Button if @hovered { ... }>`) and the body arm read the same mask, and the
+ownership decision (component-owned vs root-forwarded bits) gets made
+against the then-existing writer. T5.6's root contract remains the natural
+answer.
+
+Original design:
 
 ```rust
 #[component(axes(hovered, pressed))]
