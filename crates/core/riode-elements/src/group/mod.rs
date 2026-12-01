@@ -134,6 +134,13 @@ pub struct GroupElement {
 
 pub mod props;
 pub use props::GroupProps;
+
+pub mod position_props;
+pub use position_props::GroupPositionProps;
+
+#[cfg(test)]
+#[path = "position_props_tests.rs"]
+mod position_props_tests;
 // The literal form, spelled `g::props! { x: 100.0 }` — the macro namespace
 // alongside the module namespace, both named `props`.
 mod imports {

@@ -84,9 +84,16 @@ fn synthesize_lifetime(fields: &mut [Field]) -> bool {
     has_elided
 }
 
-fn generate_setters(fields: &[Field], runtime: &TokenStream2) -> Vec<TokenStream2> {
+fn generate_setters(
+    fields: &[Field],
+    runtime: &TokenStream2,
+    passthrough: Option<&syn::Ident>,
+) -> Vec<TokenStream2> {
     let mut out = Vec::new();
     for f in fields {
+        if Some(&f.name) == passthrough {
+            continue;
+        }
         let (n, t) = (&f.name, &f.ty);
         if f.is_children {
             out.push(quote! { pub fn #n(mut self, v: #t) -> Self { self.#n = Some(v); self } });
@@ -124,45 +131,31 @@ fn generate_setters(fields: &[Field], runtime: &TokenStream2) -> Vec<TokenStream
                 }
             }
         };
-        let when = format_ident!("__when_{}", n);
-        let conditional = if f.optional {
-            let inner = strip_outer_option(t).unwrap();
-            if is_number_type(&inner) {
-                quote! {
-                    pub fn #when(
-                        mut self,
-                        condition: impl Fn() -> bool + 'static,
-                        v: impl #runtime::reactive::prop::IntoPropValue<#inner>,
-                    ) -> Self {
-                        self.#when.push((
-                            ::std::boxed::Box::new(condition),
-                            Some(v.into_prop_value().evaluate()),
-                        ));
-                        self
-                    }
-                }
-            } else {
-                quote! {
-                    pub fn #when(
-                        mut self,
-                        condition: impl Fn() -> bool + 'static,
-                        v: impl ::std::convert::Into<#inner>,
-                    ) -> Self {
-                        self.#when.push((::std::boxed::Box::new(condition), Some(v.into())));
-                        self
-                    }
-                }
-            }
-        } else if is_number_type(t) {
+        let conditional = conditional_setter(f, runtime);
+        out.push(setter);
+        out.push(conditional);
+    }
+    out
+}
+
+/// The conditional variant of one setter: `__when_<name>` records
+/// `(condition, value)` pairs evaluated at build, last match wins.
+fn conditional_setter(f: &Field, runtime: &TokenStream2) -> TokenStream2 {
+    let n = &f.name;
+    let when = format_ident!("__when_{}", n);
+    let t = &f.ty;
+    if f.optional {
+        let inner = strip_outer_option(t).unwrap();
+        if is_number_type(&inner) {
             quote! {
                 pub fn #when(
                     mut self,
                     condition: impl Fn() -> bool + 'static,
-                    v: impl #runtime::reactive::prop::IntoPropValue<#t>,
+                    v: impl #runtime::reactive::prop::IntoPropValue<#inner>,
                 ) -> Self {
                     self.#when.push((
                         ::std::boxed::Box::new(condition),
-                        v.into_prop_value().evaluate(),
+                        Some(v.into_prop_value().evaluate()),
                     ));
                     self
                 }
@@ -172,22 +165,49 @@ fn generate_setters(fields: &[Field], runtime: &TokenStream2) -> Vec<TokenStream
                 pub fn #when(
                     mut self,
                     condition: impl Fn() -> bool + 'static,
-                    v: impl ::std::convert::Into<#t>,
+                    v: impl ::std::convert::Into<#inner>,
                 ) -> Self {
-                    self.#when.push((::std::boxed::Box::new(condition), v.into()));
+                    self.#when.push((::std::boxed::Box::new(condition), Some(v.into())));
                     self
                 }
             }
-        };
-        out.push(setter);
-        out.push(conditional);
+        }
+    } else if is_number_type(t) {
+        quote! {
+            pub fn #when(
+                mut self,
+                condition: impl Fn() -> bool + 'static,
+                v: impl #runtime::reactive::prop::IntoPropValue<#t>,
+            ) -> Self {
+                self.#when.push((
+                    ::std::boxed::Box::new(condition),
+                    v.into_prop_value().evaluate(),
+                ));
+                self
+            }
+        }
+    } else {
+        quote! {
+            pub fn #when(
+                mut self,
+                condition: impl Fn() -> bool + 'static,
+                v: impl ::std::convert::Into<#t>,
+            ) -> Self {
+                self.#when.push((::std::boxed::Box::new(condition), v.into()));
+                self
+            }
+        }
     }
-    out
 }
 
-fn generate_takes(fields: &[Field], name: &syn::Ident) -> Vec<TokenStream2> {
+fn generate_takes(
+    fields: &[Field],
+    name: &syn::Ident,
+    passthrough: Option<&syn::Ident>,
+) -> Vec<TokenStream2> {
     fields
         .iter()
+        .filter(|f| Some(&f.name) != passthrough)
         .map(|f| {
             let (n, comp) = (&f.name, name.to_string());
             let base = if let Some(default_expr) = &f.default {
@@ -238,6 +258,11 @@ pub(crate) fn expand_props(
 
     let mut fields = parse_fields(input)?;
 
+    // T5.6: an argument named `props` typed as a positional passthrough bundle
+    // (`*PositionProps`) is not a plain field — the builder fills it with
+    // positional setters, and the component spreads it onto its own box.
+    let passthrough = passthrough_field(&fields);
+
     let mut generics = input.sig.generics.clone();
     if synthesize_lifetime(&mut fields) {
         let lt_param: syn::GenericParam = syn::parse_quote!('__riode_a);
@@ -248,44 +273,20 @@ pub(crate) fn expand_props(
     let builder_name = format_ident!("{}PropsBuilder", type_stem);
     let (impl_g, ty_g, where_c) = generics.split_for_impl();
 
-    let struct_fields = fields.iter().map(|f| {
-        let (n, t) = (&f.name, &f.ty);
-        quote! { pub #n: #t }
-    });
-    let builder_fields = fields.iter().map(|f| {
-        let (n, t) = (&f.name, &f.ty);
-        if f.is_children {
-            quote! { #n: ::std::option::Option<#t> }
-        } else {
-            let when = format_ident!("__when_{}", n);
-            let stored_ty = if f.optional {
-                let value_ty = strip_outer_option(t).unwrap();
-                quote! { ::std::option::Option<#value_ty> }
-            } else {
-                quote! { #t }
-            };
-            quote! {
-                #n: ::std::option::Option<#t>,
-                #when: ::std::vec::Vec<(::std::boxed::Box<dyn Fn() -> bool>, #stored_ty)>
-            }
-        }
-    });
-    let builder_inits = fields.iter().map(|f| {
-        let n = &f.name;
-        if f.is_children {
-            quote! { #n: ::std::option::Option::None }
-        } else {
-            let when = format_ident!("__when_{}", n);
-            quote! {
-                #n: ::std::option::Option::None,
-                #when: ::std::vec::Vec::new()
-            }
-        }
-    });
+    let struct_fields = builder_field_lines(&fields, passthrough.as_ref());
+    let builder_fields = builder_stored_lines(&fields, passthrough.as_ref());
+    let builder_inits = builder_init_lines(&fields, passthrough.as_ref());
 
-    let setters = generate_setters(&fields, runtime);
+    let setters = generate_setters(
+        &fields,
+        runtime,
+        passthrough.as_ref(),
+    );
 
-    let takes = generate_takes(&fields, name);
+    let mut takes = generate_takes(&fields, name, passthrough.as_ref());
+    if let Some(pt) = &passthrough {
+        takes.push(quote! { #pt: self.#pt });
+    }
 
     let arg_names = fields.iter().map(|f| {
         let n = &f.name;
@@ -296,7 +297,11 @@ pub(crate) fn expand_props(
     // `SurfaceProps`, and `SurfaceProps::apply` routes geometry, spacing, and
     // position onto container and leaf nodes alike — no per-tag facet table.
     let skip: Vec<String> = fields.iter().map(|f| f.name.to_string()).collect();
-    let surface_setters = surface_setters(&skip, runtime);
+    let surface_setters = surface_setters(&skip, runtime, passthrough.is_some());
+    let passthrough_setters = passthrough
+        .as_ref()
+        .map(|_| passthrough_setters(runtime))
+        .unwrap_or_default();
 
     Ok(Some(quote! {
         pub struct #public_props #ty_g #where_c {
@@ -331,6 +336,7 @@ pub(crate) fn expand_props(
         impl #impl_g #builder_name #ty_g #where_c {
             #(#setters)*
             #(#surface_setters)*
+            #(#passthrough_setters)*
 
             pub fn key(mut self, k: impl Into<#runtime::foundation::Key>) -> Self {
                 self.key = Some(k.into()); self
@@ -518,9 +524,15 @@ fn event_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
     ]
 }
 
-fn surface_setters(skip: &[String], runtime: &TokenStream2) -> Vec<TokenStream2> {
+fn surface_setters(skip: &[String], runtime: &TokenStream2, passthrough: bool) -> Vec<TokenStream2> {
+    // With a passthrough bundle the positional names ride the bundle's
+    // setters, so the surface keeps only events and refs.
+    let geometry_names: &[&str] = &[
+        "w", "h", "m", "mx", "my", "mt", "mr", "mb", "ml", "x", "y", "z", "absolute",
+    ];
     geometry_setter_defs(runtime)
         .into_iter()
+        .filter(|(name, _, _)| !passthrough || !geometry_names.contains(name))
         .chain(event_setter_defs(runtime))
         .filter(|(name, _, _)| !skip.iter().any(|s| s == name))
         .map(|(name, ty, apply)| {
@@ -617,4 +629,138 @@ fn add_lifetime_to_type(ty: &mut Type, lt: &syn::Lifetime) {
         }
         _ => {}
     }
+}
+
+/// The `props` argument carrying a positional passthrough bundle, if the
+/// component declares one: an argument literally named `props` whose type is
+/// a `*PositionProps` bundle.
+fn passthrough_field(fields: &[Field]) -> Option<syn::Ident> {
+    fields
+        .iter()
+        .find(|f| {
+            f.name == "props"
+                && matches!(
+                    &f.ty,
+                    Type::Path(p)
+                        if p.path
+                            .segments
+                            .last()
+                            .is_some_and(|seg| seg.ident.to_string().ends_with("PositionProps"))
+                )
+        })
+        .map(|f| f.name.clone())
+}
+
+/// The positional setter table: when the component takes a passthrough
+/// bundle, these names forward onto the bundle instead of the surface, so
+/// the box the component builds receives them at the spread site.
+fn passthrough_setters(runtime: &TokenStream2) -> Vec<TokenStream2> {
+    let sizing = quote! { impl #runtime::reactive::prop::IntoProp<#runtime::prelude::Sizing> };
+    let f32_p = quote! { impl #runtime::reactive::prop::IntoProp<f32> };
+    let i32_p = quote! { impl #runtime::reactive::prop::IntoProp<i32> };
+    let prop_defs: Vec<(&str, TokenStream2)> = vec![
+        ("w", sizing.clone()),
+        ("h", sizing),
+        ("x", f32_p.clone()),
+        ("y", f32_p),
+        ("z", i32_p),
+    ];
+    let mut out: Vec<TokenStream2> = prop_defs
+        .into_iter()
+        .map(|(name, bound)| {
+            let ident = format_ident!("{}", name);
+            quote! {
+                pub fn #ident(mut self, #ident: #bound) -> Self {
+                    self.props = self.props.#ident(#ident);
+                    self
+                }
+            }
+        })
+        .collect();
+    // Margins go through `Px`, the bundle setter's own bound.
+    for name in ["m", "mx", "my", "mt", "mr", "mb", "ml"] {
+        let ident = format_ident!("{}", name);
+        out.push(quote! {
+            pub fn #ident(mut self, #ident: impl #runtime::dsl::prop::Px) -> Self {
+                self.props = self.props.#ident(#ident.px());
+                self
+            }
+        });
+    }
+    out.push(quote! {
+        pub fn absolute(mut self, absolute: impl ::std::convert::Into<bool>) -> Self {
+            self.props = self.props.absolute(absolute.into());
+            self
+        }
+    });
+    out
+}
+
+/// The props struct's field lines: every argument keeps its name and type.
+fn builder_field_lines(
+    fields: &[Field],
+    passthrough: Option<&syn::Ident>,
+) -> Vec<TokenStream2> {
+    fields
+        .iter()
+        .map(|f| {
+            let (n, t) = (&f.name, &f.ty);
+            quote! { pub #n: #t }
+        })
+        .collect()
+}
+
+/// The builder's stored field lines: the passthrough bundle is held
+/// directly; every other argument is optional plus its condition list.
+fn builder_stored_lines(
+    fields: &[Field],
+    passthrough: Option<&syn::Ident>,
+) -> Vec<TokenStream2> {
+    fields
+        .iter()
+        .map(|f| {
+            let (n, t) = (&f.name, &f.ty);
+            if Some(&f.name) == passthrough {
+                return quote! { #n: #t };
+            }
+            if f.is_children {
+                return quote! { #n: ::std::option::Option<#t> };
+            }
+            let when = format_ident!("__when_{}", n);
+            let stored_ty = if f.optional {
+                let value_ty = strip_outer_option(t).unwrap();
+                quote! { ::std::option::Option<#value_ty> }
+            } else {
+                quote! { #t }
+            };
+            quote! {
+                #n: ::std::option::Option<#t>,
+                #when: ::std::vec::Vec<(::std::boxed::Box<dyn Fn() -> bool>, #stored_ty)>
+            }
+        })
+        .collect()
+}
+
+/// The builder constructor's initializer lines, matching the stored fields.
+fn builder_init_lines(
+    fields: &[Field],
+    passthrough: Option<&syn::Ident>,
+) -> Vec<TokenStream2> {
+    fields
+        .iter()
+        .map(|f| {
+            let (n, t) = (&f.name, &f.ty);
+            if Some(&f.name) == passthrough {
+                return quote! { #n: #t ::new() };
+            }
+            if f.is_children {
+                return quote! { #n: ::std::option::Option::None };
+            }
+            let when = format_ident!("__when_{}", n);
+            quote! {
+                #n: ::std::option::Option::None,
+                #when: ::std::vec::Vec::new()
+            }
+        })
+        .collect()
 }

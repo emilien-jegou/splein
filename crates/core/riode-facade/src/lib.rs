@@ -10,6 +10,9 @@ pub use riode_elements::{g, group, svg};
 pub use riode_input;
 pub use riode_elements_macros::bake_src;
 pub use crate::bundle_props::GroupPaintProps;
+// T5.6: the positional passthrough bundle a component takes and spreads onto
+// its own box.
+pub use riode_elements::group::GroupPositionProps;
 
 /// Hidden runtime-contract re-export used by generated element macro paths.
 #[doc(hidden)]

@@ -1861,7 +1861,22 @@ horizontal spacing after. That is why it is at the bottom of the ladder and not 
 the compiler cannot warn, because both spellings are valid, so this needs a release note
 and a grep of `examples/` (there are few) rather than a deprecation cycle.
 
-#### T5.6 Explicit passthrough props — `props: GroupPositionProps`
+#### T5.6 Explicit passthrough props — `props: GroupPositionProps` — DONE (this iteration)
+
+Implemented: `GroupPositionProps` (`riode-elements/src/group/position_props.rs`)
+carries strictly positional ops (w/h/x/y/z, the margins through `Px`, absolute)
+as the same op-list shape as `GroupProps`. The `#[component]` props macro
+detects an argument named `props` typed `*PositionProps`: the builder holds the
+bundle directly, generates exactly the positional setters (forwarding into the
+bundle), skips the surface geometry setters for those names (events and refs
+stay on the surface), and passes the bundle to the body, which spreads it via
+`<g {..props}>`. Facade re-exports it as `riode::GroupPositionProps`. Tests:
+`group/position_props_tests.rs` (bundle lands on the box; bundle ==
+attribute surface). Still open under this item: rejecting layout/paint props
+on a component that has NO bundle (the return-type accident) — that rejection
+lands with T5.7's marker work.
+
+Original design:
 
 ```rust
 #[component]
