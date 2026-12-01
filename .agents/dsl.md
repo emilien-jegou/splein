@@ -26,7 +26,7 @@ Start with §0 for a working skeleton, then §1 for the model everything is hung
 - §15 extending the DSL: a new tag, a new paint stage, a new prop
 
 Feature-parity gaps (things the web has and Riode does not) live in
-[`html-gap.md`](../html-gap.md); the plan for closing them in
+[`html-gap.md`](../docs/research/html-gap.md); the plan for closing them in
 [`dsl-plan.md`](../dsl-plan.md); the string spelling every concept should have in
 [`dsl-shorthands.md`](../dsl-shorthands.md).
 

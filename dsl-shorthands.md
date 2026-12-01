@@ -131,7 +131,7 @@ shadow="elevation 8"                          <!-- token-friendly -->
 
 Matches the existing `Shadow::from_str` shape, so this is grammar + a named prop, not
 new math. Note it also **fixes the current parser**, which silently reads `px` as 0
-(`html-gap.md` §9).
+(`docs/research/html-gap.md` §9).
 
 ### 3.3 `stroke` — `stroke=` / `border=`
 

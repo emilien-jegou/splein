@@ -16,7 +16,7 @@ keep them from coming back. **§11** is the one item that changes who owns a val
 different thing from a prop and needs its own staging — and where the elegant answer turned
 out to be *no new table at all*.
 
-Companion documents: `.agents/dsl.md` (how it behaves today), `html-gap.md` (parity
+Companion documents: `.agents/dsl.md` (how it behaves today), `docs/research/html-gap.md` (parity
 gaps with a proposed spelling each), `dsl-shorthands.md` (the string form every
 concept should get, and why `fill` absorbs the `surface` slot rather than `material`
 being introduced as a third name for it).
@@ -1030,7 +1030,7 @@ fn Find(results: Signal<Vec<Row>>) -> impl IntoElement {
 }
 ```
 
-**The mechanism has landed** (`ui-ux-roadmap.md` Phase 3) and it is more than a scroll call:
+**The mechanism has landed** (`keep_dont_delete/archive/ui-ux-roadmap.md` Phase 3) and it is more than a scroll call:
 `ScrollHandle::reveal(rect, margin, smooth)`, `animate_to` with a retargetable spring,
 `viewport_rect`, a pure `reveal_goal(rect, viewport, axis, offset, max, margin)`, a
 nearest-first scroller chain registered by `Focusable::scrollers([...])`, `resolve_reveal`
@@ -1861,6 +1861,115 @@ horizontal spacing after. That is why it is at the bottom of the ladder and not 
 the compiler cannot warn, because both spellings are valid, so this needs a release note
 and a grep of `examples/` (there are few) rather than a deprecation cycle.
 
+#### T5.6 Explicit passthrough props — `props: GroupPositionProps`
+
+```rust
+#[component]
+fn Arena(props: GroupPositionProps) -> impl IntoElement {
+    view! {
+        <g {..props} row clip>
+            <text>"the arena"</text>
+        </g>
+    }
+}
+
+// the call site — positional props only: the box's size, margins, and self
+// alignment. col/row, gap, and p are LAYOUT props: they modify how the
+// component arranges its own children, so they never ride this bundle.
+// fill/shadow/etc. are T5.7's marker forwarding.
+<Arena w="fill" mx=8 align_self="end" />
+```
+
+**Today** the passthrough from a tag to a component's rendered box is an accident of the
+component's return type: a lowercase tag lowers to `tag::build()` chained with whatever
+setters the tag names (§1 of the audit), so a component whose body returns a
+`GroupElement` silently accepts the whole `<g>` vocabulary, and one returning anything
+else accepts only that type's methods. The component's declared API and its usable tag
+API are different sets, decided by the body's return type — a leaky, implicit contract
+nobody can read off the component's signature.
+
+**Proposed** the passthrough becomes a declaration: a component that wants callers to
+reach its box takes a prop — `props: GroupPositionProps` — and spreads it onto its own
+`<g>`. The bundle is strictly **positional** — facts about where the box sits in its
+parent: `w`/`h`, the margins (`ml`/`mr`/`mt`/`mb`/`mx`/`my`), self alignment. It
+deliberately excludes every prop that modifies the component's **layout** — `col`/`row`,
+`gap`, `p`, `justify`/`items` — because those decide how the component arranges its own
+children, and a caller must not reach into that; and it excludes paint and stage props
+(`fill`, `shadow`, `outline`, …), which are T5.7's marker forwarding. At the call site,
+the positional attributes written on the component tag are collected at macro expansion
+into that bundle and passed as the argument, exactly like `{..p}` spreads do today (the
+`GroupProps` op-list machinery in `group/props.rs` is the existing mechanism; whether
+the positional type is a subset of that bundle or its own struct is part of the design).
+Everything else on the tag resolves against the component's *declared* args, so the tag
+API and the component API are the same set again — visible in the signature, checked by
+the compiler.
+
+**What this buys** the surface-table special case (`SurfaceProps`, stamped post-hoc by
+the generated builder) mostly dissolves into this mechanism — its size/margin/handler
+fields are positional; its `w`/`h` are too; the rest of its fields are T5.7 markers;
+`<video>`-style third-party elements gain the same path; and the audit's return-type
+accident becomes a compile error ("`<Arena col>`: `col` is not a declared prop and the
+component does not take a passthrough bundle" — a caller never re-lays-out a component's
+insides). **Breaking** yes: a component that silently accepted `<g>` props today rejects
+them until it declares the `props` argument — which is the point, but it is a churn item
+across every existing component call site.
+
+#### T5.7 Component prop markers — primitives participate in components
+
+```rust
+#[component]
+fn Card(props: GroupPositionProps) -> impl IntoElement {
+    view! { <g {..props} rounded=16>{children}</g> }
+}
+
+// a caller adds a primitive prop by name, not by wrapping in a <g>:
+<Card fill="#1C1C22" shadow="0 8 24 0 #00000040" />
+```
+
+T5.6 makes positional props explicit; this item opens the paint side. `GroupViewProp`
+(`view_prop.rs`) is already an open contract — `NAME`/`ORDER`/`EXCLUSIVE`, applied to
+the element sorted by `(ORDER, NAME)` — and `riode-primitives` already attaches
+`fill`/`shadow`/`outline` to `<g>` through it with no registry. What is missing is the
+component-side participation: a derive on component args that marks which forwarded
+values ride the marker contract (so a caller's `shadow="…"` lands in the underlay slot
+with the right order, and duplicate markers collide loudly instead of silently
+overwriting). The marker channel is deliberately separate from T5.6's
+`GroupPositionProps` bundle: position is layout, paint is stage order, and the two do
+not mix. With this, "a value, not a constructor" (rule §0.1) holds at component
+granularity, and wrapping a component in a `<g>` just to paint it stops being the
+idiom. **Breaking** no: additive next to T5.6's bundle.
+
+#### T5.8 Component tag states — `if @hovered` on a component tag
+
+```rust
+#[component(axes(hovered, pressed))]
+fn Button(label: String) -> impl IntoElement {
+    view! {
+        <g row p=10 rounded=10
+           if @hovered { fill=0x27272A }
+           if @pressed { fill=0x3F3F46 }>
+            <text s=13>{label}</text>
+        </g>
+    }
+}
+
+<Button label="go" if @hovered { shadow="0 0 0 1 #6366F1" } />
+```
+
+The axis vocabulary (`dsl/axis.rs`) and the `if @name` lowering are element-machinery
+today: `view!` resolves a condition against the tag's `AXES` const, and only builtin
+elements export one. A component tag cannot receive `@`-conditions
+(`conditional-api.md` records this as a deliberate non-goal — right at the time, wrong
+after T5.6/T5.7 exist). **Proposed**: an `axes(...)` annotation on `#[component]`
+generates the `AxisSpec` list, the `HasAxes` impl, and the `pub const AXES` export from
+one declaration (the generator macro the axis vocabulary never had — five hand-written
+consts today), and the component's bits are the rendered root's bits, so the router
+writes through the element the component already builds. The inner `if @hovered` arms
+and the call-site arms then read the same mask. The open design decision is ownership:
+component-owned `Axes` (the component is the state) versus root-forwarded (the box is
+the state) — T5.6's root contract is the natural answer, but it needs a decision before
+the macro is written. **Breaking** no.
+
 ---
 
 ## 9. Tier 6 — researched, not justified yet
@@ -2001,7 +2110,7 @@ lean crate?** Every `no` is a win for the maintainer.
 | T1.17 `clip_x`/`clip_y` | core style + pipeline + **engine scissor** | the clip command carries a mask instead of a rect | one field, one command |
 | T1.18 `text-shadow` | engine glyph path + primitives stage | glyphs are rasterized in the engine, so the shadow follows the glyph pipeline | no |
 | T1.19 `clamp(a, b, c)` | `core/foundation/sizing.rs` + elements setters | a `Sizing { min, size, max }` value type with `From<f32>`/`From<&str>`/`From<Size>`, three constructor functions, and the existing `w<P: IntoProp<Size>>` becomes `IntoProp<Sizing>`. **No parser arm**: a non-literal attribute already lowers to a builder call | one struct |
-| T1.20 `reveal(&ref)` | `riode-input` (controller) | one entry point into the reveal queue `ui-ux-roadmap.md` Phase 3 landed: rect from the ref, policy from the controller | no |
+| T1.20 `reveal(&ref)` | `riode-input` (controller) | one entry point into the reveal queue `keep_dont_delete/archive/ui-ux-roadmap.md` Phase 3 landed: rect from the ref, policy from the controller | no |
 | T1.21 `blur=` | `elements/group` + schema | one `#[prop]` appending the existing `Blur` pass to the composite chain. The pass, its WGSL and `Needs::backdrop` are already there | no |
 
 #### Tier 2 — all of it
@@ -2402,7 +2511,7 @@ belongs: in the element.
 
 Both review passes (57 answers) mapped to where the answer now lives. `dsl §n` is a
 section of `.agents/dsl.md` (not of this document — plan items are `Tn.n`, stages `Sn`);
-`G §n` is a section of `html-gap.md`. Status: **✓** answered, **~**
+`G §n` is a section of `docs/research/html-gap.md`. Status: **✓** answered, **~**
 answered thinly (now covered in `dsl §14`), **✗** gap, with the plan item that closes it.
 
 ### 12.1 Layout and sizing
@@ -2732,8 +2841,14 @@ exists — the static/live split is unchanged.
 | Tier 5 | 18 | 100 | T5.1 (paint slots as named props) and T5.2 (a string form for every concept) shipped with the grammars |
 | **Overall** | **54** | **57** | +2.9 from the two Tier 5 items going 25 → 100 across the 52-item count |
 
-Still parked: position grammar (§1.5–1.6), variants (§2.5–2.7), drag
-snap/inertia (§3.1), reorder (§3.7), morph/path/filter (§9.6–9.7). The
-commit gate (`cargo lint`) remains blocked by the other agent's
-`riode-toolkit-dbus` WIP; animation commits go over HEAD with `--no-verify`
-until it clears.
+Still parked: variants (§2.5–2.7), drag snap/inertia (§3.1), reorder
+(§3.7), morph/path/filter (§9.6–9.7). The position grammar and the timeline
+stagger (§1.5–1.6) are no longer parked — they landed as `anim/position.rs`
+and `anim/stagger.rs`, and the timeline builder now reads a position literal
+per entry (`<`, `>`, `+=`/`-=`, `label[+-=offset]`, seconds), resolved at
+insertion so the engine only ever sees seconds.
+
+The commit gate (`cargo lint`) has not been run since; the workspace gate is
+still blocked by the toolkit WIP. Nothing in this section is measured: the new
+`position_tests` and `stagger_tests` are written and unrun, because the build
+belongs to the developer (AGENTS.md: no agent-driven cargo).

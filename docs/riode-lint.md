@@ -48,6 +48,23 @@ If `riode-lint.ron` is absent, the engine uses conservative defaults
 ```
 
 All fields are optional. `header_prefixes: []` disables the header check.
+
+`forbidden_manifest_dependencies` can enforce selected direct-dependency
+boundaries without banning legitimate dependencies elsewhere. Each rule names
+a workspace-relative manifest and dependency key under `[dependencies]`:
+
+```ron
+forbidden_manifest_dependencies: [
+    (manifest: "crates/core/riode-primitives/Cargo.toml", dependency: "riode-elements"),
+    (manifest: "crates/core/riode-core/Cargo.toml", dependency: "maio-core"),
+    (manifest: "crates/core/riode-elements/Cargo.toml", dependency: "maio"),
+],
+```
+
+Dev-dependencies and build-dependencies are not matched.
+The Riode workspace preset also keeps `maio-core` and `maio-compiler` out of
+`riode-elements`, and keeps the raster `image` dependency with
+`riode-image-assets`.
 `skip_dirs` scopes both the structural checks and the Clippy ratchet, so
 vendored or forked trees do not pollute the project's debt counts.
 
