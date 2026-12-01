@@ -167,6 +167,9 @@ struct AttributeScan {
     src_lit: Option<String>,
     prop_types: Vec<syn::Ident>,
     exposed_values: HashMap<String, TokenStream2>,
+    /// Axis names an `if @name` condition tests that no `@name=` exposure
+    /// backs: they read the tag's own axes handle (T5.8 step 3).
+    axis_conditions: Vec<String>,
 }
 
 fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
@@ -174,6 +177,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         src_lit: None,
         prop_types: Vec::new(),
         exposed_values: HashMap::new(),
+        axis_conditions: Vec::new(),
     };
     let mut seen_props = std::collections::HashSet::new();
     for a in el.attributes() {
@@ -234,7 +238,52 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
             }
         }
     }
+    collect_axis_conditions(tag, el, &scan.exposed_values, &mut scan.axis_conditions);
     Ok(scan)
+}
+
+/// The `if @name` conditions on this tag that no exposure backs: on a group
+/// they read the tag's own axes handle, backed by the element's `AXES`.
+fn collect_axis_conditions(
+    tag: &str,
+    el: &Element,
+    exposed: &HashMap<String, TokenStream2>,
+    out: &mut Vec<String>,
+) {
+    if !matches!(tag, "g" | "group") {
+        return;
+    }
+    fn walk(
+        cond: &rstml::node::ConditionalAttribute,
+        exposed: &HashMap<String, TokenStream2>,
+        out: &mut Vec<String>,
+    ) {
+        let mut push = |key: &rstml::node::NodeName| {
+            let name = node_name_string(key);
+            let name = match name.strip_prefix('@') {
+                Some(n) => n.to_string(),
+                None => return,
+            };
+            if exposed.contains_key(&name) || out.contains(&name) || !is_prop_name(&name) {
+                return;
+            }
+            out.push(name);
+        };
+        push(&cond.exposed_key);
+        for (_, next) in &cond.additional {
+            push(&next.exposed_key);
+        }
+        for attr in &cond.attributes {
+            if let NodeAttribute::Conditional(nested) = attr {
+                walk(nested, exposed, out);
+            }
+        }
+    }
+    for a in el.attributes() {
+        if let NodeAttribute::Conditional(cond) = a {
+            walk(cond, exposed, out);
+        }
+    }
 }
 
 fn exclusivity_checks(prop_types: &[syn::Ident]) -> Vec<TokenStream2> {
@@ -283,7 +332,15 @@ fn apply_attributes(
     el: &Element,
     scan: &AttributeScan,
 ) -> syn::Result<(TokenStream2, Vec<TokenStream2>)> {
-    let mut out = quote! { #tag_ident::build() };
+    // Axis conditions bind one handle per tag: the element carries it (so
+    // the router writes the same mask the conditions read), and every
+    // `if @axis` closure captures a clone.
+    let has_axis_conditions = !scan.axis_conditions.is_empty();
+    let mut out = if has_axis_conditions {
+        quote! { #tag_ident::build().axes(__axes.clone()) }
+    } else {
+        quote! { #tag_ident::build() }
+    };
     let mut conditional_prop_checks = Vec::new();
     for a in el.attributes() {
         if let NodeAttribute::Block(block) = a {
@@ -300,11 +357,31 @@ fn apply_attributes(
                     "view!: conditional declarations are unsupported on this element",
                 ));
             }
+            let mut exposed = scan.exposed_values.clone();
+            for name in &scan.axis_conditions {
+                let name_lit = syn::LitStr::new(name, proc_macro2::Span::call_site());
+                let elements = crate::runtime_paths::elements_path();
+                conditional_prop_checks.push(quote! {
+                    const _: () = assert!(
+                        ::riode::dsl::axis::declares(#elements::group::AXES, #name_lit),
+                        concat!("view!: this element does not declare `@", #name_lit, "`")
+                    );
+                });
+                exposed.insert(
+                    name.clone(),
+                    quote! {
+                        __axes.has(::riode::dsl::axis::bit(
+                            #elements::group::AXES,
+                            #name_lit,
+                        ))
+                    },
+                );
+            }
             let lowered = lower_conditional_attributes(
                 &[NodeAttribute::Conditional(conditional.clone())],
                 tag,
                 None,
-                &scan.exposed_values,
+                &exposed,
                 &mut conditional_prop_checks,
             )?;
             for operation in lowered {
@@ -351,6 +428,12 @@ fn apply_attributes(
         } else {
             out = quote! { #out.#method(#val) };
         }
+    }
+    if has_axis_conditions {
+        out = quote! {{
+            let __axes = ::riode::dsl::axis::Axes::new();
+            #out
+        }};
     }
     Ok((out, conditional_prop_checks))
 }

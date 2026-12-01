@@ -480,10 +480,14 @@ impl PointerRouter {
     }
 
     fn update_hover(&mut self, arena: &mut TreeArena, position: Point) -> bool {
+        // Hover tracking is wider than press targeting: a box that only
+        // styles itself on hover (`if @hovered { fill=... }`) has no handlers
+        // and targets no press, but the pointer is still over it — a node
+        // declaring a hovered axis participates.
         let next = self
             .chain
             .iter()
-            .find(|hit| absorbs(arena, hit.id))
+            .find(|hit| absorbs(arena, hit.id) || hovers(arena, hit.id))
             .map(|hit| hit.id);
         if next == self.hovered {
             return false;
@@ -635,6 +639,18 @@ impl PointerRouter {
 }
 
 #[inline]
+/// Whether the node styles itself on hover: it declares a hovered axis, so
+/// the router must track the pointer over it even with no handlers.
+fn hovers(arena: &TreeArena, id: NodeId) -> bool {
+    arena
+        .get(id)
+        .state
+        .input
+        .axes
+        .as_ref()
+        .is_some_and(|axes| axes.hovered != crate::dsl::axis::AxisBits::UNDECLARED)
+}
+
 fn absorbs(arena: &TreeArena, id: NodeId) -> bool {
     !arena.get(id).state.input.handlers.is_empty()
         || arena.get(id).style.hit_test == HitTest::Opaque

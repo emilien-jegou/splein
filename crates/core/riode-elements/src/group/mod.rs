@@ -125,6 +125,9 @@ pub struct GroupElement {
     conditional_scroll_offset_y: Conditional<f32>,
     conditional_layout: Vec<ConditionalLayoutAction>,
     pub element_ref: Option<ElementRef>,
+    /// The axes handle an axis-conditioned view supplied; `None` lets the
+    /// element mint its own at `into_def`.
+    axes: Option<riode_core::dsl::axis::Axes>,
     pub handlers: HandlerSet,
     pub hit_test: HitTest,
     pub child_segments: Vec<ChildSegment>,
@@ -190,6 +193,17 @@ pub fn build() -> GroupElement {
 
 /// The states `<g>` declares, so `if @hovered`, `if @pressed`, `if @focused`
 /// and `if @disabled` are valid on any group with no sibling declaration.
+impl GroupElement {
+    /// Supplies the axes handle this box's `if @axis` conditions read and
+    /// the router writes. The element creates one itself when none is
+    /// supplied; an explicit handle is what the view macro lowers an axis
+    /// condition to, so the closure and the node share one mask.
+    pub fn axes(mut self, handle: riode_core::dsl::axis::Axes) -> Self {
+        self.axes = Some(handle);
+        self
+    }
+}
+
 impl HasAxes for GroupElement {
     const AXES: &'static [AxisSpec] = &[HOVERED, PRESSED, FOCUSED, DISABLED];
 }
@@ -451,7 +465,11 @@ impl GroupElement {
             Prop::Dynamic(f) => Prop::Dynamic(Rc::new(move || P::build(f()))),
             Prop::Context(context) => Prop::Context(context.map(P::build)),
         };
-        let dynamic = value.is_dynamic();
+        // A conditional entry re-evaluates even when its value is static:
+        // the CONDITION is the dynamic half (an axis bit flipping, a signal
+        // the entry's own closure polls), so the entry must ride the
+        // dynamic paint path or its first evaluation freezes forever.
+        let dynamic = value.is_dynamic() || active.is_some();
         self.prop_entries.push(GroupPropEntry {
             order: P::ORDER,
             name: P::NAME,
@@ -871,9 +889,15 @@ impl GroupElement {
             visible: visuals.visible,
             hit_test: self.hit_test,
             handlers: self.handlers,
-            axes: Some(riode_core::dsl::axis::AxisBits::from_specs(
-                <GroupElement as HasAxes>::AXES,
-            )),
+            axes: {
+                let mut bits = riode_core::dsl::axis::AxisBits::from_specs(
+                    <GroupElement as HasAxes>::AXES,
+                );
+                if let Some(handle) = self.axes.take() {
+                    bits.handle = handle;
+                }
+                Some(bits)
+            },
             element_ref: self.element_ref,
             bindings,
             child_segments: self.child_segments,

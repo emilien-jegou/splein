@@ -52,6 +52,9 @@ pub struct FrameScheduler {
     pub runtime: Rc<RefCell<ReactiveRuntime>>,
     pub root: NodeId,
     pub dirty_nodes_this_frame: SmallVec<[NodeId; 16]>,
+    /// External (input/engine) marks recorded at commit: nodes no subscriber
+    /// owns, so the reactive drains never re-evaluate their bindings.
+    external_marks: Vec<(NodeId, DirtyFlags)>,
     /// Single frame clock feeding the reactive tickers that drive userland animation.
     pub clock: Clock,
     prev_constraints: Option<Constraints>,
@@ -70,6 +73,7 @@ impl FrameScheduler {
             runtime,
             root,
             dirty_nodes_this_frame: SmallVec::new(),
+            external_marks: Vec::new(),
             clock: Clock::new(),
             prev_constraints: None,
         }
@@ -96,6 +100,7 @@ impl FrameScheduler {
         // plan and paint-only changes never rasterize.
         for (node, flags) in std::mem::take(&mut self.arena.dirty_outbox) {
             self.dirty_nodes_this_frame.push(node);
+            self.external_marks.push((node, flags));
             external_flags |= flags;
         }
 
@@ -367,6 +372,12 @@ impl FrameScheduler {
         let mut passes = 0;
         let mut deferred = rustc_hash::FxHashSet::default();
 
+        // External writes first: the axis writer (hover/press/focus bits) and
+        // friends mark PAINT through the outbox with no subscriber behind
+        // them, so without this their conditional props never re-resolve.
+        let external = std::mem::take(&mut self.external_marks);
+        frame_flags |= self.apply_external_paint_bindings(&external);
+
         loop {
             let dirty_subs = self.runtime.borrow_mut().drain_dirty_subscribers();
             if dirty_subs.is_empty() {
@@ -413,6 +424,29 @@ impl FrameScheduler {
         (frame_flags, passes)
     }
 
+    /// Re-applies paint-class bindings for externally-dirtied nodes — input
+    /// and engine writes (the axis writer among them) own no subscriber, so
+    /// the reactive drains never see them. Paint-only on purpose: a write
+    /// that could move a box goes through reconciliation, not this pass.
+    fn apply_external_paint_bindings(&mut self, marks: &[(NodeId, DirtyFlags)]) -> DirtyFlags {
+        let mut effective = DirtyFlags::NONE;
+        for &(node, flags) in marks {
+            if !flags.contains(DirtyFlags::PAINT) && !flags.contains(DirtyFlags::SCROLL) {
+                continue;
+            }
+            if !self.arena.is_valid(node) || self.arena.get(node).state.core.bindings.is_static() {
+                continue;
+            }
+            let bindings = self.arena.get(node).state.core.bindings.clone();
+            let _eval_node = crate::reactive::context::enter_node(node, &self.arena);
+            let n = self.arena.get_mut(node);
+            if bindings.update_paint(&mut n.style.paint) {
+                effective.insert(DirtyFlags::PAINT);
+            }
+        }
+        effective
+    }
+
     /// Drops marks recorded while the commit ran.
     ///
     /// `commit_frame` consumes the outbox first (external writes: input,
@@ -426,6 +460,7 @@ impl FrameScheduler {
     /// accumulate from here on.
     pub fn discard_commit_marks(&mut self) {
         self.arena.dirty_outbox.clear();
+        self.external_marks.clear();
     }
 
     fn execute_layout(
