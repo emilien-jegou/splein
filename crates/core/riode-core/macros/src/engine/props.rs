@@ -273,7 +273,7 @@ pub(crate) fn expand_props(
     let builder_name = format_ident!("{}PropsBuilder", type_stem);
     let (impl_g, ty_g, where_c) = generics.split_for_impl();
 
-    let struct_fields = builder_field_lines(&fields, passthrough.as_ref());
+    let struct_fields = builder_field_lines(&fields);
     let builder_fields = builder_stored_lines(&fields, passthrough.as_ref());
     let builder_inits = builder_init_lines(&fields, passthrough.as_ref());
 
@@ -697,10 +697,7 @@ fn passthrough_setters(runtime: &TokenStream2) -> Vec<TokenStream2> {
 }
 
 /// The props struct's field lines: every argument keeps its name and type.
-fn builder_field_lines(
-    fields: &[Field],
-    passthrough: Option<&syn::Ident>,
-) -> Vec<TokenStream2> {
+fn builder_field_lines(fields: &[Field]) -> Vec<TokenStream2> {
     fields
         .iter()
         .map(|f| {

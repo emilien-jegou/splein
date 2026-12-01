@@ -202,7 +202,7 @@ mod tests {
 
     #[test]
     fn allocations_account_and_release_bytes() {
-        PROCESS_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = PROCESS_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         let before = PROCESS_GPU_BYTES.load(Ordering::Relaxed);
         {
             let texture = GpuAllocation::texture(4096);
@@ -229,7 +229,7 @@ mod tests {
 
     #[test]
     fn sampling_reads_the_total_without_resetting_it() {
-        PROCESS_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = PROCESS_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         let _allocation = GpuAllocation::texture(2048);
         let first = process_gpu_bytes();
         assert_eq!(

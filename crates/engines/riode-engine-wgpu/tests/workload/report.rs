@@ -8,6 +8,13 @@ use riode_engine_wgpu::EncodeCensus;
 /// which are device time from the timestamp queries. `us` takes nanoseconds.
 pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovered: (f32, f32)) {
     let frames = totals.frames.max(1) as f64;
+    report_header(arm, totals);
+    report_census(census, frames);
+    report_gpu(totals, uncovered);
+}
+
+/// The run's shape and the CPU-side phase means.
+fn report_header(arm: &str, totals: &Totals) {
     println!("\n=== renderer workload baseline — arm: {arm} ===");
     println!("chunks: {}", crate::workload_scene::layout_name());
     println!(
@@ -41,6 +48,12 @@ pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovere
     count("uploaded bytes / frame", totals.mean(totals.uploaded_bytes));
     fixed("chunk cache hits / frame", totals.mean(totals.chunk_hits));
     fixed("chunk cache misses / frame", totals.mean(totals.chunk_misses));
+}
+
+/// The pass/draw census: II.8's two denominators side by side, plus what the
+/// planner and the clip took out of the stream — a draw count alone cannot say
+/// whether the encoder's cost is per draw or per pass.
+fn report_census(census: &EncodeCensus, frames: f64) {
     fixed("passes / frame", census.passes as f64 / frames);
     fixed(
         "of which layer content passes",
@@ -56,8 +69,6 @@ pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovere
     );
     fixed("snapshot copies / frame", census.copies as f64 / frames);
     fixed("effect draws / frame", census.materials as f64 / frames);
-    // II.8's two denominators side by side, plus what the planner and the clip took out of the
-    // stream: a draw count alone cannot say whether the encoder's cost is per draw or per pass.
     fixed("draws / frame", census.draws as f64 / frames);
     fixed("draws merged by the plan / frame", census.merged as f64 / frames);
     fixed(
@@ -119,10 +130,13 @@ pub(crate) fn report(arm: &str, totals: &Totals, census: &EncodeCensus, uncovere
         "  in effect draws",
         census.materials_ns as f64 / frames,
     );
-    // GPU time per pass kind, from the timestamp queries. This is the other half of the split: the
-    // CPU lines above say what recording the frame cost, these say what the device then spent. A
-    // phase absent from the frame is printed as `-` rather than 0, so "did not run" and "was free"
-    // stay distinguishable.
+}
+
+/// GPU time per pass kind, from the timestamp queries — the other half of the
+/// split: the CPU lines say what recording the frame cost, these say what the
+/// device then spent. A phase absent from the frame is printed as `-` rather
+/// than 0, so "did not run" and "was free" stay distinguishable.
+fn report_gpu(totals: &Totals, uncovered: (f32, f32)) {
     let mut gpu_total_ns = 0.0;
     let mut gpu_measured = false;
     for slot in 0..crate::workload_scene::GPU_PHASES {

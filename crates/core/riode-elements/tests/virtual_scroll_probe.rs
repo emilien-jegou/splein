@@ -41,6 +41,66 @@ impl SceneSink for Probe {
     }
 }
 
+/// The link audit: after the max-scroll step, which nodes carry pose
+/// bindings, what did their transform become, and are they dirty?
+fn audit_pose_links(engine: &mut Engine) {
+    engine.with_arena(|arena, root| {
+        let mut stack = vec![root];
+        while let Some(id) = stack.pop() {
+            let node = arena.get(id);
+            let pose = node.state.core.bindings.store().and_then(|b| b.pose.clone());
+            let pose_bound = pose.as_ref().is_some_and(|p| p.is_bound());
+            let ty = node.transform.ty;
+            if pose_bound || ty != 0.0 {
+                let y_eval = pose.as_ref().and_then(|p| p.y.as_ref().map(|f| f()));
+                println!(
+                    "   node {:?} ty={ty:.2} pose_bound={pose_bound} pose_y_eval={y_eval:?} dirty={:?}",
+                    node.key.as_ref().map(|k| k.0.clone()),
+                    node.state.core.dirty
+                );
+            }
+            for child in arena.children(id) {
+                stack.push(child);
+            }
+        }
+    });
+}
+
+/// Lowers the whole scene into one probe.
+fn lower_scene(engine: &Engine) -> Probe {
+    let mut probe = Probe {
+        mats: vec![],
+        glyphs: vec![],
+    };
+    for chunk in &engine.scene().chunks {
+        riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
+    }
+    probe
+}
+
+/// Lowers one chunk into its own probe.
+fn lower_chunk_probe(chunk: &riode_core::scene::SceneChunk) -> Probe {
+    let mut pk = Probe {
+        mats: vec![],
+        glyphs: vec![],
+    };
+    riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut pk);
+    pk
+}
+
+/// The rows whose glyphs land in the viewport band at scroll offset `target`.
+fn band_rows(target: f32, ys: &[f32]) -> Vec<usize> {
+    let to_row = |y: f32| ((y + target) / ROW_H).round() as i64;
+    let band = |y: f32| y > -ROW_H && y < VIEW_H + ROW_H;
+    let mut set = std::collections::BTreeSet::new();
+    for &y in ys {
+        if band(y) {
+            set.insert(to_row(y).max(0) as usize);
+        }
+    }
+    set.into_iter().collect()
+}
+
 #[test]
 fn virtual_scroll_rows_and_thumb() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
@@ -122,24 +182,8 @@ fn virtual_scroll_rows_and_thumb() {
         engine.frame();
         engine.advance(1.0 / 60.0);
         engine.frame();
-        let mut probe = Probe {
-            mats: vec![],
-            glyphs: vec![],
-        };
-        for chunk in &engine.scene().chunks {
-            riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
-        }
-        let to_row = |y: f32| ((y + target) / ROW_H).round() as i64;
-        let band = |y: f32| y > -ROW_H && y < VIEW_H + ROW_H;
-        let band_rows = |ys: &[f32]| -> Vec<usize> {
-            let mut set = std::collections::BTreeSet::new();
-            for &y in ys {
-                if band(y) {
-                    set.insert(to_row(y).max(0) as usize);
-                }
-            }
-            set.into_iter().collect()
-        };
+        let probe = lower_scene(&engine);
+
         let thumbs: Vec<(f32, f32)> = probe
             .mats
             .iter()
@@ -147,12 +191,7 @@ fn virtual_scroll_rows_and_thumb() {
             .filter(|(y, h)| *h < 30.0 && *h > 4.0 && *y > -40.0 && *y < VIEW_H + 40.0)
             .collect();
         for (ci, chunk) in engine.scene().chunks.iter().enumerate() {
-            let mut pk = Probe {
-                mats: vec![],
-                glyphs: vec![],
-            };
-            riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut pk);
-            let thumb_here = pk.mats.iter().any(|(_, h)| *h < 30.0 && *h > 4.0);
+            let thumb_here = lower_chunk_probe(chunk).mats.iter().any(|(_, h)| *h < 30.0 && *h > 4.0);
             if thumb_here {
                 println!(
                     "   >> THUMB chunk[{ci}/{len}]",
@@ -163,8 +202,8 @@ fn virtual_scroll_rows_and_thumb() {
         println!(
             "s={s:>9.0}: chunks={} bg={} glyphs={} | offset={:.1} max={} thumbs={thumbs:?}",
             engine.scene().chunks.len(),
-            band_rows(&probe.mats.iter().map(|(y, _)| *y).collect::<Vec<_>>()).len(),
-            band_rows(&probe.glyphs).len(),
+            band_rows(target, &probe.mats.iter().map(|(y, _)| *y).collect::<Vec<_>>()).len(),
+            band_rows(target, &probe.glyphs).len(),
             handle.offset.get(),
             handle.max.get(),
         );
@@ -174,7 +213,7 @@ fn virtual_scroll_rows_and_thumb() {
             handle.offset.get()
         );
         assert!(
-            band_rows(&probe.glyphs).len() >= 2,
+            band_rows(target, &probe.glyphs).len() >= 2,
             "s={target}: fewer than 2 glyph rows in the viewport band"
         );
         if target == max {
@@ -203,28 +242,7 @@ fn virtual_scroll_rows_and_thumb() {
         }
     }
 
-    // Link audit: after the max-scroll step, which nodes carry pose
-    // bindings, what did their transform become, and are they dirty?
-    engine.with_arena(|arena, root| {
-        let mut stack = vec![root];
-        while let Some(id) = stack.pop() {
-            let node = arena.get(id);
-            let pose = node.state.core.bindings.store().and_then(|b| b.pose.clone());
-            let pose_bound = pose.as_ref().is_some_and(|p| p.is_bound());
-            let ty = node.transform.ty;
-            if pose_bound || ty != 0.0 {
-                let y_eval = pose.as_ref().and_then(|p| p.y.as_ref().map(|f| f()));
-                println!(
-                    "   node {:?} ty={ty:.2} pose_bound={pose_bound} pose_y_eval={y_eval:?} dirty={:?}",
-                    node.key.as_ref().map(|k| k.0.clone()),
-                    node.state.core.dirty
-                );
-            }
-            for child in arena.children(id) {
-                stack.push(child);
-            }
-        }
-    });
+    audit_pose_links(&mut engine);
 }
 
 #[test]
@@ -288,13 +306,7 @@ fn virtual_scroll_sweep_stability() {
         handle.scroll_by(12.0);
         engine.advance(1.0 / 60.0);
         engine.frame();
-        let mut probe = Probe {
-            mats: vec![],
-            glyphs: vec![],
-        };
-        for chunk in &engine.scene().chunks {
-            riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
-        }
+        let probe = lower_scene(&engine);
         let offset = handle.offset.get();
         let rows: Vec<(usize, f32)> = probe
             .glyphs
@@ -376,13 +388,7 @@ fn virtual_scroll_thumb_drag_lands_every_frame() {
         handle.scroll_by(150_000.0);
         engine.advance(1.0 / 60.0);
         engine.frame();
-        let mut probe = Probe {
-            mats: vec![],
-            glyphs: vec![],
-        };
-        for chunk in &engine.scene().chunks {
-            riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
-        }
+        let probe = lower_scene(&engine);
         let offset = handle.offset.get();
         let rows: Vec<usize> = probe
             .glyphs
@@ -466,13 +472,7 @@ fn virtual_scroll_wheel_damage_dissection() {
         engine.advance(1.0 / 60.0);
         let report = engine.frame();
         let d = &report.diagnostics;
-        let mut probe = Probe {
-            mats: vec![],
-            glyphs: vec![],
-        };
-        for chunk in &engine.scene().chunks {
-            riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
-        }
+        let probe = lower_scene(&engine);
         let offset = handle.offset.get();
         let rows: Vec<usize> = probe
             .glyphs
@@ -493,6 +493,42 @@ fn virtual_scroll_wheel_damage_dissection() {
             engine.scene().chunks.iter().filter(|c| c.fresh).count(),
         );
     }
+}
+
+/// Coverage over each damaged rect's VISIBLE portion only: what the base
+/// wipe erases inside the window must be repainted by the chunks.
+fn visible_cover_verdicts(damaged: &[riode_core::foundation::ResolvedRect], chunk_bounds: &[riode_core::foundation::ResolvedRect]) -> Vec<String> {
+    let window_rect = riode_core::foundation::ResolvedRect::new(0.0, 0.0, 960.0, 540.0);
+    let mut verdicts = Vec::new();
+    for r in damaged {
+        let vis = r.intersect(&window_rect);
+        if vis.is_empty() {
+            verdicts.push(format!(
+                "({:.0},{:.0} {:.0}x{:.0}) —offscreen—",
+                r.x, r.y, r.width, r.height
+            ));
+            continue;
+        }
+        let mut covered = 0.0f32;
+        for b in chunk_bounds {
+            let ix = (vis.x.max(b.x), (vis.x + vis.width).min(b.x + b.width));
+            let iy = (vis.y.max(b.y), (vis.y + vis.height).min(b.y + b.height));
+            if ix.1 > ix.0 && iy.1 > iy.0 {
+                covered += (ix.1 - ix.0) * (iy.1 - iy.0);
+            }
+        }
+        let total = vis.width * vis.height;
+        let ratio = covered / total.max(1.0);
+        verdicts.push(format!(
+            "({:.0},{:.0} {:.0}x{:.0}) visible-cover≥{:.2}",
+            r.x,
+            r.y,
+            r.width,
+            r.height,
+            ratio.min(1.0)
+        ));
+    }
+    verdicts
 }
 
 #[test]
@@ -574,37 +610,8 @@ fn virtual_wheel_damage_coverage() {
         let chunk_bounds: Vec<ResolvedRect> =
             engine.scene().chunks.iter().map(|c| c.bounds).collect();
         let window_rect = ResolvedRect::new(0.0, 0.0, 960.0, 540.0);
-        let mut verdicts: Vec<String> = Vec::new();
-        for r in d.spatial.damaged_rects.iter() {
-            // Coverage over the rect's VISIBLE portion only: what the base
-            // wipe erases inside the window must be repainted by chunks.
-            let vis = r.intersect(&window_rect);
-            if vis.is_empty() {
-                verdicts.push(format!(
-                    "({:.0},{:.0} {:.0}x{:.0}) —offscreen—",
-                    r.x, r.y, r.width, r.height
-                ));
-                continue;
-            }
-            let mut covered = 0.0f32;
-            for b in &chunk_bounds {
-                let ix = (vis.x.max(b.x), (vis.x + vis.width).min(b.x + b.width));
-                let iy = (vis.y.max(b.y), (vis.y + vis.height).min(b.y + b.height));
-                if ix.1 > ix.0 && iy.1 > iy.0 {
-                    covered += (ix.1 - ix.0) * (iy.1 - iy.0);
-                }
-            }
-            let total = vis.width * vis.height;
-            let ratio = covered / total.max(1.0);
-            verdicts.push(format!(
-                "({:.0},{:.0} {:.0}x{:.0}) visible-cover≥{:.2}",
-                r.x,
-                r.y,
-                r.width,
-                r.height,
-                ratio.min(1.0)
-            ));
-        }
+        let verdicts =
+            visible_cover_verdicts(&d.spatial.damaged_rects, &chunk_bounds);
         let _rows: Vec<usize> = {
             let mut r = Vec::new();
             for chunk in &engine.scene().chunks {
