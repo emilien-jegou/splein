@@ -1,7 +1,7 @@
 // Responsibility: Concrete RSTML AST node types, token inspection, and element expression lowering.
 
 use super::children::children_vec;
-use super::component_arms::{component_axis_arms, lower_component_conditionals};
+use super::component_arms::{component_axis_arms, component_when_entries};
 use super::flow::FlowTables;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
@@ -150,16 +150,20 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
         chain = quote! { #assertion #chain };
     }
 
+    // T5.9: call-site arms pack into a `PropsWhen` bag. The component's
+    // body applies it to its box (`<g when={props_when}>`), where the
+    // conditions re-evaluate at runtime against the shared mask.
+    let mut when_statements: Vec<TokenStream2> = Vec::new();
     for a in el.attributes() {
         match a {
             NodeAttribute::Conditional(conditional) => {
-                for operation in lower_component_conditionals(
-                    &[NodeAttribute::Conditional(conditional.clone())],
+                component_when_entries(
+                    conditional,
                     &cond_exposed,
                     None,
-                )? {
-                    chain = quote! { #chain #operation };
-                }
+                    has_axis_conditions,
+                    &mut when_statements,
+                )?;
             }
             NodeAttribute::Attribute(attr) => {
                 let key = node_name_string(&attr.key);
@@ -183,6 +187,14 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                 chain = quote! { #props };
             }
         }
+    }
+    if !when_statements.is_empty() {
+        let bag = quote! {{
+            let mut __props_when = ::riode::dsl::PropsWhen::new();
+            #(#when_statements)*
+            __props_when
+        }};
+        chain = quote! { #chain.props_when(#bag) };
     }
     if !el.children.is_empty() {
         let kids = children_vec(&el.children, flow)?;

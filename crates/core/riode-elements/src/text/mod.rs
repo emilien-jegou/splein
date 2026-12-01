@@ -18,6 +18,7 @@ use riode_core::reactive::prop::{IntoProp, IntoPropValue, Prop};
 use riode_core::tree::binding::DynamicBindings;
 use std::rc::Rc;
 
+use crate::text::config::TextSpan;
 use crate::text::leaf::TextLeaf;
 use riode_elements_macros::LeafElement;
 
@@ -25,6 +26,7 @@ use riode_elements_macros::LeafElement;
 
 pub mod align;
 pub mod axes;
+pub mod balance;
 pub mod cache;
 pub mod config;
 pub mod context;
@@ -35,6 +37,7 @@ pub mod glyph;
 pub mod layout;
 pub mod leaf;
 pub(crate) mod min_content;
+pub mod normalize;
 pub mod overflow;
 pub(crate) mod paint;
 pub mod props;
@@ -151,6 +154,8 @@ pub struct TextElement {
     pub overflow: TextOverflow,
     pub max_lines: Option<u32>,
     pub color: Color,
+    /// Styled byte ranges within the content — `append_span` writes them.
+    pub spans: Vec<TextSpan>,
     pub selectable: bool,
     pub selection_fill: Option<Chain>,
     /// Material painted as the caret while this run owns the content selection.
@@ -200,6 +205,7 @@ pub fn text<P: IntoProp<String>>(content: P) -> TextElement {
         single_line: false,
         max_chars: None,
         on_input: None,
+        spans: Vec::new(),
         blend: riode_core::foundation::BlendMode::Normal,
         text_prop_entries: Vec::new(),
         exposed_attributes: Vec::new(),
@@ -211,6 +217,18 @@ pub fn build() -> TextElement {
 }
 
 impl TextElement {
+    /// The content so far, when it is a static string.
+    fn is_static_text(&self) -> bool {
+        matches!(self.content, Prop::Static(_))
+    }
+
+    fn static_text(&self) -> String {
+        match &self.content {
+            Prop::Static(s) => s.clone(),
+            _ => String::new(),
+        }
+    }
+
     /// Applies a text-owned named property. Its marker is resolved by Rust;
     /// group paint props cannot satisfy the `TextViewProp` bound.
     pub fn prop<P: TextViewProp>(mut self, args: impl IntoPropValue<P::Args>) -> Self {
@@ -267,6 +285,41 @@ impl TextElement {
         self
     }
 
+    /// Appends one unstyled run to a paragraph built from several.
+    ///
+    /// Static content only: a span's range is a byte range of the
+    /// concatenated string, and a dynamic piece inside styled runs would
+    /// shift every range after it (T5.3).
+    pub fn append(mut self, content: impl Into<String>) -> Self {
+        let content = content.into();
+        if !self.is_static_text() {
+            panic!("riode: `append` needs the content to stay static; interpolate outside the paragraph");
+        }
+        self.content = Prop::Static(self.static_text() + &content);
+        self
+    }
+
+    /// Appends one styled run: the text joins the paragraph and the style
+    /// applies to exactly the bytes this call adds.
+    pub fn append_span(
+        mut self,
+        content: impl Into<String>,
+        style: TextSpan,
+    ) -> Self {
+        let content = content.into();
+        if !self.is_static_text() {
+            panic!("riode: `append_span` needs the content to stay static; interpolate outside the paragraph");
+        }
+        let start = self.static_text().len();
+        self.content = Prop::Static(self.static_text() + &content);
+        self.spans.push(TextSpan {
+            start,
+            end: self.static_text().len(),
+            ..style
+        });
+        self
+    }
+
     pub fn into_leaf(self) -> riode_core::dsl::leaf_def::LeafDef {
         let dynamic = self.content.is_dynamic();
         let resolved = match &self.content {
@@ -290,6 +343,7 @@ impl TextElement {
             overflow: self.overflow,
             max_lines: self.max_lines,
             color: self.color,
+            spans: self.spans.clone(),
             selectable: self.selectable,
             selection_fill: self.selection_fill,
             caret_fill: self.caret_fill,
@@ -374,5 +428,90 @@ mod run_tests {
                 );
             }
         }
+    }
+
+    /// A span's style reaches the shaper: the bytes inside the span shape to
+    /// different glyphs than the same text at the base weight (T5.3).
+    #[test]
+    fn a_span_weights_its_own_bytes_only() {
+        let ctx = TextContext::new();
+        ctx.load_font(include_bytes!("../../assets/inter-var.ttf"));
+        let base = TextConfig {
+            content: "plain BOLD plain".to_string(),
+            size: 16.0,
+            ..TextConfig::default()
+        };
+        let styled = TextConfig {
+            spans: vec![TextSpan::new(6, 10).weight(800)],
+            ..base.clone()
+        };
+        let a = ctx.shape_config(&styled, Constraints::loose(400.0, f32::INFINITY), false);
+        let b = ctx.shape_config(&base, Constraints::loose(400.0, f32::INFINITY), false);
+        // Single line expected; compare the span's glyphs against the base's.
+        let span_glyphs = &a.lines[0].glyphs;
+        let base_glyphs = &b.lines[0].glyphs;
+        assert_eq!(span_glyphs.len(), base_glyphs.len());
+        let span_keys: Vec<_> = span_glyphs[6..10].iter().map(|g| g.cache_key).collect();
+        let base_keys: Vec<_> = base_glyphs[6..10].iter().map(|g| g.cache_key).collect();
+        assert_ne!(
+            span_keys, base_keys,
+            "the span's bytes must shape at the heavier weight"
+        );
+        // Bytes outside the span shape identically.
+        let before_a: Vec<_> = span_glyphs[..6].iter().map(|g| g.cache_key).collect();
+        let before_b: Vec<_> = base_glyphs[..6].iter().map(|g| g.cache_key).collect();
+        assert_eq!(before_a, before_b, "unspanned bytes keep the base style");
+    }
+
+    /// A span's colour reaches the paint: one glyph run per colour, the
+    /// span's run carrying only its glyphs (T5.3).
+    #[test]
+    fn a_span_colours_its_own_bytes_only() {
+        let ctx = TextContext::new();
+        ctx.load_font(include_bytes!("../../assets/inter-var.ttf"));
+        let base_color = riode_core::foundation::Color::BLACK;
+        let link_color = riode_core::foundation::Color::from(0x6366F1);
+        let cfg = TextConfig {
+            content: "plain LINK plain".to_string(),
+            size: 16.0,
+            color: base_color,
+            spans: vec![TextSpan::new(6, 10).color(link_color)],
+            ..TextConfig::default()
+        };
+        let layout = ctx.shape_config(&cfg, Constraints::loose(400.0, f32::INFINITY), false);
+        assert_eq!(
+            layout.runs_by_color.len(),
+            2,
+            "one run per colour, base and link"
+        );
+        assert_eq!(layout.runs_by_color[0].0, base_color);
+        assert_eq!(layout.runs_by_color[1].0, link_color);
+        let total: usize = layout.run.lines.iter().map(|l| l.glyphs.len()).sum();
+        let split: usize = layout
+            .runs_by_color
+            .iter()
+            .map(|(_, run)| run.lines.iter().map(|l| l.glyphs.len()).sum::<usize>())
+            .sum();
+        assert_eq!(split, total, "the per-colour runs partition the glyphs");
+        let link_glyphs: usize = layout.runs_by_color[1]
+            .1
+            .lines
+            .iter()
+            .map(|l| l.glyphs.len())
+            .sum();
+        assert!(link_glyphs > 0 && link_glyphs < total, "only the link's glyphs");
+    }
+
+    /// The paragraph builder: spans land as byte ranges of the concatenation.
+    #[test]
+    fn the_paragraph_builder_concatenates_and_ranges() {
+        let el = build()
+            .append("By continuing you agree to the ")
+            .append_span("Terms", TextSpan::default().weight(600))
+            .append(".");
+        assert_eq!(el.static_text(), "By continuing you agree to the Terms.");
+        assert_eq!(el.spans.len(), 1);
+        assert_eq!(el.spans[0].start, 31);
+        assert_eq!(el.spans[0].end, 36);
     }
 }

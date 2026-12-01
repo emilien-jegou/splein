@@ -9,8 +9,9 @@ use crate::text::engine::ParleyEngine;
 use crate::text::fonts::FontStyle;
 use crate::text::layout::TextLayout;
 #[cfg(feature = "text-runtime")]
-use crate::text::runs::extract_lines;
-use crate::text::wrap::TextWrap;
+use crate::text::balance::balance_best_width;
+use crate::text::normalize::normalize_line_endings;
+use crate::text::runs::{extract_lines, Extraction, SpanPalette};
 #[cfg(feature = "text-runtime")]
 use parley::{
     FontFamily, FontFeatures, FontStyle as ParleyStyle, FontWeight, Layout, LayoutContext,
@@ -72,42 +73,61 @@ pub(crate) fn shape_text(
     shape_at_width(engine, fcx, text, params, target)
 }
 
-/// Normalizes line endings (`\r\n` and lone `\r` become `\n`), returning the
-/// normalized text plus a map from each normalized byte offset (and one past
-/// the end) to the corresponding original byte offset.
-///
-/// ASCII-only transformation: `\r` and `\n` are single bytes that never appear
-/// inside multibyte sequences, so offsets stay on char boundaries.
+/// The call's variations as Parley settings, plus automatic optical sizing:
+/// when the resolved family carries an `opsz` axis the layout size drives it,
+/// clamped to the font's declared axis limits. Explicit caller-set `opsz`
+/// always wins; this never varies for identical cache keys.
 #[cfg(feature = "text-runtime")]
-fn normalize_line_endings(text: &str) -> (String, Vec<usize>) {
-    let bytes = text.as_bytes();
-    let mut normalized = String::with_capacity(text.len());
-    let mut new_to_old = Vec::with_capacity(text.len() + 1);
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'\r' {
-            // `\r\n` collapses to one `\n` attributed to the `\r` position;
-            // either original byte is safe for cluster slicing (both ASCII).
-            new_to_old.push(i);
-            normalized.push('\n');
-            i += 1;
-            if bytes.get(i) == Some(&b'\n') {
-                i += 1;
+fn variations_for(
+    engine: &ParleyEngine,
+    fcx: &mut parley::FontContext,
+    params: &TextShapeParams,
+    safe_size: f32,
+    family: Option<&str>,
+) -> Vec<parley::FontVariation> {
+    let mut variations: Vec<parley::FontVariation> = params
+        .variations
+        .iter()
+        .map(|v| parley::FontVariation::new(parley::setting::Tag::from_bytes(v.tag), v.value))
+        .collect();
+    let caller_opsz = params.variations.iter().any(|v| v.tag == *b"opsz");
+    if !caller_opsz {
+        if let Some((min, max)) = engine.family_opsz_range(fcx, family) {
+            let opsz = safe_size.clamp(min, max);
+            if let Some(v) = crate::text::fonts::FontVariation::named("opsz", opsz) {
+                variations.push(parley::FontVariation::new(
+                    parley::setting::Tag::from_bytes(v.tag),
+                    v.value,
+                ));
             }
-        } else {
-            // Copy one full char: `\r`/`\n` are ASCII, so any other byte
-            // starts a char boundary in valid UTF-8 input.
-            let ch_len = text[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
-            for k in 0..ch_len {
-                new_to_old.push(i + k);
-            }
-            normalized.push_str(&text[i..i + ch_len]);
-            i += ch_len;
         }
     }
-    new_to_old.push(text.len());
-    debug_assert_eq!(new_to_old.len(), normalized.len() + 1);
-    (normalized, new_to_old)
+    variations
+}
+
+/// One ranged `StyleProperty` push per span override (T5.3).
+#[cfg(feature = "text-runtime")]
+fn push_span_styles(
+    builder: &mut parley::RangedBuilder<'_, ()>,
+    spans: &[crate::text::config::TextSpan],
+) {
+    for span in spans {
+        let range = span.start..span.end;
+        if let Some(weight) = span.weight {
+            builder.push(StyleProperty::FontWeight(FontWeight::new(weight as f32)), range.clone());
+        }
+        if let Some(size) = span.size {
+            builder.push(StyleProperty::FontSize(size), range.clone());
+        }
+        if let Some(style) = span.style {
+            let parley_style = match style {
+                FontStyle::Normal => ParleyStyle::Normal,
+                FontStyle::Italic => ParleyStyle::Italic,
+                FontStyle::Oblique => ParleyStyle::Oblique(None),
+            };
+            builder.push(StyleProperty::FontStyle(parley_style), range.clone());
+        }
+    }
 }
 
 /// Finite positive wrap width from constraints, or None when unconstrained.
@@ -136,7 +156,7 @@ fn safe_spacing(spacing: f32) -> f32 {
 /// shared collection under its lock; batch workers pass a thread-local clone.
 /// Either way the layout scratch comes from the calling thread's `LAYOUT_CTX`.
 #[cfg(feature = "text-runtime")]
-fn shape_at_width(
+pub(crate) fn shape_at_width(
     engine: &ParleyEngine,
     fcx: &mut parley::FontContext,
     text: &str,
@@ -169,23 +189,7 @@ fn shape_at_width(
     // wins. Fonts without the axis ignore the setting, and this never varies
     // for identical cache keys (size + family are both keyed), so cached
     // layouts stay consistent.
-    let mut parley_variations: Vec<parley::FontVariation> = params
-        .variations
-        .iter()
-        .map(|v| parley::FontVariation::new(parley::setting::Tag::from_bytes(v.tag), v.value))
-        .collect();
-    let caller_opsz = params.variations.iter().any(|v| v.tag == *b"opsz");
-    if !caller_opsz {
-        if let Some((min, max)) = engine.family_opsz_range(fcx, family_name.as_deref()) {
-            let opsz = safe_size.clamp(min, max);
-            if let Some(v) = crate::text::fonts::FontVariation::named("opsz", opsz) {
-                parley_variations.push(parley::FontVariation::new(
-                    parley::setting::Tag::from_bytes(v.tag),
-                    v.value,
-                ));
-            }
-        }
-    }
+    let parley_variations = variations_for(engine, fcx, params, safe_size, family_name.as_deref());
 
     // The built layout owns its data: the font context is released before
     // line extraction so remaining locks are never stacked inside it. The
@@ -223,12 +227,27 @@ fn shape_at_width(
         if let Some(features) = params.features {
             builder.push_default(StyleProperty::FontFeatures(FontFeatures::from(features)));
         }
+        // Styled spans: one ranged push per override (T5.3). Parley splits
+        // its glyph runs at style boundaries, so the extraction below sees
+        // one run per span edge without any work of its own.
+        push_span_styles(&mut builder, params.spans);
         let mut layout: Layout<()> = builder.build(text);
         layout.break_all_lines(wrap);
         layout
     });
 
-    let (mut lines, max_line_w) = extract_lines(engine, &layout, text, safe_lh, safe_size);
+    let palette = SpanPalette {
+        base: params.color,
+        spans: params.spans,
+    };
+    let extraction = Extraction {
+        layout: &layout,
+        text,
+        line_height: safe_lh,
+        font_size: safe_size,
+        palette: &palette,
+    };
+    let (mut lines, max_line_w) = extract_lines(engine, &extraction);
     // Alignment is baked in against the final wrap width, so the cached layout stays
     // immutable and can be shared as an `Arc` without per-frame glyph mutation.
     if let Some(box_width) = wrap {
@@ -236,6 +255,22 @@ fn shape_at_width(
     }
     let total_h = (lines.len() as f32 * safe_lh).max(safe_lh);
     let run = crate::text::runs::build_glyph_run(engine, &lines);
+    // One glyph run per distinct foreground colour (T5.3): the paint walk
+    // emits one command per entry; a plain run has none and reads `run`.
+    let mut colours: Vec<riode_core::foundation::Color> = Vec::new();
+    for g in lines.iter().flat_map(|l| &l.glyphs) {
+        if !colours.contains(&g.color) {
+            colours.push(g.color);
+        }
+    }
+    let runs_by_color = colours
+        .into_iter()
+        .filter(|colour| *colour != params.color || spans_have_color(params.spans))
+        .map(|colour| {
+            let sub = crate::text::runs::build_glyph_run_if(engine, &lines, |g| g.color == colour);
+            (colour, sub)
+        })
+        .collect();
     TextLayout::with_run(
         lines,
         IntrinsicSize {
@@ -244,79 +279,15 @@ fn shape_at_width(
         },
         run,
     )
+    .with_runs_by_color(runs_by_color)
 }
 
-/// Balanced wrap width for headings: the candidate width in
-/// `[min_content, avail]` whose greedy break has the most even line lengths.
-///
-/// Only runs when the greedy break at `avail` yields 2–6 lines (heading
-/// scope); otherwise returns `avail` untouched. Candidates shape directly
-/// (bypassing the shared cache) with `Wrap` semantics to avoid recursion;
-/// the caller caches the final balanced layout under the offered width, so
-/// this search runs only on a cache miss. Score is line-length raggedness
-/// (`max − min`); ties prefer the wider width for reflow stability.
+/// Whether any span carries its own colour (T5.3).
 #[cfg(feature = "text-runtime")]
-fn balance_best_width(
-    engine: &ParleyEngine,
-    fcx: &mut parley::FontContext,
-    text: &str,
-    params: &TextShapeParams,
-    avail: f32,
-) -> f32 {
-    const MAX_BALANCED_LINES: usize = 6;
-    const CANDIDATES: usize = 10;
-
-    let mut probe = *params;
-    probe.wrap = TextWrap::Wrap;
-    let greedy = shape_at_width(engine, fcx, text, &probe, Some(avail));
-    let target_count = greedy.lines.len();
-    if !(2..=MAX_BALANCED_LINES).contains(&target_count) {
-        return avail;
-    }
-    let unbounded = shape_at_width(engine, fcx, text, &probe, None);
-    let min_w = crate::text::min_content::min_inline_width(text, &unbounded.lines)
-        .min(avail)
-        .max(1.0);
-    // Degenerate (empty or single unbreakable run): nothing to even out.
-    if min_w >= avail - 0.5 {
-        return avail;
-    }
-
-    let mut best_w = avail;
-    let mut best_ragged = line_raggedness(&greedy);
-    for i in 0..CANDIDATES {
-        let w = min_w + (avail - min_w) * (i as f32) / (CANDIDATES as f32);
-        let layout = shape_at_width(engine, fcx, text, &probe, Some(w));
-        if layout.lines.len() != target_count || layout.lines.len() < 2 {
-            continue;
-        }
-        let ragged = line_raggedness(&layout);
-        // Strictly-better only: ties keep the wider (earlier-found, since
-        // candidates ascend) width.
-        if ragged < best_ragged - 0.5 {
-            best_ragged = ragged;
-            best_w = w;
-        }
-    }
-    best_w
+fn spans_have_color(spans: &[crate::text::config::TextSpan]) -> bool {
+    spans.iter().any(|span| span.color.is_some())
 }
 
-/// Spread between the longest and shortest line of a layout.
-#[cfg(feature = "text-runtime")]
-fn line_raggedness(layout: &TextLayout) -> f32 {
-    let mut min = f32::INFINITY;
-    let mut max = 0.0_f32;
-    for line in &layout.lines {
-        let w: f32 = line.glyphs.iter().map(|g| g.advance).sum();
-        min = min.min(w);
-        max = max.max(w);
-    }
-    if min.is_finite() {
-        (max - min).max(0.0)
-    } else {
-        0.0
-    }
-}
 
 // ── Stub shaping when `text-runtime` is off: empty layout, no fonts. ──
 #[cfg(not(feature = "text-runtime"))]

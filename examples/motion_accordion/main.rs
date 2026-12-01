@@ -15,5 +15,5 @@ fn main() {
         .parse_cli()
         .extension(fps::Fps::new())
         .hot_reload(true)
-        .run(motion_accordion::Page);
+        .run(|| motion_accordion::Page(PropsWhen::new()));
 }

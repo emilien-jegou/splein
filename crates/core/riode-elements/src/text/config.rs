@@ -38,6 +38,10 @@ pub struct TextShapeParams<'a> {
     pub weight: u16,
     /// Variable-font axis settings applied as Parley `FontVariations`.
     pub variations: &'a [FontVariation],
+    /// Foreground colour of the run's unspanned bytes.
+    pub color: Color,
+    /// Styled byte ranges within `text`.
+    pub spans: &'a [TextSpan],
     /// OpenType feature settings, in CSS `font-feature-settings` spelling; Parley parses them.
     pub features: Option<&'a str>,
     /// Layout constraints for line wrapping and bounding.
@@ -114,11 +118,77 @@ impl Default for LineHeight {
     }
 }
 
+/// One styled span inside a paragraph: a byte range of the concatenated
+/// content plus the overrides that apply within it.
+///
+/// Ranges are byte offsets into `TextConfig::content` — the same string the
+/// selection and caret speak in — so a span never shifts an offset and the
+/// whole offset machinery is untouched by styling (T5.3).
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct TextSpan {
+    /// Byte range `[start, end)` within the concatenated content.
+    pub start: usize,
+    /// End of the range (exclusive), in bytes.
+    pub end: usize,
+    /// Font weight override for the range.
+    pub weight: Option<u16>,
+    /// Font size override for the range, in logical pixels.
+    pub size: Option<f32>,
+    /// Font style (italic/oblique) override for the range.
+    pub style: Option<FontStyle>,
+    /// Foreground colour override for the range; `None` keeps the config's.
+    pub color: Option<Color>,
+}
+
+impl TextSpan {
+    /// A styled run over `start..end`.
+    pub fn new(start: usize, end: usize) -> Self {
+        Self {
+            start,
+            end,
+            ..Self::default()
+        }
+    }
+
+    /// Sets the span's weight.
+    pub fn weight(mut self, weight: u16) -> Self {
+        self.weight = Some(weight);
+        self
+    }
+
+    /// Sets the span's size, in logical pixels.
+    pub fn size(mut self, size: f32) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    /// Sets the span's font style.
+    pub fn style(mut self, style: FontStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    /// Sets the span's foreground colour.
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+
+    /// The shaper-level overrides that differ from the base style.
+    pub fn is_plain(&self) -> bool {
+        self.weight.is_none() && self.size.is_none() && self.style.is_none()
+    }
+}
+
 /// Configuration specification for rendering shaped text runs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextConfig {
     /// String content to render.
     pub content: String,
+    /// Styled ranges within `content`, in declaration order. Overlapping
+    /// ranges are a caller bug: the later span wins per override, matching
+    /// the CSS cascade, but the shape reads them back-to-back.
+    pub spans: Vec<TextSpan>,
     /// Explicit font identifier override, resolved by database index.
     pub font_id: Option<FontId>,
     /// Preferred font family name resolved through the font database.
@@ -241,6 +311,7 @@ impl Default for TextConfig {
     fn default() -> Self {
         Self {
             content: String::new(),
+            spans: Vec::new(),
             font_id: None,
             family: None,
             style: FontStyle::Normal,

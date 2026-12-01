@@ -13,5 +13,5 @@ fn main() {
         .parse_cli()
         .extension(fps::Fps::new())
         .hot_reload(true)
-        .run(images_demo::Page);
+        .run(|| images_demo::Page(PropsWhen::new()));
 }

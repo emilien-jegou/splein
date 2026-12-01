@@ -1811,7 +1811,7 @@ grammar — both are blocked on the runtime: `Gradient` has no radial kind
 (the WGSL + uniforms are a new stage), and `frosted` is a composite optical
 model, not a surface material (see T5.1's deviation).
 
-#### T5.3 Rich text: a paragraph with more than one style
+#### T5.3 Rich text: a paragraph with more than one style — MOSTLY DONE (styled runs landed; interactive spans open)
 
 ```rust
 #[component]
@@ -1834,6 +1834,36 @@ container with runs, and selection, caret and `on_input` then have to mean somet
 across runs. `runs.rs` currently merges a Parley line's runs into one sequence, so the
 line-level machinery assumes one style. Do not start this without a decision about what
 a selection offset means. **Breaking** no, **churn** high.
+
+Landed (this iteration), with the decision made: **selection, caret and
+`on_input` keep speaking byte offsets into the concatenated content; spans are
+byte ranges of that same string.** Nothing in the offset machinery moves, and
+a span never shifts an offset.
+
+- `TextSpan` (`text/config.rs`): a range plus `weight`/`size`/`style`/
+  `color` overrides; `TextConfig.spans` carries them; they join the shaping
+  cache key (`SpanKey`), so two runs with different spans never share a
+  layout.
+- The builder: `append` / `append_span` — static content only, because a
+  dynamic piece inside styled runs would shift every range after it.
+- The shaper: one ranged `StyleProperty` push per override; Parley splits
+  its glyph runs at style boundaries, so extraction needed no new work.
+- Per-span colour: extraction stamps each glyph with its span's colour; the
+  layout carries one glyph run per distinct colour (`runs_by_color`, built
+  at shape time where the engine lives), and the paint walk emits one
+  `DrawGlyphs` per colour. The renderer and scene format are untouched.
+- The view grammar: `<text>` with children is one paragraph — string
+  children concatenate in source order (which also fixes the old
+  last-child-wins behaviour), and `<span weight= s= color= italic=>`
+  contributes its text with a style scoped to exactly the bytes it adds.
+  Dynamic pieces inside a styled paragraph are a compile error, named as
+  such.
+
+Proven end to end in `rich_text_probe.rs` (the plan's Terms paragraph: two
+inks, one `DrawGlyphs` per colour) and three shaping/builder unit tests.
+
+Open: `on:click` on a span (hit-testing a byte range to a handler — the
+interactive half), and per-span colours inside selection highlight bands.
 
 #### T5.4 `display` and `position` — two facts, two props, no `placeholder` — DONE (this iteration)
 
@@ -2070,19 +2100,9 @@ tracked even without handlers. External writes (input/engine) now re-apply
 their paint bindings in the post-layout drain — without that, a conditional
 prop's first evaluation froze forever.
 
-Still open: call-site RUNTIME arms. `if @hovered { opacity=... }` on a
-component tag lowers to the `__when_*` machinery, which polls at BUILD time —
-wrong for hover (always false at build). The mask sharing is in place; the
-missing piece is a pass-through that carries (condition, value) pairs into
-the body's runtime-conditional machinery — a T5.9-shaped design (component
-prop-when pass-through), not more mask work. Today `if @x` in `view!` resolves ONLY against
-exposed attributes (`@x={expr}`); no macro path reads a tag's `AXES`, and the
-router never writes an `Axes` handle — the vocabulary and the consts are
-scaffolding awaiting the writer. When that lands: the call-site arm
-(`<Button if @hovered { ... }>`) and the body arm read the same mask, and the
-ownership decision (component-owned vs root-forwarded bits) gets made
-against the then-existing writer. T5.6's root contract remains the natural
-answer.
+Call-site RUNTIME arms landed under T5.9 (see below) — the `__when_*`
+build-time-poll lowering for component tags is gone; a call-site arm now
+packs into a `PropsWhen` bag and re-resolves at runtime on the shared mask.
 
 Original design:
 
@@ -2114,6 +2134,70 @@ and the call-site arms then read the same mask. The open design decision is owne
 component-owned `Axes` (the component is the state) versus root-forwarded (the box is
 the state) — T5.6's root contract is the natural answer, but it needs a decision before
 the macro is written. **Breaking** no.
+
+---
+
+#### T5.9 Component prop-when pass-through — `if @hovered { prop=value }` on a component tag — DONE
+
+The problem T5.8 left: a call-site arm lowered to `.__when_<name>(cond,
+value)` on the component's props builder, and the `__when_*` setters evaluate
+the condition at BUILD time — always false for a hover condition. The fix is
+not more mask work; the mask sharing already exists. The arm has to reach the
+body, where the runtime-conditional machinery lives.
+
+Design — an explicit bag, mirroring the axes handle:
+
+- `dsl/props_when.rs` (new): `PropsWhen`, a clone-shared bag of `WhenEntry` —
+  each carries the prop's `(ORDER, NAME, EXCLUSIVE)` identity, a
+  `Rc<dyn Fn() -> bool>` condition, and an `Rc<dyn Fn(&mut LayerPaint)>`
+  apply step. `PropsWhen::of::<P>(condition, args)` builds the entry from the
+  prop marker: a static value is constructed (grammar parsed) once and shared
+  through an `Rc` (no `Clone` bound on the value type — `ApplyGroupProp:
+  Clone` covers the per-apply copy); dynamic and context values re-build on
+  every application, under the paint refresh that evaluates them.
+- Call-site lowering (`component_arms.rs`): `lower_component_conditionals`
+  (the `__when_*` emitter) is gone. `component_when_entries` walks the
+  conditional attributes, composes nested conditions with
+  `condition_expression` against the exposed map (which
+  `component_axis_arms` already seeded with `__caxes` reads), and emits one
+  push statement per attribute — each closing over its own clone of the
+  component's axes handle. A non-named key inside a component arm (e.g. `w`)
+  is a named compile error: conditional attributes on a component tag apply
+  named props.
+- Threading: every non-custom `#[component]` gains an implicit trailing
+  `props_when: PropsWhen` parameter (before the implicit `axes` handle; an
+  own argument named `props_when` is a named compile error). The generated
+  props builder carries the bag (`props_when` field + setter); `build()`
+  passes it into the body call ahead of the axes handle. The implicit names
+  join the arg list, so a zero-prop component still gets a well-formed call.
+- Body-side application: `GroupElement::when(bag)` pushes each entry as a
+  `GroupPropEntry` with `dynamic: true` and the entry's condition — riding
+  the dynamic paint path, applied in `(ORDER, NAME)` order like the box's
+  own conditional props. The view grammar gained `when={bag}` on `<g>`
+  (`generic.rs`), consumed before named-prop lowering, `when=` twice is a
+  named error. The body opts in explicitly — `<g when={props_when}>` —
+  exactly like `axes={axes}`: no silent application to a box the body never
+  named.
+
+Proven end-to-end in `component_axes_probe.rs`
+(`a_call_site_arm_reaches_the_body_box_through_the_bag`): a host view writes
+`<Button label=... if @hovered { fill=0x27272A } />`; before hover the scene
+compiles no fill material, after hover the caller's fill appears — the
+condition re-resolved at runtime on the mask the router wrote to the
+button's box.
+
+Still open in T5.9's wake: exposed-attribute arms (`if @x={expr}` where the
+call site backs the exposure) ride the same bag and now re-evaluate at
+runtime too — a behaviour change from the build-time poll, in the right
+direction. Conditional SURFACE props on component tags (`if @hovered { w=… }`)
+remain unsupported by design — layout is not a paint concern; condition those
+in the body with `*_when` setters. One capability was retired deliberately:
+conditioning a component's OWN FIELD prop from a call-site arm
+(`<Probe if @active { alternate=... }>`) is no longer expressible — the
+arm's key must be a named prop. The old path existed only through the
+`__when_<field>` builders, which polled the condition at build time — for a
+signal that is always the build-time value, i.e. broken in exactly the cases
+that mattered. demo1's compile probe now arms a `paint(fill)` marker instead.
 
 ---
 

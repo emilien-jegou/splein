@@ -18,5 +18,5 @@ fn main() {
         .extension(fps::Fps::new())
         .extension(stats::Stats::new())
         .hot_reload(true)
-        .run(mask_lab::Page);
+        .run(|| mask_lab::Page(PropsWhen::new()));
 }

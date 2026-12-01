@@ -124,6 +124,7 @@ mod tests {
                 cluster,
                 cache_key: crate::text::glyph::GlyphKey(0),
                 font_blob: 0,
+                color: Default::default(),
             }).collect(),
             width, 10.0, 8.0, 10.0,
         )
@@ -145,6 +146,8 @@ mod tests {
             max_lines: Some(1),
             weight: 400,
             variations: &[],
+            color: Default::default(),
+            spans: &[],
             features: None,
             constraints: Constraints::loose(100.0, 20.0),
         };

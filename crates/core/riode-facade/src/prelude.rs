@@ -7,6 +7,7 @@ pub use riode_core::prelude::*;
 #[allow(hidden_glob_reexports)]
 pub use crate::App;
 pub use crate::GroupPaintProps;
+pub use riode_core::dsl::PropsWhen;
 pub use riode_elements::group::{GroupHandlers, GroupShorthands};
 pub use riode_elements::scroll::{
     use_scroll, OnScroll, RowFn, ScrollAxis, ScrollHandle, ScrollView, ScrollViewProps, Scrollbar,

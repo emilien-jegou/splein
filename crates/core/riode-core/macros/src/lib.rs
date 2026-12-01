@@ -1,6 +1,7 @@
 // Responsibility: Generates component scopes and typed component prop builders.
 
 use proc_macro::TokenStream;
+use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::{parse_macro_input, ItemFn};
 
@@ -42,6 +43,46 @@ fn strip_prop_attrs(sig: &mut syn::Signature) {
     }
 }
 
+
+/// The implicit trailing parameters every component body receives (T5.8
+/// step 4, T5.9): the call-site conditional bag, then the axes mask handle.
+/// An own argument wearing one of the implicit names is a named compile
+/// error — the name belongs to the threading.
+fn thread_implicit_params(
+    input: &ItemFn,
+    clean_sig: &mut syn::Signature,
+    runtime: &TokenStream2,
+    threads_when: bool,
+    declares_axes: bool,
+) -> syn::Result<()> {
+    let own = |sig: &syn::Signature, name: &str| {
+        sig.inputs.iter().any(
+            |i| matches!(i, syn::FnArg::Typed(pt) if matches!(&*pt.pat, syn::Pat::Ident(p) if p.ident == name)),
+        )
+    };
+    if threads_when {
+        if own(clean_sig, "props_when") {
+            return Err(syn::Error::new_spanned(
+                &input.sig.ident,
+                "#[component] threads an implicit `props_when` parameter; rename the component's own argument",
+            ));
+        }
+        let param: syn::FnArg = syn::parse_quote!(props_when: #runtime::dsl::PropsWhen);
+        clean_sig.inputs.push(param);
+    }
+    if declares_axes {
+        if own(clean_sig, "axes") {
+            return Err(syn::Error::new_spanned(
+                &input.sig.ident,
+                "#[component(axes(...))] threads an implicit `axes` parameter; rename the component's own argument",
+            ));
+        }
+        let param: syn::FnArg = syn::parse_quote!(axes: #runtime::dsl::axis::Axes);
+        clean_sig.inputs.push(param);
+    }
+    Ok(())
+}
+
 fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::TokenStream> {
     if input.sig.asyncness.is_some() {
         return Err(syn::Error::new_spanned(
@@ -63,24 +104,15 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     let mut clean_sig = sig.clone();
     strip_prop_attrs(&mut clean_sig);
 
-    // T5.8 step 4: an axes-declaring component owns one mask. The builder
-    // mints it, the call-site arms read clones, and the wrapper threads it
-    // into the body as an implicit trailing `axes` parameter — the body
-    // hands it to its box with `<g axes={axes}>`, so the call-site arms,
-    // the body's arms, and the router all share one mask.
+    // T5.8 step 4 + T5.9: the wrapper threads the implicit trailing
+    // parameters every body receives — the call-site conditional bag
+    // (`props_when`), then the axes mask handle (`axes`) — so the body can
+    // hand both to its box (`<g when={props_when} axes={axes}>`) and a
+    // caller's `if @axis { prop=value }` re-resolves at runtime on the
+    // shared mask.
+    let threads_when = args.path.is_none();
     let declares_axes = !args.axes.is_empty();
-    if declares_axes {
-        if clean_sig.inputs.iter().any(
-            |i| matches!(i, syn::FnArg::Typed(pt) if matches!(&*pt.pat, syn::Pat::Ident(p) if p.ident == "axes")),
-        ) {
-            return Err(syn::Error::new_spanned(
-                &input.sig.ident,
-                "#[component(axes(...))] threads an implicit `axes` parameter; rename the component's own argument",
-            ));
-        }
-        let param: syn::FnArg = syn::parse_quote!(axes: #runtime::dsl::axis::Axes);
-        clean_sig.inputs.push(param);
-    }
+    thread_implicit_params(&input, &mut clean_sig, &runtime, threads_when, declares_axes)?;
 
     let mut body_sig = clean_sig.clone();
     body_sig.ident = body_name.clone();
@@ -91,13 +123,13 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         #body_sig #block
     })?;
 
-    let call_args = if declares_axes {
-        let mut args = arg_names.clone();
-        args.push(quote! { axes });
-        args
-    } else {
-        arg_names.clone()
-    };
+    let mut call_args = arg_names.clone();
+    if threads_when {
+        call_args.push(quote! { props_when });
+    }
+    if declares_axes {
+        call_args.push(quote! { axes });
+    }
     let custom_scope = args.path.is_some();
     let mut wrapper_sig = clean_sig.clone();
     let scope_call = if let Some(path) = args.path {

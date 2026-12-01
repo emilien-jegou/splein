@@ -192,10 +192,10 @@ pub fn build_ui() -> GroupElement {
     }
 }
 
-#[component]
-fn ForwardingProbe(tone: Color, alternate: Option<Color>) -> impl IntoElement {
+#[component(paint(fill))]
+fn ForwardingProbe(tone: Color, alternate: Option<Color>, paint: riode::GroupMarkerProps) -> impl IntoElement {
     let _ = alternate;
-    view! { <g fill={tone} /> }
+    view! { <g fill={tone} {..paint} /> }
 }
 
 #[allow(dead_code)]
@@ -207,7 +207,7 @@ fn component_conditional_forwarding_compile_probe() {
             alternate={Color::BLACK}
             @active={active.clone()}
             if @active {
-                alternate={Color::WHITE}
+                fill={Color::WHITE}
             }
         />
     };

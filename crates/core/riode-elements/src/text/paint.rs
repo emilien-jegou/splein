@@ -81,11 +81,25 @@ pub(super) fn emit(
             });
         }
     }
-    chunk_ctx.command(SceneCommand::DrawGlyphs {
-        origin: Point::ZERO,
-        run: Arc::clone(&layout.run),
-        color: config.color,
-    });
+    // One command per distinct foreground colour, built at shape time (T5.3):
+    // a plain run paints its single command, a styled paragraph paints its
+    // spans' colours in first-appearance order. Either way the renderer sees
+    // one single-colour command per group.
+    if layout.runs_by_color.is_empty() {
+        chunk_ctx.command(SceneCommand::DrawGlyphs {
+            origin: Point::ZERO,
+            run: Arc::clone(&layout.run),
+            color: config.color,
+        });
+    } else {
+        for (colour, run) in &layout.runs_by_color {
+            chunk_ctx.command(SceneCommand::DrawGlyphs {
+                origin: Point::ZERO,
+                run: Arc::clone(run),
+                color: *colour,
+            });
+        }
+    }
     if !content.focused || !content.caret_visible {
         return;
     }

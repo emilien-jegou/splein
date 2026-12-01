@@ -115,6 +115,8 @@ impl TextContext {
                 max_lines: config.max_lines,
                 weight: config.weight,
                 variations: &config.variations,
+                color: config.color,
+                spans: &config.spans,
                 features: config.features.as_deref(),
                 constraints,
             },

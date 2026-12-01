@@ -15,6 +15,11 @@ pub struct TextLayout {
     /// verbatim every paint. Allocation identity is load-bearing: scene
     /// hashing and the engines' motion inference key on the `Arc` pointer.
     pub run: Arc<GlyphRun>,
+    /// One glyph run per distinct foreground colour, in first-appearance
+    /// order — empty when the whole run shares the base colour. A styled
+    /// paragraph paints one command per entry (T5.3); a plain one reads
+    /// `run` alone.
+    pub runs_by_color: Vec<(riode_core::foundation::Color, Arc<GlyphRun>)>,
 }
 
 impl TextLayout {
@@ -23,6 +28,7 @@ impl TextLayout {
             lines,
             total_size,
             run: Arc::new(GlyphRun::default()),
+            runs_by_color: Vec::new(),
         }
     }
 
@@ -32,7 +38,17 @@ impl TextLayout {
             lines,
             total_size,
             run,
+            runs_by_color: Vec::new(),
         }
+    }
+
+    /// Attaches the per-colour glyph runs (T5.3).
+    pub fn with_runs_by_color(
+        mut self,
+        runs_by_color: Vec<(riode_core::foundation::Color, Arc<GlyphRun>)>,
+    ) -> Self {
+        self.runs_by_color = runs_by_color;
+        self
     }
 }
 

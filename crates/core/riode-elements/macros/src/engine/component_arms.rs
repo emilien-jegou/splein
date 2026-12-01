@@ -1,4 +1,4 @@
-// Responsibility: Component-tag conditional lowering — axis arms against the component's AXES, exposed-attribute arms, and their `__when` form.
+// Responsibility: Component-tag conditional lowering — axis arms against the component's AXES, exposed-attribute arms, and the T5.9 `PropsWhen` bag.
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
@@ -8,13 +8,19 @@ use std::collections::HashMap;
 use super::super::primitives::attr::attr_value;
 use super::ast::{condition_expression, node_name_string, Element};
 
-pub(crate) fn lower_component_conditionals(
-    attrs: &[NodeAttribute],
+pub(crate) fn component_when_entries(
+    cond: &ConditionalAttribute,
     exposed: &HashMap<String, TokenStream2>,
     parent: Option<TokenStream2>,
-) -> syn::Result<Vec<TokenStream2>> {
-    let mut out = Vec::new();
-    for attr in attrs {
+    has_axes: bool,
+    statements: &mut Vec<TokenStream2>,
+) -> syn::Result<()> {
+    let own = condition_expression(cond, exposed)?;
+    let condition = match &parent {
+        Some(parent) => quote! { (#parent) && (#own) },
+        None => own,
+    };
+    for attr in &cond.attributes {
         match attr {
             NodeAttribute::Attribute(attr) => {
                 let key = node_name_string(&attr.key);
@@ -24,24 +30,38 @@ pub(crate) fn lower_component_conditionals(
                         "view!: exposed attributes cannot be declared inside a condition",
                     ));
                 }
-                let condition = parent.as_ref().ok_or_else(|| {
-                    syn::Error::new_spanned(attr, "view!: missing component condition")
-                })?;
-                let method = format_ident!("__when_{}", key);
+                if !super::generic::is_prop_name(&key) {
+                    return Err(syn::Error::new_spanned(
+                        &attr.key,
+                        "view!: a conditional attribute on a component tag applies a named prop; this name is not one",
+                    ));
+                }
+                let prop = format_ident!("{}", key);
                 let value = attr_value(&key, attr);
-                out.push(quote! { .#method(move || #condition, #value) });
-            }
-            NodeAttribute::Conditional(conditional) => {
-                let own = condition_expression(conditional, exposed)?;
-                let condition = match &parent {
-                    Some(parent) => quote! { (#parent) && (#own) },
-                    None => own,
+                // One cloned handle per entry: each condition closure moves
+                // its own clone of the component's axes mask.
+                let seed = if has_axes {
+                    quote! { let __caxes = ::core::clone::Clone::clone(&__caxes); }
+                } else {
+                    quote! {}
                 };
-                out.extend(lower_component_conditionals(
-                    &conditional.attributes,
+                statements.push(quote! {{
+                    #seed
+                    let __value = #value;
+                    __props_when.push(::riode::dsl::PropsWhen::of::<#prop>(
+                        move || #condition,
+                        __value,
+                    ));
+                }});
+            }
+            NodeAttribute::Conditional(nested) => {
+                component_when_entries(
+                    nested,
                     exposed,
-                    Some(condition),
-                )?);
+                    Some(condition.clone()),
+                    has_axes,
+                    statements,
+                )?;
             }
             NodeAttribute::Block(_) => {
                 return Err(syn::Error::new_spanned(
@@ -51,9 +71,8 @@ pub(crate) fn lower_component_conditionals(
             }
         }
     }
-    Ok(out)
+    Ok(())
 }
-
 
 /// The component tag's axis arms: the names no exposure backs, the seeded
 /// reads against the component's `AXES`, and the const assertions that fail

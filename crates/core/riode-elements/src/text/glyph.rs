@@ -16,6 +16,9 @@ pub struct ShapedGlyph {
     pub cache_key: GlyphKey,
     /// Index of the resolved font blob used to render this glyph.
     pub font_blob: usize,
+    /// Foreground colour: the owning span's, or the config's base colour.
+    /// Per-span colours split the painted run into per-colour glyph runs.
+    pub color: riode_core::foundation::Color,
 }
 
 /// A shaped horizontal run of glyphs with line geometry metrics.

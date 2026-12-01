@@ -27,7 +27,7 @@ macro_rules! define_hot_ui {
         #[no_mangle]
         pub extern "Rust" fn riode_component_root() -> $crate::dsl::Element {
             use $crate::dsl::IntoElement;
-            $root().into_element()
+            $root($crate::dsl::PropsWhen::new()).into_element()
         }
     };
     {

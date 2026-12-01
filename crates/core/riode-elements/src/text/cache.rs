@@ -65,6 +65,21 @@ struct StyleKey {
     overflow: TextOverflow,
     max_lines: Option<u32>,
     max_width_bits: u32,
+    /// Styled spans, as plain data: they change shaping (weight/size/style)
+    /// and the painted colours, so two runs with different spans never share
+    /// a layout.
+    spans: Vec<SpanKey>,
+}
+
+/// One styled range, as plain data for the style key.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct SpanKey {
+    start: usize,
+    end: usize,
+    weight: Option<u16>,
+    size_bits: Option<u32>,
+    style: Option<FontStyle>,
+    color_bits: Option<(u32, u32, u32, u32)>,
 }
 
 impl StyleKey {
@@ -84,6 +99,7 @@ impl StyleKey {
             && self.wrap == other.wrap
             && self.overflow == other.overflow
             && self.max_lines == other.max_lines
+            && self.spans == other.spans
     }
 
     /// Builds a style identity from shaping parameters, ignoring the content string.
@@ -112,6 +128,20 @@ impl StyleKey {
             overflow: params.overflow,
             max_lines: params.max_lines,
             max_width_bits: quantize_bits(params.constraints.max_width),
+            spans: params
+                .spans
+                .iter()
+                .map(|span| SpanKey {
+                    start: span.start,
+                    end: span.end,
+                    weight: span.weight,
+                    size_bits: span.size.map(quantize_bits),
+                    style: span.style,
+                    color_bits: span.color.map(|c| {
+                        (c.r.to_bits(), c.g.to_bits(), c.b.to_bits(), c.a.to_bits())
+                    }),
+                })
+                .collect(),
         }
     }
 }
@@ -314,6 +344,8 @@ mod tests {
             max_lines: None,
             weight: 400,
             variations: &[],
+            color: Default::default(),
+            spans: &[],
             features: None,
             constraints: Constraints::loose(max_width, f32::INFINITY),
         }

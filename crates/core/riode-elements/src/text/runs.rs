@@ -95,13 +95,44 @@ fn collapse_blank_lines(
     (kept, max_line_w)
 }
 
-pub(crate) fn extract_lines(
-    engine: &ParleyEngine,
-    layout: &Layout<()>,
-    text: &str,
-    line_height: f32,
-    font_size: f32,
-) -> (Vec<ShapedLine>, f32) {
+/// The palette a run paints with: the base ink and the styled ranges over
+/// it (T5.3).
+pub(crate) struct SpanPalette<'a> {
+    pub base: riode_core::foundation::Color,
+    pub spans: &'a [crate::text::config::TextSpan],
+}
+
+/// What one extraction reads: the Parley layout and the geometry/palette it
+/// is projected with. One struct so the fn takes two arguments.
+pub(crate) struct Extraction<'a> {
+    pub layout: &'a Layout<()>,
+    pub text: &'a str,
+    pub line_height: f32,
+    pub font_size: f32,
+    pub palette: &'a SpanPalette<'a>,
+}
+
+pub(crate) fn extract_lines(engine: &ParleyEngine, x: &Extraction<'_>) -> (Vec<ShapedLine>, f32) {
+    let layout = x.layout;
+    let text = x.text;
+    let line_height = x.line_height;
+    let font_size = x.font_size;
+    let base_color = x.palette.base;
+    let spans = x.palette.spans;
+    // Byte offset -> foreground colour: the owning span's, or the base's.
+    // Clusters are byte offsets into `text`, so the lookup is the span range
+    // test and nothing else (T5.3). Later spans win, so the search is a
+    // reverse find.
+    let color_at = |cluster: usize| {
+        spans
+            .iter()
+            .rev()
+            .find(|span| {
+                span.color.is_some() && cluster >= span.start && cluster < span.end
+            })
+            .and_then(|span| span.color)
+            .unwrap_or(base_color)
+    };
     let mut lines = Vec::new();
     let mut max_line_w = 0.0f32;
     // Raster inserts are collected lock-free and flushed once at the end, so
@@ -179,6 +210,7 @@ pub(crate) fn extract_lines(
                     cluster,
                     cache_key: opaque_key,
                     font_blob: blob,
+                    color: color_at(cluster),
                 });
             }
             consumed.insert(run_idx, pos);
@@ -314,6 +346,18 @@ pub(crate) fn build_glyph_run(
     engine: &ParleyEngine,
     lines: &[ShapedLine],
 ) -> Arc<riode_core::scene::glyph::GlyphRun> {
+    build_glyph_run_if(engine, lines, |_| true)
+}
+
+/// The subset of the run one colour paints: the scene command carries a
+/// single colour, so a multi-colour paragraph paints one command per colour,
+/// each with only its glyphs (T5.3).
+#[cfg(feature = "text-runtime")]
+pub(crate) fn build_glyph_run_if(
+    engine: &ParleyEngine,
+    lines: &[ShapedLine],
+    paint: impl Fn(&ShapedGlyph) -> bool,
+) -> Arc<riode_core::scene::glyph::GlyphRun> {
     use riode_core::scene::glyph::{FontData, FontRef, GlyphLine, GlyphPoint, GlyphRun};
 
     let mut fonts: Vec<FontRef> = Vec::new();
@@ -321,6 +365,9 @@ pub(crate) fn build_glyph_run(
     for line in lines {
         let mut glyphs = Vec::with_capacity(line.glyphs.len());
         for g in &line.glyphs {
+            if !paint(g) {
+                continue;
+            }
             // Resolve this glyph's (blob, coords) once, reusing a font entry
             // when a previous glyph already grouped the same identity.
             let resolved = {

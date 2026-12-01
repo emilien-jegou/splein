@@ -24,7 +24,8 @@ pub use surface::SurfaceProps;
 
 mod imports {
     pub(super) use crate::anim::{ease::Ease, transition::{Mode, Transition}};
-    pub(super) use crate::foundation::{Chain, Geo, Key, Pass, ResolvedRect};
+    pub(super) use crate::reactive::prop::IntoPropValue;
+    pub(super) use crate::foundation::{Chain, Geo, Key, LayerPaint, Pass, ResolvedRect};
     #[cfg(test)]
     pub(super) use crate::anim::Spring;
     #[cfg(test)]
@@ -70,10 +71,12 @@ pub mod observer;
 pub mod presence;
 pub mod presence_exit;
 pub mod prop;
+pub mod props_when;
 pub mod reconcile_children;
 pub mod reconciler;
 pub mod surface;
 pub mod view_prop;
+pub use props_when::{PropsWhen, WhenEntry};
 pub use view_prop::{ApplyGroupProp, ExposedAttribute, GroupViewProp};
 mod axis_tests;
 mod observer_tests;

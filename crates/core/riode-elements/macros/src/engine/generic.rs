@@ -44,7 +44,7 @@ fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn:
     Ok(())
 }
 
-fn is_prop_name(key: &str) -> bool {
+pub(crate) fn is_prop_name(key: &str) -> bool {
     let mut chars = key.chars();
     matches!(chars.next(), Some('a'..='z'))
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
@@ -174,6 +174,9 @@ struct AttributeScan {
     /// conditions read instead of a minted one — how a component shares its
     /// mask with its box (T5.8 step 4).
     axes_binding: Option<TokenStream2>,
+    /// An explicit `when={bag}` attribute: a call-site conditional bag the
+    /// body's box applies (T5.9).
+    when_binding: Option<TokenStream2>,
 }
 
 fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
@@ -183,6 +186,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         exposed_values: HashMap::new(),
         axis_conditions: Vec::new(),
         axes_binding: None,
+        when_binding: None,
     };
     let mut seen_props = std::collections::HashSet::new();
     for a in el.attributes() {
@@ -191,6 +195,16 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         };
         let key = node_name_string(&attr.key);
         reject_longhand(tag, &key, &attr.key)?;
+        if key == "when" && matches!(tag, "g" | "group") {
+            if scan.when_binding.is_some() {
+                return Err(syn::Error::new_spanned(
+                    &attr.key,
+                    "view!: `when=` is assigned more than once",
+                ));
+            }
+            scan.when_binding = Some(attr_value("when", attr));
+            continue;
+        }
         if key == "axes" && matches!(tag, "g" | "group") {
             if scan.axes_binding.is_some() {
                 return Err(syn::Error::new_spanned(
@@ -394,6 +408,9 @@ fn apply_attributes(
         if key == "axes" && scan.axes_binding.is_some() {
             continue;
         }
+        if key == "when" && scan.when_binding.is_some() {
+            continue;
+        }
         if let Some(name) = key.strip_prefix('@') {
             let name_lit = syn::LitStr::new(name, attr.key.span());
             let value = attr_value(name, attr);
@@ -429,6 +446,9 @@ fn apply_attributes(
         } else {
             out = quote! { #out.#method(#val) };
         }
+    }
+    if let Some(bag) = &scan.when_binding {
+        out = quote! { #out.when(#bag) };
     }
     if axes_bound {
         let minted = scan
@@ -480,11 +500,22 @@ fn attribute_value(
 
 fn append_children(
     out: TokenStream2,
+    tag: &str,
     el: &Element,
     flow: &FlowTables,
 ) -> syn::Result<TokenStream2> {
     if el.children.is_empty() {
         return Ok(out);
+    }
+    // T5.3: a <text> with children is one paragraph. The string children
+    // concatenate in source order and a <span ...> child contributes its
+    // text with a style scoped to exactly the bytes it adds.
+    if tag == "text"
+        && el.children.iter().any(|c| {
+            matches!(c, Node::Element(e) if node_name_string(e.name()) == "span")
+        })
+    {
+        return append_paragraph(out, el);
     }
     let has_control = el.children.iter().any(super::children::is_control_child);
     let all_text = el
@@ -538,7 +569,7 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
     let mut prop_checks: Vec<TokenStream2> = scan.prop_types.iter().map(prop_name_check).collect();
     prop_checks.extend(exclusivity_checks(&scan.prop_types));
     let (out, conditional_checks) = apply_attributes(&tag, &tag_ident, cx.el, &scan)?;
-    let out = append_children(out, cx.el, cx.flow)?;
+    let out = append_children(out, &tag, cx.el, cx.flow)?;
     prop_checks.extend(conditional_checks);
     if prop_checks.is_empty() {
         Ok(out)
@@ -594,4 +625,98 @@ fn axis_seeded_exposed(
         );
     }
     (exposed, checks)
+}
+
+/// Lowers one `<text>` paragraph's children into `append`/`append_span` calls.
+///
+/// The grammar (T5.3): string children concatenate in source order; a
+/// `<span>` child carries only style attributes (`weight`, `s`, `color`,
+/// `italic`) and its own string children. Selection, the caret and
+/// `on_input` keep speaking byte offsets into the concatenated content —
+/// spans are ranges of that same string, so none of that machinery moves.
+fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2> {
+    use crate::primitives::attr::attr_value;
+
+    let elements = crate::runtime_paths::elements_path();
+    const SPAN_ATTRS: &[&str] = &["weight", "s", "color", "italic"];
+    let mut chain = out;
+    for child in &el.children {
+        match child {
+            Node::Text(t) => {
+                let raw = t.value_string();
+                if raw.contains('{') {
+                    return Err(syn::Error::new_spanned(
+                        t,
+                        "view!: a styled paragraph's runs are static; interpolate outside it",
+                    ));
+                }
+                chain = quote! { #chain.append(#raw) };
+            }
+            Node::Element(span) => {
+                if node_name_string(span.name()) != "span" {
+                    return Err(syn::Error::new_spanned(
+                        span.name(),
+                        "view!: a styled paragraph's children are strings and <span> only",
+                    ));
+                }
+                let mut style = quote! { #elements::text::config::TextSpan::default() };
+                for attr in span.attributes() {
+                    let NodeAttribute::Attribute(attr) = attr else {
+                        return Err(syn::Error::new_spanned(
+                            attr,
+                            "view!: a <span> takes plain attributes only",
+                        ));
+                    };
+                    let key = node_name_string(&attr.key);
+                    if !SPAN_ATTRS.contains(&key.as_str()) {
+                        return Err(syn::Error::new_spanned(
+                            &attr.key,
+                            "view!: a <span> takes `weight`, `s`, `color`, or `italic`",
+                        ));
+                    }
+                    let value = attr_value(&key, attr);
+                    style = match key.as_str() {
+                        "weight" => quote! { #style.weight(#value as u16) },
+                        "s" => quote! { #style.size(#value as f32) },
+                        "color" => quote! { #style.color(::riode::foundation::Color::from(#value)) },
+                        "italic" => quote! {
+                            #style.style(#elements::text::fonts::FontStyle::Italic)
+                        },
+                        _ => unreachable!("checked above"),
+                    };
+                }
+                for child in &span.children {
+                    let Node::Text(t) = child else {
+                        return Err(syn::Error::new_spanned(
+                            child,
+                            "view!: a <span> contains strings only",
+                        ));
+                    };
+                    let raw = t.value_string();
+                    if raw.contains('{') {
+                        return Err(syn::Error::new_spanned(
+                            t,
+                            "view!: a styled paragraph's runs are static; interpolate outside it",
+                        ));
+                    }
+                    chain = quote! {
+                        #chain.append_span(#raw, #style)
+                    };
+                }
+            }
+            Node::Block(_) => {
+                return Err(syn::Error::new_spanned(
+                    child,
+                    "view!: a styled paragraph's runs are static; interpolate outside it",
+                ));
+            }
+            other => {
+                return Err(syn::Error::new_spanned(
+                    other,
+                    "view!: a styled paragraph's children are strings and <span> only",
+                ));
+            }
+        }
+    }
+    Ok(chain)
 }

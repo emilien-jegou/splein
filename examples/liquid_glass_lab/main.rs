@@ -21,5 +21,5 @@ fn main() {
         .extension(fps::Fps::new())
         .extension(stats::Stats::new())
         .hot_reload(true)
-        .run(liquid_glass_lab::Page);
+        .run(|| liquid_glass_lab::Page(PropsWhen::new()));
 }

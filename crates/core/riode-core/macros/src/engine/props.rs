@@ -301,6 +301,7 @@ pub(crate) fn expand_props(
             key: ::std::option::Option<#runtime::foundation::Key>,
             surface: #runtime::dsl::SurfaceProps,
             axes: #runtime::dsl::axis::AxisBits,
+            props_when: #runtime::dsl::PropsWhen,
         }
 
         impl #impl_g #public_props #ty_g #where_c {
@@ -317,6 +318,7 @@ pub(crate) fn expand_props(
                     key: None,
                     surface: #runtime::dsl::SurfaceProps::new(),
                     axes: #axes_init,
+                    props_when: ::core::default::Default::default(),
                 }
             }
         }
@@ -328,12 +330,21 @@ pub(crate) fn expand_props(
             #(#marker_setters)*
             #(#axes_builder_methods)*
 
+            /// Attaches the call-site conditional bag (T5.9): the arms a
+            /// caller wrote as `if @axis { prop=value }` on this component
+            /// tag. The body applies it to its box with `when={props_when}`.
+            pub fn props_when(mut self, bag: #runtime::dsl::PropsWhen) -> Self {
+                self.props_when = bag;
+                self
+            }
+
             pub fn key(mut self, k: impl Into<#runtime::foundation::Key>) -> Self {
                 self.key = Some(k.into()); self
             }
 
 
             pub fn build(self) -> #runtime::internal::Element {
+                let props_when = self.props_when;
                 let props = #public_props { #(#takes,)* key: self.key, surface: self.surface };
                 let axes_handle = self.axes.handle.clone();
                 let el = #runtime::dsl::component::IntoElement::into_element(#component_call);
@@ -891,11 +902,16 @@ fn component_call(
     arg_names: &[TokenStream2],
     axes_declared: bool,
 ) -> TokenStream2 {
+    // T5.9: every component body receives the call-site conditional bag as
+    // an implicit `props_when` parameter, before the axes handle. The
+    // implicit names join the list, so a zero-prop component still gets a
+    // well-formed call.
+    let mut call: Vec<TokenStream2> = arg_names.to_vec();
+    call.push(quote! { props_when });
     if axes_declared {
-        quote! { #name(#(#arg_names),*, axes_handle) }
-    } else {
-        quote! { #name(#(#arg_names),*) }
+        call.push(quote! { axes_handle });
     }
+    quote! { #name(#(#call),*) }
 }
 
 /// The positional-bundle setters, when the component declares one.

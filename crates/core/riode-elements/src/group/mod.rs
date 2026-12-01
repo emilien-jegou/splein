@@ -14,7 +14,7 @@ use riode_core::dsl::core_props::CoreProps;
 use riode_core::dsl::element::{Element, IntoChildList, IntoElement};
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::group_def::GroupDef;
-use riode_core::dsl::{ExposedAttribute, GroupViewProp};
+use riode_core::dsl::{ExposedAttribute, GroupViewProp, PropsWhen};
 use riode_core::foundation::*;
 use riode_core::input::{HandlerSet, HitTest};
 use riode_core::reactive::prop::{IntoProp, IntoPropValue, Prop};
@@ -479,6 +479,25 @@ impl GroupElement {
             active,
             apply: Rc::new(move |paint| P::apply(value.evaluate(), paint)),
         });
+        self
+    }
+    /// Applies a call-site conditional bag (T5.9): the arms a caller wrote
+    /// on a component tag. Entries ride the dynamic paint path and apply in
+    /// `(ORDER, NAME)` order, exactly like this group's own conditional
+    /// props — the condition reads the shared axes mask, so a call-site
+    /// `if @hovered` re-resolves when the router flips the bit.
+    pub fn when(mut self, bag: PropsWhen) -> Self {
+        for entry in bag.entries() {
+            self.prop_entries.push(GroupPropEntry {
+                order: entry.order,
+                name: entry.name,
+                exclusive: entry.exclusive,
+                sequence: self.prop_entries.len(),
+                dynamic: true,
+                active: Some(entry.active.clone()),
+                apply: entry.apply.clone(),
+            });
+        }
         self
     }
     pub fn clip(mut self, c: bool) -> Self {
