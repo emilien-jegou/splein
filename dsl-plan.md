@@ -1760,7 +1760,7 @@ separate element (`<layer>` — a box whose children are stages, or `.surface(ch
 Rust builder call for the rare case). `<g>` then has one prop per visible thing and no
 forwarding slot, which is the whole point. **Breaking** no (aliases), **churn** high.
 
-#### T5.2 A string form for every concept — MOSTLY DONE (shape/mask/transform landed; shadow list+inset open)
+#### T5.2 A string form for every concept — MOSTLY DONE (geometry + full shadow landed; radial open)
 
 ```rust
 #[component]
@@ -1799,9 +1799,17 @@ schema flags, `mask` joined the group schema. Proven in
 parser unit tests in the macros crate. `w="fill"` and the size grammar were
 already wired.
 
-Still open from the §3 spec: `shadow`'s layered form (`"0 2 4 #a, 0 8 24 #b"`),
-`inset`, and `elevation n`; and `radial-gradient(...)`/`frosted` in the fill
-grammar. Each is one more arm on the existing machinery.
+The shadow grammar grew the rest of its §3.2 spec: `inset`, `none`, the
+one-number `elevation` form, and layered shadows (`"0 2 4 #a, 0 8 24 #b"` —
+later layers take lengths only, because the stage is one shadow per node with
+one colour; a colour or spread on a later layer is refused by name). The prop
+now takes `args = Shadow` — the grammar emits the whole `Shadow` expression
+(`web_like(..).add_layer(..).inset()`) instead of the args tuple.
+
+Still open from the §3 spec: `radial-gradient(...)` and `frosted` in the fill
+grammar — both are blocked on the runtime: `Gradient` has no radial kind
+(the WGSL + uniforms are a new stage), and `frosted` is a composite optical
+model, not a surface material (see T5.1's deviation).
 
 #### T5.3 Rich text: a paragraph with more than one style
 

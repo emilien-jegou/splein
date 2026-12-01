@@ -193,9 +193,7 @@ impl IntoPropValue<Mask> for Mask {
     }
 }
 
-/// The five fields of a box shadow, as one args value —
-/// `shadow="0 8 32 0 #00000060"` lowers to this tuple, and the stage's
-/// constructor takes it expanded.
+/// Tuple args, expanded element-wise into the prop's constructor.
 impl<A, B, C, D, E, IA, IB, IC, ID, IE> IntoPropValue<(A, B, C, D, E)> for (IA, IB, IC, ID, IE)
 where
     A: Clone + 'static,

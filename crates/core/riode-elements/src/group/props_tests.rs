@@ -200,6 +200,24 @@ fn shape_mask_and_transform_takes_their_string_grammars() {
 }
 
 #[test]
+fn the_shadow_grammar_takes_inset_elevation_and_layers() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let def = cx.enter_keyed("shadow_grammar", || {
+        view! {
+            <g shadow="inset 0 1 1 #ffffff1a" />
+        }
+        .into_def()
+    });
+    assert!(
+        def.paint.underlay.is_some(),
+        "the inset shadow reached the underlay slot"
+    );
+}
+
+#[test]
 fn a_single_material_fill_is_not_wrapped_in_a_list() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = riode_core::reactive::ambient_guard(&runtime);

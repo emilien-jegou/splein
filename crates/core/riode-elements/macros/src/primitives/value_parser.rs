@@ -13,6 +13,7 @@ mod model;
 mod numeric;
 mod paint_syntax;
 mod scalar;
+mod shadow;
 
 pub(crate) fn expand(input: proc_macro2::TokenStream) -> syn::Result<proc_macro2::TokenStream> {
     expand::expand(input)

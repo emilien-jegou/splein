@@ -7,47 +7,6 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::LitStr;
 
-/// `shadow="0 8 32 0 #00000060"` → `<ctor>(0.0, 8.0, 32.0, 0.0, <color>)`.
-///
-/// The CSS `box-shadow` grammar minus `inset` and multiple shadows: two to
-/// four lengths, then an optional colour. The colour is whichever token reads
-/// as one; the rest are lengths in CSS order (x, y, blur, spread), and a
-/// missing spread is `0` — the same defaults CSS applies.
-pub(super) fn parse_shadow(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
-    let raw = input.value();
-    let tokens: Vec<&str> = raw
-        .split(|c: char| c.is_whitespace() || c == ',')
-        .filter(|t| !t.is_empty())
-        .collect();
-    if tokens.len() < 2 || tokens.len() > 5 {
-        return Err(shadow_error(prop, input));
-    }
-    let color_at = tokens.iter().position(|t| t.starts_with('#'));
-    let lengths: Vec<&str> = tokens
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| Some(*i) != color_at)
-        .map(|(_, t)| *t)
-        .collect();
-    if lengths.len() < 2 || lengths.len() > 4 {
-        return Err(shadow_error(prop, input));
-    }
-    let mut numbers: Vec<TokenStream2> = Vec::new();
-    for token in &lengths {
-        let value = parse_length(token).ok_or_else(|| shadow_error(prop, input))?;
-        numbers.push(finite_number(value, input.span(), prop, input)?);
-    }
-    while numbers.len() < 4 {
-        numbers.push(quote! { 0.0 });
-    }
-    let color = match color_at {
-        Some(at) => parse_single_color(prop, input, tokens[at])?,
-        None => quote! { ::riode::foundation::Color::BLACK },
-    };
-    // The args tuple: the stage's constructor takes it expanded.
-    Ok(quote! { (#(#numbers),*, #color) })
-}
-
 /// `outline="2 #6366F1 2"` → `<ctor>(2.0, <color>, 2.0)`.
 ///
 /// Width, colour, optional offset gap — the CSS `outline`/`outline-offset`
@@ -86,6 +45,7 @@ pub(super) fn parse_outline(prop: &LitStr, input: &LitStr) -> syn::Result<TokenS
     // The args tuple: width, colour, gap — the stage ctor takes it expanded.
     Ok(quote! { (#width, #color, #gap) })
 }
+
 
 /// `stroke="1 #FFFFFF14"` → `<ctor>(1.0, <color>)`.
 ///
@@ -222,7 +182,7 @@ pub(super) fn parse_length(token: &str) -> Option<f32> {
     token.strip_suffix("px").unwrap_or(token).trim().parse().ok()
 }
 
-fn shadow_error(prop: &LitStr, input: &LitStr) -> syn::Error {
+pub(super) fn shadow_error(prop: &LitStr, input: &LitStr) -> syn::Error {
     syn::Error::new(
         input.span(),
         format!(
@@ -245,3 +205,4 @@ fn outline_error(prop: &LitStr, input: &LitStr) -> syn::Error {
         ),
     )
 }
+
