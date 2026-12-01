@@ -11,16 +11,7 @@
 //     .children(view! { <Focusable input={input.clone()} name="save">{"Save"}</Focusable> })
 // ```
 
-// `#[component]` expansions emit absolute `::riode::` paths, so this crate answers to that name
-// from inside itself — the same trick `riode-core` and `riode-elements` use.
-extern crate self as riode;
-
-pub use riode_core::dsl;
-pub use riode_core::foundation;
 pub use riode_core::input;
-pub use riode_core::internal;
-pub use riode_core::prelude;
-pub use riode_core::reactive;
 pub use riode_elements::{g, group, GroupElement};
 pub use riode_elements_macros::view;
 
@@ -42,7 +33,7 @@ mod scope;
 mod tab_order;
 mod theme;
 
-pub use autoscroll::{drag_autoscroll, overshoot, velocity, EDGE_BAND, FLOOR, MAX_STEP_SECS, RAMP};
+pub use autoscroll::{drag_autoscroll, MAX_STEP_SECS};
 pub use chord::{parse_sequence, Chord, ChordError};
 pub use controller::{use_input, InputController};
 pub use focus::{FocusMode, TabIndex};

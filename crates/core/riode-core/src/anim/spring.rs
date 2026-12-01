@@ -1,7 +1,7 @@
 // Single responsibility: Spring parameters and the stateful simulation that settles them.
 
 /// Longest frame delta simulated, so a stalled frame cannot teleport a spring.
-const MAX_DELTA_SECS: f32 = 0.1;
+pub(super) const MAX_DELTA_SECS: f32 = 0.1;
 /// Radians of oscillation per substep, well inside the integrator's stability bound of 2.
 const RADIAN_BUDGET: f32 = 0.25;
 /// Upper bound on substeps, which only engages for pathologically stiff springs.
@@ -9,6 +9,9 @@ const MAX_STEPS: u32 = 64;
 
 /// Splits `dt` into numerically stable substeps for an explicit integration of `spring`.
 pub(crate) fn stable_substeps(spring: Spring, dt: f32) -> (u32, f32) {
+    if !dt.is_finite() {
+        return (0, 0.0);
+    }
     let dt = dt.min(MAX_DELTA_SECS);
     if dt <= 0.0 {
         return (0, 0.0);
@@ -74,7 +77,12 @@ impl Spring {
 
     /// Damping ratio: below one overshoots, one is critical, above one is overdamped.
     pub fn damping_ratio(&self) -> f32 {
-        self.damping / (2.0 * (self.stiffness * self.mass).sqrt())
+        let denominator = 2.0 * (self.stiffness * self.mass).sqrt();
+        if denominator > 0.0 {
+            self.damping / denominator
+        } else {
+            f32::INFINITY
+        }
     }
 }
 

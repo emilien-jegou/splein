@@ -21,10 +21,17 @@
 //! `available` tracks the service name — a daemon that starts after the hook
 //! is picked up via `NameOwnerChanged`, and changes arriving before the sync
 //! completes are buffered.
+//!
+//! A `PropertyGroup` or `ObjectManager` no longer wanted is `dispose()`d:
+//! that stops its collector thread and bus match rule instead of leaking
+//! them for the connection's lifetime.
 
+mod cancel;
 mod connection;
 mod managed;
 mod object_manager;
+mod object_collector;
+mod property_collector;
 mod property_group;
 
 pub use connection::{BusKind, DBusConnection};

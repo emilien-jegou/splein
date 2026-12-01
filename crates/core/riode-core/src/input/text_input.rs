@@ -118,8 +118,10 @@ impl PointerRouter {
         else {
             return false;
         };
+        if !self.dispatch_paste(arena, "") {
+            return false;
+        }
         self.clipboard = Some(cut.text);
-        self.dispatch_paste(arena, "");
         true
     }
 
@@ -133,7 +135,7 @@ impl PointerRouter {
         let affinity = match key.code {
             KeyCode::Up => CaretAffinity::Upstream,
             KeyCode::Down => CaretAffinity::Downstream,
-            _ => return,
+            _ => CaretAffinity::Downstream,
         };
         if let Some(primitive) = arena.get(node).kind.primitive_rc() {
             primitive.set_caret_affinity(&mut arena.get_mut(node).state, affinity);

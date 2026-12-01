@@ -88,7 +88,8 @@ pub fn truncate_to_lines(
     // breaker disagrees with the advance sums above.
     let mut backoffs = 0;
     while layout.lines.len() > max_lines && backoffs < MAX_BACKOFF_SHAPES {
-        match text[..text.len() - 1].rfind(char::is_whitespace) {
+        let content_end = text.len() - '\u{2026}'.len_utf8();
+        match text[..content_end].rfind(char::is_whitespace) {
             Some(cut) => {
                 text.truncate(cut);
                 text.push('\u{2026}');
@@ -104,4 +105,65 @@ pub fn truncate_to_lines(
 /// Whether the source byte at this cluster offset is ASCII whitespace.
 fn is_whitespace(bytes: &[u8], cluster: usize) -> bool {
     matches!(bytes.get(cluster), Some(byte) if byte.is_ascii_whitespace())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::text::glyph::ShapedLine;
+    use riode_core::foundation::{Constraints, IntrinsicSize, Point};
+    use riode_core::scene::glyph::GlyphRun;
+    use std::sync::Arc;
+
+    fn line(glyphs: Vec<(usize, f32)>, width: f32) -> ShapedLine {
+        ShapedLine::new(
+            glyphs.into_iter().map(|(cluster, advance)| crate::text::glyph::ShapedGlyph {
+                glyph_id: 0,
+                point: Point::default(),
+                advance,
+                cluster,
+                cache_key: crate::text::glyph::GlyphKey(0),
+                font_blob: 0,
+            }).collect(),
+            width, 10.0, 8.0, 10.0,
+        )
+    }
+
+    #[test]
+    fn ellipsis_backoff_slices_at_a_character_boundary() {
+        let params = TextShapeParams {
+            text: "one two three four",
+            font: None,
+            family: None,
+            style: Default::default(),
+            size: 10.0,
+            line_height: 10.0,
+            letter_spacing: 0.0,
+            align: Default::default(),
+            wrap: Default::default(),
+            overflow: TextOverflow::Ellipsis,
+            max_lines: Some(1),
+            weight: 400,
+            variations: &[],
+            features: None,
+            constraints: Constraints::loose(100.0, 20.0),
+        };
+        let full = TextLayout::with_run(
+            vec![
+                line(vec![(0, 10.0), (4, 10.0), (8, 10.0)], 30.0),
+                line(vec![(14, 10.0)], 10.0),
+            ],
+            IntrinsicSize { width: 30.0, height: 20.0 },
+            Arc::new(GlyphRun::default()),
+        );
+        let result = truncate_to_lines(&params, full, 1, |text| {
+            // Force the backoff loop; a valid UTF-8 slice is still required.
+            if text == "…" {
+                TextLayout::new(vec![line(vec![], 10.0)], IntrinsicSize::default())
+            } else {
+                TextLayout::new(vec![line(vec![], 10.0), line(vec![], 10.0)], IntrinsicSize::default())
+            }
+        });
+        assert_eq!(result.lines.len(), 2);
+    }
 }

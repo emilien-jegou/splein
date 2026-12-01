@@ -52,19 +52,25 @@ pub fn use_polkit(runtime: Rc<RefCell<ReactiveRuntime>>) -> Polkit {
     });
     // Keep the bridge alive and register its drain, or the authority's events
     // would queue into a dropped receiver and the flow would never see them.
-    pump::register(&runtime, Rc::new(move || bridge.pump()));
+    let (availability_bridge, availability_sender) = Bridge::<bool>::channel();
+    availability_bridge.on_event({
+        let available = available.clone();
+        move |value| available.set_available(*value)
+    });
+    pump::register(&runtime, Rc::new(move || {
+        bridge.pump() + availability_bridge.pump()
+    }));
 
     let (tx, rx) = mpsc::channel::<PolkitEvent>();
     let sink: agent::EventSink = Arc::new(Mutex::new(Some(tx.clone())));
     // The flow hands a finished cookie back over the same channel the agent
     // interface feeds, so the backend can report it to the authority.
     flow.on_authority_events(tx.clone());
-    let available_pump = available.clone();
     // SAFETY: getuid has no failure mode.
     let subject = format!("unix-user:{}", unsafe { libc::getuid() });
     std::thread::Builder::new()
         .name("riode-polkit-agent".into())
-        .spawn(move || run_agent(sink, rx, sender, available_pump, subject))
+        .spawn(move || run_agent(sink, rx, sender, availability_sender, subject))
         .expect("spawn polkit agent thread");
 
     Polkit { flow, available }
@@ -76,18 +82,18 @@ fn run_agent(
     sink: agent::EventSink,
     rx: mpsc::Receiver<PolkitEvent>,
     sender: BridgeSender<PolkitEvent>,
-    available: Availability,
+    availability: BridgeSender<bool>,
     subject: String,
 ) {
     let Ok(conn) =
         riode_toolkit_dbus::DBusConnection::connect(riode_toolkit_dbus::BusKind::System)
     else {
-        available.set_available(false);
+        availability.emit(false);
         return;
     };
-    available.set_available(true);
+    availability.emit(true);
     if agent::serve(conn.raw(), AGENT_PATH, sink).is_err() {
-        available.set_available(false);
+        availability.emit(false);
         return;
     }
     if agent::register(conn.raw(), &subject, "C", AGENT_PATH).is_err() {
@@ -112,5 +118,30 @@ fn run_agent(
             }
             _ => sender.emit(event.clone()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use riode_core::reactive::ambient_guard;
+
+    #[test]
+    fn availability_events_are_applied_on_the_reactive_thread() {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        let _ambient = ambient_guard(&runtime);
+        let availability = Availability::new(Rc::clone(&runtime));
+        let (bridge, sender) = Bridge::<bool>::channel();
+        bridge.on_event({
+            let availability = availability.clone();
+            move |value| availability.set_available(*value)
+        });
+        std::thread::spawn(move || sender.emit(true))
+            .join()
+            .expect("backend thread");
+
+        assert!(!availability.available().get());
+        bridge.pump();
+        assert!(availability.available().get());
     }
 }

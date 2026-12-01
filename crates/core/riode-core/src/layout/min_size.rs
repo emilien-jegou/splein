@@ -28,25 +28,31 @@ fn cached_min_size(cache: &LayoutCache, axis: Direction) -> Option<f32> {
 }
 
 fn measure_min_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
-    if arena.get(id).style.clip.any() {
-        return 0.0;
+    let style = arena.get(id).style.clone();
+    let pad = match axis {
+        Direction::Horizontal => style.padding.horizontal(),
+        Direction::Vertical => style.padding.vertical(),
+    };
+    if match axis {
+        Direction::Horizontal => style.clip.x,
+        Direction::Vertical => style.clip.y,
+    } {
+        return pad;
     }
 
     // Encapsulated polymorphic dispatch: no leaking of leaf variants
     let min = arena.get(id).kind.primitive().map(|p| {
-        let style = arena.get(id).style.clone();
         p.min_content(&style, axis)
     });
-    if let Some(floor) = min {
-        let pad = arena.get(id).style.padding;
-        return floor
-            + match axis {
-                Direction::Horizontal => pad.horizontal(),
-                Direction::Vertical => pad.vertical(),
-            };
-    }
-
-    min_group_size(arena, id, axis)
+    let content_floor = min.unwrap_or_else(|| min_group_size(arena, id, axis));
+    let declared_floor = match match axis {
+        Direction::Horizontal => style.width,
+        Direction::Vertical => style.height,
+    } {
+        crate::foundation::Size::Fixed(value) if value.is_finite() => value.max(0.0) + pad,
+        _ => 0.0,
+    };
+    (content_floor + pad).max(declared_floor)
 }
 
 fn min_group_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {

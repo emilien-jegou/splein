@@ -66,6 +66,10 @@ impl Primitive for Run {
         true
     }
 
+    fn editable(&self) -> bool {
+        true
+    }
+
     fn content(&self) -> Option<String> {
         Some(self.text.to_string())
     }
@@ -81,6 +85,29 @@ impl Primitive for Run {
     fn flows_inline(&self) -> bool {
         self.inline
     }
+}
+
+#[test]
+fn selected_band_drag_is_armed_only_when_drag_start_is_dispatched() {
+    let (mut arena, root, ids) = document(&[("text", Some(ContentSpan::new(0, 4)))]);
+    let node = ids[0];
+    let mut router = PointerRouter::new();
+    router.root = Some(root);
+    router.pending_collapse = Some((node, 2));
+    router.active_selection = Some(ActiveSelection {
+        anchor_node: node,
+        anchor: 0,
+        focus_node: node,
+        focus: 4,
+        granularity: SelectionGranularity::Character,
+        involved: vec![node],
+    });
+
+    assert!(router.start_selection_drag(&mut arena));
+    assert_eq!(
+        router.drag_source().map(|source| source.text.as_str()),
+        Some("text")
+    );
 }
 
 /// A root with `rows` leaves under it, in document order.

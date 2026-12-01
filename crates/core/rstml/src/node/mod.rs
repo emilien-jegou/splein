@@ -1,3 +1,4 @@
+// Responsibility: Represents parsed template nodes and exposes their structural queries.
 //! Tree of nodes.
 
 use std::{convert, fmt};
@@ -105,7 +106,7 @@ impl<C: CustomNode> Node<C> {
             Self::Element(_) => NodeType::Element,
             Self::Text(_) => NodeType::Text,
             Self::Comment(_) => NodeType::Comment,
-            Self::Doctype(_) => NodeType::Element,
+            Self::Doctype(_) => NodeType::Doctype,
             Self::Block(_) => NodeType::Block,
             Self::Fragment(_) => NodeType::Fragment,
             Self::RawText(_) => NodeType::RawText,
@@ -131,6 +132,7 @@ impl<C: CustomNode> Node<C> {
         }
     }
 }
+
 
 /// Element node.
 ///
@@ -292,5 +294,20 @@ impl ParseRecoverable for Infallible {
 impl CustomNode for Infallible {
     fn peek_element(_: ParseStream) -> bool {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Node, NodeType};
+
+    #[test]
+    fn doctype_reports_its_own_node_type() {
+        let nodes = crate::Parser::new(crate::ParserConfig::default())
+            .parse_simple(quote::quote!(<!DOCTYPE html>))
+            .unwrap();
+        let doctype: Node = nodes.into_iter().next().unwrap();
+
+        assert_eq!(doctype.r#type(), NodeType::Doctype);
     }
 }

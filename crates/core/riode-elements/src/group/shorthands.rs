@@ -91,7 +91,10 @@ impl GroupElement {
     ) -> Self {
         let gap = gap.px();
         self.push_conditional_layout(condition, move |layout| {
-            layout.layout.gap = layout.layout.gap.with_main(gap)
+            layout.layout.gap = match layout.layout.direction {
+                Direction::Horizontal => layout.layout.gap.with_main(gap),
+                Direction::Vertical => layout.layout.gap.with_cross(gap),
+            }
         });
         self
     }
@@ -102,7 +105,10 @@ impl GroupElement {
     ) -> Self {
         let gap = gap.px();
         self.push_conditional_layout(condition, move |layout| {
-            layout.layout.gap = layout.layout.gap.with_cross(gap)
+            layout.layout.gap = match layout.layout.direction {
+                Direction::Horizontal => layout.layout.gap.with_cross(gap),
+                Direction::Vertical => layout.layout.gap.with_main(gap),
+            }
         });
         self
     }
@@ -286,11 +292,17 @@ impl GroupElement {
         self
     }
     pub fn gap_x(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.layout.gap = self.layout.gap.with_main(px.px());
+        self.layout.gap = match self.layout.direction {
+            Direction::Horizontal => self.layout.gap.with_main(px.px()),
+            Direction::Vertical => self.layout.gap.with_cross(px.px()),
+        };
         self
     }
     pub fn gap_y(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.layout.gap = self.layout.gap.with_cross(px.px());
+        self.layout.gap = match self.layout.direction {
+            Direction::Horizontal => self.layout.gap.with_cross(px.px()),
+            Direction::Vertical => self.layout.gap.with_main(px.px()),
+        };
         self
     }
     pub fn p(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
@@ -444,5 +456,21 @@ impl GroupShorthands for GroupElement {
     }
     fn mr(self, v: impl riode_core::dsl::prop::Px) -> Self {
         self.mr(v)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn physical_gap_shorthands_follow_column_axes() {
+        let horizontal = GroupElement::default().col().gap(8.0).gap_x(24.0);
+        assert_eq!(horizontal.layout.gap.main_px(), 8.0);
+        assert_eq!(horizontal.layout.gap.cross_px(), 24.0);
+
+        let vertical = GroupElement::default().col().gap(8.0).gap_y(24.0);
+        assert_eq!(vertical.layout.gap.main_px(), 24.0);
+        assert_eq!(vertical.layout.gap.cross_px(), 8.0);
     }
 }

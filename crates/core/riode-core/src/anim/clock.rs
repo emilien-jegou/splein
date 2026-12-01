@@ -143,20 +143,26 @@ impl Clock {
             self.accumulated = 0.0;
             return (0, 0.0);
         }
-        // While time is already running a step would be redundant, and carrying it would mean
-        // freezing and then thawing jumped forward by a frame nobody asked for.
-        self.step_requests = 0;
         self.accumulated += self.last;
-        if self.accumulated < FIXED_STEP_SECS {
+        let timed_steps = if self.accumulated < FIXED_STEP_SECS {
+            0
+        } else {
+            ((self.accumulated / FIXED_STEP_SECS).floor() as u32).min(MAX_STEPS_PER_FRAME)
+        };
+        if timed_steps == 0 && self.step_requests == 0 {
             return (0, 0.0);
         }
-        let steps = ((self.accumulated / FIXED_STEP_SECS).floor() as u32).min(MAX_STEPS_PER_FRAME);
-        self.accumulated -= steps as f32 * FIXED_STEP_SECS;
-        if steps == MAX_STEPS_PER_FRAME {
+        self.accumulated -= timed_steps as f32 * FIXED_STEP_SECS;
+        if timed_steps == MAX_STEPS_PER_FRAME {
             // The clamp engaged, so the bank holds more time than this frame may spend. Drop
             // it: replaying a stall would take longer than real time and never catch up.
             self.accumulated = 0.0;
         }
+        let requested_step = self.step_requests > 0 && timed_steps < MAX_STEPS_PER_FRAME;
+        if requested_step {
+            self.step_requests -= 1;
+        }
+        let steps = timed_steps + u32::from(requested_step);
         self.simulated += steps as f32 * FIXED_STEP_SECS;
         (steps, FIXED_STEP_SECS)
     }
@@ -329,6 +335,17 @@ mod tests {
             0.0,
             "time banked while frozen would be replayed in one burst on resume"
         );
+    }
+
+    #[test]
+    fn a_step_request_is_spent_even_while_time_is_running() {
+        let mut clock = Clock::new();
+        clock.force(0.0);
+        clock.tick();
+        clock.request_step();
+
+        assert_eq!(clock.animation_steps(), (1, FIXED_STEP_SECS));
+        assert!(!clock.step_pending());
     }
 
     #[test]

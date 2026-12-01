@@ -1,5 +1,6 @@
 // Responsibility: Declarative UI tree specification, builders, reconciliation dispatch, and motion hooks.
 
+pub use axis::{AxisKind, AxisMask, AxisSpec, Axes, HasAxes};
 pub use children::{flatten_segments, ChildSegment};
 pub use children_list::{index_keyed_list, keyed_list};
 pub use component::{
@@ -16,10 +17,36 @@ pub use leaf::{LeafBuilder, LeafProps};
 pub use leaf_def::LeafDef;
 pub use motion_config::{use_motion_config, MotionConfig, MOTION_CONFIG};
 pub use observer::{use_observer, ObserverBuilder, ObserverHandle};
-pub use presence::{ExitDeclaration, ExitRun};
+pub use presence::ExitDeclaration;
+pub use presence_exit::ExitRun;
 pub use reconciler::{reconcile, replace_child};
 pub use surface::SurfaceProps;
 
+mod imports {
+    pub(super) use crate::anim::{ease::Ease, transition::{Mode, Transition}};
+    pub(super) use crate::foundation::{Chain, Geo, Key, Pass, ResolvedRect};
+    #[cfg(test)]
+    pub(super) use crate::anim::Spring;
+    #[cfg(test)]
+    pub(super) use crate::dsl::ChildSegment;
+    #[cfg(test)]
+    pub(super) use crate::foundation::{Sizing, Size, Transform};
+    pub(super) use crate::input::event::{
+        GlobalObserver, ObsEvent, PointerPhase, WHEEL_KIND, POINTER_KIND, WheelInfo,
+    };
+    pub(super) use crate::reactive::{
+        ReactiveRuntime, Signal,
+        context::{Ctx, Context},
+        hooks::{current_scope, next_slot, no_scope, recall_value, remember_value},
+    };
+    #[cfg(test)]
+    pub(super) use crate::reactive::{Cx, ambient_guard};
+    #[cfg(test)]
+    pub(super) use crate::runtime::{Engine, FrameReport};
+    pub(super) use crate::tree::{SubscriberRouter, TreeArena};
+}
+
+pub mod axis;
 pub mod children;
 pub mod children_list;
 pub mod cleanup;
@@ -39,10 +66,12 @@ pub mod layout_id;
 pub mod motion_config;
 pub mod observer;
 pub mod presence;
+pub mod presence_exit;
 pub mod prop;
 pub mod reconcile_children;
 pub mod reconciler;
 pub mod surface;
 pub mod view_prop;
 pub use view_prop::{ApplyGroupProp, ExposedAttribute, GroupViewProp};
+mod axis_tests;
 mod observer_tests;

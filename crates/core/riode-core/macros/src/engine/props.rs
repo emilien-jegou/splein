@@ -84,7 +84,7 @@ fn synthesize_lifetime(fields: &mut [Field]) -> bool {
     has_elided
 }
 
-fn generate_setters(fields: &[Field]) -> Vec<TokenStream2> {
+fn generate_setters(fields: &[Field], runtime: &TokenStream2) -> Vec<TokenStream2> {
     let mut out = Vec::new();
     for f in fields {
         let (n, t) = (&f.name, &f.ty);
@@ -96,7 +96,7 @@ fn generate_setters(fields: &[Field]) -> Vec<TokenStream2> {
             let inner = strip_outer_option(t).unwrap();
             if is_number_type(&inner) {
                 quote! {
-                    pub fn #n(mut self, v: impl ::riode::reactive::prop::IntoPropValue<#inner>) -> Self {
+                    pub fn #n(mut self, v: impl #runtime::reactive::prop::IntoPropValue<#inner>) -> Self {
                         self.#n = Some(Some(v.into_prop_value().evaluate()));
                         self
                     }
@@ -111,7 +111,7 @@ fn generate_setters(fields: &[Field]) -> Vec<TokenStream2> {
             }
         } else if is_number_type(t) {
             quote! {
-                pub fn #n(mut self, v: impl ::riode::reactive::prop::IntoPropValue<#t>) -> Self {
+                pub fn #n(mut self, v: impl #runtime::reactive::prop::IntoPropValue<#t>) -> Self {
                     self.#n = Some(v.into_prop_value().evaluate());
                     self
                 }
@@ -132,7 +132,7 @@ fn generate_setters(fields: &[Field]) -> Vec<TokenStream2> {
                     pub fn #when(
                         mut self,
                         condition: impl Fn() -> bool + 'static,
-                        v: impl ::riode::reactive::prop::IntoPropValue<#inner>,
+                        v: impl #runtime::reactive::prop::IntoPropValue<#inner>,
                     ) -> Self {
                         self.#when.push((
                             ::std::boxed::Box::new(condition),
@@ -158,7 +158,7 @@ fn generate_setters(fields: &[Field]) -> Vec<TokenStream2> {
                 pub fn #when(
                     mut self,
                     condition: impl Fn() -> bool + 'static,
-                    v: impl ::riode::reactive::prop::IntoPropValue<#t>,
+                    v: impl #runtime::reactive::prop::IntoPropValue<#t>,
                 ) -> Self {
                     self.#when.push((
                         ::std::boxed::Box::new(condition),
@@ -222,7 +222,10 @@ fn generate_takes(fields: &[Field], name: &syn::Ident) -> Vec<TokenStream2> {
         .collect()
 }
 
-pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> {
+pub(crate) fn expand_props(
+    input: &ItemFn,
+    runtime: &TokenStream2,
+) -> syn::Result<Option<TokenStream2>> {
     let name = &input.sig.ident;
     let type_stem = {
         let s = name.to_string();
@@ -280,7 +283,7 @@ pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> 
         }
     });
 
-    let setters = generate_setters(&fields);
+    let setters = generate_setters(&fields, runtime);
 
     let takes = generate_takes(&fields, name);
 
@@ -293,19 +296,19 @@ pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> 
     // `SurfaceProps`, and `SurfaceProps::apply` routes geometry, spacing, and
     // position onto container and leaf nodes alike — no per-tag facet table.
     let skip: Vec<String> = fields.iter().map(|f| f.name.to_string()).collect();
-    let surface_setters = surface_setters(&skip);
+    let surface_setters = surface_setters(&skip, runtime);
 
     Ok(Some(quote! {
         pub struct #public_props #ty_g #where_c {
             #(#struct_fields,)*
-            pub key: ::std::option::Option<::riode::foundation::Key>,
-            pub surface: ::riode::dsl::SurfaceProps,
+            pub key: ::std::option::Option<#runtime::foundation::Key>,
+            pub surface: #runtime::dsl::SurfaceProps,
         }
 
         pub struct #builder_name #ty_g #where_c {
             #(#builder_fields,)*
-            key: ::std::option::Option<::riode::foundation::Key>,
-            surface: ::riode::dsl::SurfaceProps,
+            key: ::std::option::Option<#runtime::foundation::Key>,
+            surface: #runtime::dsl::SurfaceProps,
         }
 
         impl #impl_g #public_props #ty_g #where_c {
@@ -320,7 +323,7 @@ pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> 
                 #builder_name {
                     #(#builder_inits,)*
                     key: None,
-                    surface: ::riode::dsl::SurfaceProps::new(),
+                    surface: #runtime::dsl::SurfaceProps::new(),
                 }
             }
         }
@@ -329,16 +332,16 @@ pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> 
             #(#setters)*
             #(#surface_setters)*
 
-            pub fn key(mut self, k: impl Into<::riode::foundation::Key>) -> Self {
+            pub fn key(mut self, k: impl Into<#runtime::foundation::Key>) -> Self {
                 self.key = Some(k.into()); self
             }
 
-            pub fn build(self) -> ::riode::internal::Element {
+            pub fn build(self) -> #runtime::internal::Element {
                 let props = #public_props { #(#takes,)* key: self.key, surface: self.surface };
-                let el = ::riode::dsl::component::IntoElement::into_element(#name(#(#arg_names),*));
+                let el = #runtime::dsl::component::IntoElement::into_element(#name(#(#arg_names),*));
                 let el = props.surface.apply(el);
                 match props.key {
-                    Some(__k) => ::riode::internal::Element::with_key(el, __k),
+                    Some(__k) => #runtime::internal::Element::with_key(el, __k),
                     None => el,
                 }
             }
@@ -348,166 +351,177 @@ pub(crate) fn expand_props(input: &ItemFn) -> syn::Result<Option<TokenStream2>> 
 
 /// The fixed surface-setter table every component builder shares. `skip`
 /// omits names that collide with the component's own typed props.
-type SetterDef = (&'static str, TokenStream2, fn(TokenStream2) -> TokenStream2);
+type SetterDef = (
+    &'static str,
+    TokenStream2,
+    Box<dyn Fn(TokenStream2) -> TokenStream2>,
+);
 
-fn geometry_setter_defs() -> Vec<SetterDef> {
+fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
     // `Sizing` rather than `Size`, so a surface element takes `w=clamp(280, "fill", 600)` like a
     // group and a leaf do; `Size` and `f32` still convert into it.
-    let size = quote! { impl ::riode::reactive::prop::IntoProp<::riode::prelude::Sizing> };
-    let px = quote! { impl ::riode::dsl::prop::Px };
-    let f32_p = quote! { impl ::riode::reactive::prop::IntoProp<f32> };
-    let i32_p = quote! { impl ::riode::reactive::prop::IntoProp<i32> };
+    let size = quote! { impl #runtime::reactive::prop::IntoProp<#runtime::prelude::Sizing> };
+    let px = quote! { impl #runtime::dsl::prop::Px };
+    let f32_p = quote! { impl #runtime::reactive::prop::IntoProp<f32> };
+    let i32_p = quote! { impl #runtime::reactive::prop::IntoProp<i32> };
+    let margin_all = runtime.clone();
+    let margin_x = runtime.clone();
+    let margin_y = runtime.clone();
+    let margin_top = runtime.clone();
+    let margin_right = runtime.clone();
+    let margin_bottom = runtime.clone();
+    let margin_left = runtime.clone();
     vec![
         (
             SizeProperty::W.name(),
             size.clone(),
-            |v| quote! { self.surface.width = Some(#v.into_prop()); self },
+            Box::new(|v| quote! { self.surface.width = Some(#v.into_prop()); self }),
         ),
         (
             SizeProperty::H.name(),
             size.clone(),
-            |v| quote! { self.surface.height = Some(#v.into_prop()); self },
+            Box::new(|v| quote! { self.surface.height = Some(#v.into_prop()); self }),
         ),
         (
             "m",
             px.clone(),
-            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::all(#v.px())); self },
+            Box::new(move |v| quote! { self.surface.merge_margin(#margin_all::prelude::Margin::all(#v.px())); self }),
         ),
         (
             "mx",
             px.clone(),
-            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::x(#v.px())); self },
+            Box::new(move |v| quote! { self.surface.merge_margin(#margin_x::prelude::Margin::x(#v.px())); self }),
         ),
         (
             "my",
             px.clone(),
-            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::y(#v.px())); self },
+            Box::new(move |v| quote! { self.surface.merge_margin(#margin_y::prelude::Margin::y(#v.px())); self }),
         ),
         (
             "mt",
             px.clone(),
-            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::top(#v.px())); self },
+            Box::new(move |v| quote! { self.surface.merge_margin(#margin_top::prelude::Margin::top(#v.px())); self }),
         ),
         (
             "mr",
             px.clone(),
-            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::right(#v.px())); self },
+            Box::new(move |v| quote! { self.surface.merge_margin(#margin_right::prelude::Margin::right(#v.px())); self }),
         ),
         (
             "mb",
             px.clone(),
-            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::bottom(#v.px())); self },
+            Box::new(move |v| quote! { self.surface.merge_margin(#margin_bottom::prelude::Margin::bottom(#v.px())); self }),
         ),
         (
             "ml",
             px.clone(),
-            |v| quote! { self.surface.merge_margin(::riode::prelude::Margin::left(#v.px())); self },
+            Box::new(move |v| quote! { self.surface.merge_margin(#margin_left::prelude::Margin::left(#v.px())); self }),
         ),
         (
             "absolute",
             quote! { impl ::std::convert::Into<bool> },
-            |v| quote! { self.surface.is_absolute = #v.into(); self },
+            Box::new(|v| quote! { self.surface.is_absolute = #v.into(); self }),
         ),
         (
             "x",
             f32_p.clone(),
-            |v| quote! { self.surface.x = Some(#v.into_prop()); self },
+            Box::new(|v| quote! { self.surface.x = Some(#v.into_prop()); self }),
         ),
         (
             "y",
             f32_p.clone(),
-            |v| quote! { self.surface.y = Some(#v.into_prop()); self },
+            Box::new(|v| quote! { self.surface.y = Some(#v.into_prop()); self }),
         ),
         (
             "z",
             i32_p.clone(),
-            |v| quote! { self.surface.z_index = Some(#v.into_prop()); self },
+            Box::new(|v| quote! { self.surface.z_index = Some(#v.into_prop()); self }),
         ),
         (
             "bind_ref",
-            quote! { ::riode::dsl::ElementRef },
-            |v| quote! { self.surface.bind_ref(#v); self },
+            quote! { #runtime::dsl::ElementRef },
+            Box::new(|v| quote! { self.surface.bind_ref(#v); self }),
         ),
     ]
 }
 
-fn event_setter_defs() -> Vec<SetterDef> {
+fn event_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
     let handler = |event: &str| {
         let event = format_ident!("{event}");
-        quote! { impl Fn(&::riode::prelude::#event) + 'static }
+        quote! { impl Fn(&#runtime::prelude::#event) + 'static }
     };
     let handled = |event: &str| {
         let event = format_ident!("{event}");
-        quote! { impl Fn(&::riode::prelude::#event) -> ::riode::prelude::Propagation + 'static }
+        quote! { impl Fn(&#runtime::prelude::#event) -> #runtime::prelude::Propagation + 'static }
     };
     vec![
         (
             "on_click",
             handler("ClickInfo"),
-            |v| quote! { self.surface.on_click(#v); self },
+            Box::new(|v| quote! { self.surface.on_click(#v); self }),
         ),
         (
             "on_pointer_down",
             handler("PointerEvent"),
-            |v| quote! { self.surface.on_pointer_down(#v); self },
+            Box::new(|v| quote! { self.surface.on_pointer_down(#v); self }),
         ),
         (
             "on_pointer_up",
             handler("PointerEvent"),
-            |v| quote! { self.surface.on_pointer_up(#v); self },
+            Box::new(|v| quote! { self.surface.on_pointer_up(#v); self }),
         ),
         (
             "on_pointer_move",
             handler("PointerEvent"),
-            |v| quote! { self.surface.on_pointer_move(#v); self },
+            Box::new(|v| quote! { self.surface.on_pointer_move(#v); self }),
         ),
         (
             "on_pointer_enter",
             handler("HoverInfo"),
-            |v| quote! { self.surface.on_pointer_enter(#v); self },
+            Box::new(|v| quote! { self.surface.on_pointer_enter(#v); self }),
         ),
         (
             "on_pointer_leave",
             handler("HoverInfo"),
-            |v| quote! { self.surface.on_pointer_leave(#v); self },
+            Box::new(|v| quote! { self.surface.on_pointer_leave(#v); self }),
         ),
         (
             "on_drag_start",
             handler("DragInfo"),
-            |v| quote! { self.surface.on_drag_start(#v); self },
+            Box::new(|v| quote! { self.surface.on_drag_start(#v); self }),
         ),
         (
             "on_drag_step",
             handler("DragInfo"),
-            |v| quote! { self.surface.on_drag_step(#v); self },
+            Box::new(|v| quote! { self.surface.on_drag_step(#v); self }),
         ),
         (
             "on_drag_end",
             handler("DragInfo"),
-            |v| quote! { self.surface.on_drag_end(#v); self },
+            Box::new(|v| quote! { self.surface.on_drag_end(#v); self }),
         ),
         (
             "on_wheel",
             handler("WheelInfo"),
-            |v| quote! { self.surface.on_wheel(#v); self },
+            Box::new(|v| quote! { self.surface.on_wheel(#v); self }),
         ),
         (
             "on_key",
             handler("KeyEvent"),
-            |v| quote! { self.surface.on_key(#v); self },
+            Box::new(|v| quote! { self.surface.on_key(#v); self }),
         ),
         (
             "on_key_handled",
             handled("KeyEvent"),
-            |v| quote! { self.surface.on_key_handled(#v); self },
+            Box::new(|v| quote! { self.surface.on_key_handled(#v); self }),
         ),
     ]
 }
 
-fn surface_setters(skip: &[String]) -> Vec<TokenStream2> {
-    geometry_setter_defs()
+fn surface_setters(skip: &[String], runtime: &TokenStream2) -> Vec<TokenStream2> {
+    geometry_setter_defs(runtime)
         .into_iter()
-        .chain(event_setter_defs())
+        .chain(event_setter_defs(runtime))
         .filter(|(name, _, _)| !skip.iter().any(|s| s == name))
         .map(|(name, ty, apply)| {
             let ident = format_ident!("{}", name);

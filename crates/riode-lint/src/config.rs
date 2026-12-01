@@ -23,6 +23,17 @@ pub struct Config {
     pub baseline: String,
     #[serde(default = "clippy_baseline")]
     pub clippy_baseline: String,
+    #[serde(default)]
+    pub forbidden_manifest_dependencies: Vec<ForbiddenManifestDependency>,
+}
+
+/// A direct dependency that must not appear in a package's normal dependencies.
+#[derive(Clone, Debug, Deserialize)]
+pub struct ForbiddenManifestDependency {
+    /// Workspace-relative Cargo manifest path.
+    pub manifest: String,
+    /// Dependency key under `[dependencies]`.
+    pub dependency: String,
 }
 
 impl Default for Config {
@@ -35,6 +46,7 @@ impl Default for Config {
             allow_module_doc: allow_module_doc(),
             baseline: baseline(),
             clippy_baseline: clippy_baseline(),
+            forbidden_manifest_dependencies: Vec::new(),
         }
     }
 }
@@ -58,6 +70,8 @@ struct Patch {
     baseline: Option<String>,
     #[serde(default, deserialize_with = "some")]
     clippy_baseline: Option<String>,
+    #[serde(default, deserialize_with = "some")]
+    forbidden_manifest_dependencies: Option<Vec<ForbiddenManifestDependency>>,
 }
 
 /// Accept a plain RON value for an optional field (`max_code_lines: 300`),
@@ -105,6 +119,9 @@ impl Config {
         }
         if let Some(clippy_baseline) = patch.clippy_baseline {
             base.clippy_baseline = clippy_baseline;
+        }
+        if let Some(rules) = patch.forbidden_manifest_dependencies {
+            base.forbidden_manifest_dependencies = rules;
         }
         Ok(base)
     }

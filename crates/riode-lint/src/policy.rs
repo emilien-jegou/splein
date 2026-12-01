@@ -57,6 +57,7 @@ fn print_counts(label: &str, violations: &Violations) {
 
 fn collect(root: &Path, config: &Config) -> Violations {
     let mut violations = Violations::new();
+    violations.extend(crate::dependency::inspect(root, config));
     for path in files::rust_files(root, config) {
         let relative = files::relative(root, &path);
         inspect_module(&path, &relative, &mut violations);

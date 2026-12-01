@@ -2,8 +2,11 @@
 
 use libloading::{Library, Symbol};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 use tracing::instrument;
+
+static NEXT_RELOADER_ID: AtomicU64 = AtomicU64::new(0);
 
 pub struct DylibReloader {
     source_path: PathBuf,
@@ -17,7 +20,9 @@ pub struct DylibReloader {
 
 impl DylibReloader {
     pub fn new(path: impl Into<PathBuf>) -> Self {
-        let staging_dir = std::env::temp_dir().join(format!("riode-hot-{}", std::process::id()));
+        let instance = NEXT_RELOADER_ID.fetch_add(1, Ordering::Relaxed);
+        let staging_dir = std::env::temp_dir()
+            .join(format!("riode-hot-{}-{instance}", std::process::id()));
         drop(std::fs::create_dir_all(&staging_dir));
         Self {
             source_path: path.into(),
@@ -124,4 +129,17 @@ impl Drop for DylibReloader {
 pub enum DylibSymbolError {
     NotLoaded,
     Missing(libloading::Error),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn staging_directories_are_unique_per_reloader() {
+        let first = DylibReloader::new("missing-first.so");
+        let second = DylibReloader::new("missing-second.so");
+
+        assert_ne!(first.staging_dir, second.staging_dir);
+    }
 }

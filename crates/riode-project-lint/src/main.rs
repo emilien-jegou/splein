@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use riode_lint::Config;
+use riode_lint::{Config, ForbiddenManifestDependency};
 
 fn main() -> ExitCode {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -43,5 +43,23 @@ fn riode_preset() -> Config {
         allow_module_doc: true,
         baseline: "scripts/riode-project-lint-baseline.txt".into(),
         clippy_baseline: "scripts/riode-project-lint-clippy-baseline.json".into(),
+        forbidden_manifest_dependencies: [
+            ("crates/core/riode-primitives/Cargo.toml", "riode-elements"),
+            ("crates/core/riode-core/Cargo.toml", "maio-core"),
+            ("crates/core/riode-elements/Cargo.toml", "maio"),
+            ("crates/core/riode-elements/Cargo.toml", "maio-core"),
+            ("crates/core/riode-elements/Cargo.toml", "maio-compiler"),
+            ("crates/core/riode-elements/Cargo.toml", "image"),
+        ]
+        .into_iter()
+        .map(|(manifest, dependency)| ForbiddenManifestDependency {
+            manifest: manifest.into(),
+            dependency: dependency.into(),
+        })
+        .collect(),
     }
 }
+
+#[cfg(test)]
+#[path = "main_tests.rs"]
+mod tests;

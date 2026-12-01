@@ -2,15 +2,12 @@
 
 use std::cell::RefCell;
 use std::future::Future;
-use std::pin::Pin;
 use std::rc::Rc;
-use std::task::{Context, Poll};
 
-use crate::anim::ease::Ease;
-use crate::anim::spring::Spring;
-use crate::reactive::runtime::ReactiveRuntime;
-use crate::reactive::signal::Signal;
-use crate::reactive::ticker::Ticker;
+use super::imports::*;
+use super::ease::Ease;
+use super::spring::Spring;
+use super::timeline_state::{FinishedFuture, TimelineState, TimelineTicker};
 
 /// One entry in a timeline: a value segment and where its writes land.
 #[derive(Clone)]
@@ -24,6 +21,7 @@ pub(crate) struct TimelineStep {
     pub(crate) to: f32,
     pub(crate) kind: StepKind,
     pub(crate) write: Rc<dyn Fn(f32)>,
+    pub(crate) spring_cache: RefCell<Option<(f32, crate::anim::track::ScalarTrack)>>,
 }
 
 /// How a step produces its value at a time.
@@ -33,80 +31,38 @@ pub(crate) enum StepKind {
     Spring { spring: Spring },
 }
 
+/// One evaluation pass: each writer plus the value it should receive now.
+pub(super) type TimelineWrites = Vec<(Rc<dyn Fn(f32)>, f32)>;
+
 impl TimelineStep {
-    /// The value at `local` seconds into the step.
-    fn value_at(&self, local: f32) -> f32 {
+    /// The value and settle state at `local` seconds into the step.
+    pub(super) fn sample_at(&self, local: f32) -> (f32, bool) {
         match &self.kind {
             StepKind::Timed { ease } => {
                 let progress = ease.sample((local / self.duration).clamp(0.0, 1.0));
-                self.from + (self.to - self.from) * progress
+                (self.from + (self.to - self.from) * progress, true)
             }
             StepKind::Spring { spring } => {
-                // Springs are stateful; a seek re-integrates from the
-                // segment start in fixed steps — cheap, and the cursor is
-                // the only clock a timeline answers to.
-                let mut track = crate::anim::track::ScalarTrack::new(*spring, self.from, self.to);
-                let mut elapsed = 0.0;
-                while elapsed < local {
+                let mut cache = self.spring_cache.borrow_mut();
+                let (mut elapsed, mut track) = match cache.take() {
+                    Some((elapsed, track)) if elapsed <= local => (elapsed, track),
+                    _ => (
+                        0.0,
+                        crate::anim::track::ScalarTrack::new(*spring, self.from, self.to),
+                    ),
+                };
+                // Continue incrementally during forward playback. Seeking
+                // backwards resets and deterministically replays the spring.
+                while elapsed < local && !track.is_settled() {
                     let dt = (local - elapsed).min(1.0 / 60.0);
                     track.advance(dt);
                     elapsed += dt;
                 }
-                track.position
+                let sample = (track.position, track.is_settled());
+                *cache = Some((elapsed, track));
+                sample
             }
         }
-    }
-}
-
-/// The shared, cursor-owning state of a timeline.
-struct TimelineState {
-    steps: Vec<Rc<TimelineStep>>,
-    total: f32,
-    cursor: f32,
-    rate: f32,
-    playing: bool,
-    finished: bool,
-}
-
-impl TimelineState {
-    /// Writes every step's value at the cursor. Pure: no time passes.
-    fn evaluate(&mut self) {
-        for step in &self.steps {
-            let local = (self.cursor - step.start).clamp(0.0, step.duration);
-            (step.write)(step.value_at(local));
-        }
-    }
-}
-
-/// Advances a playing timeline once per frame.
-struct TimelineTicker {
-    state: Rc<RefCell<TimelineState>>,
-    done: Signal<bool>,
-}
-
-impl Ticker for TimelineTicker {
-    fn advance(&mut self, dt: f32) -> bool {
-        let mut state = self.state.borrow_mut();
-        if !state.playing {
-            return true;
-        }
-        state.cursor += dt * state.rate;
-        let at_end = state.cursor >= state.total;
-        let at_start = state.cursor <= 0.0 && state.rate < 0.0;
-        state.cursor = state.cursor.clamp(0.0, state.total);
-        state.evaluate();
-        if at_end || at_start {
-            state.playing = false;
-            state.finished = true;
-            drop(state);
-            self.done.set(true);
-            return false;
-        }
-        true
-    }
-
-    fn is_active(&self) -> bool {
-        self.state.borrow().playing
     }
 }
 
@@ -119,23 +75,36 @@ impl Ticker for TimelineTicker {
 /// and nesting is a re-based evaluation of a child timeline's steps.
 #[derive(Clone)]
 pub struct TimelineHandle {
-    state: Rc<RefCell<TimelineState>>,
-    done: Signal<bool>,
-    runtime: Rc<RefCell<ReactiveRuntime>>,
+    pub(super) state: Rc<RefCell<TimelineState>>,
+    pub(super) done: Signal<bool>,
+    pub(super) runtime: Rc<RefCell<ReactiveRuntime>>,
 }
 
 impl TimelineHandle {
     /// Scrubs to a normalized progress in `0.0..=1.0` and commits every
     /// value — the same per-frame write, once, from a different clock.
     pub fn seek(&self, fraction: f32) {
-        {
+        if !fraction.is_finite() {
+            return;
+        }
+        let finished = fraction >= 1.0;
+        let writes = {
             let mut state = self.state.borrow_mut();
             state.cursor = (fraction.clamp(0.0, 1.0)) * state.total;
-            state.evaluate();
-            if fraction >= 1.0 {
+            let (_, writes) = state.evaluate();
+            if finished {
                 state.playing = false;
-                state.finished = true;
             }
+            state.finished = finished;
+            writes
+        };
+        for (write, value) in writes {
+            write(value);
+        }
+        if finished {
+            self.done.set(true);
+        } else {
+            self.done.set(false);
         }
         self.wake();
     }
@@ -174,8 +143,15 @@ impl TimelineHandle {
 
     /// Re-times the whole subtree: a rate of 2.0 runs it twice as fast.
     pub fn total_time(&self, rate: f32) {
+        if !rate.is_finite() {
+            return;
+        }
         let mut state = self.state.borrow_mut();
-        state.rate = if state.rate < 0.0 { -rate.abs() } else { rate.abs() };
+        state.rate = rate;
+        state.playing = rate != 0.0;
+        state.finished = false;
+        drop(state);
+        self.wake();
     }
 
     /// Suspends playback, retaining progress.
@@ -202,6 +178,21 @@ impl TimelineHandle {
     }
 
     fn wake(&self) {
+        let should_register = {
+            let mut state = self.state.borrow_mut();
+            if state.playing && !state.ticker_active {
+                state.ticker_active = true;
+                true
+            } else {
+                false
+            }
+        };
+        if should_register {
+            self.runtime.borrow_mut().register_ticker(Box::new(TimelineTicker {
+                state: Rc::clone(&self.state),
+                done: self.done,
+            }));
+        }
         self.runtime.borrow_mut().wake();
     }
 
@@ -220,55 +211,9 @@ impl TimelineHandle {
             })
             .collect()
     }
-}
 
-struct FinishedFuture {
-    handle: TimelineHandle,
-    armed: bool,
-}
-
-impl Future for FinishedFuture {
-    type Output = ();
-
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
-        if self.handle.state.borrow().finished {
-            return Poll::Ready(());
-        }
-        if !self.armed {
-            self.armed = true;
-            let waker = cx.waker().clone();
-            // The done signal fires exactly when the timeline stops; the
-            // watch wakes this future then. No polling loop.
-            self.handle.done.watch(move |_| waker.wake_by_ref());
-        }
-        Poll::Pending
+    /// The current timing scale, applied when this timeline is nested.
+    pub(crate) fn rate(&self) -> f32 {
+        self.state.borrow().rate.abs()
     }
 }
-
-impl TimelineHandle {
-    pub(crate) fn start(
-        runtime: Rc<RefCell<ReactiveRuntime>>,
-        steps: Vec<Rc<TimelineStep>>,
-        total: f32,
-    ) -> Self {
-        let done = Signal::new(Rc::clone(&runtime), false);
-        let state = Rc::new(RefCell::new(TimelineState {
-            steps,
-            total,
-            cursor: 0.0,
-            rate: 1.0,
-            playing: true,
-            finished: total <= 0.0,
-        }));
-        runtime.borrow_mut().register_ticker(Box::new(TimelineTicker {
-            state: Rc::clone(&state),
-            done,
-        }));
-        Self {
-            state,
-            done,
-            runtime,
-        }
-    }
-}
-

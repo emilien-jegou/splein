@@ -45,7 +45,7 @@ pub trait LeafShape: 'static {
             &mut NodeState::default(),
             &MeasureCtx {
                 constraints: crate::foundation::Constraints::UNCONSTRAINED,
-                for_height: false,
+                for_height: axis == Direction::Vertical,
                 resize_window: false,
             },
         );

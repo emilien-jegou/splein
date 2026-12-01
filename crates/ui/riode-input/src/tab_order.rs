@@ -139,12 +139,20 @@ impl Registry {
 mod tests {
     use super::*;
     use riode_core::dsl::ElementRef;
+    use riode_core::reactive::ReactiveRuntime;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    /// An unbound handle: the "never published a rect" stand-in the tests need.
+    fn unbound() -> ElementRef {
+        ElementRef::new(Rc::new(RefCell::new(ReactiveRuntime::new())))
+    }
 
     fn entry(name: &'static str, index: TabIndex, order: Option<i32>) -> Entry {
         Entry {
             key: Key::from(name),
             index,
-            node: ElementRef::default(),
+            node: unbound(),
             enabled: None,
             on_activate: None,
             order,

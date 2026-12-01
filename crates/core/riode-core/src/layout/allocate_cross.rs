@@ -28,16 +28,14 @@ pub fn resolve_child_cross(
 ) -> (f32, f32) {
     let m_total = margins.start + margins.end;
     let is_fill = cross_size.is_fill();
-    let is_fixed = matches!(cross_size, Size::Fixed(_) | Size::Percent(_));
+    let is_fixed = matches!(cross_size, Size::Fixed(_) | Size::Fit | Size::Percent(_));
     // Fold assigns like Fill (take the parent's content width, then fold
     // into it) while reporting min-content upstream.
     let stretches = is_fill || cross_size.is_fold();
 
     let content = match cross_size {
         Size::Fill | Size::Fold => (parent_cross - m_total).max(0.0),
-        Size::Percent(ratio) if parent_cross.is_finite() => {
-            (parent_cross * ratio - m_total).max(0.0)
-        }
+        Size::Percent(ratio) if parent_cross.is_finite() => (parent_cross * ratio).max(0.0),
         Size::Fixed(value) => value.max(0.0),
         Size::Fit | Size::Percent(_) => intrinsic_cross.max(0.0),
     };
@@ -89,5 +87,50 @@ pub fn resolve_cross_axis(
             (child_outer_cross, offset)
         }
         _ => (child_outer_cross, m_start),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn percent_and_fixed_sizes_both_describe_content_box() {
+        let margins = CrossMargins {
+            start: 10.0,
+            end: 10.0,
+        };
+        let percent = resolve_child_cross(
+            Alignment::Start,
+            200.0,
+            Size::Percent(0.5),
+            0.0,
+            margins,
+        );
+        let fixed = resolve_child_cross(
+            Alignment::Start,
+            200.0,
+            Size::Fixed(100.0),
+            0.0,
+            margins,
+        );
+
+        assert_eq!(percent.0, fixed.0);
+    }
+
+    #[test]
+    fn stretch_preserves_fit_content_size() {
+        let (size, _) = resolve_child_cross(
+            Alignment::Stretch,
+            100.0,
+            Size::Fit,
+            20.0,
+            CrossMargins {
+                start: 0.0,
+                end: 0.0,
+            },
+        );
+
+        assert_eq!(size, 20.0);
     }
 }

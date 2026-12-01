@@ -15,7 +15,7 @@ pub use types::{TrayCategory, TrayPixmap, TrayStatus, TrayToolTip};
 pub use watcher::{serve_fallback_watcher, WatcherState};
 
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::{Bridge, BridgeSender};
+use riode_toolkit_common::{pump, Bridge, BridgeSender};
 use riode_toolkit_dbus::{BusKind, DBusConnection};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -53,6 +53,7 @@ pub fn use_tray(runtime: Rc<RefCell<ReactiveRuntime>>) -> Tray {
                 move |event: &TrayEvent| tray.handle(event)
             };
             bridge.on_event(apply);
+            pump::register(&runtime, Rc::new(move || bridge.pump()));
             std::thread::Builder::new()
                 .name("riode-tray-host".into())
                 .spawn(move || run_watcher(&conn, sender))
@@ -163,4 +164,3 @@ pub const WATCHER_NAME: &str = "org.kde.StatusNotifierWatcher";
 pub const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 /// The interface name a fallback watcher implements.
 pub const WATCHER_INTERFACE: &str = "org.kde.StatusNotifierWatcher";
-

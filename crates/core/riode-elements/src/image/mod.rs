@@ -1,7 +1,5 @@
 // Responsibility: First-class declarative builder for raster images with object-fit scaling.
 
-pub mod loader;
-pub mod raster;
 pub use crate::property_syntax::sizes::*;
 
 /// Literal syntax macro for the image `fit` property.
@@ -71,8 +69,6 @@ macro_rules! __riode_img_margin_prop {
     };
 }
 
-pub use loader::load_asset;
-pub use raster::ImageProcessor;
 pub use riode_elements_tasks::{ImageTask, IMAGE_KIND};
 
 use crate::config::ImageConfig;

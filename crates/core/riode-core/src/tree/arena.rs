@@ -324,7 +324,7 @@ impl TreeArena {
     pub fn publish_watched(
         &self,
         watched: impl IntoIterator<Item = NodeId>,
-        mut put: impl FnMut(u32, MeasuredElement),
+        mut put: impl FnMut(u64, MeasuredElement),
     ) {
         for node in watched {
             if !self.is_valid(node) {
@@ -332,20 +332,19 @@ impl TreeArena {
                 // outlive the element it was bound to without ever reading a dead slot.
                 continue;
             }
-            // Raw layout boxes, not visual bounds: handles are a measurement path
-            // (slot tables match on exact heights, FLIP compares deltas), and padding
-            // would corrupt both. Paint coverage keeps its own pad in the damage and
-            // compile passes, which call `compute_visual_bounds` directly.
+            // Tight layout boxes projected through current absolute transforms, not visual
+            // bounds: handles are a measurement path (slot tables match on exact heights,
+            // FLIP compares deltas), and paint padding would corrupt both.
             let children: Box<[ResolvedRect]> = self
                 .children(node)
                 .iter()
                 .filter(|&&c| self.is_valid(c))
-                .map(|&c| self.get(c).absolute_rect)
+                .map(|&c| self.node_absolute_layout_rect(c))
                 .collect();
             put(
-                node.index,
+                node.packed(),
                 MeasuredElement {
-                    rect: self.get(node).absolute_rect,
+                    rect: self.node_absolute_layout_rect(node),
                     children,
                 },
             );
@@ -443,8 +442,14 @@ impl TreeArena {
     /// walks ancestors. Nodes outside a named component return `None` and
     /// remain eligible for the shared/unattributed bucket.
     pub fn component_owner(&self, id: NodeId) -> Option<&crate::tree::node::ComponentOwner> {
+        if !self.is_valid(id) {
+            return None;
+        }
         let mut current = Some(id);
         while let Some(node) = current {
+            if !self.is_valid(node) {
+                break;
+            }
             let retained = self.get(node);
             if let Some(owner) = retained.component_owner.as_ref() {
                 return Some(owner);
@@ -462,29 +467,27 @@ impl TreeArena {
         if !self.is_valid(id) {
             return Transform::IDENTITY;
         }
-        if self.get(id).abs_tx_frame == self.tx_frame {
-            return self.get(id).abs_tx;
+        if self.get(id).abs_tx_frame.get() == self.tx_frame {
+            return self.get(id).abs_tx.get();
         }
         let mut path = SmallVec::<[NodeId; 16]>::new();
         let mut curr = Some(id);
         while let Some(n) = curr {
-            if self.get(n).abs_tx_frame == self.tx_frame {
+            if self.get(n).abs_tx_frame.get() == self.tx_frame {
                 break;
             }
             path.push(n);
             curr = self.parent(n);
         }
         let mut tx = curr
-            .map(|n| self.get(n).abs_tx)
+            .map(|n| self.get(n).abs_tx.get())
             .unwrap_or(Transform::IDENTITY);
-        // path is leaf-up; iterate reversed to go top-down. Cache writes need
-        // `&mut`, so collect first then write via raw index (ids validated).
+        // path is leaf-up; iterate reversed to go top-down. The per-node cache is
+        // behind `Cell`, so writing it through this shared borrow remains sound.
         let order: SmallVec<[NodeId; 16]> = path.iter().rev().copied().collect();
         let frame = self.tx_frame;
-        let arena_ptr = self as *const Self as *mut Self;
         for &node_id in &order {
-            // SAFETY: ids were validated above; no insert/remove happens here.
-            let node = unsafe { (*arena_ptr).get(node_id) };
+            let node = self.get(node_id);
             tx = tx.multiply(&Transform::from_translation(
                 node.resolved_rect.x,
                 node.resolved_rect.y,
@@ -493,10 +496,8 @@ impl TreeArena {
             if local_tx != Transform::IDENTITY {
                 tx = tx.multiply(&local_tx);
             }
-            // SAFETY: `node_id` was validated above and no insert/remove occurs.
-            let slot = unsafe { (*arena_ptr).get_mut(node_id) };
-            slot.abs_tx = tx;
-            slot.abs_tx_frame = frame;
+            node.abs_tx.set(tx);
+            node.abs_tx_frame.set(frame);
         }
         tx
     }
@@ -545,3 +546,7 @@ impl Default for TreeArena {
         Self::new()
     }
 }
+
+#[cfg(test)]
+#[path = "arena_tests.rs"]
+mod tests;

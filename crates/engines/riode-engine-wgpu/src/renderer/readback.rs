@@ -2,6 +2,14 @@
 
 use super::imports::*;
 
+struct UnmapOnDrop<'a>(&'a wgpu::Buffer);
+
+impl Drop for UnmapOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.unmap();
+    }
+}
+
 pub struct ReadbackBuffer {
     cached: Option<(u32, u32, wgpu::Buffer)>,
     /// The display encoding of the persistent target: an 8-bit resolve, because the target
@@ -100,6 +108,7 @@ impl ReadbackBuffer {
             .map_err(|_| BackendError::raster("readback map channel closed"))?
             .map_err(|e| BackendError::raster(format!("readback map failed: {e:?}")))?;
 
+        let _unmap = UnmapOnDrop(buf);
         let out = {
             let mapped = slice
                 .get_mapped_range()
@@ -111,7 +120,6 @@ impl ReadbackBuffer {
             }
             tight
         };
-        buf.unmap();
         Ok(out)
     }
 }

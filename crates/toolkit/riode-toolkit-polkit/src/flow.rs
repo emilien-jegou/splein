@@ -199,7 +199,14 @@ impl AuthFlow {
     }
 
     fn start_session(&self) {
-        let (user, config) = self.session_config();
+        let Some((user, config)) = self.session_config() else {
+            self.failed.set(true);
+            self.is_completed.set(true);
+            self.response_required.set(false);
+            self.supplementary.set("No usable user identity was provided".into());
+            self.supplementary_is_error.set(true);
+            return;
+        };
         self.pam.start(&config_dir(&config), &config, &user);
     }
 
@@ -207,7 +214,7 @@ impl AuthFlow {
     /// default is the `polkit-1` PAM stack for the requesting user; only
     /// user identities can authenticate over PAM, so a group (or an
     /// unresolvable numeric id) falls back to the first user offered.
-    fn session_config(&self) -> (String, String) {
+    fn session_config(&self) -> Option<(String, String)> {
         let identity = self
             .selected_identity()
             .and_then(|i| i.pam_user())
@@ -216,10 +223,7 @@ impl AuthFlow {
                     request.identities.iter().find_map(|i| i.pam_user())
                 })
             });
-        match identity {
-            Some(user) => (user, "polkit-1".to_string()),
-            None => ("root".to_string(), "polkit-1".to_string()),
-        }
+        identity.map(|user| (user, "polkit-1".to_string()))
     }
 
     /// A PAM prompt arrived: forward it to the UI surface.

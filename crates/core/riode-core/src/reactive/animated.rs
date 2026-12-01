@@ -4,12 +4,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::anim::spring::Spring;
-use crate::anim::transition::Transition;
-use crate::reactive::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
-use crate::reactive::readable::Readable;
-use crate::reactive::runtime::ReactiveRuntime;
-use crate::reactive::signal::Signal;
+use super::imports::Spring;
+use super::imports::Transition;
+use super::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
+use super::Readable;
+use super::ReactiveRuntime;
+use super::Signal;
 
 /// A value you write to; reads give the animated present.
 ///
@@ -105,9 +105,9 @@ impl<S: Readable<f32> + Clone + 'static> AnimatedExt for S {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reactive::ambient_guard;
-    use crate::reactive::hooks::Cx;
-    use crate::reactive::runtime::tick;
+    use super::super::ambient_guard;
+    use super::super::Cx;
+    use super::super::tick;
 
     #[test]
     #[ntest::timeout(30_000)]

@@ -2828,6 +2828,7 @@ dependencies = [
  "maio",
  "maio-core",
  "rayon",
+ "serde",
  "thiserror 2.0.21",
  "tracing",
 ]
@@ -4115,7 +4116,9 @@ dependencies = [
  "riode-core",
  "riode-elements",
  "riode-elements-macros",
+ "riode-image-assets",
  "riode-input",
+ "riode-primitives",
 ]
 
 [[package]]
@@ -4143,7 +4146,6 @@ dependencies = [
  "crossterm",
  "libc",
  "libloading",
- "maio-core",
  "notify",
  "ntest",
  "riode-macros",
@@ -4161,18 +4163,14 @@ name = "riode-elements"
 version = "0.2.0"
 dependencies = [
  "fontique",
- "image",
- "maio",
- "maio-compiler",
- "maio-core",
  "parley",
  "riode-core",
  "riode-elements-macros",
  "riode-elements-tasks",
  "riode-macros",
+ "riode-primitives",
  "riode-property-schema",
  "rustc-hash 2.1.3",
- "serde",
  "smallvec",
  "tracing",
  "unicode-segmentation",
@@ -4184,6 +4182,7 @@ version = "0.2.0"
 dependencies = [
  "image",
  "maio-macro-support",
+ "proc-macro-crate",
  "proc-macro2",
  "quote",
  "resvg",
@@ -4220,6 +4219,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "riode-image-assets"
+version = "0.2.0"
+dependencies = [
+ "image",
+ "maio",
+ "maio-compiler",
+ "maio-core",
+ "riode-core",
+ "riode-elements-tasks",
+ "tracing",
+]
+
+[[package]]
 name = "riode-input"
 version = "0.2.0"
 dependencies = [
@@ -4238,12 +4250,21 @@ dependencies = [
  "ron",
  "serde",
  "serde_json",
+ "toml_edit",
+]
+
+[[package]]
+name = "riode-macro-alias-probe"
+version = "0.1.0"
+dependencies = [
+ "riode",
 ]
 
 [[package]]
 name = "riode-macros"
 version = "0.2.0"
 dependencies = [
+ "proc-macro-crate",
  "proc-macro2",
  "quote",
  "riode-property-schema",
@@ -4337,6 +4358,8 @@ dependencies = [
 name = "riode-toolkit-dbus"
 version = "0.1.0"
 dependencies = [
+ "async-io",
+ "futures-lite",
  "riode-core",
  "riode-toolkit-common",
  "thiserror 2.0.21",
@@ -5270,6 +5293,7 @@ dependencies = [
  "indexmap",
  "toml_datetime",
  "toml_parser",
+ "toml_writer",
  "winnow",
 ]
 
@@ -5281,6 +5305,12 @@ checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
 dependencies = [
  "winnow",
 ]
+
+[[package]]
+name = "toml_writer"
+version = "1.2.0+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tracing"

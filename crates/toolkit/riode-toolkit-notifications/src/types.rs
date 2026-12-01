@@ -1,5 +1,6 @@
 // Responsibility: Wire-to-native types for the notifications server.
 
+
 /// Client-supplied urgency (`urgency` hint, wire u8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Urgency {
@@ -116,5 +117,50 @@ mod tests {
         assert!(RawImage::from_hint(4, 4, 16, true, 8, 4, vec![0; 4 * 16]).is_some());
         // A padded last row (data longer than the minimum) passes too.
         assert!(RawImage::from_hint(3, 2, 16, false, 8, 4, vec![0; 32]).is_some());
+    }
+}
+
+/// Headward events from the wire daemon, applied by [`NotificationServer::apply`].
+#[derive(Clone)]
+#[allow(clippy::large_enum_variant)] // the notification is the event's payload
+pub enum ServerEvent {
+    /// A client's `Notify` landed (id already assigned, replace resolved at the head).
+    Notify {
+        id: u32,
+        notification: crate::notification::Notification,
+    },
+    /// A client asked to close `id`.
+    Closed {
+        id: u32,
+    },
+}
+
+/// Capabilities, set before any client connects (the spec rule).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ServerCapabilities {
+    pub body_markup: bool,
+    pub actions: bool,
+    pub inline_reply: bool,
+    pub image: bool,
+}
+
+impl ServerCapabilities {
+    /// The spec capability strings these advertise.
+    pub fn wire(&self) -> Vec<String> {
+        let mut caps = vec!["body".to_string()];
+        if self.actions {
+            caps.push("actions".to_string());
+        }
+        if self.body_markup {
+            caps.push("body-markup".to_string());
+        }
+        if self.inline_reply {
+            caps.push("inline-reply".to_string());
+        }
+        if self.image {
+            caps.push("icon-static".to_string());
+            caps.push("icon-multi".to_string());
+        }
+        caps
     }
 }

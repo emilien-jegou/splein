@@ -266,33 +266,44 @@ impl Transition {
         to: f32,
     ) -> (Signal<f32>, ControllerHandle) {
         let (from, to) = (self.from.unwrap_or(from), self.to.unwrap_or(to));
+        let skip = crate::anim::config::skip_animations();
         let control = Rc::new(RefCell::new(Control {
-            state: PlayState::Playing,
+            state: if skip { PlayState::Finished } else { PlayState::Playing },
             restart: false,
             seek: None,
+            ticker_active: !skip,
         }));
-        let out = Signal::new(Rc::clone(runtime), from);
+        let out = Signal::new(Rc::clone(runtime), if skip { to } else { from });
+        let duration = self.playback_duration().unwrap_or(1.0);
+        let ease = match self.mode {
+            Mode::Timed(tween) => tween.ease,
+            Mode::Spring(_) => Ease::Linear,
+        };
         let handle = ControllerHandle {
             control: Rc::clone(&control),
             out,
             runtime: Rc::clone(runtime),
+            duration,
+            from,
+            to,
+            ease,
+            repeat: self.repeat,
         };
-        runtime
-            .borrow_mut()
-            .register_ticker(Box::new(PlaybackTicker {
+        if !skip {
+            runtime
+                .borrow_mut()
+                .register_ticker(Box::new(PlaybackTicker {
                 out,
                 control,
-                duration: self.playback_duration().unwrap_or(1.0),
+                duration,
                 from,
                 to,
-                ease: match self.mode {
-                    Mode::Timed(tween) => tween.ease,
-                    Mode::Spring(_) => Ease::Linear,
-                },
+                ease,
                 repeat: self.repeat,
                 reverse: false,
                 elapsed: 0.0,
-            }));
+                }));
+        }
         (handle.output(), handle)
     }
 }
@@ -319,6 +330,7 @@ struct Control {
     state: PlayState,
     restart: bool,
     seek: Option<f32>,
+    ticker_active: bool,
 }
 
 /// Handle controlling a self-driven playback from outside the reactive graph.
@@ -327,6 +339,11 @@ pub struct ControllerHandle {
     control: Rc<RefCell<Control>>,
     out: Signal<f32>,
     runtime: Rc<RefCell<ReactiveRuntime>>,
+    duration: f32,
+    from: f32,
+    to: f32,
+    ease: Ease,
+    repeat: Repeat,
 }
 
 impl ControllerHandle {
@@ -349,10 +366,14 @@ impl ControllerHandle {
     /// Resumes playback from a pause.
     pub fn resume(&self) {
         let mut control = self.control.borrow_mut();
-        if control.state == PlayState::Paused {
+        if matches!(control.state, PlayState::Paused | PlayState::Finished) {
+            if control.state == PlayState::Finished {
+                control.restart = true;
+            }
             control.state = PlayState::Playing;
         }
         drop(control);
+        self.ensure_ticker();
         self.wake();
     }
 
@@ -363,13 +384,39 @@ impl ControllerHandle {
             control.restart = true;
             control.state = PlayState::Playing;
         }
+        self.ensure_ticker();
         self.wake();
     }
 
     /// Scrubs to a normalized progress in `0.0..=1.0`.
     pub fn seek(&self, fraction: f32) {
-        self.control.borrow_mut().seek = Some(fraction.clamp(0.0, 1.0));
+        if fraction.is_finite() {
+            self.control.borrow_mut().seek = Some(fraction.clamp(0.0, 1.0));
+        }
+        self.ensure_ticker();
         self.wake();
+    }
+
+    fn ensure_ticker(&self) {
+        let mut control = self.control.borrow_mut();
+        if control.ticker_active {
+            return;
+        }
+        control.ticker_active = true;
+        drop(control);
+        self.runtime
+            .borrow_mut()
+            .register_ticker(Box::new(PlaybackTicker {
+                out: self.out,
+                control: Rc::clone(&self.control),
+                duration: self.duration,
+                from: self.from,
+                to: self.to,
+                ease: self.ease,
+                repeat: self.repeat,
+                reverse: false,
+                elapsed: 0.0,
+            }));
     }
 
     /// Requests a frame so a state change made while idle is observed.
@@ -457,6 +504,17 @@ impl TransitionCell {
     pub fn advance(&self, dt: f32) {
         let target = self.target.borrow();
         let goal = target.read();
+        if !goal.is_finite() {
+            self.settled.set(true);
+            return;
+        }
+        if crate::anim::config::skip_animations() {
+            self.last_goal.set(goal);
+            self.settled.set(true);
+            drop(target);
+            self.out.set_if_changed(goal);
+            return;
+        }
         let value = match self.mode {
             Mode::Spring(_) => {
                 let mut track = self.track.borrow_mut();
@@ -467,10 +525,10 @@ impl TransitionCell {
                 // transition from a *derived* target cannot write a velocity onto that
                 // derivation -- only a signal carries one -- so the animated value itself has
                 // to be able to accept the launch. The output wins when both are present.
-                if let Some(velocity) = self.out.take_motion_handoff() {
+                if let Some(velocity) = target.take_motion_handoff() {
                     track.adopt_velocity(velocity);
                 }
-                if let Some(velocity) = target.take_motion_handoff() {
+                if let Some(velocity) = self.out.take_motion_handoff() {
                     track.adopt_velocity(velocity);
                 }
                 // Retargeting every frame is idempotent and keeps interruption free.
@@ -549,7 +607,7 @@ impl PlaybackTicker {
 
 impl Ticker for PlaybackTicker {
     fn advance(&mut self, dt: f32) -> bool {
-        let (mut state, restart, seek) = {
+        let (state, restart, seek) = {
             let mut control = self.control.borrow_mut();
             let taken = (
                 control.state,
@@ -566,8 +624,12 @@ impl Ticker for PlaybackTicker {
         }
         if let Some(fraction) = seek {
             self.elapsed = fraction * self.duration;
-            state = PlayState::Playing;
-            self.control.borrow_mut().state = state;
+            if state != PlayState::Paused {
+                self.control.borrow_mut().state = PlayState::Playing;
+            }
+            let value = self.from + (self.to - self.from) * self.progress();
+            self.out.set_if_changed(value);
+            return true;
         }
         if state == PlayState::Paused {
             return true;
@@ -575,7 +637,9 @@ impl Ticker for PlaybackTicker {
 
         let alive = self.step(dt);
         if !alive {
-            self.control.borrow_mut().state = PlayState::Finished;
+            let mut control = self.control.borrow_mut();
+            control.state = PlayState::Finished;
+            control.ticker_active = false;
         }
         let value = self.from + (self.to - self.from) * self.progress();
         self.out.set_if_changed(value);

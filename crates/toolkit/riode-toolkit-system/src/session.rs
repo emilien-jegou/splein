@@ -111,10 +111,11 @@ impl LoginSession {
 
     /// Updates the locked hint so other listeners see the state.
     pub fn set_locked(&self, locked: bool) {
-        let conn = DBusConnection::connect(BusKind::System);
         let path = self.path.clone();
         std::thread::spawn(move || {
-            let Ok(conn) = conn else { return };
+            // The connect itself is blocking system-bus I/O: it belongs on
+            // the backend thread, never on the caller (reactive thread).
+            let Ok(conn) = DBusConnection::connect(BusKind::System) else { return };
             let Ok(proxy) = zbus::blocking::Proxy::new_owned(
                 conn.raw().clone(),
                 "org.freedesktop.login1".to_string(),
@@ -131,11 +132,11 @@ impl LoginSession {
 
     /// One-shot verb on a backend thread; fire-and-forget by design.
     fn call(&self, method: &str) {
-        let conn = DBusConnection::connect(BusKind::System);
         let path = self.path.clone();
         let method = method.to_string();
         std::thread::spawn(move || {
-            let Ok(conn) = conn else { return };
+            // The connect is blocking system-bus I/O: backend thread only.
+            let Ok(conn) = DBusConnection::connect(BusKind::System) else { return };
             let Ok(proxy) = zbus::blocking::Proxy::new_owned(
                 conn.raw().clone(),
                 "org.freedesktop.login1".to_string(),

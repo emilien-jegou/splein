@@ -1,15 +1,9 @@
 // Single responsibility: Tests for the timeline object.
 
 mod timeline_tests {
-    use crate::anim::timeline::TimelineHandle;
-    use crate::anim::ease::Ease;
-    use crate::anim::timeline_seq::{animate, animate_with, scrub, timeline};
-    use crate::reactive::use_signal;
-    use crate::anim::transition::Transition;
-    use crate::reactive::ambient_guard;
-    use crate::reactive::hooks::Cx;
-    use crate::reactive::runtime::tick;
-    use crate::reactive::ReactiveRuntime;
+    use super::super::super::imports::*;
+    use super::super::super::{Ease, TimelineHandle, Transition};
+    use super::super::{animate, animate_with, scrub, timeline};
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -72,23 +66,142 @@ mod timeline_tests {
         let cell = Rc::new(RefCell::new(0.0));
         let handle = cx.enter_keyed("tl", || {
             timeline()
-                .at(
-                    0.0,
-                    0.0,
-                    100.0,
-                    Transition::ease(1.0, Ease::Linear),
-                    {
+                .at() .position(0.0)
+                .from(0.0) .to(100.0)
+                .transition(Transition::ease(1.0, Ease::Linear)) .write({
                         let cell = Rc::clone(&cell);
                         move |v| *cell.borrow_mut() = v
-                    },
-                )
-                .play()
+                    })
+                .call() .play()
         });
         handle.pause();
         handle.seek(0.25);
         assert_eq!(*cell.borrow(), 25.0);
         handle.seek(0.5);
         assert_eq!(*cell.borrow(), 50.0);
+    }
+
+    #[test]
+    fn seeking_to_end_marks_finished_and_seeking_back_clears_it() {
+        let rt = runtime();
+        let cx = Cx::new(Rc::clone(&rt));
+        let _ambient = ambient_guard(&rt);
+        let handle = cx.enter_keyed("seek-finish", || {
+            animate_with(0.0, 1.0, Transition::ease(1.0, Ease::Linear), |_| {})
+        });
+        handle.pause();
+        handle.seek(1.0);
+        assert!(handle.is_finished());
+        handle.seek(0.5);
+        assert!(!handle.is_finished());
+    }
+
+    #[test]
+    fn timeline_writes_can_read_the_handle_without_reentrant_borrow_panics() {
+        let rt = runtime();
+        let cx = Cx::new(Rc::clone(&rt));
+        let _ambient = ambient_guard(&rt);
+        let handle_slot: Rc<RefCell<Option<TimelineHandle>>> =
+            Rc::new(RefCell::new(None));
+        let handle = cx.enter_keyed("reentrant-write", || {
+            timeline()
+                .then(0.0, 1.0, Transition::ease(1.0, Ease::Linear), {
+                    let handle_slot = Rc::clone(&handle_slot);
+                    move |_| {
+                        if let Some(handle) = handle_slot.borrow().as_ref() {
+                            let _ = handle.progress();
+                        }
+                    }
+                })
+                .play()
+        });
+        *handle_slot.borrow_mut() = Some(handle.clone());
+        handle.pause();
+        handle.seek(0.5);
+        assert_eq!(handle.progress(), 0.5);
+    }
+
+    #[test]
+    fn total_time_preserves_reverse_rate_and_zero_pauses() {
+        let rt = runtime();
+        let cx = Cx::new(Rc::clone(&rt));
+        let _ambient = ambient_guard(&rt);
+        let cell = Rc::new(RefCell::new(0.0));
+        let handle = cx.enter_keyed("rate", || {
+            timeline()
+                .at() .position(0.0)
+                .from(0.0) .to(1.0)
+                .transition(Transition::ease(1.0, Ease::Linear)) .write({
+                    let cell = Rc::clone(&cell);
+                    move |value| *cell.borrow_mut() = value
+                })
+                .call() .play()
+        });
+        handle.seek(0.5);
+        handle.total_time(-1.0);
+        tick(&rt, 0.1);
+        assert!((*cell.borrow() - 0.4).abs() < 0.001);
+
+        handle.total_time(0.0);
+        let held = *cell.borrow();
+        tick(&rt, 0.1);
+        assert_eq!(*cell.borrow(), held);
+    }
+
+    #[test]
+    fn spring_keeps_advancing_after_its_sequencing_slot() {
+        let rt = runtime();
+        let cx = Cx::new(Rc::clone(&rt));
+        let _ambient = ambient_guard(&rt);
+        let cell = Rc::new(RefCell::new(0.0));
+        let handle = cx.enter_keyed("slow-spring", || {
+            timeline()
+                .at() .position(0.0)
+                .from(0.0) .to(1.0)
+                .transition(Transition::spring(crate::anim::Spring::new(4.0, 1.0, 1.0))) .write({
+                        let cell = Rc::clone(&cell);
+                        move |value| *cell.borrow_mut() = value
+                    })
+                .call() .play()
+        });
+
+        for _ in 0..60 {
+            tick(&rt, 1.0 / 60.0);
+        }
+        assert!(!handle.is_finished());
+        let after_slot = *cell.borrow();
+        for _ in 0..60 {
+            tick(&rt, 1.0 / 60.0);
+        }
+        assert!(*cell.borrow() > after_slot);
+        run(&handle, &rt, 1.0 / 60.0);
+        assert!((*cell.borrow() - 1.0).abs() < 0.002);
+    }
+
+    #[test]
+    fn finished_timeline_can_reverse_after_its_ticker_retires() {
+        let rt = runtime();
+        let cx = Cx::new(Rc::clone(&rt));
+        let _ambient = ambient_guard(&rt);
+        let cell = Rc::new(RefCell::new(0.0));
+        let handle = cx.enter_keyed("reverse-after-finish", || {
+            timeline()
+                .at() .position(0.0)
+                .from(0.0) .to(1.0)
+                .transition(Transition::ease(0.1, Ease::Linear)) .write({
+                    let cell = Rc::clone(&cell);
+                    move |value| *cell.borrow_mut() = value
+                })
+                .call() .play()
+        });
+        run(&handle, &rt, 0.02);
+        assert!(handle.is_finished());
+        assert_eq!(*cell.borrow(), 1.0);
+
+        handle.reverse();
+        run(&handle, &rt, 0.02);
+        assert!(handle.is_finished());
+        assert_eq!(*cell.borrow(), 0.0);
     }
 
     #[test]

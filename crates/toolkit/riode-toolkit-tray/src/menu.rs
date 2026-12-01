@@ -1,7 +1,7 @@
 // Responsibility: The com.canonical.dbusmenu client — layout as reactive state, events as verbs.
 
 use riode_core::reactive::{ReactiveRuntime, Signal};
-use riode_toolkit_common::{Availability, Bridge, BridgeSender};
+use riode_toolkit_common::{pump, Availability, Bridge, BridgeSender};
 use riode_toolkit_dbus::{BusKind, DBusConnection};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -99,6 +99,8 @@ impl DBusMenu {
             move |event: &MenuEvent| head.handle(event)
         };
         bridge.on_event(apply);
+        let runtime = head.root.runtime();
+        pump::register(&runtime, Rc::new(move || bridge.pump()));
         let conn = conn.clone();
         let bus = bus.to_string();
         let path = path.to_string();
@@ -142,8 +144,14 @@ impl DBusMenu {
                     ..MenuEntry::default()
                 };
                 self.root.set(Some(root));
+                self.availability.set_available(true);
+                self.availability.set_ready(true);
             }
-            MenuEvent::Gone => self.availability.set_available(false),
+            MenuEvent::Gone => {
+                self.root.set(None);
+                self.availability.set_available(false);
+                self.availability.set_ready(false);
+            }
         }
     }
 

@@ -10,7 +10,7 @@ use syn::LitStr;
 /// `<fraction> <colour>`. Bare stops spread evenly from 0 to 1, which is
 /// CSS's own answer; positioned stops keep theirs. The constructor sorts.
 pub(super) fn parse_gradient(
-    prop: syn::LitStr,
+    prop: LitStr,
     ctor: &syn::Path,
     body: &str,
 ) -> syn::Result<TokenStream2> {

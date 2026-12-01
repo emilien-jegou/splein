@@ -4,6 +4,8 @@
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CpuSample {
     pub user: u64,
+    /// Nice-time jiffies (field 1): real CPU time excluded from `user`.
+    pub nice: u64,
     pub system: u64,
     pub idle: u64,
     pub iowait: u64,
@@ -23,6 +25,7 @@ impl CpuSample {
             .collect();
         Some(CpuSample {
             user: *values.first().unwrap_or(&0),
+            nice: *values.get(1).unwrap_or(&0),
             system: *values.get(2).unwrap_or(&0),
             idle: *values.get(3).unwrap_or(&0),
             iowait: *values.get(4).unwrap_or(&0),
@@ -46,7 +49,7 @@ impl CpuSample {
     }
 
     fn total(&self) -> u64 {
-        self.user + self.system + self.idle + self.iowait + self.irq + self.softirq + self.steal
+        self.user + self.nice + self.system + self.idle + self.iowait + self.irq + self.softirq + self.steal
     }
 }
 
@@ -163,11 +166,11 @@ mod tests {
 
     #[test]
     fn backwards_counters_read_none_never_wrap() {
-        let earlier = CpuSample { user: 100, system: 0, idle: 200, iowait: 0, irq: 0, softirq: 0, steal: 0 };
-        let later = CpuSample { user: 0, system: 0, idle: 100, iowait: 0, irq: 0, softirq: 0, steal: 0 };
+        let earlier = CpuSample { user: 100, nice: 0, system: 0, idle: 200, iowait: 0, irq: 0, softirq: 0, steal: 0 };
+        let later = CpuSample { user: 0, nice: 0, system: 0, idle: 100, iowait: 0, irq: 0, softirq: 0, steal: 0 };
         assert_eq!(later.usage_since(&earlier), None);
         // a backwards idle delta against a growing total is also None
-        let later = CpuSample { user: 150, system: 0, idle: 100, iowait: 0, irq: 0, softirq: 0, steal: 0 };
+        let later = CpuSample { user: 150, nice: 0, system: 0, idle: 100, iowait: 0, irq: 0, softirq: 0, steal: 0 };
         assert_eq!(later.usage_since(&earlier), None);
     }
 

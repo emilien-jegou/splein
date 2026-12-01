@@ -52,6 +52,7 @@ pub fn use_logind(runtime: Rc<RefCell<ReactiveRuntime>>) -> Logind {
         move |event: &LogindEvent| logind.handle(event)
     };
     bridge.on_event(apply);
+    riode_toolkit_common::pump::register(&runtime, Rc::new(move || bridge.pump()));
     std::thread::Builder::new()
         .name("riode-logind".into())
         .spawn(move || logind::run_backend(sender, &conn))

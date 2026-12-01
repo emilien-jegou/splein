@@ -5,11 +5,11 @@ use serde::{Deserialize, Serialize};
 /// How a PAM conversation ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PamResult {
-    #[default]
     Success,
     AuthFailed,
     MaxTries,
     StartFailed,
+    #[default]
     PamError,
     /// The shell aborted (the child was killed or reported cancellation).
     Aborted,
@@ -23,6 +23,9 @@ pub struct PamMessage {
     pub echo: bool,
     /// An error message, not a prompt.
     pub error: bool,
+    /// Whether PAM waits for a response to this message.
+    #[serde(default)]
+    pub response_required: bool,
 }
 
 /// The parent→child reply to a prompt.
@@ -72,6 +75,11 @@ mod tests {
     use std::io::BufReader;
 
     #[test]
+    fn default_authentication_result_is_fail_closed() {
+        assert_eq!(PamResult::default(), PamResult::PamError);
+    }
+
+    #[test]
     fn events_round_trip_through_a_socket_pair() {
         let (mut write_end, read_end) = unix_socket_pair();
         write_event(
@@ -80,6 +88,7 @@ mod tests {
                 message: "Password:".into(),
                 echo: false,
                 error: false,
+                response_required: true,
             }),
         )
         .expect("write");
@@ -92,6 +101,7 @@ mod tests {
                 message: "Password:".into(),
                 echo: false,
                 error: false,
+                response_required: true,
             })
         );
         assert_eq!(

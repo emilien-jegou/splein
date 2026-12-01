@@ -3,6 +3,7 @@
 mod greetd;
 mod pam;
 mod pam_child;
+mod pam_fork;
 mod wire;
 
 pub use greetd::{

@@ -497,7 +497,7 @@ impl Ticker for Timer {
     }
 
     fn is_active(&self) -> bool {
-        self.repeating
+        self.repeating || self.elapsed < self.period
     }
 
     fn trace_name(&self) -> &'static str {

@@ -16,7 +16,7 @@ pub(super) fn sources<'a>(
     open: &OpenLayer,
     child: LayerTarget,
 ) -> Option<CompositeSources<'a>> {
-    let layer = layers.content_slot(open).or_else(|| layers.pool.first())?;
+    let layer = layers.content_slot(open)?;
     // Use the snapshot this layer actually owns. Deriving it as `slot + 1` let a
     // nested layer overwrite the parent's copy.
     let capture = open.backdrop.and_then(|slot| layers.backdrop(slot));

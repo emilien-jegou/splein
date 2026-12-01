@@ -29,7 +29,7 @@ impl CompileReport {
 #[derive(Debug)]
 pub struct Compiled {
     pub id: AssetId,
-    pub kind: &'static str,
+    pub kind: String,
     pub path: PathBuf,
     pub size: u64,
     pub elapsed: Duration,
@@ -39,6 +39,6 @@ pub struct Compiled {
 #[derive(Debug)]
 pub struct Failure {
     pub id: AssetId,
-    pub kind: &'static str,
+    pub kind: String,
     pub error: String,
 }

@@ -101,7 +101,7 @@ impl SceneCommand {
 /// Placement-independent by construction: the root offset is rebased to
 /// `(0,0)` and the root transform hoisted into `SceneChunk::placement`, so
 /// equal hashes mean equal paint content wherever the chunk sits. Shared
-/// payloads (`GlyphRun`, image bytes, SVG trees) hash by allocation
+/// payloads (`GlyphRun` and image bytes) hash by allocation
 /// identity — they are immutable behind `Arc`, so a changed payload is always
 /// a new allocation.
 pub fn hash_commands(commands: &[SceneCommand]) -> u64 {

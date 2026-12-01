@@ -336,14 +336,14 @@ impl<T: ParseRecoverable> Parse for Recoverable<T> {
 /// tokens, and more diagnostic messages.
 ///
 /// - If input stream can be parsed to valid, or partially valid object
-/// [`Option::Some`] should be returned.
+///   [`Option::Some`] should be returned.
 ///
 /// - If object is parsed partially one can save
-/// diagnostic message in [`RecoverableContext`].
+///   diagnostic message in [`RecoverableContext`].
 ///
 /// - If object is failed to parse
-/// [`Option::None`] should be returned, and any message should be left in
-/// [`RecoverableContext`].
+///   [`Option::None`] should be returned, and any message should be left in
+///   [`RecoverableContext`].
 ///
 /// Instead of using [`RecoverableContext`] the interface can be changed to the
 /// following:

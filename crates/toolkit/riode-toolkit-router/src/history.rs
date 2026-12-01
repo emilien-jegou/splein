@@ -95,6 +95,7 @@ impl<R: Route> History<R> {
         if self.current() == &route {
             return false;
         }
+        self.entries.truncate(self.cursor + 1);
         if let Some(slot) = self.entries.get_mut(self.cursor) {
             *slot = route;
             return true;
@@ -202,5 +203,17 @@ mod tests {
         assert!(history.replace(Test::B));
         assert_eq!(history.depth(), 1);
         assert_eq!(history.current(), &Test::B);
+    }
+
+    #[test]
+    fn replace_discards_the_forward_history_tail() {
+        let mut history = History::new(Test::A);
+        history.push(Test::B);
+        history.push(Test::C);
+        history.back();
+
+        assert!(history.replace(Test::C));
+        assert_eq!(history.entries(), &[Test::A, Test::C]);
+        assert!(!history.can_go_forward());
     }
 }

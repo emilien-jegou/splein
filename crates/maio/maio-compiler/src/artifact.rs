@@ -1,13 +1,16 @@
 // Single responsibility: Binary format layout, serialization, and disk I/O for baked asset artifacts.
 
 use maio_core::{AssetId, MAIO_VERSION};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use thiserror::Error;
 
 pub const FORMAT_VERSION: u32 = 1;
 pub const MAX_TEXTURE_EDGE: u32 = 2048;
 pub const HEADER_SIZE: usize = 64;
 const MAGIC: &[u8; 4] = b"MAIO";
+static NEXT_TEMP_FILE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -141,14 +144,94 @@ pub fn write(out_dir: &Path, id: &AssetId, artifact: &Artifact) -> Result<u64, A
     buf.extend_from_slice(&header_bytes);
     buf.extend_from_slice(&artifact.pixels);
 
-    std::fs::write(&path, buf)?;
+    write_atomically(&path, &buf)?;
     Ok((HEADER_SIZE + artifact.pixels.len()) as u64)
 }
 
+fn write_atomically(path: &Path, contents: &[u8]) -> Result<(), std::io::Error> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    loop {
+        let sequence = NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed);
+        let temporary = parent.join(format!(
+            ".{name}.{}.{}.tmp",
+            std::process::id(),
+            sequence
+        ));
+        let mut file = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        };
+        let result = file.write_all(contents).and_then(|()| {
+            file.sync_all()?;
+            std::fs::rename(&temporary, path)
+        });
+        if result.is_err() {
+            drop(std::fs::remove_file(&temporary));
+        }
+        return result;
+    }
+}
+
+/// Loads and validates a compiled artifact by its content-addressed asset ID.
 pub fn load(out_dir: &Path, id: &AssetId) -> Result<Artifact, ArtifactError> {
     let path = path_for(out_dir, id);
     let bytes = std::fs::read(path)?;
     let (header, payload_len) = ArtifactHeader::decode(&bytes)?;
-    let pixels = bytes[HEADER_SIZE..HEADER_SIZE + payload_len as usize].to_vec();
+    let payload = decode_payload(&bytes, payload_len)?;
+    let pixels = payload.to_vec();
     Ok(Artifact { header, pixels })
+}
+
+fn decode_payload(bytes: &[u8], payload_len: u64) -> Result<&[u8], ArtifactError> {
+    let payload_len = usize::try_from(payload_len)
+        .map_err(|_| ArtifactError::Corrupt("Payload length does not fit memory".into()))?;
+    let end = HEADER_SIZE
+        .checked_add(payload_len)
+        .filter(|end| *end <= bytes.len())
+        .ok_or_else(|| ArtifactError::Corrupt("Payload extends past end of artifact".into()))?;
+    Ok(&bytes[HEADER_SIZE..end])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn payload_decoder_rejects_truncated_and_unrepresentable_lengths() {
+        let bytes = [0; HEADER_SIZE + 4];
+        assert!(matches!(
+            decode_payload(&bytes, u64::MAX),
+            Err(ArtifactError::Corrupt(_))
+        ));
+        assert!(matches!(
+            decode_payload(&bytes, 5),
+            Err(ArtifactError::Corrupt(_))
+        ));
+        assert_eq!(decode_payload(&bytes, 4).expect("payload").len(), 4);
+    }
+
+    #[test]
+    fn artifact_replacement_is_atomic_and_leaves_no_temporary_file() {
+        let directory = std::env::temp_dir().join(format!(
+            "maio-artifact-test-{}-{}",
+            std::process::id(),
+            NEXT_TEMP_FILE.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir(&directory).unwrap();
+        let path = directory.join("asset.bin");
+        std::fs::write(&path, b"old").unwrap();
+
+        write_atomically(&path, b"new artifact").unwrap();
+
+        assert_eq!(std::fs::read(&path).unwrap(), b"new artifact");
+        assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(directory).unwrap();
+    }
 }

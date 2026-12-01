@@ -44,21 +44,6 @@ fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn:
     Ok(())
 }
 
-#[cfg(test)]
-mod builtin_tests {
-    use super::is_group_builtin;
-
-    #[test]
-    fn builtin_and_custom_properties_remain_distinct() {
-        assert!(is_group_builtin(
-            riode_property_schema::SizeProperty::W.name()
-        ));
-        assert!(is_group_builtin("on_click"));
-        assert!(!is_group_builtin("fill"));
-        assert!(!is_group_builtin("custom_property"));
-    }
-}
-
 fn is_prop_name(key: &str) -> bool {
     let mut chars = key.chars();
     matches!(chars.next(), Some('a'..='z'))
@@ -294,7 +279,7 @@ fn exclusivity_checks(prop_types: &[syn::Ident]) -> Vec<TokenStream2> {
 
 fn apply_attributes(
     tag: &str,
-    tag_ident: &syn::Ident,
+    tag_ident: &TokenStream2,
     el: &Element,
     scan: &AttributeScan,
 ) -> syn::Result<(TokenStream2, Vec<TokenStream2>)> {
@@ -372,7 +357,7 @@ fn apply_attributes(
 
 fn attribute_value(
     tag: &str,
-    tag_ident: &syn::Ident,
+    tag_ident: &TokenStream2,
     attr: &rstml::node::KeyedAttribute,
     src_lit: Option<&String>,
 ) -> syn::Result<TokenStream2> {
@@ -445,7 +430,22 @@ fn append_children(
 
 pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
     let tag = node_name_string(cx.el.name());
-    let tag_ident = format_ident!("{}", tag);
+    // Builtin element modules are reached through the resolved elements path
+    // (`g`, `svg`, `text`, `img`), never the bare tag: the caller may be
+    // inside the elements crate itself, where the tag is not in scope.
+    // Third-party tags keep the bare tag: the call-site import resolves them.
+    let module = match tag.as_str() {
+        "image" => "img",
+        other => other,
+    };
+    let tag_ident: TokenStream2 = if is_builtin_element(&tag) {
+        let elements = crate::runtime_paths::elements_path();
+        let module = format_ident!("{}", module);
+        quote! { #elements::#module }
+    } else {
+        let ident = format_ident!("{}", tag);
+        quote! { #ident }
+    };
     let scan = scan_attributes(&tag, cx.el)?;
     let mut prop_checks: Vec<TokenStream2> = scan.prop_types.iter().map(prop_name_check).collect();
     prop_checks.extend(exclusivity_checks(&scan.prop_types));
@@ -459,5 +459,20 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
             #(#prop_checks)*
             #out
         }})
+    }
+}
+
+#[cfg(test)]
+mod builtin_tests {
+    use super::is_group_builtin;
+
+    #[test]
+    fn builtin_and_custom_properties_remain_distinct() {
+        assert!(is_group_builtin(
+            riode_property_schema::SizeProperty::W.name()
+        ));
+        assert!(is_group_builtin("on_click"));
+        assert!(!is_group_builtin("fill"));
+        assert!(!is_group_builtin("custom_property"));
     }
 }

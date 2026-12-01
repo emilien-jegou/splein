@@ -2,7 +2,7 @@
 
 use crate::reactive::id::SubscriberId;
 use crate::reactive::observer::Observer;
-use crate::reactive::runtime::ReactiveRuntime;
+use crate::reactive::runtime::{ObserverGuard, ReactiveRuntime};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -20,9 +20,8 @@ impl Effect {
             let act = Rc::clone(&action_rc);
             let rt = Rc::clone(&runtime);
             Rc::new(move || {
-                rt.borrow_mut().push_observer(Observer::Effect(id));
+                let _observer = ObserverGuard::push(&rt, Observer::Effect(id));
                 crate::runtime::callback_budget::measure("effect", || act());
-                rt.borrow_mut().pop_observer();
             })
         };
 
@@ -30,9 +29,8 @@ impl Effect {
         // Owned by the reload build running now, if any, so a rebuild that re-runs the
         // creating body sweeps the twin instead of running beside it.
         runtime.borrow_mut().tag_effect(id);
-        runtime.borrow_mut().push_observer(Observer::Effect(id));
+        let _observer = ObserverGuard::push(&runtime, Observer::Effect(id));
         crate::runtime::callback_budget::measure("effect", || action_rc());
-        runtime.borrow_mut().pop_observer();
 
         Self {
             id,

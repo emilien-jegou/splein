@@ -617,7 +617,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn repetition_expansion_is_stable_parameter_then_repetition_order() {
-        let manifest = super::super::config::load_manifest_file(std::path::Path::new(concat!(
+        let manifest = load_manifest_file(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../bench/benchmark.ron"
         )))

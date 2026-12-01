@@ -5,12 +5,19 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use super::raster::ImageProcessor;
+use super::pixels::premultiply_rgba8;
 use maio_core::AssetId;
+use maio_compiler::{AlphaKind, ArtifactKind};
 use riode_core::scene::image::ImageSource;
 use riode_elements_tasks::IMAGE_KIND;
 
 static IN_FLIGHT: Mutex<Option<HashSet<AssetId>>> = Mutex::new(None);
 
+#[cfg(test)]
+#[path = "loader_tests.rs"]
+mod tests;
+
+/// Resolves a compiled image artifact, with the development source/JIT fallback.
 pub fn load_asset(id: [u8; 16], width: u32, height: u32, rel_asset_dir: &Path) -> ImageSource {
     let base_dir = resolve_workspace_dir();
     let asset_dir = base_dir.join(rel_asset_dir);
@@ -19,7 +26,7 @@ pub fn load_asset(id: [u8; 16], width: u32, height: u32, rel_asset_dir: &Path) -
 
     // 1. If artifact is already baked, read directly
     if path.exists() {
-        return ImageSource::from_asset(id, width, height, &asset_dir);
+        return load_baked_asset(asset_id, width, height, &asset_dir);
     }
 
     // 2. Dev mode: spawn background bake and return fast-path source on frame 1
@@ -34,6 +41,35 @@ pub fn load_asset(id: [u8; 16], width: u32, height: u32, rel_asset_dir: &Path) -
     ImageSource::empty_placeholder(width, height)
 }
 
+fn load_baked_asset(
+    asset_id: AssetId,
+    fallback_width: u32,
+    fallback_height: u32,
+    asset_dir: &Path,
+) -> ImageSource {
+    let placeholder = || ImageSource::empty_placeholder(fallback_width, fallback_height);
+    let Ok(mut artifact) = maio_compiler::load(asset_dir, &asset_id) else {
+        tracing::warn!(id = %asset_id.short_hex(), "could not decode baked image artifact");
+        return placeholder();
+    };
+    if artifact.header.kind != ArtifactKind::Image {
+        tracing::warn!(id = %asset_id.short_hex(), "asset artifact is not an image");
+        return placeholder();
+    }
+    if artifact.header.alpha == AlphaKind::Straight {
+        premultiply_rgba8(&mut artifact.pixels);
+    }
+    ImageSource::try_from_rgba8(
+        artifact.header.width,
+        artifact.header.height,
+        artifact.pixels,
+    )
+    .unwrap_or_else(|| {
+        tracing::warn!(id = %asset_id.short_hex(), "image artifact dimensions do not match its pixels");
+        placeholder()
+    })
+}
+
 #[cfg(debug_assertions)]
 fn dev_load_source(base_dir: &Path, asset_id: AssetId) -> Option<ImageSource> {
     let db = maio::Maiodb::open_workspace(base_dir).ok()?;
@@ -46,12 +82,7 @@ fn dev_load_source(base_dir: &Path, asset_id: AssetId) -> Option<ImageSource> {
 
     let img = image::open(&source_path).ok()?;
     let mut rgba = img.into_rgba8();
-    for pixel in rgba.as_chunks_mut::<4>().0 {
-        let a = pixel[3] as u32;
-        pixel[0] = ((pixel[0] as u32 * a) / 255) as u8;
-        pixel[1] = ((pixel[1] as u32 * a) / 255) as u8;
-        pixel[2] = ((pixel[2] as u32 * a) / 255) as u8;
-    }
+    premultiply_rgba8(rgba.as_mut());
     tracing::info!(id = %asset_id.short_hex(), "dev fast-path loaded source directly");
     Some(ImageSource::from_rgba8(
         rgba.width(),

@@ -28,6 +28,8 @@ pub struct AppEntry {
     pub try_exec: Option<String>,
     /// Whether the entry must be hidden from launchers.
     pub no_display: bool,
+    /// `Hidden=true` in the entry — not an application at all.
+    pub hidden: bool,
     /// Whether the entry runs in a terminal.
     pub run_in_terminal: bool,
     /// Categories (for launcher grouping).
@@ -41,12 +43,13 @@ pub struct AppEntry {
 impl AppEntry {
     /// Whether the entry is launchable (has an Exec and is not hidden).
     pub fn is_launchable(&self) -> bool {
-        !self.exec.is_empty() && !self.no_display
+        !self.exec.is_empty() && !self.no_display && !self.hidden
     }
 
     /// Expands the Exec line's field codes the launcher way: `%%` → `%`,
-    /// `%f/%F/%u/%U` → nothing (we do not offer file arguments here),
-    /// everything else dropped. Returns the argv for the command.
+    /// `%f/%F/%u/%U` → one argv entry per file argument (quoted or not —
+    /// a quoted code still ends its token there), everything else dropped.
+    /// Returns the argv for the command.
     pub fn argv(&self, args: &[String]) -> Vec<String> {
         expand_exec(&self.exec, args)
     }
@@ -92,7 +95,14 @@ pub fn expand_exec(exec: &str, args: &[String]) -> Vec<String> {
             }
             '%' => match chars.next() {
                 Some('%') => current.push('%'),
+                // %f/%F/%u/%U splice file arguments into argv, one entry per
+                // file — the token accumulated so far is flushed first, or a
+                // quoted code (`"--file=%u"`) would splice the args in and
+                // then push the prefix again as a duplicate argument.
                 Some('f') | Some('F') | Some('u') | Some('U') => {
+                    if !current.is_empty() {
+                        argv.push(std::mem::take(&mut current));
+                    }
                     argv.extend(args.iter().cloned());
                 }
                 Some(_) | None => {} // deprecated codes dropped
@@ -119,6 +129,7 @@ pub fn parse(id: &str, path: &std::path::Path, text: &str, locale: &str) -> AppE
     // one that matched: the spec's precedence is localized over plain.
     let mut plain_name: Option<String> = None;
     let mut localized_name: Option<String> = None;
+    let mut localized_score = 0u8;
     for line in text.lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -135,14 +146,22 @@ pub fn parse(id: &str, path: &std::path::Path, text: &str, locale: &str) -> AppE
         match (section.as_str(), key) {
             ("Desktop Entry", "Name") => plain_name = Some(value.to_string()),
             ("Desktop Entry", key) if key.starts_with("Name[") => {
-                if locale_tag(key).is_none_or(|tag| tag == locale) {
-                    localized_name = Some(value.to_string());
+                if let Some(tag) = locale_tag(key) {
+                    // The best matching tag wins: language, then territory,
+                    // then modifier — never byte equality on the raw key
+                    // (`fr-CA` must match `Name[fr_CA]`, `fr` must fall back).
+                    let score = locale_score(tag, locale);
+                    if score > 0 && score > localized_score {
+                        localized_score = score;
+                        localized_name = Some(value.to_string());
+                    }
                 }
             }
             ("Desktop Entry", "Icon") => entry.icon = value.to_string(),
             ("Desktop Entry", "Exec") => entry.exec = value.to_string(),
             ("Desktop Entry", "TryExec") => entry.try_exec = Some(value.to_string()),
             ("Desktop Entry", "NoDisplay") => entry.no_display = value == "true",
+            ("Desktop Entry", "Hidden") => entry.hidden = value == "true",
             ("Desktop Entry", "Terminal") => entry.run_in_terminal = value == "true",
             ("Desktop Entry", "Categories") => {
                 entry.categories = value.split(';').filter(|c| !c.is_empty()).map(String::from).collect();
@@ -182,6 +201,56 @@ fn locale_tag(key: &str) -> Option<&str> {
         .and_then(|rest| rest.strip_suffix(']'))
         .map(|tag| tag.split('.').next().unwrap_or(tag))
 }
+
+/// One tag's (language, territory, modifier), separators normalized
+/// (`fr_CA.UTF-8`, `fr-CA@euro`, `fr` all parse).
+fn locale_parts(tag: &str) -> (Option<&str>, Option<&str>, Option<&str>) {
+    let base = tag.split('.').next().unwrap_or(tag);
+    let (base, modifier) = match base.split_once('@') {
+        Some((b, m)) => (b, Some(m)),
+        None => (base, None),
+    };
+    let (language, territory) = match base.split_once(['_', '-']) {
+        Some((l, t)) if !t.is_empty() => (l, Some(t)),
+        _ => (base, None),
+    };
+    let language = if language.is_empty() { None } else { Some(language) };
+    (language, territory, modifier)
+}
+
+/// How well a `Name[..]` key's tag matches the caller's locale:
+/// 4 = language + territory + modifier, 3 = language + territory,
+/// 2 = language + modifier, 1 = language only, 0 = no match. A key's
+/// territory or modifier must match the locale's exactly; a key without them
+/// matches any locale of the same language (the spec's fallback: `fr`
+/// matches `fr_CA`).
+fn locale_score(tag: &str, locale: &str) -> u8 {
+    let (key_lang, key_territory, key_modifier) = locale_parts(tag);
+    let (lang, locale_territory, locale_modifier) = locale_parts(locale);
+    let Some(key_lang) = key_lang else { return 0 };
+    let Some(lang) = lang else { return 0 };
+    if !key_lang.eq_ignore_ascii_case(lang) {
+        return 0;
+    }
+    if let Some(territory) = key_territory {
+        match locale_territory {
+            Some(mine) if mine.eq_ignore_ascii_case(territory) => {}
+            _ => return 0,
+        }
+    }
+    if let Some(modifier) = key_modifier {
+        if Some(modifier) != locale_modifier {
+            return 0;
+        }
+    }
+    match (key_territory.is_some(), key_modifier.is_some()) {
+        (true, true) => 4,
+        (true, false) => 3,
+        (false, true) => 2,
+        (false, false) => 1,
+    }
+}
+
 
 #[cfg(test)]
 #[path = "entry_tests.rs"]

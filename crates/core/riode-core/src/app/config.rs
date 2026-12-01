@@ -26,7 +26,11 @@ pub struct AppConfig {
     pub(crate) hot_reload_override: Option<bool>,
     pub(crate) hot_reload_runner: Option<Box<dyn BuildRunner>>,
     pub(crate) dev_console: Option<crate::hot_reload::DevConsole>,
+    pub(crate) before_run: Vec<BeforeRunHook>,
 }
+
+/// A hook the runtime invokes once before the first root build.
+pub(crate) type BeforeRunHook = Box<dyn FnOnce(&AppConfig)>;
 
 impl AppConfig {
     pub fn new() -> Self {
@@ -47,6 +51,7 @@ impl AppConfig {
             hot_reload_override: None,
             hot_reload_runner: None,
             dev_console: None,
+            before_run: Vec::new(),
         }
     }
 
@@ -64,6 +69,15 @@ impl AppConfig {
     /// shaping stack themselves (the engine core is font-agnostic).
     pub fn fonts(&self) -> &[Vec<u8>] {
         &self.fonts
+    }
+
+    /// Registers an integration hook to run before application startup begins.
+    ///
+    /// The hook can inspect the complete configuration while keeping domain-specific setup out of
+    /// the core runtime. Hooks append and all are run in registration order.
+    pub fn before_run(mut self, hook: impl FnOnce(&AppConfig) + 'static) -> Self {
+        self.before_run.push(Box::new(hook));
+        self
     }
 
     pub fn size(mut self, w: u32, h: u32) -> Self {

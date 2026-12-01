@@ -2,11 +2,11 @@
 
 use std::rc::Rc;
 
-use crate::anim::transition::Transition;
-use crate::reactive::computed::Computed;
-use crate::reactive::hooks::current_scope;
-use crate::reactive::prop::Prop;
-use crate::reactive::use_transition;
+use super::imports::*;
+use super::transition::Transition;
+
+/// One gated assignment: the gate predicate plus the animated value it drives.
+type GateAssignment = (Rc<dyn Fn() -> bool>, Prop<f32>);
 
 /// Turns a set of gated assignments into one animated current value.
 ///
@@ -25,7 +25,7 @@ use crate::reactive::use_transition;
 pub fn use_gated_transition(
     transition: Transition,
     base: Option<Prop<f32>>,
-    assignments: Vec<(Rc<dyn Fn() -> bool>, Prop<f32>)>,
+    assignments: Vec<GateAssignment>,
     default: f32,
 ) -> Prop<f32> {
     let resolve = move || {

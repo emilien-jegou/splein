@@ -52,6 +52,7 @@ pub fn use_display_at(
         move |event: &DisplayEvent| display.handle(event)
     };
     bridge.on_event(apply);
+    riode_toolkit_common::pump::register(&runtime, Rc::new(move || bridge.pump()));
     let suffix = led_suffix.to_string();
     thread::Builder::new()
         .name("riode-display".into())

@@ -12,6 +12,8 @@ riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
 zbus = { version = "5", features = ["p2p"] }
 tracing = { workspace = true }
 thiserror = { workspace = true }
+async-io = "2"
+futures-lite = "2"
 
 [lints]
 workspace = true

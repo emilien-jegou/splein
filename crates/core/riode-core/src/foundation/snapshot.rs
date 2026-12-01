@@ -25,11 +25,10 @@ use super::geometry::{Point, ResolvedRect};
 /// Only elements that asked to be here are written, so the cost is proportional to the number of
 /// elements doing geometry rather than to the size of the tree.
 ///
-/// Keys are raw arena indices rather than node ids: this sits in the foundation vocabulary so a
-/// handle can be built without the handle itself needing to know what a node is.
+/// Keys are packed generational node ids, so a recycled arena slot cannot alias an old handle.
 #[derive(Clone, Default)]
 pub struct GeometrySnapshot {
-    boxes: Rc<RefCell<HashMap<u32, MeasuredElement>>>,
+    boxes: Rc<RefCell<HashMap<u64, MeasuredElement>>>,
 }
 
 /// One element's measurement: its own box, and the boxes of its children in child order.
@@ -61,18 +60,18 @@ impl GeometrySnapshot {
     }
 
     /// Records where an element landed, and where its children landed.
-    pub fn put(&self, index: u32, measured: MeasuredElement) {
-        self.boxes.borrow_mut().insert(index, measured);
+    pub fn put(&self, node: u64, measured: MeasuredElement) {
+        self.boxes.borrow_mut().insert(node, measured);
     }
 
-    /// Index-keyed access used by the arena, which knows nodes by id rather than by raw index.
+    /// Generational-id access used by retained node handles.
     /// Where an element landed, or `None` if it was not measured this frame.
     ///
     /// Distinguishing "at the origin" from "no idea" matters: a client measuring a delta against
     /// a default-constructed rect would animate a long way out of nowhere the first time an
     /// element appeared.
-    pub fn get(&self, index: u32) -> Option<ResolvedRect> {
-        self.boxes.borrow().get(&index).map(|m| m.rect)
+    pub fn get(&self, node: u64) -> Option<ResolvedRect> {
+        self.boxes.borrow().get(&node).map(|m| m.rect)
     }
 
     /// The boxes of an element's children this frame, in child order.
@@ -89,16 +88,16 @@ impl GeometrySnapshot {
     /// copying instead would cost one clone per row, per drag step.
     pub fn with_children<R>(
         &self,
-        index: u32,
+        node: u64,
         read: impl FnOnce(&[ResolvedRect]) -> R,
     ) -> Option<R> {
         let boxes = self.boxes.borrow();
-        boxes.get(&index).map(|m| read(&m.children))
+        boxes.get(&node).map(|m| read(&m.children))
     }
 
     /// Top-left of an element in window coordinates.
-    pub fn position(&self, index: u32) -> Option<Point> {
-        self.get(index).map(|r| Point::new(r.x, r.y))
+    pub fn position(&self, node: u64) -> Option<Point> {
+        self.get(node).map(|r| Point::new(r.x, r.y))
     }
 
     /// Number of elements measured this frame. Diagnostics and tests only.
@@ -109,5 +108,36 @@ impl GeometrySnapshot {
     /// Whether nothing was measured this frame.
     pub fn is_empty(&self) -> bool {
         self.boxes.borrow().is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GeometrySnapshot, MeasuredElement};
+    use super::super::geometry::ResolvedRect;
+    use super::super::super::tree::NodeId;
+
+    #[test]
+    fn a_recycled_index_does_not_alias_the_previous_generation() {
+        let snapshot = GeometrySnapshot::new();
+        let old = NodeId::new(4, 1).packed();
+        let recycled = NodeId::new(4, 2).packed();
+        snapshot.put(
+            old,
+            MeasuredElement {
+                rect: ResolvedRect::new(10.0, 0.0, 1.0, 1.0),
+                ..Default::default()
+            },
+        );
+        snapshot.put(
+            recycled,
+            MeasuredElement {
+                rect: ResolvedRect::new(20.0, 0.0, 1.0, 1.0),
+                ..Default::default()
+            },
+        );
+
+        assert_eq!(snapshot.get(old).unwrap().x, 10.0);
+        assert_eq!(snapshot.get(recycled).unwrap().x, 20.0);
     }
 }

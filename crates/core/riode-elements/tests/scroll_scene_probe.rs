@@ -35,7 +35,7 @@ fn ink() -> Color {
 }
 
 fn row(index: usize) -> Element {
-    let bg: Chain = Chain::empty();
+    let _bg: Chain = Chain::empty();
     group()
         .w(Size::Fill)
         .h(ROW_H)
@@ -59,7 +59,7 @@ fn build_page(offset: &Signal<f32>) -> Element {
     let scroller = ScrollViewProps::builder()
         .width(Size::Fill)
         .height(Size::Fill)
-        .offset(offset.clone())
+        .offset(*offset)
         .thumb_fill(Chain::empty())
         .children(vec![content.into_element()])
         .build();
@@ -151,7 +151,7 @@ fn scroll_rows_stay_in_scene() {
         offset.set(s);
         engine.advance(1.0 / 60.0);
         engine.frame();
-        let (bg, glyphs) = rows_present(&engine, s);
+        let (_bg, glyphs) = rows_present(&engine, s);
         // Expectations after de-coupling the probe from riode-primitives: the
         // rows carry empty surfaces (no DrawSurface stamp — that is the
         // raster probe's business, in the wgpu crate, against hand-built

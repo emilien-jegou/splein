@@ -9,10 +9,10 @@ macro_rules! line_height_property {
             numeric_unit {
                 $property,
                 "Use a multiplier or a pixel value.",
-                ::riode::text::LineHeight::Multiple,
+                ::riode_elements::text::LineHeight::Multiple,
                 1.0,
-                "%" => ::riode::text::LineHeight::Multiple, 0.01,
-                "px" => ::riode::text::LineHeight::Absolute, 1.0,
+                "%" => ::riode_elements::text::LineHeight::Multiple, 0.01,
+                "px" => ::riode_elements::text::LineHeight::Absolute, 1.0,
             }
         );
     };
@@ -23,14 +23,14 @@ crate::__riode_define_prop_macro!(
     enum {
         "align",
         "Use `start`/`left`, `center`, `end`/`right`, or `justify`.",
-        "start" => ::riode::text::TextAlign::Start,
-        "left" => ::riode::text::TextAlign::Start,
-        "center" => ::riode::text::TextAlign::Center,
-        "middle" => ::riode::text::TextAlign::Center,
-        "end" => ::riode::text::TextAlign::End,
-        "right" => ::riode::text::TextAlign::End,
-        "justify" => ::riode::text::TextAlign::Justify,
-        "justified" => ::riode::text::TextAlign::Justify,
+        "start" => ::riode_elements::text::TextAlign::Start,
+        "left" => ::riode_elements::text::TextAlign::Start,
+        "center" => ::riode_elements::text::TextAlign::Center,
+        "middle" => ::riode_elements::text::TextAlign::Center,
+        "end" => ::riode_elements::text::TextAlign::End,
+        "right" => ::riode_elements::text::TextAlign::End,
+        "justify" => ::riode_elements::text::TextAlign::Justify,
+        "justified" => ::riode_elements::text::TextAlign::Justify,
     }
 );
 
@@ -39,13 +39,13 @@ crate::__riode_define_prop_macro!(
     enum {
         "wrap",
         "Use `wrap`, `nowrap`, or `balance`.",
-        "wrap" => ::riode::text::TextWrap::Wrap,
-        "normal" => ::riode::text::TextWrap::Wrap,
-        "prewrap" => ::riode::text::TextWrap::Wrap,
-        "nowrap" => ::riode::text::TextWrap::NoWrap,
-        "no" => ::riode::text::TextWrap::NoWrap,
-        "none" => ::riode::text::TextWrap::NoWrap,
-        "balance" => ::riode::text::TextWrap::Balance,
+        "wrap" => ::riode_elements::text::TextWrap::Wrap,
+        "normal" => ::riode_elements::text::TextWrap::Wrap,
+        "prewrap" => ::riode_elements::text::TextWrap::Wrap,
+        "nowrap" => ::riode_elements::text::TextWrap::NoWrap,
+        "no" => ::riode_elements::text::TextWrap::NoWrap,
+        "none" => ::riode_elements::text::TextWrap::NoWrap,
+        "balance" => ::riode_elements::text::TextWrap::Balance,
     }
 );
 
@@ -54,8 +54,8 @@ crate::__riode_define_prop_macro!(
     enum {
         "overflow",
         "Use `clip` or `ellipsis`.",
-        "clip" => ::riode::text::TextOverflow::Clip,
-        "ellipsis" => ::riode::text::TextOverflow::Ellipsis,
+        "clip" => ::riode_elements::text::TextOverflow::Clip,
+        "ellipsis" => ::riode_elements::text::TextOverflow::Ellipsis,
     }
 );
 
@@ -64,11 +64,11 @@ crate::__riode_define_prop_macro!(
     flags {
         "decoration",
         "Use `none`, `underline`, `line-through`, or `overline`.",
-        ::riode::text::TextDecoration::NONE,
-        "underline" => ::riode::text::TextDecoration::UNDERLINE,
-        "line-through" => ::riode::text::TextDecoration::LINE_THROUGH,
-        "strike" => ::riode::text::TextDecoration::LINE_THROUGH,
-        "overline" => ::riode::text::TextDecoration::OVERLINE,
+        ::riode_elements::text::TextDecoration::NONE,
+        "underline" => ::riode_elements::text::TextDecoration::UNDERLINE,
+        "line-through" => ::riode_elements::text::TextDecoration::LINE_THROUGH,
+        "strike" => ::riode_elements::text::TextDecoration::LINE_THROUGH,
+        "overline" => ::riode_elements::text::TextDecoration::OVERLINE,
     }
 );
 
@@ -140,10 +140,10 @@ crate::__riode_define_prop_macro!(
     numeric_unit {
         "ls",
         "Use pixels, or `em` for a gap that scales with the type size.",
-        ::riode::text::LetterSpacing::Px,
+        ::riode_elements::text::LetterSpacing::Px,
         1.0,
-        "em" => ::riode::text::LetterSpacing::Em, 1.0,
-        "px" => ::riode::text::LetterSpacing::Px, 1.0,
+        "em" => ::riode_elements::text::LetterSpacing::Em, 1.0,
+        "px" => ::riode_elements::text::LetterSpacing::Px, 1.0,
     }
 );
 
@@ -173,10 +173,10 @@ mod tests {
 
     /// The four grammars, lowered the way `view!` lowers them.
     ///
-    /// The macros are in textual scope here, which is also the only place they can be called: their
-    /// bodies expand to `::riode::…` paths, and an integration test of this crate has no such crate
-    /// to resolve (`extern crate self as riode` is a crate-local alias). A downstream view is where
-    /// they run in earnest, as `text::syntax::ls::__prop!`.
+    /// The macros are in textual scope here because they are private parser
+    /// implementations. Their procedural expansion resolves core paths from
+    /// this crate's direct `riode-core` dependency; downstream views exercise
+    /// the public `text::syntax::ls::__prop!` entry point.
     #[test]
     fn the_literal_grammars_lower_to_the_axes() {
         assert_eq!(

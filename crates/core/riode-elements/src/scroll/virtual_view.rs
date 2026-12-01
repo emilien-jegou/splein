@@ -9,7 +9,6 @@ use super::motion::ScrollMotion;
 use super::thumb::ThumbArgs;
 use super::view::{install_clamp, viewport_frame, ClampArgs, ScrollSignals};
 use super::*;
-use crate::g;
 use crate::group::ChildSegment;
 use crate::view;
 use riode_core::dsl::element::Element;

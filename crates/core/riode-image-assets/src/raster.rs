@@ -1,10 +1,12 @@
 // Responsibility: In-memory image decoding, Lanczos3/Triangle resampling, and RGBA8 pixel packing.
 
+use super::pixels::premultiply_rgba8;
 use image::imageops::FilterType;
 use maio_compiler::{ProcessedOutput, ProcessorError, TaskProcessor};
 use riode_elements_tasks::ImageTask;
 use maio_core::AssetTask;
 
+/// Compiler task processor for resizing raster images and packing premultiplied RGBA8 pixels.
 #[derive(Default, Clone)]
 pub struct ImageProcessor;
 
@@ -36,12 +38,7 @@ impl TaskProcessor for ImageProcessor {
         };
 
         let mut rgba = resized.into_rgba8();
-        for pixel in rgba.as_chunks_mut::<4>().0 {
-            let a = pixel[3] as u32;
-            pixel[0] = ((pixel[0] as u32 * a) / 255) as u8;
-            pixel[1] = ((pixel[1] as u32 * a) / 255) as u8;
-            pixel[2] = ((pixel[2] as u32 * a) / 255) as u8;
-        }
+        premultiply_rgba8(rgba.as_mut());
 
         Ok(ProcessedOutput {
             width: pw,

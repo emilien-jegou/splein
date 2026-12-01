@@ -16,6 +16,7 @@ pub struct Bluetooth {
     devices: Signal<Vec<BtDevice>>,
     adapters: Signal<Vec<BtAdapter>>,
     availability: Availability,
+    objects: Option<ObjectManager>,
 }
 
 /// Backend events, applied on the reactive thread via [`Bluetooth::handle`].
@@ -32,6 +33,7 @@ impl Bluetooth {
             devices: Signal::new(Rc::clone(&runtime), Vec::new()),
             adapters: Signal::new(Rc::clone(&runtime), Vec::new()),
             availability: Availability::new(runtime),
+            objects: None,
         }
     }
 
@@ -55,7 +57,9 @@ impl Bluetooth {
 
     /// Whether the backing service is present and synced.
     pub fn availability(&self) -> Availability {
-        self.availability.clone()
+        self.objects
+            .as_ref()
+            .map_or_else(|| self.availability.clone(), ObjectManager::availability)
     }
 
     /// Applies one backend event. Runs on the reactive thread (bridge pump).
@@ -77,11 +81,12 @@ impl Bluetooth {
 /// ride `PropertiesChanged` per object — the object-manager watch handles
 /// both since the `PropertiesChanged` collector landed.
 pub fn use_bluetooth(runtime: Rc<RefCell<ReactiveRuntime>>) -> Bluetooth {
-    let bluetooth = Bluetooth::new(Rc::clone(&runtime));
+    let mut bluetooth = Bluetooth::new(Rc::clone(&runtime));
     match riode_toolkit_dbus::DBusConnection::connect(riode_toolkit_dbus::BusKind::System) {
         Ok(conn) => {
             let objects =
                 ObjectManager::subscribe_conn(runtime.clone(), &conn, "org.bluez", "/");
+            bluetooth.objects = Some(objects.clone());
             // The object map is the source of truth: re-derive on every
             // InterfacesAdded/Removed/PropertiesChanged so a device pairing
             // after startup still lands in the head.
@@ -155,6 +160,20 @@ mod tests {
         assert!(bt.devices().get().is_empty());
         assert!(bt.adapters().get().is_empty());
         assert!(!bt.availability().available().get());
+    }
+
+    #[test]
+    fn live_availability_comes_from_the_object_manager_sync() {
+        let rt = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        let _ambient = ambient_guard(&rt);
+        let mut bt = Bluetooth::new(Rc::clone(&rt));
+        let objects = ObjectManager::detached(Rc::clone(&rt));
+        bt.objects = Some(objects.clone());
+
+        objects.handle(&riode_toolkit_dbus::ObjectEvent::Sync(Default::default()));
+
+        assert!(bt.availability().available().get());
+        assert!(bt.availability().ready().get());
     }
 }
 

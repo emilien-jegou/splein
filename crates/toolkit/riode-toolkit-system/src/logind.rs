@@ -3,7 +3,7 @@
 use crate::session::{LoginSession, MANAGER_INTERFACE, MANAGER_PATH};
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use riode_toolkit_common::{Availability, BridgeSender};
-use riode_toolkit_dbus::DBusConnection;
+use riode_toolkit_dbus::{DBusConnection, PropertyGroup};
 use std::cell::RefCell;
 use std::rc::Rc;
 use zbus::zvariant::OwnedObjectPath;
@@ -97,7 +97,7 @@ impl Logind {
                     ),
                     None => LoginSession::new(
                         Rc::clone(&self.runtime),
-                        riode_toolkit_dbus::PropertyGroup::detached(Rc::clone(&self.runtime)),
+                        PropertyGroup::detached(Rc::clone(&self.runtime)),
                         id.clone(),
                         path.clone(),
                     ),
@@ -108,10 +108,25 @@ impl Logind {
             }
             LogindEvent::SessionRemoved(id, _) => {
                 self.addresses.update(|list| list.retain(|(i, _)| i != id));
+                // Dispose before dropping: the collector would otherwise
+                // block on a dead path forever (one thread + one match rule
+                // per session). Dispose lands outside the update closure —
+                // it emits signals, which re-enter the runtime.
+                let gone: Vec<PropertyGroup> = self
+                    .sessions
+                    .get()
+                    .iter()
+                    .filter(|session| session.id() == id)
+                    .map(|session| session.group().clone())
+                    .collect();
                 self.sessions
                     .update(|list| list.retain(|session| session.id() != id));
+                for group in gone {
+                    group.dispose();
+                }
             }
             LogindEvent::InitialSessions(pairs) => {
+                self.availability.set_available(true);
                 for (id, path) in pairs {
                     self.handle(&LogindEvent::SessionNew(id.clone(), path.clone()));
                 }

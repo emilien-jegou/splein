@@ -56,7 +56,7 @@ pub fn hit_chain(arena: &TreeArena, root: NodeId, point: Point) -> Vec<HitNode> 
 /// actually visible beneath it.
 #[inline]
 fn contains_clipped(bounds: &ResolvedRect, clip: Option<ResolvedRect>, point: Point) -> bool {
-    if !bounds.contains(point) {
+    if bounds.is_empty() || !bounds.contains(point) {
         return false;
     }
     clip.is_none_or(|c| c.contains(point))
@@ -93,7 +93,7 @@ fn node_bounds(
     let bounds = node.compute_visual_bounds(&child_tx, active_clip);
     let axes = node.style.clip;
     let next_clip = if axes.any() {
-        let box_rect = ResolvedRect::new(child_tx.tx, child_tx.ty, painted.width, painted.height);
+        let box_rect = node.compute_layout_bounds(&child_tx);
         // A clip that cuts one axis must stay reachable on the other: hit testing reads the same
         // axes the scissor does, or a shadow escaping a horizontally-clipped strip would be drawn
         // and not clickable.
@@ -111,20 +111,26 @@ fn child_layers(arena: &TreeArena, id: NodeId) -> ChildLayers {
     let mut above = Vec::new();
     let mut below = Vec::new();
     let mut flow = Vec::new();
+    let isolate = arena.get(id).style.isolate_children;
     for child_id in arena.each_child(id) {
-        if !arena.get(child_id).creates_stacking_context() {
+        let child = arena.get(child_id);
+        if !(child.creates_stacking_context()
+            || isolate
+            || child.style.clip.any()
+            || child.style.is_absolute)
+        {
             flow.push(child_id);
             continue;
         }
-        match arena.get(child_id).paint_layer() {
+        match child.paint_layer() {
             PaintLayer::Above(z) => above.push((z, child_id)),
             PaintLayer::Below(z) => below.push((z, child_id)),
         }
     }
     above.reverse();
-    above.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
+    above.sort_by_key(|a| std::cmp::Reverse(a.0));
     below.reverse();
-    below.sort_unstable_by_key(|a| std::cmp::Reverse(a.0));
+    below.sort_by_key(|a| std::cmp::Reverse(a.0));
     ChildLayers { above, below, flow }
 }
 
@@ -235,3 +241,7 @@ pub fn top_key(arena: &TreeArena, root: NodeId, point: Point) -> Option<crate::f
         .into_iter()
         .find_map(|hit| arena.get(hit.id).key.clone())
 }
+
+#[cfg(test)]
+#[path = "hit_tests.rs"]
+mod tests;

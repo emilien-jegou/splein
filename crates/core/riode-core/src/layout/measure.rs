@@ -1,6 +1,6 @@
-// Single responsibility: Intrinsic sizing, content-leaf measurement, and desired dimension derivation.
+// Single responsibility: Intrinsic sizing and content-leaf measurement.
 
-use crate::foundation::{Constraints, DesiredSize, IntrinsicSize, LayoutPresence, Size};
+use crate::foundation::{Constraints, IntrinsicSize, Size};
 use crate::layout::group_measure::measure_group_intrinsic;
 use crate::tree::kind::MeasureCtx;
 use crate::tree::NodeId;
@@ -41,10 +41,25 @@ pub fn compute_intrinsic(
 ) -> IntrinsicSize {
     let style = arena.get(node_id).style.clone();
     if let (Size::Fixed(w), Size::Fixed(h)) = (style.width, style.height) {
-        return IntrinsicSize {
-            width: w,
-            height: h,
+        let safe = |value: f32| {
+            if value.is_finite() {
+                value.max(0.0)
+            } else {
+                0.0
+            }
         };
+        let pad = style.padding;
+        let intrinsic = IntrinsicSize {
+            width: safe(w) + pad.horizontal(),
+            height: safe(h) + pad.vertical(),
+        };
+        arena
+            .get_mut(node_id)
+            .state
+            .core
+            .cache
+            .store_intrinsic(constraints, for_height, intrinsic);
+        return intrinsic;
     }
 
     if let Some(cached) = arena
@@ -125,10 +140,13 @@ fn measure_intrinsic_uncached(
     );
 
     let pad = style.padding;
-    let intrinsic = IntrinsicSize {
+    let mut intrinsic = IntrinsicSize {
         width: raw.width + pad.horizontal(),
         height: raw.height + pad.vertical(),
     };
+    if let Some(height) = aspect_fit_height(&style, constraints) {
+        intrinsic.height = height.min(constraints.max_height);
+    }
     node.state
         .core
         .cache
@@ -155,86 +173,23 @@ pub(crate) fn aspect_fit_height(
     Some(w / ratio)
 }
 
-pub fn refit_leaf_to_width(arena: &mut TreeArena, id: NodeId, width: f32, resize_window: bool) {
-    let style = arena.get(id).style.clone();
-    if !arena.get(id).kind.is_leaf() {
-        return;
-    }
-    let node = arena.get_mut(id);
-    let kind = &node.kind;
-    let state = &mut node.state;
-    if let Some(primitive) = kind.primitive() {
-        primitive.refit_to_width(&style, state, width, resize_window);
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tree::NodeStyle;
 
-pub fn compute_child_desired(
-    arena: &mut TreeArena,
-    child_id: NodeId,
-    constraints: Constraints,
-    parent_width: Option<f32>,
-    parent_height: Option<f32>,
-) -> DesiredSize {
-    compute_child_desired_inner(
-        arena,
-        child_id,
-        constraints,
-        (parent_width, parent_height),
-        false,
-    )
-}
-
-pub(crate) fn compute_child_desired_for_height(
-    arena: &mut TreeArena,
-    child_id: NodeId,
-    constraints: Constraints,
-    parent_width: Option<f32>,
-    parent_height: Option<f32>,
-) -> DesiredSize {
-    compute_child_desired_inner(
-        arena,
-        child_id,
-        constraints,
-        (parent_width, parent_height),
-        true,
-    )
-}
-
-fn compute_child_desired_inner(
-    arena: &mut TreeArena,
-    child_id: NodeId,
-    constraints: Constraints,
-    parent: (Option<f32>, Option<f32>),
-    for_height: bool,
-) -> DesiredSize {
-    let (parent_width, parent_height) = parent;
-    if arena.get(child_id).state.core.presence == LayoutPresence::Absent {
-        return DesiredSize {
-            width: 0.0,
-            height: 0.0,
+    #[test]
+    fn aspect_fit_height_derives_leaf_height_from_fixed_width() {
+        let style = NodeStyle {
+            width: Size::Fixed(320.0),
+            height: Size::Fit,
+            aspect_ratio: Some(2.0),
+            ..NodeStyle::default()
         };
-    }
 
-    let node = arena.get(child_id);
-    let (w_size, h_size) = (node.style.width, node.style.height);
-    let flex = node.style.flex();
-
-    let needs_intrinsic_w = w_size.is_fit();
-    let needs_intrinsic_h = h_size.is_fit();
-
-    let intrinsic = if needs_intrinsic_w || needs_intrinsic_h {
-        compute_intrinsic(arena, child_id, constraints, for_height)
-    } else {
-        IntrinsicSize {
-            width: 0.0,
-            height: 0.0,
-        }
-    };
-
-    // The bounds clamp the *desire*, so the parent distributes against the size the box will
-    // actually have, rather than splitting space for a box that then quietly resizes itself.
-    DesiredSize {
-        width: flex.clamp_width(resolve_desired_dimension(w_size, intrinsic.width, parent_width)),
-        height: flex.clamp_height(resolve_desired_dimension(h_size, intrinsic.height, parent_height)),
+        assert_eq!(
+            aspect_fit_height(&style, Constraints::UNCONSTRAINED),
+            Some(160.0)
+        );
     }
 }

@@ -8,47 +8,7 @@ use riode_toolkit_common::{pump, use_runtime, Availability, Bridge};
 use tracing::instrument;
 
 use crate::daemon::{DaemonCommand, NotificationsIface};
-
-/// Headward events from the wire daemon, applied by [`NotificationServer::apply`].
-#[derive(Clone)]
-#[allow(clippy::large_enum_variant)] // the notification is the event's payload
-pub enum ServerEvent {
-    /// A client's `Notify` landed (id already assigned, replace resolved at the head).
-    Notify {
-        id: u32,
-        notification: crate::notification::Notification,
-    },
-    /// A client asked to close `id`.
-    Closed {
-        id: u32,
-    },
-}
-
-/// Capabilities, set before any client connects (the spec rule).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ServerCapabilities {
-    pub body_markup: bool,
-    pub actions: bool,
-    pub inline_reply: bool,
-    pub image: bool,
-}
-
-impl ServerCapabilities {
-    /// The spec capability strings these advertise.
-    pub fn wire(&self) -> Vec<String> {
-        let mut caps = vec!["actions".to_string(), "body".to_string(), "icon-static".to_string()];
-        if self.body_markup {
-            caps.push("body-markup".to_string());
-        }
-        if self.inline_reply {
-            caps.push("inline-reply".to_string());
-        }
-        if self.image {
-            caps.push("icon-multi".to_string());
-        }
-        caps
-    }
-}
+use crate::types::{ServerCapabilities, ServerEvent};
 
 /// The daemon-side server: capabilities, incoming notifications, the tracked
 /// model, and the verbs the shell uses to close/expire/answer.
@@ -87,8 +47,9 @@ impl NotificationServer {
         self.capabilities
     }
 
-    /// Incoming notifications, untracked — the banner/OSD subscription. The
-    /// shell reacts; nothing here re-renders until it reads a signal.
+    /// Recent incoming notifications, untracked, capped at 128 entries — the
+    /// banner/OSD history. The shell reacts; nothing here re-renders until it
+    /// reads a signal.
     pub fn incoming(&self) -> Signal<Vec<crate::notification::Notification>> {
         self.incoming
     }
@@ -106,7 +67,13 @@ impl NotificationServer {
     /// A notification arrived: append to both models, replacing any tracked
     /// notification with the same id (the spec's `replaces_id` semantics).
     pub fn incoming_notification(&self, notification: crate::notification::Notification) {
-        self.incoming.update(|incoming| incoming.push(notification.clone()));
+        const INCOMING_LIMIT: usize = 128;
+        self.incoming.update(|incoming| {
+            incoming.push(notification.clone());
+            if incoming.len() > INCOMING_LIMIT {
+                incoming.drain(..incoming.len() - INCOMING_LIMIT);
+            }
+        });
         self.tracked
             .update(|tracked| tracked.retain(|n| n.id() != notification.id()));
         self.tracked.update(|tracked| tracked.push(notification));
@@ -116,10 +83,15 @@ impl NotificationServer {
     /// tracked model and tell the client (`NotificationClosed`).
     #[instrument(skip_all, fields(id = id))]
     pub fn close_notification(&self, id: u32, reason: crate::types::CloseReason) {
+        let mut was_tracked = false;
         self.tracked.update(|tracked| {
+            let old_len = tracked.len();
             tracked.retain(|notification| notification.id() != id);
+            was_tracked = tracked.len() != old_len;
         });
-        self.emit_closed(id, reason);
+        if was_tracked {
+            self.emit_closed(id, reason);
+        }
     }
 
     /// Applies one headward event from the wire daemon. Runs on the reactive
@@ -130,11 +102,17 @@ impl NotificationServer {
                 self.incoming_notification(notification.clone())
             }
             ServerEvent::Closed { id } => {
-                self.tracked
-                    .update(|tracked| tracked.retain(|notification| notification.id() != *id));
+                let mut was_tracked = false;
+                self.tracked.update(|tracked| {
+                    let old_len = tracked.len();
+                    tracked.retain(|notification| notification.id() != *id);
+                    was_tracked = tracked.len() != old_len;
+                });
                 // Spec: the daemon answers CloseNotification by emitting
-                // NotificationClosed for that id.
-                self.emit_closed(*id, crate::types::CloseReason::ClosedByCall);
+                // NotificationClosed only when a live id was actually closed.
+                if was_tracked {
+                    self.emit_closed(*id, crate::types::CloseReason::ClosedByCall);
+                }
             }
         }
     }
@@ -275,6 +253,44 @@ mod tests {
                 .expect("lock")
                 .wire()
                 .contains(&"body-markup".to_string()));
+        })
+    }
+
+    #[test]
+    fn advertised_capabilities_match_enabled_features() {
+        let caps = ServerCapabilities::default().wire();
+        assert!(caps.contains(&"body".to_string()));
+        assert!(!caps.contains(&"actions".to_string()));
+        assert!(!caps.contains(&"icon-static".to_string()));
+
+        let caps = ServerCapabilities {
+            actions: true,
+            image: true,
+            ..Default::default()
+        }
+        .wire();
+        assert!(caps.contains(&"actions".to_string()));
+        assert!(caps.contains(&"icon-static".to_string()));
+    }
+
+    #[test]
+    fn incoming_history_is_bounded() {
+        with_head(|server| {
+            for id in 0..256 {
+                server.incoming_notification(sample(id));
+            }
+            assert_eq!(server.incoming().get().len(), 128);
+            assert_eq!(server.incoming().get()[0].id(), 128);
+        })
+    }
+
+    #[test]
+    fn unknown_close_does_not_emit_closed_signal() {
+        with_head(|server| {
+            let (sender, receiver) = std::sync::mpsc::channel();
+            *server.commands.lock().expect("commands lock") = Some(sender);
+            server.apply(&ServerEvent::Closed { id: 99 });
+            assert!(receiver.try_recv().is_err());
         })
     }
 }

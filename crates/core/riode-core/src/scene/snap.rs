@@ -22,7 +22,7 @@ fn quantize_nths(pos: f32, quanta: f32) -> (i32, u8) {
     let mut q = ((pos - base) * quanta).round() as i32;
     let mut b = base as i32;
     if q >= quanta as i32 {
-        b += 1;
+        b = b.saturating_add(1);
         q = 0;
     }
     (b, q.max(0) as u8)
@@ -61,4 +61,15 @@ pub fn integerize_damage(rect: &ResolvedRect) -> ResolvedRect {
         (rect.right().ceil() - x0).max(0.0),
         (rect.bottom().ceil() - y0).max(0.0),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quantization_saturates_for_extreme_positions() {
+        assert_eq!(quantize_quarter(f32::MAX), (i32::MAX, 0));
+        assert_eq!(quantize_quarter(f32::MIN), (i32::MIN, 0));
+    }
 }

@@ -238,7 +238,7 @@ macro_rules! glass_shorthand {
         $crate::glass_shorthand!(@fields [$builder.$setting($value as f32)] $($rest)*)
     };
     ($($fields:tt)*) => {
-        ::riode::reactive::prop::Prop::Static(
+        $crate::__private::Prop::Static(
             $crate::glass_shorthand!(@fields [$crate::primitives::glass::Glass::builder()] $($fields)* , @done)
         )
     };

@@ -3,6 +3,7 @@
 #![allow(clippy::redundant_pub_crate)] // modules are intentionally private; items are crate-internal
 
 mod baseline;
+mod dependency;
 pub mod cli;
 mod clippy;
 mod config;
@@ -11,7 +12,7 @@ mod policy;
 
 use std::path::Path;
 
-pub use config::Config;
+pub use config::{Config, ForbiddenManifestDependency};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Action {

@@ -2,19 +2,20 @@
 
 use riode_toolkit_dbus::ManagedObject;
 use crate::settings::SavedProfile;
-use crate::types::{Connectivity, FailReason, WifiSecurity};
+use crate::types::{Connectivity, FailReason};
 use crate::wired::WiredDevice;
+use crate::nm_calls::{connection_dict, device_for_ap, with_manager};
 use crate::wifi::{WifiDevice, WifiNetwork};
 use riode_core::reactive::Computed;
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::Signal;
-use riode_toolkit_common::Availability;
+use riode_toolkit_common::{Availability, BridgeSender};
 use riode_toolkit_dbus::{DBusConnection, ObjectManager, PropertyGroup};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-const NM: &str = "org.freedesktop.NetworkManager";
-const WIFI: &str = "org.freedesktop.NetworkManager.Device.Wireless";
+pub(super) const NM: &str = "org.freedesktop.NetworkManager";
+pub(super) const WIFI: &str = "org.freedesktop.NetworkManager.Device.Wireless";
 const WIRED: &str = "org.freedesktop.NetworkManager.Device.Wired";
 
 /// Backend events beyond the manager/objects subscriptions.
@@ -33,7 +34,8 @@ pub struct Network {
     objects: ObjectManager,
     last_failure: Signal<Option<FailReason>>,
     saved: Signal<Vec<SavedProfile>>,
-    availability: Availability,
+    settings_connection: Option<DBusConnection>,
+    settings_sender: Option<BridgeSender<NetworkEvent>>,
 }
 
 impl Network {
@@ -44,12 +46,14 @@ impl Network {
             objects: ObjectManager::detached(Rc::clone(&runtime)),
             last_failure: Signal::new(Rc::clone(&runtime), None),
             saved: Signal::new(Rc::clone(&runtime), Vec::new()),
-            availability: Availability::new(runtime),
+            settings_connection: None,
+            settings_sender: None,
         }
     }
 
     /// Subscribes the manager properties and the object tree over `conn`.
     pub fn on_connection(mut self, conn: &DBusConnection) -> Self {
+        self.settings_connection = Some(conn.clone());
         let runtime = self.last_failure.runtime();
         self.manager = PropertyGroup::subscribe_conn(
             Rc::clone(&runtime),
@@ -79,7 +83,7 @@ impl Network {
 
     /// Whether the backing service is present and synced.
     pub fn availability(&self) -> Availability {
-        self.availability.clone()
+        self.manager.availability()
     }
 
     /// The connectivity verdict (NM checks it; `check_connectivity` forces a
@@ -148,7 +152,20 @@ impl Network {
 
     /// Deletes a saved profile; the refreshed list lands through the bridge.
     pub fn forget(&self, profile: &SavedProfile) {
-        crate::settings::forget(profile.path.clone());
+        match (&self.settings_connection, &self.settings_sender) {
+            (Some(conn), Some(sender)) => {
+                crate::settings::forget(conn.clone(), profile.path.clone(), sender.clone());
+            }
+            _ => tracing::warn!(
+                target: "riode::toolkit",
+                "forget: NetworkManager settings are not connected"
+            ),
+        }
+    }
+
+    pub(crate) fn settings_events(mut self, sender: BridgeSender<NetworkEvent>) -> Self {
+        self.settings_sender = Some(sender);
+        self
     }
 
     /// Applies one backend event. Runs on the reactive thread (bridge pump).
@@ -210,13 +227,18 @@ impl Network {
     fn activate(&self, network: &WifiNetwork, psk: Option<String>) {
         let ap_path = network.path().to_string();
         let ssid = network.name().get();
-        let device_path = device_for_ap(&self.objects, &ap_path);
+        let Some(device_path) = device_for_ap(&self.objects, &ap_path) else {
+            tracing::warn!(target: "riode::toolkit", "connect: no wifi device lists AP {ap_path}");
+            self.handle(&NetworkEvent::Failed(FailReason::Unknown));
+            return;
+        };
         let security = network.security().get();
         with_manager(move |proxy| {
             let (Ok(device_path), Ok(ap_path)) = (
                 zbus::zvariant::OwnedObjectPath::try_from(device_path.as_str()),
                 zbus::zvariant::OwnedObjectPath::try_from(ap_path.as_str()),
             ) else {
+                tracing::warn!(target: "riode::toolkit", "connect: invalid device or AP object path");
                 return;
             };
             let settings = connection_dict(&security, &ssid, psk.as_deref());
@@ -230,71 +252,33 @@ impl Network {
     }
 }
 
-/// The wifi device that lists `ap` among its access points, or "" (the call
-/// will fail loudly enough).
-fn device_for_ap(objects: &ObjectManager, ap: &str) -> String {
-    let map = objects.objects().get();
-    for (path, interfaces) in &map {
-        let Some(wifi) = interfaces.get(WIFI) else { continue };
-        let listed: Option<Vec<String>> =
-            wifi.get("AccessPoints").and_then(|value| value.clone().try_into().ok());
-        if listed.is_some_and(|paths| paths.iter().any(|p| p == ap)) {
-            return path.to_string();
-        }
-    }
-    String::new()
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use riode_core::reactive::ambient_guard;
+    use riode_toolkit_dbus::ObjectEvent;
+    use std::collections::HashMap;
+    use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
-fn connection_dict(
-    security: &WifiSecurity,
-    ssid: &str,
-    psk: Option<&str>,
-) -> zbus::zvariant::Value<'static> {
-    let sv = |entries: Vec<(&str, zbus::zvariant::Value<'static>)>| {
-        let s = zvariant_signature("s");
-        let v = zvariant_signature("v");
-        let mut dict = zbus::zvariant::Dict::new(&s, &v);
-        for (key, value) in entries {
-            dict.add(key.to_string(), value).ok();
-        }
-        zbus::zvariant::Value::Dict(dict)
-    };
-    let bytes = |text: &str| zbus::zvariant::Value::from(text.as_bytes().to_vec());
-    let mut security_settings: Vec<(&str, zbus::zvariant::Value<'static>)> = Vec::new();
-    match security {
-        WifiSecurity::Sae => security_settings.push(("key-mgmt", "sae".into())),
-        WifiSecurity::Wpa2Psk | WifiSecurity::WpaPsk => {
-            security_settings.push(("key-mgmt", "wpa-psk".into()))
-        }
-        _ => {}
-    }
-    if let Some(psk) = psk {
-        security_settings.push(("psk", zbus::zvariant::Value::from(psk.to_string())));
-    }
-    sv(vec![
-        ("802-11-wireless", sv(vec![("ssid", bytes(ssid))])),
-        ("802-11-wireless-security", sv(security_settings)),
-    ])
-}
+    #[test]
+    fn missing_wifi_device_is_not_encoded_as_an_empty_path() {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        let _ambient = ambient_guard(&runtime);
+        let objects = ObjectManager::detached(Rc::clone(&runtime));
+        assert_eq!(device_for_ap(&objects, "/ap0"), None);
 
-fn zvariant_signature(text: &str) -> zbus::zvariant::Signature {
-    zbus::zvariant::Signature::try_from(text).expect("static signature")
-}
-
-/// Runs `job` with a fresh manager proxy on its own thread. The connection
-/// outlives the proxy inside this scope; each job connects fresh (the blocking
-/// connection owns its internal thread, so per-job connections are cheap).
-fn with_manager(job: impl FnOnce(&zbus::blocking::Proxy) + Send + 'static) {
-    std::thread::spawn(move || {
-        let Ok(conn) = zbus::blocking::connection::Connection::system() else {
-            tracing::warn!(target: "riode::toolkit", "no system bus");
-            return;
-        };
-        let Ok(proxy) = zbus::blocking::Proxy::new(&conn, NM, "/org/freedesktop/NetworkManager", NM)
-        else {
-            tracing::warn!(target: "riode::toolkit", "no manager proxy");
-            return;
-        };
-        job(&proxy);
-    });
+        let path = OwnedObjectPath::try_from("/dev0".to_string()).expect("device path");
+        let ap = OwnedObjectPath::try_from("/ap0".to_string()).expect("AP path");
+        let access_points = Value::from(vec![ap]);
+        let props = HashMap::from([(
+            "AccessPoints".to_string(),
+            OwnedValue::try_from(access_points).expect("owned access points"),
+        )]);
+        let tree = HashMap::from([(
+            path,
+            HashMap::from([(WIFI.to_string(), props)]),
+        )]);
+        objects.handle(&ObjectEvent::Sync(tree));
+        assert_eq!(device_for_ap(&objects, "/ap0").as_deref(), Some("/dev0"));
+    }
 }

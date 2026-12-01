@@ -63,6 +63,7 @@ pub mod allocate_cross;
 pub mod allocate_main;
 pub mod engine;
 pub mod frozen;
+pub mod desired;
 pub mod group_measure;
 pub mod measure;
 pub mod min_size;

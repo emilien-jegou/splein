@@ -1,0 +1,142 @@
+// Responsibility: Regression tests for reactive runtime invalidation behavior.
+
+use super::computed::Computed;
+use super::effect::Effect;
+use super::signal::Signal;
+use super::observer::Observer;
+use super::{ambient_guard, ReactiveRuntime};
+use super::batch::batch;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+#[test]
+fn purged_geometry_watch_can_be_removed() {
+    let mut runtime = ReactiveRuntime::new();
+    runtime.watch_geometry(0x0001_0002);
+    assert_eq!(runtime.watched_geometry(), vec![0x0001_0002]);
+
+    runtime.unwatch_geometry(0x0001_0002);
+
+    assert!(runtime.watched_geometry().is_empty());
+}
+
+#[test]
+fn effect_reachable_through_signal_and_computed_runs_once() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let source = Signal::new(Rc::clone(&runtime), 1_u32);
+    let derived_source = source;
+    let doubled = Computed::new(Rc::clone(&runtime), move || derived_source.get() * 2);
+    let runs = Rc::new(Cell::new(0));
+    let observed_source = source;
+    let observed_derived = doubled.clone();
+    let effect_runs = Rc::clone(&runs);
+    let _effect = Effect::new(Rc::clone(&runtime), move || {
+        let _ = observed_source.get();
+        let _ = observed_derived.get();
+        effect_runs.set(effect_runs.get() + 1);
+    });
+
+    assert_eq!(runs.get(), 1);
+    source.set(2);
+    assert_eq!(runs.get(), 2);
+}
+
+#[test]
+fn effect_writes_during_batch_flush_are_invalidated_immediately() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let source = Signal::new(Rc::clone(&runtime), 0_u32);
+    let derived = Signal::new(Rc::clone(&runtime), 0_u32);
+    let input = source;
+    let output = derived;
+    let _effect = Effect::new(Rc::clone(&runtime), move || output.set(input.get() + 1));
+
+    batch(&runtime, || source.set(4));
+
+    assert_eq!(derived.get(), 5);
+}
+
+#[test]
+fn disposing_a_signal_unlinks_it_from_live_reader_indexes() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let source = Signal::new(Rc::clone(&runtime), 7_u32);
+    let read = source;
+    let _effect = Effect::new(Rc::clone(&runtime), move || {
+        let _ = read.get();
+    });
+    let id = source.id();
+
+    runtime.borrow_mut().dispose_signal(id);
+
+    let runtime = runtime.borrow();
+    assert!(runtime
+        .effect_sources
+        .values()
+        .all(|sources| !sources.contains(&id)));
+    assert!(runtime
+        .computed_sources
+        .values()
+        .all(|sources| !sources.contains(&id)));
+}
+
+#[test]
+fn panicking_effect_and_computed_restore_the_observer_stack() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let effect_runtime = Rc::clone(&runtime);
+    assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        Effect::new(effect_runtime, || panic!("effect failure"));
+    }))
+    .is_err());
+    assert_eq!(runtime.borrow().observer_depth(), 0);
+
+    let computed_runtime = Rc::clone(&runtime);
+    assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        Computed::new(computed_runtime, || -> u32 { panic!("computed failure") });
+    }))
+    .is_err());
+    assert_eq!(runtime.borrow().observer_depth(), 0);
+}
+
+#[test]
+fn deferred_computed_disposals_are_drained_after_runtime_borrows_end() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = ambient_guard(&runtime);
+    let computed = Computed::new(Rc::clone(&runtime), || 1_u32);
+    let id = computed.id();
+
+    let borrowed_runtime = runtime.borrow_mut();
+    drop(computed);
+    drop(borrowed_runtime);
+    super::computed::drain_deferred_disposals();
+
+    assert!(!runtime.borrow().computed_recompute.contains_key(&id));
+}
+
+#[test]
+fn fallback_observer_disposal_removes_empty_signal_buckets() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let signal = Signal::new(Rc::clone(&runtime), 1_u32);
+    let signal_id = signal.id();
+    let effect = super::SubscriberId(101);
+    let subscriber = super::SubscriberId(102);
+    {
+        let mut runtime = runtime.borrow_mut();
+        runtime
+            .subscribers
+            .entry(signal_id)
+            .or_default()
+            .push(Observer::Effect(effect));
+        runtime
+            .subscribers
+            .entry(signal_id)
+            .or_default()
+            .push(Observer::Subscriber(subscriber));
+        runtime.dispose_effect(effect);
+        assert!(runtime.subscribers.contains_key(&signal_id));
+        runtime.dispose_subscriber(subscriber);
+    }
+    assert!(!runtime.borrow().subscribers.contains_key(&signal_id));
+}

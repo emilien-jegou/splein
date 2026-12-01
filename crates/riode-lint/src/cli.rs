@@ -57,14 +57,29 @@ fn parse(args: Vec<String>, default: &str) -> Result<(String, Mode), String> {
 }
 
 fn load(root: &Path, path: &str, default: &str, base: Config) -> Result<Config, String> {
-    match Config::load_onto(root, Path::new(path), base.clone()) {
-        Ok(config) => Ok(config),
-        Err(_) if path == default => Ok(base),
-        Err(message) => Err(message),
+    let config_path = Path::new(path);
+    if path == default {
+        let full_path = if config_path.is_absolute() {
+            config_path.to_path_buf()
+        } else {
+            root.join(config_path)
+        };
+        match full_path.try_exists() {
+            Ok(false) => return Ok(base),
+            Ok(true) => {}
+            Err(error) => {
+                return Err(format!("cannot inspect {}: {error}", full_path.display()));
+            }
+        }
     }
+    Config::load_onto(root, config_path, base)
 }
 
 fn usage() -> u8 {
     eprintln!("usage: riode-lint [--config PATH] [--update|--report]");
     2
 }
+
+#[cfg(test)]
+#[path = "cli_tests.rs"]
+mod tests;

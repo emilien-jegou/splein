@@ -60,6 +60,7 @@ impl Tray {
     pub fn handle(&self, event: &TrayEvent) {
         match event {
             TrayEvent::Registered(address) => {
+                self.availability.set_available(true);
                 if self.addresses.get().contains(address) {
                     return; // duplicate registration — the spec's usual noise
                 }
@@ -78,12 +79,15 @@ impl Tray {
                     .update(|list| list.retain(|item| item.address() != address));
             }
             TrayEvent::RegisteredMany(addresses) => {
+                self.availability.set_available(true);
+                self.availability.set_ready(true);
                 for address in addresses {
                     self.handle(&TrayEvent::Registered(address.clone()));
                 }
             }
             TrayEvent::Gone => {
                 self.availability.set_available(false);
+                self.availability.set_ready(false);
                 self.items.set(Vec::new());
                 self.addresses.set(Vec::new());
             }
@@ -92,6 +96,8 @@ impl Tray {
 
     /// Bulk-syncs from the watcher's initial `RegisteredStatusNotifierItems`.
     pub fn sync(&self, addresses: &[String]) {
+        self.availability.set_available(true);
+        self.availability.set_ready(true);
         for address in addresses {
             self.handle(&TrayEvent::Registered(address.clone()));
         }
@@ -133,6 +139,7 @@ mod tests {
         tray.handle(&TrayEvent::Gone);
         assert!(tray.items().get().is_empty());
         assert!(!tray.availability().available().get());
+        assert!(!tray.availability().ready().get());
     }
 
     #[test]
@@ -140,5 +147,7 @@ mod tests {
         let tray = Tray::new(runtime());
         tray.sync(&["org.kde.StatusNotifierItem-1-1".into(), "nm-applet".into()]);
         assert_eq!(tray.addresses().get().len(), 2);
+        assert!(tray.availability().available().get());
+        assert!(tray.availability().ready().get());
     }
 }

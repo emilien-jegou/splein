@@ -45,6 +45,7 @@ fn a_pam_prompt_requires_a_response_and_submit_passes_it_through() {
         message: "Password: ".into(),
         echo: false,
         error: false,
+        response_required: true,
     });
     assert!(flow.response_required().get());
     assert!(!flow.response_visible().get());
@@ -62,6 +63,7 @@ fn an_error_message_is_supplementary_not_a_prompt() {
         message: "Wrong password".into(),
         echo: false,
         error: true,
+        response_required: false,
     });
     assert_eq!(flow.supplementary().get(), "Wrong password");
     assert!(flow.supplementary_is_error().get());
@@ -137,6 +139,26 @@ fn group_identities_do_not_drive_a_pam_session() {
 }
 
 #[test]
+fn request_without_a_usable_user_fails_without_authenticating_as_root() {
+    let rt = runtime();
+    let _ambient = ambient_guard(&rt);
+    let flow = AuthFlow::new(rt);
+    let mut request = request();
+    request.identities = vec![PolkitIdentity {
+        kind: "unix-group".into(),
+        id: "wheel".into(),
+    }];
+
+    flow.handle(&PolkitEvent::Begin(request));
+
+    assert!(!flow.pam.active().get());
+    assert!(flow.is_completed().get());
+    assert!(!flow.is_successful().get());
+    assert!(flow.failed().get());
+    assert!(flow.supplementary_is_error().get());
+}
+
+#[test]
 fn cancellation_from_the_authority_closes_the_dialog() {
     let rt = runtime();
     let _ambient = ambient_guard(&rt);
@@ -162,6 +184,7 @@ fn pam_events_route_through_the_conversation_head() {
         message: "Password: ".into(),
         echo: false,
         error: false,
+        response_required: true,
     }));
     assert!(flow.response_required().get());
 }

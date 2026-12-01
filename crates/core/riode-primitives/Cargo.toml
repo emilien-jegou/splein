@@ -10,13 +10,14 @@ readme = "README.md"
 [dependencies]
 bon = "3.10.3"
 riode = { package = "riode-core", path = "../riode-core", version = "0.2.0" }
-riode-elements = { path = "../riode-elements", version = "0.2.0" }
 riode-elements-macros = { path = "../riode-elements/macros", version = "0.2.0" }
 
 [dev-dependencies]
 # The composer's output is WGSL, and a module that parses is the only evidence that a
 # group's bindings, prologue and calls belong to the same shader.
 naga = { version = "30", default-features = false, features = ["wgsl-in"] }
+# Integration probes exercise the downstream elements syntax; the library itself does not depend on it.
+riode-elements = { path = "../riode-elements", version = "0.2.0" }
 
 [lints]
 workspace = true

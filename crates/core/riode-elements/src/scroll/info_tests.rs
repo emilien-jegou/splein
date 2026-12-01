@@ -11,8 +11,8 @@ fn progress_tracks_offset_over_max_and_dir_records_the_last_move() {
     let cx = Cx::new(Rc::clone(&rt));
     let _ambient = ambient_guard(&rt);
     let (offset, max, info) = cx.enter_keyed("view", || {
-        let offset = riode_core::reactive::use_signal(0.0);
-        let max = riode_core::reactive::use_signal(0.0);
+        let offset = use_signal(0.0);
+        let max = use_signal(0.0);
         let info = use_scroll_info(offset, max);
         (offset, max, info)
     });
@@ -33,8 +33,8 @@ fn the_info_recalls_across_rebuilds_so_dir_survives() {
     let _ambient = ambient_guard(&rt);
     // A rebuild re-runs the same body: same hooks, same slots, same order.
     let body = || {
-        let offset = riode_core::reactive::use_signal(0.0);
-        let max = riode_core::reactive::use_signal(100.0);
+        let offset = use_signal(0.0);
+        let max = use_signal(100.0);
         use_scroll_info(offset, max)
     };
     let first = cx.enter_keyed("view", body);

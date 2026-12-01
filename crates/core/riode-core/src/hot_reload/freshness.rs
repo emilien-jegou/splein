@@ -16,11 +16,11 @@ pub fn decide_freshness(
     last_trigger: Option<SystemTime>,
     loaded: Option<SystemTime>,
 ) -> (FreshDecision, Option<SystemTime>) {
-    if last_trigger.is_some_and(|t| max_src <= t) {
+    if loaded.is_some() && last_trigger.is_some_and(|t| max_src <= t) {
         return (FreshDecision::Quiet, last_trigger);
     }
     let baseline = Some(max_src);
-    let stale = loaded.is_some_and(|l| max_src > l);
+    let stale = loaded.is_none_or(|loaded_at| max_src > loaded_at);
     let decision = if stale {
         FreshDecision::Build
     } else {
@@ -42,10 +42,30 @@ fn walk(dir: &Path, max: &mut Option<SystemTime>) {
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
             walk(&path, max);
-        } else if let Ok(mtime) = std::fs::metadata(&path).and_then(|m| m.modified()) {
-            *max = Some(max.map_or(mtime, |t: SystemTime| t.max(mtime)));
+        } else if kind.is_file() {
+            if let Ok(mtime) = std::fs::metadata(&path).and_then(|m| m.modified()) {
+                *max = Some(max.map_or(mtime, |t: SystemTime| t.max(mtime)));
+            }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_loaded_library_is_stale_when_sources_exist() {
+        let source_time = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(10);
+
+        assert_eq!(
+            decide_freshness(source_time, Some(source_time), None),
+            (FreshDecision::Build, Some(source_time))
+        );
     }
 }

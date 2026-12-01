@@ -1,9 +1,10 @@
-//! Shared vocabulary: value types with no behavior and no dependencies.
+//! Foundational values and engine-facing contracts.
 //!
-//! Everything in the engine speaks this dialect. These are deliberately *dumb* types —
-//! constructors, predicates, and tiny math, nothing that knows about trees, frames, or
-//! backends. That ignorance is the point: because nothing here imports anything else,
-//! every other module can (and does) depend on all of it without cycles.
+//! Simple authoring values (such as [`Color`], [`Sizing`], and [`Key`]) are the
+//! stable vocabulary shared across modules. Other exports describe engine
+//! contracts such as invalidation, passes, layers, masks, and snapshots; these
+//! remain available here for compatibility, but are not dependency-free value
+//! types. The DSL and runtime modules own tree and frame behavior.
 
 pub mod alignment;
 pub mod blend;

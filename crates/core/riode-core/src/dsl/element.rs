@@ -157,12 +157,30 @@ impl ElementNode for EmptyElement {
     }
     fn reconcile(
         &self,
-        _rt: &Rc<RefCell<ReactiveRuntime>>,
+        rt: &Rc<RefCell<ReactiveRuntime>>,
         arena: &mut TreeArena,
-        _r: &mut SubscriberRouter,
+        router: &mut SubscriberRouter,
         existing: Option<NodeId>,
     ) -> NodeId {
-        existing.unwrap_or_else(|| arena.insert(LayoutNode::default()))
+        let Some(id) = existing.filter(|id| arena.is_valid(*id)) else {
+            return arena.insert(LayoutNode::default());
+        };
+        crate::dsl::cleanup::clean_orphaned_children(rt, arena, router, id);
+        let old_node = arena.get(id);
+        let key = old_node.key.clone();
+        let component_owner = old_node.component_owner.clone();
+        let orphaned = router.unbind_node(id);
+        {
+            let mut runtime = rt.borrow_mut();
+            for subscriber in orphaned {
+                runtime.dispose_subscriber(subscriber);
+            }
+        }
+        let node = arena.get_mut(id);
+        *node = LayoutNode::default();
+        node.key = key;
+        node.component_owner = component_owner;
+        id
     }
 }
 

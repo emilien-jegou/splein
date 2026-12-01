@@ -9,7 +9,10 @@ struct BatchGuard<'a>(&'a Rc<RefCell<ReactiveRuntime>>);
 
 impl<'a> Drop for BatchGuard<'a> {
     fn drop(&mut self) {
-        self.0.borrow_mut().end_batch();
+        let effects = self.0.borrow_mut().end_batch();
+        for effect in effects {
+            effect();
+        }
         drain_deferred_disposals();
     }
 }

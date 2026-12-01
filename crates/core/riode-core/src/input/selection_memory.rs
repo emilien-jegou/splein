@@ -35,15 +35,12 @@ thread_local! {
 
 /// Files a span under the key of the node that carried it.
 ///
-/// Re-filing the same key replaces the span in place rather than appending: a row that is destroyed
-/// twice under one gesture is one row, and two entries would evict something live for nothing.
+/// Re-filing the same key refreshes its LRU position: a row that is destroyed twice under one
+/// gesture is one row, but the latest span is still the least likely to be evicted next.
 pub fn remember(key: Key, span: ContentSpan) {
     REMEMBERED.with(|slots| {
         let mut slots = slots.borrow_mut();
-        if let Some(existing) = slots.iter_mut().find(|(k, _)| *k == key) {
-            existing.1 = span;
-            return;
-        }
+        slots.retain(|(existing, _)| *existing != key);
         if slots.len() >= CAPACITY {
             slots.pop_front();
         }
@@ -125,6 +122,20 @@ mod tests {
         assert_eq!(len(), CAPACITY);
         assert_eq!(take(&Key::from("row-0")), None);
         assert_eq!(take(&Key::from("row-new")), Some(ContentSpan::new(1, 2)));
+    }
+
+    #[test]
+    fn re_filing_a_key_refreshes_its_lru_position() {
+        reset();
+        for i in 0..CAPACITY {
+            remember(Key::new(format!("row-{i}")), ContentSpan::new(0, i));
+        }
+        let newest_span = ContentSpan::new(3, 8);
+        remember(Key::from("row-0"), newest_span);
+        remember(Key::from("row-new"), ContentSpan::new(1, 2));
+
+        assert_eq!(take(&Key::from("row-0")), Some(newest_span));
+        assert_eq!(take(&Key::from("row-1")), None);
     }
 
     #[test]

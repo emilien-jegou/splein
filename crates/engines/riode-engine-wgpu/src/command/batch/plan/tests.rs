@@ -2,7 +2,7 @@
 
 use super::*;
 
-use super::*;
+
 
 pub(super) fn glyph(pos: [f32; 2]) -> GlyphVertex {
     GlyphVertex {

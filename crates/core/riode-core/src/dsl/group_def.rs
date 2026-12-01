@@ -177,6 +177,7 @@ impl GroupDef {
         let node = arena.get_mut(id);
         node.state.core.bindings = bindings;
         node.state.input.handlers = handlers;
+        node.state.leaf_state = None;
         node.kind = NodeKind::Group;
 
         self.apply_style(node);
@@ -317,7 +318,7 @@ mod tests {
         let offset = Signal::new(Rc::clone(&runtime), 4.0f32);
         let build_def = || {
             let dy = Prop::Dynamic(Rc::new({
-                let offset = offset.clone();
+                let offset = offset;
                 move || offset.get()
             }));
             GroupDef {

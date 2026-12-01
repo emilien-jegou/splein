@@ -188,7 +188,7 @@ fn publish_geometry(scheduler: &mut FrameScheduler) {
     let snapshot = scheduler.runtime.borrow().snapshot().clone();
     scheduler.arena.publish_watched(
         watched.into_iter().map(NodeId::unpack),
-        |index, rect| snapshot.put(index, rect),
+        |node, rect| snapshot.put(node, rect),
     );
 }
 
@@ -307,9 +307,13 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
     // in the other order would leave a stale entry readable for the whole layout pass.
     scheduler.runtime.borrow_mut().begin_geometry_frame();
 
-    let stats = {
+    let (stats, t_react) = {
         let _span = tracing::info_span!("Pass::Layout").entered();
-        scheduler.commit_frame(Constraints::tight(w as f32, h as f32), &mut layout_res)
+        let t_react = t_react0.elapsed();
+        (
+            scheduler.commit_frame(Constraints::tight(w as f32, h as f32), &mut layout_res),
+            t_react,
+        )
     };
     crate::runtime::frame_trace::event(
         "layout",
@@ -340,8 +344,6 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
         let _span = tracing::info_span!("Pass::PostLayout").entered();
         crate::reactive::run_post_layout(&scheduler.runtime, post_dt);
     }
-    let t_react = t_react0.elapsed();
-
     // Whatever those callbacks wrote into a bound signal is applied here, in the same frame.
     // Without this the value would be picked up next frame, and a FLIP would show the row at its
     // destination for one frame before jumping back to animate.

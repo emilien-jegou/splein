@@ -1,6 +1,7 @@
 // Responsibility: The polkit DBus agent — served interface plus authority calls.
 
 use crate::types::{AuthRequest, PolkitEvent, PolkitIdentity};
+use std::ffi::CString;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use zbus::zvariant::{ObjectPath, OwnedValue, Value};
@@ -25,24 +26,36 @@ struct AgentIface {
     sink: EventSink,
 }
 
-fn parse_identities(values: Vec<OwnedValue>) -> Vec<PolkitIdentity> {
-    values.iter().filter_map(parse_identity).collect()
+type IdentityDetails = std::collections::HashMap<String, OwnedValue>;
+
+fn parse_identities(values: Vec<(String, IdentityDetails)>) -> Vec<PolkitIdentity> {
+    values
+        .into_iter()
+        .filter_map(|(kind, details)| parse_identity_fields(kind, &details))
+        .collect()
 }
 
 /// One identity arrives as the PolKit `(sa{sv})` struct: a kind string plus a
 /// variant dict (`unix-user` carries a `uid` u32, `unix-group` a `gid`). The
 /// bare `kind:id` string form is kept as a fallback (tests, legacy senders).
+// Only the tests exercise the standalone parser today; it stays for the
+// `(sa{sv})` wire form when a sender stops using the bare-string fallback.
+#[cfg(test)]
 fn parse_identity(value: &OwnedValue) -> Option<PolkitIdentity> {
     if let Ok((kind, details)) =
         <(String, std::collections::HashMap<String, OwnedValue>)>::try_from(value.clone())
     {
-        let id = detail_u32(&details, "uid")
-            .or_else(|| detail_u32(&details, "gid"))
-            .map(|id| id.to_string())
-            .or_else(|| details.get("name").and_then(|v| v.downcast_ref::<String>().ok()));
-        return id.map(|id| PolkitIdentity { kind, id });
+        return parse_identity_fields(kind, &details);
     }
     PolkitIdentity::parse(&value.downcast_ref::<zbus::zvariant::Str>().ok()?.to_string())
+}
+
+fn parse_identity_fields(kind: String, details: &IdentityDetails) -> Option<PolkitIdentity> {
+    let id = detail_u32(details, "uid")
+        .or_else(|| detail_u32(details, "gid"))
+        .map(|id| id.to_string())
+        .or_else(|| details.get("name").and_then(|v| v.downcast_ref::<String>().ok()));
+    id.map(|id| PolkitIdentity { kind, id })
 }
 
 /// Reads one u32 detail from the identity dict (variants unwrap through
@@ -61,7 +74,7 @@ impl AgentIface {
         icon_name: String,
         _details: std::collections::HashMap<String, String>,
         cookie: String,
-        identities: Vec<OwnedValue>,
+        identities: Vec<(String, IdentityDetails)>,
     ) -> zbus::fdo::Result<()> {
         let request = AuthRequest {
             action_id,
@@ -99,6 +112,8 @@ pub(crate) fn register(
     locale: &str,
     path: &str,
 ) -> zbus::Result<()> {
+    let uid = parse_uid(subject)
+        .ok_or_else(|| zbus::Error::Failure("subject does not identify a local user".into()))?;
     let proxy = zbus::blocking::Proxy::new(
         conn,
         AUTHORITY_DEST,
@@ -107,7 +122,7 @@ pub(crate) fn register(
     )?;
     proxy.call(
         "RegisterAuthenticationAgent",
-        &(subject_variant(parse_uid(subject)), locale, path),
+        &(subject_variant(uid), locale, path),
     )
 }
 
@@ -119,6 +134,8 @@ pub fn authentication_response(
     cookie: &str,
     subject: &str,
 ) -> zbus::Result<()> {
+    let subject_uid = parse_uid(subject)
+        .ok_or_else(|| zbus::Error::Failure("subject does not identify a local user".into()))?;
     let proxy = zbus::blocking::Proxy::new(
         conn,
         AUTHORITY_DEST,
@@ -127,25 +144,49 @@ pub fn authentication_response(
     )?;
     proxy.call(
         "AuthenticationAgentResponse2",
-        &(uid, cookie, subject_variant(parse_uid(subject))),
+        &(uid, cookie, subject_variant(subject_uid)),
     )
 }
 
-fn parse_uid(subject: &str) -> u32 {
-    subject.rsplit(':').next().and_then(|id| id.parse().ok()).unwrap_or(0)
+fn parse_uid(subject: &str) -> Option<u32> {
+    let id = subject.rsplit(':').next()?;
+    if let Ok(uid) = id.parse() {
+        return Some(uid);
+    }
+    let name = CString::new(id).ok()?;
+    // SAFETY: getpwnam reads the NUL-terminated name and returns libc-owned
+    // static storage; copy the uid before another NSS call can invalidate it.
+    let entry = unsafe { libc::getpwnam(name.as_ptr()) };
+    (!entry.is_null()).then(|| {
+        // SAFETY: `entry` is non-null and points at libc-owned static storage
+        // valid until the next NSS call; reading `pw_uid` here, before any
+        // other lookup, cannot race or dangle.
+        unsafe { (*entry).pw_uid }
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn subject_uid_parsing_never_defaults_an_unknown_user_to_root() {
+        assert_eq!(parse_uid("unix-user:0"), Some(0));
+        assert_eq!(parse_uid("unix-user:root"), Some(0));
+        assert_eq!(parse_uid("unix-user:riode-no-such-user-998174"), None);
+        assert_eq!(parse_uid("not-a-subject:"), None);
+    }
+
     /// The authority sends identities as `(sa{sv})` structs: kind plus a
     /// details dict whose `uid` names the user.
     #[test]
     fn identities_parse_from_the_polkit_struct_form() {
         let mut details = std::collections::HashMap::new();
-        details.insert("uid".to_string(), Value::from(1000u32));
-        let identity = OwnedValue::try_from(Value::from(("unix-user", details))).expect("owned");
+        details.insert(
+            "uid".to_string(),
+            OwnedValue::try_from(Value::from(1000u32)).expect("owned uid"),
+        );
+        let identity = ("unix-user".to_string(), details);
         let parsed = parse_identities(vec![identity]);
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].kind, "unix-user");
@@ -157,8 +198,11 @@ mod tests {
     #[test]
     fn group_identities_parse_their_gid() {
         let mut details = std::collections::HashMap::new();
-        details.insert("gid".to_string(), Value::from(10u32));
-        let identity = OwnedValue::try_from(Value::from(("unix-group", details))).expect("owned");
+        details.insert(
+            "gid".to_string(),
+            OwnedValue::try_from(Value::from(10u32)).expect("owned gid"),
+        );
+        let identity = ("unix-group".to_string(), details);
         let parsed = parse_identities(vec![identity]);
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].kind, "unix-group");
@@ -170,8 +214,7 @@ mod tests {
     #[test]
     fn identities_still_parse_from_the_string_form() {
         let wire = OwnedValue::try_from(Value::from("unix-user:emilien")).expect("owned");
-        let parsed = parse_identities(vec![wire]);
-        assert_eq!(parsed.len(), 1);
-        assert_eq!(parsed[0].id, "emilien");
+        let parsed = parse_identity(&wire).expect("legacy string identity");
+        assert_eq!(parsed.id, "emilien");
     }
 }

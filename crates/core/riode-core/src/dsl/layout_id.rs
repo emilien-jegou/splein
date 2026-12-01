@@ -8,17 +8,16 @@
 // shared-element transition is: record on unmount, reseed on mount, and the
 // entry is spent.
 
-use crate::dsl::element_ref::ElementRef;
-use crate::dsl::flip::FlipHandle;
-use crate::foundation::ResolvedRect;
-use crate::reactive::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
-use crate::reactive::ReactiveRuntime;
 use std::cell::{Cell, RefCell};
 use rustc_hash::FxHashMap;
 use std::rc::Rc;
 
-/// One id, one rect at a time. Written by the unmounting holder, read by the
-/// mounting holder.
+use super::element_ref::ElementRef;
+use super::flip::FlipHandle;
+use super::imports::{ResolvedRect, current_scope, next_slot, no_scope, recall_value, remember_value};
+
+// One id, one rect at a time. Written by the unmounting holder, read by the
+// mounting holder.
 thread_local! {
     static REGISTRY: RefCell<FxHashMap<Box<str>, ResolvedRect>> =
         RefCell::new(FxHashMap::default());
@@ -55,7 +54,7 @@ pub fn use_layout_id(
     id: &'static str,
     target: &ElementRef,
     handle: &FlipHandle,
-    spring: crate::anim::Spring,
+    _spring: crate::anim::Spring,
 ) {
     let Some(scope) = current_scope() else {
         no_scope()

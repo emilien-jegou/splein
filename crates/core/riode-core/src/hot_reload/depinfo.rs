@@ -1,9 +1,9 @@
 // Responsibility: Parses Makefile-style compiler depinfo (.d) files to extract exact source file closures.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-/// Parses depinfo file contents into existing filesystem paths.
-pub fn parse_depinfo(contents: &str) -> Vec<PathBuf> {
+/// Parses depinfo file contents into paths rooted at the build workspace.
+pub fn parse_depinfo(contents: &str, workspace_root: &Path) -> Vec<PathBuf> {
     let collapsed = contents.replace("\\\r\n", " ").replace("\\\n", " ");
     let mut files = Vec::new();
     let mut token = String::new();
@@ -16,7 +16,12 @@ pub fn parse_depinfo(contents: &str) -> Vec<PathBuf> {
         }
         if !token.ends_with(':') {
             let path = PathBuf::from(token.as_str());
-            if path.exists() && !files.contains(&path) {
+            let path = if path.is_absolute() {
+                path
+            } else {
+                workspace_root.join(path)
+            };
+            if !files.contains(&path) {
                 files.push(path);
             }
         }
@@ -39,4 +44,32 @@ pub fn parse_depinfo(contents: &str) -> Vec<PathBuf> {
 
     flush(&mut token, &mut files);
     files
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn relative_dependencies_are_rooted_without_dropping_missing_sources() {
+        let paths = parse_depinfo(
+            "target: src/lib.rs src/not-created.rs",
+            Path::new("/workspace"),
+        );
+
+        assert_eq!(
+            paths,
+            vec![
+                PathBuf::from("/workspace/src/lib.rs"),
+                PathBuf::from("/workspace/src/not-created.rs"),
+            ]
+        );
+    }
+
+    #[test]
+    fn absolute_dependencies_are_preserved() {
+        let paths = parse_depinfo("target: /shared/crate.rs", Path::new("/workspace"));
+
+        assert_eq!(paths, vec![PathBuf::from("/shared/crate.rs")]);
+    }
 }

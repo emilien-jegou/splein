@@ -1,6 +1,5 @@
 // Responsibility: Component lifecycle contracts, context Provider element, and ambient hook scopes.
 
-use crate::dsl::cleanup::clean_orphaned_children;
 use crate::dsl::core_props::CoreProps;
 pub use crate::dsl::element::{Element, ElementNode, IntoElement};
 use crate::dsl::reconcile_children::reconcile_children;
@@ -77,7 +76,6 @@ impl ElementNode for ProviderElement {
         existing: Option<NodeId>,
     ) -> NodeId {
         let id = existing.unwrap_or_else(|| arena.insert(LayoutNode::default()));
-        clean_orphaned_children(runtime, arena, router, id);
         let node = arena.get_mut(id);
         node.state.core.provided = Some(vec![(self.grant.id(), self.grant.reader())]);
         let _descent =

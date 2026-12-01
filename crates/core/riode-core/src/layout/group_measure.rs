@@ -1,7 +1,7 @@
 // Single responsibility: Bottom-up intrinsic size computation for flex Group containers.
 
 use crate::foundation::{Constraints, Direction, FlowWrap, IntrinsicSize};
-use crate::layout::measure::{compute_child_desired, compute_child_desired_for_height};
+use crate::layout::desired::{compute_child_desired, compute_child_desired_for_height};
 use crate::layout::wrap::plan_lines;
 use crate::tree::NodeId;
 use crate::tree::TreeArena;
@@ -78,6 +78,8 @@ pub fn measure_group_intrinsic(
         .collect();
 
     let pad = arena.get(group_id).style.padding;
+    let outer_max_width = constraints.max_width;
+    let outer_max_height = constraints.max_height;
     let constraints = Constraints {
         min_width: (constraints.min_width - pad.horizontal()).max(0.0),
         max_width: (constraints.max_width - pad.horizontal()).max(0.0),
@@ -139,12 +141,12 @@ pub fn measure_group_intrinsic(
             }
             return match dir {
                 Direction::Horizontal => IntrinsicSize {
-                    width: (wide + pad.horizontal()).min(constraints.max_width),
+                    width: (wide + pad.horizontal()).min(outer_max_width),
                     height: tall + pad.vertical(),
                 },
                 Direction::Vertical => IntrinsicSize {
                     width: tall + pad.horizontal(),
-                    height: (wide + pad.vertical()).min(constraints.max_height),
+                    height: (wide + pad.vertical()).min(outer_max_height),
                 },
             };
         }

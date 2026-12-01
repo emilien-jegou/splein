@@ -23,11 +23,11 @@ macro_rules! memo_cell {
 }
 
 mod imports {
-    pub(super) use crate::g;
     pub(super) use crate::view;
 }
 
 pub mod axis;
+pub mod autoscroll;
 pub mod clamp;
 pub mod gesture;
 pub mod handle;

@@ -66,7 +66,9 @@ impl WifiNetwork {
                 };
                 wifi.get("ActiveAccessPoint")
                     .and_then(|value| value.clone().try_into().ok())
-                    .is_some_and(|value: String| value == active)
+                    .is_some_and(|value: zbus::zvariant::OwnedObjectPath| {
+                        value.as_str() == active
+                    })
             })
         })
     }
@@ -107,15 +109,15 @@ impl WifiDevice {
             let mut networks: Vec<WifiNetwork> = this
                 .map()
                 .and_then(|props| props.get("AccessPoints")?.clone().try_into().ok())
-                .map(|paths: Vec<String>| {
+                .map(|paths: Vec<zbus::zvariant::OwnedObjectPath>| {
                     paths
                         .into_iter()
                         .filter_map(|path| {
-                            map.keys().any(|object| object.as_str() == path)
+                            map.keys().any(|object| object.as_str() == path.as_str())
                                 .then(|| WifiNetwork::new(ManagedObject::new(
                                     this.runtime(),
                                     this.tree().clone(),
-                                    path,
+                                    path.to_string(),
                                     AP,
                                 )))
                         })

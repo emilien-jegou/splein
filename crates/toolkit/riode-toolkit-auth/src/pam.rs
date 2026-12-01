@@ -1,11 +1,11 @@
 // Responsibility: The PAM conversation head — start/respond/abort as reactive state.
 
-use crate::wire::{read_event, write_event, PamEvent, PamMessage, PamResult};
+use crate::pam_fork::{pump_child, reap_if_exited, spawn_child, ChildHandle};
+use crate::wire::{write_event, PamEvent, PamMessage, PamResult};
 use riode_core::reactive::{ReactiveRuntime, Signal};
-use riode_toolkit_common::{pump, Bridge, BridgeSender};
+use riode_toolkit_common::{pump, Bridge};
 use std::cell::RefCell;
-use std::io::{BufReader, BufWriter};
-use std::os::unix::net::UnixStream;
+use std::io::BufWriter;
 use std::rc::Rc;
 
 /// The conversation as reactive state. Mirrors quickshell's `Pam` hook:
@@ -21,59 +21,6 @@ pub struct PamConversation {
     /// The bridge from the pump thread; kept alive on the head so the
     /// registered pump (see `new`) drains it onto the reactive thread.
     bridge: Rc<RefCell<Option<Bridge<PamEvent>>>>,
-}
-
-struct ChildHandle {
-    pid: libc::pid_t,
-    _writer: BufWriter<UnixStream>,
-}
-
-impl Clone for ChildHandle {
-    fn clone(&self) -> Self {
-        // The clone shares nothing but the pid: the writer is one-directional
-        // plumbing, and a cloned conversation must not double-write into the
-        // child. try_clone keeps the fd alive for the type's shape.
-        let writer = self._writer.get_ref().try_clone().ok();
-        Self {
-            pid: self.pid,
-            _writer: writer.map(BufWriter::new).unwrap_or_else(|| {
-                BufWriter::new(dead_stream())
-            }),
-        }
-    }
-}
-
-/// A stream whose peer is already gone: writes fail instead of losing the
-/// response (used when the real writer cannot be cloned).
-fn dead_stream() -> UnixStream {
-    let (dead, _live) = UnixStream::pair().expect("socketpair");
-    dead
-}
-
-impl Drop for ChildHandle {
-    fn drop(&mut self) {
-        // SAFETY: kill(2)/waitpid(2) on a pid from our own fork. A still-running
-        // helper must die — its writer is going away, so the conversation cannot
-        // continue. Blocking waitpid reclaims the freshly killed child; a
-        // non-blocking pass clears a helper that already exited (ECHILD is
-        // harmless there).
-        unsafe {
-            libc::kill(self.pid, libc::SIGKILL);
-            if libc::waitpid(self.pid, std::ptr::null_mut(), 0) < 0 {
-                libc::waitpid(self.pid, std::ptr::null_mut(), libc::WNOHANG);
-            }
-        }
-    }
-}
-
-/// Reaps the child if it has exited; never blocks. A child that just sent
-/// its final `Exit` event is gone by the time we look, so this clears the
-/// zombie; the `Ok(0)` (still running) case is left to `abort`/drop.
-fn reap_if_exited(pid: libc::pid_t) {
-    // SAFETY: waitpid on a pid from our own fork, non-blocking.
-    unsafe {
-        libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG);
-    }
 }
 
 impl PamConversation {
@@ -186,16 +133,10 @@ impl PamConversation {
         let Some(handle) = self.child.borrow_mut().take() else {
             return;
         };
-        // SAFETY: kill(2) with a pid from our own fork.
-        unsafe {
-            libc::kill(handle.pid, libc::SIGKILL);
-        }
-        // Reap immediately: a SIGKILLed child cannot linger, and skipping the
-        // wait would leave a zombie for the shell's lifetime.
-        // SAFETY: waitpid on a pid from our own fork.
-        unsafe {
-            libc::waitpid(handle.pid, std::ptr::null_mut(), 0);
-        }
+        // Dropping the sole handle kills and reaps exactly once. Doing that
+        // here and then letting Drop run would signal a PID after waitpid has
+        // released it for reuse.
+        drop(handle);
         self.finish(PamResult::Aborted);
     }
 
@@ -207,61 +148,6 @@ impl PamConversation {
         self.response_required.set(false);
         self.message.set(None);
         self.result.set(Some(result));
-    }
-}
-
-/// The fork plumbing: the child either runs the real libpam conversation
-/// (dlopen at runtime) or the scripted stub when `RIODE_PAM_STUB` is set
-/// (hermetic tests).
-struct ChildPair {
-    pid: libc::pid_t,
-    reader: BufReader<UnixStream>,
-    stream: UnixStream,
-}
-
-fn spawn_child(config_dir: &str, config: &str, user: &str) -> Option<ChildPair> {
-    let (to_child, child_in) = UnixStream::pair().ok()?;
-    let (parent_in, from_child) = UnixStream::pair().ok()?;
-    // SAFETY: fork(2). The child only touches the pipe fds and pre-fork data.
-    let pid = unsafe { libc::fork() };
-    match pid {
-        -1 => None,
-        0 => {
-            drop(to_child);
-            drop(parent_in);
-            let mut reader = BufReader::new(child_in);
-            let mut writer = BufWriter::new(from_child);
-            crate::pam_child::child_main(config_dir, config, user, &mut reader, &mut writer);
-            std::process::exit(0);
-        }
-        pid => {
-            drop(child_in);
-            drop(from_child);
-            let reader = BufReader::new(parent_in);
-            let stream = to_child;
-            Some(ChildPair {
-                pid,
-                reader,
-                stream,
-            })
-        }
-    }
-}
-
-fn pump_child(mut reader: BufReader<UnixStream>, sender: BridgeSender<PamEvent>) {
-    loop {
-        match read_event(&mut reader) {
-            Ok(event @ PamEvent::Exit(_)) => {
-                sender.emit(event);
-                return;
-            }
-            Ok(event) => sender.emit(event),
-            Err(error) => {
-                tracing::debug!(target: "riode::toolkit", "pam pipe: {error}");
-                sender.emit(PamEvent::Exit(PamResult::PamError));
-                return;
-            }
-        }
     }
 }
 
@@ -277,7 +163,7 @@ pub fn apply_event(
     match event {
         PamEvent::Message(pam_message) => {
             message.set(Some(pam_message.clone()));
-            response_required.set(!pam_message.error);
+            response_required.set(pam_message.response_required);
         }
         PamEvent::Response(_) => {} // child→parent only
         PamEvent::Exit(pam_result) => {
@@ -291,11 +177,66 @@ pub fn apply_event(
 
 #[cfg(test)]
 mod tests {
+    // The stub is a process-global env var, and tests run on parallel threads:
+    // the two stub sessions serialize on this lock or they race each other's
+    // forked children.
+    static STUB_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     use super::*;
     use riode_core::reactive::ambient_guard;
 
     fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
         Rc::new(RefCell::new(ReactiveRuntime::new()))
+    }
+
+    #[test]
+    fn informational_pam_message_does_not_wait_for_a_response() {
+        let rt = runtime();
+        let _ambient = ambient_guard(&rt);
+        let active = Signal::new(Rc::clone(&rt), true);
+        let message = Signal::new(Rc::clone(&rt), None);
+        let response_required = Signal::new(Rc::clone(&rt), false);
+        let result = Signal::new(Rc::clone(&rt), None);
+        apply_event(
+            &active,
+            &message,
+            &response_required,
+            &result,
+            &PamEvent::Message(PamMessage {
+                message: "Information".into(),
+                echo: false,
+                error: false,
+                response_required: false,
+            }),
+        );
+        assert!(!response_required.get());
+    }
+
+    #[test]
+    fn abort_kills_and_reaps_the_child_once() {
+        let script = std::env::temp_dir().join(format!("riode-pam-abort-{}", std::process::id()));
+        std::fs::write(
+            &script,
+            "{\"Message\":{\"message\":\"Password:\",\"echo\":false,\"error\":false,\"response_required\":true}}\n",
+        )
+        .expect("write stub script");
+        let _stub = STUB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        std::env::set_var("RIODE_PAM_STUB", &script);
+        let rt = runtime();
+        let _ambient = ambient_guard(&rt);
+        let pam = PamConversation::new(rt);
+        pam.start("/etc/pam.d", "polkit-1", "emilien");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while pam.message().get().is_none() {
+            pam.pump();
+            assert!(std::time::Instant::now() < deadline, "child did not prompt");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+
+        pam.abort();
+        assert_eq!(pam.result().get(), Some(PamResult::Aborted));
+        assert!(!pam.active().get());
+        std::env::remove_var("RIODE_PAM_STUB");
+        std::fs::remove_file(script).expect("remove stub script");
     }
 
     /// Regression: a conversation that ended on its own (Exit event) left the
@@ -304,6 +245,7 @@ mod tests {
     fn a_finished_conversation_allows_a_fresh_start() {
         let script = std::env::temp_dir().join(format!("riode-pam-stub-{}", std::process::id()));
         std::fs::write(&script, "{\"Exit\":\"Success\"}\n").expect("write stub script");
+        let _stub = STUB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         std::env::set_var("RIODE_PAM_STUB", &script); // read by the forked child
         let rt = runtime();
         let _ambient = ambient_guard(&rt);

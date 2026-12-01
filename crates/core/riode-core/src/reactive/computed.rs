@@ -3,7 +3,7 @@
 use crate::reactive::id::SignalId;
 use crate::reactive::observer::Observer;
 use crate::reactive::readable::Readable;
-use crate::reactive::runtime::ReactiveRuntime;
+use crate::reactive::runtime::{ObserverGuard, ReactiveRuntime};
 use rustc_hash::FxHashSet;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -81,17 +81,17 @@ fn ensure_fresh(runtime: &Rc<RefCell<ReactiveRuntime>>, id: SignalId) {
             let recompute = rt.computed_recompute.get(&cur).cloned();
             if recompute.is_some() {
                 rt.computed_dirty.remove(&cur);
-                rt.push_observer(Observer::Computed(cur));
             }
             recompute
         };
         let Some(recompute) = recompute else {
             continue;
         };
+        let _observer = ObserverGuard::push(runtime, Observer::Computed(cur));
         let value = recompute();
+        drop(_observer);
         {
             let mut rt = runtime.borrow_mut();
-            rt.pop_observer();
             // Store only if still live; a re-entrant dispose may have
             // unlinked the slot mid-recompute. Generation-checked: a stale id
             // must not overwrite its successor's slot.
@@ -109,9 +109,9 @@ fn ensure_fresh(runtime: &Rc<RefCell<ReactiveRuntime>>, id: SignalId) {
 impl<T: Clone + 'static> Computed<T> {
     pub fn new<F: Fn() -> T + 'static>(runtime: Rc<RefCell<ReactiveRuntime>>, compute: F) -> Self {
         let id = runtime.borrow_mut().create_signal(Box::new(None::<T>));
-        runtime.borrow_mut().push_observer(Observer::Computed(id));
+        let _observer = ObserverGuard::push(&runtime, Observer::Computed(id));
         let initial = compute();
-        runtime.borrow_mut().pop_observer();
+        drop(_observer);
         *runtime.borrow_mut().slot_mut(id) = Box::new(Some(initial));
         // Type-erased re-entry for iterative pulls: `ensure_fresh` refreshes
         // this derivation through the registry without needing the handle,

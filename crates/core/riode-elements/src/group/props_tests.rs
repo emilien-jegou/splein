@@ -11,9 +11,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use riode_core::foundation::{Size, Sizing};
-use crate::g;
-use riode_core::reactive::{Cx, ReactiveRuntime, Signal};
-use crate::g as g_mod;
+use riode_core::reactive::{Cx, ReactiveRuntime, Signal, fmt::use_format_computed};
+use super::imports::g as g_mod;
+// Non-builtin group prop markers are resolved in the caller's scope by `view!`
+// (see the paint shorthand in group/syntax): the grammar lives in primitives.
+use riode_primitives::props::{fill, outline, shadow};
 use riode_elements_macros::view;
 
 #[test]
@@ -74,16 +76,16 @@ fn a_text_child_interpolates_its_holes() {
 
     let (leaf, y) = cx.enter_keyed("interp", || {
         let y = Signal::new(Rc::clone(&runtime), 4.0f32);
-        use crate::text;
+        use super::imports::text;
         let built = view! {
             <text>"0 {y} 12"</text>
         };
         let _ = built;
         // The lowering by hand — the same expression the child lowers to.
-        let computed = riode_core::reactive::fmt::use_format_computed(move || {
+        let computed = use_format_computed(move || {
             format!("0 {} 12", y.get())
         });
-        let leaf = crate::text::build().child(computed).into_leaf();
+        let leaf = text::build().child(computed).into_leaf();
         (leaf, y)
     });
 

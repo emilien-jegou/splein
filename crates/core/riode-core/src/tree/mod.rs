@@ -79,6 +79,11 @@
 //! - Cached content layouts (the leaf's opaque state) are shared `Arc`s: clearing
 //!   one node's cache must not mutate the layout another node still reads.
 
+mod imports {
+    #[cfg(test)]
+    pub(super) use crate::foundation::ResolvedRect;
+}
+
 pub mod arena;
 pub mod binding;
 pub mod cache;

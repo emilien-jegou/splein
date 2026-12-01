@@ -8,6 +8,7 @@ use syn::{parse_macro_input, DeriveInput};
 mod engine;
 mod leaf_element;
 mod preshape;
+mod runtime_paths;
 mod view_props;
 mod primitives {
     pub(crate) mod attr;
@@ -18,7 +19,7 @@ mod primitives {
 #[proc_macro]
 pub fn view(tokens: TokenStream) -> TokenStream {
     match engine::view_expand(tokens.into()) {
-        Ok(tokens) => tokens.into(),
+        Ok(tokens) => runtime_paths::rewrite(tokens).into(),
         Err(error) => error.to_compile_error().into(),
     }
 }
@@ -27,7 +28,7 @@ pub fn view(tokens: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn parse_prop(tokens: TokenStream) -> TokenStream {
     match primitives::value_parser::expand(tokens.into()) {
-        Ok(tokens) => tokens.into(),
+        Ok(tokens) => runtime_paths::rewrite(tokens).into(),
         Err(error) => error.to_compile_error().into(),
     }
 }
@@ -37,7 +38,7 @@ pub fn parse_prop(tokens: TokenStream) -> TokenStream {
 pub fn view_props(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     match view_props::expand(input) {
-        Ok(tokens) => tokens.into(),
+        Ok(tokens) => runtime_paths::rewrite(tokens).into(),
         Err(error) => error.to_compile_error().into(),
     }
 }
@@ -47,7 +48,7 @@ pub fn view_props(input: TokenStream) -> TokenStream {
 pub fn leaf_element(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     match leaf_element::expand(input) {
-        Ok(tokens) => tokens.into(),
+        Ok(tokens) => runtime_paths::rewrite(tokens).into(),
         Err(error) => error.to_compile_error().into(),
     }
 }
@@ -56,7 +57,7 @@ pub fn leaf_element(input: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn include_svg(tokens: TokenStream) -> TokenStream {
     match preshape::include_svg_impl(tokens) {
-        Ok(t) => t.into(),
+        Ok(t) => runtime_paths::rewrite(t).into(),
         Err(e) => e.to_compile_error().into(),
     }
 }
@@ -65,7 +66,7 @@ pub fn include_svg(tokens: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn include_image(tokens: TokenStream) -> TokenStream {
     match preshape::include_image_impl(tokens) {
-        Ok(t) => t.into(),
+        Ok(t) => runtime_paths::rewrite(t).into(),
         Err(e) => e.to_compile_error().into(),
     }
 }
@@ -77,7 +78,7 @@ pub fn include_image(tokens: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn bake_src(tokens: TokenStream) -> TokenStream {
     match preshape::bake_src_impl(tokens) {
-        Ok(t) => t.into(),
+        Ok(t) => runtime_paths::rewrite(t).into(),
         Err(e) => e.to_compile_error().into(),
     }
 }

@@ -7,7 +7,6 @@
 //! never reaches the runtime. Each grammar lands in its own paint slot
 //! (`fill` in surface, `shadow` in underlay, `outline` after children).
 
-use riode_elements::g;
 use riode_elements_macros::view;
 use riode_primitives::props::{fill, outline, shadow};
 

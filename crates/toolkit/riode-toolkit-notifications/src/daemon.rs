@@ -9,7 +9,7 @@ use zbus::zvariant::OwnedValue;
 use riode_toolkit_common::BridgeSender;
 
 use crate::notification::Notification;
-use crate::server::{ServerCapabilities, ServerEvent};
+use crate::types::{ServerCapabilities, ServerEvent};
 use crate::types::{NotificationAction, Urgency};
 
 /// A command the head sends to the daemon thread (emit a spec signal).
@@ -41,9 +41,7 @@ pub(crate) fn notification_from_wire(
         .unwrap_or_default();
     // Spec: -1 (daemon default) and 0 (never) both mean the shell owns the
     // lifetime; only a positive millisecond count is a deadline.
-    let expire_timeout = u32::try_from(expire_timeout)
-        .ok()
-        .map(|milliseconds| std::time::Duration::from_millis(u64::from(milliseconds)));
+    let expire_timeout = expiration(expire_timeout);
     let transient = hints
         .get("transient")
         .and_then(|value| bool::try_from(value.clone()).ok())
@@ -65,6 +63,13 @@ pub(crate) fn notification_from_wire(
         transient,
         desktop_entry,
     )
+}
+
+fn expiration(milliseconds: i32) -> Option<std::time::Duration> {
+    u64::try_from(milliseconds)
+        .ok()
+        .filter(|value| *value > 0)
+        .map(std::time::Duration::from_millis)
 }
 
 pub(crate) struct NotificationsIface {
@@ -126,9 +131,18 @@ impl NotificationsIface {
             .wire()
     }
 
-    fn get_server_information(&self) -> (String, String, String) {
-        ("riode".to_string(), "riode".to_string(), "1.2".to_string())
+    fn get_server_information(&self) -> (String, String, String, String) {
+        server_information()
     }
+}
+
+fn server_information() -> (String, String, String, String) {
+    (
+        "riode".to_string(),
+        "riode".to_string(),
+        env!("CARGO_PKG_VERSION").to_string(),
+        "1.2".to_string(),
+    )
 }
 
 /// Emits the spec's `NotificationClosed` signal on the session connection.
@@ -143,5 +157,30 @@ pub(crate) fn emit_notification_closed(conn: &zbus::blocking::Connection, id: u3
     .expect("static signal body");
     if let Err(error) = conn.send(&message) {
         tracing::warn!(target: "riode::toolkit", "NotificationClosed: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{expiration, server_information};
+
+    #[test]
+    fn server_information_has_all_four_spec_fields() {
+        let (name, vendor, version, spec_version) = server_information();
+        assert_eq!(name, "riode");
+        assert_eq!(vendor, "riode");
+        assert!(!version.is_empty());
+        assert_eq!(spec_version, "1.2");
+    }
+
+    #[test]
+    fn zero_and_negative_expiration_mean_no_deadline() {
+        assert_eq!(expiration(0), None);
+        assert_eq!(expiration(-1), None);
+    }
+
+    #[test]
+    fn positive_expiration_is_milliseconds() {
+        assert_eq!(expiration(1250), Some(std::time::Duration::from_millis(1250)));
     }
 }

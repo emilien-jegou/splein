@@ -81,6 +81,7 @@ impl FrameScheduler {
         window_constraints: Constraints,
         layout_result: &mut LayoutResult,
     ) -> FrameStats {
+        crate::reactive::computed::drain_deferred_disposals();
         // No epoch bump here by design: the abs-tx memo stays valid across
         // frames until something actually mutates geometry (every mutation
         // path bumps — marks, placements, reparenting). A per-frame bump
@@ -364,6 +365,7 @@ impl FrameScheduler {
         const MAX_DRAIN_PASSES: usize = 8;
         let mut frame_flags = DirtyFlags::NONE;
         let mut passes = 0;
+        let mut deferred = rustc_hash::FxHashSet::default();
 
         loop {
             let dirty_subs = self.runtime.borrow_mut().drain_dirty_subscribers();
@@ -372,12 +374,9 @@ impl FrameScheduler {
             }
             passes += 1;
             if passes > MAX_DRAIN_PASSES {
-                self.runtime
-                    .borrow_mut()
-                    .requeue_dirty_subscribers(dirty_subs);
+                deferred.extend(dirty_subs);
                 break;
             }
-            let mut deferred = rustc_hash::FxHashSet::default();
 
             for sub in dirty_subs {
                 // Anything that is not a pure paint/scroll subscriber is requeued for the next
@@ -405,11 +404,11 @@ impl FrameScheduler {
                     self.arena.mark_dirty(node, effective);
                 }
             }
-            if !deferred.is_empty() {
-                self.runtime
-                    .borrow_mut()
-                    .requeue_dirty_subscribers(deferred);
-            }
+        }
+        if !deferred.is_empty() {
+            self.runtime
+                .borrow_mut()
+                .requeue_dirty_subscribers(deferred);
         }
         (frame_flags, passes)
     }
@@ -466,6 +465,7 @@ impl FrameScheduler {
         }
 
         prune_nested_boundaries(&self.arena, &mut boundaries);
+        let mut did_layout = false;
         for boundary in boundaries {
             if !self.arena.is_valid(boundary) {
                 continue;
@@ -495,6 +495,7 @@ impl FrameScheduler {
                     layout_result,
                     parent_abs,
                 );
+                did_layout = true;
             } else {
                 layout_node_full(
                     &mut self.arena,
@@ -503,9 +504,10 @@ impl FrameScheduler {
                     layout_result,
                     Point::ZERO,
                 );
+                did_layout = true;
                 break;
             }
         }
-        true
+        did_layout
     }
 }

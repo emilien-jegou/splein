@@ -50,7 +50,6 @@ pub fn allocate_main_axis(
         .collect();
     let weight_sum: f32 = weights.iter().sum();
     let mut gap_px = gap.main_px();
-    let total_desired: f32 = items.desired.iter().sum();
     let total_fixed_gaps = (count - 1) as f32 * gap_px;
     let mut plan_sizes: SmallVec<[f32; 8]> = items.desired.iter().copied().collect();
 
@@ -69,17 +68,19 @@ pub fn allocate_main_axis(
                 plan_sizes[i] = share.max(floors[i]);
             }
         }
-    } else if distribution == Distribution::SpaceBetween && available_space.is_finite() {
-        if count > 1 {
-            let remaining_space = (available_space - total_desired).max(0.0);
-            gap_px = remaining_space / (count - 1) as f32;
-        } else {
-            gap_px = 0.0;
-        }
-    } else if available_space.is_finite() {
+    }
+
+    if available_space.is_finite() {
         let space_for_items = (available_space - total_fixed_gaps).max(0.0);
-        if total_desired > space_for_items {
+        let allocated: f32 = plan_sizes.iter().sum();
+        if allocated > space_for_items {
             plan_sizes = distribute_shrink(space_for_items, &plan_sizes, items.shrink, &floors);
+        } else if weight_sum == 0.0 && distribution == Distribution::SpaceBetween {
+            gap_px = if count > 1 {
+                (available_space - allocated) / (count - 1) as f32
+            } else {
+                0.0
+            };
         }
     }
 
@@ -234,5 +235,58 @@ mod tests {
             &[0.0, 0.0],
         );
         assert_eq!(plan.sizes(), &[100.0, 0.0]);
+    }
+
+    #[test]
+    fn growing_sibling_does_not_disable_shrink_for_the_line() {
+        let plan = allocate(
+            100.0,
+            &[300.0, 0.0],
+            &[false, true],
+            &[0.0, 1.0],
+            &[1.0, 1.0],
+            &[0.0, 0.0],
+        );
+        assert_eq!(plan.sizes(), &[100.0, 0.0]);
+    }
+
+    #[test]
+    fn space_between_distributes_free_space_when_growth_did_not_consume_it() {
+        let margins = [0.0, 0.0];
+        let plan = allocate_main_axis(
+            300.0,
+            Gap::Fixed(0.0),
+            Distribution::SpaceBetween,
+            &MainAxisItems {
+                desired: &[50.0, 50.0],
+                is_fill: &[false, false],
+                grow: &[0.0, 0.0],
+                shrink: &[1.0, 1.0],
+                margins: &margins,
+                min_sizes: &[0.0, 0.0],
+            },
+        );
+
+        assert_eq!(plan.sizes.as_slice(), &[50.0, 50.0]);
+        assert_eq!(plan.gap_px, 200.0);
+    }
+
+    #[test]
+    fn fill_floor_overflow_is_rebalanced_without_crushing_the_floor() {
+        let margins = [0.0, 0.0];
+        let plan = allocate_main_axis(
+            100.0,
+            Gap::Fixed(0.0),
+            Distribution::Start,
+            &MainAxisItems {
+                desired: &[80.0, 0.0],
+                is_fill: &[false, true],
+                grow: &[0.0, 1.0],
+                shrink: &[1.0, 1.0],
+                margins: &margins,
+                min_sizes: &[20.0, 40.0],
+            },
+        );
+        assert_eq!(plan.sizes.as_slice(), &[60.0, 40.0]);
     }
 }

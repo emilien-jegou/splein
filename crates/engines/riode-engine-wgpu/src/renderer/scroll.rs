@@ -130,8 +130,8 @@ impl WgpuRenderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("riode-scroll-shift"),
             });
-        let sw = self.gpu.config.width as i32;
-        let sh = self.gpu.config.height as i32;
+        let sw = self.gpu.target.0 as i32;
+        let sh = self.gpu.target.1 as i32;
 
         for shift in shifts {
             let Some(copy) = scroll_copy(shift, self.scale, sw, sh) else {

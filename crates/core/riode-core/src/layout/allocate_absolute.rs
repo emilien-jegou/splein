@@ -15,7 +15,7 @@ enum Align1D {
 fn resolve_axis_1d(parent: f32, child: f32, m_start: f32, m_end: f32, align: Align1D) -> f32 {
     match align {
         Align1D::Start => m_start,
-        Align1D::End => parent - child - m_end,
+        Align1D::End => (parent - child - m_end).max(m_start),
         Align1D::Center => {
             if child >= parent {
                 m_start
@@ -53,4 +53,35 @@ pub fn resolve_absolute_child(
     let y = resolve_axis_1d(parent_height, desired_h, m.top, m.bottom, v_align);
 
     ResolvedRect::new(x, y, desired_w, desired_h)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::foundation::Anchor;
+
+    #[test]
+    fn oversized_end_anchored_child_stays_at_the_start_margin() {
+        let mut node = LayoutNode::default();
+        node.style.anchor = Some(Anchor::BottomRight);
+        node.style.margin.left = 4.0;
+        node.style.margin.top = 6.0;
+
+        let rect = resolve_absolute_child(&node, 20.0, 20.0, 30.0, 40.0);
+
+        assert_eq!(rect.x, 4.0);
+        assert_eq!(rect.y, 6.0);
+    }
+
+    #[test]
+    fn oversized_center_matches_anchor_helper_without_margins() {
+        let mut node = LayoutNode::default();
+        node.style.anchor = Some(Anchor::Center);
+
+        let rect = resolve_absolute_child(&node, 20.0, 20.0, 30.0, 40.0);
+
+        assert_eq!(rect.x, 0.0);
+        assert_eq!(rect.y, 0.0);
+        assert_eq!(Anchor::Center.offset_in(20.0, 20.0, 30.0, 40.0), (0.0, 0.0));
+    }
 }

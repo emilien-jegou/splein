@@ -56,20 +56,40 @@
 //!   with [`Transition::playback`] / [`crate::reactive::use_playback`] — plain `.on()`
 //!   transitions are fully driven by their target signal and need no handle.
 
+mod imports {
+    pub(super) use crate::reactive::{
+        Computed, Effect, Prop, ReactiveRuntime, Signal, Ticker, use_transition,
+    };
+    pub(super) use crate::reactive::hooks::current_scope;
+    #[cfg(test)]
+    pub(super) use crate::reactive::{ambient_guard, tick, use_signal};
+    #[cfg(test)]
+    pub(super) use crate::reactive::hooks::Cx;
+}
+
 pub mod clock;
 pub mod config;
 pub mod ease;
 pub mod gate;
+pub mod position;
 pub mod spring;
+pub mod stagger;
 pub mod timeline;
+mod timeline_state;
 pub mod timeline_seq;
 pub mod track;
 pub mod transition;
 pub mod tween;
 
+#[cfg(test)]
+#[path = "transition_tests.rs"]
+mod transition_tests;
+
 pub use clock::Clock;
 pub use ease::Ease;
+pub use position::Position;
 pub use spring::{Spring, SpringState};
+pub use stagger::{Stagger, StaggerFrom};
 pub use track::{RectTrack, RectVector, ScalarTrack};
 pub use timeline::TimelineHandle;
 pub use timeline_seq::{animate, animate_with, scrub, timeline};

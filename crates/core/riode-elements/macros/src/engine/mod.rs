@@ -9,6 +9,7 @@ pub(crate) mod for_node;
 pub(crate) mod generic;
 pub(crate) mod shorthand;
 mod spread;
+pub(crate) mod if_branches;
 pub(crate) mod if_node;
 pub(crate) mod match_node;
 pub(crate) mod nested;
@@ -61,8 +62,9 @@ pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
                     // A root text child with `{ident}` holes is an
                     // interpolation, same as any text child.
                     let s = t.value_string();
-                    let content = quote! { ::iode::prelude::text_literal!(#s) };
-                    quote! { ::riode::internal::IntoElement::into_element(text::build().child(#content)) }
+                    let content = interpolate::text_child(&s);
+                    let elements = crate::runtime_paths::elements_path();
+                    quote! { ::riode::internal::IntoElement::into_element(#elements::text::build().child(#content)) }
                 }
                 Node::Block(b) => {
                     let inner = match b {
@@ -94,3 +96,7 @@ pub(crate) fn view_expand(tokens: TokenStream2) -> syn::Result<TokenStream2> {
         )),
     }
 }
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

@@ -49,7 +49,7 @@ fn harness() -> (Engine, Rc<RefCell<Captured>>) {
 #[test]
 fn the_window_hook_reports_the_frame_it_is_drawn_in() {
     let (mut engine, captured) = harness();
-    let window = captured.borrow().window.clone().expect("the hook ran");
+    let window = captured.borrow().window.expect("the hook ran");
     assert_eq!(window.get(), Viewport::new(320.0, 120.0, 1.0));
     engine.resize(800, 600);
     engine.set_scale_factor(2.0);

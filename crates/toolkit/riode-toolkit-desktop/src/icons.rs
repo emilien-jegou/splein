@@ -18,9 +18,9 @@ impl IconTheme {
     /// Builds a lookup over `icons_root` (`/usr/share/icons`-style).
     pub fn load(icons_root: &Path, name: &str) -> Self {
         let mut roots = Vec::new();
-        let mut queue = vec![name.to_string()];
+        let mut queue = std::collections::VecDeque::from(vec![name.to_string()]);
         let mut seen = std::collections::HashSet::new();
-        while let Some(theme) = queue.pop() {
+        while let Some(theme) = queue.pop_front() {
             if !seen.insert(theme.clone()) {
                 continue;
             }
@@ -31,7 +31,7 @@ impl IconTheme {
             roots.push(dir.clone());
             if let Ok(text) = std::fs::read_to_string(dir.join("index.theme")) {
                 for inherits in inherits_of(&text) {
-                    queue.push(inherits);
+                    queue.push_back(inherits);
                 }
             }
         }

@@ -1,19 +1,15 @@
-// Responsibility: Paint-prop setters on the typed group props bundle — the marker-backed extension.
+// Responsibility: Bridges visual primitive props onto the element-owned group props bundle.
 
-use crate::primitives::fill::Paint;
-use crate::props::{blend, fill, mask, opacity, rounded, stroke};
-use riode::dsl::GroupViewProp;
-use riode::foundation::{BlendMode, Color, Mask};
-use riode::reactive::prop::IntoPropValue;
+use riode_core::foundation::{BlendMode, Color, Mask};
+use riode_core::reactive::prop::IntoPropValue;
 use riode_elements::g::GroupProps;
+use riode_primitives::primitives::fill::Paint;
+use riode_primitives::props::{blend, fill, mask, opacity, rounded, stroke};
 
-/// The paint half of `g::props()` — the named props whose marker types live
-/// above the elements crate.
+/// Paint setters on `g::props()`, joining primitive values with the element-owned bundle.
 ///
-/// Same fluent names as the `view!` attributes, same value contracts, so
-/// `g::props().fill("#336699").opacity(0.5)` reads exactly like
-/// `<g fill="#336699" opacity=0.5 />`. Reactivity follows the prop rules: a
-/// signal or computed stays live, a literal lands static.
+/// Import this trait (or `riode::prelude::*`) to use the same paint setters on a group props
+/// bundle that are available as `view!` attributes.
 pub trait GroupPaintProps: Sized {
     /// Multiplies the alpha of the completed subtree.
     fn opacity(self, value: impl IntoPropValue<f32>) -> Self;
@@ -32,37 +28,47 @@ pub trait GroupPaintProps: Sized {
 impl GroupPaintProps for GroupProps {
     fn opacity(mut self, value: impl IntoPropValue<f32>) -> Self {
         let args = value.into_prop_value();
-        self.push_op(move |b| b.prop::<opacity>(args.clone()));
+        self.push_op(move |builder| builder.prop::<opacity>(args.clone()));
         self
     }
 
     fn fill(mut self, value: impl IntoPropValue<Paint>) -> Self {
         let args = value.into_prop_value();
-        self.push_op(move |b| b.prop::<fill>(args.clone()));
+        self.push_op(move |builder| builder.prop::<fill>(args.clone()));
         self
     }
 
     fn rounded(mut self, value: impl IntoPropValue<f32>) -> Self {
         let args = value.into_prop_value();
-        self.push_op(move |b| b.prop::<rounded>(args.clone()));
+        self.push_op(move |builder| builder.prop::<rounded>(args.clone()));
         self
     }
 
     fn blend(mut self, value: BlendMode) -> Self {
-        // BlendMode is Copy; the op runs once per spread site.
-        self.push_op(move |b| b.prop::<blend>(value));
+        self.push_op(move |builder| builder.prop::<blend>(value));
         self
     }
 
     fn stroke(mut self, width: f32, color: Color) -> Self {
-        let args = (width, color);
-        self.push_op(move |b| b.prop::<stroke>(args.clone()));
+        self.push_op(move |builder| builder.prop::<stroke>((width, color)));
         self
     }
 
     fn mask(mut self, value: Mask) -> Self {
         let args = value;
-        self.push_op(move |b| b.prop::<mask>(args.clone()));
+        self.push_op(move |builder| builder.prop::<mask>(args.clone()));
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paint_setters_extend_the_element_props_bundle() {
+        let _props = GroupProps::new()
+            .opacity(0.5)
+            .blend(BlendMode::Multiply);
     }
 }

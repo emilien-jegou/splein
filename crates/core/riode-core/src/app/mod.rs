@@ -126,6 +126,9 @@ impl AppConfig {
     }
 
     pub fn run<E: IntoElement, F: Fn() -> E + 'static>(mut self, root_fn: F) {
+        for before_run in std::mem::take(&mut self.before_run) {
+            before_run(&self);
+        }
         let startup_started = std::time::Instant::now();
         let phase_started = std::time::Instant::now();
         let dev_console = self.dev_console.unwrap_or({

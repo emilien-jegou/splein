@@ -1,6 +1,7 @@
 // Responsibility: Routes property values through their owning literal parser.
 
 use crate::primitives::attr::{attr_method, attr_value};
+use crate::runtime_paths::elements_path;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use rstml::node::KeyedAttribute;
@@ -70,8 +71,9 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         if has_group_syntax && (is_string_literal || is_stage_array || is_material_closure) {
             let target = format_ident!("{target}");
             let value = attr_value(key, attr);
+            let elements = elements_path();
             return Ok(property_call(
-                quote! { ::riode_elements::#target::syntax },
+                quote! { #elements::#target::syntax },
                 key,
                 value,
             ));
@@ -87,8 +89,9 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
         );
         if is_literal || key == "selection_fill" || key == "caret_fill" {
             let value = attr_value(key, attr);
+            let elements = elements_path();
             return Ok(property_call(
-                quote! { ::riode_elements::text::syntax },
+                quote! { #elements::text::syntax },
                 key,
                 value,
             ));

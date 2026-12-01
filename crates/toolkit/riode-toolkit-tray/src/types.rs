@@ -74,7 +74,9 @@ pub(crate) fn parse_tooltip(owned: &OwnedValue) -> Option<TrayToolTip> {
     let structure = owned.downcast_ref::<zbus::zvariant::Structure<'_>>().ok()?;
     let fields = structure.fields();
     Some(TrayToolTip {
-        title: string_field(fields.first()?),
+        // ToolTip is (s iconName, (iiay) iconPixmap, s title, s description):
+        // the icon name is field 0, the human title field 2.
+        title: string_field(fields.get(2)?),
         description: string_field(fields.get(3)?),
     })
 }

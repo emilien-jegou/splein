@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use super::config::TextConfig;
 use super::layout::TextLayout;
-use super::selection::{caret_rect, selection_rects, TextSelection};
+use super::selection::{caret_rect_at, selection_rects, TextSelection};
 use riode_core::foundation::{LayerPaint, Point};
-use riode_core::input::selection::ContentSpan;
+use riode_core::input::{CaretAffinity, selection::ContentSpan};
 use riode_core::scene::context::PaintContext;
 use riode_core::scene::SceneCommand;
 
@@ -20,6 +20,8 @@ pub(super) struct ContentPaint {
     pub(super) caret_visible: bool,
     /// Caret stroke width from the caller's theme.
     pub(super) caret_width: f32,
+    /// Which visual line owns a caret at a wrapped-line boundary.
+    pub(super) caret_affinity: CaretAffinity,
 }
 
 impl ContentPaint {
@@ -90,7 +92,12 @@ pub(super) fn emit(
     let (Some(fill), Some(offset)) = (config.caret_fill.as_ref(), content.caret_offset()) else {
         return;
     };
-    let Some(mut caret) = caret_rect(layout, &config.content, offset) else {
+    let Some(mut caret) = caret_rect_at(
+        layout,
+        &config.content,
+        offset,
+        content.caret_affinity,
+    ) else {
         return;
     };
     if content.caret_width > 0.0 {

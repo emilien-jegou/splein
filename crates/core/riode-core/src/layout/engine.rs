@@ -9,9 +9,9 @@ use crate::foundation::{
 use crate::layout::allocate_absolute::resolve_absolute_child;
 use crate::layout::allocate_cross::{resolve_child_cross, CrossMargins};
 use crate::layout::allocate_main::{allocate_main_axis, MainAllocPlan, MainAxisItems};
+use crate::layout::desired::{compute_child_desired, refit_leaf_to_width};
 use crate::layout::measure::{
-    compute_child_desired, compute_intrinsic, compute_intrinsic_with_constraints,
-    refit_leaf_to_width,
+    compute_intrinsic, compute_intrinsic_with_constraints,
 };
 use crate::layout::min_size::compute_min_size;
 use crate::layout::report::LayoutResult;
@@ -231,13 +231,9 @@ fn prepare_axis(input: AxisInput<'_>) -> AxisPrep {
                     Some(content_w),
                     Some(content_h),
                 );
-                let is_fold = arena.get(child).style.width.is_fold();
                 let margin_h = arena.get(child).style.margin.horizontal();
-                let inline_floor = if is_fold {
-                    margin_h
-                } else {
-                    compute_min_size(arena, child, Direction::Horizontal) + margin_h
-                };
+                let inline_floor =
+                    compute_min_size(arena, child, Direction::Horizontal) + margin_h;
                 let n = arena.get(child);
                 prep.desired_main
                     .push(d.width + n.style.margin.horizontal());
@@ -414,7 +410,10 @@ fn place_main_children(
                 main_len,
             ),
         };
-        cursor += main_alloc + plan.gap_px;
+        cursor += main_alloc;
+        if i + 1 < normal.len() {
+            cursor += plan.gap_px;
+        }
         place_child(arena, child, rect);
         layout_node_full(
             arena,
@@ -693,6 +692,14 @@ fn perform_node_layout(
     });
 }
 
+fn promote_flex_fit(size: Size, flex: crate::foundation::Flex) -> Size {
+    if size.is_fit() && flex.takes_free_space(false) {
+        Size::Fill
+    } else {
+        size
+    }
+}
+
 fn resolve_node_bounds(
     arena: &mut TreeArena,
     node_id: NodeId,
@@ -704,16 +711,8 @@ fn resolve_node_bounds(
     // `Fit` axis behaves as `Fill` would: it takes the bound the parent gave it. Without this the
     // intrinsic pass below overwrote the share with the content width (zero, for an empty box).
     let (w_size, h_size) = (
-        if flex.takes_free_space(node.style.width.is_fit()) && node.style.width.is_fit() {
-            Size::Fill
-        } else {
-            node.style.width
-        },
-        if flex.takes_free_space(node.style.height.is_fill()) && node.style.height.is_fit() {
-            Size::Fill
-        } else {
-            node.style.height
-        },
+        promote_flex_fit(node.style.width, flex),
+        promote_flex_fit(node.style.height, flex),
     );
 
     let (mut w, mut h) = (
@@ -731,7 +730,7 @@ fn resolve_node_bounds(
         // as before — narrowing re-wraps through the tight follow-up pass.
         // Retained for the height fast path below.
         let mut width_intrinsic: Option<crate::foundation::IntrinsicSize> = None;
-        if w_size.is_fit() {
+        if w_size.is_fit() && !constraints.is_tight_width() {
             let intrinsic = compute_intrinsic(arena, node_id, constraints, false);
             w = intrinsic.width.min(constraints.max_width);
             width_intrinsic = Some(intrinsic);
@@ -741,7 +740,7 @@ fn resolve_node_bounds(
         // height. Fast path: when the unwrapped width already fits, no wrap
         // occurred and the item probe's height is final — this keeps
         // non-wrapping layouts at exactly one shaping pass, as before.
-        if h_size.is_fit() {
+        if h_size.is_fit() && !constraints.is_tight_height() {
             let reused = width_intrinsic
                 .filter(|i| i.width <= w + 0.01)
                 .map(|i| i.height);
@@ -815,5 +814,22 @@ fn resolve_axis(size: Size, bound: f32, is_tight: bool) -> f32 {
             }
         }
         Size::Fill | Size::Fit | Size::Fold => bound,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::promote_flex_fit;
+    use crate::foundation::{Flex, Size};
+
+    #[test]
+    fn flex_grow_promotes_fit_independently_of_axis() {
+        let growing = Flex {
+            grow: 1.0,
+            ..Flex::DEFAULT
+        };
+        assert_eq!(promote_flex_fit(Size::Fit, growing), Size::Fill);
+        assert_eq!(promote_flex_fit(Size::Fill, growing), Size::Fill);
+        assert_eq!(promote_flex_fit(Size::Fit, Flex::DEFAULT), Size::Fit);
     }
 }

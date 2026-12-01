@@ -1,7 +1,7 @@
 // Responsibility: Untracked single-signal subscription — `Signal::watch`, the motion event callback.
 
-use crate::reactive::observer::Observer;
-use crate::reactive::signal::Signal;
+use super::observer::Observer;
+use super::Signal;
 use std::rc::Rc;
 
 impl<T: Clone + 'static> Signal<T> {

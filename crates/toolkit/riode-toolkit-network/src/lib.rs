@@ -12,6 +12,7 @@
 //! reports immediate call failures only.
 
 mod net;
+mod nm_calls;
 mod settings;
 mod types;
 mod wifi;
@@ -47,6 +48,7 @@ pub fn use_network(runtime: std::rc::Rc<std::cell::RefCell<ReactiveRuntime>>) ->
         Ok(conn) => {
             let network = network.on_connection(&conn);
             let (bridge, sender) = riode_toolkit_common::Bridge::channel();
+            let network = network.settings_events(sender.clone());
             let apply = {
                 let network = network.clone();
                 move |event: &NetworkEvent| network.handle(event)

@@ -174,10 +174,9 @@ impl PointerRouter {
         let Some(caret) = caret_for(arena, node, event.position) else {
             tracing::debug!(node = ?arena.get(node).key, "press with no laid-out content; deferring anchor");
             self.set_focus(arena, Some(node));
-            self.clear_active_selection_except(arena, node);
+            self.clear_active_selection(arena);
             self.pending_collapse = None;
             self.pending_press = Some(PendingPress { node, granularity });
-            self.active_selection = None;
             return;
         };
         self.pending_press = None;
@@ -319,7 +318,7 @@ impl PointerRouter {
             return;
         };
         if !arena.is_valid(active.anchor_node) {
-            self.active_selection = None;
+            self.clear_active_selection(arena);
             return;
         }
 
@@ -436,6 +435,11 @@ impl PointerRouter {
         // The band is the drag's own preview, so it must stay painted: re-anchor the active selection
         // on the span the press had just collapsed.
         let root = self.root;
+        let previous = self
+            .active_selection
+            .as_ref()
+            .map(|active| active.involved.clone())
+            .unwrap_or_default();
         let active = ActiveSelection {
             anchor_node: node,
             anchor: span.anchor,
@@ -444,9 +448,16 @@ impl PointerRouter {
             granularity: SelectionGranularity::Character,
             involved: Vec::new(),
         };
-        let involved = paint_cross_selection(arena, root, &active, &[]);
+        let involved = paint_cross_selection(arena, root, &active, &previous);
         self.active_selection = Some(ActiveSelection { involved, ..active });
         true
+    }
+
+    pub(crate) fn start_selection_drag(&mut self, arena: &mut TreeArena) -> bool {
+        let Some((node, _)) = self.pending_collapse.take() else {
+            return false;
+        };
+        self.begin_selection_drag(arena, node)
     }
 
     /// Drops a dragged selection at `at`: lifts the text out and puts it back where the pointer is.
@@ -463,6 +474,11 @@ impl PointerRouter {
         };
         let keep_band = |router: &mut Self, arena: &mut TreeArena| {
             let root = router.root;
+            let previous = router
+                .active_selection
+                .as_ref()
+                .map(|active| active.involved.clone())
+                .unwrap_or_default();
             let active = ActiveSelection {
                 anchor_node: source.node,
                 anchor: source.span.0,
@@ -471,7 +487,7 @@ impl PointerRouter {
                 granularity: SelectionGranularity::Character,
                 involved: Vec::new(),
             };
-            let involved = paint_cross_selection(arena, root, &active, &[]);
+            let involved = paint_cross_selection(arena, root, &active, &previous);
             router.active_selection = Some(ActiveSelection { involved, ..active });
         };
         if self.focused != Some(source.node) || !arena.is_valid(source.node) {
@@ -508,6 +524,9 @@ impl PointerRouter {
             Some(ContentSpan::new(target, target)),
         );
         if !self.dispatch_paste(arena, &source.text) {
+            // The lift was the preceding edit; undo it so a failed placement
+            // cannot destroy the user's only copy of the selected text.
+            self.dispatch_history(arena, source.node, false);
             keep_band(self, arena);
             return false;
         }
@@ -549,11 +568,6 @@ impl PointerRouter {
             }
         }
         if let Some((node, caret)) = self.pending_collapse.take() {
-            // §13.5 item 6: a drag that starts inside a band drags *the text*. The press armed a
-            // collapse for the no-drag case; a real drag re-arms it as a move and the band survives.
-            if self.begin_selection_drag(arena, node) {
-                return;
-            }
             if arena.is_valid(node) {
                 let granularity = self
                     .active_selection
@@ -628,7 +642,11 @@ impl PointerRouter {
             let span = primitive.selected_span(&node.state)?;
             let (s, e) = span.normalized();
             let content = primitive.content()?;
-            (e > s).then(|| content.get(s..e).unwrap_or("").to_string())
+            if e > s {
+                content.get(s..e).map(str::to_owned)
+            } else {
+                None
+            }
         };
         // The binding is only a guard here: what belongs to the copy is decided per node below,
         // by the span it carries, not by the id list the gesture recorded.
@@ -963,8 +981,8 @@ pub(crate) fn current_selection(arena: &TreeArena, node: NodeId) -> Option<Conte
 fn caret_for(arena: &TreeArena, node: NodeId, position: Point) -> Option<usize> {
     let node_ref = arena.get(node);
     let primitive = node_ref.kind.primitive()?;
-    let origin = arena.node_absolute_point(node);
-    let local = Point::new(position.x - origin.x, position.y - origin.y);
+    let inverse = arena.node_absolute_transform(node).inverse()?;
+    let local = inverse.transform_point(position);
     primitive.caret_at(&node_ref.state, local)
 }
 

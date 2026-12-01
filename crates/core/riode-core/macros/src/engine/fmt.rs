@@ -20,8 +20,8 @@ use quote::{quote, ToTokens};
 /// read as-is. Escapes: `{{` and `}}` are literal braces, exactly as in
 /// `format!`. The result is a `Computed<String>` — bind it to a prop that
 /// takes one and the string recomputes whenever any hole source changes.
-pub(crate) fn format_impl_entry(input: TokenStream) -> TokenStream {
-    format_impl(input)
+pub(crate) fn format_impl_entry(input: TokenStream, runtime: TokenStream2) -> TokenStream {
+    format_impl(input, runtime)
 }
 
 /// The `view!` text-node lowering: a bare string literal, holes or not.
@@ -31,9 +31,9 @@ pub(crate) fn format_impl_entry(input: TokenStream) -> TokenStream {
 /// must name an ident, since a string literal in RSX has no argument list;
 /// a positional hole is a compile error naming the remedy. Emitted by the
 /// elements macro crate over every text node.
-fn format_impl(input: TokenStream) -> TokenStream {
+fn format_impl(input: TokenStream, runtime: TokenStream2) -> TokenStream {
     match syn::parse::<FormatCall>(input) {
-        Ok(call) => call.expand().into(),
+        Ok(call) => call.expand(&runtime).into(),
         Err(err) => err.to_compile_error().into(),
     }
 }
@@ -113,18 +113,22 @@ impl FormatCall {
     }
 
     /// The tracked-computed expansion over a planned template.
-    fn expand(&self) -> TokenStream2 {
-        self.expand_plan(self.plan().map_err(|e| e))
+    fn expand(&self, runtime: &TokenStream2) -> TokenStream2 {
+        self.expand_plan(self.plan(), runtime)
     }
 
     /// The tracked-computed expansion over an already-planned template.
-    fn expand_plan(&self, plan: syn::Result<(String, Vec<Hole>)>) -> TokenStream2 {
+    fn expand_plan(
+        &self,
+        plan: syn::Result<(String, Vec<Hole>)>,
+        runtime: &TokenStream2,
+    ) -> TokenStream2 {
         match plan {
             Ok((literal, holes)) => {
                 let args = holes.iter().map(|hole| &hole.expr);
                 quote! {
-                    ::riode::reactive::fmt::use_format_computed(move || {
-                        use ::riode::reactive::fmt::FmtRead as _;
+                    #runtime::reactive::fmt::use_format_computed(move || {
+                        use #runtime::reactive::fmt::FmtRead as _;
                         ::std::format!(#literal, #(#args),*)
                     })
                 }

@@ -176,16 +176,15 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
     let (w, min_w, max_w) = width.fold();
     let (h, min_h, max_h) = height.fold();
     let node = arena.get(id);
-    let declared_bound_moved = |current: Option<f32>, declared: Option<f32>| {
-        declared.is_some_and(|value| current != Some(value))
-    };
     let changed = node.transform != transform
         || node.style.width != w
         || node.style.height != h
-        || declared_bound_moved(node.style.min_width, min_w)
-        || declared_bound_moved(node.style.max_width, max_w)
-        || declared_bound_moved(node.style.min_height, min_h)
-        || declared_bound_moved(node.style.max_height, max_h)
+        || node.style.min_width != min_w.or(props.core.flex.min_width)
+        || node.style.max_width != max_w.or(props.core.flex.max_width)
+        || node.style.min_height != min_h.or(props.core.flex.min_height)
+        || node.style.max_height != max_h.or(props.core.flex.max_height)
+        || node.style.grow != props.core.flex.grow
+        || node.style.shrink != props.core.flex.shrink
         || node.style.aspect_ratio != props.aspect_ratio
         || node.style.padding != props.padding
         || node.style.anchor != props.anchor

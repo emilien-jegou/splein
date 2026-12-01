@@ -9,6 +9,7 @@ pub use shorthands::GroupShorthands;
 
 pub use riode_core::dsl::{flatten_segments, index_keyed_list, keyed_list, ChildSegment};
 
+use riode_core::dsl::axis::{AxisSpec, HasAxes, DISABLED, FOCUSED, HOVERED, PRESSED};
 use riode_core::dsl::core_props::CoreProps;
 use riode_core::dsl::element::{Element, IntoChildList, IntoElement};
 use riode_core::dsl::element_ref::ElementRef;
@@ -135,7 +136,13 @@ pub mod props;
 pub use props::GroupProps;
 // The literal form, spelled `g::props! { x: 100.0 }` — the macro namespace
 // alongside the module namespace, both named `props`.
-pub use crate::__riode_g_props as props;
+mod imports {
+    pub use crate::__riode_g_props as props;
+    pub(super) use crate::scroll::ScrollAxis;
+    #[cfg(test)]
+    pub(super) use crate::{g, text};
+}
+pub use imports::props;
 
 #[cfg(test)]
 #[path = "props_tests.rs"]
@@ -166,6 +173,16 @@ pub fn group() -> GroupElement {
 pub fn build() -> GroupElement {
     group()
 }
+
+/// The states `<g>` declares, so `if @hovered`, `if @pressed`, `if @focused`
+/// and `if @disabled` are valid on any group with no sibling declaration.
+impl HasAxes for GroupElement {
+    const AXES: &'static [AxisSpec] = &[HOVERED, PRESSED, FOCUSED, DISABLED];
+}
+
+/// The axes `<g>` offers, named so `view!` can assert against them without
+/// knowing the element type behind the tag.
+pub const AXES: &[AxisSpec] = <GroupElement as HasAxes>::AXES;
 
 struct VisualProps {
     z: i32,
@@ -1090,8 +1107,8 @@ mod conditional_prop_tests {
         let _ambient = riode_core::reactive::ambient_guard(&runtime);
         let active = riode_core::reactive::Signal::new(Rc::clone(&runtime), false);
         let alternate = riode_core::reactive::Signal::new(runtime, false);
-        let active_for_prop = active.clone();
-        let alternate_for_prop = alternate.clone();
+        let active_for_prop = active;
+        let alternate_for_prop = alternate;
 
         let group = GroupElement::default()
             .prop::<base_shape>(Prop::Static(BlendMode::Multiply))

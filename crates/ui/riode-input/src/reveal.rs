@@ -137,12 +137,20 @@ mod tests {
     use super::*;
     use crate::focus::{Entry, TabIndex};
     use riode_core::dsl::ElementRef;
+    use riode_core::reactive::ReactiveRuntime;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    /// An unbound handle: the "never published a rect" stand-in the tests need.
+    fn unbound() -> ElementRef {
+        ElementRef::new(Rc::new(RefCell::new(ReactiveRuntime::new())))
+    }
 
     fn entry(name: &'static str) -> Entry {
         Entry {
             key: Key::from(name),
             index: TabIndex::Auto,
-            node: ElementRef::default(),
+            node: unbound(),
             enabled: None,
             on_activate: None,
             order: None,
@@ -177,7 +185,7 @@ mod tests {
     #[test]
     fn an_element_with_no_published_rect_clears_the_request() {
         let queue = RevealQueue::default();
-        queue.request_element(ElementRef::default(), Vec::new());
+        queue.request_element(unbound(), Vec::new());
         queue.resolve(&Registry::default());
         assert_eq!(queue.pending_key(), None);
         assert!(queue.pending.borrow().is_none(), "the element arm cleared too");

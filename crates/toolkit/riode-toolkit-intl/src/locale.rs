@@ -63,6 +63,11 @@ impl Locale {
         self.id.language.as_str().to_string()
     }
 
+    /// The script subtag (`Hans`, `Hant`), when the tag declares one.
+    pub fn script(&self) -> Option<String> {
+        self.id.script.map(|script| script.as_str().to_string())
+    }
+
     /// Reading direction, from the tag's script when it has one and its
     /// language table otherwise. `unic-langid` carries the table.
     pub fn direction(&self) -> Direction {
@@ -109,6 +114,19 @@ impl Locale {
         let candidates: Vec<&Locale> = available.into_iter().collect();
         if let Some(exact) = candidates.iter().find(|candidate| candidate.id == self.id) {
             return Some((*exact).clone());
+        }
+        // Same language, same script: `zh-Hans` requesting must not land on
+        // `zh-Hant` (mutually unreadable scripts match worse than the
+        // fallback chain). Bare-language candidates only match a request
+        // without a script.
+        if let Some(script) = self.script() {
+            if let Some(same) = candidates.iter().find(|candidate| {
+                candidate.language() == self.language()
+                    && candidate.script().as_deref() == Some(script.as_str())
+            }) {
+                return Some((*same).clone());
+            }
+            return None;
         }
         if let Some(same) = candidates
             .iter()

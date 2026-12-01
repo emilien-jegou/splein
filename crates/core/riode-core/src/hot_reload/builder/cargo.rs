@@ -4,7 +4,7 @@ use super::process::SubprocessHandle;
 use super::{read_tail, BuildProcess, BuildRunner};
 use bon::Builder;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use tracing::instrument;
 
 #[derive(Builder)]
@@ -145,16 +145,11 @@ impl BuildRunner for CargoRunner {
 
     #[instrument(skip_all, fields(pkg = %self.package, log = %log_path.display()))]
     fn blocking_build(&self, log_path: &Path) -> Result<(), Vec<String>> {
-        let _log_file = std::fs::File::create(log_path).map_err(|e| vec![e.to_string()])?;
-        let mut child = self
-            .build_command()
+        let mut command = self.build_command();
+        command
             .current_dir(&self.workspace_root)
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| vec![e.to_string()])?;
-
-        let status = child.wait().map_err(|e| vec![e.to_string()])?;
+            .stdout(Stdio::null());
+        let status = run_logged(&mut command, log_path).map_err(|e| vec![e.to_string()])?;
         if status.success() {
             Ok(())
         } else {
@@ -193,7 +188,37 @@ impl BuildRunner for CargoRunner {
             .unwrap_or_else(|| self.workspace_root.join("Cargo.toml"))
     }
 
+    fn workspace_root(&self) -> PathBuf {
+        self.workspace_root.clone()
+    }
+
     fn target_id(&self) -> &str {
         &self.package
+    }
+}
+
+fn run_logged(command: &mut Command, log_path: &Path) -> std::io::Result<ExitStatus> {
+    let log_file = std::fs::File::create(log_path)?;
+    let mut child = command.stderr(log_file).spawn()?;
+    child.wait()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blocking_build_captures_stderr_without_a_pipe() {
+        let log_path = std::env::temp_dir().join(format!(
+            "riode-cargo-log-test-{}-{}.log",
+            std::process::id(),
+            std::thread::current().name().unwrap_or("test")
+        ));
+        let mut command = Command::new("sh");
+        command.args(["-c", "printf 'build failed\\n' >&2; exit 1"]);
+        let status = run_logged(&mut command, &log_path).expect("spawn shell");
+        assert!(!status.success());
+        assert_eq!(read_tail(&log_path, 20), vec!["build failed"]);
+        std::fs::remove_file(log_path).expect("remove test log");
     }
 }

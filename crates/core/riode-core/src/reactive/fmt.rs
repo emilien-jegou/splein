@@ -1,8 +1,8 @@
 // Responsibility: Tracked display reads (`FmtRead`) and the computed template behind `use_format!`.
 
-use crate::reactive::computed::Computed;
-use crate::reactive::hooks::current_scope;
-use crate::reactive::Signal;
+use super::Computed;
+use super::hooks::current_scope;
+use super::Signal;
 use std::fmt::Display;
 use std::rc::Rc;
 
@@ -49,7 +49,7 @@ impl<T: Display + ?Sized> FmtRead for &T {
     type Out<'a> = &'a T where Self: 'a;
 
     fn fmt_read(&self) -> &T {
-        *self
+        self
     }
 }
 

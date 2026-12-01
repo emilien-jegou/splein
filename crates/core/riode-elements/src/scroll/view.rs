@@ -8,7 +8,6 @@ use super::handle::{use_scroll, OnScroll, ScrollHandle, Scrollbar};
 use super::motion::ScrollMotion;
 use super::thumb::{scroll_thumb, ThumbArgs};
 use super::*;
-use crate::g;
 use crate::view;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;

@@ -6,14 +6,16 @@
 // revealed. DBus work runs on a backend thread and marshals through a
 // [`Bridge`]; signals resolve on the reactive thread only.
 
+use crate::cancel::Cancel;
+use crate::property_collector::spawn_collector;
 use crate::connection::{BusKind, DBusConnection};
 use riode_core::reactive::ReactiveRuntime;
 use riode_core::reactive::signal::Signal;
-use riode_toolkit_common::{pump, Availability, Bridge, BridgeSender};
+use riode_toolkit_common::{pump, Availability, Bridge};
+use riode_toolkit_common::pump::PumpId;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::thread;
 use zbus::zvariant::OwnedValue;
 
 /// One property group: a DBus object's properties as reactive state.
@@ -21,6 +23,11 @@ use zbus::zvariant::OwnedValue;
 pub struct PropertyGroup {
     properties: Signal<Option<HashMap<String, OwnedValue>>>,
     availability: Availability,
+    pending_changes: Rc<RefCell<HashMap<String, OwnedValue>>>,
+    pending_invalidations: Rc<RefCell<HashSet<String>>>,
+    /// Shared with the collector thread; `dispose()` flips it.
+    cancel: Cancel,
+    pump: Option<(Rc<RefCell<ReactiveRuntime>>, PumpId)>,
 }
 
 /// Backend events, marshalled to the reactive thread through a `Bridge`.
@@ -30,6 +37,8 @@ pub enum PropertyEvent {
     Sync(HashMap<String, OwnedValue>),
     /// A `PropertiesChanged` batch, applied over the synced state.
     Changed(HashMap<String, OwnedValue>),
+    /// Property values explicitly invalidated when their re-read failed.
+    Invalidated(Vec<String>),
     /// The daemon went away; the hook degrades to unavailable.
     Gone,
 }
@@ -55,6 +64,10 @@ impl PropertyGroup {
                 let head = Self {
                     properties: Signal::new(Rc::clone(&runtime), None),
                     availability: Availability::degraded(runtime),
+                    pending_changes: Rc::new(RefCell::new(HashMap::new())),
+                    pending_invalidations: Rc::new(RefCell::new(HashSet::new())),
+                    cancel: Cancel::default(),
+                    pump: None,
                 };
                 head.handle(&PropertyEvent::Gone);
                 head
@@ -73,23 +86,54 @@ impl PropertyGroup {
         let (bridge, sender) = Bridge::channel();
         let availability = Availability::new(Rc::clone(&runtime));
         let properties = Signal::new(Rc::clone(&runtime), None);
-        let apply = Rc::new(apply_events(properties, availability.clone()));
+        let pending_changes = Rc::new(RefCell::new(HashMap::new()));
+        let pending_invalidations = Rc::new(RefCell::new(HashSet::new()));
+        let apply = Rc::new(apply_events(
+            properties,
+            availability.clone(),
+            Rc::clone(&pending_changes),
+            Rc::clone(&pending_invalidations),
+        ));
         bridge.on_event(move |event| apply(event));
         // Keep the bridge drainable by the host's pump_all: without a
         // registration the receiver dies with this scope and every later
         // event is dropped.
-        pump::register(&runtime, Rc::new(move || bridge.pump()));
-        spawn_collector(sender, conn, destination, path, interface);
+        let pump_id = pump::register(&runtime, Rc::new(move || bridge.pump()));
+        let cancel = Cancel::default();
+        spawn_collector(sender, conn, destination, path, interface, cancel.clone());
         Self {
             properties,
             availability,
+            pending_changes,
+            pending_invalidations,
+            cancel,
+            pump: Some((runtime, pump_id)),
+        }
+    }
+
+    /// Stops the group's collector (its thread and bus match rule) and
+    /// degrades the head: the property map clears, availability drops.
+    /// Idempotent; shared across clones — a device removed from its tree
+    /// stops its per-object watch instead of leaking both for the
+    /// connection's lifetime.
+    pub fn dispose(&self) {
+        self.cancel.cancel();
+        self.handle(&PropertyEvent::Gone);
+        if let Some((runtime, id)) = &self.pump {
+            pump::unregister(runtime, *id);
         }
     }
 
     /// Applies one backend event directly. Public so tests (and callers with
     /// their own collector) can feed events without the built-in thread.
     pub fn handle(&self, event: &PropertyEvent) {
-        apply_event(self.properties, self.availability.clone(), event)
+        apply_event(
+            self.properties,
+            self.availability.clone(),
+            &self.pending_changes,
+            &self.pending_invalidations,
+            event,
+        )
     }
 
     /// An empty group with no backend thread: the caller feeds events through
@@ -98,6 +142,10 @@ impl PropertyGroup {
         Self {
             properties: Signal::new(Rc::clone(&runtime), None),
             availability: Availability::new(runtime),
+            pending_changes: Rc::new(RefCell::new(HashMap::new())),
+            pending_invalidations: Rc::new(RefCell::new(HashSet::new())),
+            cancel: Cancel::default(),
+            pump: None,
         }
     }
 
@@ -121,191 +169,77 @@ impl PropertyGroup {
 fn apply_events(
     properties: Signal<Option<HashMap<String, OwnedValue>>>,
     availability: Availability,
+    pending_changes: Rc<RefCell<HashMap<String, OwnedValue>>>,
+    pending_invalidations: Rc<RefCell<HashSet<String>>>,
 ) -> impl Fn(&PropertyEvent) + 'static {
-    move |event| apply_event(properties, availability.clone(), event)
+    move |event| {
+        apply_event(
+            properties,
+            availability.clone(),
+            &pending_changes,
+            &pending_invalidations,
+            event,
+        )
+    }
 }
 
 fn apply_event(
     properties: Signal<Option<HashMap<String, OwnedValue>>>,
     availability: Availability,
+    pending_changes: &RefCell<HashMap<String, OwnedValue>>,
+    pending_invalidations: &RefCell<HashSet<String>>,
     event: &PropertyEvent,
 ) {
     match event {
         PropertyEvent::Sync(map) => {
-            properties.set(Some(map.clone()));
+            let mut merged = map.clone();
+            merged.extend(pending_changes.borrow_mut().drain());
+            for name in pending_invalidations.borrow_mut().drain() {
+                merged.remove(&name);
+            }
+            properties.set(Some(merged));
             availability.set_available(true);
             availability.set_ready(true);
         }
         PropertyEvent::Changed(map) => {
             let mut current = match properties.get() {
                 Some(current) => current,
-                None => return, // buffered: the sync has not landed yet
+                None => {
+                    pending_changes.borrow_mut().extend(map.clone());
+                    for name in map.keys() {
+                        pending_invalidations.borrow_mut().remove(name);
+                    }
+                    return;
+                }
             };
             for (name, value) in map {
                 current.insert(name.clone(), value.clone());
             }
             properties.set(Some(current));
         }
+        PropertyEvent::Invalidated(names) => {
+            if let Some(mut current) = properties.get() {
+                for name in names {
+                    current.remove(name);
+                }
+                properties.set(Some(current));
+            } else {
+                let mut pending = pending_invalidations.borrow_mut();
+                for name in names {
+                    pending.insert(name.clone());
+                    pending_changes.borrow_mut().remove(name);
+                }
+            }
+        }
         PropertyEvent::Gone => {
             // The daemon is gone; its state is no longer valid. Clear the map
             // so a stale value never survives a reconnection boundary — the
             // next sync repopulates from the daemon's own answer.
             properties.set(None);
+            pending_changes.borrow_mut().clear();
+            pending_invalidations.borrow_mut().clear();
             availability.set_available(false);
             availability.set_ready(false);
         }
     }
-}
-
-/// The backend thread: wait for the daemon, subscribe, GetAll, then relay
-/// changes for as long as the stream lives.
-fn spawn_collector(
-    sender: BridgeSender<PropertyEvent>,
-    conn: &DBusConnection,
-    destination: &str,
-    path: &str,
-    interface: &str,
-) {
-    let destination = destination.to_string();
-    let path = path.to_string();
-    let interface = interface.to_string();
-    let conn_owned = conn.clone();
-    thread::spawn(move || {
-        let conn = conn_owned;
-        // A daemon that starts after the hook is picked up here; no daemon
-        // (or a dead connection) degrades the hook.
-        if !conn.wait_for_name(&destination) {
-            sender.emit(PropertyEvent::Gone);
-            return;
-        }
-        // Subscribe before the initial GetAll: a change landing in the sync
-        // window queues on this stream and applies after the sync — nothing
-        // is lost (the quickshell rule; quickshell subscribes first too).
-        let stream = match changes_stream(&conn, &destination, &path) {
-            Ok(stream) => stream,
-            Err(_) => {
-                sender.emit(PropertyEvent::Gone);
-                return;
-            }
-        };
-        collect_sync(&conn, &sender, &destination, &path, &interface);
-        relay_changes(&conn, &sender, &destination, &path, &interface, stream);
-        // The stream ended: the daemon or the connection is gone.
-        sender.emit(PropertyEvent::Gone);
-    });
-}
-
-/// The `PropertiesChanged` stream for one object: a match rule on the
-/// `org.freedesktop.DBus.Properties` interface — the signal's own interface —
-/// never the watched interface. zbus filters a proxy-based `receive_signal`
-/// by the proxy's interface, which would match nothing.
-fn changes_stream(
-    conn: &DBusConnection,
-    destination: &str,
-    path: &str,
-) -> Result<zbus::blocking::MessageIterator, riode_toolkit_common::HookError> {
-    let mut builder = zbus::MatchRule::builder()
-        .msg_type(zbus::message::Type::Signal)
-        .interface("org.freedesktop.DBus.Properties")
-        .expect("valid interface")
-        .member("PropertiesChanged")
-        .expect("valid member")
-        .path(path)
-        .expect("valid path");
-    // Match rules are a bus-daemon feature; on p2p the peer is the only
-    // possible sender, so the filter would be vacuous anyway.
-    if !conn.is_p2p() {
-        builder = builder.sender(destination).expect("valid sender");
-    }
-    zbus::blocking::MessageIterator::for_match_rule(builder.build(), conn.raw(), None).map_err(
-        |e| {
-            tracing::warn!(target: "riode::toolkit", "change stream: {e}");
-            riode_toolkit_common::HookError::Backend(format!("change stream: {e}"))
-        },
-    )
-}
-
-fn collect_sync(
-    conn: &DBusConnection,
-    sender: &BridgeSender<PropertyEvent>,
-    destination: &str,
-    path: &str,
-    interface: &str,
-) {
-    let proxy = match blocking_proxy(conn, destination, path, interface) {
-        Ok(proxy) => proxy,
-        Err(_) => return,
-    };
-    match proxy.call::<_, _, HashMap<String, OwnedValue>>("GetAll", &(interface)) {
-        Ok(all) => sender.emit(PropertyEvent::Sync(all)),
-        Err(error) => tracing::warn!(target: "riode::toolkit", "get_all: {error}"),
-    }
-}
-
-#[allow(clippy::too_many_arguments)] // one struct would just re-list the same fields
-fn relay_changes(
-    conn: &DBusConnection,
-    sender: &BridgeSender<PropertyEvent>,
-    destination: &str,
-    path: &str,
-    interface: &str,
-    stream: zbus::blocking::MessageIterator,
-) {
-    for message in stream {
-        // A malformed body degrades one signal, never the watch: skip it.
-        let Ok(message) = message else { continue };
-        // PropertiesChanged(s interface, a{sv} changed_properties, as invalidated)
-        let Ok((emitted, mut changed, invalidated)) = message
-            .body()
-            .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
-        else {
-            continue;
-        };
-        if emitted != interface {
-            continue; // another interface's change on the same object
-        }
-        // Invalidated properties are re-read, never guessed: the spec withholds
-        // the value, so a stale reading must not survive in the map.
-        for name in invalidated {
-            if let Some(value) = fetch_one(conn, destination, path, interface, &name) {
-                changed.insert(name, value);
-            }
-        }
-        if changed.is_empty() {
-            continue;
-        }
-        sender.emit(PropertyEvent::Changed(changed));
-    }
-}
-
-/// Reads one property through `org.freedesktop.DBus.Properties.Get`.
-fn fetch_one(
-    conn: &DBusConnection,
-    destination: &str,
-    path: &str,
-    interface: &str,
-    name: &str,
-) -> Option<OwnedValue> {
-    let proxy = blocking_proxy(conn, destination, path, "org.freedesktop.DBus.Properties").ok()?;
-    proxy
-        .call::<_, _, OwnedValue>("Get", &(interface, name))
-        .ok()
-}
-
-fn blocking_proxy(
-    conn: &DBusConnection,
-    destination: &str,
-    path: &str,
-    interface: &str,
-) -> Result<zbus::blocking::Proxy<'static>, riode_toolkit_common::HookError> {
-    zbus::blocking::Proxy::new_owned(
-        conn.raw().clone(),
-        destination.to_string(),
-        path.to_string(),
-        interface.to_string(),
-    )
-    .map_err(|e| {
-        tracing::warn!(target: "riode::toolkit", "proxy: {e}");
-        riode_toolkit_common::HookError::Backend(format!("proxy: {e}"))
-    })
 }

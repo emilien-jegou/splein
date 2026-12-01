@@ -1,18 +1,5 @@
-// Responsibility: Exposes the element facade and shared syntax helpers.
-// Lets `#[component]`'s expansion resolve: the macro emits absolute `::riode::` paths, valid
-// only if this crate answers to the name `riode` from inside itself (same trick as riode-core).
-extern crate self as riode;
+// Responsibility: Exposes element-owned APIs and shared syntax helpers.
 
-// Lets the macros' emitted `::riode_elements::…` paths resolve from inside
-// this crate too (its own tests included), the same trick as riode-core's
-// `extern crate self as riode`.
-extern crate self as riode_elements;
-
-pub use riode_core::dsl;
-pub use riode_core::foundation;
-pub use riode_core::internal;
-pub use riode_core::prelude;
-pub use riode_core::reactive;
 pub use riode_elements_macros::view;
 
 #[doc(hidden)]

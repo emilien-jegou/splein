@@ -73,8 +73,9 @@ pub(crate) fn child_expr(node: &ViewNode, flow: &FlowTables) -> syn::Result<Toke
             // tracked computed lands in the same `IntoProp<String>` slot a
             // literal would. Hole-free literals stay `&str`.
             let content = super::interpolate::text_child(&t.value_string());
+            let elements = crate::runtime_paths::elements_path();
             Ok(
-                quote! { ::std::vec![::riode::internal::IntoElement::into_element(text::build().child(#content))] },
+                quote! { ::std::vec![::riode::internal::IntoElement::into_element(#elements::text::build().child(#content))] },
             )
         }
         Node::Block(b) => {

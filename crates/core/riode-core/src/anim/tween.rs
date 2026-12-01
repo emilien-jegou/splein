@@ -10,7 +10,7 @@ use crate::anim::ease::Ease;
 /// looking for motion that will never arrive — the animation stops and the frame loop does
 /// not. The tolerance is far below one animation step, so it can only absorb arithmetic noise.
 fn completion_tolerance(duration: f32) -> f32 {
-    (duration * 1e-4).max(1e-6)
+    (duration * 1e-4).clamp(1e-6, crate::anim::clock::FIXED_STEP_SECS * 0.5)
 }
 
 /// Duration-bounded interpolation between two values under an easing curve.
@@ -30,6 +30,9 @@ impl Tween {
 
     /// Linear fraction of the tween elapsed, clamped to 0..=1.
     pub fn fraction(&self, elapsed: f32) -> f32 {
+        if !elapsed.is_finite() || !self.duration.is_finite() {
+            return 0.0;
+        }
         if self.duration > 0.0 {
             (elapsed / self.duration).clamp(0.0, 1.0)
         } else {
@@ -44,7 +47,9 @@ impl Tween {
 
     /// Whether `elapsed` seconds has reached the full duration, within arithmetic tolerance.
     pub fn is_complete(&self, elapsed: f32) -> bool {
-        elapsed >= self.duration - completion_tolerance(self.duration)
+        !elapsed.is_finite()
+            || !self.duration.is_finite()
+            || elapsed >= self.duration - completion_tolerance(self.duration)
     }
 
     /// Interpolates between `from` and `to` at `elapsed` seconds.

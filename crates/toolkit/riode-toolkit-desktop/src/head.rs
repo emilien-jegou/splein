@@ -58,7 +58,11 @@ impl DesktopEntries {
     /// Applies one head event. Runs on the reactive thread.
     pub fn handle(&self, event: &DesktopEvent) {
         match event {
-            DesktopEvent::Synced(entries) => self.all.set(entries.clone()),
+            DesktopEvent::Synced(entries) => {
+                self.all.set(entries.clone());
+                self.availability.set_available(true);
+                self.availability.set_ready(true);
+            }
         }
     }
 }
@@ -70,21 +74,10 @@ pub fn scan(dirs: &[PathBuf], locale: &str) -> Vec<AppEntry> {
     let mut seen = std::collections::HashSet::new();
     for dir in dirs {
         let applications = dir.join("applications");
-        let Ok(read) = std::fs::read_dir(&applications) else {
-            continue;
-        };
-        let mut files: Vec<PathBuf> = read
-            .filter_map(|item| item.ok())
-            .map(|item| item.path())
-            .filter(|path| path.extension().is_some_and(|ext| ext == "desktop"))
-            .collect();
+        let mut files: Vec<(PathBuf, String)> = Vec::new();
+        collect_desktop_files(&applications, "", &mut files);
         files.sort();
-        for path in files {
-            let id = path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .unwrap_or_default()
-                .to_string();
+        for (path, id) in files {
             if !seen.insert(id.clone()) {
                 continue; // earlier data dir wins, per the spec
             }
@@ -98,6 +91,35 @@ pub fn scan(dirs: &[PathBuf], locale: &str) -> Vec<AppEntry> {
     }
     entries.sort_by_key(|entry| entry.name.to_lowercase());
     entries
+}
+
+/// Walks `dir` (recursively) for `.desktop` files, pairing each path with its
+/// spec id: the relative path with `/` folded to `-` (`foo/bar.desktop` is
+/// `foo-bar`), the id the spec's desktop-file-id scheme defines.
+fn collect_desktop_files(dir: &Path, prefix: &str, files: &mut Vec<(PathBuf, String)>) {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for item in read.filter_map(|item| item.ok()) {
+        let path = item.path();
+        let name = item.file_name().to_string_lossy().into_owned();
+        if path.is_dir() {
+            let sub_prefix = if prefix.is_empty() {
+                name
+            } else {
+                format!("{prefix}-{name}")
+            };
+            collect_desktop_files(&path, &sub_prefix, files);
+        } else if path.extension().is_some_and(|ext| ext == "desktop") {
+            let stem = name.strip_suffix(".desktop").unwrap_or(&name).to_string();
+            let id = if prefix.is_empty() {
+                stem
+            } else {
+                format!("{prefix}-{stem}")
+            };
+            files.push((path, id));
+        }
+    }
 }
 
 /// The default XDG data dir list, in priority order.
@@ -175,5 +197,7 @@ mod tests {
         let head = DesktopEntries::new(Rc::clone(&rt));
         head.handle(&DesktopEvent::Synced(vec![]));
         assert!(head.all().get().is_empty());
+        assert!(head.availability().available().get());
+        assert!(head.availability().ready().get());
     }
 }

@@ -5,9 +5,9 @@
 // signal the reactive graph consumes. The threshold boolean and any range
 // mapping are derived with `.map()` — one primitive, no second API.
 
-use crate::dsl::element_ref::ElementRef;
-use crate::reactive::hooks::{use_effect_post_layout, use_signal, use_window_size};
-use crate::reactive::Signal;
+use super::imports::ElementRef;
+use super::hooks::{use_effect_post_layout, use_signal, use_window_size};
+use super::Signal;
 
 /// `0.0→1.0` as the bound box crosses the viewport: `0.0` when its top enters
 /// the viewport bottom, `1.0` when its bottom leaves the viewport top — the
@@ -38,10 +38,10 @@ pub fn use_viewport_progress(ref_handle: &ElementRef) -> Signal<f32> {
 #[cfg(test)]
 mod viewport_tests {
     use super::use_viewport_progress;
-    use crate::dsl::element_ref::ElementRef;
-    use crate::dsl::{ChildSegment, Element};
-    use crate::foundation::{Key, Sizing, Size, Transform};
-    use crate::runtime::{Engine, FrameReport};
+    use super::super::imports::ElementRef;
+    use super::super::imports::{ChildSegment, Element};
+    use super::super::imports::{Key, Sizing, Size, Transform};
+    use super::super::imports::{Engine, FrameReport};
     use std::rc::Rc;
 
     #[test]

@@ -13,7 +13,7 @@ use crate::foundation::{Alignment, Distribution, Gap, Padding, Point, ResolvedRe
 use crate::layout::allocate_cross::{resolve_child_cross, CrossMargins};
 use crate::layout::allocate_main::{allocate_main_axis, MainAxisItems};
 use crate::layout::engine::layout_node_full;
-use crate::layout::measure::{compute_child_desired, compute_child_desired_for_height};
+use crate::layout::desired::{compute_child_desired, compute_child_desired_for_height};
 use crate::layout::report::LayoutResult;
 use crate::tree::{DirtyFlags, NodeId, TreeArena};
 
@@ -51,45 +51,19 @@ pub fn plan_lines(desired: &[f32], avail: f32, gap_main: f32) -> Vec<(usize, usi
     lines
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn buckets_three_plus_lonely() {
-        // avail 100, gap 8: 30+8+30+8+30 = 106 > 100 → [30,30] then [30] + [80]...
-        let lines = plan_lines(&[30.0, 30.0, 30.0, 80.0], 100.0, 8.0);
-        assert_eq!(lines, vec![(0, 2), (2, 3), (3, 4)]);
-    }
-
-    #[test]
-    fn oversized_loner_keeps_own_line() {
-        let lines = plan_lines(&[200.0, 20.0], 100.0, 8.0);
-        assert_eq!(lines, vec![(0, 1), (1, 2)]);
-    }
-
-    #[test]
-    fn unbounded_is_single_line() {
-        let lines = plan_lines(&[200.0, 300.0], f32::INFINITY, 8.0);
-        assert_eq!(lines, vec![(0, 2)]);
-    }
-
-    #[test]
-    fn empty_has_no_lines() {
-        assert!(plan_lines(&[], 100.0, 8.0).is_empty());
-    }
-}
-
 /// Assigns a child's slot rect, marking it for layout when the slot changed.
 ///
-/// Mirrors `engine::place_child`: a repositioned child must re-resolve or
-/// grandchildren keep stale rects. Kept local so this module stays
-/// self-contained; the two must agree (both mark MEASURE|LAYOUT on change).
+/// Mirrors `engine::place_child`: only size changes require re-layout; every
+/// placement change advances the transaction epoch for cached absolute geometry.
 fn place_wrapped_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRect) {
-    if arena.get(child).resolved_rect != rect {
+    let previous = arena.get(child).resolved_rect;
+    if previous.width != rect.width || previous.height != rect.height {
         arena.mark_dirty(child, DirtyFlags::MEASURE | DirtyFlags::LAYOUT);
     }
-    arena.get_mut(child).resolved_rect = rect;
+    if previous != rect {
+        arena.get_mut(child).resolved_rect = rect;
+        arena.bump_tx_frame();
+    }
 }
 
 /// Base main-axis offset for one line under the container distribution.
@@ -268,6 +242,11 @@ fn horizontal_band(
             crate::foundation::Size::Percent(r) if layout.content_h.is_finite() => {
                 (layout.content_h * r).max(0.0)
             }
+            crate::foundation::Size::Fill | crate::foundation::Size::Fold
+                if layout.content_h.is_finite() =>
+            {
+                layout.content_h
+            }
             _ => 0.0,
         };
         band_outer = band_outer.max(drive);
@@ -280,23 +259,23 @@ fn vertical_band(
     layout: WrapLayout<'_>,
     s: usize,
     e: usize,
-    _sizes: &[f32],
+    sizes: &[f32],
 ) -> (f32, SmallVec<[f32; 8]>) {
     let mut band_outer = 0.0_f32;
     let mut intrinsics: SmallVec<[f32; 8]> = SmallVec::with_capacity(e - s);
-    for k in 0..e - s {
-        let idx = s + k;
+    for (k, idx) in (s..e).enumerate() {
         let child = layout.normal[idx];
         let (m_left, m_right, width_intent) = {
             let c = arena.get(child);
             (c.style.margin.left, c.style.margin.right, c.style.width)
         };
         let intrinsic = if width_intent.is_fit() {
+            let assigned_w = (sizes[k] - layout.margins[idx]).max(0.0);
             compute_child_desired_for_height(
                 arena,
                 child,
-                Constraints::loose(layout.content_w, layout.content_h),
-                Some(layout.content_w),
+                Constraints::tight_width(assigned_w),
+                Some(assigned_w),
                 Some(layout.content_h),
             )
             .width
@@ -309,6 +288,11 @@ fn vertical_band(
             crate::foundation::Size::Fixed(v) => v.max(0.0) + m_left + m_right,
             crate::foundation::Size::Percent(r) if layout.content_w.is_finite() => {
                 (layout.content_w * r).max(0.0)
+            }
+            crate::foundation::Size::Fill | crate::foundation::Size::Fold
+                if layout.content_w.is_finite() =>
+            {
+                layout.content_w
             }
             _ => 0.0,
         };
@@ -424,4 +408,33 @@ pub(crate) fn layout_wrapped_vertical(
         last_end = col_start + total_used;
     }
     last_end
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buckets_three_plus_lonely() {
+        // avail 100, gap 8: 30+8+30+8+30 = 106 > 100 → [30,30] then [30] + [80]...
+        let lines = plan_lines(&[30.0, 30.0, 30.0, 80.0], 100.0, 8.0);
+        assert_eq!(lines, vec![(0, 2), (2, 3), (3, 4)]);
+    }
+
+    #[test]
+    fn oversized_loner_keeps_own_line() {
+        let lines = plan_lines(&[200.0, 20.0], 100.0, 8.0);
+        assert_eq!(lines, vec![(0, 1), (1, 2)]);
+    }
+
+    #[test]
+    fn unbounded_is_single_line() {
+        let lines = plan_lines(&[200.0, 300.0], f32::INFINITY, 8.0);
+        assert_eq!(lines, vec![(0, 2)]);
+    }
+
+    #[test]
+    fn empty_has_no_lines() {
+        assert!(plan_lines(&[], 100.0, 8.0).is_empty());
+    }
 }

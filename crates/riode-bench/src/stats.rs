@@ -11,7 +11,24 @@ pub(crate) struct Distribution {
     pub(super) max: f64,
 }
 
+impl Default for Distribution {
+    fn default() -> Self {
+        Self {
+            mean: f64::NAN,
+            min: f64::NAN,
+            p50: f64::NAN,
+            p90: f64::NAN,
+            p95: f64::NAN,
+            p99: f64::NAN,
+            max: f64::NAN,
+        }
+    }
+}
+
 pub(crate) fn distribution(values: &[f64]) -> Distribution {
+    if values.is_empty() {
+        return Distribution::default();
+    }
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
     let percentile = |p: f64| {
@@ -38,6 +55,9 @@ pub(crate) fn bootstrap_median_delta_ci(
     candidate: &[f64],
     metric: &str,
 ) -> (f64, f64) {
+    if baseline.is_empty() || candidate.is_empty() {
+        return (f64::NAN, f64::NAN);
+    }
     const RESAMPLES: usize = 1000;
     const BLOCK_LEN: usize = 20;
     let mut seed = 0xcbf29ce484222325_u64;
@@ -63,6 +83,9 @@ pub(crate) fn bootstrap_median_delta_ci(
 
 /// Paired bootstrap over independent run-level median deltas, not frame samples.
 pub(crate) fn bootstrap_paired_run_median_ci(deltas: &[f64], metric: &str) -> (f64, f64) {
+    if deltas.is_empty() {
+        return (f64::NAN, f64::NAN);
+    }
     const RESAMPLES: usize = 10_000;
     let mut seed = 0x517cc1b727220a95_u64;
     for byte in metric.bytes() {
@@ -93,6 +116,9 @@ pub(crate) fn sample_blocks(
     output: &mut Vec<f64>,
 ) {
     output.clear();
+    if values.is_empty() || block_len == 0 {
+        return;
+    }
     while output.len() < values.len() {
         let start = rng.index(values.len());
         for offset in 0..block_len {
@@ -105,8 +131,16 @@ pub(crate) fn sample_blocks(
 }
 
 pub(crate) fn median(values: &mut [f64]) -> f64 {
+    if values.is_empty() {
+        return f64::NAN;
+    }
     values.sort_by(f64::total_cmp);
-    values[(values.len() - 1) / 2]
+    let middle = values.len() / 2;
+    if values.len().is_multiple_of(2) {
+        (values[middle - 1] + values[middle]) / 2.0
+    } else {
+        values[middle]
+    }
 }
 
 pub(crate) struct BootstrapRng(pub(super) u64);
@@ -116,6 +150,26 @@ impl BootstrapRng {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
-        (self.0 as usize) % len
+        (self.0 as usize) % len.max(1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_samples_are_safe_and_even_median_averages_the_middle_pair() {
+        assert!(distribution(&[]).p50.is_nan());
+        assert!(median(&mut []).is_nan());
+        let mut sample = [1.0, 3.0, 9.0, 11.0];
+        assert_eq!(median(&mut sample), 6.0);
+    }
+
+    #[test]
+    fn empty_block_samples_stay_empty_without_rng_modulo_by_zero() {
+        let mut output = vec![1.0];
+        sample_blocks(&[], 20, &mut BootstrapRng(1), &mut output);
+        assert!(output.is_empty());
     }
 }

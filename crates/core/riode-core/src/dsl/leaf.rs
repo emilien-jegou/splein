@@ -2,7 +2,6 @@
 
 use crate::dsl::core_props::{CoreProps, HasCoreProps};
 use crate::foundation::{Anchor, AspectRatio, Key, LayerPaint, Mask, Padding, Size, Sizing};
-use crate::reactive::prop::{IntoProp, Prop};
 
 /// The outer layout properties every leaf element shares.
 #[derive(Clone)]
@@ -87,17 +86,13 @@ pub trait LeafBuilder: HasCoreProps + Sized {
         self
     }
 
-    fn w(mut self, w: impl IntoProp<Sizing>) -> Self {
-        if let Prop::Static(s) = w.into_prop() {
-            self.leaf().width = Some(s);
-        }
+    fn w(mut self, w: impl Into<Sizing>) -> Self {
+        self.leaf().width = Some(w.into());
         self
     }
 
-    fn h(mut self, h: impl IntoProp<Sizing>) -> Self {
-        if let Prop::Static(s) = h.into_prop() {
-            self.leaf().height = Some(s);
-        }
+    fn h(mut self, h: impl Into<Sizing>) -> Self {
+        self.leaf().height = Some(h.into());
         self
     }
 
@@ -111,20 +106,16 @@ pub trait LeafBuilder: HasCoreProps + Sized {
         self
     }
 
-    fn x(mut self, x: impl IntoProp<f32>) -> Self {
+    fn x(mut self, x: f32) -> Self {
         let p = self.leaf();
-        if let Prop::Static(v) = x.into_prop() {
-            p.x = Some(v);
-        }
+        p.x = Some(x);
         p.is_absolute = true;
         self
     }
 
-    fn y(mut self, y: impl IntoProp<f32>) -> Self {
+    fn y(mut self, y: f32) -> Self {
         let p = self.leaf();
-        if let Prop::Static(v) = y.into_prop() {
-            p.y = Some(v);
-        }
+        p.y = Some(y);
         p.is_absolute = true;
         self
     }

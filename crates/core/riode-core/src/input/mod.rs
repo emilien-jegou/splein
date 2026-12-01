@@ -73,8 +73,12 @@
 pub mod text_input;
 /// Outside dependencies of this folder, gathered for the submodules that may not name them.
 mod imports {
+    #[cfg(test)]
+    pub(super) use crate::foundation::{ClipAxes, Point, ResolvedRect, Transform};
     pub(super) use crate::tree::kind::EditOutcome;
     pub(super) use crate::tree::{DirtyFlags, NodeId, TreeArena};
+    #[cfg(test)]
+    pub(super) use crate::tree::LayoutNode;
 }
 
 pub mod clipboard;

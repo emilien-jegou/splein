@@ -58,6 +58,25 @@ fn a_property_change_merges_instead_of_replacing() {
 }
 
 #[test]
+fn failed_invalidated_property_reread_removes_stale_tree_value() {
+    let (_runtime, _ambient, manager) = detached_manager();
+    let object_path = path("/org/example/dev0");
+    let interface = "org.example.Battery".to_string();
+    manager.handle(&ObjectEvent::Sync(HashMap::from([(
+        object_path.clone(),
+        HashMap::from([(interface.clone(), props(&[("level", Value::U8(50))]))]),
+    )])));
+
+    manager.handle(&ObjectEvent::Invalidated(
+        object_path.clone(),
+        interface.clone(),
+        vec!["level".to_string()],
+    ));
+
+    assert!(!manager.objects().get()[&object_path][&interface].contains_key("level"));
+}
+
+#[test]
 fn a_change_on_an_unknown_object_adds_it() {
     let (_runtime, _ambient, manager) = detached_manager();
     manager.handle(&ObjectEvent::Changed(
@@ -66,6 +85,20 @@ fn a_change_on_an_unknown_object_adds_it() {
         props(&[("level", Value::U8(10))]),
     ));
     assert!(manager.objects().get().contains_key(&path("/org/example/late")));
+}
+
+#[test]
+fn readiness_tracks_initial_sync_and_daemon_loss() {
+    let (_runtime, _ambient, manager) = detached_manager();
+    assert!(!manager.availability().ready().get());
+
+    manager.handle(&ObjectEvent::Sync(HashMap::new()));
+    assert!(manager.availability().available().get());
+    assert!(manager.availability().ready().get());
+
+    manager.handle(&ObjectEvent::Gone);
+    assert!(!manager.availability().available().get());
+    assert!(!manager.availability().ready().get());
 }
 
 #[test]
@@ -95,4 +128,27 @@ fn an_added_interface_merges_into_a_known_object() {
         "the pre-existing interface was wiped by the Added event"
     );
     assert!(object.contains_key("org.example.Battery1"));
+}
+
+#[test]
+fn dispose_degrades_the_head_and_is_idempotent() {
+    let (_runtime, _ambient, manager) = detached_manager();
+    manager.handle(&ObjectEvent::Sync(HashMap::from([(
+        path("/org/example/dev0"),
+        HashMap::from([(
+            "org.example.Device1".to_string(),
+            props(&[("name", Value::Str("dev".into()))]),
+        )]),
+    )])));
+    assert!(manager.availability().available().get());
+
+    manager.dispose();
+    assert!(!manager.availability().available().get());
+    assert!(manager.objects().get().is_empty(), "stale state is cleared");
+
+    // Idempotent: a second dispose (via a clone, as a sibling scope would)
+    // must not panic or resurrect anything.
+    let clone = manager.clone();
+    clone.dispose();
+    assert!(!manager.availability().available().get());
 }

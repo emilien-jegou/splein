@@ -98,6 +98,10 @@ impl BuildRunner for BlazeRunner {
         self.layout.manifest_path.clone()
     }
 
+    fn workspace_root(&self) -> PathBuf {
+        self.layout.workspace_root.clone()
+    }
+
     fn target_id(&self) -> &str {
         &self.layout.package
     }

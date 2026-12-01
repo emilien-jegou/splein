@@ -1,3 +1,5 @@
+// Responsibility: Represents and parses names used by template nodes and attributes.
+
 use std::{
     convert::TryFrom,
     fmt::{self, Display},
@@ -100,10 +102,10 @@ impl NodeName {
     /// foo-bar
     pub fn is_dashed(&self) -> bool {
         match self {
-            Self::Punctuated(p) => {
-                let p = p.pairs().next().unwrap();
-                p.punct().unwrap().as_char() == '-'
-            }
+            Self::Punctuated(p) => p
+                .pairs()
+                .next()
+                .is_some_and(|pair| pair.punct().is_some_and(|punct| punct.as_char() == '-')),
             _ => false,
         }
     }
@@ -328,3 +330,7 @@ impl Parse for NodeName {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "node_name_tests.rs"]
+mod tests;

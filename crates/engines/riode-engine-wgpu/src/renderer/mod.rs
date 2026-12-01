@@ -42,7 +42,8 @@ mod imports {
     };
     pub(super) use riode::render::BackendError;
     pub(super) use riode::scene::scene::Scene;
-    pub(super) use riode::scene::tiles::{TileChunkIndex, TileMask};
+    pub(super) use riode::scene::chunk_index::TileChunkIndex;
+    pub(super) use riode::scene::tiles::TileMask;
     pub(super) use riode::scene::SceneCommand;
 }
 

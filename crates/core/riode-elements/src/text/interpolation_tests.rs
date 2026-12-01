@@ -21,8 +21,6 @@ fn an_interpolated_view_compiles_and_the_leaf_tracks_its_holes() {
     // produces carries the content binding the assertion reads.
     let (leaf, y) = cx.enter_keyed("text", || {
         let y = Signal::new(Rc::clone(&runtime), 4.0f32);
-        use crate::g;
-        use crate::text;
         // The `view!` compile proof: a holed text child must lower to the
         // interpolation, and the whole view must build.
         let built = riode_elements_macros::view! {
@@ -31,7 +29,7 @@ fn an_interpolated_view_compiles_and_the_leaf_tracks_its_holes() {
         let _ = built;
         // The leaf-level proof: the same lowering done by hand so the
         // content binding is readable here.
-        let leaf = text::build()
+        let leaf = super::build()
             .child(riode_core::prelude::use_format!("0 {y} 12"))
             .into_leaf();
         (leaf, y)

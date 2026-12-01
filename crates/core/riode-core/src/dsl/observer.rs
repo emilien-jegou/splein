@@ -9,11 +9,8 @@
 // after per-node routing, and it unregisters when the handle (or the owning
 // scope) drops.
 
-use crate::input::event::{
-    GlobalObserver, ObsEvent, PointerPhase, WHEEL_KIND, POINTER_KIND, WheelInfo,
-};
-use crate::reactive::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
-use crate::reactive::runtime::ReactiveRuntime;
+use super::imports::{GlobalObserver, ObsEvent, PointerPhase, WHEEL_KIND, POINTER_KIND, WheelInfo};
+use super::imports::{ReactiveRuntime, current_scope, next_slot, no_scope, recall_value, remember_value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -24,9 +21,12 @@ pub struct ObserverBuilder {
     on_up: Option<Rc<dyn Fn()>>,
     on_move: Option<Rc<dyn Fn()>>,
     on_drag: Option<Rc<dyn Fn()>>,
-    on_wheel: Option<Rc<dyn Fn(&WheelInfo)>>,
+    on_wheel: Option<WheelHandler>,
     tolerance: f32,
 }
+
+/// A wheel-event callback the observer invokes with the resolved wheel info.
+type WheelHandler = Rc<dyn Fn(&WheelInfo)>;
 
 impl ObserverBuilder {
     /// Fires on every pointer press, wherever it lands.
@@ -72,15 +72,20 @@ impl ObserverBuilder {
 #[derive(Clone)]
 pub struct ObserverHandle {
     runtime: Rc<RefCell<ReactiveRuntime>>,
-    /// Identity inside the runtime's observer list; `None` once unregistered.
-    live: Rc<RefCell<Option<usize>>>,
+    /// Callback identity survives unrelated observer insertions/removals.
+    action: Rc<dyn Fn(&ObsEvent)>,
+    /// Shared across clones so unregistering is idempotent.
+    live: Rc<std::cell::Cell<bool>>,
 }
 
 impl ObserverHandle {
     /// Stops the observer.
     pub fn stop(&self) {
-        if let Some(index) = self.live.borrow_mut().take() {
-            self.runtime.borrow_mut().global_observers.remove(index);
+        if self.live.replace(false) {
+            self.runtime
+                .borrow_mut()
+                .global_observers
+                .retain(|observer| !Rc::ptr_eq(&observer.action, &self.action));
         }
     }
 }
@@ -111,7 +116,7 @@ pub fn use_observer(config: impl FnOnce(ObserverBuilder) -> ObserverBuilder) -> 
     }
     let built = config(ObserverBuilder::default());
     let runtime = scope.runtime();
-    let action = Rc::new(move |event: &ObsEvent| {
+    let action: Rc<dyn Fn(&ObsEvent)> = Rc::new(move |event: &ObsEvent| {
         match event {
             ObsEvent::Pointer(e) => match e.phase {
                 PointerPhase::Down => built.on_down.as_ref().map(|f| f()),
@@ -120,7 +125,7 @@ pub fn use_observer(config: impl FnOnce(ObserverBuilder) -> ObserverBuilder) -> 
                 PointerPhase::Drag => built.on_drag.as_ref().map(|f| f()),
             },
             ObsEvent::Wheel(info) => {
-                if info.delta_y.abs() < built.tolerance {
+                if info.delta_x.hypot(info.delta_y) < built.tolerance {
                     None
                 } else {
                     built.on_wheel.as_ref().map(|f| f(info))
@@ -131,15 +136,15 @@ pub fn use_observer(config: impl FnOnce(ObserverBuilder) -> ObserverBuilder) -> 
     let observer = GlobalObserver {
         kinds: POINTER_KIND | WHEEL_KIND,
         tolerance: built.tolerance,
-        action,
+        action: Rc::clone(&action),
     };
     let mut rt = runtime.borrow_mut();
     rt.global_observers.push(observer);
-    let index = rt.global_observers.len() - 1;
     drop(rt);
     let handle = ObserverHandle {
         runtime,
-        live: Rc::new(RefCell::new(Some(index))),
+        action,
+        live: Rc::new(std::cell::Cell::new(true)),
     };
     if scope.is_stable() {
         remember_value(&scope, slot, &handle);

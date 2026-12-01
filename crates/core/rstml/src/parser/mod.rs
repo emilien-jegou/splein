@@ -20,7 +20,6 @@ use crate::{node::*, ParserConfig};
 ///
 /// Allows customization through `ParserConfig`.
 /// Support recovery after parsing invalid token.
-
 pub struct Parser<C> {
     config: ParserConfig<C>,
 }
@@ -99,7 +98,14 @@ impl<C: CustomNode + std::fmt::Debug> Parser<C> {
             .source_text()
             .expect("Source text should be available");
 
+        struct FallbackGuard;
+        impl Drop for FallbackGuard {
+            fn drop(&mut self) {
+                proc_macro2::fallback::unforce();
+            }
+        }
         proc_macro2::fallback::force();
+        let _fallback = FallbackGuard;
         let stream = TokenStream::from_str(&text).unwrap();
         let stream = self
             .config
@@ -110,7 +116,7 @@ impl<C: CustomNode + std::fmt::Debug> Parser<C> {
 
         let mut source = source.into_result().expect("was checked");
         let hacked = hacked.into_result().expect("was checked");
-        proc_macro2::fallback::unforce();
+        drop(_fallback);
         rawtext_stable_hack::inject_raw_text(&mut source, &hacked);
 
         return ParsingResult::Ok(source);

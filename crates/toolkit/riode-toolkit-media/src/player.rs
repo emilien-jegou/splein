@@ -239,7 +239,7 @@ impl MprisPlayer {
         let volume = volume.clamp(0.0, 1.0);
         let name = self.name.clone();
         std::thread::spawn(move || {
-            with_player(&name, move |proxy| {
+            with_properties_proxy(&name, move |proxy| {
                 let call: zbus::Result<()> = proxy.call(
                     "Set",
                     &(
@@ -295,6 +295,26 @@ fn with_player(name: &str, job: impl FnOnce(&zbus::blocking::Proxy) + Send + 'st
         "org.mpris.MediaPlayer2.Player",
     ) else {
         tracing::warn!(target: "riode::toolkit", "{name}: no player proxy");
+        return;
+    };
+    job(&proxy);
+}
+
+/// Runs `job` with a `org.freedesktop.DBus.Properties` proxy on its own
+/// thread — property *writes* (`Set`) live there, not on the player
+/// interface; the connection outlives the proxy inside this scope.
+fn with_properties_proxy(name: &str, job: impl FnOnce(&zbus::blocking::Proxy) + Send + 'static) {
+    let Ok(conn) = zbus::blocking::connection::Connection::session() else {
+        tracing::warn!(target: "riode::toolkit", "{name}: no session bus");
+        return;
+    };
+    let Ok(proxy) = zbus::blocking::Proxy::new(
+        &conn,
+        name,
+        "/org/mpris/MediaPlayer2",
+        "org.freedesktop.DBus.Properties",
+    ) else {
+        tracing::warn!(target: "riode::toolkit", "{name}: no properties proxy");
         return;
     };
     job(&proxy);

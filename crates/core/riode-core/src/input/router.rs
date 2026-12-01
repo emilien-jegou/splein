@@ -30,7 +30,7 @@ pub struct PointerRouter {
     pub(crate) wall_now: f32,
     pub(crate) active_selection: Option<ActiveSelection>,
     pub(crate) focused: Option<NodeId>,
-    pub(crate) last_press: Option<Option<Key>>,
+    pub(crate) last_press: Option<(Option<Key>, NodeId)>,
     pub(crate) pending_press: Option<PendingPress>,
     pub(crate) key_goal_x: Option<f32>,
     pub(crate) clipboard: Option<String>,
@@ -232,6 +232,7 @@ impl PointerRouter {
                 }
             }
             TrackerChange::DragStarted => {
+                self.start_selection_drag(arena);
                 handled |= self.deliver_to(
                     &*arena,
                     captured,
@@ -241,8 +242,8 @@ impl PointerRouter {
                         held: true,
                     },
                 );
-                // `pending_collapse` survives: `extend_active_selection` turns it into a *move* of the
-                // selection when the run can give up its text, which is the gesture it arms.
+                // A selected editable band becomes a text drag only after the tracker
+                // crosses its threshold; a plain click leaves collapse pending for release.
                 self.extend_active_selection(arena, event.position);
             }
             TrackerChange::Dragged => {
@@ -330,10 +331,8 @@ impl PointerRouter {
             };
             if let Some(f) = slot {
                 let _eval_node = crate::reactive::context::enter_node(n, &*arena);
-                let propagation = crate::runtime::callback_budget::measure("input:key", || f(key));
-                if propagation == Propagation::Stop {
-                    return true;
-                }
+                crate::runtime::callback_budget::measure("input:key", || f(key));
+                return true;
             }
             id = arena.parent(n);
         }
@@ -362,10 +361,15 @@ impl PointerRouter {
         let target = self.chain[index].id;
         self.tracker.set_capture(Some(target));
         let target_key = arena.get(target).key.clone();
-        if self.last_press != Some(target_key.clone()) {
+        let same_target = match (&self.last_press, &target_key) {
+            (Some((Some(previous), _)), Some(current)) => previous == current,
+            (Some((None, previous)), None) => *previous == target,
+            _ => false,
+        };
+        if !same_target {
             self.tracker.reset_burst();
         }
-        self.last_press = Some(target_key);
+        self.last_press = Some((target_key, target));
         let mut press_chain: Vec<NodeId> = Vec::new();
         let mut absorbed = false;
         for hit in &self.chain[index..] {
@@ -380,7 +384,16 @@ impl PointerRouter {
             arena.get(*id).state.input.handlers.handles_drag() || selectable(&*arena, *id)
         });
         self.tracker.set_drag_enabled(draggable);
-        if absorbs_handlers_only(&*arena, target) {
+        let has_pointer_down = self.press_chain.iter().any(|id| {
+            arena
+                .get(*id)
+                .state
+                .input
+                .handlers
+                .get()
+                .is_some_and(|handlers| handlers.pointer_down.is_some())
+        });
+        if has_pointer_down {
             for &id in &self.press_chain {
                 let (fired, stopped) = fire(&*arena, id, |h| h.fire_pointer_down(event));
                 handled |= fired;
@@ -439,11 +452,10 @@ impl PointerRouter {
             self.tracker.set_capture(None);
             return false;
         }
-        let start = self
-            .press_chain
-            .iter()
-            .position(|id| *id == target)
-            .unwrap_or(0);
+        let Some(start) = self.press_chain.iter().position(|id| *id == target) else {
+            self.tracker.set_capture(None);
+            return false;
+        };
         let info = self.tracker.drag_info(position, held);
         for &id in &self.press_chain[start..] {
             if !arena.is_valid(id) {
@@ -496,7 +508,15 @@ impl PointerRouter {
         self.refresh_primary(arena);
         let route_to_handlers_first = matches!(
             &key.code,
-            KeyCode::PageUp
+            KeyCode::Escape
+                | KeyCode::Left
+                | KeyCode::Right
+                | KeyCode::Up
+                | KeyCode::Down
+                | KeyCode::Home
+                | KeyCode::End
+                | KeyCode::Insert
+                | KeyCode::PageUp
                 | KeyCode::PageDown
                 | KeyCode::Char(_)
                 | KeyCode::Text(_)
@@ -536,7 +556,7 @@ impl PointerRouter {
                         self.clipboard = Some(copied);
                     }
                 }
-                return false;
+                return true;
             }
             if key.shift {
                 let text = self.clipboard.clone().unwrap_or_default();
@@ -613,11 +633,6 @@ fn absorbs(arena: &TreeArena, id: NodeId) -> bool {
     !arena.get(id).state.input.handlers.is_empty()
         || arena.get(id).style.hit_test == HitTest::Opaque
         || selectable(arena, id)
-}
-
-#[inline]
-fn absorbs_handlers_only(arena: &TreeArena, id: NodeId) -> bool {
-    !arena.get(id).state.input.handlers.is_empty()
 }
 
 #[inline]

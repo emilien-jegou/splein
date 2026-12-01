@@ -44,13 +44,16 @@ fn a_missing_bus_degrades_to_the_inert_head() {
 }
 
 #[test]
-fn nothing_is_visible_before_the_sync_lands() {
+fn pre_sync_changes_are_buffered_and_override_the_older_snapshot() {
     let (_runtime, _ambient, group) = detached_group();
-    // A change arriving before GetAll is buffered: quickshell's rule.
+    // Nothing is visible before GetAll, but its older snapshot must not erase
+    // a change that arrived while synchronization was in flight.
     group.handle(&PropertyEvent::Changed(map(&[("late", Value::I64(1))])));
     assert!(!group.availability().ready().get());
     assert!(group.properties().get().is_none());
     assert_eq!(group.get::<i64>("late"), None);
+    group.handle(&PropertyEvent::Sync(map(&[("late", Value::I64(0))])));
+    assert_eq!(group.get::<i64>("late"), Some(1));
 }
 
 #[test]
@@ -72,6 +75,16 @@ fn changes_merge_over_the_synced_state() {
     group.handle(&PropertyEvent::Changed(map(&[("percentage", Value::I64(50))])));
     assert_eq!(group.get::<i64>("percentage"), Some(50));
     assert_eq!(group.get::<i64>("state"), Some(1), "untouched props survive");
+}
+
+#[test]
+fn failed_invalidated_property_reread_removes_the_stale_value() {
+    let (_runtime, _ambient, group) = detached_group();
+    group.handle(&PropertyEvent::Sync(map(&[("percentage", Value::I64(42))])));
+
+    group.handle(&PropertyEvent::Invalidated(vec!["percentage".to_string()]));
+
+    assert_eq!(group.get::<i64>("percentage"), None);
 }
 
 #[test]
@@ -113,4 +126,22 @@ fn hook_error_vocabulary_is_stable() {
     // The error vocabulary the doc pins: availability, disconnect, backend.
     let unavailable = HookError::Unavailable;
     assert!(unavailable.to_string().contains("unavailable"));
+}
+
+#[test]
+fn dispose_degrades_the_head_and_is_idempotent() {
+    let (_runtime, _ambient, group) = detached_group();
+    group.handle(&PropertyEvent::Sync(map(&[("percentage", Value::I64(42))])));
+    assert!(group.availability().available().get());
+
+    group.dispose();
+    assert!(!group.availability().available().get());
+    assert!(!group.availability().ready().get());
+    assert_eq!(group.properties().get(), None);
+
+    // Idempotent: a second dispose (via a clone, as a sibling scope would)
+    // must not panic or resurrect anything.
+    let clone = group.clone();
+    clone.dispose();
+    assert!(!group.availability().available().get());
 }

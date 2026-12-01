@@ -9,6 +9,7 @@ pub struct FileWatcher {
     watcher: Option<RecommendedWatcher>,
     rx: Receiver<notify::Result<notify::Event>>,
     watched: Vec<PathBuf>,
+    pending: Vec<PathBuf>,
 }
 
 impl FileWatcher {
@@ -26,12 +27,19 @@ impl FileWatcher {
             watcher,
             rx,
             watched: Vec::new(),
+            pending: Vec::new(),
         }
     }
 
     #[instrument(skip_all, fields(path = %path.as_ref().display()))]
     pub fn watch(&mut self, path: impl AsRef<Path>) {
         let path = path.as_ref().to_path_buf();
+        if !path.exists() {
+            if !self.pending.contains(&path) {
+                self.pending.push(path);
+            }
+            return;
+        }
         let Some(watcher) = self.watcher.as_mut() else {
             return;
         };
@@ -43,16 +51,19 @@ impl FileWatcher {
         match watcher.watch(&path, mode) {
             Ok(()) => {
                 if !self.watched.contains(&path) {
-                    self.watched.push(path);
+                    self.watched.push(path.clone());
                 }
+                self.pending.retain(|pending| pending != &path);
             }
             Err(e) => tracing::warn!("riode: cannot watch {} ({e})", path.display()),
         }
     }
 
-    pub fn poll_changed(&self) -> Vec<PathBuf> {
+    pub fn poll_changed(&mut self) -> Vec<PathBuf> {
+        self.retry_pending();
         let mut out = Vec::new();
-        for res in self.rx.try_iter() {
+        let events: Vec<_> = self.rx.try_iter().collect();
+        for res in events {
             let event = match res {
                 Ok(ev) => ev,
                 Err(e) => {
@@ -60,17 +71,56 @@ impl FileWatcher {
                     continue;
                 }
             };
-            if !matches!(event.kind, EventKind::Modify(_) | EventKind::Create(_)) {
+            let removed = matches!(&event.kind, EventKind::Remove(_));
+            if !removed
+                && !matches!(&event.kind, EventKind::Modify(_) | EventKind::Create(_))
+            {
                 continue;
             }
             for path in event.paths {
                 let canon = canonicalize_best_effort(&path);
+                if removed {
+                    self.unwatch_path(&canon);
+                    if !self.pending.contains(&canon) {
+                        self.pending.push(canon.clone());
+                    }
+                }
                 if !out.contains(&canon) {
                     out.push(canon);
                 }
             }
         }
         out
+    }
+
+    fn retry_pending(&mut self) {
+        let ready: Vec<_> = self
+            .pending
+            .iter()
+            .filter(|path| path.exists())
+            .cloned()
+            .collect();
+        self.pending.retain(|path| !ready.contains(path));
+        for path in ready {
+            self.watch(path);
+        }
+    }
+
+    fn unwatch_path(&mut self, path: &Path) {
+        let removed: Vec<_> = self
+            .watched
+            .iter()
+            .filter(|watched| paths_match(path, watched))
+            .cloned()
+            .collect();
+        if let Some(watcher) = self.watcher.as_mut() {
+            for watched in &removed {
+                if let Err(error) = watcher.unwatch(watched) {
+                    tracing::debug!("riode: cannot unwatch {} ({error})", watched.display());
+                }
+            }
+        }
+        self.watched.retain(|watched| !removed.contains(watched));
     }
 }
 

@@ -76,12 +76,17 @@ pub fn path_of(uri: &str) -> Result<(&str, &str), LinkError> {
     if rest.is_empty() {
         return Err(LinkError::Empty);
     }
-    let rest = match rest.split_once("://") {
-        Some((scheme, tail)) => {
-            if scheme != SCHEME {
+    // A `?query` never names a scheme — `open?url=https://foo` is a bare
+    // path with a query, so the scheme probe only sees text before the `?`.
+    let scheme_probe = rest.split('?').next().unwrap_or(rest);
+    let rest = match scheme_probe.split_once("://") {
+        Some((scheme, _)) => {
+            if !scheme.eq_ignore_ascii_case(SCHEME) {
                 return Err(LinkError::Scheme(scheme.to_string()));
             }
-            tail
+            // Slice the ORIGINAL string: the probe stopped at the query, the
+            // tail must keep it.
+            &rest[SCHEME.len() + 3..]
         }
         None => {
             // A colon in the first path segment names a scheme (`riode:settings`,
@@ -89,7 +94,9 @@ pub fn path_of(uri: &str) -> Result<(&str, &str), LinkError> {
             // (`?q=a:b`) never names one. Only the first segment decides.
             let head = rest.split(['/', '?']).next().unwrap_or(rest);
             match head.split_once(':') {
-                Some((scheme, _)) if scheme == SCHEME => &rest[SCHEME.len() + 1..],
+                Some((scheme, _)) if scheme.eq_ignore_ascii_case(SCHEME) => {
+                    &rest[SCHEME.len() + 1..]
+                }
                 Some((scheme, _)) => return Err(LinkError::Scheme(scheme.to_string())),
                 None => rest,
             }
@@ -148,6 +155,8 @@ mod tests {
         assert_eq!(path_of("riode://settings/network"), Ok(("settings/network", "")));
         assert_eq!(path_of("riode:settings/network"), Ok(("settings/network", "")));
         assert_eq!(path_of("settings/network"), Ok(("settings/network", "")));
+        assert_eq!(path_of("RIODE://settings"), Ok(("settings", "")));
+        assert_eq!(path_of("RiOdE:settings"), Ok(("settings", "")));
         assert_eq!(path_of("  "), Err(LinkError::Empty));
         assert_eq!(
             path_of("https://example.com"),

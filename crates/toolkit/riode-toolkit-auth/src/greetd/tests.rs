@@ -47,7 +47,7 @@ fn a_secret_message_yields_the_answer_and_start() {
         GreetdResponse::AuthMessage {
             auth_message: "Password: ".into(),
             auth_message_type: "secret".into(),
-            auth_error: false,
+            auth_message_error: false,
         },
         GreetdResponse::Success, // authenticated: start the session
         GreetdResponse::Success, // session started
@@ -83,11 +83,49 @@ fn an_error_reply_surfaces_the_description() {
 }
 
 #[test]
+fn auth_message_error_is_decoded_and_returned_to_the_greeter() {
+    let response: GreetdResponse = serde_json::from_str(
+        r#"{"type":"auth_message","auth_message":"Wrong password","auth_message_type":"info","auth_message_error":true}"#,
+    )
+    .expect("greetd auth message");
+    let GreetdResponse::AuthMessage {
+        auth_message_error, ..
+    } = response
+    else {
+        panic!("expected auth message");
+    };
+    assert!(auth_message_error);
+
+    let (path, server) = scripted_server(vec![GreetdResponse::AuthMessage {
+        auth_message: "Wrong password".into(),
+        auth_message_type: "info".into(),
+        auth_message_error: true,
+    }]);
+    let step = run_auth(
+        &path,
+        "emilien",
+        &[],
+        |_| panic!("error message is not a prompt"),
+        Duration::from_secs(5),
+    );
+    server.join().expect("server");
+    assert_eq!(
+        step,
+        GreetdStep::Message {
+            message: "Wrong password".into(),
+            secret: false,
+            error: true,
+        }
+    );
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
 fn cancelling_the_answer_ends_the_conversation() {
     let (path, server) = scripted_server(vec![GreetdResponse::AuthMessage {
         auth_message: "Password: ".into(),
         auth_message_type: "secret".into(),
-        auth_error: false,
+        auth_message_error: false,
     }]);
     let step = run_auth(
         &path,

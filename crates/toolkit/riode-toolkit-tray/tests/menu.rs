@@ -114,6 +114,7 @@ fn the_head_lands_a_layout_and_degrades() {
     let _ambient = ambient_guard(&runtime);
     let menu = DBusMenu::new(runtime);
     assert!(menu.root().get().is_none());
+    assert!(!menu.availability().ready().get());
     menu.handle(&MenuEvent::Layout(vec![MenuEntry {
         id: 1,
         label: "one".into(),
@@ -123,8 +124,12 @@ fn the_head_lands_a_layout_and_degrades() {
     let root = menu.root().get().expect("root");
     assert_eq!(root.id, 0);
     assert_eq!(root.submenu[0].label, "one");
+    assert!(menu.availability().available().get());
+    assert!(menu.availability().ready().get());
     menu.handle(&MenuEvent::Gone);
     assert!(!menu.availability().available().get());
+    assert!(!menu.availability().ready().get());
+    assert!(menu.root().get().is_none());
 }
 
 #[test]

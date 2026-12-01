@@ -6,6 +6,7 @@ use crate::tree::kind::NodeKind;
 use crate::tree::state::NodeState;
 use crate::tree::style::NodeStyle;
 use std::{
+    cell::Cell,
     ops::{Deref, DerefMut},
     rc::Rc,
 };
@@ -42,8 +43,8 @@ pub struct LayoutNode {
     pub resolved_rect: ResolvedRect,
     pub absolute_rect: ResolvedRect,
     pub transform: Transform,
-    pub abs_tx: Transform,
-    pub abs_tx_frame: u64,
+    pub abs_tx: Cell<Transform>,
+    pub abs_tx_frame: Cell<u64>,
     pub state: NodeState,
     pub rect_settle: RectSettle,
 }
@@ -58,8 +59,8 @@ impl LayoutNode {
             resolved_rect: ResolvedRect::ZERO,
             absolute_rect: ResolvedRect::ZERO,
             transform: Transform::IDENTITY,
-            abs_tx: Transform::IDENTITY,
-            abs_tx_frame: 0,
+            abs_tx: Cell::new(Transform::IDENTITY),
+            abs_tx_frame: Cell::new(0),
             state: NodeState::default(),
             rect_settle: RectSettle::default(),
         }

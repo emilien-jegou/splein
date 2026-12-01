@@ -46,6 +46,9 @@ impl Ease {
     /// Maps linear progress in 0..=1 onto its eased value, clamping out-of-range input.
     #[inline]
     pub fn sample(self, t: f32) -> f32 {
+        if !t.is_finite() {
+            return 0.0;
+        }
         let t = t.clamp(0.0, 1.0);
         match self {
             Ease::Linear => t,

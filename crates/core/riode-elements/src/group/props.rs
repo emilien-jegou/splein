@@ -5,7 +5,7 @@ use riode_core::dsl::prop::{IntoProp, Prop};
 use riode_core::dsl::Element;
 use riode_core::dsl::ElementRef;
 use riode_core::foundation::{Anchor, Key, PhysAlign, Sizing, Transform};
-use crate::scroll::ScrollAxis;
+use super::imports::ScrollAxis;
 use riode_core::input::CursorIcon;
 use std::rc::Rc;
 
@@ -53,10 +53,9 @@ impl GroupProps {
         self.ops.push(Rc::new(apply));
     }
 
-    /// The extension seam for props families that live above this crate:
-    /// paint props (`fill`, `opacity`, …) are marker types owned by
-    /// `riode-primitives`, which adds its setters onto this bundle through
-    /// here — the element crate never needs the value types.
+    /// The extension seam for integration-layer prop families: the facade
+    /// installs paint setters here, while this element crate stays independent
+    /// of primitive value types.
     pub fn push_op(&mut self, apply: impl Fn(GroupElement) -> GroupElement + 'static) {
         self.op(apply);
     }

@@ -94,12 +94,28 @@ pub mod ticker;
 pub mod viewport;
 pub mod watch;
 
+mod imports {
+    pub(super) use crate::anim::{Spring, transition::Transition};
+    pub(super) use crate::dsl::element_ref::ElementRef;
+    #[cfg(test)]
+    pub(super) use crate::dsl::{ChildSegment, Element};
+    #[cfg(test)]
+    pub(super) use crate::foundation::{Key, Sizing, Size, Transform};
+    #[cfg(test)]
+    pub(super) use crate::runtime::{Engine, FrameReport};
+    #[cfg(test)]
+    pub(super) use crate::tree::{LayoutNode, TreeArena};
+}
+
 #[cfg(test)]
 #[path = "fmt_tests.rs"]
 mod fmt_tests;
 #[cfg(test)]
 #[path = "watch_tests.rs"]
 mod watch_tests;
+#[cfg(test)]
+#[path = "runtime_tests.rs"]
+mod runtime_tests;
 
 pub use ambient::{guard as ambient_guard, AmbientGuard};
 pub use animated::{use_animated, use_spring, Animated, AnimatedExt};

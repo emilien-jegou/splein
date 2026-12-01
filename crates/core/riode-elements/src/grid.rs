@@ -1,6 +1,5 @@
 // Responsibility: Responsive grid math calculation and declarative <AutoGrid> component.
 
-use crate::g;
 use crate::view;
 use riode_core::dsl::element::{Element, IntoElement};
 use riode_core::reactive::Signal;

@@ -4,7 +4,7 @@ mod artifact;
 mod report;
 
 pub use artifact::{
-    AlphaKind, Artifact, ArtifactError, ArtifactHeader, ArtifactKind, FORMAT_VERSION,
+    load, AlphaKind, Artifact, ArtifactError, ArtifactHeader, ArtifactKind, FORMAT_VERSION,
     MAX_TEXTURE_EDGE,
 };
 pub use report::{CompileReport, Compiled, Failure};
@@ -26,6 +26,11 @@ pub struct ProcessedOutput {
     pub width: u32,
     pub height: u32,
     pub payload: Vec<u8>,
+}
+
+struct ProcessOutcome {
+    compiled: Compiled,
+    fresh: bool,
 }
 
 pub trait TaskProcessor: Send + Sync {
@@ -93,7 +98,7 @@ impl Compiler {
     }
 
     pub fn compile(&self, tasks: &[(AssetId, AssetTask)]) -> CompileReport {
-        let results: Vec<Result<Compiled, (String, String)>> = if let Some(jobs) = self.jobs {
+        let results: Vec<Result<ProcessOutcome, (String, String)>> = if let Some(jobs) = self.jobs {
             rayon::ThreadPoolBuilder::new()
                 .num_threads(jobs)
                 .build()
@@ -106,10 +111,15 @@ impl Compiler {
         let mut report = CompileReport::default();
         for ((id, _task), result) in tasks.iter().zip(results) {
             match result {
-                Ok(compiled) => report.compiled.push(compiled),
+                Ok(outcome) => {
+                    if outcome.fresh {
+                        report.fresh.push(*id);
+                    }
+                    report.compiled.push(outcome.compiled);
+                }
                 Err((kind, error)) => report.failed.push(Failure {
                     id: *id,
-                    kind: Box::leak(kind.into_boxed_str()),
+                    kind,
                     error,
                 }),
             }
@@ -117,7 +127,10 @@ impl Compiler {
         report
     }
 
-    fn par_run(&self, tasks: &[(AssetId, AssetTask)]) -> Vec<Result<Compiled, (String, String)>> {
+    fn par_run(
+        &self,
+        tasks: &[(AssetId, AssetTask)],
+    ) -> Vec<Result<ProcessOutcome, (String, String)>> {
         tasks
             .par_iter()
             .map(|(id, task)| {
@@ -128,7 +141,7 @@ impl Compiler {
     }
 
     #[tracing::instrument(skip_all, fields(asset_id = %id, kind = %task.kind))]
-    fn process_task(&self, id: &AssetId, task: &AssetTask) -> Result<Compiled, CompilerError> {
+    fn process_task(&self, id: &AssetId, task: &AssetTask) -> Result<ProcessOutcome, CompilerError> {
         let started = Instant::now();
         let source_bytes = match &task.source {
             AssetSource::Path { path, .. } => {
@@ -149,13 +162,16 @@ impl Compiler {
             if existing.header.source_hash == source_hash
                 && existing.header.engine_hash == engine_hash
             {
-                return Ok(Compiled {
-                    id: *id,
-                    kind: Box::leak(task.kind.clone().into_boxed_str()),
-                    size: existing.header.size_on_disk(),
-                    path: artifact::path_for(&self.out_dir, id),
-                    elapsed: started.elapsed(),
-                    source_hash,
+                return Ok(ProcessOutcome {
+                    compiled: Compiled {
+                        id: *id,
+                        kind: task.kind.clone(),
+                        size: existing.header.size_on_disk(),
+                        path: artifact::path_for(&self.out_dir, id),
+                        elapsed: started.elapsed(),
+                        source_hash,
+                    },
+                    fresh: true,
                 });
             }
         }
@@ -179,13 +195,16 @@ impl Compiler {
         };
 
         let size = artifact::write(&self.out_dir, id, &artifact)?;
-        Ok(Compiled {
-            id: *id,
-            kind: Box::leak(task.kind.clone().into_boxed_str()),
-            path: artifact::path_for(&self.out_dir, id),
-            size,
-            elapsed: started.elapsed(),
-            source_hash,
+        Ok(ProcessOutcome {
+            compiled: Compiled {
+                id: *id,
+                kind: task.kind.clone(),
+                path: artifact::path_for(&self.out_dir, id),
+                size,
+                elapsed: started.elapsed(),
+                source_hash,
+            },
+            fresh: false,
         })
     }
 }
@@ -231,3 +250,7 @@ pub fn compile_and_commit(
     }
     Ok(report)
 }
+
+#[cfg(test)]
+#[path = "compiler_tests.rs"]
+mod compiler_tests;

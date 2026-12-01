@@ -1,6 +1,7 @@
 // Responsibility: A DBus connection owned by a toolkit backend thread.
 
 use riode_toolkit_common::HookError;
+use zbus::zvariant::OwnedValue;
 /// Which bus a toolkit hook talks to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BusKind {
@@ -88,7 +89,7 @@ impl DBusConnection {
     /// daemon permanently gone. Returns `false` only when the connection itself
     /// is gone. Runs on a backend thread; it blocks by design.
     pub fn wait_for_name(&self, name: &str) -> bool {
-        if self.p2p || self.name_available(name).unwrap_or(false) {
+        if self.p2p {
             return true;
         }
         let rule = zbus::MatchRule::builder()
@@ -108,6 +109,11 @@ impl DBusConnection {
         else {
             return false;
         };
+        // Subscribe first, then probe. If ownership changes between the probe
+        // and match installation, NameOwnerChanged would otherwise be missed.
+        if self.name_available(name).unwrap_or(false) {
+            return true;
+        }
         for message in stream {
             let Ok(message) = message else { continue };
             let Ok((_, _, new_owner)) = message
@@ -128,6 +134,54 @@ fn dbus_error(e: zbus::Error) -> HookError {
     tracing::warn!(target: "riode::toolkit", "dbus error: {e}");
     let _ = e; // every DBus failure degrades the same way: Backend detail
     HookError::Backend(format!("dbus: {e}"))
+}
+
+
+/// Reads one property through `org.freedesktop.DBus.Properties.Get`.
+pub(crate) fn fetch_one(
+    conn: &DBusConnection,
+    destination: &str,
+    path: &str,
+    interface: &str,
+    name: &str,
+) -> Option<OwnedValue> {
+    let proxy = blocking_proxy(conn, destination, path, "org.freedesktop.DBus.Properties").ok()?;
+    proxy
+        .call::<_, _, OwnedValue>("Get", &(interface, name))
+        .ok()
+}
+
+pub(crate) fn blocking_proxy(
+    conn: &DBusConnection,
+    destination: &str,
+    path: &str,
+    interface: &str,
+) -> Result<zbus::blocking::Proxy<'static>, HookError> {
+    zbus::blocking::Proxy::new_owned(
+        conn.raw().clone(),
+        destination.to_string(),
+        path.to_string(),
+        interface.to_string(),
+    )
+    .map_err(|e| {
+        tracing::warn!(target: "riode::toolkit", "proxy: {e}");
+        HookError::Backend(format!("proxy: {e}"))
+    })
+}
+
+/// Reads one property through `org.freedesktop.DBus.Properties.Get`.
+pub(crate) fn fetch_property(conn: &DBusConnection, destination: &str, path: &str, interface: &str, name: &str) -> Option<OwnedValue> {
+    let properties = "org.freedesktop.DBus.Properties".to_string();
+    let proxy = zbus::blocking::Proxy::new_owned(conn.raw().clone(), destination.to_string(), path.to_string(), properties).ok()?;
+    proxy.call::<_, _, OwnedValue>("Get", &(interface, name)).ok()
+}
+
+pub(crate) fn manager_proxy(conn: &DBusConnection, destination: &str, path: &str) -> Result<zbus::blocking::Proxy<'static>, HookError> {
+    let manager = "org.freedesktop.DBus.ObjectManager".to_string();
+    zbus::blocking::Proxy::new_owned(conn.raw().clone(), destination.to_string(), path.to_string(), manager).map_err(|e| {
+        tracing::warn!(target: "riode::toolkit", "object manager proxy: {e}");
+        HookError::Backend(format!("object manager proxy: {e}"))
+    })
 }
 
 #[cfg(test)]

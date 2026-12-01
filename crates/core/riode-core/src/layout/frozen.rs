@@ -26,8 +26,9 @@
 use crate::foundation::{Constraints, Point, ResolvedRect};
 use crate::tree::{DirtyFlags, NodeId, TreeArena};
 
-const MAGIC: u32 = 0x41555246; // "AURF"
+const MAGIC: u32 = 0x46525541; // "AURF" in little-endian bytes
 const VERSION: u32 = 1;
+const MAX_PATH_BYTES: usize = 1024;
 
 /// One frozen node: where it measured under what constraints.
 #[derive(Clone, Debug)]
@@ -98,13 +99,22 @@ impl FrozenLayout {
 
     /// Encodes the snapshot to bytes (persist beside the binary / embed).
     pub fn encode(&self) -> Vec<u8> {
+        let entries: &[FrozenEntry] = if self
+            .entries
+            .iter()
+            .any(|entry| entry.path.len() > MAX_PATH_BYTES)
+        {
+            &[]
+        } else {
+            &self.entries
+        };
         let mut buf = Vec::new();
         buf.extend_from_slice(&MAGIC.to_le_bytes());
         buf.extend_from_slice(&VERSION.to_le_bytes());
         buf.extend_from_slice(&self.viewport_w.to_le_bytes());
         buf.extend_from_slice(&self.viewport_h.to_le_bytes());
-        buf.extend_from_slice(&(self.entries.len() as u32).to_le_bytes());
-        for e in &self.entries {
+        buf.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+        for e in entries {
             buf.extend_from_slice(&(e.path.len() as u32).to_le_bytes());
             buf.extend_from_slice(e.path.as_bytes());
             for v in [
@@ -149,7 +159,7 @@ impl FrozenLayout {
         let mut entries = Vec::with_capacity(count.min(4096) as usize);
         for _ in 0..count {
             let len = u32le(take(4)?) as usize;
-            if len == 0 || len > 1024 {
+            if len == 0 || len > MAX_PATH_BYTES {
                 return None;
             }
             let path = std::str::from_utf8(take(len)?).ok()?.to_string();
@@ -191,9 +201,11 @@ impl FrozenLayout {
         }
         let root_seg = segment(arena, root, 0);
         // Index by path for O(1) lookup during the walk.
-        let mut table = std::collections::HashMap::new();
+        let mut table = std::collections::HashMap::with_capacity(self.entries.len());
         for e in &self.entries {
-            table.insert(e.path.as_str(), e);
+            if table.insert(e.path.as_str(), e).is_some() {
+                return 0;
+            }
         }
         let n = Self::apply_sub(arena, root, root_seg, Point::ZERO, &table);
         if n > 0 {
@@ -329,6 +341,7 @@ mod tests {
         let snap = FrozenLayout::capture(&arena, root, 800, 600);
         assert_eq!(snap.len(), 2);
         let bytes = snap.encode();
+        assert_eq!(&bytes[..4], b"AURF");
         let decoded = FrozenLayout::decode(&bytes).expect("decodes");
         assert_eq!(decoded.len(), 2);
 
@@ -407,5 +420,27 @@ mod tests {
         let mut long = bytes.clone();
         long.extend_from_slice(&[0u8; 8]);
         assert!(FrozenLayout::decode(&long).is_none());
+    }
+
+    #[test]
+    fn duplicate_paths_veto_replay_before_mutating_the_tree() {
+        let (arena, root, _) = build_tree();
+        let mut snapshot = FrozenLayout::capture(&arena, root, 800, 600);
+        snapshot.entries[1].path = snapshot.entries[0].path.clone();
+        let (mut fresh, fresh_root, fresh_panel) = build_tree();
+        fresh.get_mut(fresh_panel).resolved_rect = ResolvedRect::ZERO;
+
+        assert_eq!(snapshot.apply(&mut fresh, fresh_root, 800, 600), 0);
+        assert_eq!(fresh.get(fresh_panel).resolved_rect, ResolvedRect::ZERO);
+    }
+
+    #[test]
+    fn overlong_paths_encode_a_valid_empty_snapshot_for_layout_fallback() {
+        let (arena, root, _) = build_tree();
+        let mut snapshot = FrozenLayout::capture(&arena, root, 800, 600);
+        snapshot.entries[0].path = "x".repeat(MAX_PATH_BYTES + 1);
+
+        let decoded = FrozenLayout::decode(&snapshot.encode()).expect("valid fallback snapshot");
+        assert!(decoded.is_empty());
     }
 }

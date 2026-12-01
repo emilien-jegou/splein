@@ -9,6 +9,7 @@ publish = false
 serde = { workspace = true }
 serde_json = { workspace = true }
 ron = { workspace = true }
+toml_edit = "0.25.21"
 
 [lints]
 workspace = true

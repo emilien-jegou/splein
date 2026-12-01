@@ -2,10 +2,14 @@
 
 use std::rc::Rc;
 
-use crate::anim::ease::Ease;
-use crate::reactive::Effect;
-use crate::anim::timeline::{TimelineHandle, TimelineStep, StepKind};
-use crate::anim::transition::{Mode, Transition};
+use bon::bon;
+
+use super::imports::*;
+use super::ease::Ease;
+use super::position::Position;
+use super::stagger::Stagger;
+use super::timeline::{TimelineHandle, TimelineStep, StepKind};
+use super::transition::{Mode, Transition};
 
 /// Starts a timeline builder.
 pub fn timeline() -> TimelineBuilder {
@@ -13,6 +17,8 @@ pub fn timeline() -> TimelineBuilder {
         cursor: 0.0,
         steps: Vec::new(),
         total: 0.0,
+        last: None,
+        labels: Vec::new(),
     }
 }
 
@@ -21,8 +27,15 @@ pub struct TimelineBuilder {
     cursor: f32,
     steps: Vec<Rc<TimelineStep>>,
     total: f32,
+    /// The entry just inserted, as `(start, duration)` — what `<` and `>` are
+    /// relative to. Distinct from `cursor`, which an out-of-order `at` can move
+    /// behind the last entry.
+    last: Option<(f32, f32)>,
+    /// Named times, recorded where the next entry would start.
+    labels: Vec<(String, f32)>,
 }
 
+#[bon]
 impl TimelineBuilder {
     /// One segment, starting where the previous one ended.
     pub fn then(
@@ -33,24 +46,39 @@ impl TimelineBuilder {
         write: impl Fn(f32) + 'static,
     ) -> Self {
         let cursor = self.cursor;
-        self.at(cursor, from, to, transition, write)
+        self.at()
+            .position(cursor)
+            .from(from)
+            .to(to)
+            .transition(transition)
+            .write(write)
+            .call()
     }
 
     /// One segment at an explicit timeline position.
+    ///
+    /// The position is either seconds or the grammar [`Position`] parses:
+    /// `"<"` for where the previous entry started, `">"` for where it ended,
+    /// `"+="`/`"-="` for an offset from that end, and `"label"`/`"label+=0.2"`
+    /// for a time named by [`label`](Self::label). Resolved here, at insertion:
+    /// the engine only ever sees seconds.
+    #[builder]
     pub fn at(
         mut self,
-        start: f32,
+        position: impl Into<Position>,
         from: f32,
         to: f32,
         transition: Transition,
         write: impl Fn(f32) + 'static,
     ) -> Self {
+        let start = position.into().resolve(self.last, &self.labels);
         let (duration, kind) = match transition.mode() {
             Mode::Timed(tween) => {
                 (tween.duration.max(f32::EPSILON), StepKind::Timed { ease: tween.ease })
             }
             Mode::Spring(spring) => (SPRING_SLOT, StepKind::Spring { spring }),
         };
+        self.last = Some((start, duration));
         self.cursor = start + duration;
         self.total = self.total.max(self.cursor);
         self.steps.push(Rc::new(TimelineStep {
@@ -60,17 +88,82 @@ impl TimelineBuilder {
             to,
             kind,
             write: Rc::new(write),
+            spring_cache: std::cell::RefCell::new(None),
         }));
         self
     }
 
+    /// Names the time the next entry would start at.
+    ///
+    /// A label is one entry in a list the builder keeps; nothing outlives it,
+    /// and a position naming it resolves to seconds at insertion.
+    pub fn label(mut self, name: impl Into<String>) -> Self {
+        let at = self.cursor;
+        self.labels.push((name.into(), at));
+        self
+    }
+
+    /// Adds one entry per item of a run, spaced by `stagger`.
+    ///
+    /// The timeline form of the motion spec's stagger (§1.6): every entry
+    /// shares a segment and differs only by its delay, and `write` receives the
+    /// item's index so a view can address the row it is animating. The run is
+    /// placed from the current cursor, and the cursor ends up after the latest
+    /// entry — not after the last index, which is a different entry when the
+    /// run counts backwards.
+    #[builder]
+    pub fn stagger(
+        mut self,
+        stagger: Stagger,
+        from: f32,
+        to: f32,
+        transition: Transition,
+        write: impl Fn(usize, f32) + 'static,
+    ) -> Self {
+        let base = self.cursor;
+        let first = self.steps.len();
+        let shared = Rc::new(write);
+        for index in 0..stagger.count() {
+            let start = base + stagger.offset(index);
+            let shared = Rc::clone(&shared);
+            self = self
+                .at()
+                .position(start)
+                .from(from)
+                .to(to)
+                .transition(transition)
+                .write(move |v| shared(index, v))
+                .call();
+        }
+        // The run's end is its latest entry, which is the last index only when
+        // the run counts forwards. `>` after a backwards run must name the
+        // latest entry too, so both the cursor and `last` follow it.
+        let latest = self.steps[first..]
+            .iter()
+            .max_by(|a, b| (a.start + a.duration).total_cmp(&(b.start + b.duration)))
+            .map(|step| (step.start, step.duration));
+        if let Some((start, duration)) = latest {
+            self.last = Some((start, duration));
+            self.cursor = start + duration;
+        }
+        self.total = self.total.max(self.cursor);
+        self
+    }
+
     /// Nests another timeline, re-based at `position` — `"start"` in the
-    /// doc grammar; pass the seconds you mean.
-    pub fn add(mut self, nested: &TimelineHandle, position: f32) -> Self {
-        for step in nested.steps_rebased(position, 1.0) {
+    /// doc grammar; pass the seconds you mean, or a [`Position`] literal.
+    pub fn add(mut self, nested: &TimelineHandle, position: impl Into<Position>) -> Self {
+        let position = position.into().resolve(self.last, &self.labels);
+        let nested_steps = nested.steps_rebased(position, nested.rate());
+        for step in &nested_steps {
             self.total = self.total.max(step.start + step.duration);
             self.cursor = self.cursor.max(step.start + step.duration);
-            self.steps.push(step);
+            self.steps.push(Rc::clone(step));
+        }
+        if let Some(latest) = nested_steps.iter().max_by(|a, b| {
+            (a.start + a.duration).total_cmp(&(b.start + b.duration))
+        }) {
+            self.last = Some((latest.start, latest.duration));
         }
         self
     }
@@ -78,7 +171,7 @@ impl TimelineBuilder {
     /// Registers the timeline on the ambient runtime and hands back the
     /// cursor-owning handle, playing.
     pub fn play(self) -> TimelineHandle {
-        let Some(scope) = crate::reactive::hooks::current_scope() else {
+        let Some(scope) = current_scope() else {
             crate::reactive::hooks::no_scope()
         };
         let runtime = Rc::clone(&scope.inner.borrow().runtime);
@@ -119,7 +212,7 @@ pub fn animate_with(
 pub fn scrub(
     handle: TimelineHandle,
     progress: impl crate::reactive::Readable<f32> + 'static,
-) -> crate::reactive::Effect {
+) -> Effect {
     handle.pause();
     // An effect tracks the progress read and re-seeks on every change. No
     // hook scope needed: the effect subscribes to whatever `progress` reads.
@@ -131,3 +224,11 @@ pub fn scrub(
 #[cfg(test)]
 #[path = "timeline_tests.rs"]
 mod timeline_tests;
+
+#[cfg(test)]
+#[path = "position_tests.rs"]
+mod position_tests;
+
+#[cfg(test)]
+#[path = "stagger_tests.rs"]
+mod stagger_tests;

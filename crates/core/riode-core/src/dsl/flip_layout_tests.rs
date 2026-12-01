@@ -2,12 +2,12 @@
 
 #[cfg(test)]
 mod flip_layout_tests {
-    use crate::anim::Spring;
-    use crate::dsl::flip::{use_layout, use_ref};
-    use crate::dsl::{ChildSegment, Element, GroupDef};
-    use crate::foundation::{Key, Sizing, Size, Transform};
-    use crate::reactive::hooks::Cx;
-    use crate::runtime::{Engine, FrameReport};
+    use super::super::imports::Spring;
+    use super::super::flip::{use_layout, use_ref};
+    use super::super::{ChildSegment, Element, GroupDef};
+    use super::super::imports::{Key, Sizing, Size, Transform};
+    use super::super::imports::Cx;
+    use super::super::imports::{Engine, FrameReport};
     use std::rc::Rc;
 
     #[test]

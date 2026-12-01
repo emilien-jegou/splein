@@ -135,18 +135,19 @@ impl DevSupervisor {
             if self.active_build.is_some() {
                 return SupervisorEvent::Building;
             }
-            self.initial_build_pending = true;
             return SupervisorEvent::Idle;
         }
 
-        if let Some(change_time) = self.last_change_time {
-            if change_time.elapsed() < DEBOUNCE_INTERVAL {
-                return SupervisorEvent::Building;
-            }
-            self.last_change_time = None;
-            self.spawn_build("sources changed");
-            if self.active_build.is_some() {
-                return SupervisorEvent::Building;
+        if !self.has_failure {
+            if let Some(change_time) = self.last_change_time {
+                if change_time.elapsed() < DEBOUNCE_INTERVAL {
+                    return SupervisorEvent::Building;
+                }
+                self.last_change_time = None;
+                self.spawn_build("sources changed");
+                if self.active_build.is_some() {
+                    return SupervisorEvent::Building;
+                }
             }
         }
 
@@ -291,6 +292,7 @@ impl DevSupervisor {
                 }
                 Err(e) => {
                     self.pending_sources = sources;
+                    self.has_failure = true;
                     console::reload_failed(self.console, &format!("Could not start build: {e}"));
                     tracing::error!(
                         "riode: failed to spawn build for `{}`: {e}",
@@ -315,11 +317,17 @@ impl DevSupervisor {
     fn refresh_source_set(&mut self) {
         let depinfo = self.runner.lib_path().with_extension("d");
         if let Ok(contents) = std::fs::read_to_string(&depinfo) {
-            let files = parse_depinfo(&contents);
+            let files = parse_depinfo(&contents, &self.runner.workspace_root());
             for f in &files {
                 self.watcher.watch(f);
             }
             self.source_files = files;
+        } else {
+            tracing::warn!(
+                "riode: unable to read hot-reload depinfo {}",
+                depinfo.display()
+            );
+            self.source_files.clear();
         }
     }
 

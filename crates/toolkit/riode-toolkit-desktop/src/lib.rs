@@ -9,7 +9,7 @@ pub use head::{scan, xdg_data_dirs, DesktopEntries, DesktopEvent};
 pub use icons::IconTheme;
 
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::Bridge;
+use riode_toolkit_common::{pump, Bridge};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -42,6 +42,10 @@ pub fn use_desktop_entries_at(
         move |event: &DesktopEvent| head.handle(event)
     };
     bridge.on_event(apply);
+    // The poll thread emits into this bridge for the head's whole life: keep
+    // the receiver alive through the pump registry (the pam.rs pattern), so
+    // the host's pump drains events into the head.
+    pump::register(&runtime, Rc::new(move || bridge.pump()));
     let locale = locale.to_string();
     // The poller's lease: it exits when the last handle drops, so a head a
     // component threw away stops scanning instead of polling for the process's

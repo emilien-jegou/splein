@@ -183,7 +183,7 @@ fn virtual_scroll_rows_and_thumb() {
                 let draws = chunk.commands.iter().filter(|c| c.is_drawing()).count();
                 if draws > 0
                     && !(30.0..36.5).contains(&{
-                        riode_core::scene::chunk_base(chunk)
+                        chunk_base(chunk)
                             .transform_point(Point::ZERO)
                             .y
                             .rem_euclid(ROW_H)
@@ -605,7 +605,7 @@ fn virtual_wheel_damage_coverage() {
                 ratio.min(1.0)
             ));
         }
-        let rows: Vec<usize> = {
+        let _rows: Vec<usize> = {
             let mut r = Vec::new();
             for chunk in &engine.scene().chunks {
                 let step_off = handle.offset.get();

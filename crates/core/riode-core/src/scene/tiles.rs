@@ -1,8 +1,8 @@
-// Responsibility: Screen-tile damage masks and the tile-to-chunk spatial index.
+// Responsibility: Screen-tile damage masks — the tile set, spans, and per-element mask.
+
+use rustc_hash::FxHashSet;
 
 use super::super::foundation::ResolvedRect;
-use rustc_hash::{FxHashMap, FxHashSet};
-use smallvec::SmallVec;
 
 /// Edge length of a damage/index tile in logical pixels.
 pub const TILE_SIZE: f32 = 64.0;
@@ -11,7 +11,7 @@ pub const TILE_SIZE: f32 = 64.0;
 /// instead of being inserted into every tile bucket. Background chunks often
 /// span the whole window; enumerating their tiles would dominate index build
 /// cost for no query benefit.
-const MAX_TILES_PER_CHUNK: u32 = 32;
+pub(super) const MAX_TILES_PER_CHUNK: u32 = 32;
 
 /// Integer tile coordinate in logical screen space.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -29,7 +29,14 @@ impl Tile {
     /// Tiles a rectangle touches, inclusive. `None` for empty rectangles.
     #[must_use]
     pub fn span(rect: ResolvedRect) -> Option<TileSpan> {
-        if rect.is_empty() {
+        let far_x = rect.x + rect.width;
+        let far_y = rect.y + rect.height;
+        if !rect.is_finite()
+            || rect.width <= 0.0
+            || rect.height <= 0.0
+            || !far_x.is_finite()
+            || !far_y.is_finite()
+        {
             return None;
         }
         let x0 = (rect.x / TILE_SIZE).floor() as i32;
@@ -57,9 +64,9 @@ pub struct TileSpan {
 impl TileSpan {
     #[must_use]
     pub fn tiles(self) -> u32 {
-        let width = (self.x1 - self.x0 + 1).max(0) as u32;
-        let height = (self.y1 - self.y0 + 1).max(0) as u32;
-        width.saturating_mul(height)
+        let width = (i64::from(self.x1) - i64::from(self.x0) + 1).max(0) as u64;
+        let height = (i64::from(self.y1) - i64::from(self.y0) + 1).max(0) as u64;
+        width.saturating_mul(height).min(u64::from(u32::MAX)) as u32
     }
 
     pub fn iter(self) -> impl Iterator<Item = Tile> {
@@ -70,7 +77,7 @@ impl TileSpan {
 /// Last tile touched by a rectangle whose far edge is `edge`. A far edge that
 /// lands exactly on a tile boundary belongs to the preceding tile.
 fn last_tile(edge: f32) -> i32 {
-    (edge / TILE_SIZE).ceil() as i32 - 1
+    ((edge / TILE_SIZE).ceil() as i32).saturating_sub(1)
 }
 
 /// Sparse set of damaged screen tiles.
@@ -131,72 +138,10 @@ impl TileMask {
     }
 }
 
-/// Spatial index from screen tiles to chunk indices.
-///
-/// Built once per frame from the chunks that survive viewport culling, then
-/// queried with a [`TileMask`]. Chunks spanning too many tiles are held in
-/// `large` and probed directly, keeping the bucket map proportional to content
-/// area rather than to a background chunk's window coverage.
-#[derive(Clone, Debug, Default)]
-pub struct TileChunkIndex {
-    tiles: FxHashMap<Tile, SmallVec<[u32; 4]>>,
-    large: SmallVec<[u32; 8]>,
-    chunk_count: usize,
-}
-
-impl TileChunkIndex {
-    #[must_use]
-    pub fn build(chunks: impl IntoIterator<Item = (u32, ResolvedRect)>) -> Self {
-        let mut index = Self::default();
-        for (chunk, bounds) in chunks {
-            index.chunk_count += 1;
-            let Some(span) = Tile::span(bounds) else {
-                continue;
-            };
-            if span.tiles() > MAX_TILES_PER_CHUNK {
-                index.large.push(chunk);
-                continue;
-            }
-            for tile in span.iter() {
-                index.tiles.entry(tile).or_default().push(chunk);
-            }
-        }
-        index
-    }
-
-    #[must_use]
-    pub fn chunk_count(&self) -> usize {
-        self.chunk_count
-    }
-
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.chunk_count == 0
-    }
-
-    /// Appends candidate chunk indices whose tiles intersect the mask. Results
-    /// are conservative and may contain duplicates; callers should probe each
-    /// candidate precisely (and mark visited chunks).
-    pub fn query_into(&self, mask: &TileMask, out: &mut Vec<u32>) {
-        out.extend(self.large.iter().copied());
-        for tile in mask.iter() {
-            if let Some(bucket) = self.tiles.get(tile) {
-                out.extend(bucket.iter().copied());
-            }
-        }
-    }
-
-    #[must_use]
-    pub fn query(&self, mask: &TileMask) -> Vec<u32> {
-        let mut out = Vec::new();
-        self.query_into(mask, &mut out);
-        out
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::chunk_index::TileChunkIndex;
 
     fn rect(x: f32, y: f32, w: f32, h: f32) -> ResolvedRect {
         ResolvedRect::new(x, y, w, h)
@@ -229,6 +174,36 @@ mod tests {
     }
 
     #[test]
+    fn subpixel_damage_slivers_still_mark_their_tile() {
+        let span = Tile::span(rect(10.0, 10.0, 0.05, 0.05)).unwrap();
+        assert_eq!(span, TileSpan { x0: 0, y0: 0, x1: 0, y1: 0 });
+    }
+
+    #[test]
+    fn extreme_tile_span_count_saturates_without_i32_overflow() {
+        let span = TileSpan {
+            x0: i32::MIN,
+            y0: i32::MIN,
+            x1: i32::MAX,
+            y1: i32::MAX,
+        };
+        assert_eq!(span.tiles(), u32::MAX);
+    }
+
+    #[test]
+    fn far_edges_saturate_at_the_minimum_tile_coordinate() {
+        assert_eq!(
+            Tile::span(rect(f32::MIN, 0.0, 1.0, 1.0)),
+            Some(TileSpan {
+                x0: i32::MIN,
+                y0: 0,
+                x1: i32::MIN,
+                y1: 0,
+            })
+        );
+    }
+
+    #[test]
     fn index_queries_only_overlapping_chunks() {
         let chunks = [
             (0u32, rect(0.0, 0.0, 32.0, 32.0)),
@@ -250,7 +225,7 @@ mod tests {
             (1, rect(0.0, 0.0, 16.0, 16.0)),
         ];
         let index = TileChunkIndex::build(chunks);
-        assert_eq!(index.large.as_slice(), &[0]);
+        assert_eq!(index.large_for_tests(), &[0]);
         let mask = TileMask::from_rects([rect(0.0, 0.0, 1.0, 1.0)]);
         let candidates = index.query(&mask);
         assert!(candidates.contains(&0));

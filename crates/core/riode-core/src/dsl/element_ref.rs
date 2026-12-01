@@ -29,8 +29,8 @@ use crate::tree::NodeId;
 /// (most geometry reads are one-off comparisons) but it is a real constraint, not a free win.
 #[derive(Clone)]
 pub struct ElementRef {
-    /// The arena index of the bound element, once reconciliation has run.
-    index: Rc<Cell<Option<u32>>>,
+    /// The generational identity of the bound element, once reconciliation has run.
+    node: Rc<Cell<Option<NodeId>>>,
     /// Shared view of the runtime's geometry table. Cloning the view is a refcount bump, so
     /// every handle on a runtime reads the same frame.
     snapshot: GeometrySnapshot,
@@ -45,7 +45,7 @@ impl ElementRef {
         // Read first, then move: the borrow has to end before the runtime can be moved in.
         let snapshot = runtime.borrow().snapshot();
         Self {
-            index: Rc::new(Cell::new(None)),
+            node: Rc::new(Cell::new(None)),
             snapshot,
             runtime,
         }
@@ -53,7 +53,7 @@ impl ElementRef {
 
     /// Binds this handle to a node. Called by the reconciler, not by client code.
     pub(crate) fn bind(&self, node: NodeId) {
-        self.index.set(Some(node.index));
+        self.node.set(Some(node));
         // Asked for once, at bind time, rather than on every read: the publish pass walks a set,
         // so a handle that is bound and rebuilt stays one entry.
         self.runtime.borrow_mut().watch_geometry(node.packed());
@@ -66,7 +66,7 @@ impl ElementRef {
 
     /// Whether the handle has been bound to a live element yet.
     pub fn is_bound(&self) -> bool {
-        self.index.get().is_some()
+        self.node.get().is_some()
     }
 
     /// Where the element landed this frame, in window coordinates.
@@ -75,7 +75,7 @@ impl ElementRef {
     /// unmounted. Both are honest answers: the alternative — a zero rect — would let a caller
     /// measure a delta against nothing and animate out of the origin.
     pub fn rect(&self) -> Option<ResolvedRect> {
-        self.snapshot.get(self.index.get()?)
+        self.snapshot.get(self.node.get()?.packed())
     }
 
     /// Top-left of the element this frame, in window coordinates.
@@ -101,17 +101,11 @@ impl ElementRef {
     /// own min-content floor, so the gaps between them are neither a constant nor derivable from
     /// the list's height. Reading them settles the question instead of assuming an answer.
     pub fn child_rects(&self) -> Vec<ResolvedRect> {
-        let Some(index) = self.index.get() else {
+        let Some(node) = self.node.get() else {
             return Vec::new();
         };
         self.snapshot
-            .with_children(index, |children| children.to_vec())
+            .with_children(node.packed(), |children| children.to_vec())
             .unwrap_or_default()
-    }
-}
-
-impl Default for ElementRef {
-    fn default() -> Self {
-        Self::new(Rc::new(RefCell::new(ReactiveRuntime::new())))
     }
 }

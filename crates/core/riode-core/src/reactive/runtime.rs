@@ -18,6 +18,41 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// every runtime reads it exactly once, at construction.
 static NEXT_EPOCH: AtomicU64 = AtomicU64::new(1);
 
+/// Restores observer-stack depth when user evaluation unwinds.
+pub(crate) struct ObserverGuard {
+    runtime: Rc<RefCell<ReactiveRuntime>>,
+    depth: usize,
+}
+
+/// The observer callbacks registered for one event kind.
+type ObserverHandlers = Vec<Rc<dyn Fn(&crate::input::event::ObsEvent)>>;
+
+impl ObserverGuard {
+    pub(crate) fn push(
+        runtime: &Rc<RefCell<ReactiveRuntime>>,
+        observer: Observer,
+    ) -> Self {
+        let depth = {
+            let mut runtime = runtime.borrow_mut();
+            let depth = runtime.observer_depth();
+            runtime.push_observer(observer);
+            depth
+        };
+        Self {
+            runtime: Rc::clone(runtime),
+            depth,
+        }
+    }
+}
+
+impl Drop for ObserverGuard {
+    fn drop(&mut self) {
+        if let Ok(mut runtime) = self.runtime.try_borrow_mut() {
+            runtime.truncate_observer_stack(self.depth);
+        }
+    }
+}
+
 /// One call-site-keyed hook slot: the filed value plus the type it was filed as.
 ///
 /// The type name exists so a hook whose signature changed across edits fails loudly
@@ -314,6 +349,11 @@ impl ReactiveRuntime {
     /// the value is opaque here and unpacked by the publish pass.
     pub fn watch_geometry(&mut self, packed: u64) {
         self.watched.insert(packed);
+    }
+
+    /// Stops publishing a node that has been purged from the retained tree.
+    pub fn unwatch_geometry(&mut self, packed: u64) {
+        self.watched.remove(&packed);
     }
 
     /// Whether anything is watching geometry at all.
@@ -769,6 +809,14 @@ impl ReactiveRuntime {
         self.computed_dirty.remove(&id);
         self.motion_handoff.remove(&id);
         self.pending_roots.remove(&id);
+        self.effect_sources.retain(|_, sources| {
+            sources.retain(|source| *source != id);
+            !sources.is_empty()
+        });
+        self.computed_sources.retain(|_, sources| {
+            sources.remove(&id);
+            !sources.is_empty()
+        });
         if let Some(slot) = self.values.get_mut(id.index) {
             slot.value = None;
             slot.generation = slot.generation.wrapping_add(1);
@@ -793,22 +841,12 @@ impl ReactiveRuntime {
         self.batch_depth += 1;
     }
 
-    pub fn end_batch(&mut self) {
+    pub fn end_batch(&mut self) -> Vec<Rc<dyn Fn()>> {
+        let mut effects = Vec::new();
         if self.batch_depth == 1 && !self.pending_roots.is_empty() {
-            // Outermost scope exiting: coalesce everything written inside
-            // the batch into one walk + sweep. Depth is still above zero,
-            // so notifications defer into `pending_subscribers` and the
-            // single hook below preserves batch atomicity. Effect bodies
-            // gathered here run at the same point they would have run for
-            // an unbatched write: after the runtime borrow is released.
+            // Outermost scope exiting: coalesce writes into one invalidation.
             let roots: Vec<SignalId> = self.pending_roots.drain().collect();
-            let effects = self.invalidate_roots(&roots);
-            // The runtime is unborrowed here (`invalidate_roots` takes
-            // `&mut self` and returns), so running bodies is re-entrancy
-            // safe on the same terms as an unbatched write.
-            for effect_action in effects {
-                effect_action();
-            }
+            effects = self.invalidate_roots(&roots);
         }
         self.batch_depth = self.batch_depth.saturating_sub(1);
         if self.batch_depth == 0 && !self.pending_subscribers.is_empty() {
@@ -819,6 +857,7 @@ impl ReactiveRuntime {
                 cb();
             }
         }
+        effects
     }
 
     pub fn dispose_effect(&mut self, id: SubscriberId) {
@@ -834,9 +873,10 @@ impl ReactiveRuntime {
                 }
             }
         } else {
-            for subs in self.subscribers.values_mut() {
+            self.subscribers.retain(|_, subs| {
                 subs.retain(|o| *o != Observer::Effect(id));
-            }
+                !subs.is_empty()
+            });
         }
     }
 
@@ -855,9 +895,10 @@ impl ReactiveRuntime {
                 }
             }
         } else {
-            for subs in self.subscribers.values_mut() {
+            self.subscribers.retain(|_, subs| {
                 subs.retain(|o| *o != Observer::Subscriber(id));
-            }
+                !subs.is_empty()
+            });
         }
     }
 
@@ -979,7 +1020,8 @@ impl ReactiveRuntime {
                                 stack.push(dep);
                             }
                         }
-                        _ => pending.push(ob),
+                        _ if !pending.contains(&ob) => pending.push(ob),
+                        _ => {}
                     }
                 }
             }
@@ -1067,17 +1109,19 @@ pub fn tick(runtime: &Rc<RefCell<ReactiveRuntime>>, dt: f32) {
 impl ReactiveRuntime {
     /// Notifies every global input observer matching `kinds` — the engine's
     /// input pump calls this after per-node routing.
-    pub fn notify_observers(&mut self, event: &crate::input::event::ObsEvent) {
+    pub fn observer_actions(
+        &self,
+        event: &crate::input::event::ObsEvent,
+    ) -> ObserverHandlers {
         let kinds = match event {
             crate::input::event::ObsEvent::Pointer(_) => crate::input::event::POINTER_KIND,
             crate::input::event::ObsEvent::Wheel(_) => crate::input::event::WHEEL_KIND,
         };
-        for observer in &self.global_observers {
-            if observer.kinds & kinds == 0 {
-                continue;
-            }
-            (observer.action)(event);
-        }
+        self.global_observers
+            .iter()
+            .filter(|observer| observer.kinds & kinds != 0)
+            .map(|observer| Rc::clone(&observer.action))
+            .collect()
     }
 }
 

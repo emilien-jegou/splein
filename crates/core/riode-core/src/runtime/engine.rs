@@ -628,7 +628,24 @@ impl Engine {
 
         self.drain_clipboard_queue();
         let context = self.begin_frame();
-        self.pump_input_and_damage();
+        if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.pump_input_and_damage();
+        })) {
+            let msg = crate::dsl::panic_message(&payload);
+            eprintln!("riode: frame {} input panicked ({msg})", self.frame_counter);
+            tracing::error!(
+                "riode: frame {} input panicked ({msg})",
+                self.frame_counter
+            );
+            self.last_frame_error = Some(msg);
+            self.pending_damage.push(ResolvedRect::new(
+                0.0,
+                0.0,
+                context.w as f32,
+                context.h as f32,
+            ));
+            return self.finish_frame(context, Default::default(), Default::default());
+        }
         let (stats, diagnostics) = self.run_passes(&context);
         self.finish_frame(context, stats, diagnostics)
     }
@@ -994,6 +1011,9 @@ impl Engine {
                 Some(focus) => focus,
                 None => {
                     let node = self.pointer.router().focused()?;
+                    if !arena.is_valid(node) {
+                        return None;
+                    }
                     let span = arena.get(node).kind.primitive()?.selected_span(&arena.get(node).state)?;
                     (node, span.focus)
                 }
@@ -1003,10 +1023,12 @@ impl Engine {
             }
             let layout_node = arena.get(node);
             let local = layout_node.kind.primitive()?.caret_geometry(&layout_node.state, offset)?;
-            let origin = layout_node.absolute_rect;
+            let origin = arena
+                .node_absolute_transform(node)
+                .transform_point(Point::new(local.x, local.y));
             Some(ResolvedRect::new(
-                origin.x + local.x,
-                origin.y + local.y,
+                origin.x,
+                origin.y,
                 local.width.max(1.0),
                 local.height.max(1.0),
             ))
@@ -1113,10 +1135,11 @@ impl Engine {
             }
         }
         for wheel in std::mem::take(&mut self.queued_wheels) {
-            self.scheduler
-                .runtime
-                .borrow_mut()
-                .notify_observers(&crate::input::event::ObsEvent::Wheel(wheel));
+            let observed = crate::input::event::ObsEvent::Wheel(wheel);
+            let actions = self.scheduler.runtime.borrow().observer_actions(&observed);
+            for action in actions {
+                action(&observed);
+            }
             self.pointer.router_mut().dispatch_wheel(
                 &mut self.scheduler.arena,
                 self.scheduler.root,
@@ -1225,6 +1248,8 @@ impl Engine {
     /// Whether any animation still wants frames.
     pub fn has_active_motion(&self) -> bool {
         self.scheduler.runtime.borrow().has_active_tickers()
+            || !self.scheduler.arena.leavers.is_empty()
+            || !self.scheduler.arena.enterers.is_empty()
     }
 
     /// A consistent snapshot of every internal counter, for tests and debug tooling.

@@ -6,13 +6,14 @@ use syn::parse::Parser;
 use syn::{parse_macro_input, ItemFn};
 
 mod engine;
+mod runtime_path;
 
 use engine::fmt as fmt_engine;
 
 /// Formats a template string with reactive holes, producing a computed value.
 #[proc_macro]
 pub fn use_format(input: TokenStream) -> TokenStream {
-    fmt_engine::format_impl_entry(input)
+    fmt_engine::format_impl_entry(input, runtime_path::resolve())
 }
 
 /// Marks a function as a component with reactive hook scope and typed props builder.
@@ -100,6 +101,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     let block = &input.block;
     let where_clause = &input.sig.generics.where_clause;
     let arg_names = call_arg_names(&input);
+    let runtime = runtime_path::resolve();
 
     let mut clean_sig = sig.clone();
     strip_prop_attrs(&mut clean_sig);
@@ -119,12 +121,12 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         wrapper_sig.output = syn::parse_quote!(-> impl IntoElement);
         quote! { #path(|| #body_name(#(#arg_names),*)) }
     } else {
-        wrapper_sig.output = syn::parse_quote!(-> ::riode::internal::Element);
+        wrapper_sig.output = syn::parse_quote!(-> #runtime::internal::Element);
         let identity = match args.name {
             Some(n) => quote! { #n },
             None => quote! { ::std::concat!(::std::file!(), "::", ::std::stringify!(#name)) },
         };
-        quote! { ::riode::internal::component_scope_named(#identity, ::std::file!(), || #body_name(#(#arg_names),*)) }
+        quote! { #runtime::internal::component_scope_named(#identity, ::std::file!(), || #body_name(#(#arg_names),*)) }
     };
 
     let wrapper = quote! {
@@ -139,7 +141,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     let props_tokens = if custom_scope {
         quote! {}
     } else {
-        engine::props::expand_props(&input)?.unwrap_or_else(|| quote! {})
+        engine::props::expand_props(&input, &runtime)?.unwrap_or_else(|| quote! {})
     };
 
     let build_tokens = if custom_scope || !input.sig.generics.params.is_empty() {
@@ -154,7 +156,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
 
             impl #name {
                 #[allow(clippy::too_many_arguments)]
-                #vis fn build(#inputs) -> ::riode::internal::Element {
+                    #vis fn build(#inputs) -> #runtime::internal::Element {
                     #name(#(#arg_names),*)
                 }
             }

@@ -58,7 +58,7 @@ fn disjoint_materials_keep_their_colors_after_reordering() {
         renderer
             .render_scene_offscreen(&scene, Color::hex(0x000000), &full_damage())
             .expect("render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
         assert_eq!(pixel(&pixels, 20, 20), [255, 0, 0, 255]);
         assert_eq!(pixel(&pixels, 80, 20), [0, 255, 0, 255]);
         assert_eq!(pixel(&pixels, 20, 80), [0, 0, 255, 255]);
@@ -81,7 +81,7 @@ fn overlapping_materials_keep_painter_order() {
         renderer
             .render_scene_offscreen(&scene, Color::hex(0x000000), &full_damage())
             .expect("render");
-        let pixels = readback.readback_rgba8(&renderer.gpu()).expect("readback");
+        let pixels = readback.readback_rgba8(renderer.gpu()).expect("readback");
         assert_eq!(pixel(&pixels, 30, 30), [255, 0, 0, 255]);
         assert_eq!(pixel(&pixels, 50, 50), [0, 0, 255, 255]);
     });

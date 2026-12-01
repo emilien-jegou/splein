@@ -67,8 +67,8 @@ fn trait_resolution_smoke() {
     let manual: Computed<String> = Computed::new(
         Rc::clone(&runtime),
         move || {
-            use ::riode::reactive::fmt::FmtRead as _;
-            format!("0 {} {}", (&y).fmt_read(), (&7).fmt_read())
+            use super::fmt::FmtRead as _;
+            format!("0 {} {}", y.fmt_read(), (&7).fmt_read())
         },
     );
     assert_eq!(manual.get(), "0 4 7");

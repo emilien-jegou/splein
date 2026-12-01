@@ -37,7 +37,7 @@
 //! ```
 //!
 //! [`PaintContext`] is also the scope for `with_transform` / `with_clip` nesting, and
-//! [`ImageSource::from_rgba8`] is the asset handle the `image()` builder carries.
+//! [`ImageSource::from_rgba8`] is the pixel payload the `image()` builder carries.
 //!
 //! # Module map
 //!
@@ -48,14 +48,14 @@
 //! | [`command`] | [`SceneCommand`], [`command::LayerId`], `hash_commands` (allocation-identity content hashing for chunk reuse) |
 //! | [`context`] | [`PaintContext`]: the emit API custom primitives see |
 //! | [`image`] | [`ImageSource`]: the retained asset handle |
-//! | [`tiles`] | [`tiles::TileMask`] / [`tiles::TileChunkIndex`]: tile damage mask and chunk spatial index |
+//! | [`tiles`] / [`chunk_index`] | [`tiles::TileMask`]: tile damage mask; [`chunk_index::TileChunkIndex`]: chunk spatial index |
 //!
 //! # Pitfalls
 //!
 //! - Chunks are chunk-*local*: streams are rebased to `(0,0)` with placement hoisted
 //!   into `abs_origin` + `placement`. Reading a command's rect as screen coordinates
 //!   is wrong — apply placement first (which is exactly what moved-chunk reuse relies on).
-//! - `hash_commands` hashes shared payloads (`GlyphRun`, image bytes, SVG trees) by
+//! - `hash_commands` hashes shared payloads (`GlyphRun` and image bytes) by
 //!   *allocation identity*: same pixels, new allocation → new hash → re-encode. If your
 //!   cache hit rate looks wrong, look for per-frame reallocations first.
 
@@ -70,6 +70,7 @@ pub mod settle;
 pub mod sink;
 pub mod snap;
 pub mod stack;
+pub mod chunk_index;
 pub mod tiles;
 
 pub use chunk::SceneChunk;

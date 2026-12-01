@@ -72,10 +72,10 @@ pub struct FontRef {
     pub coords: Arc<[i16]>,
 }
 
-impl From<&FontData> for FontRef {
-    fn from(data: &FontData) -> Self {
+impl From<Arc<FontData>> for FontRef {
+    fn from(data: Arc<FontData>) -> Self {
         Self {
-            data: Arc::new(data.clone()),
+            data,
             coords: Arc::from([]),
         }
     }
@@ -125,6 +125,10 @@ impl GlyphRun {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.lines.is_empty()
+        self.len() == 0
     }
 }
+
+#[cfg(test)]
+#[path = "glyph_tests.rs"]
+mod tests;

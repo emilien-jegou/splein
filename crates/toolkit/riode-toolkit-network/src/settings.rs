@@ -75,10 +75,21 @@ fn read_profile(
 /// Deletes a saved profile. Fire-and-forget; the refreshed list lands through
 /// the bridge (the caller re-fetches after the delete).
 #[instrument(skip_all, fields(profile = path))]
-pub(crate) fn forget(path: String) {
-    crate::wifi::with_dbus_object(&path, "org.freedesktop.NetworkManager.Settings.Connection", move |proxy| {
-        proxy
-            .call::<&str, _, ()>("DeleteConnection", &())
-            .ok();
+pub(crate) fn forget(
+    conn: DBusConnection,
+    path: String,
+    sender: BridgeSender<super::net::NetworkEvent>,
+) {
+    std::thread::spawn(move || {
+        let proxy = zbus::blocking::Proxy::new(
+            conn.raw(),
+            "org.freedesktop.NetworkManager",
+            path,
+            "org.freedesktop.NetworkManager.Settings.Connection",
+        );
+        match proxy.and_then(|proxy| proxy.call::<&str, _, ()>("DeleteConnection", &())) {
+            Ok(()) => fetch_saved_profiles(&conn, sender),
+            Err(error) => tracing::warn!(target: "riode::toolkit", "forget connection: {error}"),
+        }
     });
 }

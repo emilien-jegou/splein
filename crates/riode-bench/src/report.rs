@@ -429,169 +429,6 @@ pub(crate) fn display_database_path(path: &str) -> String {
         .unwrap_or_else(|| path.to_owned())
 }
 
-#[cfg(test)]
-mod projection_tests {
-    use super::*;
-
-    #[test]
-    fn report_quantiles_follow_summary_nearest_rank_policy() {
-        assert_eq!(quantile(&[1.0, 2.0, 3.0, 4.0], 0.50), 2.0);
-        assert_eq!(quantile(&[1.0, 2.0, 3.0, 4.0], 0.95), 4.0);
-    }
-
-    #[test]
-    fn report_overview_separates_scenario_and_workload_rows() {
-        assert_eq!(
-            overview_scenario_and_rows(
-                "scroll.scenario.virtual_scroll [virtual_logical_rows=1000] commit=abc"
-            ),
-            (
-                "scroll.scenario.virtual_scroll".into(),
-                "virtual_logical_rows=1000".into()
-            )
-        );
-        assert_eq!(
-            overview_scenario_and_rows("scroll.scenario.frame [none]"),
-            ("scroll.scenario.frame".into(), "—".into())
-        );
-    }
-
-    #[test]
-    fn report_duration_values_share_an_adaptive_unit() {
-        let metric = ReportMetricProjection {
-            metric_id: "frame.total_ns".into(),
-            unit: Some("ns"),
-            sample_count: 2,
-            mean: Some(1_000.0),
-            max: Some(1_050.0),
-            percentiles: BTreeMap::from([("p50".into(), 950.0), ("p95".into(), 1_050.0)]),
-            frame_share_percentiles: BTreeMap::new(),
-            frame_share_mean: None,
-        };
-        let unit = report_duration_unit(&metric);
-        assert_eq!(
-            format_report_value(&metric.metric_id, 950.0, unit),
-            "0.95 µs"
-        );
-        assert_eq!(
-            format_report_value(&metric.metric_id, 1_050.0, unit),
-            "1.05 µs"
-        );
-    }
-
-    #[test]
-    fn report_treats_wgpu_present_duration_as_unavailable() {
-        let frame = ReportFrame {
-            record: FrameRecord {
-                present_ns: 0,
-                ..FrameRecord::default()
-            },
-            metrics: BTreeMap::from([("frame.present_ns".into(), 0.0)]),
-        };
-        let metadata = |renderer: &str| EventRecord {
-            kind: "metadata".into(),
-            name: "backend_renderer".into(),
-            value: Some(BenchValue::String(renderer.into())),
-            ..EventRecord::default()
-        };
-        let wgpu = vec![("run".into(), vec![frame.clone()], vec![metadata("wgpu")])];
-        let other = vec![("run".into(), vec![frame], vec![metadata("other")])];
-        assert!(report_metric_values("frame.present_ns", &wgpu).0.is_empty());
-        assert_eq!(
-            report_metric_values("frame.present_ns", &other).0,
-            vec![0.0]
-        );
-    }
-
-    #[test]
-    fn sparse_frame_series_do_not_turn_missing_samples_into_zeroes() {
-        let point = |sample_index: u64, frame_id: u64, value: f64| session::TimeseriesView {
-            sample_index,
-            frame_id,
-            value,
-        };
-        let summary = session::SummaryView {
-            timeseries: BTreeMap::from([
-                (
-                    "frame.total_ns".into(),
-                    vec![point(0, 1, 10.0), point(1, 3, 30.0)],
-                ),
-                ("frame.layout_ns".into(), vec![point(0, 2, 7.0)]),
-            ]),
-            ..Default::default()
-        };
-        let frames = timeseries_frames_view(&summary);
-        let runs = vec![("run".into(), frames, vec![])];
-        assert_eq!(
-            report_metric_values("frame.total_ns", &runs).0,
-            vec![10.0, 30.0]
-        );
-        assert_eq!(report_metric_values("frame.layout_ns", &runs).0, vec![7.0]);
-    }
-
-    #[test]
-    fn report_projection_uses_the_same_metric_points_and_nearest_rank_values() {
-        let report = Report {
-            id: "test".into(),
-            title: "Test".into(),
-            scenarios: vec![],
-            required_metadata: BTreeMap::new(),
-            group_by: "scenario".into(),
-            frame_metrics: vec!["frame.total_ns".into(), "frame.layout_ns".into()],
-            counter_prefixes: vec![],
-            overview_metrics: vec![],
-            overview_percentiles: vec![],
-            percentiles: vec![50, 95],
-        };
-        let runs = BTreeMap::from([(
-            "scene".into(),
-            vec![(
-                "run".into(),
-                vec![
-                    ReportFrame {
-                        record: FrameRecord {
-                            frame_id: 1,
-                            total_ns: 10,
-                            ..FrameRecord::default()
-                        },
-                        metrics: BTreeMap::from([
-                            ("frame.total_ns".into(), 10.0),
-                            ("frame.layout_ns".into(), 2.0),
-                        ]),
-                    },
-                    ReportFrame {
-                        record: FrameRecord {
-                            frame_id: 2,
-                            total_ns: 30,
-                            ..FrameRecord::default()
-                        },
-                        metrics: BTreeMap::from([
-                            ("frame.total_ns".into(), 30.0),
-                            ("frame.layout_ns".into(), 6.0),
-                        ]),
-                    },
-                ],
-                vec![],
-            )],
-        )]);
-        let projection = project_report(&report, &runs, &[], std::path::Path::new("store"));
-        let projected = serde_json::to_value(projection).unwrap();
-        let metrics = projected["groups"][0]["metrics"].as_array().unwrap();
-        let total = metrics
-            .iter()
-            .find(|metric| metric["metric_id"] == "frame.total_ns")
-            .unwrap();
-        let layout = metrics
-            .iter()
-            .find(|metric| metric["metric_id"] == "frame.layout_ns")
-            .unwrap();
-        assert_eq!(total["sample_count"], 2);
-        assert_eq!(total["percentiles"]["p50"], 10.0);
-        assert_eq!(layout["sample_count"], 2);
-        assert_eq!(layout["mean"], 4.0);
-    }
-}
-
 fn timeseries_events_view(summary: &session::SummaryView) -> Vec<EventRecord> {
     let mut events: Vec<_> = summary
         .timeseries
@@ -764,5 +601,168 @@ fn format_report_value(metric: &str, value: f64, duration_unit: Option<DurationU
         format!("{:.2} KiB", value / 1_024.0)
     } else {
         format!("{value:.2}")
+    }
+}
+
+#[cfg(test)]
+mod projection_tests {
+    use super::*;
+
+    #[test]
+    fn report_quantiles_follow_summary_nearest_rank_policy() {
+        assert_eq!(quantile(&[1.0, 2.0, 3.0, 4.0], 0.50), 2.0);
+        assert_eq!(quantile(&[1.0, 2.0, 3.0, 4.0], 0.95), 4.0);
+    }
+
+    #[test]
+    fn report_overview_separates_scenario_and_workload_rows() {
+        assert_eq!(
+            overview_scenario_and_rows(
+                "scroll.scenario.virtual_scroll [virtual_logical_rows=1000] commit=abc"
+            ),
+            (
+                "scroll.scenario.virtual_scroll".into(),
+                "virtual_logical_rows=1000".into()
+            )
+        );
+        assert_eq!(
+            overview_scenario_and_rows("scroll.scenario.frame [none]"),
+            ("scroll.scenario.frame".into(), "—".into())
+        );
+    }
+
+    #[test]
+    fn report_duration_values_share_an_adaptive_unit() {
+        let metric = ReportMetricProjection {
+            metric_id: "frame.total_ns".into(),
+            unit: Some("ns"),
+            sample_count: 2,
+            mean: Some(1_000.0),
+            max: Some(1_050.0),
+            percentiles: BTreeMap::from([("p50".into(), 950.0), ("p95".into(), 1_050.0)]),
+            frame_share_percentiles: BTreeMap::new(),
+            frame_share_mean: None,
+        };
+        let unit = report_duration_unit(&metric);
+        assert_eq!(
+            format_report_value(&metric.metric_id, 950.0, unit),
+            "0.95 µs"
+        );
+        assert_eq!(
+            format_report_value(&metric.metric_id, 1_050.0, unit),
+            "1.05 µs"
+        );
+    }
+
+    #[test]
+    fn report_treats_wgpu_present_duration_as_unavailable() {
+        let frame = ReportFrame {
+            record: FrameRecord {
+                present_ns: 0,
+                ..FrameRecord::default()
+            },
+            metrics: BTreeMap::from([("frame.present_ns".into(), 0.0)]),
+        };
+        let metadata = |renderer: &str| EventRecord {
+            kind: "metadata".into(),
+            name: "backend_renderer".into(),
+            value: Some(BenchValue::String(renderer.into())),
+            ..EventRecord::default()
+        };
+        let wgpu = vec![("run".into(), vec![frame.clone()], vec![metadata("wgpu")])];
+        let other = vec![("run".into(), vec![frame], vec![metadata("other")])];
+        assert!(report_metric_values("frame.present_ns", &wgpu).0.is_empty());
+        assert_eq!(
+            report_metric_values("frame.present_ns", &other).0,
+            vec![0.0]
+        );
+    }
+
+    #[test]
+    fn sparse_frame_series_do_not_turn_missing_samples_into_zeroes() {
+        let point = |sample_index: u64, frame_id: u64, value: f64| session::TimeseriesView {
+            sample_index,
+            frame_id,
+            value,
+        };
+        let summary = session::SummaryView {
+            timeseries: BTreeMap::from([
+                (
+                    "frame.total_ns".into(),
+                    vec![point(0, 1, 10.0), point(1, 3, 30.0)],
+                ),
+                ("frame.layout_ns".into(), vec![point(0, 2, 7.0)]),
+            ]),
+            ..Default::default()
+        };
+        let frames = timeseries_frames_view(&summary);
+        let runs = vec![("run".into(), frames, vec![])];
+        assert_eq!(
+            report_metric_values("frame.total_ns", &runs).0,
+            vec![10.0, 30.0]
+        );
+        assert_eq!(report_metric_values("frame.layout_ns", &runs).0, vec![7.0]);
+    }
+
+    #[test]
+    fn report_projection_uses_the_same_metric_points_and_nearest_rank_values() {
+        let report = Report {
+            id: "test".into(),
+            title: "Test".into(),
+            scenarios: vec![],
+            required_metadata: BTreeMap::new(),
+            group_by: "scenario".into(),
+            frame_metrics: vec!["frame.total_ns".into(), "frame.layout_ns".into()],
+            counter_prefixes: vec![],
+            overview_metrics: vec![],
+            overview_percentiles: vec![],
+            percentiles: vec![50, 95],
+        };
+        let runs = BTreeMap::from([(
+            "scene".into(),
+            vec![(
+                "run".into(),
+                vec![
+                    ReportFrame {
+                        record: FrameRecord {
+                            frame_id: 1,
+                            total_ns: 10,
+                            ..FrameRecord::default()
+                        },
+                        metrics: BTreeMap::from([
+                            ("frame.total_ns".into(), 10.0),
+                            ("frame.layout_ns".into(), 2.0),
+                        ]),
+                    },
+                    ReportFrame {
+                        record: FrameRecord {
+                            frame_id: 2,
+                            total_ns: 30,
+                            ..FrameRecord::default()
+                        },
+                        metrics: BTreeMap::from([
+                            ("frame.total_ns".into(), 30.0),
+                            ("frame.layout_ns".into(), 6.0),
+                        ]),
+                    },
+                ],
+                vec![],
+            )],
+        )]);
+        let projection = project_report(&report, &runs, &[], std::path::Path::new("store"));
+        let projected = serde_json::to_value(projection).unwrap();
+        let metrics = projected["groups"][0]["metrics"].as_array().unwrap();
+        let total = metrics
+            .iter()
+            .find(|metric| metric["metric_id"] == "frame.total_ns")
+            .unwrap();
+        let layout = metrics
+            .iter()
+            .find(|metric| metric["metric_id"] == "frame.layout_ns")
+            .unwrap();
+        assert_eq!(total["sample_count"], 2);
+        assert_eq!(total["percentiles"]["p50"], 10.0);
+        assert_eq!(layout["sample_count"], 2);
+        assert_eq!(layout["mean"], 4.0);
     }
 }

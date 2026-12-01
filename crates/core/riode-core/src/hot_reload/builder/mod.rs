@@ -45,6 +45,14 @@ pub trait BuildRunner: Send + 'static {
     /// Manifest file watched for configuration changes.
     fn manifest_path(&self) -> PathBuf;
 
+    /// Workspace root used as the base for compiler-emitted relative paths.
+    fn workspace_root(&self) -> PathBuf {
+        self.manifest_path()
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf()
+    }
+
     /// Target identifier or package name.
     fn target_id(&self) -> &str;
 }

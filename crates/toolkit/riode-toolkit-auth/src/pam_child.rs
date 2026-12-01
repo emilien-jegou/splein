@@ -150,7 +150,7 @@ fn run_pam(
         appdata: state,
     };
     let c_string = |text: &str| CString::new(text).unwrap_or_default();
-    let handle: PamHandle = std::ptr::null_mut();
+    let mut handle: PamHandle = std::ptr::null_mut();
     // SAFETY: FFI per libpam's contract; the child owns every allocation.
     let status = unsafe {
         (pam.start_confdir)(
@@ -158,7 +158,7 @@ fn run_pam(
             c_string(user).as_ptr(),
             &conv,
             c_string(config_dir).as_ptr(),
-            &handle as *const PamHandle as *mut PamHandle,
+            &mut handle,
         )
     };
     if status != 0 {
@@ -220,6 +220,7 @@ extern "C" fn conversation(
             message: text,
             echo: style == 2,
             error: style == 3,
+            response_required: style == 1 || style == 2,
         };
         if write_event(&mut state.writer, &PamEvent::Message(message)).is_err() {
             return 4; // PAM_CONV_ERR (libpam frees the array)

@@ -2408,8 +2408,10 @@ mod tests {
         assert!(!samples.contains_key("encode_submit_cpu_ns"));
     }
 
-    #[test]
-    fn records_markers_frames_and_summary_without_losing_queued_records() {
+    /// Drives a full extension session (three frames, a treatment with one
+    /// action, metadata, markers, counters) into a fresh store and returns
+    /// the re-opened store for assertion.
+    fn recorded_client_run() -> (std::path::PathBuf, BenchStore) {
         let path = std::env::temp_dir().join(format!(
             "riode-bench-test-{}-{}",
             std::process::id(),
@@ -2473,8 +2475,13 @@ mod tests {
         handle.counter("process_rss_bytes", 1536u64).unwrap();
         drop(extension);
         handle.finish();
-
         let store = BenchStore::open(&path).unwrap();
+        (path, store)
+    }
+
+    #[test]
+    fn records_markers_frames_and_summary_without_losing_queued_records() {
+        let (path, store) = recorded_client_run();
         assert_eq!(store.status("client-run").unwrap(), "complete");
         assert_eq!(store.list_runs().unwrap(), ["client-run"]);
         let frames: Vec<FrameRecord> = store
@@ -2734,67 +2741,32 @@ mod tests {
         assert_eq!(json["timeseries"]["frame.total_ns"][0]["frame_id"], 4);
     }
 
-    #[test]
-    fn bounded_timeseries_obeys_resolution_and_point_limit() {
-        let root = std::env::temp_dir().join(format!(
-            "riode-bench-timeseries-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let store = BenchStore::open(&root).unwrap();
+    /// Sends three frame/counter pairs through the writer loop under the
+    /// bounded timeseries policy and returns the re-opened store.
+    fn write_bounded_series(root: &std::path::Path) -> BenchStore {
+        let store = BenchStore::open(root).unwrap();
         store.ensure_run("series-run").unwrap();
         let (sender, receiver) = mpsc::channel();
-        sender
-            .send(Record::Frame(Box::new(FrameRecord {
-                frame_id: 11,
-                total_ns: 100,
-                ..FrameRecord::default()
-            })))
-            .unwrap();
-        sender
-            .send(Record::Event(EventRecord {
-                frame_id: 11,
-                kind: "counter".into(),
-                name: "marker.text_cache".into(),
-                value: Some(BenchValue::U64(10)),
-                ..EventRecord::default()
-            }))
-            .unwrap();
-        sender
-            .send(Record::Frame(Box::new(FrameRecord {
-                frame_id: 12,
-                total_ns: 200,
-                ..FrameRecord::default()
-            })))
-            .unwrap();
-        sender
-            .send(Record::Event(EventRecord {
-                frame_id: 12,
-                kind: "counter".into(),
-                name: "marker.text_cache".into(),
-                value: Some(BenchValue::U64(20)),
-                ..EventRecord::default()
-            }))
-            .unwrap();
-        sender
-            .send(Record::Frame(Box::new(FrameRecord {
-                frame_id: 13,
-                total_ns: 300,
-                ..FrameRecord::default()
-            })))
-            .unwrap();
-        sender
-            .send(Record::Event(EventRecord {
-                frame_id: 13,
-                kind: "counter".into(),
-                name: "marker.text_cache".into(),
-                value: Some(BenchValue::U64(30)),
-                ..EventRecord::default()
-            }))
-            .unwrap();
+        for (frame_id, total_ns, marker_ns) in
+            [(11, 100, 10), (12, 200, 20), (13, 300, 30)]
+        {
+            sender
+                .send(Record::Frame(Box::new(FrameRecord {
+                    frame_id,
+                    total_ns,
+                    ..FrameRecord::default()
+                })))
+                .unwrap();
+            sender
+                .send(Record::Event(EventRecord {
+                    frame_id,
+                    kind: "counter".into(),
+                    name: "marker.text_cache".into(),
+                    value: Some(BenchValue::U64(marker_ns)),
+                    ..EventRecord::default()
+                }))
+                .unwrap();
+        }
         let (ack_tx, ack_rx) = mpsc::sync_channel(1);
         sender.send(Record::Finish(ack_tx)).unwrap();
         drop(sender);
@@ -2824,9 +2796,22 @@ mod tests {
             },
         );
         ack_rx.recv().unwrap();
-        let store = BenchStore::open(&root).unwrap();
+        BenchStore::open(root).unwrap()
+    }
+
+    #[test]
+    fn bounded_timeseries_obeys_resolution_and_point_limit() {
+        let root = std::env::temp_dir().join(format!(
+            "riode-bench-timeseries-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let store = write_bounded_series(&root);
         let summary: serde_json::Value =
-            serde_json::from_slice(&store.summary("series-run").unwrap()).unwrap();
+        serde_json::from_slice(&store.summary("series-run").unwrap()).unwrap();
         assert_eq!(
             summary["timeseries"]["frame.total_ns"],
             serde_json::json!([{"sample_index": 2, "frame_id": 12, "value": 200.0}])

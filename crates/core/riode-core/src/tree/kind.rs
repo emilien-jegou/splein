@@ -63,7 +63,7 @@ pub trait Primitive {
             &mut NodeState::default(),
             &MeasureCtx {
                 constraints: Constraints::UNCONSTRAINED,
-                for_height: false,
+                for_height: axis == Direction::Vertical,
                 resize_window: false,
             },
         );

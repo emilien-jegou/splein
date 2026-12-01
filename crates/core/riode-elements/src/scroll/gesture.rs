@@ -5,7 +5,6 @@
 use super::clamp::ScrollGesture;
 use super::motion::{ScrollMotion, LAMBDA_KEYS, LAMBDA_WHEEL};
 use super::*;
-use crate::g;
 use crate::view;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;

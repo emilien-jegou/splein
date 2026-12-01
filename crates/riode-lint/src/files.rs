@@ -28,7 +28,7 @@ fn walk(dir: &Path, config: &Config, out: &mut Vec<PathBuf>) {
     entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
         let path = entry.path();
-        if path.is_dir() {
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             let name = entry.file_name();
             if !config
                 .skip_dirs
@@ -42,6 +42,10 @@ fn walk(dir: &Path, config: &Config, out: &mut Vec<PathBuf>) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "files_tests.rs"]
+mod tests;
 
 pub(crate) fn lines(path: &Path) -> Vec<String> {
     fs::read_to_string(path)

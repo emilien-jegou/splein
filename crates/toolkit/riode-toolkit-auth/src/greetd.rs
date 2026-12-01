@@ -21,12 +21,11 @@ pub enum GreetdRequest {
 }
 
 /// One reply from greetd.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum GreetdResponse {
     /// Both "authenticated, start the session now" and "session started" —
     /// greetd uses the same wire type for both.
-    #[default]
     Success,
     /// An auth message to show, awaiting a response.
     AuthMessage {
@@ -34,8 +33,8 @@ pub enum GreetdResponse {
         auth_message: String,
         #[serde(default)]
         auth_message_type: String,
-        #[serde(default)]
-        auth_error: bool,
+        #[serde(default, rename = "auth_message_error")]
+        auth_message_error: bool,
     },
     Error {
         #[serde(default)]
@@ -116,11 +115,18 @@ pub fn run_auth(
                 };
             }
             GreetdResponse::AuthMessage {
-                auth_message: _,
+                auth_message,
                 auth_message_type,
-                auth_error: _,
+                auth_message_error,
             } => {
                 let secret = auth_message_type == "secret";
+                if auth_message_error {
+                    return GreetdStep::Message {
+                        message: auth_message,
+                        secret,
+                        error: true,
+                    };
+                }
                 let Some(answer) = answers(secret) else {
                     exchange(&mut stream, &GreetdRequest::CancelSession).ok(); // best-effort
                     return GreetdStep::Failed("cancelled".into());

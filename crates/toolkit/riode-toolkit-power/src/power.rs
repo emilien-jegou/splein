@@ -130,9 +130,11 @@ impl Power {
     pub fn handle(&self, event: &PowerEvent) {
         match event {
             PowerEvent::DisplayDevice(path) => {
+                self.availability.set_available(true);
                 self.display_device.set(Some(self.device_for(path)));
             }
             PowerEvent::Devices(paths) => {
+                self.availability.set_available(true);
                 self.batteries
                     .set(paths.iter().map(|p| self.device_for(p)).collect());
             }
@@ -146,7 +148,11 @@ impl Power {
                 });
             }
             PowerEvent::DeviceRemoved(path) => {
-                self.device_groups.borrow_mut().remove(path);
+                if let Some(group) = self.device_groups.borrow_mut().remove(path) {
+                    // The collector would otherwise block on a dead path's
+                    // stream forever: one thread + one match rule per device.
+                    group.dispose();
+                }
                 self.batteries
                     .set(self.batteries.get().into_iter().filter(|d| d.path() != path).collect());
                 if self.display_device.get().as_ref().is_some_and(|d| d.path() == path) {

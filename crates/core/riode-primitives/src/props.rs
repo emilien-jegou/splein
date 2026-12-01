@@ -22,7 +22,7 @@ pub use crate::primitives::shapes::squircle::squircle;
 
 /// The field shorthand behind `name={{ … }}` in a view: one macro per attribute that has one.
 ///
-/// `view!` lowers the braces to `::riode_primitives::props::shorthand::<name>!(…)` and stops
+/// `view!` lowers the braces to the primitive-owned `props::shorthand::<name>!(…)` and stops
 /// there. The attribute's own module owns the fields, their aliases and their types, so a
 /// primitive that grows a shorthand adds it here and no macro code changes.
 pub mod shorthand {
@@ -179,7 +179,7 @@ impl ShadowProp {
     /// The build-time grammar's constructor: the CSS box-shadow offsets in
     /// one call (`shadow="0 8 32 0 #00000060"` lowers to this tuple).
     pub fn new(offset_x: f32, offset_y: f32, softness: f32, spread: f32, color: Color) -> Self {
-        Self(crate::primitives::Shadow::web_like(
+        Self(Shadow::web_like(
             offset_x, offset_y, softness, spread, color,
         ))
     }

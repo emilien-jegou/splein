@@ -6451,6 +6451,166 @@ fn git_output_at(directory: &std::path::Path, args: &[&str]) -> Result<String, S
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
+fn audit_workspace(manifest: &Manifest) -> Result<(), String> {
+    let output = std::process::Command::new("cargo")
+        .args(["metadata", "--no-deps", "--format-version", "1"])
+        .output()
+        .map_err(|error| format!("failed to run cargo metadata: {error}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "cargo metadata failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let metadata: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("could not parse cargo metadata: {error}"))?;
+    let packages = metadata["packages"]
+        .as_array()
+        .ok_or("cargo metadata omitted packages")?;
+    let mut used_packages = std::collections::BTreeSet::new();
+    let mut runnable_count = 0usize;
+    for package_name in manifest.scenarios.iter().map(|scenario| &scenario.target) {
+        if !used_packages.insert(package_name) {
+            continue;
+        }
+        let package = packages
+            .iter()
+            .find(|package| package["name"].as_str() == Some(package_name.as_str()))
+            .ok_or_else(|| {
+                format!("scenario target package {package_name:?} is missing from Cargo metadata")
+            })?;
+        let runnable = package["targets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|target| {
+                target["kind"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|kind| matches!(kind.as_str(), Some("bin" | "example")))
+            })
+            .collect::<Vec<_>>();
+        if runnable.is_empty() {
+            return Err(format!(
+                "scenario target package {package_name:?} has no Cargo binary or example target"
+            ));
+        }
+        let default_run = package["default_run"].as_str();
+        if runnable.len() > 1
+            && !default_run.is_some_and(|default| {
+                runnable
+                    .iter()
+                    .any(|target| target["name"].as_str() == Some(default))
+            })
+        {
+            return Err(format!(
+                "scenario target package {package_name:?} has multiple runnable Cargo targets and no matching package default-run"
+            ));
+        }
+        runnable_count += if runnable.len() > 1 {
+            1
+        } else {
+            runnable.len()
+        };
+    }
+    println!(
+        "Benchmark catalog resolves {} scenario packages to {runnable_count} runnable Cargo targets.",
+        used_packages.len()
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+fn capture_stdout<T>(action: impl FnOnce() -> Result<T, String>) -> Result<(T, String), String> {
+    use std::io::{Read, Write};
+    use std::os::fd::FromRawFd;
+
+    let mut pipe_fds = [0; 2];
+    // SAFETY: `pipe_fds` is a valid two-element buffer for `pipe`.
+    if unsafe { libc::pipe(pipe_fds.as_mut_ptr()) } != 0 {
+        return Err(format!(
+            "create stdout capture pipe: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    // SAFETY: duplicates the process's own stdout fd.
+    let saved_stdout = unsafe { libc::dup(libc::STDOUT_FILENO) };
+    if saved_stdout < 0 {
+        // SAFETY: both descriptors came from the successful `pipe` call.
+        #[allow(clippy::multiple_unsafe_ops_per_block)]
+        unsafe {
+            libc::close(pipe_fds[0]);
+            libc::close(pipe_fds[1]);
+        }
+        return Err(format!(
+            "duplicate stdout: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let reader = std::thread::spawn(move || {
+        // SAFETY: the read end is owned by this thread and closed on drop.
+        let mut file = unsafe { fs::File::from_raw_fd(pipe_fds[0]) };
+        let mut output = String::new();
+        file.read_to_string(&mut output).map(|_| output)
+    });
+    // SAFETY: redirects the still-owned pipe write end onto stdout.
+    let redirected = unsafe { libc::dup2(pipe_fds[1], libc::STDOUT_FILENO) };
+    // SAFETY: the duplicate write end is no longer needed after redirection.
+    unsafe {
+        libc::close(pipe_fds[1]);
+    }
+    if redirected < 0 {
+        // SAFETY: restores the previously saved stdout and releases it.
+        #[allow(clippy::multiple_unsafe_ops_per_block)]
+        unsafe {
+            libc::dup2(saved_stdout, libc::STDOUT_FILENO);
+            libc::close(saved_stdout);
+        }
+        drop(reader.join());
+        return Err(format!(
+            "redirect stdout: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+
+    let result = action();
+    drop(std::io::stdout().flush());
+    // SAFETY: restores the saved stdout descriptor.
+    let restored = unsafe { libc::dup2(saved_stdout, libc::STDOUT_FILENO) };
+    // SAFETY: the saved descriptor is no longer needed after restoration.
+    unsafe {
+        libc::close(saved_stdout);
+    }
+    if restored < 0 {
+        drop(reader.join());
+        return Err(format!(
+            "restore stdout: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    let output = reader
+        .join()
+        .map_err(|_| "stdout capture thread panicked".to_owned())?
+        .map_err(|error| format!("read captured stdout: {error}"))?;
+    result.map(|value| (value, output))
+}
+
+#[cfg(not(unix))]
+fn capture_stdout<T>(_action: impl FnOnce() -> Result<T, String>) -> Result<(T, String), String> {
+    Err("JSON stats output is currently supported only on Unix".to_owned())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -6516,8 +6676,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!(
             "riode-bench-summary-only-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
         ));
@@ -6611,7 +6771,7 @@ mod tests {
         assert!(validate_run(&session, "summary-incomplete")
             .unwrap_err()
             .contains("not marked complete"));
-        std::fs::remove_dir_all(root).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -6619,7 +6779,7 @@ mod tests {
         let runs = vec![(
             "run".to_owned(),
             vec![
-                report::ReportFrame {
+                ReportFrame {
                     record: FrameRecord {
                         frame_id: 1,
                         total_ns: 100,
@@ -6627,7 +6787,7 @@ mod tests {
                     },
                     metrics: BTreeMap::from([("frame.total_ns".into(), 100.0)]),
                 },
-                report::ReportFrame {
+                ReportFrame {
                     record: FrameRecord {
                         frame_id: 2,
                         total_ns: 200,
@@ -6789,19 +6949,10 @@ mod tests {
         assert!(validate_declared_timeseries(&declarations, &stored, &sampled_frame_ids).is_ok());
     }
 
-    #[test]
-    fn validation_requires_complete_scenario_and_zero_drops() {
-        let run = std::env::temp_dir().join(format!(
-            "riode-bench-validation-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir_all(&run).unwrap();
-        let store = BenchStore::open(&run).unwrap();
-        let metadata = serde_json::json!({
+    /// The metadata fixture for a complete validation run: one scenario, one
+    /// required action and metadata field, no retention contract.
+    fn validation_metadata() -> serde_json::Value {
+        serde_json::json!({
             "schema_version": 3,
             "manifest_schema_version": 6,
             "manifest_git_blob": "manifest",
@@ -6845,23 +6996,13 @@ mod tests {
             // retains none: its counters are events, read from the raw chunks.
             "demanded_markers": [],
             "demanded_metrics": []
-        });
-        // The session parses metadata strictly, so the fixture is checked here rather than at a
-        // distant call site: a field added to the schema breaks next to the fixture that must
-        // carry it.
-        serde_json::from_value::<session::MetadataView>(metadata.clone()).unwrap();
-        store.ensure_run("test-run").unwrap();
-        store
-            .put_metadata("test-run", &serde_json::to_vec(&metadata).unwrap())
-            .unwrap();
-        let mut frame = FrameRecord::default();
-        frame.frame_id = 1;
-        // A presented frame, because a comparison asks every selected metric to be available.
-        frame.present_interval_ns = Some(16_666_667);
-        let mut frame_samples = BTreeMap::new();
-        collect_frame_samples(&frame, &mut frame_samples);
-        store.write_frame_chunk("test-run", 0, &[frame]).unwrap();
-        let events = [
+        })
+    }
+
+    /// The eleven events of a complete scenario: lifecycle, one scroll action,
+    /// its metadata and counter, a presented frame, and marker status.
+    fn validation_events() -> Vec<EventRecord> {
+        vec![
             EventRecord {
                 kind: "scenario_start".into(),
                 name: "scene".into(),
@@ -6906,7 +7047,6 @@ mod tests {
                 kind: "action_end".into(),
                 name: "scroll".into(),
                 value: Some(BenchValue::U64(1)),
-                ..Default::default()
             },
             EventRecord {
                 elapsed_ns: 300,
@@ -6930,14 +7070,45 @@ mod tests {
                 value: Some(BenchValue::String("available".into())),
                 ..Default::default()
             },
-        ];
-        store.write_event_chunk("test-run", 0, &events).unwrap();
+        ]
+    }
+
+    /// Writes one complete run (frame + events + finish summary) into `store`,
+    /// with the workload scaled by `logical_rows` so comparison cases can tell
+    /// two runs apart.
+    fn write_complete_run(
+        store: &BenchStore,
+        run_id: &str,
+        logical_rows: u64,
+        started_unix_ns: i64,
+    ) {
+        let mut metadata = validation_metadata();
+        metadata["started_unix_ns"] = serde_json::json!(started_unix_ns);
+        metadata["scenario_parameters"]["logical_rows"] = serde_json::json!(logical_rows);
+        store.ensure_run(run_id).unwrap();
+        store
+            .put_metadata(run_id, &serde_json::to_vec(&metadata).unwrap())
+            .unwrap();
+        // A presented frame, because a comparison asks every selected metric to be available.
+        let frame = FrameRecord {
+            frame_id: 1,
+            present_interval_ns: Some(16_666_667),
+            ..Default::default()
+        };
+        let mut frame_samples = BTreeMap::new();
+        collect_frame_samples(&frame, &mut frame_samples);
+        store.write_frame_chunk(run_id, 0, &[frame]).unwrap();
+        let mut events = validation_events();
+        events
+            .iter_mut()
+            .find(|event| event.kind == "metadata" && event.name == "logical_rows")
+            .unwrap()
+            .value = Some(BenchValue::U64(logical_rows));
+        store.write_event_chunk(run_id, 0, &events).unwrap();
         let action_summaries = BTreeMap::from([("scroll".to_owned(), vec![100.0])]);
-        let treatment_value =
-            serde_json::to_string(&Some(BenchValue::String("fine".into()))).unwrap();
         store
             .finish_run(
-                "test-run",
+                run_id,
                 &serde_json::to_vec(&serde_json::json!({
                     "schema_version": 2,
                     "dropped_records": 0,
@@ -6951,83 +7122,6 @@ mod tests {
                     "process_memory": null,
                     "system_metrics": {},
                     "metrics": frame_summary_json(&frame_samples),
-                    "actions": named_summary_json(&action_summaries),
-                    "action_to_present": named_summary_json(&action_summaries),
-                    "action_samples": {"scroll": [100.0]},
-                    "action_present_samples": {"scroll": [100.0]},
-                    "treatment_action_samples": [{
-                        "treatment": "rendering_strategy",
-                        "value": treatment_value,
-                        "action": "scroll",
-                        "samples": [100.0]
-                    }],
-                    "semantic_metrics": {
-                        "marker.text_cache": {
-                            "unit": "ns",
-                            "direction": "lower",
-                            "capability": "host_cpu",
-                            "distribution": {
-                                "count": 1,
-                                "mean": 0.0,
-                                "min": 0.0,
-                                "p50": 0.0,
-                                "p90": 0.0,
-                                "p95": 0.0,
-                                "p99": 0.0,
-                                "max": 0.0
-                            }
-                        }
-                    },
-                    "marker_availability": {"text_cache": {"status": "available"}},
-                    "milestones": {},
-                    "timeseries": {},
-                    "metadata": {"logical_rows": {"U64": 250}}
-                }))
-                .unwrap(),
-                0,
-            )
-            .unwrap();
-        store.ensure_run("large-run").unwrap();
-        let mut large_metadata = metadata.clone();
-        large_metadata["started_unix_ns"] = serde_json::json!(456);
-        large_metadata["scenario_parameters"]["logical_rows"] = serde_json::json!(500);
-        store
-            .put_metadata("large-run", &serde_json::to_vec(&large_metadata).unwrap())
-            .unwrap();
-        let mut large_frame = FrameRecord::default();
-        large_frame.frame_id = 1;
-        large_frame.total_ns = 2_000;
-        large_frame.present_interval_ns = Some(16_666_667);
-        let mut large_frame_samples = BTreeMap::new();
-        collect_frame_samples(&large_frame, &mut large_frame_samples);
-        store
-            .write_frame_chunk("large-run", 0, &[large_frame])
-            .unwrap();
-        let mut large_events = events.clone();
-        large_events
-            .iter_mut()
-            .find(|event| event.kind == "metadata")
-            .unwrap()
-            .value = Some(BenchValue::U64(500));
-        store
-            .write_event_chunk("large-run", 0, &large_events)
-            .unwrap();
-        store
-            .finish_run(
-                "large-run",
-                &serde_json::to_vec(&serde_json::json!({
-                    "schema_version": 2,
-                    "dropped_records": 0,
-                    "frame_count": 1,
-                    "event_count": 11,
-                    "incomplete_actions": 0,
-                    "active_treatments": [],
-                    "scenarios_started": ["scene"],
-                    "scenarios_ended": ["scene"],
-                    "startup_frame_total_ns": [],
-                    "process_memory": null,
-                    "system_metrics": {},
-                    "metrics": frame_summary_json(&large_frame_samples),
                     "actions": named_summary_json(&action_summaries),
                     "action_to_present": named_summary_json(&action_summaries),
                     "action_samples": {"scroll": [100.0]},
@@ -7058,12 +7152,33 @@ mod tests {
                     "marker_availability": {"text_cache": {"status": "available"}},
                     "milestones": {},
                     "timeseries": {},
-                    "metadata": {"logical_rows": {"U64": 500}}
+                    "metadata": {"logical_rows": {"U64": logical_rows}}
                 }))
                 .unwrap(),
                 0,
             )
             .unwrap();
+    }
+
+    fn a_fresh_validation_dir(name: &str) -> std::path::PathBuf {
+        let run = std::env::temp_dir().join(format!(
+            "{name}-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&run).unwrap();
+        run
+    }
+
+    #[test]
+    fn a_complete_run_validates_and_compares() {
+        let run = a_fresh_validation_dir("riode-bench-validation");
+        let store = BenchStore::open(&run).unwrap();
+        write_complete_run(&store, "test-run", 250, 123);
+        write_complete_run(&store, "large-run", 500, 456);
         let (durations, present_latencies) = action_values(&store, "test-run").unwrap();
         assert_eq!(durations["scroll"], [100.0]);
         assert_eq!(present_latencies["scroll"], [100.0]);
@@ -7079,11 +7194,7 @@ mod tests {
         let store = session.store().unwrap();
         let treatment_samples = session_treatment_action_values(&session, &store, "test-run").unwrap();
         assert_eq!(
-            treatment_samples[&(
-                "rendering_strategy".into(),
-                treatment_value,
-                "scroll".into()
-            )],
+            treatment_samples[&("rendering_strategy".into(), "\"fine\"".into(), "scroll".into())],
             [100.0]
         );
         assert_eq!(
@@ -7093,10 +7204,6 @@ mod tests {
         drop(store);
         let validation = validate_run(&session, "test-run");
         assert!(validation.is_ok(), "{validation:?}");
-        let store = session.store().unwrap();
-        store.write_event_chunk("test-run", 0, &events).unwrap();
-        store.flush().unwrap();
-        drop(store);
         let comparison = compare_runs(&session, "test-run", "test-run", false, 5.0);
         assert!(comparison.is_ok(), "{comparison:?}");
         assert!(compare_runs(&session, "test-run", "large-run", false, 5.0)
@@ -7110,8 +7217,19 @@ mod tests {
             false,
         )
         .unwrap();
-        let store = session.store().unwrap();
+        fs::remove_dir_all(run).unwrap();
+    }
+
+    #[test]
+    fn validation_names_what_it_misses() {
+        let run = a_fresh_validation_dir("riode-bench-validation-miss");
+        let store = BenchStore::open(&run).unwrap();
+        write_complete_run(&store, "test-run", 250, 123);
+        write_complete_run(&store, "large-run", 500, 456);
         drop(store);
+
+        let session = session(&run);
+        let metadata = validation_metadata();
         let store = session.store().unwrap();
         let mut mismatched_parameter = metadata.clone();
         mismatched_parameter["scenario_parameters"]["logical_rows"] = serde_json::json!(251);
@@ -7129,7 +7247,10 @@ mod tests {
             "{mismatch_validation}"
         );
         let store = session.store().unwrap();
-        store.write_event_chunk("test-run", 0, &events).unwrap();
+        store
+            .put_metadata("test-run", &serde_json::to_vec(&metadata).unwrap())
+            .unwrap();
+        store.flush().unwrap();
         let mut unmet_metadata = metadata.clone();
         unmet_metadata["required_metadata"] = serde_json::json!(["absent_field"]);
         store
@@ -7179,7 +7300,7 @@ mod tests {
         let store = session.store().unwrap();
         store.ensure_run("partial-run").unwrap();
         store
-            .finish_run("partial-run", br#"{"dropped_records":1}"#, 1)
+            .finish_run("partial-run", br#"{\"dropped_records\":1}"#, 1)
             .unwrap();
         assert_eq!(
             prune_candidates(&store, 0).unwrap(),
@@ -7301,7 +7422,8 @@ mod tests {
             } if diff.as_deref() == Some("origin/main")
         ));
 
-        for selector in ["scroll.report.frame_attribution"] {
+        {
+            let selector = "scroll.report.frame_attribution";
             let report = Cli::try_parse_from(["riode-bench", "show", selector]).unwrap();
             assert!(matches!(
                 report.command,
@@ -7326,7 +7448,8 @@ mod tests {
                 .unwrap()
                 .as_nanos()
         ));
-        for selector in ["scroll.report.frame_attribution"] {
+        {
+            let selector = "scroll.report.frame_attribution";
             assert_eq!(
                 find_report_selector(&manifest, selector).unwrap().id,
                 "scroll.report.frame_attribution"
@@ -7364,7 +7487,7 @@ mod tests {
                 ..
             } if scenario == "scroll.scenario.virtual_scroll"
         ));
-        std::fs::remove_dir_all(store).unwrap();
+        fs::remove_dir_all(store).unwrap();
     }
 
     #[test]
@@ -7640,7 +7763,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(groups, vec![vec!["old-1", "old-2"], vec!["new-1", "new-2"]]);
-        std::fs::remove_dir_all(root).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -7929,7 +8052,7 @@ mod tests {
 
     #[test]
     fn comparison_direction_is_loaded_from_the_metric_registry() {
-        let mut manifest = config::load_manifest_file(std::path::Path::new(concat!(
+        let mut manifest = load_manifest_file(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../bench/benchmark.ron"
         )))
@@ -7956,165 +8079,5 @@ mod tests {
         assert!(fit_line(&[(1.0, 1.0), (1.0, 2.0)])
             .unwrap_err()
             .contains("distinct"));
-    }
-}
-
-fn audit_workspace(manifest: &Manifest) -> Result<(), String> {
-    let output = std::process::Command::new("cargo")
-        .args(["metadata", "--no-deps", "--format-version", "1"])
-        .output()
-        .map_err(|error| format!("failed to run cargo metadata: {error}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "cargo metadata failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
-    let metadata: serde_json::Value = serde_json::from_slice(&output.stdout)
-        .map_err(|error| format!("could not parse cargo metadata: {error}"))?;
-    let packages = metadata["packages"]
-        .as_array()
-        .ok_or("cargo metadata omitted packages")?;
-    let mut used_packages = std::collections::BTreeSet::new();
-    let mut runnable_count = 0usize;
-    for package_name in manifest.scenarios.iter().map(|scenario| &scenario.target) {
-        if !used_packages.insert(package_name) {
-            continue;
-        }
-        let package = packages
-            .iter()
-            .find(|package| package["name"].as_str() == Some(package_name.as_str()))
-            .ok_or_else(|| {
-                format!("scenario target package {package_name:?} is missing from Cargo metadata")
-            })?;
-        let runnable = package["targets"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|target| {
-                target["kind"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .any(|kind| matches!(kind.as_str(), Some("bin" | "example")))
-            })
-            .collect::<Vec<_>>();
-        if runnable.is_empty() {
-            return Err(format!(
-                "scenario target package {package_name:?} has no Cargo binary or example target"
-            ));
-        }
-        let default_run = package["default_run"].as_str();
-        if runnable.len() > 1
-            && !default_run.is_some_and(|default| {
-                runnable
-                    .iter()
-                    .any(|target| target["name"].as_str() == Some(default))
-            })
-        {
-            return Err(format!(
-                "scenario target package {package_name:?} has multiple runnable Cargo targets and no matching package default-run"
-            ));
-        }
-        runnable_count += if runnable.len() > 1 {
-            1
-        } else {
-            runnable.len()
-        };
-    }
-    println!(
-        "Benchmark catalog resolves {} scenario packages to {runnable_count} runnable Cargo targets.",
-        used_packages.len()
-    );
-    Ok(())
-}
-
-#[cfg(unix)]
-fn capture_stdout<T>(action: impl FnOnce() -> Result<T, String>) -> Result<(T, String), String> {
-    use std::io::{Read, Write};
-    use std::os::fd::FromRawFd;
-
-    let mut pipe_fds = [0; 2];
-    // SAFETY: `pipe_fds` is a valid two-element buffer for `pipe`.
-    if unsafe { libc::pipe(pipe_fds.as_mut_ptr()) } != 0 {
-        return Err(format!(
-            "create stdout capture pipe: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
-    // SAFETY: duplicates the process's own stdout fd.
-    let saved_stdout = unsafe { libc::dup(libc::STDOUT_FILENO) };
-    if saved_stdout < 0 {
-        // SAFETY: both descriptors came from the successful `pipe` call.
-        #[allow(clippy::multiple_unsafe_ops_per_block)]
-        unsafe {
-            libc::close(pipe_fds[0]);
-            libc::close(pipe_fds[1]);
-        }
-        return Err(format!(
-            "duplicate stdout: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
-    let reader = std::thread::spawn(move || {
-        // SAFETY: the read end is owned by this thread and closed on drop.
-        let mut file = unsafe { fs::File::from_raw_fd(pipe_fds[0]) };
-        let mut output = String::new();
-        file.read_to_string(&mut output).map(|_| output)
-    });
-    // SAFETY: redirects the still-owned pipe write end onto stdout.
-    let redirected = unsafe { libc::dup2(pipe_fds[1], libc::STDOUT_FILENO) };
-    // SAFETY: the duplicate write end is no longer needed after redirection.
-    unsafe {
-        libc::close(pipe_fds[1]);
-    }
-    if redirected < 0 {
-        // SAFETY: restores the previously saved stdout and releases it.
-        #[allow(clippy::multiple_unsafe_ops_per_block)]
-        unsafe {
-            libc::dup2(saved_stdout, libc::STDOUT_FILENO);
-            libc::close(saved_stdout);
-        }
-        drop(reader.join());
-        return Err(format!(
-            "redirect stdout: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
-
-    let result = action();
-    drop(std::io::stdout().flush());
-    // SAFETY: restores the saved stdout descriptor.
-    let restored = unsafe { libc::dup2(saved_stdout, libc::STDOUT_FILENO) };
-    // SAFETY: the saved descriptor is no longer needed after restoration.
-    unsafe {
-        libc::close(saved_stdout);
-    }
-    if restored < 0 {
-        drop(reader.join());
-        return Err(format!(
-            "restore stdout: {}",
-            std::io::Error::last_os_error()
-        ));
-    }
-    let output = reader
-        .join()
-        .map_err(|_| "stdout capture thread panicked".to_owned())?
-        .map_err(|error| format!("read captured stdout: {error}"))?;
-    result.map(|value| (value, output))
-}
-
-#[cfg(not(unix))]
-fn capture_stdout<T>(_action: impl FnOnce() -> Result<T, String>) -> Result<(T, String), String> {
-    Err("JSON stats output is currently supported only on Unix".to_owned())
-}
-
-fn main() -> ExitCode {
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("error: {error}");
-            ExitCode::FAILURE
-        }
     }
 }

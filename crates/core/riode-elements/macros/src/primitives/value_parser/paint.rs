@@ -110,7 +110,7 @@ pub(super) fn parse_single_color(
     span_source: &LitStr,
     token: &str,
 ) -> syn::Result<TokenStream2> {
-    let literal = syn::LitStr::new(token, span_source.span());
+    let literal = LitStr::new(token, span_source.span());
     let syntax = ColorSyntax {
         prop: prop.clone(),
         hex: syn::parse_quote!(::riode::foundation::Color::hex),

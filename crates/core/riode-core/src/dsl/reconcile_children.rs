@@ -10,6 +10,67 @@ use crate::tree::{DirtyFlags, LayoutNode, NodeId};
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// Starts the declared enter run for a freshly mounted child: the run
+/// animates IN from the declared values, delayed by the child index times
+/// the declaration's stagger. Frame 0 paints the from-state: the presence
+/// step runs before the passes next frame, but this frame's passes run
+/// after the drain that mounts.
+fn enter_mounted_child(
+    arena: &mut TreeArena,
+    child_id: NodeId,
+    declaration: Option<&crate::dsl::presence::ExitDeclaration>,
+    new_idx: usize,
+) {
+    let Some(declaration) = declaration else { return };
+    if arena.get(child_id).state.core.entering.is_some() {
+        return;
+    }
+    let node = arena.get(child_id);
+    let base_composite = node.style.paint.composite.clone();
+    let base_transform = node.state.core.declared_transform;
+    let run = crate::dsl::presence_exit::ExitRun::start_entered(
+        declaration.transition,
+        declaration.targets,
+        base_composite,
+        base_transform,
+        declaration.stagger.unwrap_or(0.0) * new_idx as f32,
+    );
+    let (composite, transform) = run.paint();
+    let node = arena.get_mut(child_id);
+    node.state.core.entering = Some(run);
+    if let Some(composite) = composite {
+        node.style.paint.composite = Some(composite);
+    }
+    if let Some(offset) = transform {
+        node.transform = base_transform.multiply(&offset);
+    }
+    arena.enterers.push(child_id);
+    arena.mark_dirty(child_id, DirtyFlags::PAINT);
+}
+
+/// Starts the declared exit run on a removed node: the run is stored, the
+/// node joins the leaver list, its subtree learns through the
+/// container-provided context (not a callback), and it leaves interaction
+/// the moment removal is decided — no clicks on a ghost.
+fn start_exit_run(arena: &mut TreeArena, stale: NodeId, declaration: &crate::dsl::presence::ExitDeclaration) {
+    let node = arena.get(stale);
+    let base_composite = node.style.paint.composite.clone();
+    let base_transform = node.state.core.declared_transform;
+    let run = crate::dsl::presence_exit::ExitRun::start(
+        declaration.transition,
+        declaration.targets,
+        base_composite,
+        base_transform,
+    );
+    arena.get_mut(stale).state.core.leaving = Some(run);
+    arena.leavers.push(stale);
+    if let Some(leaving) = arena.get(stale).state.core.leave_signal {
+        leaving.set(true);
+    }
+    arena.mark_dirty(stale, DirtyFlags::INTERACTION);
+    tracing::debug!("riode: presence keeping node {:?} for exit", &stale);
+}
+
 pub fn reconcile_children(
     runtime: &Rc<RefCell<ReactiveRuntime>>,
     arena: &mut TreeArena,
@@ -44,9 +105,7 @@ pub fn reconcile_children(
                 let key = new_keys[new_idx].take();
                 let exit_mode = elem.presence_mode();
                 let child_id = reconcile_guarded(runtime, arena, router, Some(*old), elem);
-                if let Some(mode) = exit_mode {
-                    arena.get_mut(child_id).state.core.exit_mode = mode;
-                }
+                arena.get_mut(child_id).state.core.exit_mode = exit_mode.unwrap_or_default();
                 arena.bind_key(key, child_id);
                 resolved[new_idx] = Some(child_id);
             }
@@ -57,40 +116,9 @@ pub fn reconcile_children(
                 let key = new_keys[new_idx].take();
                 let exit_mode = elem.presence_mode();
                 let child_id = reconcile_guarded(runtime, arena, router, None, elem);
-                if let Some(mode) = exit_mode {
-                    arena.get_mut(child_id).state.core.exit_mode = mode;
-                }
-                // Enter: a fresh mount with a declaration animates IN from
-                // the declared values, delayed by its child index times the
-                // declaration's stagger.
-                if let Some(declaration) = arena.get(child_id).style.enter.clone() {
-                    if arena.get(child_id).state.core.entering.is_none() {
-                        let node = arena.get(child_id);
-                        let base_composite = node.style.paint.composite.clone();
-                        let base_transform = node.state.core.declared_transform;
-                        let run = crate::dsl::presence::ExitRun::start_entered(
-                            declaration.transition,
-                            declaration.targets,
-                            base_composite,
-                            base_transform,
-                            declaration.stagger.unwrap_or(0.0) * new_idx as f32,
-                        );
-                        // Frame 0 paints the from-state: the presence step
-                        // runs before the passes next frame, but this
-                        // frame's passes run after the drain that mounts.
-                        let (composite, transform) = run.paint();
-                        let node = arena.get_mut(child_id);
-                        node.state.core.entering = Some(run);
-                        if let Some(composite) = composite {
-                            node.style.paint.composite = Some(composite);
-                        }
-                        if let Some(offset) = transform {
-                            node.transform = base_transform.multiply(&offset);
-                        }
-                        arena.enterers.push(child_id);
-                        arena.mark_dirty(child_id, DirtyFlags::PAINT);
-                    }
-                }
+                arena.get_mut(child_id).state.core.exit_mode = exit_mode.unwrap_or_default();
+                let declaration = arena.get(child_id).style.enter.clone();
+                enter_mounted_child(arena, child_id, declaration.as_ref(), new_idx);
                 arena.bind_key(key, child_id);
                 resolved[new_idx] = Some(child_id);
             }
@@ -105,26 +133,7 @@ pub fn reconcile_children(
                     let already_leaving = arena.get(*stale).state.core.leaving.is_some();
                     let mode = arena.get(*stale).state.core.exit_mode;
                     if !already_leaving {
-                        let node = arena.get(*stale);
-                        let base_composite = node.style.paint.composite.clone();
-                        let base_transform = node.state.core.declared_transform;
-                        let run = crate::dsl::presence::ExitRun::start(
-                            declaration.transition,
-                            declaration.targets,
-                            base_composite,
-                            base_transform,
-                        );
-                        arena.get_mut(*stale).state.core.leaving = Some(run);
-                        arena.leavers.push(*stale);
-                        // The leaver's subtree learns about the exit through
-                        // the container-provided context, not a callback.
-                        if let Some(leaving) = arena.get(*stale).state.core.leave_signal.clone() {
-                            leaving.set(true);
-                        }
-                        // Out of interaction the moment removal is decided:
-                        // no clicks on a ghost.
-                        arena.mark_dirty(*stale, DirtyFlags::INTERACTION);
-                        tracing::debug!("riode: presence keeping node {:?} for exit", stale);
+                        start_exit_run(arena, *stale, &declaration);
                     }
                     if mode == crate::dsl::presence::PresenceMode::Pop {
                         // Out of the child order now: the parent relayouts
@@ -144,8 +153,8 @@ pub fn reconcile_children(
                     .as_ref()
                     .map(|k| k.0.to_string())
                     .unwrap_or_else(|| "<unkeyed>".into());
-                removed_keys.push(k);
                 purge_node(runtime, arena, router, *stale);
+                removed_keys.push(k);
             }
         }
     }

@@ -173,18 +173,15 @@ impl SocketServer {
         let (bridge, sender) = Bridge::channel();
         let availability = Availability::new(Rc::clone(&runtime));
         let lines = Signal::new(Rc::clone(&runtime), Vec::new());
-        let apply = {
-            let (lines, availability) = (lines, availability.clone());
-            move |event: &ServerEvent| match event {
-                ServerEvent::Line { conn, line } => {
-                    let mut received = lines.get();
-                    received.push((*conn, line.clone()));
-                    lines.set(received);
-                }
-                // A `Closed` is one connection ending, never the server: the
-                // listener stays available until its own handle is dropped.
-                ServerEvent::Closed => {}
+        let apply = move |event: &ServerEvent| match event {
+            ServerEvent::Line { conn, line } => {
+                let mut received = lines.get();
+                received.push((*conn, line.clone()));
+                lines.set(received);
             }
+            // A `Closed` is one connection ending, never the server: the
+            // listener stays available until its own handle is dropped.
+            ServerEvent::Closed => {}
         };
         bridge.on_event(apply);
 

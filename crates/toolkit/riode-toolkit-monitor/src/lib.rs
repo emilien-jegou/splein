@@ -59,6 +59,7 @@ pub fn use_monitor_at(runtime: Rc<RefCell<ReactiveRuntime>>, source: Source) -> 
     let (bridge, sender) = Bridge::channel();
     let monitor_pump = monitor.clone();
     bridge.on_event(move |event: &MonitorEvent| monitor_pump.handle(event));
+    riode_toolkit_common::pump::register(&runtime, Rc::new(move || bridge.pump()));
     thread::Builder::new()
         .name("riode-monitor".into())
         .spawn(move || run_backend(source, sender))
@@ -91,5 +92,4 @@ fn run_backend(source: Source, sender: BridgeSender<MonitorEvent>) {
         thread::sleep(POLL_INTERVAL);
     }
 }
-
 

@@ -62,11 +62,7 @@ impl BtDevice {
             "org.bluez.Battery1",
         );
         battery.computed::<u8, Option<f32>>("Percentage", |level| {
-            if level > 0 {
-                Some(f32::from(level) / 100.0)
-            } else {
-                None
-            }
+            Some(f32::from(level) / 100.0)
         })
     }
 
@@ -283,7 +279,7 @@ fn with_proxy(
 /// The adapter path owning a BlueZ device path (`/org/bluez/hci0/dev_AA_BB`
 /// → `/org/bluez/hci0`), or `None` when the path does not name a device.
 fn adapter_path_for(device_path: &str) -> Option<String> {
-    let index = device_path.rfind("/dev_")?;
+    let index = device_path.find("/dev_")?;
     Some(device_path[..index].to_string())
 }
 
@@ -303,6 +299,9 @@ mod tests {
             "multi-adapter machines must not be pinned to hci0"
         );
         assert_eq!(adapter_path_for("/org/bluez/hci0"), None);
-        assert_eq!(adapter_path_for("/org/bluez/hci0/dev_XX/inner/dev_YY").as_deref(), Some("/org/bluez/hci0/dev_XX/inner"));
+        assert_eq!(
+            adapter_path_for("/org/bluez/hci0/dev_XX/inner/dev_YY").as_deref(),
+            Some("/org/bluez/hci0")
+        );
     }
 }

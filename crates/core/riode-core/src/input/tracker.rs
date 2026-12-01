@@ -56,21 +56,19 @@ pub struct PointerTracker {
     dragging: bool,
     /// Whether a click should be delivered when the press is released.
     ///
-    /// Cleared by any movement, so a drag never also fires a click at the end.
+    /// Cleared when the drag threshold is crossed, so a drag never also fires a click.
     click_armed: bool,
     /// Clicks observed in the current burst, for double-click detection.
     clicks: u32,
-    /// Seconds since the previous click, used to expire the burst.
-    since_click: f32,
-    /// Engine time of the most recent sample.
-    last_sample_at: f32,
-    /// Wall time of the most recent sample, for burst expiry.
+    /// Button that owns the current press/drag sequence.
+    button: Option<PointerButton>,
+    /// Wall time of the most recent completed click, for burst expiry.
     ///
     /// The engine clock is clamped and scaled for animation, so after an idle
     /// stretch it can never report the gap that actually passed. The burst
     /// would then never expire in an on-demand frame loop and every click
     /// past the second would select a paragraph. Wall time has no clamp.
-    last_wall_at: f32,
+    last_click_wall: f32,
     history: Vec<Sample>,
 }
 
@@ -179,20 +177,24 @@ impl PointerTracker {
     /// differ whenever frames run on demand: engine time clamps idle gaps for
     /// animation stability, wall time reports them in full.
     pub fn feed(&mut self, event: &PointerEvent, at: f32, wall_now: f32) -> TrackerChange {
+        match event.phase {
+            PointerPhase::Down if self.button.is_some() => return TrackerChange::Moved,
+            PointerPhase::Up if self.button != Some(event.button) => return TrackerChange::Moved,
+            _ => {}
+        }
         // A burst expires on its own so a slow second click is a fresh single click.
-        if self.clicks > 0 && wall_now - self.last_wall_at > CLICK_BURST_SECS {
+        if self.clicks > 0 && wall_now - self.last_click_wall > CLICK_BURST_SECS {
             self.clicks = 0;
         }
-        self.last_sample_at = at;
-        self.last_wall_at = wall_now;
         self.cursor = Some(event.position);
         self.push_sample(event.position, at);
 
         match event.phase {
             PointerPhase::Down => {
+                self.button = Some(event.button);
                 self.held = true;
                 self.dragging = false;
-                self.click_armed = true;
+                self.click_armed = event.button == PointerButton::Primary;
                 self.press_at = event.position;
                 self.last = event.position;
                 self.history.clear();
@@ -204,8 +206,8 @@ impl PointerTracker {
                 // button as a drag-bearing sample without ever delivering a plain move, and
                 // a gesture must still be recognised when the finger simply leaves the view.
                 if self.held {
-                    let travel = (event.position.x - self.press_at.x).abs()
-                        + (event.position.y - self.press_at.y).abs();
+                    let travel = (event.position.x - self.press_at.x)
+                        .hypot(event.position.y - self.press_at.y);
                     // Gated on drag interest as well as distance: a press on content
                     // with no drag handlers never becomes a drag, however far it moves.
                     // Without this, every click that drifts past the threshold dies —
@@ -238,6 +240,7 @@ impl PointerTracker {
             }
             PointerPhase::Up => {
                 self.held = false;
+                self.button = None;
                 let was_dragging = self.dragging;
                 self.dragging = false;
                 self.capture = None;
@@ -246,7 +249,7 @@ impl PointerTracker {
                     // Capped at triple: single caret, double word, triple paragraph.
                     // Further presses in the burst hold the paragraph selection.
                     self.clicks = self.clicks.saturating_add(1).min(3);
-                    self.since_click = 0.0;
+                    self.last_click_wall = wall_now;
                     self.click_armed = false;
                     return TrackerChange::Released { click: self.clicks };
                 }
@@ -294,13 +297,16 @@ impl Default for PointerTracker {
             dragging: false,
             click_armed: false,
             clicks: 0,
-            since_click: 0.0,
-            last_sample_at: 0.0,
-            last_wall_at: 0.0,
+            button: None,
+            last_click_wall: 0.0,
             history: Vec::new(),
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tracker_tests.rs"]
+mod tracker_tests;
 
 impl PointerTracker {
     /// Abandons the gesture in progress, leaving no pointer contact behind.
@@ -320,6 +326,7 @@ impl PointerTracker {
         self.dragging = false;
         self.capture = None;
         self.click_armed = false;
+        self.button = None;
         self.history.clear();
         self.cursor = None;
     }
@@ -333,7 +340,7 @@ impl PointerTracker {
     /// Button the current gesture concerns.
     #[inline]
     pub fn button(&self) -> PointerButton {
-        PointerButton::Primary
+        self.button.unwrap_or(PointerButton::Primary)
     }
 }
 
@@ -342,7 +349,10 @@ impl PointerTracker {
 pub enum TrackerChange {
     /// A button went down; the hit chain should capture the topmost interested node.
     Pressed,
-    /// The pointer moved with no button held.
+    /// The pointer moved without a newly recognized drag.
+    ///
+    /// This can occur while a button is held (before the threshold, when
+    /// dragging is disabled, or for a mismatched release event).
     Moved,
     /// The press travelled far enough to become a drag.
     DragStarted,

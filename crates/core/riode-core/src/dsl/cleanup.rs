@@ -76,7 +76,7 @@ pub fn purge_node(
         let style = &arena.get(node).style;
         if let Some(id) = style.layout_id.clone() {
             let rt = runtime.borrow();
-            let rect = rt.snapshot().get(node.index);
+            let rect = rt.snapshot().get(node.packed());
             if let Some(rect) = rect {
                 crate::dsl::layout_id::record(id, rect);
             }
@@ -86,6 +86,7 @@ pub fn purge_node(
     arena.remove_with(node, |removed_id, key| {
         let orphaned_subs = router.unbind_node(removed_id);
         let mut rt = runtime.borrow_mut();
+        rt.unwatch_geometry(removed_id.packed());
         for sub in orphaned_subs {
             rt.dispose_subscriber(sub);
         }

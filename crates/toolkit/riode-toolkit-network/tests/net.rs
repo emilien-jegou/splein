@@ -25,7 +25,15 @@ fn tree_with_wifi() -> ManagedObjects {
     props.insert("Interface".to_string(), owned(Value::from("wlan0")));
     props.insert(
         "AccessPoints".to_string(),
-        owned(Value::from(vec!["/ap0".to_string()])),
+        owned(Value::from(vec![
+            OwnedObjectPath::try_from("/ap0".to_string()).expect("AP path"),
+        ])),
+    );
+    props.insert(
+        "ActiveAccessPoint".to_string(),
+        owned(Value::from(
+            OwnedObjectPath::try_from("/ap0".to_string()).expect("active AP path"),
+        )),
     );
     device.insert(WIFI.to_string(), props);
     let mut ap = std::collections::HashMap::new();
@@ -74,12 +82,13 @@ fn devices_are_derived_from_the_object_tree() {
     assert_eq!(networks[0].name().get(), "ki");
     assert_eq!(networks[0].strength().get(), 0.87);
     assert_eq!(networks[0].security().get(), WifiSecurity::Wpa2Psk);
-    assert!(!networks[0].connected().get());
+    assert!(networks[0].connected().get());
 }
 
 #[test]
 fn connectivity_follows_the_manager_group() {
     let (_rt, _ambient, network) = detached_network();
+    assert!(!network.availability().available().get());
     network.manager().handle(&riode_toolkit_dbus::PropertyEvent::Sync(
         std::collections::HashMap::from([(
             "Connectivity".to_string(),
@@ -87,6 +96,8 @@ fn connectivity_follows_the_manager_group() {
         )]),
     ));
     assert_eq!(network.connectivity().get(), Connectivity::Full);
+    assert!(network.availability().available().get());
+    assert!(network.availability().ready().get());
 }
 
 #[test]

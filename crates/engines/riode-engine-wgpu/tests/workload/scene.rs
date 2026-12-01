@@ -1,6 +1,6 @@
 // Responsibility: The workload's geometry, its elements, and what a frame has to repaint.
 
-use riode::foundation::{Chain, DamageRegion, LayerPaint, Outsets, ResolvedRect};
+use riode::foundation::{Chain, DamageRegion, Geo, LayerPaint, ResolvedRect};
 use riode::runtime::RendererCounters;
 use riode::scene::command::{LayerId, SceneCommand};
 use riode_primitives::primitives::shadow::Shadow;
@@ -91,15 +91,14 @@ pub(crate) fn frost_card(id: u64, rect: ResolvedRect) -> [SceneCommand; 3] {
 
 /// One shadow card: paint that reaches outside its box and reads nothing.
 pub(crate) fn shadow_card(id: u64, rect: ResolvedRect) -> [SceneCommand; 3] {
+    let paint = shadow_paint();
+    let extent = shadow_extent(rect, &paint);
     [
         SceneCommand::BeginLayer {
             id: LayerId(id),
             rect,
-            extent: rect,
-            paint: LayerPaint {
-                underlay: Some(Chain::from_boxes(vec![Box::new(Shadow::elevation(24.0))])),
-                ..LayerPaint::default()
-            },
+            extent,
+            paint,
         },
         solid(rect, 0x1A1D29),
         SceneCommand::EndLayer { id: LayerId(id) },
@@ -159,16 +158,54 @@ pub(crate) fn hover_idle() -> bool {
     )
 }
 
-/// How far a card's shadow paints past its box.
+/// The paint applied to each workload shadow.
 ///
-/// A chunk's bounds are what damage selects it by, so a chunk bounded by the viewport is selected
-/// by *every* damage rect and nothing can be narrowed. This workload bounded every chunk by the
-/// viewport until now, which is why its default arm and `RIODE_REFERENCE=1` measured the same 101
-/// passes: the frame was repainting everything whatever the damage said.
-const SHADOW_REACH: f32 = 48.0;
+/// Keep the scenario choice here; paint reach is derived from this value through `LayerPaint`.
+fn shadow_paint() -> LayerPaint {
+    LayerPaint {
+        underlay: Some(Chain::from(Shadow::elevation(24.0))),
+        ..LayerPaint::default()
+    }
+}
+
+/// The layer's paint extent, calculated by the primitive's declared reach.
+fn shadow_extent(rect: ResolvedRect, paint: &LayerPaint) -> ResolvedRect {
+    let geo = Geo::new(rect.width, rect.height, [0.0; 4], 0.0);
+    paint.outsets(&geo).grow(&rect)
+}
 
 pub(crate) fn shadow_bounds(index: usize) -> ResolvedRect {
-    card(index).outset(Outsets::all(SHADOW_REACH))
+    shadow_extent(card(index), &shadow_paint())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shadow_chunk_and_layer_extent_follow_the_primitive_reach() {
+        let rect = ResolvedRect::new(100.0, 80.0, 160.0, 100.0);
+        let paint = shadow_paint();
+        let geo = Geo::new(rect.width, rect.height, [0.0; 4], 0.0);
+        let expected = paint.outsets(&geo).grow(&rect);
+
+        assert_eq!(shadow_extent(rect, &paint), expected);
+        let commands = shadow_card(1, rect);
+        let Some(SceneCommand::BeginLayer { extent, .. }) = commands.first() else {
+            panic!("a shadow card opens with its layer, got {commands:?}");
+        };
+        assert_eq!(*extent, expected);
+        assert_ne!(expected.x, rect.x);
+        assert_ne!(expected.width, rect.width);
+
+        let chunk_rect = card(0);
+        let chunk_paint = shadow_paint();
+        let chunk_geo = Geo::new(chunk_rect.width, chunk_rect.height, [0.0; 4], 0.0);
+        assert_eq!(
+            shadow_bounds(0),
+            chunk_paint.outsets(&chunk_geo).grow(&chunk_rect)
+        );
+    }
 }
 
 pub(crate) fn shadow_id(index: usize) -> u64 {

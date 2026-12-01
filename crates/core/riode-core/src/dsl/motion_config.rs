@@ -6,8 +6,7 @@
 // (`skip_animations`) is engine-global and lives in `anim::config` — a
 // context value cannot reach it, because test setup runs before any view.
 
-use crate::anim::Transition;
-use crate::reactive::context::{Ctx, Context};
+use super::imports::{Ctx, Context, Transition};
 
 /// The motion defaults a subtree resolves against.
 #[derive(Clone)]

@@ -743,6 +743,7 @@ impl Primitive for TextLeaf {
                 focused: slot.focused,
                 caret_visible: focused && slot.blink.visible_at(riode_core::runtime::now_secs()),
                 caret_width: caret.width,
+                caret_affinity: slot.affinity,
             }
         };
         emit(&config, &layout, ctx, content);

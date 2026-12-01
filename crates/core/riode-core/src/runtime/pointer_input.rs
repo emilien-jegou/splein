@@ -109,10 +109,11 @@ impl PointerInput {
         let mut last = None;
         for event in self.queued.drain(..) {
             // Global observers see every event the per-node routing saw.
-            scheduler
-                .runtime
-                .borrow_mut()
-                .notify_observers(&crate::input::event::ObsEvent::Pointer(event));
+            let observed = crate::input::event::ObsEvent::Pointer(event);
+            let actions = scheduler.runtime.borrow().observer_actions(&observed);
+            for action in actions {
+                action(&observed);
+            }
             last = Some(
                 self.router
                     .dispatch(&mut scheduler.arena, scheduler.root, &event),

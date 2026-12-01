@@ -23,6 +23,7 @@ pub struct ComponentReloadExtension {
     applied_chrome: Option<(HotWindowInfo, String)>,
     console: DevConsole,
     pending_reload: Option<(Duration, u64, u64)>,
+    pending_event: Option<SupervisorEvent>,
 }
 
 impl ComponentReloadExtension {
@@ -38,6 +39,7 @@ impl ComponentReloadExtension {
             applied_chrome: None,
             console,
             pending_reload: None,
+            pending_event: None,
         }
     }
 
@@ -81,12 +83,8 @@ impl AppExtension for ComponentReloadExtension {
     }
 
     fn on_idle(&mut self) -> bool {
-        matches!(
-            self.supervisor.poll(),
-            SupervisorEvent::LibraryReady
-                | SupervisorEvent::Building
-                | SupervisorEvent::BuildSettled
-        )
+        let event = self.supervisor.poll();
+        latch_event(&mut self.pending_event, event)
     }
 
     #[cfg(feature = "desktop")]
@@ -124,7 +122,11 @@ impl AppExtension for ComponentReloadExtension {
             }
         }
 
-        match self.supervisor.poll() {
+        match self
+            .pending_event
+            .take()
+            .unwrap_or_else(|| self.supervisor.poll())
+        {
             SupervisorEvent::LibraryReady => {
                 let build_time = self.supervisor.take_build_duration();
                 let before = engine.hot_reload_stats();
@@ -144,5 +146,26 @@ impl AppExtension for ComponentReloadExtension {
             }
             SupervisorEvent::Idle => false,
         }
+    }
+}
+
+fn latch_event(slot: &mut Option<SupervisorEvent>, event: SupervisorEvent) -> bool {
+    if matches!(event, SupervisorEvent::Idle) {
+        false
+    } else {
+        *slot = Some(event);
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn idle_poll_latches_library_ready_for_update() {
+        let mut pending = None;
+        assert!(latch_event(&mut pending, SupervisorEvent::LibraryReady));
+        assert!(matches!(pending.take(), Some(SupervisorEvent::LibraryReady)));
     }
 }

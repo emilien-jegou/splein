@@ -26,18 +26,15 @@ pub fn holes(template: &str) -> Option<Vec<Hole>> {
     let mut chars = template.chars().peekable();
     let mut found = false;
     while let Some(c) = chars.next() {
-        match c {
-            '{' => match chars.peek() {
-                Some('{') => {
-                    chars.next();
-                }
-                _ => {
-                    found = true;
-                    holes.push(read_hole(&mut chars));
-                }
-            },
-            _ => {}
-        }
+        if c == '{' { match chars.peek() {
+            Some('{') => {
+                chars.next();
+            }
+            _ => {
+                found = true;
+                holes.push(read_hole(&mut chars));
+            }
+        } }
     }
     found.then_some(holes)
 }
@@ -109,7 +106,7 @@ pub fn join_pieces(pieces: &[String], holes: &[Hole]) -> String {
         out.push_str(piece);
         if let Some(hole) = holes.get(index) {
             let spec = if hole.spec.is_empty() { String::new() } else { format!(":{}", hole.spec) };
-            let _ = std::fmt::Write::write_fmt(&mut out, format_args!("{{{spec}}}"));
+            std::fmt::Write::write_fmt(&mut out, format_args!("{{{spec}}}")).expect("writes to a `String` never fail");
         }
     }
     out

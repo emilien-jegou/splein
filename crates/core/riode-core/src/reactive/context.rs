@@ -18,7 +18,7 @@
 // with `.map()`; bind them into props; read resolved signals in handlers.
 
 use std::any::Any;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
@@ -29,6 +29,9 @@ use crate::tree::{NodeId, TreeArena};
 /// `initContext!()` call site. Unique per call, stable per process. Two
 /// handles over the same value type coexist — identity is the object, not
 /// the type.
+/// One context stack frame: the node that opened it and its active providers.
+type ContextFrame = (NodeId, Vec<(CtxId, ProviderValue)>);
+
 pub type CtxId = &'static str;
 
 /// Declares a context object. Call once per context, at module scope:
@@ -231,29 +234,18 @@ impl<T: 'static> Ctx<T> {
     where
         T: Clone,
     {
-        let (node, arena) = current().expect(
+        let (_node, providers) = current().expect(
             "riode: context read outside node evaluation — bind markers into props \
              (or transform them with `.map()`); component bodies and effects have no node",
         );
-        // SAFETY: reads only, through a pointer derived from a borrow that is
-        // live-but-dormant for the whole region (single-threaded sequential
-        // dispatch/evaluation; handlers receive no arena access, so nothing
-        // reachable can write through the outstanding borrow while we read).
-        // Set and cleared by RAII guards at reconcile, scheduler rebuilds,
-        // and handler dispatch; nesting saves and restores.
-        let arena: &TreeArena = unsafe { &*arena };
         // Descent first: freshly mounted links don't exist in the retained
         // tree yet (children reconcile before set_children links them), but
         // the lexical provider chain is live on the stack. Innermost wins.
         if let Some(reader) = provided_in_descent(self.id) {
             return apply_ops(reader(), &self.ops);
         }
-        let mut cursor = Some(node);
-        while let Some(n) = cursor {
-            if let Some(reader) = provided(arena, n, self.id) {
-                return apply_ops(reader(), &self.ops);
-            }
-            cursor = arena.parent(n);
+        if let Some((_, reader)) = providers.into_iter().find(|(id, _)| *id == self.id) {
+            return apply_ops(reader(), &self.ops);
         }
         if let Some(fallback) = &self.fallback {
             return apply_ops(fallback(), &self.ops);
@@ -331,41 +323,57 @@ fn provided_in_descent(id: CtxId) -> Option<ProviderValue> {
     })
 }
 
-/// Provided values stored per retained node (see `LayoutNode::provided`).
-fn provided(arena: &TreeArena, node: NodeId, id: CtxId) -> Option<ProviderValue> {
-    let stored = arena.get(node).state.core.provided.as_ref()?;
-    stored
-        .iter()
-        .find(|(key, _)| *key == id)
-        .map(|(_, v)| Rc::clone(v))
-}
-
-// The node currently under evaluation, plus the arena to walk from.
+// The node currently under evaluation, plus a snapshot of its nearest providers.
 thread_local! {
     /// Set by RAII guards at reconcile (per node), scheduler rebuilds, and
     /// handler dispatch; always restored, never leaked across regions.
-    static CURRENT: Cell<Option<(NodeId, *const TreeArena)>> = const { Cell::new(None) };
+    static CURRENT: RefCell<Option<ContextFrame>> =
+        const { RefCell::new(None) };
 }
 /// Installs an evaluation node; restores the previous one on drop (regions nest:
 /// scheduler rebuilds reconcile children, handlers fire inside dispatch).
 pub(crate) struct CurrentGuard {
-    prev: Option<(NodeId, *const TreeArena)>,
+    prev: Option<(NodeId, Vec<(CtxId, ProviderValue)>)>,
 }
 
-/// Enters node evaluation context. Callers must hold a borrow of `arena`
-/// covering the guard's lifetime (all three call sites do: reconcile holds
-/// `&mut`, scheduler holds `&mut` via self, dispatch holds a shared reborrow).
+/// Enters node evaluation context with a cloned ancestor-provider snapshot.
 pub(crate) fn enter_node(id: NodeId, arena: &TreeArena) -> CurrentGuard {
-    let prev = CURRENT.replace(Some((id, arena as *const TreeArena)));
+    let providers = provider_chain(arena, id);
+    let prev = CURRENT.with(|current| current.replace(Some((id, providers))));
     CurrentGuard { prev }
 }
 
 impl Drop for CurrentGuard {
     fn drop(&mut self) {
-        CURRENT.set(self.prev.take());
+        CURRENT.with(|current| {
+            current.replace(self.prev.take());
+        });
     }
 }
 
-fn current() -> Option<(NodeId, *const TreeArena)> {
-    CURRENT.with(|c| c.get())
+fn current() -> Option<(NodeId, Vec<(CtxId, ProviderValue)>)> {
+    CURRENT.with(|current| current.borrow().clone())
 }
+
+fn provider_chain(arena: &TreeArena, node: NodeId) -> Vec<(CtxId, ProviderValue)> {
+    let mut providers = Vec::new();
+    let mut cursor = Some(node);
+    while let Some(id) = cursor {
+        if !arena.is_valid(id) {
+            break;
+        }
+        if let Some(entries) = arena.get(id).state.core.provided.as_ref() {
+            providers.extend(
+                entries
+                    .iter()
+                    .map(|(context, reader)| (*context, Rc::clone(reader))),
+            );
+        }
+        cursor = arena.parent(id);
+    }
+    providers
+}
+
+#[cfg(test)]
+#[path = "context_tests.rs"]
+mod tests;

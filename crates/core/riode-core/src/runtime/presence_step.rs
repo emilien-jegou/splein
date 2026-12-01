@@ -1,10 +1,10 @@
 // Single responsibility: The engine's per-frame presence step — advance leavers, apply their
 // fade and offsets over the captured bases, purge the settled.
 
-use crate::dsl::cleanup::purge_node;
-use crate::dsl::presence::ExitRun;
-use crate::runtime::scheduler::FrameScheduler;
-use crate::tree::DirtyFlags;
+use super::imports::purge_node;
+use super::imports::ExitRun;
+use super::scheduler::FrameScheduler;
+use super::imports::DirtyFlags;
 
 /// Advances every leaving and entering node by `dt` seconds.
 ///
@@ -38,6 +38,9 @@ pub fn run_presence_step(scheduler: &mut FrameScheduler, dt: f32) {
         }
     }
     for id in settled {
+        if !scheduler.arena.is_valid(id) {
+            continue;
+        }
         tracing::debug!("riode: presence exit complete, purging {:?}", id);
         purge_node(&scheduler.runtime, &mut scheduler.arena, &mut scheduler.router, id);
     }

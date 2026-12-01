@@ -101,9 +101,13 @@ fn count_warnings<'a>(lines: impl Iterator<Item = &'a str>, config: &Config) -> 
 /// Warnings in excluded trees (vendored/forked code, generated output) do not
 /// belong to this project's ratchet, mirroring the structural policy scope.
 fn is_skipped(body: &Value, config: &Config) -> bool {
-    let Some(file) = body["spans"]
-        .as_array()
-        .and_then(|spans| spans.first())
+    let Some(spans) = body["spans"].as_array() else {
+        return false;
+    };
+    let Some(file) = spans
+        .iter()
+        .find(|span| span["is_primary"] == true)
+        .or_else(|| spans.first())
         .and_then(|span| span["file_name"].as_str())
     else {
         return false;
@@ -111,6 +115,10 @@ fn is_skipped(body: &Value, config: &Config) -> bool {
     file.split(['/', '\\'])
         .any(|component| config.skip_dirs.iter().any(|skip| skip == component))
 }
+
+#[cfg(test)]
+#[path = "clippy_tests.rs"]
+mod tests;
 
 fn read_baseline(path: &Path) -> Counts {
     let Ok(text) = fs::read_to_string(path) else {

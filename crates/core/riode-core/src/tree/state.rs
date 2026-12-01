@@ -58,11 +58,11 @@ pub struct CoreState {
     /// The exit run in flight, when presence is keeping this removed node
     /// mounted. Set by reconciliation's Remove arm, advanced by the engine's
     /// presence step, cleared when the node is purged.
-    pub leaving: Option<crate::dsl::presence::ExitRun>,
+    pub leaving: Option<crate::dsl::presence_exit::ExitRun>,
     /// The enter run in flight, when the node declared `enter=` and mounted
     /// fresh. Started at mount (with the stagger delay), advanced by the
     /// engine's presence step, dropped when the axes land.
-    pub entering: Option<crate::dsl::presence::ExitRun>,
+    pub entering: Option<crate::dsl::presence_exit::ExitRun>,
     /// The removal contract this node was mounted under: `Wait` keeps the
     /// leaver in flow until the exit lands, `Pop` takes it out of the child
     /// order the moment removal is decided. Set at mount from the element's

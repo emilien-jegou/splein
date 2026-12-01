@@ -1,7 +1,7 @@
 // Single responsibility: GPU texture cache for raster images (premultiplied
 // RGBA8, sRGB-encoded, CPU box-filtered mip chain).
 //
-// Convention: `ImageSource` bytes are *premultiplied* RGBA8 (matching the
+// `ImageSource`'s scene contract is *premultiplied* RGBA8 (matching the
 // tiny-skia engine's `Pixmap::from_vec` and vello's internal expectation),
 // sRGB-encoded per channel. Textures are plain `Rgba8Unorm` — NOT the sRGB
 // format: hardware sRGB decode would apply the transfer curve to the

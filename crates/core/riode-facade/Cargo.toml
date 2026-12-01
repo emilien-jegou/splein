@@ -19,6 +19,8 @@ riode-core = { path = "../riode-core", version = "0.2.0", default-features = fal
 riode-elements = { path = "../riode-elements", version = "0.2.0" }
 riode-elements-macros = { path = "../riode-elements/macros", version = "0.2.0" }
 riode-input = { path = "../../ui/riode-input", version = "0.2.0" }
+riode-primitives = { path = "../riode-primitives", version = "0.2.0" }
+riode-image-assets = { path = "../riode-image-assets", version = "0.2.0" }
 
 [lints]
 workspace = true

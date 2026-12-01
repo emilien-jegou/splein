@@ -40,6 +40,11 @@ pub fn replace_child(
     let ChildSlot { parent, slot } = slot;
     let key = element.key();
     let mut children: Vec<NodeId> = arena.children(parent).into_iter().collect();
+    assert!(
+        slot <= children.len(),
+        "replace_child slot {slot} exceeds child count {}",
+        children.len()
+    );
     let child = if slot < children.len() {
         let old = children[slot];
         let id = reconcile(runtime, arena, router, Some(old), element);
@@ -68,11 +73,9 @@ pub fn evaluate_prop<T: Clone + 'static>(
     let prop = prop.as_ref()?;
     if let Some(sub) = sub {
         if prop.is_dynamic() {
-            runtime
-                .borrow_mut()
-                .push_observer(Observer::Subscriber(sub));
+            let _observer =
+                crate::reactive::runtime::ObserverGuard::push(runtime, Observer::Subscriber(sub));
             let val = prop.evaluate();
-            runtime.borrow_mut().pop_observer();
             return Some(val);
         }
     }
