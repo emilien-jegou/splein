@@ -60,7 +60,7 @@ fn min_group_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
         let layout = arena.get(id).style.layout;
         (
             layout.direction,
-            layout.gap,
+            layout.effective_gap(),
             layout.flow_wrap == FlowWrap::Wrap,
         )
     };
@@ -68,7 +68,7 @@ fn min_group_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
     let flow: SmallVec<[NodeId; 8]> = arena
         .each_child(id)
         .filter(|child| {
-            !arena.get(*child).style.is_absolute
+            !arena.get(*child).style.position.is_absolute()
                 && arena.get(*child).state.core.presence.occupies_space()
         })
         .collect();

@@ -78,7 +78,7 @@ impl LayoutNode {
 
     #[inline(always)]
     pub fn is_layout_boundary(&self) -> bool {
-        !self.style.is_absolute
+        !self.style.position.is_absolute()
             && matches!(self.style.width, Size::Fixed(_))
             && matches!(self.style.height, Size::Fixed(_))
     }

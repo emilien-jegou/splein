@@ -90,12 +90,7 @@ impl GroupElement {
         gap: impl riode_core::dsl::prop::Px,
     ) -> Self {
         let gap = gap.px();
-        self.push_conditional_layout(condition, move |layout| {
-            layout.layout.gap = match layout.layout.direction {
-                Direction::Horizontal => layout.layout.gap.with_main(gap),
-                Direction::Vertical => layout.layout.gap.with_cross(gap),
-            }
-        });
+        self.push_conditional_layout(condition, move |layout| layout.layout.gap_x = Some(gap));
         self
     }
     pub fn gap_y_when(
@@ -104,12 +99,7 @@ impl GroupElement {
         gap: impl riode_core::dsl::prop::Px,
     ) -> Self {
         let gap = gap.px();
-        self.push_conditional_layout(condition, move |layout| {
-            layout.layout.gap = match layout.layout.direction {
-                Direction::Horizontal => layout.layout.gap.with_cross(gap),
-                Direction::Vertical => layout.layout.gap.with_main(gap),
-            }
-        });
+        self.push_conditional_layout(condition, move |layout| layout.layout.gap_y = Some(gap));
         self
     }
     pub fn p_when(
@@ -291,18 +281,15 @@ impl GroupElement {
         self.layout.gap = Gap::Fixed(px.px());
         self
     }
+    // T5.5: the physical names point at the physical axes — `gap_x` is the
+    // horizontal spacing in every direction, `gap_y` the vertical one. The
+    // solver folds them into the flow-relative gap by direction.
     pub fn gap_x(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.layout.gap = match self.layout.direction {
-            Direction::Horizontal => self.layout.gap.with_main(px.px()),
-            Direction::Vertical => self.layout.gap.with_cross(px.px()),
-        };
+        self.layout.gap_x = Some(px.px());
         self
     }
     pub fn gap_y(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.layout.gap = match self.layout.direction {
-            Direction::Horizontal => self.layout.gap.with_cross(px.px()),
-            Direction::Vertical => self.layout.gap.with_main(px.px()),
-        };
+        self.layout.gap_y = Some(px.px());
         self
     }
     pub fn p(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
@@ -464,13 +451,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn physical_gap_shorthands_follow_column_axes() {
-        let horizontal = GroupElement::default().col().gap(8.0).gap_x(24.0);
-        assert_eq!(horizontal.layout.gap.main_px(), 8.0);
-        assert_eq!(horizontal.layout.gap.cross_px(), 24.0);
+    fn physical_gap_shorthands_mean_x_and_y_in_every_direction() {
+        let col = GroupElement::default().col().gap(8.0).gap_x(16.0).gap_y(4.0);
+        assert_eq!(col.layout.gap_x, Some(16.0));
+        assert_eq!(col.layout.gap_y, Some(4.0));
+        // Folded: in a col, y is the main axis and x the cross one.
+        assert_eq!(col.layout.effective_gap().main_px(), 4.0);
+        assert_eq!(col.layout.effective_gap().cross_px(), 16.0);
 
-        let vertical = GroupElement::default().col().gap(8.0).gap_y(24.0);
-        assert_eq!(vertical.layout.gap.main_px(), 24.0);
-        assert_eq!(vertical.layout.gap.cross_px(), 8.0);
+        let row = GroupElement::default().row().gap(8.0).gap_x(16.0);
+        assert_eq!(row.layout.effective_gap().main_px(), 16.0);
+        assert_eq!(row.layout.effective_gap().cross_px(), 8.0);
+
+        // An undeclared physical axis falls back to `gap`.
+        let plain = GroupElement::default().col().gap(8.0);
+        assert_eq!(plain.layout.effective_gap().main_px(), 8.0);
+        assert_eq!(plain.layout.effective_gap().cross_px(), 8.0);
     }
 }

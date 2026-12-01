@@ -1,7 +1,7 @@
 // Responsibility: Declarative UI conversions from foundation types into dynamic properties.
 
 use crate::foundation::{
-    Alignment, BlendMode, Chain, Color, Direction, Distribution, Gap, Geo, GeoFn, LayoutPresence,
+    Alignment, BlendMode, Chain, Color, Direction, Display, Distribution, Gap, Geo, GeoFn, LayoutPresence,
     Margin, Pass, ShapeContainer, Size, Sizing, Transform,
 };
 use crate::reactive::computed::Computed;
@@ -44,6 +44,19 @@ impl IntoProp<Transform> for Transform {
 }
 impl IntoProp<LayoutPresence> for LayoutPresence {
     fn into_prop(self) -> Prop<LayoutPresence> {
+        Prop::Static(self)
+    }
+}
+
+// T5.4: `display` is the prop-boundary word for the flow question; the engine
+// keeps answering it with `LayoutPresence`.
+impl IntoProp<LayoutPresence> for Display {
+    fn into_prop(self) -> Prop<LayoutPresence> {
+        Prop::Static(self.into())
+    }
+}
+impl IntoProp<Display> for Display {
+    fn into_prop(self) -> Prop<Display> {
         Prop::Static(self)
     }
 }

@@ -2,7 +2,7 @@
 
 use crate::foundation::{
     ClipAxes,
-    Anchor, LayerPaint, LayoutConfig, LayoutPresence, Margin, Padding, Sizing, Transform,
+    Anchor, LayerPaint, LayoutConfig, LayoutPresence, Margin, Padding, Position, Sizing, Transform,
 };
 use crate::tree::style::NodeStyle;
 use std::any::Any;
@@ -44,7 +44,7 @@ pub struct DynamicGroupLayout {
     pub padding: Padding,
     pub layout: LayoutConfig,
     pub clip: ClipAxes,
-    pub is_absolute: bool,
+    pub position: Position,
     pub anchor: Option<Anchor>,
     pub aspect_ratio: Option<f32>,
     pub scrollable: bool,
@@ -66,7 +66,7 @@ impl<'a> GroupLayoutTarget<'a> {
             padding: &mut style.padding,
             layout: &mut style.layout,
             clip: &mut style.clip,
-            is_absolute: &mut style.is_absolute,
+            position: &mut style.position,
             anchor: &mut style.anchor,
             aspect_ratio: &mut style.aspect_ratio,
             scrollable: &mut style.scrollable,
@@ -82,7 +82,7 @@ pub struct GroupLayoutTarget<'a> {
     pub padding: &'a mut Padding,
     pub layout: &'a mut LayoutConfig,
     pub clip: &'a mut ClipAxes,
-    pub is_absolute: &'a mut bool,
+    pub position: &'a mut Position,
     pub anchor: &'a mut Option<Anchor>,
     pub aspect_ratio: &'a mut Option<f32>,
     pub scrollable: &'a mut bool,
@@ -215,8 +215,8 @@ impl NodeBindings {
             *target.clip = fresh.clip;
             changed = true;
         }
-        if *target.is_absolute != fresh.is_absolute {
-            *target.is_absolute = fresh.is_absolute;
+        if *target.position != fresh.position {
+            *target.position = fresh.position;
             changed = true;
         }
         if *target.anchor != fresh.anchor {

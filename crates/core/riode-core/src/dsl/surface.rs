@@ -3,7 +3,7 @@
 use crate::dsl::core_props::CoreProps;
 use crate::dsl::element::{Element, ElementNode};
 use crate::dsl::reconciler::evaluate_prop;
-use crate::foundation::{Anchor, Key, LayoutPresence, Margin, Sizing, Transform, ZIndex};
+use crate::foundation::{Anchor, Key, LayoutPresence, Margin, Position, Sizing, Transform, ZIndex};
 use crate::input::{
     ClickInfo, DragInfo, HandlerSet, HoverInfo, KeyEvent, NodeHandlers, PointerEvent, Propagation,
     WheelInfo,
@@ -23,7 +23,7 @@ pub struct SurfaceProps {
     pub x: Option<Prop<f32>>,
     pub y: Option<Prop<f32>>,
     pub z_index: Option<Prop<i32>>,
-    pub is_absolute: bool,
+    pub position: Position,
     pub anchor: Option<Anchor>,
     pub presence: Option<Prop<LayoutPresence>>,
     pub handlers: HandlerSet,
@@ -138,7 +138,7 @@ impl SurfaceProps {
             && self.x.is_none()
             && self.y.is_none()
             && self.z_index.is_none()
-            && !self.is_absolute
+            && !self.position.is_absolute()
             && self.anchor.is_none()
             && self.presence.is_none()
             && self.handlers.is_empty()
@@ -235,12 +235,12 @@ impl ElementNode for SurfaceElement {
         if let Some(z) = evaluate_prop(&p.z_index, p_sub, runtime) {
             node.style.z_index = ZIndex::from(z);
         }
-        if p.is_absolute {
-            node.style.is_absolute = true;
+        if p.position.is_absolute() {
+            node.style.position = Position::Absolute;
         }
         if let Some(a) = p.anchor {
             node.style.anchor = Some(a);
-            node.style.is_absolute = true;
+            node.style.position = Position::Absolute;
         }
         if !p.handlers.is_empty() {
             let node = arena.get_mut(id);

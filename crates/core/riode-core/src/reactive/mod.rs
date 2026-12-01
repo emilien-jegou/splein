@@ -100,7 +100,7 @@ mod imports {
     #[cfg(test)]
     pub(super) use crate::dsl::{ChildSegment, Element};
     #[cfg(test)]
-    pub(super) use crate::foundation::{Key, Sizing, Size, Transform};
+    pub(super) use crate::foundation::{Key, Position, Sizing, Size, Transform};
     #[cfg(test)]
     pub(super) use crate::runtime::{Engine, FrameReport};
     #[cfg(test)]

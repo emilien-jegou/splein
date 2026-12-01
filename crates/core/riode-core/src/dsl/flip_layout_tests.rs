@@ -5,7 +5,7 @@ mod flip_layout_tests {
     use super::super::imports::Spring;
     use super::super::flip::{use_layout, use_ref};
     use super::super::{ChildSegment, Element, GroupDef};
-    use super::super::imports::{Key, Sizing, Size, Transform};
+    use super::super::imports::{Key, Position, Sizing, Size, Transform};
     use super::super::imports::Cx;
     use super::super::imports::{Engine, FrameReport};
     use std::rc::Rc;
@@ -38,7 +38,7 @@ mod flip_layout_tests {
                     layout: Default::default(),
                     padding: Default::default(),
                     clip: Default::default(),
-                    is_absolute: false,
+                    position: Position::Flow,
                     is_overlay: false,
                     has_layer: false,
                     scrollable: false,
@@ -69,7 +69,7 @@ mod flip_layout_tests {
                     layout: Default::default(),
                     padding: Default::default(),
                     clip: Default::default(),
-                    is_absolute: false,
+                    position: Position::Flow,
                     is_overlay: false,
                     has_layer: false,
                     scrollable: false,
@@ -110,7 +110,7 @@ mod flip_layout_tests {
             ),
             padding: Default::default(),
             clip: Default::default(),
-            is_absolute: false,
+            position: Position::Flow,
             is_overlay: false,
             has_layer: false,
             scrollable: false,

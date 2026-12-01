@@ -128,7 +128,7 @@ fn classify_children(arena: &TreeArena, node_id: NodeId) -> ChildBuckets {
         collapsed: SmallVec::new(),
     };
     for child in arena.each_child(node_id) {
-        if arena.get(child).style.is_absolute {
+        if arena.get(child).style.position.is_absolute() {
             buckets.absolute.push(child);
         } else if arena.get(child).state.core.presence.occupies_space() {
             buckets.normal.push(child);
@@ -605,7 +605,7 @@ fn perform_node_layout(
     } = classify_children(arena, node_id);
     let (dir, gap, align, dist, flow_wrap) = {
         let l = arena.get(node_id).style.layout;
-        (l.direction, l.gap, l.alignment, l.distribution, l.flow_wrap)
+        (l.direction, l.effective_gap(), l.alignment, l.distribution, l.flow_wrap)
     };
     let gap_main = gap.main_px();
     let gap_cross = gap.cross_px();

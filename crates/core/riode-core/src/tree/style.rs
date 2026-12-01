@@ -1,7 +1,7 @@
 // Single responsibility: Immutable styling intent and layout constraints for retained nodes.
 
 use crate::foundation::{
-    Anchor, ClipAxes, Flex, LayerPaint, LayoutConfig, Margin, Padding, Size, ZIndex,
+    Anchor, ClipAxes, Flex, LayerPaint, LayoutConfig, Margin, Padding, Position, Size, ZIndex,
 };
 use crate::input::{CursorIcon, HitTest};
 
@@ -21,7 +21,7 @@ pub struct NodeStyle {
     pub max_width: Option<f32>,
     pub min_height: Option<f32>,
     pub max_height: Option<f32>,
-    pub is_absolute: bool,
+    pub position: Position,
     /// Which axes this node cuts at its own box. `clip` states both; `clip_x`/`clip_y` state one.
     pub clip: ClipAxes,
     /// Marks a clipped box as a scroll viewport: compile keeps (rather than
@@ -93,7 +93,7 @@ impl Default for NodeStyle {
             max_width: None,
             min_height: None,
             max_height: None,
-            is_absolute: false,
+            position: Position::Flow,
             clip: ClipAxes::NONE,
             scrollable: false,
             overscroll: 0.0,

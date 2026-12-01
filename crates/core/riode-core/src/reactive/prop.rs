@@ -58,6 +58,17 @@ impl<T: Clone + 'static> Prop<T> {
         matches!(self, Prop::Dynamic(_) | Prop::Context(_))
     }
 
+    /// Maps the value through `f`, keeping the prop's kind: a static value
+    /// maps eagerly, a dynamic binding re-evaluates through `f`, a context
+    /// read appends the mapping to its op chain.
+    pub fn map<U: 'static>(self, f: impl Fn(T) -> U + 'static) -> Prop<U> {
+        match self {
+            Prop::Static(v) => Prop::Static(f(v)),
+            Prop::Dynamic(g) => Prop::Dynamic(Rc::new(move || f(g()))),
+            Prop::Context(m) => Prop::Context(m.map(f)),
+        }
+    }
+
     /// Extracts a clone of the dynamic closure handle, if dynamic.
     ///
     /// Context markers resolve through a fresh closure capturing the marker:

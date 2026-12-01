@@ -5,7 +5,7 @@ use super::*;
 use super::super::imports::ChildSegment;
 use super::super::imports::Mode;
 use super::super::presence_exit::ExitRun;
-use super::super::imports::{Engine, FrameReport, Key, Transform};
+use super::super::imports::{Engine, FrameReport, Key, Position, Transform};
 use std::rc::Rc;
 
 #[test]
@@ -132,7 +132,7 @@ fn leaver_element() -> Element {
         layout: Default::default(),
         padding: Default::default(),
         clip: Default::default(),
-        is_absolute: false,
+        position: Position::Flow,
         is_overlay: false,
         has_layer: false,
         scrollable: false,
@@ -183,7 +183,7 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
         layout: Default::default(),
         padding: Default::default(),
         clip: Default::default(),
-        is_absolute: false,
+        position: Position::Flow,
         is_overlay: false,
         has_layer: false,
         scrollable: false,

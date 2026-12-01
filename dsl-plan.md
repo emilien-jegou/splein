@@ -1787,7 +1787,7 @@ across runs. `runs.rs` currently merges a Parley line's runs into one sequence, 
 line-level machinery assumes one style. Do not start this without a decision about what
 a selection offset means. **Breaking** no, **churn** high.
 
-#### T5.4 `display` and `position` — two facts, two props, no `placeholder`
+#### T5.4 `display` and `position` — two facts, two props, no `placeholder` — DONE (this iteration)
 
 ```rust
 #[component]
@@ -1835,7 +1835,18 @@ two-valued field replacing `LayoutPresence` at the prop boundary, and alias mapp
 same release-note treatment as T1.9: `absolute` and `layout_presence` keep working forever;
 `visible={false}` changes meaning once, and that is the point.
 
-#### T5.5 `gap_x` / `gap_y` mean x and y
+Implemented: `Position` (`foundation/positioning.rs`: `Flow`/`Absolute`) and `Display`
+(`foundation/display.rs`: `Flow`/`None`, converting to `LayoutPresence`) are the prop
+words; `NodeStyle.is_absolute` is now `NodeStyle.position: Position`, renamed through
+the solver, compile, hit-test, DSL, and bindings. `display`/`position` accept static
+values, signals, and closures (`Prop::map`); `position_when` joins `absolute_when`.
+`fixed`/`sticky` wait for T3.2/T6 and `reserve` for T3.5 — the enums leave room for
+them. `absolute` and `layout_presence` keep working as aliases; `visible` was already
+paint-only (T1.9). Proven in `display_position_probe.rs`: `display="none"` frees the
+slot, `position="absolute"` excludes the box from the flow and anchors it, the aliases
+agree with the new spellings, and the builder takes the enums directly.
+
+#### T5.5 `gap_x` / `gap_y` mean x and y — DONE (this iteration)
 
 ```rust
 #[component]
@@ -1860,6 +1871,16 @@ and letting `gap_main`/`gap_cross` keep the flow-relative meaning.
 horizontal spacing after. That is why it is at the bottom of the ladder and not in T2 —
 the compiler cannot warn, because both spellings are valid, so this needs a release note
 and a grep of `examples/` (there are few) rather than a deprecation cycle.
+
+Implemented: `LayoutConfig` carries the physical axes (`gap_x: Option<f32>`,
+`gap_y: Option<f32>`) and folds them into the flow-relative `Gap` at the three solver
+read sites (`effective_gap()`: measure, allocate, min-size) — an undeclared axis falls
+back to `gap`, a declared one overrides it on that physical axis in every direction,
+including wrapped flows. The shorthands stopped consulting `direction` at build time,
+which also makes `gap_x_when`/`gap_y_when` correct for a conditionally-flipped
+direction. Proven in `gap_axes_probe.rs`: `gap_y` stacks a col, `gap_x` in a col does
+nothing vertically, `gap_x` spaces a row. `gap_main`/`gap_cross` (T2.2) keep the
+flow-relative meaning for when they land.
 
 #### T5.6 Explicit passthrough props — `props: GroupPositionProps` — DONE (this iteration)
 

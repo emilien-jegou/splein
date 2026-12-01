@@ -418,7 +418,20 @@ fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
         (
             "absolute",
             quote! { impl ::std::convert::Into<bool> },
-            Box::new(|v| quote! { self.surface.is_absolute = #v.into(); self }),
+            Box::new({
+                let absolute = runtime.clone();
+                let flow = runtime.clone();
+                move |v| {
+                    quote! {
+                        self.surface.position = if ::std::convert::Into::<bool>::into(#v) {
+                            #absolute::foundation::Position::Absolute
+                        } else {
+                            #flow::foundation::Position::Flow
+                        };
+                        self
+                    }
+                }
+            }),
         ),
         (
             "x",

@@ -85,7 +85,7 @@ pub struct GroupElement {
     pub clip: ClipAxes,
     /// The cursor this group asks for, or `None` to inherit from an ancestor.
     pub cursor: Option<riode_core::input::CursorIcon>,
-    pub is_absolute: bool,
+    pub position: Position,
     pub is_overlay: bool,
     pub has_layer: bool,
     pub anchor: Option<Anchor>,
@@ -523,16 +523,51 @@ impl GroupElement {
         self
     }
     pub fn absolute(mut self, on: bool) -> Self {
-        self.is_absolute = on;
+        self.position = if on {
+            Position::Absolute
+        } else {
+            Position::Flow
+        };
+        self
+    }
+    /// What this box is measured against: `flow` (the default) is laid out by
+    /// its parent; `absolute` is placed by its `anchor` and excluded from the
+    /// flow (T5.4). The prop-boundary word — `absolute` stays as its alias.
+    pub fn position(mut self, p: impl Into<Position>) -> Self {
+        self.position = p.into();
+        self
+    }
+    /// Adds a conditional position assignment. Later active assignments win;
+    /// when none are active, the ordinary `position` value is retained.
+    pub fn position_when(
+        mut self,
+        condition: impl Fn() -> bool + 'static,
+        position: impl Into<Position>,
+    ) -> Self {
+        let position = position.into();
+        self.push_conditional_layout(condition, move |layout| layout.position = position);
+        self
+    }
+    /// Whether this box takes part in the flow — `display="none"` contributes
+    /// no footprint. The prop-boundary word for the flow question;
+    /// `layout_presence` stays as its alias (T5.4).
+    pub fn display<P: IntoProp<Display>>(mut self, d: P) -> Self {
+        self.presence = Some(d.into_prop().map(LayoutPresence::from));
         self
     }
     pub fn absolute_when(mut self, condition: impl Fn() -> bool + 'static, absolute: bool) -> Self {
-        self.push_conditional_layout(condition, move |layout| layout.is_absolute = absolute);
+        self.push_conditional_layout(condition, move |layout| {
+            layout.position = if absolute {
+                Position::Absolute
+            } else {
+                Position::Flow
+            };
+        });
         self
     }
     pub fn anchor(mut self, a: impl Into<Anchor>) -> Self {
         self.anchor = Some(a.into());
-        self.is_absolute = true;
+        self.position = Position::Absolute;
         self
     }
     pub fn anchor_when(
@@ -543,7 +578,7 @@ impl GroupElement {
         let anchor = anchor.into();
         self.push_conditional_layout(condition, move |layout| {
             layout.anchor = Some(anchor);
-            layout.is_absolute = true;
+            layout.position = Position::Absolute;
         });
         self
     }
@@ -861,7 +896,7 @@ impl GroupElement {
             padding: self.padding,
             clip: self.clip,
             cursor: self.cursor,
-            is_absolute: self.is_absolute,
+            position: self.position,
             is_overlay: self.is_overlay,
             has_layer: self.has_layer,
             scrollable: self.scrollable,
@@ -1013,7 +1048,7 @@ impl GroupElement {
                 padding: self.padding,
                 layout: self.layout,
                 clip: self.clip,
-                is_absolute: self.is_absolute,
+                position: self.position,
                 anchor: self.anchor,
                 aspect_ratio: self.aspect_ratio,
                 scrollable: self.scrollable,

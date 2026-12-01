@@ -29,7 +29,7 @@ pub struct GroupDef {
     pub padding: Padding,
     /// Which axes this box cuts at its own edge.
     pub clip: ClipAxes,
-    pub is_absolute: bool,
+    pub position: Position,
     pub is_overlay: bool,
     pub has_layer: bool,
     /// Viewport semantics: this group is a scroll viewport (damage's
@@ -86,7 +86,7 @@ impl GroupDef {
         node.style.aspect_ratio = self.aspect_ratio;
         node.style.padding = self.padding;
         node.style.clip = self.clip;
-        node.style.is_absolute = self.is_absolute;
+        node.style.position = self.position;
         node.style.anchor = self.anchor;
         node.style.is_overlay = self.is_overlay;
         node.style.has_layer = self.has_layer;
@@ -297,7 +297,7 @@ impl IntoElement for GroupDef {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::foundation::{LayoutPresence, Transform};
+    use crate::foundation::{LayoutPresence, Position, Transform};
     use crate::reactive::prop::Prop;
     use crate::runtime::Engine;
     use crate::reactive::{ReactiveRuntime, Signal};
@@ -337,7 +337,7 @@ mod tests {
                 layout: Default::default(),
                 padding: Default::default(),
                 clip: ClipAxes::NONE,
-                is_absolute: true,
+                position: Position::Absolute,
                 is_overlay: false,
                 has_layer: false,
                 scrollable: false,
@@ -414,7 +414,7 @@ mod tests {
                 layout: Default::default(),
                 padding: Default::default(),
                 clip: ClipAxes::NONE,
-                is_absolute: true,
+                position: Position::Absolute,
                 is_overlay: false,
                 has_layer: false,
                 scrollable: false,
@@ -482,7 +482,7 @@ mod tests {
                 layout: Default::default(),
                 padding: Default::default(),
                 clip: ClipAxes::NONE,
-                is_absolute: true,
+                position: Position::Absolute,
                 is_overlay: false,
                 has_layer: false,
                 scrollable: false,

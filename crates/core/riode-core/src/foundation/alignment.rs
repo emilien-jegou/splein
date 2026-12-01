@@ -48,6 +48,11 @@ pub struct LayoutConfig {
     pub alignment: Alignment,
     pub distribution: Distribution,
     pub flow_wrap: FlowWrap,
+    /// Physical horizontal spacing (`gap_x`), overriding the main/cross split
+    /// on the x axis in every direction (T5.5). `None` — nothing declared it.
+    pub gap_x: Option<f32>,
+    /// Physical vertical spacing (`gap_y`), same rule on the y axis.
+    pub gap_y: Option<f32>,
 }
 
 impl LayoutConfig {
@@ -81,6 +86,30 @@ impl LayoutConfig {
             alignment,
             distribution,
             flow_wrap,
+            gap_x: None,
+            gap_y: None,
+        }
+    }
+
+    /// The flow-relative gap with the physical axes folded in: `gap_x` is the
+    /// horizontal spacing and `gap_y` the vertical one, in every direction —
+    /// a `col`'s `gap_x=16` spaces its children horizontally, never vertically
+    /// (T5.5). An undeclared physical axis falls back to the `gap` value.
+    pub fn effective_gap(&self) -> Gap {
+        let (horizontal, vertical) = match (self.gap_x, self.gap_y) {
+            (None, None) => return self.gap,
+            (x, y) => match self.direction {
+                Direction::Horizontal => (x, y),
+                Direction::Vertical => (y, x),
+            },
+        };
+        let base = match self.gap {
+            Gap::Fixed(v) => Gap::Split { main: v, cross: v },
+            split => split,
+        };
+        Gap::Split {
+            main: horizontal.unwrap_or_else(|| base.main_px()),
+            cross: vertical.unwrap_or_else(|| base.cross_px()),
         }
     }
 }

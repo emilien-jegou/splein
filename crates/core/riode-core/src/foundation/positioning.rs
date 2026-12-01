@@ -78,3 +78,25 @@ impl Anchors {
         (width, height)
     }
 }
+
+/// What a box is measured against: `flow` (the default) is sized and placed by
+/// its parent's layout, `absolute` is placed by its `anchor` and excluded from
+/// the flow. The prop-boundary word for the placement question (T5.4); `fixed`
+/// and `sticky` land with their containing-block work (T3.2 / T6), and the
+/// `reserve` placement keyword with T3.5.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum Position {
+    /// Sized and placed by the parent's layout, in the flow.
+    #[default]
+    Flow,
+    /// Placed by its anchor against the parent, excluded from the flow.
+    Absolute,
+}
+
+impl Position {
+    /// Whether the box sits outside its parent's flow.
+    #[inline(always)]
+    pub fn is_absolute(self) -> bool {
+        self == Self::Absolute
+    }
+}

@@ -1,7 +1,9 @@
 // Responsibility: Shared layout and positioning property block for leaf elements.
 
 use crate::dsl::core_props::{CoreProps, HasCoreProps};
-use crate::foundation::{Anchor, AspectRatio, Key, LayerPaint, Mask, Padding, Size, Sizing};
+use crate::foundation::{
+    Anchor, AspectRatio, Key, LayerPaint, Mask, Padding, Position, Size, Sizing,
+};
 
 /// The outer layout properties every leaf element shares.
 #[derive(Clone)]
@@ -15,7 +17,7 @@ pub struct LeafProps {
     pub y: Option<f32>,
     pub padding: Padding,
     pub anchor: Option<Anchor>,
-    pub is_absolute: bool,
+    pub position: Position,
     pub is_overlay: bool,
     pub has_layer: bool,
     /// Whether this leaf is drawn at all, the same fact `visible` states on a group.
@@ -49,7 +51,7 @@ impl Default for LeafProps {
             y: None,
             padding: Padding::ZERO,
             anchor: None,
-            is_absolute: false,
+            position: Position::Flow,
             is_overlay: false,
             has_layer: false,
             visible: true,
@@ -102,21 +104,25 @@ pub trait LeafBuilder: HasCoreProps + Sized {
     }
 
     fn absolute(mut self, is_abs: impl Into<bool>) -> Self {
-        self.leaf().is_absolute = is_abs.into();
+        self.leaf().position = if is_abs.into() {
+            Position::Absolute
+        } else {
+            Position::Flow
+        };
         self
     }
 
     fn x(mut self, x: f32) -> Self {
         let p = self.leaf();
         p.x = Some(x);
-        p.is_absolute = true;
+        p.position = Position::Absolute;
         self
     }
 
     fn y(mut self, y: f32) -> Self {
         let p = self.leaf();
         p.y = Some(y);
-        p.is_absolute = true;
+        p.position = Position::Absolute;
         self
     }
 
@@ -128,7 +134,7 @@ pub trait LeafBuilder: HasCoreProps + Sized {
     fn anchor(mut self, a: impl Into<Anchor>) -> Self {
         let p = self.leaf();
         p.anchor = Some(a.into());
-        p.is_absolute = true;
+        p.position = Position::Absolute;
         self
     }
 

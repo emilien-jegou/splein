@@ -18,7 +18,7 @@ use riode_elements_macros::view;
 
 use super::GroupPositionProps;
 
-static CAPTURED: std::sync::Mutex<Option<(Option<Sizing>, f32, bool)>> =
+static CAPTURED: std::sync::Mutex<Option<(Option<Sizing>, f32, riode_core::foundation::Position)>> =
     std::sync::Mutex::new(None);
 
 #[component]
@@ -26,7 +26,7 @@ fn Card(props: GroupPositionProps) -> impl IntoElement {
     // The body applies the same bundle its box receives, and records the
     // resulting def for the test to inspect — the spread site is the box.
     let def = props.clone().apply_to(crate::group::build()).into_def();
-    *CAPTURED.lock().unwrap() = Some((def.width, def.core.margin.left, def.is_absolute));
+    *CAPTURED.lock().unwrap() = Some((def.width, def.core.margin.left, def.position));
     view! { <g {..props} h=64.0 /> }
 }
 
@@ -42,7 +42,7 @@ fn a_component_tag_positional_props_land_on_the_box() {
     let (width, ml, absolute) = CAPTURED.lock().unwrap().take().unwrap();
     assert_eq!(width, Some(Sizing::of(Size::Fixed(320.0))));
     assert_eq!(ml, 8.0);
-    assert!(!absolute);
+    assert!(!absolute.is_absolute());
 }
 
 #[test]

@@ -132,6 +132,28 @@ enum_prop!(
 );
 
 enum_prop!(
+    display,
+    __riode_group_display_prop,
+    "display",
+    "Use `flow` or `none`.",
+    {
+        "flow" => ::riode::foundation::Display::Flow,
+        "none" => ::riode::foundation::Display::None,
+    }
+);
+
+enum_prop!(
+    position,
+    __riode_group_position_prop,
+    "position",
+    "Use `flow` or `absolute`.",
+    {
+        "flow" => ::riode::foundation::Position::Flow,
+        "absolute" => ::riode::foundation::Position::Absolute,
+    }
+);
+
+enum_prop!(
     layout_presence,
     __riode_group_layout_presence_prop,
     "layout_presence",

@@ -117,7 +117,7 @@ fn child_layers(arena: &TreeArena, id: NodeId) -> ChildLayers {
         if !(child.creates_stacking_context()
             || isolate
             || child.style.clip.any()
-            || child.style.is_absolute)
+            || child.style.position.is_absolute())
         {
             flow.push(child_id);
             continue;

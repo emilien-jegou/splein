@@ -40,7 +40,7 @@ mod viewport_tests {
     use super::use_viewport_progress;
     use super::super::imports::ElementRef;
     use super::super::imports::{ChildSegment, Element};
-    use super::super::imports::{Key, Sizing, Size, Transform};
+    use super::super::imports::{Key, Position, Sizing, Size, Transform};
     use super::super::imports::{Engine, FrameReport};
     use std::rc::Rc;
 
@@ -71,7 +71,7 @@ mod viewport_tests {
                 layout: Default::default(),
                 padding: Default::default(),
                 clip: Default::default(),
-                is_absolute: false,
+                position: Position::Flow,
                 is_overlay: false,
                 has_layer: false,
                 scrollable: false,
@@ -108,7 +108,7 @@ mod viewport_tests {
             layout: Default::default(),
             padding: Default::default(),
             clip: Default::default(),
-            is_absolute: false,
+            position: Position::Flow,
             is_overlay: false,
             has_layer: false,
             scrollable: false,

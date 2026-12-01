@@ -67,13 +67,14 @@ pub fn measure_group_intrinsic(
     let node = arena.get(group_id);
     let (dir, gap, flow_wrap) = (
         node.style.layout.direction,
-        node.style.layout.gap,
+        node.style.layout.effective_gap(),
         node.style.layout.flow_wrap,
     );
     let children: Vec<NodeId> = arena
         .each_child(group_id)
         .filter(|id| {
-            !arena.get(*id).style.is_absolute && arena.get(*id).state.core.presence.occupies_space()
+            !arena.get(*id).style.position.is_absolute()
+            && arena.get(*id).state.core.presence.occupies_space()
         })
         .collect();
 

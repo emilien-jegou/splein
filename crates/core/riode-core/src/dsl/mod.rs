@@ -30,6 +30,8 @@ mod imports {
     #[cfg(test)]
     pub(super) use crate::dsl::ChildSegment;
     #[cfg(test)]
+    pub(super) use crate::foundation::Position;
+    #[cfg(test)]
     pub(super) use crate::foundation::{Sizing, Size, Transform};
     pub(super) use crate::input::event::{
         GlobalObserver, ObsEvent, PointerPhase, WHEEL_KIND, POINTER_KIND, WheelInfo,

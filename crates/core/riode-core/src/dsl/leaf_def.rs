@@ -188,7 +188,7 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
         || node.style.aspect_ratio != props.aspect_ratio
         || node.style.padding != props.padding
         || node.style.anchor != props.anchor
-        || node.style.is_absolute != props.is_absolute
+        || node.style.position != props.position
         || node.style.is_overlay != props.is_overlay
         || node.style.has_layer != props.has_layer
         || node.style.visible != props.visible
@@ -204,7 +204,7 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
     node_mut.style.aspect_ratio = props.aspect_ratio;
     node_mut.style.padding = props.padding;
     node_mut.style.anchor = props.anchor;
-    node_mut.style.is_absolute = props.is_absolute;
+    node_mut.style.position = props.position;
     node_mut.style.is_overlay = props.is_overlay;
     node_mut.style.has_layer = props.has_layer;
     node_mut.style.visible = props.visible;
