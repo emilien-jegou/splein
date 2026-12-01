@@ -48,6 +48,11 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
         Grammar::Shadow { prop, value } => super::paint::parse_shadow(&prop, &value),
         Grammar::Outline { prop, value } => super::paint::parse_outline(&prop, &value),
         Grammar::Stroke { prop, value } => super::paint::parse_stroke(&prop, &value),
+        Grammar::Shape { prop, value } => super::geometry::parse_shape(&prop, &value),
+        Grammar::MaskExpr { prop, value } => super::mask_expr::parse_mask_expr(&prop, &value),
+        Grammar::TransformList { prop, value } => {
+            super::geometry::parse_transform_list(&prop, &value)
+        }
         Grammar::Paint {
             prop,
             hex,

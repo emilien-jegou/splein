@@ -1760,7 +1760,7 @@ separate element (`<layer>` — a box whose children are stages, or `.surface(ch
 Rust builder call for the rare case). `<g>` then has one prop per visible thing and no
 forwarding slot, which is the whole point. **Breaking** no (aliases), **churn** high.
 
-#### T5.2 A string form for every concept
+#### T5.2 A string form for every concept — MOSTLY DONE (shape/mask/transform landed; shadow list+inset open)
 
 ```rust
 #[component]
@@ -1786,6 +1786,22 @@ rather than the default. NB (ruling, from the T5.1 review): these grammars are
 **build-time only** — the macro parses the literal and emits the constructor call; there
 is no runtime grammar parser, and a non-literal value keeps the constructor form. The
 static/live split is the same one every other prop already has. **Breaking** no, **churn** high.
+
+Landed (this iteration): the three geometry grammars, as build-time
+`parse_prop!` arms in the elements macros — `shape="rounded 4 8 16 8"` /
+`squircle 24 3.2` / `rect` (to `Shape::*`), `mask="box(24) minus band(45,
+40)"` with `plus`/`minus`/`and` combinators and optional feathers (to
+`Mask::new(..).subtract(..)`), and `transform="translate 4 8 scale 1.2"`
+(ops compose left to right, one number is a uniform scale, `skew` refused by
+name until `Transform` grows it). `shape`/`transform` joined the LITERAL
+schema flags, `mask` joined the group schema. Proven in
+`props_tests::shape_mask_and_transform_takes_their_string_grammars` plus
+parser unit tests in the macros crate. `w="fill"` and the size grammar were
+already wired.
+
+Still open from the §3 spec: `shadow`'s layered form (`"0 2 4 #a, 0 8 24 #b"`),
+`inset`, and `elevation n`; and `radial-gradient(...)`/`frosted` in the fill
+grammar. Each is one more arm on the existing machinery.
 
 #### T5.3 Rich text: a paragraph with more than one style
 

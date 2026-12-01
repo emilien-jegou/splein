@@ -4,6 +4,8 @@ mod color;
 mod composite;
 mod expand;
 mod gradient;
+mod geometry;
+mod mask_expr;
 mod grammar;
 mod paint;
 mod layout;

@@ -71,6 +71,22 @@ pub(super) enum Grammar {
         prop: LitStr,
         value: LitStr,
     },
+    /// A clip shape: `rect`, `rounded r…`, `squircle r [exponent]`.
+    Shape {
+        prop: LitStr,
+        value: LitStr,
+    },
+    /// A mask expression: `term ((plus|minus|and) term)*` over
+    /// `box(r[, feather])`, `ellipse([feather])`, `band(angle, width[, feather])`.
+    MaskExpr {
+        prop: LitStr,
+        value: LitStr,
+    },
+    /// A transform list: `(translate|scale|rotate) number…`, left to right.
+    TransformList {
+        prop: LitStr,
+        value: LitStr,
+    },
     /// A paint: everything the colour grammar accepts, plus
     /// `linear-gradient(<angle>deg, <stop>, …)` — stops are colours, or
     /// `<fraction> <colour>` pairs.

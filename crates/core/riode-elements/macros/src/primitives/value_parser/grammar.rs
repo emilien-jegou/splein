@@ -27,6 +27,9 @@ impl Parse for Grammar {
             "shadow" => super::paint_syntax::parse_shadow(&content)?,
             "outline" => super::paint_syntax::parse_outline(&content)?,
             "stroke" => super::paint_syntax::parse_stroke(&content)?,
+            "shape" | "mask_expr" | "transform_list" => {
+                super::geometry::parse_two_literal(&grammar, &content)?
+            }
             "paint" => super::paint_syntax::parse_paint(&content)?,
             "passthrough" => Grammar::Passthrough(content.parse()?),
             _ => return Err(syn::Error::new(grammar.span(), "unknown literal grammar")),

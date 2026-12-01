@@ -15,7 +15,7 @@ use riode_core::reactive::{Cx, ReactiveRuntime, Signal, fmt::use_format_computed
 use super::imports::g as g_mod;
 // Non-builtin group prop markers are resolved in the caller's scope by `view!`
 // (see the paint shorthand in group/syntax): the grammar lives in primitives.
-use riode_primitives::props::{fill, outline, shadow, stroke};
+use riode_primitives::props::{fill, mask, outline, shadow, stroke};
 use riode_elements_macros::view;
 
 #[test]
@@ -163,6 +163,40 @@ fn a_fill_material_list_lands_as_ordered_surface_stages() {
     // The comma inside the gradient's stops stays within its material.
     let surface = def.paint.surface.expect("the list landed in surface");
     assert_eq!(surface.passes.len(), 2, "one stage per material, in order");
+}
+
+#[test]
+fn shape_mask_and_transform_takes_their_string_grammars() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let def = cx.enter_keyed("geometry_grammars", || {
+        view! {
+            <g shape="rounded 4 8 16 8"
+               mask="box(24) minus band(45, 40)"
+               transform="translate 4 8 scale 1.2" />
+        }
+        .into_def()
+    });
+
+    // The per-corner shape landed in the paint's shape slot.
+    assert!(def.paint.shape.is_some(), "the shape grammar reached the slot");
+    // The mask expression: a base term with one subtracted term.
+    let stages = def
+        .paint
+        .mask
+        .as_ref()
+        .expect("the mask grammar reached the slot")
+        .stages()
+        .len();
+    assert_eq!(stages, 2, "one base term, one subtracted");
+    // The transform list composed left to right: translate, then scale.
+    // Point (1, 0): translate to (5, 8), scale to (6, 9.6).
+    let t = def.transform;
+    let p = t.transform_point(riode_core::foundation::Point::new(1.0, 0.0));
+    let (x, y) = (p.x, p.y);
+    assert!((x - 6.0).abs() < 1e-4 && (y - 9.6).abs() < 1e-4, "got ({x}, {y})");
 }
 
 #[test]

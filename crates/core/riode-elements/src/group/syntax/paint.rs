@@ -91,6 +91,66 @@ pub mod stroke {
     pub use __riode_group_stroke_prop as __prop;
 }
 
+// `shape` is the clip-shape grammar: `rect`, `rounded r…`, `squircle r [exp]`,
+// lowered at macro expansion to a `Shape` constructor.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_group_shape_prop {
+    ($value:literal) => {
+        $crate::__private::parse_prop! {
+            shape {
+                "shape",
+                ;
+                $value
+            }
+        }
+    };
+}
+
+pub mod shape {
+    pub use __riode_group_shape_prop as __prop;
+}
+
+// `mask` is the mask-expression grammar — `box(24) minus band(45, 40)` —
+// lowered at macro expansion to a `Mask` value.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_group_mask_prop {
+    ($value:literal) => {
+        $crate::__private::parse_prop! {
+            mask_expr {
+                "mask",
+                ;
+                $value
+            }
+        }
+    };
+}
+
+pub mod mask {
+    pub use __riode_group_mask_prop as __prop;
+}
+
+// `transform` is the transform-list grammar — `rotate 12 scale 1.2` — lowered
+// at macro expansion to a `Transform` matrix.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_group_transform_prop {
+    ($value:literal) => {
+        $crate::__private::parse_prop! {
+            transform_list {
+                "transform",
+                ;
+                $value
+            }
+        }
+    };
+}
+
+pub mod transform {
+    pub use __riode_group_transform_prop as __prop;
+}
+
 crate::__private::define_blend_prop!(blend, __riode_group_blend_prop, "blend");
 
 #[doc(hidden)]
