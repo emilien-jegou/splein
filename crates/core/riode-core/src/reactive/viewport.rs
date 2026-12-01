@@ -89,6 +89,7 @@ mod viewport_tests {
                 bindings: Default::default(),
                 child_segments: Vec::new(),
                 exposed_attributes: Vec::new(),
+                axes: None,
                 layout_id: None,
                 })]
             })
@@ -125,6 +126,7 @@ mod viewport_tests {
             child_segments: segments,
             bindings,
             exposed_attributes: Vec::new(),
+            axes: None,
             layout_id: None,
         });
         engine.mount(root);

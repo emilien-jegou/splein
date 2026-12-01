@@ -57,6 +57,7 @@ mod flip_layout_tests {
                     bindings: Default::default(),
                     child_segments: Vec::new(),
                     exposed_attributes: Vec::new(),
+                    axes: None,
                 });
                 vec![spacer, Element::new(GroupDef {
                     key: Some(Key::from("row")),
@@ -87,6 +88,7 @@ mod flip_layout_tests {
                     bindings: Default::default(),
                     child_segments: Vec::new(),
                     exposed_attributes: Vec::new(),
+                    axes: None,
                 })]
             })
         }))];
@@ -127,6 +129,7 @@ mod flip_layout_tests {
             child_segments: segments,
             bindings,
             exposed_attributes: Vec::new(),
+            axes: None,
         });
         engine.mount(root);
         engine.advance(1.0 / 60.0);

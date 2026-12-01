@@ -93,6 +93,9 @@ pub struct InputState {
     /// Kept beside the bindings because both are per-node closures that survive
     /// reconciliation behind one pointer clone.
     pub handlers: NodeHandlers,
+    /// The axes handle this node's element declared, with the resolved bits
+    /// the router writes. `None` for nodes whose element declares no axes.
+    pub axes: Option<crate::dsl::axis::AxisBits>,
 }
 
 /// Retained paint output: owned by the scene domain.

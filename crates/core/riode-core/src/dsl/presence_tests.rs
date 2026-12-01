@@ -154,6 +154,7 @@ fn leaver_element() -> Element {
         bindings: Default::default(),
         child_segments: Vec::new(),
         exposed_attributes: Vec::new(),
+        axes: None,
     })
 }
 
@@ -201,6 +202,7 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
         child_segments: segments,
         bindings,
         exposed_attributes: Vec::new(),
+        axes: None,
     });
     engine.mount(root);
     engine.frame();

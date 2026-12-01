@@ -112,6 +112,12 @@ pub struct Axes {
     mask: Rc<Cell<AxisMask>>,
 }
 
+impl std::fmt::Debug for Axes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Axes").field("mask", &self.mask.get().bits()).finish()
+    }
+}
+
 impl Axes {
     /// A handle whose axes are all clear.
     pub fn new() -> Self {
@@ -203,4 +209,42 @@ const fn bytes_eq(left: &str, right: &str) -> bool {
         index += 1;
     }
     true
+}
+
+/// The router-written axes of one node: the live handle plus the bit index
+/// each router-written axis resolved to in the element's own `AXES` list.
+///
+/// Built at definition time (an element that declares axes creates one in
+/// `into_def`), stored on the node by reconciliation, written by the router
+/// on the transitions it already detects. A bit of `UNDECLARED` means the
+/// element's `AXES` does not carry that axis — the router skips the write.
+#[derive(Clone, Debug, Default)]
+pub struct AxisBits {
+    /// The live mask; conditions read it, the router writes it.
+    pub handle: Axes,
+    /// The bit of `@hovered`, or [`Self::UNDECLARED`].
+    pub hovered: u8,
+    /// The bit of `@pressed`, or [`Self::UNDECLARED`].
+    pub pressed: u8,
+    /// The bit of `@focused`, or [`Self::UNDECLARED`].
+    pub focused: u8,
+}
+
+impl AxisBits {
+    /// A bit index for an axis the element's list does not carry.
+    pub const UNDECLARED: u8 = u8::MAX;
+
+    /// Resolves the router-written bits against an element's declaration.
+    pub fn from_specs(specs: &'static [AxisSpec]) -> Self {
+        let resolve = |name: &str| match find(specs, name) {
+            Some(index) if index < AXIS_CAPACITY => index as u8,
+            _ => Self::UNDECLARED,
+        };
+        Self {
+            handle: Axes::new(),
+            hovered: resolve("hovered"),
+            pressed: resolve("pressed"),
+            focused: resolve("focused"),
+        }
+    }
 }

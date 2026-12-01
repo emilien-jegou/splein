@@ -91,6 +91,10 @@ pub mod selection;
 pub mod selection_memory;
 
 #[cfg(test)]
+#[path = "axes_tests.rs"]
+mod axes_tests;
+
+#[cfg(test)]
 #[path = "selection_tests.rs"]
 mod selection_tests;
 pub mod tracker;

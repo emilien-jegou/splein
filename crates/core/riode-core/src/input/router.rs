@@ -210,7 +210,7 @@ impl PointerRouter {
                 handled |= self.handle_press(arena, event);
             }
             TrackerChange::Moved => {
-                handled |= self.update_hover(&*arena, event.position);
+                handled |= self.update_hover(arena, event.position);
                 for hit in &self.chain {
                     let (fired, stopped) = fire(&*arena, hit.id, |h| h.fire_pointer_move(event));
                     handled |= fired;
@@ -276,7 +276,7 @@ impl PointerRouter {
                 self.pending_collapse = None;
                 // The drag is over: a selection dragged as text lands here, or not at all.
                 handled |= self.drop_drag_source(arena, position);
-                handled |= self.update_hover(&*arena, position);
+                handled |= self.update_hover(arena, position);
             }
         }
 
@@ -360,6 +360,7 @@ impl PointerRouter {
         };
         let target = self.chain[index].id;
         self.tracker.set_capture(Some(target));
+        handled |= write_axis_bit(arena, target, AxisTarget::Pressed, true);
         let target_key = arena.get(target).key.clone();
         let same_target = match (&self.last_press, &target_key) {
             (Some((Some(previous), _)), Some(current)) => previous == current,
@@ -428,9 +429,12 @@ impl PointerRouter {
                 }
             }
         }
+        for &id in self.press_chain.iter() {
+            handled |= write_axis_bit(arena, id, AxisTarget::Pressed, false);
+        }
         self.press_chain.clear();
         self.release_selection(arena, click);
-        handled |= self.update_hover(&*arena, event.position);
+        handled |= self.update_hover(arena, event.position);
         handled
     }
 
@@ -475,7 +479,7 @@ impl PointerRouter {
         false
     }
 
-    fn update_hover(&mut self, arena: &TreeArena, position: Point) -> bool {
+    fn update_hover(&mut self, arena: &mut TreeArena, position: Point) -> bool {
         let next = self
             .chain
             .iter()
@@ -489,11 +493,13 @@ impl PointerRouter {
             if arena.is_valid(leaving) {
                 let info = HoverInfo { position };
                 handled |= fire(arena, leaving, |h| h.fire_pointer_leave(&info)).0;
+                handled |= write_axis_bit(arena, leaving, AxisTarget::Hovered, false);
             }
         }
         if let Some(entering) = next {
             let info = HoverInfo { position };
             handled |= fire(arena, entering, |h| h.fire_pointer_enter(&info)).0;
+            handled |= write_axis_bit(arena, entering, AxisTarget::Hovered, true);
         }
         self.hovered = next;
         handled
@@ -718,4 +724,39 @@ mod cursor_tests {
         let chain = [(None, true), (Some(CursorIcon::Pointer), false)];
         assert_eq!(resolve(&chain), CursorIcon::Ibeam);
     }
+}
+
+/// Which router-written axis a write targets.
+#[derive(Clone, Copy)]
+pub(crate) enum AxisTarget {
+    Hovered,
+    Pressed,
+    Focused,
+}
+
+/// Writes one axis bit on a node's declared axes and marks the node's paint
+/// dirty when the bit flips — the invalidation the polled conditions rely on.
+/// A node without axes, or with the axis undeclared in its `AXES`, skips.
+pub(crate) fn write_axis_bit(arena: &mut TreeArena, id: NodeId, target: AxisTarget, on: bool) -> bool {
+    let Some(axes) = arena.get(id).state.input.axes.as_ref() else {
+        return false;
+    };
+    let bit = match target {
+        AxisTarget::Hovered => axes.hovered,
+        AxisTarget::Pressed => axes.pressed,
+        AxisTarget::Focused => axes.focused,
+    };
+    if bit == crate::dsl::axis::AxisBits::UNDECLARED {
+        return false;
+    }
+    if axes.handle.has(bit) == on {
+        return false;
+    }
+    if on {
+        axes.handle.set(bit);
+    } else {
+        axes.handle.clear(bit);
+    }
+    arena.mark_dirty(id, crate::tree::flags::DirtyFlags::PAINT);
+    true
 }

@@ -53,6 +53,8 @@ pub struct GroupDef {
     pub hit_test: HitTest,
     pub cursor: Option<crate::input::CursorIcon>,
     pub handlers: HandlerSet,
+    /// The router-written axis bits this group declared, if any.
+    pub axes: Option<crate::dsl::axis::AxisBits>,
     pub element_ref: Option<ElementRef>,
     pub bindings: DynamicBindings,
     pub child_segments: Vec<ChildSegment>,
@@ -177,6 +179,7 @@ impl GroupDef {
         let node = arena.get_mut(id);
         node.state.core.bindings = bindings;
         node.state.input.handlers = handlers;
+        node.state.input.axes = self.axes.clone();
         node.state.leaf_state = None;
         node.kind = NodeKind::Group;
 
@@ -353,6 +356,7 @@ mod tests {
                 },
                 child_segments: Vec::new(),
                 exposed_attributes: Vec::new(),
+                axes: None,
             }
         };
 
@@ -429,6 +433,7 @@ mod tests {
                 },
                 child_segments: Vec::new(),
                 exposed_attributes: Vec::new(),
+                axes: None,
             })
         }
 
@@ -496,6 +501,7 @@ mod tests {
                 },
                 child_segments: Vec::new(),
                 exposed_attributes: Vec::new(),
+                axes: None,
             })
         }
 

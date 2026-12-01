@@ -14,8 +14,6 @@ use std::rc::Rc;
 use riode_core::dsl::axis::{declares, HasAxes};
 use riode_core::dsl::{Element, IntoElement};
 use riode_macros::component;
-use riode_elements::group::group;
-use riode_elements::text::text;
 use riode_elements_macros::view;
 
 #[component(axes(hovered, pressed))]

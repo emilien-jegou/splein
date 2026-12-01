@@ -871,6 +871,9 @@ impl GroupElement {
             visible: visuals.visible,
             hit_test: self.hit_test,
             handlers: self.handlers,
+            axes: Some(riode_core::dsl::axis::AxisBits::from_specs(
+                <GroupElement as HasAxes>::AXES,
+            )),
             element_ref: self.element_ref,
             bindings,
             child_segments: self.child_segments,

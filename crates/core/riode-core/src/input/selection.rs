@@ -745,12 +745,14 @@ impl PointerRouter {
         if let Some(old) = self.focused.take() {
             if arena.is_valid(old) {
                 set_leaf_focused(arena, old, false);
+                super::router::write_axis_bit(arena, old, super::router::AxisTarget::Focused, false);
                 arena.mark_dirty(old, DirtyFlags::PAINT);
             }
         }
         self.focused = node;
         if let Some(n) = node {
             set_leaf_focused(arena, n, true);
+            super::router::write_axis_bit(arena, n, super::router::AxisTarget::Focused, true);
             arena.mark_dirty(n, DirtyFlags::PAINT);
         }
         self.key_goal_x = None;
