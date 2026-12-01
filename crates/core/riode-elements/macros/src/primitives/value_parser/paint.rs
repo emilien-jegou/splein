@@ -140,7 +140,65 @@ pub(super) fn parse_paint(
     {
         return super::gradient::parse_gradient(syntax.prop, gradient_ctor, body);
     }
+    // A material list (T5.1): top-level commas separate the materials, in
+    // paint order. Commas inside `linear-gradient(...)` stops stay within
+    // their material, so the split tracks parenthesis depth.
+    if let Some(items) = split_materials(trimmed) {
+        let mut parsed = Vec::new();
+        for item in items {
+            let literal = LitStr::new(item.trim(), input.span());
+            parsed.push(parse_single_material(&syntax, gradient_ctor, &literal)?);
+        }
+        let list_path = quote! { ::riode_primitives::primitives::fill::Paint::List };
+        // Each material parses to its own constructor (a colour or a
+        // gradient); `Into` unifies them into `Paint` for the vec.
+        return Ok(quote! {
+            #list_path(vec![#(::core::convert::Into::into(#parsed)),*])
+        });
+    }
     super::color::parse_color(syntax, input)
+}
+
+/// Splits a `fill` value on top-level commas, honouring parenthesis depth.
+/// `Some(items)` when there is more than one material, `None` otherwise.
+fn split_materials(raw: &str) -> Option<Vec<&str>> {
+    let mut items = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    for (i, c) in raw.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                items.push(&raw[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    items.push(&raw[start..]);
+    if items.len() > 1 {
+        Some(items)
+    } else {
+        None
+    }
+}
+
+/// One material of a list: a `linear-gradient(...)` or a colour.
+fn parse_single_material(
+    syntax: &ColorSyntax,
+    gradient_ctor: &syn::Path,
+    literal: &LitStr,
+) -> syn::Result<TokenStream2> {
+    let raw = literal.value();
+    let trimmed = raw.trim();
+    if let Some(body) = trimmed
+        .strip_prefix("linear-gradient(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        return super::gradient::parse_gradient(syntax.prop.clone(), gradient_ctor, body);
+    }
+    super::color::parse_color(syntax.clone(), literal)
 }
 
 /// One colour token: named or hex, through the shared colour parser.

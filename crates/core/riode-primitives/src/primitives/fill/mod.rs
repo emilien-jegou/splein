@@ -54,20 +54,22 @@ impl Fill {
 impl Pass for Fill {
     fn wgsl(&self) -> &'static str {
         match &self.paint {
-            Paint::Solid(_) => FILL_WGSL,
+            Paint::Solid(_) | Paint::List(_) => FILL_WGSL,
             Paint::Gradient(gradient) => gradient.wgsl(),
         }
     }
 
     fn uniform_size(&self) -> usize {
         match &self.paint {
-            Paint::Solid(_) => 16, // vec4<f32> (RGBA)
+            // A list is flattened at apply time and never compiles as one pass.
+            Paint::Solid(_) | Paint::List(_) => 16, // vec4<f32> (RGBA)
             Paint::Gradient(gradient) => gradient.uniform_size(),
         }
     }
 
     fn write_uniforms(&self, geo: &Geo, buffer: &mut [u8]) {
         match &self.paint {
+            Paint::List(_) => {}
             Paint::Solid(color) => {
                 // Linear-light contract: shader uniforms carry linear RGB (the
                 // sRGB-encoded author color converts once, here, at the CPU
@@ -82,6 +84,14 @@ impl Pass for Fill {
 
 impl ApplyGroupProp for Fill {
     fn apply_group(self, paint: &mut LayerPaint) {
+        if let Paint::List(materials) = self.paint {
+            // A material list is several stages, not one: append each in
+            // order and never the wrapping Fill itself.
+            for material in materials {
+                material.apply_group(paint);
+            }
+            return;
+        }
         paint.surface = Some(match paint.surface.take() {
             Some(material) => material.with_pass(self),
             None => Chain::collect([self]),
@@ -105,6 +115,10 @@ impl IntoProp<Chain> for Fill {
 pub enum Paint {
     Solid(Color),
     Gradient(Gradient),
+    /// An ordered material list (`fill="#101014, linear-gradient(...)"`): the
+    /// stages append to the surface chain in order (T5.1). The list is
+    /// flattened at apply time and never compiles as one pass.
+    List(Vec<Paint>),
 }
 
 impl From<Color> for Paint {
@@ -146,6 +160,11 @@ impl IntoPropValue<Paint> for u32 {
 impl ApplyGroupProp for Paint {
     fn apply_group(self, paint: &mut LayerPaint) {
         match self {
+            Self::List(materials) => {
+                for material in materials {
+                    material.apply_group(paint);
+                }
+            }
             Self::Solid(color) => Fill::solid(color).apply_group(paint),
             Self::Gradient(gradient) => {
                 paint.surface = Some(match paint.surface.take() {

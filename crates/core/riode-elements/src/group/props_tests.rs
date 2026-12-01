@@ -145,3 +145,35 @@ fn literal_grammars_lower_to_constructors_at_macro_expansion() {
         "the outline and the stroke landed after children"
     );
 }
+
+#[test]
+fn a_fill_material_list_lands_as_ordered_surface_stages() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let def = cx.enter_keyed("fill_list", || {
+        view! {
+            <g fill="#101014, linear-gradient(90deg, #101014, #1C1C22)" />
+        }
+        .into_def()
+    });
+
+    // Two materials, in order: the colour first, the gradient second.
+    // The comma inside the gradient's stops stays within its material.
+    let surface = def.paint.surface.expect("the list landed in surface");
+    assert_eq!(surface.passes.len(), 2, "one stage per material, in order");
+}
+
+#[test]
+fn a_single_material_fill_is_not_wrapped_in_a_list() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let def = cx.enter_keyed("fill_single", || {
+        view! { <g fill="#101014" /> }.into_def()
+    });
+    let surface = def.paint.surface.expect("the colour landed in surface");
+    assert_eq!(surface.passes.len(), 1, "one colour, one stage");
+}

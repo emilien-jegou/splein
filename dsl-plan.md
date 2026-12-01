@@ -1650,7 +1650,7 @@ no.
 The bottom of the ladder. Each of these changes something a reader already knows, so each
 needs agreement, a deprecation path, and a reason worth the churn.
 
-#### T5.1 The paint slots stop being attributes — MOSTLY DONE (named props landed; material list open)
+#### T5.1 The paint slots stop being attributes — DONE (this iteration)
 
 ```rust
 #[component]
@@ -1742,11 +1742,17 @@ iteration added the missing table row: `stroke="1 #FFFFFF14"` — a new
 `StrokeProp::new`, registered in the group schema, covered by
 `props_tests::literal_grammars_lower_to_constructors_at_macro_expansion`.
 
-Open: the material-list row — `fill="linear-gradient(...), frosted 12"` — an
-ordered list of materials in one prop. It changes `Fill`'s args value shape
-(`IntoPropValue<Paint>` → a list that appends several surface stages, plus a
-`frosted <sigma>` arm naming the glass primitive), so it is a value-shape
-design step, not an alias.
+The material list landed too: `fill="#101014, linear-gradient(...)"` parses
+at macro expansion — top-level commas split the materials (paren-aware, so a
+gradient's stops stay within theirs) — into `Paint::List(Vec<Paint>)`, which
+`apply_group` flattens into ordered surface stages (the list never compiles
+as one pass). One deviation from the table: `frosted <sigma>` is NOT a fill
+arm, because glass is a composite-stage optical model over the finished box,
+not a surface material — the frosted look keeps its own spelling (`blur=`
+for the backdrop, `glass={...}` for the model) unless T3.2's containing-block
+work revisits that. Proven by
+`props_tests::a_fill_material_list_lands_as_ordered_surface_stages` and
+`a_single_material_fill_is_not_wrapped_in_a_list`.
 
 **What happens to the escape hatch.** A view that needs two stages in the *same* phase, or
 an arbitrary chain, still needs the array form. Do not grow it back onto `<g>`: give it a

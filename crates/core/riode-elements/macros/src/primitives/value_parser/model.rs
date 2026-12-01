@@ -101,6 +101,9 @@ pub(super) struct IntegerSyntax {
     pub(super) max: syn::LitInt,
 }
 
+/// The colour grammar's declaration — cloneable so one value can parse each
+/// material of a `fill` list independently.
+#[derive(Clone)]
 pub(super) struct ColorSyntax {
     pub(super) prop: LitStr,
     pub(super) hex: Path,
