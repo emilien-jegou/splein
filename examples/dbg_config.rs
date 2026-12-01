@@ -1,3 +1,4 @@
+// Responsibility: Standalone probe loading a JSON config through the toolkit-io seam.
 use riode_core::reactive::{ambient_guard, ReactiveRuntime};
 use riode_toolkit_io::JsonConfig;
 use serde::{Deserialize, Serialize};

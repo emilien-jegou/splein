@@ -3,7 +3,6 @@
 // `use crate::img;` is the explicit import that wins over the prelude glob.
 // The built-in never enters resolution.
 
-use crate::img;
 use riode::prelude::*;
 use riode_primitives::props::fill;
 
