@@ -34,6 +34,9 @@ pub struct LeafProps {
     /// `rounded`, `shape`, `clip`, `opacity` — are this one field plus the flag beside it, and a
     /// caller who owns paint stages authors them where stages live (`riode-primitives`).
     pub paint: LayerPaint,
+    /// Closures this leaf's node responds to (`<text on:click>`), installed
+    /// at reconcile the way a group's handler set is.
+    pub handlers: crate::input::HandlerSet,
 }
 
 impl Default for LeafProps {
@@ -57,6 +60,7 @@ impl Default for LeafProps {
             visible: true,
             clip: false,
             paint: LayerPaint::default(),
+            handlers: Default::default(),
         }
     }
 }

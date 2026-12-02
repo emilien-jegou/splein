@@ -134,6 +134,22 @@ pub trait Primitive {
     // "not supported"; a leaf opts in per capability. Selection state itself
     // lives in the leaf's opaque [`NodeState::leaf_state`] slot.
 
+    /// Whether this leaf hosts clickable content (T5.3: styled spans with
+    /// `on:click` handlers). Only a leaf that answers yes is a click target
+    /// when it has no handlers of its own.
+    fn has_clickable_content(&self) -> bool {
+        false
+    }
+
+    /// Interprets a click at a leaf-local point against the leaf's content:
+    /// fires the handler of the span containing the clicked byte, if any.
+    /// Returns whether a handler fired; a `false` keeps today's behaviour
+    /// (selection, burst counting) untouched.
+    fn click_content_at(&self, state: &NodeState, local: Point, click: &crate::input::ClickInfo) -> bool {
+        let _ = (state, local, click);
+        false
+    }
+
     /// Maps a local point to a byte offset into this leaf's content.
     fn caret_at(&self, state: &NodeState, local: Point) -> Option<usize> {
         let _ = (state, local);

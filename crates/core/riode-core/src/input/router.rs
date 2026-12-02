@@ -422,6 +422,9 @@ impl PointerRouter {
                     position: event.position,
                     click_count: click,
                 };
+                // Content clicks (span handlers, T5.3) fire innermost-first,
+                // before the node's own handler set — the DOM order.
+                handled |= content_click(&*arena, id, &info);
                 let (fired_click, stopped_click) = fire(&*arena, id, |h| h.fire_click(&info));
                 handled |= fired_click;
                 if stopped_click {
@@ -655,6 +658,31 @@ fn absorbs(arena: &TreeArena, id: NodeId) -> bool {
     !arena.get(id).state.input.handlers.is_empty()
         || arena.get(id).style.hit_test == HitTest::Opaque
         || selectable(arena, id)
+        || arena
+            .get(id)
+            .kind
+            .primitive()
+            .is_some_and(|p| p.has_clickable_content())
+}
+
+/// Fires the content click of a leaf target (T5.3 span handlers).
+///
+/// The router owns the window→leaf mapping — the same inverse transform the
+/// selection caret uses — so the leaf only ever sees a local point.
+fn content_click(arena: &TreeArena, id: NodeId, click: &ClickInfo) -> bool {
+    let node = arena.get(id);
+    let Some(primitive) = node.kind.primitive() else {
+        return false;
+    };
+    if !primitive.has_clickable_content() {
+        return false;
+    }
+    let local = arena
+        .node_absolute_transform(id)
+        .inverse()
+        .map(|inverse| inverse.transform_point(click.position))
+        .unwrap_or(click.position);
+    primitive.click_content_at(&node.state, local, click)
 }
 
 #[inline]

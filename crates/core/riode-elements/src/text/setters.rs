@@ -158,3 +158,18 @@ impl TextElement {
         self
     }
 }
+
+impl TextElement {
+    /// Binds a click handler on the text node itself (`<text on:click>`).
+    ///
+    /// Merged with the spans' handlers (T5.3): a click on a handled span fires
+    /// that span first, then bubbles to this; a click on plain bytes fires
+    /// only this.
+    pub fn on_click(mut self, f: impl Fn(&riode_core::input::ClickInfo) + 'static) -> Self {
+        self.props.handlers.click = Some(std::rc::Rc::new(move |info| {
+            f(info);
+            riode_core::input::handlers::Propagation::Bubble
+        }));
+        self
+    }
+}

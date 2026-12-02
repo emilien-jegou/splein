@@ -8,6 +8,11 @@ use crate::text::fonts::{FontId, FontStyle, FontVariation};
 use crate::text::overflow::TextOverflow;
 use crate::text::wrap::TextWrap;
 use riode_core::foundation::{Color, Constraints, Chain};
+use riode_core::input::ClickInfo;
+
+use std::rc::Rc;
+
+use super::span_click::SpanClick;
 
 /// Unified parameter specification for text layout and shaping passes.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -124,7 +129,7 @@ impl Default for LineHeight {
 /// Ranges are byte offsets into `TextConfig::content` — the same string the
 /// selection and caret speak in — so a span never shifts an offset and the
 /// whole offset machinery is untouched by styling (T5.3).
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct TextSpan {
     /// Byte range `[start, end)` within the concatenated content.
     pub start: usize,
@@ -138,6 +143,24 @@ pub struct TextSpan {
     pub style: Option<FontStyle>,
     /// Foreground colour override for the range; `None` keeps the config's.
     pub color: Option<Color>,
+    /// The span's click handler, or `None` for a plain styled run.
+    ///
+    /// Never layout: the handler joins neither the shaping cache key nor any
+    /// style comparison — a paragraph whose only change is a handler re-uses
+    /// the already-shaped layout (T5.3, interactive spans).
+    pub on_click: Option<SpanClick>,
+}
+
+impl PartialEq for TextSpan {
+    fn eq(&self, other: &Self) -> bool {
+        self.start == other.start
+            && self.end == other.end
+            && self.weight == other.weight
+            && self.size == other.size
+            && self.style == other.style
+            && self.color == other.color
+            && self.on_click == other.on_click
+    }
 }
 
 impl TextSpan {
@@ -148,6 +171,12 @@ impl TextSpan {
             end,
             ..Self::default()
         }
+    }
+
+    /// Binds the span's click handler (`on:click` in the view grammar).
+    pub fn on_click(mut self, f: impl Fn(&ClickInfo) + 'static) -> Self {
+        self.on_click = Some(SpanClick(Rc::new(f)));
+        self
     }
 
     /// Sets the span's weight.
@@ -282,11 +311,11 @@ pub struct TextConfig {
 /// two handlers are "the same" only if they are the same allocation, which is exactly the identity a
 /// diff wants.
 #[derive(Clone)]
-pub struct TextInput(pub std::rc::Rc<dyn Fn(&str)>);
+pub struct TextInput(pub Rc<dyn Fn(&str)>);
 
 impl PartialEq for TextInput {
     fn eq(&self, other: &Self) -> bool {
-        std::rc::Rc::ptr_eq(&self.0, &other.0)
+        Rc::ptr_eq(&self.0, &other.0)
     }
 }
 

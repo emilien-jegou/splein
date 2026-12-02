@@ -197,7 +197,9 @@ const HISTORY_LIMIT: usize = 100;
 /// The retained text leaf: a declarative [`TextConfig`] plus interior mutability
 /// for the reactive content the scheduler pushes in between frames.
 pub struct TextLeaf {
-    config: RefCell<TextConfig>,
+    /// The retained config. `pub(crate)` so the span-click dispatch
+    /// (`span_click`) can read it from its protocol impls.
+    pub(crate) config: RefCell<TextConfig>,
 }
 
 impl TextLeaf {
@@ -222,6 +224,14 @@ impl TextLeaf {
     }
 
     /// Borrows the leaf's state slot for read-only capability calls.
+    /// The retained shaped layout, if measure/refit has produced one. Read-only
+    /// capability access (span click dispatch reads it to hit-test).
+    pub(crate) fn cached_layout(state: &NodeState) -> Option<Arc<TextLayout>> {
+        let slot = Self::state_view(state)?;
+        let layout = slot.borrow().cached_layout.clone();
+        layout
+    }
+
     fn state_view(state: &NodeState) -> Option<SharedLeafState> {
         state
             .leaf_state
@@ -645,6 +655,20 @@ fn next_span(input: NavInput<'_>) -> Option<(Option<(usize, usize)>, bool)> {
 }
 
 impl Primitive for TextLeaf {
+    fn has_clickable_content(&self) -> bool {
+        crate::text::span_click::clickable(&self.config.borrow())
+    }
+
+    fn click_content_at(
+        &self,
+        state: &NodeState,
+        local: Point,
+        click: &riode_core::input::ClickInfo,
+    ) -> bool {
+        let config = self.config.borrow();
+        crate::text::span_click::click_at(&config, state, local, click)
+    }
+
     fn measure(&self, style: &NodeStyle, state: &mut NodeState, ctx: &MeasureCtx) -> IntrinsicSize {
         let text = crate::text::shared_text();
         let slot = Self::state_slot(state);

@@ -198,6 +198,9 @@ fn apply_leaf_style(arena: &mut TreeArena, id: NodeId, props: &LeafProps, extra:
         || node.style.z_index != ZIndex::from(props.core.z);
 
     let node_mut = arena.get_mut(id);
+    // Leaf handlers (`<text on:click>`), the same write path a group uses.
+    node_mut.state.input.handlers =
+        crate::input::handlers::NodeHandlers::from_store(props.handlers.clone());
     node_mut.transform = transform;
     node_mut.style.width = w;
     node_mut.style.height = h;

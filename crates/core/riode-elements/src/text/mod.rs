@@ -44,6 +44,7 @@ pub mod props;
 pub mod caret;
 pub mod runs;
 pub mod selection;
+pub mod span_click;
 pub mod settle;
 pub mod shape;
 #[doc(hidden)]
@@ -55,6 +56,7 @@ pub use axes::{LetterSpacing, Variations};
 pub use cache::ShapedTextCache;
 pub use caret::{CaretBlink, CaretTheme};
 pub use config::{LineHeight, TextConfig, TextInput, TextShapeParams};
+pub use span_click::SpanClick;
 pub use context::TextContext;
 pub use decoration::TextDecoration;
 pub use engine::ParleyEngine;

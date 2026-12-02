@@ -656,7 +656,9 @@ fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2
     use crate::primitives::attr::attr_value;
 
     let elements = crate::runtime_paths::elements_path();
-    const SPAN_ATTRS: &[&str] = &["weight", "s", "color", "italic"];
+    // `on:click` is the interactive half of T5.3: the handler rides the span
+    // (never the shaping cache key) and fires when a click lands on its bytes.
+    const SPAN_ATTRS: &[&str] = &["weight", "s", "color", "italic", "on:click"];
     let mut chain = out;
     for child in &el.children {
         match child {
@@ -700,6 +702,7 @@ fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2
                         "italic" => quote! {
                             #style.style(#elements::text::fonts::FontStyle::Italic)
                         },
+                        "on:click" => quote! { #style.on_click(#value) },
                         _ => unreachable!("checked above"),
                     };
                 }
