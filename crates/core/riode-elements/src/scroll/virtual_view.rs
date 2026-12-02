@@ -363,6 +363,9 @@ pub fn VirtualScrollView(
         &state.signals.thumb_pos,
         &state.signals.thumb_size,
         bounce,
+        &state.content,
+        ScrollSnap::None,
+        0.0,
         viewport_children,
     )
 }

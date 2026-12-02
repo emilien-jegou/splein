@@ -28,11 +28,13 @@ mod imports {
 
 pub mod axis;
 pub mod autoscroll;
+pub mod bindings;
 pub mod clamp;
 pub mod gesture;
 pub mod handle;
 pub mod info;
 pub mod motion;
+pub mod snap;
 pub mod thumb;
 pub mod view;
 pub mod virtual_view;
@@ -41,6 +43,7 @@ pub use axis::{finalize_scroll, ScrollAxis};
 pub use handle::{use_scroll, OnScroll, RowFn, ScrollHandle, ScrollViewport, Scrollbar};
 pub use info::{use_scroll_info, ScrollInfo};
 pub use motion::{Regime, ScrollMotion};
+pub use snap::{ScrollSnap, SnapGeometry};
 pub use view::{ScrollView, ScrollViewProps, ScrollViewPropsBuilder};
 pub use virtual_view::{VirtualScrollView, VirtualScrollViewProps, VirtualScrollViewPropsBuilder};
 

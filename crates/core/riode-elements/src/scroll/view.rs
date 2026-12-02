@@ -188,12 +188,16 @@ pub fn ScrollView(
     scrollbar: Option<Scrollbar>,
     thumb_fill: Option<Chain>,
     bounce: Option<bool>,
+    snap: Option<ScrollSnap>,
+    snap_offset: Option<f32>,
     children: Vec<Element>,
 ) -> impl IntoElement {
     let direction = direction.unwrap_or(Direction::Vertical);
     let overscroll = overscroll.unwrap_or(DEFAULT_OVERSCROLL);
     let scrollbar = scrollbar.unwrap_or(Scrollbar::Auto);
     let bounce = bounce.unwrap_or(true);
+    let snap = snap.unwrap_or(ScrollSnap::None);
+    let snap_offset = snap_offset.unwrap_or(0.0);
     let owned = use_scroll(0.0);
     // One handle carries the motion, the offset, the bound and the published viewport, whether the
     // app supplied it or the view made its own.
@@ -266,6 +270,9 @@ pub fn ScrollView(
         &signals.thumb_pos,
         &signals.thumb_size,
         bounce,
+        &content_ref,
+        snap,
+        snap_offset,
         viewport_children,
     )
 }

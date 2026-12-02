@@ -1599,7 +1599,22 @@ Semantic markers exist internally and are exposed to nothing, so a screen reader
 unlabelled window. `role`/`label` on a box plus a platform bridge is the minimum honest
 version. **Breaking** no.
 
-#### T4.5 Scroll snapping
+#### T4.5 Scroll snapping — LANDED
+
+Landed: `scroll/snap.rs` (`// Responsibility: Snap points — the offsets a snapping viewport
+settles on after a gesture`). `ScrollSnap` is `none | start | end | center` — CSS
+`scroll-snap-align`'s names, `snap_offset` playing `scroll-padding` (a `start`/`end` point
+keeps that gap; `center` ignores it). The points are pure arithmetic over the content's
+laid-out children (`SnapGeometry::offsets`, from `ElementRef::child_rects` — the same read
+`VirtualScrollView` already depends on), clamped to `[0, max]` and deduped. The settle
+decision is the snap point nearest where the motion lands on its own — for a fling, its
+closed-form asymptote, so the snap and the natural stop agree about "here" — and the settle
+glides at the brake rate. Hooked at the drag release only (`bindings.rs::snap_release`;
+wheel/keys keep their own semantics this iteration); `VirtualScrollView` does not snap.
+`scroll/snap_tests.rs`: nine tests. Unhooked deliberately: `proximity` (nothing asked for it;
+`mandatory` semantics ship first), per-child `scroll-snap-align` overrides.
+
+#### T4.5 Scroll snapping — original write-up
 
 ```rust
 #[component]
