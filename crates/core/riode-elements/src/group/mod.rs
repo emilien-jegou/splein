@@ -9,7 +9,7 @@ pub use shorthands::GroupShorthands;
 
 pub use riode_core::dsl::{flatten_segments, index_keyed_list, keyed_list, ChildSegment};
 
-use riode_core::dsl::axis::{AxisSpec, HasAxes, DISABLED, FOCUSED, HOVERED, PRESSED};
+use riode_core::dsl::axis::{AxisSpec, HasAxes, DISABLED, FOCUSED, HOVERED, PRESSED, SELECTED};
 use riode_core::dsl::core_props::CoreProps;
 use riode_core::dsl::element::{Element, IntoChildList, IntoElement};
 use riode_core::dsl::element_ref::ElementRef;
@@ -89,6 +89,9 @@ pub struct GroupElement {
     pub is_overlay: bool,
     pub reserve: bool,
     pub disabled: bool,
+    /// Latched selection (T5.8): latches the `@selected` axis bit at
+    /// reconcile; the owner owns exclusion among siblings.
+    pub selected: bool,
     pub has_layer: bool,
     pub anchor: Option<Anchor>,
     pub aspect_ratio: Option<f32>,
@@ -207,7 +210,7 @@ impl GroupElement {
 }
 
 impl HasAxes for GroupElement {
-    const AXES: &'static [AxisSpec] = &[HOVERED, PRESSED, FOCUSED, DISABLED];
+    const AXES: &'static [AxisSpec] = &[HOVERED, PRESSED, FOCUSED, DISABLED, SELECTED];
 }
 
 /// The axes `<g>` offers, named so `view!` can assert against them without
@@ -545,6 +548,14 @@ impl GroupElement {
     /// refuses it focus; `@disabled` styles the dim.
     pub fn disabled(mut self, on: bool) -> Self {
         self.disabled = on;
+        self
+    }
+
+    /// Latched selection (T5.8): latches the `@selected` axis bit so
+    /// `if @selected` arms resolve. Exclusion among siblings is the
+    /// owner's job — set `selected={false}` on the previous choice.
+    pub fn selected(mut self, on: bool) -> Self {
+        self.selected = on;
         self
     }
 
@@ -958,6 +969,7 @@ impl GroupElement {
             is_overlay: self.is_overlay,
             reserve: self.reserve,
             disabled: self.disabled,
+            selected: self.selected,
             has_layer: self.has_layer,
             scrollable: self.scrollable,
             exit: self.exit.take().and_then(|s| {

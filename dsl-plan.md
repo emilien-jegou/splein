@@ -2097,7 +2097,19 @@ not mix. With this, "a value, not a constructor" (rule §0.1) holds at component
 granularity, and wrapping a component in a `<g>` just to paint it stops being the
 idiom. **Breaking** no: additive next to T5.6's bundle.
 
-#### T5.8 Component tag states — `if @hovered` on a component tag — MOSTLY DONE (steps 1–3 + mask sharing landed)
+#### T5.8 Component tag states — `if @hovered` on a component tag — DONE
+
+Landed (final piece, the `selected` axis): the vocabulary's last unwritten state got its
+write path, mirroring T3.4's disabled latch. `AxisBits` resolves `@selected` against the
+declaration and latches it through the shared handle (`set_selected`); `<g selected={bool}>`
+is a schema property whose reconcile latches the bit — with `false` clearing it, unlike
+disabled's one-way latch, because selection is a choice that can be unchosen. Sibling
+exclusion deliberately stays with the owner: an element never touches its siblings' masks.
+`<g>`'s `AXES` declares `selected`, so `if @selected` compiles on any group. Proven in
+`axes_condition_probe.rs::selected_latches_through_the_prop_and_resolves_the_arm`
+(latched bit resolves the fill; the unselected twin paints nothing).
+
+#### T5.8 — original write-up (steps 1–3 + mask sharing, superseded above)
 
 
 Implemented (this iteration): `#[component(axes(hovered, pressed))]` parses an

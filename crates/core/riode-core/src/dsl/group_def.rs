@@ -52,6 +52,10 @@ pub struct GroupDef {
     /// Latched disabled (T3.4): the engine blocks hits at this box and
     /// refuses it focus; `@disabled` styles the dim.
     pub disabled: bool,
+    /// Latched selection (T5.8 step 4): the owner's one-of-its-siblings choice.
+    /// Latches the `@selected` bit at reconcile; mutual exclusion is the
+    /// owner's job — the element never touches its siblings.
+    pub selected: bool,
     pub anchor: Option<Anchor>,
     pub aspect_ratio: Option<f32>,
     pub presence: LayoutPresence,
@@ -195,6 +199,13 @@ impl GroupDef {
             if let Some(bits) = &node.state.input.axes {
                 bits.set_disabled(true);
             }
+        }
+        // T5.8 step 4: the owner's selection latches through the same handle
+        // as the router writes and the disabled latch — one mask, one write
+        // path. Sibling exclusion stays with the owner: an element never
+        // touches its siblings' masks.
+        if let Some(bits) = &node.state.input.axes {
+            bits.set_selected(self.selected);
         }
         node.state.leaf_state = None;
         node.kind = NodeKind::Group;
@@ -360,6 +371,7 @@ mod tests {
                 isolate_children: false,
                 reserve: false,
                 disabled: false,
+                selected: false,
                 anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
@@ -439,6 +451,7 @@ mod tests {
                 isolate_children: false,
                 reserve: false,
                 disabled: false,
+                selected: false,
                 anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
@@ -509,6 +522,7 @@ mod tests {
                 isolate_children: false,
                 reserve: false,
                 disabled: false,
+                selected: false,
                 anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,

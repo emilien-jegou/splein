@@ -50,6 +50,8 @@ fn declared_handle(engine: &Engine) -> (riode_core::dsl::axis::Axes, AxisBits) {
                     hovered: bits.hovered,
                     pressed: bits.pressed,
                     focused: bits.focused,
+                    disabled: bits.disabled,
+                    selected: bits.selected,
                 });
             }
             stack.extend(arena.children(id));
@@ -105,5 +107,56 @@ fn hovering_the_box_resolves_its_axis_conditioned_fill() {
         compiled_materials(&engine),
         0,
         "the conditional fill withdrew"
+    );
+}
+
+#[test]
+fn selected_latches_through_the_prop_and_resolves_the_arm() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let root = cx.enter_keyed("root", || riode_core::dsl::IntoElement::into_element({
+        view! {
+            <g w=200.0 h=200.0 selected=true
+                if @selected { fill=0x6366F1 }
+            />
+        }
+    }));
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    runtime.borrow_mut().end_build_window(true);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+
+    let (handle, bits) = declared_handle(&engine);
+    assert_ne!(bits.selected, AxisBits::UNDECLARED, "`@selected` resolves on a plain group");
+    assert!(handle.has(bits.selected), "the prop latched the selected bit at reconcile");
+    assert_eq!(
+        compiled_materials(&engine),
+        1,
+        "the `if @selected` fill resolved on the latched bit"
+    );
+
+    // A box that does not ask for selection carries no bit and no fill.
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    runtime.borrow_mut().begin_build_window();
+    let cx = Cx::new(Rc::clone(&runtime));
+    let root = cx.enter_keyed("root", || riode_core::dsl::IntoElement::into_element({
+        view! {
+            <g w=200.0 h=200.0
+                if @selected { fill=0x6366F1 }
+            />
+        }
+    }));
+    let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 200, 200);
+    runtime.borrow_mut().end_build_window(true);
+    engine.advance(1.0 / 60.0);
+    engine.frame();
+
+    let (plain_handle, _) = declared_handle(&engine);
+    assert!(!plain_handle.has(bits.selected), "an unselected box carries no bit");
+    assert_eq!(
+        compiled_materials(&engine),
+        0,
+        "an unselected box paints no conditional fill"
     );
 }

@@ -51,6 +51,8 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("composite", BUILTIN | LITERAL),
     property!("cursor", BUILTIN | LITERAL),
     property!("display", BUILTIN | LITERAL),
+    property!("disabled", BUILTIN | LITERAL),
+    property!("selected", BUILTIN | LITERAL),
     property!("fill", LITERAL),
     property!("flow_wrap", BUILTIN | LITERAL | CONDITIONAL),
     property!("gap", BUILTIN | LITERAL | CONDITIONAL),
