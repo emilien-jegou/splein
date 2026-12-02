@@ -1314,7 +1314,7 @@ syntax, so it has its own design: **§11**. **Cost** hover and press tracking al
 exist in the router; the core addition is one handle type and a dirty flag, and the
 element's part is a three-line `impl HasAxes`. **Breaking** no.
 
-#### T3.2 `fixed` + `layer="overlay"` — something outside its parent
+#### T3.2 `fixed` + `layer="overlay"` — something outside its parent — IN PROGRESS (Position::Fixed + flow exclusion landed; window-anchored placement open)
 
 ```rust
 #[component]

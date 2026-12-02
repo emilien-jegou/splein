@@ -91,12 +91,15 @@ pub enum Position {
     Flow,
     /// Placed by its anchor against the parent, excluded from the flow.
     Absolute,
+    /// Like `Absolute`, but anchored against the WINDOW surface rather than
+    /// the parent, and exempt from ancestor clips (T3.2).
+    Fixed,
 }
 
 impl Position {
     /// Whether the box sits outside its parent's flow.
     #[inline(always)]
     pub fn is_absolute(self) -> bool {
-        self == Self::Absolute
+        matches!(self, Self::Absolute | Self::Fixed)
     }
 }
