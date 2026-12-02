@@ -75,6 +75,10 @@ pub struct TreeArena {
     /// content measures against nearby size buckets instead of cold-shaping
     /// at every new width (see `MeasureCtx::resize_window`).
     resize_window: u8,
+    /// The window surface in logical px, as `(w, h)`. Set by the scheduler each
+    /// layout pass from the root constraints; `Position::Fixed` placement
+    /// resolves its anchor against this instead of the parent's content box.
+    pub window: (f32, f32),
 }
 
 impl TreeArena {
@@ -91,6 +95,7 @@ impl TreeArena {
             tx_frame: 1,
             has_unsettled_content: false,
             resize_window: 0,
+            window: (0.0, 0.0),
         }
     }
 

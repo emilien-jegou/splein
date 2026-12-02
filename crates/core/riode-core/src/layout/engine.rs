@@ -3,8 +3,8 @@
 use smallvec::SmallVec;
 
 use crate::foundation::{
-    Alignment, Constraints, Direction, Distribution, FlowWrap, Gap, Padding, Point, ResolvedRect,
-    Size,
+    Alignment, Constraints, Direction, Distribution, FlowWrap, Gap, Padding, Point, Position,
+    ResolvedRect, Size,
 };
 use crate::layout::allocate_absolute::resolve_absolute_child;
 use crate::layout::allocate_cross::{resolve_child_cross, CrossMargins};
@@ -465,23 +465,46 @@ fn place_absolute(
     let (content_w, content_h) = bx.content;
     let pad = bx.pad;
     for &child in absolute {
+        let fixed = arena.get(child).style.position == Position::Fixed;
+        // A fixed box measures and anchors against the WINDOW surface, not the
+        // parent's content box — so both the desired size and the anchor
+        // resolution use the window dims (T3.2).
+        let (bw, bh) = if fixed { arena.window } else { (content_w, content_h) };
         let d = compute_child_desired(
             arena,
             child,
-            Constraints::loose(content_w, content_h),
-            Some(content_w),
-            Some(content_h),
+            Constraints::loose(bw, bh),
+            Some(bw),
+            Some(bh),
         );
-        let slot =
-            resolve_absolute_child(arena.get(child), content_w, content_h, d.width, d.height);
-        let rect = ResolvedRect::new(pad.left + slot.x, pad.top + slot.y, slot.width, slot.height);
+        let slot = resolve_absolute_child(arena.get(child), bw, bh, d.width, d.height);
+        // `resolved_rect` is parent-local: a fixed slot lives in window coords,
+        // so store `slot - parent_abs` and descend with the window-anchored
+        // origin as the subtree's parent_abs — the child's absolute_rect then
+        // lands on the window surface.
+        let (rect, child_abs) = if fixed {
+            (
+                ResolvedRect::new(
+                    slot.x - node_abs.x,
+                    slot.y - node_abs.y,
+                    slot.width,
+                    slot.height,
+                ),
+                Point::new(slot.x, slot.y),
+            )
+        } else {
+            (
+                ResolvedRect::new(pad.left + slot.x, pad.top + slot.y, slot.width, slot.height),
+                node_abs,
+            )
+        };
         place_child(arena, child, rect);
         layout_node_full(
             arena,
             child,
             Constraints::tight(rect.width, rect.height),
             result,
-            node_abs,
+            child_abs,
         );
     }
 }

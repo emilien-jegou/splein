@@ -472,6 +472,9 @@ impl FrameScheduler {
     ) -> bool {
         let _probe = crate::runtime::semantic_probe(crate::runtime::Marker::LayoutResolve);
         const MAX_INDEPENDENT_SUBTREES: usize = 16;
+        // The root constraints ARE the window: fixed placement (T3.2) anchors
+        // against these dims wherever in the tree the fixed box sits.
+        self.arena.window = (window_constraints.max_width, window_constraints.max_height);
         if root_needs_layout {
             layout_node_full(
                 &mut self.arena,

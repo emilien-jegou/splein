@@ -146,10 +146,11 @@ enum_prop!(
     position,
     __riode_group_position_prop,
     "position",
-    "Use `flow` or `absolute`.",
+    "Use `flow`, `absolute`, or `fixed`.",
     {
         "flow" => ::riode::foundation::Position::Flow,
         "absolute" => ::riode::foundation::Position::Absolute,
+        "fixed" => ::riode::foundation::Position::Fixed,
     }
 );
 

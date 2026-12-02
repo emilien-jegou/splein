@@ -1314,7 +1314,18 @@ syntax, so it has its own design: **§11**. **Cost** hover and press tracking al
 exist in the router; the core addition is one handle type and a dirty flag, and the
 element's part is a three-line `impl HasAxes`. **Breaking** no.
 
-#### T3.2 `fixed` + `layer="overlay"` — something outside its parent — IN PROGRESS (Position::Fixed + flow exclusion landed; window-anchored placement open)
+#### T3.2 `fixed` + `layer="overlay"` — IN PROGRESS (window-anchored placement landed; scene clip-exemption open)
+
+Landed: `Position::Fixed` measures and anchors against the WINDOW surface —
+`place_absolute` resolves `fixed` children with the window dims from
+`arena.window` (seeded each pass by the scheduler from the root constraints)
+and stores their rect in window coordinates, so a fixed box ignores the
+parent's content box and padding entirely. The `fixed` keyword parses on
+`<g>` (and any `position=` enum prop). Open: the scene must exempt a fixed
+box's chunk from inherited ancestor clips/scroll so a window-anchored box
+escapes a clipped ancestor (placement is already correct; only painting
+follows the ancestor's clip today).
+
 
 ```rust
 #[component]
