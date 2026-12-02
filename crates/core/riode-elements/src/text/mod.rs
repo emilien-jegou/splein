@@ -42,6 +42,7 @@ pub mod normalize;
 pub mod overflow;
 pub(crate) mod paint;
 pub mod props;
+pub mod props_settle;
 pub mod caret;
 pub mod runs;
 pub mod selection;
@@ -74,6 +75,7 @@ pub use selection::{
     snap_to_boundary, word_bounds, word_edge, SelectionGranularity, TextSelection, CARET_WIDTH,
 };
 pub use riode_core::input::CaretAffinity;
+pub use props_settle::PropSettle;
 pub use settle::TextPlacement;
 pub use split::{split_pieces, SplitGranularity, SplitPiece};
 pub use wrap::TextWrap;

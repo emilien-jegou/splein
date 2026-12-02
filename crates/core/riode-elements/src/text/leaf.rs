@@ -146,6 +146,9 @@ struct TextLeafState {
     /// Desired/displayed Y record driving the subpixel-while-moving /
     /// integer-when-resting decision. See `text::settle::TextPlacement`.
     placement: crate::text::settle::TextPlacement,
+    /// Desired/displayed ink record driving the run's own ink transition
+    /// (A3 text-side). See `text::props_settle::PropSettle`.
+    props: crate::text::props_settle::PropSettle,
     /// The caret's blink phase. Owned here rather than in the config so it survives a re-render, and
     /// so two fields on screen blink on their own schedules.
     blink: crate::text::caret::CaretBlink,
@@ -751,8 +754,15 @@ impl Primitive for TextLeaf {
             .borrow_mut()
             .placement
             .observe(run_y, crate::text::baseline_snap_y());
+        // Ink transition (A3 text-side): observe the desired ink, paint the
+        // displayed one. Only a mid-fade frame pays for a config clone.
+        let displayed_ink = slot
+            .borrow_mut()
+            .props
+            .observe(config.color, crate::text::baseline_snap_y());
         ctx.mark_has_glyph_runs();
         ctx.and_settled(slot.borrow().placement.is_settled());
+        ctx.and_settled(slot.borrow().props.is_settled(config.color));
         if pad.left != 0.0 || pad.top != 0.0 {
             ctx.command(SceneCommand::PushOffset(Point::new(pad.left, pad.top)));
         }
@@ -777,7 +787,12 @@ impl Primitive for TextLeaf {
                 caret_affinity: slot.affinity,
             }
         };
-        emit(&config, &layout, ctx, content);
+        let ink_ref: Option<TextConfig> = (displayed_ink != config.color).then(|| TextConfig {
+            color: displayed_ink,
+            ..config.clone()
+        });
+        let emit_config = ink_ref.as_ref().unwrap_or(&config);
+        emit(emit_config, &layout, ctx, content);
         if adj != 0.0 {
             ctx.command(SceneCommand::PopOffset);
         }
@@ -1105,7 +1120,10 @@ impl Primitive for TextLeaf {
 
     fn content_settled(&self, state: &NodeState) -> bool {
         match Self::state_view(state) {
-            Some(slot) => !slot.borrow().placement.needs_settle(),
+            Some(slot) => {
+                let slot = slot.borrow();
+                !slot.placement.needs_settle() && !slot.props.needs_settle(self.config.borrow().color)
+            }
             None => true,
         }
     }
