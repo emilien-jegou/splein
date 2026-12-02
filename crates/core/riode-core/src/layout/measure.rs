@@ -20,7 +20,7 @@ pub fn resolve_desired_dimension(size: Size, intrinsic: f32, parent_dim: Option<
                 0.0
             }
         }
-        Size::Fit | Size::Fold => safe_intrinsic,
+        Size::Fit | Size::Fold | Size::Vw(_) | Size::Vh(_) => safe_intrinsic,
         Size::Fill => parent_dim
             .filter(|p| p.is_finite() && *p >= 0.0)
             .unwrap_or(0.0),

@@ -733,9 +733,11 @@ fn resolve_node_bounds(
     // A box that asked for a share of the free space has no desire of its own on that axis, so a
     // `Fit` axis behaves as `Fill` would: it takes the bound the parent gave it. Without this the
     // intrinsic pass below overwrote the share with the content width (zero, for an empty box).
+    // Viewport units resolve HERE, not at the style: the window is fresh every pass, so a
+    // resize re-resolves a `vw`/`vh` box without a reconcile (T3.3).
     let (w_size, h_size) = (
-        promote_flex_fit(node.style.width, flex),
-        promote_flex_fit(node.style.height, flex),
+        promote_flex_fit(node.style.width.resolve_viewport(arena.window), flex),
+        promote_flex_fit(node.style.height.resolve_viewport(arena.window), flex),
     );
 
     let (mut w, mut h) = (
@@ -829,6 +831,9 @@ fn resolve_axis(size: Size, bound: f32, is_tight: bool) -> f32 {
                 bound
             }
         }
+        // Viewport units never meet this match: `resolve_node_bounds` folds
+        // them to fixed px against the window before sizing begins.
+        Size::Vw(_) | Size::Vh(_) => bound,
         Size::Percent(ratio) => {
             if bound.is_finite() {
                 (bound * ratio).max(0.0)

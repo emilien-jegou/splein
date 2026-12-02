@@ -5,10 +5,26 @@ use std::str::FromStr;
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Size {
     Fixed(f32),
+    Percent(f32),
+    /// Ratio of the window's width (`w="50vw"`), resolved at layout time.
+    Vw(f32),
+    /// Ratio of the window's height (`h="60vh"`), resolved at layout time.
+    Vh(f32),
     Fit,
     Fill,
-    Percent(f32),
     Fold,
+}
+
+impl Size {
+    /// Resolves a viewport unit against the window's logical px, so the layout
+    /// pass sees a plain fixed px. A non-viewport size is itself.
+    pub fn resolve_viewport(self, window: (f32, f32)) -> Self {
+        match self {
+            Self::Vw(ratio) => Self::Fixed(window.0 * ratio),
+            Self::Vh(ratio) => Self::Fixed(window.1 * ratio),
+            other => other,
+        }
+    }
 }
 
 impl Size {
@@ -53,13 +69,19 @@ impl From<&str> for Size {
             "fill" | "stretch" => Self::Fill,
             "fit" => Self::Fit,
             "fold" => Self::Fold,
-            other => match other.strip_suffix('%').and_then(|n| n.parse::<f32>().ok()) {
-                Some(pct) => Self::Percent(pct / 100.0),
-                None => match other.parse::<f32>() {
-                    Ok(px) => Self::Fixed(px),
-                    Err(_) => panic!(
-                        "invalid size `{other}`; use fill, fit, fold, a pixel value, or a percentage"
-                    ),
+            other => match other.strip_suffix("vw").and_then(|n| n.parse::<f32>().ok()) {
+                Some(units) => Self::Vw(units / 100.0),
+                None => match other.strip_suffix("vh").and_then(|n| n.parse::<f32>().ok()) {
+                    Some(units) => Self::Vh(units / 100.0),
+                    None => match other.strip_suffix('%').and_then(|n| n.parse::<f32>().ok()) {
+                        Some(pct) => Self::Percent(pct / 100.0),
+                        None => match other.parse::<f32>() {
+                            Ok(px) => Self::Fixed(px),
+                            Err(_) => panic!(
+                                "invalid size `{other}`; use fill, fit, fold, a pixel value, a percentage, or vw/vh"
+                            ),
+                        },
+                    },
                 },
             },
         }

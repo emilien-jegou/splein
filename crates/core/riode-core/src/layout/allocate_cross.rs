@@ -37,6 +37,9 @@ pub fn resolve_child_cross(
         Size::Fill | Size::Fold => (parent_cross - m_total).max(0.0),
         Size::Percent(ratio) if parent_cross.is_finite() => (parent_cross * ratio).max(0.0),
         Size::Fixed(value) => value.max(0.0),
+        // A viewport unit resolves against the window, not the parent cross —
+        // handled before allocation; a straggler behaves like `Fit`.
+        Size::Vw(_) | Size::Vh(_) => intrinsic_cross.max(0.0),
         Size::Fit | Size::Percent(_) => intrinsic_cross.max(0.0),
     };
 

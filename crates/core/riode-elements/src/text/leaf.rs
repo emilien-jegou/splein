@@ -470,6 +470,13 @@ impl TextLeaf {
                     f32::INFINITY
                 }
             }
+            // Viewport units fold to fixed px in `resolve_node_bounds` before
+            // this probe; a straggler here measures as fit-content.
+            Size::Vw(_) | Size::Vh(_) => {
+                let min = rt.min_inline_width(config, resize_window);
+                let max = rt.max_inline_width(config, resize_window);
+                min.max(0.0).max(max.min(available.max(0.0)))
+            }
         }
     }
 }
