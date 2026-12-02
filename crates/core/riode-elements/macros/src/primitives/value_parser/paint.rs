@@ -86,7 +86,8 @@ fn stroke_error(prop: &LitStr, input: &LitStr) -> syn::Error {
     )
 }
 
-/// The paint value: everything `color` accepts, plus CSS `linear-gradient`.
+/// The paint value: everything `color` accepts, plus the CSS
+/// `linear-gradient` and `radial-gradient` grammars.
 pub(super) fn parse_paint(
     syntax: ColorSyntax,
     gradient_ctor: &syn::Path,
@@ -98,7 +99,14 @@ pub(super) fn parse_paint(
         .strip_prefix("linear-gradient(")
         .and_then(|rest| rest.strip_suffix(')'))
     {
-        return super::gradient::parse_gradient(syntax.prop, gradient_ctor, body);
+        return super::gradient::parse_linear(&syntax.prop, gradient_ctor, body);
+    }
+    if let Some(body) = trimmed
+        .strip_prefix("radial-gradient(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        let radial = super::gradient::radial_ctor(gradient_ctor);
+        return super::gradient::parse_radial(&syntax.prop, &radial, body);
     }
     // A material list (T5.1): top-level commas separate the materials, in
     // paint order. Commas inside `linear-gradient(...)` stops stay within
@@ -144,7 +152,8 @@ fn split_materials(raw: &str) -> Option<Vec<&str>> {
     }
 }
 
-/// One material of a list: a `linear-gradient(...)` or a colour.
+/// One material of a list: a `linear-gradient(...)`, a `radial-gradient(...)`
+/// or a colour.
 fn parse_single_material(
     syntax: &ColorSyntax,
     gradient_ctor: &syn::Path,
@@ -156,7 +165,14 @@ fn parse_single_material(
         .strip_prefix("linear-gradient(")
         .and_then(|rest| rest.strip_suffix(')'))
     {
-        return super::gradient::parse_gradient(syntax.prop.clone(), gradient_ctor, body);
+        return super::gradient::parse_linear(&syntax.prop.clone(), gradient_ctor, body);
+    }
+    if let Some(body) = trimmed
+        .strip_prefix("radial-gradient(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        let radial = super::gradient::radial_ctor(gradient_ctor);
+        return super::gradient::parse_radial(&syntax.prop.clone(), &radial, body);
     }
     super::color::parse_color(syntax.clone(), literal)
 }

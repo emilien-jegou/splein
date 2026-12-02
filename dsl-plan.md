@@ -1832,10 +1832,21 @@ one colour; a colour or spread on a later layer is refused by name). The prop
 now takes `args = Shadow` — the grammar emits the whole `Shadow` expression
 (`web_like(..).add_layer(..).inset()`) instead of the args tuple.
 
-Still open from the §3 spec: `radial-gradient(...)` and `frosted` in the fill
-grammar — both are blocked on the runtime: `Gradient` has no radial kind
-(the WGSL + uniforms are a new stage), and `frosted` is a composite optical
+Still open from the §3 spec: `frosted` in the fill grammar — a composite optical
 model, not a surface material (see T5.1's deviation).
+
+Radial-gradient: LANDED (this iteration). `Gradient` grew a kind
+(`Linear { angle_deg } | Radial { center, radius }`) — `Gradient::radial(radius, (cx, cy),
+stops)`, same stop table, same linear-light handling, same uniform lane layout
+(`params = (count, center.x, center.y, radius)`, the center as a box fraction). The WGSL
+moved to `fill/gradient_wgsl.rs` verbatim and a radial stage joined it (`t =
+distance(uv·box, center·box) / radius`). The grammar arm parses
+`radial-gradient(circle <radius> at <x> <y>, stops…)` (circle optional; fraction or percent
+center; the shared stop grammar) in the same build-time parser; `ellipse`/`farthest-*` and
+an implicit radius are refused by name — the GPU stage has no box-corner computation, so a
+defaulted radius would be a silent lie. Naga-validated in all three phases
+(`gradient_naga_tests.rs`); proven in `paint_grammar_probe.rs` and the macros parser tests.
+The live split is untouched: a non-literal `fill` keeps the constructor form.
 
 #### T5.3 Rich text: a paragraph with more than one style — MOSTLY DONE (styled runs landed; interactive spans open)
 

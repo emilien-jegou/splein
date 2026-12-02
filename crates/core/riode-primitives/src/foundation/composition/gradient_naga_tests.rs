@@ -44,3 +44,20 @@ fn two_gradients_in_one_group_do_not_collide() {
     };
     test_support::validate("three gradients", &compose_group(&paint, GroupPhase::Surface, 0).wgsl);
 }
+
+/// The radial kind walks its own stage; the module must build with it, not
+/// just with the linear one the stop walk was written for.
+#[test]
+fn a_radial_gradient_validates_in_every_phase() {
+    let paint = LayerPaint {
+        surface: Some(Chain::collect([Gradient::radial(
+            64.0,
+            (0.5, 0.25),
+            [(0.0, 0x101014), (1.0, 0x1C1C22)],
+        )])),
+        ..LayerPaint::default()
+    };
+    for phase in [GroupPhase::Surface, GroupPhase::Overlay, GroupPhase::Composite] {
+        test_support::validate(&format!("radial gradient {phase:?}"), &compose_group(&paint, phase, 0).wgsl);
+    }
+}

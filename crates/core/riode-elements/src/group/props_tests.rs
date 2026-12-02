@@ -147,6 +147,23 @@ fn literal_grammars_lower_to_constructors_at_macro_expansion() {
 }
 
 #[test]
+fn a_radial_gradient_literal_lands_in_the_surface_slot() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let def = cx.enter_keyed("radial_fill", || {
+        view! {
+            <g fill="radial-gradient(circle 64 at 0.5 0.5, #101014, #1C1C22)" />
+        }
+        .into_def()
+    });
+
+    let surface = def.paint.surface.as_ref().expect("the radial gradient landed");
+    assert_eq!(surface.passes.len(), 1, "one radial gradient stage");
+}
+
+#[test]
 fn a_fill_material_list_lands_as_ordered_surface_stages() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = riode_core::reactive::ambient_guard(&runtime);

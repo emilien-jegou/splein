@@ -1,5 +1,6 @@
-// Responsibility: Linear gradient fill — a stop list the shader actually walks.
+// Responsibility: Gradient fill — a stop list the shader walks, linear or radial.
 
+use super::gradient_wgsl::{GRADIENT_WGSL, RADIAL_GRADIENT_WGSL};
 use super::imports::write_lanes;
 use riode::foundation::{Chain, Color, Geo, Pass};
 use riode::reactive::prop::{IntoProp, Prop};
@@ -14,63 +15,23 @@ pub const MAX_STOPS: usize = 8;
 /// Uniform lanes: `params` + 8 stops + 2 alpha packs.
 const LANES: usize = 1 + MAX_STOPS + 2;
 
-pub const GRADIENT_WGSL: &str = r#"
-// pass-uniforms: GradientUniforms
-struct GradientUniforms {
-    params: vec4<f32>,             // x = stop count, y = cos(angle), z = sin(angle)
-    s0: vec4<f32>,                 // (t, linear r, g, b) per stop, ascending in t
-    s1: vec4<f32>,
-    s2: vec4<f32>,
-    s3: vec4<f32>,
-    s4: vec4<f32>,
-    s5: vec4<f32>,
-    s6: vec4<f32>,
-    s7: vec4<f32>,
-    a0: vec4<f32>,                 // per-stop alpha, 4 packed per lane
-    a1: vec4<f32>,
-};
-
-fn pass_apply(payload: ptr<function, FragmentPayload>, u: GradientUniforms) {
-    let coverage = sdf_coverage((*payload).dist);
-    let count = u32(u.params.x + 0.5);
-
-    // The gradient line, in CSS's own angle convention: 0deg is up, 90deg is right, and the box
-    // is not square, so the line's length is the box projected on the direction.
-    let dir = vec2<f32>(u.params.y, u.params.z);
-    let box = max(vec2<f32>(geo.width, geo.height), vec2<f32>(1.0));
-    let span = max(abs(dir.x) * box.x + abs(dir.y) * box.y, 1e-4);
-    let offset = dot(((*payload).uv - vec2<f32>(0.5)) * box, dir) / span;
-    let t = clamp(0.5 + offset, 0.0, 1.0);
-
-    // Flat uniform lanes into arrays, so the walk is a loop rather than a select ladder.
-    let stop_t = array<f32, 8>(u.s0.x, u.s1.x, u.s2.x, u.s3.x, u.s4.x, u.s5.x, u.s6.x, u.s7.x);
-    let stop_rgb = array<vec3<f32>, 8>(
-        u.s0.yzw, u.s1.yzw, u.s2.yzw, u.s3.yzw, u.s4.yzw, u.s5.yzw, u.s6.yzw, u.s7.yzw,
-    );
-    let stop_a = array<f32, 8>(u.a0.x, u.a0.y, u.a0.z, u.a0.w, u.a1.x, u.a1.y, u.a1.z, u.a1.w);
-
-    var src = vec4<f32>(stop_rgb[0], stop_a[0]);
-    for (var i: u32 = 1u; i < count; i = i + 1u) {
-        let t0 = stop_t[i - 1u];
-        if (t >= t0) {
-            let span_t = max(stop_t[i] - t0, 1e-5);
-            let k = clamp((t - t0) / span_t, 0.0, 1.0);
-            src = vec4<f32>(mix(stop_rgb[i - 1u], stop_rgb[i], k), mix(stop_a[i - 1u], stop_a[i], k));
-        }
-    }
-
-    // Premultiplied alpha blend over the current payload colour, exactly as `Fill` does.
-    let out_a = src.a * coverage + (*payload).color.a * (1.0 - src.a * coverage);
-    let out_rgb = src.rgb * src.a * coverage + (*payload).color.rgb * (1.0 - src.a * coverage);
-    (*payload).color = vec4<f32>(out_rgb, out_a);
+/// The geometry a gradient walks its stop list along. Both kinds share the
+/// same uniform layout and stop table — only the pixel-to-`t` mapping differs,
+/// so the WGSL is one stage per kind, picked at [`Gradient::wgsl`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum GradientKind {
+    /// CSS `linear-gradient`: an angle in degrees, `0.0` bottom-to-top.
+    Linear { angle_deg: f32 },
+    /// CSS `radial-gradient`: a circle from a center (fractions of the box)
+    /// with a radius in pixels; beyond the radius the last stop holds.
+    Radial { center: (f32, f32), radius: f32 },
 }
-"#;
 
-/// A linear gradient over a box: an angle in CSS degrees and up to [`MAX_STOPS`] stops.
+/// A gradient over a box: a kind and up to [`MAX_STOPS`] stops.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gradient {
-    /// CSS angle: `0.0` paints bottom-to-top, `90.0` left-to-right.
-    pub angle_deg: f32,
+    /// The axis (linear) or circle (radial) the stops run along.
+    pub kind: GradientKind,
     /// `(t, color)` pairs, ascending in `t`.
     pub stops: Vec<(f32, Color)>,
 }
@@ -83,29 +44,75 @@ impl Gradient {
         I: IntoIterator<Item = (f32, C)>,
         C: Into<Color>,
     {
-        let mut stops: Vec<(f32, Color)> = stops
-            .into_iter()
-            .map(|(at, color)| (at, color.into()))
-            .collect();
-        assert!(
-            !stops.is_empty() && stops.len() <= MAX_STOPS,
-            "a gradient carries 1 to {MAX_STOPS} stops, this one has {}",
-            stops.len()
-        );
-        stops.sort_by(|a, b| a.0.total_cmp(&b.0));
-        Self { angle_deg, stops }
+        Self {
+            kind: GradientKind::Linear { angle_deg },
+            stops: sort_stops(stops),
+        }
     }
 
-    /// The unit direction of the gradient line in box space, where `y` grows downwards.
-    fn direction(&self) -> (f32, f32) {
-        let radians = self.angle_deg.to_radians();
-        (radians.sin(), -radians.cos())
+    /// CSS `radial-gradient(circle <radius> at <x> <y>, …)`. The center is a
+    /// fraction of the box (`0.5, 0.5` is the middle), the radius is in pixels
+    /// and must be positive — a non-positive radius is refused rather than
+    /// clamped, because it would paint a degenerate disc.
+    pub fn radial<I, C>(radius: f32, center: (f32, f32), stops: I) -> Self
+    where
+        I: IntoIterator<Item = (f32, C)>,
+        C: Into<Color>,
+    {
+        assert!(
+            radius.is_finite() && radius > 0.0,
+            "a radial gradient takes a positive radius in pixels, got {radius}"
+        );
+        Self {
+            kind: GradientKind::Radial { center, radius },
+            stops: sort_stops(stops),
+        }
     }
+
+    /// The unit direction of the gradient line in box space, where `y` grows
+    /// downwards. Only the linear kind has one; a radial gradient returns the
+    /// zero vector, whose lane the radial stage never reads.
+    #[cfg(test)]
+    fn direction(&self) -> (f32, f32) {
+        match self.kind {
+            GradientKind::Linear { angle_deg } => direction_of(angle_deg),
+            GradientKind::Radial { .. } => (0.0, 0.0),
+        }
+    }
+}
+
+/// The unit direction of a CSS angle in box space, where `y` grows downwards.
+fn direction_of(angle_deg: f32) -> (f32, f32) {
+    let radians = angle_deg.to_radians();
+    (radians.sin(), -radians.cos())
+}
+
+/// Sorts a stop list by position and refuses an empty or oversized one —
+/// shared by both constructors, so the refusal reads the same for each kind.
+fn sort_stops<I, C>(stops: I) -> Vec<(f32, Color)>
+where
+    I: IntoIterator<Item = (f32, C)>,
+    C: Into<Color>,
+{
+    let mut stops: Vec<(f32, Color)> = stops
+        .into_iter()
+        .map(|(at, color)| (at, color.into()))
+        .collect();
+    assert!(
+        !stops.is_empty() && stops.len() <= MAX_STOPS,
+        "a gradient carries 1 to {MAX_STOPS} stops, this one has {}",
+        stops.len()
+    );
+    stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+    stops
 }
 
 impl Pass for Gradient {
     fn wgsl(&self) -> &'static str {
-        GRADIENT_WGSL
+        match self.kind {
+            GradientKind::Linear { .. } => GRADIENT_WGSL,
+            GradientKind::Radial { .. } => RADIAL_GRADIENT_WGSL,
+        }
     }
 
     fn uniform_size(&self) -> usize {
@@ -113,8 +120,16 @@ impl Pass for Gradient {
     }
 
     fn write_uniforms(&self, _geo: &Geo, buffer: &mut [u8]) {
-        let (dir_x, dir_y) = self.direction();
-        write_lanes(buffer, 0, &[self.stops.len() as f32, dir_x, dir_y, 0.0]);
+        let params = match self.kind {
+            GradientKind::Linear { angle_deg } => {
+                let (dir_x, dir_y) = direction_of(angle_deg);
+                [self.stops.len() as f32, dir_x, dir_y, 0.0]
+            }
+            GradientKind::Radial { center, radius } => {
+                [self.stops.len() as f32, center.0, center.1, radius]
+            }
+        };
+        write_lanes(buffer, 0, &params);
         let mut alphas = [0.0f32; MAX_STOPS];
         for (index, (at, color)) in self.stops.iter().enumerate() {
             // Linear-light contract, as every other stage: the sRGB author colour converts once,
@@ -190,5 +205,32 @@ mod tests {
     fn a_ninth_stop_is_refused_rather_than_dropped() {
         let stop = (0.0, Color::BLACK);
         Gradient::linear(0.0, std::iter::repeat_n(stop, MAX_STOPS + 1));
+    }
+
+    /// The radial kind packs its geometry where the linear one packs the
+    /// direction: `params` is `(count, center.x, center.y, radius)`.
+    #[test]
+    fn a_radial_gradient_packs_center_and_radius() {
+        let gradient =
+            Gradient::radial(64.0, (0.5, 0.25), [(0.0, Color::BLACK), (1.0, Color::WHITE)]);
+        let lanes = shadow_uniforms(&gradient);
+        assert_eq!(lanes[0], 2.0, "the stop count is declared");
+        assert_eq!(lanes[1], 0.5, "center.x as a fraction of the box");
+        assert_eq!(lanes[2], 0.25, "center.y as a fraction of the box");
+        assert_eq!(lanes[3], 64.0, "the radius, in pixels");
+    }
+
+    #[test]
+    fn a_radial_gradient_selects_the_radial_stage() {
+        let radial = Gradient::radial(64.0, (0.5, 0.5), [(0.0, Color::BLACK)]);
+        let linear = Gradient::linear(0.0, [(0.0, Color::BLACK)]);
+        assert_ne!(radial.wgsl(), linear.wgsl(), "each kind walks its own stage");
+        assert_eq!(radial.uniform_size(), linear.uniform_size(), "same lane layout");
+    }
+
+    #[test]
+    #[should_panic(expected = "a radial gradient takes a positive radius")]
+    fn a_non_positive_radius_is_refused_rather_than_clamped() {
+        Gradient::radial(0.0, (0.5, 0.5), [(0.0, Color::BLACK)]);
     }
 }

@@ -54,3 +54,13 @@ fn a_literal_keeps_the_constructor_form_for_live_values() {
     let surface = def.paint.surface.as_ref().expect("the gradient landed");
     assert_eq!(surface.passes.len(), 1, "one gradient stage");
 }
+
+#[test]
+fn fill_takes_a_radial_gradient_literal() {
+    let built = view! {
+        <g fill="radial-gradient(circle 64 at 0.5 0.5, #101014, #1C1C22)" />
+    };
+    let def = built.into_def();
+    let surface = def.paint.surface.as_ref().expect("the radial gradient landed");
+    assert_eq!(surface.passes.len(), 1, "one radial gradient stage");
+}

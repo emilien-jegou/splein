@@ -1,8 +1,10 @@
 // Single responsibility: The surface-slot fill stage — solid colour or gradient — and the `Paint` value its prop takes.
 
 mod gradient;
+mod gradient_wgsl;
 
-pub use gradient::{Gradient, GRADIENT_WGSL, MAX_STOPS};
+pub use gradient::{Gradient, GradientKind, MAX_STOPS};
+pub use gradient_wgsl::{GRADIENT_WGSL, RADIAL_GRADIENT_WGSL};
 
 mod imports {
     pub(super) use crate::foundation::uniform::write_lanes;
