@@ -1516,6 +1516,32 @@ run takes typing, Enter, Backspace/Delete, paste and inline IME, and reports thr
 `on_input`. What is missing is the box around it — placeholder, padding, focus ring,
 shrink-to-fit, a caret colour default. **Breaking** no (a new component).
 
+**The plan entry (written before code, as this item demands):**
+
+`Input` and `TextArea` are one component each in a new **`riode-widgets` crate** (§10.5's
+home for composed-element widgets), and both are *nothing but* a box around the editable
+run. The contract, in order of importance:
+
+1. **Nothing invented.** The widget forwards the run's own surface — `s`, `lh`, `weight`,
+   `color`, `caret_fill`, `selection_fill`, `max_chars`, `single_line` — as pass-through
+   props with the same names. A widget prop that renames a run prop is a T0.5 violation.
+2. **`on_input`, never `on_change`.** The plan's example renamed the callback; the NB below
+   kills that. The widget's callback IS the run's callback, forwarded verbatim.
+3. **Placeholder** is the one new idea: the widget renders a second, non-editable, muted
+   run *instead of* the editable run while `value` is empty — not layered under it, so a
+   placeholder never takes focus or selection.
+4. **Focus ring**: `if @focused` on the wrapper box with a default ring (`stroke`), which
+   the T5.8 mask machinery already evaluates; the wrapper declares `focused` and the run
+   takes focus on press.
+5. **Defaults**: `caret_fill` and `selection_fill` to the accent the toolkit uses elsewhere;
+   `single_line` on `Input`, off on `TextArea`; `max_chars` unset.
+6. **Shrink-to-fit** is the run's own sizing — the wrapper is `fit` in the text axis.
+
+What it refuses: no `on_change`, no value/`on_input` split (the signal IS the value), no
+built-in validation, no label/field wrapper (composition's job). `Input` = the wrapper with
+`single_line`; `TextArea` = the wrapper without it. The crate depends on `riode-elements`
+only, never on an engine.
+
 The widget is a *wrapper*, so everything the run already takes must be passed through and
 nothing invented: NB (corrected) `max_chars` and `single_line` are **text-element
 fields** (`text/setters.rs:138-145`), not `LeafProps` fields — the original claim was
