@@ -6,7 +6,7 @@ use std::rc::Rc;
 use crate::anim::spring::Spring;
 use crate::anim::track::ScalarTrack;
 use crate::dsl::element_ref::ElementRef;
-use crate::foundation::{Point, Transform};
+use crate::foundation::{ResolvedRect, Transform};
 use crate::reactive::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
 use crate::reactive::ticker::Ticker;
 use crate::reactive::ReactiveRuntime;
@@ -112,7 +112,7 @@ pub fn use_flip(
             let cell = Rc::clone(&cell);
             move |dt| {
                 if let Some(delta) = cell.sample() {
-                    cell.invert(delta.0, delta.1);
+                    cell.invert(delta);
                 }
                 cell.advance(dt);
             }
@@ -156,7 +156,7 @@ pub fn use_layout(target: ElementRef, spring: Spring) -> (Signal<Transform>, Fli
             let cell = Rc::clone(&cell);
             move |dt| {
                 if let Some(delta) = cell.sample() {
-                    cell.invert(delta.0, delta.1);
+                    cell.invert(delta);
                 }
                 cell.advance(dt);
             }
@@ -195,7 +195,7 @@ impl FlipHandle {
             y.retarget(0.0);
         }
         cell.running.set(true);
-        cell.publish(offset.tx, offset.ty);
+        cell.publish(offset.tx, offset.ty, offset.a, offset.d);
         FlipCell::refresh_ticker(cell, true);
     }
 
@@ -245,8 +245,13 @@ struct FlipCell {
     out: Signal<Transform>,
     x: RefCell<ScalarTrack>,
     y: RefCell<ScalarTrack>,
+    /// Scale compensation (A3): the box's size change as a ratio the springs
+    /// settle back to 1.0 — the layout gets its final size immediately and
+    /// the transform renders the growth, so a follower never re-layouts.
+    sx: RefCell<ScalarTrack>,
+    sy: RefCell<ScalarTrack>,
     /// Where the element sat when this was last sampled.
-    last: Cell<Option<Point>>,
+    last: Cell<Option<ResolvedRect>>,
     /// The arrangement last observed by the trigger effect. Compared rather than merely
     /// noticed, so recreating the effect on a rebuild that changed nothing does not arm a
     /// sample — without this, any rebuild that also moved boxes (a resize) would animate
@@ -293,6 +298,8 @@ impl FlipCell {
             out: Signal::new(target.runtime(), Transform::IDENTITY),
             x: RefCell::new(ScalarTrack::new(spring, 0.0, 0.0)),
             y: RefCell::new(spring_track(spring)),
+            sx: RefCell::new(scale_track(spring)),
+            sy: RefCell::new(scale_track(spring)),
             target,
             last: Cell::new(None),
             last_trigger: Cell::new(None),
@@ -371,8 +378,8 @@ impl FlipCell {
     /// frozen spring is deliberately ignoring, and inverting it would unfreeze
     /// by the back door. Freshness resumes on unpause because `last` never
     /// goes stale.
-    fn sample(&self) -> Option<(f32, f32)> {
-        let now = self.target.position();
+    fn sample(&self) -> Option<FlipDelta> {
+        let now = self.target.rect();
         let previous = self.last.replace(now);
         // Consumed whatever the outcome: a trigger that fires without moving anything must not
         // leave this armed for some unrelated future sample.
@@ -389,9 +396,18 @@ impl FlipCell {
         // just finished. Positive when it moved left or up.
         let dx = previous.x - now.x;
         let dy = previous.y - now.y;
-        let moved = dx.abs() >= MOVE_EPSILON || dy.abs() >= MOVE_EPSILON;
+        // The size change as a render ratio: the previous size over the new
+        // one, so at seed the rendered box covers exactly the old rect and
+        // the springs grow it home (A3). Sub-epsilon resizes are identity —
+        // fractional layout jitter must not scale.
+        let sx = ratio_or_one(previous.width, now.width);
+        let sy = ratio_or_one(previous.height, now.height);
+        let moved = dx.abs() >= MOVE_EPSILON
+            || dy.abs() >= MOVE_EPSILON
+            || (sx - 1.0).abs() >= SCALE_EPSILON
+            || (sy - 1.0).abs() >= SCALE_EPSILON;
 
-        ((owed || self.any_move.get()) && moved).then_some((dx, dy))
+        ((owed || self.any_move.get()) && moved).then_some(FlipDelta { dx, dy, sx, sy })
     }
 
     /// Inverts to `delta` and springs back to rest.
@@ -400,19 +416,31 @@ impl FlipCell {
     /// forward, so the rendered motion stays continuous across rapid swaps: seeding
     /// from rest would teleport the row back by the undecayed remainder. Velocity is
     /// preserved for the same reason — a fresh glide always starts from rest anyway.
-    fn invert(&self, dx: f32, dy: f32) {
+    fn invert(&self, delta: FlipDelta) {
         let (px, py) = {
             let mut x = self.x.borrow_mut();
-            x.position += dx;
+            x.position += delta.dx;
             x.retarget(0.0);
             let px = x.position;
             let mut y = self.y.borrow_mut();
-            y.position += dy;
+            y.position += delta.dy;
             y.retarget(0.0);
             (px, y.position)
         };
+        // The scale tracks rest at 1.0: seeding multiplies the ratio in, so a
+        // re-invert mid-flight compounds instead of snapping the scale home.
+        let (sx, sy) = {
+            let mut sx = self.sx.borrow_mut();
+            sx.position *= delta.sx;
+            sx.retarget(1.0);
+            let sx = sx.position;
+            let mut sy = self.sy.borrow_mut();
+            sy.position *= delta.sy;
+            sy.retarget(1.0);
+            (sx, sy.position)
+        };
         self.running.set(true);
-        self.publish(px, py);
+        self.publish(px, py, sx, sy);
     }
 
     /// Advances both axes and republishes, until they are both at rest.
@@ -433,28 +461,76 @@ impl FlipCell {
             y.advance(dt);
             y.position
         };
+        let sx = {
+            let mut sx = self.sx.borrow_mut();
+            sx.advance(dt);
+            sx.position
+        };
+        let sy = {
+            let mut sy = self.sy.borrow_mut();
+            sy.advance(dt);
+            sy.position
+        };
 
-        if self.x.borrow().is_settled() && self.y.borrow().is_settled() {
-            // Snap to exactly zero rather than to wherever the integrator happened to stop. A
-            // spring settles within a tolerance, and a residue that never reaches zero is a row
-            // that is never quite in its slot.
+        if self.x.borrow().is_settled()
+            && self.y.borrow().is_settled()
+            && self.sx.borrow().is_settled()
+            && self.sy.borrow().is_settled()
+        {
+            // Snap to exactly zero (and exactly 1.0 scale) rather than to wherever the
+            // integrator happened to stop. A spring settles within a tolerance, and a
+            // residue that never reaches zero is a row that is never quite in its slot.
             self.running.set(false);
             self.x.borrow_mut().position = 0.0;
             self.y.borrow_mut().position = 0.0;
-            self.publish(0.0, 0.0);
+            self.sx.borrow_mut().position = 1.0;
+            self.sy.borrow_mut().position = 1.0;
+            self.publish(0.0, 0.0, 1.0, 1.0);
         } else {
-            self.publish(dx, dy);
+            self.publish(dx, dy, sx, sy);
         }
     }
 
-    fn publish(&self, dx: f32, dy: f32) {
-        self.out.set_if_changed(Transform::from_translation(dx, dy));
+    fn publish(&self, dx: f32, dy: f32, sx: f32, sy: f32) {
+        self.out.set_if_changed(Transform {
+            tx: dx,
+            ty: dy,
+            a: sx,
+            d: sy,
+            ..Transform::IDENTITY
+        });
     }
 }
 
 /// A second track for the same spring, seeded at rest.
 fn spring_track(spring: Spring) -> ScalarTrack {
     ScalarTrack::new(spring, 0.0, 0.0)
+}
+
+/// A scale track for the same spring, seeded at its rest value of 1.0.
+fn scale_track(spring: Spring) -> ScalarTrack {
+    ScalarTrack::new(spring, 1.0, 1.0)
+}
+
+/// One layout-to-layout difference: where the box moved and by what ratio its
+/// size changed, all to be undone by the transform before the springs settle.
+struct FlipDelta {
+    dx: f32,
+    dy: f32,
+    sx: f32,
+    sy: f32,
+}
+
+/// A size ratio, or exactly 1.0 when either side is degenerate or the change
+/// is too small to see. Guards against dividing by a zero layout and against
+/// animating fractional jitter.
+fn ratio_or_one(previous: f32, now: f32) -> f32 {
+    let ratio = previous / now;
+    if !ratio.is_finite() || (ratio - 1.0).abs() < SCALE_EPSILON {
+        1.0
+    } else {
+        ratio
+    }
 }
 
 /// Creates a geometry handle that survives being rebuilt.
@@ -670,6 +746,10 @@ impl Ticker for FollowTicker {
 /// screen — and animating it puts a visible twitch on a list that is supposed to be sitting still.
 /// A tenth of a pixel is well under anything a viewer can see.
 const MOVE_EPSILON: f32 = 0.1;
+
+/// Below this, a size ratio counts as unchanged: the same sub-pixel jitter
+/// `MOVE_EPSILON` guards against for moves, expressed as a ratio.
+const SCALE_EPSILON: f32 = 0.002;
 
 /// Reports whether a FLIP offset is still settling, and does no work itself.
 ///

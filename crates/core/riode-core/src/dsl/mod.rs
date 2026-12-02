@@ -62,6 +62,9 @@ pub mod flip;
 #[cfg(test)]
 #[path = "flip_layout_tests.rs"]
 mod flip_layout_tests;
+
+#[path = "flip_scale_tests.rs"]
+mod flip_scale_tests;
 pub mod group_def;
 pub mod leaf;
 pub mod leaf_def;
