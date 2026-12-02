@@ -192,7 +192,7 @@ pub fn build_ui() -> GroupElement {
     }
 }
 
-#[component(paint(fill))]
+#[component]
 fn ForwardingProbe(tone: Color, alternate: Option<Color>, paint: riode::GroupMarkerProps) -> impl IntoElement {
     let _ = alternate;
     view! { <g fill={tone} {..paint} /> }

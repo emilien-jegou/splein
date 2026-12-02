@@ -10,10 +10,10 @@ use super::GroupElement;
 /// A typed bundle of named paint props (T5.7): the component-side channel of
 /// the same marker contract `view!` applies on `<g fill=...>`.
 ///
-/// A component that wants callers to paint its box takes
-/// `paint: GroupMarkerProps` (declared together with the marker list in
-/// `#[component(paint(fill, shadow, ...))]`) and spreads it onto its own
-/// `<g {..paint}>`. Each setter evaluates the arguments once and stores one
+/// A component that wants callers to paint its box takes the reserved
+/// `paint: GroupMarkerProps` argument — the name is the contract, the
+/// builder grows one setter per standard marker — and spreads it onto its
+/// own `<g {..paint}>`. Each setter evaluates the arguments once and stores one
 /// op, so a signal stays live; application order is the marker contract's —
 /// the element sorts by `(ORDER, NAME)`. A marker named twice in one bundle
 /// collides loudly instead of silently overwriting.

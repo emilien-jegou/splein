@@ -1,4 +1,4 @@
-// Responsibility: The `#[component(...)]` attribute grammar — scope path, instance name, paint markers, axes.
+// Responsibility: The `#[component(...)]` attribute grammar — scope path, instance name, axes.
 
 use proc_macro::TokenStream;
 use syn::parse::Parser;
@@ -7,10 +7,6 @@ use syn::parse::Parser;
 pub(crate) struct ScopeArgs {
     pub(crate) path: Option<syn::Path>,
     pub(crate) name: Option<syn::LitStr>,
-    /// T5.7: the marker props a caller may paint onto the component —
-    /// `paint(fill, shadow)`. The listed idents resolve in the component's
-    /// scope (`use riode_primitives::props::fill;`), exactly like `view!`.
-    pub(crate) paint: Vec<syn::Ident>,
     /// T5.8: the axis states the component's tag offers —
     /// `axes(hovered, pressed)`. Each name must be an engine axis; the
     /// declaration order is the bit order.
@@ -51,25 +47,10 @@ pub(crate) fn parse_scope_arg(attr: TokenStream) -> syn::Result<ScopeArgs> {
                             "axes(...) lists at least one axis name",
                         ));
                     }
-                } else if ident == "paint" {
-                    let list;
-                    syn::parenthesized!(list in input);
-                    while !list.is_empty() {
-                        out.paint.push(list.parse::<syn::Ident>()?);
-                        if !list.is_empty() {
-                            list.parse::<syn::Token![,]>()?;
-                        }
-                    }
-                    if out.paint.is_empty() {
-                        return Err(syn::Error::new_spanned(
-                            ident,
-                            "paint(...) lists at least one marker prop",
-                        ));
-                    }
                 } else {
                     return Err(syn::Error::new_spanned(
                         ident,
-                        "unknown option, expected `name = ...`, `scope = ...`, `paint(...)`, or `axes(...)`",
+                        "unknown option, expected `name = ...`, `scope = ...`, or `axes(...)`",
                     ));
                 }
             }

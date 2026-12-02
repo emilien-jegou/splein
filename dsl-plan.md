@@ -2030,17 +2030,30 @@ across every existing component call site.
 
 #### T5.7 Component prop markers — primitives participate in components — DONE (this iteration)
 
-Implemented: `GroupMarkerProps` (`riode-elements/src/group/marker_props.rs`)
-is the paint-side bundle — the same op-list shape as the other two, holding
-one op per marker NAME with a loud duplicate collision. A component declares
-its marker set with `#[component(paint(fill, shadow, ...))]` and takes
-`paint: GroupMarkerProps`; the macro validates the argument, generates one
-builder setter per listed marker (bound `impl IntoPropValue<<marker as
-GroupViewProp>::Args>`, so literals, signals, and computed all satisfy it and
-a signal stays live), and the body spreads `<g {..paint}>` — application
-order is the element's `(ORDER, NAME)` composition, the same stage a direct
-attribute would land in. The marker idents resolve in the component's scope
-(`use riode_primitives::props::fill;`) — no registry, same as `view!`.
+Implemented, then simplified the same session: the first cut asked the author
+to list markers twice — `#[component(paint(fill, shadow, ...))]` next to the
+`paint: GroupMarkerProps` argument. That was noise: the type suffix is the
+whole contract. Now a component takes `paint: GroupMarkerProps` and nothing
+else — `GroupMarkerProps` (`riode-elements/src/group/marker_props.rs`) is the
+paint-side bundle, the same op-list shape as the other two bundles, holding
+one op per marker NAME with a loud duplicate collision. The macro detects the
+bundle by its reserved argument name (`paint`, mirroring the reserved
+`props` positional bundle; the type suffix only validates — a mistyped
+`paint` argument fails in the generated setters with an ordinary type
+error), generates one builder
+setter per marker in the FIXED standard vocabulary — `fill`, `shadow`,
+`stroke`, `outline`, `blend`, `opacity`, `blur`, `mask`, `glass`,
+`glass_tint`, `rounded`, `squircle`, the same set `view!` resolves on a
+`<g>` (bound `impl IntoPropValue<<marker as GroupViewProp>::Args>`, so
+literals, signals, and computed all satisfy it and a signal stays live), each
+referenced through `::riode_primitives::props` so the author imports nothing
+— and the body spreads `<g {..paint}>`; application order is the element's
+`(ORDER, NAME)` composition, the same stage a direct attribute would land
+in. This mirrors T5.6's rule (the reserved `props` argument IS the
+positional bundle) and the universal surface-setter table: detection by
+reserved name, vocabulary fixed in the macro, no per-component annotation. A marker outside
+the standard vocabulary still rides the bundle the way any `<g>` named prop
+does — `.prop::<M>(args)` on the bundle itself.
 Facade: `riode::GroupMarkerProps`. Tests: `group/marker_props_tests.rs`
 (marker recorded; duplicate panics; bundle lands in the paint stage; the
 macro wiring carries a caller's `.fill(...)` onto the component's box).

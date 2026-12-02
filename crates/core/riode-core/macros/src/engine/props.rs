@@ -245,7 +245,6 @@ fn generate_takes(
 pub(crate) fn expand_props(
     input: &ItemFn,
     runtime: &TokenStream2,
-    paint_markers: &[syn::Ident],
     axes_declared: bool,
 ) -> syn::Result<Option<TokenStream2>> {
     let name = &input.sig.ident;
@@ -256,7 +255,9 @@ pub(crate) fn expand_props(
     // T5.6: an argument named `props` typed as a positional passthrough bundle
     // (`*PositionProps`) is not a plain field — the builder fills it with
     // positional setters, and the component spreads it onto its own box.
-    require_paint_bundle(input, &fields, paint_markers)?;
+    // T5.7: likewise, the reserved `paint` argument is the paint bundle —
+    // the name alone is the whole contract; no annotation lists markers.
+    let paint_bundle = paint_bundle_field(&fields);
     let passthrough = passthrough_field(&fields);
 
     let generics = lifted_generics(input, &mut fields);
@@ -266,7 +267,7 @@ pub(crate) fn expand_props(
     let (impl_g, ty_g, where_c) = generics.split_for_impl();
 
     let struct_fields = builder_field_lines(&fields);
-    let direct = direct_held(&fields, passthrough.as_ref(), paint_markers);
+    let direct = direct_held(passthrough.as_ref(), paint_bundle.as_ref());
     let builder_fields = builder_stored_lines(&fields, &direct);
     let builder_inits = builder_init_lines(&fields, &direct);
     let mut takes = generate_takes(&fields, name, &direct);
@@ -287,7 +288,7 @@ pub(crate) fn expand_props(
     let skip: Vec<String> = fields.iter().map(|f| f.name.to_string()).collect();
     let surface_setters = surface_setters(&skip, runtime, passthrough.is_some());
     let passthrough_setters = passthrough_setters_of(passthrough.as_ref(), runtime);
-    let marker_setters = marker_setters(runtime, paint_markers);
+    let marker_setters = marker_setters(runtime, paint_bundle.as_ref());
 
     Ok(Some(quote! {
         pub struct #public_props #ty_g #where_c {
@@ -780,60 +781,79 @@ fn builder_init_lines(
 
 /// The arguments the builder holds directly instead of behind `Option`:
 /// the positional passthrough bundle and the paint-marker bundle.
-fn direct_held(fields: &[Field], passthrough: Option<&syn::Ident>, markers: &[syn::Ident]) -> Vec<syn::Ident> {
+fn direct_held(
+    passthrough: Option<&syn::Ident>,
+    paint_bundle: Option<&syn::Ident>,
+) -> Vec<syn::Ident> {
     let mut held: Vec<syn::Ident> = Vec::new();
     if let Some(pt) = passthrough {
         held.push(pt.clone());
     }
-    if !markers.is_empty() {
-        if let Some(f) = fields.iter().find(|f| f.name == "paint") {
-            held.push(f.name.clone());
-        }
+    if let Some(bundle) = paint_bundle {
+        held.push(bundle.clone());
     }
     held
 }
 
-/// One builder setter per declared paint marker: the marker ident resolves
-/// in the component's scope (`use riode_primitives::props::fill;`), the same
-/// contract `view!` applies on a `<g>` attribute.
-fn marker_setters(runtime: &TokenStream2, markers: &[syn::Ident]) -> Vec<TokenStream2> {
-    markers
+/// One builder setter per standard paint marker, emitted whenever the
+/// component declares the reserved `paint` bundle argument. The vocabulary is fixed —
+/// the same set `view!` resolves on a `<g>` — and every marker is referenced
+/// through the facade's primitives path, so the component author imports
+/// nothing and lists nothing: the bundle argument IS the annotation.
+fn marker_setters(runtime: &TokenStream2, paint_bundle: Option<&syn::Ident>) -> Vec<TokenStream2> {
+    const VOCABULARY: &[(&str, &str)] = &[
+        ("fill", "fill"),
+        ("shadow", "shadow"),
+        ("stroke", "stroke"),
+        ("outline", "outline"),
+        ("blend", "blend"),
+        ("opacity", "opacity"),
+        ("blur", "blur"),
+        ("mask", "mask"),
+        ("glass", "glass"),
+        ("glass_tint", "glass_tint"),
+        ("rounded", "rounded"),
+        ("squircle", "squircle"),
+    ];
+    let Some(bundle) = paint_bundle else {
+        return Vec::new();
+    };
+    VOCABULARY
         .iter()
-        .map(|m| {
+        .map(|(setter, marker)| {
+            let setter = syn::Ident::new(setter, proc_macro2::Span::call_site());
+            let marker: syn::Path =
+                syn::parse_str(&format!("::riode_primitives::props::{}", marker))
+                    .expect("marker path");
             quote! {
-                pub fn #m(mut self, args: impl #runtime::reactive::prop::IntoPropValue<<#m as #runtime::dsl::GroupViewProp>::Args>) -> Self {
-                    self.paint = self.paint.prop::<#m>(args);
+                pub fn #setter(mut self, args: impl #runtime::reactive::prop::IntoPropValue<<#marker as #runtime::dsl::GroupViewProp>::Args>) -> Self {
+                    self.#bundle = self.#bundle.prop::<#marker>(args);
                     self
                 }
             }
         })
         .collect()
 }
-/// T5.7: `#[component(paint(...))]` — the component takes a paint bundle
-/// under `paint`, and the listed markers become builder setters.
-fn require_paint_bundle(input: &ItemFn, fields: &[Field], markers: &[syn::Ident]) -> syn::Result<()> {
-    if markers.is_empty() {
-        return Ok(());
-    }
-    let declared = fields.iter().any(|f| {
-        f.name == "paint"
-            && matches!(
-                &f.ty,
-                Type::Path(p)
-                    if p.path
-                        .segments
-                        .last()
-                        .is_some_and(|seg| seg.ident.to_string().ends_with("MarkerProps"))
-            )
-    });
-    if declared {
-        Ok(())
-    } else {
-        Err(syn::Error::new_spanned(
-            input.sig.ident.clone(),
-            "#[component(paint(...))] requires a `paint: GroupMarkerProps` argument to spread onto the component's box",
-        ))
-    }
+/// The paint bundle argument, if the component declares one (T5.7): the
+/// reserved name `paint`, mirroring the reserved `props` positional bundle.
+/// The name is the detection; the type only validates — a `paint` argument
+/// holding anything but a marker bundle fails in the generated setters with
+/// an ordinary type error, not silent detection.
+fn paint_bundle_field(fields: &[Field]) -> Option<syn::Ident> {
+    fields
+        .iter()
+        .find(|f| {
+            f.name == "paint"
+                && matches!(
+                    &f.ty,
+                    Type::Path(p)
+                        if p.path
+                            .segments
+                            .last()
+                            .is_some_and(|seg| seg.ident.to_string().ends_with("MarkerProps"))
+                )
+        })
+        .map(|f| f.name.clone())
 }
 
 

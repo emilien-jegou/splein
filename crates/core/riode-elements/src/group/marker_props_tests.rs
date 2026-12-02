@@ -1,10 +1,11 @@
 // Responsibility: Proof of T5.7 — a component's paint markers ride the same
 // GroupViewProp contract a `<g>` attribute uses, duplicates collide loudly.
 
-//! `#[component(paint(fill))]` plus a `paint: GroupMarkerProps` argument: the
-//! builder gains one setter per listed marker, the body spreads the bundle
-//! onto its own `<g {..paint}>`, and the value lands in the marker's paint
-//! slot — the same stage a direct attribute would.
+//! The reserved `paint: GroupMarkerProps` argument, alone: the builder gains
+//! one setter per standard paint marker (the name is the detection — no
+//! annotation lists anything), the body spreads the bundle onto its own
+//! `<g {..paint}>`, and the value lands in the marker's paint slot — the
+//! same stage a direct attribute would.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -21,7 +22,7 @@ use super::GroupMarkerProps;
 
 static CAPTURED: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
 
-#[component(paint(fill))]
+#[component]
 fn Card(paint: GroupMarkerProps) -> impl IntoElement {
     let applied = paint.apply_to(crate::group::build()).into_def();
     *CAPTURED.lock().unwrap() = Some(applied.paint.surface.is_some());

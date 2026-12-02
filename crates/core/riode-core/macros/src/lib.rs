@@ -156,7 +156,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     let props_tokens = if custom_scope {
         quote! {}
     } else {
-        engine::props::expand_props(&input, &runtime, &args.paint, declares_axes)?.unwrap_or_else(|| quote! {})
+        engine::props::expand_props(&input, &runtime, declares_axes)?.unwrap_or_else(|| quote! {})
     };
 
     let axes_tokens = axes_tokens(&name, &args.axes, &runtime);
