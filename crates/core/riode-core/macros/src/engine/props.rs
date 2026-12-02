@@ -361,11 +361,10 @@ pub(crate) fn expand_props(
     // `SurfaceProps`, and `SurfaceProps::apply` routes geometry, spacing, and
     // position onto container and leaf nodes alike — no per-tag facet table.
     let skip: Vec<String> = fields.iter().map(|f| f.name.to_string()).collect();
-    let surface_setters = surface_setters(&skip, runtime, passthrough.is_some());
-    let passthrough_setters = passthrough_setters_of(passthrough.as_ref(), runtime);
+    let surface_setters = surface_setters(&skip, runtime);
 
     let wholesale_setters = wholesale_setters(passthrough.as_ref(), expand_field.as_ref(), &fields);
-    let dispatch = attr_dispatch(name, &fields, expand_field.as_ref(), expand_ty.as_ref(), passthrough.as_ref(), &input.vis, runtime);
+    let dispatch = attr_dispatch(name, &fields, expand_field.as_ref(), expand_ty.as_ref(), &input.vis, runtime);
 
     Ok(Some(quote! {
         pub struct #public_props #ty_g #where_c {
@@ -404,7 +403,6 @@ pub(crate) fn expand_props(
         impl #impl_g #builder_name #ty_g #where_c {
             #(#setters)*
             #(#surface_setters)*
-            #(#passthrough_setters)*
             #(#wholesale_setters)*
 
             /// Applies one attribute gathered at the call site (T6.2): the
@@ -482,7 +480,6 @@ fn attr_dispatch(
     fields: &[Field],
     expand_field: Option<&syn::Ident>,
     expand_ty: Option<&Type>,
-    passthrough: Option<&syn::Ident>,
     _use_vis: &syn::Visibility,
     runtime: &TokenStream2,
 ) -> TokenStream2 {
@@ -523,9 +520,6 @@ fn attr_dispatch(
         .into_iter()
         .chain(event_setter_defs(runtime))
     {
-        if passthrough.is_some() && geometry_surface_name(setter) {
-            continue;
-        }
         let ident = format_ident!("{}", setter);
         arms.push(quote! {
             (#ident = $v:expr, syntax = $syntax:path, core = $core:path) => { |__b| __b.#ident($v) };
@@ -534,7 +528,7 @@ fn attr_dispatch(
     arms.push(quote! {
         (key = $v:expr, syntax = $syntax:path, core = $core:path) => { |__b| __b.key($v) };
     });
-    for wholesale in [passthrough, expand_field] {
+    for wholesale in [expand_field] {
         let Some(f) = wholesale else { continue };
         arms.push(quote! {
             (#f = $v:expr, syntax = $syntax:path, core = $core:path) => { |__b| __b.#f($v) };
@@ -570,12 +564,6 @@ fn attr_dispatch(
         #[allow(unused_imports)]
         pub(crate) use #macro_name;
     }
-}
-
-/// Whether a surface setter's name is one the positional passthrough owns
-/// while a `props` bundle exists (T5.6, until T6.8 retires the routing).
-fn geometry_surface_name(name: &str) -> bool {
-    matches!(name, "w" | "h" | "m" | "mx" | "my" | "mt" | "mr" | "mb" | "ml" | "x" | "y" | "z" | "absolute")
 }
 
 /// The `#[expand]` bundle's dispatch macro name: `{Type}_attrs`, the
@@ -770,15 +758,12 @@ fn event_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
     ]
 }
 
-fn surface_setters(skip: &[String], runtime: &TokenStream2, passthrough: bool) -> Vec<TokenStream2> {
-    // With a passthrough bundle the positional names ride the bundle's
-    // setters, so the surface keeps only events and refs.
-    let geometry_names: &[&str] = &[
-        "w", "h", "m", "mx", "my", "mt", "mr", "mb", "ml", "x", "y", "z", "absolute",
-    ];
+fn surface_setters(skip: &[String], runtime: &TokenStream2) -> Vec<TokenStream2> {
+    // T6.8: flat positional attributes on a component tag route to the
+    // SURFACE (`w=280` on `<Card>` is surface, not bundle) — the surface
+    // keeps the full geometry table plus events and refs.
     geometry_setter_defs(runtime)
         .into_iter()
-        .filter(|(name, _, _)| !passthrough || !geometry_names.contains(name))
         .chain(event_setter_defs(runtime))
         .filter(|(name, _, _)| !skip.iter().any(|s| s == name))
         .map(|(name, ty, apply)| {
@@ -900,48 +885,6 @@ fn passthrough_field(fields: &[Field]) -> Option<syn::Ident> {
 /// The positional setter table: when the component takes a passthrough
 /// bundle, these names forward onto the bundle instead of the surface, so
 /// the box the component builds receives them at the spread site.
-fn passthrough_setters(runtime: &TokenStream2) -> Vec<TokenStream2> {
-    let sizing = quote! { impl #runtime::reactive::prop::IntoProp<#runtime::prelude::Sizing> };
-    let f32_p = quote! { impl #runtime::reactive::prop::IntoProp<f32> };
-    let i32_p = quote! { impl #runtime::reactive::prop::IntoProp<i32> };
-    let prop_defs: Vec<(&str, TokenStream2)> = vec![
-        ("w", sizing.clone()),
-        ("h", sizing),
-        ("x", f32_p.clone()),
-        ("y", f32_p),
-        ("z", i32_p),
-    ];
-    let mut out: Vec<TokenStream2> = prop_defs
-        .into_iter()
-        .map(|(name, bound)| {
-            let ident = format_ident!("{}", name);
-            quote! {
-                pub fn #ident(mut self, #ident: #bound) -> Self {
-                    self.props = self.props.#ident(#ident);
-                    self
-                }
-            }
-        })
-        .collect();
-    // Margins go through `Px`, the bundle setter's own bound.
-    for name in ["m", "mx", "my", "mt", "mr", "mb", "ml"] {
-        let ident = format_ident!("{}", name);
-        out.push(quote! {
-            pub fn #ident(mut self, #ident: impl #runtime::dsl::prop::Px) -> Self {
-                self.props = self.props.#ident(#ident.px());
-                self
-            }
-        });
-    }
-    out.push(quote! {
-        pub fn absolute(mut self, absolute: impl ::std::convert::Into<bool>) -> Self {
-            self.props = self.props.absolute(absolute.into());
-            self
-        }
-    });
-    out
-}
-
 /// The props struct's field lines: every argument keeps its name and type.
 fn builder_field_lines(fields: &[Field]) -> Vec<TokenStream2> {
     fields
@@ -1099,12 +1042,4 @@ fn component_call(
         call.push(quote! { axes_handle });
     }
     quote! { #name(#(#call),*) }
-}
-
-/// The positional-bundle setters, when the component declares one.
-fn passthrough_setters_of(
-    passthrough: Option<&syn::Ident>,
-    runtime: &TokenStream2,
-) -> Vec<TokenStream2> {
-    passthrough.map(|_| passthrough_setters(runtime)).unwrap_or_default()
 }

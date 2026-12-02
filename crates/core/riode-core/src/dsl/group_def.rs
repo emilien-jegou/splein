@@ -5,6 +5,8 @@ use crate::dsl::core_props::{CoreProps, HasCoreProps};
 use crate::dsl::element::{Element, ElementNode, IntoElement};
 use crate::dsl::element_ref::ElementRef;
 use crate::dsl::reconcile_children::reconcile_children;
+#[cfg(test)]
+use crate::dsl::PropsWhen;
 use crate::dsl::ExposedAttribute;
 use crate::foundation::*;
 use crate::input::handlers::NodeHandlers;

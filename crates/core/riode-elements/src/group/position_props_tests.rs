@@ -36,8 +36,12 @@ fn a_component_tag_positional_props_land_on_the_box() {
     let _ambient = riode_core::reactive::ambient_guard(&runtime);
     let cx = Cx::new(Rc::clone(&runtime));
 
+    // T6.8: a positional bundle reaches the box only as a VALUE — the
+    // wholesale `props={…}` slot (or an `#[expand]` gather). Flat
+    // `w=280` on the tag is surface, not bundle.
     cx.enter_keyed("passthrough", || {
-        let _el = BundleCardProps::props().w(320.0).ml(8.0).build();
+        let props = GroupPositionProps::new().w(320.0).ml(8.0);
+        let _el = BundleCardProps::props().props(props).build();
     });
     let (width, ml, absolute) = CAPTURED.lock().unwrap().take().unwrap();
     assert_eq!(width, Some(Sizing::of(Size::Fixed(320.0))));

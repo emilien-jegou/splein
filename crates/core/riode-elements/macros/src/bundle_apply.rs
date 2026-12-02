@@ -1,0 +1,126 @@
+// Responsibility: The `#[props]` bundle's apply surface — `gather_into`,
+// `apply_to`, and the per-field setters the derive generates (T6.8).
+
+use proc_macro2::TokenStream as TokenStream2;
+use quote::quote;
+use super::props_bundle::{prop_argument, BundleField};
+
+#[allow(clippy::too_many_lines)]
+pub(crate) fn helpers(name: &syn::Ident, vis: &syn::Visibility, fields: &[BundleField]) -> TokenStream2 {
+    let gathers = fields.iter().map(|f| {
+        let (f, optional) = (&f.name, f.optional);
+        if optional {
+            quote! {
+                if let ::std::option::Option::Some(value) = &self.#f {
+                    target.#f = ::std::option::Option::Some(value.clone());
+                }
+            }
+        } else {
+            quote! { target.#f = self.#f.clone(); }
+        }
+    });
+    let applies = fields.iter().map(|f| {
+        let (f, optional, set) = (&f.name, f.optional, f.set);
+        if set {
+            // The `#[set]` route: the element builder's own setter, the
+            // field's name spelling the call (T6.8) — a `Prop<…>` value
+            // satisfies the setter's `IntoProp` bound as-is.
+            if optional {
+                quote! {
+                    if let ::std::option::Option::Some(value) = self.#f {
+                        builder = builder.#f(value);
+                    }
+                }
+            } else {
+                quote! { builder = builder.#f(self.#f); }
+            }
+        } else if optional {
+            quote! {
+                if let ::std::option::Option::Some(value) = self.#f {
+                    builder = builder.prop::<#f>(value);
+                }
+            }
+        } else {
+            quote! { builder = builder.prop::<#f>(self.#f); }
+        }
+    });
+    // T6.8: the bundle grows one setter per field, so a caller composes a
+    // bundle in code (`GroupPositionProps::new().w(320.0)`) without the
+    // dispatch macro. A `Prop<…>` field converts through `IntoProp` — the
+    // same conversion the setter would run; other fields store the typed
+    // value.
+    let setters = fields.iter().map(|f| {
+        let (f, set, inner) = (&f.name, f.set, &f.inner);
+        if set {
+            if let Some(arg) = prop_argument(inner) {
+                return quote! {
+                    pub fn #f(mut self, value: impl ::riode::reactive::prop::IntoProp<#arg>) -> Self {
+                        self.#f = ::std::option::Option::Some(
+                            ::riode::reactive::prop::IntoProp::into_prop(value),
+                        );
+                        self
+                    }
+                };
+            }
+            return quote! {
+                pub fn #f(mut self, value: #inner) -> Self {
+                    self.#f = ::std::option::Option::Some(value);
+                    self
+                }
+            };
+        }
+        quote! {
+            pub fn #f(mut self, value: impl ::core::convert::Into<#inner>) -> Self {
+                self.#f = ::std::option::Option::Some(value.into());
+                self
+            }
+        }
+    });
+    let doc_gather = format!("Copies every `Some` field of this `{name}` into `target` — what a `{{..bundle}}` spread onto a component tag expands to (T6.2).");
+    let doc_new = format!("A `{name}` with every field `None`.");
+    let defaults = fields.iter().map(|f| {
+        let f = &f.name;
+        quote! { #f: ::core::default::Default::default() }
+    });
+    let doc_apply = format!("Applies every `Some` field of this `{name}` onto a group builder, in field order — what a `{{..bundle}}` spread onto a `<g>` expands to. Each field's name is its marker type.");
+    let body_items = quote! {
+        #[doc = #doc_gather]
+        #vis fn gather_into(&self, target: &mut #name) {
+            #(#gathers)*
+        }
+
+        #[doc = #doc_apply]
+        #vis fn apply_to(
+            self,
+            mut builder: ::riode_elements::group::GroupElement,
+        ) -> ::riode_elements::group::GroupElement {
+            #(#applies)*
+            builder
+        }
+
+        #(#setters)*
+    };
+    let default_impl = quote! {
+        impl ::core::default::Default for #name {
+            fn default() -> Self {
+                Self { #(#defaults,)* }
+            }
+        }
+    };
+    let new_impl = quote! {
+        impl #name {
+            #[doc = #doc_new]
+            pub fn new() -> Self {
+                ::core::default::Default::default()
+            }
+        }
+    };
+    quote! {
+        impl #name {
+            #body_items
+        }
+        #default_impl
+        #new_impl
+    }
+}
+

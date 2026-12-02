@@ -1,5 +1,6 @@
 // Responsibility: `#[props]` — a bundle struct owns its attribute surface (T6.1).
 
+use super::bundle_apply::helpers;
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
@@ -12,17 +13,21 @@ pub(crate) fn expand(input: TokenStream) -> TokenStream {
     }
 }
 
-struct BundleField {
-    name: syn::Ident,
+pub(crate) struct BundleField {
+    pub(crate) name: syn::Ident,
     /// The `Option<…>` inner type, or the type itself when not optional.
-    inner: syn::Type,
-    optional: bool,
+    pub(crate) inner: syn::Type,
+    pub(crate) optional: bool,
     /// The `#[grammar(...)]` path: a single ident names a framework grammar
     /// module (`paint`, `shadow`, …); a multi-segment path is a custom
     /// grammar macro, addressed as written.
-    grammar: Option<syn::Path>,
+    pub(crate) grammar: Option<syn::Path>,
+    /// The `#[set]` route: apply through the element builder's own setter
+    /// of the field's name (T6.8), instead of the marker `prop::<Field>`.
+    pub(crate) set: bool,
 }
 
+#[allow(clippy::too_many_lines)]
 fn expand_impl(input: DeriveInput) -> syn::Result<TokenStream2> {
     let name = &input.ident;
     let vis = &input.vis;
@@ -50,7 +55,12 @@ fn expand_impl(input: DeriveInput) -> syn::Result<TokenStream2> {
             continue;
         };
         let mut grammar = None;
+        let mut set = false;
         for attr in &field.attrs {
+            if attr.path().is_ident("set") {
+                set = true;
+                continue;
+            }
             if !attr.path().is_ident("grammar") {
                 continue;
             }
@@ -71,6 +81,7 @@ fn expand_impl(input: DeriveInput) -> syn::Result<TokenStream2> {
             inner,
             optional,
             grammar,
+            set,
         });
     }
     if fields.is_empty() {
@@ -121,31 +132,41 @@ fn dispatch_macro(name: &syn::Ident, fields: &[BundleField]) -> TokenStream2 {
                 quote! { __b.#f = #value; }
             }
         };
+        // A `#[set]` field stores through `IntoProp` — the conversion the
+        // element's own setter would run (`w = 280` becomes `Prop::Static`),
+        // so the bundle field's `Prop<…>` type is written in one form.
+        let store_set = |value: &TokenStream2| -> TokenStream2 {
+            if field.set {
+                store(&quote! { $core::reactive::prop::IntoProp::into_prop(#value) })
+            } else {
+                store(value)
+            }
+        };
         if let Some(grammar) = &field.grammar {
             if grammar.segments.len() == 1 {
                 // A framework grammar: resolved through the caller's syntax base.
                 let stored = store(&quote! { $syntax::#grammar::__prop!($v) });
                 arms.push(quote! {
-                    (#f = $v:literal, syntax = $syntax:path) => { |__b| #stored };
+                    (#f = $v:literal, syntax = $syntax:path, core = $core:path) => { |__b| #stored };
                 });
             } else {
                 // A custom grammar macro: addressed as written, so it
                 // resolves in the crate the bundle's author deps.
                 let stored = store(&quote! { #grammar!($v) });
                 arms.push(quote! {
-                    (#f = $v:literal, syntax = $syntax:path) => { |__b| #stored };
+                    (#f = $v:literal, syntax = $syntax:path, core = $core:path) => { |__b| #stored };
                 });
             }
         }
-        let expr = typed_expr(&field.inner);
-        let stored = store(&expr);
+        let expr = typed_expr(&field.inner, field.set);
+        let stored = store_set(&expr);
         arms.push(quote! {
-            (#f = $v:expr, syntax = $syntax:path) => { |__b| #stored };
+            (#f = $v:expr, syntax = $syntax:path, core = $core:path) => { |__b| #stored };
         });
     }
     let name_str = name.to_string();
     arms.push(quote! {
-        ($key:ident = $v:tt, syntax = $syntax:path) => {
+        ($key:ident = $v:tt, syntax = $syntax:path, core = $core:path) => {
             ::core::panic!(::core::concat!(
                 "attribute `", ::core::stringify!($key),
                 "` takes no string form on ", #name_str,
@@ -166,18 +187,39 @@ fn dispatch_macro(name: &syn::Ident, fields: &[BundleField]) -> TokenStream2 {
     }
 }
 
-/// The stored-value expression for an expression-form arm: numbers resolve
-/// through `IntoPropValue` (the setter conversion, evaluated at build);
-/// everything else converts with `Into` — the same split the generated
-/// component setters make.
-fn typed_expr(inner: &syn::Type) -> TokenStream2 {
+/// The stored-value expression for an expression-form arm: a `#[set]`
+/// field converts through `IntoProp` (the setter conversion, so a plain
+/// `w = 280` lands as `Prop::Static`); numbers resolve through a cast
+/// (the body names no workspace path: a dispatch macro's body resolves at
+/// its use site); everything else converts with `Into` — the same split
+/// the generated component setters make.
+fn typed_expr(inner: &syn::Type, set: bool) -> TokenStream2 {
+    if set && prop_argument(inner).is_some() {
+        return quote! { $core::reactive::prop::IntoProp::into_prop($v) };
+    }
     if is_number_type(inner) {
-        // The cast is the whole conversion, and the body names no workspace
-        // path: a dispatch macro's body resolves at its use site.
         quote! { ($v) as #inner }
     } else {
         quote! { ::core::convert::Into::<#inner>::into($v) }
     }
+}
+
+/// The `Prop<…>` argument of a `Prop`-typed inner, when the field is one —
+/// a `#[set]` field's stored form, whose setter bound is `IntoProp<Arg>`.
+pub(crate) fn prop_argument(inner: &syn::Type) -> Option<syn::Type> {
+    let syn::Type::Path(p) = inner else {
+        return None;
+    };
+    let seg = p.path.segments.last()?;
+    if seg.ident != "Prop" {
+        return None;
+    }
+    if let syn::PathArguments::AngleBracketed(args) = &seg.arguments {
+        if let Some(syn::GenericArgument::Type(arg)) = args.args.first() {
+            return Some(arg.clone());
+        }
+    }
+    None
 }
 
 fn is_number_type(ty: &syn::Type) -> bool {
@@ -194,77 +236,6 @@ fn is_number_type(ty: &syn::Type) -> bool {
 /// target) and `apply_to` (the `{..bundle}` spread onto a `<g>`, one
 /// `prop::<marker>` call per `Some` field — the field's name IS the marker,
 /// resolved in the bundle author's scope).
-fn helpers(name: &syn::Ident, vis: &syn::Visibility, fields: &[BundleField]) -> TokenStream2 {
-    let gathers = fields.iter().map(|f| {
-        let (f, optional) = (&f.name, f.optional);
-        if optional {
-            quote! {
-                if let ::std::option::Option::Some(value) = &self.#f {
-                    target.#f = ::std::option::Option::Some(value.clone());
-                }
-            }
-        } else {
-            quote! { target.#f = self.#f.clone(); }
-        }
-    });
-    let applies = fields.iter().map(|f| {
-        let (f, optional) = (&f.name, f.optional);
-        if optional {
-            quote! {
-                if let ::std::option::Option::Some(value) = self.#f {
-                    builder = builder.prop::<#f>(value);
-                }
-            }
-        } else {
-            quote! { builder = builder.prop::<#f>(self.#f); }
-        }
-    });
-    let doc_gather = format!("Copies every `Some` field of this `{name}` into `target` — what a `{{..bundle}}` spread onto a component tag expands to (T6.2).");
-    let doc_new = format!("A `{name}` with every field `None`.");
-    let defaults = fields.iter().map(|f| {
-        let f = &f.name;
-        quote! { #f: ::core::default::Default::default() }
-    });
-    let doc_apply = format!("Applies every `Some` field of this `{name}` onto a group builder, in field order — what a `{{..bundle}}` spread onto a `<g>` expands to. Each field's name is its marker type.");
-    let body_items = quote! {
-        #[doc = #doc_gather]
-        #vis fn gather_into(&self, target: &mut #name) {
-            #(#gathers)*
-        }
-
-        #[doc = #doc_apply]
-        #vis fn apply_to(
-            self,
-            mut builder: ::riode_elements::group::GroupElement,
-        ) -> ::riode_elements::group::GroupElement {
-            #(#applies)*
-            builder
-        }
-    };
-    let default_impl = quote! {
-        impl ::core::default::Default for #name {
-            fn default() -> Self {
-                Self { #(#defaults,)* }
-            }
-        }
-    };
-    let new_impl = quote! {
-        impl #name {
-            #[doc = #doc_new]
-            pub fn new() -> Self {
-                ::core::default::Default::default()
-            }
-        }
-    };
-    quote! {
-        impl #name {
-            #body_items
-        }
-        #default_impl
-        #new_impl
-    }
-}
-
 fn strip_outer_option(ty: &syn::Type) -> Option<syn::Type> {
     let syn::Type::Path(p) = ty else {
         return None;
