@@ -805,7 +805,7 @@ fn Toast(open: Signal<bool>) -> impl IntoElement {
 `MotionConfig::reduced_motion`); it reads the app-level config flag, not the OS setting
 — the OS query is the open piece. **Breaking** no.
 
-#### T1.15 A design-token recipe, as documentation — and not a theming system
+#### T1.15 A design-token recipe, as documentation — LANDED (docs/design-tokens.md)
 
 ```rust
 static THEME: Context<Theme> = initContext!();
