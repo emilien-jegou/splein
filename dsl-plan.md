@@ -3094,3 +3094,205 @@ The commit gate (`cargo lint`) has not been run since; the workspace gate is
 still blocked by the toolkit WIP. Nothing in this section is measured: the new
 `position_tests` and `stagger_tests` are written and unrun, because the build
 belongs to the developer (AGENTS.md: no agent-driven cargo).
+
+---
+
+## 16. The props expansion — `#[props]`, `#[grammar]`, `#[expand]`, `#[axe]`
+
+Research basis (this section's facts are verified against the tree, not
+assumed): the grammar engine is `parse_prop!`
+(`riode-elements/macros/src/primitives/value_parser/grammar.rs`), a
+proc-macro dispatching on grammar NAMES hardcoded in its match arm —
+`enum`, `size`, `box_spacing`, `px`/`number`/`bool`, `integer`, `color`,
+`ratio`, `numeric_unit`, `flags`, `stage_list`, `shadow`, `outline`,
+`stroke`, `shape`/`mask_expr`/`transform_list`, `paint`, `passthrough`.
+Per-prop `macro_rules!` wrappers (`__riode_group_fill_prop!`,
+`property_syntax.rs`, `g::syntax`) bind a grammar to a prop NAME; the
+`riode-property-schema` name-tables decide which keys have literal syntax.
+Consequences that shape everything below: a user **cannot author a grammar
+without forking the value parser crate**; grammar output is **bare typed
+values** (no `Prop`), so live signals cannot flow through a grammar today;
+and a string literal can only meet its parser inside a macro expansion that
+still holds the token — `view!` knows only tag + key + literal, so any
+function boundary turns the parse into a runtime affair.
+
+### T6.1 `#[props]` — a bundle struct owns its attribute surface — NOT STARTED
+
+```rust
+#[props]
+pub struct CardPaint {
+    #[grammar(paint)]   pub fill:    Option<Paint>,
+    #[grammar(shadow)]  pub shadow:  Option<Shadow>,
+    #[grammar(rounded)] pub rounded: Option<f32>,
+    pub opacity: Option<f32>,        // no grammar: typed values only
+}
+```
+
+- Field name = attribute name; field type = the marker's `Args`; grammar
+  declared per field, explicitly, or the field has NO string form.
+- The derive generates (user never writes or reads this): the `BundleProp<T>`
+  access impl (one global trait, core dsl), the `CardPaintAttrs` surface
+  trait + blanket impl over `BundleProp<CardPaint>`, `apply_to` (field
+  order, `extras` last), the open `prop::<M>()` tail, and the bundle's
+  dispatch macro `CardPaint_attrs!` — arms ONLY for fields that declared a
+  grammar; the terminal arm is a `compile_error!` naming the field, never a
+  pass-through.
+- Acceptance: `group/marker_props_tests.rs` rewritten against the field
+  form; `opacity="0.9"` fails naming `opacity`; a duplicate marker via the
+  open tail still collides loudly.
+
+### T6.2 `#[expand]` — the call site's flat attributes gather into an argument — NOT STARTED
+
+```rust
+#[component]
+fn Card(#[expand] paint: CardPaint, props: GroupPositionProps, children: Children) -> impl IntoElement
+```
+
+- `#[expand]` on an argument = "call-site attributes for this bundle's field
+  names route here". The component macro emits exactly one
+  `impl BundleProp<CardPaint> for CardPropsBuilder`.
+- Without `#[expand]`, the bundle is an ordinary value slot
+  (`props={GroupPositionProps { … }}` wholesale).
+- `{..paint}` on a component tag spreads one bundle into another's
+  `#[expand]` argument (bundle-to-bundle forwarding, Badge→Card shape).
+- Deleted: the `#[component(paint(...))]` annotation, the fixed
+  marker-setter vocabulary table, the reserved-name detection
+  (`props`/`paint` sniffing). The call-site ambiguity (field vs bundle
+  attribute) resolves by Rust's inherent-over-trait method rule.
+- Acceptance: the user example — `<Card fill="#1C1C22" shadow="…" w=280
+  props={…} />` — compiles with zero annotations and zero reserved names;
+  `frobnicate=3` is the named unknown-attribute error.
+
+### T6.3 `#[grammar]` on component arguments + the `::riode::grammar` namespace — NOT STARTED
+
+```rust
+#[component]
+fn Card(#[grammar(paint)] fill: Option<Paint>, …)
+```
+
+- The component argument case is the SIMPLE one: attr and macro share one
+  expansion — no cross-crate metadata problem.
+- The component macro generates the component's dispatch macro (`Card_attr!`)
+  with one explicit arm per argument: `#[grammar(g)]` args invoke the
+  grammar; `String`-typed args get `String::from($lit)` (generated
+  per-argument from the declared type — the one string form without
+  `#[grammar]`; vetoable); everything else has no arm, and the terminal arm
+  is a named compile error.
+- The grammar NAMES (`paint`, `shadow`, `rounded`, …) resolve through ONE
+  framework namespace — `::riode::grammar::{paint, shadow, …}` — thin
+  re-exports of the existing `g::syntax` parser macros. The namespace is the
+  framework's own vocabulary (same status as `riode-primitives` itself);
+  custom grammars pass a full macro path. The
+  `riode-property-schema::group_literal_property` name-table KEEPS serving
+  `<g>` (framework vocabulary, its own domain) but its role stops at `<g>` —
+  bundles and components never read it.
+- Import rule: a bundle's dispatch macro travels with the bundle
+  (`use …::{CardPaint, CardPaint_attrs}`). One import per bundle, the same
+  ceremony as a trait import.
+- Acceptance: `<Card fill="#1C1C22">` parses at the call-site expansion with
+  the literal surviving token-for-token into the grammar macro; T5.1/T5.2's
+  grammars are reachable unchanged through the namespace.
+
+### T6.4 `riode-macro-grammar` — a crate for authoring compile-time grammars — NOT STARTED
+
+The gap the research exposed: today's grammar combinators are private to the
+value-parser crate's match. This crate makes them a public authoring kit:
+
+- The combinator layer extracted from `value_parser/model.rs` +
+  `grammar.rs`: colour spellings, number/unit, keyword tables, sequences,
+  flags, stage lists, passthrough — as `macro_rules!`-composable pieces plus
+  one proc-macro entry
+  (`riode_grammar! { my_format { … } }`) that emits a dispatch macro usable
+  directly as `#[grammar(my_format)]`.
+- Error reporting with real spans (the literal's span, the offending
+  segment highlighted) — the property the current engine already has and
+  the kit must not lose.
+- The framework's own grammars (`::riode::grammar::*`) become clients of the
+  kit — dogfooding is the acceptance test: if `grammar::shadow` cannot be
+  written in the kit, the kit is not done.
+- Loose coupling: the kit depends on nothing but `proc_macro2`/`syn`/`quote`
+  and emits ordinary constructor expressions; the user's types stay plain
+  structs. A user grammar is a leaf in the pipeline, composable into bundles
+  via `#[grammar]` with no framework change.
+
+### T6.5 `format!`-style holes in grammar values — NOT STARTED (researched: mechanism, below)
+
+```rust
+<Card shadow="0 8 {blur} 0 #00000040" />
+<Card fill="linear-gradient(90deg, #101014, {tint})" />
+```
+
+- Mechanism (macro level): the literal splits on `{expr}` holes BEFORE the
+  grammar parses; each fixed segment parses as today; hole contents splice
+  into the emitted constructor as Rust expression tokens (`blur`,
+  `blur * 2.0`). `format!`-style — the hole is an expression, not a name.
+- The structural change this forces: grammar output becomes `Prop<T>`.
+  Hole-free literals emit `Prop::Static(value)` (today's behaviour,
+  unchanged); holed literals emit
+  `Prop::Dynamic(Rc::new(move || Shadow::web_like(0.0, 8.0, (blur).into(), 0.0, color)))`
+  — the closure re-evaluates under the paint refresh, the same dynamic path
+  `prop_dynamic` rides. `#[grammar]` field types accept `Option<Prop<T>>`
+  for this (the plain `Option<T>` form stays for static-only bundles).
+- Rejected: `{val:.1}`-style format specifiers — holes are raw expressions;
+  formatting is the expression's job (`{blur.round()}`). One documented
+  deviation from `format!`, recorded here so it stays a decision.
+- Acceptance: the holed shadow example compiles; mutating `blur`'s signal
+  re-evaluates only the holed segment's contribution; the hole-free literal
+  path emits byte-identical uniforms to today.
+
+### T6.6 Signal support through grammars — NOT STARTED (same mechanism as T6.5)
+
+- The hole expression may read a `Signal<f32>` etc.; the emitted
+  `Prop::Dynamic` closure reads it under the ambient subscriber, so the
+  bundle's value is live — the property T5.7 preserved for markers, now
+  through string grammars.
+- Rule recorded: a grammar's output is ALWAYS `Prop<T>`; "static" is the
+  hole-free special case. No grammar returns a bare value anymore, so no
+  call site has two paths.
+- Acceptance: a bundle field driven by `shadow="0 8 {s.blur} 0 #a"`
+  repaints when `s.blur` flips, and does NOT repaint when unrelated signals
+  change (the closure reads exactly its holes).
+
+### T6.7 `#[axe]` — per-argument axis declaration — NOT STARTED
+
+```rust
+#[axe] hovered: bool,
+#[axe] pressed: bool,
+```
+
+- Replaces `#[component(axes(...))]`: the vocabulary is declared where it is
+  read, per argument. The component macro collects the `#[axe]` args into
+  the `AXES` const (names + kinds; kind from the argument type or an attr —
+  settled at implementation, `Momentary` default preserved).
+- The body keeps reading axes LIVE through the mask (`if @hovered { … }` on
+  the `<g>`, bare `@hovered` exposure) — the `bool` in the signature is the
+  declaration's vocabulary, NOT a value the body reads as a field (a plain
+  `bool` would freeze at build time — the defect T5.9 removed). Recorded
+  here so the rework does not reintroduce it.
+- `props_when`/`axes` threading (T5.8 step 4, T5.9) is unchanged plumbing
+  under the new spelling.
+- Acceptance: `component_axes_probe.rs` passes with `#[axe]` spellings;
+  `#[component(axes(...))]` is gone.
+
+### T6.8 `GroupPositionProps` under `#[props]` — NOT STARTED
+
+- The positional bundle becomes a `#[props]` struct (`w`, `h`, `ml`, `mr`,
+  `mt`, `mb`, `mx`, `my`, `self_align`, … fields); its setters/`apply_to`
+  come from the derive; the component macro's hand-written
+  `passthrough_setters` table is deleted.
+- Flat positional attributes on a component tag keep routing to the
+  SURFACE (w=280 on `<Card>` is surface, not bundle) — the user example
+  fixes this reading; a positional bundle is gathered only via `#[expand]`.
+- Dependencies: T6.1. Acceptance: `group/position_props_tests.rs` passes
+  against the derive; the component macro's positional table is gone.
+
+### Sequencing and coupling
+
+T6.1 → T6.2 → T6.3 form the spine (one bundle, one component, one call
+site); T6.4 feeds T6.3's namespace and unlocks user grammars; T6.5 + T6.6
+are one change (holes and signals share the `Prop<T>` grammar output) and
+land AFTER the spine so the `Prop` unification touches the kit, not the
+prototype; T6.7 and T6.8 are independent of each other, both after the
+spine. Nothing in Tier 6 reuses the `__when_*` machinery (deleted in T5.9)
+or the fixed vocabulary tables (deleted in T6.2/T6.8) — the deletions are
+part of the acceptance, not cleanup after.
