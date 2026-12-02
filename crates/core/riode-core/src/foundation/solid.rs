@@ -56,6 +56,10 @@ impl Solid {
 }
 
 impl Pass for Solid {
+    fn solid_color(&self) -> Option<Color> {
+        Some(self.color)
+    }
+
     fn wgsl(&self) -> &'static str {
         SOLID_WGSL
     }

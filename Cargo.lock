@@ -4159,6 +4159,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "riode-devtools"
+version = "0.2.0"
+dependencies = [
+ "riode-core",
+ "riode-elements",
+ "winit",
+]
+
+[[package]]
 name = "riode-elements"
 version = "0.2.0"
 dependencies = [

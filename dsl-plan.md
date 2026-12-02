@@ -1655,7 +1655,17 @@ Everything is build-time today. The pieces exist — `ImageSource::from_rgba8`, 
 `AsyncValue` — so this is a loader with a state machine, not an engine change. Note the
 platform question: a network fetch does not belong in the engine, and should not.
 
-#### T4.7 An inspector overlay
+#### T4.7 An inspector overlay — LANDED
+
+Landed as the `riode-devtools` crate (`crates/core/riode-devtools`): `Inspector` implements
+`AppExtension` and is a pure consumer of the three existing surfaces — it samples every
+non-empty box from the retained arena in `on_update`, picks the topmost box under the cursor,
+and paints 1px outlines plus a hover badge (size · role · first `Solid` fill) through
+`render_overlay`. `Ctrl/Cmd+I` or `F12` toggles it (the clipboard-chord precedent). The one
+core addition is a read-only `Pass::solid_color()` hook (default `None`, overridden by
+`Solid`) so a tool can read a chain's flat colour without reaching into the engine. Nine
+unit tests over synthetic arenas. Visual behaviour (outlines on a real window) is the
+developer's to confirm.
 
 ```rust
 // .dev_console(...) draws logs today; the proposal is a mode that outlines every box

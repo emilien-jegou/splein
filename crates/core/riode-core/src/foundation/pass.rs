@@ -3,6 +3,7 @@
 #![allow(clippy::arc_with_non_send_sync)] // Immutable chains are shared but evaluated on the UI thread.
 
 use super::blend::BlendMode;
+use super::color::Color;
 use super::geo::Geo;
 use super::outsets::Outsets;
 
@@ -152,6 +153,13 @@ impl Approximation {
 /// One step of a paint chain: emits a WGSL fragment block, streams its uniform bytes, and
 /// declares what it reads and how far it reaches.
 pub trait Pass: 'static {
+    /// The flat colour this pass paints, when it paints one. A read-only hook
+    /// for tools that inspect a chain (the devtools inspector's fill report);
+    /// every pass that is not a flat colour reports `None`.
+    fn solid_color(&self) -> Option<Color> {
+        None
+    }
+
     /// The pass body: WGSL helpers plus
     /// `fn pass_apply(payload: ptr<function, FragmentPayload>, u: …)`.
     fn wgsl(&self) -> &'static str;
