@@ -9,7 +9,7 @@ pub trait GroupShorthands: Sized {
     fn align(self, a: impl Into<PhysAlign>) -> Self;
     fn justify(self, a: impl Into<PhysAlign>) -> Self;
     fn items(self, a: impl Into<PhysAlign>) -> Self;
-    fn gap(self, px: impl riode_core::dsl::prop::Px) -> Self;
+    fn gap(self, g: impl Into<Gap>) -> Self;
     fn gap_x(self, px: impl riode_core::dsl::prop::Px) -> Self;
     fn gap_y(self, px: impl riode_core::dsl::prop::Px) -> Self;
     fn p(self, v: impl riode_core::dsl::prop::Px) -> Self;
@@ -282,8 +282,10 @@ impl GroupElement {
     pub fn place(self, a: impl Into<PhysAlign>) -> Self {
         self.align(a)
     }
-    pub fn gap(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.layout.gap = Gap::Fixed(px.px());
+    /// One to two values: `gap=8` is both axes, `gap="8 16"` is the
+    /// positional pair — main first, then cross (T2.2).
+    pub fn gap(mut self, g: impl Into<Gap>) -> Self {
+        self.layout.gap = g.into();
         self
     }
     // T5.5: the physical names point at the physical axes — `gap_x` is the
@@ -398,8 +400,8 @@ impl GroupShorthands for GroupElement {
     fn align(self, a: impl Into<PhysAlign>) -> Self {
         self.align(a)
     }
-    fn gap(self, px: impl riode_core::dsl::prop::Px) -> Self {
-        self.gap(px)
+    fn gap(self, g: impl Into<Gap>) -> Self {
+        self.gap(g)
     }
     fn gap_x(self, px: impl riode_core::dsl::prop::Px) -> Self {
         self.gap_x(px)

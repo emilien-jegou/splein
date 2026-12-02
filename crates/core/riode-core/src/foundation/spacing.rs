@@ -257,13 +257,26 @@ crate::impl_value_from_number!(Gap, Gap::Fixed);
 impl From<&str> for Gap {
     fn from(s: &str) -> Self {
         let s = s.trim();
+        // The positional pair: `gap="8 16"` is main 8, cross 16 — the same
+        // order `p="10 20"` uses (T2.2). One value is both axes.
+        if let Some((main, cross)) = s.split_once(' ') {
+            let main: f32 = main
+                .trim()
+                .parse()
+                .unwrap_or_else(|_| panic!("invalid gap pair `{s}`; the main value must be a number"));
+            let cross: f32 = cross
+                .trim()
+                .parse()
+                .unwrap_or_else(|_| panic!("invalid gap pair `{s}`; the cross value must be a number"));
+            return Gap::Split { main, cross };
+        }
+        if let Ok(v) = s.parse::<f32>() {
+            return Gap::Fixed(v);
+        }
         if s.ends_with("px") {
             if let Ok(v) = s.trim_end_matches("px").trim().parse::<f32>() {
                 return Gap::Fixed(v);
             }
-        }
-        if let Ok(v) = s.parse::<f32>() {
-            return Gap::Fixed(v);
         }
         Gap::Fixed(0.0)
     }
