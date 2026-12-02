@@ -88,6 +88,7 @@ pub struct GroupElement {
     pub position: Position,
     pub is_overlay: bool,
     pub reserve: bool,
+    pub disabled: bool,
     pub has_layer: bool,
     pub anchor: Option<Anchor>,
     pub aspect_ratio: Option<f32>,
@@ -540,6 +541,13 @@ impl GroupElement {
         self
     }
 
+    /// Latched disabled (T3.4): the engine blocks hits at this box and
+    /// refuses it focus; `@disabled` styles the dim.
+    pub fn disabled(mut self, on: bool) -> Self {
+        self.disabled = on;
+        self
+    }
+
     pub fn clip_when(mut self, condition: impl Fn() -> bool + 'static, clip: bool) -> Self {
         self.push_conditional_layout(condition, move |layout| {
             layout.clip = ClipAxes::from(clip);
@@ -949,6 +957,7 @@ impl GroupElement {
             position: self.position,
             is_overlay: self.is_overlay,
             reserve: self.reserve,
+            disabled: self.disabled,
             has_layer: self.has_layer,
             scrollable: self.scrollable,
             exit: self.exit.take().and_then(|s| {

@@ -49,6 +49,9 @@ pub struct GroupDef {
     pub isolate_children: bool,
     /// Measured with the flow while placed by anchor (`position="absolute reserve"`).
     pub reserve: bool,
+    /// Latched disabled (T3.4): the engine blocks hits at this box and
+    /// refuses it focus; `@disabled` styles the dim.
+    pub disabled: bool,
     pub anchor: Option<Anchor>,
     pub aspect_ratio: Option<f32>,
     pub presence: LayoutPresence,
@@ -185,6 +188,14 @@ impl GroupDef {
         node.state.core.bindings = bindings;
         node.state.input.handlers = handlers;
         node.state.input.axes = self.axes.clone();
+        // T3.4: a disabled group latches its bit through the shared handle —
+        // the same write path the router uses, so conditions and hit tests
+        // see one mask.
+        if self.disabled {
+            if let Some(bits) = &node.state.input.axes {
+                bits.set_disabled(true);
+            }
+        }
         node.state.leaf_state = None;
         node.kind = NodeKind::Group;
 
@@ -348,6 +359,7 @@ mod tests {
                 scrollable: false,
                 isolate_children: false,
                 reserve: false,
+                disabled: false,
                 anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
@@ -426,6 +438,7 @@ mod tests {
                 scrollable: false,
                 isolate_children: false,
                 reserve: false,
+                disabled: false,
                 anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
@@ -495,6 +508,7 @@ mod tests {
                 scrollable: false,
                 isolate_children: false,
                 reserve: false,
+                disabled: false,
                 anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,

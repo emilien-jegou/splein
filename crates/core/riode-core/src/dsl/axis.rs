@@ -228,6 +228,8 @@ pub struct AxisBits {
     pub pressed: u8,
     /// The bit of `@focused`, or [`Self::UNDECLARED`].
     pub focused: u8,
+    /// The bit of `@disabled`, or [`Self::UNDECLARED`].
+    pub disabled: u8,
 }
 
 impl AxisBits {
@@ -245,6 +247,23 @@ impl AxisBits {
             hovered: resolve("hovered"),
             pressed: resolve("pressed"),
             focused: resolve("focused"),
+            disabled: resolve("disabled"),
+        }
+    }
+
+    /// Whether the node is latched disabled: the bit is declared and set.
+    pub fn is_disabled(&self) -> bool {
+        self.disabled != Self::UNDECLARED && self.handle.has(self.disabled)
+    }
+
+    /// Latches (or clears) the disabled bit through the shared handle.
+    pub fn set_disabled(&self, on: bool) {
+        if self.disabled != Self::UNDECLARED {
+            if on {
+                self.handle.set(self.disabled);
+            } else {
+                self.handle.clear(self.disabled);
+            }
         }
     }
 }

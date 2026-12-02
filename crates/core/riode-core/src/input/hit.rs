@@ -1,5 +1,6 @@
 // Single responsibility: Painter-ordered pointer hit resolution producing a bubbling hit chain.
 
+use crate::dsl::axis::AxisBits;
 use crate::foundation::{Point, ResolvedRect, Transform};
 use crate::tree::node::PaintLayer;
 use crate::tree::NodeId;
@@ -225,6 +226,19 @@ fn collect(
     }
 
     if passthrough {
+        return false;
+    }
+
+    // T3.4: a disabled box is itself unhittable — the chain still descended,
+    // so its children are reachable, but the box never joins the chain.
+    if arena
+        .get(id)
+        .state
+        .input
+        .axes
+        .as_ref()
+        .is_some_and(AxisBits::is_disabled)
+    {
         return false;
     }
 
