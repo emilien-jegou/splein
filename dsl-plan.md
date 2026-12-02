@@ -350,7 +350,7 @@ fn Sidebar() -> impl IntoElement {
 Not fixable by naming: a fixed size that ignores content is the wrong default for a
 content-driven engine. Fixed by T1.1/T1.3 plus one honest sentence in the guide.
 
-#### T0.8 A missing asset is a warning and a magenta box, never an error
+#### T0.8 A missing asset is a warning and a magenta box, never an error — LANDED (the debug fallback paints magenta; release stays transparent)
 
 ```rust
 #[component]
@@ -1004,7 +1004,7 @@ that begins `clamp(` must say *"`clamp` is a function: `w=clamp(280, \"fill\", 6
 than "invalid size". **Order** land together with T1.3: they share the storage. **Breaking**
 no.
 
-#### T1.20 `use_input().reveal(&ref)` — a reveal that is not a focus change
+#### T1.20 `use_input().reveal(&ref)` — a reveal that is not a focus change — LANDED (mechanism in keep_dont_delete Phase 3)
 
 ```rust
 #[component]
