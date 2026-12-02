@@ -3479,7 +3479,7 @@ cursor, then presence and scroll — everything else is sugar over those.**
 | :--- | :--- | :--- | :--- |
 | **A1** `SplitText` (`split=` + `mask=`) | the one new paint-stage piece | P1 — the only Phase 5 remainder | LANDED |
 | **A2** `text_shadow=` blur stage | = T1.18's open half | P1 — blocked on the visual pass | LANDED (visual pass pending) |
-| **A3** transition followers beyond x/y (width/transform/paint markers, text-side `transition=`) | §2.3/§7.3 follow-up; `ScalarTrack` is scalar today | P2 | open |
+| **A3** transition followers beyond x/y (width/transform/paint markers) | scale compensation in `FlipCell` — size deltas render as a spring-settling scale; text-side `transition=` still open | P2 | LANDED (engine half) |
 | **A4** timeline keyframes, `Ease::curve`, repeat-on-timeline, instant-transition scope | §7.1/§1.x remainder | P2 | LANDED (all four pieces) |
 | **A5** `Scrub::smooth` | GSAP `scrub: <seconds>` shape; direct seek only today | P3 | parked |
 | **A6** Variants / named states | §2.5–2.7; sketch only, rework expected | P3 | parked |
