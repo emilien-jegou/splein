@@ -157,7 +157,14 @@ impl PointerRouter {
             self.clear_active_selection(arena);
             self.pending_collapse = None;
             self.pending_press = None;
-            self.set_focus(arena, None);
+            if editable(arena, node) {
+                // An empty field is still a field: the press takes focus so
+                // typing can begin, with the caret collapsed at the start.
+                self.set_focus(arena, Some(node));
+                collapse_caret_at_start(arena, node);
+            } else {
+                self.set_focus(arena, None);
+            }
             return;
         }
 
@@ -746,6 +753,9 @@ impl PointerRouter {
             if arena.is_valid(old) {
                 set_leaf_focused(arena, old, false);
                 super::router::write_axis_bit(arena, old, super::router::AxisTarget::Focused, false);
+                // Focus-within: the old chain's ancestors learn the owner left,
+                // before the new chain writes so a shared ancestor settles.
+                write_focus_within(arena, old, false);
                 arena.mark_dirty(old, DirtyFlags::PAINT);
             }
         }
@@ -753,15 +763,65 @@ impl PointerRouter {
         if let Some(n) = node {
             set_leaf_focused(arena, n, true);
             super::router::write_axis_bit(arena, n, super::router::AxisTarget::Focused, true);
+            write_focus_within(arena, n, true);
             arena.mark_dirty(n, DirtyFlags::PAINT);
         }
         self.key_goal_x = None;
     }
 }
 
+/// Focus-within: the focus owner's ancestors that declare the `focused`
+/// axis learn the owner is inside them. The same single write path the
+/// router uses (`write_axis_bit`); an undeclared ancestor is a no-op
+/// write, so the walk needs no filter.
+fn write_focus_within(arena: &mut TreeArena, node: NodeId, on: bool) {
+    let mut cursor = arena.parent(node);
+    while let Some(id) = cursor {
+        super::router::write_axis_bit(arena, id, super::router::AxisTarget::Focused, on);
+        cursor = arena.parent(id);
+    }
+}
+
 #[inline(always)]
 pub(crate) fn selectable(arena: &TreeArena, id: NodeId) -> bool {
     arena.is_valid(id) && arena.get(id).kind.is_selectable()
+}
+
+/// Whether the node's own content accepts editing: an editable leaf is always
+/// selectable (a caret needs a span), but not the other way round.
+pub(crate) fn editable(arena: &TreeArena, id: NodeId) -> bool {
+    arena
+        .get(id)
+        .kind
+        .primitive()
+        .is_some_and(|primitive| primitive.editable())
+}
+
+/// The subtree's first editable leaf, depth-first in document order, or the
+/// node itself when it edits. This is what a wrapper box's focus request
+/// resolves to: the field inside it.
+pub(crate) fn first_editable_within(arena: &TreeArena, node: NodeId) -> Option<NodeId> {
+    if editable(arena, node) {
+        return Some(node);
+    }
+    for child in arena.children(node).iter() {
+        if let Some(found) = first_editable_within(arena, *child) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// Collapses the node's caret at offset 0. A fresh focus starts at the
+/// field's start; the paste path and the focus-request drain both land here.
+pub(crate) fn collapse_caret_at_start(arena: &mut TreeArena, node: NodeId) {
+    let Some(primitive) = arena.get(node).kind.primitive_rc() else {
+        return;
+    };
+    primitive.set_selected_span(
+        &mut arena.get_mut(node).state,
+        Some(ContentSpan::new(0, 0)),
+    );
 }
 
 #[inline(always)]

@@ -4613,6 +4613,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "riode-widgets"
+version = "0.2.0"
+dependencies = [
+ "riode-core",
+ "riode-elements",
+ "riode-elements-macros",
+ "riode-macros",
+ "riode-primitives",
+]
+
+[[package]]
 name = "ron"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -74,17 +74,27 @@ pub mod text_input;
 /// Outside dependencies of this folder, gathered for the submodules that may not name them.
 mod imports {
     #[cfg(test)]
-    pub(super) use crate::foundation::{ClipAxes, Point, ResolvedRect, Transform};
+    pub(super) use crate::dsl::axis::{AxisBits, FOCUSED};
+    pub(super) use crate::dsl::element_ref::ElementRef;
+    #[cfg(test)]
+    pub(super) use crate::foundation::{ClipAxes, IntrinsicSize, Point, ResolvedRect, Transform};
+    #[cfg(test)]
+    pub(super) use crate::reactive::ReactiveRuntime;
+    #[cfg(test)]
+    pub(super) use crate::scene::PaintContext;
     pub(super) use crate::tree::kind::EditOutcome;
     pub(super) use crate::tree::{DirtyFlags, NodeId, TreeArena};
     #[cfg(test)]
-    pub(super) use crate::tree::LayoutNode;
+    pub(super) use crate::tree::{
+        LayoutNode, MeasureCtx, NodeKind, NodeState, NodeStyle, Primitive,
+    };
 }
 
 pub mod clipboard;
 pub mod event;
 pub mod handlers;
 pub mod hit;
+pub mod focus_request;
 pub mod keyboard;
 pub mod router;
 pub mod selection;
@@ -97,6 +107,9 @@ mod axes_tests;
 #[cfg(test)]
 #[path = "selection_tests.rs"]
 mod selection_tests;
+#[cfg(test)]
+#[path = "focus_within_tests.rs"]
+mod focus_within_tests;
 pub mod tracker;
 
 pub use clipboard::{join_parts, CutPayload};
@@ -104,6 +117,7 @@ pub use event::{
     ClickInfo, CursorIcon, DragInfo, HoverInfo, PointerButton, PointerEvent, PointerPhase,
     WheelInfo,
 };
+pub use focus_request::request_content_focus;
 pub use handlers::{HandlerSet, NodeHandlers, Propagation};
 pub use hit::{hit_chain, HitNode, HitTest};
 pub use text_input::Composition;

@@ -1496,7 +1496,27 @@ rasterize a string. It stays a build-time raster; `tint=` (T1.6) is what makes a
 icon usable. **Cost** one config line, one function split, one macro branch.
 **Breaking** no.
 
-#### T4.2 `Input` / `TextArea` — the widget over the editable run
+#### T4.2 `Input` / `TextArea` — the widget over the editable run — LANDED
+
+Landed as the `riode-widgets` crate. One shared `field` wrapper; `Input` pins
+`single_line`, `TextArea` leaves it off. Pass-throughs carry the run's own names
+(`s`, `lh`, `weight`, `color`, `caret_fill`, `selection_fill`, `max_chars`); the callback is
+`on_input`, relayed verbatim; `value` is initial-content-only — the run owns the string
+after mount. Defaults come from one `defaults.rs` (`ACCENT`, `FOCUS_RING_WIDTH`,
+`PLACEHOLDER_MUTED`) so the ring and the selection band cannot drift apart.
+
+Two deviations from the first plan entry, both earned:
+- **The placeholder is an overlay, not a swap — and the run is always mounted.** The plan
+  entry said "instead of", but a swapped-out run cannot take a press: the empty field's
+  pointer-down had nothing to focus. The run is the box's only flow child, always alive;
+  the placeholder is a dynamic-visibility absolute overlay that cannot take focus or
+  selection (no handlers, not selectable) — the invariant survives, the mechanism changed.
+- **Focus-within.** The router wrote the `focused` bit only on the focused leaf, which
+  carries no axes mask, so a wrapper's `if @focused` ring could never light. `set_focus`
+  now walks the ancestor chain on both transitions (the `update_hover` pattern), one write
+  path, dirty-mark on flip — proven in `focus_within_tests.rs`. An empty field's press takes
+  focus through a minimal `input/focus_request.rs` (a queued request drained at dispatch
+  end, resolving through the field's `ElementRef` to its first editable leaf).
 
 ```rust
 #[component]

@@ -59,6 +59,12 @@ impl ElementRef {
         self.runtime.borrow_mut().watch_geometry(node.packed());
     }
 
+    /// The bound node, if reconciliation has run. Engine-internal: the input
+    /// focus-request drain resolves queued handles through this.
+    pub(crate) fn node_id(&self) -> Option<NodeId> {
+        self.node.get()
+    }
+
     /// The runtime this handle reads from.
     pub fn runtime(&self) -> Rc<RefCell<ReactiveRuntime>> {
         Rc::clone(&self.runtime)

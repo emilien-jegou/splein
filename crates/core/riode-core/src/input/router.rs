@@ -280,6 +280,9 @@ impl PointerRouter {
             }
         }
 
+        // Queued focus requests resolve here, at the end of the dispatch that
+        // queued them: handlers run above, focus lands below, one frame.
+        handled |= super::focus_request::drain(arena, self);
         PointerOutcome {
             hovered: self
                 .chain

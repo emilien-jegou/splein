@@ -19,14 +19,14 @@ use std::rc::Rc;
 /// place one without building a leaf slot, and it makes the remount case honest — a rebuilt node
 /// carries whatever span was handed to *it*, exactly as the selection memory does.
 #[derive(Default)]
-struct Run {
+pub(super) struct Run {
     text: &'static str,
     span: RefCell<Option<ContentSpan>>,
     inline: bool,
 }
 
 impl Run {
-    fn new(text: &'static str, span: Option<ContentSpan>) -> Rc<Self> {
+    pub(super) fn new(text: &'static str, span: Option<ContentSpan>) -> Rc<Self> {
         Rc::new(Self {
             text,
             span: RefCell::new(span),
@@ -252,3 +252,7 @@ fn an_empty_document_copies_nothing() {
     router.root = Some(root);
     assert_eq!(router.clipboard_content_for(&arena), None);
 }
+
+// ── Focus-within: the wrapper box sees the focus owner inside it ─────────
+
+use super::super::dsl::axis::{AxisBits, Axes, FOCUSED};
