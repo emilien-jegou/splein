@@ -10,7 +10,7 @@ pub fn render_sidebar(icons: &AppIcons) -> Element {
         <g row w={261.0} h="fill">
             <g col w={260.0} h="fill" m=12>
                 <g col w="fill" gap=24>
-                    <g row w="fill" align_v="center" gap=10 mx=4>
+                    <g row w="fill" items="center" gap=10 mx=4>
                         <img src={icons.logo.clone()} w=24 h=24 />
                         <text s=18 weight=700 color={0x0A0A0A}>"Optype"</text>
                     </g>
@@ -36,7 +36,7 @@ pub fn render_sidebar(icons: &AppIcons) -> Element {
 
 fn icon_slot(child: Element) -> Element {
     view! {
-        <g w=18 h=18 align_v="center" align_h="center" ml=6>{child}</g>
+        <g w=18 h=18 items="center" justify="center" ml=6>{child}</g>
     }
     .into_element()
 }
@@ -53,7 +53,7 @@ fn nav_item(icons: &AppIcons, label: &'static str, count: &'static str, active: 
             } else {
                 Color::TRANSPARENT
             }}
-            align_v="center"
+            items="center"
             mx=4
         >
             {icon_slot(view! { <img src={icons.storage.clone()} w=16 h=16 /> }.into_element())}
@@ -74,7 +74,7 @@ fn nav_item_with_status(
 ) -> Element {
     let dot = dot.into();
     view! {
-        <g row w="fill" h=32 rounded=10 align_v="center" gap=10 mx=4>
+        <g row w="fill" h=32 rounded=10 items="center" gap=10 mx=4>
             {icon_slot(
                 view! {
                     <g
@@ -97,7 +97,7 @@ fn nav_item_with_status(
 
 fn nav_item_with_star(icons: &AppIcons, label: &'static str, count: &'static str) -> Element {
     view! {
-        <g row w="fill" h=32 rounded=10 align_v="center" gap=10 mx=4>
+        <g row w="fill" h=32 rounded=10 items="center" gap=10 mx=4>
             {icon_slot(view! { <img src={icons.star.clone()} w=15 h=15 /> }.into_element())}
             <text s=14 color={0x0A0A0A}>{label}</text>
             <g w="fill" />
@@ -109,7 +109,7 @@ fn nav_item_with_star(icons: &AppIcons, label: &'static str, count: &'static str
 
 fn folder_item(icons: &AppIcons, name: &'static str, count: &'static str) -> Element {
     view! {
-        <g row w="fill" h=32 rounded=10 align_v="center" gap=10 mx=4>
+        <g row w="fill" h=32 rounded=10 items="center" gap=10 mx=4>
             {icon_slot(view! { <img src={icons.folder.clone()} w=18 h=18 /> }.into_element())}
             <text s=14 color={0x0A0A0A}>{name}</text>
             <g w="fill" />
@@ -122,14 +122,14 @@ fn folder_item(icons: &AppIcons, name: &'static str, count: &'static str) -> Ele
 fn storage_card(icons: &AppIcons) -> Element {
     view! {
         <g col w="fill" gap=8 m=12>
-            <g row align_v="center" gap=6>
+            <g row items="center" gap=6>
                 <img src={icons.storage.clone()} w=15 h=15 />
                 <text s=13 weight=500 color={Color::BLACK}>"Local Storage"</text>
             </g>
             <g w="fill" h=6 rounded=999 fill={Color::hex_alpha(0x08090C, 0.06)}>
                 <g w={Size::percent(0.70)} h="fill" rounded=999 fill={0x4F4F4F} />
             </g>
-            <g row w="fill" align_v="center">
+            <g row w="fill" items="center">
                 <text s=10 color={0x737373}>"15MB used of 2048MB"</text>
                 <g w="fill" />
                 <text s=10 weight=500 color={0x1019EC}>"Clear"</text>

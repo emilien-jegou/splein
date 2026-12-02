@@ -48,7 +48,7 @@ fn DialogBody(input: Rc<InputController>, hits: Signal<u32>, close: Rc<dyn Fn()>
             opaque={true}
             on_dismiss={dismiss}
         >
-            <g row w="fill" gap=10 align_v="center" fill={SURFACE} p=10>
+            <g row w="fill" gap=10 items="center" fill={SURFACE} p=10>
                 <DialogChip input={input.clone()} name="dialog-a" label="Inside A" hits={hits.clone()} />
                 <DialogChip input={input.clone()} name="dialog-b" label="Inside B" hits={hits.clone()} />
                 <text s=12 color={BODY}>
@@ -98,7 +98,7 @@ pub fn DialogRow(input: Rc<InputController>) -> impl IntoElement {
                 <Eyebrow label="SCOPE" />
             </g>
             <g col w="fill" h="fill" p=14 gap=8 fill={SURFACE}>
-                <g row gap=12 align_v="center">
+                <g row gap=12 items="center">
                     <Focusable
                         input={input.clone()}
                         name="dialog-open"

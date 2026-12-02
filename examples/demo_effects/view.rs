@@ -139,11 +139,11 @@ pub fn build_ui() -> impl IntoElement {
             fill=0x11111B
             p={28.0}
             gap={24.0}
-            align_v="center"
-            align_h="center"
+            items="center"
+            justify="center"
         >
             // Header
-            <g col align_v="center" gap={6.0}>
+            <g col items="center" gap={6.0}>
                 <text s={24.0} weight={700} color={Color::WHITE}>
                     "Shader-Level Post-Processing & Blending"
                 </text>
@@ -153,7 +153,7 @@ pub fn build_ui() -> impl IntoElement {
             </g>
 
             // Row of Cards
-            <g row gap={28.0} align_v="center" align_h="center">
+            <g row gap={28.0} items="center" justify="center">
 
                 // Card 1: Subtree Chain applied directly to the container
                 // Declared: Blue background + White text
@@ -166,8 +166,8 @@ pub fn build_ui() -> impl IntoElement {
                     fill=0x0000FF // Pure Blue
                     invert_glow=()                   // Inverts to Pure Yellow
                     p={20.0}
-                    align_v="center"
-                    align_h="space_between"
+                    items="center"
+                    justify="space_between"
                 >
                     <text s={12.0} weight={600} color={Color::WHITE}>
                         "POST-EFFECT"
@@ -189,8 +189,8 @@ pub fn build_ui() -> impl IntoElement {
                     fill=0x831843 // Berry pink surface
                     gold_border=() // 4px Gold inner border contouring squircle
                     p={20.0}
-                    align_v="center"
-                    align_h="space_between"
+                    items="center"
+                    justify="space_between"
                 >
                     <text s={12.0} weight={600} color={0xCDD6F4}>
                         "SURFACE + OVERLAY"
@@ -212,8 +212,8 @@ pub fn build_ui() -> impl IntoElement {
                     fill=0x064E3B // Emerald green
                     blend={BlendMode::Screen}
                     p={20.0}
-                    align_v="center"
-                    align_h="space_between"
+                    items="center"
+                    justify="space_between"
                 >
                     <text s={12.0} weight={600} color={0xA6E3A1}>
                         "SUBTREE BLEND"

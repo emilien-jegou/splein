@@ -21,8 +21,8 @@ fn hello_text(active: Signal<bool>) -> impl IntoElement {
                         h={96.0}
                         squircle=999.0
                         fill=0x0000FF
-                        align_v="center"
-                        align_h="center"
+                        items="center"
+                        justify="center"
                     >
                         <text
                             @active={active.clone()}
@@ -53,8 +53,8 @@ fn compile_only_probes(active: Signal<bool>) {
                 p="2px"
                 z="3"
                 col
-                align_v="stretch"
-                align_h="space-between"
+                items="stretch"
+                justify="space-between"
                 flow_wrap="wrap"
                 anchor="center"
                 hit_test="opaque"
@@ -116,8 +116,8 @@ pub fn build_ui() -> GroupElement {
             w="fill"
             h="fill"
             fill=0xFFFFFF
-            align_v="center"
-            align_h="center"
+            items="center"
+            justify="center"
         >
             <g
                 col
@@ -125,8 +125,8 @@ pub fn build_ui() -> GroupElement {
                 h="fill"
                 my={41.0}
                 fill=0xCA6D60
-                align_v="center"
-                align_h="center"
+                items="center"
+                justify="center"
             >
                 <g
                     col
@@ -134,8 +134,8 @@ pub fn build_ui() -> GroupElement {
                     h={204.0}
                     fill=0x336133
                     gap={16.0}
-                    align_v="center"
-                    align_h="center"
+                    items="center"
+                    justify="center"
                 >
                     {hello_text(active)}
                     <g w={116.0} h={45.0} fill=0xFFFFFF>
@@ -152,8 +152,8 @@ pub fn build_ui() -> GroupElement {
                         w={140.0}
                         h={144.0}
                         fill=0xFF00FF
-                        align_v="center"
-                        align_h="center"
+                        items="center"
+                        justify="center"
                     >
                         <text
                             s={12.0}
@@ -260,8 +260,8 @@ fn conditional_visibility_compile_probe() {
             if @level == 3 {
                 m={5.0}
                 p={6.0}
-                align_v="center"
-                align_h="center"
+                items="center"
+                justify="center"
                 clip=true
                 absolute=true
                 anchor="center"
@@ -276,8 +276,8 @@ fn conditional_visibility_compile_probe() {
             if @level > 1 {
                 mx=8
                 py=4
-                align_h="end"
-                align_v="start"
+                justify="end"
+                items="start"
                 gap=10
                 gap_x=3
                 gap_y=2

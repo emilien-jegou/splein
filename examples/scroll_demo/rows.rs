@@ -103,7 +103,7 @@ pub fn FocusRow(input: Rc<riode::riode_input::InputController>) -> impl IntoElem
                 <Eyebrow label="KEYBOARD" />
             </g>
             <g col w="fill" h="fill" p=18 gap=10 fill={SURFACE}>
-                <g row gap=12 align_v="center">
+                <g row gap=12 items="center">
                     <FocusChip input={input.clone()} name="chip-a" label="Tab 1" hits={hits.clone()} />
                     <FocusChip input={input.clone()} name="chip-b" label="Tab 2" hits={hits.clone()} />
                     <FocusChip input={input.clone()} name="chip-c" label="Tab 3" hits={hits.clone()} />

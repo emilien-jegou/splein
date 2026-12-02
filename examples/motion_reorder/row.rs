@@ -21,7 +21,7 @@ fn row_content(index: usize, label: String) -> Element {
                 rounded=14
                 fill={VERCEL_PILL}
                 after_children={Stroke::new(1.0, hairline_dark())}
-                align_v="center"
+                items="center"
                 gap=24
                 mx=2
             >

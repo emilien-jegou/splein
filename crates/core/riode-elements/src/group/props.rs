@@ -138,8 +138,8 @@ group_props_methods! {
         absolute : bool => |b: GroupElement, v| b.absolute(v);
         aspect_ratio : Option<f32> => |b: GroupElement, v| b.aspect_ratio(v);
         anchor : Anchor => |b: GroupElement, v| b.anchor(v);
-        align_h : PhysAlign => |b: GroupElement, v| b.align_h(v);
-        align_v : PhysAlign => |b: GroupElement, v| b.align_v(v);
+        justify : PhysAlign => |b: GroupElement, v| b.justify(v);
+        items : PhysAlign => |b: GroupElement, v| b.items(v);
         align : PhysAlign => |b: GroupElement, v| b.align(v);
         gap : f32 => |b: GroupElement, v| b.gap(v);
         gap_x : f32 => |b: GroupElement, v| b.gap_x(v);

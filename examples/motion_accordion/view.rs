@@ -156,7 +156,7 @@ fn Header(
             row
             w="fill"
             h={HEADER}
-            align_v="center"
+            items="center"
             mx=20
             gap=12
             on:click={{
@@ -201,7 +201,7 @@ fn PanelBody(index: usize, copy: &'static str, is_open: Computed<bool>) -> impl 
             // Centre on the main axis, which for a column is vertical. This is what gives the
             // box's travel something to reveal: the copy is uncovered from both edges at once
             // instead of sitting under the header with the whole lower half of the panel to fill.
-            align_h="center"
+            justify="center"
             mx=20
             mb={BODY_PAD}
             opacity={reveal}
@@ -227,7 +227,7 @@ fn Chevron(degrees: Computed<f32>) -> impl IntoElement {
             .multiply(&Transform::from_translation(-9.0, -9.0))
     });
     view! {
-        <g w=18 h=18 align_v="center" align_h="center" transform={rotation}>
+        <g w=18 h=18 items="center" justify="center" transform={rotation}>
             <text s=13 weight=700 color={MUTED}>"^"</text>
         </g>
     }

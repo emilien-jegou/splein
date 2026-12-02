@@ -7,8 +7,8 @@ pub trait GroupShorthands: Sized {
     fn col(self) -> Self;
     fn row(self) -> Self;
     fn align(self, a: impl Into<PhysAlign>) -> Self;
-    fn align_h(self, a: impl Into<PhysAlign>) -> Self;
-    fn align_v(self, a: impl Into<PhysAlign>) -> Self;
+    fn justify(self, a: impl Into<PhysAlign>) -> Self;
+    fn items(self, a: impl Into<PhysAlign>) -> Self;
     fn gap(self, px: impl riode_core::dsl::prop::Px) -> Self;
     fn gap_x(self, px: impl riode_core::dsl::prop::Px) -> Self;
     fn gap_y(self, px: impl riode_core::dsl::prop::Px) -> Self;
@@ -41,7 +41,7 @@ impl GroupElement {
         });
         self
     }
-    pub fn align_h_when(
+    pub fn justify_when(
         mut self,
         condition: impl Fn() -> bool + 'static,
         alignment: impl Into<PhysAlign>,
@@ -52,7 +52,7 @@ impl GroupElement {
         });
         self
     }
-    pub fn align_v_when(
+    pub fn items_when(
         mut self,
         condition: impl Fn() -> bool + 'static,
         alignment: impl Into<PhysAlign>,
@@ -265,27 +265,18 @@ impl GroupElement {
         self.layout.direction = Direction::Horizontal;
         self
     }
-    pub fn align_h(mut self, a: impl Into<PhysAlign>) -> Self {
+    pub fn justify(mut self, a: impl Into<PhysAlign>) -> Self {
         self.layout.distribution = a.into().as_distribution();
         self
     }
-    pub fn align_v(mut self, a: impl Into<PhysAlign>) -> Self {
+    pub fn items(mut self, a: impl Into<PhysAlign>) -> Self {
         self.layout.alignment = a.into().as_alignment();
         self
     }
+    /// CSS's `place-content` word: `justify` + `items` in one.
     pub fn align(self, a: impl Into<PhysAlign>) -> Self {
         let val: PhysAlign = a.into();
-        self.align_h(val).align_v(val)
-    }
-    /// CSS's `justify-content` word: the main-axis distribution (T2.1).
-    pub fn justify(self, a: impl Into<PhysAlign>) -> Self {
-        let val: PhysAlign = a.into();
-        self.align_h(val)
-    }
-    /// CSS's `align-items` word: the cross-axis alignment (T2.1).
-    pub fn items(self, a: impl Into<PhysAlign>) -> Self {
-        let val: PhysAlign = a.into();
-        self.align_v(val)
+        self.justify(val).items(val)
     }
     /// CSS's `place-content` word: `align` + `justify` in one (T2.1).
     pub fn place(self, a: impl Into<PhysAlign>) -> Self {
@@ -398,11 +389,11 @@ impl GroupShorthands for GroupElement {
     fn row(self) -> Self {
         self.row()
     }
-    fn align_h(self, a: impl Into<PhysAlign>) -> Self {
-        self.align_h(a)
+    fn justify(self, a: impl Into<PhysAlign>) -> Self {
+        self.justify(a)
     }
-    fn align_v(self, a: impl Into<PhysAlign>) -> Self {
-        self.align_v(a)
+    fn items(self, a: impl Into<PhysAlign>) -> Self {
+        self.items(a)
     }
     fn align(self, a: impl Into<PhysAlign>) -> Self {
         self.align(a)

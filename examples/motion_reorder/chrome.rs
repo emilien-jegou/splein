@@ -54,7 +54,7 @@ pub fn VercelStat(label: &'static str, value: &'static str) -> impl IntoElement 
 #[component]
 pub fn VercelStrip(left: Element, right: Element) -> impl IntoElement {
     view! {
-        <g row w="fill" h=52 align_v="center" mx=20>
+        <g row w="fill" h=52 items="center" mx=20>
             {left}
             <g w="fill" />
             {right}

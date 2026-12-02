@@ -67,8 +67,8 @@ macro_rules! phys_align_prop {
 }
 
 phys_align_prop!(align, __riode_group_align_prop, "align");
-phys_align_prop!(align_h, __riode_group_align_h_prop, "align_h");
-phys_align_prop!(align_v, __riode_group_align_v_prop, "align_v");
+phys_align_prop!(justify, __riode_group_justify_prop, "justify");
+phys_align_prop!(items, __riode_group_items_prop, "items");
 
 enum_prop!(
     anchor,

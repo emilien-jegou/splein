@@ -25,8 +25,8 @@ pub fn build_ui() -> impl IntoElement {
             w="fill"
             h="fill"
             fill=0x101014
-            align_v="center"
-            align_h="center"
+            items="center"
+            justify="center"
             gap=12.0
         >
             <text s={15.0} color={Color::WHITE}>"third-party <video> tag — letterboxed by its own Primitive"</text>

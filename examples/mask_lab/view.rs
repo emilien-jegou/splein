@@ -48,7 +48,7 @@ fn intersect_band_mask() -> Mask {
 #[component]
 fn MaskCard(label: &'static str, note: &'static str, tint: u32, coverage: Mask) -> impl IntoElement {
     view! {
-        <g col gap=14 align_v="center">
+        <g col gap=14 items="center">
             <g
                 w={CARD}
                 h={HEIGHT}
@@ -65,14 +65,14 @@ fn MaskCard(label: &'static str, note: &'static str, tint: u32, coverage: Mask) 
 #[component(name = "mask_lab::Page")]
 pub fn Page() -> impl IntoElement {
     view! {
-        <g col w="fill" h="fill" fill={HOT_BG} align_v="center" align_h="center" gap=40>
-            <g col gap=6 align_h="center">
+        <g col w="fill" h="fill" fill={HOT_BG} items="center" justify="center" gap=40>
+            <g col gap=6 justify="center">
                 <text s=30.0 weight=700 color={INK}>{"Masks"}</text>
                 <text s=15.0 weight=400 color={MUTED}>
                     {"One tile, five coverages: a mask multiplies alpha, so it cuts a node instead of tinting it."}
                 </text>
             </g>
-            <g row gap=34 align_v="start" align_h="center">
+            <g row gap=34 items="start" justify="center">
                 <MaskCard label="ellipse" note="inscribed, hard edge" tint={0xE8543F} coverage={ellipse_mask()} />
                 <MaskCard label="feathered" note="18 px ramp" tint={0xF0A03C} coverage={feathered_mask()} />
                 <MaskCard label="subtract" note="a band cut out" tint={0x4E9E6B} coverage={cut_band_mask()} />

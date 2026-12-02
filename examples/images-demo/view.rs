@@ -11,8 +11,8 @@ pub fn Page() -> GroupElement {
             col
             w="fill"
             h="fill"
-            align_v="center"
-            align_h="start"
+            items="center"
+            justify="start"
         >
             // Scales responsively to fill the width while preserving aspect ratio:
             <img
@@ -31,8 +31,8 @@ pub fn Page() -> GroupElement {
                 py=10.0
                 squircle=16.0
                 fill="#18181BCC"
-                align_v="center"
-                align_h="center"
+                items="center"
+                justify="center"
             >
                 <svg src="assets/Hugeicons1stBracketCircle.svg" />
                 <svg src="assets/Hugeicons3dRotate.svg" />

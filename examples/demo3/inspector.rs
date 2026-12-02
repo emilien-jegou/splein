@@ -10,10 +10,10 @@ pub fn render_inspector(icons: &AppIcons) -> Element {
         <g row w={361.0} h="fill">
             <g w={1.0} h="fill" fill={Color::hex_alpha(0x08090C, 0.06)} />
             <g col w={360.0} h="fill" fill={0xFCFCFC}>
-                <g row w="fill" align_v="center" mx=16 mt=16>
+                <g row w="fill" items="center" mx=16 mt=16>
                     <text s={16.0} weight={500u16} color={0x0A0A0A}>"Universal Sans"</text>
                     <g w="fill" />
-                    <g row h={24.0} rounded={6.0} fill={0xE9FFEB} align_v="center" gap={6.0}>
+                    <g row h={24.0} rounded={6.0} fill={0xE9FFEB} items="center" gap={6.0}>
                         <g
                             w={6.0}
                             h={6.0}
@@ -78,7 +78,7 @@ pub fn render_inspector(icons: &AppIcons) -> Element {
 
 fn tab(label: &'static str, active: bool) -> Element {
     view! {
-        <g w="fill" h="fill" align_v="center" align_h="center">
+        <g w="fill" h="fill" items="center" justify="center">
             <text
                 s={13.0}
                 weight={if active { 500u16 } else { 400u16 }}
@@ -95,7 +95,7 @@ fn tab(label: &'static str, active: bool) -> Element {
 
 fn key_value(key: &'static str, val: &'static str, icon: Option<&ImageSource>) -> Element {
     view! {
-        <g row w="fill" align_v="center">
+        <g row w="fill" items="center">
             <g w={74.0}>
                 <text s={13.0} color={Color::BLACK}>{key}</text>
             </g>
@@ -119,7 +119,7 @@ fn metric_tile(label: &'static str, val: &'static str) -> Element {
             h={32.0}
             rounded={8.0}
             fill={Color::hex_alpha(0x08090C, 0.03)}
-            align_v="center"
+            items="center"
             mx={8.0}
         >
             <text s={12.0} color={0x525252}>{label}</text>

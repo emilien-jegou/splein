@@ -25,7 +25,7 @@ pub fn render_floating_hud() -> Element {
             mb={12.0}
             is_overlay=true
             z=100
-            align_v="center"
+            items="center"
             gap={10.0}
         >
             <g
@@ -34,7 +34,7 @@ pub fn render_floating_hud() -> Element {
                 h={36.0}
                 rounded=999
                 after_children={Stroke::new(1.0, Color::white_alpha(0.15))}
-                align_v="center"
+                items="center"
                 mx=6
             >
                 <g ml={10.0}><text s={13.0} color={Color::WHITE}>
@@ -49,7 +49,7 @@ pub fn render_floating_hud() -> Element {
                 h={36.0}
                 rounded=999
                 fill={Color::white_alpha(0.10)}
-                align_v="center"
+                items="center"
                 gap={8.0}
             >
                 <g ml={8.0}><text s={10.0} weight={700u16} color={0x999999}>"W"</text></g>
@@ -59,7 +59,7 @@ pub fn render_floating_hud() -> Element {
             {hud_stepper("A/A", "1.2")}
             {hud_stepper("VA", "0px")}
             <g w={1.0} h={16.0} fill={Color::white_alpha(0.15)} />
-            <g row align_v="center" gap={4.0}>
+            <g row items="center" gap={4.0}>
                 {hud_button("I")}
                 {hud_button("AA")}
                 {hud_button("U")}
@@ -76,7 +76,7 @@ fn hud_stepper(label: &'static str, val: &'static str) -> Element {
             h={36.0}
             rounded=999
             fill={Color::white_alpha(0.10)}
-            align_v="center"
+            items="center"
             gap={4.0}
             mx={8.0}
         >
@@ -91,7 +91,7 @@ fn hud_stepper(label: &'static str, val: &'static str) -> Element {
 
 fn hud_button(label: &'static str) -> Element {
     view! {
-        <g w={28.0} h={28.0} rounded=999 align_v="center" align_h="center">
+        <g w={28.0} h={28.0} rounded=999 items="center" justify="center">
             <text s={12.0} color={Color::white_alpha(0.70)}>{label}</text>
         </g>
     }

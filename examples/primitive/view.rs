@@ -12,8 +12,8 @@ pub fn Page() -> impl IntoElement {
             w="fill"
             h="fill"
             col
-            align_v="center"
-            align_h="center"
+            items="center"
+            justify="center"
         >
             <hello name="John" birth_date="00-00-1990" />
             <hello name="John" birth_date="28yo" />

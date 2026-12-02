@@ -70,7 +70,7 @@ pub fn Stat(label: &'static str, value: &'static str) -> impl IntoElement {
 #[component]
 pub fn Strip(left: Element, right: Element) -> impl IntoElement {
     view! {
-        <g row w="fill" h=52 align_v="center" mx=20>
+        <g row w="fill" h=52 items="center" mx=20>
             {left}
             <g w="fill" />
             {right}
@@ -91,7 +91,7 @@ pub fn Arena(children: Vec<Element>) -> impl IntoElement {
             fill={CHIP}
             after_children={Stroke::new(1.0, Color::white_alpha(0.08))}
         >
-            <g col w="fill" h="fill" m=16 align_v="center">
+            <g col w="fill" h="fill" m=16 items="center">
                 {children}
             </g>
         </g>
@@ -109,9 +109,9 @@ pub fn StatusChip(children: Vec<Element>) -> impl IntoElement {
             rounded=999
             fill={CHIP}
             after_children={Stroke::new(1.0, Color::white_alpha(0.15))}
-            align_v="center"
+            items="center"
         >
-            <g h="fill" align_v="center" mx=12>{children}</g>
+            <g h="fill" items="center" mx=12>{children}</g>
         </g>
     }
 }
