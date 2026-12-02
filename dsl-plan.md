@@ -3445,3 +3445,42 @@ prototype; T6.7 and T6.8 are independent of each other, both after the
 spine. Nothing in Tier 6 reuses the `__when_*` machinery (deleted in T5.9)
 or the fixed vocabulary tables (deleted in T6.2/T6.8) — the deletions are
 part of the acceptance, not cleanup after.
+
+---
+
+## 16. Animation roadmap — merged from `animation-roadmap.md` (deleted; this section is its home)
+
+The execution view of `animation-desired.md` §10. One line per front, verdict-style; the
+ordering rule that survives the merge is: **macros and props first, then gates, then the
+cursor, then presence and scroll — everything else is sugar over those.**
+
+### 16.1 Front status
+
+| Front | State |
+| :--- | :--- |
+| Phases 0–4 (macro layer, props contract, gates, cursor, presence, scroll) | SHIPPED |
+| Phase 5 sugar (`enter=`, `MotionConfig`, `use_layout`, `layout_id`, `use_observer`, dev-console scrubber) | SHIPPED — `dsl/observer.rs`, `dsl/layout_id.rs`, `dev/scrubber.rs` |
+| Build-time paint grammars (`fill=`, `shadow=`, `outline=`, gradients) | SHIPPED — see T5.2 |
+| Timeline position grammar (§1.5), stagger (§1.6) | SHIPPED — `anim/position.rs`, `anim/stagger.rs`; the grid stagger form stays parked |
+| Conflict resolution / history shape | RESOLVED; one linear chain, `dev` at the tip |
+
+### 16.2 Open tasks this section carries (priority in order)
+
+| Task | Kind | Priority | Status |
+| :--- | :--- | :--- | :--- |
+| **A1** `SplitText` (`split=` + `mask=`) | the one new paint-stage piece | P1 — the only Phase 5 remainder | open |
+| **A2** `text_shadow=` blur stage | = T1.18's open half | P1 — blocked on the visual pass | half |
+| **A3** transition followers beyond x/y (width/transform/paint markers, text-side `transition=`) | §2.3/§7.3 follow-up; `ScalarTrack` is scalar today | P2 | open |
+| **A4** timeline keyframes, `Ease::curve`, repeat-on-timeline, instant-transition scope | §7.1/§1.x remainder | P2 | open |
+| **A5** `Scrub::smooth` | GSAP `scrub: <seconds>` shape; direct seek only today | P3 | parked |
+| **A6** Variants / named states | §2.5–2.7; sketch only, rework expected | P3 | parked |
+| **A7** Drag snap/inertia | §3.1 | P3 | parked |
+| **A8** Reorder (`on:reorder`) | §3.7; mine Motion's reorder tests before designing | P3 | parked |
+| **A9** MorphSVG / DrawSVG / MotionPath | §9.7; behind a first-class vector element | P3 | parked |
+| **A10** Filter chains (`filter=`) | §9.6; ships when a second member exists | P3 | parked |
+
+### 16.3 Test baselines as recorded at merge time
+
+core 141+, elements 104+, primitives 50 (+grammar probes), schema 3, devtools 9, a11y 4,
+widgets 9. Pre-existing failures carried, not ours: 5 × `flex_layout_probe`, 2 × anim
+(clock/timeline float asserts).
