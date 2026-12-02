@@ -144,7 +144,7 @@ Nothing here adds a prop. Each is a case where the engine accepts something and 
 something other than what it says, which is the only failure mode a UI DSL cannot
 afford: it costs a debugging session and produces no error.
 
-#### T0.1 A colour literal must not drop its alpha
+#### T0.1 A colour literal must not drop its alpha — LANDED
 
 ```rust
 #[component]
@@ -176,7 +176,7 @@ takes no braces** (`w=240`, not `w=240` — `examples/` already writes it this w
 are for expressions), and **the guide teaches the string form only**, because a string is
 the one spelling that can also carry a named colour and a gradient (T5.2).
 
-#### T0.2 `Shadow::from("0 4px 12px …")` must strip units
+#### T0.2 `Shadow::from("0 4px 12px …")` must strip units — LANDED
 
 ```rust
 #[component]
@@ -216,7 +216,7 @@ that example no longer compiles and is kept only as the record of why the item e
 What remains of this item is only the string grammar half, which belongs to **T5.2**
 (`fill="linear-gradient(90deg, #101014, #1C1C22)"`) and waits there.
 
-#### T0.4 Spacing: zero means "unset", and declaration order decides
+#### T0.4 Spacing: zero means "unset", and declaration order decides — LANDED
 
 ```rust
 #[component]
@@ -241,7 +241,7 @@ one-argument form is already CSS: `p="10 20"` is top/bottom then left/right, up 
 values, parsed at compile time (`value_parser/layout.rs`) — that grammar is the precedent
 T5.2 reuses for `gap` and `stroke`.
 
-#### T0.5 `fill` and `surface` are the same slot: there must be one of them
+#### T0.5 `fill` and `surface` are the same slot: there must be one of them — LANDED
 
 ```rust
 #[component]
@@ -334,7 +334,7 @@ loses `Placeholder`, and stops being the home of a paint decision. T1.9 is two l
 the paint walk; T5.4 names the two axes with CSS's own two props (`display`, `position`).
 No `hidden`, no `placeholder`, no third value anywhere.
 
-#### T0.7 `w={320}` is a desire, not a floor
+#### T0.7 `w={320}` is a desire, not a floor — LANDED
 
 ```rust
 #[component]
@@ -382,7 +382,7 @@ work: **fonts are loaded at runtime** (`load_font_file` returns `io::Result`), s
 font file is a loggable result, never a compile error. `src=` is the only build-time
 resolution in the DSL.
 
-#### T0.9 `scrollable` alone scrolls nothing
+#### T0.9 `scrollable` alone scrolls nothing — LANDED
 
 ```rust
 #[component]
@@ -420,7 +420,7 @@ compiler already performs. One item is the exception to "nothing you write chang
 makes `visible` mean paint, so a view using it as `display: none` gains a gap — two sites
 in `examples/`, and it is the only reason this tier needs a release note.
 
-#### T1.1 `shrink={0}` — a child that refuses to give way
+#### T1.1 `shrink={0}` — a child that refuses to give way — LANDED
 
 ```rust
 #[component]
@@ -443,7 +443,7 @@ pushes it into `MainAxisItems` — only the prop, the schema row and the setter 
 missing. Without it, the only way to protect a width is to take the box out of the row.
 **Breaking** no.
 
-#### T1.2 `grow={n}` — weights instead of an equal split
+#### T1.2 `grow={n}` — weights instead of an equal split — LANDED
 
 ```rust
 #[component]
@@ -462,7 +462,7 @@ fn SplitPane() -> impl IntoElement {
 child gets exactly the same share, so a 70/30 pane is impossible. Weighted split with
 `fill` = weight 1 keeps today's behaviour byte-for-byte. **Breaking** no.
 
-#### T1.3 `min_w` / `max_w` / `min_h` / `max_h` — a capped column that still shrinks
+#### T1.3 `min_w` / `max_w` / `min_h` / `max_h` — a capped column that still shrinks — LANDED
 
 ```rust
 #[component]
@@ -490,7 +490,7 @@ for numbers only, so `min_w={sig}` **cannot type-check**; the item's original
 `Signal<f32>`/`Computed<f32>` (T1.19). Static bounds are props; live bounds are one
 `Sizing` value.
 
-#### T1.4 `ls` — letter-spacing
+#### T1.4 `ls` — letter-spacing — LANDED
 
 ```rust
 #[component]
@@ -551,7 +551,7 @@ utility *class* names, invented because CSS has no prop-per-utility authoring su
 This DSL already has one prop per axis, so a prefix adds a parsing convention to save no
 keystrokes. Use the axe names.
 
-#### T1.6 `tint=` — a picture that takes the theme colour
+#### T1.6 `tint=` — a picture that takes the theme colour — LANDED
 
 ```rust
 #[component]
@@ -572,7 +572,7 @@ it. This is the difference between "icons are files in one colour" and "icons ar
 content". A multiply tint suits a white-on-transparent icon; anything else wants an
 alpha-as-coverage mode, which is the second half of the same work. **Breaking** no.
 
-#### T1.7 Leaf `rounded` / `shape` / `clip` / `opacity` — an avatar can be a circle
+#### T1.7 Leaf `rounded` / `shape` / `clip` / `opacity` — an avatar can be a circle — LANDED
 
 ```rust
 #[component]
@@ -597,7 +597,7 @@ because they are one omission: a leaf's paint is as capable as a box's *minus* w
 subtree, and none of these do. **Cost** `LeafProps` fields, `apply_leaf_style`, and a
 rounded clip on the leaf's paint; the group path already does all four. **Breaking** no.
 
-#### T1.8 `outline=` — a ring that grows outward
+#### T1.8 `outline=` — a ring that grows outward — LANDED
 
 ```rust
 #[component]
@@ -641,7 +641,7 @@ centre case, which has no shorthand. **Breaking** no. **Lands in** `riode-primit
 (re-export `OutsetStroke`, one named prop `#[prop(name = outline, order = 900)]` →
 `after_children`), `elements` (grammar), zero core.
 
-#### T1.9 `visible` means visible: one cull, no new state
+#### T1.9 `visible` means visible: one cull, no new state — LANDED
 
 ```rust
 #[component]
@@ -704,7 +704,7 @@ everything drawn in it. A subtree that should stop existing, state and all, is s
 becomes `display="none"`. Nothing loses state either way, and the compiler cannot warn,
 because both spellings stay valid — so this one needs a release note, not a deprecation.
 
-#### T1.10 Leaves honour `x` / `y`
+#### T1.10 Leaves honour `x` / `y` — LANDED
 
 ```rust
 #[component]
@@ -723,7 +723,7 @@ leaf they only flip `absolute` and the offset is dropped. Either honour them as 
 paint-time translate like `<g>`, or reject them at compile time. Honouring is the
 smaller surprise. **Breaking** no (today's behaviour is a no-op).
 
-#### T1.11 `.fullscreen()` and `.visible()`
+#### T1.11 `.fullscreen()` and `.visible()` — LANDED
 
 ```rust
 fn main() {
@@ -740,7 +740,7 @@ fn main() {
 methods. (The item's premise — "`pub(crate)` fields, unreachable, a kiosk build forks
 the crate" — described the pre-landing tree.) **Breaking** no.
 
-#### T1.12 `use_clipboard()` — copy without a selection
+#### T1.12 `use_clipboard()` — copy without a selection — LANDED
 
 ```rust
 #[component]
@@ -760,7 +760,7 @@ fn InviteLink() -> impl IntoElement {
 hook is the better route anyway, since clipboard access has nothing to do with input
 policy. **Breaking** no.
 
-#### T1.13 `use_window_size()` — a layout that knows how wide it is
+#### T1.13 `use_window_size()` — a layout that knows how wide it is — LANDED
 
 ```rust
 #[component]
@@ -786,7 +786,7 @@ say 1 px is not 1 physical pixel, which is the answer to "are pixels logical or 
 they are logical, and this is the ratio), and `safe` is the inset band a notched phone
 reserves. One struct, one signal, one hook. **Breaking** no.
 
-#### T1.14 `use_reduced_motion()` — respect the platform setting
+#### T1.14 `use_reduced_motion()` — respect the platform setting — LANDED
 
 ```rust
 #[component]
@@ -847,7 +847,7 @@ and it wants the manifest work in §11.7 (component properties) underneath it. A
 built now would be replaced by that, so the plan's job is to say "inject a struct through
 `Provider` and stop" and to leave the word *theme* out of the DSL until then.
 
-#### T1.16 Two lints that catch silent layout mistakes
+#### T1.16 Two lints that catch silent layout mistakes — HALF (lint 2 shipped; lint 1 deferred)
 
 ```rust
 #[component]
@@ -868,7 +868,7 @@ and rule 8 forbids the compile-error form, so the `absolute` lint stays deferred
 setter-audit half of this item **shipped** (`tests/conditional_setters_probe.rs`).
 **Breaking** no.
 
-#### T1.17 `clip_x` / `clip_y` — one axis, not both
+#### T1.17 `clip_x` / `clip_y` — one axis, not both — LANDED
 
 ```rust
 #[component]
@@ -885,7 +885,7 @@ fn Marquee() -> impl IntoElement {
 wants a drop shadow to escape vertically cannot be written. Two booleans in `NodeStyle`
 plus the clip command carrying a mask instead of a rect. **Breaking** no.
 
-#### T1.18 `text_shadow=`
+#### T1.18 `text_shadow=` — plumbing landed; blur stage open pending visual pass
 
 ```rust
 #[component]
@@ -908,7 +908,7 @@ Note the string is the *same* string `shadow=` takes, which is the point: one gr
 one concept, whether the silhouette is a box or a glyph run. If only one of the two ends up
 with a string spelling, the pair is worse than neither.
 
-#### T1.19 `w=clamp(280, "fill", 600)` — bounds are a value, not a grammar
+#### T1.19 `w=clamp(280, "fill", 600)` — bounds are a value, not a grammar — LANDED
 
 ```rust
 #[component]
@@ -1078,7 +1078,7 @@ ceremony), and `reveal` walks it from the ref:
 // escape hatch for a chain context cannot see.
 ```
 
-#### T1.21 `blur={8}` — a frosted pane without naming a pass
+#### T1.21 `blur={8}` — a frosted pane without naming a pass — LANDED
 
 ```rust
 #[component]
@@ -1215,7 +1215,7 @@ text alignment only, and a box uses `justify`/`items`/`place`.
 grammar, and the deletion of `PhysAlign` and its two mapping functions. **Breaking** yes, by
 design — and it is the only item in this tier that removes a name.
 
-#### T2.2 `gap=` takes two values — and the axis names stop lying
+#### T2.2 `gap=` takes two values — and the axis names stop lying — LANDED
 
 ```rust
 #[component]
@@ -1259,7 +1259,7 @@ and the attribute name teaches the opposite. `layer="overlay"` says what it does
 the same prop T3.2 needs for a box anchored to the window — one vocabulary for one concept
 instead of `is_overlay` here and `layer` there. **Breaking** no (alias).
 
-#### T2.4 `w="fill-min"` — `fold` inside the size grammar
+#### T2.4 `w="fill-min"` — `fold` inside the size grammar — LANDED
 
 ```rust
 #[component]
@@ -1290,7 +1290,7 @@ learn. Each is only worth it if the ergonomic return is large, which is why ther
 of them and not fifteen — and why two of the five (T3.4, T3.5) are *reuses* of a mechanism
 the solver already runs rather than new machinery.
 
-#### T3.1 `@hovered` / `@pressed` / `@focused` — state without a handler
+#### T3.1 `@hovered` / `@pressed` / `@focused` — state without a handler — LANDED
 
 ```rust
 #[component]
@@ -1374,7 +1374,7 @@ all four units while it is being written — `vw`, `vh`, `vmin`, `vmax` — beca
 one `min()` over two numbers already resolved, and "a square that fits the window" is the
 one layout the other three cannot say.
 
-#### T3.4 `disabled` — a state, not a convention
+#### T3.4 `disabled` — a state, not a convention — LANDED
 
 ```rust
 #[component]
@@ -1473,7 +1473,7 @@ Bigger surface, real code paths, and each one is only worth building once the ti
 is in place: a grid is not much use before `min_w`, and an input widget is not much use
 before `@focused`.
 
-#### T4.1 Inline `<svg>` markup
+#### T4.1 Inline `<svg>` markup — LANDED
 
 ```rust
 #[component]
@@ -1572,7 +1572,7 @@ from the text path, and `on_input` (not `on_change`) is the existing callback na
 reads `on_change`. Two names for one callback is a T0.5 violation, so: **keep `on_input`,
 do not add `on_change`.**
 
-#### T4.3 `cols=` — the flow with a column count
+#### T4.3 `cols=` — the flow with a column count — LANDED
 
 ```rust
 #[component]
@@ -1854,7 +1854,7 @@ separate element (`<layer>` — a box whose children are stages, or `.surface(ch
 Rust builder call for the rare case). `<g>` then has one prop per visible thing and no
 forwarding slot, which is the whole point. **Breaking** no (aliases), **churn** high.
 
-#### T5.2 A string form for every concept — MOSTLY DONE (geometry + full shadow landed; radial open)
+#### T5.2 A string form for every concept — MOSTLY DONE (geometry + full shadow + radial landed; frosted open)
 
 ```rust
 #[component]
@@ -1916,7 +1916,7 @@ defaulted radius would be a silent lie. Naga-validated in all three phases
 (`gradient_naga_tests.rs`); proven in `paint_grammar_probe.rs` and the macros parser tests.
 The live split is untouched: a non-literal `fill` keeps the constructor form.
 
-#### T5.3 Rich text: a paragraph with more than one style — MOSTLY DONE (styled runs landed; interactive spans open)
+#### T5.3 Rich text: a paragraph with more than one style — LANDED (styled runs + interactive spans landed; per-span selection colours open)
 
 ```rust
 #[component]
