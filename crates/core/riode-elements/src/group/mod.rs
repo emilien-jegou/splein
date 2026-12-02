@@ -533,6 +533,13 @@ impl GroupElement {
         self
     }
 
+    /// How the wrapped line bands distribute along the cross axis when the
+    /// container is taller than their stack — CSS `align-content` (T3.6).
+    pub fn content(mut self, d: impl Into<Distribution>) -> Self {
+        self.layout.content = Some(d.into());
+        self
+    }
+
     pub fn clip_when(mut self, condition: impl Fn() -> bool + 'static, clip: bool) -> Self {
         self.push_conditional_layout(condition, move |layout| {
             layout.clip = ClipAxes::from(clip);

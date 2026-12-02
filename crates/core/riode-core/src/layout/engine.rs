@@ -565,6 +565,7 @@ struct WrappedFlow<'a> {
     gap_cross: f32,
     horizontal: bool,
     force_cols: Option<usize>,
+    content_dist: Option<Distribution>,
 }
 
 fn place_wrapped(
@@ -584,6 +585,7 @@ fn place_wrapped(
         gap_cross,
         horizontal,
         force_cols,
+        content_dist,
     } = flow;
     let layout = WrapLayout {
         normal,
@@ -601,6 +603,7 @@ fn place_wrapped(
         gap_main,
         gap_cross,
         force_cols,
+        content: content_dist,
     };
     if horizontal {
         layout_wrapped_horizontal(arena, layout, result, node_abs)
@@ -647,9 +650,17 @@ fn perform_node_layout(
         absolute,
         collapsed,
     } = classify_children(arena, node_id);
-    let (dir, gap, align, dist, flow_wrap, cols) = {
+    let (dir, gap, align, dist, flow_wrap, cols, content) = {
         let l = arena.get(node_id).style.layout;
-        (l.direction, l.effective_gap(), l.alignment, l.distribution, l.flow_wrap, l.cols)
+        (
+            l.direction,
+            l.effective_gap(),
+            l.alignment,
+            l.distribution,
+            l.flow_wrap,
+            l.cols,
+            l.content,
+        )
     };
     let gap_main = gap.main_px();
     let gap_cross = gap.cross_px();
@@ -687,6 +698,7 @@ fn perform_node_layout(
                 gap_cross,
                 horizontal: wrapped_h,
                 force_cols: cols_mode,
+                content_dist: content,
             },
             result,
             node_abs,

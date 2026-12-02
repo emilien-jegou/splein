@@ -56,6 +56,10 @@ pub struct LayoutConfig {
     /// Column mode on a horizontal flow: children bucket into bands of
     /// exactly `n` cells (T4.3). `None` — the flow wraps by content.
     pub cols: Option<GridCols>,
+    /// How the wrapped line bands themselves distribute along the cross
+    /// axis when the container is taller than its bands — CSS `align-content`
+    /// (T3.6). `None` — bands stack from the cross start.
+    pub content: Option<Distribution>,
 }
 
 /// The `cols=` vocabulary: a fixed count or an auto count with a per-cell
@@ -158,6 +162,7 @@ impl LayoutConfig {
             gap_x: None,
             gap_y: None,
             cols: None,
+            content: None,
         }
     }
 

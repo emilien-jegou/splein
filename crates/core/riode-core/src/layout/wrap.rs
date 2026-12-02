@@ -103,11 +103,14 @@ pub(crate) struct WrapLayout<'a> {
     pub dist: Distribution,
     pub gap_main: f32,
     pub gap_cross: f32,
+    /// Cross-axis distribution of the line bands themselves (`content=`, T3.6).
+    pub content: Option<Distribution>,
     /// When set, every line holds exactly this many cells and no line
     /// buckets by content — the `cols=` mode (T4.3).
     pub force_cols: Option<usize>,
 }
 
+#[allow(clippy::too_many_lines)]
 pub(crate) fn layout_wrapped_horizontal(
     arena: &mut TreeArena,
     layout: WrapLayout<'_>,
@@ -129,6 +132,7 @@ pub(crate) fn layout_wrapped_horizontal(
         dist,
         gap_main,
         gap_cross,
+        content,
         force_cols,
     } = layout;
     let lines = match force_cols {
@@ -139,6 +143,43 @@ pub(crate) fn layout_wrapped_horizontal(
         None => plan_lines(desired, content_w, gap_main),
     };
     let mut line_y = 0.0_f32;
+    // T3.6: a declared cross-axis distribution offsets the whole band stack.
+    // The bands' heights come from a pre-pass — placement is idempotent, but
+    // the offsets must be known before any band lands. Only paid when
+    // `content=` is declared; the default path stays single-pass.
+    let (stack_offset, extra_between) = content.map_or((0.0, 0.0), |c| {
+        let band_outers: Vec<f32> = lines
+            .iter()
+            .map(|&(s, e)| {
+                let plan = allocate_main_axis(
+                    content_w,
+                    Gap::Fixed(gap_main),
+                    dist,
+                    &MainAxisItems {
+                        desired: &desired[s..e],
+                        is_fill: &is_fill[s..e],
+                        grow: &grow[s..e],
+                        shrink: &shrink[s..e],
+                        margins: &margins[s..e],
+                        min_sizes: &min_sizes[s..e],
+                    },
+                );
+                horizontal_band(arena, layout, s, e, &plan.sizes).0
+            })
+            .collect();
+        let stack: f32 = band_outers.iter().copied().sum::<f32>()
+            + gap_cross * lines.len().saturating_sub(1) as f32;
+        let free = (content_h - stack).max(0.0);
+        match c {
+            Distribution::Center => (free * 0.5, 0.0),
+            Distribution::End => (free, 0.0),
+            Distribution::SpaceBetween if lines.len() > 1 => {
+                (0.0, free / (lines.len() - 1) as f32)
+            }
+            _ => (0.0, 0.0),
+        }
+    });
+    line_y += stack_offset;
     let mut last_end = 0.0_f32;
     for (li, &(s, e)) in lines.iter().enumerate() {
         let n = e - s;
@@ -208,7 +249,7 @@ pub(crate) fn layout_wrapped_horizontal(
         }
         line_y += band_outer;
         if li + 1 < lines.len() {
-            line_y += gap_cross;
+            line_y += gap_cross + extra_between;
         }
         last_end = line_start + total_used;
     }

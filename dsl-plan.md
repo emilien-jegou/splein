@@ -1439,7 +1439,7 @@ in two measure loops. **Breaking** no (a new value on a new prop). Grammar rides
 `position="absolute reserve"` is a positional value plus a keyword, the same shape as
 `stroke="2 #6366F1 2"`.
 
-#### T3.6 `content=` — distributing the lines of a wrapped box
+#### T3.6 `content=` — distributing the lines of a wrapped box — LANDED
 
 ```rust
 #[component]
