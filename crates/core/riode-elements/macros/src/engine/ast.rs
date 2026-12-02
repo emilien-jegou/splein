@@ -150,9 +150,20 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
         chain = quote! { #assertion #chain };
     }
 
+    // T6.2: every component-tag attribute lowers through the component's
+    // `*_attr!` dispatch macro — its arms route to the builder's setters,
+    // parse string literals through the declared grammars, and gather
+    // `#[expand]` bundles. The syntax and runtime bases are resolved HERE,
+    // for this crate context; the dispatch body names neither.
+    let core = crate::runtime_paths::facade_path();
+    let attr_macro = format_ident!("{}_attr", tag);
     // T5.9: call-site arms pack into a `PropsWhen` bag. The component's
     // body applies it to its box (`<g when={props_when}>`), where the
     // conditions re-evaluate at runtime against the shared mask.
+    // T6.3: string literals in arms parse through the key's grammar — the
+    // element syntax base resolved HERE, for this crate context.
+    let elements = crate::runtime_paths::elements_path();
+    let syntax_base = quote! { #elements::group::syntax };
     let mut when_statements: Vec<TokenStream2> = Vec::new();
     for a in el.attributes() {
         match a {
@@ -162,6 +173,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                     &cond_exposed,
                     None,
                     has_axis_conditions,
+                    &syntax_base,
                     &mut when_statements,
                 )?;
             }
@@ -176,15 +188,15 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                         "view!: pass children as nested RSX, not `children=`",
                     ));
                 }
-                let method = format_ident!("{}", crate::primitives::attr::attr_method(&key));
                 let val = crate::primitives::attr::attr_value(&key, attr);
-                chain = quote! { #chain.#method(#val) };
+                let key_ident = ::proc_macro2::Ident::new(&key, ::proc_macro2::Span::call_site());
+                chain = quote! { #chain.__attr(#attr_macro!(#key_ident = #val, syntax = #syntax_base, core = #core)) };
             }
             NodeAttribute::Block(block) => {
-                // `{..p}`: the builder value becomes the chain itself, so
-                // later attributes chain on it — typed, and later wins.
+                // `{..bundle}`: one bundle's `Some` fields gather into the
+                // component's `#[expand]` argument — later attributes win.
                 let props = crate::engine::spread::spread_expr(block, "component")?;
-                chain = quote! { #props };
+                chain = quote! { #chain.__attr(#attr_macro!(__spread = #props, syntax = #syntax_base, core = #core)) };
             }
         }
     }

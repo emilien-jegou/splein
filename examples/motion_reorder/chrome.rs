@@ -5,6 +5,9 @@ use riode_primitives::props::{fill, rounded};
 use riode_primitives::Stroke;
 
 use crate::motion_ui::EyebrowProps;
+// The glob carries `Eyebrow_attr` — the component's attribute dispatch (T6.2).
+#[allow(unused_imports)]
+use crate::motion_ui::*;
 
 /// Vercel page background.
 pub(super) const VERCEL_BG: u32 = 0x000000;

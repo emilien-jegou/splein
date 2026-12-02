@@ -3116,7 +3116,7 @@ and a string literal can only meet its parser inside a macro expansion that
 still holds the token — `view!` knows only tag + key + literal, so any
 function boundary turns the parse into a runtime affair.
 
-### T6.1 `#[props]` — a bundle struct owns its attribute surface — NOT STARTED
+### T6.1 `#[props]` — a bundle struct owns its attribute surface — DONE (the `#[props]` derive in riode-elements/macros/src/props_bundle.rs)
 
 ```rust
 #[props]
@@ -3141,7 +3141,7 @@ pub struct CardPaint {
   form; `opacity="0.9"` fails naming `opacity`; a duplicate marker via the
   open tail still collides loudly.
 
-### T6.2 `#[expand]` — the call site's flat attributes gather into an argument — NOT STARTED
+### T6.2 `#[expand]` — the call site's flat attributes gather into an argument — MOSTLY DONE (dispatch lives; import rule below)
 
 ```rust
 #[component]
@@ -3163,7 +3163,7 @@ fn Card(#[expand] paint: CardPaint, props: GroupPositionProps, children: Childre
   props={…} />` — compiles with zero annotations and zero reserved names;
   `frobnicate=3` is the named unknown-attribute error.
 
-### T6.3 `#[grammar]` on component arguments + the `::riode::grammar` namespace — NOT STARTED
+### T6.3 `#[grammar]` on component arguments + the `::riode::grammar` namespace — MOSTLY DONE (facade namespace live; component dispatch routes literals)
 
 ```rust
 #[component]
@@ -3189,6 +3189,20 @@ fn Card(#[grammar(paint)] fill: Option<Paint>, …)
 - Import rule: a bundle's dispatch macro travels with the bundle
   (`use …::{CardPaint, CardPaint_attrs}`). One import per bundle, the same
   ceremony as a trait import.
+- RESOLVED MECHANICS (established against rustc 2026-06 nightly, this batch):
+  a component's dispatch macro is `#[macro_export] macro_rules! {Tag}_attr`
+  plus a `#[doc(hidden)] pub(crate) use {Tag}_attr;` beside it — the hoist
+  serves cross-crate re-exports (the facade prelude carries
+  `Focusable_attr`/`FocusScope_attr`/`ScrollView_attr`/`VirtualScrollView_attr`),
+  the re-export lets same-crate glob imports (`use super::chrome::*;`)
+  carry it to consuming modules. Two rustc walls shaped this: a
+  macro-expanded `#[macro_export]` macro cannot be referred to by path
+  inside its own crate (so explicit `use crate::X_attr;` imports fail),
+  and the same-module `pub use` of the hoisted name conflicts (E0255)
+  when the component is defined at the crate root — wrap crate-root
+  components in a module (the probes do). `view!` emits the attribute key
+  as an IDENT, never a string: `quote!` renders a `String` key as a
+  literal, and no dispatch arm matches a literal key.
 - Acceptance: `<Card fill="#1C1C22">` parses at the call-site expansion with
   the literal surviving token-for-token into the grammar macro; T5.1/T5.2's
   grammars are reachable unchanged through the namespace.
@@ -3253,7 +3267,7 @@ value-parser crate's match. This crate makes them a public authoring kit:
   repaints when `s.blur` flips, and does NOT repaint when unrelated signals
   change (the closure reads exactly its holes).
 
-### T6.7 `#[axe]` — per-argument axis declaration — NOT STARTED
+### T6.7 `#[axe]` — per-argument axis declaration — DONE (component_axes_probe green)
 
 ```rust
 #[axe] hovered: bool,

@@ -74,6 +74,13 @@ pub(crate) fn rewrite(tokens: TokenStream) -> TokenStream {
 /// The resolved path to the elements crate: its own name where it is a
 /// dependency, the facade's hidden `__elements` re-export where only the
 /// facade is in scope, or the bare `::riode_elements` fallback.
+/// The resolved path to the runtime crate (the facade where one is in
+/// scope): what generated code may address `dsl`, `reactive` and the
+/// grammar namespace through.
+pub(crate) fn facade_path() -> TokenStream {
+    RuntimePaths::resolve().facade
+}
+
 pub(crate) fn elements_path() -> TokenStream {
     RuntimePaths::resolve().elements
 }

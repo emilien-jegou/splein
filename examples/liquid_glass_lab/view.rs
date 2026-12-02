@@ -5,7 +5,7 @@ use riode::prelude::*;
 use riode_primitives::props::*;
 use riode_primitives::Fill;
 
-use crate::content::CardTextProps;
+use crate::content::*;
 use crate::labs::android::lab_android;
 use crate::labs::kit::lab_kit;
 use crate::labs::mac26::lab_mac26;

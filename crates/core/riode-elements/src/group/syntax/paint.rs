@@ -232,3 +232,10 @@ macro_rules! __riode_group_composite_prop {
 pub mod composite {
     pub use __riode_group_composite_prop as __prop;
 }
+// The paint grammar under its grammar name: `#[grammar(paint)]` resolves
+// here, the same macros `fill` exposes (T6.1/T6.3 — the attribute names the
+// grammar, and the grammar name is the module name).
+#[allow(clippy::module_inception, unreachable_pub, unused_imports)]
+pub mod paint {
+    pub use super::fill::__prop;
+}

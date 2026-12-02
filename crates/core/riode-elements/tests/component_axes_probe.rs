@@ -20,156 +20,166 @@ use riode_macros::component;
 use riode_elements_macros::view;
 use riode_primitives::props::fill;
 
-#[component(axes(hovered, pressed))]
-fn Button(label: String) -> impl IntoElement {
-    view! {
-        <g axes={axes} when={props_when} row w=120.0 h=40.0 if @hovered { fill=0x27272A }>
-            <text s=13>{label}</text>
-        </g>
-    }
-}
+mod probe {
+    use super::*;
 
-#[test]
-fn a_component_declares_its_axes_from_one_annotation() {
-    let axes = Button::AXES;
-    assert_eq!(axes.len(), 2, "the annotation is the whole vocabulary");
-    for name in ["hovered", "pressed"] {
+    #[component]
+    fn Button(
+        #[axe] hovered: bool,
+        #[axe] pressed: bool,
+        label: String,
+    ) -> impl IntoElement {
+        view! {
+            <g axes={axes} when={props_when} row w=120.0 h=40.0 if @hovered { fill=0x27272A }>
+                <text s=13>{label}</text>
+            </g>
+        }
+    }
+
+    #[test]
+    fn a_component_declares_its_axes_from_one_annotation() {
+        let axes = Button::AXES;
+        assert_eq!(axes.len(), 2, "the annotation is the whole vocabulary");
+        for name in ["hovered", "pressed"] {
+            assert!(
+                declares(axes, name),
+                "`<Button>` must declare `@{name}`"
+            );
+        }
         assert!(
-            declares(axes, name),
-            "`<Button>` must declare `@{name}`"
+            !declares(axes, "disabled"),
+            "an axis the component did not declare must not resolve"
         );
     }
-    assert!(
-        !declares(axes, "disabled"),
-        "an axis the component did not declare must not resolve"
-    );
-}
 
-#[test]
-fn the_has_axes_impl_carries_the_same_list() {
-    assert_eq!(<Button as HasAxes>::AXES, Button::AXES);
-}
-
-#[test]
-fn declaration_order_is_the_bit_order() {
-    let axes = Button::AXES;
-    assert_eq!(axes[0].name, "hovered");
-    assert_eq!(axes[1].name, "pressed");
-    assert_eq!(axes[0].kind, riode_core::dsl::axis::AxisKind::Momentary);
-}
-
-#[test]
-fn the_component_still_builds_under_the_annotation() {
-    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
-    let _ambient = riode_core::reactive::ambient_guard(&runtime);
-    let cx = Cx::new(Rc::clone(&runtime));
-    cx.enter_keyed("button", || {
-        let _el: Element = ButtonProps::props().label("go".to_string()).build();
-    });
-}
-
-/// Counts the material stamps the compiled scene draws.
-struct MaterialProbe {
-    materials: usize,
-}
-
-impl SceneSink for MaterialProbe {
-    fn push_clip(&mut self, _clip: &PlacedClip) {}
-    fn pop_clip(&mut self) {}
-    fn material(&mut self, _m: &PlacedMaterial) {
-        self.materials += 1;
+    #[test]
+    fn the_has_axes_impl_carries_the_same_list() {
+        assert_eq!(<Button as HasAxes>::AXES, Button::AXES);
     }
-    fn glyphs(&mut self, _g: &PlacedGlyphs) {}
-    fn image(&mut self, _i: &PlacedImage) {}
-}
 
-fn compiled_materials(engine: &Engine) -> usize {
-    let mut probe = MaterialProbe { materials: 0 };
-    for chunk in &engine.scene().chunks {
-        riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
+    #[test]
+    fn declaration_order_is_the_bit_order() {
+        let axes = Button::AXES;
+        assert_eq!(axes[0].name, "hovered");
+        assert_eq!(axes[1].name, "pressed");
+        assert_eq!(axes[0].kind, riode_core::dsl::axis::AxisKind::Momentary);
     }
-    probe.materials
-}
 
-#[test]
-fn one_mask_flows_from_the_builder_through_the_body_to_the_router() {
-    let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-    runtime.borrow_mut().begin_build_window();
-    let cx = Cx::new(Rc::clone(&runtime));
-
-    // Build the component the way a view does: the builder mints the mask,
-    // the body shares it with its box (`axes={axes}`), the box's own
-    // `if @hovered` arm reads it.
-    let (element, handle) = cx.enter_keyed("button", || {
-        let builder = ButtonProps::props().label("go".to_string());
-        let handle = builder.axes_handle();
-        (builder.build(), handle)
-    });
-
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
-    runtime.borrow_mut().end_build_window(true);
-    engine.advance(1.0 / 60.0);
-    engine.frame();
-
-    // Hover the button: the ROUTER writes the shared mask; the body's arm
-    // re-resolves and the fill compiles.
-    engine.queue_pointer_move(60.0, 20.0);
-    engine.advance(1.0 / 60.0);
-    engine.frame();
-    assert!(
-        handle.has(0),
-        "the router wrote the builder's mask: builder, body, and node share it"
-    );
-    assert_eq!(
-        compiled_materials(&engine),
-        1,
-        "the body's `if @hovered` fill resolved on the shared mask"
-    );
-
-    engine.queue_pointer_move(500.0, 500.0);
-    engine.advance(1.0 / 60.0);
-    engine.frame();
-    assert!(!handle.has(0), "unhover cleared the shared mask");
-    assert_eq!(compiled_materials(&engine), 0, "the fill withdrew");
-}
-
-/// A host whose view writes a conditional arm on the component tag itself —
-/// the T5.9 shape: the arm packs into a `PropsWhen` bag at the call site,
-/// rides the builder into `Button`'s body as `props_when`, and the body
-/// spreads it onto its box with `when={props_when}`.
-#[component(axes(hovered))]
-fn Host() -> impl IntoElement {
-    view! {
-        <g axes={axes} w=200 h=200>
-            <Button label={"go".to_string()} if @hovered { fill=0x27272A } />
-        </g>
+    #[test]
+    fn the_component_still_builds_under_the_annotation() {
+        let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+        let _ambient = riode_core::reactive::ambient_guard(&runtime);
+        let cx = Cx::new(Rc::clone(&runtime));
+        cx.enter_keyed("button", || {
+            let _el: Element = ButtonProps::props().label("go".to_string()).build();
+        });
     }
-}
 
-#[test]
-fn a_call_site_arm_reaches_the_body_box_through_the_bag() {
-    let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
-    runtime.borrow_mut().begin_build_window();
-    let cx = Cx::new(Rc::clone(&runtime));
+    /// Counts the material stamps the compiled scene draws.
+    struct MaterialProbe {
+        materials: usize,
+    }
 
-    let element = cx.enter_keyed("host", || HostProps::props().build());
+    impl SceneSink for MaterialProbe {
+        fn push_clip(&mut self, _clip: &PlacedClip) {}
+        fn pop_clip(&mut self) {}
+        fn material(&mut self, _m: &PlacedMaterial) {
+            self.materials += 1;
+        }
+        fn glyphs(&mut self, _g: &PlacedGlyphs) {}
+        fn image(&mut self, _i: &PlacedImage) {}
+    }
 
-    let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
-    runtime.borrow_mut().end_build_window(true);
-    engine.advance(1.0 / 60.0);
-    engine.frame();
-    assert_eq!(
-        compiled_materials(&engine),
-        0,
-        "no fill before the call-site arm's condition holds"
-    );
+    fn compiled_materials(engine: &Engine) -> usize {
+        let mut probe = MaterialProbe { materials: 0 };
+        for chunk in &engine.scene().chunks {
+            riode_core::scene::lower_chunk(&chunk.commands, &chunk_base(chunk), &mut probe);
+        }
+        probe.materials
+    }
 
-    engine.queue_pointer_move(60.0, 20.0);
-    engine.advance(1.0 / 60.0);
-    engine.frame();
-    assert_eq!(
-        compiled_materials(&engine),
-        1,
-        "the call-site arm's fill applied through the bag"
-    );
+    #[test]
+    fn one_mask_flows_from_the_builder_through_the_body_to_the_router() {
+        let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+
+        // Build the component the way a view does: the builder mints the mask,
+        // the body shares it with its box (`axes={axes}`), the box's own
+        // `if @hovered` arm reads it.
+        let (element, handle) = cx.enter_keyed("button", || {
+            let builder = ButtonProps::props().label("go".to_string());
+            let handle = builder.axes_handle();
+            (builder.build(), handle)
+        });
+
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+
+        // Hover the button: the ROUTER writes the shared mask; the body's arm
+        // re-resolves and the fill compiles.
+        engine.queue_pointer_move(60.0, 20.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert!(
+            handle.has(0),
+            "the router wrote the builder's mask: builder, body, and node share it"
+        );
+        assert_eq!(
+            compiled_materials(&engine),
+            1,
+            "the body's `if @hovered` fill resolved on the shared mask"
+        );
+
+        engine.queue_pointer_move(500.0, 500.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert!(!handle.has(0), "unhover cleared the shared mask");
+        assert_eq!(compiled_materials(&engine), 0, "the fill withdrew");
+    }
+
+    /// A host whose view writes a conditional arm on the component tag itself —
+    /// the T5.9 shape: the arm packs into a `PropsWhen` bag at the call site,
+    /// rides the builder into `Button`'s body as `props_when`, and the body
+    /// spreads it onto its box with `when={props_when}`.
+    #[component]
+    fn Host(#[axe] hovered: bool) -> impl IntoElement {
+        view! {
+            <g axes={axes} w=200 h=200>
+                <Button label={"go".to_string()} if @hovered { fill=0x27272A } />
+            </g>
+        }
+    }
+
+    #[test]
+    fn a_call_site_arm_reaches_the_body_box_through_the_bag() {
+        let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+        runtime.borrow_mut().begin_build_window();
+        let cx = Cx::new(Rc::clone(&runtime));
+
+        let element = cx.enter_keyed("host", || HostProps::props().build());
+
+        let mut engine = Engine::with_runtime(Rc::clone(&runtime), element, 200, 200);
+        runtime.borrow_mut().end_build_window(true);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            compiled_materials(&engine),
+            0,
+            "no fill before the call-site arm's condition holds"
+        );
+
+        engine.queue_pointer_move(60.0, 20.0);
+        engine.advance(1.0 / 60.0);
+        engine.frame();
+        assert_eq!(
+            compiled_materials(&engine),
+            1,
+            "the call-site arm's fill applied through the bag"
+        );
+    }
+
+
 }

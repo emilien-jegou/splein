@@ -6,6 +6,9 @@ use riode::prelude::*;
 
 use super::drag::{Drag, RowSpec};
 use super::row::RowProps;
+// The glob carries `Row_attr` (T6.2).
+#[allow(unused_imports)]
+use super::row::*;
 
 /// The list, whose rows are rebuilt whenever the order signal changes.
 pub(super) fn list(drag: Rc<Drag>) -> impl IntoElement {

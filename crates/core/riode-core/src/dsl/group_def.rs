@@ -510,7 +510,7 @@ mod tests {
             let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
             runtime.borrow_mut().begin_build_window();
             let cx = Cx::new(Rc::clone(&runtime));
-            let root = cx.enter_keyed("root", || ProbeTransformPage().into_element());
+            let root = cx.enter_keyed("root", || ProbeTransformPage(PropsWhen::new()).into_element());
             let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 400);
             runtime.borrow_mut().end_build_window(true);
 
@@ -534,7 +534,7 @@ mod tests {
             let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
             runtime.borrow_mut().begin_build_window();
             let cx = Cx::new(Rc::clone(&runtime));
-            let root = cx.enter_keyed("root", || ProbePage().into_element());
+            let root = cx.enter_keyed("root", || ProbePage(PropsWhen::new()).into_element());
             let mut engine = Engine::with_runtime(Rc::clone(&runtime), root, 300, 400);
             runtime.borrow_mut().end_build_window(true);
 

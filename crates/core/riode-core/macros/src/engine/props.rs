@@ -11,11 +11,24 @@ struct Field {
     optional: bool,
     default: Option<TokenStream2>,
     is_children: bool,
+    /// T6.2: `#[expand]` — the call site's flat attributes gather into this
+    /// argument's bundle.
+    expand: bool,
+    /// T6.3: `#[grammar(...)]` — the string form's grammar for this
+    /// argument; a single ident names a framework grammar module.
+    grammar: Option<syn::Path>,
 }
 
 fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
     let mut fields = Vec::new();
     for arg in &input.sig.inputs {
+        let FnArg::Typed(pt) = arg else { continue };
+        if pt.attrs.iter().any(|attr| attr.path().is_ident("axe")) {
+            // T6.7: an `#[axe]` argument declares vocabulary; it is not a
+            // prop and the body cannot read it as a value (a plain `bool`
+            // would freeze at build time — the defect T5.9 removed).
+            continue;
+        }
         let FnArg::Typed(pt) = arg else {
             return Err(syn::Error::new_spanned(
                 arg,
@@ -37,8 +50,20 @@ fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
         }
 
         let mut default = None;
+        let mut expand = false;
+        let mut grammar = None;
         for attr in &pt.attrs {
-            if attr.path().is_ident("prop") {
+            if attr.path().is_ident("expand") {
+                expand = true;
+            } else if attr.path().is_ident("grammar") {
+                if grammar.is_some() {
+                    return Err(syn::Error::new_spanned(
+                        attr,
+                        "`#[grammar(...)]` may only be specified once per argument",
+                    ));
+                }
+                grammar = Some(attr.parse_args_with(syn::Path::parse_mod_style)?);
+            } else if attr.path().is_ident("prop") {
                 attr.parse_nested_meta(|meta| {
                     if meta.path.is_ident("default") {
                         if meta.input.peek(syn::Token![=]) {
@@ -67,10 +92,34 @@ fn parse_fields(input: &ItemFn) -> syn::Result<Vec<Field>> {
             optional,
             default,
             is_children,
+            expand,
+            grammar,
         });
     }
 
     Ok(fields)
+}
+
+/// The `#[axe]` argument names, in declaration order (T6.7): the component's
+/// axis vocabulary, replacing the `#[component(axes(...))]` annotation.
+pub(crate) fn axe_names(input: &ItemFn) -> Vec<syn::Ident> {
+    input
+        .sig
+        .inputs
+        .iter()
+        .filter_map(|arg| {
+            let FnArg::Typed(pt) = arg else {
+                return None;
+            };
+            if !pt.attrs.iter().any(|attr| attr.path().is_ident("axe")) {
+                return None;
+            }
+            let Pat::Ident(pat) = &*pt.pat else {
+                return None;
+            };
+            Some(pat.ident.clone())
+        })
+        .collect()
 }
 
 fn synthesize_lifetime(fields: &mut [Field]) -> bool {
@@ -242,6 +291,7 @@ fn generate_takes(
         .collect()
 }
 
+#[allow(clippy::too_many_lines)]
 pub(crate) fn expand_props(
     input: &ItemFn,
     runtime: &TokenStream2,
@@ -255,9 +305,19 @@ pub(crate) fn expand_props(
     // T5.6: an argument named `props` typed as a positional passthrough bundle
     // (`*PositionProps`) is not a plain field — the builder fills it with
     // positional setters, and the component spreads it onto its own box.
-    // T5.7: likewise, the reserved `paint` argument is the paint bundle —
-    // the name alone is the whole contract; no annotation lists markers.
-    let paint_bundle = paint_bundle_field(&fields);
+    // T6.2: `#[expand]` marks the bundle argument the call site's flat
+    // attributes gather into. One per component: two bundles would share
+    // one attribute namespace.
+    let mut expand_bundles = fields.iter().filter(|f| f.expand);
+    let expand_bundle = expand_bundles.next();
+    if expand_bundles.next().is_some() {
+        return Err(syn::Error::new_spanned(
+            &input.sig.ident,
+            "#[component]: at most one #[expand] bundle per component — two would share one attribute namespace",
+        ));
+    }
+    let expand_field = expand_bundle.map(|f| f.name.clone());
+    let expand_ty = expand_bundle.map(|f| f.ty.clone());
     let passthrough = passthrough_field(&fields);
 
     let generics = lifted_generics(input, &mut fields);
@@ -267,12 +327,27 @@ pub(crate) fn expand_props(
     let (impl_g, ty_g, where_c) = generics.split_for_impl();
 
     let struct_fields = builder_field_lines(&fields);
-    let direct = direct_held(passthrough.as_ref(), paint_bundle.as_ref());
+    let direct = direct_held(passthrough.as_ref(), expand_field.as_ref());
     let builder_fields = builder_stored_lines(&fields, &direct);
     let builder_inits = builder_init_lines(&fields, &direct);
     let mut takes = generate_takes(&fields, name, &direct);
     let setters = generate_setters(&fields, runtime, &direct);
     finalize_takes(&mut takes, &direct);
+
+    // T6.2: the `#[expand]` bundle's apply hook — the dispatch macro's
+    // forwarding arm hands the bundle to the caller-supplied closure. The
+    // field's type is public (the author's own declaration), so the closure
+    // — compiled at the view's crate — may touch its fields.
+    let bundle_method = match (&expand_field, &expand_ty) {
+        (Some(field), Some(ty)) => quote! {
+            /// Applies one closure to the `#[expand]` bundle (T6.2).
+            pub fn __bundle(mut self, f: impl FnOnce(&mut #ty)) -> Self {
+                f(&mut self.#field);
+                self
+            }
+        },
+        _ => quote! {},
+    };
 
     let arg_names = fields.iter().map(|f| {
         let n = &f.name;
@@ -288,7 +363,9 @@ pub(crate) fn expand_props(
     let skip: Vec<String> = fields.iter().map(|f| f.name.to_string()).collect();
     let surface_setters = surface_setters(&skip, runtime, passthrough.is_some());
     let passthrough_setters = passthrough_setters_of(passthrough.as_ref(), runtime);
-    let marker_setters = marker_setters(runtime, paint_bundle.as_ref());
+
+    let wholesale_setters = wholesale_setters(passthrough.as_ref(), expand_field.as_ref(), &fields);
+    let dispatch = attr_dispatch(name, &fields, expand_field.as_ref(), expand_ty.as_ref(), passthrough.as_ref(), &input.vis, runtime);
 
     Ok(Some(quote! {
         pub struct #public_props #ty_g #where_c {
@@ -328,7 +405,15 @@ pub(crate) fn expand_props(
             #(#setters)*
             #(#surface_setters)*
             #(#passthrough_setters)*
-            #(#marker_setters)*
+            #(#wholesale_setters)*
+
+            /// Applies one attribute gathered at the call site (T6.2): the
+            /// view lowers every component-tag attribute through the
+            /// component's `*_attr!` dispatch macro, whose arms route to
+            /// these setters and to the `#[expand]` bundle.
+            pub fn __attr(self, f: impl FnOnce(Self) -> Self) -> Self {
+                f(self)
+            }
             #(#axes_builder_methods)*
 
             /// Attaches the call-site conditional bag (T5.9): the arms a
@@ -344,6 +429,8 @@ pub(crate) fn expand_props(
             }
 
 
+            #bundle_method
+
             pub fn build(self) -> #runtime::internal::Element {
                 let props_when = self.props_when;
                 let props = #public_props { #(#takes,)* key: self.key, surface: self.surface };
@@ -356,7 +443,149 @@ pub(crate) fn expand_props(
                 }
             }
         }
+        #dispatch
     }))
+}
+
+/// The wholesale setters for held-direct bundles (T6.2): a caller may pass
+/// a `#[expand]` bundle (or the positional passthrough) as one value
+/// instead of flat attributes — the bundle argument is still an ordinary
+/// value slot.
+fn wholesale_setters(
+    passthrough: Option<&syn::Ident>,
+    expand_bundle: Option<&syn::Ident>,
+    fields: &[Field],
+) -> Vec<TokenStream2> {
+    [passthrough, expand_bundle]
+        .into_iter()
+        .flatten()
+        .filter_map(|name| fields.iter().find(|f| &f.name == name))
+        .map(|f| {
+            let (n, t) = (&f.name, &f.ty);
+            quote! {
+                pub fn #n(mut self, value: #t) -> Self { self.#n = value; self }
+            }
+        })
+        .collect()
+}
+
+/// The component's attribute dispatch (T6.2/T6.3): `key = value` routes to
+/// the builder's own setters — no conversion is duplicated — with string
+/// literals parsed through the argument's declared grammar first. `__spread`
+/// forwards a bundle value into the `#[expand]` argument. The terminal arm
+/// is a named error, never a pass-through. `syntax` (the elements grammar
+/// base) and `core` (the runtime path) are resolved by the calling `view!`,
+/// so this body names no workspace path of its own.
+#[allow(clippy::too_many_arguments)]
+fn attr_dispatch(
+    name: &syn::Ident,
+    fields: &[Field],
+    expand_field: Option<&syn::Ident>,
+    expand_ty: Option<&Type>,
+    passthrough: Option<&syn::Ident>,
+    _use_vis: &syn::Visibility,
+    runtime: &TokenStream2,
+) -> TokenStream2 {
+    let macro_name = format_ident!("{}_attr", name);
+    let name_str = name.to_string();
+    let mut arms: Vec<TokenStream2> = Vec::new();
+    for field in fields {
+        if field.is_children {
+            continue;
+        }
+        let f = &field.name;
+        if let (true, Some(grammar)) = (field.optional, &field.grammar) {
+            if grammar.segments.len() == 1 {
+                // A framework grammar, resolved through the caller's syntax base.
+                arms.push(quote! {
+                    (#f = $v:literal, syntax = $syntax:path, core = $core:path) => {
+                        |__b| __b.#f($syntax::#grammar::__prop!($v))
+                    };
+                });
+            } else {
+                // A custom grammar macro, addressed as its author wrote it.
+                arms.push(quote! {
+                    (#f = $v:literal, syntax = $syntax:path, core = $core:path) => {
+                        |__b| __b.#f(#grammar!($v))
+                    };
+                });
+            }
+        }
+        // Every argument has a plain setter arm; the grammar's literal arm
+        // above shadows it for string literals only.
+        arms.push(quote! {
+            (#f = $v:expr, syntax = $syntax:path, core = $core:path) => { |__b| __b.#f($v) };
+        });
+    }
+    // The surface table: the arms call the very setters the builder has, so
+    // no conversion is written twice.
+    for (setter, _, _) in geometry_setter_defs(runtime)
+        .into_iter()
+        .chain(event_setter_defs(runtime))
+    {
+        if passthrough.is_some() && geometry_surface_name(setter) {
+            continue;
+        }
+        let ident = format_ident!("{}", setter);
+        arms.push(quote! {
+            (#ident = $v:expr, syntax = $syntax:path, core = $core:path) => { |__b| __b.#ident($v) };
+        });
+    }
+    arms.push(quote! {
+        (key = $v:expr, syntax = $syntax:path, core = $core:path) => { |__b| __b.key($v) };
+    });
+    for wholesale in [passthrough, expand_field] {
+        let Some(f) = wholesale else { continue };
+        arms.push(quote! {
+            (#f = $v:expr, syntax = $syntax:path, core = $core:path) => { |__b| __b.#f($v) };
+        });
+    }
+    if let (Some(field), Some(ty)) = (expand_field, expand_ty) {
+        let _ = field;
+        let bundle_macro = bundle_attrs_ident(ty);
+        arms.push(quote! {
+            (__spread = $v:expr, syntax = $syntax:path, core = $core:path) => {
+                |__b| __b.__bundle(|__p| $v.gather_into(__p))
+            };
+            ($key:ident = $v:expr, syntax = $syntax:path, core = $core:path) => {
+                |__b| __b.__bundle(#bundle_macro!($key = $v, syntax = $syntax))
+            };
+        });
+    }
+    arms.push(quote! {
+        ($key:tt = $v:tt, syntax = $syntax:path, core = $core:path) => {
+            ::core::panic!(::core::concat!(
+                "`", ::core::stringify!($key), "` is not an attribute of ", #name_str
+            ))
+        };
+    });
+    quote! {
+        #[doc = "The component's attribute dispatch (T6.2): `key = value` routes to the builder's setters; string literals parse through the declared grammars. `syntax` and `core` are resolved by the calling `view!`."]
+        #[doc(hidden)]
+        #[macro_export]
+        macro_rules! #macro_name {
+            #(#arms)*
+        }
+        #[doc(hidden)]
+        #[allow(unused_imports)]
+        pub(crate) use #macro_name;
+    }
+}
+
+/// Whether a surface setter's name is one the positional passthrough owns
+/// while a `props` bundle exists (T5.6, until T6.8 retires the routing).
+fn geometry_surface_name(name: &str) -> bool {
+    matches!(name, "w" | "h" | "m" | "mx" | "my" | "mt" | "mr" | "mb" | "ml" | "x" | "y" | "z" | "absolute")
+}
+
+/// The `#[expand]` bundle's dispatch macro name: `{Type}_attrs`, the
+/// derive-emitted macro, imported alongside the bundle type.
+fn bundle_attrs_ident(ty: &Type) -> syn::Ident {
+    let Type::Path(p) = ty else {
+        return syn::Ident::new("__riode_no_bundle", proc_macro2::Span::call_site());
+    };
+    let seg = p.path.segments.last().expect("type path segment");
+    format_ident!("{}_attrs", seg.ident)
 }
 
 /// The fixed surface-setter table every component builder shares. `skip`
@@ -783,79 +1012,17 @@ fn builder_init_lines(
 /// the positional passthrough bundle and the paint-marker bundle.
 fn direct_held(
     passthrough: Option<&syn::Ident>,
-    paint_bundle: Option<&syn::Ident>,
+    expand_bundle: Option<&syn::Ident>,
 ) -> Vec<syn::Ident> {
     let mut held: Vec<syn::Ident> = Vec::new();
     if let Some(pt) = passthrough {
         held.push(pt.clone());
     }
-    if let Some(bundle) = paint_bundle {
+    if let Some(bundle) = expand_bundle {
         held.push(bundle.clone());
     }
     held
 }
-
-/// One builder setter per standard paint marker, emitted whenever the
-/// component declares the reserved `paint` bundle argument. The vocabulary is fixed —
-/// the same set `view!` resolves on a `<g>` — and every marker is referenced
-/// through the facade's primitives path, so the component author imports
-/// nothing and lists nothing: the bundle argument IS the annotation.
-fn marker_setters(runtime: &TokenStream2, paint_bundle: Option<&syn::Ident>) -> Vec<TokenStream2> {
-    const VOCABULARY: &[(&str, &str)] = &[
-        ("fill", "fill"),
-        ("shadow", "shadow"),
-        ("stroke", "stroke"),
-        ("outline", "outline"),
-        ("blend", "blend"),
-        ("opacity", "opacity"),
-        ("blur", "blur"),
-        ("mask", "mask"),
-        ("glass", "glass"),
-        ("glass_tint", "glass_tint"),
-        ("rounded", "rounded"),
-        ("squircle", "squircle"),
-    ];
-    let Some(bundle) = paint_bundle else {
-        return Vec::new();
-    };
-    VOCABULARY
-        .iter()
-        .map(|(setter, marker)| {
-            let setter = syn::Ident::new(setter, proc_macro2::Span::call_site());
-            let marker: syn::Path =
-                syn::parse_str(&format!("::riode_primitives::props::{}", marker))
-                    .expect("marker path");
-            quote! {
-                pub fn #setter(mut self, args: impl #runtime::reactive::prop::IntoPropValue<<#marker as #runtime::dsl::GroupViewProp>::Args>) -> Self {
-                    self.#bundle = self.#bundle.prop::<#marker>(args);
-                    self
-                }
-            }
-        })
-        .collect()
-}
-/// The paint bundle argument, if the component declares one (T5.7): the
-/// reserved name `paint`, mirroring the reserved `props` positional bundle.
-/// The name is the detection; the type only validates — a `paint` argument
-/// holding anything but a marker bundle fails in the generated setters with
-/// an ordinary type error, not silent detection.
-fn paint_bundle_field(fields: &[Field]) -> Option<syn::Ident> {
-    fields
-        .iter()
-        .find(|f| {
-            f.name == "paint"
-                && matches!(
-                    &f.ty,
-                    Type::Path(p)
-                        if p.path
-                            .segments
-                            .last()
-                            .is_some_and(|seg| seg.ident.to_string().ends_with("MarkerProps"))
-                )
-        })
-        .map(|f| f.name.clone())
-}
-
 
 /// The capitalized name stem the generated props types build on.
 fn type_stem_of(name: &syn::Ident) -> String {

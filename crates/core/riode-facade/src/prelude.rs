@@ -13,6 +13,10 @@ pub use riode_elements::scroll::{
     use_scroll, OnScroll, RowFn, ScrollAxis, ScrollHandle, ScrollView, ScrollViewProps, Scrollbar,
     VirtualScrollView, VirtualScrollViewProps,
 };
+// The component attribute dispatches (T6.2): one `*_attr` macro per
+// component, invoked by every `view!` that instantiates the component.
+pub use riode_elements::{ScrollView_attr, VirtualScrollView_attr};
+pub use riode_input::{Focusable_attr, FocusScope_attr};
 pub use riode_elements::text::props::{text_color, TextViewProp};
 pub use riode_elements::{g, group, img, svg, text};
 pub use riode_elements::{group::GroupElement, image::ImageElement, text::TextElement};

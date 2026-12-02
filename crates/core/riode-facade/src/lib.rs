@@ -56,6 +56,23 @@ impl App {
     }
 }
 
+/// The grammar namespace (T6.3): every build-time literal grammar the
+/// framework ships, under one addressable path. `#[grammar(...)]` on a
+/// `#[props]` bundle field or a `#[component]` argument names a module here
+/// (or a full custom macro path); `view!` lowers string literals through
+/// them at macro expansion.
+pub mod grammar {
+    pub use riode_elements::group::syntax::fill::__prop as paint;
+    pub use riode_elements::group::syntax::shadow::__prop as shadow;
+    pub use riode_elements::group::syntax::stroke::__prop as stroke;
+    pub use riode_elements::group::syntax::outline::__prop as outline;
+    pub use riode_elements::group::syntax::shape::__prop as shape;
+    pub use riode_elements::group::syntax::mask::__prop as mask;
+    pub use riode_elements::group::syntax::transform::__prop as transform;
+    pub use riode_elements::group::syntax::blend::__prop as blend;
+    pub use riode_elements::group::syntax::rounded::__prop as rounded;
+}
+
 pub mod dsl {
     pub use riode_core::dsl::*;
     pub use riode_elements::group::GroupElement;

@@ -17,7 +17,11 @@ use riode::dsl::flip::use_ref;
 use riode::prelude::*;
 
 use crate::motion_ui::ContentProps;
-use chrome::{VercelPanelProps, VercelShellProps, VercelStatProps, VercelStripProps, VERCEL_BG};
+// Globs carry the components' attribute dispatches (T6.2).
+#[allow(unused_imports)]
+use crate::motion_ui::*;
+#[allow(unused_imports)]
+use chrome::*;
 use drag::Drag;
 use list::list;
 

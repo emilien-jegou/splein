@@ -8,11 +8,13 @@ use std::collections::HashMap;
 use super::super::primitives::attr::attr_value;
 use super::ast::{condition_expression, node_name_string, Element};
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn component_when_entries(
     cond: &ConditionalAttribute,
     exposed: &HashMap<String, TokenStream2>,
     parent: Option<TokenStream2>,
     has_axes: bool,
+    syntax_base: &TokenStream2,
     statements: &mut Vec<TokenStream2>,
 ) -> syn::Result<()> {
     let own = condition_expression(cond, exposed)?;
@@ -37,7 +39,19 @@ pub(crate) fn component_when_entries(
                     ));
                 }
                 let prop = format_ident!("{}", key);
-                let value = attr_value(&key, attr);
+                // T6.3: a string literal parses through the key's grammar —
+                // the grammar module's name IS the marker's name; a typed
+                // value rides `IntoPropValue` as before.
+                let is_literal = matches!(
+                    crate::primitives::attr::attr_expr(attr),
+                    Some(syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(_), .. }))
+                );
+                let value = if is_literal {
+                    let raw = attr_value(&key, attr);
+                    quote! { #syntax_base::#prop::__prop!(#raw) }
+                } else {
+                    attr_value(&key, attr)
+                };
                 // One cloned handle per entry: each condition closure moves
                 // its own clone of the component's axes mask.
                 let seed = if has_axes {
@@ -60,6 +74,7 @@ pub(crate) fn component_when_entries(
                     exposed,
                     Some(condition.clone()),
                     has_axes,
+                    syntax_base,
                     statements,
                 )?;
             }

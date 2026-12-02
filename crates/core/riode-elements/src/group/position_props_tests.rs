@@ -22,7 +22,7 @@ static CAPTURED: std::sync::Mutex<Option<(Option<Sizing>, f32, riode_core::found
     std::sync::Mutex::new(None);
 
 #[component]
-fn Card(props: GroupPositionProps) -> impl IntoElement {
+fn BundleCard(props: GroupPositionProps) -> impl IntoElement {
     // The body applies the same bundle its box receives, and records the
     // resulting def for the test to inspect — the spread site is the box.
     let def = props.clone().apply_to(crate::group::build()).into_def();
@@ -37,7 +37,7 @@ fn a_component_tag_positional_props_land_on_the_box() {
     let cx = Cx::new(Rc::clone(&runtime));
 
     cx.enter_keyed("passthrough", || {
-        let _el = CardProps::props().w(320.0).ml(8.0).build();
+        let _el = BundleCardProps::props().w(320.0).ml(8.0).build();
     });
     let (width, ml, absolute) = CAPTURED.lock().unwrap().take().unwrap();
     assert_eq!(width, Some(Sizing::of(Size::Fixed(320.0))));

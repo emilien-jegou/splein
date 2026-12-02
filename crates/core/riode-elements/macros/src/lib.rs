@@ -9,6 +9,7 @@ mod engine;
 mod leaf_element;
 mod preshape;
 mod runtime_paths;
+mod props_bundle;
 mod view_props;
 mod primitives {
     pub(crate) mod attr;
@@ -44,6 +45,14 @@ pub fn view_props(input: TokenStream) -> TokenStream {
 }
 
 /// Derives common leaf-element builder plumbing and const literal parser entry points.
+/// T6.1: a bundle struct owns its attribute surface — one field per
+/// attribute, `#[grammar(...)]` naming the string form per field. Generates
+/// the bundle's dispatch macro, `gather_into`, and `apply_to`.
+#[proc_macro_derive(Props, attributes(grammar))]
+pub fn props_bundle(input: TokenStream) -> TokenStream {
+    props_bundle::expand(input)
+}
+
 #[proc_macro_derive(LeafElement, attributes(leaf_element, prop))]
 pub fn leaf_element(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);

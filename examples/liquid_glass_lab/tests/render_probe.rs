@@ -79,7 +79,6 @@ fn scene_with(page: u32, stages: Vec<Box<dyn Pass>>) -> Scene {
 }
 
 struct Report {
-    name: &'static str,
     face: [u8; 4],
     alpha_at: Vec<(usize, u8)>,
     near_strip_x: Option<f32>,
@@ -102,7 +101,7 @@ fn centroid_dark(pixels: &[u8], row: usize, from: usize, to: usize) -> Option<f3
     (n > 0.0).then(|| sum / n)
 }
 
-fn measure(name: &'static str, pixels: &[u8]) -> Report {
+fn measure(pixels: &[u8]) -> Report {
     let row = 160;
     let mut min = 255u8;
     let mut max = 0u8;
@@ -120,7 +119,6 @@ fn measure(name: &'static str, pixels: &[u8]) -> Report {
         }
     }
     Report {
-        name,
         face: px(pixels, 200, row),
         alpha_at: [121, 124, 128, 134, 160]
             .iter()
@@ -146,7 +144,7 @@ fn render(name: &'static str, page: u32, stages: Vec<Box<dyn Pass>>) -> Vec<u8> 
             .readback_rgba8(&renderer.gpu())
             .expect("readback");
         println!("--- {name} page={page:#08x}");
-        let r = measure(name, &pixels);
+        let r = measure(&pixels);
         println!(
             "    face(200,160)={:?}  min={} max={} mean={:.1}",
             r.face, r.min, r.max, r.mean

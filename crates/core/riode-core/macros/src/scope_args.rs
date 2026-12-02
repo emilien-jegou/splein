@@ -1,4 +1,4 @@
-// Responsibility: The `#[component(...)]` attribute grammar — scope path, instance name, axes.
+// Responsibility: The `#[component(...)]` attribute grammar — scope path, instance name.
 
 use proc_macro::TokenStream;
 use syn::parse::Parser;
@@ -7,10 +7,6 @@ use syn::parse::Parser;
 pub(crate) struct ScopeArgs {
     pub(crate) path: Option<syn::Path>,
     pub(crate) name: Option<syn::LitStr>,
-    /// T5.8: the axis states the component's tag offers —
-    /// `axes(hovered, pressed)`. Each name must be an engine axis; the
-    /// declaration order is the bit order.
-    pub(crate) axes: Vec<syn::Ident>,
 }
 
 pub(crate) fn parse_scope_arg(attr: TokenStream) -> syn::Result<ScopeArgs> {
@@ -32,25 +28,10 @@ pub(crate) fn parse_scope_arg(attr: TokenStream) -> syn::Result<ScopeArgs> {
                     input.parse::<syn::Token![=]>()?;
                     let path: syn::Path = input.parse()?;
                     out.path = Some(path);
-                } else if ident == "axes" {
-                    let list;
-                    syn::parenthesized!(list in input);
-                    while !list.is_empty() {
-                        out.axes.push(list.parse::<syn::Ident>()?);
-                        if !list.is_empty() {
-                            list.parse::<syn::Token![,]>()?;
-                        }
-                    }
-                    if out.axes.is_empty() {
-                        return Err(syn::Error::new_spanned(
-                            ident,
-                            "axes(...) lists at least one axis name",
-                        ));
-                    }
                 } else {
                     return Err(syn::Error::new_spanned(
                         ident,
-                        "unknown option, expected `name = ...`, `scope = ...`, or `axes(...)`",
+                        "unknown option, expected `name = ...` or `scope = ...`",
                     ));
                 }
             }

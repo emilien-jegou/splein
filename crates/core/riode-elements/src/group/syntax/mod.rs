@@ -9,7 +9,7 @@ macro_rules! px_props {
 }
 
 mod flow;
-mod paint;
+pub mod paint;
 mod spacing;
 mod values;
 

@@ -38,7 +38,9 @@ pub fn component(attr: TokenStream, item: TokenStream) -> TokenStream {
 fn strip_prop_attrs(sig: &mut syn::Signature) {
     for input in &mut sig.inputs {
         if let syn::FnArg::Typed(pat_type) = input {
-            pat_type.attrs.retain(|attr| !attr.path().is_ident("prop"));
+            pat_type
+                .attrs
+                .retain(|attr| !matches!(attr.path(), p if p.is_ident("prop") || p.is_ident("expand") || p.is_ident("grammar")));
         }
     }
 }
@@ -103,6 +105,14 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
 
     let mut clean_sig = sig.clone();
     strip_prop_attrs(&mut clean_sig);
+    // T6.7: `#[axe]` arguments declare vocabulary and then vanish — the body
+    // reads axes through the mask, never as a frozen value.
+    clean_sig.inputs = clean_sig
+        .inputs
+        .clone()
+        .into_iter()
+        .filter(|i| !matches!(i, syn::FnArg::Typed(pt) if pt.attrs.iter().any(|a| a.path().is_ident("axe"))))
+        .collect();
 
     // T5.8 step 4 + T5.9: the wrapper threads the implicit trailing
     // parameters every body receives — the call-site conditional bag
@@ -111,7 +121,8 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     // caller's `if @axis { prop=value }` re-resolves at runtime on the
     // shared mask.
     let threads_when = args.path.is_none();
-    let declares_axes = !args.axes.is_empty();
+    let axe = engine::props::axe_names(&input);
+    let declares_axes = !axe.is_empty();
     thread_implicit_params(&input, &mut clean_sig, &runtime, threads_when, declares_axes)?;
 
     let mut body_sig = clean_sig.clone();
@@ -159,7 +170,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
         engine::props::expand_props(&input, &runtime, declares_axes)?.unwrap_or_else(|| quote! {})
     };
 
-    let axes_tokens = axes_tokens(&name, &args.axes, &runtime);
+    let axes_tokens = axes_tokens(&name, &axe, &runtime);
 
     let build_tokens = if custom_scope || !input.sig.generics.params.is_empty() {
         quote! {}
@@ -190,10 +201,15 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
 }
 
 fn call_arg_names(input: &ItemFn) -> Vec<proc_macro2::TokenStream> {
+    // T6.7: `#[axe]` arguments are vocabulary, not values — no generated
+    // call passes them; the axes travel through the mask handle instead.
     input
         .sig
         .inputs
         .iter()
+        .filter(|arg| {
+            !matches!(arg, syn::FnArg::Typed(pt) if pt.attrs.iter().any(|a| a.path().is_ident("axe")))
+        })
         .map(|arg| match arg {
             syn::FnArg::Typed(pat) => match &*pat.pat {
                 syn::Pat::Ident(ident) => {
