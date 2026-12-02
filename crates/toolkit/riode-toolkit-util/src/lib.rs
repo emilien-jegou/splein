@@ -46,6 +46,10 @@
 
 /// The `containers` module.
 pub mod containers;
+/// The `hooks` module.
+pub mod hooks;
+/// The `interop` module.
+pub mod interop;
 /// The `paths` module.
 pub mod paths;
 /// The `remembered` module.
@@ -54,6 +58,8 @@ pub mod remembered;
 pub mod timed;
 
 pub use containers::{use_counter, use_list, use_map, use_set, use_toggle, Counter, List, Map, Set};
+pub use hooks::{use_async, Async};
+pub use interop::AsyncLanding;
 pub use remembered::{use_computed, use_derived, use_mounted, use_previous};
 pub use timed::{
     use_countdown, use_debounced, use_interval_when, use_idle, use_stopwatch, use_throttled,

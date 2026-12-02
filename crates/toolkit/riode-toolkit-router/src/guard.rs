@@ -6,11 +6,15 @@
 // made before anything is written, so a denial leaves the stack untouched.
 
 use std::fmt::{self, Display};
+use std::rc::Rc;
 
 use crate::route::Route;
 
 /// A registered guard: from, to, and what to do about it.
-pub type GuardFn<R> = Box<dyn Fn(&R, &R) -> Guard<R>>;
+///
+/// `Rc`, not `Box`: the router snapshots the guard list before running user
+/// code (see `Router::navigate`), so the list must be cheaply cloneable.
+pub type GuardFn<R> = Rc<dyn Fn(&R, &R) -> Guard<R>>;
 
 /// What a guard decides about a navigation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,11 +133,11 @@ mod tests {
     }
 
     fn deny() -> GuardFn<Test> {
-        Box::new(|_, _| Guard::Deny)
+        Rc::new(|_, _| Guard::Deny)
     }
 
     fn redirect() -> GuardFn<Test> {
-        Box::new(|_, _| Guard::Redirect(Test::A))
+        Rc::new(|_, _| Guard::Redirect(Test::A))
     }
 
     #[test]

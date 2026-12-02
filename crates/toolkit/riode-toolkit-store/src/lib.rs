@@ -41,6 +41,12 @@
 //! let filter = use_signal(String::new());
 //! let filter = use_persist(filter, Scope::Session, "launcher.filter");
 //! ```
+/// The `backend` module.
+pub mod backend;
+/// The `clock` module.
+pub mod clock;
+/// The `paths` module.
+pub mod paths;
 /// The `persist` module.
 pub mod persist;
 /// The `record` module.
@@ -51,9 +57,15 @@ pub mod scope;
 pub mod storage;
 /// The `value` module.
 pub mod value;
+/// The `write` module.
+pub mod write;
 
+pub use backend::Backend;
+pub use clock::{Clock, ManualClock, SystemClock};
+pub use paths::ensure_dir;
 pub use persist::use_persist;
 pub use record::{use_record, Migration, Record, UseRecord};
 pub use scope::{Paths, Scope};
 pub use storage::{use_storage, Storage};
 pub use value::{use_cached, use_scoped, use_stored, Cached};
+pub use write::WriteBehind;

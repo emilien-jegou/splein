@@ -119,15 +119,40 @@ pub fn query_param<'a>(query: &'a str, name: &str) -> Option<&'a str> {
     query
         .split('&')
         .filter_map(|pair| pair.split_once('='))
-        .find(|(key, _)| *key == name)
+        .find(|(key, _)| key.trim_start_matches('?') == name)
         .map(|(_, value)| value)
 }
 
+/// Percent-encodes the query's own separators (`%`, `&`, `=`) in keys and
+/// values, so a value carrying one of them cannot corrupt the parse. Encoding
+/// *only* the separators keeps the printed form readable: a folder named
+/// `a&b=x` arrives as `a%26b%3Dx`, and everything else passes through
+/// unchanged.
+fn encode_separators(part: &str) -> String {
+    let mut out = String::with_capacity(part.len());
+    for c in part.chars() {
+        match c {
+            '%' => out.push_str("%25"),
+            '&' => out.push_str("%26"),
+            '=' => out.push_str("%3D"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 /// Builds the query string from pairs, skipping empty values.
+///
+/// The read side (`query_param`) does no percent-decoding on purpose: a shell's
+/// parameters are identifiers, and decoding half of RFC 3986 is how a `%` in a
+/// filename becomes a panic. The write side therefore does the complement —
+/// [`encode_separators`] — so the round trip stays injective.
 pub fn query_string<'a>(pairs: impl IntoIterator<Item = (&'a str, Option<&'a str>)>) -> String {
     let parts: Vec<String> = pairs
         .into_iter()
-        .filter_map(|(key, value)| value.map(|value| format!("{key}={value}")))
+        .filter_map(|(key, value)| {
+            value.map(|value| format!("{}={}", encode_separators(key), encode_separators(value)))
+        })
         .collect();
     if parts.is_empty() {
         String::new()
@@ -168,6 +193,23 @@ mod tests {
     fn query_parameters_are_found_by_name() {
         assert_eq!(query_param("query=firefox&sort=asc", "query"), Some("firefox"));
         assert_eq!(query_param("query=firefox", "missing"), None);
+    }
+
+    #[test]
+    fn separators_in_keys_and_values_survive_the_round_trip() {
+        // A folder named `a&b=x%c`: the writer encodes the separators, so the
+        // parse still sees one pair and the other keys stay reachable.
+        let query = query_string([("folder", Some("a&b=x%c"))]);
+        assert_eq!(query, "?folder=a%26b%3Dx%25c");
+        assert_eq!(query_param(&query, "folder"), Some("a%26b%3Dx%25c"));
+
+        let query = query_string([("n&ame", Some("v&=w")), ("sort", Some("asc"))]);
+        assert_eq!(query_param(&query, "n%26ame"), Some("v%26%3Dw"));
+        assert_eq!(query_param(&query, "sort"), Some("asc"));
+        // The encoded text is not a new pair boundary: nothing parsed `b` or
+        // `x` out of the first value.
+        assert_eq!(query_param(&query, "b"), None);
+        assert_eq!(query_param(&query, "x%c"), None);
     }
 
     #[test]

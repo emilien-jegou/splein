@@ -8,7 +8,7 @@
 
 use std::rc::Rc;
 
-use riode_toolkit_common::{use_runtime, Shared};
+use riode_toolkit_common::{use_runtime, Canceller, Shared};
 use riode_toolkit_query::{use_query_client, QueryClient};
 
 use crate::guard::{Guard, GuardFn};
@@ -44,7 +44,7 @@ impl<R: Route> RouterBuilder<R> {
 
     /// Adds a guard, evaluated in registration order; the last non-`Allow` wins.
     pub fn guard(mut self, guard: impl Fn(&R, &R) -> Guard<R> + 'static) -> Self {
-        self.guards.push(Box::new(guard));
+        self.guards.push(Rc::new(guard));
         self
     }
 
@@ -54,8 +54,8 @@ impl<R: Route> RouterBuilder<R> {
     /// The loaders' job is to warm the cache the destination will read — the
     /// difference between a view that pops in with content and one that pops in
     /// with a spinner. A loader that fails does not block navigation.
-    pub fn loader(mut self, loader: impl Fn(&R, &QueryClient) + 'static) -> Self {
-        self.loaders.push(Box::new(loader));
+    pub fn loader(mut self, loader: impl Fn(&R, &QueryClient) -> Canceller + 'static) -> Self {
+        self.loaders.push(Rc::new(loader));
         self
     }
 

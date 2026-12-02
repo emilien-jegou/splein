@@ -9,7 +9,7 @@
 use std::rc::Rc;
 
 use riode_core::reactive::computed::Computed;
-use riode_toolkit_common::use_runtime;
+use riode_toolkit_common::{use_runtime, Canceller};
 
 use crate::route::Route;
 use crate::router::Router;
@@ -60,7 +60,7 @@ impl<R: Route, L: Clone + PartialEq + 'static> LayoutBuilder<R, L> {
     /// Adds a loader, as [`RouterBuilder::loader`] does.
     pub fn loader(
         mut self,
-        loader: impl Fn(&R, &riode_toolkit_query::QueryClient) + 'static,
+        loader: impl Fn(&R, &riode_toolkit_query::QueryClient) -> Canceller + 'static,
     ) -> Self {
         self.inner = self.inner.loader(loader);
         self

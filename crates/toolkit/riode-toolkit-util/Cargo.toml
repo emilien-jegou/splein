@@ -9,6 +9,7 @@ license = "OSL-3.0"
 [dependencies]
 riode-core = { path = "../../core/riode-core", version = "0.2.0" }
 riode-toolkit-common = { path = "../riode-toolkit-common", version = "0.1.0" }
+tracing = { workspace = true }
 
 [lints]
 workspace = true

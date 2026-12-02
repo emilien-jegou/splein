@@ -13,6 +13,13 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+ureq = { version = "2", optional = true, default-features = false, features = ["tls"] }
+
+[features]
+default = []
+# Enables the ureq-backed `Transport`; off by default so the std-only build
+# (the `TcpTransport` in `transport.rs`) needs no sockets-adjacent dependency.
+ureq = ["dep:ureq"]
 
 [lints]
 workspace = true

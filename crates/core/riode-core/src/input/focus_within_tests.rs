@@ -5,8 +5,6 @@ use super::selection_tests::Run;
 use super::router::PointerRouter;
 use super::PointerEvent;
 use super::super::dsl::axis::Axes;
-use std::cell::RefCell;
-
 /// A field document: a box group that declares `@focused`, wrapped in an
 /// outer group that does not, around an editable run. Returns the arena, the
 /// run, and the box's mask handle — what the box's ring condition holds.

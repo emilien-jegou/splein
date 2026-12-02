@@ -1,9 +1,11 @@
 // Responsibility: The Router handle — one navigation stack per runtime, guarded and preloaded.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use riode_core::reactive::computed::Computed;
 use riode_core::reactive::signal::Signal;
+use riode_toolkit_common::cancel::Canceller;
 use riode_toolkit_common::Shared;
 use riode_toolkit_query::QueryClient;
 
@@ -31,7 +33,7 @@ pub struct Pending<R: Route> {
     pub confirm: Confirm,
 }
 
-pub(crate) type LoaderFn<R> = Box<dyn Fn(&R, &QueryClient)>;
+pub(crate) type LoaderFn<R> = Rc<dyn Fn(&R, &QueryClient) -> Canceller>;
 
 /// Everything the router owns, per runtime.
 ///
@@ -47,6 +49,9 @@ pub(crate) struct RouterState<R: Route> {
     pending: Signal<Option<Pending<R>>>,
     guards: RefCell<Vec<GuardFn<R>>>,
     loaders: RefCell<Vec<LoaderFn<R>>>,
+    /// The in-flight warm from the previous navigation: one per loader, retired
+    /// when the stack moves again.
+    in_flight: RefCell<Vec<Canceller>>,
 }
 
 impl<R: Route> RouterState<R> {
@@ -69,6 +74,7 @@ impl<R: Route> RouterState<R> {
             pending,
             guards: RefCell::new(Vec::new()),
             loaders: RefCell::new(Vec::new()),
+            in_flight: RefCell::new(Vec::new()),
         }
     }
 
@@ -180,13 +186,18 @@ impl<R: Route> Router<R> {
 
     /// Rebases the stack onto a restored location (§6.8).
     pub fn restore(&self, route: R) {
+        self.retire();
         self.state.stack.update(|stack| stack.reset(route));
         self.state.pending.set(None);
     }
 
     fn navigate(&self, route: R, mode: Mode) {
         let from = self.location_value();
-        let decision = decide(&self.state.guards.borrow(), &from, &route);
+        // Snapshot, not a live borrow: a guard that re-enters the router (a
+        // callback that builds the runtime's router) borrows the same cell, and
+        // a borrow held across user code would panic.
+        let guards = self.state.guards.borrow().clone();
+        let decision = decide(&guards, &from, &route);
         match decision {
             Decision::Deny => tracing::debug!(
                 target: "riode::toolkit",
@@ -205,12 +216,23 @@ impl<R: Route> Router<R> {
     }
 
     fn commit(&self, route: R, mode: Mode) {
+        // The previous navigation's in-flight warms are stale the moment the
+        // stack moves again: retire them before arming new ones. Every loader's
+        // canceller is kept — keeping only the last would drop the earlier
+        // loaders' work uncancelled and unretirable.
+        self.retire();
         // Loaders run *before* the route becomes current, so the destination's
         // first build finds its data cached or in flight. A loader that fails
         // only warms less of the cache; it never blocks the navigation.
-        for loader in self.state.loaders.borrow().iter() {
-            loader(&route, &self.client);
+        // Snapshot, not a live borrow: a loader that re-enters the router
+        // borrows the same cell, and a borrow held across user code would
+        // panic.
+        let loaders = self.state.loaders.borrow().clone();
+        let mut warm = Vec::new();
+        for loader in loaders.iter() {
+            warm.push(loader(&route, &self.client));
         }
+        *self.state.in_flight.borrow_mut() = warm;
         // In place, not read-modify-write: `get()` clones the whole `History`
         // (up to 64 routes, strings included) on every navigation, and `set()`
         // re-notifies even when nothing moved.
@@ -222,9 +244,14 @@ impl<R: Route> Router<R> {
             };
         });
         if moved {
-            // Any navigation that lands retires a prompt: leaving it armed would
-            // render a question about a target the shell already left, and
-            // answering it would navigate somewhere nobody asked for.
+            // Any navigation that lands retires a prompt: leaving it armed
+            // would render a question about a target the shell already left,
+            // and answering it would navigate somewhere nobody asked for.
+            self.state.pending.set(None);
+        } else {
+            // A no-op commit (re-navigating to the current route) leaves the
+            // stack untouched, so it must leave no question armed either — a
+            // later `resolve(true)` would otherwise commit a stale target.
             self.state.pending.set(None);
         }
     }
@@ -232,8 +259,22 @@ impl<R: Route> Router<R> {
     fn step(&self, step: impl FnOnce(&mut History<R>) -> bool) {
         let mut moved = false;
         self.state.stack.update(|stack| moved = step(stack));
+        // A no-op step (a `back()` at the bottom of the stack, a `forward()`
+        // with nothing ahead) leaves the stack exactly where it was — so it
+        // must also leave no confirmation armed: a later `resolve(true)` would
+        // otherwise commit a stale target nobody navigated to. A moved step is
+        // a navigation: it retires the previous in-flight warm like a landing.
         if moved {
-            self.state.pending.set(None);
+            self.retire();
+        }
+        self.state.pending.set(None);
+    }
+
+    /// Cancels every in-flight warm the loaders left behind.
+    fn retire(&self) {
+        let in_flight: Vec<_> = self.state.in_flight.borrow_mut().drain(..).collect();
+        for cancel in in_flight {
+            cancel.cancel();
         }
     }
 }
