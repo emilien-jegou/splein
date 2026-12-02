@@ -1873,8 +1873,13 @@ a span never shifts an offset.
 Proven end to end in `rich_text_probe.rs` (the plan's Terms paragraph: two
 inks, one `DrawGlyphs` per colour) and three shaping/builder unit tests.
 
-Open: `on:click` on a span (hit-testing a byte range to a handler — the
-interactive half), and per-span colours inside selection highlight bands.
+Interactive spans: LANDED — `on:click` on a `<span>` hit-tests the click's byte
+(`caret_at_point` applied by the router through the `Primitive` content protocol, with the
+caret's own window→leaf localization) and fires innermost-first, before the text node's own
+handler (`LeafProps` now carries a `HandlerSet`, which also gives `<text>` its own
+`on:click`). Handlers join neither `SpanKey` nor any style comparison; drag semantics
+untouched. Proven in `rich_text_probe.rs` (six tests). Still open: per-span colours inside
+selection highlight bands.
 
 #### T5.4 `display` and `position` — two facts, two props, no `placeholder` — DONE (this iteration)
 
