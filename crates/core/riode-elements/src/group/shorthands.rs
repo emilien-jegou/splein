@@ -277,6 +277,20 @@ impl GroupElement {
         let val: PhysAlign = a.into();
         self.align_h(val).align_v(val)
     }
+    /// CSS's `justify-content` word: the main-axis distribution (T2.1).
+    pub fn justify(self, a: impl Into<PhysAlign>) -> Self {
+        let val: PhysAlign = a.into();
+        self.align_h(val)
+    }
+    /// CSS's `align-items` word: the cross-axis alignment (T2.1).
+    pub fn items(self, a: impl Into<PhysAlign>) -> Self {
+        let val: PhysAlign = a.into();
+        self.align_v(val)
+    }
+    /// CSS's `place-content` word: `align` + `justify` in one (T2.1).
+    pub fn place(self, a: impl Into<PhysAlign>) -> Self {
+        self.align(a)
+    }
     pub fn gap(mut self, px: impl riode_core::dsl::prop::Px) -> Self {
         self.layout.gap = Gap::Fixed(px.px());
         self
