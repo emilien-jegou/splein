@@ -19,6 +19,10 @@ pub(super) struct TimelineState {
     pub(super) playing: bool,
     pub(super) finished: bool,
     pub(super) ticker_active: bool,
+    /// Whole-timeline replays still owed after this pass (A4's
+    /// repeat-on-timeline; `u32::MAX` = forever). A manual `seek(1.0)` is
+    /// terminal and never spends one.
+    pub(super) remaining_repeats: u32,
 }
 
 impl TimelineState {
@@ -57,6 +61,18 @@ impl Ticker for TimelineTicker {
         state.cursor = state.cursor.max(0.0);
         let (settled, writes) = state.evaluate();
         let finished = at_start || (at_end && settled);
+        if finished && at_end && state.remaining_repeats > 0 {
+            // A repeat is owed: wrap to the top and keep playing. `done`
+            // stays false so no `finished()` awaiter wakes early.
+            state.remaining_repeats -= 1;
+            state.cursor = 0.0;
+            state.finished = false;
+            drop(state);
+            for (write, value) in writes {
+                write(value);
+            }
+            return true;
+        }
         if finished {
             state.playing = false;
             state.finished = true;
@@ -117,6 +133,7 @@ impl TimelineHandle {
             playing: !skip,
             finished: skip || total <= 0.0,
             ticker_active: !skip,
+            remaining_repeats: 0,
         }));
         if skip {
             let writes = state.borrow().evaluate().1;

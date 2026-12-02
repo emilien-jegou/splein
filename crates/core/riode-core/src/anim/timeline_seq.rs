@@ -226,6 +226,10 @@ pub fn scrub(
 mod timeline_tests;
 
 #[cfg(test)]
+#[path = "timeline_repeat_tests.rs"]
+mod timeline_repeat_tests;
+
+#[cfg(test)]
 #[path = "position_tests.rs"]
 mod position_tests;
 

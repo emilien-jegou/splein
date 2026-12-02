@@ -114,6 +114,20 @@ impl TimelineHandle {
         self.state.borrow().finished
     }
 
+    /// Replays the whole timeline `times` more times after this pass ends
+    /// (A4's repeat-on-timeline, the GSAP `repeat: n` shape). A manual
+    /// `seek` is terminal and never spends a repeat; a skipped timeline
+    /// (reduced motion) finishes instantly regardless.
+    pub fn repeat(self, times: u32) -> Self {
+        self.state.borrow_mut().remaining_repeats = times;
+        self
+    }
+
+    /// Loops the timeline until `pause` stops it.
+    pub fn repeat_forever(self) -> Self {
+        self.repeat(u32::MAX)
+    }
+
     /// The runtime the timeline ticks on — the subscription surface scrub
     /// and test harnesses build against.
     pub fn runtime(&self) -> Rc<RefCell<ReactiveRuntime>> {
