@@ -1,4 +1,5 @@
 // Responsibility: Nested RSX in attribute position — `<Panel head={<Strip …/>}>`.
+use std::collections::HashSet;
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
@@ -85,7 +86,9 @@ pub(crate) fn expand_attr(raw: &TokenStream2, outer: &FlowTables) -> syn::Result
     let mut flow = FlowTables::default();
     let rewritten = flow.extract(raw.clone());
     flow.warn();
-    let config = rstml::ParserConfig::default().recover_block(true);
+    let config = rstml::ParserConfig::default()
+        .recover_block(true)
+        .raw_text_elements(HashSet::from(["svg"]));
     let parser = rstml::Parser::new(config);
     let (nodes, errors) = parser.parse_recoverable(rewritten).split_vec();
     let mut out = quote! {};

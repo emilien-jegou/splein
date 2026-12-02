@@ -507,6 +507,24 @@ fn append_children(
     if el.children.is_empty() {
         return Ok(out);
     }
+    // T4.1: an `<svg>` body is raw markup — one verbatim string baked into
+    // pixels at expansion time, riding the same `ImageSource` an `<img src>`
+    // would (the config makes the body a `RawText`, so tag children never
+    // lower here).
+    if tag == "svg" {
+        let markup = el
+            .children
+            .iter()
+            .filter_map(|c| match c {
+                Node::RawText(r) => r.to_source_text(true),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("");
+        let baked = crate::preshape::bake_svg_markup(&markup, None, None, el.name().span())?;
+        let src = baked.tokens;
+        return Ok(quote! { #out.src(#src) });
+    }
     // T5.3: a <text> with children is one paragraph. The string children
     // concatenate in source order and a <span ...> child contributes its
     // text with a style scoped to exactly the bytes it adds.

@@ -9,4 +9,4 @@ pub(crate) mod util;
 #[allow(unused_imports)]
 pub(crate) use image::{bake_image, include_image_impl};
 #[allow(unused_imports)]
-pub(crate) use svg::{bake_src_impl, bake_svg, include_svg_impl};
+pub(crate) use svg::{bake_src_impl, bake_svg, bake_svg_markup, include_svg_impl};

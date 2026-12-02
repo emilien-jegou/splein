@@ -45,27 +45,51 @@ pub(crate) fn bake_svg(
         syn::Error::new(span.into(), format!("SVG `{rel_path}` is not UTF-8"))
     })?;
 
+    let baked = render_markup(source, target_w, target_h, span.into(), &format!("`{rel_path}`"))?;
+    track_dependencies(&[asset.abs()]);
+    Ok(baked)
+}
+
+/// Bakes inline `<svg>…</svg>` markup written verbatim in a view (T4.1) —
+/// the same rasterization an `include_svg!` file goes through.
+pub(crate) fn bake_svg_markup(
+    markup: &str,
+    target_w: Option<f32>,
+    target_h: Option<f32>,
+    span: proc_macro2::Span,
+) -> syn::Result<BakedAsset> {
+    render_markup(markup, target_w, target_h, span, "inline svg")
+}
+
+/// Parses SVG markup, rasterizes it at the target size, and bakes the pixels.
+fn render_markup(
+    source: &str,
+    target_w: Option<f32>,
+    target_h: Option<f32>,
+    span: proc_macro2::Span,
+    label: &str,
+) -> syn::Result<BakedAsset> {
     let tree = resvg::usvg::Tree::from_str(source, &resvg::usvg::Options::default())
         .map_err(|err| {
             syn::Error::new(
-                span.into(),
-                format!("SVG parse failed for `{rel_path}`: {err}"),
+                span,
+                format!("SVG parse failed for {label}: {err}"),
             )
         })?;
 
     let (orig_w, orig_h) = (tree.size().width(), tree.size().height());
     if !(orig_w > 0.0 && orig_h > 0.0) {
         return Err(syn::Error::new(
-            span.into(),
-            format!("SVG `{rel_path}` has zero size"),
+            span,
+            format!("SVG {label} has zero size"),
         ));
     }
 
     let (width, height) = fit_within((orig_w, orig_h), (target_w, target_h));
     let mut pixmap = tiny_skia::Pixmap::new(width, height).ok_or_else(|| {
         syn::Error::new(
-            span.into(),
-            format!("SVG `{rel_path}` pixmap allocation failed at {width}x{height}"),
+            span,
+            format!("SVG {label} pixmap allocation failed at {width}x{height}"),
         )
     })?;
 
@@ -74,8 +98,6 @@ pub(crate) fn bake_svg(
         tiny_skia::Transform::from_scale(width as f32 / orig_w, height as f32 / orig_h),
         &mut pixmap.as_mut(),
     );
-
-    track_dependencies(&[asset.abs()]);
 
     let bytes = bytes_literal(pixmap.data());
     Ok(BakedAsset {

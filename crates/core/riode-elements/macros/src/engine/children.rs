@@ -1,4 +1,5 @@
 // Responsibility: Recursive lowering of RSX child lists and control-flow splices.
+use std::collections::HashSet;
 
 use super::ast::{element_expr, ViewNode};
 use super::flow::FlowTables;
@@ -9,7 +10,9 @@ use rstml::node::Node;
 pub(crate) fn expand_children_vec(tokens: TokenStream2) -> syn::Result<TokenStream2> {
     let mut flow = FlowTables::default();
     let rewritten = flow.extract(tokens);
-    let config = rstml::ParserConfig::default().recover_block(true);
+    let config = rstml::ParserConfig::default()
+        .recover_block(true)
+        .raw_text_elements(HashSet::from(["svg"]));
     let parser = rstml::Parser::new(config);
     let (nodes, errors) = parser.parse_recoverable(rewritten).split_vec();
     let mut error_out = quote! {};
