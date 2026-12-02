@@ -106,6 +106,11 @@ pub(super) enum Grammar {
         value: LitStr,
     },
     Passthrough(TokenStream2),
+    /// The `place=` pair: `<cross>` or `<cross> <main>`, CSS `place-content`.
+    Place {
+        prop: LitStr,
+        value: LitStr,
+    },
 }
 
 pub(super) struct SizeSyntax {

@@ -37,6 +37,7 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("align", BUILTIN | LITERAL | CONDITIONAL),
     property!("justify", BUILTIN | LITERAL | CONDITIONAL),
     property!("items", BUILTIN | LITERAL | CONDITIONAL),
+    property!("place", BUILTIN | LITERAL | CONDITIONAL),
     property!("anchor", BUILTIN | LITERAL | CONDITIONAL),
     property!("cols", BUILTIN | LITERAL | CONDITIONAL),
     property!("content", BUILTIN | LITERAL | CONDITIONAL),

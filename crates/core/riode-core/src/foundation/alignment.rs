@@ -25,6 +25,10 @@ pub enum Distribution {
     Center,
     End,
     SpaceBetween,
+    /// Equal gaps between children, half-gaps at the ends (CSS `space-around`).
+    Around,
+    /// Equal gaps between children and at the ends (CSS `space-evenly`).
+    Evenly,
 }
 
 /// Main-axis wrapping policy for flex containers.
@@ -231,57 +235,52 @@ fn parse_flow_wrap(s: &str) -> Option<FlowWrap> {
     }
 }
 
-/// Physical-axis alignment intent: always means the same edge regardless of
-/// row/col direction (unlike `Alignment`/`Distribution`, which are main/cross).
-///
-/// `Between` and `Stretch` are axis-specific: `Between` only exists along a
-/// main axis, `Stretch` only along a cross axis; a mismatched request falls
-/// back to `Start` at resolution (see `GroupElement::resolved_layout`).
+/// The `place=` vocabulary: the cross-axis value first, the main-axis value
+/// second — `<cross>` or `<cross> <main>` (CSS `place-content` order).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
-pub enum PhysAlign {
-    #[default]
-    Start,
-    Center,
-    End,
-    /// Distribute children with equal gaps, flush at both ends (main axis).
-    Between,
-    /// Grow children to fill the axis (cross axis).
-    Stretch,
+pub struct Place {
+    pub items: Alignment,
+    pub justify: Distribution,
 }
 
-impl PhysAlign {
-    /// Main-axis reading: what this intent means as a `Distribution`.
-    pub fn as_distribution(self) -> Distribution {
-        match self {
-            PhysAlign::Start => Distribution::Start,
-            PhysAlign::Center => Distribution::Center,
-            PhysAlign::End => Distribution::End,
-            PhysAlign::Between => Distribution::SpaceBetween,
-            // Stretch is a cross-axis concept; on the main axis it degenerates.
-            PhysAlign::Stretch => Distribution::Start,
-        }
+impl Place {
+    /// One value: both axes share it. A cross-only word (`stretch`) carries
+    /// no main-axis meaning and falls back to `Start` there.
+    pub fn single(value: &str) -> Option<Self> {
+        let items = parse_alignment(value)?;
+        let justify = parse_justify(value).unwrap_or(Distribution::Start);
+        Some(Self { items, justify })
     }
 
-    /// Cross-axis reading: what this intent means as an `Alignment`.
-    pub fn as_alignment(self) -> Alignment {
-        match self {
-            PhysAlign::Start => Alignment::Start,
-            PhysAlign::Center => Alignment::Center,
-            PhysAlign::End => Alignment::End,
-            // Space-between has no cross-axis meaning; center-ish fallback.
-            PhysAlign::Between => Alignment::Start,
-            PhysAlign::Stretch => Alignment::Stretch,
-        }
+    /// Two values, `<cross> <main>` as in CSS `place-content`.
+    pub fn pair(value: &str) -> Option<Self> {
+        let (cross, main) = value.split_once(' ')?;
+        Some(Self {
+            items: parse_alignment(cross)?,
+            justify: parse_justify(main)?,
+        })
     }
 }
 
-fn parse_phys_align(s: &str) -> Option<PhysAlign> {
+impl From<&str> for Place {
+    /// One token sets both axes, two tokens are `<cross> <main>`. An
+    /// axis-mismatched word degenerates to `Start` on its axis, mirroring
+    /// the resolution rule documented on `PhysAlign`.
+    fn from(value: &str) -> Self {
+        Self::single(value)
+            .or_else(|| Self::pair(value))
+            .unwrap_or_default()
+    }
+}
+
+fn parse_justify(s: &str) -> Option<Distribution> {
     match s.trim().to_lowercase().as_str() {
-        "start" | "left" | "top" | "before" => Some(PhysAlign::Start),
-        "center" | "middle" => Some(PhysAlign::Center),
-        "end" | "right" | "bottom" | "after" => Some(PhysAlign::End),
-        "between" | "space-between" | "spacebetween" => Some(PhysAlign::Between),
-        "stretch" => Some(PhysAlign::Stretch),
+        "start" | "left" | "top" | "before" => Some(Distribution::Start),
+        "center" | "middle" => Some(Distribution::Center),
+        "end" | "right" | "bottom" | "after" => Some(Distribution::End),
+        "between" | "space-between" | "spacebetween" => Some(Distribution::SpaceBetween),
+        "around" | "space-around" => Some(Distribution::Around),
+        "evenly" | "space-evenly" => Some(Distribution::Evenly),
         _ => None,
     }
 }
@@ -298,4 +297,3 @@ crate::parse_string_enum!(
     "bad distribution"
 );
 crate::parse_string_enum!(FlowWrap, parse_flow_wrap, FlowWrap::NoWrap, "bad flow_wrap");
-crate::parse_string_enum!(PhysAlign, parse_phys_align, PhysAlign::Start, "bad physical alignment");

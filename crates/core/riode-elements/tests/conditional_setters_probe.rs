@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Anchor, FlowWrap, PhysAlign, Size, Transform};
+use riode_core::foundation::{Alignment, Distribution, FlowWrap, Place, Size, Transform};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::command::SceneCommand;
@@ -55,9 +55,9 @@ fn every_conditional_setter() -> GroupElement {
         .flow_wrap_when(always, FlowWrap::Wrap)
         .col_when(always)
         .row_when(always)
-        .align_when(always, PhysAlign::Center)
-        .justify_when(always, PhysAlign::Between)
-        .items_when(always, PhysAlign::Stretch)
+        .place_when(always, Place::single("center").expect("center parses"))
+        .justify_when(always, Distribution::SpaceBetween)
+        .items_when(always, Alignment::Stretch)
         .gap_when(always, 6.0)
         .gap_x_when(always, 6.0)
         .gap_y_when(always, 6.0)

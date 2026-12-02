@@ -18,8 +18,8 @@ pub const AUTO_SCROLL_STEP_PX: f32 = 2.0;
 #[component]
 pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
     view! {
-        <g row w="fill" h=110 align="center" gap=16>
-            <g w=96 h="fill" align="center">
+        <g row w="fill" h=110 place="center" gap=16>
+            <g w=96 h="fill" place="center">
                 <Eyebrow label={label} />
             </g>
             <g w="fill" h="fill" fill={SURFACE} clip>
@@ -32,8 +32,8 @@ pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
 #[component]
 pub fn ScrollViewRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
     view! {
-        <g row w="fill" h=110 align="center" gap=16>
-            <g w=96 h="fill" align="center">
+        <g row w="fill" h=110 place="center" gap=16>
+            <g w=96 h="fill" place="center">
                 <Eyebrow label={label} />
             </g>
             <g w="fill" h="fill" clip cursor="grab">
@@ -57,8 +57,8 @@ pub fn VirtualScrollRow(
     logical_rows: usize,
 ) -> GroupElement {
     view! {
-        <g row w="fill" h=110 align="center" gap=16>
-            <g w=96 h="fill" align="center">
+        <g row w="fill" h=110 place="center" gap=16>
+            <g w=96 h="fill" place="center">
                 <Eyebrow label={label} />
             </g>
             <g w="fill" h="fill" clip>
@@ -86,7 +86,7 @@ pub fn FocusChip(
     let on_activate = { Rc::new(move || hits.set(hits.get() + 1)) as Rc<dyn Fn()> };
     view! {
         <Focusable input={input} name={name} on_activate={on_activate}>
-            <g w=132 h=44 fill={SURFACE} align="center">
+            <g w=132 h=44 fill={SURFACE} place="center">
                 <text s=13 color={INK}>{label}</text>
             </g>
         </Focusable>
@@ -98,8 +98,8 @@ pub fn FocusChip(
 pub fn FocusRow(input: Rc<riode::riode_input::InputController>) -> impl IntoElement {
     let hits = use_signal(0u32);
     view! {
-        <g row w="fill" h=132 align="center" gap=16>
-            <g w=96 h="fill" align="center">
+        <g row w="fill" h=132 place="center" gap=16>
+            <g w=96 h="fill" place="center">
                 <Eyebrow label="KEYBOARD" />
             </g>
             <g col w="fill" h="fill" p=18 gap=10 fill={SURFACE}>

@@ -60,3 +60,14 @@ pub(super) fn parse_flags(content: ParseStream<'_>) -> syn::Result<Grammar> {
         value,
     })
 }
+
+/// The `place=` grammar: one token sets both axes, two tokens are
+/// `<cross> <main>` — each token read through its own table, so the whole
+/// value is checked at compile time.
+pub(super) fn parse_place(content: ParseStream<'_>) -> syn::Result<Grammar> {
+    let prop: LitStr = content.parse()?;
+    content.parse::<Token![,]>()?;
+    content.parse::<Token![;]>()?;
+    let value = content.parse()?;
+    Ok(Grammar::Place { prop, value })
+}

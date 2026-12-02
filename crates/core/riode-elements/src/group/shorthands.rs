@@ -1,14 +1,16 @@
 // Responsibility: Ergonomic Tailwind layout, alignment, and spacing shorthands for GroupElement.
 
 use crate::group::GroupElement;
-use riode_core::foundation::*;
+use riode_core::foundation::{
+    Alignment, Direction, Distribution, Gap, Margin, Padding, Place,
+};
 
 pub trait GroupShorthands: Sized {
     fn col(self) -> Self;
     fn row(self) -> Self;
-    fn align(self, a: impl Into<PhysAlign>) -> Self;
-    fn justify(self, a: impl Into<PhysAlign>) -> Self;
-    fn items(self, a: impl Into<PhysAlign>) -> Self;
+    fn justify(self, d: impl Into<Distribution>) -> Self;
+    fn items(self, a: impl Into<Alignment>) -> Self;
+    fn place(self, p: impl Into<Place>) -> Self;
     fn gap(self, g: impl Into<Gap>) -> Self;
     fn gap_x(self, px: impl riode_core::dsl::prop::Px) -> Self;
     fn gap_y(self, px: impl riode_core::dsl::prop::Px) -> Self;
@@ -44,9 +46,9 @@ impl GroupElement {
     pub fn justify_when(
         mut self,
         condition: impl Fn() -> bool + 'static,
-        alignment: impl Into<PhysAlign>,
+        distribution: impl Into<Distribution>,
     ) -> Self {
-        let distribution = alignment.into().as_distribution();
+        let distribution = distribution.into();
         self.push_conditional_layout(condition, move |layout| {
             layout.layout.distribution = distribution
         });
@@ -55,23 +57,21 @@ impl GroupElement {
     pub fn items_when(
         mut self,
         condition: impl Fn() -> bool + 'static,
-        alignment: impl Into<PhysAlign>,
+        alignment: impl Into<Alignment>,
     ) -> Self {
-        let alignment = alignment.into().as_alignment();
+        let alignment = alignment.into();
         self.push_conditional_layout(condition, move |layout| layout.layout.alignment = alignment);
         self
     }
-    pub fn align_when(
+    pub fn place_when(
         mut self,
         condition: impl Fn() -> bool + 'static,
-        alignment: impl Into<PhysAlign>,
+        place: impl Into<Place>,
     ) -> Self {
-        let alignment = alignment.into();
-        let distribution = alignment.as_distribution();
-        let alignment = alignment.as_alignment();
+        let place = place.into();
         self.push_conditional_layout(condition, move |layout| {
-            layout.layout.distribution = distribution;
-            layout.layout.alignment = alignment;
+            layout.layout.alignment = place.items;
+            layout.layout.distribution = place.justify;
         });
         self
     }
@@ -265,22 +265,21 @@ impl GroupElement {
         self.layout.direction = Direction::Horizontal;
         self
     }
-    pub fn justify(mut self, a: impl Into<PhysAlign>) -> Self {
-        self.layout.distribution = a.into().as_distribution();
+    pub fn justify(mut self, d: impl Into<Distribution>) -> Self {
+        self.layout.distribution = d.into();
         self
     }
-    pub fn items(mut self, a: impl Into<PhysAlign>) -> Self {
-        self.layout.alignment = a.into().as_alignment();
+    pub fn items(mut self, a: impl Into<Alignment>) -> Self {
+        self.layout.alignment = a.into();
         self
     }
-    /// CSS's `place-content` word: `justify` + `items` in one.
-    pub fn align(self, a: impl Into<PhysAlign>) -> Self {
-        let val: PhysAlign = a.into();
-        self.justify(val).items(val)
-    }
-    /// CSS's `place-content` word: `align` + `justify` in one (T2.1).
-    pub fn place(self, a: impl Into<PhysAlign>) -> Self {
-        self.align(a)
+    /// CSS's `place-content` word: `items` + `justify` in one — one value
+    /// sets both axes, two values are `<cross> <main>` (T2.1).
+    pub fn place(mut self, p: impl Into<Place>) -> Self {
+        let place = p.into();
+        self.layout.alignment = place.items;
+        self.layout.distribution = place.justify;
+        self
     }
     /// One to two values: `gap=8` is both axes, `gap="8 16"` is the
     /// positional pair — main first, then cross (T2.2).
@@ -391,14 +390,14 @@ impl GroupShorthands for GroupElement {
     fn row(self) -> Self {
         self.row()
     }
-    fn justify(self, a: impl Into<PhysAlign>) -> Self {
-        self.justify(a)
+    fn justify(self, d: impl Into<Distribution>) -> Self {
+        self.justify(d)
     }
-    fn items(self, a: impl Into<PhysAlign>) -> Self {
+    fn items(self, a: impl Into<Alignment>) -> Self {
         self.items(a)
     }
-    fn align(self, a: impl Into<PhysAlign>) -> Self {
-        self.align(a)
+    fn place(self, p: impl Into<Place>) -> Self {
+        self.place(p)
     }
     fn gap(self, g: impl Into<Gap>) -> Self {
         self.gap(g)

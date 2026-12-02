@@ -31,35 +31,58 @@ enum_prop!(
     }
 );
 
-macro_rules! phys_align_prop {
+macro_rules! justify_prop {
     ($property:ident, $macro:ident, $name:literal) => {
         enum_prop!(
             $property,
             $macro,
             $name,
-            "Use start/left, center, end/right, between, or stretch.",
+            "Use start/left, center, end/right, between, around, or evenly.",
             {
-                "start" => ::riode::foundation::PhysAlign::Start,
-                "left" => ::riode::foundation::PhysAlign::Start,
-                "top" => ::riode::foundation::PhysAlign::Start,
-                "before" => ::riode::foundation::PhysAlign::Start,
-                "center" => ::riode::foundation::PhysAlign::Center,
-                "middle" => ::riode::foundation::PhysAlign::Center,
-                "end" => ::riode::foundation::PhysAlign::End,
-                "right" => ::riode::foundation::PhysAlign::End,
-                "bottom" => ::riode::foundation::PhysAlign::End,
-                "after" => ::riode::foundation::PhysAlign::End,
-                "between" => ::riode::foundation::PhysAlign::Between,
-                "space-between" => ::riode::foundation::PhysAlign::Between,
-                "stretch" => ::riode::foundation::PhysAlign::Stretch,
+                "start" => ::riode::foundation::Distribution::Start,
+                "left" => ::riode::foundation::Distribution::Start,
+                "center" => ::riode::foundation::Distribution::Center,
+                "end" => ::riode::foundation::Distribution::End,
+                "between" => ::riode::foundation::Distribution::SpaceBetween,
+                "space-between" => ::riode::foundation::Distribution::SpaceBetween,
+                "around" => ::riode::foundation::Distribution::Around,
+                "space-around" => ::riode::foundation::Distribution::Around,
+                "evenly" => ::riode::foundation::Distribution::Evenly,
+                "space-evenly" => ::riode::foundation::Distribution::Evenly,
             }
         );
     };
 }
 
-phys_align_prop!(align, __riode_group_align_prop, "align");
-phys_align_prop!(justify, __riode_group_justify_prop, "justify");
-phys_align_prop!(items, __riode_group_items_prop, "items");
+macro_rules! items_prop {
+    ($property:ident, $macro:ident, $name:literal) => {
+        enum_prop!(
+            $property,
+            $macro,
+            $name,
+            "Use start/left, center, end/right, or stretch.",
+            {
+                "start" => ::riode::foundation::Alignment::Start,
+                "left" => ::riode::foundation::Alignment::Start,
+                "top" => ::riode::foundation::Alignment::Start,
+                "before" => ::riode::foundation::Alignment::Start,
+                "center" => ::riode::foundation::Alignment::Center,
+                "middle" => ::riode::foundation::Alignment::Center,
+                "end" => ::riode::foundation::Alignment::End,
+                "right" => ::riode::foundation::Alignment::End,
+                "bottom" => ::riode::foundation::Alignment::End,
+                "after" => ::riode::foundation::Alignment::End,
+                "stretch" => ::riode::foundation::Alignment::Stretch,
+            }
+        );
+    };
+}
+
+
+justify_prop!(justify, __riode_group_justify_prop, "justify");
+items_prop!(items, __riode_group_items_prop, "items");
+crate::__riode_define_literal_prop!(place, __riode_group_place_prop, place { "place", });
+
 
 enum_prop!(
     anchor,

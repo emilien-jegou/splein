@@ -176,6 +176,17 @@ pub(crate) fn layout_wrapped_horizontal(
             Distribution::SpaceBetween if lines.len() > 1 => {
                 (0.0, free / (lines.len() - 1) as f32)
             }
+            // The bands are the "items": `Around` divides the free space
+            // into one gap per band (half of it leads), `Evenly` into one
+            // gap per band plus the trailing one.
+            Distribution::Around => {
+                let gap = free / lines.len() as f32;
+                (gap * 0.5, gap)
+            }
+            Distribution::Evenly => {
+                let gap = free / (lines.len() + 1) as f32;
+                (gap, gap)
+            }
             _ => (0.0, 0.0),
         }
     });

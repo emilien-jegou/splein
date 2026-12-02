@@ -27,7 +27,7 @@ fn DialogChip(
             scope={DIALOG}
             on_activate={on_activate}
         >
-            <g w=120 h=40 fill={SURFACE} align="center">
+            <g w=120 h=40 fill={SURFACE} place="center">
                 <text s=13 color={INK}>{label}</text>
             </g>
         </Focusable>
@@ -93,8 +93,8 @@ pub fn DialogRow(input: Rc<InputController>) -> impl IntoElement {
     let hits = use_signal(0u32);
     let on_activate = { Rc::new(move || open.set(true)) as Rc<dyn Fn()> };
     view! {
-        <g row w="fill" h=132 align="center" gap=16>
-            <g w=96 h="fill" align="center">
+        <g row w="fill" h=132 place="center" gap=16>
+            <g w=96 h="fill" place="center">
                 <Eyebrow label="SCOPE" />
             </g>
             <g col w="fill" h="fill" p=14 gap=8 fill={SURFACE}>
@@ -105,7 +105,7 @@ pub fn DialogRow(input: Rc<InputController>) -> impl IntoElement {
                         tab_index={TabIndex::Auto}
                         on_activate={on_activate}
                     >
-                        <g w=132 h=44 fill={SURFACE} align="center">
+                        <g w=132 h=44 fill={SURFACE} place="center">
                             <text s=13 color={INK}>{"Open scope"}</text>
                         </g>
                     </Focusable>

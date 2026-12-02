@@ -14,8 +14,8 @@ pub fn SelectionRow(label: &'static str, input: Rc<InputController>) -> impl Int
     // the receded band instead of leaving a focused-looking selection in a background window.
     let active = input.window_active();
     view! {
-        <g row w="fill" h=240 align="center" gap=16>
-            <g w=96 h="fill" align="center">
+        <g row w="fill" h=240 place="center" gap=16>
+            <g w=96 h="fill" place="center">
                 <Eyebrow label={label} />
             </g>
             <g col w="fill" h="fill" p=18 gap=6 fill={SURFACE}>
@@ -51,7 +51,7 @@ pub fn InlineParagraph(band: bool) -> impl IntoElement {
             .into_element()
     };
     view! {
-        <g row w="fill" h=20.0 align="center">
+        <g row w="fill" h=20.0 place="center">
             {run("inline runs ", INK)}
             {run("copy as one ", MUTED)}
             {run("line, not three.", INK)}
@@ -87,8 +87,8 @@ pub fn CappedField() -> impl IntoElement {
     let on_input = move |next: &str| sink.set(next.to_string());
     let used = value.get().chars().count();
     view! {
-        <g row h=44 align="center" gap=10>
-            <g w="fill" h=30 fill={SURFACE} align="center" p=6>
+        <g row h=44 place="center" gap=10>
+            <g w="fill" h=30 fill={SURFACE} place="center" p=6>
                 <text
                     s=14
                     lh=20.0

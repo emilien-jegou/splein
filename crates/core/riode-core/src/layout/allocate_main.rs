@@ -75,9 +75,17 @@ pub fn allocate_main_axis(
         let allocated: f32 = plan_sizes.iter().sum();
         if allocated > space_for_items {
             plan_sizes = distribute_shrink(space_for_items, &plan_sizes, items.shrink, &floors);
-        } else if weight_sum == 0.0 && distribution == Distribution::SpaceBetween {
-            gap_px = if count > 1 {
-                (available_space - allocated) / (count - 1) as f32
+        } else if weight_sum == 0.0 && matches!(distribution, Distribution::SpaceBetween | Distribution::Around | Distribution::Evenly) {
+            // Every distributing mode bakes the free space into the gap: the
+            // placement cursor handles the end-half-gaps (`Around`) and the
+            // leading gap (`Evenly`), so the allocator only spaces the items.
+            let slots = match distribution {
+                Distribution::SpaceBetween => count.saturating_sub(1),
+                Distribution::Around | Distribution::Evenly => count,
+                _ => 0,
+            };
+            gap_px = if slots > 0 {
+                (available_space - allocated) / slots as f32
             } else {
                 0.0
             };

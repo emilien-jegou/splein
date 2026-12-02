@@ -1,6 +1,7 @@
 // Responsibility: Parses generic property literal grammar declarations.
 
 mod enums;
+
 use super::model::{
     ColorSyntax, Grammar, IntegerSyntax, NumericUnitSyntax, SizeSyntax, StageListSyntax,
 };
@@ -21,6 +22,7 @@ impl Parse for Grammar {
             "integer" => parse_integer(&content)?,
             "color" => parse_color(&content)?,
             "ratio" => parse_ratio(&content)?,
+            "place" => enums::parse_place(&content)?,
             "numeric_unit" => parse_numeric_unit(&content)?,
             "flags" => enums::parse_flags(&content)?,
             "stage_list" => parse_stage_list(&content)?,

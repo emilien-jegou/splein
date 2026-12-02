@@ -45,7 +45,7 @@ pub fn Page() -> impl IntoElement {
             <g absolute x={ox} y={oy} w={ORB_DIAMETER} h={ORB_DIAMETER} rounded={ORB_DIAMETER / 2.0} fill=0xFF8C00 />
 
             <g col absolute x={0.0} y={0.0} w="fill" p={16.0} gap={10.0}>
-                <g row w="fill" h={28.0} align="center">
+                <g row w="fill" h={28.0} place="center">
                     <text s={20.0} weight={700} color={0xF2F4FF}>
                         "Liquid Glass — two implementations, one set of handles"
                     </text>

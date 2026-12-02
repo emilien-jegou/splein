@@ -64,8 +64,8 @@ pub fn RevealRow(
     input: Rc<InputController>,
 ) -> GroupElement {
     view! {
-        <g row w="fill" h=110 align="center" gap=16>
-            <g w=96 h="fill" align="center">
+        <g row w="fill" h=110 place="center" gap=16>
+            <g w=96 h="fill" place="center">
                 <Eyebrow label={label} />
             </g>
             <g w="fill" h="fill" clip>

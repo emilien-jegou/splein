@@ -334,10 +334,16 @@ fn place_single_line(
         0.0
     };
     let cursor = match dist {
-        Distribution::Center if avail_main.is_finite() => {
+        // `Around` bakes whole gaps between items, so the leftover is one
+        // gap: half of it leads (the other half trails the last item).
+        Distribution::Center | Distribution::Around if avail_main.is_finite() => {
             ((avail_main - total_used) * 0.5).max(0.0)
         }
-        Distribution::End if avail_main.is_finite() => (avail_main - total_used).max(0.0),
+        // `Evenly` bakes `count - 1` of its `count + 1` gaps between items,
+        // so the leftover is exactly the leading gap.
+        Distribution::End | Distribution::Evenly if avail_main.is_finite() => {
+            (avail_main - total_used).max(0.0)
+        }
         _ => 0.0,
     };
     place_main_children(
