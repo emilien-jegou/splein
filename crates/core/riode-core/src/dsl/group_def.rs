@@ -47,6 +47,8 @@ pub struct GroupDef {
     pub layout_id: Option<String>,
     /// Children compile as their own chunks (the virtual-list split).
     pub isolate_children: bool,
+    /// Measured with the flow while placed by anchor (`position="absolute reserve"`).
+    pub reserve: bool,
     pub anchor: Option<Anchor>,
     pub aspect_ratio: Option<f32>,
     pub presence: LayoutPresence,
@@ -94,6 +96,7 @@ impl GroupDef {
         node.style.has_layer = self.has_layer;
         node.style.scrollable = self.scrollable;
         node.style.isolate_children = self.isolate_children;
+        node.style.reserve = self.reserve;
         node.style.hit_test = self.hit_test;
         node.style.cursor = self.cursor;
         node.style.exit = self.exit.clone();
@@ -344,6 +347,7 @@ mod tests {
                 has_layer: false,
                 scrollable: false,
                 isolate_children: false,
+                reserve: false,
                 anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
@@ -421,6 +425,7 @@ mod tests {
                 has_layer: false,
                 scrollable: false,
                 isolate_children: false,
+                reserve: false,
                 anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,
@@ -489,6 +494,7 @@ mod tests {
                 has_layer: false,
                 scrollable: false,
                 isolate_children: false,
+                reserve: false,
                 anchor: None,
                 aspect_ratio: None,
                 presence: LayoutPresence::Present,

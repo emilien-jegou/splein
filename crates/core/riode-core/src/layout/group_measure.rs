@@ -73,8 +73,9 @@ pub fn measure_group_intrinsic(
     let children: Vec<NodeId> = arena
         .each_child(group_id)
         .filter(|id| {
-            !arena.get(*id).style.position.is_absolute()
-            && arena.get(*id).state.core.presence.occupies_space()
+            let style = &arena.get(*id).style;
+            (style.reserve || !style.position.is_absolute())
+                && arena.get(*id).state.core.presence.occupies_space()
         })
         .collect();
 

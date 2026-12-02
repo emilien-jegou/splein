@@ -48,6 +48,9 @@ pub struct NodeStyle {
     /// tree order; a declared level opts out into a stacking context.
     pub z_index: ZIndex,
     pub is_overlay: bool,
+    /// Measured with the flow (the parent's content size counts this box)
+    /// while still being placed by its anchor — `position="absolute reserve"`.
+    pub reserve: bool,
     pub has_layer: bool,
     /// Whether this node and everything drawn in it are drawn at all.
     ///
@@ -102,6 +105,7 @@ impl Default for NodeStyle {
             paint: LayerPaint::default(),
             z_index: ZIndex::AUTO,
             is_overlay: false,
+            reserve: false,
             has_layer: false,
             visible: true,
             aspect_ratio: None,

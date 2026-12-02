@@ -143,6 +143,7 @@ fn leaver_element() -> Element {
                 .unwrap()
         }),
         isolate_children: false,
+        reserve: false,
         anchor: None,
         aspect_ratio: None,
         presence: Default::default(),
@@ -191,6 +192,7 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
         exit: None,
         layout_id: None,
         isolate_children: false,
+        reserve: false,
         anchor: None,
         aspect_ratio: None,
         presence: Default::default(),

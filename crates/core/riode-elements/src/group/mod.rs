@@ -87,6 +87,7 @@ pub struct GroupElement {
     pub cursor: Option<riode_core::input::CursorIcon>,
     pub position: Position,
     pub is_overlay: bool,
+    pub reserve: bool,
     pub has_layer: bool,
     pub anchor: Option<Anchor>,
     pub aspect_ratio: Option<f32>,
@@ -549,6 +550,12 @@ impl GroupElement {
         };
         self
     }
+    /// Measured with the flow while placed by its anchor: the parent's content
+    /// size counts this box, but no sibling flows around it.
+    pub fn reserve(mut self, on: bool) -> Self {
+        self.reserve = on;
+        self
+    }
     /// What this box is measured against: `flow` (the default) is laid out by
     /// its parent; `absolute` is placed by its `anchor` and excluded from the
     /// flow (T5.4). The prop-boundary word — `absolute` stays as its alias.
@@ -849,6 +856,8 @@ impl GroupElement {
             .any(|s| matches!(s, ChildSegment::Dynamic(_)))
     }
 
+    // A prop mapper, not logic: every line is one field handed to the def.
+    #[allow(clippy::too_many_lines)]
     pub fn into_def(mut self) -> GroupDef {
         // The declared transition serves two consumers, in priority order:
         // gated prop changes, then the exit. Whichever doesn't claim it gets
@@ -917,6 +926,7 @@ impl GroupElement {
             cursor: self.cursor,
             position: self.position,
             is_overlay: self.is_overlay,
+            reserve: self.reserve,
             has_layer: self.has_layer,
             scrollable: self.scrollable,
             exit: self.exit.take().and_then(|s| {
