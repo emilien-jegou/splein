@@ -1,5 +1,23 @@
 // Responsibility: Shares syntax contracts reused by element properties.
 
+/// Declares one enum-valued literal prop: the names, their variants and the
+/// help text are the caller's, the `__riode_define_literal_prop` lowering
+/// is this macro's. Defined here because several syntax files spell props
+/// through it, and macro_rules resolve in declaration order.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! enum_prop {
+    ($property:ident, $macro:ident, $name:literal, $help:literal, {
+        $($variant:literal => $value:expr),+ $(,)?
+    }) => {
+        $crate::__riode_define_literal_prop!($property, $macro, enum {
+            $name,
+            $help,
+            $($variant => $value,)+
+        });
+    };
+}
+
 pub mod sizes {
     #[doc(hidden)]
     #[macro_export]
@@ -144,3 +162,4 @@ macro_rules! __riode_define_literal_prop {
         $crate::__riode_define_prop_module!($property, $macro);
     };
 }
+

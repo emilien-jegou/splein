@@ -1,0 +1,103 @@
+// Responsibility: The accessibility AppExtension: re-sampling the tree per frame and signalling change.
+
+use crate::tree::{AccessibilityTree, sample_tree};
+use riode_core::app::AppExtension;
+use riode_core::runtime::Engine;
+
+/// The change notification the bridge consumes: the new snapshot and the
+/// generation it belongs to.
+pub struct Change<'a> {
+    /// Monotonic snapshot counter; two different generations never share a tree.
+    pub generation: u64,
+    /// The freshly sampled tree.
+    pub tree: &'a AccessibilityTree,
+}
+
+/// The change callback: the extension's consumer receives the change that
+/// fired it.
+type OnChange = Box<dyn FnMut(&Change<'_>)>;
+
+/// The accessibility extension: one [`AppExtension`] that keeps an
+/// [`AccessibilityTree`] in sync with the retained arena and signals a change
+/// whenever it actually differs from the last snapshot.
+///
+/// The platform bridge (see [`crate::bridge`]) consumes the notification; this
+/// type owns none of the platform. Install it in the app's extension list:
+///
+/// ```ignore
+/// app.extension(AccessibilityExtension::new().on_change(|change| {
+///     bridge.publish(change.tree);
+/// }));
+/// ```
+pub struct AccessibilityExtension {
+    tree: AccessibilityTree,
+    generation: u64,
+    on_change: Option<OnChange>,
+}
+
+impl Default for AccessibilityExtension {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AccessibilityExtension {
+    /// An extension with an empty snapshot and no subscriber.
+    pub fn new() -> Self {
+        Self {
+            tree: AccessibilityTree::default(),
+            generation: 0,
+            on_change: None,
+        }
+    }
+
+    /// Subscribes a callback to snapshot changes. Called at most once per
+    /// frame, and only when the tree actually differs from the last snapshot.
+    pub fn on_change(mut self, on_change: impl FnMut(&Change<'_>) + 'static) -> Self {
+        self.on_change = Some(Box::new(on_change));
+        self
+    }
+
+    /// The current snapshot.
+    pub fn tree(&self) -> &AccessibilityTree {
+        &self.tree
+    }
+
+    /// The current snapshot generation; two equal generations share a tree.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+}
+
+impl AppExtension for AccessibilityExtension {
+    fn on_update(&mut self, engine: &mut Engine) -> bool {
+        let Some(next) = sample_from_engine(engine) else {
+            return false;
+        };
+        if next == self.tree {
+            return false;
+        }
+        self.generation += 1;
+        self.tree = next;
+        if let Some(on_change) = self.on_change.as_mut() {
+            let change = Change {
+                generation: self.generation,
+                tree: &self.tree,
+            };
+            on_change(&change);
+        }
+        false
+    }
+}
+
+/// Samples the accessibility tree from the engine's retained arena — the same
+/// surface the devtools inspector reads. `None` when no root is mounted yet.
+#[tracing::instrument(skip(engine), name = "a11y_sample")]
+fn sample_from_engine(engine: &Engine) -> Option<AccessibilityTree> {
+    engine.nodes().with_arena(|arena, root| {
+        if !arena.is_valid(root) {
+            return None;
+        }
+        Some(sample_tree(arena, root))
+    })
+}

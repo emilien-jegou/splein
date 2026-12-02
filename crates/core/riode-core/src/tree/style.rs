@@ -80,6 +80,9 @@ pub struct NodeStyle {
     /// The exit declaration presence honours when this node is removed.
     /// `None` — the default — purges the node immediately.
     pub exit: Option<crate::dsl::presence::ExitDeclaration>,
+    /// The accessibility declaration (T4.4): role, label and tab position
+    /// a platform bridge reads out of the retained tree.
+    pub accessibility: crate::a11y::Accessibility,
 }
 
 impl Default for NodeStyle {
@@ -114,6 +117,7 @@ impl Default for NodeStyle {
             layout_id: None,
             enter: None,
             exit: None,
+            accessibility: crate::a11y::Accessibility::default(),
         }
     }
 }

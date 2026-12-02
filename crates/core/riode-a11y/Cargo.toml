@@ -1,0 +1,14 @@
+[package]
+name = "riode-a11y"
+version = "0.1.0"
+edition = "2021"
+publish = true
+description = "The accessibility bridge: the retained tree's role/label declarations, sampled and published to the platform"
+license = "OSL-3.0"
+
+[dependencies]
+riode-core = { path = "../riode-core", version = "0.2.0" }
+tracing = { workspace = true }
+
+[lints]
+workspace = true

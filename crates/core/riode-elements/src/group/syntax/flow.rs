@@ -1,16 +1,7 @@
 // Responsibility: Declares group flow, alignment, visibility, and hit-test props.
 
-macro_rules! enum_prop {
-    ($property:ident, $macro:ident, $name:literal, $help:literal, {
-        $($variant:literal => $value:expr),+ $(,)?
-    }) => {
-        crate::__riode_define_literal_prop!($property, $macro, enum {
-            $name,
-            $help,
-            $($variant => $value,)+
-        });
-    };
-}
+// `enum_prop` moved to `property_syntax` — see the macro's doc comment.
+use super::imports::*;
 
 enum_prop!(
     scroll,

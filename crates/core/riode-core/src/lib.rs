@@ -1,5 +1,6 @@
 // Single responsibility: Crate root declaring the public domain module boundaries.
 
+pub mod a11y;
 pub mod anim;
 pub mod app;
 pub mod dev;

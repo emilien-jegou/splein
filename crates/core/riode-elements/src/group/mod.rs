@@ -85,6 +85,9 @@ pub struct GroupElement {
     pub clip: ClipAxes,
     /// The cursor this group asks for, or `None` to inherit from an ancestor.
     pub cursor: Option<riode_core::input::CursorIcon>,
+    /// The accessibility declaration (T4.4): role, label and tab position,
+    /// handed to the def verbatim.
+    pub accessibility: riode_core::a11y::Accessibility,
     pub position: Position,
     pub is_overlay: bool,
     pub reserve: bool,
@@ -143,6 +146,8 @@ pub struct GroupElement {
 pub mod props;
 pub use props::GroupProps;
 
+pub mod a11y;
+
 pub mod position_props;
 pub use position_props::GroupPositionProps;
 
@@ -173,6 +178,10 @@ mod props_tests;
 #[cfg(test)]
 #[path = "gate_tests.rs"]
 mod gate_tests;
+
+#[cfg(test)]
+#[path = "a11y_props_tests.rs"]
+mod a11y_props_tests;
 
 /// The typed props value for a `<g>`: build a bundle, spread it (`{..p}`).
 pub fn props() -> GroupProps {
@@ -965,6 +974,7 @@ impl GroupElement {
             padding: self.padding,
             clip: self.clip,
             cursor: self.cursor,
+            accessibility: self.accessibility,
             position: self.position,
             is_overlay: self.is_overlay,
             reserve: self.reserve,

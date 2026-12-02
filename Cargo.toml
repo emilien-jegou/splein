@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "crates/core/riode-core",
   "crates/core/riode-devtools",
+  "crates/core/riode-a11y",
   "crates/core/rstml",
   "crates/core/riode-elements",
   "crates/core/riode-image-assets",

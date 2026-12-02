@@ -11,10 +11,13 @@ pub mod __private {
 
 pub mod config;
 pub mod gesture;
-pub mod group;
-pub mod image;
+// Before `group`: the shared prop macros (`enum_prop!`) that group's syntax
+// files spell through must be defined first — macro_rules resolve in
+// declaration order.
 #[doc(hidden)]
 pub mod property_syntax;
+pub mod group;
+pub mod image;
 pub mod scroll;
 pub mod svg;
 pub mod text;

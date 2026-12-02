@@ -63,6 +63,8 @@ pub struct GroupDef {
     pub visible: bool,
     pub hit_test: HitTest,
     pub cursor: Option<crate::input::CursorIcon>,
+    /// The accessibility declaration (T4.4) this box hands to the retained node.
+    pub accessibility: crate::a11y::Accessibility,
     pub handlers: HandlerSet,
     /// The router-written axis bits this group declared, if any.
     pub axes: Option<crate::dsl::axis::AxisBits>,
@@ -106,6 +108,7 @@ impl GroupDef {
         node.style.reserve = self.reserve;
         node.style.hit_test = self.hit_test;
         node.style.cursor = self.cursor;
+        node.style.accessibility = self.accessibility.clone();
         node.style.exit = self.exit.clone();
         node.style.enter = self.enter.clone();
         node.style.layout_id = self.layout_id.clone();
@@ -378,6 +381,7 @@ mod tests {
                 visible: true,
                 hit_test: Default::default(),
                 cursor: None,
+                accessibility: crate::a11y::Accessibility::default(),
                 handlers: Default::default(),
                 element_ref: None,
                 bindings: DynamicBindings {
@@ -458,6 +462,7 @@ mod tests {
                 visible: true,
                 hit_test: Default::default(),
                 cursor: None,
+                accessibility: crate::a11y::Accessibility::default(),
                 handlers: Default::default(),
                 element_ref: None,
                 bindings: DynamicBindings {
@@ -529,6 +534,7 @@ mod tests {
                 visible: true,
                 hit_test: Default::default(),
                 cursor: None,
+                accessibility: crate::a11y::Accessibility::default(),
                 handlers: Default::default(),
                 element_ref: None,
                 bindings: DynamicBindings {

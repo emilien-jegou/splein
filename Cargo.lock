@@ -4122,6 +4122,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "riode-a11y"
+version = "0.1.0"
+dependencies = [
+ "riode-core",
+ "tracing",
+]
+
+[[package]]
 name = "riode-bench"
 version = "0.1.0"
 dependencies = [

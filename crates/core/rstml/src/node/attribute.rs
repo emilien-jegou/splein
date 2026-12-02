@@ -16,6 +16,15 @@ use crate::{
     parser::recoverable::{ParseRecoverable, RecoverableContext},
 };
 
+/// One condition's parsed parts: the key, its comparison, its expression and
+/// the predicate chain.
+type ParsedCondition = (
+    NodeName,
+    Option<ConditionalComparison>,
+    Option<Expr>,
+    Vec<(ConditionalJoin, ConditionalPredicate)>,
+);
+
 #[derive(Clone, Debug, syn_derive::ToTokens)]
 pub struct AttributeValueExpr {
     pub token_eq: Token![=],
@@ -295,12 +304,7 @@ impl ConditionalAttribute {
 
     fn parse_condition(
         input: ParseStream,
-    ) -> syn::Result<(
-        NodeName,
-        Option<ConditionalComparison>,
-        Option<Expr>,
-        Vec<(ConditionalJoin, ConditionalPredicate)>,
-    )> {
+    ) -> syn::Result<ParsedCondition> {
         let exposed_key = NodeName::parse(input)?;
         if !matches!(exposed_key, NodeName::Exposed(_, _)) {
             return Err(syn::Error::new(

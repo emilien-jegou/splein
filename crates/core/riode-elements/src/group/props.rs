@@ -135,6 +135,9 @@ group_props_methods! {
         clip_x : bool => |b: GroupElement, v| b.clip_x(v);
         clip_y : bool => |b: GroupElement, v| b.clip_y(v);
         cursor : CursorIcon => |b: GroupElement, v| b.cursor(v);
+        role : riode_core::a11y::Role => |b: GroupElement, v| b.role(v);
+        label : String => |b: GroupElement, v| b.label(v);
+        tab_index : i32 => |b: GroupElement, v| b.tab_index(v);
         absolute : bool => |b: GroupElement, v| b.absolute(v);
         aspect_ratio : Option<f32> => |b: GroupElement, v| b.aspect_ratio(v);
         anchor : Anchor => |b: GroupElement, v| b.anchor(v);

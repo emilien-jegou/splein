@@ -1581,7 +1581,19 @@ II.10's rule applies — a capability is added with the thing that needs it, not
 placed by the existing wrap band code. **Breaking** no (and `AutoGrid` is retired, not
 deprecated — nothing uses it).
 
-#### T4.4 Accessibility that is more than a marker
+#### T4.4 Accessibility that is more than a marker — LANDED (tree + Wayland-shaped bridge; live AT-SPI socket open)
+
+Landed: `riode-a11y` plus the semantic fields. Core carries one `Accessibility` record
+(role: an eight-variant `Role` enum with AT-SPI names; label: `Option<String>`; tab_index)
+on `NodeStyle`, written at reconcile like every other group fact; `<g role="button"
+label="Close" tab_index={0}>` lowers through the group schema. The new crate keeps the
+accessible tree in sync (`AccessibilityExtension`: re-sample per frame, `Change` callback on
+actual difference) and maps it to AT-SPI's shape — paths, role names, depth-first flattening
+— as a pure, tested function. The remaining socket work (a zbus connection publishing
+`GetItems` over `org.a11y.atspi.Registry`, one async file calling the finished mapping) is
+named and structured, not smuggled. Known limit, flagged rather than hidden: `tab_index`
+reaches the tree but the focus walk does not honour it yet — that is the focus epic's
+territory, not a silent no-op.
 
 ```rust
 #[component]

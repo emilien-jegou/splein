@@ -8,12 +8,20 @@ macro_rules! px_props {
     };
 }
 
+mod imports {
+    /// The shared enum-valued literal-prop macro, gathered here per the module
+    /// boundary rule so the syntax files never reach past their folder.
+    pub(super) use crate::enum_prop;
+}
+
 mod flow;
 pub mod paint;
 mod spacing;
 mod values;
+mod a11y;
 
 pub use crate::property_syntax::sizes::*;
+pub use a11y::*;
 pub use flow::*;
 pub use paint::*;
 pub use spacing::*;
