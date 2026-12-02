@@ -7,6 +7,7 @@ use syn::{parse_macro_input, ItemFn};
 
 mod component_axes;
 mod engine;
+mod template;
 mod runtime_path;
 mod scope_args;
 

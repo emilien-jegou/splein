@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 
-use riode_core::reactive::hooks::Cx;
+use riode_core::reactive::Cx;
 use riode_toolkit_common::cancel::{channel, Canceller};
 use riode_toolkit_router::{Guard, Route};
 

@@ -1,16 +1,17 @@
-// Responsibility: Shares canonical property metadata across Riode macro crates.
+// Responsibility: Element attribute classification — the `<g>` property
+// table, the size literal props, and the lookup fns the `view!` engine's
+// name resolution reads. The vocabulary is this layer's own: no other macro
+// crate consults it.
 
 mod group;
-pub mod holes;
 mod sizes;
 
-pub use group::{
-    conditional_group_property, group_builtin, group_literal_property, ConditionalGroupProperty,
-    GroupProperty, GROUP_PROPERTIES,
+pub(super) use group::{
+    conditional_group_property, group_builtin, group_literal_property,
 };
-pub use sizes::SizeProperty;
+pub(super) use sizes::SizeProperty;
 
-pub fn size_property(name: &str) -> Option<SizeProperty> {
+pub(super) fn size_property(name: &str) -> Option<SizeProperty> {
     SizeProperty::ALL
         .iter()
         .copied()
@@ -23,14 +24,14 @@ pub fn size_property(name: &str) -> Option<SizeProperty> {
 /// reaches the grammar (`fill=0x101014` lowers to `Color::from(0x101014)` and works). An integer
 /// above `0xFFFFFF` cannot mean what it looks like — `Color::from` reads 24 bits and forces
 /// `a = 1.0` — so the macro refuses it and names the string form instead.
-pub fn color_property(name: &str) -> bool {
+pub(super) fn color_property(name: &str) -> bool {
     matches!(
         name,
         "fill" | "color" | "text_color" | "caret_fill" | "selection_fill" | "tint"
     )
 }
 
-pub fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
+pub(super) fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
     match (target, name) {
         ("g" | "group" | "text" | "img" | "image" | "svg", "width") => Some("w"),
         ("g" | "group" | "text" | "img" | "image" | "svg", "height") => Some("h"),
@@ -44,15 +45,4 @@ pub fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
         ("text", "line_height") => Some("lh"),
         _ => None,
     }
-}
-
-#[doc(hidden)]
-#[macro_export]
-macro_rules! for_each_size_property {
-    ($callback:ident) => {
-        $callback! {
-            w => W => true,
-            h => H => true,
-        }
-    };
 }

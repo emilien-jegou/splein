@@ -23,7 +23,7 @@ fn extract_literal_str(attr: &rstml::node::KeyedAttribute) -> Option<String> {
 }
 
 pub(crate) fn is_group_builtin(key: &str) -> bool {
-    riode_property_schema::group_builtin(key)
+    super::super::schema::group_builtin(key)
 }
 
 fn is_text_named_prop(key: &str) -> bool {
@@ -35,7 +35,7 @@ fn is_builtin_element(tag: &str) -> bool {
 }
 
 fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn::Result<()> {
-    if let Some(short) = riode_property_schema::removed_longhand(target, name) {
+    if let Some(short) = super::super::schema::removed_longhand(target, name) {
         return Err(syn::Error::new_spanned(
             span,
             format!("`{name}` is no longer a property; use `{short}`"),
@@ -99,7 +99,7 @@ fn lower_conditional_attributes(
                     ));
                 }
                 let is_conditional_layout = matches!(target, "g" | "group")
-                    && riode_property_schema::conditional_group_property(&key).is_some();
+                    && super::super::schema::conditional_group_property(&key).is_some();
                 if (matches!(target, "g" | "group")
                     && is_group_builtin(&key)
                     && !is_conditional_layout)
@@ -125,7 +125,7 @@ fn lower_conditional_attributes(
                     syn::Error::new_spanned(attr, "view!: missing conditional predicate")
                 })?;
                 if matches!(target, "g" | "group") {
-                    if let Some(property) = riode_property_schema::conditional_group_property(&key)
+                    if let Some(property) = super::super::schema::conditional_group_property(&key)
                     {
                         let method = format_ident!("{}_when", property.setter);
                         if property.takes_value {
@@ -602,12 +602,11 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
 #[cfg(test)]
 mod builtin_tests {
     use super::is_group_builtin;
+    use crate::schema::SizeProperty;
 
     #[test]
     fn builtin_and_custom_properties_remain_distinct() {
-        assert!(is_group_builtin(
-            riode_property_schema::SizeProperty::W.name()
-        ));
+        assert!(is_group_builtin(SizeProperty::W.name()));
         assert!(is_group_builtin("on_click"));
         assert!(!is_group_builtin("fill"));
         assert!(!is_group_builtin("custom_property"));

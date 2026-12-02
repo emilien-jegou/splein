@@ -6,6 +6,8 @@ use proc_macro::TokenStream;
 use syn::{parse_macro_input, DeriveInput};
 
 mod engine;
+mod holes;
+mod schema;
 mod leaf_element;
 mod preshape;
 mod runtime_paths;

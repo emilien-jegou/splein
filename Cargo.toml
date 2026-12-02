@@ -13,7 +13,6 @@ members = [
   "crates/core/riode-facade",
   "crates/core/riode-primitives",
   "crates/core/riode-core/macros",
-  "crates/core/riode-property-schema",
   "crates/core/riode-shared",
   "crates/ui/riode-input",
   "crates/engines/riode-engine-wgpu",

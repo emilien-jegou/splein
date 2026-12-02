@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use riode_core::reactive::{ambient_guard, ReactiveRuntime};
+use riode_core::reactive::{ambient_guard, Cx, ReactiveRuntime};
 use riode_toolkit_router::{link_of, path_of, query_param, LinkError, Route, Router};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

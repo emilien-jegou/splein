@@ -47,7 +47,9 @@ pub mod sizes {
         };
     }
 
-    riode_property_schema::for_each_size_property!(declare_size_properties);
+    // The element size vocabulary, spelled here: `w`/`h`, both supporting
+    // conditional layout. Two lines — no schema table, no shared macro.
+    declare_size_properties!(w => W => true, h => H => true,);
 }
 
 #[doc(hidden)]

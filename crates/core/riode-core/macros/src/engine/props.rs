@@ -2,7 +2,6 @@
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
-use riode_property_schema::SizeProperty;
 use syn::{FnArg, ItemFn, Pat, Type};
 
 struct Field {
@@ -600,12 +599,12 @@ fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
     let margin_left = runtime.clone();
     vec![
         (
-            SizeProperty::W.name(),
+            "w",
             size.clone(),
             Box::new(|v| quote! { self.surface.width = Some(#v.into_prop()); self }),
         ),
         (
-            SizeProperty::H.name(),
+            "h",
             size.clone(),
             Box::new(|v| quote! { self.surface.height = Some(#v.into_prop()); self }),
         ),

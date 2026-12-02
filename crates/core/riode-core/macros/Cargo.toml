@@ -11,7 +11,6 @@ readme = "README.md"
 proc-macro = true
 
 [dependencies]
-riode-property-schema = { path = "../../riode-property-schema", version = "0.2.0" }
 proc-macro2 = "1"
 quote = "1"
 syn = { version = "2", features = ["full"] }

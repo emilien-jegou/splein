@@ -88,7 +88,7 @@ impl FormatCall {
         // crates must agree on what a hole is); this side only resolves
         // each hole to its argument.
         let raw = self.template.value();
-        let (pieces, scanned) = riode_property_schema::holes::pieces(&raw);
+        let (pieces, scanned) = crate::template::pieces(&raw);
         let mut holes = Vec::new();
         let mut positional = 0usize;
         for found in &scanned {
@@ -109,7 +109,7 @@ impl FormatCall {
             let expr = quote! { (&(#source)).fmt_read() };
             holes.push(Hole { expr });
         }
-        Ok((riode_property_schema::holes::join_pieces(&pieces, &scanned), holes))
+        Ok((crate::template::join_pieces(&pieces, &scanned), holes))
     }
 
     /// The tracked-computed expansion over a planned template.

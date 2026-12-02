@@ -8,7 +8,7 @@ use rstml::node::KeyedAttribute;
 
 fn property_call(path: TokenStream2, key: &str, value: TokenStream2) -> TokenStream2 {
     let property = format_ident!("{}", attr_method(key));
-    if riode_property_schema::size_property(key).is_some() {
+    if super::super::schema::size_property(key).is_some() {
         quote! { #path::#property::__prop!(#property, #value) }
     } else {
         quote! { #path::#property::__prop!(#value) }
@@ -22,7 +22,7 @@ fn property_call(path: TokenStream2, key: &str, value: TokenStream2) -> TokenStr
 /// spelling that can say alpha, so the integer form is refused where it is written rather than
 /// quietly flattened. Values up to `0xFFFFFF` are unambiguous and keep working.
 fn refuse_alpha_digit_color(key: &str, attr: &KeyedAttribute) -> syn::Result<()> {
-    if !riode_property_schema::color_property(key) {
+    if !super::super::schema::color_property(key) {
         return Ok(());
     }
     let Some(syn::Expr::Lit(syn::ExprLit {
@@ -50,7 +50,7 @@ fn refuse_alpha_digit_color(key: &str, attr: &KeyedAttribute) -> syn::Result<()>
 pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Result<TokenStream2> {
     refuse_alpha_digit_color(key, attr)?;
     if matches!(target, "g" | "group") {
-        let has_group_syntax = riode_property_schema::group_literal_property(key);
+        let has_group_syntax = super::super::schema::group_literal_property(key);
         let is_string_literal = matches!(
             crate::primitives::attr::attr_expr(attr),
             Some(syn::Expr::Lit(syn::ExprLit {

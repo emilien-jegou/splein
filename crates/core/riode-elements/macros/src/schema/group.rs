@@ -1,11 +1,11 @@
-// Responsibility: Defines group-property classification shared by macro crates.
+// Responsibility: The `<g>` property table — names, flags, and the conditional-setter lookup.
 
 const BUILTIN: u8 = 1;
 const LITERAL: u8 = 2;
 const CONDITIONAL: u8 = 4;
 
 #[derive(Clone, Copy, Debug)]
-pub struct GroupProperty {
+pub(super) struct GroupProperty {
     pub name: &'static str,
     flags: u8,
     setter: Option<&'static str>,
@@ -31,7 +31,7 @@ macro_rules! property {
     };
 }
 
-pub const GROUP_PROPERTIES: &[GroupProperty] = &[
+pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("absolute", BUILTIN | LITERAL | CONDITIONAL),
     property!("after_children", BUILTIN | LITERAL),
     property!("align", BUILTIN | LITERAL | CONDITIONAL),
@@ -133,7 +133,7 @@ pub const GROUP_PROPERTIES: &[GroupProperty] = &[
 ];
 
 #[derive(Clone, Copy, Debug)]
-pub struct ConditionalGroupProperty {
+pub(crate) struct ConditionalGroupProperty {
     pub setter: &'static str,
     pub takes_value: bool,
 }
@@ -144,17 +144,17 @@ fn property(name: &str) -> Option<&'static GroupProperty> {
         .find(|property| property.name == name)
 }
 
-pub fn group_builtin(name: &str) -> bool {
+pub(crate) fn group_builtin(name: &str) -> bool {
     property(name).is_some_and(|property| property.flags & BUILTIN != 0)
         || super::size_property(name).is_some()
 }
 
-pub fn group_literal_property(name: &str) -> bool {
+pub(crate) fn group_literal_property(name: &str) -> bool {
     property(name).is_some_and(|property| property.flags & LITERAL != 0)
         || super::size_property(name).is_some()
 }
 
-pub fn conditional_group_property(name: &str) -> Option<ConditionalGroupProperty> {
+pub(crate) fn conditional_group_property(name: &str) -> Option<ConditionalGroupProperty> {
     if let Some(property) = property(name).filter(|property| property.flags & CONDITIONAL != 0) {
         return Some(ConditionalGroupProperty {
             setter: property.setter.unwrap_or(property.name),
