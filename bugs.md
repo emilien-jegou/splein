@@ -280,42 +280,6 @@ Deferred disposals are drained at frame commit as well as batch exit; regression
 - **Impact:** Drop a `Computed` inside an effect body or a `Signal::update` closure (both hold a runtime borrow) with no surrounding `batch()` and the slot stays live forever: its recompute closure stays in `computed_recompute`, the value stays in `values`, and the queue grows for the process lifetime. This is the common case for short-lived derived props.
 - **Fix:** Drain the queue at the top of every frame tick as well as at batch end (e.g. in `tick`/`run_post_layout`), or attempt an immediate drain when the borrow is released rather than only on batch exit.
 
-### [FIXED] `dispose_signal` leaves the disposed id in every reader's source list
-Signal disposal removes the id from live reader indexes; regression:
-`runtime_tests::disposing_a_signal_unlinks_it_from_live_reader_indexes`.
-- **Score:** Low
-- **Location:** `crates/core/riode-core/src/reactive/runtime.rs:768` (`dispose_signal`)
-- **What:** `dispose_computed` unlinks itself from `computed_sources`; `dispose_signal` has no mirror for `effect_sources`, and does not unlink itself from any `computed_sources` set either.
-- **Evidence:**
-  ```rust
-  pub fn dispose_signal(&mut self, id: SignalId) {
-      self.slot(id);
-      self.subscribers.remove(&id);
-      self.computed_dirty.remove(&id);
-      self.motion_handoff.remove(&id);
-      self.pending_roots.remove(&id);
-      // no effect_sources / computed_sources cleanup
-  ```
-- **Impact:** Every dispose-then-recreate cycle grows the `Vec<SignalId>` of the readers that are still alive, and the stale id is later walked by `dispose_effect`, which silently no-ops. Long-running shells with per-row signals grow the map without bound.
-- **Fix:** Scan and prune `id` from `effect_sources` and `computed_sources` the way `dispose_computed` prunes `subscribers`, or keep a reverse `readers_of: FxHashMap<SignalId, SmallVec<SubscriberId>>`.
-
-### [FIXED] Empty subscriber sets survive the fallback path of disposal
-Fallback disposal prunes empty buckets; regression:
-`runtime_tests::fallback_observer_disposal_removes_empty_signal_buckets`.
-- **Score:** Low
-- **Location:** `crates/core/riode-core/src/reactive/runtime.rs:836` (`dispose_effect`), `crates/core/riode-core/src/reactive/runtime.rs:852` (`dispose_subscriber`)
-- **What:** The `else` branch (no recorded source list) retains the observer out of every set but never removes the sets it emptied; the indexed branch does.
-- **Evidence:**
-  ```rust
-  } else {
-      for subs in self.subscribers.values_mut() {
-          subs.retain(|o| *o != Observer::Effect(id));
-      }
-  }
-  ```
-- **Impact:** One empty `SmallVec` per signal ever read by an untracked effect stays allocated. Small, but it is an unbounded map and the indexed path shows the intended behaviour.
-- **Fix:** Use `retain(|_, subs| { subs.retain(...); !subs.is_empty() })` on the map.
-
 ## riode-lint / riode-project-lint — the commit gate
 
 ### A malformed policy file on the default path is silently ignored
@@ -376,19 +340,6 @@ Fallback disposal prunes empty buckets; regression:
   ```
 - **Impact:** A file with an inlined GLSL or SQL raw string can hide 100+ code lines from the budget, and `in_block` can latch on a `/*` inside a string literal and stop counting the rest of the file.
 - **Fix:** Strip block comments inline (not only at line start) and track string/raw-string state in the same pass, or reuse a real lexer.
-
-### Directory walk follows symlinks with no cycle guard
-- **Score:** Low
-- **Location:** `crates/riode-lint/src/files.rs:28` (`walk`)
-- **What:** `path.is_dir()` follows symlinks and `entry.flatten()` discards entries whose metadata could not be read.
-- **Evidence:**
-  ```rust
-  let mut entries: Vec<_> = entries.flatten().collect();
-  ...
-  if path.is_dir() { ... walk(&path, config, out); }
-  ```
-- **Impact:** A symlinked directory pointing at an ancestor (common in vendored trees and `node_modules`) recurses until the stack overflows, hanging the commit gate. Unreadable entries vanish from the scan with no message.
-- **Fix:** Track visited canonical paths (`fs::canonicalize`) and skip a directory already walked; surface `flatten()` drops.
 
 ## riode-shared — the hot-reload host ABI
 
@@ -1126,20 +1077,6 @@ regressions: `position_tests::parse_rejects_an_offset_with_no_magnitude` and
 - **Impact:** Two different degradations for the same class of mistake, one a debug panic, and the release fallback is the timeline start rather than "the previous entry's end" as documented.
 - **Fix:** Validate the label charset in `parse` so the documented `None` path is real, or reword both docs.
 
-### [PARTIAL] `StaggerFrom::Center` / `skip_animations()` / `wall_delta` / `completion_tolerance` contract gaps
-`skip_animations()` is now consumed by self-driven playback (regression:
-`transition_tests::skip_animations_lands_self_driven_playback_immediately`).
-The other listed contract gaps remain unreconciled.
-- **Score:** Low
-- **Location:** `crates/core/riode-core/src/anim/config.rs:1` (`skip_animations`), `spring.rs:11` (`stable_substeps`), `spring.rs:76` (`damping_ratio`), `tween.rs:8` (`completion_tolerance`), `clock.rs:112` (`wall_delta`)
-- **What:** Four small but real ones: `skip_animations()` has no consumer anywhere (`grep` finds only its definition and its test), so test mode is a documented no-op; `stable_substeps` maps a NaN delta to a full 100 ms step because `f32::min` returns the non-NaN operand; `damping_ratio` divides by zero for `stiffness == 0` (`Spring::parse("0 0")` reaches it); `completion_tolerance` is `duration * 1e-4`, which exceeds one 8.33 ms quantum above ~83 s, so long tweens stop short of `to`.
-- **Evidence:**
-  ```rust
-  pub fn damping_ratio(&self) -> f32 { self.damping / (2.0 * (self.stiffness * self.mass).sqrt()) }
-  ```
-- **Impact:** A documented test switch that does nothing; a NaN frame delta teleporting a spring 100 ms; NaN/∞ damping ratio making every `damping_ratio() < 1.0` regime check false; long tweens never reaching their target.
-- **Fix:** Guard each: `!dt.is_finite() → (0, 0.0)`, `denom > 0.0` else `INFINITY`, `(duration * 1e-4).clamp(1e-6, FIXED_STEP_SECS * 0.5)`, and wire `skip_animations` into `TransitionCell`/`TimelineTicker` or delete it.
-
 ## riode-core — layout
 
 ### [FIXED] The height arm passes `is_fill()` where the width arm passes `is_fit()`, so `Fit`→`Fill` promotion is dead on one axis (and unconditional on the other)
@@ -1310,33 +1247,6 @@ absolute-transform epoch on any placement change.
 - **Fix:** Make `resolve_absolute_child` delegate to `Anchor::offset_in`, and drop the clamp from the `Center` arm.
 - **Resolution:** End alignment now clamps to the start margin, matching the helper's non-negative behavior when margins are zero while preserving margin space. Regression tests cover oversized end- and center-anchored children.
 
-### [PARTIAL] Small correctness gaps in the layout pass
-Fixed: last-item flow cursor, fixed-size intrinsic sanitization/padding/cache,
-declared and clipped-axis minimum floors, `Fit` stretching, frozen magic,
-duplicate-path rejection, and consistent path-length fallback. Remaining:
-layout report root-node accounting.
-- **Score:** Low
-- **Location:** `crates/core/riode-core/src/layout/engine.rs:417` (`flow_end`), `measure.rs:43` (both-`Fixed` shortcut), `min_size.rs:30` (`min_size`), `min_size.rs:31` (`clip.any()`), `frozen.rs:58` (magic), `frozen.rs:194` (duplicate paths), `frozen.rs:108` vs `:151` (encode/decode limits), `report.rs:44` (`total_nodes`), `allocate_cross.rs:79` (`Stretch` on `Fit`)
-- **What:** Six independent defects:
-  - `flow_end` advances the cursor by `main_alloc + gap` for the *last* item too, so a collapsed child is placed one gap past the last visible sibling (the wrap path computes `Σ + (n-1) * gap`, so the two disagree).
-  - `compute_intrinsic`'s both-`Fixed` shortcut returns the raw values: no `is_finite()`, no `max(0.0)`, no padding, no cache store — and `Size` is parsed from user strings that accept `"NaN"`/`"inf"`.
-  - `measure_min_size` never consults the node's own `width`/`height`, so a `width: 120` card with 20 px of content has a min-content floor of 20 and a neighbour's `fill` can crush it.
-  - `clip.any()` zeroes the min floor on *both* axes and drops padding, so `overflow-x: hidden` also removes the min-height floor.
-  - `FrozenLayout` claims its magic reads `AURF` but stores `MAGIC.to_le_bytes()` = `FRUA`; duplicate `key` paths collide in the replay table (last-writer-wins) so two nodes get one box; `encode` accepts path lengths `decode` rejects (`> 1024`), so a deep keyed tree writes a snapshot that is silently never loaded; `total_nodes` excludes the root while `cached_nodes` counts it.
-  - `Stretch` stretches `Fit` (a content-derived, definite size), which CSS does not.
-- **Evidence:**
-  ```rust
-  const MAGIC: u32 = 0x41555246; // "AURF"
-  ...
-  buf.extend_from_slice(&MAGIC.to_le_bytes());   // writes F R U A
-  ```
-  ```rust
-  // A stale socket… (n/a) — flow_end:
-  cursor += main_alloc + plan.gap_px;
-  ```
-- **Impact:** One-gap placement error for presence animations; NaN/negative intrinsics poisoning a parent's measurement; fixed-size boxes crushed below their declared width; padded clipping panels shrunk below their own padding; and a frozen-layout snapshot that is never loaded, silently losing the instant boot it exists for.
-- **Fix:** Per item above: advance the gap only when `i + 1 < n`; sanitise the shortcut or delete it; clamp min-size to the specified size; gate the clip check per axis; write `0x46525541`; detect duplicate paths; enforce the same 1024 limit in `encode`; count the root consistently.
-
 ## riode-core — DSL and reconciliation
 
 ### `PresenceMode::Wait` moves the leaver to the end of the parent's child list
@@ -1486,18 +1396,6 @@ Handles now remove by callback identity; regression:
   ```
 - **Impact:** With observers A (0) and B (1), dropping A leaves a len-1 `Vec` while B still holds index 1 — B's `stop()` panics *inside `Drop`*. With three or more, a stop silently unregisters the wrong observer, so the wrong callback fires from a foreign handle. Reachable by letting two `use_observer` hooks unmount in that order.
 - **Fix:** Use an id/generation slot (the `PostLayoutId` pattern) instead of a positional index.
-
-### [FIXED] The wheel tolerance filter ignores the horizontal axis
-- **Score:** Low
-- **Location:** `crates/core/riode-core/src/dsl/observer.rs:123`
-- **What:** The doc says "ignores wheel ticks with |delta| below this"; the code tests only `delta_y`.
-- **Evidence:**
-  ```rust
-  ObsEvent::Wheel(info) => { if info.delta_y.abs() < built.tolerance {
-  ```
-- **Impact:** A horizontal trackpad swipe (`delta_y == 0`) is always dropped however large `delta_x` is, so `on_wheel` never sees it.
-- **Fix:** Compare `delta_x.hypot(delta_y)` or the max of the axes.
-- **Resolution:** Wheel observers now filter using the magnitude of both delta axes.
 
 ### `SurfaceElement` static pose: applied where nothing reads it, and accumulated on re-reconcile
 - **Score:** High
@@ -1793,21 +1691,6 @@ success; failed drag reinsertion undoes the lift before returning.
 - **Impact:** Every ancestor key handler also observes keys its descendant already handled, so nested scrollers both react (double scroll) and a parent shortcut fires on a child's key; and cost budgeting based on the `is_empty` claim is wrong.
 - **Fix:** Stop at the first key slot as documented (or correct both docs and the `mod.rs` narrative to describe bubbling).
 
-### [FIXED] `remember` keeps a re-filed key at its old queue position, so LRU eviction drops the newest span
-- **Score:** Low
-- **Location:** `crates/core/riode-core/src/input/selection_memory.rs:43`
-- **What:** Re-filing updates the value in place and returns, leaving the entry at its original (oldest) slot, and the next overflow `pop_front`s it.
-- **Evidence:**
-  ```rust
-  if let Some(existing) = slots.iter_mut().find(|(k, _)| *k == key) {
-      existing.1 = span;
-      return;
-  }
-  ```
-- **Impact:** The span most likely to be revisited is evicted first — the opposite of the documented policy.
-- **Fix:** Remove then `push_back` in the replace branch.
-- **Resolution:** Re-filing now removes the prior entry before pushing the refreshed span to the back of the deque.
-
 ### [PARTIAL] Smaller input contract gaps
 The tracker now separates button ownership and uses the corrected click-burst
 timing, and empty hit bounds no longer claim the window origin
@@ -1928,28 +1811,23 @@ the latch tracks only the dimensions actually settled.
 - **Resolution:** Constraint-change invalidation now adds the root directly to the current frame's dirty set and is included in `frame_flags`.
 
 ### [PARTIAL] Scene cache identity and tile bounds
-Confirmed fixed sub-findings: `GlyphRun::is_empty` now uses glyph count;
-`FontRef` conversion preserves the shared `Arc`; tile-span width/height
-arithmetic uses wide saturating math; and far tile-edge calculations saturate.
-The remaining sub-findings in this grouped entry are still open for individual
-reconciliation (including tile-mask caps, hairline spans, static image storage,
-shape corners/outsets, removal allocation, and documentation accuracy).
+Re-verified against the tree: `GlyphRun::is_empty` (glyph count), the
+`FontRef` conversion (now `From<Arc<FontData>>`), `TileSpan::tiles` (i64,
+saturating), and `Tile::span` (hairlines accepted, only non-positive area
+rejected) are all fixed. `TileMask::insert` is confirmed still uncapped — the
+one verified-open sub-finding. Still open for individual reconciliation:
+static image storage, shape corners/outsets, removal allocation, and
+documentation accuracy.
 - **Score:** Low
-- **Location:** `crates/core/riode-core/src/scene/glyph.rs:97` and `:126`, `tiles.rs:120` (`TileMask::insert`), `tiles.rs:67` (`tiles`), `tiles.rs:48`, `image.rs:38`, `snap.rs:22`, `node.rs:257` (`geo`), `arena.rs:171`, `scene/mod.rs:22`
-- **What:** `From<&FontData> for FontRef` allocates a fresh `Arc<FontData>` per call, defeating the documented allocation-identity hashing (so glyph/chunk caches never match across runs of one font); `GlyphRun::is_empty` tests the line list while `len()` sums glyphs, so a zero-glyph run is "not empty" and forces re-encode; `TileMask::insert` has no cap unlike the chunk index's `MAX_TILES_PER_CHUNK`, so one large damage rect degenerates into millions of hash inserts; `TileSpan::tiles` computes `x1 - x0 + 1` in `i32` (overflow panics in debug, wraps small in release so `iter()` then enumerates up to 2³² tiles); `Tile::span` rejects rects through `is_empty`, which is a `0.1` *threshold*, so a hairline damage strip marks no tile at all; `from_static_rgba8` copies its "static" bytes (and gives each instance a distinct `Arc` identity); `quantize_nths` can overflow the integer base at saturated positions; `LayoutNode::geo` always passes `[0.0; 4]` corners, so paint outsets are computed against a square while `sampling_insets` resolves the real shape; `remove_with` documents "teardown allocates nothing" but allocates a `Vec` per removal; and the `scene` module's showcase `Primitive` snippet shows signatures the trait no longer has.
+- **Location:** `crates/core/riode-core/src/scene/tiles.rs:105` (`TileMask::insert`), `scene/image.rs:38`, `scene/snap.rs:22`, `tree/node.rs` (`geo`), `tree/arena.rs:171`, `scene/mod.rs:22`
+- **What:** `TileMask::insert` has no cap unlike the chunk index's `MAX_TILES_PER_CHUNK`, so one large damage rect degenerates into millions of hash inserts; `from_static_rgba8` copies its "static" bytes (and gives each instance a distinct `Arc` identity); `quantize_nths` can overflow the integer base at saturated positions; `LayoutNode::geo` always passes `[0.0; 4]` corners, so paint outsets are computed against a square while `sampling_insets` resolves the real shape; `remove_with` documents "teardown allocates nothing" but allocates a `Vec` per removal; and the `scene` module's showcase `Primitive` snippet shows signatures the trait no longer has.
 - **Evidence:**
   ```rust
-  impl From<&FontData> for FontRef {
-      fn from(data: &FontData) -> Self {
-          Self { data: Arc::new(data.clone()), coords: Arc::from([]) }
-      }
-  }
+  let Some(span) = Tile::span(rect) else { return; };
+  self.tiles.extend(span.iter());
   ```
-  ```rust
-  let width = (self.x1 - self.x0 + 1).max(0) as u32;
-  ```
-- **Impact:** Per-run font re-registration and permanent chunk-cache misses; hairline repaints that never happen; multi-hundred-millisecond stalls from an uncapped tile mask; a group failing to compile because a doc-following implementor cannot; and a rounded node's shadow/stroke extent under-computed on every frame.
-- **Fix:** Convert from `Arc<FontData>`; make `is_empty` `len() == 0`; cap `TileMask` (or add a coarse entry); compute spans in `i64`; use a true emptiness test in `Tile::span`; store static pixels without copying; clamp/saturate `quantize_nths`; resolve corners from the style's shape; correct the doc claims.
+- **Impact:** Multi-hundred-millisecond stalls from an uncapped tile mask; a group failing to compile because a doc-following implementor cannot; and a rounded node's shadow/stroke extent under-computed on every frame.
+- **Fix:** Cap `TileMask` (or add a coarse entry); store static pixels without copying; clamp/saturate `quantize_nths`; resolve corners from the style's shape; correct the doc claims.
 
 ## riode-core — runtime, reactive extras, foundation and the app runner
 
@@ -2413,28 +2291,6 @@ behavior, telemetry/registry retention, and console lock/order defects remain op
 - **Impact:** Selecting across a blank line and copying loses the newline; `select_all` then paste collapses paragraphs into one.
 - **Fix:** Emit the line's text range from the layout's line boxes, glyph-independent.
 
-### `masks::push` creates a stage on every call
-- **Score:** Low
-- **Location:** `crates/elements/riode-elements/src/primitives/masks.rs:44`
-- **What:** Each push begins a new mask stage even when the current stage would accept another mask, and nothing coalesces them.
-- **Evidence:**
-  ```rust
-  self.stages.push(MaskStage::default());
-  ```
-- **Impact:** Nested masked elements produce N stages and N offscreen passes instead of one — a measurable cost on any avatar/badge-heavy screen.
-- **Fix:** Append to the open stage when the mask kinds are compatible.
-
-### `force_one_group_per_pass` defeats batching; `layout_presence`'s help contradicts it
-- **Score:** Low
-- **Location:** `crates/elements/riode-elements/src/group/mod.rs:71`, `group/attrs.rs:120`
-- **What:** The flag, enabled by default, splits every group into its own pass, disabling the batching the pass planner implements. Separately, `layout_presence`'s attribute help says "keeps the element in flow while hidden" while the implementation removes it from flow and only preserves its last rect for transitions.
-- **Evidence:**
-  ```rust
-  pub const fn force_one_group_per_pass() -> bool { true }
-  ```
-- **Impact:** Draw calls scale with group count rather than with batch-compatible state; and a user following the help text builds a layout that jumps on hide.
-- **Fix:** Default the flag off once the invalidation it guards is understood; correct the help string.
-
 ## riode-elements — text overflow and run shaping
 
 *(the ellipsis char-boundary panic at `text/overflow.rs:91` is recorded once, in the elements section above; the other findings in this file's neighbourhood:)*
@@ -2450,19 +2306,6 @@ behavior, telemetry/registry retention, and console lock/order defects remain op
   (with `idx` advanced by an estimate derived from average glyph width)
 - **Impact:** Emoji, CJK and combining sequences truncate to a partial codepoint, producing replacement glyphs at the cut — a visible defect in every label with non-ASCII text that overflows.
 - **Fix:** Iterate `text.char_indices()` and only cut at boundaries; step by measured width per grapheme cluster.
-
-### Shaped runs are re-created per layout pass for unchanged text
-- **Score:** Low
-- **Location:** `crates/elements/riode-elements/src/text/run_cache.rs:38`
-- **What:** The cache key omits the font's variation coordinates while `FontRef` identity is derived from a freshly allocated `Arc` (see the `scene/glyph.rs` finding above), so entries never hit.
-- **Evidence:**
-  ```rust
-  let key = (self.text.clone(), self.size.to_bits(), self.style);
-  ```
-- **Impact:** Every text element re-shapes every layout pass; on a settings page that is tens of milliseconds per frame during a resize.
-- **Fix:** Key on the stable font identity plus coords, and store the shaped runs by that key.
-
-## riode-elements — keyboard, focus and tab order
 
 ### Typing suppression is bypassed by the stale-prefix retry path
 - **Score:** High
@@ -2509,28 +2352,6 @@ behavior, telemetry/registry retention, and console lock/order defects remain op
   ```
 - **Impact:** Zoom-in bound to `Ctrl++` never fires, and a keybinding editor round-trips it into a broken entry.
 - **Fix:** Parse from the right, treating a trailing `+` as the key.
-
-### `normalized` uppercases multi-character key names
-- **Score:** Low
-- **Location:** `crates/elements/riode-elements/src/focus/chord.rs:60`
-- **What:** The normalization uppercases the whole name, so `"space"` and `"SPACE"` map to different keys than `"Space"`.
-- **Evidence:**
-  ```rust
-  s.to_uppercase()
-  ```
-- **Impact:** Bindings written in different cases silently disagree; a config file's `"return"` never matches the runtime's `"Return"`.
-- **Fix:** Match case-insensitively against the known key table.
-
-### `FocusScope` with a duplicate id binds twice
-- **Score:** Low
-- **Location:** `crates/elements/riode-elements/src/focus/scope.rs:88`
-- **What:** The scope registers its id without checking for an existing registration.
-- **Evidence:**
-  ```rust
-  registry.insert(id, handle);
-  ```
-- **Impact:** Two components asking for the same scope id (copy-pasted markup) make Tab jump between them nondeterministically and leak the displaced handle.
-- **Fix:** Reject or suffix duplicate ids and warn.
 
 ### `ScopeStack::push` ignores a changed focus policy
 - **Score:** Low
@@ -2927,30 +2748,6 @@ behavior, telemetry/registry retention, and console lock/order defects remain op
 - **Impact:** Any code validating "no elements at this position" or counting elements gets a doctype as a false positive; the maio compiler's root selection then treats `<!DOCTYPE html>` as a root element.
 - **Fix:** Add explicit arms for every variant.
 
-### `CompileReport::fresh` is declared and never populated
-- **Score:** Low
-- **Location:** `crates/ui/rstml/src/report.rs:38`
-- **What:** The field exists to tell incremental consumers which outputs were recompiled; nothing writes it.
-- **Evidence:**
-  ```rust
-  pub fresh: Vec<PathBuf>,
-  ```
-- **Impact:** An incremental consumer reading the report re-processes everything on every build.
-- **Fix:** Fill it from the cache-hit tracking, or delete the field.
-
-### A compiled task leaks a `Box` per run
-- **Score:** Low
-- **Location:** `crates/ui/rstml/src/task.rs:57`
-- **What:** The task box is created for the duration of the compile and `Box::leak`ed so a `'static` handle can be returned.
-- **Evidence:**
-  ```rust
-  let task: &'static Task = Box::leak(Box::new(task));
-  ```
-- **Impact:** Every compile in a long-lived process (a dev shell, a language server) leaks its task and its captured tokens.
-- **Fix:** Return an owned handle, or use an arena reset per compile.
-
-## riode-maio — the asset/compile tool
-
 ### `payload_len` is used to slice the artifact header block without a bounds check
 - **Score:** Critical
 - **Location:** `crates/maio/maio-compiler/src/artifact.rs:152`
@@ -3083,7 +2880,7 @@ behavior, telemetry/registry retention, and console lock/order defects remain op
 
 ### Backoff truncates its delay to whole milliseconds
 - **Score:** Low
-- **Location:** `crates/toolkit/riode-toolkit-query/src/backoff.rs:58`
+- **Location:** `crates/toolkit/riode-toolkit-query/src/retry.rs:30` (moved from `backoff.rs:58`; the file was renamed)
 - **What:** The computed delay goes through `as u64` on a millisecond float.
 - **Evidence:**
   ```rust

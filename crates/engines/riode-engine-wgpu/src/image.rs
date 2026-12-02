@@ -291,3 +291,6 @@ fn box_downsample(src: &[u8], sw: u32, sh: u32, dw: u32, dh: u32) -> Vec<u8> {
     }
     out
 }
+
+#[path = "image/wrap.rs"]
+mod wrap;

@@ -21,7 +21,7 @@ mod draw;
 mod sink;
 mod text;
 
-pub(crate) use batch::Batch;
+pub(crate) use batch::{Batch, RunSegment};
 pub(crate) use sink::ChunkResources;
 
 /// One draw op over the base, glyph, image, or layer-composite vertex buffers.

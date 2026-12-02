@@ -3,6 +3,7 @@ use std::sync::Arc;
 use super::imports::*;
 
 use super::Batch;
+use super::RunSegment;
 
 impl Batch {
     #[allow(clippy::too_many_arguments)]
@@ -19,44 +20,70 @@ impl Batch {
         op: f32,
         shadow: Option<&GlyphShadow>,
     ) {
-        // Shadow layers paint first, under the sharp run. Only a hard layer
-        // (no blur sigma, no spread) is expressible as an offset copy of the
-        // run's own quads; a soft layer would need the offscreen coverage
-        // capture the plan defers, so it is skipped rather than smeared.
-        if let Some(shadow) = shadow {
-            for layer in shadow.layers.iter().rev() {
-                if layer.is_noop() {
+        let lin = color.to_linear();
+        let a = (lin.a * op).clamp(0.0, 1.0);
+        let Some(shadow) = shadow else {
+            // A run without a shadow takes the exact pre-blur-stage path:
+            // no offscreen allocation, no extra pass.
+            if a <= 0.0 {
+                return;
+            }
+            let c = [lin.r, lin.g, lin.b, a];
+            self.emit_run_pass(origin, run, raster, atlas, device, queue, t, c, (0.0, 0.0));
+            return;
+        };
+        // Shadow layers paint first, under the sharp run. The sharp run's
+        // vertices double as the blur stage's coverage source, so they are
+        // pushed first and the shadow ops rotated before them — the pixel
+        // order stays shadow-under-text. Even a transparent fill paints its
+        // shadow (CSS `text-shadow` semantics).
+        let ops_at = self.ops.len();
+        let c = [lin.r, lin.g, lin.b, a];
+        let sharp_start = self.glyph_verts.len() as u32;
+        let segments =
+            self.emit_run_pass(origin, run, raster, atlas, device, queue, t, c, (0.0, 0.0));
+        let sharp_op_count = self.ops.len() - ops_at;
+        let sharp = (sharp_start, self.glyph_verts.len() as u32 - sharp_start);
+        let run_id = crate::text_shadow::run_identity(run, origin);
+        for layer in shadow.layers.iter().rev() {
+            match crate::text_shadow::stage_of(layer) {
+                crate::text_shadow::ShadowStage::Skip => {
                     // `none` and any zero-offset/zero-blur layer: the
                     // silhouette itself, exactly under the run — nothing to
                     // paint, and painting it would darken the backdrop.
-                    continue;
                 }
-                if layer.sigma > 0.0 || layer.spread > 0.0 {
-                    static WARNED: std::sync::Once = std::sync::Once::new();
-                    WARNED.call_once(|| {
-                        tracing::warn!(
-                            sigma = layer.sigma,
-                            spread = layer.spread,
-                            "text shadow layer needs a blur the glyph pipeline does not \
-                             have yet; painting the hard layers only"
-                        );
-                    });
-                    continue;
+                crate::text_shadow::ShadowStage::Blur => {
+                    self.emit_soft_shadow_layer(
+                        run_id,
+                        sharp,
+                        &segments,
+                        layer,
+                        &shadow.color,
+                        atlas,
+                        device,
+                        queue,
+                        op,
+                    );
                 }
-                let c = shadow_layer_color(&shadow.color, layer.opacity, op);
-                self.emit_run_pass(origin, run, raster, atlas, device, queue, t, c, (
-                    layer.dx * self.scale,
-                    layer.dy * self.scale,
-                ));
+                crate::text_shadow::ShadowStage::OffsetCopy => {
+                    let c = shadow_layer_color(&shadow.color, layer.opacity, op);
+                    self.emit_run_pass(
+                        origin,
+                        run,
+                        raster,
+                        atlas,
+                        device,
+                        queue,
+                        t,
+                        c,
+                        (layer.dx * self.scale, layer.dy * self.scale),
+                    );
+                }
             }
         }
-        let lin = color.to_linear();
-        let a = (lin.a * op).clamp(0.0, 1.0);
-        if a <= 0.0 {
-            return;
+        if sharp_op_count > 0 && self.ops.len() > ops_at + sharp_op_count {
+            self.ops[ops_at..].rotate_left(sharp_op_count);
         }
-        let c = [lin.r, lin.g, lin.b, a];
-        self.emit_run_pass(origin, run, raster, atlas, device, queue, t, c, (0.0, 0.0));
     }
 
     /// One pass over the run's glyphs: atlas the coverage, push the quads.
@@ -64,7 +91,8 @@ impl Batch {
     /// `offset_dev` is the layer's device-px offset — a shadow layer's dx/dy
     /// scaled by the frame's `dpr` — applied to every pen position before the
     /// placement transform, so a shadow layer is the run drawn offset and
-    /// tinted, exactly the CSS `text-shadow` shape.
+    /// tinted, exactly the CSS `text-shadow` shape. Returns the contiguous
+    /// same-page vertex segments it produced, for the blur stage to replay.
     #[allow(clippy::too_many_arguments)]
     fn emit_run_pass(
         &mut self,
@@ -77,7 +105,7 @@ impl Batch {
         t: Transform,
         c: [f32; 4],
         offset_dev: (f32, f32),
-    ) {
+    ) -> Vec<RunSegment> {
         let q = quantize_raster_scale(self.scale);
         let sq16 = (q * 16.0).round() as u16;
 
@@ -105,10 +133,12 @@ impl Batch {
         // `push_glyph_run` needs the vertex end to be the segment end, so a
         // page change flushes before the next glyph's vertices are appended.
         let mut segment: Option<(usize, u16)> = None;
+        let mut segments: Vec<RunSegment> = Vec::new();
         for line in run.lines.iter() {
             for g in line.glyphs.iter() {
-                let Some(font) = run.fonts.get(g.font as usize) else {
-                    continue;
+                let font = match run.fonts.get(g.font as usize) {
+                    Some(font) => font,
+                    None => continue,
                 };
                 let pen_x = origin.x + g.x + line.align_offset;
                 let pen_y = origin.y + g.y;
@@ -162,6 +192,11 @@ impl Batch {
                 if let Some((start, page)) = segment {
                     if page != e.page {
                         self.push_glyph_run((vert_start - start) as u32, true, page);
+                        segments.push(RunSegment {
+                            vert_start: start as u32,
+                            vert_count: (vert_start - start) as u32,
+                            page,
+                        });
                         segment = None;
                     }
                 }
@@ -175,7 +210,13 @@ impl Batch {
         }
         if let Some((start, page)) = segment {
             self.push_glyph_run((self.glyph_verts.len() - start) as u32, true, page);
+            segments.push(RunSegment {
+                vert_start: start as u32,
+                vert_count: (self.glyph_verts.len() - start) as u32,
+                page,
+            });
         }
+        segments
     }
 }
 

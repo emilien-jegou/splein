@@ -20,19 +20,21 @@ pub(crate) struct Batch {
     /// touches them so copied text does not age out of the atlas LRU.
     pub atlas_slots: Vec<crate::glyph::atlas::AtlasSlot>,
     pub ops: Vec<Op>,
+    /// The blur stage's per-renderer state (T1.18).
+    pub text_shadow: crate::text_shadow::cache::TextShadowStage,
     /// Device-space bounds of each planned op, one-to-one with `ops`.
     ///
     /// The executor needs them to skip a draw the op's own clip already excludes: the clip
     /// narrows the *pixels* to `chunk ∩ damage`, but every op the repainted chunk holds is still
     /// issued and rejected by the rasterizer. One bounds pass in the planner buys that back.
     pub op_bounds: Vec<ResolvedRect>,
-    pub(super) scale: f32,
+    pub(crate) scale: f32,
     pub(super) barrier: bool,
     pub(super) layer_stack: Vec<LayerStackEntry>,
-    pub(super) viewport: ResolvedRect,
+    pub(crate) viewport: ResolvedRect,
     /// Screen-space Y tracking per text run: (last_screen_y, last_frame)
     pub(super) text_motion: FxHashMap<u64, (f32, u64)>,
-    pub(super) frame: u64,
+    pub(crate) frame: u64,
     pub(super) current_chunk_fresh: bool,
     /// Content hash of the chunk currently being lowered.
     pub(super) chunk_revision: u64,
@@ -40,6 +42,15 @@ pub(crate) struct Batch {
     pub(super) chunk_layer_id: Option<riode::scene::command::LayerId>,
     /// How many layers this chunk has opened so far: the ordinal a nested layer is keyed by.
     pub(super) layer_ordinal: u32,
+}
+
+/// One contiguous same-page stretch of glyph vertices, for the blur stage to
+/// replay and the executor to cull by.
+#[derive(Copy, Clone, Debug)]
+pub(crate) struct RunSegment {
+    pub(crate) vert_start: u32,
+    pub(crate) vert_count: u32,
+    pub(crate) page: u16,
 }
 
 /// Append cursors captured by [`Batch::checkpoint`].
@@ -63,6 +74,7 @@ impl Batch {
             image_binds: Vec::new(),
             atlas_slots: Vec::new(),
             ops: Vec::new(),
+            text_shadow: crate::text_shadow::cache::TextShadowStage::new(),
             op_bounds: Vec::new(),
             scale: 1.0,
             barrier: false,
@@ -91,6 +103,8 @@ impl Batch {
         // Prune offscreen/dropped text runs older than 2 frames
         self.text_motion
             .retain(|_, (_, f)| current_frame.saturating_sub(*f) <= 2);
+        // Prune stale blurred silhouettes past their retention window.
+        self.text_shadow.begin_frame(current_frame);
 
         self.clip.reset();
         self.rect_verts.clear();

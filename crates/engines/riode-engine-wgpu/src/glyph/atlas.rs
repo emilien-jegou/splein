@@ -78,6 +78,12 @@ impl GlyphAtlas {
         }
     }
 
+    /// The page's coverage texture view, for a pass that re-draws atlas pages
+    /// into its own target (the text-shadow blur stage).
+    pub(crate) fn page_view(&self, page: u16) -> &wgpu::TextureView {
+        &self.pages.get(page as usize).unwrap_or(&self.pages[0]).view
+    }
+
     /// GPU bytes held by every page texture (one level, coverage only).
     #[must_use]
     pub(crate) fn gpu_memory_report(&self) -> crate::report::GpuMemoryReport {

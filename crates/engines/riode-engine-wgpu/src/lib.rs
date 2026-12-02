@@ -11,6 +11,7 @@ mod material_pipeline;
 mod pipeline;
 mod renderer;
 mod report;
+mod text_shadow;
 
 pub use backend::WgpuBackend;
 pub use context::{force_reference_mode, WgpuContext};

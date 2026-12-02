@@ -47,6 +47,9 @@ struct PendingUpload {
 
 pub(super) struct AtlasPage {
     pub(super) texture: wgpu::Texture,
+    /// The page's coverage view, for engines that re-draw atlas pages into
+    /// their own targets (the text-shadow blur stage).
+    pub(super) view: wgpu::TextureView,
     pub(super) linear_bg: wgpu::BindGroup,
     pub(super) nearest_bg: wgpu::BindGroup,
     gpu: crate::report::GpuAllocation,
@@ -100,6 +103,7 @@ impl AtlasPage {
         Self {
             linear_bg: bind(&format!("{label}-linear"), linear),
             nearest_bg: bind(&format!("{label}-nearest"), nearest),
+            view,
             texture,
             gpu: crate::report::GpuAllocation::texture(crate::report::texture_bytes(
                 ATLAS_SIZE,
