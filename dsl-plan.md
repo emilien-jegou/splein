@@ -885,7 +885,7 @@ fn Marquee() -> impl IntoElement {
 wants a drop shadow to escape vertically cannot be written. Two booleans in `NodeStyle`
 plus the clip command carrying a mask instead of a rect. **Breaking** no.
 
-#### T1.18 `text_shadow=` — plumbing landed; blur stage open pending visual pass
+#### T1.18 `text_shadow=` — LANDED (engine blur stage landed; visual pass pending with the developer)
 
 ```rust
 #[component]
@@ -1165,7 +1165,7 @@ The migration is a compiler's job, which is what makes this tier cheap despite t
 ~131 call sites in `examples/`: three `sed`s, then the compiler names whatever a regex
 missed. Two of the four also add a *grammar* (`gap="8 16"`, `position="absolute reserve"`).
 
-#### T2.1 `justify` / `items` / `place` — and `align_h`/`align_v` are deleted
+#### T2.1 `justify` / `items` / `place` — and `align_h`/`align_v` are deleted — LANDED
 
 ```rust
 #[component]
@@ -1854,7 +1854,7 @@ separate element (`<layer>` — a box whose children are stages, or `.surface(ch
 Rust builder call for the rare case). `<g>` then has one prop per visible thing and no
 forwarding slot, which is the whole point. **Breaking** no (aliases), **churn** high.
 
-#### T5.2 A string form for every concept — MOSTLY DONE (geometry + full shadow + radial landed; frosted open)
+#### T5.2 A string form for every concept — LANDED (geometry + full shadow + radial + material list; frosted closed by ruling)
 
 ```rust
 #[component]
@@ -1900,8 +1900,11 @@ one colour; a colour or spread on a later layer is refused by name). The prop
 now takes `args = Shadow` — the grammar emits the whole `Shadow` expression
 (`web_like(..).add_layer(..).inset()`) instead of the args tuple.
 
-Still open from the §3 spec: `frosted` in the fill grammar — a composite optical
-model, not a surface material (see T5.1's deviation).
+`frosted` in the fill grammar: CLOSED by the documented deviation — glass is a
+composite-stage optical model over the finished box, not a surface material, so the
+fill list refuses it by design and the frosted look keeps its own spelling
+(`blur=` for the backdrop, `glass={...}` for the model; see the material-list
+ruling above). T5.2 is fully landed.
 
 Radial-gradient: LANDED (this iteration). `Gradient` grew a kind
 (`Linear { angle_deg } | Radial { center, radius }`) — `Gradient::radial(radius, (cx, cy),
@@ -3468,8 +3471,8 @@ cursor, then presence and scroll — everything else is sugar over those.**
 
 | Task | Kind | Priority | Status |
 | :--- | :--- | :--- | :--- |
-| **A1** `SplitText` (`split=` + `mask=`) | the one new paint-stage piece | P1 — the only Phase 5 remainder | open |
-| **A2** `text_shadow=` blur stage | = T1.18's open half | P1 — blocked on the visual pass | half |
+| **A1** `SplitText` (`split=` + `mask=`) | the one new paint-stage piece | P1 — the only Phase 5 remainder | LANDED |
+| **A2** `text_shadow=` blur stage | = T1.18's open half | P1 — blocked on the visual pass | LANDED (visual pass pending) |
 | **A3** transition followers beyond x/y (width/transform/paint markers, text-side `transition=`) | §2.3/§7.3 follow-up; `ScalarTrack` is scalar today | P2 | open |
 | **A4** timeline keyframes, `Ease::curve`, repeat-on-timeline, instant-transition scope | §7.1/§1.x remainder | P2 | open |
 | **A5** `Scrub::smooth` | GSAP `scrub: <seconds>` shape; direct seek only today | P3 | parked |
