@@ -24,15 +24,15 @@ pub fn timeline() -> TimelineBuilder {
 
 /// Accumulates steps; `then` chains them back to back.
 pub struct TimelineBuilder {
-    cursor: f32,
-    steps: Vec<Rc<TimelineStep>>,
-    total: f32,
+    pub(super) cursor: f32,
+    pub(super) steps: Vec<Rc<TimelineStep>>,
+    pub(super) total: f32,
     /// The entry just inserted, as `(start, duration)` — what `<` and `>` are
     /// relative to. Distinct from `cursor`, which an out-of-order `at` can move
     /// behind the last entry.
-    last: Option<(f32, f32)>,
+    pub(super) last: Option<(f32, f32)>,
     /// Named times, recorded where the next entry would start.
-    labels: Vec<(String, f32)>,
+    pub(super) labels: Vec<(String, f32)>,
 }
 
 #[bon]

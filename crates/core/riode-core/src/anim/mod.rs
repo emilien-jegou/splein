@@ -69,6 +69,9 @@ mod imports {
 
 pub mod clock;
 pub mod config;
+mod keyframes;
+#[cfg(test)]
+mod keyframes_tests;
 pub mod ease;
 pub mod gate;
 pub mod position;
@@ -86,7 +89,7 @@ pub mod tween;
 mod transition_tests;
 
 pub use clock::Clock;
-pub use ease::Ease;
+pub use ease::{Curve, Ease};
 pub use position::Position;
 pub use spring::{Spring, SpringState};
 pub use stagger::{Stagger, StaggerFrom};
