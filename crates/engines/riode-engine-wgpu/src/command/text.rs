@@ -17,33 +17,89 @@ impl Batch {
         queue: &wgpu::Queue,
         t: Transform,
         op: f32,
+        shadow: Option<&GlyphShadow>,
     ) {
+        // Shadow layers paint first, under the sharp run. Only a hard layer
+        // (no blur sigma, no spread) is expressible as an offset copy of the
+        // run's own quads; a soft layer would need the offscreen coverage
+        // capture the plan defers, so it is skipped rather than smeared.
+        if let Some(shadow) = shadow {
+            for layer in shadow.layers.iter().rev() {
+                if layer.is_noop() {
+                    // `none` and any zero-offset/zero-blur layer: the
+                    // silhouette itself, exactly under the run — nothing to
+                    // paint, and painting it would darken the backdrop.
+                    continue;
+                }
+                if layer.sigma > 0.0 || layer.spread > 0.0 {
+                    static WARNED: std::sync::Once = std::sync::Once::new();
+                    WARNED.call_once(|| {
+                        tracing::warn!(
+                            sigma = layer.sigma,
+                            spread = layer.spread,
+                            "text shadow layer needs a blur the glyph pipeline does not \
+                             have yet; painting the hard layers only"
+                        );
+                    });
+                    continue;
+                }
+                let c = shadow_layer_color(&shadow.color, layer.opacity, op);
+                self.emit_run_pass(origin, run, raster, atlas, device, queue, t, c, (
+                    layer.dx * self.scale,
+                    layer.dy * self.scale,
+                ));
+            }
+        }
         let lin = color.to_linear();
         let a = (lin.a * op).clamp(0.0, 1.0);
         if a <= 0.0 {
             return;
         }
         let c = [lin.r, lin.g, lin.b, a];
+        self.emit_run_pass(origin, run, raster, atlas, device, queue, t, c, (0.0, 0.0));
+    }
+
+    /// One pass over the run's glyphs: atlas the coverage, push the quads.
+    ///
+    /// `offset_dev` is the layer's device-px offset — a shadow layer's dx/dy
+    /// scaled by the frame's `dpr` — applied to every pen position before the
+    /// placement transform, so a shadow layer is the run drawn offset and
+    /// tinted, exactly the CSS `text-shadow` shape.
+    #[allow(clippy::too_many_arguments)]
+    fn emit_run_pass(
+        &mut self,
+        origin: &Point,
+        run: &Arc<riode::scene::GlyphRun>,
+        raster: &GlyphRasterizer,
+        atlas: &mut GlyphAtlas,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        t: Transform,
+        c: [f32; 4],
+        offset_dev: (f32, f32),
+    ) {
         let q = quantize_raster_scale(self.scale);
         let sq16 = (q * 16.0).round() as u16;
 
-        // Screen-space motion inference:
-        // Hash the run identity (run pointer + local origin)
+        // Screen-space motion inference, sharp pass only: a shadow layer's
+        // placement quantization follows the sharp run's, so only offset (0,0)
+        // updates the tracking (and the hash keyed by run identity).
+        let sharp = offset_dev == (0.0, 0.0);
         let run_id = (Arc::as_ptr(run) as u64)
             ^ ((origin.x.to_bits() as u64) << 32)
             ^ (origin.y.to_bits() as u64);
-
         let screen_origin_y = t.transform_point(*origin).y;
         let current_frame = self.frame;
-
-        let is_moving_y = match self.text_motion.get(&run_id) {
-            Some(&(last_y, last_frame)) if last_frame + 1 == current_frame => {
-                (screen_origin_y - last_y).abs() > 0.001
-            }
-            _ => false, // Stationary debut on first sight
-        };
-        self.text_motion
-            .insert(run_id, (screen_origin_y, current_frame));
+        let is_moving_y = sharp
+            && match self.text_motion.get(&run_id) {
+                Some(&(last_y, last_frame)) if last_frame + 1 == current_frame => {
+                    (screen_origin_y - last_y).abs() > 0.001
+                }
+                _ => false, // Stationary debut on first sight
+            };
+        if sharp {
+            self.text_motion.insert(run_id, (screen_origin_y, current_frame));
+        }
 
         // One op per contiguous same-page segment, instead of one per glyph.
         // `push_glyph_run` needs the vertex end to be the segment end, so a
@@ -57,6 +113,7 @@ impl Batch {
                 let pen_x = origin.x + g.x + line.align_offset;
                 let pen_y = origin.y + g.y;
                 let placed = t.transform_point(Point::new(pen_x, pen_y));
+                let placed = Point::new(placed.x + offset_dev.0, placed.y + offset_dev.1);
                 let (bx, qx) = quantize_quarter(placed.x);
                 let fx = placed.x - bx as f32;
 
@@ -120,6 +177,14 @@ impl Batch {
             self.push_glyph_run((self.glyph_verts.len() - start) as u32, true, page);
         }
     }
+}
+
+/// A shadow layer's vertex colour: the shadow colour's linear form, alpha
+/// scaled by the layer's own opacity and the run's paint opacity.
+fn shadow_layer_color(color: &Color, opacity: f32, op: f32) -> [f32; 4] {
+    let lin = color.to_linear();
+    let a = (lin.a * opacity * op).clamp(0.0, 1.0);
+    [lin.r, lin.g, lin.b, a]
 }
 
 /// Builds the six vertices of one atlas glyph quad, in device space.

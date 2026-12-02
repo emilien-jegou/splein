@@ -55,6 +55,13 @@ pub(super) enum Grammar {
         syntax: StageListSyntax,
         value: TokenStream2,
     },
+    /// The same string grammar `shadow=` takes, lowered to the engine's
+    /// glyph-run shadow payload (`scene::glyph_shadow`) instead of the box
+    /// stage's `ShadowProp`.
+    GlyphShadow {
+        prop: LitStr,
+        value: LitStr,
+    },
     /// A CSS-shaped shadow: offsets, optional spread, optional colour —
     /// lowered to the stage's args tuple at macro expansion.
     Shadow {

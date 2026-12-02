@@ -82,10 +82,21 @@ impl<'a> PaintContext<'a> {
         self.chunk.push(SceneCommand::DrawImage { rect, image, tint });
     }
 
-    /// Appends a shaped glyph-run command.
-    pub fn draw_glyphs(&mut self, origin: Point, run: Arc<GlyphRun>, color: Color) {
-        self.chunk
-            .push(SceneCommand::DrawGlyphs { origin, run, color });
+    /// Appends a shaped glyph-run command. `shadow` is the run's resolved
+    /// shadow (T1.18) or `None`; a shadow paints under the run.
+    pub fn draw_glyphs(
+        &mut self,
+        origin: Point,
+        run: Arc<GlyphRun>,
+        color: Color,
+        shadow: Option<Arc<crate::scene::glyph_shadow::GlyphShadow>>,
+    ) {
+        self.chunk.push(SceneCommand::DrawGlyphs {
+            origin,
+            run,
+            color,
+            shadow,
+        });
     }
 
     /// Scopes commands within a 2D affine transformation matrix.

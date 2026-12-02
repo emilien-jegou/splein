@@ -76,6 +76,9 @@ pub enum SceneCommand {
         origin: Point,
         run: Arc<GlyphRun>,
         color: Color,
+        /// The run's shadow, resolved by the text leaf from the shared
+        /// `shadow` grammar. `None` paints no shadow stage.
+        shadow: Option<Arc<crate::scene::glyph_shadow::GlyphShadow>>,
     },
 }
 
@@ -168,11 +171,14 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 // apart or a re-tint would reuse the frame the untinted one encoded.
                 color_bits(tint).hash(&mut h);
             }
-            SceneCommand::DrawGlyphs { origin, run, color } => {
+            SceneCommand::DrawGlyphs { origin, run, color, shadow } => {
                 14u8.hash(&mut h);
                 point_bits(origin).hash(&mut h);
                 (Arc::as_ptr(run) as usize).hash(&mut h);
                 color_bits(color).hash(&mut h);
+                // Allocation identity, exactly like the run: a changed shadow
+                // is always a new allocation (see `SharedGlyphShadow`).
+                shadow.as_ref().map(|s| Arc::as_ptr(s) as usize).hash(&mut h);
             }
         }
     }

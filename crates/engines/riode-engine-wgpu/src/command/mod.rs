@@ -11,6 +11,7 @@ mod imports {
         quantize_quarter, PlacedClip, PlacedGlyphs, PlacedImage, PlacedLayer, PlacedMaterial,
         SceneSink,
     };
+    pub(super) use riode::scene::glyph_shadow::GlyphShadow;
 }
 
 use self::imports::*;

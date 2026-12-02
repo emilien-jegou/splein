@@ -196,12 +196,14 @@ impl AppExtension for Fps {
                     origin: Point::new(left + dx, top + dy),
                     run: Arc::clone(&run),
                     color: outline,
+                    shadow: None,
                 });
             }
             chunk.push(SceneCommand::DrawGlyphs {
                 origin: Point::new(left, top),
                 run: Arc::clone(&run),
                 color: fill,
+                shadow: None,
             });
         });
     }

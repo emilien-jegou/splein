@@ -41,6 +41,7 @@ impl LeafShape for HelloShape {
             Point::new(bounds.x, bounds.y),
             layout.run.clone(),
             config.color,
+            None,
         );
     }
 

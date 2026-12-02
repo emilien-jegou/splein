@@ -15,6 +15,7 @@ use riode_core::dsl::leaf::LeafProps;
 use riode_core::dsl::ExposedAttribute;
 use riode_core::foundation::{Color, Chain};
 use riode_core::reactive::prop::{IntoProp, IntoPropValue, Prop};
+use riode_core::scene::glyph_shadow::GlyphShadow;
 use riode_core::tree::binding::DynamicBindings;
 use std::rc::Rc;
 
@@ -156,6 +157,7 @@ pub struct TextElement {
     pub overflow: TextOverflow,
     pub max_lines: Option<u32>,
     pub color: Color,
+    pub text_shadow: Option<GlyphShadow>,
     /// Styled byte ranges within the content — `append_span` writes them.
     pub spans: Vec<TextSpan>,
     pub selectable: bool,
@@ -198,6 +200,7 @@ pub fn text<P: IntoProp<String>>(content: P) -> TextElement {
         overflow: TextOverflow::Clip,
         max_lines: None,
         color: Color::WHITE,
+        text_shadow: None,
         selectable: false,
         selection_fill: None,
         caret_fill: None,
@@ -345,6 +348,7 @@ impl TextElement {
             overflow: self.overflow,
             max_lines: self.max_lines,
             color: self.color,
+            text_shadow: self.text_shadow,
             spans: self.spans.clone(),
             selectable: self.selectable,
             selection_fill: self.selection_fill,

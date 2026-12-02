@@ -3,6 +3,7 @@
 use super::{CaretTheme, TextElement};
 use super::fonts::FontStyle;
 use riode_core::foundation::{BlendMode, Color, Chain};
+use riode_core::scene::glyph_shadow::GlyphShadow;
 
 impl TextElement {
     #[inline(always)]
@@ -155,6 +156,19 @@ impl TextElement {
     /// Composite blend mode applied when this text is painted into its parent layer.
     pub fn blend(mut self, mode: impl Into<BlendMode>) -> Self {
         self.blend = mode.into();
+        self
+    }
+
+    /// The run's shadow, authored with the same grammar `shadow=` takes on a box
+    /// (`"x y blur [spread] [#color]"`, plus the `inset`/`elevation` forms).
+    ///
+    /// Painted under the sharp run: the silhouette of every glyph layer is
+    /// blurred at `sigma = blur/2` logical px (the CSS `text-shadow` convention),
+    /// scaled by the frame's `dpr`, offset, tinted by one colour, and composited
+    /// under the run by the engine. Cached by run identity, so a stationary
+    /// label pays for the blur once.
+    pub fn text_shadow(mut self, shadow: impl Into<GlyphShadow>) -> Self {
+        self.text_shadow = Some(shadow.into());
         self
     }
 }

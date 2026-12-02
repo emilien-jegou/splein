@@ -125,6 +125,12 @@ macro_rules! __riode_text_caret_fill_prop {
     };
 }
 
+crate::__riode_define_literal_prop!(
+    text_shadow,
+    __riode_text_text_shadow_prop,
+    glyph_shadow { "text_shadow", }
+);
+
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __riode_text_font_family_prop {
@@ -177,6 +183,17 @@ mod tests {
     /// implementations. Their procedural expansion resolves core paths from
     /// this crate's direct `riode-core` dependency; downstream views exercise
     /// the public `text::syntax::ls::__prop!` entry point.
+    #[test]
+    fn the_text_shadow_literal_lowers_to_the_payload() {
+        use riode_core::foundation::Color;
+        use riode_core::scene::glyph_shadow::GlyphShadow;
+        let lowered = __riode_text_text_shadow_prop!("0 2 12 0 #00000080");
+        let expected =
+            GlyphShadow::web_like(0.0, 2.0, 12.0, 0.0, Color::rgba8(0, 0, 0, 0x80));
+        assert_eq!(lowered, expected);
+        assert_eq!(__riode_text_text_shadow_prop!("none"), GlyphShadow::elevation(0.0));
+    }
+
     #[test]
     fn the_literal_grammars_lower_to_the_axes() {
         assert_eq!(

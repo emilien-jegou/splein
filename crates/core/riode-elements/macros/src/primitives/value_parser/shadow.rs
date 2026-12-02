@@ -14,12 +14,19 @@ use syn::LitStr;
 /// shadows — top-level commas, one layer each. The stage is one shadow per
 /// node with one colour, so a later layer may carry lengths only; a colour or
 /// spread on one is refused by name.
-pub(super) fn parse_shadow(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
+pub(super) fn parse_shadow(
+    prop: &LitStr,
+    input: &LitStr,
+    base: TokenStream2,
+) -> syn::Result<TokenStream2> {
+    // `base` is the shadow TYPE the grammar lowers to: the box stage's
+    // `ShadowProp` chain for a box, `scene::glyph_shadow` for a run.
     let raw = input.value();
     let trimmed = raw.trim();
     if trimmed == "none" {
-        return Ok(quote! { ::riode_primitives::primitives::Shadow::elevation(0.0) });
+        return Ok(quote! { #base::elevation(0.0) });
     }
+    let shadow = base;
     let mut inset = false;
     let mut layers = Vec::new();
     for piece in trimmed.split(',') {
@@ -42,11 +49,10 @@ pub(super) fn parse_shadow(prop: &LitStr, input: &LitStr) -> syn::Result<TokenSt
     // Material's one-number form: `4` is an elevation, not an x offset.
     if layers.len() == 1 {
         if let Ok(elevation) = layers[0].parse::<f32>() {
-            let base = quote! { ::riode_primitives::primitives::Shadow::elevation(#elevation) };
+            let base = quote! { #shadow::elevation(#elevation) };
             return Ok(with_inset(base, inset));
         }
     }
-    let shadow = quote! { ::riode_primitives::primitives::Shadow };
     let mut parsed = Vec::new();
     for (index, layer) in layers.iter().enumerate() {
         let tokens: Vec<&str> = layer
@@ -141,6 +147,7 @@ mod shadow_tests {
         parse_shadow(
             &LitStr::new("shadow", proc_macro2::Span::call_site()),
             &LitStr::new(value, proc_macro2::Span::call_site()),
+            quote! { ::riode_primitives::primitives::Shadow },
         )
     }
 

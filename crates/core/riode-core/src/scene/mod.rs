@@ -63,6 +63,7 @@ pub mod chunk;
 pub mod command;
 pub mod context;
 pub mod glyph;
+pub mod glyph_shadow;
 pub mod image;
 #[allow(clippy::module_inception)]
 pub mod scene;

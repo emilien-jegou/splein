@@ -3,6 +3,7 @@
 use crate::foundation::BlendMode;
 use crate::foundation::Color;
 use crate::foundation::Mask;
+use crate::scene::glyph_shadow::GlyphShadow;
 use crate::reactive::computed::Computed;
 use crate::reactive::context::Ctx;
 use crate::reactive::signal::Signal;
@@ -189,6 +190,12 @@ impl IntoPropValue<BlendMode> for BlendMode {
 
 impl IntoPropValue<Mask> for Mask {
     fn into_prop_value(self) -> Prop<Mask> {
+        Prop::Static(self)
+    }
+}
+
+impl IntoPropValue<GlyphShadow> for GlyphShadow {
+    fn into_prop_value(self) -> Prop<GlyphShadow> {
         Prop::Static(self)
     }
 }

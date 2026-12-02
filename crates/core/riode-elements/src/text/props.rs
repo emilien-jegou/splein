@@ -5,6 +5,7 @@
 
 use super::config::TextConfig;
 use riode_core::foundation::Color;
+use riode_core::scene::glyph_shadow::GlyphShadow;
 
 /// A property capability implemented by the text element family.
 pub trait TextViewProp: 'static {
@@ -23,5 +24,19 @@ impl TextViewProp for text_color {
 
     fn apply(color: Self::Args, config: &mut TextConfig) {
         config.color = color;
+    }
+}
+
+/// The run's shadow: the same string grammar `shadow=` takes on a box, painted
+/// under the sharp run. Applied by `prop::<text_shadow>` and by the fluent
+/// `text_shadow` setter, which both fold into [`TextConfig::text_shadow`].
+#[allow(non_camel_case_types)]
+pub struct text_shadow;
+
+impl TextViewProp for text_shadow {
+    type Args = GlyphShadow;
+
+    fn apply(shadow: Self::Args, config: &mut TextConfig) {
+        config.text_shadow = Some(shadow);
     }
 }

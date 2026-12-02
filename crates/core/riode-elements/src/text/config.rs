@@ -9,6 +9,7 @@ use crate::text::overflow::TextOverflow;
 use crate::text::wrap::TextWrap;
 use riode_core::foundation::{Color, Constraints, Chain};
 use riode_core::input::ClickInfo;
+use riode_core::scene::glyph_shadow::GlyphShadow;
 
 use std::rc::Rc;
 
@@ -252,6 +253,9 @@ pub struct TextConfig {
     pub max_lines: Option<u32>,
     /// Text foreground color.
     pub color: Color,
+    /// The run's shadow (T1.18), authored with the same grammar `shadow=` takes on a box.
+    /// `None` paints no shadow stage. Resolved into the command payload at paint time.
+    pub text_shadow: Option<GlyphShadow>,
     /// Whether the run participates in mouse text selection (opt-in).
     ///
     /// Selectable text absorbs presses and streams drags natively, so it must
@@ -356,6 +360,7 @@ impl Default for TextConfig {
             overflow: TextOverflow::Clip,
             max_lines: None,
             color: Color::WHITE,
+            text_shadow: None,
             selectable: false,
             selection_fill: None,
             caret_fill: None,

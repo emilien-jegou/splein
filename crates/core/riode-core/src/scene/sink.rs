@@ -61,6 +61,8 @@ pub struct PlacedGlyphs<'a> {
     pub color: Color,
     pub transform: Transform,
     pub raster: GlyphRaster,
+    /// The run's shadow, or `None`. Shared with the command by `Arc`.
+    pub shadow: Option<&'a crate::scene::glyph_shadow::SharedGlyphShadow>,
 }
 
 /// A raster image quad, fully placed.
@@ -225,7 +227,7 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
                 transform: stack.transform(),
             }),
             SceneCommand::EndLayer { .. } => sink.end_layer(),
-            SceneCommand::DrawGlyphs { origin, run, color } => {
+            SceneCommand::DrawGlyphs { origin, run, color, shadow } => {
                 let t = stack.transform();
                 sink.glyphs(&PlacedGlyphs {
                     origin: *origin,
@@ -237,6 +239,7 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
                     } else {
                         GlyphRaster::Aligned
                     },
+                    shadow: shadow.as_ref(),
                 })
             }
             SceneCommand::DrawImage { rect, image, tint } => sink.image(&PlacedImage {

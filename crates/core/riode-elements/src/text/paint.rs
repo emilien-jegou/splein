@@ -90,6 +90,7 @@ pub(super) fn emit(
             origin: Point::ZERO,
             run: Arc::clone(&layout.run),
             color: config.color,
+            shadow: config.text_shadow.clone().map(Arc::new),
         });
     } else {
         for (colour, run) in &layout.runs_by_color {
@@ -97,6 +98,7 @@ pub(super) fn emit(
                 origin: Point::ZERO,
                 run: Arc::clone(run),
                 color: *colour,
+                shadow: config.text_shadow.clone().map(Arc::new),
             });
         }
     }

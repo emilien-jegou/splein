@@ -246,6 +246,7 @@ impl SceneSink for WgpuSink<'_> {
             self.queue,
             tx,
             1.0,
+            t.shadow.map(AsRef::as_ref),
         );
     }
 }

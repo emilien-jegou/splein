@@ -25,6 +25,7 @@ impl Parse for Grammar {
             "flags" => enums::parse_flags(&content)?,
             "stage_list" => parse_stage_list(&content)?,
             "shadow" => super::paint_syntax::parse_shadow(&content)?,
+            "glyph_shadow" => super::paint_syntax::parse_glyph_shadow(&content)?,
             "outline" => super::paint_syntax::parse_outline(&content)?,
             "stroke" => super::paint_syntax::parse_stroke(&content)?,
             "shape" | "mask_expr" | "transform_list" => {

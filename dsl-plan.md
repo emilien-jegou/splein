@@ -3181,6 +3181,19 @@ offset a few times) is a blur that says `text-shadow` and means "smear". The spe
 already reserved and unambiguous, `text_shadow="0 2 12 0 #00000080"`, because it is the
 same grammar `shadow=` takes; what is missing is the stage, and the stage is the work.
 
+**Status after this iteration.** The plumbing is landed end to end on a correctness-preserving
+fallback: `GlyphShadow` (a core type, since `riode-elements` has no `riode-primitives`
+dependency) carries the shared grammar's layers; `text_shadow=` on `<text>` lowers through the
+*same* `parse_shadow` code as `shadow=`; `DrawGlyphs`/`PlacedGlyphs` carry it (hashed by
+allocation identity like the run); the engine paints layers **under** the run, offset by
+dpr-scaled `dx/dy`, through one shared `emit_run_pass`. Zero-sigma layers paint exactly (CSS
+zero-blur text shadows work); a layer with sigma or spread is **skipped with a one-time
+warning**, never smeared. Proven by tests in core, elements, and the engine (73 lib tests).
+**Open: the offscreen blur stage** — coverage target, separable blur or a pyramid level,
+composite, and the run-identity cache (the key convention is already in `emit_run_pass`). It
+is a review-by-window subsystem per the note above, and lands with the developer's visual
+pass.
+
 When it lands, the invariants to keep are the ones above: one grammar for both
 silhouettes, sigma in logical px scaled by `geo.dpr` (matching `blur=` and the rewritten
 `Shadow`), the shadow painted under the run and clipped by the same clip stack, and a

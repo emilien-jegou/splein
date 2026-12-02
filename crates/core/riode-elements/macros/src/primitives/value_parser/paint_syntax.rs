@@ -14,6 +14,17 @@ pub(super) fn parse_shadow(content: ParseStream<'_>) -> syn::Result<Grammar> {
     Ok(Grammar::Shadow { prop, value })
 }
 
+/// `glyph_shadow { <prop> ; <value> }` — the same string grammar `shadow=`
+/// takes, lowered to the engine's glyph-run shadow payload instead of the box
+/// stage's `ShadowProp`.
+pub(super) fn parse_glyph_shadow(content: ParseStream<'_>) -> syn::Result<Grammar> {
+    let prop: LitStr = content.parse()?;
+    content.parse::<Token![,]>()?;
+    content.parse::<Token![;]>()?;
+    let value: LitStr = content.parse()?;
+    Ok(Grammar::GlyphShadow { prop, value })
+}
+
 /// `outline { <prop> ; <value> }` — same shape as shadow.
 pub(super) fn parse_outline(content: ParseStream<'_>) -> syn::Result<Grammar> {
     parse_shadow(content).map(|grammar| match grammar {

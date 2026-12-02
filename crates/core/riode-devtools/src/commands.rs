@@ -50,6 +50,7 @@ pub fn label(
             origin,
             run,
             color: ink,
+            shadow: None,
         },
     ]
 }
