@@ -556,6 +556,12 @@ impl GroupElement {
         self.reserve = on;
         self
     }
+    /// The paint layer, by name: `layer="overlay"` raises this box above its
+    /// siblings — the same fact `is_overlay` states, under a name that says
+    /// what it does (T2.3). Anything but `overlay` is the base layer.
+    pub fn layer(self, l: impl Into<String>) -> Self {
+        self.is_overlay(l.into().trim() == "overlay")
+    }
     /// What this box is measured against: `flow` (the default) is laid out by
     /// its parent; `absolute` is placed by its `anchor` and excluded from the
     /// flow (T5.4). The prop-boundary word — `absolute` stays as its alias.

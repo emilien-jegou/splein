@@ -68,7 +68,7 @@ impl From<&str> for Size {
         match s.trim() {
             "fill" | "stretch" => Self::Fill,
             "fit" => Self::Fit,
-            "fold" => Self::Fold,
+            "fold" | "fill-min" => Self::Fold,
             other => match other.strip_suffix("vw").and_then(|n| n.parse::<f32>().ok()) {
                 Some(units) => Self::Vw(units / 100.0),
                 None => match other.strip_suffix("vh").and_then(|n| n.parse::<f32>().ok()) {
