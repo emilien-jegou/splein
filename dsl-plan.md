@@ -1690,7 +1690,7 @@ fn Carousel() -> impl IntoElement {
 Requires the clamp to expose its geometry, so it is larger than the two props suggest.
 **Breaking** no.
 
-#### T4.6 Remote and async pictures
+#### T4.6 Remote and async pictures — LANDED
 
 ```rust
 #[component]
@@ -1709,9 +1709,15 @@ fn Profile(url: String) -> impl IntoElement {
 }
 ```
 
-Everything is build-time today. The pieces exist — `ImageSource::from_rgba8`, `use_async`,
-`AsyncValue` — so this is a loader with a state machine, not an engine change. Note the
-platform question: a network fetch does not belong in the engine, and should not.
+LANDED (this iteration), exactly on that seam. `riode-image-assets/src/remote.rs`:
+`fetch_image(url)` (and `fetch_image_with` against any `Transport` — the seam tests
+and a TLS/pooling backend use) fetches bytes over the toolkit transport and
+`decode_image` decodes to the shared premultiplied RGBA8 source — the same byte
+convention the build-time pipeline produces, so a remote picture and a baked asset
+are indistinguishable downstream. The network lives in the caller's dependency tree,
+never in the engine; the state machine is `use_async` (riode-toolkit-util), and the
+composition is the example above, unchanged. The platform question stands answered:
+a fetch is a caller concern behind the `Transport` trait.
 
 #### T4.7 An inspector overlay — LANDED
 
