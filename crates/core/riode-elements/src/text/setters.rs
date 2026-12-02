@@ -1,6 +1,6 @@
 // Responsibility: Inherent fluent typography and layout modifier methods on TextElement.
 
-use super::{CaretTheme, TextElement};
+use super::{CaretTheme, SplitGranularity, TextElement};
 use super::fonts::FontStyle;
 use riode_core::foundation::{BlendMode, Color, Chain};
 use riode_core::scene::glyph_shadow::GlyphShadow;
@@ -116,6 +116,24 @@ impl TextElement {
     /// How the caret blinks. Left alone it is the platform default: 530 ms on, 530 ms off.
     pub fn caret_theme(mut self, theme: CaretTheme) -> Self {
         self.caret_theme = Some(theme);
+        self
+    }
+
+    /// SplitText: the granularity the run divides into for animation —
+    /// `split="chars"`, `split="words"`, or `split="lines"`. Each piece
+    /// exposes its index, count, and layout box (`crate::text::split`), the
+    /// stagger hook an entrance animation drives.
+    pub fn split(mut self, granularity: impl Into<SplitGranularity>) -> Self {
+        self.split = Some(granularity.into());
+        self
+    }
+
+    /// The granularity the pieces' glyphs clip to (`mask=` semantics) —
+    /// `mask="lines"` under `split="chars"` lets a character slide out
+    /// from under its line band without exposing the neighbours' ink.
+    /// `None` clips each piece to its own rect.
+    pub fn mask(mut self, granularity: impl Into<SplitGranularity>) -> Self {
+        self.mask = Some(granularity.into());
         self
     }
 

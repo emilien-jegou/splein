@@ -280,6 +280,15 @@ pub struct TextConfig {
     /// A period is a platform preference rather than a per-run style, so it is a theme the caller may
     /// leave alone rather than a property every field must restate.
     pub caret_theme: Option<CaretTheme>,
+    /// The granularity the run splits into for animation (`split=chars`,
+    /// `split=words`, `split=lines`) — SplitText. `None` paints the run
+    /// whole, as one glyph group per colour. See `crate::text::split`.
+    pub split: Option<super::split::SplitGranularity>,
+    /// The granularity the run's pieces clip their glyphs to (`mask=`
+    /// semantics): each piece's glyphs paint inside the containing band at
+    /// this granularity, so an entrance can slide a piece out from under
+    /// its neighbours' ink. `None` clips each piece to its own rect.
+    pub mask: Option<super::split::SplitGranularity>,
     /// Whether this run continues the line its neighbours are on.
     ///
     /// Concatenation only: it decides whether a copy of a selection spanning this leaf and the next
@@ -365,6 +374,8 @@ impl Default for TextConfig {
             selection_fill: None,
             caret_fill: None,
             caret_theme: None,
+            split: None,
+            mask: None,
             inline: false,
             editable: false,
             single_line: false,

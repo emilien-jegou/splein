@@ -45,9 +45,10 @@ pub mod props;
 pub mod caret;
 pub mod runs;
 pub mod selection;
-pub mod span_click;
 pub mod settle;
 pub mod shape;
+pub mod split;
+pub mod span_click;
 #[doc(hidden)]
 pub mod syntax;
 pub mod wrap;
@@ -74,6 +75,7 @@ pub use selection::{
 };
 pub use riode_core::input::CaretAffinity;
 pub use settle::TextPlacement;
+pub use split::{split_pieces, SplitGranularity, SplitPiece};
 pub use wrap::TextWrap;
 
 /// The embedded default typeface (Inter variable), so applications render
@@ -166,6 +168,12 @@ pub struct TextElement {
     pub caret_fill: Option<Chain>,
     /// How the caret blinks, or `None` for 530 ms on / 530 ms off.
     pub caret_theme: Option<CaretTheme>,
+    /// SplitText granularity (`split=`): the run divides into animatable
+    /// pieces. See [`split`].
+    pub split: Option<SplitGranularity>,
+    /// The granularity the pieces' glyphs clip to (`mask=` semantics).
+    /// `None` clips each piece to its own rect.
+    pub mask: Option<SplitGranularity>,
     /// Whether this run continues the line its neighbours are on, which is how a copy joins it.
     pub inline: bool,
     /// Whether this run accepts editing keys and mutates its own content.
@@ -205,6 +213,8 @@ pub fn text<P: IntoProp<String>>(content: P) -> TextElement {
         selection_fill: None,
         caret_fill: None,
         caret_theme: None,
+        split: None,
+        mask: None,
         inline: false,
         editable: false,
         single_line: false,
@@ -354,6 +364,8 @@ impl TextElement {
             selection_fill: self.selection_fill,
             caret_fill: self.caret_fill,
             caret_theme: self.caret_theme,
+            split: self.split,
+            mask: self.mask,
             inline: self.inline,
             editable: self.editable,
             single_line: self.single_line,

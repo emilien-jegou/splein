@@ -84,23 +84,12 @@ pub(super) fn emit(
     // One command per distinct foreground colour, built at shape time (T5.3):
     // a plain run paints its single command, a styled paragraph paints its
     // spans' colours in first-appearance order. Either way the renderer sees
-    // one single-colour command per group.
-    if layout.runs_by_color.is_empty() {
-        chunk_ctx.command(SceneCommand::DrawGlyphs {
-            origin: Point::ZERO,
-            run: Arc::clone(&layout.run),
-            color: config.color,
-            shadow: config.text_shadow.clone().map(Arc::new),
-        });
+    // one single-colour command per group — or, when the run splits, one
+    // clip-scoped group per piece (`split=`/`mask=`, SplitText).
+    if config.split.is_some() || config.mask.is_some() {
+        emit_split(config, layout, chunk_ctx);
     } else {
-        for (colour, run) in &layout.runs_by_color {
-            chunk_ctx.command(SceneCommand::DrawGlyphs {
-                origin: Point::ZERO,
-                run: Arc::clone(run),
-                color: *colour,
-                shadow: config.text_shadow.clone().map(Arc::new),
-            });
-        }
+        draw_glyph_groups(config, layout, chunk_ctx);
     }
     if !content.focused || !content.caret_visible {
         return;
@@ -128,3 +117,68 @@ pub(super) fn emit(
         },
     });
 }
+
+/// One `DrawGlyphs` per distinct foreground colour — the unsplit path, and
+/// the body every split piece draws through.
+fn draw_glyph_groups(
+    config: &TextConfig,
+    layout: &Arc<TextLayout>,
+    chunk_ctx: &mut PaintContext,
+) {
+    if layout.runs_by_color.is_empty() {
+        chunk_ctx.command(SceneCommand::DrawGlyphs {
+            origin: Point::ZERO,
+            run: Arc::clone(&layout.run),
+            color: config.color,
+            shadow: config.text_shadow.clone().map(Arc::new),
+        });
+    } else {
+        for (colour, run) in &layout.runs_by_color {
+            chunk_ctx.command(SceneCommand::DrawGlyphs {
+                origin: Point::ZERO,
+                run: Arc::clone(run),
+                color: *colour,
+                shadow: config.text_shadow.clone().map(Arc::new),
+            });
+        }
+    }
+}
+
+/// The split paint walk (`split=` + `mask=`): one clip-scoped glyph group
+/// per piece.
+///
+/// Pieces come from the boundary math in `split::split_pieces` — the same
+/// shaped run, re-clipped, never re-shaped. Each piece draws through
+/// [`draw_glyph_groups`] inside its own clip: with `mask=` absent that is
+/// the piece's own rect; with `mask=` set it is the containing band at the
+/// mask granularity, so a piece can slide out from under its band's edges
+/// without exposing neighbours' ink. The clip is the mechanism an entrance
+/// animation composes with — the piece's `index`/`count`/`rect` are the
+/// stagger hook that drives it.
+fn emit_split(
+    config: &TextConfig,
+    layout: &Arc<TextLayout>,
+    chunk_ctx: &mut PaintContext,
+) {
+    let content = &config.content;
+    let split = config.split.unwrap_or_default();
+    let pieces = super::split::split_pieces(layout, content, split);
+    let bands = match config.mask {
+        Some(mask) if mask != split => {
+            Some(super::split::split_pieces(layout, content, mask))
+        }
+        _ => None,
+    };
+    for piece in &pieces {
+        let clip = match &bands {
+            None => Some(piece.rect),
+            Some(bands) => super::split::mask_clip(piece, bands),
+        };
+        let Some(clip) = clip else { continue };
+        chunk_ctx.with_clip(clip, |chunk_ctx| draw_glyph_groups(config, layout, chunk_ctx));
+    }
+}
+
+#[cfg(test)]
+#[path = "split_paint_tests.rs"]
+mod split_paint_tests;
