@@ -564,6 +564,7 @@ struct WrappedFlow<'a> {
     gap_main: f32,
     gap_cross: f32,
     horizontal: bool,
+    force_cols: Option<usize>,
 }
 
 fn place_wrapped(
@@ -582,6 +583,7 @@ fn place_wrapped(
         gap_main,
         gap_cross,
         horizontal,
+        force_cols,
     } = flow;
     let layout = WrapLayout {
         normal,
@@ -598,6 +600,7 @@ fn place_wrapped(
         dist,
         gap_main,
         gap_cross,
+        force_cols,
     };
     if horizontal {
         layout_wrapped_horizontal(arena, layout, result, node_abs)
@@ -606,6 +609,24 @@ fn place_wrapped(
     }
 }
 
+/// The band-path column count for this pass: `cols=` forces the band path on
+/// a horizontal flow even with wrap off — a column count IS a wrapping
+/// statement (T4.3). The count recomputes from the content width every pass.
+fn grid_col_count(
+    dir: Direction,
+    cols: Option<crate::foundation::GridCols>,
+    content_w: f32,
+    gap_main: f32,
+) -> Option<usize> {
+    if dir != Direction::Horizontal {
+        return None;
+    }
+    cols.map(|c| c.column_count(content_w, gap_main))
+}
+
+// The hot inner dispatcher; most of its lines are the three placement
+// calls' plumbing, not logic.
+#[allow(clippy::too_many_lines)]
 fn perform_node_layout(
     arena: &mut TreeArena,
     node_id: NodeId,
@@ -626,13 +647,14 @@ fn perform_node_layout(
         absolute,
         collapsed,
     } = classify_children(arena, node_id);
-    let (dir, gap, align, dist, flow_wrap) = {
+    let (dir, gap, align, dist, flow_wrap, cols) = {
         let l = arena.get(node_id).style.layout;
-        (l.direction, l.effective_gap(), l.alignment, l.distribution, l.flow_wrap)
+        (l.direction, l.effective_gap(), l.alignment, l.distribution, l.flow_wrap, l.cols)
     };
     let gap_main = gap.main_px();
     let gap_cross = gap.cross_px();
     let wrapping = flow_wrap == FlowWrap::Wrap;
+    let cols_mode = grid_col_count(dir, cols, content_w, gap_main);
     let avail_main = match dir {
         Direction::Horizontal => content_w,
         Direction::Vertical => content_h,
@@ -649,7 +671,7 @@ fn perform_node_layout(
         pad,
         align,
     });
-    let wrapped_h = dir == Direction::Horizontal && wrapping && content_w.is_finite();
+    let wrapped_h = (dir == Direction::Horizontal && wrapping) || cols_mode.is_some();
     let wrapped_v = dir == Direction::Vertical && wrapping && content_h.is_finite();
     let flow_end = if wrapped_h || wrapped_v {
         place_wrapped(
@@ -664,6 +686,7 @@ fn perform_node_layout(
                 gap_main,
                 gap_cross,
                 horizontal: wrapped_h,
+                force_cols: cols_mode,
             },
             result,
             node_abs,

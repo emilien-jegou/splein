@@ -103,6 +103,9 @@ pub(crate) struct WrapLayout<'a> {
     pub dist: Distribution,
     pub gap_main: f32,
     pub gap_cross: f32,
+    /// When set, every line holds exactly this many cells and no line
+    /// buckets by content — the `cols=` mode (T4.3).
+    pub force_cols: Option<usize>,
 }
 
 pub(crate) fn layout_wrapped_horizontal(
@@ -126,9 +129,15 @@ pub(crate) fn layout_wrapped_horizontal(
         dist,
         gap_main,
         gap_cross,
-        ..
+        force_cols,
     } = layout;
-    let lines = plan_lines(desired, content_w, gap_main);
+    let lines = match force_cols {
+        Some(n) => (0..desired.len())
+            .step_by(n)
+            .map(|s| (s, (s + n).min(desired.len())))
+            .collect(),
+        None => plan_lines(desired, content_w, gap_main),
+    };
     let mut line_y = 0.0_f32;
     let mut last_end = 0.0_f32;
     for (li, &(s, e)) in lines.iter().enumerate() {

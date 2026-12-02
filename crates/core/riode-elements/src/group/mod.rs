@@ -523,6 +523,15 @@ impl GroupElement {
         self.cursor = Some(cursor);
         self
     }
+    /// The column mode on a horizontal flow: a count (`cols={3}`) or an auto
+    /// count with a per-cell minimum (`cols="repeat(auto-fit, 180)"`). The
+    /// count recomputes from the content width every layout pass — the
+    /// container sizes itself, so a fill parent of unknown width works and
+    /// a resize reflows (T4.3).
+    pub fn cols(mut self, c: impl Into<GridCols>) -> Self {
+        self.layout.cols = Some(c.into());
+        self
+    }
 
     pub fn clip_when(mut self, condition: impl Fn() -> bool + 'static, clip: bool) -> Self {
         self.push_conditional_layout(condition, move |layout| {

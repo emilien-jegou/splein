@@ -53,6 +53,75 @@ pub struct LayoutConfig {
     pub gap_x: Option<f32>,
     /// Physical vertical spacing (`gap_y`), same rule on the y axis.
     pub gap_y: Option<f32>,
+    /// Column mode on a horizontal flow: children bucket into bands of
+    /// exactly `n` cells (T4.3). `None` — the flow wraps by content.
+    pub cols: Option<GridCols>,
+}
+
+/// The `cols=` vocabulary: a fixed count or an auto count with a per-cell
+/// minimum, recomputed every layout pass (T4.3).
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum GridCols {
+    /// Exactly `n` columns; a band's cells share its width.
+    Count(u32),
+    /// As many columns of at least `min` px as fit; the leftover space
+    /// stretches the band's cells equally.
+    Fit { min: f32 },
+    /// As many columns of at least `min` px as fit; cells keep `min` and
+    /// the row keeps its leftover.
+    Fill { min: f32 },
+}
+
+impl From<u32> for GridCols {
+    fn from(n: u32) -> Self {
+        Self::Count(n)
+    }
+}
+
+impl From<&str> for GridCols {
+    /// `"3"`, `"repeat(auto-fit, 180)"`, or `"repeat(auto-fill, 120)"` —
+    /// the same grammar CSS's `grid-template-columns` repeats use, minus
+    /// the tracks (T4.3 refuses spans and named tracks deliberately).
+    fn from(s: &str) -> Self {
+        let s = s.trim();
+        if let Some(rest) = s.strip_prefix("repeat(").and_then(|r| r.strip_suffix(')')) {
+            let (mode, min) = rest
+                .split_once(',')
+                .unwrap_or_else(|| panic!("invalid cols `{s}`; use `repeat(auto-fit, min)`"));
+            let min: f32 = min
+                .trim()
+                .parse()
+                .unwrap_or_else(|_| panic!("invalid cols `{s}`; the minimum must be a number"));
+            match mode.trim() {
+                "auto-fit" => Self::Fit { min },
+                "auto-fill" => Self::Fill { min },
+                other => panic!("invalid cols `{s}`; use auto-fit or auto-fill, not `{other}`"),
+            }
+        } else {
+            let n: u32 = s
+                .parse()
+                .unwrap_or_else(|_| panic!("invalid cols `{s}`; use a count or `repeat(auto-fit, min)`"));
+            Self::Count(n)
+        }
+    }
+}
+
+impl GridCols {
+    /// The column count this mode resolves to right now, from the content
+    /// width and the main gap. Recomputed every layout pass — the count is
+    /// an input to sizing, never a constant (T4.3).
+    pub fn column_count(self, avail: f32, gap: f32) -> usize {
+        match self {
+            Self::Count(n) => (n as usize).max(1),
+            Self::Fit { min } | Self::Fill { min } => {
+                if !avail.is_finite() {
+                    return 1;
+                }
+                let min = if min.is_finite() { min.max(1.0) } else { 1.0 };
+                (((avail.max(0.0) + gap) / (min + gap)).floor() as usize).max(1)
+            }
+        }
+    }
 }
 
 impl LayoutConfig {
@@ -88,6 +157,7 @@ impl LayoutConfig {
             flow_wrap,
             gap_x: None,
             gap_y: None,
+            cols: None,
         }
     }
 

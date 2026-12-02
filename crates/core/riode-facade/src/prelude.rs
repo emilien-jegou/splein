@@ -20,5 +20,5 @@ pub use riode_input::{Focusable_attr, FocusScope_attr};
 pub use riode_elements::text::props::{text_color, TextViewProp};
 pub use riode_elements::{g, group, img, svg, text};
 pub use riode_elements::{group::GroupElement, image::ImageElement, text::TextElement};
-pub use riode_elements::{use_gesture, AutoGrid, Drag};
+pub use riode_elements::{use_gesture, Drag};
 pub use riode_elements_macros::{include_image, include_svg, view, LeafElement, ViewProps};
