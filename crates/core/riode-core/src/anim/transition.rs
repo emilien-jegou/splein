@@ -185,9 +185,23 @@ impl Transition {
         {
             return Spring::parse(rest.trim()).map(Self::spring);
         }
+        // A cubic-bezier carries commas and spaces inside its parens — it is
+        // one token, whatever the whitespace inside says. Extracted first, so
+        // the whitespace split below only ever sees the trailing duration.
+        if let Some(after) = lower.strip_prefix("cubic-bezier(") {
+            let close = after.find(')')?;
+            let curve = &lower[..close + "cubic-bezier(".len() + 1];
+            let trailing = after[close + 1..].trim();
+            let ease = Ease::parse(curve)?;
+            return match dur_of(trailing) {
+                Some(d) => Some(Self::ease(d, ease)),
+                None if trailing.is_empty() => Some(Self::ease(0.3, ease)),
+                None => None,
+            };
+        }
         // Timed: split ease and duration in either order.
         let parts: Vec<&str> = lower.split_whitespace().collect();
-        let dur = |p: &str| {
+        fn dur_of(p: &str) -> Option<f32> {
             if let Some(ms) = p.strip_suffix("ms") {
                 ms.trim().parse::<f32>().ok().map(|v| v / 1000.0)
             } else if let Some(sec) = p.strip_suffix('s') {
@@ -195,7 +209,8 @@ impl Transition {
             } else {
                 p.parse::<f32>().ok()
             }
-        };
+        }
+        let dur = dur_of;
         match parts.as_slice() {
             [single] => {
                 if let Some(d) = dur(single) {
