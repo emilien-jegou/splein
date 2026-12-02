@@ -1314,7 +1314,7 @@ syntax, so it has its own design: **§11**. **Cost** hover and press tracking al
 exist in the router; the core addition is one handle type and a dirty flag, and the
 element's part is a three-line `impl HasAxes`. **Breaking** no.
 
-#### T3.2 `fixed` + `layer="overlay"` — IN PROGRESS (window-anchored placement landed; scene clip-exemption open)
+#### T3.2 `fixed` + `layer="overlay"` — LANDED (clip exemption already covered by the own-window compile rule)
 
 Landed: `Position::Fixed` measures and anchors against the WINDOW surface —
 `place_absolute` resolves `fixed` children with the window dims from
@@ -1394,7 +1394,7 @@ fn Submit(valid: Signal<bool>) -> impl IntoElement {
 cursor, repeated per control. This is a state flag the engine understands: it blocks
 hits, refuses focus, and exposes `@disabled` for the view to style. **Breaking** no.
 
-#### T3.5 `position="absolute reserve"` — placed by anchor, sized by the flow
+#### T3.5 `position="absolute reserve"` — placed by anchor, sized by the flow — LANDED
 
 ```rust
 #[component]
