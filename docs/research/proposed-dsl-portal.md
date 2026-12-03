@@ -241,6 +241,101 @@ callbacks). If you find yourself portaling to an anchor that also declares
 children of its own, give the anchor a dedicated childless group instead —
 portals compose best with empty anchors.
 
+## FAQ
+
+### "Can I portal into an anchor that already has children?"
+
+Not in v0 — and you usually don't want to. The anchor's own children and the
+portaled children would share one child list, so position indices stop
+meaning what you think. Give the anchor a dedicated childless group:
+
+```rust
+let layer = PortalRef::new(cx.runtime());
+
+view! {
+    <g class="card">
+        <text>"Card title"</text>
+        <rows/>
+        // dedicated slot for portaled content, sized and placed like any child
+        <g ref={layer} y={48.0} h={120.0} />
+    </g>
+}
+```
+
+### "How do I remove one specific toast, not everything?"
+
+Key the mounted content and mount a replacement batch. `mount` diffs against
+what is already under the anchor, so a key that survives stays mounted and a
+key that disappears animates out:
+
+```rust
+// everything currently showing
+let visible: Vec<Element> = toasts.iter().map(|t| {
+    view! { <g key={t.id} class="toast" exit="fade"><text>{t.text.clone()}</text></g> }
+}).collect();
+
+// drop the one that timed out; the others are untouched
+toasts.replace(visible);
+```
+
+For a single-content portal (tooltip, modal, badge) you don't need keys at
+all: `<portal when={open}>` or `unmount()` removes the whole content.
+
+### "Does the portaled content inherit styles from where I wrote it?"
+
+No — from where it *lands*. Inherited style and clipping flow through the
+real tree, so the anchor's ancestors decide:
+
+```rust
+view! {
+    <g opacity={0.4}>                       // does NOT dim the portal content
+        <portal on={badge_anchor}>
+            <text>"badge: fully opaque"</text>
+        </portal>
+    </g>
+}
+```
+
+If you need the authoring site's look, pass it explicitly — the portal keeps
+the reactivity of the authoring scope, only the tree position moves.
+
+### "Can I click through a portal to what's underneath?"
+
+Yes, if the portaled root opts out of hits — same as any element:
+
+```rust
+view! {
+    <portal on={overlay_anchor}>
+        <g class="hud" pointer-events={false}>
+            <text>"read-only overlay, clicks pass through"</text>
+        </g>
+    </portal>
+}
+```
+
+The scrim in the modal example (§4) is the opposite: it *keeps* hits on
+purpose, so a click outside the dialog closes it.
+
+### "What happens if the anchor unmounts while content is portaled to it?"
+
+The portaled content goes with it, exactly like children do. There is no
+dangling anchor to clean up, and re-declaring the anchor reattaches future
+content — but content mounted in between is dropped, so anchors should live
+as long as their producers:
+
+```rust
+// anchor inside a conditional: the toast dies with the page
+<for each={pages} let(page) {
+    <g key={page.id}>
+        {page.body}
+        <g ref={page.toast_anchor} />
+    </g>
+}
+```
+
+If the producer must outlive the page, anchor it at the shell level (§3)
+instead of inside the conditional.
+
 ## Implementation sketch (for the implementer, not the user)
 
 `ElementRef` stays read-only by design (`element_ref.rs`: geometry pull
