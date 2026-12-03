@@ -3482,7 +3482,7 @@ cursor, then presence and scroll — everything else is sugar over those.**
 | **A3** transition followers beyond x/y | engine half: scale compensation in `FlipCell` (size deltas render as a spring-settling scale); text half: run-ink fade via `text::props_settle::PropSettle` (size/spacing stay shape-time by ruling) | P2 | LANDED |
 | **A4** timeline keyframes, `Ease::curve`, repeat-on-timeline, instant-transition scope | §7.1/§1.x remainder | P2 | LANDED (all four pieces) |
 | **A5** `Scrub::Smooth` | GSAP `scrub: <seconds>` shape; `scrub_with(handle, progress, Scrub::Smooth(secs))` | P3 | LANDED |
-| **A6** Variants / named states | §2.5–2.7; sketch only, rework expected | P3 | parked |
+| **A6** Variants / named states | `VariantMachine` + `use_variants` — named timelines, one active; base props are the resting state | P3 | LANDED |
 | **A7** Drag snap/inertia | §3.1 | P3 | parked |
 | **A8** Reorder (`on:reorder`) | §3.7; mine Motion's reorder tests before designing | P3 | parked |
 | **A9** MorphSVG / DrawSVG / MotionPath | §9.7; behind a first-class vector element | P3 | parked |
