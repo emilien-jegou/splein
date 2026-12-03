@@ -170,7 +170,7 @@ mod tests {
             4,
             "every write must own its temp path"
         );
-        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&*dir).ok();
     }
 
     #[test]

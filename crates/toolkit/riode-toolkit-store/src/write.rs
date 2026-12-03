@@ -25,6 +25,10 @@ pub struct WriteBehind<B> {
     pending: RefCell<HashMap<String, Vec<u8>>>,
     first: RefCell<HashMap<String, Instant>>,
     last: RefCell<HashMap<String, Instant>>,
+    /// Pending keys in first-enqueue order: `due` walks this, so "stop at the
+    /// first error and leave everything after it pending" is a deterministic
+    /// FIFO promise, not whatever order the hash table happens to serve.
+    order: RefCell<Vec<String>>,
 }
 
 impl<B: Backend> WriteBehind<B> {
@@ -39,6 +43,7 @@ impl<B: Backend> WriteBehind<B> {
             pending: RefCell::new(HashMap::new()),
             first: RefCell::new(HashMap::new()),
             last: RefCell::new(HashMap::new()),
+            order: RefCell::new(Vec::new()),
         }
     }
 
@@ -50,16 +55,20 @@ impl<B: Backend> WriteBehind<B> {
         let now = self.clock.now();
         self.pending.borrow_mut().insert(key.clone(), bytes);
         self.first.borrow_mut().entry(key.clone()).or_insert(now);
-        self.last.borrow_mut().insert(key, now);
+        self.last.borrow_mut().insert(key.clone(), now);
+        if !self.order.borrow().contains(&key) {
+            self.order.borrow_mut().push(key);
+        }
     }
 
     /// The keys due at `now`: quiet past `window` since their last enqueue, or
     /// aged past `max_delay` since their first.
     pub fn due(&self, now: Instant) -> Vec<String> {
-        self.pending
+        let pending = self.pending.borrow();
+        self.order
             .borrow()
-            .keys()
-            .filter(|key| self.is_due(key, now))
+            .iter()
+            .filter(|key| pending.contains_key(*key) && self.is_due(key, now))
             .cloned()
             .collect()
     }
@@ -79,6 +88,7 @@ impl<B: Backend> WriteBehind<B> {
                     self.pending.borrow_mut().remove(&key);
                     self.first.borrow_mut().remove(&key);
                     self.last.borrow_mut().remove(&key);
+                    self.order.borrow_mut().retain(|k| k != &key);
                 }
                 Err(error) => {
                     tracing::warn!(target: "riode::toolkit", key, "store: put failed: {error}");
@@ -107,6 +117,7 @@ impl<B: Backend> WriteBehind<B> {
 mod tests {
     use super::*;
     use crate::clock::ManualClock;
+    use std::cell::Cell;
 
     /// A backend failing from the `fail_from`-th put on; counts every put.
     struct Erroring {
@@ -135,7 +146,14 @@ mod tests {
         }
     }
 
-    fn coalescer(fail_from: usize, puts: &Rc<Cell<usize>>) -> WriteBehind<Erroring> {
+    /// One clock shared by the coalescer and the test: `enqueue` stamps the
+    /// coalescer's own clock, so a test that drives a second one is timing a
+    /// debouncer that never sees a tick.
+    fn coalescer(
+        fail_from: usize,
+        puts: &Rc<Cell<usize>>,
+        clock: &Rc<ManualClock>,
+    ) -> WriteBehind<Erroring> {
         WriteBehind::new(
             Erroring {
                 fail_from,
@@ -143,18 +161,23 @@ mod tests {
             },
             Duration::from_millis(10),
             Duration::from_millis(100),
-            Rc::new(ManualClock::at(Instant::now())),
+            Rc::clone(clock) as Rc<dyn Clock>,
         )
+    }
+
+    fn manual_clock() -> Rc<ManualClock> {
+        Rc::new(ManualClock::at(Instant::now()))
     }
 
     #[test]
     fn a_failed_put_keeps_that_key_and_everything_after_it_pending() {
         let puts = Rc::new(Cell::new(0));
-        let mut behind = coalescer(3, &puts);
-        let clock = Rc::new(ManualClock::at(Instant::now()));
+        let clock = manual_clock();
+        let mut behind = coalescer(3, &puts, &clock);
         for (key, byte) in [("a", 1), ("b", 2), ("c", 3), ("d", 4)] {
             behind.enqueue(key, vec![byte]);
         }
+        clock.advance(Duration::from_millis(10));
         // a and b ack; c fails; d is never attempted — both stay queued.
         assert_eq!(behind.flush(clock.now()), 2, "acks only for succeeded keys");
         assert!(!behind.pending.borrow().contains_key("a"));
@@ -169,8 +192,8 @@ mod tests {
     #[test]
     fn a_quiet_key_flushes_after_the_window() {
         let puts = Rc::new(Cell::new(0));
-        let mut behind = coalescer(usize::MAX, &puts);
-        let clock = Rc::new(ManualClock::at(Instant::now()));
+        let clock = manual_clock();
+        let mut behind = coalescer(usize::MAX, &puts, &clock);
         behind.enqueue("quiet", vec![1]);
         clock.advance(Duration::from_millis(9));
         assert_eq!(behind.flush(clock.now()), 0, "not yet quiet for the window");
@@ -181,11 +204,11 @@ mod tests {
     #[test]
     fn a_churned_key_flushes_at_max_delay_not_every_window() {
         let puts = Rc::new(Cell::new(0));
-        let mut behind = coalescer(usize::MAX, &puts);
-        let clock = Rc::new(ManualClock::at(Instant::now()));
+        let clock = manual_clock();
+        let mut behind = coalescer(usize::MAX, &puts, &clock);
         // Rewrite every 5 ms — half the window — so the quiet window never
         // elapses: nothing flushes until max_delay forces the key out.
-        for tick in 0..20u32 {
+        for tick in 0..19u32 {
             behind.enqueue("churn", vec![tick as u8]);
             clock.advance(Duration::from_millis(5));
             assert!(
@@ -195,6 +218,8 @@ mod tests {
             assert_eq!(behind.flush(clock.now()), 0);
         }
         assert_eq!(puts.get(), 0);
+        // The twentieth rewrite pushes the first-enqueue age to exactly
+        // max_delay: the escape hatch fires, not the quiet window.
         behind.enqueue("churn", vec![20]);
         clock.advance(Duration::from_millis(5));
         assert_eq!(
