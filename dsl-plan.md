@@ -3485,7 +3485,7 @@ cursor, then presence and scroll — everything else is sugar over those.**
 | **A6** Variants / named states | `VariantMachine` + `use_variants` — named timelines, one active; base props are the resting state | P3 | LANDED |
 | **A7** Drag snap/inertia | `DragValue` behavior + `use_drag_value` — 1:1 drag, hand-off release coast, snap lattice | P3 | LANDED |
 | **A8** Reorder (`on:reorder`) | `ReorderState` — the demo's algorithm extracted; rows keep their own FLIP follow | P3 | LANDED |
-| **A9** MorphSVG / DrawSVG / MotionPath | §9.7; behind a first-class vector element | P3 | gate piece 1 LANDED (`foundation/path/`: `PathData` — SVG `d` parse, flatten, bounds); piece 2 designed: `SceneCommand::DrawPath { rect, path, fill, stroke }` + a `vec` leaf (`LeafDef { primitive }` like text), then wgpu raster (tessellate or stencil-then-cover — developer's visual pass) |
+| **A9** MorphSVG / DrawSVG / MotionPath | gate LANDED end to end but the shader: `foundation/path/` (`PathData`) + `SceneCommand::DrawPath` + the `<vec>` leaf (engine falls back to the sink's warn-once). Remaining: the wgpu path raster (tessellate or stencil-then-cover — developer's visual pass), then DrawSVG (dash coverage), MorphSVG (PathData interpolation — the model is the substrate), MotionPath (sample the flattened polyline) | P3 | gate LANDED (engine raster + features open) |
 | **A10** Filter chains (`filter=`) | `ColorMatrix` composite stage + CSS filter-function grammar, lists composed at macro time | P3 | LANDED (visual pass pending) |
 
 ### 16.3 Test baselines as recorded at merge time
