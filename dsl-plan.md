@@ -3486,7 +3486,7 @@ cursor, then presence and scroll — everything else is sugar over those.**
 | **A7** Drag snap/inertia | `DragValue` behavior + `use_drag_value` — 1:1 drag, hand-off release coast, snap lattice | P3 | LANDED |
 | **A8** Reorder (`on:reorder`) | `ReorderState` — the demo's algorithm extracted; rows keep their own FLIP follow | P3 | LANDED |
 | **A9** MorphSVG / DrawSVG / MotionPath | §9.7; behind a first-class vector element | P3 | parked |
-| **A10** Filter chains (`filter=`) | §9.6; ships when a second member exists | P3 | parked |
+| **A10** Filter chains (`filter=`) | `ColorMatrix` composite stage + CSS filter-function grammar, lists composed at macro time | P3 | LANDED (visual pass pending) |
 
 ### 16.3 Test baselines as recorded at merge time
 
