@@ -1,0 +1,207 @@
+import ViewMacro from "./01ViewMacro.mdx";
+import Group from "./02Group.mdx";
+import Text from "./03Text.mdx";
+import MarginPadding from "./04MarginPadding.mdx";
+import FillStrokeRadius from "./05FillStrokeRadius.mdx";
+import Anchors from "./06Anchors.mdx";
+import Alignment from "./07Alignment.mdx";
+import Scroll from "./08Scroll.mdx";
+import Signals from "./09Signals.mdx";
+import Transitions from "./10Transitions.mdx";
+import Transform from "./11Transform.mdx";
+import Opacity from "./12Opacity.mdx";
+import Playback from "./13Playback.mdx";
+import Springs from "./14Springs.mdx";
+import PressFeedback from "./15PressFeedback.mdx";
+import DragReorder from "./16DragReorder.mdx";
+import FrameClock from "./17FrameClock.mdx";
+import Shadows from "./18Shadows.mdx";
+import TextLayout from "./19TextLayout.mdx";
+import TextWrap from "./20TextWrap.mdx";
+import AutoGrid from "./21AutoGrid.mdx";
+import SelectableText from "./22SelectableText.mdx";
+import VectorGraphic from "./23VectorGraphic.mdx";
+import Overlay from "./24Overlay.mdx";
+import Context from "./25Context.mdx";
+import HitTest from "./26HitTest.mdx";
+import LightEnvironment from "./27LightEnvironment.mdx";
+import AppExtension from "./28AppExtension.mdx";
+import HeadlessEngine from "./29HeadlessEngine.mdx";
+import HotReload from "./30HotReload.mdx";
+import KeyedFor from "./31KeyedFor.mdx";
+import ElementRef from "./32ElementRef.mdx";
+import DynamicProp from "./33DynamicProp.mdx";
+import Visible from "./34Visible.mdx";
+import FontFamily from "./35FontFamily.mdx";
+import ControlFlow from "./36ControlFlow.mdx";
+import Fonts from "./37Fonts.mdx";
+import Components from "./38Components.mdx";
+import Gotchas from "./39Gotchas.mdx";
+import PropReference from "./40PropReference.mdx";
+import Testing from "./41Testing.mdx";
+import AppEnv from "./42AppEnv.mdx";
+import Toolkits from "./43Toolkits.mdx";
+import QueryStore from "./44QueryStore.mdx";
+import Router from "./45Router.mdx";
+import IntlUtil from "./46IntlUtil.mdx";
+import SystemToolkits from "./47SystemToolkits.mdx";
+
+export type Section = {
+  id: string;
+  title: string;
+  Component: React.ComponentType;
+};
+
+/** The flat registry: one entry per concept, in teaching order. */
+export const SECTIONS: Record<string, Section> = {
+  "view-macro": { id: "view-macro", title: "The view! macro", Component: ViewMacro },
+  group: { id: "group", title: "Group", Component: Group },
+  text: { id: "text", title: "Text", Component: Text },
+  "margin-padding": { id: "margin-padding", title: "Margin & padding", Component: MarginPadding },
+  "fill-stroke-radius": { id: "fill-stroke-radius", title: "Fill, shape & outline", Component: FillStrokeRadius },
+  anchors: { id: "anchors", title: "Anchors", Component: Anchors },
+  alignment: { id: "alignment", title: "Alignment", Component: Alignment },
+  scroll: { id: "scroll", title: "Scroll", Component: Scroll },
+  signals: { id: "signals", title: "Signals", Component: Signals },
+  transitions: { id: "transitions", title: "Transitions", Component: Transitions },
+  transform: { id: "transform", title: "Transform", Component: Transform },
+  opacity: { id: "opacity", title: "Opacity", Component: Opacity },
+  playback: { id: "playback", title: "Playback", Component: Playback },
+  springs: { id: "springs", title: "Springs", Component: Springs },
+  "press-feedback": { id: "press-feedback", title: "Press feedback", Component: PressFeedback },
+  "drag-reorder": { id: "drag-reorder", title: "Drag & reorder", Component: DragReorder },
+  "frame-clock": { id: "frame-clock", title: "Frame clock", Component: FrameClock },
+  shadows: { id: "shadows", title: "Shadows", Component: Shadows },
+  "text-layout": { id: "text-layout", title: "Text layout", Component: TextLayout },
+  "text-wrap": { id: "text-wrap", title: "Text wrap", Component: TextWrap },
+  "auto-grid": { id: "auto-grid", title: "Auto grid", Component: AutoGrid },
+  "selectable-text": { id: "selectable-text", title: "Selectable text", Component: SelectableText },
+  "vector-graphic": { id: "vector-graphic", title: "Vector paths", Component: VectorGraphic },
+  overlay: { id: "overlay", title: "Overlay", Component: Overlay },
+  context: { id: "context", title: "Context", Component: Context },
+  "hit-test": { id: "hit-test", title: "Hit testing", Component: HitTest },
+  "light-environment": { id: "light-environment", title: "Light environment", Component: LightEnvironment },
+  "app-extension": { id: "app-extension", title: "App extensions", Component: AppExtension },
+  "headless-engine": { id: "headless-engine", title: "Headless engine", Component: HeadlessEngine },
+  "hot-reload": { id: "hot-reload", title: "Hot reload", Component: HotReload },
+  "keyed-for": { id: "keyed-for", title: "Keyed lists", Component: KeyedFor },
+  "element-ref": { id: "element-ref", title: "Element refs", Component: ElementRef },
+  "dynamic-prop": { id: "dynamic-prop", title: "Dynamic props", Component: DynamicProp },
+  visible: { id: "visible", title: "Visible", Component: Visible },
+  "font-family": { id: "font-family", title: "Font family", Component: FontFamily },
+  "control-flow": { id: "control-flow", title: "Control flow", Component: ControlFlow },
+  fonts: { id: "fonts", title: "Fonts — the whole story", Component: Fonts },
+  components: { id: "components", title: "Defining components", Component: Components },
+  gotchas: { id: "gotchas", title: "Gotchas", Component: Gotchas },
+  "prop-reference": { id: "prop-reference", title: "Prop reference", Component: PropReference },
+  testing: { id: "testing", title: "Testing", Component: Testing },
+  "app-env": { id: "app-env", title: "App & environment", Component: AppEnv },
+  toolkits: { id: "toolkits", title: "Toolkits", Component: Toolkits },
+  "query-store": { id: "query-store", title: "Async data — use_query", Component: QueryStore },
+  router: { id: "router", title: "Routing", Component: Router },
+  intl: { id: "intl", title: "Time & locale", Component: IntlUtil },
+  "system-toolkits": { id: "system-toolkits", title: "System toolkits", Component: SystemToolkits },
+};
+
+/** The site map: sidebar groups and their page contents, in order. */
+export const TOPICS: {
+  group: string;
+  topics: { slug: string; section: string; blurb: string }[];
+}[] = [
+  {
+    group: "Start here",
+    topics: [
+      {
+        slug: "getting-started",
+        section: "view-macro",
+        blurb: "view!, components, signals, and the first screen end to end.",
+      },
+    ],
+  },
+  {
+    group: "Layout",
+    topics: [
+      { slug: "group", section: "group", blurb: "The container: flow, size, spacing." },
+      { slug: "margin-padding", section: "margin-padding", blurb: "One shorthand family." },
+      { slug: "alignment", section: "alignment", blurb: "justify, items, place." },
+      { slug: "anchors", section: "anchors", blurb: "absolute and fixed positioning." },
+      { slug: "auto-grid", section: "auto-grid", blurb: "Galleries that reflow by themselves." },
+      { slug: "scroll", section: "scroll", blurb: "Clipped, scrolling regions." },
+    ],
+  },
+  {
+    group: "Text",
+    topics: [
+      { slug: "text", section: "text", blurb: "Runs: size, weight, colour." },
+      { slug: "text-layout", section: "text-layout", blurb: "Wrapping, line height, alignment." },
+      { slug: "text-wrap", section: "text-wrap", blurb: "Word vs character wrap." },
+      { slug: "selectable-text", section: "selectable-text", blurb: "Selection and the caret." },
+      { slug: "font-family", section: "font-family", blurb: "Fonts and variable axes." },
+      { slug: "fonts", section: "fonts", blurb: "Loading faces, switching, features." },
+    ],
+  },
+  {
+    group: "Styling",
+    topics: [
+      { slug: "fill-stroke-radius", section: "fill-stroke-radius", blurb: "Paint on the shape." },
+      { slug: "shadows", section: "shadows", blurb: "One shadow grammar." },
+      { slug: "opacity", section: "opacity", blurb: "Whole-subtree fades." },
+    ],
+  },
+  {
+    group: "Motion",
+    topics: [
+      { slug: "transitions", section: "transitions", blurb: "Changes that animate." },
+      { slug: "springs", section: "springs", blurb: "Spring physics." },
+      { slug: "playback", section: "playback", blurb: "Timelines and scrubbing." },
+      { slug: "transform", section: "transform", blurb: "Paint-only movement." },
+      { slug: "frame-clock", section: "frame-clock", blurb: "Frame-rate-independent time." },
+    ],
+  },
+  {
+    group: "State & interaction",
+    topics: [
+      { slug: "signals", section: "signals", blurb: "State as a Copy handle." },
+      { slug: "dynamic-prop", section: "dynamic-prop", blurb: "Props from signals." },
+      { slug: "control-flow", section: "control-flow", blurb: "if, for, match." },
+      { slug: "keyed-for", section: "keyed-for", blurb: "Lists that keep state." },
+      { slug: "context", section: "context", blurb: "Shared values down the tree." },
+      { slug: "element-ref", section: "element-ref", blurb: "Reading what layout did." },
+      { slug: "visible", section: "visible", blurb: "Hide without reflow." },
+      { slug: "press-feedback", section: "press-feedback", blurb: "Hover and press states." },
+      { slug: "hit-test", section: "hit-test", blurb: "Pointer events and bubbling." },
+      { slug: "drag-reorder", section: "drag-reorder", blurb: "Drags and reordering." },
+    ],
+  },
+  {
+    group: "Advanced",
+    topics: [
+      { slug: "overlay", section: "overlay", blurb: "z-order without reflow." },
+      { slug: "light-environment", section: "light-environment", blurb: "The glass pipeline's input." },
+      { slug: "vector-graphic", section: "vector-graphic", blurb: "Paths as first-class elements." },
+      { slug: "app-extension", section: "app-extension", blurb: "Per-frame work outside the view." },
+      { slug: "headless-engine", section: "headless-engine", blurb: "The engine without a window." },
+      { slug: "hot-reload", section: "hot-reload", blurb: "Save, see it." },
+      { slug: "components", section: "components", blurb: "Defining your own components." },
+    ],
+  },
+  {
+    group: "Reference",
+    topics: [
+      { slug: "gotchas", section: "gotchas", blurb: "Every silent failure mode, by symptom." },
+      { slug: "prop-reference", section: "prop-reference", blurb: "The whole prop vocabulary." },
+      { slug: "testing", section: "testing", blurb: "Headless layout and pixel tests." },
+      { slug: "app-env", section: "app-env", blurb: "Config, shell flags, env vars." },
+    ],
+  },
+  {
+    group: "Toolkits",
+    topics: [
+      { slug: "toolkits", section: "toolkits", blurb: "The family and its one rule." },
+      { slug: "query-store", section: "query-store", blurb: "Async data and persistence." },
+      { slug: "router", section: "router", blurb: "Routes as Rust enums." },
+      { slug: "intl", section: "intl", blurb: "Translations and locale time." },
+      { slug: "system-toolkits", section: "system-toolkits", blurb: "DBus daemons as hooks." },
+    ],
+  },
+];

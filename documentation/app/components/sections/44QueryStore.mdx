@@ -1,0 +1,75 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode_toolkit_query::use_query;
+
+#[component]
+pub fn Profile(id: u32) -> impl IntoElement {
+    let profile = use_query(id).fetch(|&id, &_cancel| {
+        // the blocking work: this runs on a backend thread
+        let response = http_get(format!("/users/{id}"))?;
+        Ok(decode(response))
+    });
+
+    match profile.status() {
+        Loading => spinner(),
+        Ready(data) => view! { <text>{data.name}</text> },
+        Failed(e) => view! { <text color="#FF0000">{e.to_string()}</text> },
+    }
+}`
+
+<SectionShell
+  number="44"
+  title="Async Data — use_query"
+  description="Fetch, cache, invalidate: the query hook owns the request lifecycle so the view states only the key."
+  code={code}
+>
+
+### The shape
+
+```rust
+let profile = use_query(id).fetch(|&id, &_cancel| {
+    let response = http_get(format!("/users/{id}"))?;
+    Ok(decode(response))
+});
+```
+
+`use_query(key)` is the identity: the same key never fetches twice while cached,
+and a key change refetches. `.fetch(work)` is the request; the closure runs on a
+backend thread and its result lands in the view's state.
+
+### The statuses
+
+| Status | Meaning |
+| :--- | :--- |
+| `Loading` | first fetch, nothing cached |
+| `Ready(data)` | the data, fresh or stale |
+| `Failed(e)` | the attempt errored — the previous data survives beside it |
+
+### Retries and invalidation
+
+```rust
+let profile = use_query(id)
+    .fetch(work)
+    .retry(Retry::exponential(3))       // backoff, capped
+    .stale_after(Duration::from_secs(60));
+```
+
+A mutation invalidates by key — the queries that read the mutated resource refetch:
+
+```rust
+let save = use_mutation(|user: &User| {
+    http_put("/user", user)?;
+    invalidate("/user");               // every query over this key refetches
+});
+```
+
+### Persistence (use_stored)
+
+`use_stored` is the same idea over a value that outlives the process: reads write
+through a coalescer, so a churned key hits the disk once, not per frame.
+
+```rust
+let theme = use_stored("theme", Theme::Dark);
+theme.set(Theme::Light);               // persisted, debounced
+```
+</SectionShell>
