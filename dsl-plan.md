@@ -2093,9 +2093,11 @@ bundle), skips the surface geometry setters for those names (events and refs
 stay on the surface), and passes the bundle to the body, which spreads it via
 `<g {..props}>`. Facade re-exports it as `riode::GroupPositionProps`. Tests:
 `group/position_props_tests.rs` (bundle lands on the box; bundle ==
-attribute surface). Still open under this item: rejecting layout/paint props
-on a component that has NO bundle (the return-type accident) — that rejection
-lands with T5.7's marker work.
+attribute surface). The rejection closed: the component dispatch's fallback
+arm is now `compile_error!` — an attribute the component (or the universal
+surface table) does not carry is a compile-time error at the call site, not a
+runtime panic. Layout props stay valid on bundle-less components by the
+universal surface-setter table's design.
 
 Original design:
 
