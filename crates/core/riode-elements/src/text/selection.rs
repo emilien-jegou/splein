@@ -658,13 +658,12 @@ pub fn selection_bands(
         return bands;
     }
     let ranges = line_byte_ranges(layout, content);
+    let (sel_start, sel_end) = (cluster_floor(content, sel_start), cluster_ceil(content, sel_end));
     for (index, span) in spans.iter().enumerate() {
         if span.selection_fill.is_none() {
             continue;
         }
-        let (start, end) = selection.normalized();
-        let start = cluster_floor(content, start);
-        let end = cluster_ceil(content, end);
+        let (start, end) = (sel_start, sel_end);
         let span_start = span.start.max(start);
         let span_end = span.end.min(end);
         if span_start >= span_end {
