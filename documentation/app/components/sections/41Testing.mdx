@@ -1,0 +1,56 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `// A test: the same tree, laid out headless, asserting what layout did.
+let mut engine = Engine::with_runtime(runtime, root, 400, 100);
+engine.advance(1.0 / 60.0);
+engine.frame();
+
+let rect = query.flow_rect(key).expect("laid out");
+assert_eq!(rect.width, 200.0);`
+
+<SectionShell
+  number="41"
+  title="Testing"
+  description="The engine runs headless: real layout, real paint, no window. Assert geometry, scenes or pixels."
+  code={code}
+>
+
+### Geometry assertions
+
+The layout solver runs identically without a window:
+
+```rust
+let mut engine = Engine::with_runtime(runtime, root, 400, 100);
+engine.advance(1.0 / 60.0);   // one frame of time
+engine.frame();               // one frame of work
+
+let rect = query.flow_rect(key).expect("laid out");
+assert_eq!(rect.width, 200.0, "the box took half the row");
+```
+
+This is the tool for layout questions: does `shrink=0` hold, does `fill` split the
+space, does the clamp bind. Each assertion is one `rect` compare.
+
+### Pixel assertions
+
+The wgpu renderer renders into a texture headless; the readback is the pixels:
+
+```rust
+let gpu = pollster::block_on(WgpuContext::init_headless(200, 160))?;
+let mut renderer = WgpuRenderer::new(gpu);
+renderer.render_scene_offscreen(&scene, base, &damage)?;
+let pixels = readback.readback_rgba8(&renderer.gpu())?;
+```
+
+`examples/demo1/tests/fps_overlay.rs` is the worked example.
+
+### The fuzzer
+
+`tests/scene_fuzz.rs` renders randomized scenes and asserts the renderer agrees with
+itself byte-for-byte — the safety net under painter-order and merge changes.
+
+### What testing is not
+
+There is no DOM inspector and no click-simulation API. Testing is geometry and
+pixels; interaction testing means driving the router's inputs directly.
+</SectionShell>

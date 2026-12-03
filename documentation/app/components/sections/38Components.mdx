@@ -1,0 +1,99 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement {
+    view! {
+        <g p={10} rounded={8} fill="#2563eb" on:click={move |_| on_press()}>
+            <text s={13} color="#FFFFFF">{label}</text>
+        </g>
+    }
+}
+
+// at the call site — props are positional or named, exactly like Rust:
+<Button label="Save" on_press={save} />`
+
+<SectionShell
+  number="38"
+  title="Defining Components"
+  description="A component is a function: its arguments are its props, its body is the view, and call sites look like every other tag."
+  code={code}
+>
+
+### The shape
+
+```rust
+#[component]
+pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement {
+    view! {
+        <g p={10} rounded={8} fill="#2563eb" on:click={move |_| on_press()}>
+            <text s={13} color="#FFFFFF">{label}</text>
+        </g>
+    }
+}
+```
+
+Arguments are props; the body is the tree; the call site writes the tag:
+
+```rust
+<Button label="Save" on_press={save} />
+```
+
+### Children: a component takes them with `children`
+
+```rust
+#[component]
+pub fn Card(children: Children) -> impl IntoElement {
+    view! {
+        <g col gap={8} p={16} rounded={12} fill="#1C1C22">
+            {children}
+        </g>
+    }
+}
+
+// <Card><text>"inside"</text></Card>
+```
+
+### State lives inside, identity outside
+
+A component's local state rides `use_signal` (once per mount) and keyed identity:
+
+```rust
+#[component]
+pub fn Row(id: u32, title: String) -> impl IntoElement {
+    let done = use_signal(false);       // fresh per mounted row
+    view! {
+        <g row gap={8} on:click={done.toggle}>
+            <text>{if done { "☑" } else { "☐" }}</text>
+            <text>{title}</text>
+        </g>
+    }
+}
+```
+
+### Re-exporting the paint vocabulary
+
+A component that wraps a box usually wants to forward paint props. `GroupProps`
+markers do that: the component declares what it forwards, and the call site writes
+`fill=`, `shadow=` and friends on the component tag as if it were the box.
+
+```rust
+#[component]
+pub fn Panel(props: GroupPositionProps) -> impl IntoElement {
+    view! {
+        <g {..props} rounded={12} p={16} fill="#1C1C22">
+            // ...the panel's content
+        </g>
+    }
+}
+
+// <Panel w={320} h={200} /> — w/h land on the box, typed and checked.
+```
+
+### When a component re-renders
+
+A component body runs **once per mount**. What re-runs is the part of the view that
+reads a signal that changed. A component does not need to "re-render" to show new
+data — its props' signals simply change under it. That is why a component argument is
+a `Signal<T>` (live) rather than a plain value (frozen at mount) when the value can
+change later.
+</SectionShell>

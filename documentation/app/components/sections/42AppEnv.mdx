@@ -1,0 +1,64 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `fn main() {
+    App::config()
+        .title("Riode")
+        .size(1200, 800)
+        .background(0x101014)
+        .resizable(true)                  // default
+        .font("Inter", include_bytes!("assets/inter.ttf"))
+        .fps_limit(FpsLimit::Auto)        // or a cap
+        .hot_reload(true)                 // default in debug builds
+        .dev_console(DevConsole::Normal)  // the debug overlay
+        .parse_cli()                      // --width --height --fps --uncapped
+        .run(Page);
+}`
+
+<SectionShell
+  number="42"
+  title="App & Environment"
+  description="One config call configures the app; the shell drives it; the environment tunes it."
+  code={code}
+>
+
+### The config
+
+Every knob the app has, in one place:
+
+```rust
+App::config()
+    .title("Riode")
+    .size(1200, 800)
+    .background(0x101014)
+    .font("Inter", include_bytes!("assets/inter.ttf"))
+    .fps_limit(FpsLimit::Auto)          // a cap, or auto (vsync)
+    .hot_reload(true)                   // debug builds only
+    .dev_console(DevConsole::Verbose)   // Normal | Verbose | Off
+    .extension(MyExtension::new())      // per-frame work
+    .parse_cli()                        // the shell flags
+    .run(Page);
+```
+
+### The shell
+
+`.parse_cli()` reads `--width`, `--height`, `--fps`, `--uncapped` — how the examples
+are driven from a terminal:
+
+```bash
+cargo run -p my_app -- --width 800 --fps 30
+```
+
+### The environment
+
+| Variable | What it does |
+| :--- | :--- |
+| `RIODE_TRACE_FRAME=1` | per-frame trace events on stderr |
+| `RIODE_SHOW_DAMAGE=1` | tints what each frame repainted |
+| `RIODE_CALLBACK_BUDGET_MS` | the per-frame callback time budget |
+| `RIODE_REFERENCE=1` | every reuse off: retention, caches, repaint-all |
+
+### Hot reload
+
+Debug builds watch and rebuild on save: the view swaps in place, state and window
+survive. `--no-hot` (or `.hot_reload(false)`) turns it off.
+</SectionShell>

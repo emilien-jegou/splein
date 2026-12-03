@@ -1,0 +1,82 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `// How do I load multiple fonts and switch between them?
+use riode::text::{load_font, load_font_file, font_family};
+
+view! {
+    <text family="Inter">"the default face"</text>
+    <text family="JetBrains Mono">"a second face, loaded at startup"</text>
+}`
+
+<SectionShell
+  number="37"
+  title="Fonts — the whole story"
+  description="Load faces once at startup, select by family name anywhere in the tree."
+  code={code}
+>
+
+### Loading faces
+
+`load_font` registers bytes under the family name the font itself carries; call it
+once at startup, before the first frame. Every face you load is available for the
+whole process — there is no per-view loading.
+
+```rust
+use riode::text::{load_font, load_font_file};
+
+#[component]
+pub fn App() -> impl IntoElement {
+    // Embedded at compile time: the bytes live in the binary.
+    load_font(include_bytes!("assets/inter.ttf"));
+    // Or loaded from disk (a dev tool or a user-installed face):
+    load_font_file("assets/jetbrains-mono.ttf").expect("font exists");
+    // ... then the view, as below.
+}
+```
+
+`include_bytes!` embeds the file at compile time; `load_font_file` reads at startup
+and suits faces the user installed. Both feed the same registry.
+
+### Switching faces
+
+`family=` picks which registry entry a run renders with. Nothing is inherited, so a
+run that does not ask for a family gets the embedded default.
+
+```rust
+view! {
+    <text s={15} family="Inter">"body text"</text>
+    <text s={13} family="JetBrains Mono">"let x = 42;"</text>
+}
+```
+
+### Variable fonts: weight and axes
+
+A variable face carries its axes; ask for them per run with `variations=`. Weight is
+the common case — and it is a real interpolation, not a synthesized bold.
+
+```rust
+view! {
+    <text s={15} variations={Variations::new().weight(650)}>"medium-bold"</text>
+    <text s={15} variations={Variations::new().weight(300)}>"light"</text>
+}
+```
+
+### OpenType features
+
+`features=` takes the standard feature tags:
+
+```rust
+<text features="tabular-nums">"0123456789 — all the same width"</text>
+<text features="smcp">"small caps run"</text>
+```
+
+### The gotchas
+
+- **A family name that matches nothing renders with the fallback face** — no error,
+  no crash. If text looks wrong, check the spelling first.
+- **`italic` is the real italic face when the font has one**, and a synthesized
+  slant when it does not.
+- **Weight is not a family.** If you loaded separate static faces per weight
+  (`Inter-Regular.ttf`, `Inter-Bold.ttf`), they are *different families* — pick them
+  with `family=`, or use the variable face and set weight with `variations=`.
+</SectionShell>
