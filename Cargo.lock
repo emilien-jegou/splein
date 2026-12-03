@@ -4181,7 +4181,10 @@ name = "riode-a11y"
 version = "0.1.0"
 dependencies = [
  "riode-core",
+ "serde",
  "tracing",
+ "zbus",
+ "zvariant",
 ]
 
 [[package]]

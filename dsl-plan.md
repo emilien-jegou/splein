@@ -1627,7 +1627,7 @@ II.10's rule applies — a capability is added with the thing that needs it, not
 placed by the existing wrap band code. **Breaking** no (and `AutoGrid` is retired, not
 deprecated — nothing uses it).
 
-#### T4.4 Accessibility that is more than a marker — LANDED (tree + Wayland-shaped bridge; live AT-SPI socket open)
+#### T4.4 Accessibility that is more than a marker — LANDED (tree + bridge + live AT-SPI socket)
 
 Landed: `riode-a11y` plus the semantic fields. Core carries one `Accessibility` record
 (role: an eight-variant `Role` enum with AT-SPI names; label: `Option<String>`; tab_index)
@@ -1636,8 +1636,13 @@ label="Close" tab_index={0}>` lowers through the group schema. The new crate kee
 accessible tree in sync (`AccessibilityExtension`: re-sample per frame, `Change` callback on
 actual difference) and maps it to AT-SPI's shape — paths, role names, depth-first flattening
 — as a pure, tested function. The remaining socket work (a zbus connection publishing
-`GetItems` over `org.a11y.atspi.Registry`, one async file calling the finished mapping) is
-named and structured, not smuggled. Known limit, flagged rather than hidden: `tab_index`
+`GetItems` over `org.a11y.atspi.Registry`) has LANDED as `a11y/src/socket.rs`:
+`AtspiSocket::register` walks session bus → `org.a11y.Bus.GetAddress` → a11y-bus connection
+→ `RegisterApplication`, serves `/org/a11y/atspi/accessible/root` with `GetItems` over the
+pure mapping, and `publish(tree)` swaps the snapshot in place. Feature-gated `atspi`
+(default on); every failure degrades to a `None` socket, never a crash. Verified headless
+only (the tests cover `GetItems` serving and the no-bus degrade); a screen-reader pass on a
+real desktop is the developer's visual-verification item. Known limit, flagged rather than hidden: `tab_index`
 reaches the tree but the focus walk does not honour it yet — that is the focus epic's
 territory, not a silent no-op.
 

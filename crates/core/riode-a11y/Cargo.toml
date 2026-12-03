@@ -6,9 +6,16 @@ publish = true
 description = "The accessibility bridge: the retained tree's role/label declarations, sampled and published to the platform"
 license = "OSL-3.0"
 
+[features]
+default = ["atspi"]
+atspi = ["dep:zbus", "dep:zvariant", "dep:serde"]
+
 [dependencies]
 riode-core = { path = "../riode-core", version = "0.2.0" }
 tracing = { workspace = true }
+zbus = { version = "5", features = ["p2p"], optional = true }
+zvariant = { version = "5", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
 
 [lints]
 workspace = true

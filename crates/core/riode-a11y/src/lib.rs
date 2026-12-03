@@ -2,10 +2,14 @@
 
 pub mod bridge;
 pub mod extension;
+#[cfg(feature = "atspi")]
+pub mod socket;
 pub mod tree;
 
 #[cfg(test)]
 mod tree_tests;
 
 pub use extension::AccessibilityExtension;
+#[cfg(feature = "atspi")]
+pub use socket::{AtspiSocket, Item};
 pub use tree::{AccessibleNode, AccessibilityTree, sample_tree};
