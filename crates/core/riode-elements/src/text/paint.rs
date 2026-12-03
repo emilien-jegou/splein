@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::config::TextConfig;
 use super::layout::TextLayout;
-use super::selection::{caret_rect_at, selection_rects, TextSelection};
+use super::selection::{caret_rect_at, selection_bands, TextSelection};
 use riode_core::foundation::{LayerPaint, Point};
 use riode_core::input::{CaretAffinity, selection::ContentSpan};
 use riode_core::scene::context::PaintContext;
@@ -70,12 +70,19 @@ pub(super) fn emit(
             anchor: sel.anchor,
             focus: sel.focus,
         };
-        for band in selection_rects(layout, &config.content, &text_sel) {
+        // The per-line base band first, then each styled span's own highlight
+        // piece over exactly the bytes it owns (T5.3, per-span selection
+        // colours): a span without its own colour leaves the base visible.
+        for band in selection_bands(layout, &config.content, &text_sel, &config.spans) {
+            let paint_fill = band
+                .span
+                .and_then(|index| config.spans[index].selection_fill.as_ref())
+                .map_or_else(|| fill.clone(), |span_fill| span_fill.clone());
             chunk_ctx.command(SceneCommand::DrawSurface {
-                rect: band,
-                extent: band,
+                rect: band.rect,
+                extent: band.rect,
                 paint: LayerPaint {
-                    surface: Some(fill.clone()),
+                    surface: Some(paint_fill),
                     ..LayerPaint::default()
                 },
             });

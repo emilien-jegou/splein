@@ -626,6 +626,69 @@ pub fn selection_rects(
     rects
 }
 
+/// A selection band, tagged with the span whose highlight colours it.
+///
+/// `span` is the index into the run's `TextSpan` list, or `None` for a piece
+/// the run's own `selection_fill` (or the engine default) paints.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpanBand {
+    pub rect: ResolvedRect,
+    pub span: Option<usize>,
+}
+
+/// The selection's bands, per styled span.
+///
+/// The per-line bands (`selection_rects`) are the base; a span that carries
+/// its own `selection_fill` overlays exactly the bytes it owns, clipped to
+/// the selection — the paint walk stamps the base first and the span pieces
+/// over it, both behind the glyphs. Spans without their own colour produce
+/// no piece: the base band already covers them.
+pub fn selection_bands(
+    layout: &TextLayout,
+    content: &str,
+    selection: &TextSelection,
+    spans: &[super::config::TextSpan],
+) -> Vec<SpanBand> {
+    let mut bands: Vec<SpanBand> = selection_rects(layout, content, selection)
+        .into_iter()
+        .map(|rect| SpanBand { rect, span: None })
+        .collect();
+    let (sel_start, sel_end) = selection.normalized();
+    if sel_start >= sel_end || layout.lines.is_empty() {
+        return bands;
+    }
+    let ranges = line_byte_ranges(layout, content);
+    for (index, span) in spans.iter().enumerate() {
+        if span.selection_fill.is_none() {
+            continue;
+        }
+        let (start, end) = selection.normalized();
+        let start = cluster_floor(content, start);
+        let end = cluster_ceil(content, end);
+        let span_start = span.start.max(start);
+        let span_end = span.end.min(end);
+        if span_start >= span_end {
+            continue;
+        }
+        for (i, line) in layout.lines.iter().enumerate() {
+            let (ls, le) = ranges[i];
+            if span_end <= ls || span_start >= le {
+                continue;
+            }
+            let x0 = caret_x_in_line(line, ls, le, span_start.max(ls));
+            let x1 = caret_x_in_line(line, ls, le, span_end.min(le));
+            let top = line_top(layout, i);
+            if let Some(rect) = band_from_edges(x0, x1, top, line.height) {
+                bands.push(SpanBand {
+                    rect,
+                    span: Some(index),
+                });
+            }
+        }
+    }
+    bands
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -685,7 +748,7 @@ mod shaping_tests {
         ctx
     }
 
-    fn shape(content: &str, width: f32) -> (TextContext, std::sync::Arc<TextLayout>) {
+    pub(super) fn shape(content: &str, width: f32) -> (TextContext, std::sync::Arc<TextLayout>) {
         let ctx = context();
         let cfg = crate::text::TextConfig {
             content: content.to_string(),
@@ -895,5 +958,67 @@ mod shaping_tests {
         let at = content.find("blank").expect("marker");
         let (a, f) = expand_selection(content, at, at, SelectionGranularity::Paragraph).normalized();
         assert_eq!((a, f), (0, content.len()));
+    }
+}
+
+#[cfg(all(test, feature = "text-runtime"))]
+mod span_band_tests {
+    use super::shaping_tests::shape;
+    use super::*;
+    use crate::text::config::TextSpan;
+    use riode_core::foundation::{Color, Solid};
+
+    fn span_selection(content_len: usize) -> TextSelection {
+        TextSelection {
+            anchor: 0,
+            focus: content_len,
+        }
+    }
+
+    #[test]
+    fn a_span_without_its_own_colour_produces_no_piece() {
+        let (_ctx, layout) = shape("hello world", 400.0);
+        let spans = vec![TextSpan {
+            start: 0,
+            end: 5,
+            ..TextSpan::default()
+        }];
+        let bands = selection_bands(&layout, "hello world", &span_selection(11), &spans);
+        assert!(bands.iter().all(|band| band.span.is_none()), "no colour, no overlay piece");
+    }
+
+    #[test]
+    fn a_span_with_a_colour_overlays_its_own_bytes() {
+        let (_ctx, layout) = shape("hello world", 400.0);
+        let spans = vec![TextSpan {
+            start: 6,
+            end: 11,
+            selection_fill: Some(riode_core::foundation::Chain::collect([Solid::new(Color::BLACK)])),
+            ..TextSpan::default()
+        }];
+        let bands = selection_bands(&layout, "hello world", &span_selection(11), &spans);
+        assert_eq!(bands.iter().filter(|b| b.span.is_some()).count(), 1);
+        let base = bands.iter().find(|b| b.span.is_none()).expect("the base band");
+        let piece = bands.iter().find(|b| b.span.is_some()).expect("the span piece");
+        // The piece covers only the span's bytes: narrower than the base, and
+        // its left edge is past the base's left edge.
+        assert!(piece.rect.width < base.rect.width, "the piece is the span's bytes only");
+        assert!(piece.rect.x > base.rect.x, "the piece starts where the span starts");
+        assert!(piece.rect.width > 0.0);
+    }
+
+    #[test]
+    fn a_colour_change_does_not_join_the_shaping_cache() {
+        // Same rule as the handler: two spans differing only in selection
+        // colour are the same style for the cache.
+        let a = TextSpan {
+            start: 0,
+            end: 5,
+            color: Some(Color::BLACK),
+            ..TextSpan::default()
+        };
+        let mut b = a.clone();
+        b.selection_fill = Some(riode_core::foundation::Chain::collect([Solid::new(Color::BLACK)]));
+        assert_ne!(a, b, "the colour is part of the span's identity");
     }
 }

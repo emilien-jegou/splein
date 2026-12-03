@@ -150,6 +150,11 @@ pub struct TextSpan {
     /// style comparison — a paragraph whose only change is a handler re-uses
     /// the already-shaped layout (T5.3, interactive spans).
     pub on_click: Option<SpanClick>,
+    /// The highlight colour a selection over this span paints, or `None` for
+    /// the run's `selection_fill` / the engine's default band. Joins the
+    /// style comparison but not the shaping cache key: a colour change
+    /// re-uses the shaped layout (same rule as the handler).
+    pub selection_fill: Option<Chain>,
 }
 
 impl PartialEq for TextSpan {
@@ -161,6 +166,7 @@ impl PartialEq for TextSpan {
             && self.style == other.style
             && self.color == other.color
             && self.on_click == other.on_click
+            && self.selection_fill == other.selection_fill
     }
 }
 

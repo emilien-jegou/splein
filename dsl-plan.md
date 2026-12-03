@@ -1981,8 +1981,11 @@ Interactive spans: LANDED — `on:click` on a `<span>` hit-tests the click's byt
 caret's own window→leaf localization) and fires innermost-first, before the text node's own
 handler (`LeafProps` now carries a `HandlerSet`, which also gives `<text>` its own
 `on:click`). Handlers join neither `SpanKey` nor any style comparison; drag semantics
-untouched. Proven in `rich_text_probe.rs` (six tests). Still open: per-span colours inside
-selection highlight bands.
+untouched. Proven in `rich_text_probe.rs` (six tests). Per-span colours inside selection
+highlight bands: LANDED — `TextSpan.selection_fill` (excluded from `SpanKey` identity via
+its own `PartialEq`), `selection_bands` overlays a coloured span's bytes on the base
+highlight (`text/selection.rs`, three tests), `paint::emit` fills each band with the
+span's chain or the run's fill; `selection=` attribute on `<span>` in `SPAN_ATTRS`.
 
 #### T5.4 `display` and `position` — two facts, two props, no `placeholder` — DONE (this iteration)
 

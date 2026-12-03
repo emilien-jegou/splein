@@ -657,7 +657,7 @@ fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2
     let elements = crate::runtime_paths::elements_path();
     // `on:click` is the interactive half of T5.3: the handler rides the span
     // (never the shaping cache key) and fires when a click lands on its bytes.
-    const SPAN_ATTRS: &[&str] = &["weight", "s", "color", "italic", "on:click"];
+    const SPAN_ATTRS: &[&str] = &["weight", "s", "color", "italic", "on:click", "selection"];
     let mut chain = out;
     for child in &el.children {
         match child {
@@ -702,6 +702,11 @@ fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2
                             #style.style(#elements::text::fonts::FontStyle::Italic)
                         },
                         "on:click" => quote! { #style.on_click(#value) },
+                        "selection" => quote! {
+                            #style.selection_fill(Some(::riode::foundation::Chain::collect([
+                                ::riode::foundation::Solid::new(::riode::foundation::Color::from(#value))
+                            ])))
+                        },
                         _ => unreachable!("checked above"),
                     };
                 }
