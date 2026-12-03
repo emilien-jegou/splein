@@ -2,7 +2,7 @@ import SectionShell from "../layout/SectionShell"
 import KeyedForDemo from "../demos/KeyedForDemo"
 
 export const code = `view! {
-    // `key` is a stable identity: a reorder keeps each row's state
+    // key is a stable identity: a reorder keeps each row's state
     <for each={rows.get()} key={|row| row.id}>
         {|_index, row| {
             view! { <text>{row.title}</text> }

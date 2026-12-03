@@ -2,7 +2,7 @@ import SectionShell from "../layout/SectionShell"
 import TransitionsDemo from "../demos/TransitionsDemo"
 
 export const code = `view! {
-    // `*_when` conditionals animate: the value changes and the layout
+    // '*_when' conditionals animate: the value changes and the layout
     // follows the transition the box declares.
     <g w_when={move || if hovered { 240.0 } else { 160.0 }}
        transition={Transition::spring(Spring::snappy())}>

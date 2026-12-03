@@ -1,0 +1,53 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Hello() -> impl IntoElement {
+    let count = use_signal(0);
+
+    view! {
+        <g col justify="center" items="center" w="fill" h="fill">
+            <text s={28} weight={700}>{count.map(|n| n.to_string())}</text>
+            <g p={10} rounded={8} fill="#2563eb"
+               on:click={count.increment}>
+                <text color="#FFFFFF">"increment"</text>
+            </g>
+        </g>
+    }
+}`
+
+<SectionShell
+  number="00"
+  title="Getting started"
+  description="Install, scaffold, run — the smallest complete riode app."
+  code={code}
+>
+</SectionShell>
+
+### Install
+
+rio ships through the project's devenv shell. Inside the repo, everything is
+already on PATH — `cargo run` builds the example app.
+
+### Scaffold
+
+A screen is a component: a function marked `#[component]` that returns a
+`view!` tree. State lives in signals; handlers are closures on `on:` props.
+
+### Run
+
+```bash
+cargo run -p <your-app>
+```
+
+Save a file and the view hot-reloads; the signals' state survives the swap.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `#[component]` fn | a function component |
+| `use_signal(0)` | `useState(0)` |
+| `view!` | the JSX it returns |
+| hot reload | Fast Refresh — but the tree is retained, so state survives edits |

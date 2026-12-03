@@ -1,7 +1,7 @@
 import SectionShell from "../layout/SectionShell"
 
 export const code = `view! {
-    // `if` is a real branch: the branch's children mount and unmount with it
+    // if is a real branch: the branch's children mount and unmount with it
     <if {*open}>
         <g p={12} rounded={8} fill="#1C1C22">
             <text>"now you see me"</text>
@@ -17,7 +17,7 @@ export const code = `view! {
     </if> <else>  <text>"keep trying"</text>
     </else>
 
-    // `match` on any Rust enum, with guards
+    // match on any Rust enum, with guards
     <match {*state.get()}>
         <case Status::Loading>  <text>"…"</text>
         </case>

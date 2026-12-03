@@ -7,20 +7,21 @@ export function generateStaticParams() {
   );
 }
 
-export default function TopicPage({
+export default async function TopicPage({
   params,
 }: {
-  params: { topic: string };
+  params: Promise<{ topic: string }>;
 }) {
+  const { topic } = await params;
   const entry = TOPICS.flatMap((t) => t.topics).find(
-    ({ slug }) => slug === params.topic
+    ({ slug }) => slug === topic
   );
   if (!entry) notFound();
   const { Component, title } = SECTIONS[entry.section];
   return (
     <article className="max-w-3xl p-10">
       <Component />
-      <PrevNext slug={params.topic} />
+      <PrevNext slug={topic} />
     </article>
   );
 }

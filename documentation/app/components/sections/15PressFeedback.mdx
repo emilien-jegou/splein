@@ -2,8 +2,8 @@ import SectionShell from "../layout/SectionShell"
 import PressFeedbackDemo from "../demos/PressFeedbackDemo"
 
 export const code = `view! {
-    // `if @pressed` switches a prop while the pointer is down — the node
-    // stays mounted, only the value switches.
+    // switches a prop while the pointer is down — the node stays
+    // mounted, only the value switches.
     <g p={8} rounded={8} fill="#2563eb"
        if @pressed { p={6} }
        on:click={do_thing}>
