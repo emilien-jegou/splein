@@ -31,6 +31,20 @@ Scores are severity × confidence, 1 (trivial) to 10 (ship-blocking).
   the bounds/reorder interplay read correctly against the documented contract.
 - Text selection caret/cluster math against multi-byte content.
 
+## Pass 2 — the props pipeline (fluent modifiers, conditionals, sizing, anchoring)
+
+| # | Finding | Score | Status |
+| --- | --- | --- | --- |
+| 11 | Margin precedence is order-independent (`m(8).mx(4)` and `mx(4).m(8)` agree; the more specific rank wins) — a deliberate deviation from CSS's raw override order, documented and consistent. | sound | — |
+| 12 | Conditional-prop suppression: a later entry replaces an earlier same-name or same-family entry; an inactive later entry cannot mask the earlier one; the static fast path is unreachable while any conditional exists, so no stale conditional can hide there. | sound | — |
+| 13 | Sizing folds coherently: `clamp(min, size, max)` keeps bounds live through `apply_sizing`, the fold never overrides a separately-declared bound, and viewport units resolve through the same fold. | sound | — |
+| 14 | Absolute anchoring: fixed boxes anchor against the window (not the parent), margins bias the slot, and `x`/`y` props ride the same path. | sound | — |
+| 15 | `use_velocity` reports through the frame ticker with `have_prev` latching, so the first frame cannot emit a bogus delta; a still frame reads exactly 0. | sound | — |
+
+The read findings this pass produced: the props layer is the cleanest part of the
+codebase — every suspected divergence (order-dependence, conditional staleness,
+bound overriding) resolved as deliberate, documented behavior.
+
 ## Standing risk
 
 The one uncovered surface is the fuzzer gap above: the engine has no randomized
