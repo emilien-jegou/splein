@@ -1,0 +1,182 @@
+// Responsibility: Vector path data — the SVG `d` grammar parsed into
+// segments, with flattening and bounds.
+//
+// Pure geometry: no paint, no element, no shader. A first-class vector
+// element stamps this into the scene; engines rasterize it; morphing and
+// path-following (the DrawSVG/MotionPath family) read the same segments.
+//
+// Grammar: the SVG path `d` string — `M/m` (move), `L/l` (line),
+// `H/h`/`V/v` (one-axis line), `C/c` (cubic), `S/s` (smooth cubic),
+// `Q/q` (quadratic), `T/t` (smooth quadratic), `Z` (close). Arcs (`A`) are
+// refused by name: an arc-to-centre conversion is its own item, and a
+// silent circle approximation is how a fitted constant ends up wrong.
+// Coordinate pairs may use any SVG separator (spaces, commas, sign
+// changes, exponent floats). After a command letter, repeated coordinate
+// groups repeat the same command — the SVG implicit-repeat rule.
+
+use super::geometry::ResolvedRect;
+
+/// One path instruction in absolute coordinates. `Point` is (x, y).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Segment {
+    /// Starts a subpath at this point.
+    MoveTo(f32, f32),
+    /// Straight line to.
+    LineTo(f32, f32),
+    /// Cubic Bézier: control 1, control 2, end.
+    CubicTo(f32, f32, f32, f32, f32, f32),
+    /// Quadratic Bézier: control, end.
+    QuadTo(f32, f32, f32, f32),
+    /// Closes the current subpath with a straight line to its start.
+    Close,
+}
+
+/// Parsed vector path: segments in absolute coordinates.
+///
+/// Clones are cheap to make expensive-to-regret decisions safe: an
+/// `Arc`-shared path crosses paint boundaries by identity, like a
+/// `GlyphRun`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PathData {
+    pub segments: Vec<Segment>,
+}
+
+impl PathData {
+    pub fn flatten(&self, tolerance: f32) -> Vec<Vec<(f32, f32)>> {
+        let tolerance = if tolerance.is_finite() && tolerance > 0.0 {
+            tolerance
+        } else {
+            0.1
+        };
+        let mut subpaths = Vec::new();
+        let mut pen = (0.0_f32, 0.0_f32);
+        let mut start = pen;
+        let mut current: Vec<(f32, f32)> = Vec::new();
+        for segment in &self.segments {
+            match *segment {
+                Segment::MoveTo(x, y) => {
+                    if !current.is_empty() {
+                        subpaths.push(std::mem::take(&mut current));
+                    }
+                    pen = (x, y);
+                    start = pen;
+                    current.push(pen);
+                }
+                Segment::LineTo(x, y) => {
+                    pen = (x, y);
+                    current.push(pen);
+                }
+                Segment::Close => {
+                    if pen != start {
+                        current.push(start);
+                    }
+                    pen = start;
+                    if !current.is_empty() {
+                        subpaths.push(std::mem::take(&mut current));
+                    }
+                }
+                Segment::QuadTo(cx, cy, x, y) => {
+                    let mut points = Vec::new();
+                    flatten_quad(pen, (cx, cy), (x, y), tolerance, &mut points);
+                    points.push((x, y));
+                    for p in points {
+                        current.push(p);
+                    }
+                    pen = (x, y);
+                }
+                Segment::CubicTo(x1, y1, x2, y2, x, y) => {
+                    let mut points = Vec::new();
+                    flatten_cubic([pen, (x1, y1), (x2, y2), (x, y)], tolerance, &mut points);
+                    points.push((x, y));
+                    for p in points {
+                        current.push(p);
+                    }
+                    pen = (x, y);
+                }
+            }
+        }
+        if !current.is_empty() {
+            subpaths.push(current);
+        }
+        subpaths
+    }
+
+    /// The tight bounding box, curve controls included through sampling.
+    /// Exact for lines; curve bounds come from the flattened polyline, so
+    /// they are within `tolerance` of exact — the box a paint stage needs,
+    /// not the looser control-point hull.
+    pub fn bounds(&self, tolerance: f32) -> Option<ResolvedRect> {
+        let flat = self.flatten(tolerance);
+        let mut min = (f32::INFINITY, f32::INFINITY);
+        let mut max = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+        let mut any = false;
+        for subpath in &flat {
+            for &(x, y) in subpath {
+                any = true;
+                min.0 = min.0.min(x);
+                min.1 = min.1.min(y);
+                max.0 = max.0.max(x);
+                max.1 = max.1.max(y);
+            }
+        }
+        any.then_some(ResolvedRect {
+            x: min.0,
+            y: min.1,
+            width: max.0 - min.0,
+            height: max.1 - min.1,
+        })
+    }
+}
+
+/// Subdivides a quadratic until its control point sits within `tolerance`
+/// of the chord's midpoint, then emits the interior subdivision points
+/// (the endpoints belong to the caller).
+fn flatten_quad(p0: (f32, f32), c: (f32, f32), p1: (f32, f32), tol: f32, out: &mut Vec<(f32, f32)>) {
+    let flat = (c.0 - (p0.0 + p1.0) * 0.5).abs() <= tol
+        && (c.1 - (p0.1 + p1.1) * 0.5).abs() <= tol;
+    if flat {
+        out.push(((p0.0 + c.0) * 0.5, (p0.1 + c.1) * 0.5));
+        return;
+    }
+    // de Casteljau at t = 0.5.
+    let ab = ((p0.0 + c.0) * 0.5, (p0.1 + c.1) * 0.5);
+    let bc = ((c.0 + p1.0) * 0.5, (c.1 + p1.1) * 0.5);
+    let mid = ((ab.0 + bc.0) * 0.5, (ab.1 + bc.1) * 0.5);
+    flatten_quad(p0, ab, mid, tol, out);
+    out.push(mid);
+    flatten_quad(mid, bc, p1, tol, out);
+}
+
+/// One Bézier as its four control points.
+type Ctrl = [(f32, f32); 4];
+
+fn flatten_cubic([p0, c1, c2, p1]: Ctrl, tol: f32, out: &mut Vec<(f32, f32)>) {
+    let flat = (c1.0 - (p0.0 + c2.0) * 0.5).abs() <= tol
+        && (c1.1 - (p0.1 + c2.1) * 0.5).abs() <= tol
+        && (c2.0 - (c1.0 + p1.0) * 0.5).abs() <= tol
+        && (c2.1 - (c1.1 + p1.1) * 0.5).abs() <= tol;
+    if flat {
+        out.push((c1.0, c1.1));
+        return;
+    }
+    // de Casteljau at t = 0.5, left then right.
+    let ab = ((p0.0 + c1.0) * 0.5, (p0.1 + c1.1) * 0.5);
+    let bc = ((c1.0 + c2.0) * 0.5, (c1.1 + c2.1) * 0.5);
+    let cd = ((c2.0 + p1.0) * 0.5, (c2.1 + p1.1) * 0.5);
+    let abc = ((ab.0 + bc.0) * 0.5, (ab.1 + bc.1) * 0.5);
+    let bcd = ((bc.0 + cd.0) * 0.5, (bc.1 + cd.1) * 0.5);
+    let mid = ((abc.0 + bcd.0) * 0.5, (abc.1 + bcd.1) * 0.5);
+    flatten_cubic([p0, ab, abc, mid], tol, out);
+    out.push(abc);
+    out.push(bcd);
+    flatten_cubic([mid, bcd, cd, p1], tol, out);
+}
+
+mod lexer;
+mod parse;
+
+pub use parse::PathError;
+
+#[cfg(test)]
+#[path = "path_tests.rs"]
+mod path_tests;
