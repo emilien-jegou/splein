@@ -56,6 +56,22 @@ not a curiosity; it is the ecosystem design: riode provides guideline-shaped
 building blocks and the freedom to grow your own, with strong typing kept the
 whole way.
 
+The UI library makes the point concretely. In most frameworks the UI library is
+the framework's main entry — and it is opinionated, whether it admits it or not.
+You get its buttons, its dialogs, its look, and getting rid of the parts you
+dislike is surgery. riode inverts that: the UI library sits **on top** of the
+primitives, as an ordinary layer you can take or leave. Because the framework
+itself is unopinionated, you can build your app entirely without it — but notice
+how it sits there: it is not something you have to remove, it is something you
+may not need. That is what "unopinionated" should mean in practice.
+
+This is also, quietly, an issue with html. HTML looks neutral but is in fact
+**very** opinionated: its tags carry two decades of baked-in decisions about what
+a button, a select or a dialog is, its default styles are a committee artifact,
+and you spend real effort fighting them every time you want something the
+committee did not anticipate. riode's primitives carry no such history — a
+`<g>` is a box, and everything else is props you choose.
+
 I have been coding in web frameworks for over five years. I know their behavior
 in depth — what is good, what is bad, where React's model falls short and where
 signal-based rendering wins. But more importantly, I know **library UX**, and how
