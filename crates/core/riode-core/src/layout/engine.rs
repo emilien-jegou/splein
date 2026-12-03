@@ -874,7 +874,7 @@ fn resolve_axis(size: Size, bound: f32, is_tight: bool) -> f32 {
         }
         // Viewport units never meet this match: `resolve_node_bounds` folds
         // them to fixed px against the window before sizing begins.
-        Size::Vw(_) | Size::Vh(_) => bound,
+        Size::Vw(_) | Size::Vh(_) | Size::Vmin(_) | Size::Vmax(_) => bound,
         Size::Percent(ratio) => {
             if bound.is_finite() {
                 (bound * ratio).max(0.0)

@@ -505,7 +505,7 @@ fn Wordmark() -> impl IntoElement {
 Parley — there is simply no prop and no literal parser. Accept `ls=1.6` and
 `ls="0.05em"`. **Breaking** no.
 
-#### T1.5 `italic`, `variations`, `features` — the rest of the font
+#### T1.5 `italic`, `variations`, `features` — the rest of the font — LANDED
 
 ```rust
 #[component]
@@ -1240,7 +1240,7 @@ The renames above do not fix the underlying complaint from §1 (a) — that `gap
 *main* and therefore vertical inside a `col`. Naming the main/cross pair honestly is the
 additive half; making `gap_x` mean x is a behaviour change and lives in T5.5.
 
-#### T2.3 `layer` — a paint order, not a position
+#### T2.3 `layer` — a paint order, not a position — LANDED (`layer="overlay"` lowers through the group syntax; the builder owns the grammar)
 
 ```rust
 #[component]
@@ -1354,7 +1354,7 @@ once. **Lands in** core `foundation/sizing`-adjacent layout (`Position::Fixed`) 
 `pipeline/compile`, the only item in this tier that asks the solver for a concept it does
 not have.
 
-#### T3.3 `vw` / `vh` — sizes relative to the window
+#### T3.3 `vw` / `vh` — sizes relative to the window — LANDED (all four units; `vmin`/`vmax` added to `Size`, resolved at layout against the fresh window)
 
 ```rust
 #[component]

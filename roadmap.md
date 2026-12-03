@@ -2852,6 +2852,18 @@ saving has not been observed on a device. The instruments that would confirm it 
 `plan.graph` trace line for the schedule) and `slot_sizing` / `shared_capture` are the integration
 tests that exercise them.
 
+### II.22.5 The duplicate path-vert upload
+
+Found during the CPU↔GPU roundtrip audit (no stall exists on the shipped frame path — uploads are
+`queue.write_buffer` with a shadow diff, readbacks and timestamp reads are already non-blocking —
+but `renderer/upload.rs` uploads `path_verts` twice): the entire `ensure_path_cap` +
+`write_dirty_bytes` block for `batch.path_verts` appears verbatim twice in
+`upload_vertex_buffers` (`upload.rs:46-68` and `:69-92`). Every frame carrying path geometry runs
+the 16-byte diff scan and issues the `write_buffer` calls twice. Cost is small (one redundant CPU
+diff pass plus redundant queue writes), but it is a copy-paste error, not a tradeoff: delete the
+second block. Gate: the existing path-vertex tests still green, and one assertion that a frame with
+changed path geometry issues its writes once (the `write_dirty_bytes` return count halves).
+
 ## II.23 The DSL's Tier 0 and Tier 1, as P1 workstreams
 
 `dsl-plan.md` argues the DSL's gaps; this section puts the first two tiers of it into *this* roadmap,
@@ -2946,3 +2958,161 @@ of the tier and not the first.
 sites in `examples/`, 16 in `crates/`) that wants its own commit and a release note, not a slice of a
 renderer tier. It also deletes `PhysAlign`, whose job is to let one enum serve two axes — the same
 "two facts in one field" shape as T0.6.
+
+## II.24 Game-engine techniques the tree does not use yet
+
+From the GPU-integration and shader audit (II.22.5 came out of the same pass). Ranked by expected
+impact against the numbers the tree already owns; each item names the engine technique it borrows
+and the measurement that gates it. Instancing (II.8) and bindless (II.20.1) are *not* here — both
+were measured and refused on their own numbers, and the reasons still hold.
+
+### II.24.1 Parallel command encoding of independent layer islands. TOP PRIORITY
+
+**The technique.** Game engines parallelise command recording across worker threads; the frame's
+independent subtrees record concurrently and are submitted in dependency order. wgpu has no
+secondary command buffers, but the supported equivalent exists: one `CommandEncoder` per independent
+island, recorded concurrently, all submitted in one `queue.submit` in dependency order.
+
+**Why here, with the number.** II.8's census puts the cost where this aims: 2567 µs of encode+submit
+CPU on the 12-card workload, and II.8's own split says the cost is per *pass* (556 µs layer open,
+556 µs composite, 397 µs pyramids, against 29 µs of effect draws). Each card's capture + chain is a
+closed dependency island once its inputs are ready, so the parallelism is structural, not
+speculative.
+
+**What gates it.** The graph (II.1): today the op stream is scheduled serially and interleaves
+content and composite passes, so "independent island" is not yet a query the code can ask. This
+lands after the graph can name islands, and its gate is the existing census: encode+submit wall time
+on `workload_baseline` at N threads versus one, with `frame_verify` green throughout — parallel
+recording must not change a pixel. **Effort: high; this is the only item here that attacks the
+measured 2.5 ms.**
+
+### II.24.2 Large-radius blurs: downsample chain instead of the O(r) loop
+
+**The technique.** Dual-Kawase / downsample-upsample blur: O(1) work per pixel regardless of
+radius, at half or quarter resolution — the standard engine answer to large soft shadows and glows.
+
+**What exists.** `shaders/text_shadow.wgsl`'s `fs_filter` is an O(radius) separable loop — up to 64
+taps per axis at `half_width` 32 — and the spread dilate is the same O(r) with `max`. The engine
+already builds mip pyramids for backdrop captures (`layer_ops/snapshot.rs`), so the machinery for a
+downsampled blur target exists.
+
+**Two wins, one cheap one structural.** The cheap one is independent of radius: pair adjacent taps
+into the linear-sampling optimisation for separable Gaussian kernels — half the texture fetches,
+same result, a textbook transform of the existing loop. The structural one is a radius threshold
+above which the blur runs on a downsampled target and upsamples: the crossover belongs to a
+measurement (blur quality at radius r, downsampled d, against the current full-res pass), not to a
+constant. **Effort: medium. Gate: paired-tap first (pixel-identical, provable), thresholded
+downsample second (equality probe at the chosen threshold, quality sign-off is the user's).**
+
+### II.24.3 Indexed quads: a third of the vertex traffic, same draws
+
+**The technique.** Four vertices + six u16 indices per quad instead of six full vertices — the
+oldest optimisation in the book, and `composite.wgsl`'s `vs_main` already does the `vertex_index`-
+derived-corner version of it for fullscreen passes.
+
+**What exists.** `pipeline/vertex.rs` emits rect/glyph/image quads as six full vertices (24–32
+bytes each) with no index buffer anywhere in the tree. This is *not* the instancing II.8 refused —
+same draws, same pass count, a third of the vertex bytes.
+
+**Why it is worth it anyway.** The census says encode is pass-dominated, so the frame-time win is
+modest; the reason to take it anyway is that `write_dirty_bytes` diffs and re-uploads changed
+spans, so every frame's dirty-region upload cost shrinks proportionally with the bytes, and the
+diff scan shrinks with it. **Effort: low. Gate: path/rect/glyph/image tests green, and the
+`write_dirty_bytes` byte counts drop by the expected ratio on a mixed-scene census.** Take it with
+the II.22.5 cleanup, which touches the same function.
+
+### II.24.4 Persistent mapped ring for per-draw uniforms. LAST, ON A MEASUREMENT
+
+**The technique.** A ring of `MAP_WRITE` buffers instead of `queue.write_buffer`, removing the
+driver's internal staging copy and the per-call allocation for the ortho/uniform updates every draw
+makes.
+
+**Why last.** II.20.1 already sketched the seam for this (the immediates choice per group) and said
+*measure first* — the same `stage_uniforms` counter answers both questions, and II.8's split says
+per-draw cost is ~29 µs of a 2.5 ms frame. **Gate: the counter names a per-draw cost worth a ring,
+or this stays closed like bindless did.**
+
+## II.25 Adapting to load: the frame-rate governor (medium priority)
+
+From the pacing audit. The foundation already exists and is not the work: event-driven redraw driven
+by damage, `Mailbox` preferred over `Fifo` (`context.rs::pick_present_mode`), a JIT wake predictor
+that leads the frame deadline by an EMA of compute time (`app/runner/pacing.rs::compute_jit_wake`),
+retained layers, and the damage system. What the loop lacks is any reaction to load — every knob
+(`render_scale`, effect cost, fps cap) is static. The four items below are the game-engine answer,
+in the order they compose. **Priority: medium** — scheduled after the P1 rows of II.21/II.23 but
+ahead of P4/P5, and II.24.1 (parallel encode) may land before or after; they attack different
+millisecond budgets (this section adapts to whatever the budget is, II.24.1 shrinks it).
+
+### II.25.1 Dynamic resolution scaling
+
+**The technique.** The standard engine mechanism for holding frame rate under load: step the render
+resolution down when frame time overruns the budget, recover upward with hysteresis.
+
+**Why the tree is unusually close.** Every piece exists and is proven: `render_scale` is plumbed
+end to end (`context.rs`, `scaled_target`), the upsample it needs is the area-weighted box resample
+`composite.wgsl` already implements at fractional `RESAMPLE_RATIO`, and the sensor the controller
+reads is the runner's own `avg_compute` EMA (`runner/mod.rs`, already fed every frame). What is
+missing is only the controller: today `render_scale` comes from `RIODE_RENDER_SCALE` once, at
+startup (`context.rs:328`).
+
+**The shape.** A governor beside the runner's pacing: when `avg_compute` exceeds the frame budget
+for a dwell of N frames, step the scale down a rung (1.0 → 0.85 → 0.7); recover upward only after M
+clean frames, with the dwell and hysteresis damped enough that a scene sitting on the boundary does
+not oscillate between rungs — oscillation is the failure mode that makes DRS visible, and the
+dwell is the whole defense. The scale change goes through the existing resize path (target rebuild
++ reconfigure), which already knows how to do both. **Gate: `workload_baseline` with an
+artificially low budget pins frame time to the budget by stepping, with the rung dwell respected;
+a scale-1.0 frame is pixel-identical to today's (the equivalence probe already covers the resample
+arm).**
+
+### II.25.2 Temporal amortization of expensive effects (effect LOD under load)
+
+**The technique.** Engines do not degrade uniformly — they degrade by temporal sensitivity. Under
+sustained overrun, expensive per-layer work (large blurs, shadow chains, the backdrop pyramid)
+updates at half rate or reduced chain depth, reusing its last result; interactive content — the
+layer under the pointer, the caret, anything with a live animation — keeps full rate and full
+quality. A blurred card whose backdrop changed does not need its blur recomputed every frame to
+read as smooth.
+
+**What exists.** The graph already carries `lod` on reads (II.22.1), so the hook is there even
+though no consumer reads it yet; the damage system already answers "what changed", which is the
+question temporal reuse asks. What is missing is the policy: a per-effect update interval driven by
+the same overrun signal II.25.1's governor computes, with interactive layers exempt.
+
+**The shape.** A quality rung per effect class (blur, shadow, pyramid) that the governor moves
+before it touches resolution — degrading quality per-pixel is perceptually cheaper than shrinking
+the whole frame, so this rung comes first in the ladder (II.25.4). **Gate: the workload census
+shows the amortized effect's pass count halving at the degraded rung while its region reads
+visually unchanged (the user judges); an interactive-exempt layer keeps full rate throughout.**
+
+### II.25.3 Predicted-present-time animation sampling
+
+**The technique.** Late latch: sample the animation clock at the predicted *presentation* time, not
+the frame's start time. Today `animation_steps` samples wall clock when `RedrawRequested` runs, but
+the frame is displayed at `last_present + interval` — a systematic offset of nearly one interval
+that reads as lag and micro-judder against a moving pointer. Console engines (late latch) and
+Android's choreographer both sample against predicted scan-out.
+
+**Why it is small here.** The prediction already exists: `compute_jit_wake` computes exactly the
+`last_present + interval` estimate the animation clock wants, and `pacing.rs`'s own header names
+"late-latch frame deadline" — the concept was designed in, the timestamp just never reached the
+clock. The change is feeding the predicted present time into `scheduler.clock.animation_steps` as
+the sampling instant. **Gate: a motion probe sweeping a panel at a constant velocity renders with
+the phase offset removed; smoothness is judged by the user, since no agent may look at the screen
+— the provable half is that the sampled timestamp advances by exactly one interval per frame and
+never samples the past.**
+
+### II.25.4 The degradation ladder (the governor's policy)
+
+**The technique.** Engines expose a ladder, not a switch. Under sustained overrun, in order:
+(1) drop effect LOD (II.25.2 — cheapest perceptually, per-pixel cost only), (2) drop render scale
+(II.25.1 — global but reconstruction is good), (3) accept a lower effective fps cap. Each rung has
+a minimum dwell time; recovery walks back up only after clean frames, one rung at a time.
+
+**Why a section and not a footnote on 1 and 2.** The order and the damping are the feature: a
+degradation that is ordered and damped is invisible, and the same two mechanisms applied ad hoc
+oscillate visibly. This section is the policy the other two implement, and it is where the
+"smooth under load" promise actually lives. **Gate: a sustained-overrun probe walks down all rungs
+and back without oscillating at a boundary scene, and every rung change appears in the trace
+(`governor.rung=… reason=…`), the same declare-then-refuse-with-the-reason pattern the rest of the
+document uses.**

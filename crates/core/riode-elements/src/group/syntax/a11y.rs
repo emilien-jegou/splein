@@ -40,3 +40,16 @@ macro_rules! __riode_group_label_prop {
 }
 
 crate::__riode_define_prop_module!(label, __riode_group_label_prop);
+
+/// The paint layer, by name (T2.3): `layer="overlay"` raises the box above
+/// its siblings. The literal names the builder, which owns the grammar —
+/// anything but `overlay` is the base layer.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_group_layer_prop {
+    ($value:literal) => {
+        ::std::string::String::from($value)
+    };
+}
+
+crate::__riode_define_prop_module!(layer, __riode_group_layer_prop);

@@ -10,6 +10,11 @@ pub enum Size {
     Vw(f32),
     /// Ratio of the window's height (`h="60vh"`), resolved at layout time.
     Vh(f32),
+    /// Ratio of the window's *smaller* dimension (`w="80vmin"`): the square
+    /// that fits the window, which no other unit states.
+    Vmin(f32),
+    /// Ratio of the window's *larger* dimension (`w="50vmax"`).
+    Vmax(f32),
     Fit,
     Fill,
     Fold,
@@ -19,9 +24,13 @@ impl Size {
     /// Resolves a viewport unit against the window's logical px, so the layout
     /// pass sees a plain fixed px. A non-viewport size is itself.
     pub fn resolve_viewport(self, window: (f32, f32)) -> Self {
+        let smaller = window.0.min(window.1);
+        let larger = window.0.max(window.1);
         match self {
             Self::Vw(ratio) => Self::Fixed(window.0 * ratio),
             Self::Vh(ratio) => Self::Fixed(window.1 * ratio),
+            Self::Vmin(ratio) => Self::Fixed(smaller * ratio),
+            Self::Vmax(ratio) => Self::Fixed(larger * ratio),
             other => other,
         }
     }
@@ -69,21 +78,29 @@ impl From<&str> for Size {
             "fill" | "stretch" => Self::Fill,
             "fit" => Self::Fit,
             "fold" | "fill-min" => Self::Fold,
-            other => match other.strip_suffix("vw").and_then(|n| n.parse::<f32>().ok()) {
-                Some(units) => Self::Vw(units / 100.0),
-                None => match other.strip_suffix("vh").and_then(|n| n.parse::<f32>().ok()) {
-                    Some(units) => Self::Vh(units / 100.0),
-                    None => match other.strip_suffix('%').and_then(|n| n.parse::<f32>().ok()) {
-                        Some(pct) => Self::Percent(pct / 100.0),
-                        None => match other.parse::<f32>() {
-                            Ok(px) => Self::Fixed(px),
-                            Err(_) => panic!(
-                                "invalid size `{other}`; use fill, fit, fold, a pixel value, a percentage, or vw/vh"
-                            ),
-                        },
+            other => {
+                if let Some(units) = other.strip_suffix("vw").and_then(|n| n.parse::<f32>().ok()) {
+                    return Self::Vw(units / 100.0);
+                }
+                if let Some(units) = other.strip_suffix("vh").and_then(|n| n.parse::<f32>().ok()) {
+                    return Self::Vh(units / 100.0);
+                }
+                if let Some(units) = other.strip_suffix("vmin").and_then(|n| n.parse::<f32>().ok()) {
+                    return Self::Vmin(units / 100.0);
+                }
+                if let Some(units) = other.strip_suffix("vmax").and_then(|n| n.parse::<f32>().ok()) {
+                    return Self::Vmax(units / 100.0);
+                }
+                match other.strip_suffix('%').and_then(|n| n.parse::<f32>().ok()) {
+                    Some(pct) => Self::Percent(pct / 100.0),
+                    None => match other.parse::<f32>() {
+                        Ok(px) => Self::Fixed(px),
+                        Err(_) => panic!(
+                            "invalid size `{other}`; use fill, fit, fold, a pixel value, a percentage, or vw/vh/vmin/vmax"
+                        ),
                     },
-                },
-            },
+                }
+            }
         }
     }
 }
@@ -258,5 +275,24 @@ mod sizing_tests {
     fn a_plain_size_declares_no_bounds() {
         assert_eq!(Sizing::from(240.0).fold(), (Size::Fixed(240.0), None, None));
         assert_eq!(Sizing::from("fill").fold(), (Size::Fill, None, None));
+    }
+
+    /// The gate for T3.3: the grammar takes all four viewport units, and the
+    /// smaller/larger pair resolves against the window they name.
+    #[test]
+    fn the_four_viewport_units_parse_and_resolve() {
+        assert_eq!(Size::from("100vw"), Size::Vw(1.0));
+        assert_eq!(Size::from("60vh"), Size::Vh(0.6));
+        assert_eq!(Size::from("80vmin"), Size::Vmin(0.8));
+        assert_eq!(Size::from("50vmax"), Size::Vmax(0.5));
+        let window = (1200.0, 800.0);
+        assert_eq!(Size::Vmin(0.8).resolve_viewport(window), Size::Fixed(640.0), "vmin is the smaller side");
+        assert_eq!(Size::Vmax(0.5).resolve_viewport(window), Size::Fixed(600.0), "vmax is the larger side");
+        assert_eq!(Size::Vw(0.5).resolve_viewport(window), Size::Fixed(600.0));
+        assert_eq!(Size::Vh(0.5).resolve_viewport(window), Size::Fixed(400.0));
+        // On a portrait window vmin and vmax swap sides with it.
+        let portrait = (600.0, 1200.0);
+        assert_eq!(Size::Vmin(1.0).resolve_viewport(portrait), Size::Fixed(600.0));
+        assert_eq!(Size::Vmax(1.0).resolve_viewport(portrait), Size::Fixed(1200.0));
     }
 }

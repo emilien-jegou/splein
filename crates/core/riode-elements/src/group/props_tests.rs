@@ -290,3 +290,24 @@ fn a_single_material_fill_is_not_wrapped_in_a_list() {
     let surface = def.paint.surface.expect("the colour landed in surface");
     assert_eq!(surface.passes.len(), 1, "one colour, one stage");
 }
+
+#[test]
+fn layer_overlay_is_the_is_overlay_fact_under_its_t2_3_name() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let def = cx.enter_keyed("layer_literal", || {
+        let built = view! {
+            <g layer="overlay" />
+        };
+        built
+    });
+    let _ = def;
+    // The same lowering by hand: the literal names the builder, the builder
+    // states the paint-order fact.
+    let def = crate::group::build().layer("overlay").into_def();
+    assert!(def.is_overlay, "layer=\"overlay\" raises the box");
+    let def = crate::group::build().layer("base").into_def();
+    assert!(!def.is_overlay, "anything but overlay is the base layer");
+}

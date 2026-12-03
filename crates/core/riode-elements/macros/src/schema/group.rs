@@ -66,6 +66,7 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("is_overlay", BUILTIN | LITERAL | CONDITIONAL),
     property!("mask", LITERAL),
     property!("position", BUILTIN | LITERAL | CONDITIONAL),
+    property!("layer", BUILTIN | LITERAL),
     property!("isolate_children", BUILTIN | LITERAL | CONDITIONAL),
     property!("key", BUILTIN),
     property!("layout_presence", BUILTIN | LITERAL),
@@ -168,4 +169,14 @@ pub(crate) fn conditional_group_property(name: &str) -> Option<ConditionalGroupP
             setter: property.conditional_setter().unwrap_or(property.name()),
             takes_value: true,
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layer_is_a_literal_property_t2_3() {
+        assert!(group_literal_property("layer"), "layer=\"overlay\" lowers through the group syntax");
+    }
 }
