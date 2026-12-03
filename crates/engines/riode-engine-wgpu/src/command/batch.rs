@@ -15,6 +15,8 @@ pub(crate) struct Batch {
     pub rect_verts: Vec<RectVertex>,
     pub glyph_verts: Vec<GlyphVertex>,
     pub image_verts: Vec<ImageVertex>,
+    /// Tessellated path triangles, `RectVertex`-shaped (pos + fill colour).
+    pub path_verts: Vec<RectVertex>,
     pub image_binds: Vec<Arc<ImageGpu>>,
     /// Atlas slots referenced by glyphs emitted this frame, per chunk. Replay
     /// touches them so copied text does not age out of the atlas LRU.
@@ -58,6 +60,7 @@ pub(crate) struct RunSegment {
 pub(crate) struct BatchCheckpoint {
     rect: usize,
     glyph: usize,
+    path: usize,
     image: usize,
     image_bind: usize,
     ops: usize,
@@ -71,6 +74,7 @@ impl Batch {
             rect_verts: Vec::with_capacity(1024),
             glyph_verts: Vec::with_capacity(1024),
             image_verts: Vec::with_capacity(256),
+            path_verts: Vec::with_capacity(256),
             image_binds: Vec::new(),
             atlas_slots: Vec::new(),
             ops: Vec::new(),
@@ -110,6 +114,7 @@ impl Batch {
         self.rect_verts.clear();
         self.glyph_verts.clear();
         self.image_verts.clear();
+        self.path_verts.clear();
         self.image_binds.clear();
         self.atlas_slots.clear();
         self.ops.clear();
@@ -129,6 +134,7 @@ impl Batch {
         BatchCheckpoint {
             rect: self.rect_verts.len(),
             glyph: self.glyph_verts.len(),
+            path: self.path_verts.len(),
             image: self.image_verts.len(),
             image_bind: self.image_binds.len(),
             ops: self.ops.len(),
@@ -139,6 +145,7 @@ impl Batch {
     pub(crate) fn truncate(&mut self, checkpoint: BatchCheckpoint) {
         self.rect_verts.truncate(checkpoint.rect);
         self.glyph_verts.truncate(checkpoint.glyph);
+        self.path_verts.truncate(checkpoint.path);
         self.image_verts.truncate(checkpoint.image);
         self.image_binds.truncate(checkpoint.image_bind);
         self.ops.truncate(checkpoint.ops);
@@ -190,6 +197,33 @@ impl Batch {
         );
     }
 
+    /// Appends one tessellated path's triangles and its draw op.
+    ///
+    /// Vertices are already device-px; the scissor is the clip's current box.
+    /// Two adjacent path draws under the same clip extend one op, like glyph
+    /// runs — a card's icon and its badge are one draw.
+    pub(crate) fn push_path(&mut self, tris: &[RectVertex]) {
+        if tris.is_empty() {
+            return;
+        }
+        let count = tris.len() as u32;
+        let start = self.path_verts.len() as u32;
+        self.path_verts.extend_from_slice(tris);
+        let scissor = self.clip.current();
+        let extend = match self.ops.last_mut() {
+            Some(Op::Path { count: c, scissor: s, .. }) if *s == scissor => Some(c),
+            _ => None,
+        };
+        match extend {
+            Some(c) => *c += count,
+            None => self.ops.push(Op::Path {
+                start,
+                count,
+                scissor,
+            }),
+        }
+    }
+
     pub(super) fn push_glyph_run(&mut self, count: u32, linear: bool, page: u16) {
         let sc = self.clip.current();
         let fresh = std::mem::replace(&mut self.barrier, false);
@@ -219,50 +253,5 @@ impl Batch {
 impl Default for Batch {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn glyph() -> GlyphVertex {
-        GlyphVertex {
-            pos: [0.0, 0.0],
-            uv: [0.0, 0.0],
-            color: [1.0; 4],
-        }
-    }
-
-    #[test]
-    fn glyph_runs_merge_within_a_page_and_split_across_pages() {
-        let mut batch = Batch::new();
-        batch.glyph_verts.extend([glyph(); 6]);
-        batch.push_glyph_run(6, true, 0);
-        batch.glyph_verts.extend([glyph(); 6]);
-        batch.push_glyph_run(6, true, 0);
-
-        assert_eq!(batch.ops.len(), 1, "same page must merge into one run");
-        match &batch.ops[0] {
-            Op::Glyphs { count, page, .. } => {
-                assert_eq!(*count, 12);
-                assert_eq!(*page, 0);
-            }
-            _ => panic!("expected glyphs op"),
-        }
-
-        batch.glyph_verts.extend([glyph(); 6]);
-        batch.push_glyph_run(6, true, 1);
-        assert_eq!(batch.ops.len(), 2, "page change must start a new run");
-        match &batch.ops[1] {
-            Op::Glyphs {
-                start, count, page, ..
-            } => {
-                assert_eq!(*start, 12);
-                assert_eq!(*count, 6);
-                assert_eq!(*page, 1);
-            }
-            _ => panic!("expected glyphs op"),
-        }
     }
 }

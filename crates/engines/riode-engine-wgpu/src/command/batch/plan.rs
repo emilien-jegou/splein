@@ -6,6 +6,12 @@ use std::hash::{Hash, Hasher};
 
 #[path = "plan/bounds.rs"]
 mod bounds;
+
+pub(super) use bounds::VertexSlices;
+
+#[path = "plan/copy.rs"]
+mod copy;
+pub(super) use copy::copy_op;
 #[path = "plan/key.rs"]
 mod key;
 #[path = "plan/run.rs"]
@@ -35,138 +41,35 @@ struct Item {
     order: usize,
 }
 
-struct Output {
+pub(crate) struct Output {
     rect: Vec<RectVertex>,
     glyph: Vec<GlyphVertex>,
+    path: Vec<RectVertex>,
     image: Vec<ImageVertex>,
     binds: Vec<Arc<ImageGpu>>,
     /// Old image-bind index -> new index.
     bind_map: FxHashMap<u32, u32>,
 }
 
-fn copy_rect(out: &mut Output, src: &Batch, start: u32, count: u32) -> u32 {
-    let start = start as usize;
-    let end = start + count as usize;
-    let new_start = out.rect.len() as u32;
-    out.rect.extend_from_slice(&src.rect_verts[start..end]);
-    new_start
-}
-
-fn copy_glyph(out: &mut Output, src: &Batch, start: u32, count: u32) -> u32 {
-    let start = start as usize;
-    let end = start + count as usize;
-    let new_start = out.glyph.len() as u32;
-    out.glyph.extend_from_slice(&src.glyph_verts[start..end]);
-    new_start
-}
-
-fn copy_image(out: &mut Output, src: &Batch, start: u32, count: u32) -> u32 {
-    let start = start as usize;
-    let end = start + count as usize;
-    let new_start = out.image.len() as u32;
-    out.image.extend_from_slice(&src.image_verts[start..end]);
-    new_start
-}
-
-pub(in crate::command::batch::plan) fn copy_op(op: &Op, src: &Batch, out: &mut Output) -> Op {
-    match op {
-        Op::BaseQuads { start, count } => Op::BaseQuads {
-            start: copy_rect(out, src, *start, *count),
-            count: *count,
-        },
-        Op::Glyphs {
-            start,
-            count,
-            scissor,
-            linear,
-            page,
-        } => Op::Glyphs {
-            start: copy_glyph(out, src, *start, *count),
-            count: *count,
-            scissor: *scissor,
-            linear: *linear,
-            page: *page,
-        },
-        Op::Images {
-            start,
-            count,
-            scissor,
-            bind,
-        } => {
-            let new_bind = *out.bind_map.entry(*bind).or_insert_with(|| {
-                let index = out.binds.len() as u32;
-                out.binds.push(src.image_binds[*bind as usize].clone());
-                index
-            });
-            Op::Images {
-                start: copy_image(out, src, *start, *count),
-                count: *count,
-                scissor: *scissor,
-                bind: new_bind,
-            }
+impl Batch {
+    /// The batch's vertex buffers as one bounds query argument.
+    pub(super) fn verts(&self) -> VertexSlices<'_> {
+        VertexSlices {
+            rect: &self.rect_verts,
+            glyph: &self.glyph_verts,
+            path: &self.path_verts,
+            image: &self.image_verts,
         }
-        Op::BeginLayer {
-            id,
-            region,
-            content,
-            scissor,
-            paint,
-            fresh,
-            clear_start,
-            clear_count,
-            revision,
-            ordinal,
-            cacheable,
-        } => Op::BeginLayer {
-            id: *id,
-            region: *region,
-            content: *content,
-            scissor: *scissor,
-            paint: paint.clone(),
-            fresh: *fresh,
-            clear_start: copy_rect(out, src, *clear_start, *clear_count),
-            clear_count: *clear_count,
-            revision: *revision,
-            ordinal: *ordinal,
-            cacheable: *cacheable,
-        },
-        Op::EndLayer {
-            start,
-            count,
-            scissor,
-            region,
-            content,
-            paint,
-        } => Op::EndLayer {
-            start: copy_rect(out, src, *start, *count),
-            count: *count,
-            scissor: *scissor,
-            region: *region,
-            content: *content,
-            paint: paint.clone(),
-        },
-        Op::SurfaceDirect {
-            region,
-            content,
-            paint,
-            scissor,
-        } => Op::SurfaceDirect {
-            region: *region,
-            content: *content,
-            paint: paint.clone(),
-            scissor: *scissor,
-        },
-        Op::Chain {
-            region,
-            paint,
-            scissor,
-        } => Op::Chain {
-            region: *region,
-            paint: paint.clone(),
-            scissor: *scissor,
-        },
     }
 }
+
+#[cfg(test)]
+#[path = "plan/tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "plan/page_tests.rs"]
+mod page_tests;
 
 impl Batch {
     /// Second phase: partition draws into runs whose members are pairwise
@@ -183,6 +86,7 @@ impl Batch {
         let mut out = Output {
             rect: Vec::with_capacity(self.rect_verts.len()),
             glyph: Vec::with_capacity(self.glyph_verts.len()),
+            path: Vec::with_capacity(self.path_verts.len()),
             image: Vec::with_capacity(self.image_verts.len()),
             binds: Vec::with_capacity(self.image_binds.len()),
             bind_map: FxHashMap::default(),
@@ -199,7 +103,7 @@ impl Batch {
                 new_ops.push(copy_op(&op, self, &mut out));
                 continue;
             }
-            let bounds = op_bounds(&op, &self.rect_verts, &self.glyph_verts, &self.image_verts);
+            let bounds = op_bounds(&op, &self.verts());
             if run.iter().any(|item| item.bounds.intersects(&bounds)) {
                 stats.absorb(flush_run(&mut run, self, &mut out, &mut new_ops));
             }
@@ -218,6 +122,7 @@ impl Batch {
 
         self.rect_verts = out.rect;
         self.glyph_verts = out.glyph;
+        self.path_verts = out.path;
         self.image_verts = out.image;
         self.image_binds = out.binds;
         self.ops = new_ops;
@@ -227,7 +132,9 @@ impl Batch {
         self.op_bounds = self
             .ops
             .iter()
-            .map(|op| op_bounds(op, &self.rect_verts, &self.glyph_verts, &self.image_verts))
+            .map(|op| {
+                op_bounds(op, &self.verts())
+            })
             .collect();
         PlanStats {
             draws_before: before,
@@ -237,11 +144,3 @@ impl Batch {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "plan/tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "plan/page_tests.rs"]
-mod page_tests;

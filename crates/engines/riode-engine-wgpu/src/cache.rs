@@ -96,6 +96,7 @@ pub(crate) fn chunk_key(
 pub(crate) struct ChunkBases {
     pub rect: u32,
     pub glyph: u32,
+    pub path: u32,
     pub image: u32,
     pub image_bind: u32,
 }
@@ -118,6 +119,7 @@ fn shift_vertex(v: &mut [f32; 2], dx: f32, dy: f32) {
 pub(crate) struct CachedChunk {
     pub rects: Vec<RectVertex>,
     pub glyphs: Vec<GlyphVertex>,
+    pub paths: Vec<RectVertex>,
     pub images: Vec<ImageVertex>,
     /// GPU textures for this chunk's image ops, Arc-held so replay stays
     /// valid past LRU eviction from the ImageCache map.
@@ -139,6 +141,7 @@ impl CachedChunk {
     pub(crate) fn new(
         rects: Vec<RectVertex>,
         glyphs: Vec<GlyphVertex>,
+        paths: Vec<RectVertex>,
         images: Vec<ImageVertex>,
         image_binds: Vec<Arc<ImageGpu>>,
         ops: Vec<Op>,
@@ -149,12 +152,16 @@ impl CachedChunk {
         let has_glyphs = !glyphs.is_empty();
         let mut rects = rects;
         let mut glyphs = glyphs;
+        let mut paths = paths;
         let mut images = images;
         if let Some(t) = translation {
             for v in &mut rects {
                 shift_vertex(&mut v.pos, -t.x, -t.y);
             }
             for v in &mut glyphs {
+                shift_vertex(&mut v.pos, -t.x, -t.y);
+            }
+            for v in &mut paths {
                 shift_vertex(&mut v.pos, -t.x, -t.y);
             }
             for v in &mut images {
@@ -164,6 +171,7 @@ impl CachedChunk {
         Self {
             rects,
             glyphs,
+            paths,
             images,
             image_binds,
             ops,
@@ -177,13 +185,7 @@ impl CachedChunk {
 
     /// Appends the cached verts, shifting translation-normalized entries back
     /// into live device space.
-    pub(crate) fn append(
-        &self,
-        rects: &mut Vec<RectVertex>,
-        glyphs: &mut Vec<GlyphVertex>,
-        images: &mut Vec<ImageVertex>,
-        translation: Option<Point>,
-    ) {
+    pub(crate) fn append(&self, verts: &mut ChunkVerts, translation: Option<Point>) {
         let t = match self.translation {
             Some(_) => translation.unwrap_or(Point::new(0.0, 0.0)),
             None => Point::new(0.0, 0.0),
@@ -191,23 +193,37 @@ impl CachedChunk {
         for v in &self.rects {
             let mut v = *v;
             shift_vertex(&mut v.pos, t.x, t.y);
-            rects.push(v);
+            verts.rects.push(v);
         }
         for v in &self.glyphs {
             let mut v = *v;
             shift_vertex(&mut v.pos, t.x, t.y);
-            glyphs.push(v);
+            verts.glyphs.push(v);
+        }
+        for v in &self.paths {
+            let mut v = *v;
+            shift_vertex(&mut v.pos, t.x, t.y);
+            verts.paths.push(v);
         }
         for v in &self.images {
             let mut v = *v;
             shift_vertex(&mut v.pos, t.x, t.y);
-            images.push(v);
+            verts.images.push(v);
         }
     }
 
     fn is_live(&self, atlas_gen: u64) -> bool {
         !self.has_glyphs || self.atlas_gen == atlas_gen
     }
+}
+
+/// The four live vertex buffers one replay appends to: disjoint field
+/// borrows of one batch, grouped so a replay's signature stays two arguments.
+pub(crate) struct ChunkVerts<'a> {
+    pub rects: &'a mut Vec<RectVertex>,
+    pub glyphs: &'a mut Vec<GlyphVertex>,
+    pub paths: &'a mut Vec<RectVertex>,
+    pub images: &'a mut Vec<ImageVertex>,
 }
 
 /// Content-addressed chunk vertex store.

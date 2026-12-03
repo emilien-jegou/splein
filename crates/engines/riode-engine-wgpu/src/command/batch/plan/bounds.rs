@@ -32,38 +32,40 @@ fn padded(rect: ResolvedRect) -> ResolvedRect {
     )
 }
 
-pub(super) fn op_bounds(
-    op: &Op,
-    rect: &[RectVertex],
-    glyph: &[GlyphVertex],
-    image: &[ImageVertex],
-) -> ResolvedRect {
-    padded(raw_bounds(op, rect, glyph, image))
+/// The four vertex buffers a draw's bounds are measured over: one borrow of
+/// the batch, grouped so a bounds question stays two arguments.
+pub(crate) struct VertexSlices<'a> {
+    pub rect: &'a [RectVertex],
+    pub glyph: &'a [GlyphVertex],
+    pub path: &'a [RectVertex],
+    pub image: &'a [ImageVertex],
 }
 
-fn raw_bounds(
-    op: &Op,
-    rect: &[RectVertex],
-    glyph: &[GlyphVertex],
-    image: &[ImageVertex],
-) -> ResolvedRect {
+pub(super) fn op_bounds(op: &Op, verts: &VertexSlices) -> ResolvedRect {
+    padded(raw_bounds(op, verts))
+}
+
+fn raw_bounds(op: &Op, verts: &VertexSlices) -> ResolvedRect {
     let range = |start: u32, count: u32| start as usize..(start + count) as usize;
     match op {
         Op::BaseQuads { start, count } => {
-            vert_bounds(rect[range(*start, *count)].iter().map(|v| v.pos))
+            vert_bounds(verts.rect[range(*start, *count)].iter().map(|v| v.pos))
         }
         Op::Glyphs { start, count, .. } => {
-            vert_bounds(glyph[range(*start, *count)].iter().map(|v| v.pos))
+            vert_bounds(verts.glyph[range(*start, *count)].iter().map(|v| v.pos))
+        }
+        Op::Path { start, count, .. } => {
+            vert_bounds(verts.path[range(*start, *count)].iter().map(|v| v.pos))
         }
         Op::Images { start, count, .. } => {
-            vert_bounds(image[range(*start, *count)].iter().map(|v| v.pos))
+            vert_bounds(verts.image[range(*start, *count)].iter().map(|v| v.pos))
         }
         // `region` is the coverage box (the paint outsets): it already
         // contains `content`, the shape geometry box.
         Op::SurfaceDirect { region, .. } => *region,
         Op::Chain { region, .. } => *region,
         Op::EndLayer { start, count, .. } => {
-            vert_bounds(rect[range(*start, *count)].iter().map(|v| v.pos))
+            vert_bounds(verts.rect[range(*start, *count)].iter().map(|v| v.pos))
         }
         Op::BeginLayer { .. } => ResolvedRect::ZERO,
     }

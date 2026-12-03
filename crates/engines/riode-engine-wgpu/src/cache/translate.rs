@@ -40,6 +40,11 @@ pub(super) fn translate_op(op: Op, translation: Option<Point>) -> Op {
             scissor: shift_opt(&scissor, t.x, t.y),
             bind,
         },
+        Op::Path { start, count, scissor } => Op::Path {
+            start,
+            count,
+            scissor: shift_opt(&scissor, t.x, t.y),
+        },
         Op::BeginLayer {
             id,
             region,
@@ -136,6 +141,11 @@ pub(super) fn clip_op(op: Op, clip: Option<ResolvedRect>) -> Op {
             count,
             scissor: narrower(scissor),
             bind,
+        },
+        Op::Path { start, count, scissor } => Op::Path {
+            start,
+            count,
+            scissor: narrower(scissor),
         },
         Op::SurfaceDirect {
             region,

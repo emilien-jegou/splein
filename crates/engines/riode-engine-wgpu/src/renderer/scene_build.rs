@@ -22,6 +22,7 @@ fn replay_cached_chunk(
 ) {
     let rect_base = batch.rect_verts.len() as u32;
     let glyph_base = batch.glyph_verts.len() as u32;
+    let path_base = batch.path_verts.len() as u32;
     let image_base = batch.image_verts.len() as u32;
     let image_bind_base = batch.image_binds.len() as u32;
 
@@ -33,9 +34,12 @@ fn replay_cached_chunk(
         images.touch(image.key);
     }
     cached.append(
-        &mut batch.rect_verts,
-        &mut batch.glyph_verts,
-        &mut batch.image_verts,
+        &mut ChunkVerts {
+            rects: &mut batch.rect_verts,
+            glyphs: &mut batch.glyph_verts,
+            paths: &mut batch.path_verts,
+            images: &mut batch.image_verts,
+        },
         translation,
     );
     batch.image_binds.extend(cached.image_binds.iter().cloned());
@@ -45,6 +49,7 @@ fn replay_cached_chunk(
             ChunkBases {
                 rect: rect_base,
                 glyph: glyph_base,
+                path: path_base,
                 image: image_base,
                 image_bind: image_bind_base,
             },

@@ -183,9 +183,15 @@ fn flatten_cubic([p0, c1, c2, p1]: Ctrl, tol: f32, out: &mut Vec<(f32, f32)>) {
 
 mod lexer;
 mod parse;
+mod triangulate;
 
 pub use parse::PathError;
+pub use triangulate::{fill_triangles, stroke_triangles};
 
 #[cfg(test)]
 #[path = "path_tests.rs"]
 mod path_tests;
+
+#[cfg(test)]
+#[path = "triangulate_tests.rs"]
+mod triangulate_tests;

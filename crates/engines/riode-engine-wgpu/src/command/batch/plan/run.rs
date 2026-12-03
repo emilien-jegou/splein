@@ -22,6 +22,7 @@ fn same_kind(last: &Op, next: &Op) -> bool {
         (last, next),
         (Op::BaseQuads { .. }, Op::BaseQuads { .. })
             | (Op::Glyphs { .. }, Op::Glyphs { .. })
+            | (Op::Path { .. }, Op::Path { .. })
             | (Op::Images { .. }, Op::Images { .. })
     )
 }
@@ -31,6 +32,7 @@ fn try_merge(last: &mut Op, next: &Op) -> bool {
     match (last, next) {
         (Op::BaseQuads { count, .. }, Op::BaseQuads { count: add, .. })
         | (Op::Glyphs { count, .. }, Op::Glyphs { count: add, .. })
+        | (Op::Path { count, .. }, Op::Path { count: add, .. })
         | (Op::Images { count, .. }, Op::Images { count: add, .. }) => {
             *count += *add;
             true

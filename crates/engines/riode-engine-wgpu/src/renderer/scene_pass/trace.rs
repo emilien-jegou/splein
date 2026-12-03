@@ -90,38 +90,49 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
     let target_size = format!("{}x{}", trace.sw, trace.sh);
     match op {
         Op::BaseQuads { start, count } => trace_base_quads(index, *start, *count),
+        Op::Path {
+            start,
+            count,
+            scissor,
+        } => trace_vertex_range(
+            index,
+            "path",
+            (*start, *count),
+            &DrawTrace {
+                scissor,
+                bind: 0,
+                trace: &trace,
+            },
+        ),
         Op::Images {
             start,
             count,
             scissor,
             bind,
-        } => {
-            riode::runtime::frame_trace::event(
-                            "raster.op",
-                            format_args!(
-                    "index={index} kind=image target={target} target_size={target_size} start={start} count={count} bind={bind} scissor={scissor:?} {} applied_scissor={:?}",
-                                scissor_details(scissor, trace.sw, trace.sh),
-                                trace.applied_scissor,
-                            ),
-                        );
-        }
+        } => trace_vertex_range(
+            index,
+            "image",
+            (*start, *count),
+            &DrawTrace {
+                scissor,
+                bind: *bind,
+                trace: &trace,
+            },
+        ),
         Op::SurfaceDirect {
             region,
             content,
             paint,
             scissor,
-        } => {
-            riode::runtime::frame_trace::event(
-                            "raster.op",
-                            format_args!(
-                                "index={index} kind=surface target={target} target_size={target_size} region={region:?} content={content:?} scissor={scissor:?} {} applied_scissor={:?} shape={} surface={}",
-                                scissor_details(scissor, trace.sw, trace.sh),
-                                trace.applied_scissor,
-                                paint.shape.is_some(),
-                                paint.surface.is_some(),
-                            ),
-                        );
-        }
+        } => trace_stamped(
+            index,
+            "surface",
+            (*region, *content),
+            scissor,
+            &trace,
+            paint.shape.is_some(),
+            paint.surface.is_some(),
+        ),
         Op::Chain {
             region, scissor, ..
         } => trace_after_children(index, region, scissor, &trace),
@@ -146,17 +157,7 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
             content,
             paint,
             ..
-        } => {
-            riode::runtime::frame_trace::event(
-                            "raster.op",
-                            format_args!(
-                                "index={index} kind=begin-layer parent_target={target} new_layer={} target_size={target_size} region={region:?} content={content:?} underlay={} surface={}",
-                                trace.next_layer,
-                                paint.underlay.is_some(),
-                                paint.surface.is_some(),
-                            ),
-                        );
-        }
+        } => trace_begin_layer(index, *region, *content, paint, &trace),
         Op::EndLayer {
             start,
             count,
@@ -184,4 +185,78 @@ pub(super) fn trace_op(index: usize, op: &Op, trace: RasterTrace<'_>) {
             );
         }
     }
+}
+
+
+/// A vertex-range draw's trace inputs: what the shared line interpolates.
+struct DrawTrace<'a> {
+    scissor: &'a Option<ResolvedRect>,
+    bind: u32,
+    trace: &'a RasterTrace<'a>,
+}
+
+/// The shared shape of a vertex-range draw's trace line: kind, range, bind
+/// when the draw carries a texture, and the scissor pair.
+fn trace_vertex_range(index: usize, kind: &str, range: (u32, u32), draw: &DrawTrace) {
+    let (start, count) = range;
+    let trace = draw.trace;
+    let target = trace.target();
+    let target_size = format!("{}x{}", trace.sw, trace.sh);
+    riode::runtime::frame_trace::event(
+        "raster.op",
+        format_args!(
+            "index={index} kind={kind} target={target} target_size={target_size} start={start} count={count} bind={} scissor={} applied_scissor={:?}",
+            draw.bind,
+            scissor_details(draw.scissor, trace.sw, trace.sh),
+            trace.applied_scissor,
+        ),
+    );
+}
+
+
+/// The shared shape of a stamped paint draw's trace line: the region/content
+/// pair, the scissor pair, and the paint's two shape facts.
+#[allow(clippy::too_many_arguments)]
+fn trace_stamped(
+    index: usize,
+    kind: &str,
+    boxes: (ResolvedRect, ResolvedRect),
+    scissor: &Option<ResolvedRect>,
+    trace: &RasterTrace<'_>,
+    shape: bool,
+    surface: bool,
+) {
+    let (region, content) = boxes;
+    let target = trace.target();
+    let target_size = format!("{}x{}", trace.sw, trace.sh);
+    riode::runtime::frame_trace::event(
+        "raster.op",
+        format_args!(
+            "index={index} kind={kind} target={target} target_size={target_size} region={region:?} content={content:?} scissor={scissor:?} {} applied_scissor={:?} shape={shape} surface={surface}",
+            scissor_details(scissor, trace.sw, trace.sh),
+            trace.applied_scissor,
+        ),
+    );
+}
+
+
+/// The begin-layer trace line: the layer's two boxes and the paint's chain facts.
+fn trace_begin_layer(
+    index: usize,
+    region: ResolvedRect,
+    content: ResolvedRect,
+    paint: &LayerPaint,
+    trace: &RasterTrace<'_>,
+) {
+    let target = trace.target();
+    let target_size = format!("{}x{}", trace.sw, trace.sh);
+    riode::runtime::frame_trace::event(
+        "raster.op",
+        format_args!(
+            "index={index} kind=begin-layer parent_target={target} new_layer={} target_size={target_size} region={region:?} content={content:?} underlay={} surface={}",
+            trace.next_layer,
+            paint.underlay.is_some(),
+            paint.surface.is_some(),
+        ),
+    );
 }

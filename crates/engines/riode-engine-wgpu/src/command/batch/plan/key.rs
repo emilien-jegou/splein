@@ -85,6 +85,10 @@ pub(super) fn op_key(op: &Op) -> u64 {
             linear.hash(&mut h);
             page.hash(&mut h);
         }
+        Op::Path { scissor, .. } => {
+            7u8.hash(&mut h);
+            hash_scissor(scissor, &mut h);
+        }
         Op::Images { scissor, bind, .. } => {
             3u8.hash(&mut h);
             hash_scissor(scissor, &mut h);

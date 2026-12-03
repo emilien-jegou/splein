@@ -686,6 +686,41 @@ impl<'a> ScenePassExecutor<'a> {
         }
     }
 
+    fn paths(
+        &self,
+        state: &mut DrawState<'a>,
+        range: (u32, u32),
+        scissor: &Option<ResolvedRect>,
+    ) {
+        let (start, count) = range;
+        let pipes = self.pipes;
+        let buffers = self.buffers;
+        let target = self.current_target();
+        let previous = &mut state.scissor;
+        let p = state.pass.as_mut().unwrap();
+        if apply_scissor_cached(
+            p,
+            scissor,
+            ScissorState {
+                target,
+                slot: self.layers.stack.last().map(|layer| layer.slot),
+                previous,
+            },
+        ) {
+            apply_pipeline_cached(p, &pipes.path_pipeline, &mut state.pipeline);
+            apply_bind_group_cached(
+                p,
+                0,
+                &buffers.ortho_bg,
+                &[state.ortho_offset],
+                &mut state.group0,
+            );
+            p.set_vertex_buffer(0, buffers.path_buf.slice(..));
+            encode_census::draw();
+            p.draw(start..start + count, 0..1);
+        }
+    }
+
     fn images(
         &self,
         state: &mut DrawState<'a>,
@@ -979,7 +1014,7 @@ impl<'a> ScenePassExecutor<'a> {
                 let rect = *region;
                 self.capture.note_write(rect);
             }
-            Op::Glyphs { scissor, .. } | Op::Images { scissor, .. } => {
+            Op::Glyphs { scissor, .. } | Op::Images { scissor, .. } | Op::Path { scissor, .. } => {
                 let rect = match scissor {
                     Some(rect) => *rect,
                     None => ResolvedRect::new(0.0, 0.0, self.sw as f32, self.sh as f32),
@@ -1016,7 +1051,9 @@ impl<'a> ScenePassExecutor<'a> {
     /// capture another card samples later in the frame, which is state, not just pixels.
     fn culled(&self, index: usize, op: &Op) -> bool {
         let scissor = match op {
-            Op::Glyphs { scissor, .. } | Op::Images { scissor, .. } => scissor,
+            Op::Glyphs { scissor, .. } | Op::Images { scissor, .. } | Op::Path { scissor, .. } => {
+                scissor
+            }
             Op::SurfaceDirect { paint, scissor, .. } | Op::Chain { paint, scissor, .. }
                 if !paint.reads_backdrop() =>
             {
@@ -1115,6 +1152,11 @@ impl<'a> ScenePassExecutor<'a> {
                 scissor,
                 bind,
             } => self.images(state, (*start, *count), scissor, *bind),
+            Op::Path {
+                start,
+                count,
+                scissor,
+            } => self.paths(state, (*start, *count), scissor),
             Op::SurfaceDirect {
                 region,
                 content,

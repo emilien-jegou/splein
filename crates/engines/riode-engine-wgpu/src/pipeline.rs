@@ -41,6 +41,9 @@ pub(crate) struct Pipelines {
     pub glyph_sampler_nearest: std::sync::Arc<wgpu::Sampler>,
     pub effect_sampler: wgpu::Sampler,
     pub image_pipeline: wgpu::RenderPipeline,
+    /// Tessellated vector paths: the rect shader over a path vertex buffer,
+    /// premultiplied alpha blending (a path is content, not a replace).
+    pub path_pipeline: wgpu::RenderPipeline,
     /// Layer-composite layout: the layer source texture (textureLoad,
     /// no sampler — blit precedent), with ortho in group 0 like every
     /// scene pipeline.

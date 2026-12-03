@@ -190,6 +190,36 @@ impl SceneSink for WgpuSink<'_> {
         }
     }
 
+    fn path(&mut self, p: &PlacedPath) {
+        // Tessellate in path coordinates, transform to device px, stamp as
+        // one op. Fill first, then the stroke ribbon on top: a path with both
+        // paints in order, like the SVG painting model.
+        let t = self.batch.device_tx(&p.transform);
+        let to_vertex = |v: [f32; 2], color: Color| {
+            let pt = t.transform_point(Point::new(v[0], v[1]));
+            let lin = color.to_linear();
+            // The persistent target is premultiplied linear (see `push_rect_dev`).
+            RectVertex {
+                pos: [pt.x, pt.y],
+                color: [lin.r * lin.a, lin.g * lin.a, lin.b * lin.a, lin.a],
+            }
+        };
+        let mut tris: Vec<RectVertex> = Vec::new();
+        // Fill tolerance in path units: the path is authored in logical px,
+        // and the transform scales it to device — half a device pixel is the
+        // flattening nobody can see.
+        let tolerance = 0.5 / self.batch.scale.max(f32::EPSILON);
+        for v in fill_triangles(p.path.as_ref(), tolerance) {
+            tris.push(to_vertex(v, p.fill));
+        }
+        if let Some(stroke) = p.stroke {
+            for v in stroke_triangles(p.path.as_ref(), tolerance, stroke.width) {
+                tris.push(to_vertex(v, stroke.color));
+            }
+        }
+        self.batch.push_path(&tris);
+    }
+
     fn material(&mut self, m: &PlacedMaterial) {
         let t = self.batch.device_tx(&m.transform);
         let region = transform_region(t, &m.extent);

@@ -12,6 +12,7 @@ impl WgpuRenderer {
     ) -> bool {
         let rect_start = self.batch.rect_verts.len();
         let glyph_start = self.batch.glyph_verts.len();
+        let path_start = self.batch.path_verts.len();
         let image_start = self.batch.image_verts.len();
         let bind_start = self.batch.image_binds.len();
         let op_start = self.batch.ops.len();
@@ -47,6 +48,7 @@ impl WgpuRenderer {
         let cached = CachedChunk::new(
             self.batch.rect_verts[rect_start..].to_vec(),
             self.batch.glyph_verts[glyph_start..].to_vec(),
+            self.batch.path_verts[path_start..].to_vec(),
             self.batch.image_verts[image_start..].to_vec(),
             self.batch.image_binds[bind_start..].to_vec(),
             self.batch.ops[op_start..]
@@ -57,6 +59,7 @@ impl WgpuRenderer {
                         ChunkBases {
                             rect: rect_start as u32,
                             glyph: glyph_start as u32,
+                            path: path_start as u32,
                             image: image_start as u32,
                             image_bind: bind_start as u32,
                         },

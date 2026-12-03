@@ -120,6 +120,7 @@ impl WgpuRenderer {
             rect_upload_shadow: Vec::new(),
             glyph_upload_shadow: Vec::new(),
             image_upload_shadow: Vec::new(),
+            path_upload_shadow: Vec::new(),
             ortho_upload_shadow: Vec::new(),
             pipes,
             batch: Batch::new(),

@@ -465,9 +465,25 @@ pub(crate) fn create_pipelines(
 
     let mip_pipeline = snapshot_pipelines(device, target_format, &glyph_layout, cache);
 
+    // Paths reuse the rect shader and vertex layout: the geometry arrives as
+    // CPU-tessellated triangles in the path buffer, and blending is the
+    // premultiplied over every other content draw uses.
+    let path_pipeline = rect_pipeline(
+        build,
+        &rect_shader,
+        &ortho_layout,
+        target_format,
+        RectPipe {
+            label: "riode-wgpu-path-pipeline",
+            pipe_label: "riode-wgpu-path-pipe-layout",
+            blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+        },
+    );
+
     Pipelines {
         rect_replace_pipeline,
         rect_tint_pipeline,
+        path_pipeline,
         ortho_layout,
         blit_layout,
         blit_pipeline,

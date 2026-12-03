@@ -18,7 +18,7 @@ mod upload;
 
 mod imports {
     pub(super) use crate::cache::{
-        chunk_key, chunk_translation, CachedChunk, ChunkBases, ChunkCache,
+        chunk_key, chunk_translation, CachedChunk, ChunkBases, ChunkCache, ChunkVerts,
     };
     pub(super) use crate::command::{Batch, ChunkResources, LayerKey};
     pub(super) use crate::context::WgpuContext;
@@ -63,6 +63,7 @@ pub struct WgpuRenderer {
     rect_upload_shadow: Vec<u8>,
     glyph_upload_shadow: Vec<u8>,
     image_upload_shadow: Vec<u8>,
+    path_upload_shadow: Vec<u8>,
     ortho_upload_shadow: Vec<u8>,
     blit_bg: wgpu::BindGroup,
     pub(crate) images: ImageCache,

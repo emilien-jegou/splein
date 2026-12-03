@@ -6,15 +6,20 @@ mod imports {
     pub(super) use crate::image::ImageGpu;
     pub(super) use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
     pub(super) use riode::foundation::{Color, LayerPaint, Point, ResolvedRect, Transform};
+    pub(super) use riode::foundation::path::{fill_triangles, stroke_triangles};
     pub(super) use riode::scene::command::SceneCommand;
     pub(super) use riode::scene::{
         quantize_quarter, PlacedClip, PlacedGlyphs, PlacedImage, PlacedLayer, PlacedMaterial,
-        SceneSink,
+        PlacedPath, SceneSink,
     };
     pub(super) use riode::scene::glyph_shadow::GlyphShadow;
 }
 
 use self::imports::*;
+
+#[path = "batch_tests.rs"]
+#[cfg(test)]
+mod batch_tests;
 
 mod batch;
 mod draw;
@@ -48,6 +53,15 @@ pub(crate) enum Op {
         /// The node's own box: the shape geometry resolved against it.
         content: ResolvedRect,
         paint: LayerPaint,
+        scissor: Option<ResolvedRect>,
+    },
+    /// One tessellated vector path: CPU ear-clip fill plus stroke ribbon,
+    /// already transformed to device px, drawn with the alpha-blended rect
+    /// pipeline (same vertex layout and shader as the base quads; the path's
+    /// geometry arrives as triangles, not a quad).
+    Path {
+        start: u32,
+        count: u32,
         scissor: Option<ResolvedRect>,
     },
     /// `after_children` overlay stamped in the current pass.
