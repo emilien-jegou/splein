@@ -1,152 +1,255 @@
-# Proposed: portal as a DSL primitive
+# Proposed: portal in the DSL — a user-level showcase
 
-Status: proposal, not implemented. Companion to `html-gap.md` ("Portals / teleport — absent").
+Status: proposal, not implemented. Companion to `html-gap.md` ("Portals /
+teleport — absent"). This document is about *using* portals, not building
+them; the implementation notes live at the bottom.
 
-## The ask
+## The idea
 
-A portal renders a subtree at a different place in the scene tree than where it
-was written, keeping the reactive scope of where it was written:
+A portal renders children somewhere else in the scene tree, while the code
+that wrote them stays where it is. You declare an anchor — an ordinary
+element — and everything portaled to it becomes its children for layout,
+painting, and events.
 
 ```rust
-let portal_ref = PortalRef::new(runtime);
+// The anchor: a plain group with a ref.
+let tooltip_anchor = PortalRef::new(cx.runtime());
 
-// somewhere in the tree — the anchor, an ordinary group:
-<g ref={portal_ref} />
+view! {
+    <g ref={tooltip_anchor} />
+}
+```
 
-// elsewhere — imperative, e.g. inside an effect, like appendChild in React:
-portal_ref.mount(element! { <text>"hello"</text> });
+Two ways to put content into it.
 
-// or declarative:
-<portal on={portal_ref}>
+**Declarative** — render the content where it is authored, let the portal
+place it:
+
+```rust
+<portal on={tooltip_anchor}>
     <text>"Consumed the ref"</text>
 </portal>
 ```
 
-## What the code has today
-
-**`ElementRef` is read-only by design.** `riode-core/src/dsl/element_ref.rs`
-is a pull handle for geometry: `node: Rc<Cell<Option<NodeId>>>`, `bind()` and
-`node_id()` are `pub(crate)`, and the only reads are `rect`/`position`/`size`/
-`child_rects` off the geometry snapshot. Its doc comment states the contract
-explicitly: *"reading geometry should not be able to schedule a frame."*
-There is no mutation API and none is meant to exist on this type.
-
-**Binding already works for any element.** The `ref={...}` attribute lowers to
-`bind_ref` (`macros/src/primitives/attr.rs:8`), and each element implements it
-(e.g. `GroupElement::bind_ref`, `riode-elements/src/group/mod.rs:874`, storing
-into `SurfaceProps::element_ref`). The reconciler calls `ElementRef::bind`
-once the node id exists.
-
-**Reconciliation is per-parent, from the arena.** `reconcile_children`
-(`riode-core/src/dsl/reconcile_children.rs:74`) reads the arena's *current*
-children of `parent`, diffs them against the declared `Vec<Element>` (keyed
-diff in `diff.rs`), and applies reuse/create/remove. `TreeArena::set_children`
-(`tree/arena.rs:384`) is the only way child lists change. There is no
-reparenting primitive and no way for reconciliation to target a parent other
-than the syntactic one.
-
-**Cleanup is tree-walk based.** `dsl/cleanup.rs::purge_node` removes a node
-and its subtree; children of a portaled subtree really live under the target,
-so removal follows the real tree — that part works for free.
-
-**Component tags lower to idents.** A `<portal>` tag resolves to a `portal`
-item in scope (`macros/src/engine/component_arms.rs:131` formats the tag as an
-ident), so a portal component needs no macro changes — only a type named
-`portal` (or `Portal`) exported from the facade.
-
-## Why naive `ElementRef::append` is wrong
-
-The tempting v0 — expose `node_id()` and let an effect push nodes into
-`arena.set_children(target, ...)` — breaks against reconciliation:
-
-1. The next `reconcile_children` run for the target's *declared* children
-   reads the arena, sees the intruder node as an unkeyed old child, and either
-   reuses it for a declared child (wrong identity, state bleed) or removes it
-   (the portaled content vanishes on the next reactive tick of the host).
-2. Nothing marks the target dirty, so the frame may not even re-layout.
-3. It bypasses keys, presence enter/exit, and `purge_node` bookkeeping.
-
-The rule that falls out: **a portal must mount through `reconcile_children`,
-never around it.** An imperative `mount()` should enqueue a reconcile job
-targeted at the portal's node — the same path declarative children take — not
-mutate the arena directly.
-
-## Proposal
-
-### 1. A second handle type, not a fattened `ElementRef`
-
-`ElementRef` keeps its read-only contract. Add `PortalRef` in
-`riode-core/src/dsl/` (or `element_ref.rs`'s sibling):
+**Imperative** — mount content from code, the way you append children to a
+ref in React. This is the escape hatch for content that exists only in an
+effect, a gesture handler, or an async task:
 
 ```rust
-pub struct PortalRef {
-    node: Rc<Cell<Option<NodeId>>>,          // same binding shape as ElementRef
-    runtime: Rc<RefCell<ReactiveRuntime>>,
-    pending: Rc<RefCell<Vec<Element>>>,      // mounts before the target binds
+portal_anchor.mount(view! {
+    <text>"hello"</text>
+});
+portal_anchor.unmount();
+```
+
+Everything below is what that buys you in real components.
+
+---
+
+## 1. Tooltip that escapes its clipping parents
+
+Tooltips are the classic portal task: the trigger sits inside scroll views
+and clipped containers, and the tooltip must paint above all of it, sized to
+its own text.
+
+```rust
+fn button_with_tooltip(cx: &Cx, label: Signal<String>) -> impl IntoElement {
+    let tip = PortalRef::new(cx.runtime());
+    let hover = use_signal(cx, false);
+
+    view! {
+        <g
+            on:enter={move |_| hover.set(true)}
+            on:leave={move |_| hover.set(false)}
+        >
+            <text s={14.0}>{label}</text>
+            <portal on={tip} when={hover}>
+                // positioned relative to the anchor, painted with it
+                <text s={12.0} y={24.0}>"Click to save"</text>
+            </portal>
+        </g>
+    }
 }
 ```
 
-- Bound by the reconciler through the same `ref=` plumbing. Make the `ref`
-  attribute accept both handles — either `bind_ref` takes a small
-  `RefTarget` enum, or a parallel `portal=` attribute lowers to `bind_portal`.
-  Preferring the enum keeps the user-facing syntax exactly `<g ref={portal_ref}>`.
-- `mount(&self, element: Element)` / `unmount(&self)` push into `pending` and
-  request a drain; the frame drain (where reconciliation already runs,
-  alongside the focus-request drain that resolves queued `ElementRef`s —
-  precedent for "handle resolved later" lives in `element_ref.rs`'s doc) calls
-  `reconcile_children(target, pending.take())`.
-- Ordering: the anchor may unbind/rebind to a new `NodeId` (keyed reuse moves
-  nodes; keys are stable across `set_children`). The portal must resolve the
-  target **at drain time**, not cache the `NodeId` at mount time.
+The tooltip participates in the anchor's coordinate space (`y={24.0}` puts it
+just below the trigger) but is laid out to its own text size — it never
+stretches the button, and it paints with the anchor's z-order rather than
+inside whatever scroll view the button happens to live in.
 
-### 2. `<portal on={ref}>` as a component with a parent override
+## 2. Dropdown menu from a select
 
-A `portal` component whose `reconcile` does not create a boxed child of its
-own. It:
+The menu opens "from" the field but must not be clipped by the field's box,
+and the field must not resize to fit the menu.
 
-1. Resolves `on` to the target `NodeId` (deferred if unbound — register
-   pending children on the `PortalRef`, same as the imperative path).
-2. Calls `reconcile_children(target_node, children)` instead of reconciling
-   children under its own node.
-3. On removal, its cleanup reconciles the target with `[]` (or removes only
-   its own keyed children), so `purge_node` of the portal site doesn't strand
-   content under the target.
+```rust
+fn select(cx: &Cx, options: Readable<Vec<String>>, value: Signal<String>) -> impl IntoElement {
+    let menu = PortalRef::new(cx.runtime());
+    let open = use_signal(cx, false);
 
-The portal node itself should stay in the tree as a zero-extent marker (or not
-exist at all); v0 can render nothing where it is written.
+    view! {
+        <g class="select-field">
+            <text>{move || value.get()}</text>
+            <text>"▾"</text>
 
-### 3. Semantics to pin down (and the recommendations)
+            <portal on={menu} when={open}>
+                <g class="select-menu" y={32.0} w={220.0}>
+                    <for each={options} let(option) {
+                        <text
+                            on:click={move |_| { value.set(option.clone()); open.set(false); }}
+                        >{option.clone()}</text>
+                    </for>
+                </g>
+            </portal>
+        </g>
+    }
+}
+```
 
-| Question | Recommendation |
+The menu's clicks land on the real tree under the anchor, so the field's
+`on:leave` doesn't fight the menu: the pointer travelling from field to menu
+crosses the anchor's subtree, not a sibling popup layer.
+
+## 3. Toast host: one anchor, many producers
+
+Any component can raise a toast without the toast host knowing who produced
+it. The host declares one anchor; producers mount into it from wherever they
+are.
+
+```rust
+// In the shell, once:
+let toasts = PortalRef::new(cx.runtime());
+
+view! {
+    <g class="toast-host" x={24.0} y={900.0} />
+}
+
+// Anywhere else — a task, an effect, a network callback:
+fn push_toast(toasts: &PortalRef, message: String) {
+    toasts.mount(view! {
+        <g class="toast" enter="fade+slide-up" exit="fade" key={message.clone()}>
+            <text>{message}</text>
+        </g>
+    });
+}
+```
+
+`mount` composes: successive mounts append to the anchor, keyed diff keeps
+the existing toasts alive, and `exit=` still animates them out because the
+nodes really live under the anchor.
+
+## 4. Modal that lives above the app, declared inside a feature
+
+A settings panel deep inside a feature tree needs a scrim over the whole
+window. Without a portal the feature must render the modal at the root and
+thread open/close signals through every layer; with a portal the feature
+keeps its own state.
+
+```rust
+fn danger_zone(cx: &Cx) -> impl IntoElement {
+    let modal = PortalRef::new(cx.runtime());
+    let confirming = use_signal(cx, false);
+
+    view! {
+        <g>
+            <text on:click={move |_| confirming.set(true)}>"Delete account…"</text>
+
+            <portal on={modal} when={confirming}>
+                <g class="scrim" on:click={move |_| confirming.set(false)}>
+                    <g class="dialog">
+                        <text>"Really delete?"</text>
+                        <text on:click={do_delete}>"Yes"</text>
+                    </g>
+                </g>
+            </portal>
+        </g>
+    }
+}
+```
+
+`confirming` never leaves this function. The scrim's hit area covers the
+window because its parent for layout and events is the anchor at the root.
+
+## 5. Drag ghost
+
+While dragging, the dragged row follows the pointer above everything. The
+ghost is created by the gesture, lives for the gesture, dies with it.
+
+```rust
+let ghost = PortalRef::new(cx.runtime());
+let pos = use_signal(cx, Point::ZERO);
+
+view! {
+    <g
+        on:drag={move |d: DragInfo| {
+            pos.set(d.position);
+            if d.started { ghost.mount(view! { <row_preview/> }); }
+            if d.ended   { ghost.unmount(); }
+        }}
+    >
+        // …the real list…
+    </g>
+    <portal on={ghost}>
+        <g x={move || pos.get().x} y={move || pos.get().y} opacity={0.85}>
+            <row_preview/>
+        </g>
+    </portal>
+}
+```
+
+The imperative and declarative halves meet on the same ref: the gesture
+mounts the ghost, the `<portal>` gives it a home above the list, the signal
+moves it.
+
+## 6. Notification badge on a dock icon
+
+The dock icon is rendered by the shell; the badge count belongs to the app's
+state. Portal the badge to the icon instead of exposing icon internals.
+
+```rust
+// Shell:
+let badge_anchor = PortalRef::new(cx.runtime());
+view! { <icon name="mail" ref={badge_anchor} /> }
+
+// App feature:
+view! {
+    <portal on={badge_anchor} when={move || unread.get() > 0}>
+        <g class="badge">
+            <text s={10.0}>{move || format!("{}", unread.get())}</text>
+        </g>
+    </portal>
+}
+```
+
+---
+
+## What portal does and does not do
+
+| | |
 |---|---|
-| Does the anchor `<g>` size to portaled children? | Yes, v0: they are real children, so layout is the target's. Document it; a `capture`/pass-through mode (children laid out but excluded from the anchor's sizing) is a later addition. |
-| Event routing | Hits follow the real tree, so events go to the portal target's subtree and bubble through the *target's* ancestors. This matches DOM portals; document it, since it surprises people who expect authoring-order bubbling. |
-| Target unmounts first | `Arena::remove_with` / registry cleanup must drop the portal binding; `is_valid` guards at drain time. A portaled subtree whose anchor dies is removed (React drops the portal content too). |
-| Two portals on one ref | Last mount wins per keyed child; keyed diff already dedupes. |
-| Presence/exit animation | Works unchanged — exit runs live on the real nodes under the target. |
-| Styling context | Inherited style flows through the *real* tree, so portaled content inherits from the anchor's ancestors, not the authoring site. This is the biggest semantic difference from React context and must be called out in docs. |
+| Layout | Portaled children are the anchor's children: they position in the anchor's coordinate space and size the anchor. Give the anchor an explicit size if it must not grow. |
+| Painting | Portaled content paints with the anchor's layer/z-order — above clipped ancestors of the authoring site. |
+| Events | Hits follow the real tree: they bubble through the anchor's ancestors, not the authoring site's. |
+| Inherited style | Flows from the anchor's ancestors, not the authoring site's. A portal inside a `opacity={0.5}` container does not dim its content. |
+| Reactivity | Unchanged: props, signals, effects run in the scope where the content is written. |
+| Lifetime | The anchor dying removes portaled content; `<portal when={false}>` unmounts (with exit animations) like any conditional. |
 
-### 4. Suggested landing order
+Rules of thumb: use `<portal>` when the content is *declared with* the
+feature that owns it (tooltips, modals, badges); use `ref.mount()` when the
+content is *produced by* code that has no render site (tasks, gestures,
+callbacks). If you find yourself portaling to an anchor that also declares
+children of its own, give the anchor a dedicated childless group instead —
+portals compose best with empty anchors.
 
-1. `PortalRef` + imperative `mount`/`unmount` through a drain-time
-   `reconcile_children` (no macro changes; testable from Rust directly).
-2. `ref=` accepting `PortalRef` (RefTarget enum in the `bind_ref` lowering).
-3. The `<portal on={...}>` component (pure `riode-facade`/elements work; the
-   macro already lowers the tag).
-4. Update `html-gap.md:132` once landed.
+## Implementation sketch (for the implementer, not the user)
 
-## Evaluation against the code — verdict
-
-- The ask is implementable without touching the reconciler's diff logic: the
-  portal is a *client* of `reconcile_children`, not a change to it.
-- The one real prerequisite is drain-time resolution of the target handle;
-  the reactive runtime already has the pattern (queued focus requests
-  resolving through `ElementRef::node_id`).
-- The main risk is the imperative path racing declarative children of the
-  anchor: if the anchor also declares children, portal mounts and declared
-  children both call `reconcile_children(target, ...)` and will diff against
-  each other. Recommendation: v0 restricts portals to anchors with **no
-  declared children** (assert in the drain), and lifts that restriction later
-  by partitioning the target's children into a dedicated portal slot
-  (e.g. a synthetic child container under the anchor, which also solves the
-  sizing question).
+`ElementRef` stays read-only by design (`element_ref.rs`: geometry pull
+handle, `bind()`/`node_id()` are `pub(crate)`); portals need a sibling
+`PortalRef` bound through the same `ref=` lowering (`primitives/attr.rs:8`
+maps `ref` → `bind_ref`). Mounts must go *through* `reconcile_children`
+(`reconcile_children.rs:74`) at drain time — never raw `TreeArena::set_children`
+(`tree/arena.rs:384`), or the next keyed diff of the anchor's declared
+children will reuse or delete the portaled nodes. `<portal>` lowers to an
+ident (`component_arms.rs:131`), so it is a plain component with a parent
+override, no macro changes. V0 constraint: anchors declare no children of
+their own (assert in the drain).
