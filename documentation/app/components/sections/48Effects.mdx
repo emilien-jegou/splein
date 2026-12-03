@@ -1,0 +1,70 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `view! {
+    // A frosted panel: the backdrop is blurred behind the surface.
+    <g
+        w={280} h={120} rounded={12}
+        fill="#FFFFFF14"
+        backdrop_blur={12}
+        p={16}
+    >
+        <text color="#FFFFFF">Frosted</text>
+    </g>
+}`
+
+<SectionShell
+  number="48"
+  title="Effects"
+  description="Filters and backdrop effects — the composite-stage grammar for blurring, saturating, and tinting what has already been painted."
+  code={code}
+>
+</SectionShell>
+
+### The filter grammar
+
+`filter=` takes a comma-chained list of filter functions, the same grammar as CSS
+`filter`:
+
+```rust
+view! {
+    <g filter="grayscale" />
+    <g filter="saturate 0.5, hue-rotate 90deg" />
+    <g filter="brightness 1.2, contrast 0.9, invert" />
+}
+```
+
+Filters apply to everything the element paints — its surface, its children, its
+shadow — as one composite pass. The filter functions are `saturate`, `grayscale`,
+`brightness`, `contrast`, `invert`, and `hue-rotate <deg>`.
+
+For programmatic use (animating a filter, building one from data), filters are
+values too, and compose with `ColorMatrix`:
+
+```rust
+view! {
+    <g filter={ColorMatrix::saturate(0.5)} />
+}
+```
+
+### When glass pays
+
+The backdrop variants (`backdrop_blur` and friends) read what is painted *behind*
+the element and re-composite it through the effect. That is a full-screen read per
+affected element, so:
+
+- use it on chrome that sits over changing content (panels over a canvas, headers
+  over scrolling lists);
+- do not put it on long flat lists of cards — one backdrop per card multiplies the
+  read cost by the card count. Frost the container once instead.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `filter=` | the CSS `filter` property — same function grammar |
+| `backdrop_blur` | `backdrop-filter: blur(...)` |
+| the composite pass | the browser's own filter compositing |
+
+The one that bites: **filters are not inherited and do not cascade** — a filter on
+a parent is a paint effect on the finished composite, so a child cannot "un-blur"
+itself. Nest a sibling, not a child, if you need content outside the effect.

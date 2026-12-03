@@ -45,6 +45,7 @@ import QueryStore from "./44QueryStore.mdx";
 import Router from "./45Router.mdx";
 import IntlUtil from "./46IntlUtil.mdx";
 import SystemToolkits from "./47SystemToolkits.mdx";
+import Effects from "./48Effects.mdx";
 
 export type Section = {
   id: string;
@@ -101,6 +102,7 @@ export const SECTIONS: Record<string, Section> = {
   router: { id: "router", title: "Routing", Component: Router },
   intl: { id: "intl", title: "Time & locale", Component: IntlUtil },
   "system-toolkits": { id: "system-toolkits", title: "System toolkits", Component: SystemToolkits },
+  effects: { id: "effects", title: "Effects", Component: Effects },
 };
 
 /** The site map: sidebar groups and their page contents, in order. */
@@ -202,6 +204,7 @@ export const TOPICS: {
       { slug: "router", section: "router", blurb: "Routes as Rust enums." },
       { slug: "intl", section: "intl", blurb: "Translations and locale time." },
       { slug: "system-toolkits", section: "system-toolkits", blurb: "DBus daemons as hooks." },
+      { slug: "effects", section: "effects", blurb: "Filters and backdrop effects." },
     ],
   },
 ];
