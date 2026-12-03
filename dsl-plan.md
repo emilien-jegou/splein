@@ -3484,7 +3484,7 @@ cursor, then presence and scroll — everything else is sugar over those.**
 | **A5** `Scrub::Smooth` | GSAP `scrub: <seconds>` shape; `scrub_with(handle, progress, Scrub::Smooth(secs))` | P3 | LANDED |
 | **A6** Variants / named states | `VariantMachine` + `use_variants` — named timelines, one active; base props are the resting state | P3 | LANDED |
 | **A7** Drag snap/inertia | `DragValue` behavior + `use_drag_value` — 1:1 drag, hand-off release coast, snap lattice | P3 | LANDED |
-| **A8** Reorder (`on:reorder`) | §3.7; mine Motion's reorder tests before designing | P3 | parked |
+| **A8** Reorder (`on:reorder`) | `ReorderState` — the demo's algorithm extracted; rows keep their own FLIP follow | P3 | LANDED |
 | **A9** MorphSVG / DrawSVG / MotionPath | §9.7; behind a first-class vector element | P3 | parked |
 | **A10** Filter chains (`filter=`) | §9.6; ships when a second member exists | P3 | parked |
 
