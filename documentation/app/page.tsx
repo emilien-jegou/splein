@@ -1,77 +1,35 @@
-import ViewMacro from "./components/sections/01ViewMacro.mdx";
-import Group from "./components/sections/02Group.mdx";
-import Text from "./components/sections/03Text.mdx";
-import MarginPadding from "./components/sections/04MarginPadding.mdx";
-import FillStrokeRadius from "./components/sections/05FillStrokeRadius.mdx";
-import Anchors from "./components/sections/06Anchors.mdx";
-import Alignment from "./components/sections/07Alignment.mdx";
-import Scroll from "./components/sections/08Scroll.mdx";
-import Signals from "./components/sections/09Signals.mdx";
-import Transitions from "./components/sections/10Transitions.mdx";
-import Transform from "./components/sections/11Transform.mdx";
-import Opacity from "./components/sections/12Opacity.mdx";
-import Playback from "./components/sections/13Playback.mdx";
-import Springs from "./components/sections/14Springs.mdx";
-import PressFeedback from "./components/sections/15PressFeedback.mdx";
-import DragReorder from "./components/sections/16DragReorder.mdx";
-import FrameClock from "./components/sections/17FrameClock.mdx";
-import Shadows from "./components/sections/18Shadows.mdx";
-import TextLayout from "./components/sections/19TextLayout.mdx";
-import TextWrap from "./components/sections/20TextWrap.mdx";
-import AutoGrid from "./components/sections/21AutoGrid.mdx";
-import SelectableText from "./components/sections/22SelectableText.mdx";
-import VectorGraphic from "./components/sections/23VectorGraphic.mdx";
-import Overlay from "./components/sections/24Overlay.mdx";
-import Context from "./components/sections/25Context.mdx";
-import HitTest from "./components/sections/26HitTest.mdx";
-import LightEnvironment from "./components/sections/27LightEnvironment.mdx";
-import AppExtension from "./components/sections/28AppExtension.mdx";
-import HeadlessEngine from "./components/sections/29HeadlessEngine.mdx";
-import HotReload from "./components/sections/30HotReload.mdx";
-import KeyedFor from "./components/sections/31KeyedFor.mdx";
-import ElementRef from "./components/sections/32ElementRef.mdx";
-import DynamicProp from "./components/sections/33DynamicProp.mdx";
-import Visible from "./components/sections/34Visible.mdx";
-import FontFamily from "./components/sections/35FontFamily.mdx";
+import Link from "next/link";
+import { TOPICS } from "./sections";
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-white">
-      <ViewMacro />
-      <Group />
-      <Text />
-      <MarginPadding />
-      <FillStrokeRadius />
-      <Anchors />
-      <Alignment />
-      <Scroll />
-      <Signals />
-      <Transitions />
-      <Transform />
-      <Opacity />
-      <Playback />
-      <Springs />
-      <PressFeedback />
-      <DragReorder />
-      <FrameClock />
-      <Shadows />
-      <TextLayout />
-      <TextWrap />
-      <AutoGrid />
-      <SelectableText />
-      <VectorGraphic />
-      <Overlay />
-      <Context />
-      <HitTest />
-      <LightEnvironment />
-      <AppExtension />
-      <HeadlessEngine />
-      <HotReload />
-      <KeyedFor />
-      <ElementRef />
-      <DynamicProp />
-      <Visible />
-      <FontFamily />
+    <main className="min-h-screen bg-white p-16 max-w-5xl mx-auto">
+      <h1 className="text-4xl font-semibold mb-3">riode</h1>
+      <p className="text-lg text-neutral-500 mb-12 max-w-2xl">
+        A retained-tree UI engine: its own layout solver, its own renderer, no DOM
+        and no cascade. Screens are Rust; the tags look like JSX and the props
+        look like Tailwind.
+      </p>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {TOPICS.map(({ group, topics }) => (
+          <div key={group} className="border border-neutral-200 rounded-xl p-5">
+            <div className="text-sm font-semibold mb-3">{group}</div>
+            <ul className="space-y-2">
+              {topics.map(({ slug, section, blurb }) => (
+                <li key={slug}>
+                  <Link
+                    href={`/docs/${slug}`}
+                    className="block text-sm text-neutral-600 hover:text-neutral-900"
+                  >
+                    <span className="font-medium">{section}</span>
+                    <span className="block text-xs text-neutral-400">{blurb}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
     </main>
   );
 }
