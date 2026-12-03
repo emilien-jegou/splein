@@ -241,3 +241,7 @@ mod triangulate_tests;
 #[cfg(test)]
 #[path = "feature_tests.rs"]
 mod feature_tests;
+
+#[cfg(test)]
+#[path = "stress_probe.rs"]
+mod stress_probe;

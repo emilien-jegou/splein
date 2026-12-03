@@ -12,6 +12,10 @@ use riode_toolkit_common::{use_runtime, Shared};
 
 use crate::scope::Scope;
 
+#[path = "store_drain.rs"]
+mod store_drain;
+use store_drain::drain;
+
 /// One scope's storage.
 ///
 /// Writes are coalesced per key and land through a temp file plus rename, so a
@@ -138,7 +142,7 @@ impl Storage {
 }
 
 /// A monotonic counter, so every drain in this process gets its own temp names.
-fn drain_stamp() -> u64 {
+pub(super) fn drain_stamp() -> u64 {
     use std::cell::Cell;
     thread_local! {
         static NEXT: Cell<u64> = const { Cell::new(0) };
@@ -189,61 +193,6 @@ fn decode(stem: &str) -> Option<String> {
         bytes.push(u8::from_str_radix(text, 16).ok()?);
     }
     String::from_utf8(bytes).ok()
-}
-
-/// Writes everything queued into `dir`, atomically per key.
-///
-/// The temp file is written outside the locks (the slow part); the publish —
-/// or the drop, when the key was removed in the meantime — happens under the
-/// removal mutex, so a concurrent [`Storage::remove`] cannot be reordered
-/// around a rename: either the tombstone lands first and the drain skips, or
-/// the rename lands first and the remove's unlink deletes the file.
-fn drain(
-    pending: &Arc<Mutex<HashMap<String, Vec<u8>>>>,
-    removed: &Arc<Mutex<HashSet<String>>>,
-    dir: &std::path::Path,
-    id: u64,
-) -> usize {
-    let queued = {
-        let Ok(mut pending) = pending.lock() else {
-            return 0;
-        };
-        if pending.is_empty() {
-            return 0;
-        }
-        std::mem::take(&mut *pending)
-    };
-    let count = queued.len();
-    let stamp = drain_stamp();
-    for (key, bytes) in queued {
-        let name = file_name(&key);
-        // Unique per storage, per process and per drain: two runtimes or two
-        // shells sharing a directory would otherwise write the same temp file,
-        // and the loser's rename would publish a half-written one. The stamp
-        // is thread-local, so it disambiguates only one storage's own drains —
-        // the storage id does the rest.
-        let temp = dir.join(format!(".{name}.{id}.{}.{}.tmp", std::process::id(), stamp));
-        if std::fs::write(&temp, &bytes).is_err() {
-            continue;
-        }
-        let deleted = {
-            let Ok(mut removed) = removed.lock() else {
-                continue;
-            };
-            // Under the lock: publish or drop, atomically against `remove`.
-            if removed.contains(&key) {
-                removed.remove(&key);
-                true
-            } else {
-                std::fs::rename(&temp, dir.join(&name)).ok();
-                false
-            }
-        };
-        if deleted {
-            std::fs::remove_file(&temp).ok();
-        }
-    }
-    count
 }
 
 /// Every scope's storage on one runtime.
@@ -337,5 +286,15 @@ mod tests {
         let first = Storage::open(dir.clone(), Scope::Session);
         let second = Storage::open(dir, Scope::Session);
         assert_ne!(first.id, second.id, "temp files must not collide");
+    }
+}
+
+/// The final synchronous drain: the flusher thread's arc-count check races
+/// any write that lands in its last 40 ms window — a write made between its
+/// drain and its exit would never reach the disk. Draining here (after which
+/// no writer can exist) closes that window.
+impl Drop for Storage {
+    fn drop(&mut self) {
+        drain(&self.pending, &self.removed, &self.dir, self.id);
     }
 }

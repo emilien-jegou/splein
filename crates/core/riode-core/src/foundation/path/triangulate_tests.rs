@@ -162,3 +162,13 @@ fn a_corner_joint_closes_the_outer_wedge() {
     assert!(covered(&tris, [10.95, 10.95]), "the mitre tip is the square corner");
     assert!(!covered(&tris, [11.5, 11.5]), "nothing paints beyond the mitre tip");
 }
+
+#[test]
+fn a_clockwise_corner_joins_the_same_way() {
+    // The mirror of the square test: right turns must fill their outer
+    // wedge too, or a reversed polyline sprouts notches.
+    let cw = PathData::parse("M 0 10 L 10 10 L 10 0 L 0 0 Z").expect("cw square");
+    let tris = stroke_triangles(&cw, 0.1, 2.0);
+    assert!(covered(&tris, [-0.6, 9.4]), "the outer wedge of a right turn is filled");
+    assert!(!covered(&tris, [11.5, 11.5]), "nothing paints beyond the mitre tip");
+}
