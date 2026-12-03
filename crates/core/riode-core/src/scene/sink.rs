@@ -75,6 +75,18 @@ pub struct PlacedImage<'a> {
     pub tint: Color,
 }
 
+/// A vector path, fully placed: local segments, the node's box, fill and
+/// optional stroke, under the chunk's transform.
+#[derive(Clone, Debug)]
+pub struct PlacedPath<'a> {
+    pub rect: ResolvedRect,
+    pub path: &'a Arc<crate::foundation::path::PathData>,
+    pub fill: Color,
+    pub stroke: Option<&'a crate::foundation::path::PathStroke>,
+    pub transform: Transform,
+}
+
+
 /// A material chain stamped as one direct draw, fully placed.
 ///
 /// Emitted when the chain needs no isolation (`LayerPaint::requires_isolation`
@@ -131,6 +143,7 @@ pub struct SinkDiagnostics {
 static IGNORED_GLYPH_RUNS: AtomicU64 = AtomicU64::new(0);
 static IGNORED_IMAGE: AtomicU64 = AtomicU64::new(0);
 static IGNORED_MATERIAL: AtomicU64 = AtomicU64::new(0);
+static IGNORED_PATHS: AtomicU64 = AtomicU64::new(0);
 
 /// Snapshot of the cumulative ignored-primitive counters.
 pub fn sink_ignored_counts() -> SinkDiagnostics {
@@ -159,6 +172,13 @@ pub trait SceneSink {
     fn image(&mut self, _i: &PlacedImage) {
         static WARNED: AtomicBool = AtomicBool::new(false);
         warn_ignored("image", &WARNED, &IGNORED_IMAGE);
+    }
+    /// Paints a placed vector path. The default warns once and skips, like
+    /// glyphs: an engine without a path stage degrades visibly rather than
+    /// painting a box in its place.
+    fn path(&mut self, _p: &PlacedPath) {
+        static WARNED: AtomicBool = AtomicBool::new(false);
+        warn_ignored("path", &WARNED, &IGNORED_PATHS);
     }
     /// Stamps a placed material chain as one direct draw.
     fn material(&mut self, _m: &PlacedMaterial) {
@@ -241,6 +261,20 @@ pub fn lower_chunk(commands: &[SceneCommand], base: &Transform, sink: &mut impl 
                     },
                     shadow: shadow.as_ref(),
                 })
+            }
+            SceneCommand::DrawPath {
+                rect,
+                path,
+                fill,
+                stroke,
+            } => {
+                sink.path(&PlacedPath {
+                    rect: *rect,
+                    path,
+                    fill: *fill,
+                    stroke: stroke.as_ref(),
+                    transform: stack.transform(),
+                });
             }
             SceneCommand::DrawImage { rect, image, tint } => sink.image(&PlacedImage {
                 rect: *rect,

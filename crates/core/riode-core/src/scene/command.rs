@@ -67,6 +67,17 @@ pub enum SceneCommand {
         extent: ResolvedRect,
         paint: LayerPaint,
     },
+    /// A vector path, in the node's local coordinates, painted as a fill
+    /// and an optional stroke. The path rides behind an `Arc` like a glyph
+    /// run: immutable, shared by identity. The engines rasterize it; one
+    /// that has no path stage yet falls back to the sink's
+    /// ignore-with-warning default, like glyphs.
+    DrawPath {
+        rect: ResolvedRect,
+        path: Arc<crate::foundation::path::PathData>,
+        fill: Color,
+        stroke: Option<crate::foundation::path::PathStroke>,
+    },
     /// `after_children` overlay stamped directly after inline children.
     DrawAfterChildren {
         rect: ResolvedRect,
@@ -170,6 +181,20 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 // Two tints of one image are two different pixels, so the hash has to tell them
                 // apart or a re-tint would reuse the frame the untinted one encoded.
                 color_bits(tint).hash(&mut h);
+            }
+            SceneCommand::DrawPath {
+                rect,
+                path,
+                fill,
+                stroke,
+            } => {
+                16u8.hash(&mut h);
+                rect_bits(rect).hash(&mut h);
+                // Allocation identity, exactly like the run: a changed path
+                // is always a new allocation.
+                (Arc::as_ptr(path) as usize).hash(&mut h);
+                color_bits(fill).hash(&mut h);
+                stroke.as_ref().map(|s| (s.width.to_bits(), color_bits(&s.color))).hash(&mut h);
             }
             SceneCommand::DrawGlyphs { origin, run, color, shadow } => {
                 14u8.hash(&mut h);

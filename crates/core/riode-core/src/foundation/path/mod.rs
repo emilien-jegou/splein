@@ -31,6 +31,15 @@ pub enum Segment {
     Close,
 }
 
+/// A path's stroke: width in logical px, centred on the outline, in one
+/// colour. No dash pattern yet — DrawSVG's reveal animates coverage, not
+/// dashing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PathStroke {
+    pub width: f32,
+    pub color: crate::foundation::color::Color,
+}
+
 /// Parsed vector path: segments in absolute coordinates.
 ///
 /// Clones are cheap to make expensive-to-regret decisions safe: an

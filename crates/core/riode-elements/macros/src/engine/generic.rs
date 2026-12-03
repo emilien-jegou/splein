@@ -31,7 +31,7 @@ fn is_text_named_prop(key: &str) -> bool {
 }
 
 fn is_builtin_element(tag: &str) -> bool {
-    matches!(tag, "g" | "group" | "text" | "img" | "image" | "svg")
+    matches!(tag, "g" | "group" | "text" | "img" | "image" | "svg" | "vec")
 }
 
 fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn::Result<()> {

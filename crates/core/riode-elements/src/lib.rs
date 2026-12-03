@@ -21,6 +21,7 @@ pub mod group;
 pub mod image;
 pub mod scroll;
 pub mod svg;
+pub mod vector;
 pub mod text;
 
 pub use gesture::{use_gesture, Drag};
@@ -28,4 +29,5 @@ pub use group as g;
 pub use __riode_g_props as g_props;
 pub use group::{group, GroupElement};
 pub use image as img;
+pub use vector as vec;
 pub use text::text;
