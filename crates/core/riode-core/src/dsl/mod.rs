@@ -75,6 +75,9 @@ mod flip_scale_tests;
 
 #[path = "variant_tests.rs"]
 mod variant_tests;
+
+#[path = "reorder_tests.rs"]
+mod reorder_tests;
 pub mod group_def;
 pub mod leaf;
 pub mod leaf_def;
@@ -87,6 +90,7 @@ pub mod prop;
 pub mod props_when;
 pub mod reconcile_children;
 pub mod reconciler;
+pub mod reorder;
 pub mod surface;
 pub mod variant;
 pub mod view_prop;
