@@ -91,18 +91,6 @@ impl WgpuRenderer {
                 grew,
             );
         }
-        if !self.batch.path_verts.is_empty() {
-            let grew = self
-                .buffers
-                .ensure_path_cap(&self.gpu.device, self.batch.path_verts.len() as u64);
-            uploaded += write_dirty_bytes(
-                &self.gpu.queue,
-                &self.buffers.path_buf,
-                &mut self.path_upload_shadow,
-                bytemuck::cast_slice(&self.batch.path_verts),
-                grew,
-            );
-        }
         if !self.batch.image_verts.is_empty() {
             let grew = self
                 .buffers
