@@ -21,6 +21,41 @@ pub fn Card(@hovered: bool) -> impl IntoElement {
   code={code}
 >
 
+### What makes a framework good
+
+There are four things that make a good framework:
+
+- **Flexibility** — verbosity, composability, freedom, being "unopinionated",
+  expressiveness. The framework must get out of the way when you know what you
+  want, and compose when you do not.
+- **Familiarity** — can a developer adopt it easily? Documentation, cognitive
+  load, how much of what they already know survives the jump.
+- **Its ecosystem** — what can the framework actually do? The integrations, the
+  things outside the framework itself. This is the one most Rust GUI projects
+  skip.
+- **Capability** — portability, performance, capacity. The floor, not the
+  selling point.
+
+Most frameworks compete on the fourth and lose on the second and third. riode is
+built in that order: flexible first, familiar second (the tags look like JSX, the
+props look like Tailwind), capable as a baseline.
+
+### The ecosystem is the framework
+
+A UI framework is not only the framework — it is the ecosystem around it, and
+that is the strength of riode. The toolkit family is the proof: one crate per
+concern, from [`query`](/docs/libs-query) to [`router`](/docs/libs-router) to
+[`dbus`](/docs/libs-dbus) — twenty-four of them, each exposing hooks that
+degrade gracefully when the backing service is absent instead of taking your app
+down. They are guidelines, not laws: nothing is enforced, everything is
+swappable, and every crate is built with the same one rule — nothing blocking
+the render.
+
+The same contract extends to *your* code. The section below on custom props is
+not a curiosity; it is the ecosystem design: riode provides guideline-shaped
+building blocks and the freedom to grow your own, with strong typing kept the
+whole way.
+
 I have been coding in web frameworks for over five years. I know their behavior
 in depth — what is good, what is bad, where React's model falls short and where
 signal-based rendering wins. But more importantly, I know **library UX**, and how
