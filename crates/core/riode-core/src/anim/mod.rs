@@ -58,7 +58,7 @@
 
 mod imports {
     pub(super) use crate::reactive::{
-        Computed, Effect, Prop, ReactiveRuntime, Signal, Ticker, use_transition,
+        Computed, Effect, Prop, Readable, ReactiveRuntime, Signal, Ticker, use_transition,
     };
     pub(super) use crate::reactive::hooks::current_scope;
     #[cfg(test)]
@@ -76,6 +76,7 @@ pub mod ease;
 pub mod gate;
 pub mod position;
 pub mod spring;
+pub mod scrub;
 pub mod stagger;
 pub mod timeline;
 mod timeline_state;
@@ -95,6 +96,7 @@ pub use spring::{Spring, SpringState};
 pub use stagger::{Stagger, StaggerFrom};
 pub use track::{RectTrack, RectVector, ScalarTrack};
 pub use timeline::TimelineHandle;
+pub use scrub::{Scrub, scrub_with};
 pub use timeline_seq::{animate, animate_with, scrub, timeline};
 pub use transition::{ControllerHandle, PlayState, Repeat, Transition};
 pub use tween::{Millis, Tween};

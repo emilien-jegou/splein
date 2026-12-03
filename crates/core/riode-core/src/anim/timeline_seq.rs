@@ -211,14 +211,9 @@ pub fn animate_with(
 /// keeps it only for the build; hold it in a remembered slot to outlive one).
 pub fn scrub(
     handle: TimelineHandle,
-    progress: impl crate::reactive::Readable<f32> + 'static,
+    progress: impl Readable<f32> + 'static,
 ) -> Effect {
-    handle.pause();
-    // An effect tracks the progress read and re-seeks on every change. No
-    // hook scope needed: the effect subscribes to whatever `progress` reads.
-    Effect::new(handle.runtime(), move || {
-        handle.seek(progress.read().clamp(0.0, 1.0));
-    })
+    super::scrub::scrub_with(handle, progress, super::scrub::Scrub::Direct)
 }
 
 #[cfg(test)]
