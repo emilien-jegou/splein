@@ -156,85 +156,56 @@ export const SECTIONS: Record<string, Section> = {
 };
 
 /** The site map: sidebar groups and their page contents, in order. */
-export const TOPICS: {
-  group: string;
-  topics: { slug: string; section: string; blurb: string }[];
-}[] = [
+export const TOPICS: { group: string; topics: { slug: string; section: string; blurb: string }[] }[] = [
   {
-    group: "Start here",
+    group: "Get started",
     topics: [
-      {
-        slug: "getting-started",
-        section: "view-macro",
-        blurb: "view!, components, signals, and the first screen end to end.",
-      },
+      { slug: "getting-started", section: "getting-started", blurb: "Install, scaffold, run." },
     ],
   },
   {
-    group: "Layout",
+    group: "Basics",
     topics: [
       { slug: "group", section: "group", blurb: "The container: flow, size, spacing." },
       { slug: "margin-padding", section: "margin-padding", blurb: "One shorthand family." },
       { slug: "alignment", section: "alignment", blurb: "justify, items, place." },
       { slug: "anchors", section: "anchors", blurb: "absolute and fixed positioning." },
-      { slug: "auto-grid", section: "auto-grid", blurb: "Galleries that reflow by themselves." },
-      { slug: "scroll", section: "scroll", blurb: "Clipped, scrolling regions." },
-    ],
-  },
-  {
-    group: "Text",
-    topics: [
       { slug: "text", section: "text", blurb: "Runs: size, weight, colour." },
       { slug: "text-layout", section: "text-layout", blurb: "Wrapping, line height, alignment." },
-      { slug: "text-wrap", section: "text-wrap", blurb: "Word vs character wrap." },
-      { slug: "selectable-text", section: "selectable-text", blurb: "Selection and the caret." },
-      { slug: "font-family", section: "font-family", blurb: "Fonts and variable axes." },
       { slug: "fonts", section: "fonts", blurb: "Loading faces, switching, features." },
-    ],
-  },
-  {
-    group: "Styling",
-    topics: [
       { slug: "fill-stroke-radius", section: "fill-stroke-radius", blurb: "Paint on the shape." },
       { slug: "shadows", section: "shadows", blurb: "One shadow grammar." },
-      { slug: "opacity", section: "opacity", blurb: "Whole-subtree fades." },
-    ],
-  },
-  {
-    group: "Motion",
-    topics: [
-      { slug: "transitions", section: "transitions", blurb: "Changes that animate." },
-      { slug: "springs", section: "springs", blurb: "Spring physics." },
-      { slug: "playback", section: "playback", blurb: "Timelines and scrubbing." },
-      { slug: "transform", section: "transform", blurb: "Paint-only movement." },
-      { slug: "frame-clock", section: "frame-clock", blurb: "Frame-rate-independent time." },
-    ],
-  },
-  {
-    group: "State & interaction",
-    topics: [
+      { slug: "scroll", section: "scroll", blurb: "Clipped, scrolling regions." },
       { slug: "signals", section: "signals", blurb: "State as a Copy handle." },
-      { slug: "dynamic-prop", section: "dynamic-prop", blurb: "Props from signals." },
       { slug: "control-flow", section: "control-flow", blurb: "if, for, match." },
       { slug: "keyed-for", section: "keyed-for", blurb: "Lists that keep state." },
-      { slug: "context", section: "context", blurb: "Shared values down the tree." },
-      { slug: "element-ref", section: "element-ref", blurb: "Reading what layout did." },
+      { slug: "components", section: "components", blurb: "Defining your own components." },
       { slug: "visible", section: "visible", blurb: "Hide without reflow." },
       { slug: "press-feedback", section: "press-feedback", blurb: "Hover and press states." },
       { slug: "hit-test", section: "hit-test", blurb: "Pointer events and bubbling." },
-      { slug: "drag-reorder", section: "drag-reorder", blurb: "Drags and reordering." },
     ],
   },
   {
     group: "Advanced",
     topics: [
       { slug: "overlay", section: "overlay", blurb: "z-order without reflow." },
-      { slug: "light-environment", section: "light-environment", blurb: "The glass pipeline's input." },
+      { slug: "effects", section: "effects", blurb: "Filters and backdrop effects." },
       { slug: "vector-graphic", section: "vector-graphic", blurb: "Paths as first-class elements." },
-      { slug: "app-extension", section: "app-extension", blurb: "Per-frame work outside the view." },
+      { slug: "dynamic-prop", section: "dynamic-prop", blurb: "Props from signals." },
+      { slug: "element-ref", section: "element-ref", blurb: "Reading what layout did." },
+      { slug: "context", section: "context", blurb: "Shared values down the tree." },
+      { slug: "drag-reorder", section: "drag-reorder", blurb: "Drags and reordering." },
+      { slug: "focus", section: "focus", blurb: "Keyboard input and focus order." },
+      { slug: "performance", section: "performance", blurb: "Invalidation, frame budget, costs." },
+      { slug: "transitions", section: "transitions", blurb: "Changes that animate." },
+      { slug: "springs", section: "springs", blurb: "Spring physics." },
+      { slug: "playback", section: "playback", blurb: "Timelines and scrubbing." },
+      { slug: "transform", section: "transform", blurb: "Paint-only movement." },
+      { slug: "frame-clock", section: "frame-clock", blurb: "Frame-rate-independent time." },
       { slug: "headless-engine", section: "headless-engine", blurb: "The engine without a window." },
       { slug: "hot-reload", section: "hot-reload", blurb: "Save, see it." },
-      { slug: "components", section: "components", blurb: "Defining your own components." },
+      { slug: "app-extension", section: "app-extension", blurb: "Per-frame work outside the view." },
+      { slug: "light-environment", section: "light-environment", blurb: "The glass pipeline's input." },
     ],
   },
   {
@@ -252,9 +223,8 @@ export const TOPICS: {
       { slug: "toolkits", section: "toolkits", blurb: "The family and its one rule." },
       { slug: "query-store", section: "query-store", blurb: "Async data and persistence." },
       { slug: "router", section: "router", blurb: "Routes as Rust enums." },
-      { slug: "intl", section: "intl", blurb: "Translations and locale time." },
+      { slug: "intl", section: "intl", blurb: "Time & locale." },
       { slug: "system-toolkits", section: "system-toolkits", blurb: "DBus daemons as hooks." },
-      { slug: "effects", section: "effects", blurb: "Filters and backdrop effects." },
     ],
   },
   {
@@ -284,7 +254,7 @@ export const TOPICS: {
       { slug: "libs-system", section: "libs-system", blurb: "system toolkit." },
       { slug: "libs-tray", section: "libs-tray", blurb: "tray toolkit." },
       { slug: "libs-util", section: "libs-util", blurb: "util toolkit." },
-      { slug: "libs-xdg", section: "libs-xdg", blurb: "xdg toolkit." }
+      { slug: "libs-xdg", section: "libs-xdg", blurb: "xdg toolkit." },
     ],
   },
 ];

@@ -1,0 +1,55 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `// The rule: invalidate small, read once.
+// Signals are the unit of invalidation — scope them as tight as the data.
+let volume = use_signal(0.8);          // changes at drag rate
+let muted  = use_signal(false);        // changes rarely
+
+view! {
+    <g>
+        <VolumeKnob value={volume} />   // re-lays out only this subtree
+        <MuteIcon muted={muted} />
+    </g>
+}`
+
+<SectionShell
+  number="50"
+  title="Performance"
+  description="What a signal write costs, what a retarget costs, and where the real frame budget goes."
+  code={code}
+>
+</SectionShell>
+
+The engine re-runs work only where a dependency changed, so the model to keep in
+your head is **who reads what**:
+
+- A signal write invalidates exactly the reads registered against it. A prop that
+  reads a signal re-evaluates; a subtree that reads nothing does not re-run.
+- Layout reads flow downward: changing a size invalidates the parent chain's
+  layout solves, not the whole window. Keep big static subtrees as siblings of
+  fast-changing ones, not children.
+- Paint is cheaper than layout: prefer opacity and transform (paint-only) to
+  re-solve triggers when animating.
+
+### The three usual costs
+
+1. **Per-frame signal writes.** A signal written every frame re-runs every read
+   every frame. If the consumer is a single prop, that is fine; if it is a large
+   subtree's `fit` measurement, it is not.
+2. **Deep `fill`/`fit` chains.** Each fit link couples two measures; a window of
+   nested fit groups re-solves as one unit. Bound them with explicit sizes at the
+   edges.
+3. **Backdrop effects.** `backdrop_blur` reads the composited frame. One per
+   panel is free; one per list row is not.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| signal-scoped invalidation | fine-grained reactivity (solid-js), not VDOM diffing |
+| the `fit` re-solve | layout thrashing from interleaved reads/writes |
+| `backdrop_blur` cost | the same cost as CSS `backdrop-filter` |
+
+The one that bites: **a signal read inside a closure you never call still counts
+as a read at registration time** — check what a component subscribes to, not just
+what it renders.

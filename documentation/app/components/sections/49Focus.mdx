@@ -1,0 +1,42 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode_toolkit_input::*;` 
+
+<SectionShell
+  number="49"
+  title="Keyboard & Focus"
+  description="Focus order, key bindings, and chord handling — the keyboard half of an app, over one controller and one keymap."
+  code={code}
+>
+</SectionShell>
+
+The input crate (imported as `riode_toolkit_input`) exposes one controller and one
+keymap, both ambient per runtime:
+
+- **`use_input()`** returns the app's `InputController`: focus queries
+  (`focused()`, `is_focused()`), focus movement (`focus_next()`), and the
+  `focus`/`blur` entry points.
+- **`Keymap`** is the table of chords to actions. A `Binding` carries its chord
+  sequence, its action handler, and the policies that decide whether it applies:
+  a `when` condition, `allow_repeat`, `capture`, and an optional scope.
+
+```rust
+// Bind Ctrl+S to a save action, gated on a condition.
+keymap.bind("ctrl+s", |cx| save());
+```
+
+Scopes gate whole groups of bindings: a scope id that is not on the stack simply
+matches nothing, so a modal can disable the editor bindings beneath it without
+unbinding anything. Sequences support chords (`ctrl+s`) and multi-press sequences;
+`allow_repeat` controls whether held keys refire, and defaults to off.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `use_input()` controller | a global `keydown` listener + focus manager |
+| `Keymap` bindings | a hotkey library (react-hotkeys-hook) |
+| scope gating | conditional hotkeys by route/modal state |
+
+The one that bites: **bindings match by scope stack, not by focus** — a binding
+fires even when no element is focused, unless your scope policy says otherwise.
