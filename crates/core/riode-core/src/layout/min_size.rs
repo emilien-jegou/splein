@@ -45,14 +45,12 @@ fn measure_min_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {
         p.min_content(&style, axis)
     });
     let content_floor = min.unwrap_or_else(|| min_group_size(arena, id, axis));
-    let declared_floor = match match axis {
-        Direction::Horizontal => style.width,
-        Direction::Vertical => style.height,
-    } {
-        crate::foundation::Size::Fixed(value) if value.is_finite() => value.max(0.0) + pad,
-        _ => 0.0,
-    };
-    (content_floor + pad).max(declared_floor)
+    // A declared `Fixed` size is the flex BASIS, not the floor: the
+    // `min-*: auto` floor is the content minimum, so a fixed-width box can
+    // still give way to a shrinking line (its own `min-*` prop raises the
+    // floor explicitly). Counting the declared width as the floor made
+    // every fixed box unshrinkable and left overflow undistributed.
+    content_floor + pad
 }
 
 fn min_group_size(arena: &mut TreeArena, id: NodeId, axis: Direction) -> f32 {

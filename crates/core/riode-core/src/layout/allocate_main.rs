@@ -123,6 +123,7 @@ fn distribute_shrink(
     let mut sizes: SmallVec<[f32; 8]> = desired.iter().copied().collect();
     let total_des: f32 = desired.iter().sum();
     let mut overflow = (total_des - avail).max(0.0);
+    eprintln!("DBG distribute_shrink overflow={overflow} shrinks={shrinks:?} floors={floors:?}");
 
     for _ in 0..8 {
         if overflow <= 0.001 {

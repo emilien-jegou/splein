@@ -134,13 +134,15 @@ impl TimelineHandle {
         Rc::clone(&self.runtime)
     }
 
-    /// The cursor as a fraction of the total.
+    /// The cursor as a fraction of the total, clamped to it: a finished
+    /// timeline reads 1.0 exactly, not the accumulation error the float walk
+    /// leaves on the cursor.
     pub fn progress(&self) -> f32 {
         let state = self.state.borrow();
         if state.total <= 0.0 {
             0.0
         } else {
-            state.cursor / state.total
+            state.cursor.min(state.total) / state.total
         }
     }
 

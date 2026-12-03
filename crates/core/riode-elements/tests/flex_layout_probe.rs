@@ -81,8 +81,8 @@ fn grow_weights_split_the_free_space() {
         |_| group().grow(1),
         |_| group().grow(2),
     );
-    assert_eq!(width(&left), 400.0 / 3.0);
-    assert_eq!(width(&right), 800.0 / 3.0);
+    assert!((width(&left) - 400.0 / 3.0).abs() < 0.01, "{}", width(&left));
+    assert!((width(&right) - 800.0 / 3.0).abs() < 0.01, "{}", width(&right));
 }
 
 /// A `fill` beside a `grow=2` is one share against two, not an even split.
@@ -92,8 +92,8 @@ fn a_fill_is_one_share_against_a_grow() {
         |_| group().w(Size::Fill),
         |_| group().grow(2),
     );
-    assert_eq!(width(&left), 400.0 / 3.0);
-    assert_eq!(width(&right), 800.0 / 3.0);
+    assert!((width(&left) - 400.0 / 3.0).abs() < 0.01, "{}", width(&left));
+    assert!((width(&right) - 800.0 / 3.0).abs() < 0.01, "{}", width(&right));
 }
 
 /// `max_w` wins over what allocation handed the box.

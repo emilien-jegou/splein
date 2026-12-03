@@ -158,11 +158,18 @@ impl Clock {
             // it: replaying a stall would take longer than real time and never catch up.
             self.accumulated = 0.0;
         }
-        let requested_step = self.step_requests > 0 && timed_steps < MAX_STEPS_PER_FRAME;
+        if timed_steps > 0 {
+            // The frame already advanced the clock: a step request is
+            // subsumed by it, not stacked on top. Doubling a running
+            // animation's frame rate is not what a step request means.
+            self.step_requests = 0;
+            return (timed_steps, FIXED_STEP_SECS);
+        }
+        let requested_step = self.step_requests > 0;
         if requested_step {
             self.step_requests -= 1;
         }
-        let steps = timed_steps + u32::from(requested_step);
+        let steps = u32::from(requested_step);
         self.simulated += steps as f32 * FIXED_STEP_SECS;
         (steps, FIXED_STEP_SECS)
     }
