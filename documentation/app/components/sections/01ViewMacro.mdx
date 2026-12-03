@@ -1,33 +1,78 @@
 import SectionShell from "../layout/SectionShell"
-import ViewMacroDemo from "../demos/ViewMacroDemo"
 
 export const code = `use riode::prelude::*;
 
 #[component]
 pub fn CounterButton() -> impl IntoElement {
     let count = use_signal(0);
-    let label = count.map(|c| format!("Count: {c}"));
 
     view! {
-        <Group
-            direction="horizontal"
-            radius={4.0}
-            padding={12.0}
-            fill="#2563eb"
-            on:click={|_| count.update(|c| *c += 1)}
-        >
-            <Text size={14.0} weight={600u16} color={Color::WHITE}>
-                {label}
-            </Text>
-        </Group>
+        <g col gap={8} p={16} rounded={12} fill="#1C1C22"
+           on:click={count.increment}>
+            <text s={13} color="#9CA3AF">"Clicks"</text>
+            <text s={28} weight={700} color="#FFFFFF">{count.map(|n| n.to_string())}</text>
+        </g>
     }
 }`
 
 <SectionShell
-      number="01"
-      title="view! Macro"
-      description="The fundamental building block of every Aurora component. Declarative RSX syntax with typed props."
+  number="01"
+  title="view! Macro"
+  description="Every screen is Rust. view! lowers a JSX-shaped tree into typed elements; a component is a function that runs once per mount and returns it."
   code={code}
 >
-  <ViewMacroDemo />
+
+`view!` is the whole UI vocabulary. Tags are lowercase (`g`, `text`); props are plain
+Rust expressions, so a `{...}` block can hold anything — a signal handle, a derived
+value, a computation.
+
+```rust
+use riode::prelude::*;
+
+#[component]
+pub fn CounterButton() -> impl IntoElement {
+    let count = use_signal(0);
+
+    view! {
+        <g col gap={8} p={16} rounded={12} fill="#1C1C22"
+           on:click={count.increment}>
+            <text s={13} color="#9CA3AF">"Clicks"</text>
+            <text s={28} weight={700} color="#FFFFFF">{count.map(|n| n.to_string())}</text>
+        </g>
+    }
+}
+```
+
+What the shape gives you:
+
+- **Tags resolve by plain name** — `g` for a container, `text` for a label. No import
+  table to maintain; adding a tag to the schema makes it available everywhere.
+- **Props are typed at compile time.** `w={400}` and `w="fill"` both compile; a typo
+  like `w=fill` (unquoted) is a compile error, not a silent runtime default.
+- **A component body runs once per mount.** Local variables are constants; the things
+  that change live in signals, and the view re-runs the parts that read them.
+
+The first-screen skeleton, end to end:
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    let count = use_signal(0);
+    view! {
+        <g w="fill" h="fill" col gap={12} p={24} fill="#101014">
+            <text s={20} weight={700} color="#FFFFFF">"Riode"</text>
+            <g row gap={8} align_v="center">
+                <g rounded={10} p={10} fill="#1C1C22" on:click={count.increment}>
+                    <text s={13} color="#E4E4E7">"Click me"</text>
+                </g>
+                <text s={13} color="#9CA3AF">{count.map(|n| format!("{n} clicks"))}</text>
+            </g>
+        </g>
+    }
+}
+
+fn main() {
+    App::config().title("Riode").size(900, 600).run(Page);
+}
+```
 </SectionShell>

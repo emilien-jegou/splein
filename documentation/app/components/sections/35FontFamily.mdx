@@ -1,23 +1,20 @@
 import SectionShell from "../layout/SectionShell"
 import FontFamilyDemo from "../demos/FontFamilyDemo"
 
-export const code = `// Register at startup
-cli.font("Inter", include_bytes!("../assets/inter-var.ttf"))
-    .run(move || build_ui());
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    // register a font; the family name is what the text props ask for
+    let _font = include_font("assets/inter-var.ttf");
 
-// Use in any Text
-view! {
-    <Text
-        font_family="Inter"
-        size={15.0}
-        color={0xE2E8F0}
-    >"Custom font"</Text>
+    view! {
+        <text s={15} family="Inter">"Variable weight, any axis."</text>
+    }
 }`
 
 <SectionShell
-      number="35"
-      title="Font Family"
-      description="Custom font loading with font_family. Register fonts at startup, reference by name in any Text component."
+  number="35"
+  title="Font Family"
+  description="Fonts are registered once and selected by family name; variable axes are plain props."
   code={code}
 >
   <FontFamilyDemo />

@@ -2,25 +2,21 @@ import SectionShell from "../layout/SectionShell"
 import TextDemo from "../demos/TextDemo"
 
 export const code = `view! {
-    <Group direction="vertical" width="fill" gap={8.0}>
-        <Text
-            selectable={true}
-            size={16.0}
-            line_height={20.0}
-            color={Color::WHITE}
-        >"Hello you"</Text>
-        <Text
-            size={12.0}
-            weight={700u16}
-            color={Color::BLACK}
-        >"Bold label"</Text>
-    </Group>
+    <g col gap={6}>
+        <text s={28} weight={700} color="#FFFFFF">"Display"</text>
+        <text s={15} color="#9CA3AF">
+            "Body text. Nothing inherits, so every run states its own size."
+        </text>
+        <text s={12} italic color="#6B7280">
+            "Italic, tracked, any OpenType variation you ask for."
+        </text>
+    </g>
 }`
 
 <SectionShell
-      number="03"
-      title="Text"
-      description="Text rendering with size, weight, color, line height, and selectable. The primary content primitive."
+  number="03"
+  title="Text"
+  description="A text run: size, weight, colour, style. Every run states its own look — there is no inheritance."
   code={code}
 >
   <TextDemo />

@@ -2,22 +2,16 @@ import SectionShell from "../layout/SectionShell"
 import LightEnvironmentDemo from "../demos/LightEnvironmentDemo"
 
 export const code = `view! {
-    <Group
-        light={LightEnvironment::from_angles(270.0, 45.0)}
-        width={110.0}
-        height={110.0}
-        radius={8.0}
-        fill={Color::WHITE}
-        shadow={12.0}
-    >
-        <Text size={12.0} color={0x483050}>"light az 270"</Text>
-    </Group>
+    // glass paints the environment it sits over: a light source feeds it
+    <g light={Light::environment(LightEnvironment::day())}>
+        <g rounded={16} w={220} h={120} fill="#FFFFFF" />
+    </g>
 }`
 
 <SectionShell
-      number="27"
-      title="Light Environment"
-      description="Physical lighting with LightEnvironment::from_angles. Controls shadow direction and falloff for elevation shadows."
+  number="27"
+  title="Light Environment"
+  description="The glass pipeline reads a light environment: one declaration feeds every glass surface in the subtree."
   code={code}
 >
   <LightEnvironmentDemo />

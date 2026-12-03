@@ -1,25 +1,18 @@
 import SectionShell from "../layout/SectionShell"
 import VectorGraphicDemo from "../demos/VectorGraphicDemo"
 
-export const code = `let logo_graphic = VectorGraphic::from_str(DVD_SVG_RAW)
-    .expect("Valid SVG");
-
-view! {
-    <Group
-        width={LOGO_W}
-        height={LOGO_H}
-        overlay={true}
-        z_index={100}
-        fill={color_sig}
-    >
-        {svg(logo_graphic)}
-    </Group>
+export const code = `view! {
+    // a first-class vector: fill, stroke, dash, morph — all in the DSL
+    <vec d="M 0 20 C 10 0 30 0 40 20 Z" fill="#2563eb" />
+    <vec d="M 0 0 L 40 0 L 40 40 L 0 40 Z M 12 28 L 28 28 L 28 12 L 12 12 Z"
+         fill="#E4E4E7"
+         stroke={PathStroke::new(2.0, Color::hex(0x336133)).dashed(&[4.0, 2.0])} />
 }`
 
 <SectionShell
-      number="23"
-      title="Vector Graphic"
-      description="SVG rendering with VectorGraphic::from_str. Anti-aliased vector graphics via TinySkia or Vello."
+  number="23"
+  title="Vector Paths"
+  description="SVG path data as a first-class element: fills honour the winding rules, strokes mitre, dashes animate."
   code={code}
 >
   <VectorGraphicDemo />

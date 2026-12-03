@@ -1,30 +1,22 @@
 import SectionShell from "../layout/SectionShell"
 import ScrollDemo from "../demos/ScrollDemo"
 
-export const code = `let sc = use_scroll(0.0);
-
-view! {
-    <ScrollView
-        width={Size::fill()}
-        height={Size::fill()}
-        handle={sc}
-    >
-        {scroll_content}
-    </ScrollView>
-}
-
-// Virtualized: only visible rows mounted
-<VirtualScrollView
-    len={100_000usize}
-    row_height={36.0}
-    handle={handle}
-    row={vrow}
-/>`
+export const code = `view! {
+    <g w={280} h={400} col>
+        <scrollable w="fill" h="fill">
+            <g col gap={8} p={12}>
+                {(0..40).map(|i| {
+                    view! { <text s={13}>{format!("row {i}")}</text> }
+                })}
+            </g>
+        </scrollable>
+    </g>
+}`
 
 <SectionShell
-      number="08"
-      title="Scroll"
-      description="ScrollView and VirtualScrollView with use_scroll, scroll_offset, and scroll_by. Supports 100k+ row virtualization."
+  number="08"
+  title="Scroll"
+  description="A scrollable region clips its content and scrolls it. Scroll policy (limits, overscroll, velocity) is declared on the box."
   code={code}
 >
   <ScrollDemo />

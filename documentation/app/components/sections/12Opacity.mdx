@@ -1,26 +1,17 @@
 import SectionShell from "../layout/SectionShell"
 import OpacityDemo from "../demos/OpacityDemo"
 
-export const code = `let opacity = Transition::ease(180.ms(), Ease::OutCubic)
-    .on(is_open.map(move |open| {
-        if open { 1.0 } else { 0.0 }
-    }));
-
-view! {
-    <Group
-        direction="vertical"
-        width="fill"
-        height="fill"
-        opacity={opacity}
-    >
-        <Text size={13.0} color={BODY}>{copy}</Text>
-    </Group>
+export const code = `view! {
+    // opacity applies to the whole subtree
+    <g opacity={0.5}>
+        <text>"half-faded"</text>
+    </g>
 }`
 
 <SectionShell
-      number="12"
-      title="Opacity"
-      description="Compositor opacity override. Animates without re-running layout — paint-only invalidation."
+  number="12"
+  title="Opacity"
+  description="Fades a whole subtree at once. Composes with transitions for enter/exit."
   code={code}
 >
   <OpacityDemo />

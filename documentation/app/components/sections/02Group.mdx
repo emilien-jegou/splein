@@ -1,32 +1,54 @@
 import SectionShell from "../layout/SectionShell"
-import GroupDemo from "../demos/GroupDemo"
 
 export const code = `view! {
-    <Group
-        direction="vertical"
-        width="fill"
-        height="fill"
-        fill={Color::WHITE}
-        alignment="center"
-        distribution="center"
-    >
-        <Group
-            direction="horizontal"
-            width={500.0}
-            height={204.0}
-            fill={0x336133}
-            gap={16.0}
-        >
-            <Text size={16.0} color={Color::WHITE}>"Hello"</Text>
-        </Group>
-    </Group>
+    <g w="fill" h="fill" col gap={16} p={24} fill="#101014">
+        // children sit in a COLUMN (col). Default is a row.
+        <g row gap={8} align_v="center">
+            <text s={13} color="#FFFFFF">"Sidebar"</text>
+        </g>
+        <g w="fill" h="fill" rounded={16} fill="#1C1C22">
+            // a nested container takes the rest of the space
+        </g>
+    </g>
 }`
 
 <SectionShell
-      number="02"
-      title="Group"
-      description="The core layout container. Stacks children vertically or horizontally with direction, width, height, and fill."
+  number="02"
+  title="Group"
+  description="The layout container. Children stack in a row by default; col stacks them. w/h/gap/pad shape the box; fill paints it."
   code={code}
 >
-  <GroupDemo />
+
+`<g>` is the only container you need. It stacks children in a **row** by default —
+write `col` for a column — and its props are the flex vocabulary.
+
+| Prop | Meaning |
+| :--- | :--- |
+| `w`, `h` | a number (`400`), a string (`"fill"`, `"fit"`), or `clamp(280, "fill", 600)` |
+| `col`, `row` | the flow direction of the children |
+| `gap`, `gap_x`, `gap_y` | spacing between children (physical axes, not flow axes) |
+| `p`, `px`, `py`, `pt`… | padding, same shorthand family as margins |
+| `justify`, `items` | main-axis distribution, cross-axis alignment |
+| `place` | the `place-content` shorthand over both axes |
+
+```rust
+view! {
+    <g w="fill" h="fill" col gap={16} p={24} fill="#101014">
+        // children sit in a COLUMN (col). Default is a row.
+        <g row gap={8} align_v="center">
+            <text s={13} color="#FFFFFF">"Sidebar"</text>
+        </g>
+        <g w="fill" h="fill" rounded={16} fill="#1C1C22">
+            // a nested container takes the rest of the space
+        </g>
+    </g>
+}
+```
+
+**Boxes are `fit` by default** — a container is exactly as big as its content, so a
+page root states `w="fill" h="fill"` to take the window. `"fill"` splits the parent's
+free space by weight; `grow={2}` doubles a box's share beside a `fill`.
+
+**Nothing is inherited.** Every `<text>` restates its `s`, `weight` and `color`; there
+is no cascade and no stylesheet. Tokens are plain Rust values (see Context, §25).
 </SectionShell>

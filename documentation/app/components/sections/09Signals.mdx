@@ -1,24 +1,32 @@
 import SectionShell from "../layout/SectionShell"
 import SignalsDemo from "../demos/SignalsDemo"
 
-export const code = `let count = use_signal(0);
-let label = count.map(|c| format!("Count: {c}"));
+export const code = `#[component]
+pub fn Counter() -> impl IntoElement {
+    let count = use_signal(0);
 
-// computed! with automatic dependency tracking
-let active = computed!(move || {
-    if pressed.get() { down.get() } else { up.get() }
-});
+    // A derived value stays live: when count changes, the view re-runs.
+    let label = count.map(|n| format!("{n} items"));
 
-view! {
-    <Group on:click={|_| count.update(|c| *c += 1)}>
-        <Text size={14.0}>{label}</Text>
-    </Group>
+    view! {
+        <g col gap={8}>
+            <text s={15}>{label}</text>
+            <g row gap={8}>
+                <g p={8} rounded={6} fill="#1C1C22" on:click={count.increment}>
+                    <text>"+1"</text>
+                </g>
+                <g p={8} rounded={6} fill="#1C1C22" on:click={count.decrement}>
+                    <text>"-1"</text>
+                </g>
+            </g>
+        </g>
+    }
 }`
 
 <SectionShell
-      number="09"
-      title="Signals"
-      description="Reactive state with use_signal, Computed, computed!, and .map(). Automatic dependency tracking drives updates."
+  number="09"
+  title="Signals"
+  description="State is a Copy handle. Derived values re-run the parts of the view that read them; nothing else re-renders."
   code={code}
 >
   <SignalsDemo />

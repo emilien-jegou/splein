@@ -1,25 +1,17 @@
 import SectionShell from "../layout/SectionShell"
 import DynamicPropDemo from "../demos/DynamicPropDemo"
 
-export const code = `let thumb_x = computed(move || {
-    let frac = ((value.get() - min) / (max - min)).clamp(0.0, 1.0);
-    frac * (TRACK_W - THUMB_W)
-});
-
-view! {
-    <Group
-        width={THUMB_W}
-        height={20.0}
-        radius={7.0}
-        fill={0x483050}
-        x={thumb_x}
-    />
+export const code = `view! {
+    // a closure prop re-evaluates when the values it reads change
+    <g fill={computed(move || if dark.get() { 0x101014 } else { 0xFFFFFF })} />
+    // two signals, one prop
+    <g fill={Signal::combine(dark, accent)} />
 }`
 
 <SectionShell
-      number="33"
-      title="Prop"
-      description="Prop<T> and computed() for reactive property values. Values update automatically when signals change."
+  number="33"
+  title="Dynamic Props"
+  description="A prop can be a value, a signal, or a closure over signals — the binding updates when the reads change, and nothing else re-runs."
   code={code}
 >
   <DynamicPropDemo />

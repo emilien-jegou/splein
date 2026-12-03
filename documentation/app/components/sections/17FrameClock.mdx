@@ -1,24 +1,23 @@
 import SectionShell from "../layout/SectionShell"
 import FrameClockDemo from "../demos/FrameClockDemo"
 
-export const code = `let time = use_frame_clock();
-let travel = time.map(|t| {
-    ((t as f32) * SWEEP_HZ).sin() * TRAVEL
-});
+export const code = `#[component]
+pub fn Clock() -> impl IntoElement {
+    // Frames drive time; the clock banks whole quanta, so a slow frame
+    // costs the same animation time as the fast frames around it.
+    let started = use_signal(std::time::Instant::now());
 
-// Periodic toggle
-let outward = use_interval_toggle(STEP_SECS);
-
-// Custom interval
-use_interval(RETARGET_SECS, {
-    let step = step.clone();
-    move || step.update(|n| *n += 1)
-});`
+    view! {
+        <text s={13}>
+            {started.map(|t0| format!("{:.1}s", t0.elapsed().as_secs_f32()))}
+        </text>
+    }
+}`
 
 <SectionShell
-      number="17"
-      title="Frame Clock"
-      description="use_frame_clock for time-driven animation. use_interval and use_interval_toggle for periodic updates."
+  number="17"
+  title="Frame Clock"
+  description="Animation time is banked in whole quanta per frame: frame rate varies, motion does not."
   code={code}
 >
   <FrameClockDemo />

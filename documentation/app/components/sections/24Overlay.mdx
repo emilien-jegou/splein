@@ -2,26 +2,19 @@ import SectionShell from "../layout/SectionShell"
 import OverlayDemo from "../demos/OverlayDemo"
 
 export const code = `view! {
-    <Group
-        width={LOGO_W}
-        height={LOGO_H}
-        overlay={true}
-        z_index={100}
-        anchor={Anchor::TopLeft}
-        fill={color_sig}
-        transform={move || {
-            let (x, y) = pos.get();
-            Transform::from_translation(x, y)
-        }}
-    >
-        {svg(logo_graphic)}
-    </Group>
+    // an overlay box draws above everything else in its layer
+    <g>
+        <text>"underneath"</text>
+        <g layer="overlay" anchor="top_right" m={8}>
+            <text>"always on top"</text>
+        </g>
+    </g>
 }`
 
 <SectionShell
-      number="24"
-      title="Overlay & Z-Index"
-      description="Overlay positioning with overlay={true} and z_index for stacking. Elements paint above normal flow."
+  number="24"
+  title="Overlay"
+  description="z-order without reflow: an overlay paints in a later pass, whatever the tree order says."
   code={code}
 >
   <OverlayDemo />

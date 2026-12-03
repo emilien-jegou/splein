@@ -1,25 +1,19 @@
 import SectionShell from "../layout/SectionShell"
 import AutoGridDemo from "../demos/AutoGridDemo"
 
-export const code = `// AutoGrid is a first-class element backed by
-// dsl::auto_grid::columns_for. Rows are live segments,
-// so narrowing reflows and widening merges without a rebuild.
-// (Rows arrive as a {vec} splice: control nodes compose
-// under <Group>, never as direct component children.)
-view! {
-    <AutoGrid width={width} min_child={150.0} gap={8.0}>
-        {labels
-            .get()
-            .iter()
-            .map(|label| cell(label))
-            .collect::<Vec<_>>()}
-    </AutoGrid>
+export const code = `view! {
+    // auto-fit columns of a fixed width; the count follows the box
+    <g cols="repeat(auto-fit, 180)" gap={12} w="fill">
+        {(0..12).map(|i| {
+            view! { <g h={80} rounded={8} fill="#1C1C22" /> }
+        })}
+    </g>
 }`
 
 <SectionShell
-      number="21"
-      title="Auto Grid"
-      description="First-class AutoGrid element. Chunks children into rows of at least min_child width; reflows live on width change."
+  number="21"
+  title="Auto Grid"
+  description="A gallery that reflows by itself: as many columns as fit, wrapping the rest."
   code={code}
 >
   <AutoGridDemo />

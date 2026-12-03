@@ -1,24 +1,27 @@
 import SectionShell from "../layout/SectionShell"
 import ContextDemo from "../demos/ContextDemo"
 
-export const code = `static STATUS: Context<String> = initContext!();
-static CLIPBOARD: Context<String> = initContext!();
+export const code = `static THEME: Context<Theme> = initContext!();
 
-view! {
-    <Provider grant={STATUS.provide(status)}>
-        <Provider grant={CLIPBOARD.provide(clipboard)}>
-            // ... children
+#[component]
+pub fn App() -> impl IntoElement {
+    view! {
+        <Provider grant={THEME.provide(theme_signal)}>
+            <Content />
         </Provider>
-    </Provider>
+    }
 }
 
-// Consume anywhere in the tree
-<Text size={12.0} color={INK}>{STATUS.get().get()}</Text>`
+#[component]
+pub fn Content() -> impl IntoElement {
+    let theme = use_theme();          // reads the nearest provider
+    view! { <text color={theme.text}>"themed"</text> }
+}`
 
 <SectionShell
-      number="25"
-      title="Context"
-      description="Dependency injection with Context<T> and initContext!. Share state without prop drilling."
+  number="25"
+  title="Context"
+  description="Values that many components share ride a typed context, provided once at the top."
   code={code}
 >
   <ContextDemo />

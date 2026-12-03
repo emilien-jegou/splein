@@ -1,25 +1,15 @@
 import SectionShell from "../layout/SectionShell"
 import ShadowsDemo from "../demos/ShadowsDemo"
 
-export const code = `// Web-like: offset_x, offset_y, blur, spread, color
-Shadow::web_like(3.0, 6.0, 6.0, 0.0,
-    Color::rgba(0.0, 0.0, 0.0, 0.35))
-
-// Layered: stacked drop shadows
-Shadow::layered(Color::rgba(122.0/255.0, 61.0/255.0, 143.0/255.0, 0.15))
-    .drop(8.0, 16.0, 16.0)
-    .drops(&[(0.5,1.0,1.0), (1.0,2.0,2.0), (2.0,4.0,4.0)])
-
-// Physical elevation
-Shadow::elevation(12.0)
-    .spread(spread)
-    .color(tinted)
-    .falloff(FalloffCurve::EaseOut)`
+export const code = `view! {
+    <g rounded={12} fill="#1C1C22" shadow="0 8 24 0 #00000040" />
+    //   offset_x offset_y blur sigma — one string, the CSS shape
+}`
 
 <SectionShell
-      number="18"
-      title="Shadows"
-      description="Shadow::web_like for CSS parity, Shadow::layered for stacked drops, Shadow::elevation for physical lighting."
+  number="18"
+  title="Shadows"
+  description="One shadow grammar: offsets, blur, spread and colour in a single string, riding the shape it declares."
   code={code}
 >
   <ShadowsDemo />

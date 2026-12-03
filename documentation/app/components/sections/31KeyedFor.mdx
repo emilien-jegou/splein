@@ -1,26 +1,19 @@
 import SectionShell from "../layout/SectionShell"
 import KeyedForDemo from "../demos/KeyedForDemo"
 
-export const code = `// Keyed reconciliation with <for key=>: rows are matched by label,
-// so counts follow the label instead of the position.
-view! {
-    <Group
-        direction="vertical"
-        width="fill"
-        height="fill"
-        gap={GAP}
-        ref={list_ref}
-    >
-        <for (i, spec) in items key={.label.clone()}>
-            <Row index={i} spec={spec} />
-        </for>
-    </Group>
+export const code = `view! {
+    // `key` is a stable identity: a reorder keeps each row's state
+    <for each={rows.get()} key={|row| row.id}>
+        {|_index, row| {
+            view! { <text>{row.title}</text> }
+        }}
+    </for>
 }`
 
 <SectionShell
-      number="31"
-      title="Keyed For"
-      description="Keyed reconciliation via <for key=>. Items are matched by key across updates, preserving component state."
+  number="31"
+  title="Keyed Lists"
+  description="for with a key: reorders move state with the item, and unmounted rows drop their subscriptions."
   code={code}
 >
   <KeyedForDemo />

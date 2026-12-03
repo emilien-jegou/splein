@@ -1,27 +1,31 @@
 import SectionShell from "../layout/SectionShell"
 import PlaybackDemo from "../demos/PlaybackDemo"
 
-export const code = `let (slide, control) = use_playback(
-    Transition::ease(SLIDE_SECS, Ease::InOutCubic)
-        .repeat(Repeat::PingPong),
-    0.0,
-    TRAVEL_PX,
-);
+export const code = `#[component]
+pub fn Spinner() -> impl IntoElement {
+    // A timeline: sequenced writes behind one seekable cursor.
+    let (spin, progress, _binding) = cx.enter_keyed("spin", || {
+        let handle = timeline()
+            .at() .rotation(0.0)
+            .to(6.283) .transition(Transition::ease(1.2, Ease::Linear)) .write()
+            .repeat_forever()
+            .call() .play();
+        let progress = use_signal(0.0);
+        let binding = scrub(handle.clone(), progress);
+        (handle, progress, binding)
+    });
 
-view! {
-    <Group
-        x={slide}
-        on:pointer-enter={move |_| control.pause()}
-        on:pointer-leave={move |_| control.resume()}
-    >
-        <Text size={15.0} color={Color::WHITE}>"pause on hover"</Text>
-    </Group>
+    view! {
+        <g transform={Transform::rotated(spin.map(|r| r.get()))}>
+            <text>"⟳"</text>
+        </g>
+    }
 }`
 
 <SectionShell
-      number="13"
-      title="Playback"
-      description="Self-driving animation with use_playback. Supports pause, resume, restart via ControllerHandle."
+  number="13"
+  title="Playback"
+  description="Timelines sequence writes behind one seekable cursor: play, reverse, repeat, scrub to a signal."
   code={code}
 >
   <PlaybackDemo />

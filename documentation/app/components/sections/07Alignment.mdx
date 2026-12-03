@@ -2,23 +2,26 @@ import SectionShell from "../layout/SectionShell"
 import AlignmentDemo from "../demos/AlignmentDemo"
 
 export const code = `view! {
-    <Group
-        direction="horizontal"
-        width="fill"
-        height="fill"
-        alignment="center"
-        distribution="space-between"
-    >
-        <Text size={14.0}>"Left"</Text>
-        <Text size={14.0}>"Center"</Text>
-        <Text size={14.0}>"Right"</Text>
-    </Group>
+    // main-axis distribution + cross-axis alignment
+    <g col gap={8}>
+        <g row justify="space_between" items="center" h={48}>
+            <text>"left"</text>
+            <text>"right"</text>
+        </g>
+        <g row justify="center" items="center" w="fill">
+            <text>"centered both ways"</text>
+        </g>
+        // a one-box placement shorthand
+        <g place="center" w="fill" h={80}>
+            <text>"the only child, centered"</text>
+        </g>
+    </g>
 }`
 
 <SectionShell
-      number="07"
-      title="Alignment & Distribution"
-      description="Control child positioning with alignment (start/center/end) and distribution (start/center/end/space-between)."
+  number="07"
+  title="Alignment"
+  description="justify distributes on the main axis, items aligns the cross axis, place is the single-child shorthand."
   code={code}
 >
   <AlignmentDemo />

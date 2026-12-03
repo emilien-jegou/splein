@@ -1,23 +1,17 @@
 import SectionShell from "../layout/SectionShell"
 import SpringsDemo from "../demos/SpringsDemo"
 
-export const code = `// Custom spring
-const SETTLE: Spring = Spring::new(300.0, 38.0, 1.0);
-
-// Named presets
-Transition::snappy()
-Transition::bouncy()
-Transition::smooth()
-
-// Retargeting: adopts live position + velocity
-let step = use_signal(0u32);
-let target = step.map(|n| if n % 2 == 0 { RIGHT } else { LEFT });
-let x = Transition::snappy().on(target);`
+export const code = `view! {
+    // Presets: snappy (default), bouncy, smooth. Or explicit stiffness/damping.
+    <g transition={Transition::spring(Spring::snappy())} />
+    <g transition={Transition::spring(Spring::bouncy())} />
+    <g transition={Transition::spring(Spring::new(400.0, 34.0, 1.0))} />
+}`
 
 <SectionShell
-      number="14"
-      title="Springs"
-      description="Physics-based springs with Spring::new(stiffness, damping, mass). Retargets mid-flight without popping."
+  number="14"
+  title="Springs"
+  description="Spring physics settle every interruption: retargeting mid-flight is the normal case, not an edge case."
   code={code}
 >
   <SpringsDemo />

@@ -1,20 +1,16 @@
 import SectionShell from "../layout/SectionShell"
 import HeadlessEngineDemo from "../demos/HeadlessEngineDemo"
 
-export const code = `let engine = Engine::headless(400, 400);
-let raster = HeadlessRaster::new();
-
-// Benchmark: time draw_engine vs engine.frame()
-for _ in 0..300 {
-    raster.draw_engine(&engine);
-    // or
-    engine.frame();
-}`
+export const code = `// Tests and tools run the same tree headless: no window, real layout.
+let mut engine = Engine::with_runtime(runtime, root, 400, 100);
+engine.advance(1.0 / 60.0);
+engine.frame();
+// then read rects, scenes and pixels off the engine`
 
 <SectionShell
-      number="29"
-      title="Headless Engine"
-      description="Engine::headless and HeadlessRaster for server-side rendering. Draw to pixel buffers without a window."
+  number="29"
+  title="Headless Engine"
+  description="The layout and paint machinery run without a window: tests drive the same solver the screen draws."
   code={code}
 >
   <HeadlessEngineDemo />

@@ -1,38 +1,17 @@
 import SectionShell from "../layout/SectionShell"
 import DragReorderDemo from "../demos/DragReorderDemo"
 
-export const code = `let flip_sig = use_flip(
-    row_ref.clone(),
-    drag.revision.map(Trigger::from),
-    SETTLE,
-);
-
-view! {
-    <Group
-        transform={displayed}
-        z_index={elevation}
-        on:pointer-down={move |event| {
-            drag.held.set(Some(label.clone()));
-        }}
-        on:drag-step={move |info| {
-            drag.want_centre.set(Some(centre));
-            if let Some(to) = drag.target_slot(centre) {
-                drag.move_row(from, to);
-            }
-        }}
-        on:drag-end={move |info| {
-            follow_handle.resolve_now();
-            settle.set(displayed.get());
-        }}
-    >
-        <Text size={14.0} color={Color::WHITE}>{label}</Text>
-    </Group>
+export const code = `view! {
+    // Drag: the value follows the pointer 1:1 and coasts on release.
+    <g drag_value={&mut drag} w={220} h={36} rounded={8} fill="#1C1C22">
+        <text>{format!("{:.1}", drag.get())}</text>
+    </g>
 }`
 
 <SectionShell
-      number="16"
-      title="Drag to Reorder"
-      description="FLIP-animated drag-to-reorder with use_flip, use_follow, on:drag-start/step/end, and keyed reconciliation."
+  number="16"
+  title="Drag & Reorder"
+  description="1:1 drags with a hand-off release coast; lists reorder under the pointer with rows following by FLIP."
   code={code}
 >
   <DragReorderDemo />

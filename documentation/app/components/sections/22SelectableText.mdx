@@ -2,27 +2,16 @@ import SectionShell from "../layout/SectionShell"
 import SelectableTextDemo from "../demos/SelectableTextDemo"
 
 export const code = `view! {
-    <Group
-        direction="vertical"
-        width="fill"
-        fill={Color::WHITE}
-        alignment="center"
-        distribution="center"
-    >
-        <Text
-            selectable={true}
-            size={17.0}
-            line_height={26.0}
-            color={Color::BLACK}
-            width={Size::fixed(520.0)}
-        >{LOREM}</Text>
-    </Group>
+    // selectable text: select with the pointer, copy with the keymap
+    <text selectable s={14}>
+        "Select any span of this paragraph."
+    </text>
 }`
 
 <SectionShell
-      number="22"
-      title="Selectable Text"
-      description="Native text selection with selectable={true}. Press-drag highlights, double-click selects word, triple-click selects paragraph."
+  number="22"
+  title="Selectable Text"
+  description="A selectable run: pointer selection with the standard caret, word and paragraph boundaries."
   code={code}
 >
   <SelectableTextDemo />
