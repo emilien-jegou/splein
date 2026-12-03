@@ -2415,8 +2415,7 @@ are the audit of whether this plan keeps it.
 | `riode-core` | layout solver, tree, reactive runtime, input router, scene IR, `Pass`/`Chain`/`LayerPaint`/`Geo` vocabulary, `App` | `riode-macros` (`component!`), `maio-core` | any stage name, any element name, any GPU API |
 | `riode-primitives` | the stage library (fill, glass, blur, shadow, stroke, mask shapes, rounded/squircle) **and** the WGSL group compiler | `riode-core` | the solver, the tree, the engine |
 | `riode-elements` | the DSL's elements (`g`, `text`, `img`, `svg`, `ScrollView`, `AutoGrid`, `Focusable`) | `riode-core`, schema, macros | any stage (it speaks `Chain`, not `Fill`) |
-| `riode-elements/macros` | `view!`, `parse_prop!`, `ViewProps`/`LeafElement` derives, asset baking | schema, `rstml`, `resvg`, `image` | the runtime |
-| `riode-property-schema` | prop names and their classification (builtin / literal / conditional) | nothing | everything else |
+| `riode-elements/macros` | `view!`, `parse_prop!`, `ViewProps`/`LeafElement` derives, asset baking, the per-element schema (prop names and their classification: builtin / literal / conditional — since the property-schema crate was deleted) | `rstml`, `resvg`, `image` | the runtime |
 | `riode-facade` | `App`, prelude, font bootstrap | core, elements, input | — |
 | `riode-input` | focus controller, keymap, `FocusTheme` | core, elements, primitives | — |
 | `riode-engine-wgpu` | textures, passes, draw calls, glyph rasterization (swash) | core, primitives, wgpu | the element or DSL layer |
@@ -2678,7 +2677,7 @@ wrong in two ways, and both are instructive.
 
 | It proposed | Why it was wrong | What the codebase already does instead |
 | :--- | :--- | :--- |
-| a reserved axis table in `riode-property-schema`, keyed by tag | a second copy of "what this element accepts", maintained by hand, far from the element | `view!` resolves a tag by **plain name lookup at the call site** (`tag::build()`), so `tag::AXES` costs nothing new and there is no registry to keep in sync |
+| a reserved axis table (the late `riode-property-schema` crate, since deleted) | a second copy of "what this element accepts", maintained by hand, far from the element | `view!` resolves a tag by **plain name lookup at the call site** (`tag::build()`), so `tag::AXES` costs nothing new and there is no registry to keep in sync |
 | a `forced` mask on the node, plus a precedence rule in core | the tool's needs leaking into the lean crate, permanently | an `Rc<Cell<…>>` handle owned jointly by the def and the node — exactly `ElementRef` (`dsl/element_ref.rs`) |
 | a reserved set of names, checked by the macro | a list to maintain, and a special case in every reader | the same rule as props: is this name declared by the thing in scope? |
 
@@ -3000,7 +2999,8 @@ It found real holes, now closed:
 | `AutoGrid`'s `Signal<f32>` width | dsl §4 |
 
 The repeatable check is the one that produced this list: extract every name from
-`riode-property-schema` and from the prelude, and grep `.agents/dsl.md` for each.
+the element schemas (`riode-elements/macros/src/schema/`) and from the prelude, and
+grep `.agents/dsl.md` for each.
 A name that appears in neither is either an omission or an accident — both worth
 knowing about.
 
@@ -3083,7 +3083,7 @@ need a new file rather than a bigger one (`cargo lint` enforces 250 code lines).
 | **T1.7** leaf `shape`/`clip` | `LeafProps`, `dsl/leaf_def.rs::apply_leaf_style`, `scene/context.rs` | the group path already clips to an SDF; a leaf needs a rounded clip command in the scene IR, or an image stage that takes the shape | a rounded image shows no corner pixels and clips its hit area the same way |
 | **T0.3** real gradients | `primitives/fill/mod.rs` (`linear_gradient` collapsed to one stop), fill WGSL, vertex gradient slot | stops + angle in the stage's uniforms | a two-stop gradient shows a ramp, and the existing single-colour path is unchanged |
 | **T1.19** `w=clamp(280, "fill", 600)` | `core/foundation/sizing.rs` (a `Sizing { min, size, max }` value type + `clamp`/`pct`/`fill`/`fit`/`fold`), `elements/group/mod.rs` + `dsl/leaf*` (the `IntoProp<Size>` bound becomes `IntoProp<Sizing>`), `elements/macros/value_parser/layout.rs` (the `clamp(` message only) | a `Sizing` and its `From` impls; the parser is *not* extended, because a non-literal attribute already lowers to a builder call | `w=240`, `w="fill"`, `w={sig}` and `w=clamp(280, "fill", 600)` all compile and the last equals `w="fill" min_w={280} max_w={600}`; a bound from a signal tracks; `min > max` yields `min` |
-| **T1.21** `blur=` | `elements/group/mod.rs` (`ViewProps`), `riode-property-schema/src/group.rs`, `elements/group/syntax/paint.rs` | append the existing `Blur` pass to the composite chain — the pass, its WGSL and `Needs::backdrop` are already in `primitives/blur` | `blur=8` frosts what is behind the box exactly as `composite={Blur::new(8.0)}` does today, and a box without the prop is pixel-identical |
+| **T1.21** `blur=` | `elements/group/mod.rs` (`ViewProps`), `elements/macros/src/schema/group.rs`, `elements/group/syntax/paint.rs` | append the existing `Blur` pass to the composite chain — the pass, its WGSL and `Needs::backdrop` are already in `primitives/blur` | `blur=8` frosts what is behind the box exactly as `composite={Blur::new(8.0)}` does today, and a box without the prop is pixel-identical |
 | **T1.20** `reveal(&ref)` | `riode-input` (`InputController`): one entry point beside `resolve_reveal`, exposed on `use_input()` | rect from the `ElementRef`, margin and reduced-motion from the policy the controller already holds, then the existing reveal queue | a row revealed from a click lands like a Tab reveal: 8 px band, spring, cancelled by a wheel, instant under reduced motion |
 | **T4.3** `cols=` | `foundation/alignment.rs` (`LayoutConfig.cols`), `layout/measure.rs` + `layout/engine.rs` (column arithmetic in measure, cells placed by the wrap bands), retire `elements/grid.rs` | the arithmetic `columns_for` already has, moved where the width is known | a `cols="repeat(auto-fit, 180)"` gallery reflows when the window resizes, which `AutoGrid` cannot do |
 | **T1.4/T1.5** `ls` / `italic` / `variations` / `features` | `text/setters.rs`, `text/syntax.rs`, `TextConfig` (`style`, `variations` and `decoration` fields already exist; `features` does not) | three setters + three grammars, copying the existing `decoration` `flags` macro | tracking, italic and features render, defaults unchanged |

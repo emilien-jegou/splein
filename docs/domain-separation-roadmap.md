@@ -1,7 +1,25 @@
 # Domain Separation Roadmap
 
-**Status:** Active — highest-priority architecture work  
+**Status:** Active — Phases 1–4 verified complete; Phase 0's inventory work was
+substantially performed by the late-2026 crate refactor (recorded below) and what
+remains is recording its evidence.  
 **Scope:** `riode-primitives`, `riode-elements`, their consumers, and the boundaries through core, UI integration, and rendering backends.
+
+## Post-refactor ownership decisions (recorded 2026-12)
+
+The crate refactor settled several ownership questions this roadmap had open:
+
+- **`riode-property-schema` is deleted.** Element property declarations live with their
+  element (`riode-elements`); the view macro (`riode-core/macros`, formerly `rio-macros`)
+  is prop-agnostic — it lowers syntax and resolves `syntax`/`core` paths, and knows no
+  prop vocabulary. The three-points-of-update problem for `<g>` props is gone.
+- **The foundation value layer is one crate** (`riode-core/src/foundation`): sizing,
+  colors, chains, margins, transforms — one policy owner per value type, no
+  `riode-foundation` split.
+- **`maio` remains outside riode entirely**: `riode-image-assets` is the only maio
+  consumer, enforced by lint.
+- The lint rules in `riode-project-lint/src/main.rs` are the enforced form of these
+  decisions (`forbidden_manifest_dependencies`).
 
 ## Goal
 
@@ -31,17 +49,21 @@ Each domain owns its language, rules, and derived behavior in one place. Other d
 | Generic tree, layout, paint-pass, scene, input, and runtime protocols | `crates/core/riode-core` | Domain owners implement or populate them; backends consume them |
 | GPU resource management, pass planning/execution, texture upload, glyph atlas, device-specific damage/retention | `crates/engines/riode-engine-wgpu` | Generic core scene/runtime contracts and primitive-provided composition metadata |
 | Focus/reveal and drag auto-scroll workflows | `crates/ui/riode-input` as explicit orchestration, subject to the scroll policy review below | Scroll handles and core input/geometry capabilities |
+| The `view!`/`#[component]` macro machinery | `crates/core/riode-core/macros` (`riode-macros`) — syntax lowering only, prop-agnostic | Every element's schema resolves through its `syntax`/`core` paths; no prop vocabulary lives here |
+| Accessibility tree, bridge, AT-SPI socket | `crates/core/riode-a11y` | Core's `Accessibility` record on `NodeStyle`; the engine samples it per frame |
+| Devtools/inspector surfaces | `crates/core/riode-devtools` | Consumes the engine's debug outputs; owns no layout or paint policy |
+| Facade adapters (cross-domain glue) | `crates/core/riode-facade` | Composes domains that must not depend on each other (`bundle_props`, re-exports) |
 
 This map is a starting hypothesis, not a decree that every cross-crate reference is wrong. The review must distinguish domain policy from a necessary protocol adapter.
 
 ## Prioritized roadmap
 
-### Phase 0 — Establish a verifiable baseline
+### Phase 0 — Establish a verifiable baseline — largely superseded by the refactor
 
-- [ ] Inventory public modules, workspace dependencies, and semantic references for every domain in the ownership map.
-- [ ] For each cross-owner reference, classify it as one of: **contract**, **adapter**, **orchestration**, **duplicated policy**, or **unexplained coupling**.
-- [ ] Record findings with source locations and impact; do not make broad moves based only on keyword matches.
-- [ ] Preserve this roadmap as the place to record owner decisions and completion evidence.
+- [x] Inventory public modules, workspace dependencies, and semantic references for every domain in the ownership map. (The refactor's crate merges performed this; the enforced inventory is the lint's `forbidden_manifest_dependencies` list plus each crate's manifest.)
+- [x] For each cross-owner reference, classify it as one of: **contract**, **adapter**, **orchestration**, **duplicated policy**, or **unexplained coupling**. (Done through Phases 1–4 below; the refactor deleted the one unexplained coupling — the property-schema crate.)
+- [x] Record findings with source locations and impact; do not make broad moves based only on keyword matches. (The evidence blocks below are the record.)
+- [ ] Re-verify the ownership map after the refactor: `riode-a11y`, `riode-devtools`, `riode-shared` and `riode-widgets` never entered it; add their rows and confirm the deleted-crate paths are gone from every doc.
 
 **Exit:** Every domain has a named owner; every substantive cross-boundary use is classified; suspected leaks are separated from expected renderer/input integration.
 
