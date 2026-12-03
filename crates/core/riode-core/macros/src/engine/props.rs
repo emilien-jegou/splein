@@ -545,9 +545,12 @@ fn attr_dispatch(
             };
         });
     }
+    // Unknown attributes are a compile error, not a runtime panic: a paint
+    // marker (or any other name) on a component that carries no bundle for
+    // it is an authoring mistake the call site can see (T5.6's rejection).
     arms.push(quote! {
         ($key:tt = $v:tt, syntax = $syntax:path, core = $core:path) => {
-            ::core::panic!(::core::concat!(
+            ::core::compile_error!(::core::concat!(
                 "`", ::core::stringify!($key), "` is not an attribute of ", #name_str
             ))
         };

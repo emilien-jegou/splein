@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Alignment, Distribution, FlowWrap, Place, Size, Transform};
+use riode_core::foundation::{Alignment, Anchor, Distribution, FlowWrap, Place, Size, Transform};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::command::SceneCommand;
