@@ -10,6 +10,7 @@ pub mod __private {
 }
 
 pub mod config;
+pub mod drag_value;
 pub mod gesture;
 // Before `group`: the shared prop macros (`enum_prop!`) that group's syntax
 // files spell through must be defined first — macro_rules resolve in
