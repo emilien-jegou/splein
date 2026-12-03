@@ -1,0 +1,57 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `// Tests and tools run the same tree headless: no window, real layout.
+let mut engine = Engine::with_runtime(runtime, root, 400, 100);
+engine.advance(1.0 / 60.0);
+engine.frame();
+// then read rects, scenes and pixels off the engine`
+
+<SectionShell
+  number="29"
+  title="Headless Engine"
+  description="The layout and paint machinery run without a window: tests drive the same solver the screen draws."
+  code={code}
+>
+
+### Drive the same engine
+
+`Engine::headless(width, height)` (or `Engine::with_runtime` when you bring your
+own reactive runtime) builds the full tree — real reconcile, real solver, real
+scene — with no window and no event loop:
+
+```rust
+let mut engine = Engine::headless(400, 100);
+engine.mount(my_view());
+engine.frame();                       // reconcile, layout, paint -> FrameReport
+```
+
+### What a headless frame gives you
+
+| Read | What it is |
+| :--- | :--- |
+| `engine.rect(key)` / `render_rect` / `absolute_rect` | where a keyed element landed |
+| `engine.scene()` | the compiled display list of the frame |
+| `engine.last_frame_error()` | set when a pass panicked — a panic never propagates out of `frame()`, the last good scene stays visible |
+| `engine.diagnostics()` | engine counters, one snapshot |
+
+`advance(dt)` forces the next frame's delta, so animations and tickers step
+deterministically in a test.
+
+### Input without a window
+
+The same queues the window host feeds accept test traffic:
+
+```rust
+engine.queue_pointer_move(120.0, 40.0);
+engine.queue_pointer_down(120.0, 40.0);
+engine.queue_key_event(key_event);
+engine.frame();
+```
+
+Pixel assertions run the produced `Scene` through the wgpu renderer into a
+texture and compare — there is no DOM inspector and no hit-test stub to lean on.
+
+The one that bites: **a panic in a component body does not fail the test.** The
+frame boundary catches it and keeps the last good scene, so an assertion that
+passes against a stale frame is lying to you — check `last_frame_error()`.
+</SectionShell>

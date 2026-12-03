@@ -1,0 +1,37 @@
+export const meta = { title: "riode-toolkit-power", blurb: "Power toolkit hooks for riode: UPower batteries, power profiles" }
+
+The battery half of the system toolkits: `riode-toolkit-power` reads the
+desktop's power story as reactive state — DBus calls block on a backend thread,
+and a `Bridge` marshals the results so signals resolve on the reactive thread
+only.
+
+- [`use_power`] (`runtime: Rc<RefCell<ReactiveRuntime>>) -> Power`): the UPower
+head. `on_battery() -> Computed<bool>`, `display_device() -> Signal<Option<UpDevice>>`
+— the battery a bar widget shows — and `devices() -> Signal<Vec<UpDevice>>`,
+kept in sync through hot-plug events.
+- [`use_power_profiles`] (feature `power-profiles`): `PowerProfiles`, with
+`profile() -> Computed<PowerProfile>`, `degradation() -> Computed<Degradation>`,
+`has_performance() -> Computed<bool>` and `set_profile(profile)`.
+
+The one degrade rule is the family rule: absent daemon or service, the head is
+inert and nothing blocks the render. Without UPower, `use_power` feeds the head
+a `Gone` event silently — `availability()` false, devices emptied,
+`display_device()` `None`; only failed enumerations on a live daemon log a
+`tracing::warn!`. Without power-profiles-daemon the head reads `Balanced` with
+`availability()` false until a sync; only a failed `SetActiveProfile` logs.
+
+```rust,no_run
+# use std::{cell::RefCell, rc::Rc};
+# use riode_core::reactive::ReactiveRuntime;
+use riode_toolkit_power::use_power;
+
+let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+let power = use_power(Rc::clone(&runtime));
+
+power.on_battery().get();
+let display = power.display_device().get();   // the battery the bar shows
+```
+
+| React | riode |
+| :--- | :--- |
+| `UPower` via `Gio` plus hand-wired signal plumbing | `use_power(...)` — `on_battery()` and `display_device()` update as daemon signals arrive |

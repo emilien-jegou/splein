@@ -1,0 +1,77 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let alpha = use_signal(1.0);
+
+    view! {
+        // opacity applies to the whole subtree
+        <g opacity={0.5}>
+            <text>"half-faded"</text>
+        </g>
+        // interpolation lives in text children: the binding re-runs on change
+        <text>"alpha: {alpha}"</text>
+    }
+}`
+
+<SectionShell
+  number="12"
+  title="Opacity"
+  description="Fades a whole subtree at once. Composes with transitions for enter/exit."
+  code={code}
+>
+
+### One number, the whole subtree
+
+`opacity` multiplies the alpha of the box's finished image — children included,
+and no child can escape it:
+
+```rust
+<g opacity={0.5} rounded={12} fill="#1C1C22">
+    <text>"half-faded"</text>
+</g>
+
+// a live fade: the prop is a signal, so a transition drives it
+<g opacity={fade} />            // fade = use_playback(...).0
+```
+
+### Two ways to write it
+
+One number, two spellings — the literal is parsed at compile time, the value
+form is what a signal rides:
+
+```rust
+<g opacity="0.5">"spelled as a literal"</g>
+<g opacity={0.5}>"the same, as a value"</g>
+
+<g opacity={fade} />   // fade = use_playback(...).0 — a live binding
+```
+
+- **The literal** (`opacity="0.5"`) is for a fixed fade pasted from a design.
+- **The value form** is everything dynamic — a signal, a `computed`, a playback
+  channel: `opacity={fade}`.
+
+The one that bites: the value is clamped to `0.0..=1.0`, and **opacity is not
+presence** — `opacity={0.0}` still takes its slot in the layout. See below.
+
+### The cost
+
+`opacity` is a `composite` stage: it makes the box its own isolated layer. The
+subtree renders offscreen, then composites. On one card that is nothing; on
+thousands of list rows it is the difference between one pass and thousands. Put
+opacity on the **container**, not the rows.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `opacity={0.5}` | `opacity: 0.5` |
+| it composites the whole subtree | the same — CSS opacity also groups |
+| animating it re-encodes paint only | `transform`/`opacity`, the cheap pair |
+
+The one that bites: **opacity is not presence.** A box at `opacity={0.0}` still
+takes its slot in the layout; hiding means
+`visible={false}` or `layout_presence="absent"`, not alpha.
+</SectionShell>

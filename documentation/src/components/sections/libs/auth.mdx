@@ -1,0 +1,54 @@
+import SectionShell from "../../layout/SectionShell"
+
+export const code = `// The auth toolkit: PAM on a forked helper, greetd for greeters.
+use riode_toolkit_auth::{use_pam, auth_greetd};
+use std::{cell::RefCell, rc::Rc};
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+    let pam = use_pam(runtime);
+    pam.start("/etc/pam.d", "polkit-1", "emilien");
+
+    view! {
+        <g col gap={8}>
+            <text s={14}>{pam.message().get().map(|m| m.message.clone())}</text>
+            <text s={12}>{pam.result().get().map(|r| format!("{r:?}"))}</text>
+        </g>
+    }
+}`
+
+<SectionShell
+  number="libs"
+  title="riode-toolkit-auth"
+  description="Auth toolkit hooks for riode: PAM conversations on a forked helper, greetd sessions for greeters."
+  code={code}
+>
+
+`riode-toolkit-auth` is authentication as a hook. The libpam linker never
+lives in the shell, so `use_pam` forks a helper child (the quickshell
+design) and its prompts surface through signals — the shell never blocks on
+a conversation. Greeter shells, which ARE the session manager, take the
+other road: `auth_greetd` walks one full greetd conversation on a backend
+thread. The crate ships:
+
+| Hook | Signature | What it gives |
+| :--- | :--- | :--- |
+| `use_pam` | `use_pam(runtime: Rc<RefCell<ReactiveRuntime>>) -> PamConversation` | `active`, `message`, `response_required`, `result` signals; `start(config_dir, config, user)`, `respond(response, consumed)`, `abort()`, `pump()` drive the conversation |
+| `auth_greetd` | `auth_greetd(username: &str, cmd: &[String], answers: impl FnMut(bool) -> Option<String>) -> GreetdStep` | one blocking greetd conversation; the socket is `GREETD_SOCK` or the default, each exchange waits 30s (`GREETD_TIMEOUT`) |
+
+`GreetdStep` is `Message { message, secret, error }`, `Authenticated`, or
+`Failed(String)`; return `None` from `answers` to cancel.
+
+One degrade rule, and it degrades silently: with no backing service the
+head goes inert — a failed PAM spawn finishes the conversation as
+`PamResult::StartFailed`, an unreachable greetd socket returns
+`GreetdStep::Failed("greetd socket unreachable")` — and nothing blocks the
+render. The crate logs only off the degrade path: a warn when a response
+write fails, a debug when the pump loses the pipe.
+
+| React mapping | This toolkit |
+| :--- | :--- |
+| an `<AuthDialog>` that owns the prompt/response state | `use_pam` — the head owns the whole conversation |
+
+</SectionShell>

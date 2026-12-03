@@ -1,0 +1,45 @@
+import SectionShell from "../../layout/SectionShell"
+
+export const meta = { title: "riode-toolkit-store", blurb: "Scoped, typed, reactive persistence for riode: persistent, session and cache" }
+
+<SectionShell
+  number="44"
+  title="Store"
+  description="Scoped, typed, reactive persistence: a value in a scope, a record with migrations, an evictable cache."
+>
+
+`JsonConfig` in `riode-toolkit-io` is a typed *whole-file* config: one struct,
+one path. This crate is the other shape — a per-key value with a scope, and the
+scope is the lifetime:
+
+| Scope | Where | Reload | Restart |
+| :--- | :--- | :--- | :--- |
+| `Persistent` | `$XDG_DATA_HOME/<shell>` | survives | survives |
+| `Session` | `$XDG_RUNTIME_DIR/<shell>` | survives | dies |
+| `Cache` | `$XDG_CACHE_HOME/<shell>` | survives | survives, losable |
+
+- [`use_stored`]: a typed value in the persistent scope, as a `Signal<T>`.
+- [`use_scoped`]: the same, in the `Scope` you name.
+- [`use_persist`]: attaches durability to a signal you already own.
+- [`use_cached`]: an entry with a TTL, absent after it.
+- [`use_record`]: a versioned record; a payload from a newer binary is refused,
+  never downgraded.
+
+Like the whole family, no engine dependency and no async runtime. When the
+daemon or service behind a toolkit is absent, its hooks degrade to an inert
+head and nothing blocks the render; a failed write here logs and degrades
+rather than swallowing the error.
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    let volume = use_stored("audio.volume", 0.8);
+    view! { <slider value={volume} /> }
+}
+```
+
+| React | riode |
+| :--- | :--- |
+| `useState` plus a persistence effect | `use_stored` — the signal is the source of truth, the file is written behind it |
+
+</SectionShell>

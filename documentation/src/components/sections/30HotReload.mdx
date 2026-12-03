@@ -1,0 +1,51 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `# the run helper rebuilds and reloads the view on save
+nu scripts/toolbox.nu example demo1`
+
+<SectionShell
+  number="30"
+  title="Hot Reload"
+  description="Save, see it: the view reloads in a running app while state and window survive."
+  code={code}
+>
+
+### What actually happens
+
+Hot reload is on by default in debug builds (`.hot_reload(false)` or `--no-hot`
+turns it off). On save, a watcher rebuilds your example as a **dynamic library**
+and the running app swaps the component root in place. The window, the tree and
+the signals' state all survive — you are editing the view, not restarting the app.
+
+```bash
+dev example demo1        # nu scripts/toolbox.nu example demo1
+```
+
+The loop is one incremental `cargo` build of the example crate; how long that
+takes is dominated by whatever else in the crate graph changed.
+
+### What a swap refuses
+
+The reloaded library is checked against the host before it activates, by an ABI
+fingerprint. A mismatch — a struct layout that changed shape across the
+boundary — is refused, not applied:
+
+- a swap that fails to load keeps the **previous version active**, with the
+  reason on the dev console;
+- the app never shows a half-applied rebuild.
+
+So the rule is: view code, props, handlers and component bodies reload freely;
+changing ABI-relevant types is a restart.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| the dylib swap | Fast Refresh re-running the module |
+| state survives | the same guarantee, on a retained tree |
+| ABI fingerprint mismatch | a Fast Refresh "full reload" — except riode refuses instead of restarting |
+
+The one that bites: **hot reload is a debug-build feature.** Release builds
+have no watcher and no swap path — do not ship anything that assumes a reload
+is coming.
+</SectionShell>

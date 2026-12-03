@@ -1,0 +1,32 @@
+export const meta = { title: "riode-toolkit-media", blurb: "MPRIS media player hooks for riode: players, playback state, track metadata" }
+
+### The hooks
+
+`use_media_players(runtime)` watches the MPRIS namespace on the session bus
+and publishes each connected player as reactive state: `players()` is the
+player list, `availability()` the head's state.
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    let media = use_media_players(runtime.clone());
+
+    view! {
+        <g col gap={8}>
+            <for player in media.players()>
+                <text>"{player.name()}"</text>
+            </for>
+        </g>
+    }
+}
+```
+
+### Two ways to write it
+
+Playback state reads per player: `identity()`, `status()`, `loop_status()`,
+`shuffle()`, `volume()`, `metadata()`, `position()`, `can_control()` — all
+`Computed` handles that follow `PropertiesChanged`. With no session bus the
+head goes inert — `players()` empties, availability flips to `false`, and
+nothing blocks the render. The degrade is silent; only a lost names watch
+logs.
+

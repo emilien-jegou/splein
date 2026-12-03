@@ -1,0 +1,62 @@
+export const meta = { title: "riode-toolkit-query", blurb: "Keyed, cached, cancellable request state for riode" }
+
+`use_async` is fire-once: no key, no cache, no sharing between call sites, no
+stale policy, no refetch, no retry, no dedupe, no invalidation. This is that
+missing half.
+
+- [`use_query`]: a keyed read. Two call sites with an equal key read the same
+signals, so the second costs nothing.
+- [`Query`]: the handle — `data`, `status`, `fetching`, `stale`, `error`,
+`updated_at`, plus `refetch`, `cancel` and `select`.
+- [`use_mutation`]: a write, serialized per mutation, with its state exposed.
+- [`use_query_client`]: the imperative face — `invalidate`, `set_data`,
+`get_data`, `is_fetching`, `remove`, `keys`.
+- [`Retry`] / [`Backoff`]: the retry policy, computed against the injected
+clock at spawn time.
+
+Why five signals rather than one `Signal<QueryState<T>>`: with one value, a
+component watching `fetching` would wake on every data write, and a `<for>`
+over `data` would rebuild because a spinner started. Fine-grained reads are
+what this framework is for.
+
+Deferred, named so it is not quietly assumed: `gc_after` (unobserved entries
+live until the process ends), `use_infinite_query`, `use_queries`, the
+persistence adapter, and refetch-on-focus/reconnect/interval policies. Each
+is specced in `desired-more-toolkit-api.md` §4.
+
+The one degrade rule is shared with the family: absent a daemon or service,
+a hook's head degrades to the inert default — `Availability::degraded`
+builds a head that never reports ready, with no panics and nothing blocking
+the render. This crate needs no daemon at all: a failed refetch leaves
+`data` in place, and the head degrades silently — the only `tracing::warn!`
+fires when two call sites ask for different `stale_after` on one key, and
+the first wins.
+
+```rust,no_run
+# use std::cell::RefCell;
+# use std::rc::Rc;
+# use riode_core::reactive::hooks::Cx;
+# use riode_core::reactive::{ambient_guard, ReactiveRuntime};
+use std::time::Duration;
+use riode_toolkit_common::HookError;
+use riode_toolkit_query::use_query;
+# let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+# let _ambient = ambient_guard(&runtime);
+# let cx = Cx::new(Rc::clone(&runtime));
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let unread = use_query("mail.unread")
+        .fetch(|_key, _cancel| Ok::<u32, HookError>(3))
+        .stale_after(Duration::from_secs(30))
+        .call();
+
+    view! {
+        <text>{unread.data.get()}</text>
+    }
+}
+```
+
+| React | riode |
+| :--- | :--- |
+| `useQuery` + a shared query key | `use_query(key)` — two call sites, one cached read |

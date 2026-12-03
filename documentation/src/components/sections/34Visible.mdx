@@ -1,0 +1,62 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        // visible: not painted, but the slot stays — siblings do not move
+        <g visible={open.get()}>
+            <text>"only painted while open"</text>
+        </g>
+    }
+}
+`
+
+<SectionShell
+  number="34"
+  title="Visible"
+  description="visible hides a box without giving up its slot; layout_presence removes it from the flow entirely."
+  code={code}
+>
+
+### Two questions, two props
+
+Whether a box takes room and whether it is drawn are separate questions, and
+each has exactly one prop:
+
+| You write | Keeps its space | Paints | Subtree stays mounted |
+| :--- | :--- | :--- | :--- |
+| `visible={false}` | yes | no | yes |
+| `layout_presence="absent"` | no | no | yes |
+| `<if false>` | no | no | **no — torn down** |
+
+```rust
+<g visible={open.get()}>…</g>                     // keeps the slot, skips paint
+<g layout_presence="absent">…</g>                 // leaves the flow, keeps state
+```
+
+The pair composes: `absent` keeps state without taking a slot, `visible={false}`
+keeps the slot without drawing into it — so a collapsed panel keeps its scroll
+offset, its signals and its refs in either case, while `<if>` destroys them (the
+branch's `use_signal`s are gone when it comes back).
+
+### The cost
+
+`visible={false}` is enforced in the compiler, not the painter: the subtree is
+skipped the same way an offscreen one is, so a hidden box costs no draw calls
+and no glyph runs. There was a `layout_presence="placeholder"` promising both at
+once; it is gone.
+
+The one that bites: **`visible={false}` still occupies layout.** If siblings
+should close up, that is `layout_presence` or `<if>`, not `visible`.
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `visible={false}` | `visibility: hidden` — the box keeps its space |
+| `layout_presence` removal | unmounting the element (the flow collapses) |
+| animating the exit | framer-motion's exit props; here, the presence machinery |
+| `display: none` vs `visibility` | the same distinction, same two spellings |
+
+The one that bites: **`visible={false}` still occupies layout.** If the box should
+vanish from the flow, that is `layout_presence` (or an `<if>`), not `visible`.
+</SectionShell>

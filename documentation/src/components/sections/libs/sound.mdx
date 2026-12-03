@@ -1,0 +1,40 @@
+export const meta = { title: "riode-toolkit-sound", blurb: "Sound toolkit hooks for riode: PipeWire nodes, volumes, defaults" }
+
+### The hooks
+
+`use_sound(runtime)` connects to PipeWire over the session bus and keeps the
+node graph as reactive state: `nodes()` is the node list, `default_sink()` and
+`default_source()` the routing defaults, `availability()` the head's state.
+Volume and mute are set on nodes directly:
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    let sound = use_sound(runtime.clone());
+
+    view! {
+        <g col gap={8}>
+            <for node in sound.nodes()>
+                <text>"{node.name}"</text>
+            </for>
+        </g>
+    }
+}
+```
+
+### Two ways to write it
+
+```rust
+set_node_volume(node_id, &[1.0, 0.5]);     // per-channel volumes
+set_node_volume(node_id, &[0.8; 2]);       // same, both channels
+set_node_mute(node_id, false);
+set_default(node_id, DefaultKind::Sink);
+```
+
+The verbs are free functions on a backend thread; the reactive view reads
+back through the head. With no session bus, `SoundEvent::Gone` clears the
+graph, empties the defaults, and the head goes inert — availability flips to
+`false` and nothing blocks the render. The degrade is silent (no logging on
+the `Gone` path); warnings log only on a live bus when a node reconnection
+fails.
+

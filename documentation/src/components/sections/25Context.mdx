@@ -1,0 +1,38 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `static THEME: Context<Theme> = initContext!();
+
+#[component]
+pub fn App() -> impl IntoElement {
+    view! {
+        <Provider grant={THEME.provide(theme_signal)}>
+            <Content />
+        </Provider>
+    }
+}
+
+#[component]
+pub fn Content() -> impl IntoElement {
+    let theme = use_theme();          // reads the nearest provider
+    view! { <text color={theme.text}>"themed"</text> }
+}`
+
+<SectionShell
+  number="25"
+  title="Context"
+  description="Values that many components share ride a typed context, provided once at the top."
+  code={code}
+>
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `Context<T>` + `initContext!` | `createContext` |
+| `<Provider grant={...}>` | `<Ctx.Provider value={...}>` |
+| `use_theme()` (the typed reader) | `useContext(Ctx)` |
+| re-providing down the tree | the same: the nearest provider wins |
+
+The one that bites: **the default is explicit.** An unset context read is a compile
+time-visible typed value, not `undefined` at runtime — the theme has to come from
+somewhere, and the type says what.
+</SectionShell>

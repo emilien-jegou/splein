@@ -1,0 +1,105 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        // Every prop is one of three things. Know which one you wrote:
+        // 1. a value: set once, never changes
+        <g w={320} />
+        // 2. a signal: live for the prop's whole life
+        <g w={width_signal} />
+        // 3. a closure/computed: re-evaluates when its reads change
+        <g w={computed(move || if open.get() { 320.0 } else { 0.0 })} />
+    }
+}`
+
+<SectionShell
+  number="40"
+  title="Prop Reference"
+  description="The vocabulary in one table: what each prop takes, what it costs, and where its page is."
+  code={code}
+>
+
+### Layout props (on `<g>`, `<text>`, `<img>`, `<vec>`)
+
+| Prop | Takes | Default | Page |
+| :--- | :--- | :--- | :--- |
+| `w` / `h` | number, `"fill"`, `"fit"`, `"fold"`, `clamp(min, size, max)`, `"50%"` | `fit` | Sizing |
+| `col` / `row` | flags | `row` | Group |
+| `gap`, `gap_x`, `gap_y` | px number | `0` | Spacing |
+| `p`, `px`, `py`, `pt/pr/pb/pl` | px | `0` | Spacing |
+| `m`, `mx`, `my`, `mt/mr/mb/ml` | px | `0` | Spacing |
+| `align_h` | `"start" "center" "end" "between" "stretch"` (main axis) | `start` | Alignment |
+| `align_v` | same set (cross axis) | `start` | Alignment |
+| `align` | same set, both axes | — | Alignment |
+| `absolute`, `position` | flag / `flow` `absolute` `fixed` | flow | Positioning |
+| `anchor` | `"center"`, `"top-left"`, … | `top-left` | Positioning |
+| `x`, `y` | px | `0` | Positioning |
+| `z` | integer | `0` | Stacking |
+| `clip`, `clip_x`, `clip_y` | bool | `false` | Stacking |
+| `visible` | bool | `true` | Visible |
+| `min_w`/`max_w`/`min_h`/`max_h` | px | none | Flex in depth |
+| `grow`, `shrink` | weight | `0` / `1` | Flex in depth |
+| `aspect_ratio` | number | — | Sizing |
+| `AutoGrid` | `<AutoGrid width={sig} min_child={180.0} gap={12.0}>` | — | Auto grid |
+
+### Text props (on `<text>`)
+
+| Prop | Takes | Default |
+| :--- | :--- | :--- |
+| `s` | px size | `14` |
+| `weight` | 100–900 | `400` |
+| `color` | hex string, integer, `Color::` | white |
+| `font_family` | loaded family name | the embedded face |
+| `italic` | flag | off |
+| `ls` | px, `"em"`, `"normal"` | `normal` |
+| `lh` | px | the face's |
+| `wrap` | `"wrap"`, `"nowrap"`, `"balance"` | `wrap` |
+| `align` | `"start" "center" "end"` | `start` |
+| `selectable`, `editable` | flags | off |
+| `variations` | `Variations::new().weight(…)` | — |
+| `features` | `"smcp, tabular-nums"` | — |
+
+### Paint props (imported from `riode_primitives::props`)
+
+| Prop | Takes | Page |
+| :--- | :--- | :--- |
+| `fill` | colour string/`Color`/gradient | Fills & shapes |
+| `rounded` | px, or four | Fills & shapes |
+| `shape` | `"rounded a b c d"`, `"squircle r e"`, `"rect"` | Fills & shapes |
+| `outline` | px width (+ colour) | Fills & shapes |
+| `shadow` | `"ox oy blur spread color"` | Shadows |
+| `opacity` | 0.0–1.0 | Opacity |
+| `composite` | effect chains (`Blur`, `ColorMatrix`…) | Effects |
+| `filter` | the CSS filter-function grammar | Effects |
+| `transform` | `Transform::…` list | Transform |
+
+### Handlers & identity (every element)
+
+| Prop | Takes |
+| :--- | :--- |
+| `on:click`, `on:pointer_down` | `impl Fn(&ClickInfo)` / `impl Fn(&PointerEvent)` |
+| `on:key` | the root's `use_input` router (see Gotchas) |
+| `key` | a stable identity for the reconciler |
+| `bind_ref` | an `ElementRef` handle |
+
+### Two ways to write it
+
+Every prop in the tables above takes a value in two spellings: a **string
+literal** (parsed at compile time, checked against the grammar) or a **Rust
+expression** (a signal, a computed, or a constructor such as
+`Shadow::drop((0, 8), 24, "#00000066")`). The literal is the spelling for
+statics a designer pastes; the expression is the spelling for anything
+computed. When in doubt, write the literal — the compiler catches a wrong one
+immediately, and the diff stays readable.
+
+### The cost table
+
+| Changing | Costs |
+| :--- | :--- |
+| paint (`fill`, `transform`, `z`, `surface`) | re-encode only — no reflow |
+| layout (`w`, `h`, `visible`, gaps) | re-measure + re-layout |
+| presence | mount/unmount of the subtree |
+</SectionShell>

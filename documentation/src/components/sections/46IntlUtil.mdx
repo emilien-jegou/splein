@@ -1,0 +1,72 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode_toolkit_intl::use_i18n;
+
+#[component]
+pub fn Greeting() -> impl IntoElement {
+    let intl = use_i18n().default_locale(Locale::en()).detect().call();
+
+    view! {
+        // a translated message with arguments
+        <text>{intl.t("greeting.hello").arg("name", "Ada").get()}</text>
+        // a relative time, pluralized per locale
+        <text s={13} color="#9CA3AF">{intl.relative_at(last_seen)}</text>
+    }
+}`
+
+<SectionShell
+  number="46"
+  title="Time & Locale"
+  description="Translations, relative times, time zones: locale-aware text without hand-rolled plurals."
+  code={code}
+>
+
+### Translations
+
+```rust
+let intl = use_i18n().default_locale(Locale::en()).detect().call();
+intl.t("greeting.hello").arg("name", "Ada").get();
+// "greeting.hello" resolves per the active locale; missing keys
+// fall back to the default locale, then to the key itself.
+```
+
+Loading a locale's messages — on the builder, before `.call()`:
+
+```rust
+let intl = use_i18n()
+    .catalog_path(Locale::en(), "locales/en.ftl")     // FTL message files
+    .catalog(Locale::en(), include_str!("en.ftl"))    // or FTL source inline
+    .call();
+```
+
+Each `t(key)` returns a `Text`; `.arg(name, value)` adds an argument and
+`.get()` renders the message. Missing keys fall back to the default locale.
+
+### Relative times
+
+`relative` / `relative_at` pluralize per locale — "3 minutes ago" vs "vor 3 Minuten" is
+the toolkit's job, not a format string of yours:
+
+```rust
+<text s={13}>{intl.relative_at(timestamp)}</text>   // once
+<text s={13}>{intl.relative(last_seen_signal)}</text> // keeps itself current
+```
+
+### Time zones
+
+```rust
+let tz = use_time_zone();               // the system zone, as a value
+```
+
+### The web parallel
+
+| riode | web |
+| :--- | :--- |
+| `use_i18n().t(...)` | `useTranslation().t(...)` (react-intl / i18next) |
+| `relative` | `Intl.RelativeTimeFormat` |
+| `catalog_path` | the i18n resource bundles |
+| `use_time_zone` | `Intl.DateTimeFormat().resolvedOptions().timeZone` |
+
+The one that bites: **plurals are data, not code** — the message file carries the
+plural rules per locale, so a new locale needs no `if` anywhere.
+</SectionShell>

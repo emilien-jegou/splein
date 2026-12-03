@@ -1,0 +1,21 @@
+---
+import "../globals.css";
+import "@fontsource-variable/inter/opsz.css";
+import "@fontsource/commit-mono";
+
+interface Props { title?: string }
+const { title = "riode" } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Documentation for the riode UI engine." />
+    <title>{title}</title>
+  </head>
+  <body class="bg-bg text-fg-body antialiased [font-synthesis:none] wrap-anywhere text-xs/4">
+    <slot />
+  </body>
+</html>

@@ -1,0 +1,63 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        // a first-class vector: fill, stroke, dash — all in the DSL
+        <vec d="M 0 20 C 10 0 30 0 40 20 Z" fill="#2563eb" />
+        <vec d="M 0 0 L 40 0 L 40 40 L 0 40 Z M 12 28 L 28 28 L 28 12 L 12 12 Z"
+             fill="#E4E4E7"
+             stroke={PathStroke::new(2.0, Color::hex(0x336699)).dashed(&[4.0, 2.0])} />
+    }
+}`
+
+<SectionShell
+  number="23"
+  title="Vector Paths"
+  description="SVG path data as a first-class element: fills honour the winding rules, strokes mitre, dashes animate."
+  code={code}
+>
+
+### A path, at runtime
+
+`<vec>` is an SVG `d` string parsed into a path the engine fills and strokes
+directly — no bitmap, no bake step.
+
+| Prop | Notes |
+| :--- | :--- |
+| `d` | the SVG path grammar, parsed at build |
+| `fill` | one colour for the whole path |
+| `stroke` | `PathStroke::new(width, colour)`, dashes with `.dashed(&[4.0, 2.0])` |
+
+### Two ways to write it
+
+The fill takes a string literal or a Rust value; the stroke is a Rust value
+always, because it carries a dash pattern with it:
+
+```rust
+<vec d="M 0 0 L 40 40 Z" fill="#2563eb" />
+<vec d="M 0 0 L 40 40 Z" fill={Color::hex(0x2563EB)} />
+
+// a stroke is a value: width, colour, dash pattern in one constructor
+<vec d="M 0 0 L 40 40 Z" stroke={PathStroke::new(2.0, Color::hex(0x336699)).dashed(&[4.0, 2.0])} />
+```
+
+- **The string literal** is for a static fill pasted from a design: `fill="#2563eb"`.
+- **The Rust value** is when the colour is computed or the stroke is parameterised —
+  a theme accent, a width read from a signal: `stroke={PathStroke::new(2.0, accent)}`.
+
+A malformed `d` is refused **by name** in debug and degrades to an empty path
+in release — a typo must not kill a build, but it must be seen. The path's own
+bounds are the leaf's intrinsic size, so with neither `w` nor `h` the element
+is exactly the path; give it a box and it scales like any leaf.
+
+### vec versus svg
+
+`<svg>` bakes its markup to pixels at build time and cannot be recoloured per
+path; `<vec>` stays a path, so `fill` and `stroke` are live props you can
+recolour or animate. For an icon that ships once, `<svg>` is cheaper; for
+anything the theme or a signal touches, `<vec>`.
+
+</SectionShell>

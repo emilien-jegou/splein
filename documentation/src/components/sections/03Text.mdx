@@ -1,0 +1,78 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <text s={28} weight={700} color="#FFFFFF">"Display"</text>
+        <text s={15} color="#9CA3AF">
+            "Body text. Nothing inherits, so every run states its own size."
+        </text>
+        <text s={12} italic color="#6B7280">
+            "Italic, tracked, any OpenType variation you ask for."
+        </text>
+    }
+}`
+
+<SectionShell
+  number="03"
+  title="Text"
+  description="A text run: size, weight, colour, style. Every run states its own look — there is no inheritance."
+  code={code}
+>
+
+### The run
+
+`<text>` is one run of type. It measures, wraps and paints by itself — it is a
+flex item of its parent, not inline flow.
+
+| Prop | CSS | Notes |
+| :--- | :--- | :--- |
+| `s`, `weight` | `font-size`, `font-weight` | px; weight 100–900 |
+| `color` | `color` | `#rrggbb` or `#rrggbbaa` |
+| `lh` | `line-height` | `"1.4"` multiple or `"24px"` absolute |
+| `align` | `text-align` | `start` `center` `end` `justify` |
+| `decoration` | `text-decoration` | `underline`, `line-through`, `overline`, joined with `\|` |
+| `italic`, `ls` | `font-style`, `letter-spacing` | a bare `0` for `ls` means normal |
+
+**Nothing is inherited.** The defaults are 14px, weight 400, white, wrap, clip —
+what a run does not state, it does not get. A theme reaches a `<text>` through
+its props (usually a context), never through the tree.
+
+### Two ways to write it
+
+The string literal is parsed at compile time; the Rust value form is for values
+computed at runtime.
+
+```rust
+<text s={15} color="#9CA3AF">"a static run"</text>
+
+<text s={15} color={Color::hex(0x9CA3AF)}>      // the same colour, spelled as a value
+<text s={15} color={Color::hex_alpha(0x9CA3AF, 0.6)}>   // with an explicit alpha
+```
+
+- **Strings are for statics** pasted from a design — `color="#9CA3AF"` reads and
+  diffs better than a constructor call.
+- **Rust values are for computed colours** — anything derived from a signal or a
+  token table: `color={accent}`.
+
+The colour grammar is `#rrggbb` or `#rrggbbaa` — there is no `#rgb` shorthand
+and no `rgb()`/`rgba()` function spelling. The one that bites: a **bare integer
+drops the alpha channel** (`0x80FFFFFF` is not "80% white" — the integer form
+carries no alpha; use the string form or `Color::hex_alpha`).
+
+For the wrapping, clamping and selection props see the next sections.
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `<text>` | a `<span>` that is its own flex item |
+| `s={13}`, `weight`, `color` | `font-size`, `font-weight`, `color` |
+| nothing inherited | the browser's default inheritance is **off** |
+| `italic`, `ls` | `font-style`, `letter-spacing` |
+
+The one that bites: **every run restates its typography.** There is no cascade, so a
+theme does not reach a `<text>` by being a parent — the theme's values ride props
+(usually through a context).
+</SectionShell>

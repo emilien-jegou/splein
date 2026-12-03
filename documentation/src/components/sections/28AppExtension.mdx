@@ -1,0 +1,69 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn App() -> impl IntoElement { /* ... */ }
+
+struct Timers;
+
+impl AppExtension for Timers {
+    // runs before each frame; return true to request a redraw
+    fn on_update(&mut self, _engine: &mut Engine) -> bool { false }
+}
+
+fn main() {
+    App::config()
+        .extension(Timers)
+        .run(App);
+}`
+
+<SectionShell
+  number="28"
+  title="App Extensions"
+  description="Per-frame work that is not a component: extensions run beside the frame loop with the tree in reach."
+  code={code}
+>
+
+### The trait, not a tag
+
+An extension is a Rust type implementing `AppExtension`, registered on the app —
+it is not a view element:
+
+```rust
+struct MyTimers { /* ... */ }
+
+impl AppExtension for MyTimers {
+    fn on_update(&mut self, engine: &mut Engine) -> bool {
+        // runs before each frame, with the engine in reach
+        false                       // true requests a redraw
+    }
+}
+
+App::config().extension(MyTimers::default()).run(App);
+```
+
+### The hooks
+
+| Hook | When | Returns |
+| :--- | :--- | :--- |
+| `on_update(&mut Engine)` | before each frame | `true` requests a redraw |
+| `on_event(&WindowEvent)` | desktop window input | `true` if redraw requested |
+| `on_frame(&FrameDiagnostics)` | after the frame, telemetry | — |
+| `on_idle()` | polled between frames | `true` requests a redraw |
+| `render_overlay(&mut OverlayPainter, &OverlayCaps, &FrameDiagnostics)` | injects overlay drawing | — |
+| `should_exit()` | polled | `true` exits after the current frame |
+
+Every hook has a default no-op, so an extension implements only what it needs.
+`OverlayCaps` hands the overlay the backend tag, the viewport rect and the clear
+colour — this is how the engine's own progress bars stay legible on light and
+dark windows.
+
+### Who uses it
+
+The engine's own machinery rides the same trait: the hot-reload host, the
+accessibility bridge and the devtools inspector are all `AppExtension`
+implementations, which is the working reference for writing your own.
+
+The one that bites: **`on_update` runs every frame whether or not anything
+happened.** Do work only when your own state says so, and return `false` — a
+`true` on every call is a permanent redraw loop.
+</SectionShell>

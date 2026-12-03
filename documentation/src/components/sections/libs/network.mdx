@@ -1,0 +1,37 @@
+export const meta = { title: "riode-toolkit-network", blurb: "NetworkManager as reactive state for riode: connectivity, wifi, wired, saved profiles" }
+
+`use_network(runtime)` is NetworkManager as reactive state: connectivity,
+wifi switches, device lists, saved profiles, and the verbs to connect or
+forget — read over the system bus. The whole tree comes through one
+`ObjectManager` watch, so devices and access points are derived state, not
+hand-tracked objects.
+
+The hook (one per crate — verified in `lib.rs`):
+
+- [`use_network(runtime)`]: returns a `Network` head with
+`connectivity()`, `wifi_enabled()`, `wifi_devices()`, `wired_devices()`,
+`saved_profiles()`, `last_failure()`, plus `enable_wifi()`, `connect()`,
+`connect_psk()`, `forget()`.
+
+The one degrade rule: no system bus, no daemon — the head is inert,
+`availability()` reports it, and the render is never blocked. Degrade is
+silent (it hands the head `FailReason::Unknown`; nothing logs).
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    let net = use_network(runtime);
+
+    view! {
+        <stack>
+            {net.wifi_devices().get().iter().flat_map(|d| d.networks().get()).map(|n| {
+                view! { <text>{format!("{} — {}", n.name().get(), n.strength().get())}</text> }
+            }).collect::<Vec<_>>()}
+        </stack>
+    }
+}
+```
+
+| React mapping | riode |
+| :--- | :--- |
+| `useNetworkManager()` context | `use_network(runtime)` |

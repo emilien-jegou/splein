@@ -1,0 +1,51 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        // an overlay box draws above everything else in its layer
+        <g>
+            <text>"underneath"</text>
+            <g layer="overlay" anchor="top-right" m={8}>
+                <text>"always on top"</text>
+            </g>
+        </g>
+    }
+}
+`
+
+<SectionShell
+  number="24"
+  title="Overlay"
+  description="z-order without reflow: an overlay paints in a later pass, whatever the tree order says."
+  code={code}
+>
+
+### What it does
+
+`layer="overlay"` (the same fact `is_overlay` states) raises the box above its
+siblings: it paints in a later pass, whatever the tree order says, and it does
+not reflow anything — siblings never close up, and the box still takes its
+normal place in layout underneath.
+
+For a box that must not be clipped by the boxes it escapes, pair it with
+`fixed`: an overlay anchored to the window (§06) is exempt from ancestor clips,
+which is what makes a toast work from anywhere in the tree.
+
+### The ordering rule
+
+A box is above another because its **layer is later**, not because a z-index
+compare won. There are two layers, base and overlay; within a layer, `z`
+orders siblings. No stacking-context arithmetic, no portals — the escape from
+reflow is the same reason portals exist, without the ceremony.
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `layer="overlay"` | a portal + fixed positioning, minus the ceremony |
+| z-order | `z-index`, but scoped to the layer, not global |
+| the escape from reflow | the same reason portals exist |
+
+The one that bites: **no stacking-context arithmetic.** A box is above another
+because its layer is later, not because a z-index compare won across documents.
+</SectionShell>

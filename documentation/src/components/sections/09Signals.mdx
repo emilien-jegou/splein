@@ -1,0 +1,72 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Counter() -> impl IntoElement {
+    let count = use_signal(0);
+
+    // A derived value stays live: when count changes, the view re-runs.
+    let label = count.map(|n| format!("{n} items"));
+
+    view! {
+        <g col gap={8}>
+            <text s={15}>{label}</text>
+            <g row gap={8}>
+                <g p={8} rounded={6} fill="#1C1C22" on:click={count.increment}>
+                    <text>"+1"</text>
+                </g>
+                <g p={8} rounded={6} fill="#1C1C22" on:click={count.decrement}>
+                    <text>"-1"</text>
+                </g>
+            </g>
+        </g>
+    }
+}`
+
+<SectionShell
+  number="09"
+  title="States & lifecycle"
+  description="State is a Copy handle. Derived values re-run the parts of the view that read them; nothing else re-renders."
+  code={code}
+>
+
+### The shape
+
+```rust
+let count = use_signal(0);          // Copy handle — pass it anywhere, no clone
+count.set(count.get() + 1);
+count.increment(); count.toggle(); count.update(|n| n += 2);
+let label = count.map(|n| format!("{n} items"));   // derived, memoised
+```
+
+`Signal<T>` is `Copy`, so a handler takes it by value. There is no
+`use_computed` (core has none; the util toolkit ships one): derive a reused value with `.map()`, or build a one-off prop
+from a closure with `computed(move || …)`. `Signal::combine` merges several
+handles into one read.
+
+### What stays live
+
+| Written as | Live? |
+| :--- | :--- |
+| `w={sig}`, `fill={computed}` — any prop | yes, re-applied on change |
+| `<if>`, `<for>`, `<match>` headers | yes, re-evaluated |
+| `<text>{count.map(…)}</text>` | yes — the content is a prop |
+| `<g>{count.get()}</g>` | **no — frozen at build** |
+
+The last row is the one that bites: a braced expression spliced as a child of a
+`<g>` is an `Element` value built once, while the same expression inside
+`<text>` is the content **prop** and stays live. Keep state in signals, bind it
+to props, and nothing else re-runs when it changes.
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `use_signal(0)` | `useState(0)` |
+| `count.set(n)` | `setState(n)` |
+| `count.map(\|n\| ...)` | a derived `useMemo` that never goes stale |
+| `Signal<T>` being `Copy` | handles clone free — no `.clone()` dance |
+| no `useEffect` for subscriptions | the signal *is* the subscription |
+
+The one that bites: **there is no re-render.** A signal change re-runs exactly the
+views that read it — not the component, not the siblings. React's "the whole function
+runs again" model does not apply; local variables in a component body are constants.
+</SectionShell>

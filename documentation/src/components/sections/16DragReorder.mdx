@@ -1,0 +1,72 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        // Drag: the value follows the pointer 1:1 and coasts on release.
+        let drag = use_drag_value(Transition::spring(Spring::snappy()), DragAxis::X, vec![], None, true);
+        view! {
+            <g attach={drag} w={220} h={36} rounded={8} fill="#1C1C22">
+                <text>{format!("{:.1}", drag.value.get())}</text>
+            </g>
+    }
+    }
+}
+`
+
+<SectionShell
+  number="16"
+  title="Drag & Reorder"
+  description="1:1 drags with a hand-off release coast; lists reorder under the pointer with rows following by FLIP."
+  code={code}
+>
+
+### Dragging one value: `use_drag_value`
+
+`Drag::start(signal)` tracks the pointer by hand; `use_drag_value` is the
+composed primitive — a value dragged 1:1, released with inertia:
+
+```rust
+let drag = use_drag_value(Transition::spring(Spring::snappy()),
+                          DragAxis::X, snap_points, Some((0.0, 300.0)), true);
+<g attach={drag.clone()} w={80} h={36}>
+    <text>{format!("{:.1}", drag.value.get())}</text>
+</g>
+```
+
+During the drag, `value` tracks the pointer exactly. On release the gesture
+hands its velocity to the transition in one write, so the spring **coasts from
+wherever the pointer left off**: to the nearest snap point when `snap` is
+non-empty, otherwise along the velocity projection, clamped to `bounds`.
+
+### Reordering lists
+
+`ReorderState` owns the slot geometry: `grab`, `drag`, `release` move a row
+through the slots, `on_reorder` hands you the move so your handler updates the
+array, and the tree reconciles. Rows follow by FLIP — `use_flip` animates the
+layout shift — so there is no separate animation state to keep in sync.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `use_drag_value` | dnd-kit's drag, without the library |
+| `snap` points | a `snap` config on the drag |
+| `on_reorder` + FLIP follow | framer-motion's `Reorder` with `layout` |
+
+The one that bites: **read `drag.value`, not `drag.raw`** — `raw` is the
+gesture's live target; `value` is the transitioned signal your props should
+show.
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `drag_value` | a pointer-drag hook (dnd-kit's drag, without the library) |
+| the snap lattice | a `snap` config on the drag |
+| `<on:reorder>` / `ReorderState` | `framer-motion`'s `Reorder` component |
+| the FLIP follow | `layout` animations, built in |
+
+The one that bites: **reordering mutates your data through one callback** — the
+engine computes the follow animation; your handler updates the array and the tree
+reconciles. There is no separate animation state to keep in sync.
+</SectionShell>

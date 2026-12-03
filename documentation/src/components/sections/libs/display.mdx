@@ -1,0 +1,50 @@
+import SectionShell from "../../layout/SectionShell"
+
+export const code = `use riode_toolkit_display::{use_display, set_brightness};
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let display = use_display(runtime.clone());
+    let backlights = display.backlights();
+
+    view! {
+        <for each={backlights.get()} key={|b| b.name.clone()}>
+            {|_, b| <text s={13}>{b.name.clone()}</text>}
+        </for>
+        <text s={13} on:click={move |_| set_brightness("intel_backlight", 0.5)}>
+            "Dim"
+        </text>
+    }
+}`
+
+<SectionShell
+  number="44"
+  title="Display"
+  description="Backlight and LED brightness from sysfs, external monitors over DDC/CI."
+  code={code}
+>
+
+`riode-toolkit-display` turns brightness hardware into reactive state. One
+hook, `use_display(runtime) -> Display`, polls `/sys/class/backlight` and
+`/sys/class/leds` (names ending in `kbd_backlight`) once a second on a
+backend thread and delivers a `Sync` snapshot of `Backlight`s and `Led`s —
+each with `name`, `brightness`, `max_brightness` and a `level()` fraction —
+through `backlights()` and `leds()` signals.
+
+**Writing is fire-and-forget.** `set_brightness(device, level)` and
+`set_led_brightness(device, level)` take a 0..1 fraction, scale it with
+`scale_brightness(level, max) -> u32`, and try logind's
+`Session.SetBrightness` before a direct sysfs write. Behind the `ddc`
+feature, `ddc_monitors() -> Vec<DdcMonitor>` and
+`set_ddc_brightness(id, level)` cover external monitors over `/dev/i2c`.
+
+**The degrade rule is the family's: nothing blocks the render.** With no
+readable devices the backend emits `Gone`, the signals empty and
+`availability()` flips to `false` — silently; only the setters log, a
+`tracing::warn` for an unknown device name.
+
+| Crate hook | React |
+| :--- | :--- |
+| `use_display(runtime)` | a `useSyncExternalStore` over a polled snapshot |
+
+</SectionShell>

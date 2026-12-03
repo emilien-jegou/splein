@@ -1,0 +1,101 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <g w="fill" h="fill" p={24}
+            fill="linear-gradient(90deg, #ff0000, #0000ff 60%)"
+            shape="rounded 4 8 16 8"
+            shadow="0 8 24 #00000066"
+            stroke="2 #ffffff"
+            mask="box(24, 8) minus band(45, 40)"
+            transform="rotate 12 scale 1.2"
+            glass="frost 20"
+            blend="multiply"
+            opacity={0.9}>
+            <text s={14} color="#FFFFFF">"Painted"</text>
+        </g>
+    }
+}
+`
+
+<SectionShell
+  number="64"
+  title="Primitives"
+  description="Every paint prop is a string literal with its own grammar, parsed at compile time. The stage pipeline fixes the order they apply in."
+  code={code}
+>
+
+### String literals, not Rust
+
+The paint vocabulary on `<g>` is string-typed on purpose: `fill`, `shape`, `shadow`,
+`stroke`, `mask`, `transform` all take a CSS-shaped literal. A gradient you can only
+spell `fill={Fill::linear_gradient(90.0, [(0.0, A), (1.0, B)])}` never shows up in a
+diff or a search. The literal does.
+
+Each prop has one grammar, one production per keyword:
+
+| Prop | Literal | Behind it |
+| :--- | :--- | :--- |
+| `fill` | `fill="linear-gradient(90deg, #f00, #00f 60%)"` | `Fill` (`linear-gradient`, `radial-gradient`, `frosted n`) |
+| `shape` | `shape="rounded 4 8 16 8"` | `RoundedRect` / `Squircle` |
+| `shadow` | `shadow="0 8 24 #00000066"` | `Shadow` (`inset`? x y blur? spread? color) |
+| `stroke` | `stroke="2 #ffffff"` | `Stroke` (width, color) |
+| `mask` | `mask="box(24, 8) minus band(45, 40)"` | `Mask` (`box`, `ellipse`, `band`; `plus`/`and`/`minus`) |
+| `transform` | `transform="rotate 12 scale 1.2"` | `Transform` (`translate` `scale` `rotate` `skew`) |
+
+These are the `Fill`, `Shadow`, `Stroke`, `Mask`, `Transform` and `Glass` types in
+`riode-primitives/src/primitives/`, reached through `parse_prop!` macros. **Nothing is
+parsed at runtime** — a typo is a compile error that quotes the prop and the forms it
+accepts, which CSS has never been able to do.
+
+### Two ways to write it
+
+Every grammar above has a Rust twin, and the two spellings divide the same way
+every prop family does: the literal for statics, the expression for anything
+computed.
+
+```rust
+<g fill="#336699" />                                        // the string form
+<g fill={Fill::linear_gradient(90.0, [(0.0, 0xFF0000), (0.6, 0x0000FF)])} />
+<g fill={Color::hex_alpha(0x18181B, 0.8)} />                // the Rust forms
+<g shadow={Shadow::drop((0, 8), 24, "#00000066")} />
+<g stroke={Stroke::new(2.0, Color::WHITE)} />
+<g shape={Shape::rounded(12.0)} />
+```
+
+- **Strings are for statics** a designer pastes — one line, checked at
+  compile time.
+- **Rust values are for computed or dynamic props** — a colour that follows a
+  signal, a shadow built from state, a pass-through value from a caller.
+- The **integer colour literal is a trap**: `fill=0x18181BCC` reads the low
+  three bytes and forces alpha to 1 — the `CC` silently drops. For
+  translucency write `"#18181bcc"` or `Color::hex_alpha(0x18181B, 0.8)`.
+
+### The slot rule
+
+A component that lets its caller paint the box takes a bundle argument —
+`paint: GroupMarkerProps` — and forwards it with `{..paint}`. The same rule inside a
+view: the slot prop (`surface={[…]}`) sets the base chain; named props append to it.
+**`fill=` on a box that also has a `surface` adds a layer over the material — it is
+not a replacement.**
+
+### The paint order
+
+Named props apply in `ORDER`, not in source order. Write them in any sequence; the
+result is the same. This table is the order, from `riode-primitives/src/props.rs`:
+
+| Prop | ORDER | Paints |
+| :--- | --: | :--- |
+| `shape` | 0 | the box geometry |
+| `fill` | 100 | the surface chain |
+| `glass_tint` | 200 | tint under the glass |
+| `glass` | 600 | backdrop material |
+| `blend` | 700 | subtree composite mode |
+| `mask` | 750 | the alpha cut |
+| `opacity` | 800 | the whole subtree |
+| `stroke` | 900 | the border, above children |
+
+So a fill sits under a mask, and a stroke hugs the box edge *above* the children.
+Document the order wherever a prop table appears, or it becomes folklore.
+</SectionShell>

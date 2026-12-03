@@ -1,0 +1,62 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    // register a font; the family name is what the text props ask for
+    load_font_file("assets/inter-var.ttf").unwrap();
+
+    view! {
+        <text s={15} font_family="Inter">"Variable weight, any axis."</text>
+    }
+}`
+
+<SectionShell
+  number="35"
+  title="Font Family"
+  description="Fonts are registered once and selected by family name; variable axes are plain props."
+  code={code}
+>
+
+### Register, then name
+
+One typeface ships with the engine: an **Inter variable** font, embedded and
+loaded at bootstrap, so text renders before you register anything. Other faces
+are loaded as bytes at startup and selected per `<text>` by family name:
+
+```rust
+let font = include_bytes!("assets/commit-mono.ttf");
+App::config().font("Commit Mono", font).run(App);
+// or before any view builds:
+load_font(bytes);              // load_font_file(path)? reads from disk
+```
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <text s={15} font_family="Commit Mono">"Loaded face."</text>
+        <text s={15} weight={640}>"Inter, at a variable weight."</text>
+    }
+}
+```
+
+### The attribute is `font_family`
+
+There is no `family` short form — short names exist for `s` and `lh`, but the
+face is always spelled `font_family`, and it resolves against the registered
+family name. A face that ships a true italic is picked with `italic={true}`
+(that selects the italic the font provides, it is not a synthetic slant).
+
+### Variable axes and OpenType features
+
+| Prop | Takes |
+| :--- | :--- |
+| `weight` | integer; the CSS weight scale (400 regular, 700 bold) |
+| `ls` | letter spacing: px, or `em` to scale with the type size |
+| `variations` | the variable-font axis list, e.g. `"opsz 32, wght 320"` |
+| `features` | OpenType feature tags, e.g. `"ss01"` |
+
+The one that bites: **text has no inheritance** — `font_family` is per `<text>`,
+like `s` and `color`. Wrap a `<text>` in a component if a face should be the
+default; there is no cascade to set it once.
+</SectionShell>

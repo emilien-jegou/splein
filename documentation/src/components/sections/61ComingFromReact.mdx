@@ -1,0 +1,112 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Counter() -> impl IntoElement {
+    let count = use_signal(0);
+
+    view! {
+        <g row gap={8} align_v="center">
+            <g p={10} rounded={8} fill="#1C1C22" on:click={count.increment}>
+                <text s={13} color="#FFFFFF">"Click me"</text>
+            </g>
+            <text s={13} color="#9CA3AF">{count.map(|n| format!("{n} clicks"))}</text>
+        </g>
+    }
+}`
+
+<SectionShell
+  number="61"
+  title="Coming from react"
+  description="A mapping table: JSX tags, useState, useEffect, refs and context, and why the word 'rerender' does not appear in these docs."
+  code={code}
+>
+
+### The mental model, in one line
+
+Riode is a **retained tree** solved by a flex layout engine, not a DOM rebuilt
+by a reconciler. A component body runs **once per mount**; there is no
+re-render to wait for and none to avoid.
+
+### Tags
+
+| React | riode |
+| :--- | :--- |
+| `<div>` | `<g>` (a flex container; `col` to stack) |
+| `<span>` / text | `<text>` — **text is always an element**, never a raw string child |
+| `{cond && <X/>}` | `<if cond>…</if>` |
+| `.map(x => <Row/>)` | `<for x in xs key={...}>` |
+| `<img>` / svg icon | `<img>` / `<svg>` |
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <g col gap={8}>
+            <if open.get()>
+                <text s={13}>"open"</text>
+            </if>
+            <for item in items key={|i| i.id}>
+                <Row item={item} />
+            </for>
+        </g>
+    }
+}
+```
+
+The `<if>` header is one Rust expression; `<for>` keys by a stable identity so
+reorders keep row state.
+
+### State
+
+`useState` becomes `use_signal`. The handle is `Copy`, so you hand it to any
+closure without cloning, and `.get()` / `.set()` / `.map()` read, write and
+derive.
+
+```rust
+let count = use_signal(0);
+count.set(count.get() + 1);
+let label = count.map(|n| format!("{n}"));   // derived, memoised
+```
+
+**There is no stale-closure problem** — the handle is copied by value — and no
+setter identity to capture. `useMemo` and `useCallback` do not exist because
+they solve problems riode does not have: `.map()` gives you memoised
+derivations, and the engine re-runs exactly the subscribers that read a
+changed signal.
+
+### Effects and refs
+
+`useEffect` is a signal subscription: the effect runs on mount and re-runs when
+its reads change; the teardown closure runs when the subscriber drops.
+
+```rust
+use_effect(move || {
+    let id = start_timer();
+    move || stop_timer(id)
+});
+```
+
+Per-frame work goes through `AppExtension` hooks (e.g.
+`use_effect_post_layout`) instead of an effect with no dependency array.
+Refs are `use_ref()` bound with `ref={handle}` — a pull read, not reactive;
+`React.forwardRef` has no equivalent because a ref is just a `Copy` handle you
+pass down.
+
+### Context and styling
+
+Context is a static `Context<T>` created with `initContext!()`, provided by a
+`<Provider grant={...}>`, and read as a prop value via `CONTEXT.get()` — a
+marker resolved against the nearest provider at view time, not a hook call.
+
+CSS has no cascade here: the Tailwind-shaped props are parsed at compile time
+onto the element (`p={16}`, `gap={8}`, `fill="#1C1C22"`, `font_family="..."`).
+The engine embeds the Inter variable font only; load a second face with
+`load_font_file` at startup and pick it with `font_family`.
+
+| React | riode |
+| :--- | :--- |
+| `createContext` + `useContext` | `initContext!()` + `<Provider grant={...}>` / `CONTEXT.get()` |
+| `className="..."` | prop literals, compile-time parsed |
+| rerender | **does not exist as a concept** — invalidation is signal-scoped |
+
+</SectionShell>

@@ -1,0 +1,174 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    // The anchor: a plain, childless element with a portal ref.
+    let anchor = use_portal();
+    view! {
+        <g ref={anchor} />
+}
+
+    // Declarative: render here, land there.
+    <portal on={anchor}>
+        <text>"Consumed the ref"</text>
+    </portal>
+
+    // Imperative: mount from code — an effect, a gesture, a task.
+    anchor.mount(view! { <text>"hello"</text> });
+    anchor.unmount();
+}`
+
+<SectionShell
+  number="51"
+  title="Portals"
+  description="Render a subtree somewhere else in the scene tree: content declared here, laid out and painted by an anchor elsewhere."
+  code={code}
+>
+
+## The shape
+
+A portal is two ends and a handle between them. The **anchor** is an
+ordinary element — a group with `ref={...}` bound to a portal handle. The
+**portal** is content that names the handle. Whatever the portal declares
+becomes the anchor's children: it positions in the anchor's coordinate
+space, paints with the anchor's layer, and takes hits through the anchor's
+ancestors. The code that wrote it keeps its own reactivity — signals,
+effects, and context run where the content was written, only the tree
+position moves.
+
+Create the handle with `use_portal()`, the same way you create a ref. No
+context threading: hooks read the ambient runtime.
+
+```rust
+#[component]
+fn SaveButton(label: Signal<String>) -> impl IntoElement {
+    let tip = use_portal();
+    let hovered = use_signal(false);
+
+    view! {
+        <g
+            col
+            w="fill"
+            h=40
+            place="center"
+            on_pointer_enter={move |_: &HoverInfo| hovered.set(true)}
+            on_pointer_leave={move |_: &HoverInfo| hovered.set(false)}
+        >
+            <text s=14 lh=18 color={INK}>{label}</text>
+            <if hovered.get()>
+                <portal on={tip}>
+                    <text s=12 lh=16 color={MUTED} y=26.0>"Click to save"</text>
+                </portal>
+            </if>
+        </g>
+    }
+}
+```
+
+The tooltip positions just below the trigger (`y=26.0`) but never stretches
+the button, and it paints above whatever scroll view the button lives in —
+because its parent for painting is the anchor, not the button's subtree.
+
+## The imperative form
+
+When content is produced by code that has no render site — a task, a
+gesture, a network callback — mount it through the handle:
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    anchor.mount(view! { <text>"hello"</text> });   // append
+    anchor.unmount();                               // remove everything
+}
+```
+
+Both forms compose on one anchor: `mount` appends alongside whatever a
+`<portal>` rendered, and the portal's removal tears down only its own
+contribution.
+
+## One anchor, many producers: toasts
+
+The shell declares one anchor; any feature deep in the tree raises a toast.
+The ref travels through context — declared once, provided once, consumed
+anywhere under the provider without prop threading:
+
+```rust
+static TOASTS: Context<PortalRef> = initContext!();
+
+#[component]
+fn ToastProvider() -> impl IntoElement {
+    let anchor = use_portal();
+    let channel = use_signal(move || anchor);
+
+    view! {
+        <Provider grant={TOASTS.provide(channel)}>
+            <g col w="fill" h="fill">
+                {children}
+                <ToastHost toasts={TOASTS.get()} />
+            </g>
+        </Provider>
+    }
+}
+
+#[component]
+fn ToastHost(toasts: PortalRef) -> impl IntoElement {
+    view! {
+        <g ref={toasts} col x={24.0} y={900.0} gap={8} />
+    }
+}
+
+// Anywhere under the provider — no prop threading through intermediates:
+fn push_toast(toasts: &PortalRef, message: String) {
+    toasts.mount(view! {
+        <g col w={280.0} h={48.0} p={10.0} fill={SURFACE} exit="opacity 0 ease 0.15">
+            <text s={13.0} color={INK}>{message}</text>
+        </g>
+    });
+}
+```
+
+## What portal does and does not do
+
+| | |
+| :--- | :--- |
+| Layout | Portaled children are the anchor's children: they position in the anchor's space and size the anchor. Give the anchor an explicit size if it must not grow. |
+| Painting | Portaled content paints with the anchor's layer/z-order — above clipped ancestors of the authoring site. |
+| Events | Hits follow the real tree: they bubble through the anchor's ancestors, not the authoring site's. |
+| Inherited style | Flows from the anchor's ancestors, not the authoring site's. A portal inside an `opacity={0.5}` container does not dim its content. |
+| Reactivity | Unchanged: props, signals, effects run in the scope where the content is written. |
+| Lifetime | The anchor dying removes portaled content; `<if>` around a `<portal>` unmounts with `exit=` animations like any conditional. |
+
+## Rules of thumb
+
+- Use `<portal>` when the content is *declared with* the feature that owns
+  it: tooltips, modals, dropdowns, badges.
+- Use `ref.mount()` when the content is *produced by* code that has no
+  render site: tasks, gestures, callbacks.
+- Portals compose best with **empty anchors**. If the anchor also declares
+  children of its own, give it a dedicated childless group:
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    let layer = use_portal();
+
+    view! {
+        <g col w="fill" gap={8}>
+            <text>"Card title"</text>
+            <rows/>
+            <g ref={layer} w="fill" h={120.0} />
+        </g>
+    }
+}
+```
+
+- One `<portal>` per anchor. A second live `<portal>` on the same handle is
+  rejected (the engine's usual loud failure: the rival's content never
+  mounts). To share one screen region between features, chain: the anchor
+  holds one portal whose content contains a second anchor.
+- Mounts before the anchor exists are buffered and applied on the first
+  frame the anchor is bound — producer-first ordering just works.
+- Click-through is `hit_test="passthrough"` on the portaled root; a modal
+  scrim is the opposite, `hit_test="opaque"`.
+
+</SectionShell>

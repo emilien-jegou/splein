@@ -1,0 +1,101 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+// the same card in riode — props are parsed at compile time,
+// paint stages are list values, and nothing is inherited
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <g w="fill" h="fill" align="center" fill="#101014">
+            <g col gap={8} p={16} rounded={12} fill="#1C1C22"
+               surface={[Fill::solid(0x1C1C22cc), Blur::new(8)]}
+               underlay={Shadow::drop((0, 8), 24, "#00000066")}
+               on:click={open.toggle}>
+                <text s={14} weight={600} color="#FFFFFF">"Frosted card"</text>
+                <text s={12} color="#9CA3AF">"blur + fill is glass, not a filter"</text>
+            </g>
+        </g>
+    }
+}`
+
+<SectionShell
+  number="62"
+  title="Framework comparison"
+  description="riode beside gpui and dioxus: retained tree vs element tree vs vdom, compile-time grammars vs builders, and the honest costs of each."
+  code={code}
+>
+
+All three are Rust. The architectural difference is in what the framework keeps,
+when it decides sizes, and how a state change finds the pixels it affects.
+
+| Aspect | riode | gpui (Zed) | dioxus |
+| :--- | :--- | :--- | :--- |
+| Tree model | retained box tree; bodies run once | retained element tree, rebuilt per frame | React-style vdom, diffed and reconciled |
+| Styling | compile-time prop grammars; no cascade | runtime-styled builders, `styled()` helpers | CSS, Tailwind classes (or inline) |
+| Layout | own flex solver, one pass | Taffy (flexbox/grid) | depends on renderer (web CSS, or Blitz's Taffy) |
+| Paint | named stages (shape, underlay, surface, after_children, composite); glass, blur, masks as props | paint passes, Entity, hitbox blending | delegated to the renderer (DOM/CSS on web, Blitz elsewhere) |
+| Text | own shaping stack; Inter embedded, extra faces via `load_font_file` | platform shapers, font fallback lists | renderer-dependent |
+| Animation | springs/transitions as hooks driving props; paint props do not relayout | imperative animation via effects, entity layout notifications | imperative, per renderer |
+| Hot reload | first-party: rebuilds the crate as a dylib and swaps the view with state kept | none first-party | hot-reload tooling exists per platform, not a single story |
+| Targets | native: Wayland, Windows, macOS, iOS, Android — no web/wasm | native, at Zed's scale | web, desktop, mobile, Tauri, LiveView |
+
+### Tree model
+
+gpui keeps a retained element tree too, but elements are rebuilt every frame into
+a cached tree, and reactivity flows through `Entity` handles and `observe`. dioxus
+builds a vdom and diffs it: a `rsx!` block re-runs, produces new nodes, and a
+reconciliation compares them. riode has neither a diff nor a rebuild: a component
+body runs once per mount, and a signal write invalidates exactly the props,
+control-flow tags and text contents that read it. There is no reconciliation step
+to pay for or to reason about — but also nothing to paper over a wrong dependency.
+
+### Styling
+
+gpui styles through builder chains (`div(...).flex().gap_2().bg(...)` plus its
+`styled()` macros), resolved at runtime. riode lowers every string prop through a
+**compile-time grammar**: `fill="linear-gradient(90deg, #f00, #00f 60%)"`,
+`lh="1.5"`, `shadow="0 8 24 #00000066"` — a typo is a compile error that quotes
+the accepted forms, which is the one advantage CSS itself does not have. The
+vocabulary is shaped like Tailwind on purpose, so web reflexes transfer; the
+behaviour underneath (one flex solver, no cascade, no inheritance) is a small,
+checkable subset. dioxus styles with CSS, so it inherits the cascade and the
+browser's quirks — or Blitz's subset of them.
+
+### Paint and glass
+
+gpui composes quad passes with hitbox-based blending; effects exist but are not
+props on a box. In riode the paint stage pipeline is first-class: a box is up to
+five slots (`shape`, `underlay`, `surface`, `after_children`, `composite`), and
+`Glass`, `Blur`, `Mask` are stage values you put in them — `fill` + `blur={8}` is
+frosted glass, and `mask={MaskBox::new(24).feather(8)}` cuts with SDF coverage.
+The cost is honest: a `composite` stage isolates the box into its own layer, so
+put effects on containers, not on list rows.
+
+### Hot reload
+
+gpui has no first-party hot reload; iteration is a rebuild. dioxus has hot
+reloading per platform, with the usual vdom caveats about which state survives.
+riode turns it on by default in debug builds: a watcher rebuilds the crate as a
+dynamic library and swaps the component body in place, keeping signal state.
+
+```bash
+cargo run -p my_app        # edit the view — the dylib swaps, state stays
+```
+
+### Reading layout back
+
+gpui measures in a layout pass you do not directly poll mid-frame; dioxus on the
+web reads the DOM. In riode, `use_ref()` + `ref={handle}` gives a synchronous pull
+read: `handle.rect()`, `.size()`, `.center()` after the first layout — never
+before, and never reactively. Sample it from a gesture or `use_effect_post_layout`.
+
+### Targets, and the honest costs
+
+dioxus targets web, desktop and mobile with a large ecosystem. gpui is proven at
+Zed's scale. riode is young: small ecosystem, a small flex subset (no grid, no
+block flow, no RTL), its own renderer, and **no web or wasm target**. Its claims
+are narrower — a compile-time grammar, exact invalidation, paint stages as props —
+and the rest is what you trade for them.
+
+</SectionShell>

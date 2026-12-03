@@ -1,0 +1,78 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `// the whole stack, in one place:
+//
+// state     -> the tree itself; no vdom, no diff
+// layout    -> riode's own flexbox solver (not Taffy, not the browser)
+// text      -> shaped once, the glyph runs are retained
+// paint     -> a fixed stage pipeline with a documented ORDER
+// hot reload-> swap the UI dylib, window stays up, state survives
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <g w="fill" h="fill" col gap={12} p={24} fill="#101014">
+            <text s={20} weight={700} color="#ffffff">"Why riode"</text>
+            <text s={13} color="#9CA3AF">"A retained tree, not a diff."</text>
+        </g>
+    }
+}`
+
+<SectionShell
+  number="60"
+  title="Why another framework?"
+  description="Riode owns the tree, the layout solver, the text engine, the paint pipeline and the prop vocabulary. That is the cost and that is the point."
+  code={code}
+>
+
+### The tree is the state
+
+Every element is a **retained node in riode's own tree** — there is no DOM, no
+CSS cascade, and no reconciliation diff. State lives in the tree; a component
+body runs once per mount, and what stays live is the props bound to signals.
+The React-style vdom diff does not exist here, so there is no render phase to
+reconcile against and no diff cost to reason about.
+
+### Layout is a solver you can read
+
+Layout is riode's own flexbox solver, in-process — the same standard flexbox
+subset a Taffy-style engine covers, without the dependency. The result is
+readable synchronously through element refs: `ref={handle}`, then
+`handle.rect()` / `.size()` / `.center()`. It is a pull read, and `rect()`
+returns `None` before the first layout — sample it from `use_effect_post_layout`.
+
+### Text is shaped and retained
+
+Text is shaped once and the glyph runs are retained; a frame does not re-shape
+or re-lay-out a string that did not change. The engine embeds Inter variable;
+a second face (Commit Mono) is loaded with `load_font_file` at startup.
+
+### Paint is a pipeline with a documented order
+
+Paint runs through stage props — `fill`, `glass`, `blend`, `mask`, `opacity`,
+`stroke` — applied in a fixed `ORDER` documented in the engine source, not
+CSS specificity folklore.
+
+### Props are checked at compile time
+
+The prop vocabulary is Tailwind-shaped and parsed at compile time. A typo is a
+compile error that quotes the accepted forms.
+
+### Hot reload keeps the window alive
+
+A watcher rebuilds the example as a dynamic library and swaps it in place;
+the window stays up and runtime state is preserved. The loop is one
+incremental cargo build of the example crate.
+
+### The honest trade-off
+
+| You give up | Why |
+| :--- | :--- |
+| the web ecosystem | no DOM means no npm component, no CSS tooling, no browser inspector |
+| CSS itself | no cascade, no stylesheets — every box states its own paint |
+| the renderer | you own it: crashes, correctness and performance are yours |
+
+That is the whole deal: riode buys deterministic layout, retained text and a
+checked prop language by giving up the DOM and everything that comes with it.
+
+</SectionShell>

@@ -1,0 +1,74 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let count = use_signal(0);                  // Copy handle, once per mount
+    let t = use_transition(Transition::spring(Spring::snappy()), count);
+    let dv = use_drag_value(Transition::spring(Spring::snappy()), DragAxis::X,
+                            vec![0.0, 50.0, 100.0], Some((0.0, 100.0)), true);
+    let ref_ = use_ref();                       // ElementRef for imperative access
+    let clock = use_frame_clock();              // Signal<f64>, monotonic seconds
+
+    view! {
+        <g w="fill" h="fill" col gap={12} p={24} fill="#101014">
+            <text s={13} color="#FFFFFF">{count.map(|n| format!("{n} clicks"))}</text>
+            <g rounded={8} p={10} fill="#1C1C22" on:click={count.increment}>
+                <text s={13} color="#E4E4E7">"Increment"</text>
+            </g>
+        </g>
+    }
+}`
+
+<SectionShell
+  number="63"
+  title="Hooks"
+  description="Every use_* hook allocates state in the component's hook scope and recalls it by call order on rebuild. A component body runs once per mount; hooks are what survive."
+  code={code}
+>
+
+### The family
+
+A hook is a call that runs inside a component body. It allocates state in the
+component's **hook scope**, remembers it, and hands back a handle. When the
+component rebuilds, the body runs again from the top and each hook recalls its
+own state from the previous build — which is why a hook must sit in the body
+unconditionally. A hook behind a branch or after an early return shifts the
+call order, and every later hook hands each one the wrong state. For anything
+that can move, the keyed variants (`use_signal!`, `use_signal_keyed`) recall
+by key instead of by position.
+
+| Hook | Gives you | Replaces (React terms) |
+| :--- | :--- | :--- |
+| `use_signal(initial)` | `Signal<T>` — a `Copy` handle with `.get`, `.set`, `.increment`, `.decrement`, `.toggle`, `.update(\|n\| …)`; derive with `.map(\|n\| …)` | `useState` + `useMemo` |
+| `use_transition(transition, target)` | a `Signal<f32>` that follows a `Readable<f32>` through a `Transition` | `requestAnimationFrame` + easing |
+| `use_drag_value(transition, axis, snap, bounds, momentum)` | a `DragValue` with `.raw` and `.value` signals, snapping points, clamping and coasting | a pointer-drag `useRef` rig |
+| `use_ref()` | an `ElementRef` for imperative access to one node | `useRef` on a DOM node |
+| `use_frame_clock()` | a `Signal<f64>` of monotonic seconds, driven by the frame clock | `requestAnimationFrame` timestamps |
+| `use_input()` | an `Rc<InputController>` — focus routing, the root key handler, `keymap_mut().bind(…)` | a keyboard-manager singleton |
+| `use_portal()` | a `PortalRef` to mount content into a portal anchor | `createPortal` |
+| `use_query(key).fetch(fetcher)` | a keyed, cached read with status to branch on | TanStack-style `useQuery` |
+| `use_mutation().run(work)` | a `Mutation<I, O>` you trigger with its handle | `useMutation` |
+| `Context<T>` / `initContext!()` | static context read with `.get()` against the nearest `<Provider grant={…}>` | `createContext` + `useContext` |
+| `use_flip(target, trigger, spring)` | a `Signal<Transform>` plus a `FlipHandle`, animating a layout shift | FLIP animation utilities |
+
+There is no `use_computed`: derive with `.map()` when a value is reused, or
+build a one-off prop with `computed(move || …)`.
+
+### The closure-capture gotcha
+
+`Signal<T>` is `Copy`, so a handler never captures a stale value — the handle
+moves in, reads live state, and stays correct across rebuilds:
+
+```rust
+let count = use_signal(0);
+<g on:click={move |_| count.set(count.get() + 1)}>   // always current
+```
+
+A plain captured variable would freeze at whatever the body saw when it ran;
+that is the failure mode hooks exist to remove. Handlers, `.map()` closures
+and `use_effect` bodies all take the `Copy` handle — there is no clone dance
+and nothing to go stale.
+
+</SectionShell>

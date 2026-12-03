@@ -1,0 +1,83 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode_toolkit_query::use_query;
+
+#[component]
+pub fn Profile(id: u32) -> impl IntoElement {
+    let profile = use_query(id)
+        .fetch(|_key, _cancel| {
+            // the blocking work: this runs on a backend thread
+            let response = http_get(format!("/users/{id}"))?;
+            Ok::<_, HookError>(decode(response))
+        })
+        .call();
+
+    match profile.status.get() {
+        QueryStatus::Pending => spinner(),
+        QueryStatus::Success => view! { <text>{profile.data.get().map(|p| p.name.clone())}</text> },
+        QueryStatus::Error => view! { <text color="#FF0000">{profile.error.get().map(|e| e.to_string())}</text> },
+        QueryStatus::Idle => view! {},
+    }
+}`
+
+<SectionShell
+  number="44"
+  title="Async Data — use_query"
+  description="Fetch, cache, invalidate: the query hook owns the request lifecycle so the view states only the key."
+  code={code}
+>
+
+### The shape
+
+```rust
+let profile = use_query(id)
+    .fetch(|_key, _cancel| {
+        let response = http_get(format!("/users/{id}"))?;
+        Ok::<_, HookError>(decode(response))
+    })
+    .call();
+```
+
+`use_query(key)` is the identity: the same key never fetches twice while cached,
+and a key change refetches. `.fetch(work)` is the request; the closure runs on a
+backend thread and its result lands in the view's state.
+
+### The statuses
+
+| Status | Meaning |
+| :--- | :--- |
+| `Pending` | first fetch, nothing cached |
+| `Success` | the data landed — fresh or stale |
+| `Error` | the attempt errored — the previous data survives beside it |
+
+### Retries and invalidation
+
+```rust
+let profile = use_query(id)
+    .fetch(work)
+    .retry(Retry::times(3))             // 3 extra attempts, exponential backoff
+    .stale_after(Duration::from_secs(60))
+    .call();
+```
+
+A mutation invalidates by key — the queries that read the mutated resource refetch:
+
+```rust
+let client = use_query_client();
+let save = use_mutation().run(move |user: &User| {
+    http_put("/user", user)?;
+    client.invalidate(&Exact("user"));   // every query over this key refetches
+    Ok::<_, HookError>(())
+});
+```
+
+### Persistence (use_stored)
+
+`use_stored` is the same idea over a value that outlives the process: reads write
+through a coalescer, so a churned key hits the disk once, not per frame.
+
+```rust
+let theme = use_stored("theme", Theme::Dark);
+theme.set(Theme::Light);               // persisted, debounced
+```
+</SectionShell>

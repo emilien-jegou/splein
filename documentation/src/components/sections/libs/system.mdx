@@ -1,0 +1,34 @@
+export const meta = { title: "riode-toolkit-system", blurb: "logind for riode: sessions, sleep state, power verbs, inhibitors" }
+
+`riode-toolkit-system` wraps logind: the session list and the sleep/shutdown
+lifecycle as reactive state, the power verbs and inhibitors as calls.
+
+- [`use_logind(runtime)`]: the logind head. Signals: `sessions()`,
+`addresses()`, `sleeping()` (true from `PrepareForSleep(true)` until wake),
+`availability()`. Each `LoginSession` has `state()`, `active()`, `locked()`
+as `Computed` values, plus `lock()`/`unlock()`.
+- [`power(action)`]: `PowerAction::PowerOff`/`Reboot`/`Suspend`/`Hibernate`/
+`SuspendThenHibernate`/`HybridSleep` — fire-and-forget on a backend thread.
+- [`Inhibitor::take(what, who, why, mode)`]: a held sleep inhibitor; the lock
+lives as long as the handle. `what` is an `InhibitWhat` mask (`IDLE_ONLY`,
+`SLEEP_AND_SHUTDOWN`), `mode` is `InhibitMode::Block` or `Delay`.
+
+The one degrade rule: no system bus or no logind, and the head is inert —
+`use_logind` feeds it `LogindEvent::Gone`, clearing the sessions and marking
+`availability()` unavailable (a failed `ListSessions` is logged with
+`tracing::warn`); `power` returns without acting, `Inhibitor::take` returns
+`None`. Nothing blocks the render.
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    let logind = use_logind(runtime);
+    view! {
+        <text s={13}>{logind.sleeping().map(|s| if s { "suspending" } else { "awake" })}</text>
+    }
+}
+```
+
+| riode | web |
+| :--- | :--- |
+| `Inhibitor::take` | `navigator.wakeLock.request()` — a held lock that blocks a platform behavior, released on drop |

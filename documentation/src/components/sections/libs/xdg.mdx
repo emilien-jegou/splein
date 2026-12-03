@@ -1,0 +1,36 @@
+export const meta = { title: "riode-toolkit-xdg", blurb: "Portal appearance and the home trash, as plain heads and commands" }
+
+The desktop already knows how it wants to look and where deleted files go.
+`riode-toolkit-xdg` reads both: the `org.freedesktop.appearance` namespace of
+the xdg-desktop-portal Settings interface, and the home trash at
+`$XDG_DATA_HOME/Trash`.
+
+- [`use_portal_settings(runtime)`]: `use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSettings`. A live head — `appearance()` yields the `Signal<Appearance>` (`color_scheme` plus an optional `accent` RGB triple), `color_scheme()` a computed `ColorScheme` (NoPreference / Dark / Light), `available()` the `Availability`.
+- [`Trash`]: plain operations, not a subscription — `Trash::home()`, then `list() -> Vec<TrashEntry>`, `trash(&Path)`, `restore(&TrashEntry)`, `empty()`, each `io::Result` where it can fail. The shell wraps them in its own reactive state; trashing is a command.
+
+The one degrade rule: without the portal, `use_portal_settings` degrades —
+`available` stays `false` and the head holds defaults, so the shell falls back
+to a hardcoded light theme and nothing blocks the render. The failed `ReadAll`
+logs a `tracing::warn!` and emits `XdgEvent::Gone`; a vanished portal degrades
+silently through the same event.
+
+```rust,no_run
+# use std::{cell::RefCell, rc::Rc};
+# use riode_core::reactive::ReactiveRuntime;
+use riode_toolkit_xdg::{use_portal_settings, Trash};
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let portal = use_portal_settings(runtime);
+    let scheme = portal.color_scheme().get();
+    let trashed = Trash::home().list();
+
+    view! {
+        <text s={15}>{format!("{scheme:?}, {} items trashed", trashed.len())}</text>
+    }
+}
+```
+
+Maps to `useAppearance()` in React desktop shells — a context provider reading
+the portal scheme; here the head is the state and the degrade is a boolean.

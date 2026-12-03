@@ -1,0 +1,49 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Clock() -> impl IntoElement {
+    // Frames drive time; the clock banks whole quanta, so a slow frame
+    // costs the same animation time as the fast frames around it.
+    let started = use_signal(std::time::Instant::now());
+
+    view! {
+        <text s={13}>
+            {started.map(|t0| format!("{:.1}s", t0.elapsed().as_secs_f32()))}
+        </text>
+    }
+}`
+
+<SectionShell
+  number="17"
+  title="Frame Clock"
+  description="Animation time is banked in whole quanta per frame: frame rate varies, motion does not."
+  code={code}
+>
+
+### Animation time, not wall time
+
+`use_frame_clock()` returns the clock's animation time as a `Signal<f64>`. The
+clock integrates animation in a **fixed 1/120 s quantum**, banking each frame's
+delta until it covers a whole step:
+
+- frames arrive at whatever rate the display agrees on; animation advances on
+  the grid, so a 30 fps window lands where a 144 fps one does;
+- a measured delta is capped (0.1 s), so a stall cannot teleport an animation —
+  the hitch costs one clamp, not ten seconds of skipped physics;
+- the counter only counts **whole quanta actually integrated**, which is what
+  makes headless tests deterministic: force a delta, step the integrators, and
+  two frame rates line up on the same simulated instant.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `use_frame_clock()` | `requestAnimationFrame` + your own accumulator |
+| the 0.1 s clamp | the "tab was backgrounded" jump, handled for you |
+| fixed quantum | a fixed-timestep game loop |
+
+The one that bites: **do not measure animation with wall time.** `Instant::now`
+keeps running while the clock is stopped or clamped; anything driven off the
+frame signal agrees with the springs and transitions, and anything driven off
+the wall clock drifts away from them.
+</SectionShell>

@@ -1,0 +1,29 @@
+export const meta = { title: "riode-toolkit-notifications", blurb: "The org.freedesktop.Notifications daemon side as reactive state" }
+
+The daemon side of `org.freedesktop.Notifications`: your shell becomes the
+notification daemon, with `use_notification_server(runtime)` handing you the
+live models — incoming notifications, the tracked set, and the verbs to close
+or expire them.
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    let server = use_notification_server(runtime);
+
+    view! {
+        <stack>
+            {server.tracked().get().iter().map(|n| {
+                view! { <text>{n.summary().clone()}</text> }
+            }).collect::<Vec<_>>()}
+        </stack>
+    }
+}
+```
+
+| React mapping | riode |
+| :--- | :--- |
+| `useNotifications()` context | `use_notification_server(runtime)` |
+
+The server head degrades to an inert empty model when no daemon backend is
+present — nothing blocks the render, and unread notifications simply stay
+unnotified.

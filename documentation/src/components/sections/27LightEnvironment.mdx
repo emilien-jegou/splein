@@ -1,0 +1,48 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    // the environment feeds elevation shadows; set it from angles
+    let env = LightEnvironment::from_angles(135.0, 55.0);
+    view! {
+        <g rounded={16} w={220} h={120} fill="#FFFFFF" shadow="8" />
+    }
+}
+`
+
+<SectionShell
+  number="27"
+  title="Light Environment"
+  description="The glass pipeline reads a light environment: one declaration feeds every glass surface in the subtree."
+  code={code}
+>
+
+### One light for the elevation shadows
+
+`LightEnvironment` is the shared lighting direction the shadow stages resolve
+against. It is three numbers, not a scene:
+
+| Field | Meaning |
+| :--- | :--- |
+| `azimuth` | horizontal angle in degrees — 0 is light from the right, 90 from below |
+| `altitude` | vertical angle in degrees — 90 directly overhead, 0 at the horizon |
+| `intensity` | 0..1 multiplier on shadow opacity |
+
+```rust
+let light = LightEnvironment::from_angles(135.0, 45.0);
+// the built-in default: azimuth 135, altitude 45, intensity 1.0
+LightEnvironment::DEFAULT
+```
+
+### What reads it
+
+Only shadows that are authored as an **elevation** consult the light:
+`Shadow::elevation(n)` asks the light where the sun is and gets `(dx, dy)` from
+`offset_for(n)` — overhead light casts almost no offset, horizon light casts a
+long one. A shadow with an explicit offset (`Shadow::from("0 8 24 #00000060")`)
+never looks at the light, so mixing the two forms on one surface is how a
+"same elevation, different direction" bug happens.
+
+The light is a direction, not a colour or a glow: nothing in it tints glass or
+brightens fills. If a design wants those, they are their own paint stages.
+</SectionShell>

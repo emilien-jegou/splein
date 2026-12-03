@@ -1,0 +1,73 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        // switches a prop while the pointer is down — the node stays
+        // mounted, only the value switches.
+        <g p={8} rounded={8} fill="#2563eb"
+           if @pressed { p={6} }
+           on:click={do_thing}>
+            <text>"press me"</text>
+        </g>
+    }
+}
+`
+
+<SectionShell
+  number="15"
+  title="Axes"
+  description="Hover and press states are prop switches on the same node — no re-mount, no state loss."
+  code={code}
+>
+
+### States are axes, not pseudo-classes
+
+An element declares engine-owned states by name, and `if @name` switches props
+on them:
+
+| Axis | True while |
+| :--- | :--- |
+| `@hovered` | the pointer is over the box or something inside it |
+| `@pressed` | a button went down on the box and has not come up |
+| `@focused` | the focus owner is this box |
+| `@disabled` | latched until cleared |
+| `@selected` | chosen among its siblings |
+
+```rust
+<g p={8} rounded={8} fill="#2563eb"
+   if @pressed { p={6} }
+   if @hovered { fill="#3b82f6" }>
+    <text>"press me"</text>
+</g>
+```
+
+The switch is per-prop: you say exactly which values change, and nothing else on
+the box is touched. The node stays **mounted** — no re-mount, no state loss,
+which is why a press can change padding without the text re-flowing its
+identity.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `if @pressed { … }` | `:active` |
+| `if @hovered { … }` | `:hover` |
+| `if @focused { … }` | `:focus-visible` |
+| per-prop switch | conditional classNames |
+
+The one that bites: **there is no hover stylesheet rule to reach for.** A
+pseudo-class instinct is really a signal change here, and the switch is resolved
+on the same node — a `<g>` that only restyles never rebuilds its children.
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `if @pressed { ... }` | the `:active` pseudo-class |
+| `if @hovered { ... }` | `:hover` |
+| `if @focused { ... }` | `:focus-visible` |
+| the prop switch | conditional classNames |
+
+The one that bites: **the switch is per-prop, not per-stylesheet** — you say exactly
+which value changes on press, and nothing else on the box is touched.
+</SectionShell>

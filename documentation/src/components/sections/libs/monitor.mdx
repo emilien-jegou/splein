@@ -1,0 +1,31 @@
+export const meta = { title: "riode-toolkit-monitor", blurb: "System monitor toolkit hooks for riode: cpu, memory, network, load from /proc" }
+
+### The hooks
+
+`use_monitor(runtime)` reads `/proc` on a poll tick and publishes system
+load as reactive state: `cpu_usage()`, `mem_usage()`, `net()` — the network
+sample list, `load()` the one-minute triple, `availability()` the head's
+state. A different source path (`use_monitor_at`) watches the same sources
+from an override.
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    let monitor = use_monitor(runtime.clone());
+
+    view! {
+        <g col gap={8}>
+            <text>"cpu {monitor.cpu_usage().map(|c| format!("{:.0}", c * 100.0))}"</text>
+        </g>
+    }
+}
+```
+
+### Two ways to write it
+
+Rates come from two samples: `net_rates(earlier, later, interval_secs)` turns
+two sample lists into per-connection deltas, and `mem_usage_fraction` is the
+same read as a fraction. With no source, `MonitorEvent::Gone` clears the
+samples and the head goes inert — availability flips to `false`, nothing
+blocks the render, and the degrade is silent.
+

@@ -1,0 +1,55 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <g w={280} h={400} col>
+            <g w="fill" h="fill" scrollable={true}>
+                <g col gap={8} p={12}>
+                    {(0..40).map(|i| {
+                        view! { <text s={13}>{format!("row {i}")}</text> }
+                    })}
+                </g>
+            </g>
+        </g>
+    }
+}
+`
+
+<SectionShell
+  number="08"
+  title="Scroll"
+  description="A scrollable region clips its content and scrolls it. Scroll policy (limits, overscroll, velocity) is declared on the box."
+  code={code}
+>
+
+### What the props do
+
+`scrollable` marks a box as a viewport: it implies `clip` on both axes and
+gives `overscroll` its default preload band. It does **not** move anything —
+the offset lives on a child binding, so a `scrollable` box with no
+`scroll_offset_y` on its content is a clipped box that never scrolls.
+
+| Prop | Meaning |
+| :--- | :--- |
+| `scrollable` | viewport hint: clip + the default `overscroll` band |
+| `scroll` | `"vertical"`, `"horizontal"` or `"both"` — sets the axis and the clip in one prop |
+| `overscroll` | preload band in px, kept encoded beyond each edge; `0` is viewport-only |
+| `scroll_offset_x` / `scroll_offset_y` | the live translation, bound to a signal on the **content child** |
+
+For the full widget — viewport, clamping, fling, thumb — `ScrollView` owns all
+of it and takes a `ScrollHandle` you can drive (`scroll_to`, `animate_to`,
+`scroll_into_view`).
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `scrollable` | `overflow: auto` on the box |
+| the scroll policy props | `overscroll-behavior`, custom scrollbar styling |
+| scroll-into-view | `scrollIntoView({ block: 'nearest' })` |
+| nested scrollers | the same, but the chain is explicit in the tree |
+
+The one that bites: **scrolling is a property of the box, not of the content.** A
+scrollable region clips and scrolls whatever is inside it — there is no separate
+"scroll container" element and no portal escaping it.
+</SectionShell>

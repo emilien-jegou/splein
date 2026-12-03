@@ -1,0 +1,84 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        // the innermost handler wins; unhandled events bubble
+        <g on:click={|_| log("outer")}>
+            <g on:click={|_| log("inner")}>
+                <text>"click me"</text>
+            </g>
+        </g>
+    }
+}`
+
+<SectionShell
+  number="26"
+  title="Hit Testing"
+  description="Pointer events hit the innermost box and bubble outward. Handlers are closures; hits respect the clip."
+  code={code}
+>
+
+### Innermost wins, then it bubbles
+
+Hit testing walks the tree and hands the event to the **innermost** box with a
+handler; from there it bubbles outward through the ancestors. Handlers are
+closures stored on the box, not listeners added at runtime:
+
+```rust
+<g on:click={|_| log("outer")}>
+    <g on:click={|_| log("inner")}>   // this one fires first
+        <text>"click me"</text>
+    </g>
+</g>
+```
+
+Every handler has an `_handled` twin — `on:click_handled`, `on:pointer_down_handled`
+— that receives the same payload but must return a `Propagation`: `Bubble` (the
+default) or `Stop` (do not call ancestors). Use it only where you mean it, such
+as a card whose inner chip should not also fire the card's click.
+
+### What can be hit
+
+A hit respects the geometry: a child larger than its unclipping parent is
+clickable outside it, and a `clip` box cuts its own hit area. `hit_test` decides
+whether the box participates at all:
+
+| Value | Behaviour |
+| :--- | :--- |
+| `"auto"` (default) | hittable only where it has a handler |
+| `"opaque"` | swallows every click — the modal backdrop |
+| `"passthrough"` | invisible to the pointer |
+
+### Two ways to write it
+
+The string literal and the typed value lower to the same `HitTest`:
+
+```rust
+<g hit_test="opaque">"a modal backdrop"</g>
+
+<g hit_test={HitTest::Opaque}>"the same, as a value"</g>
+```
+
+- **The literal** is for a fixed participation mode — `hit_test="passthrough"` on
+  a decorative overlay.
+- **The value** is when participation is computed — enabled versus disabled state:
+  `hit_test={if enabled { HitTest::Auto } else { HitTest::Passthrough }}`.
+
+The one that bites: **the `_handled` twins are not optional-`stopPropagation`
+sugar** — they change the handler's signature, so pick the plain form unless you
+actually want to stop the chain.
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `on:click` on any box | `onClick` |
+| bubbling | DOM event bubbling, innermost first |
+| hit testing | pointer-events geometry, automatic |
+| no event delegation needed | the engine routes per box |
+
+The one that bites: **handlers are closures, not `addEventListener`** — one handler
+per box, and the innermost wins. Stop-propagation is a return value, not an API.
+</SectionShell>

@@ -1,0 +1,84 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Measured() -> impl IntoElement {
+    let r = use_ref();
+
+    view! {
+        <g bind_ref={r}>
+            // the ref reads the box's resolved rect once laid out
+        </g>
+    }
+}`
+
+<SectionShell
+  number="32"
+  title="Element Refs"
+  description="A ref reads a mounted box's resolved rect: measuring what layout actually did."
+  code={code}
+>
+
+### Create, bind, read
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    let r = use_ref();          // an ElementRef, created unbound
+
+    view! {
+        <g bind_ref={r.clone()}>/* ... */</g>
+    }
+
+    // after a frame has run:
+    if let Some(rect) = r.rect() { /* window coordinates */ }
+}
+```
+
+`use_ref()` hands you an `ElementRef` — a handle created before the element
+exists. `bind_ref` attaches it during reconciliation, once the node id is known;
+the read methods return the frame's published geometry.
+
+| Read | Returns |
+| :--- | :--- |
+| `rect()` | the resolved rect, `Option<ResolvedRect>` |
+| `position()` / `center()` / `size()` | derived from the rect |
+| `child_rects()` | the children's boxes, in child order |
+| `is_bound()` | whether reconciliation has run |
+
+### It is a pull, not a subscription
+
+Reading geometry **cannot schedule a frame**: nothing here is reactive, so a
+question cannot dirty a node or feed back into the layout pass that produced the
+answer. The explicit trade is that **nothing re-runs when the geometry changes**
+— if something must react to a size, do not use a ref; write the size into a
+signal from layout instead.
+
+The other consequence: `rect()` is `None` before the first layout and `None`
+again after the element unmounts — never a zero rect, so a delta computed
+against "nothing" cannot animate out of the origin. Sample a ref from a ticker,
+a gesture, or `use_effect_post_layout`, not from build time.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `use_ref()` + `bind_ref` | `useRef` + `ref` on the element |
+| `rect()` after layout | `getBoundingClientRect()` — but no forced reflow, the frame's geometry is already published |
+
+### Two ways to write it
+
+The ref is a Rust handle; there is no string spelling. What the tag takes is
+either the `bind_ref` prop or the attribute-position `ref={…}`, which lowers
+to the same setter:
+
+```rust
+view! {
+    <g bind_ref={r.clone()}>/* the box the handle reads */</g>
+    <g ref={r.clone()}>/* identical, spelled at the attribute */</g>
+}
+```
+
+For components, the handle rides the position-props bundle: `<Panel
+props={GroupPositionProps { .. }} bind_ref={r}>` — the bundle forwards it to
+the box it wraps.
+</SectionShell>

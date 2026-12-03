@@ -1,0 +1,86 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <g m={16} p={24}>            // 16 on all four sides
+            <g m="8 16">             // 8 top/bottom, 16 left/right
+            </g>
+            <g m="8 16 24">          // 8 top, 16 sides, 24 bottom
+            </g>
+            <g m="8 16 24 32">       // top right bottom left (CSS order)
+            </g>
+            <g mx={8} my={4}>        // axis shorthands
+            </g>
+            <g pt={12} pr={8}>       // per-side: t r b l, no order dependence
+            </g>
+        </g>
+    }
+}
+`
+
+<SectionShell
+  number="04"
+  title="Margin & Padding"
+  description="One shorthand family for both. More-specific declarations win whatever the write order."
+  code={code}
+>
+
+### The box form
+
+`m` and `p` take one to four logical-px values, expanded exactly like the CSS
+shorthand — clockwise from the top:
+
+| Written | Top | Right | Bottom | Left |
+| :--- | --: | --: | --: | --: |
+| `m="16"` | 16 | 16 | 16 | 16 |
+| `m="8 16"` | 8 | 16 | 8 | 16 |
+| `m="8 16 24"` | 8 | 16 | 24 | 16 |
+| `m="8 16 24 32"` | 8 | 16 | 24 | 32 |
+
+A trailing `px` is accepted and ignored (`m="16 px"` is `16`). Anything else —
+negative counts, five values, a bare word — is a compile error that quotes the
+form the prop accepts.
+
+### The side form
+
+Every side also has a prop, and the axes have shorthands:
+
+| All | Axes | Sides |
+| :-- | :--- | :---- |
+| `m={16}` / `p={16}` | `mx` `my` / `px` `py` | `mt` `mr` `mb` `ml` / `pt` `pr` `pb` `pl` |
+
+There is no order dependence between side props: `pt={12} pr={8}` and
+`pr={8} pt={12}` are the same box.
+
+### Which declaration wins
+
+More-specific beats less-specific, whatever the write order: side props
+(`mt`) override axis shorthands (`my`), which override the box
+(`m`). The last-write-wins rule of CSS does not apply — the box is resolved
+once, by specificity.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `m={16}` / `p={16}` | `margin: 16px` / `padding: 16px` |
+| `m="8 16 24 32"` | `margin: 8px 16px 24px 32px` |
+| `mx` / `my` | `margin-inline` / `margin-block` |
+| logical px | CSS px at 1× — no other unit exists |
+
+
+### Two ways to write it
+
+The box string lowers to the same struct the long form writes:
+
+```rust
+<g m="8 16 24 32" />
+<g m={Margin { top: 8.0, right: 16.0, bottom: 24.0, left: 32.0 }} />
+```
+
+Strings are for statics a designer pastes; the Rust value is for boxes whose
+sides come from signals or computation. There is no interpolation in the
+string — a live side is a value, not a hole.
+
+</SectionShell>

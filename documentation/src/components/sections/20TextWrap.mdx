@@ -1,0 +1,60 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        // wrap is the default; nowrap makes one line the min-content floor;
+        // balance evens the lines of short display text
+        <text wrap w={180}>"long content wraps at word boundaries"</text>
+        <text wrap="nowrap" w={120}>"one_long_token_stays_one_line"</text>
+        <text wrap="balance" w={220}>"a short display heading"</text>
+    }
+}`
+
+<SectionShell
+  number="20"
+  title="Text Wrap"
+  description="Word wrap by default; character wrap for the runs that must break anywhere."
+  code={code}
+>
+
+### The three values
+
+| Written | Behaviour |
+| :--- | :--- |
+| `wrap="wrap"` (default) | break at word boundaries |
+| `wrap="nowrap"` | never break — the whole line is the run's min-content floor |
+| `wrap="balance"` | break at word boundaries, then even the line lengths out |
+
+### Two ways to write it
+
+`wrap` is the same prop whichever way you spell the value:
+
+```rust
+<text wrap="balance">"a short display heading"</text>
+
+<text wrap={TextWrap::Wrap}>"break at word boundaries"</text>
+```
+
+- The **string literal** is what you write in a fixture or a design pass —
+  `"wrap"`, `"nowrap"`, `"balance"`.
+- The **Rust value** (`TextWrap::Wrap`) is for when the wrapping mode is
+  computed — chosen per breakpoint or read from a theme.
+
+### Which one for what
+
+Body text takes the default. `nowrap` is for the runs that must not fold — a
+label beside a control, a token in a row — and it is also the only way to stop
+a run shrinking: since the whole line is the floor, layout pressure cannot
+squeeze it below one line, and the *row* overflows instead.
+
+`balance` is for short display lines — a heading over two or three lines reads
+better when the lengths even out. Do not balance a paragraph: the evened
+lengths come from forcing breaks, and a long paragraph gets ragged.
+
+`max_lines={n}` with `overflow="ellipsis"` clamps a wrapped run; see Text
+Layout (§19).
+
+</SectionShell>

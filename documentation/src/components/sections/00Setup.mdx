@@ -1,0 +1,117 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `// my_app/main.rs — the binary: engine configuration, nothing else
+use riode::prelude::*;
+
+fn main() {
+    App::config()
+        .title("My App")
+        .size(900, 700)
+        .background(0x101011)
+        .backend_factory(riode_engine_wgpu::create_backend)
+        .parse_cli()
+        .hot_reload(true)
+        .run(|| my_app_ui::Page(PropsWhen::new()));
+}`
+
+<SectionShell
+  number="00"
+  title="Setup"
+  description="Create the project, run it, and watch edits land live — the smallest complete riode app."
+  code={code}
+>
+
+### Create the project
+
+A riode app is two crates in one package: a **binary** that configures the
+engine, and a **library** that holds the tree. The split is what makes hot
+reload work — the watcher swaps the library's dynamic object while the binary
+keeps running.
+
+```
+my_app/
+  Cargo.toml
+  src/main.rs        <- the binary: App::config() and nothing else
+  src/lib.rs         <- define_hot_ui! exports the hot entry point
+  src/view.rs        <- the tree; this file is what hot reload swaps
+```
+
+```toml
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+riode = { package = "riode-shared", version = "0.2" }
+riode-primitives = "0.2"
+riode-engine-wgpu = "0.2"
+```
+
+`lib.rs` is three lines: the `view` module, a re-export of the root component,
+and `riode::define_hot_ui!(Page)` — the macro that names the engine's
+hot-reload entry point:
+
+```rust
+pub mod view;
+
+pub use view::Page;
+
+riode::define_hot_ui!(Page);
+```
+
+The binary's job is configuration only: window facts (`title`, `size`,
+`background`), the render backend (`backend_factory`), CLI parsing
+(`parse_cli` — that is where `--width`, `--fps` and `--no-hot` come from), and
+`run`, which takes a closure returning the root component:
+
+```rust
+use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let count = use_signal(0);
+
+    view! {
+        <g col justify="center" items="center" w="fill" h="fill" gap={12}>
+            <text s={28} weight={600}>{count.map(|n| n.to_string())}</text>
+            <g p={12} rounded={8} fill="#2563eb" on:click={count.increment}>
+                <text s={14} color="#FFFFFF">"increment"</text>
+            </g>
+        </g>
+    }
+}
+```
+
+### Run it
+
+```bash
+cargo run
+```
+
+The window opens on `{count}` at 0 and the button increments it — a signal
+read as `.map(...)` in the tree stays live; the component body ran once at
+mount and never needs to run again.
+
+### Hot reload — edit and keep the window open
+
+With `hot_reload(true)`, the engine watches the UI library, rebuilds it as a
+dynamic object, swaps it into the live process, and re-runs the root. Edit
+`view.rs` — change the label, the colour, the layout — save, and the running
+window shows the new tree without restarting. Local state survives the swap:
+`count` keeps its value because only the library was replaced.
+
+The examples in this repo run the same way:
+
+```bash
+./scripts/example.sh demo1        # hot-reload mode (default)
+./scripts/example.sh demo1 --no-hot
+```
+
+`--no-hot` runs the binary statically — same app, no watcher.
+
+### The one that bites
+
+Hot reload swaps the **library**, so anything in `main.rs` is frozen for the
+process's lifetime: window size, background, backend. Configuration changes
+need a restart; view changes do not.
+
+</SectionShell>

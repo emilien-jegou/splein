@@ -1,0 +1,70 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode_primitives::props::{fill, rounded, stroke};
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        <g rounded={16} fill="#1C1C22" />
+        <g shape="rounded 4 8 16 8" fill="#2563eb" />
+        <g fill="#336133" outline={2.0} />
+    }
+}
+`
+
+<SectionShell
+  number="05"
+  title="Fill, Shape & Outline"
+  description="Paint props ride the shape: solid fills, per-corner radii, squircles, strokes."
+  code={code}
+>
+
+### Shape first
+
+`shape` is the outline everything else is cut to — fills, strokes and shadows
+all ride it. The string grammar has three words:
+
+| Written | Meaning |
+| :--- | :--- |
+| `shape="rect"` | square corners |
+| `shape="rounded 12"` | one radius, all four corners |
+| `shape="rounded 4 8 16 8"` | per-corner: tl tr br bl |
+| `shape="squircle 24"` | superellipse, exponent 4 |
+| `shape="squircle 24 3.2"` | superellipse with your exponent |
+
+The `rounded={n}` and `squircle={n}` shorthands are the one-radius cases; the
+three are mutually exclusive on one box, and using two is a compile error.
+
+### Fill and stroke
+
+`fill` takes a solid colour, or a gradient:
+
+```text
+fill="linear-gradient(90deg, #f00, #00f 60%)"
+fill="radial-gradient(circle 120 at 30% 40%, #fff, #000)"
+```
+
+A stop is a colour, or a colour with a position. `stroke` is a width and an
+optional colour — `stroke="1 #ffffff14"` — and paints **inside** the outline,
+so the border eats into the box rather than growing it. `outline` is the outer
+ring: `outline="2 #6366F1 2"` (width, colour, gap) paints outside the box.
+
+The colour trap: `#rrggbb` or `#rrggbbaa` only — there is no `#rgb` shorthand,
+and a bare integer forces alpha to 1.
+
+
+### Two ways to write it
+
+```rust
+<g fill="#336699" stroke="1 #ffffff1a" shape="rounded 4 8 16 8" />
+<g fill={Fill::solid(Color::hex(0x336699))}
+   stroke={Stroke::new(1.0, Color::hex_alpha(0xffffff, 0.10))}
+   shape={RoundedRect::corners(4.0, 8.0, 16.0, 8.0)} />
+```
+
+The string grammars parse at compile time; the Rust forms are the same values
+built by hand. Corners: `rounded 4 8 16 8` is `tl tr br bl`, and
+`RoundedRect::corners` takes the same order. A squircle's exponent is the
+string's optional second number.
+
+</SectionShell>

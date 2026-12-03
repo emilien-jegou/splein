@@ -1,0 +1,78 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `#[component]
+pub fn Spinner() -> impl IntoElement {
+    // A timeline: sequenced writes behind one seekable cursor.
+    let (angle, progress, _binding) = cx.enter_keyed("spin", || {
+        let progress = use_signal(0.0);
+        let angle = use_signal(0.0);
+        let handle = timeline()
+            .at(0.0, 0.0, 6.283, Transition::ease(1.2, Ease::Linear),
+                |r| angle.set(r))
+            .call()
+            .play();
+        let binding = scrub_with(handle.clone(), progress, Scrub::Direct);
+        let binding = scrub(handle.clone(), progress);
+        (handle, progress, binding)
+    });
+
+    view! {
+        <g transform={Transform::from_rotation_degrees(angle.get())}>
+            <text>"⟳"</text>
+        </g>
+    }
+}`
+
+<SectionShell
+  number="13"
+  title="Playback"
+  description="Timelines sequence writes behind one seekable cursor: play, reverse, repeat, scrub to a signal."
+  code={code}
+>
+
+### Timelines, not loops
+
+A timeline sequences writes behind one seekable cursor. Each step is one
+`at(...)` call: a position, a from/to pair, a transition and the write it feeds:
+
+```rust
+let handle = timeline()
+    .at(0.0, 0.0, 6.283, Transition::ease(1.2, Ease::Linear),
+        |r| rotation.set(r))
+    .repeat_forever()
+    .play();
+```
+
+Positions are seconds or the position grammar — `"<"` starts where the
+previous entry started, `">"` where it ended, `"+="`/`"-="` offset from there,
+and `.label("name")` names a time. `.stagger(...)` fans one entry out across a
+run, handing the write the item's index. `.repeat(n)` bounds the run;
+`.repeat_forever()` does not stop.
+
+### Driving it
+
+The `TimelineHandle` answers `pause`, `resume`, `reverse` and `seek(fraction)`
+— a **fraction** of the total, not seconds — and reports `progress()` and
+`is_finished()`. `scrub_with` binds the cursor to a signal so a slider becomes
+the transport:
+
+```rust
+let progress = use_signal(0.0);
+let binding = scrub_with(handle.clone(), progress, Scrub::Direct);
+// Scrub::Smooth(secs) settles the playhead toward the source instead
+```
+
+`scrub_with` pauses the timeline's own playhead and returns the subscription —
+hold it for the binding's lifetime.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `timeline()` steps | a Web Animations `KeyframeEffect` sequence |
+| `.seek(fraction)` | `currentTime = fraction * total` |
+| `scrub_with` | driving `currentTime` from a state value |
+
+The one that bites: building the timeline in the component body runs **once per
+mount**, like any other hook work — rebuild it and you start a second clock.
+</SectionShell>

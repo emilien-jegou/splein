@@ -1,0 +1,69 @@
+import SectionShell from "../../layout/SectionShell"
+
+export const code = `use riode_toolkit_tray::use_tray;
+use std::cell::{Rc, RefCell};
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let tray = use_tray(runtime);
+
+    view! {
+        <g col gap={4}>
+            {move || tray.items()
+                .get()
+                .iter()
+                .map(|item| item.title().get())
+                .collect::<Vec<String>>()}
+        </g>
+    }
+}`
+
+<SectionShell
+  number="44"
+  title="Tray"
+  description="The StatusNotifierItem host side. use_tray registers this process with the session bus watcher and turns tray items into reactive state."
+  code={code}
+>
+
+`riode-toolkit-tray` is the StatusNotifier Item host side: one call registers the
+process with the session bus's tray watcher and the items become reactive state.
+
+| The surface | What it owns |
+| :--- | :--- |
+| `use_tray(runtime) -> Tray` | registers the host on a backend thread, pumps watcher events |
+| `Tray::items()` | `Signal<Vec<TrayItem>>` — every ready item |
+| `Tray::addresses()` | the watcher's registered addresses, including items still syncing |
+| `Tray::availability()` | whether this host is registered with a watcher |
+| `TrayItem::title()` | `Computed<String>` — one of the item's reactive fields |
+
+One degrade rule: with no session bus the facade handles `TrayEvent::Gone` and
+returns an inert head — empty signals, nothing blocks the render, and the
+degrade is silent. On a live bus a rejected registration logs a warning and
+backs off before retrying.
+
+```rust
+#[component]
+pub fn Page() -> impl IntoElement {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let tray = use_tray(runtime);
+
+    view! {
+        <g col gap={4}>
+            {move || tray.items()
+                .get()
+                .iter()
+                .map(|notify_item| notify_item.title().get())
+                .collect::<Vec<String>>()}
+        </g>
+    }
+}
+```
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `tray.items()` | `useSyncExternalStore` over a watched system service |
+
+</SectionShell>

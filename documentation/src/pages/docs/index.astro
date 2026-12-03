@@ -1,0 +1,40 @@
+---
+import Base from "../../layouts/Base.astro";
+import Shell from "../../layouts/Shell.astro";
+import PageHeader from "../../components/PageHeader";
+import TopBar from "../../components/TopBar";
+import { SECTIONS, TOPICS } from "../../sections";
+---
+
+<Base title="Documentation — riode">
+  <Shell pathname="/docs">
+    <TopBar client:load />
+    <div class="w-full max-w-[820px] px-12 mx-auto pb-[72px]">
+      <PageHeader group="Docs" title="Documentation" />
+      {TOPICS.map(({ group, topics }) => (
+        <section class="mt-[57.6px]">
+          <h2 class="text-[24px] [letter-spacing:-0.48px] leading-[125%] font-semibold text-[#EBEAE6] mb-[14.4px]">
+            {group}
+          </h2>
+          <ul>
+            {topics.map(({ slug, section, blurb }) => (
+              <li class="mb-1">
+                <a
+                  href={`/docs/${slug}`}
+                  class="items-center flex h-8 pl-2.5 pr-3 rounded-lg gap-2.25 hover:bg-[#EBEAE60F]"
+                >
+                  <span class="text-[14px] min-w-0 [letter-spacing:-0.176px] leading-[160%] text-ellipsis whitespace-pre text-[#B3B2AF] line-clamp-1">
+                    {SECTIONS[section]?.title ?? section}
+                  </span>
+                  <span class="text-[12px] [letter-spacing:-0.176px] leading-[160%] text-[#57575A] line-clamp-1">
+                    {blurb}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  </Shell>
+</Base>

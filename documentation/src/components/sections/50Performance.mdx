@@ -1,0 +1,60 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+// The rule: invalidate small, read once.
+// Signals are the unit of invalidation — scope them as tight as the data.
+#[component]
+pub fn Page() -> impl IntoElement {
+    let volume = use_signal(0.8);          // changes at drag rate
+    let muted  = use_signal(false);        // changes rarely
+
+    view! {
+        <g>
+            <VolumeKnob value={volume} />   // re-lays out only this subtree
+            <MuteIcon muted={muted} />
+        </g>
+    }
+}`
+
+<SectionShell
+  number="50"
+  title="Performance"
+  description="What a signal write costs, what a retarget costs, and where the real frame budget goes."
+  code={code}
+>
+
+### One rule: invalidate small, read once
+
+A signal write invalidates exactly the reads registered against it — nothing
+re-runs "nearby" unless it also reads the signal. So the model to keep in your
+head is **who reads what**, and the cheap lever is scoping: a state value that
+only one widget needs should not be read by a whole subtree.
+
+### The costs, in order of how much they bite
+
+**Layout beats paint.** Changing a size re-measures and re-lays-out; changing
+paint (`fill`, `transform`, `z`, `opacity`) only re-encodes. Prefer animating
+`opacity` or a transform over animating a size — same visual, none of the
+re-solve.
+
+**Fit and fill chains.** Each solved link couples two boxes' measurements, so a
+long chain of nested fit/fill groups re-solves together. Bound chains with
+explicit sizes at the edges.
+
+**Composite effects.** `blur`, `filter` and the other composite stages isolate
+the element into its own layer. One frosted panel is free; one per list row is
+a layer per row — frost the container instead.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| signal-scoped invalidation | fine-grained reactivity (solid-js), not VDOM diffing |
+| paint-only animation | `transform`/`opacity` compositing — the same reasoning |
+| `fit` re-solve | layout thrashing from interleaved reads/writes |
+
+The one that bites: **the re-layout is per frame, not per write.** A signal that
+changes every frame under a layout prop re-measures every frame; move that
+frequency into paint-side props or out of the animated path entirely.
+</SectionShell>

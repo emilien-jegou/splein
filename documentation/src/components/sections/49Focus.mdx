@@ -1,0 +1,76 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode_input::*;` 
+
+<SectionShell
+  number="49"
+  title="Keyboard & Focus"
+  description="Focus order, key bindings, and chord handling — the keyboard half of an app, over one controller and one keymap."
+  code={code}
+>
+
+### The tab stop
+
+`Focusable` wraps a control and registers it in the walk order:
+
+```rust
+let on_activate = Rc::new(move || save()) as Rc<dyn Fn()>;
+<Focusable input={input.clone()} name="save" on_activate={on_activate}>
+    <text>"Save"</text>
+</Focusable>
+```
+
+Its props: `input` (the controller, threaded explicitly), `name` (a stable
+`&'static str` identity — two stops sharing a name share a slot), `tab_index`,
+`on_activate` (an `Rc<dyn Fn()>`, not a bare closure), `scrollers` (scroll views
+wrapping the control, nearest first, so Tab reveals it), `ring_radius` so the
+ring follows a rounded box, and `scope` — declared rather than inherited,
+because a component builds before its parent.
+
+### Where the keys are handled
+
+Not in `Focusable`. The controller's root handler owns Tab, Shift+Tab, Enter and
+Space, which is why `on_key_handled={input.key_handler()}` goes on the root box;
+every other key bubbles past the wrapper untouched. An app can rebind them like
+any binding — `input.keymap_mut().bind("Ctrl+N", "focus-next", …)` — and held
+Tab repeats on purpose, because crossing a long form is the feature.
+
+The ring is themeable: `input.set_theme(FocusTheme { accent, contrast, width, gap })`,
+or `FocusTheme::plain(color)` for a single-colour ring. Focus changes reveal the
+stop through the registered scrollers after layout — one scroll per frame,
+innermost first.
+
+The one that bites: **moving focus from code is a controller call** —
+`input.focus(&Key::from("save"))`, `focus_next()`, `focus_prev()` — not a prop
+you set, and `name` must be a `&'static str`, not a runtime string.
+The input crate (`riode-input`) exposes one controller and one
+keymap, both ambient per runtime:
+
+- **`use_input()`** returns the app's `InputController`: focus queries
+  (`focused()`, `is_focused()`), focus movement (`focus_next()`), and the
+  `focus`/`blur` entry points.
+- **`Keymap`** is the table of chords to actions. A `Binding` carries its chord
+  sequence, its action handler, and the policies that decide whether it applies:
+  a `when` condition, `allow_repeat`, `capture`, and an optional scope.
+
+```rust
+// Bind Ctrl+S to a save action, gated on a condition.
+keymap.bind("ctrl+s", || save());
+```
+
+Scopes gate whole groups of bindings: a scope id that is not on the stack simply
+matches nothing, so a modal can disable the editor bindings beneath it without
+unbinding anything. Sequences support chords (`ctrl+s`) and multi-press sequences;
+`allow_repeat` controls whether held keys refire, and defaults to off.
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `use_input()` controller | a global `keydown` listener + focus manager |
+| `Keymap` bindings | a hotkey library (react-hotkeys-hook) |
+| scope gating | conditional hotkeys by route/modal state |
+
+The one that bites: **bindings match by scope stack, not by focus** — a binding
+fires even when no element is focused, unless your scope policy says otherwise.
+</SectionShell>

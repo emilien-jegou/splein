@@ -1,0 +1,57 @@
+import SectionShell from "../layout/SectionShell"
+
+export const code = `use riode::prelude::*;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    view! {
+        // transforms compose; they do not reflow — paint-only, no re-measure
+        <g transform={Transform::from_translation(8.0, 0.0)} />
+        <g transform={Transform::from_scale(1.5, 1.5)} />
+        <g transform={Transform::from_rotation_degrees(5.7)} />
+        <g transform="translate 4 0 rotate 5.7" />
+    }
+}`
+
+<SectionShell
+  number="11"
+  title="Transform"
+  description="Translation, rotation and scale as paint transforms. A transform never re-measures: animating one is free."
+  code={code}
+>
+
+### Paint-time, never layout
+
+A transform composes into the box's painted matrix. It moves, rotates and
+scales the finished pixels — **no re-measure, no reflow** — which is why
+animating a transform is free while animating `w`/`h` re-runs layout.
+
+### Two ways to write it
+
+Two spellings, same value:
+
+```rust
+<g transform="translate 4 8 rotate 6" />                  // ops compose left to right
+<g transform={Transform::from_translation(4.0, 8.0)} />   // the same, as a value
+```
+
+- **The string literal** is for a fixed transform — `transform="rotate 12 scale 1.2"`
+  reads exactly as it composes.
+- **The Rust value** is for anything computed — a rotation driven by a signal, a
+  scale from a press state: `transform={Transform::from_scale(1.2, 1.2)}`.
+
+| Op / constructor | Notes |
+| :--- | :--- |
+| `translate x y` / `from_translation(x, y)` | logical px |
+| `scale sx sy` / `from_scale(sx, sy)` | one number is a uniform scale |
+| `rotate deg` / `from_rotation_degrees(deg)` | degrees, not radians |
+| `skew` | refused — the matrix has no skew yet |
+
+Because the ops compose left to right, `translate 4 8 rotate 6` and
+`rotate 6 translate 4 8` land the box in different places — the rotation turns
+the later translation's axes.
+
+`x`/`y` are the cheap one-prop translate channel for animation; `transform` is
+the full matrix.
+
+</SectionShell>

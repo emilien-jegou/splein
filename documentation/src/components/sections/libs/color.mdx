@@ -1,0 +1,33 @@
+export const meta = { title: "riode-toolkit-color", blurb: "Color toolkit hooks for riode: median-cut image quantization" }
+
+One job, done on a backend thread: decode an image, rescale its pixel grid, and
+median-cut it down to a palette. The hook returns the palette as reactive
+state; the view re-renders when it lands.
+
+```rust
+use riode_toolkit_color::use_color_quantizer;
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let (quantizer, _bridge) = use_color_quantizer(rt);
+    quantizer.set_source(PathBuf::from("wallpaper.png"));
+
+    view! {
+        <text s={15}>{quantizer.colors().get().first().map(|c| c.hex())}</text>
+    }
+}
+```
+
+| Item | What it is |
+| :--- | :--- |
+| `use_color_quantizer(runtime)` | The head: reactive palette over a worker thread |
+| `colors()` | The current palette, most-recently-computed first |
+| `source()` | The image currently being quantized (or last set) |
+
+Re-setting the source supersedes the in-flight job — stale results are dropped
+by generation, so a palette always matches the newest request. Sources that
+cannot be read yield an empty palette rather than an error.
+
+One degrade rule: without a backend (a head built directly), `set_source`
+records the path and nothing runs — it logs once via `tracing::debug!` and the
+render proceeds with an empty palette.

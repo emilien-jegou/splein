@@ -1,0 +1,43 @@
+export const meta = { title: "riode-toolkit-desktop", blurb: "Desktop toolkit hooks for riode: freedesktop entries and icon themes" }
+
+import SectionShell from "../../layout/SectionShell"
+
+export const code = `// The desktop toolkit: XDG entries and icons, read live.
+use riode_toolkit_desktop::{use_desktop_entries, use_icon_theme};
+use std::{cell::RefCell, rc::Rc};
+
+#[component]
+pub fn Page() -> impl IntoElement {
+    let runtime = Rc::new(RefCell::new(riode_core::reactive::ReactiveRuntime::new()));
+    let apps = use_desktop_entries(runtime);
+    let icons = use_icon_theme("breeze-dark");
+
+    view! {
+        <for each=apps.all() key=|e| e.id.clone()>
+            |entry| view! { <img src={icons.path(&entry.id)} /> }
+        </for>
+    }
+}`
+
+<SectionShell title="Desktop" description="Launchable applications from the XDG data dirs, and icon paths for the ones you render." code={code}>
+
+`riode-toolkit-desktop` reads the desktop: every launchable application in the
+freedesktop data dirs, rescanned live, and the icon themes that name their
+icons. Two hooks ship in the crate:
+
+| Hook | Signature | What it gives |
+| :--- | :--- | :--- |
+| `use_desktop_entries` | `use_desktop_entries(runtime) -> DesktopEntries` | a live head of `Vec<AppEntry>`, synced every 2s (`POLL_INTERVAL`) |
+| `use_icon_theme` | `use_icon_theme(name: &str) -> IconTheme` | `path(icon) -> Option<PathBuf>` and `has(icon) -> bool` |
+
+A head reads like any other: `apps.all().get()` is the sorted list,
+`apps.by_id("firefox")` one entry, whose `argv(&[])` expands the `Exec` line.
+`no_display` entries are filtered out, and the first data dir wins on
+duplicate ids.
+
+One degrade rule: with no backing source, the head constructs from the
+inert availability default — `available` stays false, nothing blocks the
+render, nothing panics. The poller's lease means it stops scanning once the
+last handle drops.
+
+</SectionShell>
