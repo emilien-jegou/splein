@@ -83,6 +83,7 @@ mod timeline_state;
 pub mod timeline_seq;
 pub mod track;
 pub mod transition;
+pub mod variant;
 pub mod tween;
 
 #[cfg(test)]
@@ -99,4 +100,5 @@ pub use timeline::TimelineHandle;
 pub use scrub::{Scrub, scrub_with};
 pub use timeline_seq::{animate, animate_with, scrub, timeline};
 pub use transition::{ControllerHandle, PlayState, Repeat, Transition};
+pub use variant::{VariantFactory, VariantMachine, bind_variants};
 pub use tween::{Millis, Tween};

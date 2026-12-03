@@ -23,7 +23,12 @@ pub use reconciler::{reconcile, replace_child};
 pub use surface::SurfaceProps;
 
 mod imports {
-    pub(super) use crate::anim::{ease::Ease, transition::{Mode, Transition}};
+    pub(super) use crate::anim::{
+        ease::Ease,
+        timeline_seq::TimelineBuilder,
+        transition::{Mode, Transition},
+        variant::{VariantFactory, VariantMachine, bind_variants},
+    };
     pub(super) use crate::reactive::prop::IntoPropValue;
     pub(super) use crate::foundation::{Chain, Geo, Key, LayerPaint, Pass, ResolvedRect};
     #[cfg(test)]
@@ -38,12 +43,14 @@ mod imports {
         GlobalObserver, ObsEvent, PointerPhase, WHEEL_KIND, POINTER_KIND, WheelInfo,
     };
     pub(super) use crate::reactive::{
-        ReactiveRuntime, Signal,
+        Readable, ReactiveRuntime, Signal,
         context::{Ctx, Context},
         hooks::{current_scope, next_slot, no_scope, recall_value, remember_value},
     };
     #[cfg(test)]
-    pub(super) use crate::reactive::{Cx, ambient_guard};
+    pub(super) use crate::anim::timeline_seq::timeline;
+    #[cfg(test)]
+    pub(super) use crate::reactive::{Cx, ambient_guard, tick, use_signal};
     #[cfg(test)]
     pub(super) use crate::runtime::{Engine, FrameReport};
     pub(super) use crate::tree::{SubscriberRouter, TreeArena};
@@ -65,6 +72,9 @@ mod flip_layout_tests;
 
 #[path = "flip_scale_tests.rs"]
 mod flip_scale_tests;
+
+#[path = "variant_tests.rs"]
+mod variant_tests;
 pub mod group_def;
 pub mod leaf;
 pub mod leaf_def;
@@ -78,6 +88,7 @@ pub mod props_when;
 pub mod reconcile_children;
 pub mod reconciler;
 pub mod surface;
+pub mod variant;
 pub mod view_prop;
 pub use props_when::{PropsWhen, WhenEntry};
 pub use view_prop::{ApplyGroupProp, ExposedAttribute, GroupViewProp};
