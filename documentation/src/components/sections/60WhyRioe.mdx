@@ -70,13 +70,10 @@ This is also, quietly, an issue with html. HTML looks neutral but is in fact
 a button, a select or a dialog is, its default styles are a committee artifact,
 and you spend real effort fighting them every time you want something the
 committee did not anticipate. riode's primitives carry no such history — a
-`<g>` is a box, and everything else is props you choose. Base UI's
-[Button element](https://base-ui.com/react/components/button) shows what the
-"neutral" baseline actually costs: a button, the simplest element there is, and
-the amount of shenanigan-ry happening over there is remarkable — polyfilled
-behaviors, pointer subtleties, compatibility layers stacked on what should be a
-rectangle that reacts. Every web UI library carries that weight, because html's
-baseline is anything but neutral.
+`<g>` is a box, and everything else is props you choose. For a taste of what the
+"neutral" baseline actually costs, read the
+[Base UI Button source](https://github.com/mui/base-ui/blob/master/packages/react/src/button/Button.tsx):
+it is a button, and the shenanigan-ry is remarkable.
 
 I have been coding in web frameworks for over five years. I know their behavior
 in depth — what is good, what is bad, where React's model falls short and where
