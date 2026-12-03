@@ -1121,3 +1121,31 @@ kbd {
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
 }
+/* Fluid two-layer weight shift: a hidden ghost span holds the heavy width so
+   the visible label animates weight without shifting layout. */
+.fl-row {
+  display: grid;
+  min-width: 0;
+}
+.fl-row > span {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+  font-variation-settings: "wght" 400;
+  transition: font-variation-settings 150ms var(--ease-out);
+}
+.fl-row .fl-ghost {
+  visibility: hidden;
+  font-variation-settings: "wght" 500;
+}
+.fl-row.fl-active > span.fl-vis,
+a[data-fluid-hover-active] .fl-row > span.fl-vis {
+  font-variation-settings: "wght" 500;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fl-row > span {
+    transition: none;
+  }
+}

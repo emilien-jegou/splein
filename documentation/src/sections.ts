@@ -18,7 +18,7 @@ export const SECTIONS: Record<string, Section> = {
   opacity: { title: "Opacity" },
   playback: { title: "Playback" },
   springs: { title: "Springs" },
-  "press-feedback": { title: "Axes" },
+  "press-feedback": { title: "Press feedback" },
   "drag-reorder": { title: "Drag & reorder" },
   "frame-clock": { title: "Frame clock" },
   shadows: { title: "Shadows" },

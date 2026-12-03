@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { SizeProvider, useSize } from "@/lib/size-context";
+import {
+  useFluidHover,
+  useRegisterFluidHoverItem,
+  type UseFluidHoverReturn,
+} from "@/hooks/use-fluid-hover";
+import { FluidHoverHighlight } from "@/components/fluid-hover-highlight";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { SECTIONS, TOPICS } from "../sections";
 import {
   ArrowDown01Icon,
@@ -48,7 +55,10 @@ function SidebarContent({ pathname }: { pathname: string }) {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [active, setActive] = useState(0);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const searchHover = useFluidHover(searchRef);
+  const active = searchHover.activeIndex ?? 0;
+  const setActive = searchHover.setActiveIndex;
   const inputRef = useRef<HTMLInputElement>(null);
   const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -88,10 +98,10 @@ function SidebarContent({ pathname }: { pathname: string }) {
       inputRef.current?.blur();
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActive((i) => Math.min(i + 1, results.length - 1));
+      setActive((i) => Math.min((i ?? -1) + 1, results.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setActive((i) => Math.max(i - 1, 0));
+      setActive((i) => Math.max((i ?? 1) - 1, 0));
     } else if (e.key === "Enter" && results[active]) {
       window.location.assign(`/docs/${results[active].slug}`);
       closeSearch();
@@ -107,11 +117,6 @@ function SidebarContent({ pathname }: { pathname: string }) {
       return next;
     });
   };
-
-  const resultActive = (i: number) =>
-    i === active
-      ? "bg-[#EBEAE60F]"
-      : "hover:bg-[#EBEAE60F]";
 
   return (
     <>
@@ -153,38 +158,27 @@ function SidebarContent({ pathname }: { pathname: string }) {
         </div>
         {searchOpen && query.trim() && (
           <div
+            ref={searchRef}
+            {...searchHover.handlers}
             className="search-pop absolute z-20 top-[38px] left-0 right-0 rounded-xl bg-[#131314] shadow-[#333335_0px_0px_0px_1px_inset] overflow-hidden py-1"
           >
+            <FluidHoverHighlight hover={searchHover} className="rounded-lg bg-[#EBEAE60F] mx-1" />
             {results.length === 0 ? (
               <div className={cn("px-3 py-2 text-[#57575A]", type.caption)}>
                 No results
               </div>
             ) : (
               results.map((t: Topic, i: number) => (
-                <a
-                  key={t.slug}
-                  href={`/docs/${t.slug}`}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    closeSearch();
-                    inputRef.current?.blur();
-                  }}
-                  onMouseEnter={() => setActive(i)}
-                  className={`flex items-baseline h-8 px-2.5 rounded-lg gap-2.25 ${resultActive(i)}`}
-                >
-                  <span className={cn("min-w-0 text-ellipsis whitespace-pre text-[#B3B2AF] line-clamp-1", type.subtitle)}>
-                    {t.title}
-                  </span>
-                  <span className={cn("text-[#57575A] line-clamp-1", type.caption)}>
-                    {t.group}
-                  </span>
-                </a>
+                <SearchRow key={t.slug} hover={searchHover} index={i} topic={t} onPick={() => {
+                  closeSearch();
+                  inputRef.current?.blur();
+                }} />
               ))
             )}
           </div>
         )}
       </div>
-      <nav className="basis-[0%] grow min-h-0 pr-2 overflow-y-auto overscroll-contain [mask-image:linear-gradient(rgb(0,0,0)_calc(100%-28px),rgba(0,0,0,0))] [overscroll-behavior:contain]">
+      <ScrollArea className="basis-[0%] grow min-h-0 pr-2 [mask-image:linear-gradient(rgb(0,0,0)_calc(100%-28px),rgba(0,0,0,0))] [overscroll-behavior:contain]">
         <div className="pb-7">
           {TOPICS.map(({ group, topics }, gi) => {
             const Icon = GROUP_ICONS[group] ?? NotebookIcon;
@@ -210,42 +204,30 @@ function SidebarContent({ pathname }: { pathname: string }) {
                 </button>
                 <div className="collapse-grid" data-open={open} aria-hidden={!open} inert={!open}>
                   <div>
-                    <ul>
-                      {topics.map(({ slug, section }) => {
+                    <HoverList>
+                      {(listHover) => topics.map(({ slug, section }, i) => {
                         const href = `/docs/${slug}`;
                         const itemActive = pathname === href;
                         const label = SECTIONS[section]?.title ?? section;
                         return (
-                          <li key={slug}>
-                            <a
-                              href={href}
-                              className={
-                                itemActive
-                                  ? "items-center h-8 flex relative z-1 pr-7.5 pl-2.5 rounded-lg gap-2.25 bg-[#EBEAE60F]"
-                                  : "items-center h-8 flex relative z-1 pr-7.5 pl-2.5 rounded-lg gap-2.25 transition-colors duration-100 hover:bg-[#EBEAE60F]"
-                              }
-                            >
-                              <span
-                                className={
-                                  itemActive
-                                    ? cn("min-w-0 text-ellipsis whitespace-pre font-medium text-[#EBEAE6] line-clamp-1", type.subtitle)
-                                    : cn("min-w-0 text-ellipsis whitespace-pre text-[#B3B2AF] line-clamp-1", type.subtitle)
-                                }
-                              >
-                                {label}
-                              </span>
-                            </a>
-                          </li>
+                          <NavRow
+                            key={slug}
+                            listHover={listHover}
+                            index={i}
+                            href={href}
+                            label={label}
+                            active={itemActive}
+                          />
                         );
                       })}
-                    </ul>
+                    </HoverList>
                   </div>
                 </div>
               </div>
             );
           })}
         </div>
-      </nav>
+      </ScrollArea>
       <div className="items-center flex shrink-0 pr-2 gap-1 py-2 border-t border-t-solid border-t-[#28282A]">
         <div className="items-center h-7 flex px-2 rounded-lg">
           <div className={cn("font-mono text-[#878684]", type.caption)}>
@@ -263,5 +245,99 @@ function SidebarContent({ pathname }: { pathname: string }) {
         </a>
       </div>
     </>
+  );
+}
+
+
+/** A fluid hover list: one useFluidHover scope, one traveling highlight. */
+function HoverList({
+  children,
+}: {
+  children: (hover: UseFluidHoverReturn) => React.ReactNode;
+}) {
+  const ref = useRef<HTMLUListElement>(null);
+  const hover = useFluidHover(ref);
+  return (
+    <div className="relative">
+      <FluidHoverHighlight hover={hover} className="rounded-lg bg-[#EBEAE60F]" />
+      <ul ref={ref} {...hover.handlers}>
+        {children(hover)}
+      </ul>
+    </div>
+  );
+}
+
+/** Nav row registered into its list's fluid hover scope. */
+function NavRow({
+  listHover,
+  index,
+  href,
+  label,
+  active,
+}: {
+  listHover: UseFluidHoverReturn;
+  index: number;
+  href: string;
+  label: string;
+  active: boolean;
+}) {
+  const { type } = useSize();
+  const ref = useRef<HTMLAnchorElement>(null);
+  useRegisterFluidHoverItem(listHover.registerItem, index, ref);
+  return (
+    <li>
+      <a
+        ref={ref}
+        href={href}
+        aria-current={active ? "page" : undefined}
+        className={`items-center h-8 flex relative z-1 pr-7.5 pl-2.5 rounded-lg gap-2.25 ${active ? "bg-[#EBEAE60F]" : ""}`}
+      >
+        <span className={cn(type.subtitle)}><WeightLabel label={label} active={active} /></span>
+      </a>
+    </li>
+  );
+}
+
+/** Search result row registered into the popup's fluid hover scope. */
+function SearchRow({
+  hover,
+  index,
+  topic,
+  onPick,
+}: {
+  hover: UseFluidHoverReturn;
+  index: number;
+  topic: Topic;
+  onPick: () => void;
+}) {
+  const { type } = useSize();
+  const ref = useRef<HTMLAnchorElement>(null);
+  useRegisterFluidHoverItem(hover.registerItem, index, ref);
+  return (
+    <a
+      ref={ref}
+      href={`/docs/${topic.slug}`}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onPick}
+      className="flex items-baseline h-8 px-2.5 rounded-lg gap-2.25 relative z-1"
+    >
+      <span className={cn(type.subtitle)}><WeightLabel label={topic.title} /></span>
+      <span className={cn("text-[#57575A] line-clamp-1", type.caption)}>{topic.group}</span>
+    </a>
+  );
+}
+
+/** The fluid weight-shift label: a hidden ghost span holds the heavy width,
+ *  so the visible label animates weight without shifting layout. */
+function WeightLabel({ label, active }: { label: string; active?: boolean }) {
+  return (
+    <span
+      className={`fl-row min-w-0 ${active ? "fl-active text-[#EBEAE6]" : "text-[#B3B2AF]"}`}
+    >
+      <span aria-hidden="true" className="fl-ghost">
+        {label}
+      </span>
+      <span className="fl-vis">{label}</span>
+    </span>
   );
 }
