@@ -118,10 +118,19 @@ impl VectorElement {
 
     /// A centred stroke: width in logical px, one colour.
     pub fn stroke(mut self, width: f32, color: impl Into<Color>) -> Self {
-        self.stroke = Some(PathStroke {
-            width,
-            color: color.into(),
-        });
+        self.stroke = Some(PathStroke::new(width, color.into()));
+        self
+    }
+
+    /// Sets the stroke's dash pattern: alternating on/off lengths in path
+    /// units (`&[4.0, 2.0]`). No-op without a stroke — set `stroke` first.
+    /// A pattern whose single on-span grows with a signal is the DrawSVG
+    /// reveal: the geometry is cut by length, so the reveal animates by
+    /// authoring the span from a signal.
+    pub fn dash(mut self, pattern: &[f32]) -> Self {
+        if let Some(stroke) = self.stroke.as_mut() {
+            stroke.dash_from(pattern);
+        }
         self
     }
 
@@ -205,7 +214,7 @@ mod vector_tests {
         let config = VectorConfig {
             path: Arc::new(PathData::parse("M 0 0 L 10 10").expect("parses")),
             fill: Color::RED,
-            stroke: Some(PathStroke { width: 2.0, color: Color::BLACK }),
+            stroke: Some(PathStroke::new(2.0, Color::BLACK)),
         };
         let mut chunk = SceneChunk::new(Default::default(), Point::ZERO);
         let mut ctx = PaintContext::new(&mut chunk);

@@ -6,7 +6,9 @@ mod imports {
     pub(super) use crate::image::ImageGpu;
     pub(super) use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
     pub(super) use riode::foundation::{Color, LayerPaint, Point, ResolvedRect, Transform};
-    pub(super) use riode::foundation::path::{fill_triangles, stroke_triangles};
+    pub(super) use riode::foundation::path::{
+        fill_triangles, stroke_triangles, stroke_triangles_dashed,
+    };
     pub(super) use riode::scene::command::SceneCommand;
     pub(super) use riode::scene::{
         quantize_quarter, PlacedClip, PlacedGlyphs, PlacedImage, PlacedLayer, PlacedMaterial,

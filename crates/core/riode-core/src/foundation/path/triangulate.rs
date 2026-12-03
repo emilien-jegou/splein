@@ -149,3 +149,84 @@ fn point_in_triangle(p: (f32, f32), a: (f32, f32), b: (f32, f32), c: (f32, f32))
 fn sign(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
     (p.0 - b.0) * (a.1 - b.1) - (a.0 - b.0) * (p.1 - b.1)
 }
+
+
+/// A dashed stroke: the ribbon, cut to the dash pattern.
+///
+/// `pattern` alternates on/off lengths in path units (`[4.0, 2.0]` is four
+/// painted, two skipped). An odd-length pattern repeats from its start, so
+/// the SVG rule "the dash continues" holds. Coverage walks each subpath's
+/// cumulative length: a polyline segment is subdivided at every dash
+/// boundary it crosses, and each on-span is a ribbon quad — so a dash ends
+/// mid-segment exactly where the length says, which is what makes a
+/// stroke-dashoffset reveal (DrawSVG) animate from this same geometry.
+pub fn stroke_triangles_dashed(
+    path: &PathData,
+    tolerance: f32,
+    width: f32,
+    pattern: &[f32],
+) -> Vec<[f32; 2]> {
+    let mut out = Vec::new();
+    if width <= 0.0 || pattern.is_empty() {
+        return out;
+    }
+    let half = width * 0.5;
+    let period: f32 = pattern.iter().sum();
+    if period <= 0.0 {
+        return out;
+    }
+    for contour in path.flatten(tolerance) {
+        let mut walked = 0.0_f32;
+        for pair in contour.windows(2) {
+            let (ax, ay) = pair[0];
+            let (bx, by) = pair[1];
+            let (dx, dy) = (bx - ax, by - ay);
+            let len = (dx * dx + dy * dy).sqrt();
+            if len <= f32::EPSILON {
+                continue;
+            }
+            let (nx, ny) = (-dy / len * half, dx / len * half);
+            // Walk the segment in dash phase; every crossing is a boundary.
+            let mut at = 0.0_f32;
+            while at < len {
+                // Where in the pattern this point sits.
+                let phase = (walked + at) % period;
+                let (index, into) = span_of(pattern, period, phase);
+                let span_end = into.min(len - at);
+                if index % 2 == 0 {
+                    // An on-span: one ribbon quad from `at` to `at + span_end`.
+                    let (x0, y0) = (ax + dx / len * at, ay + dy / len * at);
+                    let (x1, y1) = (
+                        ax + dx / len * (at + span_end),
+                        ay + dy / len * (at + span_end),
+                    );
+                    for v in [
+                        [x0 + nx, y0 + ny],
+                        [x1 + nx, y1 + ny],
+                        [x0 - nx, y0 - ny],
+                        [x0 - nx, y0 - ny],
+                        [x1 + nx, y1 + ny],
+                        [x1 - nx, y1 - ny],
+                    ] {
+                        out.push(v);
+                    }
+                }
+                at += span_end;
+            }
+            walked += len;
+        }
+    }
+    out
+}
+
+/// Which pattern span `phase` falls in, and how far into it: (index, into).
+fn span_of(pattern: &[f32], period: f32, phase: f32) -> (usize, f32) {
+    let mut rest = phase % period;
+    for (index, len) in pattern.iter().enumerate() {
+        if rest < *len {
+            return (index, *len - rest);
+        }
+        rest -= len;
+    }
+    (pattern.len() - 1, 0.0)
+}

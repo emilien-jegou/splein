@@ -213,7 +213,19 @@ impl SceneSink for WgpuSink<'_> {
             tris.push(to_vertex(v, p.fill));
         }
         if let Some(stroke) = p.stroke {
-            for v in stroke_triangles(p.path.as_ref(), tolerance, stroke.width) {
+            // A dash pattern cuts the ribbon by length; a solid stroke is the
+            // same walk with one unbroken on-span.
+            let stamped = if stroke.dash_len == 0 {
+                stroke_triangles(p.path.as_ref(), tolerance, stroke.width)
+            } else {
+                stroke_triangles_dashed(
+                    p.path.as_ref(),
+                    tolerance,
+                    stroke.width,
+                    stroke.pattern(),
+                )
+            };
+            for v in stamped {
                 tris.push(to_vertex(v, stroke.color));
             }
         }

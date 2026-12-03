@@ -32,12 +32,48 @@ pub enum Segment {
 }
 
 /// A path's stroke: width in logical px, centred on the outline, in one
-/// colour. No dash pattern yet — DrawSVG's reveal animates coverage, not
-/// dashing.
+/// colour, with an optional dash pattern. The pattern is the SVG dasharray:
+/// alternating on/off lengths in path units, held inline (four spans) so the
+/// stroke stays `Copy` across the scene — a longer pattern is authoring
+/// noise, and the reveal (DrawSVG) animates one growing on-span anyway.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PathStroke {
     pub width: f32,
     pub color: crate::foundation::color::Color,
+    /// The alternating on/off lengths; spans past `dash_len` are ignored.
+    pub dash: [f32; 4],
+    /// How many of `dash`'s spans are live; zero is a solid stroke.
+    pub dash_len: u8,
+}
+
+impl PathStroke {
+    pub fn new(width: f32, color: crate::foundation::color::Color) -> Self {
+        Self {
+            width,
+            color,
+            dash: [0.0; 4],
+            dash_len: 0,
+        }
+    }
+
+    /// The live pattern, empty for a solid stroke.
+    pub fn pattern(&self) -> &[f32] {
+        &self.dash[..usize::from(self.dash_len.min(4))]
+    }
+
+    /// Sets the dash pattern from an alternating on/off list.
+    pub fn dashed(mut self, pattern: &[f32]) -> Self {
+        self.dash_from(pattern);
+        self
+    }
+
+    /// In-place form of [`Self::dashed`].
+    pub fn dash_from(&mut self, pattern: &[f32]) {
+        for (slot, len) in self.dash.iter_mut().zip(pattern.iter().take(4)) {
+            *slot = *len;
+        }
+        self.dash_len = pattern.len().min(4) as u8;
+    }
 }
 
 /// Parsed vector path: segments in absolute coordinates.
@@ -183,10 +219,14 @@ fn flatten_cubic([p0, c1, c2, p1]: Ctrl, tol: f32, out: &mut Vec<(f32, f32)>) {
 
 mod lexer;
 mod parse;
+mod motion;
+mod morph;
 mod triangulate;
 
 pub use parse::PathError;
-pub use triangulate::{fill_triangles, stroke_triangles};
+pub use morph::{morph, same_shape};
+pub use motion::{sample, Sample};
+pub use triangulate::{fill_triangles, stroke_triangles, stroke_triangles_dashed};
 
 #[cfg(test)]
 #[path = "path_tests.rs"]
@@ -195,3 +235,7 @@ mod path_tests;
 #[cfg(test)]
 #[path = "triangulate_tests.rs"]
 mod triangulate_tests;
+
+#[cfg(test)]
+#[path = "feature_tests.rs"]
+mod feature_tests;

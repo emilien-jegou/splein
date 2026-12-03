@@ -194,7 +194,10 @@ pub fn hash_commands(commands: &[SceneCommand]) -> u64 {
                 // is always a new allocation.
                 (Arc::as_ptr(path) as usize).hash(&mut h);
                 color_bits(fill).hash(&mut h);
-                stroke.as_ref().map(|s| (s.width.to_bits(), color_bits(&s.color))).hash(&mut h);
+                stroke
+                    .as_ref()
+                    .map(|s| (s.width.to_bits(), color_bits(&s.color), s.dash.map(f32::to_bits)))
+                    .hash(&mut h);
             }
             SceneCommand::DrawGlyphs { origin, run, color, shadow } => {
                 14u8.hash(&mut h);
