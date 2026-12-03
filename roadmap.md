@@ -2664,7 +2664,7 @@ read for what it is — P1 is proof and repair, P2 and P3 are the visible remain
 | P3 | ~~rebuild the glass material packer (`pack_glass_wire`)~~ | **Retired on measurement: what the plugin consumes is a snapshot of a material model this engine no longer has**, not a serialisation of today's `Glass`. Read the two sides. `plugins/hyprland-plugin-riode/src/GlassOptics.cpp`'s `GlassU` needs `u_global` (shape count, dpr, light angle, opaque flag), `u_global2` (default smoothing, corner exponent, **high contrast**, **corner zone**), `u_opaque` (an opaque fill colour), `u_touch` (**touch x/y, glow, glow radius**), then per shape: rect, radius, corner exponent, fill scale, tint, **group index, opacity, press light**, **clip rect**, **extra blur sigma/taps**, plus **36 variant-constant vec4s**, **6 glow lobes + 6 glow colours + glow geometry** and an **outer rule carrying a spill length and a blend-mode id 0..15**. Today's `Glass` is seven optical handles and a backend selector — light angle, light intensity, refraction, depth, dispersion, frost, splay — for **one** shape, with no group, clip, glow, outer-spill, contrast or touch channel at all. So "run the glass pass and take its words" cannot produce that frame: the layouts are not the same data. A packer written anyway would be a second model with nothing to verify it against, in a plugin I cannot render or look at here. The channel stays where it is (blur region and shape hint live; material cleared) | the plugin's UBO is updated to the composition pass stream, **or** a material model is re-derived — both are product decisions with a C++ deliverable, so this is filed as the row below rather than burned down here |
 | P3 | **`riode-item-v1` shader channel**: the plugin holds no material model, only modules | **Landed end to end: the wire, the client, the producer and the compositor executor; what is missing is a frame.** Protocol v4 adds `set_stage` (module, uniform block, `ElementGeo` lanes, capture rect + ratio, backdrop need + sigma) and `clear_stages`; `set_glass`, `unset_glass`, `set_glass_stage` are documented as retired in version 4 and `set_effect` is superseded — the `EffectCtx` ABI they speak no longer exists here. `ElementGeoFrame::lanes()` is the single definition of the lane order for both draw paths and the wire. The plugin side is a shader runner: helper ABI 9 latches stages, `ItemHints` hands the plugin owned copies, `ShaderGlue` reflects the engine's layout (Ortho and ElementGeo blocks by struct name, content/backdrop on units 0/1, the module's own block on binding point 2) and derives its vertex stage from the module's own varying declarations, and the executor walks the stack over the capture in stack order. `GlassOptics.cpp`/`GlassOptics.hpp`, `GlassU` and the 799-word frame are gone | a frame on the developer's screen | Landed and gated: protocol v4 in both copies (pinned by `tests/protocol_sync.rs`, which also pins the bound version to the declared one); `ElementGeoFrame` with lane-position and safe-default tests; the plugin builds and links (`make -C plugins/hyprland-plugin-riode`); the composed-module → GLSL path verified by an actual link — `glslangValidator -l --validate-io` on a transpiled composite module plus the vertex the glue now derives passes, and renaming one varying fails with "no matching declaration for statically used input", so the check is sensitive. The producer landed: `riode-platform-wayland`'s `src/stage.rs` composes a paint into a stage stack with the engine's own composer (`compose_group`, `group_count`, `write_group_uniforms`, `ElementGeoFrame::lanes`, `GroupPhase`), one stage per fusion group, geo lanes = surface box and capture = surface box at ratio 1, and `OverlayConfig::backdrop: Option<LayerPaint>` feeds it through `HostConfig` into `upload_surface_hints`, which clears and re-sends the stack on each configure. Only the paint's **composite** chain rides the wire — its surface phase is the compositor's own content, and what the plugin cannot know is the effect over the backdrop — so the contract is `content` = previous stage's output (transparent first) and `backdrop` = parent snapshot at the widest sigma any pass in the stage asks for. Five unit tests cover the mapping; the composed module was transpiled and linked through the glue CLI and exposes exactly the two varyings the derived vertex declares, blocks `ElementGeo`/`Ortho`/`GroupUniforms` on points 0/1/2 and textures on units 0/1. **What remains is a frame**: no click on the developer's screen has yet shown the stack drawing, and that needs the developer, not a test |
 | P4 | DMA-BUF export, II.9 colour, II.11 materials | projects, not items: each is a section of its own once there is a product reason | an interface and a demo, not a commit |
-| P5 | II.2.3 ledger + II.20 #4 allocator report | **Partly here, and the part that landed is the part that makes an argument.** The capture ledger is counted and printed: `captures_copied` / `capture_joins` in `raster.end`, so pooled reuse is a measurement rather than a claim, and `allocate`/`release` account every transient (`report.rs`, gated by `allocations_account_and_release_bytes`) with `LayerPool::gpu_memory_report` summing the slots. What is still missing is the *alias* half: no pass packs non-overlapping versions into one texture yet (II.4.1), so there is nothing for a ledger to prove about it. **Costed in II.22.3**: it is the same size-class table the region-sized snapshot needs, and its ceiling is a fraction of the 30 MB the extent fix removes, which is why it stays last and stays open | `alias` lands, and the ledger can then name the reuse it claims |
+| P5 | II.2.3 ledger + II.20 #4 allocator report | **Partly here, and the part that landed is the part that makes an argument.** The capture ledger is counted and printed: `captures_copied` / `capture_joins` in `raster.end`, so pooled reuse is a measurement rather than a claim, and `allocate`/`release` account every transient (`report.rs`, gated by `allocations_account_and_release_bytes`) with `LayerPool::gpu_memory_report` summing the slots. The alias measurement has since landed (`Census::packed_bytes`, II.22.3): `bytes − packed` names what packing could give back, so the ledger has its number; the packing allocator itself (II.4.1) stays open. **Costed in II.22.3**: it is the same size-class table the region-sized snapshot needs, and its ceiling is a fraction of the 30 MB the extent fix removes, which is why it stays last and stays open | `alias` lands, and the ledger can then name the reuse it claims |
 
 ## II.22 The three next slices, costed and sourced
 
@@ -2710,11 +2710,18 @@ literal with no GPU (II.1's own words):
 | `cse` | two nodes with equal inputs, parameters and region | **close to zero, and that is the finding.** `capture_share.rs` already skips the second card's copy *and* chain when the snapshot still holds the pixels (twenty cards over one wallpaper: one copy, one chain, II.18.19), and `acquire_backdrop` keys the pool on `(w, h, mips)` (`layers/ensure.rs:94`) so identical chains already converge. `cse`'s value is the assertion that no frame builds two identical nodes — a guard that reopens if the sharing rule changes, not a saving |
 | `region` | required-input region per node, which is outward damage (II.5.2) and the repaint unit (II.5.4) | the only one of the three with a number that moves a frame, and its gate is II.5.4's open question (does partial repaint pay at 1024x760). `damage_content_reach` already shows the failure mode when the reach is dropped: 800 px differing inside the clip |
 
-**Sequencing, therefore.** (1) record `lod` on backdrop reads — one field, and the level chain
-becomes analysable; (2) make the plan the thing the executor walks, which is II.1's real content and
-moves the `group_count`/`ensure_scratch`/`Batch::plan` decisions into the planning phase; (3) the
-rewrites, `dead` first because it needs no cost model, `cse` as a guard, `region` last because it is
-the damage work and its number is unmeasured. Until (2), (3) can only produce a second opinion.
+**Sequencing, therefore.** (1) record `lod` on backdrop reads — **landed** (`Read.lod` is recorded
+at every backdrop read, `phase_backdrop`/`phase_lod` is the one derivation, and the executor's chain
+depth is now `capture_mips` = the ceiling of the widest phase read, so the chain built and the reads
+recorded cannot disagree; the sizing fold also takes `underlay` in, which it had dropped — an
+underlay blur was sized a sharp chain and clamped). (2) make the plan the thing the executor walks,
+which is II.1's real content and moves the `group_count`/`ensure_scratch`/`Batch::plan` decisions
+into the planning phase — still open, and the reason the rewrites below run beside the frame rather
+than instead of it. (3) the rewrites: `dead`'s measurement landed (`levels_live`, `Census.levels_built`
+vs `levels_read` — a level nobody samples is a counted pass now); `cse` landed **as the guard**
+(`FramePlan::cse_findings`, `Census.cse`, printed in the graph dump; the healthy reading is zero —
+it is the assertion that runtime sharing converged, not a saving); `region` remains open with its
+number unmeasured.
 
 **Sources.** `renderer/graph/{node,resource,plan,dump,tests}.rs`; `renderer/scene_pass/chain.rs:104-121`;
 `renderer/scene_pass/layer_ops/end.rs:265-290`; `renderer/scene_pass/layer_ops/snapshot.rs:45-75`;
@@ -2798,6 +2805,12 @@ class, so II.22.2's class table is the prerequisite, not a parallel project. Wha
 is a lifetime: the frame's versions say which windows overlap (`Write.version`, `Read.version`), so
 the packing rule is derivable from the IR once the IR is trustworthy — which is II.22.1's job.
 
+**Landed since costing:** the measurement half. `FramePlan::packed_bytes` walks each transient's
+live span (first touch to last touch), hands each allocation the first free bin of its
+`CAPTURE_CLASS` size class, and reports the bins' sum as `Census::packed_bytes`, printed in the
+graph dump beside `bytes` and `peak_bytes`. `bytes − packed` is now the number an aliasing
+allocator has to beat; the allocator itself stays open, and its ceiling is this number.
+
 **Why it is last, on purpose.** II.4.1's own rule is that a claim needs a counter. Today
 `captures_copied` / `capture_joins` / the per-slot booking exist and would let an alias assertion be
 falsifiable; alias lands when a size class exists to pack into, and the ledger then names the reuse
@@ -2870,6 +2883,12 @@ signature already takes the stops.
 
 Every row names the gate that makes it done, so "landed" is a test rather than a claim. Design and
 examples live in `dsl-plan.md`; the grammars in `dsl-shorthands.md`.
+
+**Status.** This table is the original costing; `dsl-plan.md` §16.2's ledger is the authority on
+where each row stands. As of that ledger the tier is in: every T0 row and every T1 row has landed
+with its gate, except **T1.18** `text_shadow=` (open — the one new glyph subsystem) and **T1.16**
+(half — lint 2 shipped, lint 1 deferred). The three rows the parity argument turned on — T1.3
+min/max sizing, T1.6 `tint=`, T1.9 visible semantics — are all landed.
 
 | Item | Where | Gate | Note |
 | --- | --- | --- | --- |
