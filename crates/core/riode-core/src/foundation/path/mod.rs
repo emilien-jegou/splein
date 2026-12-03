@@ -225,7 +225,7 @@ mod triangulate;
 
 pub use parse::PathError;
 pub use morph::{morph, same_shape};
-pub use motion::{sample, Sample};
+pub use motion::{length, sample, Sample};
 pub use triangulate::{fill_triangles, stroke_triangles, stroke_triangles_dashed};
 
 #[cfg(test)]

@@ -70,6 +70,22 @@ pub fn sample(path: &PathData, tolerance: f32, t: f32) -> Sample {
     }
 }
 
+/// The path's total length: the track a motion rides, and the denominator
+/// DrawSVG's reveal walks. The flattened polyline's segments, summed across
+/// subpaths in order (the pen-up between subpaths is included, matching
+/// [`sample`]'s track).
+pub fn length(path: &PathData, tolerance: f32) -> f32 {
+    path.flatten(tolerance)
+        .iter()
+        .flat_map(|contour| contour.windows(2))
+        .map(|pair| {
+            let (ax, ay) = pair[0];
+            let (bx, by) = pair[1];
+            ((bx - ax).powi(2) + (by - ay).powi(2)).sqrt()
+        })
+        .sum()
+}
+
 /// One sample of a motion track.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sample {

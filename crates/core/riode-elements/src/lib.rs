@@ -22,6 +22,11 @@ pub mod image;
 pub mod scroll;
 pub mod svg;
 pub mod vector;
+#[path = "vector_anim.rs"]
+pub mod vector_anim;
+#[cfg(test)]
+#[path = "vector_anim_tests.rs"]
+mod vector_anim_tests;
 pub mod text;
 
 pub use gesture::{use_gesture, Drag};
