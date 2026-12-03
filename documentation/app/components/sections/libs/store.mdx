@@ -1,0 +1,28 @@
+export const meta = { title: "riode-toolkit-store", blurb: "Scoped, typed, reactive persistence for riode: persistent, session and cache" }
+
+`JsonConfig` in `riode-toolkit-io` is a typed *whole-file* config: one struct,
+one path. It is right for `bar.json` and wrong for a per-key value, a session
+scope, or an evictable cache. Those are this crate.
+
+Three lifetimes, one API ([`Scope`]):
+
+| Scope | Where | Reload | Restart |
+| :--- | :--- | :--- | :--- |
+| `Persistent` | `$XDG_DATA_HOME/<shell>` | survives | survives |
+| `Session` | `$XDG_RUNTIME_DIR/<shell>` | survives | dies |
+| `Cache` | `$XDG_CACHE_HOME/<shell>` | survives | survives, losable |
+
+- [`use_stored`] / [`use_scoped`]: a typed value as a signal, written behind.
+- [`use_cached`]: an entry with a lifetime, absent after its TTL.
+- [`use_record`]: a versioned record with a migration chain, and the rule
+that a payload from a newer binary is refused rather than downgraded.
+- [`use_storage`]: the handle — `flush`, `keys`, `remove`, `read`.
+
+Session scope is the one the web cannot express and this project needs: a
+hot reload is cheap and common here, so "state died because I edited my
+shell" is a bug class with no `sessionStorage` equivalent.
+
+Deferred, named so it is not assumed: external-edit watching (`notify` +
+`MtimeWatch`), the cross-process writer lock (`fs4`), the fjall backend for
+large values, and LRU eviction under a byte budget for the cache scope.
+

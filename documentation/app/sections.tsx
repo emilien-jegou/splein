@@ -46,6 +46,31 @@ import Router from "./45Router.mdx";
 import IntlUtil from "./46IntlUtil.mdx";
 import SystemToolkits from "./47SystemToolkits.mdx";
 import Effects from "./48Effects.mdx";
+import Libs_auth from "./components/sections/libs/auth.mdx";
+import Libs_bluetooth from "./components/sections/libs/bluetooth.mdx";
+import Libs_color from "./components/sections/libs/color.mdx";
+import Libs_common from "./components/sections/libs/common.mdx";
+import Libs_dbus from "./components/sections/libs/dbus.mdx";
+import Libs_desktop from "./components/sections/libs/desktop.mdx";
+import Libs_display from "./components/sections/libs/display.mdx";
+import Libs_intl from "./components/sections/libs/intl.mdx";
+import Libs_io from "./components/sections/libs/io.mdx";
+import Libs_media from "./components/sections/libs/media.mdx";
+import Libs_monitor from "./components/sections/libs/monitor.mdx";
+import Libs_net from "./components/sections/libs/net.mdx";
+import Libs_network from "./components/sections/libs/network.mdx";
+import Libs_notifications from "./components/sections/libs/notifications.mdx";
+import Libs_polkit from "./components/sections/libs/polkit.mdx";
+import Libs_power from "./components/sections/libs/power.mdx";
+import Libs_query from "./components/sections/libs/query.mdx";
+import Libs_router from "./components/sections/libs/router.mdx";
+import Libs_sound from "./components/sections/libs/sound.mdx";
+import Libs_store from "./components/sections/libs/store.mdx";
+import Libs_system from "./components/sections/libs/system.mdx";
+import Libs_tray from "./components/sections/libs/tray.mdx";
+import Libs_util from "./components/sections/libs/util.mdx";
+import Libs_xdg from "./components/sections/libs/xdg.mdx";
+import LibsIndex from "./components/sections/libs-index.mdx";
 
 export type Section = {
   id: string;
@@ -103,6 +128,31 @@ export const SECTIONS: Record<string, Section> = {
   intl: { id: "intl", title: "Time & locale", Component: IntlUtil },
   "system-toolkits": { id: "system-toolkits", title: "System toolkits", Component: SystemToolkits },
   effects: { id: "effects", title: "Effects", Component: Effects },
+  "libs-auth": { id: "libs-auth", title: "auth", Component: Libs_auth },
+  "libs-bluetooth": { id: "libs-bluetooth", title: "bluetooth", Component: Libs_bluetooth },
+  "libs-color": { id: "libs-color", title: "color", Component: Libs_color },
+  "libs-common": { id: "libs-common", title: "common", Component: Libs_common },
+  "libs-dbus": { id: "libs-dbus", title: "dbus", Component: Libs_dbus },
+  "libs-desktop": { id: "libs-desktop", title: "desktop", Component: Libs_desktop },
+  "libs-display": { id: "libs-display", title: "display", Component: Libs_display },
+  "libs-intl": { id: "libs-intl", title: "intl", Component: Libs_intl },
+  "libs-io": { id: "libs-io", title: "io", Component: Libs_io },
+  "libs-media": { id: "libs-media", title: "media", Component: Libs_media },
+  "libs-monitor": { id: "libs-monitor", title: "monitor", Component: Libs_monitor },
+  "libs-net": { id: "libs-net", title: "net", Component: Libs_net },
+  "libs-network": { id: "libs-network", title: "network", Component: Libs_network },
+  "libs-notifications": { id: "libs-notifications", title: "notifications", Component: Libs_notifications },
+  "libs-polkit": { id: "libs-polkit", title: "polkit", Component: Libs_polkit },
+  "libs-power": { id: "libs-power", title: "power", Component: Libs_power },
+  "libs-query": { id: "libs-query", title: "query", Component: Libs_query },
+  "libs-router": { id: "libs-router", title: "router", Component: Libs_router },
+  "libs-sound": { id: "libs-sound", title: "sound", Component: Libs_sound },
+  "libs-store": { id: "libs-store", title: "store", Component: Libs_store },
+  "libs-system": { id: "libs-system", title: "system", Component: Libs_system },
+  "libs-tray": { id: "libs-tray", title: "tray", Component: Libs_tray },
+  "libs-util": { id: "libs-util", title: "util", Component: Libs_util },
+  "libs-xdg": { id: "libs-xdg", title: "xdg", Component: Libs_xdg },
+  "libs-index": { id: "libs-index", title: "Libraries index", Component: LibsIndex },
 };
 
 /** The site map: sidebar groups and their page contents, in order. */
@@ -205,6 +255,36 @@ export const TOPICS: {
       { slug: "intl", section: "intl", blurb: "Translations and locale time." },
       { slug: "system-toolkits", section: "system-toolkits", blurb: "DBus daemons as hooks." },
       { slug: "effects", section: "effects", blurb: "Filters and backdrop effects." },
+    ],
+  },
+  {
+    group: "Libraries",
+    topics: [
+      { slug: "libs-index", section: "libs-index", blurb: "The toolkit family." },
+      { slug: "libs-auth", section: "libs-auth", blurb: "auth toolkit." },
+      { slug: "libs-bluetooth", section: "libs-bluetooth", blurb: "bluetooth toolkit." },
+      { slug: "libs-color", section: "libs-color", blurb: "color toolkit." },
+      { slug: "libs-common", section: "libs-common", blurb: "common toolkit." },
+      { slug: "libs-dbus", section: "libs-dbus", blurb: "dbus toolkit." },
+      { slug: "libs-desktop", section: "libs-desktop", blurb: "desktop toolkit." },
+      { slug: "libs-display", section: "libs-display", blurb: "display toolkit." },
+      { slug: "libs-intl", section: "libs-intl", blurb: "intl toolkit." },
+      { slug: "libs-io", section: "libs-io", blurb: "io toolkit." },
+      { slug: "libs-media", section: "libs-media", blurb: "media toolkit." },
+      { slug: "libs-monitor", section: "libs-monitor", blurb: "monitor toolkit." },
+      { slug: "libs-net", section: "libs-net", blurb: "net toolkit." },
+      { slug: "libs-network", section: "libs-network", blurb: "network toolkit." },
+      { slug: "libs-notifications", section: "libs-notifications", blurb: "notifications toolkit." },
+      { slug: "libs-polkit", section: "libs-polkit", blurb: "polkit toolkit." },
+      { slug: "libs-power", section: "libs-power", blurb: "power toolkit." },
+      { slug: "libs-query", section: "libs-query", blurb: "query toolkit." },
+      { slug: "libs-router", section: "libs-router", blurb: "router toolkit." },
+      { slug: "libs-sound", section: "libs-sound", blurb: "sound toolkit." },
+      { slug: "libs-store", section: "libs-store", blurb: "store toolkit." },
+      { slug: "libs-system", section: "libs-system", blurb: "system toolkit." },
+      { slug: "libs-tray", section: "libs-tray", blurb: "tray toolkit." },
+      { slug: "libs-util", section: "libs-util", blurb: "util toolkit." },
+      { slug: "libs-xdg", section: "libs-xdg", blurb: "xdg toolkit." }
     ],
   },
 ];
