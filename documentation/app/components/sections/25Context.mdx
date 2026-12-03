@@ -26,3 +26,16 @@ pub fn Content() -> impl IntoElement {
 >
   <ContextDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `Context<T>` + `initContext!` | `createContext` |
+| `<Provider grant={...}>` | `<Ctx.Provider value={...}>` |
+| `use_theme()` (the typed reader) | `useContext(Ctx)` |
+| re-providing down the tree | the same: the nearest provider wins |
+
+The one that bites: **the default is explicit.** An unset context read is a compile
+time-visible typed value, not `undefined` at runtime — the theme has to come from
+somewhere, and the type says what.

@@ -31,3 +31,17 @@ pub fn Counter() -> impl IntoElement {
 >
   <SignalsDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `use_signal(0)` | `useState(0)` |
+| `count.set(n)` | `setState(n)` |
+| `count.map(\|n\| ...)` | a derived `useMemo` that never goes stale |
+| `Signal<T>` being `Copy` | handles clone free — no `.clone()` dance |
+| no `useEffect` for subscriptions | the signal *is* the subscription |
+
+The one that bites: **there is no re-render.** A signal change re-runs exactly the
+views that read it — not the component, not the siblings. React's "the whole function
+runs again" model does not apply; local variables in a component body are constants.

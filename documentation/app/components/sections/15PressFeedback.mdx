@@ -19,3 +19,15 @@ export const code = `view! {
 >
   <PressFeedbackDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `if @pressed { ... }` | the `:active` pseudo-class |
+| `if @hovered { ... }` | `:hover` |
+| `if @focused { ... }` | `:focus-visible` |
+| the prop switch | conditional classNames |
+
+The one that bites: **the switch is per-prop, not per-stylesheet** — you say exactly
+which value changes on press, and nothing else on the box is touched.

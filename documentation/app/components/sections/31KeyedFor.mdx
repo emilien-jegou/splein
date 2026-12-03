@@ -18,3 +18,16 @@ export const code = `view! {
 >
   <KeyedForDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `<for each={...}>` | `items.map(...)` |
+| `key={\|row\| row.id}` | the `key` prop — same rule, same reason |
+| the diff | React's reconciler keyed diff |
+| state per row | component state per keyed item |
+
+The one that bites: **keys are load-bearing here too.** Without a key the diff falls
+back to position, so input focus and animations follow the wrong row — exactly the
+React list bug, same fix.

@@ -52,3 +52,19 @@ free space by weight; `grow={2}` doubles a box's share beside a `fill`.
 **Nothing is inherited.** Every `<text>` restates its `s`, `weight` and `color`; there
 is no cascade and no stylesheet. Tokens are plain Rust values (see Context, §25).
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `<g>` | `<div>` |
+| `col` / `row` | `display: flex; flex-direction` |
+| `gap={8}` | `gap: 8px` |
+| `p={24}`, `m={16}` | `padding`, `margin` |
+| `justify` / `items` | `justify-content` / `align-items` |
+| `w="fill"` | `flex: 1` (the space is *claimed*, not measured) |
+| `fit` (default) | `width: fit-content` |
+
+The one that bites: **there is no inline/block flow.** Every container is a flex
+container; text wrapping still works, but a `<text>` never reflows around a sibling
+the way HTML inline elements do.

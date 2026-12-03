@@ -19,3 +19,14 @@ export const code = `view! {
 >
   <OverlayDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `layer="overlay"` | a portal + fixed positioning, minus the ceremony |
+| z-order | `z-index`, but scoped to the layer, not global |
+| the escape from reflow | the same reason portals exist |
+
+The one that bites: **no stacking-context arithmetic.** A box is above another
+because its layer is later, not because a z-index compare won across documents.

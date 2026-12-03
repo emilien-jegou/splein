@@ -16,3 +16,16 @@ export const code = `view! {
 >
   <DragReorderDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `drag_value` | a pointer-drag hook (dnd-kit's drag, without the library) |
+| the snap lattice | a `snap` config on the drag |
+| `<on:reorder>` / `ReorderState` | `framer-motion`'s `Reorder` component |
+| the FLIP follow | `layout` animations, built in |
+
+The one that bites: **reordering mutates your data through one callback** — the
+engine computes the follow animation; your handler updates the array and the tree
+reconciles. There is no separate animation state to keep in sync.

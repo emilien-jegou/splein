@@ -26,3 +26,16 @@ export const code = `view! {
 >
   <AlignmentDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `justify` | `justify-content` (same axis semantics) |
+| `items` | `align-items` |
+| `place` | `place-items`/`place-content` |
+| the distributing modes | `space-between`/`around`/`evenly`, unchanged |
+
+The one that bites: **`place` is a prop, not a shorthand grammar** — it takes the
+single-child placement spellings, and it wins over the individual axes when both are
+written.

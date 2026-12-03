@@ -16,3 +16,15 @@ export const code = `view! {
 >
   <VisibleDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `visible={false}` | `visibility: hidden` — the box keeps its space |
+| `layout_presence` removal | unmounting the element (the flow collapses) |
+| animating the exit | framer-motion's exit props; here, the presence machinery |
+| `display: none` vs `visibility` | the same distinction, same two spellings |
+
+The one that bites: **`visible={false}` still occupies layout.** If the box should
+vanish from the flow, that is `layout_presence` (or an `<if>`), not `visible`.

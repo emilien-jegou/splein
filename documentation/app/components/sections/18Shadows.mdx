@@ -14,3 +14,14 @@ export const code = `view! {
 >
   <ShadowsDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `shadow="0 8 24 0 #00000040"` | `box-shadow: 0 8px 24px 0 rgba(0,0,0,0.4)` |
+| the grammar | the same four values, one string |
+| rings and glows | the same grammar with a blur/spread variation |
+
+The one that bites: **shadows ride the shape, not the box.** A shadow follows the
+rounded corners exactly — there is no separate border-radius mismatch to debug.

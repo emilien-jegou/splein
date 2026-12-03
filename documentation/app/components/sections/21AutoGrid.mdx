@@ -18,3 +18,14 @@ export const code = `view! {
 >
   <AutoGridDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `cols="repeat(auto-fit, 180)"` | `grid-template-columns: repeat(auto-fit, 180px)` |
+| the wrap behaviour | CSS grid's implicit rows |
+| the gallery pattern | the same, minus the media queries |
+
+The one that bites: **the reflow is automatic and per-frame** — resizing the window
+reflows the grid live, no `ResizeObserver` wiring.

@@ -22,3 +22,17 @@ export const code = `view! {
 >
   <AnchorsDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `absolute` | `position: absolute` |
+| `anchor="center"` | `inset-0 m-auto` (the centering trick) — declared, not computed |
+| `fixed` | `position: fixed` |
+| margins on an absolute box | the `top/left/...` offsets' bias |
+| no `relative` | every parent is the containing block candidate — the nearest *painted* ancestor is implicit |
+
+The one that bites: **there is no document flow to escape.** An absolute box anchors
+inside its parent's box, full stop; `fixed` anchors to the window. The z-order rules
+of stacking contexts do not apply — overlay is a declared prop, not a side effect.

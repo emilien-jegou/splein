@@ -21,3 +21,16 @@ export const code = `view! {
 >
   <TextDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `<text>` | a `<span>` that is its own flex item |
+| `s={13}`, `weight`, `color` | `font-size`, `font-weight`, `color` |
+| nothing inherited | the browser's default inheritance is **off** |
+| `italic`, `ls` | `font-style`, `letter-spacing` |
+
+The one that bites: **every run restates its typography.** There is no cascade, so a
+theme does not reach a `<text>` by being a parent — the theme's values ride props
+(usually through a context).

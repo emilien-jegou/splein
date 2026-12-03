@@ -16,3 +16,14 @@ export const code = `view! {
 >
   <SelectableTextDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| a selectable run | `user-select: text` (the default on body text) |
+| the caret/word boundaries | the browser's selection model |
+| `selection=` colours | `::selection` styling |
+
+The one that bites: **selection is opt-in per run**, not a global default — a label
+you do not want selected stays unselected without `user-select: none` gymnastics.

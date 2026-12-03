@@ -18,3 +18,15 @@ export const code = `view! {
 >
   <HitTestDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| `on:click` on any box | `onClick` |
+| bubbling | DOM event bubbling, innermost first |
+| hit testing | pointer-events geometry, automatic |
+| no event delegation needed | the engine routes per box |
+
+The one that bites: **handlers are closures, not `addEventListener`** — one handler
+per box, and the innermost wins. Stop-propagation is a return value, not an API.

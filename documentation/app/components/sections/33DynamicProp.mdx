@@ -16,3 +16,17 @@ export const code = `view! {
 >
   <DynamicPropDemo />
 </SectionShell>
+
+### In React terms
+
+| riode | web |
+| :--- | :--- |
+| a prop from `computed(...)` | a `useMemo` value |
+| `Signal::combine` | deriving from several states |
+| the prop updating | React re-running the component — here only the binding updates |
+| `style={{ ... }}` objects | the same idea: props are values, the binding is live |
+
+The one that bites: **props are bindings, not snapshots.** A plain value passed once
+never updates; a signal or computed stays live for the prop's whole life. The React
+equivalent of the bug is "why is my style stale" — here the answer is always "you
+passed a value where a signal was wanted".
