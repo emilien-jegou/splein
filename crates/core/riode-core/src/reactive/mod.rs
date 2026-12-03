@@ -91,6 +91,7 @@ pub(crate) mod scope_identity;
 pub mod signal;
 pub mod task;
 pub mod ticker;
+pub mod velocity;
 pub mod viewport;
 pub mod watch;
 
@@ -136,4 +137,5 @@ pub use runtime::{run_post_layout, tick, PostLayoutId, ReactiveRuntime};
 pub use signal::Signal;
 pub use task::{pump_tasks, spawn_task, spawn_task_with, AsyncValue, TaskHandle, TaskId};
 pub use ticker::Ticker;
-pub use viewport::use_viewport_progress;
+pub use velocity::use_velocity;
+pub use viewport::{use_in_view, use_viewport_progress};

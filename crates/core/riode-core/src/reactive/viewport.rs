@@ -8,6 +8,7 @@
 use super::imports::ElementRef;
 use super::hooks::{use_effect_post_layout, use_signal, use_window_size};
 use super::Signal;
+use super::computed::Computed;
 
 /// `0.0→1.0` as the bound box crosses the viewport: `0.0` when its top enters
 /// the viewport bottom, `1.0` when its bottom leaves the viewport top — the
@@ -33,6 +34,13 @@ pub fn use_viewport_progress(ref_handle: &ElementRef) -> Signal<f32> {
         progress.set_if_changed(((viewport_h - rect.y) / span).clamp(0.0, 1.0));
     });
     progress
+}
+
+/// Motion's `whileInView` half: whether the box has crossed `threshold` of
+/// the viewport. One primitive, no second API — this is
+/// `use_viewport_progress(ref).map(|v| v >= threshold)` given a name.
+pub fn use_in_view(ref_handle: &ElementRef, threshold: f32) -> Computed<bool> {
+    use_viewport_progress(ref_handle).map(move |v| v >= threshold)
 }
 
 #[cfg(test)]
