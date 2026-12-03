@@ -70,3 +70,47 @@ fn the_level_a_read_names_is_the_one_the_chain_is_sized_with() {
         "a half-resolution parent puts the same radius one level down, not one up"
     );
 }
+
+/// The chain the frame builds reaches every level a phase read names, underlay included.
+///
+/// `capture_mips` is sized from the per-phase reads, so this pins the contract on the two fns it
+/// is made of: the sizing fold sees the underlay's sigma, and the depth that fold produces is the
+/// ceiling of the widest `phase_lod` — the same numbers the plan records.
+#[test]
+fn the_chain_reaches_the_level_an_underlay_read_names() {
+    use riode::foundation::Chain;
+    use riode_primitives::GroupPhase;
+    let content = ResolvedRect::new(0.0, 0.0, 320.0, 200.0);
+    // The only backdrop reader is the underlay. Before the sizing fold took it in, the chain was
+    // sized at zero levels and the shader clamped the read to the sharp copy.
+    let underlaid = LayerPaint {
+        underlay: Some(Chain::from(riode_primitives::primitives::Blur::new(8.0))),
+        ..LayerPaint::default()
+    };
+    let sigma = ScenePassExecutor::backdrop_sigma(&underlaid, &content, 1.0);
+    assert!(sigma > 0.0, "an underlay blur takes part in the sizing fold");
+    let read = ScenePassExecutor::phase_lod(&underlaid, GroupPhase::Surface, &content, 1.0, 1.0)
+        .expect("the underlay read names a level");
+    assert_eq!(
+        ScenePassExecutor::backdrop_mips(1024, 760, sigma),
+        read.lod.ceil() as u32,
+        "the chain is as deep as the underlay read"
+    );
+    // A paint whose widest reader is not the phase that reads it: the depth follows the widest.
+    let mixed = LayerPaint {
+        underlay: Some(Chain::from(riode_primitives::primitives::Blur::new(4.0))),
+        composite: Some(Chain::from(riode_primitives::primitives::Blur::new(32.0))),
+        ..LayerPaint::default()
+    };
+    let composite = ScenePassExecutor::phase_lod(&mixed, GroupPhase::Composite, &content, 1.0, 1.0)
+        .expect("the composite read names a level");
+    assert_eq!(
+        ScenePassExecutor::backdrop_mips(
+            1024,
+            760,
+            ScenePassExecutor::backdrop_sigma(&mixed, &content, 1.0)
+        ),
+        composite.lod.ceil() as u32,
+        "the chain is as deep as the widest read, whichever phase declares it"
+    );
+}

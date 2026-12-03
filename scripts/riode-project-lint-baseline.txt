@@ -197,9 +197,7 @@ responsibility	crates/core/riode-elements/src/scroll/mod.rs
 responsibility	crates/core/riode-elements/src/text/layout.rs
 responsibility	crates/core/riode-elements/tests/scroll_scene_probe.rs
 responsibility	crates/core/riode-elements/tests/virtual_scroll_probe.rs
-responsibility	crates/core/riode-facade/src/lib.rs
 responsibility	crates/core/riode-primitives/src/foundation/mod.rs
-responsibility	crates/core/riode-primitives/src/lib.rs
 responsibility	crates/core/riode-primitives/src/primitives/blur/mod.rs
 responsibility	crates/core/riode-primitives/src/primitives/shadow/types.rs
 responsibility	crates/core/riode-primitives/src/primitives/shapes/mod.rs

@@ -22,6 +22,14 @@ pub(crate) struct Census {
     /// which is the sum of what it allocated. The difference is what an aliasing allocator could
     /// give back — a number to price the work with, not one the frame is spending yet.
     pub(crate) peak_bytes: u64,
+    /// How many pairs of recorded nodes did identical work (`FramePlan::cse_findings`). The
+    /// runtime sharing rules are supposed to converge identical work before it is recorded, so
+    /// the healthy reading is zero: a pair here is the guard firing, not a saving taken.
+    pub(crate) cse: usize,
+    /// The transient total once non-overlapping allocations of one size class share a texture
+    /// (`FramePlan::packed_bytes`). Against `bytes` above: the alias half of the ledger, the
+    /// number an allocator that packs would have to beat, not one the frame is spending yet.
+    pub(crate) packed_bytes: u64,
 }
 
 /// How much of one capture's level chain the frame reads.

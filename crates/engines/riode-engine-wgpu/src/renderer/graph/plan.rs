@@ -186,6 +186,39 @@ impl FramePlan {
         &self.nodes
     }
 
+    /// The cse guard: pairs of recorded nodes that did the same work.
+    ///
+    /// Two nodes are duplicates when they evaluated the same passes over the same region from
+    /// exactly the same reads, and wrote disjoint resources — the second therefore produced
+    /// pixels the first already produced, and a scheduler that walks the plan could fold them.
+    /// The value is the assertion, not a saving: sharing already converges identical work at
+    /// runtime (`CaptureShare` skips the second card's copy, the pool keys on
+    /// `(w, h, mips)`), so a non-empty report here means the sharing rule changed above the
+    /// plan and the plan noticed. Same resource in both write sets is a re-write, not a
+    /// duplicate, and never reports.
+    pub(crate) fn cse_findings(&self) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        for (i, a) in self.nodes.iter().enumerate() {
+            for (j, b) in self.nodes[i + 1..].iter().enumerate() {
+                let j = i + 1 + j;
+                if a.writes
+                    .iter()
+                    .any(|w| b.writes.iter().any(|other| other.resource == w.resource))
+                {
+                    continue;
+                }
+                if a.kind == b.kind
+                    && a.passes == b.passes
+                    && a.region == b.region
+                    && a.reads == b.reads
+                {
+                    out.push((i, j));
+                }
+            }
+        }
+        out
+    }
+
     /// The spec a resource was declared with.
     pub(crate) fn spec(&self, id: ResourceId) -> &ResourceSpec {
         &self.resources[usize::from(id.0)]
@@ -224,6 +257,8 @@ impl FramePlan {
                 .map(|live| live.read.map_or(0, |level| level + 1))
                 .sum(),
             peak_bytes: self.peak_live_bytes(),
+            cse: self.cse_findings().len(),
+            packed_bytes: self.packed_bytes(),
         }
     }
 

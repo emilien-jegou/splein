@@ -34,6 +34,8 @@ mod capture_share;
 mod chain;
 mod chain_pass;
 mod layer_ops;
+
+pub(crate) use layer_ops::CAPTURE_CLASS;
 mod layer_trace;
 mod pass_state;
 mod trace;

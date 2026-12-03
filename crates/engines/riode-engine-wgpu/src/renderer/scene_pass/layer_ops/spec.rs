@@ -170,14 +170,18 @@ impl ScenePassExecutor<'_> {
 
     /// The widest blur any of this paint's passes asks of the capture, in device px.
     ///
-    /// `Chain::backdrop_sigma` is the contract, and it is the only thing that decides how
-    /// deep the chain has to be: a pass states the radius it samples at. Reach is not blur —
-    /// a lens that *samples* 40 px outward still reads one sharp texel per tap.
+    /// `Chain::backdrop_sigma` is the contract: a pass states the radius it samples at, and the
+    /// chain has to reach the level that radius names. Every phase that samples the capture
+    /// takes part — `underlay` draws before the layer's children but still samples the capture,
+    /// so leaving it out sizes a chain shallower than the level its read names, and the shader
+    /// clamps to a blur the pass never asked for. Reach is not blur: a lens that samples
+    /// 40 px outward still reads one sharp texel per tap.
     pub(crate) fn backdrop_sigma(paint: &LayerPaint, content: &ResolvedRect, scale: f32) -> f32 {
         let dpr = scale.max(f32::EPSILON);
         let geo = Geo::new(content.width / dpr, content.height / dpr, [0.0; 4], 0.0);
         let geo = paint.resolve_shape_geo(geo);
         [
+            paint.underlay.as_ref(),
             paint.surface.as_ref(),
             paint.after_children.as_ref(),
             paint.composite.as_ref(),
@@ -243,13 +247,16 @@ impl ScenePassExecutor<'_> {
         }
     }
 
-    /// Levels this layer's capture needs for the radii its paint asks for.
+    /// The depth of the chain this layer's capture needs: the deepest level a phase read names.
     ///
-    /// The sigma is stated in device px and the chain doubles in *capture* texels, so it crosses
-    /// over here through the parent's resolution — the same conversion `blur_lod` makes in the
-    /// shader, made once for the allocation it sizes. The depth is capped by the allocation's own
-    /// halving limit, because that is the texture the levels are built in: asking for a level the
-    /// allocation has no room for would be a plan promising a texture the frame does not have.
+    /// Sized from the per-phase reads — the same `phase_lod` derivation the plan records — so
+    /// the chain the executor builds and the reads the plan records cannot disagree: every
+    /// level the chain builds is the ceiling of some read, and a read past the top would be a
+    /// clamp on a blur the pass never asked for. The sigma-to-level conversion and the
+    /// parent-resolution crossing live in `phase_lod`, stated once. The depth is capped by the
+    /// allocation's own halving limit, because that is the texture the levels are built in:
+    /// asking for a level the allocation has no room for would be a plan promising a texture
+    /// the frame does not have.
     pub(crate) fn capture_mips(
         &self,
         paint: &LayerPaint,
@@ -259,12 +266,19 @@ impl ScenePassExecutor<'_> {
         if !Self::layer_needs_backdrop(paint) {
             return 0;
         }
-        let parent = self.capture_parent();
-        Self::backdrop_mips(
+        let ratio = self.capture_parent().resolution();
+        let deepest = [
+            riode_primitives::GroupPhase::Surface,
+            riode_primitives::GroupPhase::Overlay,
+            riode_primitives::GroupPhase::Composite,
+        ]
+        .into_iter()
+        .filter_map(|phase| Self::phase_lod(paint, phase, content, self.scale, ratio))
+        .fold(0.0_f32, |deepest, read| deepest.max(read.lod));
+        (deepest.ceil() as u32).min(crate::renderer::layers::max_mips(
             allocation.width,
             allocation.height,
-            Self::backdrop_sigma(paint, content, self.scale) * parent.resolution(),
-        )
+        ))
     }
 
     /// Whether a layer containing this paint must capture its parent.

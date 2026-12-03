@@ -18,6 +18,7 @@ mod backdrop;
 #[path = "layer_ops/test_support.rs"]
 pub(crate) mod test_support;
 pub(super) use backdrop::CaptureOpen;
+pub(crate) use spec::CAPTURE_CLASS;
 
 #[path = "layer_ops/composite_chain.rs"]
 mod composite_chain;

@@ -1,5 +1,6 @@
 // Responsibility: The frame's execution plan as one representation: nodes, versioned resources, and the region each touches.
 
+mod alias;
 mod dump;
 mod layers;
 mod liveness;
@@ -10,10 +11,17 @@ mod resource;
 #[path = "liveness_tests.rs"]
 mod liveness_tests;
 #[cfg(test)]
+#[path = "alias_tests.rs"]
+mod alias_tests;
+#[cfg(test)]
+#[path = "cse_tests.rs"]
+mod cse_tests;
+#[cfg(test)]
 mod tests;
 
 mod imports {
     pub(super) use riode::foundation::{LayerPaint, ResolvedRect};
+    pub(super) use crate::renderer::scene_pass::CAPTURE_CLASS;
     pub(super) use riode_primitives::GroupPhase;
 }
 
