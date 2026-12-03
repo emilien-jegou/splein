@@ -33,10 +33,10 @@ Neither instrument ever decides whether something *looks* right. Visual verifica
   Hyprland. A nested Weston is for development, not for accepting a run.
 
 Current workloads: `scroll_demo` (virtual list frames, fixed-step scrolling, non-virtual
-`ScrollView` scaling, viewport resize ramp) and `startup` (steady-state RSS scenarios plus the
-startup stage breakdown). There is **no workload for glass, effects, or the workload scene in
-`tests/workload/`** — that is a gap, not a decision, and adding one is the honest way to ask whether
-P1's cost work improved a frame.
+`ScrollView` scaling, viewport resize ramp), `startup` (steady-state RSS scenarios plus the
+startup stage breakdown), and `glass` (the heavy-glass frame cost; one repetition by design —
+a before/after question is `compare --ref <rev>` with repetitions raised). `riode-bench audit`
+resolves all three packages to runnable targets.
 
 ## 2. What one frame record carries
 
