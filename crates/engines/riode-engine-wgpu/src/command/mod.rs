@@ -7,7 +7,7 @@ mod imports {
     pub(super) use crate::pipeline::{GlyphVertex, ImageVertex, RectVertex};
     pub(super) use riode::foundation::{Color, LayerPaint, Point, ResolvedRect, Transform};
     pub(super) use riode::foundation::path::{
-        fill_triangles, stroke_triangles, stroke_triangles_dashed,
+        fill_triangles, stroke_triangles, stroke_triangles_dashed, FillRule,
     };
     pub(super) use riode::scene::command::SceneCommand;
     pub(super) use riode::scene::{

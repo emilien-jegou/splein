@@ -221,12 +221,14 @@ mod lexer;
 mod parse;
 mod motion;
 mod morph;
+mod fill;
 mod triangulate;
 
 pub use parse::PathError;
 pub use morph::{morph, same_shape};
 pub use motion::{length, sample, Sample};
-pub use triangulate::{fill_triangles, stroke_triangles, stroke_triangles_dashed};
+pub use fill::{fill_triangles, FillRule};
+pub use triangulate::{stroke_triangles, stroke_triangles_dashed};
 
 #[cfg(test)]
 #[path = "path_tests.rs"]

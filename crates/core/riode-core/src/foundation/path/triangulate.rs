@@ -1,50 +1,15 @@
-// Responsibility: Turning a flattened path into triangles: fill by ear clipping, stroke by ribbon.
+// Responsibility: Stroke tessellation — a polyline ribbon with mitred
+// joints, and the dashed variant of the same walk.
 
 use super::PathData;
 
-/// Fill triangles for every closed subpath, in path coordinates.
-///
-/// Each subpath is ear-clipped as a simple polygon (the point list `flatten`
-/// produces, closed by `Close` or by an implicit last-to-first edge). Winding
-/// is normalized first, so a clockwise contour clips the same as a
-/// counter-clockwise one. Overlapping subpaths are not even-odd resolved:
-/// each is triangulated on its own, so a compound path paints its holes
-/// filled — the fill-rule work is a later slice.
-///
-/// Degenerate contours (fewer than three points, zero area) produce nothing
-/// rather than a zero-extent triangle.
-pub fn fill_triangles(path: &PathData, tolerance: f32) -> Vec<[f32; 2]> {
-    let mut out = Vec::new();
-    for contour in path.flatten(tolerance) {
-        if contour.len() < 3 {
-            continue;
-        }
-        let area = signed_area(&contour);
-        if area.abs() <= f32::EPSILON {
-            continue;
-        }
-        // `Close` re-pushes the start point; the duplicate poisons the ear
-        // test (a vertex on the ear's edge counts as inside), so drop it —
-        // the clipping walks the index ring and closes on its own.
-        let mut contour = contour;
-        if contour.len() > 1 && contour[0] == *contour.last().expect("non-empty") {
-            contour.pop();
-        }
-        if contour.len() < 3 {
-            continue;
-        }
-        let contour = if area > 0.0 { contour } else { contour.into_iter().rev().collect() };
-        ear_clip(&contour, &mut out);
-    }
-    out
-}
-
 /// Stroke triangles: a ribbon of `width` px along every subpath's polyline.
 ///
-/// Two triangles per segment, built on the segment's own perpendicular —
-/// butt caps, and joints that meet without a mitre (a bend leaves a small
-/// open wedge on the outside of the turn). Honest for UI hairlines; real
-/// joins belong to a raster stage slice with the fill rules.
+/// The outline is butt-capped. Joints are mitred: the two segments' offset
+/// lines meet at the mitre point, so a bend has no open wedge — past the
+/// mitre-limit ratio of 4 (≈ 29° half-angle) the join falls back to a bevel
+/// (a straight cut), where a mitre's tip would spike. Inner-side overlap is
+/// left to the raster: the ribbon is one colour and blending collapses it.
 pub fn stroke_triangles(path: &PathData, tolerance: f32, width: f32) -> Vec<[f32; 2]> {
     let mut out = Vec::new();
     if width <= 0.0 {
@@ -68,88 +33,57 @@ pub fn stroke_triangles(path: &PathData, tolerance: f32, width: f32) -> Vec<[f32
             out.push([bx + nx, by + ny]);
             out.push([bx - nx, by - ny]);
         }
+        join_contour(&contour, half, &mut out);
     }
     out
 }
 
-/// Ear clipping: repeatedly cut a convex ear no other vertex lies inside.
-/// O(n^3) worst case, fine for UI-sized contours; a monotone decomposition
-/// would be an optimization without a caller yet.
-fn ear_clip(contour: &[(f32, f32)], out: &mut Vec<[f32; 2]>) {
-    let n = contour.len();
-    let mut indices: Vec<usize> = (0..n).collect();
-    let mut guard = 0usize;
-    while indices.len() > 3 {
-        guard += 1;
-        if guard > n * n {
-            break;
+/// The joint pieces between consecutive segments: at each interior vertex,
+/// the wedge outside the turn is closed by the mitre point where the two
+/// offset lines meet, or by a bevel cut when the tip would spike past the
+/// mitre limit (reach > 4·half, the SVG default).
+fn join_contour(pts: &[(f32, f32)], half: f32, out: &mut Vec<[f32; 2]>) {
+    for i in 0..pts.len().saturating_sub(2) {
+        let a = pts[i];
+        let b = pts[i + 1];
+        let c = pts[i + 2];
+        let d1 = (b.0 - a.0, b.1 - a.1);
+        let d2 = (c.0 - b.0, c.1 - b.1);
+        let cross = d1.0 * d2.1 - d1.1 * d2.0;
+        if cross.abs() <= f32::EPSILON {
+            continue; // Collinear: the two quads already tile the bend.
         }
-        let mut cut = None;
-        for i in 0..indices.len() {
-            let prev = indices[(i + indices.len() - 1) % indices.len()];
-            let here = indices[i];
-            let next = indices[(i + 1) % indices.len()];
-            if !is_ear(contour, &indices, prev, here, next) {
-                continue;
-            }
-            for v in [prev, here, next] {
-                out.push([contour[v].0, contour[v].1]);
-            }
-            cut = Some(i);
-            break;
-        }
-        match cut {
-            Some(i) => {
-                indices.remove(i);
-            }
-            // Self-intersecting contour: no ear anywhere. Degrade to nothing
-            // rather than spin or emit a wrong-overlap triangle soup.
-            None => break,
+        let n1 = left_normal(d1);
+        let n2 = left_normal(d2);
+        // On a left turn the outer side is the right one, and vice versa.
+        let flip = if cross > 0.0 { -1.0 } else { 1.0 };
+        let o1 = (n1.0 * flip, n1.1 * flip);
+        let o2 = (n2.0 * flip, n2.1 * flip);
+        let c1 = [b.0 + o1.0 * half, b.1 + o1.1 * half];
+        let c2 = [b.0 + o2.0 * half, b.1 + o2.1 * half];
+        // The mitre point: where the two offset lines meet.
+        let r1 = o1.0 * b.0 + o1.1 * b.1 + half;
+        let r2 = o2.0 * b.0 + o2.1 * b.1 + half;
+        let det = o1.0 * o2.1 - o2.0 * o1.1;
+        let m = [(r1 * o2.1 - r2 * o1.1) / det, (o1.0 * r2 - o2.0 * r1) / det];
+        let reach2 = (m[0] - b.0) * (m[0] - b.0) + (m[1] - b.1) * (m[1] - b.1);
+        // The wedge: corner to both offset corners, then the tip beyond
+        // the chord — the mitre tip, or nothing extra under a bevel.
+        out.push([b.0, b.1]);
+        out.push(c1);
+        out.push(c2);
+        if reach2 <= (half * 4.0) * (half * 4.0) {
+            out.push(c1);
+            out.push(m);
+            out.push(c2);
         }
     }
-    if indices.len() == 3 {
-        for v in indices {
-            out.push([contour[v].0, contour[v].1]);
-        }
-    }
 }
 
-/// Twice-signed area; positive when the contour runs counter-clockwise.
-fn signed_area(c: &[(f32, f32)]) -> f32 {
-    let mut sum = 0.0;
-    for i in 0..c.len() {
-        let a = c[i];
-        let b = c[(i + 1) % c.len()];
-        sum += a.0 * b.1 - b.0 * a.1;
-    }
-    sum * 0.5
+fn left_normal(d: (f32, f32)) -> (f32, f32) {
+    let len = (d.0 * d.0 + d.1 * d.1).sqrt();
+    (-d.1 / len, d.0 / len)
 }
-
-fn is_ear(c: &[(f32, f32)], indices: &[usize], prev: usize, here: usize, next: usize) -> bool {
-    let a = c[prev];
-    let b = c[here];
-    let d = c[next];
-    let cross = (b.0 - a.0) * (d.1 - a.1) - (b.1 - a.1) * (d.0 - a.0);
-    if cross <= 0.0 {
-        // Reflex or straight corner: not an ear of a CCW contour.
-        return false;
-    }
-    indices.iter().all(|&i| {
-        i == prev || i == here || i == next || !point_in_triangle(c[i], a, b, d)
-    })
-}
-
-fn point_in_triangle(p: (f32, f32), a: (f32, f32), b: (f32, f32), c: (f32, f32)) -> bool {
-    let (d1, d2, d3) = (sign(p, a, b), sign(p, b, c), sign(p, c, a));
-    let has_neg = d1 < 0.0 || d2 < 0.0 || d3 < 0.0;
-    let has_pos = d1 > 0.0 || d2 > 0.0 || d3 > 0.0;
-    !(has_neg && has_pos)
-}
-
-fn sign(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
-    (p.0 - b.0) * (a.1 - b.1) - (a.0 - b.0) * (p.1 - b.1)
-}
-
 
 /// A dashed stroke: the ribbon, cut to the dash pattern.
 ///
