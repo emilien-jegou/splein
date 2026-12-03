@@ -51,6 +51,27 @@ pub mod shadow {
     pub use __riode_group_shadow_prop as __prop;
 }
 
+// `filter` is the CSS filter-function grammar — saturate/grayscale/
+// brightness/contrast/invert/hue-rotate, comma-chained — lowered at macro
+// expansion to a `FilterProp` (or `FilterChainProp`) into the composite.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_group_filter_prop {
+    ($value:literal) => {
+        $crate::__private::parse_prop! {
+            filter {
+                "filter",
+                ;
+                $value
+            }
+        }
+    };
+}
+
+pub mod filter {
+    pub use __riode_group_filter_prop as __prop;
+}
+
 // `outline` is width, colour, optional offset gap, lowered at macro
 // expansion to `OutlineProp::new(width, color, gap)`.
 #[doc(hidden)]

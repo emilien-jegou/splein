@@ -30,6 +30,7 @@ impl Parse for Grammar {
             "glyph_shadow" => super::paint_syntax::parse_glyph_shadow(&content)?,
             "outline" => super::paint_syntax::parse_outline(&content)?,
             "stroke" => super::paint_syntax::parse_stroke(&content)?,
+            "filter" => super::paint_syntax::parse_filter(&content)?,
             "shape" | "mask_expr" | "transform_list" => {
                 super::geometry::parse_two_literal(&grammar, &content)?
             }

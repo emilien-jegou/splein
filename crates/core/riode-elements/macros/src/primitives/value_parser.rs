@@ -3,6 +3,7 @@
 mod color;
 mod composite;
 mod expand;
+mod filter;
 mod gradient;
 mod geometry;
 mod mask_expr;

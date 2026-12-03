@@ -68,6 +68,13 @@ pub(super) enum Grammar {
         prop: LitStr,
         value: LitStr,
     },
+    /// A colour-matrix filter list: comma-separated `name [number]` members
+    /// — the CSS filter-function grammar — lowered to `FilterProp` chain
+    /// appends at macro expansion.
+    Filter {
+        prop: LitStr,
+        value: LitStr,
+    },
     /// An outset ring: width, colour, optional `outline-offset` gap.
     Outline {
         prop: LitStr,

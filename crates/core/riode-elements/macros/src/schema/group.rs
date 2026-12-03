@@ -99,6 +99,7 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("on_wheel", BUILTIN),
     property!("on_wheel_handled", BUILTIN),
     property!("opacity", LITERAL),
+    property!("filter", LITERAL),
     property!("outline", LITERAL),
     property!("overscroll", BUILTIN | LITERAL | CONDITIONAL),
     property!("p", BUILTIN | LITERAL | CONDITIONAL),

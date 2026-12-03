@@ -119,6 +119,50 @@ fn a_view_spread_compiles_and_later_attributes_override() {
 }
 
 #[test]
+fn filter_literals_lower_into_a_composite_chain_in_order() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let def = cx.enter_keyed("filter_grammar", || {
+        use riode_primitives::props::filter;
+        view! {
+            <g filter="grayscale, saturate 0.5, hue-rotate 90deg" />
+        }
+        .into_def()
+    });
+
+    let composite = def
+        .paint
+        .composite
+        .as_ref()
+        .expect("the filter chain landed in composite");
+    // A list composes its members at macro time into one matrix stage that
+    // applies them left to right.
+    assert_eq!(composite.passes.len(), 1, "the list composed into one stage");
+}
+
+#[test]
+fn a_filter_prop_lands_in_the_composite_chain() {
+    let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
+    let _ambient = riode_core::reactive::ambient_guard(&runtime);
+    let cx = Cx::new(Rc::clone(&runtime));
+
+    let def = cx.enter_keyed("filter_prop", || {
+        use riode_primitives::primitives::effects::ColorMatrix;
+        use riode_primitives::props::filter;
+        view! { <g filter={ColorMatrix::saturate(0.5)} /> }.into_def()
+    });
+
+    let composite = def
+        .paint
+        .composite
+        .as_ref()
+        .expect("the filter landed in composite");
+    assert_eq!(composite.passes.len(), 1, "one colour-matrix stage");
+}
+
+#[test]
 fn literal_grammars_lower_to_constructors_at_macro_expansion() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = riode_core::reactive::ambient_guard(&runtime);

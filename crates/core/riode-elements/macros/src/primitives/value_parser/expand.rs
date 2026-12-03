@@ -60,6 +60,7 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
                 quote! { ::riode::scene::glyph_shadow::GlyphShadow },
             )
         }
+        Grammar::Filter { prop, value } => super::filter::parse_filter(&prop, &value),
         Grammar::Outline { prop, value } => super::paint::parse_outline(&prop, &value),
         Grammar::Stroke { prop, value } => super::paint::parse_stroke(&prop, &value),
         Grammar::Shape { prop, value } => super::geometry::parse_shape(&prop, &value),

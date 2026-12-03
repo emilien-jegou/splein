@@ -25,6 +25,14 @@ pub(super) fn parse_glyph_shadow(content: ParseStream<'_>) -> syn::Result<Gramma
     Ok(Grammar::GlyphShadow { prop, value })
 }
 
+/// `filter { <prop> ; <value> }` — same shape as shadow.
+pub(super) fn parse_filter(content: ParseStream<'_>) -> syn::Result<Grammar> {
+    parse_shadow(content).map(|grammar| match grammar {
+        Grammar::Shadow { prop, value } => Grammar::Filter { prop, value },
+        _ => unreachable!("parse_shadow only builds Shadow"),
+    })
+}
+
 /// `outline { <prop> ; <value> }` — same shape as shadow.
 pub(super) fn parse_outline(content: ParseStream<'_>) -> syn::Result<Grammar> {
     parse_shadow(content).map(|grammar| match grammar {
