@@ -30,7 +30,7 @@ pub(crate) fn is_group_builtin(key: &str) -> bool {
 /// presets. They share one element, one prop table and one lowering — only the main axis
 /// baked into `<col>`/`<row>` differs.
 pub(crate) fn is_group_tag(tag: &str) -> bool {
-    matches!(tag, "g" | "group" | "col" | "row")
+    matches!(tag, "g" | "group" | "col" | "row" | "scroll")
 }
 
 fn is_text_named_prop(key: &str) -> bool {
@@ -38,7 +38,10 @@ fn is_text_named_prop(key: &str) -> bool {
 }
 
 fn is_builtin_element(tag: &str) -> bool {
-    matches!(tag, "g" | "group" | "col" | "row" | "text" | "img" | "image" | "svg" | "vec")
+    matches!(
+        tag,
+        "g" | "group" | "col" | "row" | "scroll" | "text" | "img" | "image" | "svg" | "vec"
+    )
 }
 
 fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn::Result<()> {
@@ -82,6 +85,29 @@ fn reject_flow(
         return Ok(());
     };
     Err(syn::Error::new_spanned(span, message))
+}
+
+/// Refuses the viewport vocabulary on a tag that is not a viewport.
+///
+/// A scroll viewport is a mode, not a tune: it clips, keeps a preload band, applies the scroll
+/// damage rule and owns an offset and a rubber band. So it is `<scroll>`, and the words that only
+/// mean something there (`axis`, `overscroll`, `scroll_offset_x`/`_y`) are refused elsewhere —
+/// `<g scrollable>` was a box that looked like it scrolled and did not (T0.9).
+fn reject_viewport(
+    target: &str,
+    name: &str,
+    span: impl quote::ToTokens,
+) -> syn::Result<()> {
+    if target == "scroll" || !super::super::schema::viewport_property(name) {
+        return Ok(());
+    }
+    Err(syn::Error::new_spanned(
+        span,
+        format!(
+            "view!: `{name}` belongs to a scroll viewport: state it on `<scroll axis=…>`, \
+             not on `<{target}>`"
+        ),
+    ))
 }
 
 pub(crate) fn is_prop_name(key: &str) -> bool {
@@ -133,6 +159,7 @@ fn lower_conditional_attributes(
                 let key = node_name_string(&attr.key);
                 reject_longhand(target, &key, &attr.key)?;
                 reject_flow(target, &key, true, &attr.key)?;
+                reject_viewport(target, &key, &attr.key)?;
                 if key.starts_with('@') {
                     return Err(syn::Error::new_spanned(
                         &attr.key,
@@ -237,6 +264,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         let key = node_name_string(&attr.key);
         reject_longhand(tag, &key, &attr.key)?;
         reject_flow(tag, &key, false, &attr.key)?;
+        reject_viewport(tag, &key, &attr.key)?;
         if key == "when" && is_group_tag(tag) {
             if scan.when_binding.is_some() {
                 return Err(syn::Error::new_spanned(
@@ -632,19 +660,36 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
     // (`g`, `svg`, `text`, `img`), never the bare tag: the caller may be
     // inside the elements crate itself, where the tag is not in scope.
     // Third-party tags keep the bare tag: the call-site import resolves them.
-    let module = match tag.as_str() {
-        "image" => "img",
-        other => other,
-    };
     let tag_ident: TokenStream2 = if is_builtin_element(&tag) {
         let elements = crate::runtime_paths::elements_path();
-        let module = format_ident!("{}", module);
-        quote! { #elements::#module }
+        match tag.as_str() {
+            // The tag is not the module: `img` is the `<image>` tag, and `<scroll>` is the
+            // viewport preset of the group element, which lives with the other presets.
+            "image" => quote! { #elements::img },
+            "scroll" => quote! { #elements::group::viewport },
+            other => {
+                let module = format_ident!("{}", other);
+                quote! { #elements::#module }
+            }
+        }
     } else {
         let ident = format_ident!("{}", tag);
         quote! { #ident }
     };
     let scan = scan_attributes(&tag, cx.el)?;
+    let states_axis = cx.el.attributes().iter().any(|attribute| {
+        matches!(
+            attribute,
+            NodeAttribute::Attribute(attr) if node_name_string(&attr.key) == "axis"
+        )
+    });
+    if tag == "scroll" && !states_axis {
+        return Err(syn::Error::new(
+            cx.el.name().span(),
+            "view!: `<scroll>` needs `axis=` — `\"vertical\"`, `\"horizontal\"` or `\"both\"`. \
+             A viewport that cannot say which way it scrolls is the shape this tag removes.",
+        ));
+    }
     let mut prop_checks: Vec<TokenStream2> = scan.prop_types.iter().map(prop_name_check).collect();
     prop_checks.extend(exclusivity_checks(&scan.prop_types));
     let (out, conditional_checks) = apply_attributes(&tag, &tag_ident, cx.el, &scan)?;

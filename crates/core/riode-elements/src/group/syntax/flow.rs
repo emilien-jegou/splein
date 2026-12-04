@@ -3,18 +3,20 @@
 // `enum_prop` moved to `property_syntax` — see the macro's doc comment.
 use super::imports::*;
 
+// `axis=` is the `<scroll>` tag's word for the one fact: which way the viewport scrolls. It also
+// states the content's main axis, so this enum is the flow *and* the viewport axis at once.
 enum_prop!(
-    scroll,
-    __riode_group_scroll_prop,
-    "scroll",
+    axis,
+    __riode_group_axis_prop,
+    "axis",
     "Use `vertical`, `horizontal`, or `both`.",
     {
-        "vertical" => ::riode::prelude::ScrollAxis::Vertical,
-        "y" => ::riode::prelude::ScrollAxis::Vertical,
-        "horizontal" => ::riode::prelude::ScrollAxis::Horizontal,
-        "x" => ::riode::prelude::ScrollAxis::Horizontal,
-        "both" => ::riode::prelude::ScrollAxis::Both,
-        "xy" => ::riode::prelude::ScrollAxis::Both,
+        "vertical" => ::riode_elements::scroll::ScrollAxis::Vertical,
+        "y" => ::riode_elements::scroll::ScrollAxis::Vertical,
+        "horizontal" => ::riode_elements::scroll::ScrollAxis::Horizontal,
+        "x" => ::riode_elements::scroll::ScrollAxis::Horizontal,
+        "both" => ::riode_elements::scroll::ScrollAxis::Both,
+        "xy" => ::riode_elements::scroll::ScrollAxis::Both,
     }
 );
 

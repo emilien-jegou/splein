@@ -42,7 +42,8 @@ fn compile_only_probes(active: Signal<bool>) {
     // Compile-only RSX probes for prop parsing and typed-expression fallback;
     // none of these builders is mounted.
     if false {
-        let _ = view! { <g scroll="horizontal" /> };
+        let _ = view! { <scroll axis="horizontal" /> };
+        let _ = view! { <scroll axis="vertical" overscroll="12px" /> };
         let _ = view! {
             <col
                 w="50%"
@@ -58,7 +59,6 @@ fn compile_only_probes(active: Signal<bool>) {
                 hit_test="opaque"
                 clip="false"
                 gap="8px"
-                overscroll="12px"
                 visible="false"
                 fill="#336699"
                 blend="multiply"
@@ -261,11 +261,8 @@ fn conditional_visibility_compile_probe() {
                 absolute=true
                 anchor="center"
                 aspect_ratio=1.5
-                scrollable=true
-                overscroll=8.0
                 isolate_children=true
                 is_overlay=true
-                scroll="vertical"
             }
             if @level > 1 {
                 mx=8

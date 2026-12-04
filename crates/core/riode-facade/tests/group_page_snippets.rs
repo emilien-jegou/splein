@@ -125,6 +125,30 @@ mod snippets {
         }
     }
 
+    /// The `Scroll` page: the viewport is a tag, and `axis=` is the one required word.
+    #[component]
+    pub fn ScrollPage() -> impl IntoElement {
+        view! {
+            <scroll axis="vertical" w={280} h={400}>
+                <col gap={8} p={12}>
+                    <for i in 0..40>
+                        <text fs={13}>{format!("row {i}")}</text>
+                    </for>
+                </col>
+            </scroll>
+        }
+    }
+
+    /// A horizontal viewport: `axis` is the content's main axis too, so this is a row that scrolls.
+    #[component]
+    pub fn HorizontalViewport() -> impl IntoElement {
+        view! {
+            <scroll axis="horizontal" w="fill" h={120} gap={8} overscroll="12px">
+                "a" "b" "c"
+            </scroll>
+        }
+    }
+
     /// The `Auto grid` page: `cols` is a flow prop, so it is stated on the tag that flows.
     #[component]
     pub fn AutoGrid() -> impl IntoElement {

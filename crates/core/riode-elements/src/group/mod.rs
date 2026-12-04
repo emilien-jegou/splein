@@ -150,6 +150,7 @@ pub struct GroupElement {
 pub mod col;
 pub mod flow_props;
 pub mod row;
+pub mod viewport;
 pub mod text_props;
 
 pub use flow_props::GroupFlowProps;
@@ -746,6 +747,14 @@ impl GroupElement {
         self.scroll = Some(axis);
         self
     }
+    /// The `<scroll>` tag's one required word: which way this viewport scrolls.
+    ///
+    /// The same field `scroll` writes — `finalize_scroll` turns it into `clip`, the scrollable
+    /// flag, the rubber band and the content's main axis — under the name the tag states.
+    pub fn axis(mut self, axis: crate::scroll::ScrollAxis) -> Self {
+        self.scroll = Some(axis);
+        self
+    }
     pub fn scroll_when(
         mut self,
         condition: impl Fn() -> bool + 'static,
@@ -962,6 +971,10 @@ impl GroupElement {
     // A prop mapper, not logic: every line is one field handed to the def.
     #[allow(clippy::too_many_lines)]
     pub fn into_def(mut self) -> GroupDef {
+        // A stated axis makes this box a viewport: it clips, keeps the preload band, gets a
+        // rubber band, and its content flows along the same axis. One word, four facts — which
+        // is why the word belongs to `<scroll>` and not to a content box.
+        self = crate::scroll::finalize_scroll(self);
         // The declared transition serves two consumers, in priority order:
         // gated prop changes, then the exit. Whichever doesn't claim it gets
         // the element's default (or the exit's).

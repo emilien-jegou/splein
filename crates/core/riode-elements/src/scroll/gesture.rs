@@ -36,10 +36,10 @@ pub(crate) fn scroll_viewport_group(
     snap_offset: f32,
     children: Vec<Element>,
 ) -> Element {
-    let vertical = if direction == Direction::Vertical {
-        "vertical"
-    } else {
-        "horizontal"
+    // The axis the viewport scrolls is the axis its content flows: `<scroll axis=…>` states both.
+    let axis = match direction {
+        Direction::Vertical => ScrollAxis::Vertical,
+        Direction::Horizontal => ScrollAxis::Horizontal,
     };
     let bindings = Rc::new(ScrollBindings {
         direction,
@@ -65,14 +65,10 @@ pub(crate) fn scroll_viewport_group(
     let key = Rc::clone(&bindings);
     let click = Rc::clone(&bindings);
     view! {
-        <g
-            @vertical={vertical}
-            if @vertical == "vertical" { col }
-            if @vertical == "horizontal" { row }
+        <scroll
+            axis={axis}
             w={width}
             h={height}
-            clip=true
-            scrollable=true
             overscroll={overscroll}
             bind_ref={viewport_ref}
             on_pointer_enter={move |_: &HoverInfo| hover_enter.hovered.set(true)}
@@ -86,7 +82,7 @@ pub(crate) fn scroll_viewport_group(
             on_click={move |info: &ClickInfo| click.click(info)}
         >
             {children}
-        </g>
+        </scroll>
     }
     .into_element()
 }

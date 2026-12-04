@@ -8,7 +8,7 @@ mod sizes;
 
 pub(super) use group::{
     axis_property, conditional_group_property, flow_property, group_builtin,
-    group_literal_property, text_literal_prop,
+    group_literal_property, text_literal_prop, viewport_property,
 };
 pub(super) use sizes::SizeProperty;
 
@@ -36,7 +36,7 @@ pub(super) fn color_property(name: &str) -> bool {
 /// Whether a tag is one of the container tags: `<g>`, its long spelling, and the two flow
 /// presets. Mirrors the engine's predicate; the property table owns its own vocabulary.
 pub(super) fn is_group_tag(target: &str) -> bool {
-    matches!(target, "g" | "group" | "col" | "row")
+    matches!(target, "g" | "group" | "col" | "row" | "scroll")
 }
 
 pub(super) fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
@@ -46,6 +46,8 @@ pub(super) fn removed_longhand(target: &str, name: &str) -> Option<&'static str>
         "width" if sized => Some("w"),
         "height" if sized => Some("h"),
         "direction" if group => Some("col or row"),
+        // The viewport is a tag now, and the tag states its axis.
+        "scroll" if group => Some("`axis=` on `<scroll>`"),
         "alignment" if group => Some("items"),
         // T2.1 replaced the one-enum `align` with `place`, and the container's own text
         // alignment is `text:align`: the bare name means nothing on a container now.

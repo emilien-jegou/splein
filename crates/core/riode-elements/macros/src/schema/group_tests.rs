@@ -40,3 +40,22 @@ fn the_bare_align_points_at_place() {
         "`<text align>` is the text element's own property"
     );
 }
+
+/// The viewport category: the words that say *that* a box scrolls, and which way.
+///
+/// `<scroll>` alone may state them. `scroll_offset_x`/`_y` are deliberately outside it — they
+/// are the paint translation the viewport's content wrapper uses, which any box may also use.
+#[test]
+fn the_viewport_vocabulary_is_its_own_category() {
+    for name in ["axis", "overscroll", "scrollable"] {
+        assert!(viewport_property(name), "`{name}` is a viewport word");
+        assert!(!flow_property(name), "`{name}` does not state a flow");
+        assert!(!axis_property(name), "`{name}` is not the `col`/`row` flag");
+    }
+    for name in ["scroll_offset_x", "scroll_offset_y", "gap", "fill", "text_fs"] {
+        assert!(!viewport_property(name), "`{name}` is not viewport-only");
+    }
+    // `scroll=` is gone: the tag states its axis.
+    assert!(!group_builtin("scroll"), "`scroll` is not an attribute any more");
+    assert_eq!(super::super::removed_longhand("g", "scroll"), Some("`axis=` on `<scroll>`"));
+}

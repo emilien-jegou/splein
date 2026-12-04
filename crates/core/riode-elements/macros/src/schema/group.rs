@@ -8,6 +8,11 @@ const FLOW: u8 = 8;
 /// The property selects the main axis. Refused as a static attribute on `<g>`; a *conditional*
 /// one stays legal, because a viewport may genuinely pick its axis from a signal at runtime.
 const AXIS: u8 = 16;
+/// The property belongs to a scroll viewport — it says *that* this box is one, and which way it
+/// scrolls. `<scroll>` alone may state it; `scroll_offset_x`/`_y` are not in the category because
+/// they are a paint translation (`-x`, `-y`) that the viewport's content wrapper uses, and any
+/// box may use.
+const VIEWPORT: u8 = 32;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct GroupProperty {
@@ -106,7 +111,7 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("opacity", LITERAL),
     property!("filter", LITERAL),
     property!("outline", LITERAL),
-    property!("overscroll", BUILTIN | LITERAL | CONDITIONAL),
+    property!("overscroll", BUILTIN | LITERAL | CONDITIONAL | VIEWPORT),
     property!("p", BUILTIN | LITERAL | CONDITIONAL),
     property!("pb", BUILTIN | LITERAL | CONDITIONAL),
     property!("pl", BUILTIN | LITERAL | CONDITIONAL),
@@ -116,10 +121,10 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("py", BUILTIN | LITERAL | CONDITIONAL),
     property!("rounded", LITERAL),
     property!("row", BUILTIN | CONDITIONAL | AXIS, "row", false),
-    property!("scroll", BUILTIN | LITERAL | CONDITIONAL),
+    property!("axis", BUILTIN | LITERAL | VIEWPORT),
     property!("scroll_offset_x", BUILTIN | LITERAL | CONDITIONAL),
     property!("scroll_offset_y", BUILTIN | LITERAL | CONDITIONAL),
-    property!("scrollable", BUILTIN | LITERAL | CONDITIONAL),
+    property!("scrollable", BUILTIN | LITERAL | CONDITIONAL | VIEWPORT),
     property!("shape", BUILTIN | LITERAL),
     property!("shadow", LITERAL),
     property!("stroke", LITERAL),
@@ -222,6 +227,15 @@ pub(crate) fn group_builtin(name: &str) -> bool {
 /// box, so `<g gap=8>` is refused rather than quietly laying its children out in a row.
 pub(crate) fn flow_property(name: &str) -> bool {
     property(name).is_some_and(|property| property.flags & FLOW != 0)
+}
+
+/// Whether the property belongs to a scroll viewport, so `<scroll>` alone may state it.
+///
+/// A viewport is a mode with machinery behind it — a clip, a preload band, a damage rule, an
+/// offset signal, a rubber band — so it is a tag. Stating its vocabulary on a box that does not
+/// scroll is the bug `<scroll>` exists to refuse.
+pub(crate) fn viewport_property(name: &str) -> bool {
+    property(name).is_some_and(|property| property.flags & VIEWPORT != 0)
 }
 
 /// Whether the property names the main axis (`col`/`row`).
