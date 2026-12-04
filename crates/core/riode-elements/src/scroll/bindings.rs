@@ -153,7 +153,8 @@ impl ScrollBindings {
     pub(super) fn wheel(&self, wheel: &WheelInfo) -> Propagation {
         let max = self.motion.borrow().max;
         if max <= 0.0 {
-            return Propagation::Stop;
+            // Nothing to scroll: the wheel belongs to whatever encloses this viewport.
+            return Propagation::Bubble;
         }
         let delta = match self.direction {
             Direction::Vertical => wheel.delta_y,
@@ -166,7 +167,15 @@ impl ScrollBindings {
             }
         };
         if !delta.is_finite() || delta == 0.0 {
-            return Propagation::Stop;
+            return Propagation::Bubble;
+        }
+        let motion = self.motion.borrow();
+        // Pinned at the end this delta pushes against: without a band to stretch there is no motion
+        // to consume, so the wheel travels outward and the page behind keeps scrolling.
+        let pinned = (delta > 0.0 && motion.x <= 0.0) || (delta < 0.0 && motion.x >= motion.max);
+        drop(motion);
+        if pinned && !self.bounce {
+            return Propagation::Bubble;
         }
         let span = AIM_SPAN * self.extent();
         self.motion

@@ -42,14 +42,16 @@ pub struct HandlerSet {
     pub drag_end: Handler<DragInfo>,
     /// Fired for a wheel/touchpad scroll at the pointer position.
     ///
-    /// Routed by hit position (no press needed): the topmost node with a
-    /// wheel slot fires, ending the walk.
+    /// Routed by hit position (no press needed): the walk starts at the topmost node with a wheel
+    /// slot and continues outward until one answers [`Propagation::Stop`]. A viewport with nothing
+    /// left to scroll must be able to bubble, or a caption box at its end would freeze the page
+    /// that encloses it.
     pub wheel: Handler<WheelInfo>,
     /// Fired for a key press while this node (or its subtree) owns focus.
     ///
-    /// Routed from the focused node outward: the first node with a key slot
-    /// fires and the walk ends (contain — a scroller never chains keys to an
-    /// outer scroller).
+    /// Routed from the focused node outward, and continuing past every handler that answers
+    /// [`Propagation::Bubble`]: a scroll viewport is expected to stop the keys it scrolls with and
+    /// let the rest through, so typing and app shortcuts still work inside a viewport.
     pub key: Handler<KeyEvent>,
 }
 

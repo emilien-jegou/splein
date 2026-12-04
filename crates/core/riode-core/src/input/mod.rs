@@ -110,6 +110,10 @@ mod selection_tests;
 #[cfg(test)]
 #[path = "focus_within_tests.rs"]
 mod focus_within_tests;
+
+#[cfg(test)]
+#[path = "router_propagation_tests.rs"]
+mod router_propagation_tests;
 pub mod tracker;
 
 pub use clipboard::{join_parts, CutPayload};

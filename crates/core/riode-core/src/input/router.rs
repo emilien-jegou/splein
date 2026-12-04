@@ -294,6 +294,12 @@ impl PointerRouter {
         }
     }
 
+    /// Delivers a wheel to the hit chain, topmost first, until a handler stops it.
+    ///
+    /// `Propagation` is honoured here for the same reason a press honours it: a viewport pinned at an
+    /// edge, or one with no range of its own, has to let the wheel through to whatever encloses it.
+    /// Stopping at the first node that merely *declares* a handler is how a nested viewport with
+    /// nothing to scroll could disable the page behind it.
     pub fn dispatch_wheel(
         &mut self,
         arena: &mut TreeArena,
@@ -309,9 +315,13 @@ impl PointerRouter {
                 Some(handlers) => handlers.wheel.clone(),
                 None => None,
             };
-            if let Some(f) = slot {
-                let _eval_node = crate::reactive::context::enter_node(hit.id, &*arena);
-                f(info);
+            let Some(f) = slot else {
+                continue;
+            };
+            let _eval_node = crate::reactive::context::enter_node(hit.id, &*arena);
+            let propagation =
+                crate::runtime::callback_budget::measure("input:wheel", || f(info));
+            if propagation == Propagation::Stop {
                 return true;
             }
         }
@@ -334,8 +344,15 @@ impl PointerRouter {
             };
             if let Some(f) = slot {
                 let _eval_node = crate::reactive::context::enter_node(n, &*arena);
-                crate::runtime::callback_budget::measure("input:key", || f(key));
-                return true;
+                let propagation =
+                    crate::runtime::callback_budget::measure("input:key", || f(key));
+                // A handler that bubbles is not a handler that consumed: a scroll viewport on the
+                // focus path used to swallow every key — Ctrl+C included — by virtue of merely
+                // having a key slot, so the walk now continues and the key can still be typed,
+                // edited, or seen by the app's own shortcut layer.
+                if propagation == Propagation::Stop {
+                    return true;
+                }
             }
             id = arena.parent(n);
         }
