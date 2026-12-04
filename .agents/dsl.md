@@ -1,5 +1,16 @@
 # dsl.md — how Riode actually behaves
 
+> **Surface change (this revision).** A container owns its text: `<g text:fs=14 text:color="#fff">"run"</g>`
+> lays the run out as an anonymous text child, with no inheritance into nested containers.
+> Typography on a container is always namespaced (`text:fs`, `text:fw`, `text:color`, …); the
+> text element speaks the bare names (`fs`, `fw`, …). The child-flow vocabulary (`gap`,
+> `justify`, `items`, `place`, `cols`, `content`, `flow_wrap`, and the static `col`/`row` flags)
+> belongs to `<col>`/`<row>` — a `<g>` is a content box and refuses it. §7.5 of
+> `.agents/skills/riode-dsl.md` is the reference; this document describes the solver, which the
+> rename did not change. Snippets below that still spell `<Text s=… weight=…>` are historical:
+> read `<g text:fs=… text:fw=…>`.
+
+
 Riode is a retained tree of boxes, solved by its own layout engine and painted by
 its own renderer. There is no DOM, no CSS file and no cascade. The tags look like
 JSX and the props look like Tailwind, but the behaviour underneath is a flex

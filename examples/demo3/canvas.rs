@@ -66,7 +66,7 @@ fn render_toolbar(icons: &AppIcons) -> Element {
                 fill={Color::hex_alpha(0x08090C, 0.04)}
                 items="center"
             >
-                <g
+                <row
                     h={28.0}
                     rounded=999
                     fill={Color::WHITE}
@@ -81,10 +81,10 @@ fn render_toolbar(icons: &AppIcons) -> Element {
                     justify="center"
                 >
                     <text fs={14.0} fw={500u16} color={0x0A0A0A} mx=12>"Grid"</text>
-                </g>
-                <g h={28.0} rounded=999 items="center" justify="center">
+                </row>
+                <row h={28.0} rounded=999 items="center" justify="center">
                     <text fs={12.0} color={0x525252} mx=12>"List"</text>
-                </g>
+                </row>
             </row>
         </row>
     }

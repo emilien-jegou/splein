@@ -35,9 +35,9 @@ pub fn DragScrollRow(label: &'static str) -> GroupElement {
     register("drag-scroll", handle.clone());
     view! {
         <row w="fill" h=110 place="center" gap=16>
-            <g w=96 h="fill" place="center">
+            <row w=96 h="fill" place="center">
                 <Eyebrow label={label} />
-            </g>
+            </row>
             <g w="fill" h="fill" clip>
                 <ScrollView
                     width="fill"

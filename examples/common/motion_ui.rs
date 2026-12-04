@@ -109,7 +109,7 @@ pub fn StatusChip(children: Vec<Element>) -> impl IntoElement {
             after_children={Stroke::new(1.0, Color::white_alpha(0.15))}
             items="center"
         >
-            <g h="fill" items="center" mx=12>{children}</g>
+            <row h="fill" items="center" mx=12>{children}</row>
         </row>
     }
 }

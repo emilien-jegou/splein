@@ -213,7 +213,9 @@ fn conditional_visibility_compile_probe() {
     let enabled = use_signal(true);
     let level = use_signal(3_i32);
     let _ = view! {
-        <g
+        // The axis is the tag's now, so this probe is a `<col>`: every conditional below can
+        // still replace a layout, paint or flow property, but not the direction itself.
+        <col
             @active={active.clone()}
             @enabled={enabled}
             @level={level}
@@ -247,7 +249,6 @@ fn conditional_visibility_compile_probe() {
             if @level != 0 { scroll_offset_y={4.0} }
             if @level == 999 {
                 fill="#112233"
-                row
                 py="4px"
                 px="8px"
             }
@@ -265,7 +266,6 @@ fn conditional_visibility_compile_probe() {
                 isolate_children=true
                 is_overlay=true
                 scroll="vertical"
-                col
             }
             if @level > 1 {
                 mx=8
@@ -276,6 +276,17 @@ fn conditional_visibility_compile_probe() {
                 gap_x=3
                 gap_y=2
             }
+        />
+    };
+
+    // The other axis is a different tag, so its own flow vocabulary gets its own probe — with
+    // its own exposures, because an `if @name` condition reads the tag it is written on.
+    let _ = view! {
+        <row
+            @active={active.clone()}
+            @level={level}
+            if @active { gap=4.0 }
+            if @level > 1 { items="center" justify="end" }
         />
     };
 }

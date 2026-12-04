@@ -19,9 +19,9 @@ pub const AUTO_SCROLL_STEP_PX: f32 = 2.0;
 pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
     view! {
         <row w="fill" h=110 place="center" gap=16>
-            <g w=96 h="fill" place="center">
+            <row w=96 h="fill" place="center">
                 <Eyebrow label={label} />
-            </g>
+            </row>
             <g w="fill" h="fill" fill={SURFACE} clip>
                 {children}
             </g>
@@ -33,9 +33,9 @@ pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
 pub fn ScrollViewRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
     view! {
         <row w="fill" h=110 place="center" gap=16>
-            <g w=96 h="fill" place="center">
+            <row w=96 h="fill" place="center">
                 <Eyebrow label={label} />
-            </g>
+            </row>
             <g w="fill" h="fill" clip cursor="grab">
                 <ScrollView
                     width="fill"
@@ -58,9 +58,9 @@ pub fn VirtualScrollRow(
 ) -> GroupElement {
     view! {
         <row w="fill" h=110 place="center" gap=16>
-            <g w=96 h="fill" place="center">
+            <row w=96 h="fill" place="center">
                 <Eyebrow label={label} />
-            </g>
+            </row>
             <g w="fill" h="fill" clip>
                 <VirtualScrollView
                     width="fill"
@@ -86,9 +86,9 @@ pub fn FocusChip(
     let on_activate = { Rc::new(move || hits.set(hits.get() + 1)) as Rc<dyn Fn()> };
     view! {
         <Focusable input={input} name={name} on_activate={on_activate}>
-            <g w=132 h=44 fill={SURFACE} place="center">
+            <row w=132 h=44 fill={SURFACE} place="center">
                 <text fs=13 color={INK}>{label}</text>
-            </g>
+            </row>
         </Focusable>
     }
 }
@@ -99,9 +99,9 @@ pub fn FocusRow(input: Rc<riode::riode_input::InputController>) -> impl IntoElem
     let hits = use_signal(0u32);
     view! {
         <row w="fill" h=132 place="center" gap=16>
-            <g w=96 h="fill" place="center">
+            <row w=96 h="fill" place="center">
                 <Eyebrow label="KEYBOARD" />
-            </g>
+            </row>
             <col w="fill" h="fill" p=18 gap=10 fill={SURFACE}>
                 <row gap=12 items="center">
                     <FocusChip input={input.clone()} name="chip-a" label="Tab 1" hits={hits.clone()} />

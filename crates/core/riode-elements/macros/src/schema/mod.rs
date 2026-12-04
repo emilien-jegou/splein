@@ -7,7 +7,8 @@ mod group;
 mod sizes;
 
 pub(super) use group::{
-    conditional_group_property, group_builtin, group_literal_property, text_literal_prop,
+    axis_property, conditional_group_property, flow_property, group_builtin,
+    group_literal_property, text_literal_prop,
 };
 pub(super) use sizes::SizeProperty;
 

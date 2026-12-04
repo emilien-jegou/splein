@@ -20,15 +20,15 @@ fn RevealSlot(index: usize, handle: ScrollHandle, input: Rc<InputController>) ->
     let bg = if index.is_multiple_of(2) { 0xEDEFF3 } else { 0xE2E5EC };
     let row: Element = if index.is_multiple_of(4) {
         view! {
-            <g w="fill" h={SCROLL_VIEW_ROW_HEIGHT} fill={bg} items="center">
+            <row w="fill" h={SCROLL_VIEW_ROW_HEIGHT} fill={bg} items="center">
                 <Focusable input={input} name={STOPS[index / 4]} scrollers={vec![handle]}>
-                    <g w="fill" h={SCROLL_VIEW_ROW_HEIGHT - 8.0} fill={SURFACE} items="center">
+                    <row w="fill" h={SCROLL_VIEW_ROW_HEIGHT - 8.0} fill={SURFACE} items="center">
                         <text fs=14 color={INK}>
                             {format!("stop {} — Tab reached row {index:02}", index / 4 + 1)}
                         </text>
-                    </g>
+                    </row>
                 </Focusable>
-            </g>
+            </row>
         }
         .into_element()
     } else {
@@ -65,9 +65,9 @@ pub fn RevealRow(
 ) -> GroupElement {
     view! {
         <row w="fill" h=110 place="center" gap=16>
-            <g w=96 h="fill" place="center">
+            <row w=96 h="fill" place="center">
                 <Eyebrow label={label} />
-            </g>
+            </row>
             <g w="fill" h="fill" clip>
                 <ScrollView
                     width="fill"

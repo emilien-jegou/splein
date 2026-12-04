@@ -78,7 +78,7 @@ pub fn render_inspector(icons: &AppIcons) -> Element {
 
 fn tab(label: &'static str, active: bool) -> Element {
     view! {
-        <g w="fill" h="fill" items="center" justify="center">
+        <row w="fill" h="fill" items="center" justify="center">
             <text
                 fs={13.0}
                 fw={if active { 500u16 } else { 400u16 }}
@@ -88,7 +88,7 @@ fn tab(label: &'static str, active: bool) -> Element {
                     Color::hex(0x888888)
                 }}
             >{label}</text>
-        </g>
+        </row>
     }
     .into_element()
 }

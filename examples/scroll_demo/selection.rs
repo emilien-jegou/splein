@@ -15,9 +15,9 @@ pub fn SelectionRow(label: &'static str, input: Rc<InputController>) -> impl Int
     let active = input.window_active();
     view! {
         <row w="fill" h=240 place="center" gap=16>
-            <g w=96 h="fill" place="center">
+            <row w=96 h="fill" place="center">
                 <Eyebrow label={label} />
-            </g>
+            </row>
             <col w="fill" h="fill" p=18 gap=6 fill={SURFACE}>
                 <SelectionLine text="Drag across these lines — one highlight band per line, behind the glyphs." band={active} />
                 <SelectionLine text="Double-click a word for a whole-word grab; hold and sweep across nodes." band={active} />
@@ -88,7 +88,7 @@ pub fn CappedField() -> impl IntoElement {
     let used = value.get().chars().count();
     view! {
         <row h=44 place="center" gap=10>
-            <g w="fill" h=30 fill={SURFACE} place="center" p=6>
+            <row w="fill" h=30 fill={SURFACE} place="center" p=6>
                 <text
                     fs=14
                     lh=20.0
@@ -100,7 +100,7 @@ pub fn CappedField() -> impl IntoElement {
                     caret_fill={caret_ink()}
                     on_input={on_input}
                 >{value.get()}</text>
-            </g>
+            </row>
             <text fs=12 color={INK}>{format!("{used}/24")}</text>
         </row>
     }

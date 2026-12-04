@@ -257,8 +257,18 @@ Three rules, all of them checkable:
 </col>
 ```
 
-`<g>` keeps its flex props (`gap`, `justify`, `items`, `place`, `cols`, `flow_wrap`) while the
-corpus migrates; prefer `<col>`/`<row>` in new code so a box's axis is never inferred.
+The split is enforced, not conventional. A `<g>` is a content box: it lays its children out
+(they sit in a row, adjacent, with no spacing vocabulary of its own) but `gap`, `gap_x`,
+`gap_y`, `justify`, `items`, `place`, `cols`, `content` and `flow_wrap` are refused on it with
+a compile error naming `<col>`/`<row>`. The static axis flags `col=`/`row=` are refused the
+same way. What stays on every container: sizing (`w`/`h`/`min_w`/`grow`/`shrink`/`aspect_ratio`),
+spacing (`p`/`m` and their sides), placement (`absolute`/`position`/`anchor`/`x`/`y`/`z`/
+`transform`), paint (`fill`/`shape`/`rounded`/`stroke`/`outline`/`shadow`/`mask`/`opacity`/
+`blend`/`filter`), `clip`, `scroll`, events, a11y, transitions — and the `text:` payload.
+
+The one exception is the axis *chosen at runtime*: `if @vertical == "vertical" { col }` is
+still accepted on a `<g>`, because a scroll viewport genuinely picks its axis from a signal.
+The condition has to name it; a bare `col` on a `<g>` remains an error.
 
 ### The text element
 

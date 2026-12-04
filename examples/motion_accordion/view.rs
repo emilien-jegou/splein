@@ -224,8 +224,8 @@ fn Chevron(degrees: Computed<f32>) -> impl IntoElement {
             .multiply(&Transform::from_translation(-9.0, -9.0))
     });
     view! {
-        <g w=18 h=18 items="center" justify="center" transform={rotation}>
+        <row w=18 h=18 items="center" justify="center" transform={rotation}>
             <text fs=13 fw=700 color={MUTED}>"^"</text>
-        </g>
+        </row>
     }
 }

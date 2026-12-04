@@ -74,6 +74,11 @@ need either a schema row or an explicit case in `lower`. A `shadow` named prop a
 | font axes | `variations={vec![FontVariation::new(…)]}` | `variations="wght 600 opsz 20"` | new |
 | glass settings | `glass={{ backend: Verbatim, frost: 20, … }}` ✓ | also `glass="frost 20 refraction 40"` for symmetry | exists + alias |
 
+A container's typography is the `text:` namespace (`text:fs`, `text:fw`, `text:color`,
+`text:lh`, `text:ls`, `text:align`, …), one row per attribute after the colon, each routed to
+the text element's own grammar — the same parser, two tags. The flow vocabulary (`gap`,
+`justify`, `items`, `place`, `cols`, `content`, `flow_wrap`) belongs to `<col>`/`<row>`.
+
 Everything else already has a literal form (`w`/`h`/`p`/`m`/`gap`/`z`/`opacity`/
 `rounded`/`squircle`/`aspect_ratio`/`scroll`/`lh`/`s`/`align`/`wrap`/`overflow`/
 `decoration`/`hit_test`/`cursor`/`layout_presence`/`blend`/`fit`).

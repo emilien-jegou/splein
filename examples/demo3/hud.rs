@@ -87,9 +87,9 @@ fn hud_stepper(label: &'static str, val: &'static str) -> Element {
 
 fn hud_button(label: &'static str) -> Element {
     view! {
-        <g w={28.0} h={28.0} rounded=999 items="center" justify="center">
+        <row w={28.0} h={28.0} rounded=999 items="center" justify="center">
             <text fs={12.0} color={Color::white_alpha(0.70)}>{label}</text>
-        </g>
+        </row>
     }
     .into_element()
 }

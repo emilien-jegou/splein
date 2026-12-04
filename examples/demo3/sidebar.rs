@@ -36,7 +36,7 @@ pub fn render_sidebar(icons: &AppIcons) -> Element {
 
 fn icon_slot(child: Element) -> Element {
     view! {
-        <g w=18 h=18 items="center" justify="center" ml=6>{child}</g>
+        <row w=18 h=18 items="center" justify="center" ml=6>{child}</row>
     }
     .into_element()
 }

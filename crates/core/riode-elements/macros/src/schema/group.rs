@@ -3,6 +3,11 @@
 const BUILTIN: u8 = 1;
 const LITERAL: u8 = 2;
 const CONDITIONAL: u8 = 4;
+/// The property states how a container's children flow: it belongs to `<col>`/`<row>`.
+const FLOW: u8 = 8;
+/// The property selects the main axis. Refused as a static attribute on `<g>`; a *conditional*
+/// one stays legal, because a viewport may genuinely pick its axis from a signal at runtime.
+const AXIS: u8 = 16;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct GroupProperty {
@@ -35,12 +40,12 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("absolute", BUILTIN | LITERAL | CONDITIONAL),
     property!("after_children", BUILTIN | LITERAL),
     property!("align", BUILTIN | LITERAL | CONDITIONAL),
-    property!("justify", BUILTIN | LITERAL | CONDITIONAL),
-    property!("items", BUILTIN | LITERAL | CONDITIONAL),
-    property!("place", BUILTIN | LITERAL | CONDITIONAL),
+    property!("justify", BUILTIN | LITERAL | CONDITIONAL | FLOW),
+    property!("items", BUILTIN | LITERAL | CONDITIONAL | FLOW),
+    property!("place", BUILTIN | LITERAL | CONDITIONAL | FLOW),
     property!("anchor", BUILTIN | LITERAL | CONDITIONAL),
-    property!("cols", BUILTIN | LITERAL | CONDITIONAL),
-    property!("content", BUILTIN | LITERAL | CONDITIONAL),
+    property!("cols", BUILTIN | LITERAL | CONDITIONAL | FLOW),
+    property!("content", BUILTIN | LITERAL | CONDITIONAL | FLOW),
     property!("aspect_ratio", BUILTIN | LITERAL | CONDITIONAL),
     property!("attach", BUILTIN),
     property!("bind_ref", BUILTIN),
@@ -48,7 +53,7 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("clip", BUILTIN | LITERAL | CONDITIONAL),
     property!("clip_x", BUILTIN | LITERAL),
     property!("clip_y", BUILTIN | LITERAL),
-    property!("col", BUILTIN | CONDITIONAL, "col", false),
+    property!("col", BUILTIN | CONDITIONAL | AXIS, "col", false),
     property!("composite", BUILTIN | LITERAL),
     property!("cursor", BUILTIN | LITERAL),
     property!("label", BUILTIN | LITERAL),
@@ -58,10 +63,10 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("disabled", BUILTIN | LITERAL),
     property!("selected", BUILTIN | LITERAL),
     property!("fill", LITERAL),
-    property!("flow_wrap", BUILTIN | LITERAL | CONDITIONAL),
-    property!("gap", BUILTIN | LITERAL | CONDITIONAL),
-    property!("gap_x", BUILTIN | LITERAL | CONDITIONAL),
-    property!("gap_y", BUILTIN | LITERAL | CONDITIONAL),
+    property!("flow_wrap", BUILTIN | LITERAL | CONDITIONAL | FLOW),
+    property!("gap", BUILTIN | LITERAL | CONDITIONAL | FLOW),
+    property!("gap_x", BUILTIN | LITERAL | CONDITIONAL | FLOW),
+    property!("gap_y", BUILTIN | LITERAL | CONDITIONAL | FLOW),
     property!("hit_test", BUILTIN | LITERAL),
     property!("is_overlay", BUILTIN | LITERAL | CONDITIONAL),
     property!("mask", LITERAL),
@@ -111,7 +116,7 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("px", BUILTIN | LITERAL | CONDITIONAL),
     property!("py", BUILTIN | LITERAL | CONDITIONAL),
     property!("rounded", LITERAL),
-    property!("row", BUILTIN | CONDITIONAL, "row", false),
+    property!("row", BUILTIN | CONDITIONAL | AXIS, "row", false),
     property!("scroll", BUILTIN | LITERAL | CONDITIONAL),
     property!("scroll_offset_x", BUILTIN | LITERAL | CONDITIONAL),
     property!("scroll_offset_y", BUILTIN | LITERAL | CONDITIONAL),
@@ -212,6 +217,19 @@ pub(crate) fn group_builtin(name: &str) -> bool {
         || super::size_property(name).is_some()
 }
 
+/// Whether the property states how a container's children flow.
+///
+/// The vocabulary belongs to the tags that name an axis: `<col>`/`<row>`. A `<g>` is a content
+/// box, so `<g gap=8>` is refused rather than quietly laying its children out in a row.
+pub(crate) fn flow_property(name: &str) -> bool {
+    property(name).is_some_and(|property| property.flags & FLOW != 0)
+}
+
+/// Whether the property names the main axis (`col`/`row`).
+pub(crate) fn axis_property(name: &str) -> bool {
+    property(name).is_some_and(|property| property.flags & AXIS != 0)
+}
+
 pub(crate) fn group_literal_property(name: &str) -> bool {
     property(name).is_some_and(|property| property.flags & LITERAL != 0)
         || super::size_property(name).is_some()
@@ -239,5 +257,23 @@ mod tests {
     #[test]
     fn layer_is_a_literal_property_t2_3() {
         assert!(group_literal_property("layer"), "layer=\"overlay\" lowers through the group syntax");
+    }
+
+    /// The split that makes `<g>` a content box: the child-flow vocabulary is a separate
+    /// category, and the axis is separate from it because a viewport may choose one at runtime.
+    #[test]
+    fn the_flow_vocabulary_is_its_own_category() {
+        for name in ["gap", "gap_x", "gap_y", "justify", "items", "place", "cols", "content", "flow_wrap"] {
+            assert!(flow_property(name), "`{name}` states a flow");
+            assert!(!axis_property(name), "`{name}` is not the axis");
+        }
+        for name in ["col", "row"] {
+            assert!(axis_property(name), "`{name}` selects the axis");
+            assert!(!flow_property(name), "the axis is not flow vocabulary");
+        }
+        // Layout, paint and interaction stay on every container, `<g>` included.
+        for name in ["w", "h", "p", "m", "z", "fill", "on_click", "text_fs"] {
+            assert!(!flow_property(name) && !axis_property(name), "`{name}` is not flow");
+        }
     }
 }

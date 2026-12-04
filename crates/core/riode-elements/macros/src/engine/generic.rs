@@ -51,6 +51,39 @@ fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn:
     Ok(())
 }
 
+/// Refuses a flow property on the tag that does not state an axis.
+///
+/// `<col>`/`<row>` are the containers that flow their children; `<g>` is a content box, so the
+/// vocabulary (`gap`, `justify`, `items`, `place`, `cols`, `content`, `flow_wrap`, and the two
+/// direction flags) is theirs alone. Stating it anywhere else is a compile error rather than a
+/// silent row, which is the whole point of naming the axis on the tag.
+fn reject_flow(
+    target: &str,
+    name: &str,
+    conditional: bool,
+    span: impl quote::ToTokens,
+) -> syn::Result<()> {
+    let message = if super::super::schema::axis_property(name) {
+        if is_group_tag(target) && !matches!(target, "g" | "group") {
+            format!("view!: `<{target}>` already states its main axis; drop `{name}`")
+        } else if conditional {
+            // A viewport that picks its axis from a signal is a real case: the axis is the
+            // only flow word a `<g>` still answers, and only when the condition chooses it.
+            return Ok(());
+        } else {
+            format!("view!: `{name}` is not an attribute: state the axis with `<col>` or `<row>`")
+        }
+    } else if super::super::schema::flow_property(name) && matches!(target, "g" | "group") {
+        format!(
+            "view!: `{name}` states how a container's children flow, so it belongs to \
+             `<col>`/`<row>`, not `<{target}>`"
+        )
+    } else {
+        return Ok(());
+    };
+    Err(syn::Error::new_spanned(span, message))
+}
+
 pub(crate) fn is_prop_name(key: &str) -> bool {
     let mut chars = key.chars();
     matches!(chars.next(), Some('a'..='z'))
@@ -99,6 +132,7 @@ fn lower_conditional_attributes(
             NodeAttribute::Attribute(attr) => {
                 let key = node_name_string(&attr.key);
                 reject_longhand(target, &key, &attr.key)?;
+                reject_flow(target, &key, true, &attr.key)?;
                 if key.starts_with('@') {
                     return Err(syn::Error::new_spanned(
                         &attr.key,
@@ -202,6 +236,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         };
         let key = node_name_string(&attr.key);
         reject_longhand(tag, &key, &attr.key)?;
+        reject_flow(tag, &key, false, &attr.key)?;
         if key == "when" && is_group_tag(tag) {
             if scan.when_binding.is_some() {
                 return Err(syn::Error::new_spanned(
