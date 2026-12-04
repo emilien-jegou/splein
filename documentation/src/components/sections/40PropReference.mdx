@@ -49,12 +49,13 @@ genuinely chooses its own.
 | Prop | Takes | Default | Page |
 | :--- | :--- | :--- | :--- |
 | `col` / `row` | flags — and the tags that replace them | `row` | Group |
-| `gap`, `gap_x`, `gap_y` | px number | `0` | Spacing |
+| `gap` | px, or a pair `"8 16"` — main first, then cross | `0` | Spacing |
+| `gap_x`, `gap_y` | px, on the physical axis | `0` | Spacing |
 | `justify` | `"start" "center" "end" "between" "around" "evenly"` (main axis) | `start` | Alignment |
 | `items` | `"start" "center" "end" "stretch"` (cross axis) | `start` | Alignment |
 | `place` | either vocabulary, both axes | — | Alignment |
 | `cols` | a count (`cols={3}`) or `"repeat(auto-fit, 180)"` | — | Auto grid |
-| `content` | the `justify` vocabulary — the *line bands* within the box | — | Auto grid |
+| `content` | the `justify` vocabulary — the *line bands* within the box (`align-content`) | — | Auto grid |
 | `flow_wrap` | `"wrap"`, `"nowrap"` | `nowrap` | Flow |
 
 The four bounds and the flex weights are **builder methods, not props**: a
