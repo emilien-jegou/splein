@@ -117,16 +117,33 @@ kbd {
 .prose-riode h1,
 .prose-riode h2,
 .prose-riode h3 {
-  @apply font-semibold text-fg;
+  @apply text-fg;
+  font-variation-settings: 'wght' 550, 'opsz' 18;
+}
+.prose-riode h1 {
+  font-size: 28px;
+  line-height: 170%;
+  letter-spacing: -0.32px;
+}
+.prose-riode h2 {
+  font-size: 24px;
+  line-height: 170%;
+  letter-spacing: -0.32px;
+}
+.prose-riode h3 {
+  font-size: 20px;
+  line-height: 170%;
+  letter-spacing: -0.176px;
 }
 .prose-riode strong {
-  @apply font-semibold text-fg;
+  @apply text-fg;
+  font-variation-settings: 'wght' 550, 'opsz' 18;
 }
 .prose-riode a {
   @apply text-fg underline decoration-line-strong underline-offset-[3px] hover:decoration-fg-muted;
 }
 .prose-riode :not(pre) > code {
-  @apply rounded-md bg-hover px-1.5 py-px text-inline;
+  @apply rounded-md bg-hover px-1.5 py-px text-[0.9em] text-inline;
 }
 .prose-riode pre {
   @apply rounded-xl bg-[#131314] px-4 py-3.5 overflow-x-auto text-[#D4D3CF] shadow-[#28282A_0px_0px_0px_1px_inset];
@@ -423,29 +440,29 @@ kbd {
   --z-popover: 60;
   --z-tooltip: 70;
   --fs-display: 28px;
-  --lh-display: 34px;
-  --fs-display-compact: 24px;
-  --lh-display-compact: 30px;
-  --fs-title: 16px;
-  --lh-title: 22px;
-  --fs-title-compact: 15px;
-  --lh-title-compact: 20px;
+  --lh-display: 170%;
+  --fs-display-compact: 28px;
+  --lh-display-compact: 170%;
+  --fs-title: 13px;
+  --lh-title: 170%;
+  --fs-title-compact: 13px;
+  --lh-title-compact: 170%;
   --fs-subtitle: 14px;
-  --lh-subtitle: 20px;
-  --fs-subtitle-compact: 13px;
-  --lh-subtitle-compact: 18px;
-  --fs-body: 13px;
-  --lh-body: 20px;
-  --fs-body-compact: 12px;
-  --lh-body-compact: 18px;
+  --lh-subtitle: 170%;
+  --fs-subtitle-compact: 14px;
+  --lh-subtitle-compact: 170%;
+  --fs-body: 16px;
+  --lh-body: 170%;
+  --fs-body-compact: 16px;
+  --lh-body-compact: 170%;
   --fs-caption: 12px;
-  --lh-caption: 16px;
-  --fs-caption-compact: 11px;
-  --lh-caption-compact: 14px;
-  --fs-micro: 11px;
-  --lh-micro: 14px;
-  --fs-micro-compact: 10px;
-  --lh-micro-compact: 12px;
+  --lh-caption: 170%;
+  --fs-caption-compact: 12px;
+  --lh-caption-compact: 170%;
+  --fs-micro: 12px;
+  --lh-micro: 170%;
+  --fs-micro-compact: 12px;
+  --lh-micro-compact: 170%;
   --info: #3B82F6;
   --success: #22C55E;
   --warning: #F59E0B;

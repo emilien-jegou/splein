@@ -34,7 +34,7 @@ function TocList({ headings }: { headings: { id: string; text: string }[] }) {
   const hover = useFluidHover(ref);
   return (
     <>
-      <div className={cn("mb-2 font-medium text-[#878684]", typeClass("caption"))}>
+      <div className={cn("mb-2 font-[550] text-[#878684]", typeClass("caption"))}>
         On this page
       </div>
       <div className="relative">
@@ -68,7 +68,7 @@ function TocRow({
       href={`#${id}`}
       className="block relative z-1 -ml-px py-1 px-3 border-l border-l-solid border-l-transparent hover:border-l-[#878684]"
     >
-      <div className={cn("text-[#878684]", typeClass("caption"))}>{text}</div>
+      <div className={cn("text-[#878684]", typeClass("subtitle"))}>{text}</div>
     </a>
   );
 }

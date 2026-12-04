@@ -18,11 +18,11 @@ export default function PageHeader({
           size={16}
           className="shrink-0 text-[#878684]"
         />
-        <div className={cn("text-ellipsis whitespace-pre text-[#878684] hover:text-[#B3B2AF] transition-colors duration-100 line-clamp-1", typeClass("caption"))}>
+        <div className={cn("text-ellipsis whitespace-pre text-[#878684] hover:text-[#B3B2AF] transition-colors duration-100 line-clamp-1", typeClass("title"))}>
           {group}
         </div>
       </div>
-      <h1 className={cn("wrap-anywhere font-semibold text-[#EBEAE6]", typeClass("display"))}>
+      <h1 className="text-[32px] leading-[170%] tracking-[-0.32px] font-[550] text-[#EBEAE6]">
         {title}
       </h1>
       {intro && (

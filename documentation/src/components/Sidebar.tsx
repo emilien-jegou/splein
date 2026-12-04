@@ -74,7 +74,7 @@ function SidebarContent({ pathname }: { pathname: string }) {
             Search
           </span>
           <span className="py-px px-1.5 rounded-md [box-shadow:#333335_0px_0px_0px_1px_inset]">
-            <span className={cn("text-center text-[#878684]", type.micro)}>Ctrl K</span>
+            <span className={cn("text-center font-mono text-[#878684]", type.micro)}>Ctrl K</span>
           </span>
         </button>
       </div>
@@ -93,7 +93,7 @@ function SidebarContent({ pathname }: { pathname: string }) {
                   className="items-center h-[30px] flex w-full px-2 rounded-lg gap-2 text-left transition-colors duration-100 hover:bg-[#EBEAE60F]"
                 >
                   <Icon size={16} className="shrink-0 text-[#878684]" />
-                  <div className={cn("basis-[0%] grow font-medium text-[#878684]", type.caption)}>
+                  <div className={cn("basis-[0%] grow font-[550] text-[#878684]", type.caption)}>
                     {group}
                   </div>
                   <ArrowDown01Icon
