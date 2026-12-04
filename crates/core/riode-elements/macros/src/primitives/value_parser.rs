@@ -4,6 +4,7 @@ mod color;
 mod composite;
 mod expand;
 mod filter;
+mod gap;
 mod gradient;
 mod grid;
 mod geometry;

@@ -6,13 +6,15 @@ crate::__riode_define_literal_prop!(
     ratio { "aspect_ratio", }
 );
 
+// `gap` takes one value or a main/cross pair, which the px grammar cannot express.
+crate::__riode_define_literal_prop!(gap, __riode_group_gap_prop, gap { gap, });
+
 px_props!(
     x => __riode_group_x_prop: "x",
     y => __riode_group_y_prop: "y",
     scroll_offset_x => __riode_group_scroll_offset_x_prop: "scroll_offset_x",
     scroll_offset_y => __riode_group_scroll_offset_y_prop: "scroll_offset_y",
     overscroll => __riode_group_overscroll_prop: "overscroll",
-    gap => __riode_group_gap_prop: "gap",
     gap_x => __riode_group_gap_x_prop: "gap_x",
     gap_y => __riode_group_gap_y_prop: "gap_y",
     rounded => __riode_group_rounded_prop: "rounded",

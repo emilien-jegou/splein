@@ -45,6 +45,7 @@ pub(super) fn expand(input: TokenStream2) -> syn::Result<TokenStream2> {
         }
         Grammar::Ratio { prop, value } => super::numeric::parse_ratio(&prop, &value),
         Grammar::Grid { prop, value } => super::grid::parse_grid(&prop, &value),
+        Grammar::Gap { prop, value } => super::gap::parse_gap(&prop, &value),
         Grammar::Flags { syntax, value } => super::composite::parse_flags(syntax, &value),
         Grammar::StageList { syntax, value } => super::composite::parse_stage_list(syntax, value),
         Grammar::Shadow { prop, value } => {

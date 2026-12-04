@@ -47,6 +47,11 @@ pub(super) enum Grammar {
         prop: LitStr,
         value: LitStr,
     },
+    /// The `gap=` vocabulary: one value for both axes, or `"<main> <cross>"`.
+    Gap {
+        prop: LitStr,
+        value: LitStr,
+    },
     /// The `cols=` vocabulary: a count, or `repeat(auto-fit|auto-fill, <min>)`.
     ///
     /// Lowered to `foundation::GridCols` here rather than through `From<&str>`, so a wrong

@@ -94,6 +94,8 @@ macro_rules! items_prop {
 
 
 justify_prop!(justify, __riode_group_justify_prop, "justify");
+// `content=` is the same distribution vocabulary, applied to the wrapped line bands.
+justify_prop!(content, __riode_group_content_prop, "content");
 items_prop!(items, __riode_group_items_prop, "items");
 crate::__riode_define_literal_prop!(place, __riode_group_place_prop, place { "place", });
 
