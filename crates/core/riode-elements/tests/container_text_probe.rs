@@ -18,11 +18,13 @@ use std::rc::Rc;
 
 use riode_core::dsl::element::Element;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Color, Size};
+use riode_core::foundation::{Chain, Color, Size};
 use riode_core::reactive::{Cx, ReactiveRuntime};
 use riode_core::runtime::Engine;
 use riode_core::scene::{chunk_base, PlacedClip, PlacedGlyphs, PlacedImage, PlacedMaterial, SceneSink};
 use riode_elements::group::{col, group, row};
+use riode_core::scene::glyph_shadow::GlyphShadow;
+use riode_elements::text::{CaretTheme, SplitGranularity};
 use riode_elements_macros::view;
 
 /// The ink every assertion calls red: opaque, unambiguous, and not the default.
@@ -146,6 +148,47 @@ fn col_and_row_carry_the_text_namespace_too() {
             "the container's `text:fs` styles the run it owns"
         );
     }
+}
+
+/// Every `text:` attribute the container documents, spelled once. The schema table and the
+/// setter list are hand-written, so the only proof they cannot drift is a compile: a name in
+/// one list and not the other either fails here or silently styles nothing.
+#[test]
+fn every_text_namespace_attribute_is_accepted_and_reaches_the_run() {
+    let probe = painted(IntoElement::into_element(view! {
+        <g
+            text:fs=20.0
+            text:fw=600
+            text:color=red()
+            text:italic=true
+            text:font_family="Inter"
+            text:variations="wght 600"
+            text:features="ss01"
+            text:align="center"
+            text:wrap="wrap"
+            text:overflow="clip"
+            text:decoration="underline"
+            text:max_lines=2
+            text:selectable=true
+            text:editable=false
+            text:single_line=false
+            text:max_chars=80
+            text:selection_fill=Chain::empty()
+            text:caret_fill=Chain::empty()
+            text:caret_theme=CaretTheme::default()
+            text:split=SplitGranularity::Words
+            text:mask=SplitGranularity::Lines
+            text:inline=true
+            text:blend="normal"
+            text:text_shadow=GlyphShadow::web_like(0.0, 2.0, 4.0, 0.0, red())
+            text:lh="1.4"
+            text:ls=0.5
+            text:on_input={move |_: &str| {}}
+        >"Ab"</g>
+    }));
+    assert_eq!(probe.runs.len(), 1, "the run is what the namespace styles");
+    assert_eq!(probe.runs[0].font_size, 20.0, "`text:fs` is the run's size");
+    assert_eq!(probe.runs[0].color, red(), "`text:color` is the run's ink");
 }
 
 /// The tags build the same element the presets spell: one builder, two spellings.
