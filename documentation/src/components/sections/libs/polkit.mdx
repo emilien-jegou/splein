@@ -27,8 +27,10 @@ feeds the PAM conversation back. The head is `use_polkit(runtime)`, which return
 the request surface — `request`, `prompt`, `response_required`, `is_successful` —
 and `submit(value)` / `cancel()` answer the conversation.
 
-Degrade rule: without the system bus the head goes inert — `available` reads
+Without the system bus the head goes inert — `available` reads
 `false`, no conversations arrive, and nothing blocks the render.
+
+## In React terms
 
 | React mapping | This toolkit |
 | :--- | :--- |

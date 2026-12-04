@@ -25,7 +25,7 @@ pub fn App() -> impl IntoElement {
   code={code}
 >
 
-### The shape
+## The shape
 
 Routes are your enum — the router holds it, history records it, the view matches on it:
 
@@ -47,7 +47,7 @@ router.back();
 router.can_go_back();
 ```
 
-### Guards
+## Guards
 
 A guard runs before a route lands — cancel or redirect:
 
@@ -58,7 +58,7 @@ router.guard(|_from, route| match route {
 });
 ```
 
-### The web parallel
+## The web parallel
 
 | riode | web |
 | :--- | :--- |

@@ -28,6 +28,7 @@ pub struct SurfaceProps {
     pub presence: Option<Prop<LayoutPresence>>,
     pub handlers: HandlerSet,
     pub element_ref: Option<super::element_ref::ElementRef>,
+    pub portal_ref: Option<super::portal_ref::PortalRef>,
 }
 
 impl SurfaceProps {
@@ -39,8 +40,15 @@ impl SurfaceProps {
         self.margin = Some(self.margin.unwrap_or(Margin::ZERO).merged(m));
     }
 
-    pub fn bind_ref(&mut self, element_ref: super::element_ref::ElementRef) {
-        self.element_ref = Some(element_ref);
+    pub fn bind_ref(&mut self, target: impl Into<super::ref_target::RefTarget>) {
+        match target.into() {
+            super::ref_target::RefTarget::Element(element_ref) => {
+                self.element_ref = Some(element_ref);
+            }
+            super::ref_target::RefTarget::Portal(portal_ref) => {
+                self.portal_ref = Some(portal_ref);
+            }
+        }
     }
 
     pub fn on_click(&mut self, f: impl Fn(&ClickInfo) + 'static) {
@@ -143,6 +151,7 @@ impl SurfaceProps {
             && self.presence.is_none()
             && self.handlers.is_empty()
             && self.element_ref.is_none()
+            && self.portal_ref.is_none()
     }
 }
 
@@ -250,6 +259,9 @@ impl ElementNode for SurfaceElement {
         }
         if let Some(element_ref) = &p.element_ref {
             element_ref.bind(id);
+        }
+        if let Some(portal_ref) = &p.portal_ref {
+            portal_ref.bind(id);
         }
 
         // Static pose folds into the declared transform exactly like the

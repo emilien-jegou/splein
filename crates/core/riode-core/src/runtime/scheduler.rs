@@ -107,6 +107,23 @@ impl FrameScheduler {
         let mut frame_flags = self.check_constraint_change(window_constraints);
         let (react_flags, drain_passes) = self.drain_reactive_mutations();
         frame_flags |= react_flags;
+        // Portals reconcile after the reactive drain: builders and signal
+        // writes have settled, so each portal's content list is final. A
+        // mount's builders may write signals, so the reactive drain re-runs
+        // and the pair alternates until both come back empty.
+        loop {
+            let portaled =
+                crate::dsl::portal_ref::drain(&self.runtime, &mut self.arena, &mut self.router);
+            if portaled.is_empty() {
+                break;
+            }
+            for node in portaled {
+                self.dirty_nodes_this_frame.push(node);
+            }
+            frame_flags |= DirtyFlags::MEASURE | DirtyFlags::LAYOUT;
+            let (react_flags, _) = self.drain_reactive_mutations();
+            frame_flags |= react_flags;
+        }
         frame_flags |= external_flags;
 
         self.dirty_nodes_this_frame

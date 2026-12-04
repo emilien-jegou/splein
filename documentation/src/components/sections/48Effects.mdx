@@ -7,7 +7,7 @@ pub fn Page() -> impl IntoElement {
         <g
             w={280} h={120} rounded={12}
             fill="#FFFFFF14"
-            backdrop_blur={12}
+            blur={12}
             p={16}
         >
             <text color="#FFFFFF">Frosted</text>
@@ -21,7 +21,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### The filter grammar
+## The filter grammar
 
 `filter=` takes a comma-chained list of filter functions, close to the CSS
 `filter` grammar, parsed at compile time — an unknown function or missing
@@ -53,7 +53,7 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-### Backdrop blur is `blur=`
+## Backdrop blur is `blur=`
 
 `blur={8}` is a separate prop: a backdrop pass that reads what is painted
 *behind* the element and blurs it by a sigma in logical px. It appends to the
@@ -71,13 +71,13 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-### When it pays
+## When it pays
 
 Both props are composite-stage work, which isolates the element as its own layer.
 One frosted panel over changing content is free; one per list row multiplies the
 cost by the row count — frost the container once instead.
 
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |
@@ -89,7 +89,7 @@ The one that bites: **`grayscale` takes no argument and every other function
 requires one** — `filter="invert"` is a compile error, `filter="invert 1.0"` is
 not.
 
-### Two ways to write it
+## Two ways to write it
 
 ```rust
 <g fill="#101014" blur={8} />            // the shorthand: frost over the backdrop

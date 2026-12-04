@@ -24,7 +24,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### The box form
+## The box form
 
 `m` and `p` take one to four logical-px values, expanded exactly like the CSS
 shorthand — clockwise from the top:
@@ -40,7 +40,7 @@ A trailing `px` is accepted and ignored (`m="16 px"` is `16`). Anything else —
 negative counts, five values, a bare word — is a compile error that quotes the
 form the prop accepts.
 
-### The side form
+## The side form
 
 Every side also has a prop, and the axes have shorthands:
 
@@ -51,14 +51,14 @@ Every side also has a prop, and the axes have shorthands:
 There is no order dependence between side props: `pt={12} pr={8}` and
 `pr={8} pt={12}` are the same box.
 
-### Which declaration wins
+## Which declaration wins
 
 More-specific beats less-specific, whatever the write order: side props
 (`mt`) override axis shorthands (`my`), which override the box
 (`m`). The last-write-wins rule of CSS does not apply — the box is resolved
 once, by specificity.
 
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |
@@ -68,7 +68,7 @@ once, by specificity.
 | logical px | CSS px at 1× — no other unit exists |
 
 
-### Two ways to write it
+## Two ways to write it
 
 The box string lowers to the same struct the long form writes:
 

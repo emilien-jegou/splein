@@ -19,7 +19,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### States are axes, not pseudo-classes
+## States are axes, not pseudo-classes
 
 An element declares engine-owned states by name, and `if @name` switches props
 on them:
@@ -45,7 +45,7 @@ the box is touched. The node stays **mounted** — no re-mount, no state loss,
 which is why a press can change padding without the text re-flowing its
 identity.
 
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |
@@ -57,7 +57,7 @@ identity.
 The one that bites: **there is no hover stylesheet rule to reach for.** A
 pseudo-class instinct is really a signal change here, and the switch is resolved
 on the same node — a `<g>` that only restyles never rebuilds its children.
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

@@ -5,15 +5,20 @@ already provides. The crate exists because these ten-liners are otherwise
 reimplemented in every widget, and because `use_debounced` is what the
 storage write-behind and the query key-change path both need.
 
-- [`containers`]: toggle, counter, map, set, list — a signal plus methods.
-- [`remembered`]: the previous value, "am I mounted", and N-input derivations.
-- [`timed`]: debounce, throttle, countdown, stopwatch, gated interval — all
-  reading the injected [`riode_toolkit_common::Clock`], so tests never sleep.
+- `containers`: toggle, counter, map, set, list — a signal plus methods.
+- `remembered`: the previous value, "am I mounted", and N-input derivations.
+- `timed`: debounce, throttle, countdown, stopwatch, gated interval — all
+  reading the injected `riode_toolkit_common::Clock`, so tests never sleep.
 
 Because the crate ships no daemon- or service-backed hook, the family's one
+
+## The degrade rule
+
 degrade rule never fires here: there is no absent daemon to make a head
 inert, and no hook that can block the render. Degrade is silent — nothing
 logs, because there is no degrade path at all.
+
+## Example
 
 ```rust
 use std::time::Duration;

@@ -19,7 +19,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### Innermost wins, then it bubbles
+## Innermost wins, then it bubbles
 
 Hit testing walks the tree and hands the event to the **innermost** box with a
 handler; from there it bubbles outward through the ancestors. Handlers are
@@ -38,7 +38,7 @@ Every handler has an `_handled` twin — `on:click_handled`, `on:pointer_down_ha
 default) or `Stop` (do not call ancestors). Use it only where you mean it, such
 as a card whose inner chip should not also fire the card's click.
 
-### What can be hit
+## What can be hit
 
 A hit respects the geometry: a child larger than its unclipping parent is
 clickable outside it, and a `clip` box cuts its own hit area. `hit_test` decides
@@ -50,7 +50,7 @@ whether the box participates at all:
 | `"opaque"` | swallows every click — the modal backdrop |
 | `"passthrough"` | invisible to the pointer |
 
-### Two ways to write it
+## Two ways to write it
 
 The string literal and the typed value lower to the same `HitTest`:
 
@@ -68,7 +68,7 @@ The string literal and the typed value lower to the same `HitTest`:
 The one that bites: **the `_handled` twins are not optional-`stopPropagation`
 sugar** — they change the handler's signature, so pick the plain form unless you
 actually want to stop the chain.
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

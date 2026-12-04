@@ -191,13 +191,13 @@ mod presence_header_tests {
 pub(crate) fn expand(node: &IfNode) -> syn::Result<TokenStream2> {
     let cond = &node.cond;
     let mode = match node.presence {
-        IfPresence::Wait => quote! { ::riode::internal::presence::PresenceMode::Wait },
-        IfPresence::Pop => quote! { ::riode::internal::presence::PresenceMode::Pop },
+        IfPresence::Wait => quote! { ::riode::internal::PresenceMode::Wait },
+        IfPresence::Pop => quote! { ::riode::internal::PresenceMode::Pop },
     };
     // Every branch child rides in the presence transport so the engine mounts
     // it under this control tag's removal contract.
     let wrap = |body| {
-        quote! { { #body }.into_iter().map(|e| ::riode::internal::presence::presence_wrap(e, #mode)).collect::<::std::vec::Vec<_>>() }
+        quote! { ::riode::internal::flatten_segments(&{ #body }).into_iter().map(|e| ::riode::internal::presence_wrap(e, #mode)).collect::<::std::vec::Vec<_>>() }
     };
     let then_v = wrap(expand_children_vec(node.then_body.clone())?);
     let mut out = quote! { if #cond { #then_v } };

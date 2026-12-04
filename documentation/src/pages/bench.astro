@@ -1,0 +1,265 @@
+---
+import Base from "../layouts/Base.astro";
+import Shell from "../layouts/Shell.astro";
+import PageHeader from "../components/PageHeader";
+import {
+  AXIS,
+  BACKENDS,
+  PLATFORMS,
+  RUN,
+  fmt,
+  geometricMean,
+  position,
+  speedup,
+  type Measured,
+} from "../bench-data";
+
+// One number per project: the geometric mean of the edits it measured.
+const totals = RUN.projects.map((project) => ({
+  name: project.name,
+  version: project.version,
+  riode: geometricMean(project.edits.map((edit) => edit.riode)),
+  cargo: geometricMean(project.edits.map((edit) => edit.cargo)),
+}));
+
+const widest = totals.reduce((a, b) => (b.cargo > a.cargo ? b : a));
+const fastest = totals.reduce((a, b) =>
+  b.cargo / b.riode > a.cargo / a.riode ? b : a
+);
+
+const projectRows: Measured[] = totals.map((total) => ({
+  label: total.name,
+  riode: total.riode,
+  cargo: total.cargo,
+}));
+---
+
+<Base title="Benchmark history — riode">
+  <Shell pathname="/bench">
+    <div class="mx-auto w-full max-w-[900px] px-12 pb-[72px]">
+      <PageHeader
+        group="Benchmarks"
+        title="Benchmark history"
+        intro="How long riode takes to build after an edit, next to plain cargo on the same machine, on real projects at pinned commits. Each platform is measured on a machine of its own, so compare its numbers with each other, not with another platform's."
+      />
+
+      <div class="mb-[26px] flex items-start gap-2.5 rounded-xl bg-panel px-3.5 py-3 [box-shadow:#28282A_0px_0px_0px_1px_inset]">
+        <div class="mt-0.5 size-1.5 shrink-0 rounded-full bg-[#E0461A]"></div>
+        <p class="text-[13px] leading-[160%] text-[#878684]">
+          <span class="text-[#B3B2AF]">Placeholder numbers.</span> The page and its charts are
+          real; the harness that fills them is not wired up yet, so every figure below is made up.
+        </p>
+      </div>
+
+      <section>
+        <h2 class="text-[24px] [letter-spacing:-0.48px] leading-[125%] font-semibold text-[#EBEAE6] mb-[14.4px]">
+          Latest run
+        </h2>
+        <p class="mb-[18.7px] max-w-[661.838px] text-[16px] leading-[155%] text-[#878684]">
+          Times are on a log scale, so 25 ms and 1.3 s both read: each step of the axis is ten
+          times the last. Beside each row are its numbers and how much faster riode was than
+          plain cargo; open a chart's numbers for the table.
+        </p>
+
+        <div class="mb-4 flex flex-wrap items-center gap-2">
+          {[["Platform", RUN.platform], ["Backend", RUN.backend]].map(([label, value]) => (
+            <div class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 [box-shadow:#28282A_0px_0px_0px_1px_inset]">
+              <span class="text-[11px] uppercase tracking-[0.08em] text-[#57575A]">{label}</span>
+              <span class="font-mono text-[12px] text-[#B3B2AF]">{value}</span>
+            </div>
+          ))}
+          <span class="text-[12px] text-[#57575A]">of {PLATFORMS.length} platforms · {BACKENDS.length} backends</span>
+        </div>
+
+        <p class="mb-8 max-w-[661.838px] text-[13px] leading-[170%] text-[#878684]">
+          {RUN.machine}, riode <code class="font-mono text-[#FF7369]">{RUN.revision}</code> on
+          {" "}{RUN.at}, median of {RUN.medianOf} edits.
+        </p>
+
+        <div class="mb-3 flex flex-wrap items-baseline justify-between gap-3">
+          <div class="text-[12px] text-[#B3B2AF]">Edit, then build: every project</div>
+          <div class="flex items-center gap-4 text-[11px] text-[#878684]">
+            <span class="flex items-center gap-1.5">
+              <span class="size-2 rounded-[2px] bg-[#EBEAE6]"></span> riode
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="size-2 rounded-[2px] bg-[#EBEAE633]"></span> cargo
+            </span>
+          </div>
+        </div>
+
+        <ul class="mb-2 border-t border-t-[#28282A]">
+          {projectRows.map((row) => (
+            <li class="border-b border-b-[#28282A] py-2.5">
+              <div class="flex items-baseline justify-between gap-3">
+                <div class="text-[13px] text-[#B3B2AF]">{row.label}</div>
+                <div class="font-mono text-[12px] text-[#878684]">
+                  {fmt(row.riode)} · {fmt(row.cargo)} ·{" "}
+                  <span class="text-[#E0461A]">{speedup(row.cargo, row.riode)}</span>
+                </div>
+              </div>
+              <div class="relative mt-2 h-2.5">
+                <div
+                  class="absolute inset-y-0 left-0 rounded-[2px] bg-[#EBEAE633]"
+                  style={`width:${position(row.cargo)}%`}
+                >
+                </div>
+                <div
+                  class="absolute inset-y-0 left-0 rounded-[2px] bg-[#EBEAE6]"
+                  style={`width:${position(row.riode)}%`}
+                >
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div class="relative mb-8 h-4 border-t border-t-[#28282A]">
+          {AXIS.ticks.map((tick) => (
+            <span
+              class="absolute top-1 -translate-x-1/2 font-mono text-[11px] text-[#57575A]"
+              style={`left:${position(tick)}%`}
+            >
+              {fmt(tick)}
+            </span>
+          ))}
+        </div>
+
+        <details class="mb-10 rounded-xl bg-panel [box-shadow:#28282A_0px_0px_0px_1px_inset]">
+          <summary class="cursor-pointer px-4 py-2.5 text-[13px] text-[#878684] hover:text-[#B3B2AF]">
+            Numbers
+          </summary>
+          <table class="w-full border-collapse px-4 text-left font-mono text-[12px]">
+            <thead>
+              <tr class="text-[#57575A]">
+                <th class="px-4 py-2 font-normal">Project</th>
+                <th class="px-4 py-2 font-normal">riode</th>
+                <th class="px-4 py-2 font-normal">cargo</th>
+                <th class="px-4 py-2 font-normal">vs cargo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {projectRows.map((row) => (
+                <tr class="border-t border-t-[#28282A] text-[#B3B2AF]">
+                  <td class="px-4 py-1.5">{row.label}</td>
+                  <td class="px-4 py-1.5">{fmt(row.riode)}</td>
+                  <td class="px-4 py-1.5">{fmt(row.cargo)}</td>
+                  <td class="px-4 py-1.5">{speedup(row.cargo, row.riode)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+
+        <p class="mb-10 max-w-[661.838px] text-[13px] leading-[170%] text-[#878684]">
+          Slowest build to reproduce: <span class="text-[#B3B2AF]">{widest.name}</span>
+          {" "}({fmt(widest.cargo)} under cargo). Largest gap:{" "}
+          <span class="text-[#B3B2AF]">{fastest.name}</span>{" "}
+          ({speedup(fastest.cargo, fastest.riode)}).
+        </p>
+      </section>
+
+      <section>
+        <h2 class="text-[24px] [letter-spacing:-0.48px] leading-[125%] font-semibold text-[#EBEAE6] mb-[14.4px]">
+          Edit by edit
+        </h2>
+        <p class="mb-[26px] max-w-[661.838px] text-[16px] leading-[155%] text-[#878684]">
+          One chart per project: the same commit, the same edits, riode against cargo.
+        </p>
+
+        {RUN.projects.map((project) => (
+          <div class="mb-9">
+            <div class="mb-2 flex items-baseline justify-between gap-3">
+              <div class="text-[14px] text-[#B3B2AF]">
+                {project.name} <span class="text-[#57575A]">{project.version}</span>, edit by edit
+              </div>
+            </div>
+            <ul class="border-t border-t-[#28282A]">
+              {project.edits.map((edit) => (
+                <li class="border-b border-b-[#28282A] py-2">
+                  <div class="flex items-baseline justify-between gap-3">
+                    <div class="text-[13px] text-[#878684]">{edit.label}</div>
+                    <div class="font-mono text-[12px] text-[#878684]">
+                      {fmt(edit.riode)} · {fmt(edit.cargo)} ·{" "}
+                      <span class="text-[#E0461A]">{speedup(edit.cargo, edit.riode)}</span>
+                    </div>
+                  </div>
+                  <div class="relative mt-1.5 h-2">
+                    <div
+                      class="absolute inset-y-0 left-0 rounded-[2px] bg-[#EBEAE633]"
+                      style={`width:${position(edit.cargo)}%`}
+                    >
+                    </div>
+                    <div
+                      class="absolute inset-y-0 left-0 rounded-[2px] bg-[#EBEAE6]"
+                      style={`width:${position(edit.riode)}%`}
+                    >
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div class="relative mt-2 h-4 border-t border-t-[#28282A]">
+              {AXIS.ticks.map((tick) => (
+                <span
+                  class="absolute top-1 -translate-x-1/2 font-mono text-[11px] text-[#57575A]"
+                  style={`left:${position(tick)}%`}
+                >
+                  {fmt(tick)}
+                </span>
+              ))}
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <section>
+        <h2 class="text-[24px] [letter-spacing:-0.48px] leading-[125%] font-semibold text-[#EBEAE6] mb-[14.4px]">
+          Live edit
+        </h2>
+        <p class="mb-[26px] max-w-[661.838px] text-[16px] leading-[155%] text-[#878684]">
+          Measured end to end on the same machine: keystroke to the next painted frame, window
+          already open.
+        </p>
+        <ul class="border-t border-t-[#28282A]">
+          {RUN.live.map((step) => (
+            <li class="border-b border-b-[#28282A] py-2.5">
+              <div class="flex items-baseline justify-between gap-3">
+                <div class="text-[13px] text-[#B3B2AF]">{step.label}</div>
+                <div class="font-mono text-[12px] text-[#878684]">
+                  {fmt(step.riode)} · {fmt(step.cargo)} ·{" "}
+                  <span class="text-[#E0461A]">{speedup(step.cargo, step.riode)}</span>
+                </div>
+              </div>
+              <div class="relative mt-2 h-2.5">
+                <div
+                  class="absolute inset-y-0 left-0 rounded-[2px] bg-[#EBEAE633]"
+                  style={`width:${position(step.cargo)}%`}
+                >
+                </div>
+                <div
+                  class="absolute inset-y-0 left-0 rounded-[2px] bg-[#EBEAE6]"
+                  style={`width:${position(step.riode)}%`}
+                >
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div class="relative mt-2 h-4 border-t border-t-[#28282A]">
+          {AXIS.ticks.map((tick) => (
+            <span
+              class="absolute top-1 -translate-x-1/2 font-mono text-[11px] text-[#57575A]"
+              style={`left:${position(tick)}%`}
+            >
+              {fmt(tick)}
+            </span>
+          ))}
+        </div>
+      </section>
+
+      <p class="mt-14 max-w-[661.838px] border-t border-t-[#28282A] pt-5 text-[13px] leading-[170%] text-[#57575A]">
+        It updates after every push to main and every night.
+      </p>
+    </div>
+  </Shell>
+</Base>

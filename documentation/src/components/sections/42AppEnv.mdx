@@ -19,7 +19,7 @@ export const code = `fn main() {
   code={code}
 >
 
-### The config
+## The config
 
 Every knob the app has, in one place:
 
@@ -37,7 +37,7 @@ App::config()
     .run(Page);
 ```
 
-### The shell
+## The shell
 
 `.parse_cli()` reads `--width`, `--height`, `--fps`, `--uncapped` — how the examples
 are driven from a terminal:
@@ -46,7 +46,7 @@ are driven from a terminal:
 cargo run -p my_app -- --width 800 --fps 30
 ```
 
-### The environment
+## The environment
 
 | Variable | What it does |
 | :--- | :--- |
@@ -55,7 +55,7 @@ cargo run -p my_app -- --width 800 --fps 30
 | `RIODE_CALLBACK_BUDGET_MS` | the per-frame callback time budget |
 | `RIODE_REFERENCE=1` | every reuse off: retention, caches, repaint-all |
 
-### Hot reload
+## Hot reload
 
 Debug builds watch and rebuild on save: the view swaps in place, state and window
 survive. `--no-hot` (or `.hot_reload(false)`) turns it off.

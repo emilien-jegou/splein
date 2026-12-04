@@ -11,7 +11,7 @@ engine.frame();
   code={code}
 >
 
-### Drive the same engine
+## Drive the same engine
 
 `Engine::headless(width, height)` (or `Engine::with_runtime` when you bring your
 own reactive runtime) builds the full tree — real reconcile, real solver, real
@@ -23,7 +23,7 @@ engine.mount(my_view());
 engine.frame();                       // reconcile, layout, paint -> FrameReport
 ```
 
-### What a headless frame gives you
+## What a headless frame gives you
 
 | Read | What it is |
 | :--- | :--- |
@@ -35,7 +35,7 @@ engine.frame();                       // reconcile, layout, paint -> FrameReport
 `advance(dt)` forces the next frame's delta, so animations and tickers step
 deterministically in a test.
 
-### Input without a window
+## Input without a window
 
 The same queues the window host feeds accept test traffic:
 

@@ -10,23 +10,27 @@ export const meta = { title: "riode-toolkit-store", blurb: "Scoped, typed, react
 one path. This crate is the other shape — a per-key value with a scope, and the
 scope is the lifetime:
 
+## What ships
+
 | Scope | Where | Reload | Restart |
 | :--- | :--- | :--- | :--- |
 | `Persistent` | `$XDG_DATA_HOME/<shell>` | survives | survives |
 | `Session` | `$XDG_RUNTIME_DIR/<shell>` | survives | dies |
 | `Cache` | `$XDG_CACHE_HOME/<shell>` | survives | survives, losable |
 
-- [`use_stored`]: a typed value in the persistent scope, as a `Signal<T>`.
-- [`use_scoped`]: the same, in the `Scope` you name.
-- [`use_persist`]: attaches durability to a signal you already own.
-- [`use_cached`]: an entry with a TTL, absent after it.
-- [`use_record`]: a versioned record; a payload from a newer binary is refused,
+- `use_stored`: a typed value in the persistent scope, as a `Signal<T>`.
+- `use_scoped`: the same, in the `Scope` you name.
+- `use_persist`: attaches durability to a signal you already own.
+- `use_cached`: an entry with a TTL, absent after it.
+- `use_record`: a versioned record; a payload from a newer binary is refused,
   never downgraded.
 
 Like the whole family, no engine dependency and no async runtime. When the
 daemon or service behind a toolkit is absent, its hooks degrade to an inert
 head and nothing blocks the render; a failed write here logs and degrades
 rather than swallowing the error.
+
+## Example
 
 ```rust
 #[component]
@@ -35,6 +39,8 @@ pub fn Page() -> impl IntoElement {
     view! { <slider value={volume} /> }
 }
 ```
+
+## In React terms
 
 | React | riode |
 | :--- | :--- |

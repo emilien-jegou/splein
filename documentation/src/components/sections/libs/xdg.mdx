@@ -5,14 +5,18 @@ The desktop already knows how it wants to look and where deleted files go.
 the xdg-desktop-portal Settings interface, and the home trash at
 `$XDG_DATA_HOME/Trash`.
 
-- [`use_portal_settings(runtime)`]: `use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSettings`. A live head — `appearance()` yields the `Signal<Appearance>` (`color_scheme` plus an optional `accent` RGB triple), `color_scheme()` a computed `ColorScheme` (NoPreference / Dark / Light), `available()` the `Availability`.
-- [`Trash`]: plain operations, not a subscription — `Trash::home()`, then `list() -> Vec<TrashEntry>`, `trash(&Path)`, `restore(&TrashEntry)`, `empty()`, each `io::Result` where it can fail. The shell wraps them in its own reactive state; trashing is a command.
+- `use_portal_settings(runtime)`: `use_portal_settings(runtime: Rc<RefCell<ReactiveRuntime>>) -> PortalSettings`. A live head — `appearance()` yields the `Signal<Appearance>` (`color_scheme` plus an optional `accent` RGB triple), `color_scheme()` a computed `ColorScheme` (NoPreference / Dark / Light), `available()` the `Availability`.
+- `Trash`: plain operations, not a subscription — `Trash::home()`, then `list() -> Vec<TrashEntry>`, `trash(&Path)`, `restore(&TrashEntry)`, `empty()`, each `io::Result` where it can fail. The shell wraps them in its own reactive state; trashing is a command.
+
+## The degrade rule
 
 The one degrade rule: without the portal, `use_portal_settings` degrades —
 `available` stays `false` and the head holds defaults, so the shell falls back
 to a hardcoded light theme and nothing blocks the render. The failed `ReadAll`
 logs a `tracing::warn!` and emits `XdgEvent::Gone`; a vanished portal degrades
 silently through the same event.
+
+## Example
 
 ```rust,no_run
 # use std::{cell::RefCell, rc::Rc};

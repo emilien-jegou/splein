@@ -30,6 +30,8 @@ a conversation. Greeter shells, which ARE the session manager, take the
 other road: `auth_greetd` walks one full greetd conversation on a backend
 thread. The crate ships:
 
+## What ships
+
 | Hook | Signature | What it gives |
 | :--- | :--- | :--- |
 | `use_pam` | `use_pam(runtime: Rc<RefCell<ReactiveRuntime>>) -> PamConversation` | `active`, `message`, `response_required`, `result` signals; `start(config_dir, config, user)`, `respond(response, consumed)`, `abort()`, `pump()` drive the conversation |
@@ -38,12 +40,15 @@ thread. The crate ships:
 `GreetdStep` is `Message { message, secret, error }`, `Authenticated`, or
 `Failed(String)`; return `None` from `answers` to cancel.
 
-One degrade rule, and it degrades silently: with no backing service the
-head goes inert — a failed PAM spawn finishes the conversation as
+## The degrade rule
+
+It degrades silently: with no backing service the head goes inert — a failed PAM spawn finishes the conversation as
 `PamResult::StartFailed`, an unreachable greetd socket returns
 `GreetdStep::Failed("greetd socket unreachable")` — and nothing blocks the
 render. The crate logs only off the degrade path: a warn when a response
 write fails, a debug when the pump loses the pipe.
+
+## In React terms
 
 | React mapping | This toolkit |
 | :--- | :--- |

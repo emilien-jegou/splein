@@ -7,12 +7,12 @@ use riode_toolkit_store::use_stored;
 #[component]
 pub fn Profile() -> impl IntoElement {
     let profile = use_query("profile")
-        .fetch(fetch_profile)             // async data, cached
+        .fetch(fetch_profile)             // keyed, cached, cancellable
         .call();
     let theme  = use_stored("theme", Theme::Dark);   // persisted, coalesced
 
     view! {
-        <text s={15}>{profile.data.map(|p| p.name.clone())}</text>
+        <text s={15}>{profile.data.get().map(|p| p.name.clone())}</text>
     }
 }`
 
@@ -27,14 +27,25 @@ delivered as state. A hook reads like the elements it feeds.
 
 | Crate | What it owns | The hook |
 | :--- | :--- | :--- |
-| `riode-toolkit-util` | debounce, throttle, `use_async` | `use_async(work)` |
-| `riode-toolkit-net` | requests, backends, retries | the `Request` builder |
+| `riode-toolkit-util` | debounce, throttle, containers | `use_async(work)`, `use_debounced` |
+| `riode-toolkit-net` | requests, transports, connectivity | `use_http_client`, the `Request` builder |
 | `riode-toolkit-query` | async data with cache/invalidation | `use_query`, `use_mutation` |
 | `riode-toolkit-store` | persisted state, write-behind | `use_stored`, `use_storage` |
-| `riode-toolkit-intl` | translations, plurals, dates | `use_i18n` |
+| `riode-toolkit-intl` | translations, plurals, dates | `use_i18n`, `use_time_zone` |
 | `riode-toolkit-router` | routes, history, guards | `use_router` |
 
-Each crate's page below shows the worked example; the shape they all share is:
+## The shape they share
+
+Every head is the same shape, which is what makes the table worth reading:
+
+- its state is **signals**, so a view reads `head.data.get()` and re-runs only
+  on the change it touched;
+- its commands **no-op while `available` is false**, so a missing daemon is a
+  quiet head rather than an error path;
+- its IO runs on a **backend thread**, marshalled onto the reactive thread, so
+  nothing blocks a frame.
+
+## One call site
 
 ```rust
 #[component]
@@ -45,4 +56,7 @@ pub fn Page() -> impl IntoElement {
     view! { <text>{data.data.get()}</text> }
 }
 ```
+
+The full crate list, one page each, is in [Libraries](/docs/libs-index).
+
 </SectionShell>

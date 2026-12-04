@@ -127,8 +127,9 @@ kbd {
 }
 .prose-riode h2 {
   font-size: 24px;
-  line-height: 170%;
-  letter-spacing: -0.32px;
+  /* The design's section header metrics: 24px, 125%, -0.48px, semibold. */
+  line-height: 125%;
+  letter-spacing: -0.48px;
 }
 .prose-riode h3 {
   font-size: 20px;
@@ -145,7 +146,9 @@ kbd {
 .prose-riode :not(pre) > code {
   @apply rounded-md bg-hover px-1.5 py-px text-[0.9em] text-inline;
 }
-.prose-riode pre {
+/* Fenced blocks go through the MDX `pre` mapping (MdxPre) and carry their own
+   panel; this only catches a `<pre>` authored directly in prose. */
+.prose-riode > pre {
   @apply rounded-xl bg-[#131314] px-4 py-3.5 overflow-x-auto text-[#D4D3CF] shadow-[#28282A_0px_0px_0px_1px_inset];
 }
 .prose-riode table {
@@ -540,6 +543,34 @@ kbd {
   --checker-b: #2a2a2a;
 }
 
+/* The chrome components (the Fluid Functionalism sidebar and everything it
+   pulls in) read the neutral shadcn tokens. This block maps the ones they
+   render with onto the riode palette the design specifies, so the vendored
+   components come out in the site's colors without per-component overrides.
+   Higher specificity than `.dark` on purpose: it layers on top of the
+   defaults instead of forking them. */
+html.dark {
+  --background: #101011;
+  --foreground: #ebeae6;
+  --card: #131314;
+  --popover: #131314;
+  --muted: #131314;
+  --muted-foreground: #878684;
+  --border: #28282a;
+  --input: #333335;
+  --ring: #333335;
+  --sidebar: #101011;
+  --sidebar-foreground: #b3b2af;
+  --sidebar-accent: #ebeae60f;
+  --sidebar-accent-foreground: #ebeae6;
+  --sidebar-border: #28282a;
+  --sidebar-ring: #333335;
+  /* Row overlays: hover and the current row share one wash in the design,
+     the current row separating itself with color + weight instead. */
+  --hover: #ebeae60f;
+  --active: #ebeae60f;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -578,7 +609,7 @@ kbd {
     inherits: false;
     initial-value: 1;
 }
-  .scroll-fade, .scroll-fade-x {
+  .scroll-fade, .scroll-fade-x, .scroll-fade-end {
     --scroll-fade-size: 48px;
 }
 
@@ -630,6 +661,14 @@ kbd {
     animation-timeline: scroll(self), scroll(self);
     animation-range-start: 0, calc(100% - var(--scroll-fade-size));
     animation-range-end: var(--scroll-fade-size), 100%;
+  }
+  .scroll-fade-end {
+    mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - var(--scroll-fade-size)), rgba(0, 0, 0, var(--sf-end)) 100%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - var(--scroll-fade-size)), rgba(0, 0, 0, var(--sf-end)) 100%);
+    animation: sf-reveal-end both linear;
+    animation-timeline: scroll(self);
+    animation-range-start: calc(100% - var(--scroll-fade-size));
+    animation-range-end: 100%;
   }
   .scroll-fade-x {
     mask-image: linear-gradient(to right, rgba(0, 0, 0, var(--sf-start)) 0, #000 var(--scroll-fade-size), #000 calc(100% - var(--scroll-fade-size)), rgba(0, 0, 0, var(--sf-end)) 100%);
@@ -804,8 +843,10 @@ kbd {
     --typeset-caption: var(--fs-caption, 12px);
     --typeset-caption-leading: var(--lh-caption, 16px);
     --typeset-space-block: 12px;
-    --typeset-space-heading: 8px;
-    --typeset-space-section: 24px;
+    /* Section rhythm from the design: 57.6px above a section header, 14.4px
+       below it. */
+    --typeset-space-heading: 14.4px;
+    --typeset-space-section: 57.6px;
     --typeset-space-subsection: 20px;
     --typeset-space-rule: 24px;
     --typeset-space-item: 4px;

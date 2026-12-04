@@ -19,7 +19,7 @@ fn main() {
   code={code}
 >
 
-### Create the project
+## Create the project
 
 A riode app is two crates in one package: a **binary** that configures the
 engine, and a **library** that holds the tree. The split is what makes hot
@@ -79,7 +79,7 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-### Run it
+## Run it
 
 ```bash
 cargo run
@@ -89,7 +89,7 @@ The window opens on `{count}` at 0 and the button increments it — a signal
 read as `.map(...)` in the tree stays live; the component body ran once at
 mount and never needs to run again.
 
-### Hot reload — edit and keep the window open
+## Hot reload — edit and keep the window open
 
 With `hot_reload(true)`, the engine watches the UI library, rebuilds it as a
 dynamic object, swaps it into the live process, and re-runs the root. Edit
@@ -106,7 +106,7 @@ The examples in this repo run the same way:
 
 `--no-hot` runs the binary statically — same app, no watcher.
 
-### The one that bites
+## The one that bites
 
 Hot reload swaps the **library**, so anything in `main.rs` is frozen for the
 process's lifetime: window size, background, backend. Configuration changes

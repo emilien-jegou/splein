@@ -18,7 +18,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### One prop, no measurement code
+## One prop, no measurement code
 
 `cols` on a `<g>` switches the row into a grid of equal-width cells:
 
@@ -31,12 +31,13 @@ The count recomputes **from the content width on every layout pass**, so a
 `fill` parent of unknown width works with no `ResizeObserver` wiring — resize
 the window and the grid reflows live.
 
-### The limits
+## The limits
 
 There is no per-cell span and no 2D placement: every cell is equal width by
 construction, and cells wrap in order. For a cell that needs to span, nest a
-group inside it. For the keyed-list pattern over a grid, see `<for>` (§31).
-### In React terms
+group inside it. For the keyed-list pattern over a grid, see
+[Keyed lists](/docs/keyed-for).
+## In React terms
 
 | riode | web |
 | :--- | :--- |

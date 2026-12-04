@@ -26,7 +26,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### The family
+## The family
 
 A hook is a call that runs inside a component body. It allocates state in the
 component's **hook scope**, remembers it, and hands back a handle. When the
@@ -51,10 +51,43 @@ by key instead of by position.
 | `Context<T>` / `initContext!()` | static context read with `.get()` against the nearest `<Provider grant={…}>` | `createContext` + `useContext` |
 | `use_flip(target, trigger, spring)` | a `Signal<Transform>` plus a `FlipHandle`, animating a layout shift | FLIP animation utilities |
 
-There is no `use_computed`: derive with `.map()` when a value is reused, or
-build a one-off prop with `computed(move || …)`.
+There is no `use_computed` in `riode::prelude`: derive with `.map()` when a
+value is reused, or build a one-off prop with `computed(move || …)`. The
+remembered variant (`use_computed`, `use_derived`) does exist, in
+`riode-toolkit-util`, for a derivation you want to keep across rebuilds by key.
 
-### The closure-capture gotcha
+## The rest of the family
+
+The table above is the daily set. These are the same contract — a call in the
+body, state filed in the hook scope, recalled by call order:
+
+| Hook | Gives you |
+| :--- | :--- |
+| `use_signal_keyed("k", initial)` / `use_signal!("file#k", initial)` | a signal recalled **by key** — the form to use behind a conditional, after an early return, or in a reordering list |
+| `use_effect(move \|\| …)` | a subscription that re-arms on rebuild; the body returns an `impl FnOnce()` teardown |
+| `use_effect_post_layout(move \| dt \| …)` | a per-frame callback, after layout, with the frame delta in seconds |
+| `use_interval(seconds, action)` / `use_timeout(seconds, action)` / `use_interval_toggle(seconds)` | a repeating timer, a one-shot, and a `Signal<bool>` that alternates on that period |
+| `use_animated(initial, transition)` / `use_spring(initial)` | an `Animated` — `.set(v)` writes the target, `.get()` / `.signal()` read the animated present; `use_spring` is `use_animated` with `Spring::snappy()` |
+| `use_playback(transition, from, to)` | a `(Signal<f32>, ControllerHandle)` pair to play, pause and scrub |
+| `use_velocity(readable)` | a `Signal<f32>` of the source's rate of change, for scroll and drag handoff |
+| `use_in_view(&ref, threshold)` / `use_viewport_progress(&ref)` | a `Computed<bool>` "is it on screen", and how far through the viewport it is |
+| `use_window_size()` | a `Signal<Viewport>` of the window, live through resizes |
+| `use_clipboard()` | a handle whose `.write(text)` queues to the system clipboard |
+| `use_layout(target, spring)` / `use_layout_id("hero", &target, &handle, spring)` | the FLIP follower alone, and its shared-id companion for list reorders |
+| `use_observer(\|o\| o.on_down(…).on_up(…).tolerance(10.0))` | one wheel/pointer detector for the app; dropping the handle unregisters it |
+| `use_motion_config()` / `use_reduced_motion()` | the app's motion policy, and whether the platform asked for less motion |
+| `use_scroll(initial)` / `use_scroll_info(offset, max)` | a `ScrollHandle` you can drive, and the clamped geometry of a viewport |
+| `use_gesture()` | a `Signal<Option<Point>>` for the pointer, when you need the position rather than a drag |
+| `use_async(move \|\| fetch())` | a `Signal<AsyncValue<T>>` fed from a worker thread: `Loading`, `Ready`, `Failed` |
+| `spawn_task(work, apply)` / `pump_tasks(&runtime)` | the two halves `use_async` is built from, for a task whose result you apply yourself |
+| `computed!(move \|\| …)` / `use_format!("{a} {b:.2}")` | a named `Computed`, and a tracked format string whose holes are signals |
+
+Effects re-run on every rebuild of a *stable* scope — that is how a body that
+started reading a different signal re-subscribes. In an anonymous scope there is
+nothing to recall, so state is not filed at all: put hooks in a `#[component]`
+or a keyed scope.
+
+## The closure-capture gotcha
 
 `Signal<T>` is `Copy`, so a handler never captures a stale value — the handle
 moves in, reads live state, and stays correct across rebuilds:

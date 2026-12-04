@@ -22,14 +22,14 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### One rule: invalidate small, read once
+## One rule: invalidate small, read once
 
 A signal write invalidates exactly the reads registered against it — nothing
 re-runs "nearby" unless it also reads the signal. So the model to keep in your
 head is **who reads what**, and the cheap lever is scoping: a state value that
 only one widget needs should not be read by a whole subtree.
 
-### The costs, in order of how much they bite
+## The costs, in order of how much they bite
 
 **Layout beats paint.** Changing a size re-measures and re-lays-out; changing
 paint (`fill`, `transform`, `z`, `opacity`) only re-encodes. Prefer animating
@@ -44,7 +44,7 @@ explicit sizes at the edges.
 the element into its own layer. One frosted panel is free; one per list row is
 a layer per row — frost the container instead.
 
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

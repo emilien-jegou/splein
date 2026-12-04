@@ -1,28 +1,67 @@
-export const meta = { title: "riode-toolkit-dbus", blurb: "Generic DBus plumbing for riode toolkit hooks: connections, property groups, obj" }
+export const meta = { title: "riode-toolkit-dbus", blurb: "Generic DBus plumbing for riode toolkit hooks: connections, property groups, object managers" }
 
 Three pieces, the same ones quickshell's `src/dbus` plumbing provides:
 
-- [`DBusConnection`]: a session/system bus connection owned by a backend
+- `DBusConnection`: a session/system bus connection owned by a backend
 thread; `name_available` answers presence of a service.
-- [`use_property_group`]: a DBus object's properties as reactive state —
-an initial `GetAll`, then `PropertiesChanged` applied on the reactive
-thread. The quickshell pattern (buffer changes until the initial `GetAll`
-lands) is built in: nothing is delivered before `ready`.
-- [`use_object_manager`]: an `org.freedesktop.DBus.ObjectManager` watch —
-the initial `GetManagedObjects` plus `InterfacesAdded`/`InterfacesRemoved`
-and the `PropertiesChanged` relay from the tree's namespace (the BlueZ
-pattern: property updates ride `org.freedesktop.DBus.Properties`, not the
+- `PropertyGroup`: a DBus object's properties as reactive state — an initial
+`GetAll`, then `PropertiesChanged` applied on the reactive thread. The
+quickshell pattern (buffer changes until the initial `GetAll` lands) is built
+in: nothing is delivered before `ready`.
+- `ObjectManager`: an `org.freedesktop.DBus.ObjectManager` watch — the initial
+`GetManagedObjects` plus `InterfacesAdded`/`InterfacesRemoved` and the
+`PropertiesChanged` relay from the tree's namespace (the BlueZ pattern:
+property updates ride `org.freedesktop.DBus.Properties`, not the
 object-manager signals).
 
+## Example
+
+```rust
+use riode_toolkit_dbus::{BusKind, ObjectManager, PropertyGroup};
+
+#[component]
+pub fn Battery(runtime: Rc<RefCell<ReactiveRuntime>>) -> impl IntoElement {
+    // One object's properties: an initial GetAll, then PropertiesChanged.
+    // Nothing is delivered before `ready`, so a toggle never renders a
+    // half-synced state.
+    let upower = PropertyGroup::subscribe(
+        Rc::clone(&runtime),
+        BusKind::System,
+        "org.freedesktop.UPower",
+        "/org/freedesktop/UPower/devices/battery_BAT0",
+        "org.freedesktop.UPower.Device",
+    );
+    let percent: Option<f64> = upower.get("Percentage");
+
+    // A whole BlueZ-style tree: objects appear and vanish as devices do.
+    let bluez = ObjectManager::subscribe(runtime, BusKind::System, "org.bluez", "/");
+
+    view! {
+        <text s={13}>{format!("{:.0}%", percent.unwrap_or(0.0))}</text>
+        <text s={13}>{bluez.objects().get().len().to_string()}</text>
+    }
+}
+```
+
+## Hooks run off the reactive thread
+
 Hooks run their DBus work on backend threads and marshal state through a
-[`riode_toolkit_common::Bridge`]; signals resolve on the reactive thread
-only. Signal match rules register before the initial sync call, so nothing
-in the sync window is lost. Availability follows the quickshell rule:
-`available` tracks the service name — a daemon that starts after the hook
-is picked up via `NameOwnerChanged`, and changes arriving before the sync
-completes are buffered.
+`riode_toolkit_common::Bridge`; signals resolve on the reactive thread only.
+Signal match rules register before the initial sync call, so nothing in the
+sync window is lost. Availability follows the quickshell rule: `available`
+tracks the service name — a daemon that starts after the hook is picked up via
+`NameOwnerChanged`, and changes arriving before the sync completes are
+buffered.
 
-A `PropertyGroup` or `ObjectManager` no longer wanted is `dispose()`d:
-that stops its collector thread and bus match rule instead of leaking
-them for the connection's lifetime.
+## The degrade rule
 
+Nothing blocks the render. With the bus absent, `PropertyGroup::subscribe`
+and `ObjectManager::subscribe` build the inert head instead of spawning a
+collector thread: `available` reads false, the signals stay empty, and the
+component keeps its shape.
+
+## Disposing
+
+A `PropertyGroup` or `ObjectManager` no longer wanted is `dispose()`d: that
+stops its collector thread and bus match rule instead of leaking them for the
+connection's lifetime.

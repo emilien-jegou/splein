@@ -16,7 +16,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### Three presets, one constructor
+## Three presets, one constructor
 
 ```rust
 Spring::snappy()                     // the default feel
@@ -33,14 +33,14 @@ let t = use_transition(Transition::spring(Spring::snappy()), target);
 // t: Signal<f32>, feeding any prop
 ```
 
-### Interruption is the normal case
+## Interruption is the normal case
 
 A spring retargets from its current value **and current velocity** — change the
 target mid-flight and the motion bends instead of snapping or restarting. This
 is the whole reason to prefer springs over durations for anything a pointer
 touches: a hover that ends early lands gracefully.
 
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

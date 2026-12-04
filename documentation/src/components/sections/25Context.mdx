@@ -1,11 +1,15 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `static THEME: Context<Theme> = initContext!();
+export const code = `#[derive(Clone)]
+pub struct Theme { pub text: Color }
+
+static THEME: Context<Theme> = initContext!();
 
 #[component]
 pub fn App() -> impl IntoElement {
+    let theme = use_signal(Theme { text: Color::WHITE });
     view! {
-        <Provider grant={THEME.provide(theme_signal)}>
+        <Provider grant={THEME.provide(theme)}>
             <Content />
         </Provider>
     }
@@ -13,24 +17,47 @@ pub fn App() -> impl IntoElement {
 
 #[component]
 pub fn Content() -> impl IntoElement {
-    let theme = use_theme();          // reads the nearest provider
-    view! { <text color={theme.text}>"themed"</text> }
+    // A marker, not a value: transform it, then bind it into a prop.
+    let ink = THEME.map(|theme: Theme| theme.text);
+    view! { <text color={ink}>"themed"</text> }
 }`
 
 <SectionShell
-  description="Values that many components share ride a typed context, provided once at the top."
+  description="Values that many components share ride a typed context, provided once at the top and resolved where it is bound."
   code={code}
 >
-### In React terms
+
+## A marker, not a value
+
+`THEME.get()` does **not** read anything. It hands back a `Ctx<Theme>` — a
+marker carrying the context's identity and a chain of transformations — which
+the reconciler resolves against the nearest provider when it evaluates the node
+it is bound into. That is why the read lives in a prop and not in the body:
+
+| You write | What happens |
+| :--- | :--- |
+| `THEME.provide(signal)` | erases the typed `Signal<Theme>` into a `Provided` grant |
+| `<Provider grant={…}>` | establishes the value for the subtree; innermost provider wins |
+| `THEME.get()` / `THEME.get_or(default)` | a marker; `get_or` supplies an eager fallback instead of panicking |
+| `THEME.map(\|t\| t.text)` | a marker of a *different* type — statically checked (`Ctx<Theme>` → `Ctx<Color>`) |
+| `color={marker}` | where resolution happens: during node evaluation, with the ancestor chain live |
+
+Reading a marker in a component body, an effect or a `derived!` is meaningless —
+there is no node yet — so the API offers no eager read at all. The panic message
+says exactly that if you try to force it.
+
+## In React terms
 
 | riode | web |
 | :--- | :--- |
 | `Context<T>` + `initContext!` | `createContext` |
 | `<Provider grant={...}>` | `<Ctx.Provider value={...}>` |
-| `use_theme()` (the typed reader) | `useContext(Ctx)` |
-| re-providing down the tree | the same: the nearest provider wins |
+| `THEME.map(...)` bound into a prop | `useContext(Ctx)` — but resolved at bind time, not at call time |
+| `re-providing down the tree` | the same: the nearest provider wins |
+| `presence::use_leaving()` / `use_presence_data()` | the pattern in the engine itself: a helper returning a marker |
 
-The one that bites: **the default is explicit.** An unset context read is a compile
-time-visible typed value, not `undefined` at runtime — the theme has to come from
-somewhere, and the type says what.
+The one that bites: **the default is explicit.** `get_or(default)` replaces the
+whole chain when nothing provides, in the same way an unprovided read would
+have; and because the chain is checked at compile time, a
+`Context<Theme>` can never be provided with a `Signal<Color>`.
 </SectionShell>

@@ -25,6 +25,8 @@ pub fn Page() -> impl IntoElement {
 freedesktop data dirs, rescanned live, and the icon themes that name their
 icons. Two hooks ship in the crate:
 
+## What ships
+
 | Hook | Signature | What it gives |
 | :--- | :--- | :--- |
 | `use_desktop_entries` | `use_desktop_entries(runtime) -> DesktopEntries` | a live head of `Vec<AppEntry>`, synced every 2s (`POLL_INTERVAL`) |
@@ -35,7 +37,9 @@ A head reads like any other: `apps.all().get()` is the sorted list,
 `no_display` entries are filtered out, and the first data dir wins on
 duplicate ids.
 
-One degrade rule: with no backing source, the head constructs from the
+## The degrade rule
+
+With no backing source, the head constructs from the
 inert availability default — `available` stays false, nothing blocks the
 render, nothing panics. The poller's lease means it stops scanning once the
 last handle drops.

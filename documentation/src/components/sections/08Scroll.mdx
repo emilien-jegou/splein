@@ -21,7 +21,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### What the props do
+## What the props do
 
 `scrollable` marks a box as a viewport: it implies `clip` on both axes and
 gives `overscroll` its default preload band. It does **not** move anything —
@@ -38,7 +38,64 @@ the offset lives on a child binding, so a `scrollable` box with no
 For the full widget — viewport, clamping, fling, thumb — `ScrollView` owns all
 of it and takes a `ScrollHandle` you can drive (`scroll_to`, `animate_to`,
 `scroll_into_view`).
-### In React terms
+
+## The two widgets
+
+Both are components in `riode::prelude`; both own the same clamp, snap, thumb
+and gestural machinery, and differ only in whether they materialise every child.
+
+```rust
+let handle = use_scroll(0.0);
+
+view! {
+    <VirtualScrollView
+        width="fill" height="fill"
+        len={100_000} row_height={36.0}
+        handle={handle}
+        row={|i| view! { <text s={13}>{format!("row {i}")}</text> }}
+    />
+}
+```
+
+| Prop (both widgets) | Meaning |
+| :--- | :--- |
+| `width`, `height` | the viewport's size — a `Size`, so `"fill"` and `clamp(...)` work |
+| `direction` | `horizontal` or `vertical`; defaults to vertical |
+| `offset` | a `Signal<f32>` to bind instead of letting the view own its scroll position |
+| `handle` | a `ScrollHandle` from `use_scroll(initial)` to drive it imperatively |
+| `on_scroll` | an `OnScroll` — anything `Fn(f32)` converts |
+| `scrollbar` | `Scrollbar::Auto` (default, fades), `Visible`, `Hidden` |
+| `thumb_fill`, `overscroll`, `bounce`, `sticky` | the thumb's paint, the preload band, whether the release coasts past the end, and an `Element` pinned over the content |
+| `snap`, `snap_offset` | `ScrollSnap::{None, Start, End, Center}` — `ScrollView` only |
+| `len`, `row_height`, `row` | the row count, its fixed height, and an `Fn(usize) -> Element` — `VirtualScrollView` only |
+
+`ScrollView` takes `children: Vec<Element>` instead of rows. The choice between
+them follows from one constraint: a virtual view needs a **fixed** row size,
+because the scrollbar's geometry is computed from `len * row_height` before a
+single row exists — variable heights are `ScrollView`'s job, where every child
+is measured.
+
+## Driving it
+
+`ScrollHandle` (from `use_scroll(initial)`, or from the view's `handle` prop)
+is a `Copy`-shaped grip on one axis:
+
+| Method | Does |
+| :--- | :--- |
+| `scroll_to(offset)` / `scroll_by(delta)` | jump, clamped to the content |
+| `animate_to(offset)` | glide there through the scroll motion's physics |
+| `scroll_to_index(i, row_size)` | jump to a virtual row |
+| `scroll_into_view(pos, size, view_size)` | the arithmetic of a reveal, in axis coordinates |
+| `crawl(speed)` / `stop()` / `is_animating()` | the slow auto-scroll a marquee or a drag-to-edge needs |
+| `reveal(rect, margin, smooth)` / `viewport_rect()` / `axis()` | "bring this measured rect on screen", where the viewport is, and which axis this handle moves |
+| the `offset`, `max`, `velocity` signals | public fields, to read in a handler or bind in a style |
+
+`use_scroll_info(offset, max)` packages an axis's signals into a `ScrollInfo`
+— `offset`, a `progress` `Computed<f32>` in `0.0..=1.0`, and a `dir` of
+`1.0`/`-1.0` — so a custom scrollbar paints from one read instead of
+recomputing the arithmetic, and never resets when a wheel retargets mid-fling.
+
+## In React terms
 
 | riode | web |
 | :--- | :--- |

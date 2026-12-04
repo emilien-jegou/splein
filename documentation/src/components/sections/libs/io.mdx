@@ -2,31 +2,35 @@ export const meta = { title: "riode-toolkit-io", blurb: "IO toolkit hooks for ri
 
 Hooks over plain OS facilities, engine-free: every hook runs its blocking
 IO on a backend thread and marshals state through a
-[`riode_toolkit_common::Bridge`]. The hook shapes follow
-`desired-toolkit-api.md` §10.
+`riode_toolkit_common::Bridge`. The hook shapes follow
+`toolkit-roadmap.md`, in the io section.
 
-- [`Process::spawn(runtime, &[&str])`]: child processes (argv, no shell).
+- `Process::spawn(runtime, &[&str])`: child processes (argv, no shell).
   Output lines and the exit land as signals: `running()`, `stdout()`,
   `stderr()`, `exit()`. An empty argv or a failed spawn degrades the hook
   (unavailable) and logs `tracing::warn!` — it never panics.
-- [`FileView::read(runtime, path)`]: a small file as reactive text —
+- `FileView::read(runtime, path)`: a small file as reactive text —
   `contents()`, `error()`, `availability()`, and an atomic `write()`. A
   failed read degrades silently (the error surfaces on `error()`); a failed
   write logs.
-- [`JsonConfig::open(runtime, path, default)`]: a typed JSON config file —
+- `JsonConfig::open(runtime, path, default)`: a typed JSON config file —
   reactive reads, atomic write-back. A parse failure falls back to the
   default and logs `tracing::warn!`.
-- [`Socket::connect(runtime, path)`] / [`SocketServer::bind(runtime, path)`]:
+- `Socket::connect(runtime, path)` / `SocketServer::bind(runtime, path)`:
   unix stream client and listener, both with `availability()` and `lines()`.
   Connect and bind failures log; `send()` while unavailable silently drops.
-- [`use_wall_clock(runtime, Precision)`]: wall time at a precision, UTC for
+- `use_wall_clock(runtime, Precision)`: wall time at a precision, UTC for
   now, ticking on boundaries. Returns `(Signal<WallTime>, WallClock)` — call
   `stop()` on the handle when the view unmounts, or the ticker thread leaks.
+
+## The degrade rule
 
 The one degrade rule is the family's: absent the daemon or service behind a
 hook, its head degrades to the inert default and nothing blocks the render —
 some hooks log on the way down (spawn, bind, config parse), some degrade
 silently (`send`, a failed read).
+
+## Example
 
 ```rust,no_run
 # use std::{cell::RefCell, rc::Rc};
@@ -45,9 +49,11 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
+## In React terms
+
 | React | riode |
 | :--- | :--- |
 | `setInterval` + a state tick, torn down in `useEffect` | `use_wall_clock` — boundary ticks, `stop()` on the handle |
 
 Deferred to a following pass: the typed inter-instance IPC protocol
-(`use_ipc_target`, roadmap §1.2), stdin streaming into `Process`.
+(`use_ipc_target`, listed in `toolkit-roadmap.md`), stdin streaming into `Process`.

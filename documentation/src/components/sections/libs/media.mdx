@@ -1,6 +1,6 @@
 export const meta = { title: "riode-toolkit-media", blurb: "MPRIS media player hooks for riode: players, playback state, track metadata" }
 
-### The hooks
+## The hooks
 
 `use_media_players(runtime)` watches the MPRIS namespace on the session bus
 and publishes each connected player as reactive state: `players()` is the
@@ -21,7 +21,7 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-### Two ways to write it
+## Two ways to write it
 
 Playback state reads per player: `identity()`, `status()`, `loop_status()`,
 `shuffle()`, `volume()`, `metadata()`, `position()`, `can_control()` — all

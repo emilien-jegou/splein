@@ -4,14 +4,14 @@ export const meta = { title: "riode-toolkit-query", blurb: "Keyed, cached, cance
 stale policy, no refetch, no retry, no dedupe, no invalidation. This is that
 missing half.
 
-- [`use_query`]: a keyed read. Two call sites with an equal key read the same
+- `use_query`: a keyed read. Two call sites with an equal key read the same
 signals, so the second costs nothing.
-- [`Query`]: the handle — `data`, `status`, `fetching`, `stale`, `error`,
+- `Query`: the handle — `data`, `status`, `fetching`, `stale`, `error`,
 `updated_at`, plus `refetch`, `cancel` and `select`.
-- [`use_mutation`]: a write, serialized per mutation, with its state exposed.
-- [`use_query_client`]: the imperative face — `invalidate`, `set_data`,
+- `use_mutation`: a write, serialized per mutation, with its state exposed.
+- `use_query_client`: the imperative face — `invalidate`, `set_data`,
 `get_data`, `is_fetching`, `remove`, `keys`.
-- [`Retry`] / [`Backoff`]: the retry policy, computed against the injected
+- `Retry` / `Backoff`: the retry policy, computed against the injected
 clock at spawn time.
 
 Why five signals rather than one `Signal<QueryState<T>>`: with one value, a
@@ -22,7 +22,9 @@ what this framework is for.
 Deferred, named so it is not quietly assumed: `gc_after` (unobserved entries
 live until the process ends), `use_infinite_query`, `use_queries`, the
 persistence adapter, and refetch-on-focus/reconnect/interval policies. Each
-is specced in `desired-more-toolkit-api.md` §4.
+is specced in `more-toolkit-roadmap.md`, in the query section.
+
+## The degrade rule
 
 The one degrade rule is shared with the family: absent a daemon or service,
 a hook's head degrades to the inert default — `Availability::degraded`
@@ -31,6 +33,8 @@ the render. This crate needs no daemon at all: a failed refetch leaves
 `data` in place, and the head degrades silently — the only `tracing::warn!`
 fires when two call sites ask for different `stale_after` on one key, and
 the first wins.
+
+## Example
 
 ```rust,no_run
 # use std::cell::RefCell;
@@ -56,6 +60,8 @@ pub fn Page() -> impl IntoElement {
     }
 }
 ```
+
+## In React terms
 
 | React | riode |
 | :--- | :--- |

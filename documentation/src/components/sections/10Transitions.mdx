@@ -16,7 +16,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### The `transition` prop
+## The `transition` prop
 
 A box declares its transition once, and every change to its animatable props
 rides it:
@@ -31,18 +31,18 @@ The value is either a spring (`Transition::spring(...)`) or a timed ease
 `gap` — but each frame re-measures and re-lays-out, so prefer the paint channel
 (`x`, `y`, `transform`, `opacity`) when resizing is not the point.
 
-### Retargeting, not restarting
+## Retargeting, not restarting
 
 Changing the target mid-flight **retargets** the follower from its current value
 and velocity: the motion bends, it does not snap or restart. Interruption is the
 normal case — a hover ending before the hover-in finished still lands smoothly.
 
-### The boundary
+## The boundary
 
 `transition` animates prop changes on a **mounted** node. Unmounting is not a
 transition: an element removed by `<if>` or `<for>` is gone, so a leave
 animation needs the subtree to stay mounted while it fades.
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

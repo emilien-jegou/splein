@@ -11,13 +11,24 @@ const sources = import.meta.glob("../components/sections/**/*.mdx", {
   eager: true,
 }) as Record<string, string>;
 
-/** Matches github-slugger for plain-ASCII headings. */
-function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^\w\- ]/g, "")
-    .trim()
-    .replace(/ /g, "-");
+/**
+ * github-slugger's algorithm (what rehype-slug uses to write the ids): keep
+ * letters, digits, marks, underscores, hyphens and spaces, then turn spaces
+ * into hyphens. A repeated heading gets a numeric suffix, so one slugger is
+ * created per page.
+ */
+function createSlugger(): (text: string) => string {
+  const seen = new Map<string, number>();
+  return (text: string) => {
+    const base = text
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\p{M}\p{Pc}\- ]/gu, "")
+      .replace(/ /g, "-");
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    return count === 0 ? base : `${base}-${count}`;
+  };
 }
 
 export interface IndexItem {
@@ -45,8 +56,9 @@ export const GET = () => {
         ([k]) => k.split("/").pop() === file
       )?.[1];
       if (!src) continue;
+      const slugify = createSlugger();
       for (const m of src.matchAll(/^#{2,3}\s+(.+?)\s*$/gm)) {
-        const text = m[1].replace(/[*`_]/g, "").trim();
+        const text = m[1].replace(/[*`]/g, "").trim();
         items.push({
           value: `/docs/${entry.slug}#${slugify(text)}`,
           label: text,
@@ -55,6 +67,14 @@ export const GET = () => {
       }
     }
   }
+  // Pages that are not docs topics (the sidebar links them directly).
+  items.push({
+    value: "/bench",
+    label: "Benchmark history",
+    group: "Benchmarks",
+    description: "Build and live-edit times, next to plain cargo.",
+    keywords: ["bench", "benchmarks", "performance", "timings"],
+  });
   return new Response(JSON.stringify({ items }), {
     headers: { "Content-Type": "application/json" },
   });

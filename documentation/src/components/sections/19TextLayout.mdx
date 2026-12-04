@@ -17,7 +17,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### What measures
+## What measures
 
 The run is laid out at its box's width: it wraps there, breaks lines there, and
 aligns there. `align` moves lines inside the box; it does not move the box.
@@ -30,7 +30,7 @@ aligns there. `align` moves lines inside the box; it does not move the box.
 | `max_lines` | `-webkit-line-clamp` | clamps the run; pair with `overflow` |
 | `overflow` | `text-overflow` | `clip` (default) or `ellipsis` |
 
-### Two ways to write it
+## Two ways to write it
 
 The length props take a string literal or a typed value — same result, different
 authoring moment:
@@ -51,7 +51,7 @@ authoring moment:
 `align` takes `start` `center` `end` `justify` (the `left`/`right` spellings are
 accepted aliases); `overflow` takes `clip` or `ellipsis`.
 
-### Shrink and clamp
+## Shrink and clamp
 
 A wrapped run's min-content floor is its **longest word**: under layout
 pressure the box squeezes the text down to that word and no further. A

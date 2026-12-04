@@ -69,6 +69,7 @@ pub struct GroupDef {
     /// The router-written axis bits this group declared, if any.
     pub axes: Option<crate::dsl::axis::AxisBits>,
     pub element_ref: Option<ElementRef>,
+    pub portal_ref: Option<crate::dsl::portal_ref::PortalRef>,
     pub bindings: DynamicBindings,
     pub child_segments: Vec<ChildSegment>,
     pub exposed_attributes: Vec<ExposedAttribute>,
@@ -86,6 +87,16 @@ impl HasCoreProps for GroupDef {
 }
 
 impl GroupDef {
+    /// Attaches the element and portal handles to the node, once its id exists.
+    fn bind_handles(&self, id: NodeId) {
+        if let Some(handle) = &self.element_ref {
+            handle.bind(id);
+        }
+        if let Some(handle) = &self.portal_ref {
+            handle.bind(id);
+        }
+    }
+
     /// Reconciles this group definition into (or over) an arena node.
     /// Takes `&self`: elements are shared behind `Element`, the arena owns
     /// the state, and a by-value take here forced a full deep clone of the
@@ -215,9 +226,7 @@ impl GroupDef {
 
         self.apply_style(node);
 
-        if let Some(ref handle) = self.element_ref {
-            handle.bind(id);
-        }
+        self.bind_handles(id);
 
         arena.mark_dirty(
             id,
@@ -384,6 +393,7 @@ mod tests {
                 accessibility: crate::a11y::Accessibility::default(),
                 handlers: Default::default(),
                 element_ref: None,
+                portal_ref: None,
                 bindings: DynamicBindings {
                     scroll_offset_y: dy.dynamic_closure(),
                     ..Default::default()
@@ -465,6 +475,7 @@ mod tests {
                 accessibility: crate::a11y::Accessibility::default(),
                 handlers: Default::default(),
                 element_ref: None,
+                portal_ref: None,
                 bindings: DynamicBindings {
                     scroll_offset_y: dy.dynamic_closure(),
                     ..Default::default()
@@ -537,6 +548,7 @@ mod tests {
                 accessibility: crate::a11y::Accessibility::default(),
                 handlers: Default::default(),
                 element_ref: None,
+                portal_ref: None,
                 bindings: DynamicBindings {
                     transform: dy.dynamic_closure(),
                     ..Default::default()

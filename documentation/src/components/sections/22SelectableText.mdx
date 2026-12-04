@@ -17,7 +17,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### Opt-in per run
+## Opt-in per run
 
 `selectable` turns the run into a selection target: drag to select, copy with
 the keymap. It is **off by default** — a label you do not want selected stays
@@ -32,7 +32,7 @@ unselected, with no `user-select` gymnastics on the parent.
 The selection model is the usual one: word boundaries on double-click and word
 steps, grapheme-aware so a combining sequence never comes apart.
 
-### Two ways to write it
+## Two ways to write it
 
 The flag is either spelled bare or as a boolean value; the highlight colour is a
 paint value, not a string:
@@ -56,12 +56,12 @@ paint value, not a string:
 The one that bites: the highlight prop is **not** a colour literal —
 `selection_fill="#3355ff55"` will not compile; hand it a `Fill` stage.
 
-### Editable is the superset
+## Editable is the superset
 
 `editable` implies `selectable` — a caret needs a span to own — and adds
 typing, IME and paste. If the run should take input, skip `selectable` and
-write `editable`; for the input element, see §9.1.
-### In React terms
+write `editable`; the input element itself is the `riode-input` crate.
+## In React terms
 
 | riode | web |
 | :--- | :--- |

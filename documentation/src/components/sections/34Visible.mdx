@@ -16,7 +16,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### Two questions, two props
+## Two questions, two props
 
 Whether a box takes room and whether it is drawn are separate questions, and
 each has exactly one prop:
@@ -37,7 +37,7 @@ keeps the slot without drawing into it — so a collapsed panel keeps its scroll
 offset, its signals and its refs in either case, while `<if>` destroys them (the
 branch's `use_signal`s are gone when it comes back).
 
-### The cost
+## The cost
 
 `visible={false}` is enforced in the compiler, not the painter: the subtree is
 skipped the same way an offscreen one is, so a hidden box costs no draw calls
@@ -46,7 +46,7 @@ once; it is gone.
 
 The one that bites: **`visible={false}` still occupies layout.** If siblings
 should close up, that is `layout_presence` or `<if>`, not `visible`.
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

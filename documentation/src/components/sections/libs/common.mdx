@@ -3,27 +3,31 @@ export const meta = { title: "riode-toolkit-common", blurb: "Shared plumbing for
 This crate holds the pieces no toolkit should reinvent, so the per-toolkit
 hooks stay one shape across the family:
 
-- [`Availability`]: the head every hook struct mixes in — `available()` and
+- `Availability`: the head every hook struct mixes in — `available()` and
   `ready()` are `Signal<bool>`; commands no-op while `available` is false.
-- [`Bridge::<E>::channel()`]: the marshal from backend threads onto the
+- `Bridge::<E>::channel()`: the marshal from backend threads onto the
   reactive runtime thread, in order. Returns `(Bridge<E>, BridgeSender<E>)`;
   `on_event(handler) -> WatcherId`, `pump() -> usize`. Backends never touch
   signals directly.
-- [`Poll`] / [`PollWarden`]: refresh policy with observation counting —
+- `Poll` / `PollWarden`: refresh policy with observation counting —
   `lease()`, `observed()`; an unread poll hook costs nothing.
-- [`HookError`] / [`HookResult`]: errors are values on the hook
+- `HookError` / `HookResult`: errors are values on the hook
   (`last_error: Signal<Option<HookError>>`), never panics or silent logs.
-- [`shared(runtime, init)`]: values allocated once per runtime — a cache, a
-  store, a pool — reachable without a component scope; [`carry_over`] keeps
+- `shared(runtime, init)`: values allocated once per runtime — a cache, a
+  store, a pool — reachable without a component scope; `carry_over` keeps
   what must survive a hot reload.
-- [`use_cell`], [`use_runtime`], [`use_interval_once`]: the hook-state floor
+- `use_cell`, `use_runtime`, `use_interval_once`: the hook-state floor
   every toolkit builds on.
 
-The degrade rule is one line: a hook whose daemon or service is absent
-constructs from [`Availability::degraded`] — inert defaults, commands no-op,
+## The degrade rule
+
+One line for the whole family: a hook whose daemon or service is absent
+constructs from `Availability::degraded` — inert defaults, commands no-op,
 nothing blocks the render. The head itself degrades silently; the only thing
 this crate logs is a `tracing::warn!` when a bridge handler panics, and the
 pump skips it and carries on.
+
+## Example
 
 ```rust
 use riode_toolkit_common::{shared, use_cell, use_runtime};
@@ -39,6 +43,8 @@ pub fn Page() -> impl IntoElement {
     view! { <text s={15}>{scratch.borrow().len().to_string()}</text> }
 }
 ```
+
+## In React terms
 
 | React mapping | riode |
 | :--- | :--- |

@@ -21,7 +21,7 @@ pub fn Card(@hovered: bool) -> impl IntoElement {
   code={code}
 >
 
-### What makes a framework good
+## What makes a framework good
 
 There are four things that make a good framework:
 
@@ -40,7 +40,7 @@ Most frameworks compete on the fourth and lose on the second and third. riode is
 built in that order: flexible first, familiar second (the tags look like JSX, the
 props look like Tailwind), capable as a baseline.
 
-### The ecosystem is the framework
+## The ecosystem is the framework
 
 A UI framework is not only the framework — it is the ecosystem around it, and
 that is the strength of riode. The toolkit family is the proof: one crate per
@@ -88,7 +88,7 @@ coupled macro composition — a technique I am, luckily, very proficient in from
 previous projects. I believe I have an unusual view of what a UI framework could
 be in Rust. riode is the accomplishment of that vision.
 
-### A framework that can be parsed
+## A framework that can be parsed
 
 riode was designed to integrate cleanly into a full Figma-like editor currently
 in development. I want more than a UI framework: I want to edit an application
@@ -96,7 +96,7 @@ live, visually, while an agent works on it with me. A tree that a machine can
 read, transform and write back is a precondition for that — which is why the DSL
 is a strict, parseable surface over the engine and not a pile of builder calls.
 
-### Why not gpui or dioxus?
+## Why not gpui or dioxus?
 
 Both are good frameworks. gpui, in the current version that does not use rsx, is
 quite verbose: riode is on average 40% less verbose converting simple html/css
@@ -141,7 +141,7 @@ view! {
 }
 ```
 
-### Building the path for web developers
+## Building the path for web developers
 
 A web engine adds around 20 ms to every user input — a delay you cannot get past,
 and one that is sometimes even enforced at the lowest API level for
@@ -169,12 +169,13 @@ web, so converting from a Motion component is mechanical. Side by side:
 ```rust
 // riode
 let x = use_transition(
-    Transition::spring(Spring::bouncy().with_duration(0.4)),
+    // `bounce` and `duration` are one physics: softer stiffness, less damping
+    Transition::spring(Spring::new(250.0, 24.0, 1.0)),
     open.map(|o| if o { 240.0 } else { 0.0 }),
 );
 
 view! {
-    <g transform={Transform::translation(x.get(), 0.0)}>
+    <g transform={Transform::from_translation(x.get(), 0.0)}>
         <text>"panel"</text>
     </g>
 }
@@ -183,7 +184,7 @@ view! {
 One hook, one spring value, retargeted rather than restarted — the same
 interruptible-motion model, expressed in the tree.
 
-### Even further and beyond
+## Even further and beyond
 
 Web engines are slow-moving by design. When Apple released Liquid Glass it also
 shipped the WebKit features to enable it on the web — but those only landed in
@@ -205,15 +206,23 @@ biases and vision leak through into their framework. There is an xkcd for this
 riode was created to avoid that pitfall. It is unopinionated by design: you can
 take the framework today and add your own props to primitive elements while
 preserving strong type safety. Want your app to look like parchment paper, and
-reuse that everywhere?
+reuse that everywhere? A named prop is a marker type in scope, sorted into the
+same chain as the built-ins:
 
 ```rust
-<g fill="paper(#ffffff)">...</g>
+// In your own crate — no fork, no macro change.
+#[derive(Clone, ViewProps)]
+#[prop(name = paper, order = 105, ctor = new, args = (u32, f32))]
+pub struct PaperProp(Fill);
+
+// In a view:
+<g paper={(0xEFE7D6, 0.9)}>...</g>
 ```
 
-`paper` is your value — registered as a named prop on the fill stage, sorted into
-the paint order exactly like the built-ins. And because props compose through the
-same chain, your paper implementation benefits from the whole ecosystem, and is
-incredibly easy to set up.
+`paper` is your value, ordered `105` — right after the built-in `fill` at `100`
+— and every later stage (`shadow`, `outline`, `opacity`) still applies over it.
+Two things do not extend: the *literal* grammars on the right of an `=` sign
+(`fill="linear-gradient(…)"`) are compiled into the core macros, and a name the
+group already owns is refused, by name, at compile time.
 
 </SectionShell>

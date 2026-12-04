@@ -15,7 +15,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### Register, then name
+## Register, then name
 
 One typeface ships with the engine: an **Inter variable** font, embedded and
 loaded at bootstrap, so text renders before you register anything. Other faces
@@ -38,14 +38,14 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-### The attribute is `font_family`
+## The attribute is `font_family`
 
 There is no `family` short form — short names exist for `s` and `lh`, but the
 face is always spelled `font_family`, and it resolves against the registered
 family name. A face that ships a true italic is picked with `italic={true}`
 (that selects the italic the font provides, it is not a synthetic slant).
 
-### Variable axes and OpenType features
+## Variable axes and OpenType features
 
 | Prop | Takes |
 | :--- | :--- |

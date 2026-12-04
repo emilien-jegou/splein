@@ -40,6 +40,14 @@ export function Search01Icon(props: IconProps) {
   );
 }
 
+export function ChevronRightIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m10 6 6 6-6 6" />
+    </Icon>
+  );
+}
+
 export function ArrowDown01Icon(props: IconProps) {
   return (
     <Icon {...props}>

@@ -1,25 +1,27 @@
-import { Highlight, themes } from "prism-react-renderer";
-import { ensureRioeGrammar } from "./prism-riode";
+import { PRE_CLASS, tokenize } from "../../mdx/prism-riode";
 
 interface CodeBlockProps {
   code: string;
+  /** Fence language: `rust` is the view! DSL, so it maps onto the riode
+   *  grammar; a language with no grammar renders untinted. */
+  language?: string;
 }
 
-export default function CodeBlock({ code }: CodeBlockProps) {
-  ensureRioeGrammar();
+/** Hand-authored snippets (the section shells) share the tokenizer, the theme
+ *  and the class strings with the MDX fenced blocks, so a snippet looks the
+ *  same whichever side it came from. */
+export default function CodeBlock({ code, language = "riode" }: CodeBlockProps) {
   return (
-    <Highlight theme={themes.nightOwl} code={code} language="riode">
-      {({ tokens, getLineProps, getTokenProps }) => (
-        <pre className="tab-4 py-3.5 px-4 overflow-x-auto whitespace-pre text-[13.5px] leading-[160%] text-[#D4D3CF]">
-          {tokens.map((line, i) => (
-            <div key={i} {...getLineProps({ line })}>
-              {line.map((token, key) => (
-                <span key={key} {...getTokenProps({ token })} />
-              ))}
-            </div>
+    <pre className={PRE_CLASS}>
+      {tokenize(code.replace(/\n$/, ""), language).map((tokens, i) => (
+        <div key={i}>
+          {tokens.map((token, key) => (
+            <span key={key} style={token.style}>
+              {token.text}
+            </span>
           ))}
-        </pre>
-      )}
-    </Highlight>
+        </div>
+      ))}
+    </pre>
   );
 }

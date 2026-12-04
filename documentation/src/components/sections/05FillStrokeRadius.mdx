@@ -17,7 +17,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### Shape first
+## Shape first
 
 `shape` is the outline everything else is cut to — fills, strokes and shadows
 all ride it. The string grammar has three words:
@@ -33,7 +33,7 @@ all ride it. The string grammar has three words:
 The `rounded={n}` and `squircle={n}` shorthands are the one-radius cases; the
 three are mutually exclusive on one box, and using two is a compile error.
 
-### Fill and stroke
+## Fill and stroke
 
 `fill` takes a solid colour, or a gradient:
 
@@ -51,7 +51,7 @@ The colour trap: `#rrggbb` or `#rrggbbaa` only — there is no `#rgb` shorthand,
 and a bare integer forces alpha to 1.
 
 
-### Two ways to write it
+## Two ways to write it
 
 ```rust
 <g fill="#336699" stroke="1 #ffffff1a" shape="rounded 4 8 16 8" />

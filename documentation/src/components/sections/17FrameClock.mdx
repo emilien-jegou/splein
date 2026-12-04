@@ -18,7 +18,7 @@ pub fn Clock() -> impl IntoElement {
   code={code}
 >
 
-### Animation time, not wall time
+## Animation time, not wall time
 
 `use_frame_clock()` returns the clock's animation time as a `Signal<f64>`. The
 clock integrates animation in a **fixed 1/120 s quantum**, banking each frame's
@@ -32,7 +32,7 @@ delta until it covers a whole step:
   makes headless tests deterministic: force a delta, step the integrators, and
   two frame rates line up on the same simulated instant.
 
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

@@ -17,7 +17,7 @@ pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement 
   code={code}
 >
 
-### The shape
+## The shape
 
 ```rust
 #[component]
@@ -36,7 +36,7 @@ Arguments are props; the body is the tree; the call site writes the tag:
 <Button label="Save" on_press={save} />
 ```
 
-### Children: a component takes them with `children`
+## Children: a component takes them with `children`
 
 ```rust
 #[component]
@@ -51,7 +51,7 @@ pub fn Card(children: Vec<Element>) -> impl IntoElement {
 // <Card><text>"inside"</text></Card>
 ```
 
-### State lives inside, identity outside
+## State lives inside, identity outside
 
 A component's local state rides `use_signal` (once per mount) and keyed identity:
 
@@ -68,7 +68,7 @@ pub fn Row(id: u32, title: String) -> impl IntoElement {
 }
 ```
 
-### Props passthrough
+## Props passthrough
 
 A component that wraps a box usually wants to forward props. Typed passthrough
 bundles do that: the component declares what it forwards (`props: GroupPositionProps`
@@ -94,7 +94,7 @@ caller can specialize a component (`<Panel p={32} />` beats the panel's own
 `p={16}` only when the spread carries `p`), and the component can lock a
 property by writing it after the spread.
 
-### When a component re-renders
+## When a component re-renders
 
 A component body runs **once per mount**. What re-runs is the part of the view that
 reads a signal that changed. A component does not need to "re-render" to show new

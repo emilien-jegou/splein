@@ -23,7 +23,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### Three ways to say a value
+## Three ways to say a value
 
 ```rust
 <g fill="#1C1C22" />                                    // a constant
@@ -36,7 +36,7 @@ value it reads changes, exactly that prop is re-applied — no component
 re-render, no sibling touched. `Signal::combine` merges several handles into one
 read when a prop depends on more than one signal.
 
-### What stays live and what freezes
+## What stays live and what freezes
 
 | Written as | Live? |
 | :--- | :--- |
@@ -50,7 +50,7 @@ evaluated once because it produces an `Element`, not a binding. The same
 expression inside `<text>` is the content **prop** and stays live. Keep the
 value on a prop, or branch with `<if>`/`<for>`.
 
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |
@@ -61,7 +61,7 @@ value on a prop, or branch with `<if>`/`<for>`.
 The one that bites: **you passed a value where a signal was wanted.** That is
 the only way a prop goes stale here, and it is always visible at the call site.
 
-### Two ways to write it
+## Two ways to write it
 
 A prop family has two spellings, and the choice between them is static versus
 dynamic — never style. The string literal is parsed at compile time; the Rust
@@ -83,7 +83,7 @@ Interpolation holes (`{ident}`) belong to **text children only**:
 `"count: {count}"` binds the rendered string to the signal. String *prop
 literals* never interpolate — `"radius: {radius}"` as a prop value would be a
 literal string, not a binding; use the Rust expression form for that.
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

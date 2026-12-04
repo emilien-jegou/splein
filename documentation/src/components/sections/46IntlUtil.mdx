@@ -19,7 +19,7 @@ pub fn Greeting() -> impl IntoElement {
   code={code}
 >
 
-### Translations
+## Translations
 
 ```rust
 let intl = use_i18n().default_locale(Locale::en()).detect().call();
@@ -40,7 +40,7 @@ let intl = use_i18n()
 Each `t(key)` returns a `Text`; `.arg(name, value)` adds an argument and
 `.get()` renders the message. Missing keys fall back to the default locale.
 
-### Relative times
+## Relative times
 
 `relative` / `relative_at` pluralize per locale — "3 minutes ago" vs "vor 3 Minuten" is
 the toolkit's job, not a format string of yours:
@@ -50,13 +50,13 @@ the toolkit's job, not a format string of yours:
 <text s={13}>{intl.relative(last_seen_signal)}</text> // keeps itself current
 ```
 
-### Time zones
+## Time zones
 
 ```rust
 let tz = use_time_zone();               // the system zone, as a value
 ```
 
-### The web parallel
+## The web parallel
 
 | riode | web |
 | :--- | :--- |

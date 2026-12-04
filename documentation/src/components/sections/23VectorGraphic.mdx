@@ -18,7 +18,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### A path, at runtime
+## A path, at runtime
 
 `<vec>` is an SVG `d` string parsed into a path the engine fills and strokes
 directly — no bitmap, no bake step.
@@ -29,7 +29,7 @@ directly — no bitmap, no bake step.
 | `fill` | one colour for the whole path |
 | `stroke` | `PathStroke::new(width, colour)`, dashes with `.dashed(&[4.0, 2.0])` |
 
-### Two ways to write it
+## Two ways to write it
 
 The fill takes a string literal or a Rust value; the stroke is a Rust value
 always, because it carries a dash pattern with it:
@@ -51,7 +51,7 @@ in release — a typo must not kill a build, but it must be seen. The path's own
 bounds are the leaf's intrinsic size, so with neither `w` nor `h` the element
 is exactly the path; give it a box and it scales like any leaf.
 
-### vec versus svg
+## vec versus svg
 
 `<svg>` bakes its markup to pixels at build time and cannot be recoloured per
 path; `<vec>` stays a path, so `fill` and `stroke` are live props you can

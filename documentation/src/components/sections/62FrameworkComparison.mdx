@@ -38,7 +38,7 @@ when it decides sizes, and how a state change finds the pixels it affects.
 | Hot reload | first-party: rebuilds the crate as a dylib and swaps the view with state kept | none first-party | hot-reload tooling exists per platform, not a single story |
 | Targets | native: Wayland, Windows, macOS, iOS, Android — no web/wasm | native, at Zed's scale | web, desktop, mobile, Tauri, LiveView |
 
-### Tree model
+## Tree model
 
 gpui keeps a retained element tree too, but elements are rebuilt every frame into
 a cached tree, and reactivity flows through `Entity` handles and `observe`. dioxus
@@ -48,7 +48,7 @@ body runs once per mount, and a signal write invalidates exactly the props,
 control-flow tags and text contents that read it. There is no reconciliation step
 to pay for or to reason about — but also nothing to paper over a wrong dependency.
 
-### Styling
+## Styling
 
 gpui styles through builder chains (`div(...).flex().gap_2().bg(...)` plus its
 `styled()` macros), resolved at runtime. riode lowers every string prop through a
@@ -60,7 +60,7 @@ behaviour underneath (one flex solver, no cascade, no inheritance) is a small,
 checkable subset. dioxus styles with CSS, so it inherits the cascade and the
 browser's quirks — or Blitz's subset of them.
 
-### Paint and glass
+## Paint and glass
 
 gpui composes quad passes with hitbox-based blending; effects exist but are not
 props on a box. In riode the paint stage pipeline is first-class: a box is up to
@@ -70,7 +70,7 @@ frosted glass, and `mask={MaskBox::new(24).feather(8)}` cuts with SDF coverage.
 The cost is honest: a `composite` stage isolates the box into its own layer, so
 put effects on containers, not on list rows.
 
-### Hot reload
+## Hot reload
 
 gpui has no first-party hot reload; iteration is a rebuild. dioxus has hot
 reloading per platform, with the usual vdom caveats about which state survives.
@@ -81,14 +81,14 @@ dynamic library and swaps the component body in place, keeping signal state.
 cargo run -p my_app        # edit the view — the dylib swaps, state stays
 ```
 
-### Reading layout back
+## Reading layout back
 
 gpui measures in a layout pass you do not directly poll mid-frame; dioxus on the
 web reads the DOM. In riode, `use_ref()` + `ref={handle}` gives a synchronous pull
 read: `handle.rect()`, `.size()`, `.center()` after the first layout — never
 before, and never reactively. Sample it from a gesture or `use_effect_post_layout`.
 
-### Targets, and the honest costs
+## Targets, and the honest costs
 
 dioxus targets web, desktop and mobile with a large ecosystem. gpui is proven at
 Zed's scale. riode is young: small ecosystem, a small flex subset (no grid, no

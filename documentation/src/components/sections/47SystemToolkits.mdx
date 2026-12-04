@@ -34,24 +34,25 @@ before the first sync completes.
 | `riode-toolkit-bluetooth` | devices via BlueZ |
 | `riode-toolkit-notifications` | the desktop notification service |
 | `riode-toolkit-tray` | StatusNotifier items |
-| `riode-toolkit-display` | monitors/outputs |
-| `riode-toolkit-xdg` | desktop entries, defaults |
+| `riode-toolkit-display` | backlights, LEDs, DDC/CI monitors |
+| `riode-toolkit-xdg` | portal appearance, the home trash |
 
-### The property-group pattern (every watcher works this way)
+## The property-group pattern (every watcher works this way)
 
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
     use riode_toolkit_dbus::{BusKind, PropertyGroup};
 
-    let battery = use_property_group(
-        "org.bluez", "/org/bluez/hci0/dev_XX",   // bus, object
-        &["Percentage"],                          // the properties to watch
+    let battery = PropertyGroup::subscribe(
+        runtime, BusKind::System,
+        "org.bluez", "/org/bluez/hci0/dev_XX",    // destination, object path
+        "org.bluez.Battery1",                     // the interface to watch
     );
 
     view! {
-        // the hook's state updates on PropertiesChanged; the view re-reads
-        <text s={13}>{battery.get("Percentage")}</text>
+        // the head updates on PropertiesChanged; the view re-reads
+        <text s={13}>{battery.get::<u32>("Percentage").map(|v| v.to_string())}</text>
     }
 }
 ```
@@ -59,11 +60,11 @@ pub fn Page() -> impl IntoElement {
 Changes buffer until the initial `GetAll` lands — a change in the sync window is
 never lost, which is the quickshell rule the plumbing implements.
 
-### The web parallel
+## The web parallel
 
 | riode | web |
 | :--- | :--- |
-| `use_property_group` | a subscription to a device/permission API |
+| `PropertyGroup::subscribe` | a subscription to a device/permission API |
 | the availability head | `navigator.getBattery()`'s promise, made reactive |
 | one crate per daemon | one module per browser API |
 

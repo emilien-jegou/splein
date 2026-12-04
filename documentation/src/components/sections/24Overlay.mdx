@@ -19,7 +19,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### What it does
+## What it does
 
 `layer="overlay"` (the same fact `is_overlay` states) raises the box above its
 siblings: it paints in a later pass, whatever the tree order says, and it does
@@ -27,16 +27,17 @@ not reflow anything — siblings never close up, and the box still takes its
 normal place in layout underneath.
 
 For a box that must not be clipped by the boxes it escapes, pair it with
-`fixed`: an overlay anchored to the window (§06) is exempt from ancestor clips,
+`fixed`: an overlay anchored to the window ([Anchors](/docs/anchors)) is exempt from
+ancestor clips,
 which is what makes a toast work from anywhere in the tree.
 
-### The ordering rule
+## The ordering rule
 
 A box is above another because its **layer is later**, not because a z-index
 compare won. There are two layers, base and overlay; within a layer, `z`
 orders siblings. No stacking-context arithmetic, no portals — the escape from
 reflow is the same reason portals exist, without the ceremony.
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

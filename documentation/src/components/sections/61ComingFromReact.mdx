@@ -5,7 +5,7 @@ pub fn Counter() -> impl IntoElement {
     let count = use_signal(0);
 
     view! {
-        <g row gap={8} align_v="center">
+        <g row gap={8} items="center">
             <g p={10} rounded={8} fill="#1C1C22" on:click={count.increment}>
                 <text s={13} color="#FFFFFF">"Click me"</text>
             </g>
@@ -19,13 +19,13 @@ pub fn Counter() -> impl IntoElement {
   code={code}
 >
 
-### The mental model, in one line
+## The mental model, in one line
 
 Riode is a **retained tree** solved by a flex layout engine, not a DOM rebuilt
 by a reconciler. A component body runs **once per mount**; there is no
 re-render to wait for and none to avoid.
 
-### Tags
+## Tags
 
 | React | riode |
 | :--- | :--- |
@@ -54,7 +54,7 @@ pub fn Page() -> impl IntoElement {
 The `<if>` header is one Rust expression; `<for>` keys by a stable identity so
 reorders keep row state.
 
-### State
+## State
 
 `useState` becomes `use_signal`. The handle is `Copy`, so you hand it to any
 closure without cloning, and `.get()` / `.set()` / `.map()` read, write and
@@ -72,17 +72,22 @@ they solve problems riode does not have: `.map()` gives you memoised
 derivations, and the engine re-runs exactly the subscribers that read a
 changed signal.
 
-### Effects and refs
+## Effects and refs
 
 `useEffect` is a signal subscription: the effect runs on mount and re-runs when
 its reads change; the teardown closure runs when the subscriber drops.
 
 ```rust
 use_effect(move || {
-    let id = start_timer();
-    move || stop_timer(id)
+    let task = spawn_task(move || load_profile(id), move |p| state.set(p));
+    move || task.cancel()             // runs before the next body, and on unmount
 });
 ```
+
+Timers are hooks of their own rather than an effect that arms one:
+`use_interval(seconds, action)` runs `action` every period,
+`use_interval_toggle(seconds)` gives a `Signal<bool>` that flips on that period,
+and `use_timeout(seconds, action)` fires once.
 
 Per-frame work goes through `AppExtension` hooks (e.g.
 `use_effect_post_layout`) instead of an effect with no dependency array.
@@ -90,7 +95,7 @@ Refs are `use_ref()` bound with `ref={handle}` — a pull read, not reactive;
 `React.forwardRef` has no equivalent because a ref is just a `Copy` handle you
 pass down.
 
-### Context and styling
+## Context and styling
 
 Context is a static `Context<T>` created with `initContext!()`, provided by a
 `<Provider grant={...}>`, and read as a prop value via `CONTEXT.get()` — a

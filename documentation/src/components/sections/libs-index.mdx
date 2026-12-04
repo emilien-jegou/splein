@@ -2,36 +2,64 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `// Every toolkit is one crate and one rule:
 // absent daemon or service -> the hooks degrade to an inert head.
-import { use_power } from "../libs/power";`
+use riode_toolkit_power::use_power;
 
-### Libraries
+#[component]
+pub fn Battery() -> impl IntoElement {
+    let power = use_power(runtime);
 
-The toolkit family — one crate per concern, every hook degradeable, nothing
-blocking the render.
+    view! {
+        <text s={13}>{power.percentage().get().to_string()}</text>
+    }
+}`
 
-The full crate list, each with its own page:
+<SectionShell
+  description="The toolkit family — one crate per concern, every hook degradeable, nothing blocking the render."
+  code={code}
+>
 
-- [`riode-toolkit-auth`](/docs/libs-auth)
-- [`riode-toolkit-bluetooth`](/docs/libs-bluetooth)
-- [`riode-toolkit-color`](/docs/libs-color)
-- [`riode-toolkit-common`](/docs/libs-common)
-- [`riode-toolkit-dbus`](/docs/libs-dbus)
-- [`riode-toolkit-desktop`](/docs/libs-desktop)
-- [`riode-toolkit-display`](/docs/libs-display)
-- [`riode-toolkit-intl`](/docs/libs-intl)
-- [`riode-toolkit-io`](/docs/libs-io)
-- [`riode-toolkit-media`](/docs/libs-media)
-- [`riode-toolkit-monitor`](/docs/libs-monitor)
-- [`riode-toolkit-net`](/docs/libs-net)
-- [`riode-toolkit-network`](/docs/libs-network)
-- [`riode-toolkit-notifications`](/docs/libs-notifications)
-- [`riode-toolkit-polkit`](/docs/libs-polkit)
-- [`riode-toolkit-power`](/docs/libs-power)
-- [`riode-toolkit-query`](/docs/libs-query)
-- [`riode-toolkit-router`](/docs/libs-router)
-- [`riode-toolkit-sound`](/docs/libs-sound)
-- [`riode-toolkit-store`](/docs/libs-store)
-- [`riode-toolkit-system`](/docs/libs-system)
-- [`riode-toolkit-tray`](/docs/libs-tray)
-- [`riode-toolkit-util`](/docs/libs-util)
-- [`riode-toolkit-xdg`](/docs/libs-xdg)
+One crate per concern, one shape for all of them: a hook returns a head struct
+whose fields are signals, whose commands are no-ops while `available` is false,
+and whose IO runs on a backend thread. Nothing in the family needs an async
+runtime or an engine.
+
+## Every crate
+
+| Crate | What it owns | Head |
+| :--- | :--- | :--- |
+| [`riode-toolkit-common`](/docs/libs-common) | bridge, availability, poll policy, shared values | `Availability`, `Bridge`, `use_cell` |
+| [`riode-toolkit-util`](/docs/libs-util) | debounce, throttle, containers, async work | `use_async`, `use_debounced`, `use_map` |
+| [`riode-toolkit-query`](/docs/libs-query) | keyed cached reads, mutations, invalidation | `use_query`, `use_mutation` |
+| [`riode-toolkit-net`](/docs/libs-net) | blocking HTTP client, connectivity | `use_http_client`, `use_online` |
+| [`riode-toolkit-store`](/docs/libs-store) | scoped, typed, reactive persistence | `use_stored`, `use_storage` |
+| [`riode-toolkit-io`](/docs/libs-io) | processes, file views, JSON config, sockets, clock | `Process`, `use_wall_clock` |
+| [`riode-toolkit-intl`](/docs/libs-intl) | locales, messages, plurals, dates, zones | `use_i18n`, `use_time_zone` |
+| [`riode-toolkit-router`](/docs/libs-router) | routes as data, history, guards, layouts | `use_router` |
+| [`riode-toolkit-color`](/docs/libs-color) | median-cut palettes from images | `use_color_quantizer` |
+| [`riode-toolkit-dbus`](/docs/libs-dbus) | connections, property groups, object managers | `PropertyGroup`, `ObjectManager` |
+| [`riode-toolkit-power`](/docs/libs-power) | UPower batteries, power profiles | `use_power`, `use_power_profiles` |
+| [`riode-toolkit-system`](/docs/libs-system) | logind sessions, sleep state, inhibitors | `use_logind` |
+| [`riode-toolkit-monitor`](/docs/libs-monitor) | cpu, memory, network, load from `/proc` | `use_monitor` |
+| [`riode-toolkit-display`](/docs/libs-display) | backlights, LEDs, DDC/CI monitors | `use_display` |
+| [`riode-toolkit-notifications`](/docs/libs-notifications) | the org.freedesktop.Notifications daemon side | `use_notification_server` |
+| [`riode-toolkit-tray`](/docs/libs-tray) | StatusNotifierItem items and their DBus menus | `use_tray` |
+| [`riode-toolkit-bluetooth`](/docs/libs-bluetooth) | BlueZ adapters, devices, battery, discovery | `use_bluetooth` |
+| [`riode-toolkit-network`](/docs/libs-network) | NetworkManager connectivity, wifi, profiles | `use_network` |
+| [`riode-toolkit-media`](/docs/libs-media) | MPRIS players, playback state, track metadata | `use_media_players` |
+| [`riode-toolkit-sound`](/docs/libs-sound) | PipeWire nodes, volumes, defaults | `use_sound` |
+| [`riode-toolkit-auth`](/docs/libs-auth) | PAM conversations, greetd sessions | `use_pam` |
+| [`riode-toolkit-polkit`](/docs/libs-polkit) | the polkit authentication agent | `use_polkit` |
+| [`riode-toolkit-desktop`](/docs/libs-desktop) | freedesktop entries and icon themes | `use_desktop_entries` |
+| [`riode-toolkit-xdg`](/docs/libs-xdg) | portal appearance, the home trash | `use_portal_settings` |
+
+## The one rule
+
+Absent a daemon or service, a hook's head degrades to the inert default —
+`Availability::degraded` builds a head that never reports ready, with no panics
+and nothing blocking the render. A shell built on these keeps its shape on a
+machine with no bus, no PipeWire and no polkit.
+
+The corollary is that **no hook is async**. Every IO call blocks on a backend
+thread and is delivered as state; the reactive thread never waits.
+
+</SectionShell>

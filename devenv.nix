@@ -21,6 +21,7 @@ in {
     #blazePkg
     pkgs.bacon
     pkgs.bun
+    pkgs.nodejs_22
     pkgs.wtype
     pkgs.gh
     pkgs.pkg-config

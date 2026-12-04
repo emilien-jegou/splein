@@ -681,7 +681,7 @@ fn geometry_setter_defs(runtime: &TokenStream2) -> Vec<SetterDef> {
         ),
         (
             "bind_ref",
-            quote! { #runtime::dsl::ElementRef },
+            quote! { impl Into<#runtime::dsl::RefTarget> },
             Box::new(|v| quote! { self.surface.bind_ref(#v); self }),
         ),
     ]

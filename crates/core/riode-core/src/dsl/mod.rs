@@ -17,9 +17,12 @@ pub use leaf::{LeafBuilder, LeafProps};
 pub use leaf_def::LeafDef;
 pub use motion_config::{use_motion_config, MotionConfig, MOTION_CONFIG};
 pub use observer::{use_observer, ObserverBuilder, ObserverHandle};
+pub use portal::portal;
+pub use portal_ref::{use_portal, PortalRef};
 pub use presence::ExitDeclaration;
 pub use presence_exit::ExitRun;
 pub use reconciler::{reconcile, replace_child};
+pub use ref_target::RefTarget;
 pub use surface::SurfaceProps;
 
 mod imports {
@@ -53,7 +56,9 @@ mod imports {
     pub(super) use crate::reactive::{Cx, ambient_guard, tick, use_signal};
     #[cfg(test)]
     pub(super) use crate::runtime::{Engine, FrameReport};
-    pub(super) use crate::tree::{SubscriberRouter, TreeArena};
+    pub(super) use crate::tree::{
+        DirtyFlags, LayoutNode, NodeId, SubscriberRouter, TreeArena,
+    };
 }
 
 pub mod axis;
@@ -84,8 +89,11 @@ pub mod leaf_def;
 pub mod layout_id;
 pub mod motion_config;
 pub mod observer;
+pub mod portal;
+pub mod portal_ref;
 pub mod presence;
 pub mod presence_exit;
+pub mod ref_target;
 pub mod prop;
 pub mod props_when;
 pub mod reconcile_children;
@@ -98,3 +106,7 @@ pub use props_when::{PropsWhen, WhenEntry};
 pub use view_prop::{ApplyGroupProp, ExposedAttribute, GroupViewProp};
 mod axis_tests;
 mod observer_tests;
+
+#[cfg(test)]
+#[path = "portal_ref_tests.rs"]
+mod portal_ref_tests;

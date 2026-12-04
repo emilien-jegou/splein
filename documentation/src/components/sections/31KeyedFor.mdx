@@ -16,7 +16,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### The shape
+## The shape
 
 ```rust
 <for row in rows key={|row| row.id}>
@@ -28,7 +28,7 @@ pub fn Page() -> impl IntoElement {
 own — rows splice into the parent's flex line, so a `<for>` in a row yields row
 items.
 
-### What the key buys
+## What the key buys
 
 With a key, the diff moves state with the item: a reorder keeps each row's
 `use_signal`s, focus and in-flight transitions. Without it, the diff falls back
@@ -36,7 +36,7 @@ to **position**, so state follows the slot instead of the item — the React lis
 bug, with the same fix. Unmounted rows drop their subscriptions; a signal write
 from a removed row goes nowhere.
 
-### The impostor
+## The impostor
 
 ```rust
 #[component]
@@ -51,7 +51,7 @@ children that never update. `<for>` is the reactive version.
 The one that bites: **the key must be stable across reorders**, not derived
 from the item's index — a key of `|row| row.id` keeps a row's text field alive
 while it is dragged; `|row, i| i` does not.
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

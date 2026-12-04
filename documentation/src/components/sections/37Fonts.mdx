@@ -17,7 +17,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### Loading faces
+## Loading faces
 
 `load_font` registers bytes under the family name the font itself carries; call it
 once at startup, before the first frame. Every face you load is available for the
@@ -39,7 +39,7 @@ pub fn App() -> impl IntoElement {
 `include_bytes!` embeds the file at compile time; `load_font_file` reads at startup
 and suits faces the user installed. Both feed the same registry.
 
-### Switching faces
+## Switching faces
 
 `font_family=` picks which registry entry a run renders with. Nothing is inherited, so a
 run that does not ask for a family gets the embedded default.
@@ -54,7 +54,7 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-### Two ways to write it
+## Two ways to write it
 
 `variations=` and `features=` take string literals — and the same axes as typed
 values when they come from somewhere computed:
@@ -73,7 +73,7 @@ values when they come from somewhere computed:
 The one that bites: an unknown axis tag in the list is **silently dropped** — the
 shaper skips it rather than refusing the run, so a typo'd tag just does nothing.
 
-### Variable fonts: weight and axes
+## Variable fonts: weight and axes
 
 A variable face carries its axes; ask for them per run with `variations=`. Weight is
 the common case — and it is a real interpolation, not a synthesized bold.
@@ -88,7 +88,7 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
-### OpenType features
+## OpenType features
 
 `features=` takes the standard feature tags:
 
@@ -97,7 +97,7 @@ pub fn Page() -> impl IntoElement {
 <text features="smcp">"small caps run"</text>
 ```
 
-### The gotchas
+## The gotchas
 
 - **A family name that matches nothing renders with the fallback face** — no error,
   no crash. If text looks wrong, check the spelling first.

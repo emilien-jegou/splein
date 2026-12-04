@@ -15,7 +15,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### One light for the elevation shadows
+## One light for the elevation shadows
 
 `LightEnvironment` is the shared lighting direction the shadow stages resolve
 against. It is three numbers, not a scene:
@@ -32,7 +32,7 @@ let light = LightEnvironment::from_angles(135.0, 45.0);
 LightEnvironment::DEFAULT
 ```
 
-### What reads it
+## What reads it
 
 Only shadows that are authored as an **elevation** consult the light:
 `Shadow::elevation(n)` asks the light where the sun is and gets `(dx, dy)` from

@@ -3,20 +3,22 @@ export const meta = { title: "riode-toolkit-net", blurb: "Blocking HTTP client a
 The transport half of the data toolkit: `riode-toolkit-query` knows nothing
 about sockets, and this crate knows nothing about caching.
 
-- [`Http`]: the runtime's client — base URL, default headers, limits, and a
+- `Http`: the runtime's client — base URL, default headers, limits, and a
 request-rewriting middleware chain.
-- [`Request`]: the builder. Path and query parameters are percent-encoded by
+- `Request`: the builder. Path and query parameters are percent-encoded by
 construction; `send()` blocks, because the caller is always a backend
 thread in this family.
-- [`Response`]: a non-2xx status is *not* an error unless the caller asks
+- `Response`: a non-2xx status is *not* an error unless the caller asks
 with `error_for_status()`.
-- [`Transport`]: where a request goes. `TcpTransport` speaks HTTP/1.1 over
+- `Transport`: where a request goes. `TcpTransport` speaks HTTP/1.1 over
 `std::net`; TLS is a backend decision (`net-backend-tls`) that is not made
 here, so `https` reports that honestly instead of failing obscurely.
-- [`use_online`]: connectivity as a signal, for `refetch_on_reconnect`.
+- `use_online`: connectivity as a signal, for `refetch_on_reconnect`.
 
 Deferred: `on_status` retry hooks, multipart bodies, cookie jars, compression
-and HTTP/2 — each is listed in `desired-more-toolkit-api.md` §3.9.
+and HTTP/2 — each is listed in `more-toolkit-roadmap.md`, in the net section.
+
+## The degrade rule
 
 The one degrade rule is shared with the family: no daemon or service means the
 hooks still resolve, they just do less. `use_http_client()` needs no service at
@@ -24,6 +26,8 @@ all — every failure shows up as a typed `NetError` — while `use_online()` re
 the kernel's routing table; where `/proc/net/route` is unreadable it reports
 online rather than guessing, so nothing blocks the render and no refetch is
 silently disabled.
+
+## Example
 
 ```rust,no_run
 # use std::cell::RefCell;
@@ -52,6 +56,8 @@ response.error_for_status()?.json::<Health>()?;
 # Ok::<(), NetError>(())
 # }).expect("the snippet compiles");
 ```
+
+## In React terms
 
 | React | riode |
 | :--- | :--- |

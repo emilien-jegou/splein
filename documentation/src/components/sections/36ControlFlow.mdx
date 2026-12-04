@@ -35,7 +35,8 @@ between mounting and prop-switching:
 | `<for>` | per item | a list whose length or order changes |
 | `<match>` | per arm | several mutually-exclusive subtrees on one Rust value |
 
-The other tool is the **prop switch** (`if @hovered { fill=… }`, §15): no mount, no
+The other tool is the **prop switch** (`if @hovered { fill=… }`,
+[Press feedback](/docs/press-feedback)): no mount, no
 unmount — the node stays and a value flips. Reach for that when the subtree is the
 same shape in both states; reach for `<if>` when it is not.
 
@@ -61,7 +62,7 @@ A `.map()` over a Vec in the component body is **not** reactive: it builds its
 children once at mount. Splicing that Vec later adds nothing. If the list can change,
 `<for>` is the spelling.
 
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

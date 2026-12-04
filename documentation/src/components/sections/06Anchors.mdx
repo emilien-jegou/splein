@@ -22,7 +22,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### Two positions, two rectangles
+## Two positions, two rectangles
 
 `absolute` takes a box out of the flow and anchors it against **its direct
 parent's content box** — there is no nearest-positioned-ancestor hunt, and the
@@ -33,7 +33,7 @@ from anywhere in the tree.
 `anchor` picks the edge pair — `top-left`, `top`, `center`, `bottom-right` and
 the rest — and implies `absolute`.
 
-### Margins are the offsets
+## Margins are the offsets
 
 There are no `top`/`left` props: the offsets come from **margins**, which bias
 the anchored slot inward. With `anchor="center"` a one-sided margin shifts the
@@ -43,7 +43,7 @@ box by **half** its value, because the centring maths uses `(m_start − m_end) 
 Two consequences worth knowing: an absolute child is excluded from its parent's
 intrinsic size (a corner badge cannot make its card taller — use a spacer
 sibling), and it still needs a `w`/`h` or it will `fit` onto its content.
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

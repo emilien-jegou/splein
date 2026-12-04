@@ -28,7 +28,7 @@ pub fn Spinner() -> impl IntoElement {
   code={code}
 >
 
-### Timelines, not loops
+## Timelines, not loops
 
 A timeline sequences writes behind one seekable cursor. Each step is one
 `at(...)` call: a position, a from/to pair, a transition and the write it feeds:
@@ -47,7 +47,7 @@ and `.label("name")` names a time. `.stagger(...)` fans one entry out across a
 run, handing the write the item's index. `.repeat(n)` bounds the run;
 `.repeat_forever()` does not stop.
 
-### Driving it
+## Driving it
 
 The `TimelineHandle` answers `pause`, `resume`, `reverse` and `seek(fraction)`
 — a **fraction** of the total, not seconds — and reports `progress()` and
@@ -63,7 +63,7 @@ let binding = scrub_with(handle.clone(), progress, Scrub::Direct);
 `scrub_with` pauses the timeline's own playhead and returns the subscription —
 hold it for the binding's lifetime.
 
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

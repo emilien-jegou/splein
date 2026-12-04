@@ -1,20 +1,19 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `#[component]
+export const code = `use riode::prelude::*;
+
+#[component]
 pub fn Counter() -> impl IntoElement {
     let count = use_signal(0);
 
-    // A derived value stays live: when count changes, the view re-runs.
-    let label = count.map(|n| format!("{n} items"));
-
     view! {
         <g col gap={8}>
-            <text s={15}>{label}</text>
+            <text>"{count} items"</text>
             <g row gap={8}>
-                <g p={8} rounded={6} fill="#1C1C22" on:click={count.increment}>
+                <g on:click={count.increment}>
                     <text>"+1"</text>
                 </g>
-                <g p={8} rounded={6} fill="#1C1C22" on:click={count.decrement}>
+                <g on:click={count.decrement}>
                     <text>"-1"</text>
                 </g>
             </g>
@@ -23,48 +22,342 @@ pub fn Counter() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="State is a Copy handle. Derived values re-run the parts of the view that read them; nothing else re-renders."
+  description="A signal is a value the view reads and the handlers write. This page builds one up a piece at a time: read it, write it, derive from it, hand it around, and tie it to hooks."
   code={code}
 >
 
-### The shape
+That is a working counter, and everything on this page is a variation on it.
+Three things happen in it: `use_signal(0)` makes the value, `"{count} items"`
+reads it, and `count.increment` writes it. Run it, click `+1`, and the text
+changes — no component re-runs, no diff, the text's content is simply rewritten.
+
+The first thing to get used to is where the read lives.
+
+## Reading is a hole in the string
+
+A text child is a string, and `{name}` is a hole in it. The hole is filled from
+the identifier in scope, and it re-fills itself whenever that value changes:
 
 ```rust
-let count = use_signal(0);          // Copy handle — pass it anywhere, no clone
-count.set(count.get() + 1);
-count.increment(); count.toggle(); count.update(|n| n += 2);
-let label = count.map(|n| format!("{n} items"));   // derived, memoised
+#[component]
+pub fn Reading() -> impl IntoElement {
+    let count = use_signal(0);
+    let limit = use_signal(10);
+
+    view! {
+        <g col gap={4}>
+            <text>"{count} of {limit}"</text>
+        </g>
+    }
+}
 ```
 
-`Signal<T>` is `Copy`, so a handler takes it by value. There is no
-`use_computed` (core has none; the util toolkit ships one): derive a reused value with `.map()`, or build a one-off prop
-from a closure with `computed(move || …)`. `Signal::combine` merges several
-handles into one read.
+Two holes, two independent signals, one string. Change `count` and only that
+number changes — the template around it is not rebuilt.
 
-### What stays live
+## Writing: set, update, and the small helpers
 
-| Written as | Live? |
-| :--- | :--- |
-| `w={sig}`, `fill={computed}` — any prop | yes, re-applied on change |
-| `<if>`, `<for>`, `<match>` headers | yes, re-evaluated |
-| `<text>{count.map(…)}</text>` | yes — the content is a prop |
-| `<g>{count.get()}</g>` | **no — frozen at build** |
+Every write goes through the handle. `set` replaces the value, `update` edits it
+in place, and the numeric and boolean signals have the one-word helpers:
 
-The last row is the one that bites: a braced expression spliced as a child of a
-`<g>` is an `Element` value built once, while the same expression inside
-`<text>` is the content **prop** and stays live. Keep state in signals, bind it
-to props, and nothing else re-runs when it changes.
-### In React terms
+```rust
+#[component]
+pub fn Writing() -> impl IntoElement {
+    let count = use_signal(0);
+    let name = use_signal(String::from("riode"));
+    let open = use_signal(false);
 
-| riode | web |
-| :--- | :--- |
-| `use_signal(0)` | `useState(0)` |
-| `count.set(n)` | `setState(n)` |
-| `count.map(\|n\| ...)` | a derived `useMemo` that never goes stale |
-| `Signal<T>` being `Copy` | handles clone free — no `.clone()` dance |
-| no `useEffect` for subscriptions | the signal *is* the subscription |
+    view! {
+        <g col gap={8}>
+            <g on:click={move |_| count.set(0)}>
+                <text>"reset"</text>
+            </g>
+            <g on:click={move |_| count.update(|n| *n += 10)}>
+                <text>"+10"</text>
+            </g>
+            <g on:click={move |_| name.set(name.get().to_uppercase())}>
+                <text>{name.map(|n| n.to_uppercase())}</text>
+            </g>
+            <g on:click={open.toggle}>
+                <text>"{open}"</text>
+            </g>
+        </g>
+    }
+}
+```
 
-The one that bites: **there is no re-render.** A signal change re-runs exactly the
-views that read it — not the component, not the siblings. React's "the whole function
-runs again" model does not apply; local variables in a component body are constants.
+`on:click={open.toggle}` needs no closure at all: a handler that takes no
+arguments can be named by field, and the macro calls it with the click. That is
+also why `on:click={count.increment}` works in the counter above.
+
+## A derived value is computed once per change
+
+`map` builds a second value that follows the first. Nobody stores it, nobody
+remembers to recompute it — it reads `count` and re-derives when `count` moves:
+
+```rust
+#[component]
+pub fn Derived() -> impl IntoElement {
+    let count = use_signal(0);
+    let label = count.map(|n| match n {
+        0 => String::from("empty"),
+        1 => String::from("one item"),
+        n => format!("{n} items"),
+    });
+
+    view! {
+        <g col gap={8}>
+            <text>"{label}"</text>
+            <g on:click={count.increment}>
+                <text>"add"</text>
+            </g>
+        </g>
+    }
+}
+```
+
+`label` is a `Computed<String>`, and it is just as readable as a signal: in a
+hole, in a prop, or with `.get()` inside another derivation.
+
+## The handle is Copy — pass it, don't clone it
+
+`Signal<T>` is a handle, not the value. Copying it copies the reference, so the
+same signal can be handed to as many closures, props and helpers as you like:
+
+```rust
+fn bump(by: i32, count: Signal<i32>) {
+    count.update(|n| *n += by);
+}
+
+#[component]
+pub fn Copied() -> impl IntoElement {
+    let count = use_signal(0);
+
+    view! {
+        <g col gap={8}>
+            <text>"{count}"</text>
+            <g row gap={8}>
+                <g on:click={move |_| bump(1, count)}>
+                    <text>"+1"</text>
+                </g>
+                <g on:click={move |_| bump(10, count)}>
+                    <text>"+10"</text>
+                </g>
+            </g>
+        </g>
+    }
+}
+```
+
+Two handlers, one signal, no borrow, no clone dance. That is the whole reason
+the handlers in this framework are written as they are: there is no stale
+capture to avoid, because the handle always points at the live value.
+
+## A signal can drive a prop
+
+Text is the easy case. Every prop takes a signal as readily, and the prop is
+re-applied when the value changes:
+
+```rust
+#[component]
+pub fn InProps() -> impl IntoElement {
+    let size = use_signal(48.0);
+
+    view! {
+        <g col gap={8}>
+            <g w={size} h={size} />
+            <g row gap={8}>
+                <g on:click={size.increment}>
+                    <text>"bigger"</text>
+                </g>
+                <g on:click={size.decrement}>
+                    <text>"smaller"</text>
+                </g>
+            </g>
+        </g>
+    }
+}
+```
+
+A layout prop that changes costs a re-measure; a paint prop (`fill`, `opacity`)
+costs a re-encode. Either way it is the element's own prop being written, not a
+render pass over the tree.
+
+## Two signals at once
+
+`combine` derives from two sources and re-derives when either one moves:
+
+```rust
+#[component]
+pub fn Combined() -> impl IntoElement {
+    let width = use_signal(3);
+    let height = use_signal(4);
+    let area = width.combine(height, |w, h| w * h);
+
+    view! {
+        <g col gap={8}>
+            <text>"{width} by {height} is {area}"</text>
+            <g on:click={width.increment}>
+                <text>"wider"</text>
+            </g>
+        </g>
+    }
+}
+```
+
+Chain `.map()` for a third step. Each link is one derivation, recomputed only
+when one of the values it read actually changed.
+
+## Where hooks come in
+
+`use_signal` is a **hook**: it allocates the signal in the component's hook
+scope and recalls it on the next build, which is why it must be called
+unconditionally in the body, before any early return. Every other `use_*` hook
+follows the same rule and composes with the same handles.
+
+Timers hand you state instead of making you schedule it — here the signal is
+written by the clock:
+
+```rust
+#[component]
+pub fn Ticking() -> impl IntoElement {
+    let seconds = use_signal(0);
+    use_interval(1.0, move || seconds.increment());
+
+    view! { <text>"{seconds} seconds"</text> }
+}
+```
+
+An effect is a subscription: it runs on mount and again whenever something it
+read changed, and whatever it returns is its teardown:
+
+```rust
+#[component]
+pub fn Effected() -> impl IntoElement {
+    let count = use_signal(0);
+    let doubled = use_signal(0);
+    use_effect(move || {
+        doubled.set(count.get() * 2);
+        || ()
+    });
+
+    view! {
+        <g col gap={8}>
+            <text>"{count} doubled is {doubled}"</text>
+            <g on:click={count.increment}>
+                <text>"+1"</text>
+            </g>
+        </g>
+    }
+}
+```
+
+And the animation hooks take a signal as their target, giving back another one
+to bind:
+
+```rust
+use riode::reactive::use_transition;
+
+#[component]
+pub fn Gliding() -> impl IntoElement {
+    let x = use_signal(0.0);
+    let glide = use_transition(Transition::spring(Spring::snappy()), x);
+
+    view! {
+        <g col gap={8}>
+            <g transform={Transform::from_translation(glide.get(), 0.0)} />
+            <g on:click={x.increment}>
+                <text>"nudge"</text>
+            </g>
+        </g>
+    }
+}
+```
+
+`x` stays the truth — you keep writing to it — and `glide` is its animated
+present. Interrupt it by writing `x` again; the spring retargets from where it
+is, it does not restart.
+
+One more spelling worth knowing before you need it: a hook that sits inside a
+conditional, after an early return, or in a reordering list should be recalled
+**by key** rather than by call order, which is what the macro form does:
+
+```rust
+let selected = use_signal!("selected", 0);
+```
+
+## The one trap: reading in the body
+
+A body read happens once, at build. That is not a re-render limitation, it is
+what the code says:
+
+```rust
+#[component]
+pub fn Trap() -> impl IntoElement {
+    let count = use_signal(0);
+    // Read once, at build time: a plain value, not a live one.
+    let snapshot = format!("{} items", count.get());
+
+    view! {
+        <g col gap={8}>
+            <text>"{count}"</text>
+            <text>{snapshot}</text>
+            <g on:click={count.increment}>
+                <text>"+1"</text>
+            </g>
+        </g>
+    }
+}
+```
+
+Click `+1`: the first line moves, `snapshot` does not. It is a `String` that was
+computed when the component mounted. Keep the value in a signal, and read it
+where it is *bound* — a hole, a prop, a derivation — not where the body runs.
+
+## Put together
+
+Two signals, a combined total, a derived label, and three handlers. Nothing is
+stored twice, and nothing has to be invalidated by hand:
+
+```rust
+#[component]
+pub fn Basket() -> impl IntoElement {
+    let apples = use_signal(0);
+    let pears = use_signal(0);
+    let total = apples.combine(pears, |a, p| a + p);
+    let label = total.map(|n| match n {
+        0 => String::from("nothing yet"),
+        1 => String::from("one fruit"),
+        n => format!("{n} fruits"),
+    });
+
+    view! {
+        <g col gap={8}>
+            <text>"{label}"</text>
+            <g row gap={8}>
+                <g on:click={apples.increment}>
+                    <text>"apple"</text>
+                </g>
+                <g on:click={pears.increment}>
+                    <text>"pear"</text>
+                </g>
+                <g on:click={move |_| {
+                    apples.set(0);
+                    pears.set(0);
+                }}>
+                    <text>"clear"</text>
+                </g>
+            </g>
+        </g>
+    }
+}
+```
+
+## Where to go next
+
+- [Transitions](/docs/transitions) — a signal as the target of motion.
+- [Hooks](/docs/hooks) — the whole `use_*` family and the recall rules.
+- [Keyed lists](/docs/keyed-for) — signals inside a list, and why identity matters.
+- [Context](/docs/context) — a value many components read without threading it.
+
 </SectionShell>

@@ -18,7 +18,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### The three values
+## The three values
 
 | Written | Behaviour |
 | :--- | :--- |
@@ -26,7 +26,7 @@ pub fn Page() -> impl IntoElement {
 | `wrap="nowrap"` | never break — the whole line is the run's min-content floor |
 | `wrap="balance"` | break at word boundaries, then even the line lengths out |
 
-### Two ways to write it
+## Two ways to write it
 
 `wrap` is the same prop whichever way you spell the value:
 
@@ -41,7 +41,7 @@ pub fn Page() -> impl IntoElement {
 - The **Rust value** (`TextWrap::Wrap`) is for when the wrapping mode is
   computed — chosen per breakpoint or read from a theme.
 
-### Which one for what
+## Which one for what
 
 Body text takes the default. `nowrap` is for the runs that must not fold — a
 label beside a control, a token in a row — and it is also the only way to stop
@@ -52,7 +52,7 @@ squeeze it below one line, and the *row* overflows instead.
 better when the lengths even out. Do not balance a paragraph: the evened
 lengths come from forcing breaks, and a long paragraph gets ragged.
 
-`max_lines={n}` with `overflow="ellipsis"` clamps a wrapped run; see Text
-Layout (§19).
+`max_lines={n}` with `overflow="ellipsis"` clamps a wrapped run; see
+[Text layout](/docs/text-layout).
 
 </SectionShell>

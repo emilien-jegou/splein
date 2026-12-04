@@ -2,13 +2,11 @@
 import Base from "../layouts/Base.astro";
 import Shell from "../layouts/Shell.astro";
 import PageHeader from "../components/PageHeader";
-import TopBar from "../components/TopBar";
 import { SECTIONS, TOPICS } from "../sections";
 ---
 
 <Base title="riode">
   <Shell pathname="/">
-    <TopBar client:load />
     <div class="w-full max-w-[820px] px-12 mx-auto pb-[72px]">
       <PageHeader
         group="Docs"

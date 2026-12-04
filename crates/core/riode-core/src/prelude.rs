@@ -7,7 +7,8 @@ pub use crate::app::{App, AppConfig, AppExtension, FpsLimit, OverlayCaps, Overla
 pub use crate::computed;
 pub use crate::dsl::{
     ApplyGroupProp, Component, Element, ExposedAttribute, FlipHandle, GroupViewProp, IntoElement,
-    LeafBuilder, LeafProps, Provider, use_flip, use_layout, use_ref,
+    LeafBuilder, LeafProps, PortalRef, Provider, use_flip, use_layout, use_portal, use_ref,
+    portal,
 };
 pub use crate::dsl::prop::clamp;
 pub use crate::dsl::{use_motion_config, use_observer, MotionConfig, MOTION_CONFIG};

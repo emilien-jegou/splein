@@ -3,14 +3,15 @@ import SectionShell from "../layout/SectionShell"
 export const code = `use riode::prelude::*;
 
 #[component]
-pub fn CounterButton() -> impl IntoElement {
+pub fn Page() -> impl IntoElement {
     let count = use_signal(0);
 
     view! {
-        <g col gap={8} p={16} rounded={12} fill="#1C1C22"
-           on:click={count.increment}>
-            <text s={13} color="#9CA3AF">"Clicks"</text>
-            <text s={28} weight={700} color="#FFFFFF">{count.map(|n| n.to_string())}</text>
+        <g col gap={8}>
+            <text>"{count} clicks"</text>
+            <g on:click={count.increment}>
+                <text>"Click me"</text>
+            </g>
         </g>
     }
 }`
@@ -20,57 +21,49 @@ pub fn CounterButton() -> impl IntoElement {
   code={code}
 >
 
-`view!` is the whole UI vocabulary. Tags are lowercase (`g`, `text`); props are plain
-Rust expressions, so a `{...}` block can hold anything — a signal handle, a derived
-value, a computation.
+## The shape
+
+`view!` is the whole UI vocabulary. Tags are lowercase (`g`, `text`), children sit
+between them, and props are plain Rust expressions — so a `{…}` block can hold
+anything: a signal handle, a derived value, a computation.
+
+Text children are strings, and `{name}` inside one is a hole filled from the
+identifier in scope. That is the same string you would write in JSX, minus the
+braces around the whole thing.
+
+## What the shape gives you
+
+- **Tags resolve by plain name** — `g` for a container, `text` for a label. No
+  import table to maintain: adding a tag to the schema makes it available
+  everywhere.
+- **Props are typed at compile time.** `w={400}` and `w="fill"` both compile; a
+  typo like `w=fill` (unquoted) is a compile error that names the prop, not a
+  silent runtime default.
+- **A component body runs once per mount.** Local variables are constants; the
+  things that change live in signals, and the parts of the view that read them
+  are what get rewritten.
+
+## A first screen, end to end
+
+The component above is a whole app. Binding it to a window is the last line:
 
 ```rust
-use riode::prelude::*;
-
-#[component]
-pub fn CounterButton() -> impl IntoElement {
-    let count = use_signal(0);
-
-    view! {
-        <g col gap={8} p={16} rounded={12} fill="#1C1C22"
-           on:click={count.increment}>
-            <text s={13} color="#9CA3AF">"Clicks"</text>
-            <text s={28} weight={700} color="#FFFFFF">{count.map(|n| n.to_string())}</text>
-        </g>
-    }
-}
-```
-
-What the shape gives you:
-
-- **Tags resolve by plain name** — `g` for a container, `text` for a label. No import
-  table to maintain; adding a tag to the schema makes it available everywhere.
-- **Props are typed at compile time.** `w={400}` and `w="fill"` both compile; a typo
-  like `w=fill` (unquoted) is a compile error, not a silent runtime default.
-- **A component body runs once per mount.** Local variables are constants; the things
-  that change live in signals, and the view re-runs the parts that read them.
-
-The first-screen skeleton, end to end:
-
-```rust
-#[component]
-pub fn Page() -> impl IntoElement {
-    let count = use_signal(0);
-    view! {
-        <g w="fill" h="fill" col gap={12} p={24} fill="#101014">
-            <text s={20} weight={700} color="#FFFFFF">"Riode"</text>
-            <g row gap={8} align_v="center">
-                <g rounded={10} p={10} fill="#1C1C22" on:click={count.increment}>
-                    <text s={13} color="#E4E4E7">"Click me"</text>
-                </g>
-                <text s={13} color="#9CA3AF">{count.map(|n| format!("{n} clicks"))}</text>
-            </g>
-        </g>
-    }
-}
-
 fn main() {
-    App::config().title("Riode").size(900, 600).run(Page);
+    App::config().title("riode").size(900, 600).run(Page);
 }
 ```
+
+`run` takes the root component's function, not a mounted tree — the engine
+builds the tree, opens the window, and keeps the two in step for as long as the
+app runs. Window size, title, fonts and per-frame extensions are all on the same
+config builder ([App & environment](/docs/app-env)).
+
+## Where the rest of it comes from
+
+`g` and `text` are two of the element tags; `<g>` carries the layout and paint
+props ([Group](/docs/group)), `<text>` carries the type props ([Text](/docs/text)),
+and everything else follows the same rule — a tag, a set of validated props,
+and a builder behind it. Components you write slot in beside them: a function
+returning `impl IntoElement`, called as `<YourThing />`.
+
 </SectionShell>

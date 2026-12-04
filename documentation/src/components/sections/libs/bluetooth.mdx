@@ -5,6 +5,8 @@ hands you the live head — every adapter, every device, and the first adapter
 as the default — published through `GetManagedObjects` and kept current by
 `PropertiesChanged`.
 
+## Example
+
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
@@ -19,9 +21,13 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
+## In React terms
+
 | React mapping | riode |
 | :--- | :--- |
 | `useBluetooth()` context | `use_bluetooth(runtime)` |
+
+## The degrade rule
 
 The head degrades to an inert empty model when no bus or daemon is present —
 nothing blocks the render. Command failures (`connect`, `set_discovering`)

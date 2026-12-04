@@ -36,10 +36,13 @@ through `backlights()` and `leds()` signals.
 feature, `ddc_monitors() -> Vec<DdcMonitor>` and
 `set_ddc_brightness(id, level)` cover external monitors over `/dev/i2c`.
 
-**The degrade rule is the family's: nothing blocks the render.** With no
-readable devices the backend emits `Gone`, the signals empty and
+## The degrade rule
+
+Nothing blocks the render. With no readable devices the backend emits `Gone`, the signals empty and
 `availability()` flips to `false` — silently; only the setters log, a
 `tracing::warn` for an unknown device name.
+
+## What ships
 
 | Crate hook | React |
 | :--- | :--- |

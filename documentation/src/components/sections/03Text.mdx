@@ -20,7 +20,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### The run
+## The run
 
 `<text>` is one run of type. It measures, wraps and paints by itself — it is a
 flex item of its parent, not inline flow.
@@ -38,7 +38,7 @@ flex item of its parent, not inline flow.
 what a run does not state, it does not get. A theme reaches a `<text>` through
 its props (usually a context), never through the tree.
 
-### Two ways to write it
+## Two ways to write it
 
 The string literal is parsed at compile time; the Rust value form is for values
 computed at runtime.
@@ -61,7 +61,7 @@ drops the alpha channel** (`0x80FFFFFF` is not "80% white" — the integer form
 carries no alpha; use the string form or `Color::hex_alpha`).
 
 For the wrapping, clamping and selection props see the next sections.
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

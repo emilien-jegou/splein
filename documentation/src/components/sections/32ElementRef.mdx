@@ -16,7 +16,7 @@ pub fn Measured() -> impl IntoElement {
   code={code}
 >
 
-### Create, bind, read
+## Create, bind, read
 
 ```rust
 #[component]
@@ -43,7 +43,7 @@ the read methods return the frame's published geometry.
 | `child_rects()` | the children's boxes, in child order |
 | `is_bound()` | whether reconciliation has run |
 
-### It is a pull, not a subscription
+## It is a pull, not a subscription
 
 Reading geometry **cannot schedule a frame**: nothing here is reactive, so a
 question cannot dirty a node or feed back into the layout pass that produced the
@@ -56,14 +56,14 @@ again after the element unmounts — never a zero rect, so a delta computed
 against "nothing" cannot animate out of the origin. Sample a ref from a ticker,
 a gesture, or `use_effect_post_layout`, not from build time.
 
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |
 | `use_ref()` + `bind_ref` | `useRef` + `ref` on the element |
 | `rect()` after layout | `getBoundingClientRect()` — but no forced reflow, the frame's geometry is already published |
 
-### Two ways to write it
+## Two ways to write it
 
 The ref is a Rust handle; there is no string spelling. What the tag takes is
 either the `bind_ref` prop or the attribute-position `ref={…}`, which lowers

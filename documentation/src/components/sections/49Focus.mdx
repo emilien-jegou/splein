@@ -1,13 +1,43 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `use riode_input::*;` 
+export const code = `use riode::prelude::*;
+use riode::riode_input::*;
+
+const DIALOG: ScopeId = 1;
+
+#[component]
+pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
+    let input = use_input();
+    let on_ok = {
+        let close = Rc::clone(&on_close);
+        Rc::new(move || close()) as Rc<dyn Fn()>
+    };
+    // One keymap for the app. The action name is what a menu quotes back.
+    let on_escape = {
+        let close = Rc::clone(&on_close);
+        move || close()
+    };
+    input.keymap_mut().bind("Escape", "dismiss", on_escape);
+
+    view! {
+        // The root owns Tab, Shift+Tab, Enter and Space for the whole tree.
+        <g w="fill" h="fill" on_key_handled={input.key_handler()}>
+            <FocusScope input={input.clone()} scope={DIALOG}
+                        trap={true} restore={true} on_dismiss={Rc::clone(&on_close)}>
+                <Focusable input={input.clone()} name="ok" scope={DIALOG} on_activate={on_ok}>
+                    <text s={13}>"OK"</text>
+                </Focusable>
+            </FocusScope>
+        </g>
+    }
+}`
 
 <SectionShell
   description="Focus order, key bindings, and chord handling — the keyboard half of an app, over one controller and one keymap."
   code={code}
 >
 
-### The tab stop
+## The tab stop
 
 `Focusable` wraps a control and registers it in the walk order:
 
@@ -25,7 +55,7 @@ wrapping the control, nearest first, so Tab reveals it), `ring_radius` so the
 ring follows a rounded box, and `scope` — declared rather than inherited,
 because a component builds before its parent.
 
-### Where the keys are handled
+## Where the keys are handled
 
 Not in `Focusable`. The controller's root handler owns Tab, Shift+Tab, Enter and
 Space, which is why `on_key_handled={input.key_handler()}` goes on the root box;
@@ -37,6 +67,36 @@ The ring is themeable: `input.set_theme(FocusTheme { accent, contrast, width, ga
 or `FocusTheme::plain(color)` for a single-colour ring. Focus changes reveal the
 stop through the registered scrollers after layout — one scroll per frame,
 innermost first.
+
+## Scopes: the dialog, the menu, the roving list
+
+`FocusScope` is a **marker**, not a container: it pushes a policy on mount, pops
+it on unmount, and wraps its children in a plain group so it imposes no layout.
+
+```rust
+const DIALOG: ScopeId = 1;
+
+<FocusScope input={input.clone()} scope={DIALOG} trap restore autofocus
+            on_dismiss={close}>
+    <Focusable input={input.clone()} name="ok" scope={DIALOG}>…</Focusable>
+    <Focusable input={input.clone()} name="cancel" scope={DIALOG}>…</Focusable>
+</FocusScope>
+```
+
+| Prop | Meaning |
+| :--- | :--- |
+| `scope` | a `ScopeId` (`u32`); two scopes sharing an id are one scope |
+| `trap` | Tab wraps inside the scope; stops outside it are not visited |
+| `restore` | focus returns to whoever owned it when the scope closes |
+| `autofocus` | focus moves to the scope's first stop when it opens |
+| `opaque` | the scope models an opaque overlay: presses behind it are not the page's |
+| `on_dismiss` | what Escape does; bound as a capture binding, so it wins over the page |
+
+A stop joins a scope by **declaring** it (`scope={DIALOG}`), never by
+inheriting it — a riode component body builds before its parent, so there is no
+ambient scope to read. `Roving` + `input.focus_roving(&roving, &keys, forward)` is
+the third shape: one tab stop for a whole list (a toolbar, a segmented control),
+arrows moving within it.
 
 The one that bites: **moving focus from code is a controller call** —
 `input.focus(&Key::from("save"))`, `focus_next()`, `focus_prev()` — not a prop
@@ -52,16 +112,23 @@ keymap, both ambient per runtime:
   a `when` condition, `allow_repeat`, `capture`, and an optional scope.
 
 ```rust
-// Bind Ctrl+S to a save action, gated on a condition.
-keymap.bind("ctrl+s", || save());
+// Bind Primary+S to a save action, gated on a condition.
+let mut keymap = input.keymap_mut();
+keymap.bind("Primary+S", "save", || save()).when(|| dirty.get());
 ```
 
-Scopes gate whole groups of bindings: a scope id that is not on the stack simply
-matches nothing, so a modal can disable the editor bindings beneath it without
-unbinding anything. Sequences support chords (`ctrl+s`) and multi-press sequences;
-`allow_repeat` controls whether held keys refire, and defaults to off.
+`bind` takes three things, and the middle one is not optional: the chord
+sequence, a `&'static str` action name (what a menu or a tooltip quotes back
+through `chord_for`), and the handler. A sequence is one chord (`"Primary+S"`),
+a modifier-qualified key, or several presses (`"Primary+K Primary+C"`).
 
-### In React terms
+Scopes gate whole groups of bindings: `.in_scope(DIALOG)` on a binding, a scope id
+that is not on the stack simply matches nothing, so a modal can disable the
+editor bindings beneath it without unbinding anything. `allow_repeat` controls
+whether held keys refire, and defaults to off; `capture` makes a binding win
+before anything else sees the key.
+
+## In React terms
 
 | riode | web |
 | :--- | :--- |

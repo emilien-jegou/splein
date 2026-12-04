@@ -19,7 +19,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### Dragging one value: `use_drag_value`
+## Dragging one value: `use_drag_value`
 
 `Drag::start(signal)` tracks the pointer by hand; `use_drag_value` is the
 composed primitive — a value dragged 1:1, released with inertia:
@@ -37,14 +37,14 @@ hands its velocity to the transition in one write, so the spring **coasts from
 wherever the pointer left off**: to the nearest snap point when `snap` is
 non-empty, otherwise along the velocity projection, clamped to `bounds`.
 
-### Reordering lists
+## Reordering lists
 
 `ReorderState` owns the slot geometry: `grab`, `drag`, `release` move a row
 through the slots, `on_reorder` hands you the move so your handler updates the
 array, and the tree reconciles. Rows follow by FLIP — `use_flip` animates the
 layout shift — so there is no separate animation state to keep in sync.
 
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |
@@ -55,7 +55,7 @@ layout shift — so there is no separate animation state to keep in sync.
 The one that bites: **read `drag.value`, not `drag.raw`** — `raw` is the
 gesture's live target; `value` is the transitioned signal your props should
 show.
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

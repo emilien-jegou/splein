@@ -24,7 +24,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### Layout
+## Layout
 
 | Symptom | Cause |
 | :--- | :--- |
@@ -35,22 +35,22 @@ pub fn Page() -> impl IntoElement {
 | `fill` inside a `fit` parent looks wrong | `fill` claims the room and drags the `fit` parent along |
 | aspect ratio did nothing | height must be `fit`, width must be bounded |
 | `gap_x` spaced vertically | `gap_x` is the *physical* horizontal axis, not the flow axis |
-| `align_h="end"` moved things down | it is the **main** axis, not the screen axis |
+| `align_h="end"` moved things down | it never existed — `justify` is the **main** axis, `items` the cross axis |
 | child paints outside the rounded card | nothing clips by default — declare `clip` |
 | absolute pinned to the wrong box | absolute anchors to its **direct parent**, always |
 | animated `x` didn't move siblings | `x`/`y` are translates, not layout |
 
-### Reactivity
+## Reactivity
 
 | Symptom | Cause |
 | :--- | :--- |
 | `{sig.get()}` in a view froze | `{sig.get()}` reads once; `{sig.map(...)}` or the handle stays live |
 | my component's local variable is stale | bodies run once per mount — the changing value lives in a signal |
-| `use_computed` doesn't exist | derive with `.map()`, or `computed(move \|\| ...)` for one-off props |
+| `use_computed` isn't in `riode::prelude` | core has `.map()` and `computed(move \|\| ...)`; the remembered variant lives in `riode-toolkit-util` |
 | `{sig.get()}` froze here but worked there | spliced children freeze; `<text>` content is a prop and stays live |
 | hover styling did nothing | there are no pseudo-classes — the `@hovered` axis or a signal drives it |
 
-### Paint
+## Paint
 
 | Symptom | Cause |
 | :--- | :--- |
@@ -64,7 +64,7 @@ pub fn Page() -> impl IntoElement {
 | an icon looks soft when enlarged | the asset was baked at its declared size — bake at the largest size |
 | an icon silently vanished | a missing asset is a warning plus a magenta block (transparent in release) |
 
-### Input & scrolling
+## Input & scrolling
 
 | Symptom | Cause |
 | :--- | :--- |

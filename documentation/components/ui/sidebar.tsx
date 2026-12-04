@@ -255,11 +255,22 @@ Sidebar.displayName = "Sidebar";
 
 export interface SidebarContentProps extends HTMLAttributes<HTMLDivElement> {
   viewportClassName?: string;
+  /** The scroll-boundary hairlines above and below the list. On by default;
+   *  off where the region is bounded by something that already draws a rule
+   *  (a footer border), which would otherwise double it. */
+  divider?: boolean;
+  /** Which ends of the scroller fade out. `both` keeps the list dissolving
+   *  under a sticky header AND above a footer; `end` fades the bottom only;
+   *  `none` leaves the rows hard-cut. @default "both" */
+  fade?: "both" | "end" | "none";
 }
 
 const SidebarContent = forwardRef<HTMLDivElement, SidebarContentProps>(
-  ({ className, viewportClassName, children, ...props }, ref) => {
+  ({ className, viewportClassName, divider = true, fade = "both", children, ...props }, ref) => {
     const { isMobile } = useSidebar();
+    const fadeClass =
+      fade === "none" ? undefined : fade === "end" ? "scroll-fade-end" : "scroll-fade";
+    const dividerClass = divider ? "scroll-divider" : undefined;
 
     // Inside the mobile sheet, the sheet's flex column owns layout and this
     // region scrolls natively — a nested ScrollArea would double-scroll. The
@@ -268,11 +279,16 @@ const SidebarContent = forwardRef<HTMLDivElement, SidebarContentProps>(
     // region is wrapped the way ScrollArea wraps its viewport on desktop.
     if (isMobile) {
       return (
-        <div className="scroll-divider [--scroll-divider-inset:8px] flex min-h-0 w-full flex-1 flex-col">
+        <div
+          className={cn(
+            "flex min-h-0 w-full flex-1 flex-col",
+            dividerClass && `${dividerClass} [--scroll-divider-inset:8px]`
+          )}
+        >
           <div
             ref={ref}
             data-sidebar="content"
-            className={cn("scroll-fade flex min-h-0 w-full flex-1 flex-col overflow-y-auto", className)}
+            className={cn("flex min-h-0 w-full flex-1 flex-col overflow-y-auto", fadeClass, className)}
             {...props}
           >
             {children}
@@ -286,7 +302,10 @@ const SidebarContent = forwardRef<HTMLDivElement, SidebarContentProps>(
     // instead of truncating, so the viewport's direct child is forced back
     // to a plain shrinkable block.
     return (
-      <ScrollArea className={cn("scroll-divider min-h-0 w-full flex-1", className)} viewportClassName={cn("scroll-fade [&>div]:!block [&>div]:!min-w-0", viewportClassName)}>
+      <ScrollArea
+        className={cn("min-h-0 w-full flex-1", dividerClass, className)}
+        viewportClassName={cn("[&>div]:!block [&>div]:!min-w-0", fadeClass, viewportClassName)}
+      >
         <div ref={ref} data-sidebar="content" className="flex w-full min-w-0 flex-col" {...props}>
           {children}
         </div>

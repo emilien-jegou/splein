@@ -1,7 +1,11 @@
 "use client";
 
+// The card's top bar: sticky inside the scrolling card, translucent while
+// content passes under it, gaining its bottom hairline only once it does —
+// the border exists where content actually overlaps the chrome, not always.
+
 import { useEffect, useRef, useState } from "react";
-import { PanelLeftIcon } from "./icons";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 
 export default function TopBar() {
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -10,9 +14,12 @@ export default function TopBar() {
   useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
+    // The card scrolls, not the document, so the observer needs its root or
+    // the sentinel never leaves the viewport.
+    const root = sentinel.closest<HTMLElement>("[data-scroll-root]") ?? null;
     const observer = new IntersectionObserver(
       ([entry]) => setScrolled(!entry.isIntersecting),
-      { threshold: 0 }
+      { threshold: 0, root }
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
@@ -21,13 +28,14 @@ export default function TopBar() {
   return (
     <>
       <div
-        className={`items-center flex min-h-12 relative z-15 py-2 px-5 gap-2 backdrop-blur-[12px] bg-[#101011D1] mx-px rounded-t-[15px] sticky top-0 transition-[border-color] duration-150 ease-[var(--ease-out)] border-b border-b-solid ${
+        className={`sticky top-0 z-15 mx-px mt-px flex min-h-12 items-center gap-2 rounded-t-[15px] border-b border-b-solid bg-[#101011D1] px-5 py-2 backdrop-blur-[12px] transition-[border-color] duration-150 ease-[var(--ease-out)] ${
           scrolled ? "border-b-[#28282A]" : "border-b-transparent"
         }`}
       >
-        <div className="items-center flex justify-center shrink-0 rounded-lg [box-shadow:#333335_0px_0px_0px_1px_inset] size-[30px] transition-colors duration-100 hover:bg-[#EBEAE60F]">
-          <PanelLeftIcon size={15} className="text-[#B3B2AF]" />
-        </div>
+        <SidebarTrigger
+          size="icon-compact"
+          className="rounded-lg [box-shadow:#333335_0px_0px_0px_1px_inset] hover:bg-hover"
+        />
       </div>
       <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
     </>

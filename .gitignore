@@ -54,6 +54,15 @@
 !docs/
 !docs/**/*
 
+# The docs site (Astro). Everything in it is source except the build output and
+# the dependency tree, which are re-ignored below.
+!documentation/
+!documentation/**/*
+documentation/node_modules/
+documentation/dist/
+documentation/.astro/
+documentation/tsconfig.tsbuildinfo
+
 !plugins/
 !plugins/**/
 !plugins/riode-glass/hyprpm.toml

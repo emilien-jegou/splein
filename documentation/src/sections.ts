@@ -100,9 +100,11 @@ export const TOPICS: { group: string; topics: { slug: string; section: string; b
   {
     group: "Basics",
     topics: [
+      { slug: "view-macro", section: "view-macro", blurb: "Tags, children and props — the whole surface." },
       { slug: "components", section: "components", blurb: "Functions as tags; conditional rendering." },
-      { slug: "signals", section: "signals", blurb: "use_signal; what runs once, what stays live." },
+      { slug: "signals", section: "signals", blurb: "Signals from zero: read, write, derive, hook up." },
       { slug: "control-flow", section: "control-flow", blurb: "if, for, match in the tree." },
+      { slug: "keyed-for", section: "keyed-for", blurb: "Lists whose identity survives a reorder." },
       { slug: "context", section: "context", blurb: "Shared values down the tree." },
       { slug: "hooks", section: "hooks", blurb: "The hook family, one table." },
       { slug: "press-feedback", section: "press-feedback", blurb: "@hovered, @pressed, @focused." },
@@ -119,6 +121,8 @@ export const TOPICS: { group: string; topics: { slug: string; section: string; b
       { slug: "text", section: "text", blurb: "Runs: size, weight, colour." },
       { slug: "text-layout", section: "text-layout", blurb: "Line height, spacing, clamping." },
       { slug: "text-wrap", section: "text-wrap", blurb: "wrap, nowrap, balance." },
+      { slug: "selectable-text", section: "selectable-text", blurb: "Ranges, selection, clipboard." },
+      { slug: "auto-grid", section: "auto-grid", blurb: "Columns that fit themselves." },
       { slug: "fonts", section: "fonts", blurb: "Loading faces, switching, features." },
       { slug: "font-family", section: "font-family", blurb: "font_family, variables, axes." },
       { slug: "fill-stroke-radius", section: "fill-stroke-radius", blurb: "Paint on the shape." },

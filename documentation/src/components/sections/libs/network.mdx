@@ -8,14 +8,18 @@ hand-tracked objects.
 
 The hook (one per crate — verified in `lib.rs`):
 
-- [`use_network(runtime)`]: returns a `Network` head with
+- `use_network(runtime)`: returns a `Network` head with
 `connectivity()`, `wifi_enabled()`, `wifi_devices()`, `wired_devices()`,
 `saved_profiles()`, `last_failure()`, plus `enable_wifi()`, `connect()`,
 `connect_psk()`, `forget()`.
 
+## The degrade rule
+
 The one degrade rule: no system bus, no daemon — the head is inert,
 `availability()` reports it, and the render is never blocked. Degrade is
 silent (it hands the head `FailReason::Unknown`; nothing logs).
+
+## Example
 
 ```rust
 #[component]
@@ -31,6 +35,8 @@ pub fn Page() -> impl IntoElement {
     }
 }
 ```
+
+## In React terms
 
 | React mapping | riode |
 | :--- | :--- |

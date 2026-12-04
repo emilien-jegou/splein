@@ -21,7 +21,7 @@ fn main() {
   code={code}
 >
 
-### The trait, not a tag
+## The trait, not a tag
 
 An extension is a Rust type implementing `AppExtension`, registered on the app —
 it is not a view element:
@@ -39,7 +39,7 @@ impl AppExtension for MyTimers {
 App::config().extension(MyTimers::default()).run(App);
 ```
 
-### The hooks
+## The hooks
 
 | Hook | When | Returns |
 | :--- | :--- | :--- |
@@ -55,7 +55,7 @@ Every hook has a default no-op, so an extension implements only what it needs.
 colour — this is how the engine's own progress bars stay legible on light and
 dark windows.
 
-### Who uses it
+## Who uses it
 
 The engine's own machinery rides the same trait: the hot-reload host, the
 accessibility bridge and the devtools inspector are all `AppExtension`

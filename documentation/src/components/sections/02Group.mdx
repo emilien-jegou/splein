@@ -5,7 +5,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         <g w="fill" h="fill" col gap={16} p={24} fill="#101014">
             // children sit in a COLUMN (col). Default is a row.
-            <g row gap={8} align_v="center">
+            <g row gap={8} items="center">
                 <text s={13} color="#FFFFFF">"Sidebar"</text>
             </g>
             <g w="fill" h="fill" rounded={16} fill="#1C1C22">
@@ -39,7 +39,7 @@ pub fn Page() -> impl IntoElement {
     view! {
         <g w="fill" h="fill" col gap={16} p={24} fill="#101014">
             // children sit in a COLUMN (col). Default is a row.
-            <g row gap={8} align_v="center">
+            <g row gap={8} items="center">
                 <text s={13} color="#FFFFFF">"Sidebar"</text>
             </g>
             <g w="fill" h="fill" rounded={16} fill="#1C1C22">
@@ -55,8 +55,8 @@ page root states `w="fill" h="fill"` to take the window. `"fill"` splits the par
 free space by weight; `grow={2}` doubles a box's share beside a `fill`.
 
 **Nothing is inherited.** Every `<text>` restates its `s`, `weight` and `color`; there
-is no cascade and no stylesheet. Tokens are plain Rust values (see Context, §25).
-### In React terms
+is no cascade and no stylesheet. Tokens are plain Rust values (see [Context](/docs/context)).
+## In React terms
 
 | riode | web |
 | :--- | :--- |
@@ -72,7 +72,7 @@ The one that bites: **there is no inline/block flow.** Every container is a flex
 container; text wrapping still works, but a `<text>` never reflows around a sibling
 the way HTML inline elements do.
 
-### Two ways to write it
+## Two ways to write it
 
 `w` and `h` take a string grammar (`"fill"`, `"fit"`, `"fold"`, a px value, a
 percentage) or a Rust expression — the expression is the dynamic path:

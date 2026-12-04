@@ -26,7 +26,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### Two props, two axes
+## Two props, two axes
 
 `justify` distributes on the **main** axis, `items` aligns on the **cross**
 axis. Their vocabularies are separate enums, and a word that belongs to the
@@ -43,13 +43,13 @@ axes; two tokens are `<cross> <main>`, the CSS `place-content` order. Each word
 is read through its own axis's table, so an axis-mismatched value is refused by
 name.
 
-### The one that bites
+## The one that bites
 
 `between` with one child, or in a `fit` box with no leftover room, is identical
 to `start` — the gap simply becomes 0. And centring a child that fills the main
 axis is a no-op: there is no free space to distribute, so reach for `place` or
 let the content be smaller than the box.
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |

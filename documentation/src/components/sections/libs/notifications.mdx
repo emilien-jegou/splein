@@ -5,6 +5,8 @@ notification daemon, with `use_notification_server(runtime)` handing you the
 live models — incoming notifications, the tracked set, and the verbs to close
 or expire them.
 
+## Example
+
 ```rust
 #[component]
 pub fn Page() -> impl IntoElement {
@@ -20,9 +22,13 @@ pub fn Page() -> impl IntoElement {
 }
 ```
 
+## In React terms
+
 | React mapping | riode |
 | :--- | :--- |
 | `useNotifications()` context | `use_notification_server(runtime)` |
+
+## The degrade rule
 
 The server head degrades to an inert empty model when no daemon backend is
 present — nothing blocks the render, and unread notifications simply stay

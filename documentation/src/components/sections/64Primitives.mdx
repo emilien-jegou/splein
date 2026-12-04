@@ -24,11 +24,11 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### String literals, not Rust
+## String literals, not Rust
 
 The paint vocabulary on `<g>` is string-typed on purpose: `fill`, `shape`, `shadow`,
 `stroke`, `mask`, `transform` all take a CSS-shaped literal. A gradient you can only
-spell `fill={Fill::linear_gradient(90.0, [(0.0, A), (1.0, B)])}` never shows up in a
+spell `fill={Gradient::linear(90.0, [(0.0, A), (1.0, B)])}` never shows up in a
 diff or a search. The literal does.
 
 Each prop has one grammar, one production per keyword:
@@ -47,7 +47,7 @@ These are the `Fill`, `Shadow`, `Stroke`, `Mask`, `Transform` and `Glass` types 
 parsed at runtime** — a typo is a compile error that quotes the prop and the forms it
 accepts, which CSS has never been able to do.
 
-### Two ways to write it
+## Two ways to write it
 
 Every grammar above has a Rust twin, and the two spellings divide the same way
 every prop family does: the literal for statics, the expression for anything
@@ -55,7 +55,7 @@ computed.
 
 ```rust
 <g fill="#336699" />                                        // the string form
-<g fill={Fill::linear_gradient(90.0, [(0.0, 0xFF0000), (0.6, 0x0000FF)])} />
+<g fill={Gradient::linear(90.0, [(0.0, 0xFF0000), (0.6, 0x0000FF)])} />
 <g fill={Color::hex_alpha(0x18181B, 0.8)} />                // the Rust forms
 <g shadow={Shadow::drop((0, 8), 24, "#00000066")} />
 <g stroke={Stroke::new(2.0, Color::WHITE)} />
@@ -70,7 +70,7 @@ computed.
   three bytes and forces alpha to 1 — the `CC` silently drops. For
   translucency write `"#18181bcc"` or `Color::hex_alpha(0x18181B, 0.8)`.
 
-### The slot rule
+## The slot rule
 
 A component that lets its caller paint the box takes a bundle argument —
 `paint: GroupMarkerProps` — and forwards it with `{..paint}`. The same rule inside a
@@ -78,7 +78,7 @@ view: the slot prop (`surface={[…]}`) sets the base chain; named props append 
 **`fill=` on a box that also has a `surface` adds a layer over the material — it is
 not a replacement.**
 
-### The paint order
+## The paint order
 
 Named props apply in `ORDER`, not in source order. Write them in any sequence; the
 result is the same. This table is the order, from `riode-primitives/src/props.rs`:

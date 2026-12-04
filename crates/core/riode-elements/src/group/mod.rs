@@ -133,6 +133,7 @@ pub struct GroupElement {
     conditional_scroll_offset_y: Conditional<f32>,
     conditional_layout: Vec<ConditionalLayoutAction>,
     pub element_ref: Option<ElementRef>,
+    pub portal_ref: Option<riode_core::dsl::PortalRef>,
     /// The axes handle an axis-conditioned view supplied; `None` lets the
     /// element mint its own at `into_def`.
     axes: Option<riode_core::dsl::axis::Axes>,
@@ -871,8 +872,11 @@ impl GroupElement {
         }
         self
     }
-    pub fn bind_ref(mut self, handle: ElementRef) -> Self {
-        self.element_ref = Some(handle);
+    pub fn bind_ref(mut self, handle: impl Into<riode_core::dsl::RefTarget>) -> Self {
+        match handle.into() {
+            riode_core::dsl::RefTarget::Element(element_ref) => self.element_ref = Some(element_ref),
+            riode_core::dsl::RefTarget::Portal(portal_ref) => self.portal_ref = Some(portal_ref),
+        }
         self
     }
     pub fn hit_test(mut self, policy: HitTest) -> Self {
@@ -1016,6 +1020,7 @@ impl GroupElement {
                 Some(bits)
             },
             element_ref: self.element_ref,
+            portal_ref: self.portal_ref,
             bindings,
             child_segments: self.child_segments,
             exposed_attributes: self.exposed_attributes,

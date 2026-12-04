@@ -20,7 +20,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### Layout props (on `<g>`, `<text>`, `<img>`, `<vec>`)
+## Layout props (on `<g>`, `<text>`, `<img>`, `<vec>`)
 
 | Prop | Takes | Default | Page |
 | :--- | :--- | :--- | :--- |
@@ -29,21 +29,32 @@ pub fn Page() -> impl IntoElement {
 | `gap`, `gap_x`, `gap_y` | px number | `0` | Spacing |
 | `p`, `px`, `py`, `pt/pr/pb/pl` | px | `0` | Spacing |
 | `m`, `mx`, `my`, `mt/mr/mb/ml` | px | `0` | Spacing |
-| `align_h` | `"start" "center" "end" "between" "stretch"` (main axis) | `start` | Alignment |
-| `align_v` | same set (cross axis) | `start` | Alignment |
-| `align` | same set, both axes | — | Alignment |
+| `justify` | `"start" "center" "end" "between" "around" "evenly"` (main axis) | `start` | Alignment |
+| `items` | `"start" "center" "end" "stretch"` (cross axis) | `start` | Alignment |
+| `place` | either vocabulary, both axes | — | Alignment |
 | `absolute`, `position` | flag / `flow` `absolute` `fixed` | flow | Positioning |
 | `anchor` | `"center"`, `"top-left"`, … | `top-left` | Positioning |
 | `x`, `y` | px | `0` | Positioning |
 | `z` | integer | `0` | Stacking |
 | `clip`, `clip_x`, `clip_y` | bool | `false` | Stacking |
 | `visible` | bool | `true` | Visible |
-| `min_w`/`max_w`/`min_h`/`max_h` | px | none | Flex in depth |
-| `grow`, `shrink` | weight | `0` / `1` | Flex in depth |
 | `aspect_ratio` | number | — | Sizing |
-| `AutoGrid` | `<AutoGrid width={sig} min_child={180.0} gap={12.0}>` | — | Auto grid |
+| `cols` | a count (`cols={3}`) or `"repeat(auto-fit, 180)"` | — | Auto grid |
+| `content` | the `justify` vocabulary — the *line bands* within the box | — | Auto grid |
+| `flow_wrap` | `"wrap"`, `"nowrap"` | `nowrap` | Flow |
+| `hit_test` | `"auto"`, `"opaque"`, `"passthrough"` (`"none"`) | `auto` | Pointer |
+| `cursor` | `"pointer"`, `"text"`, `"grab"`, `"grabbing"`, `"move"`, `"crosshair"`, `"not_allowed"`, `"wait"`, `"progress"`, `"help"`, `"zoom_in"`, `"zoom_out"`, `"all_scroll"`, `"resize_ew"`, `"resize_ns"`, `"resize_nwse"`, `"resize_nesw"`, `"copy"`, `"default"` | `default` | Pointer |
+| `display` | `"flow"`, `"none"` | `flow` | Visible |
+| `role`, `label`, `tab_index`, `selected`, `disabled` | a11y attributes; `selected` and `disabled` are latched state | — | Accessibility |
 
-### Text props (on `<text>`)
+The four bounds and the flex weights are **builder methods, not props**: a
+hand-built element spells them `.grow(1.0)`, `.shrink(0.0)`, `.min_w(320.0)`,
+`.max_w(600.0)`, `.min_h(…)`, `.max_h(…)` on the `CoreElement` trait. In
+`view!` the same effect has a prop spelling — `w=clamp(280, "fill", 600)` — and
+that is the one to reach for, because it keeps a single size story per axis.
+There is no `AutoGrid` element; auto-grid is the `cols` prop above.
+
+## Text props (on `<text>`)
 
 | Prop | Takes | Default |
 | :--- | :--- | :--- |
@@ -60,7 +71,7 @@ pub fn Page() -> impl IntoElement {
 | `variations` | `Variations::new().weight(…)` | — |
 | `features` | `"smcp, tabular-nums"` | — |
 
-### Paint props (imported from `riode_primitives::props`)
+## Paint props (imported from `riode_primitives::props`)
 
 | Prop | Takes | Page |
 | :--- | :--- | :--- |
@@ -74,7 +85,7 @@ pub fn Page() -> impl IntoElement {
 | `filter` | the CSS filter-function grammar | Effects |
 | `transform` | `Transform::…` list | Transform |
 
-### Handlers & identity (every element)
+## Handlers & identity (every element)
 
 | Prop | Takes |
 | :--- | :--- |
@@ -83,7 +94,7 @@ pub fn Page() -> impl IntoElement {
 | `key` | a stable identity for the reconciler |
 | `bind_ref` | an `ElementRef` handle |
 
-### Two ways to write it
+## Two ways to write it
 
 Every prop in the tables above takes a value in two spellings: a **string
 literal** (parsed at compile time, checked against the grammar) or a **Rust
@@ -93,11 +104,36 @@ statics a designer pastes; the expression is the spelling for anything
 computed. When in doubt, write the literal — the compiler catches a wrong one
 immediately, and the diff stays readable.
 
-### The cost table
+## The cost table
 
 | Changing | Costs |
 | :--- | :--- |
 | paint (`fill`, `transform`, `z`, `surface`) | re-encode only — no reflow |
 | layout (`w`, `h`, `visible`, gaps) | re-measure + re-layout |
 | presence | mount/unmount of the subtree |
+
+## The types behind the props
+
+Sooner or later a prop takes a value rather than a literal, and the value has a
+type you have to name. These are the ones that come up; all are in
+`riode::prelude` unless noted.
+
+| Type | What it is |
+| :--- | :--- |
+| `Color` | `Color::hex(0x336699)` (alpha forced to 1), `Color::hex_alpha(0x18181B, 0.8)`, `Color::WHITE` |
+| `Gradient` / `Paint` / `Fill` | `Gradient::linear(angle, stops)` / `Gradient::radial(radius, center, stops)`; `Paint` is the enum a `fill` prop takes; `Fill::solid(…)` / `Fill::paint(…)` when you want to store one |
+| `Stroke` / `Shadow` / `Shape` / `Mask` | `Stroke::new(width, color)`, `Shadow::drop((0, 8), 24, …)`, `Shape::rounded(r)` / `Shape::squircle(r)` / `Shape::corners(tl, tr, br, bl)` |
+| `Blur` / `ColorMatrix` | the composite stages: `Blur::new(sigma)`, `ColorMatrix::saturate(0.5)` |
+| `Transform` | `from_translation(x, y)`, `from_scale(sx, sy)`, `from_rotation_degrees(deg)`, composed with `.multiply(&other)` |
+| `ImageFit` | `Cover` (default), `CenterCrop`, `Contain`, `Fill`, `None` |
+| `CursorIcon` | what `cursor="…"` lowers to |
+| `Ease` / `Tween` / `Millis` | `Ease::{Linear, InCubic, OutCubic, InOutCubic, OutQuint, InOutQuint, OutExpo, Curve}`; `Tween { duration, ease }`; `300.ms()` through the `Millis` trait |
+| `Spring` / `Transition` | `Spring::{snappy, bouncy, smooth, new(stiffness, damping, mass)}` with `.with_velocity(…)`; `Transition::spring(spring)`, `Transition::ease(duration, ease)`, plus the `snappy()`/`bouncy()`/`smooth()` shortcuts and `.repeat(…).from(…).to(…)` |
+| `PlayState` / `Repeat` / `ControllerHandle` | `Playing`/`Paused`/`Finished`; `Once`/`PingPong`/`Loop`; the handle `use_playback` returns |
+| `MotionConfig` / `MOTION_CONFIG` | the app-wide motion policy and its `Context` |
+| `AsyncValue` / `TaskHandle` | `Loading`/`Ready`/`Failed`, and a task's `cancel()` |
+| `KeyEvent` / `KeyCode` / `PointerButton` / `PointerPhase` / `WheelInfo` / `DragInfo` | what the handlers receive — the `on:*` family's argument types |
+| `TabIndex` / `Roving` / `Chord` / `SelectionTheme` | focus-order position; the one-stop list grouping; a parsed key sequence (`riode-input`) |
+| `AppConfig` / `Primitive` / `PropsWhen` | the app builder; the trait every leaf implements; the conditional-prop table |
+
 </SectionShell>

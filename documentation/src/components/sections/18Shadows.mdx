@@ -14,7 +14,7 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-### The grammar
+## The grammar
 
 `shadow` is the CSS `box-shadow` grammar, lowered at compile time:
 
@@ -30,7 +30,7 @@ pub fn Page() -> impl IntoElement {
 The lengths are logical px. A colour is `#rrggbb[aa]`, or taken from the layer
 below when a layer states only lengths.
 
-### Where it paints
+## Where it paints
 
 `shadow` rides the **underlay** slot, beneath the box; `inset` stays in the same
 pass but flips it inward — the shadow draws inside the shape's edges instead of
@@ -38,13 +38,13 @@ outside them, and its reach never extends past the box. A shadow with no
 offset and a big blur is a glow; a shadow with spread and no offset is the
 outer ring.
 
-### The one that bites
+## The one that bites
 
 A node paints **one shadow colour** — a later layer may carry lengths only; a
 colour or spread on a second layer is a compile error that says so. And like
 every paint, the shadow follows the box's `shape` exactly: a rounded shadow
 means a rounded box, there is no radius mismatch to debug.
-### In React terms
+## In React terms
 
 | riode | web |
 | :--- | :--- |
@@ -55,7 +55,7 @@ means a rounded box, there is no radius mismatch to debug.
 The one that bites: **shadows ride the shape, not the box.** A shadow follows the
 rounded corners exactly — there is no separate border-radius mismatch to debug.
 
-### Two ways to write it
+## Two ways to write it
 
 ```rust
 <g shadow="0 8 24 0 #00000066" />
