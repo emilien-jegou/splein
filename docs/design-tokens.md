@@ -63,9 +63,9 @@ fn App() -> impl IntoElement {
 #[component]
 fn Surface(children: Children) -> impl IntoElement {
     view! {
-        <g fill={THEME.get().map(|t| t.accent)} gap={THEME.get().map(|t| t.gap)}>
+        <row fill={THEME.get().map(|t| t.accent)} gap={THEME.get().map(|t| t.gap)}>
             {children}
-        </g>
+        </row>
     }
 }
 ```
