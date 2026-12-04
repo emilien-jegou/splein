@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { SizeProvider, useSize } from "@/lib/size-context";
 import {
@@ -42,6 +42,15 @@ export default function Sidebar({ pathname }: { pathname: string }) {
 function SidebarContent({ pathname }: { pathname: string }) {
   const { type } = useSize();
   const [closed, setClosed] = useState<Set<string>>(new Set());
+  const [activePath, setActivePath] = useState(pathname);
+  // The island is persisted across view-transition swaps (transition:persist),
+  // so the active item is derived from location on every astro:page-load
+  // instead of relying on a server prop that would go stale.
+  useEffect(() => {
+    const onLoad = () => setActivePath(window.location.pathname);
+    document.addEventListener("astro:page-load", onLoad);
+    return () => document.removeEventListener("astro:page-load", onLoad);
+  }, []);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const toggle = (group: string) => {
@@ -108,7 +117,7 @@ function SidebarContent({ pathname }: { pathname: string }) {
                     <HoverList>
                       {(listHover) => topics.map(({ slug, section }, i) => {
                         const href = `/docs/${slug}`;
-                        const itemActive = pathname === href;
+                        const itemActive = activePath === href;
                         const label = SECTIONS[section]?.title ?? section;
                         return (
                           <NavRow
