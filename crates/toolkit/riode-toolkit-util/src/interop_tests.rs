@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use riode_core::reactive::computed::Computed;
 use riode_core::reactive::task::AsyncValue;
 use riode_core::reactive::ReactiveRuntime;
-use riode_toolkit_common::{ClockSlot, ManualClock, Runtime};
+use riode_toolkit_common::{Clock, ClockSlot, ManualClock, Runtime};
 
 use crate::interop::AsyncLanding;
 
