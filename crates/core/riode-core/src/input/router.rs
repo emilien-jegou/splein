@@ -558,6 +558,14 @@ impl PointerRouter {
                 | KeyCode::Delete
                 | KeyCode::Tab
         );
+        // Typed listeners get first refusal: a subscription on an ancestor is an interceptor for keys
+        // the way an `on_key_handled` attribute is for the element itself. A key is `'static` and
+        // `Clone`, so it needs no special case to travel this channel — `subscribe::<KeyEvent>()` is
+        // the same call as `subscribe::<TaskEvent>()`.
+        let origin = self.focused.filter(|n| arena.is_valid(*n)).unwrap_or(root);
+        if crate::event::dispatch_up(&*arena, origin, key) == Propagation::Stop {
+            return true;
+        }
         let handler_fired = route_to_handlers_first && self.fire_key_chain(arena, key);
         // Document-wide select-all is the page's action, not the focused run's: it answers Ctrl+A
         // wherever the pointer or focus happens to be, which is what a browser does. It used to be

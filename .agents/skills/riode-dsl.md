@@ -310,6 +310,21 @@ typography props are the bare names — `fs` (size), `fw` (weight), `color`, `lh
 
 ---
 
+### Typed events
+
+Anything that is not a built-in event rides the typed channel, and the type is the channel:
+
+```rust
+let board = use_ref();
+let done = board.subscribe::<TaskDone>();   // EventStream<TaskDone>: count(), latest(), epoch(), on(f)
+board.on::<TaskDone>(|e| Propagation::Stop); // intercept: Stop claims it and skips the handler
+child_ref.emit(TaskDone { id: 1 });          // queued, delivered up the parent chain by the frame
+```
+
+`subscribe` observes (always bubbles), `on` intercepts, `emit` sends upward from that element —
+reaching the element and its ancestors, never a sibling. `KeyEvent` is a typed event like any other,
+and the typed walk runs before the handler chain, so an ancestor can claim a key first.
+
 ## 8. Custom Stage Authoring
 
 Developers can define custom shaders without touching core engine internals. Riode supports three stage interfaces: **Material Stages**, **Overlay Stages**, and **Effect Stages**.

@@ -841,6 +841,47 @@ MyThing { fn attach(self, row: GroupElement) -> GroupElement { … } }` and then
 
 `use_gesture()` and `use_flip()` are the two reactive helpers; §11 covers `use_flip`.
 
+### 7.1 Typed events
+
+Every event above is a built-in type with its own attribute. Anything else rides the **typed**
+channel, and the type is the channel — no string name, no registry:
+
+```rust
+#[derive(Clone)]
+struct TaskDone { id: u32 }
+
+let board = use_ref();
+let done = board.subscribe::<TaskDone>();   // EventStream<TaskDone>
+view! {
+    <col bind_ref={board}>…</col>
+}
+```
+
+| Call | Does |
+| :--- | :--- |
+| `subscribe::<T>()` | an `EventStream<T>`: `count()`, `latest()`, `epoch()` (count as a `Signal`), `on(f)` |
+| `on::<T>(f)` | intercepts; `f: Fn(&T) -> Propagation`, `Stop` claims the event |
+| `emit(event)` | emits **up** from this element; returns whether it was queued |
+
+The rules are the tree's:
+
+1. **Up is the parent chain.** Emitted on this element or any descendant → reaches it; a sibling's
+   does not. A subscription describes a subtree, not the page.
+2. **`subscribe` observes, `on` intercepts.** A stream always bubbles; `Stop` ends the walk *and*
+   suppresses the element's own handler for that dispatch.
+3. **`emit` is queued**, delivered by the frame after the dispatch that queued it — so emitting from
+   a handler or a listener is an "after this", never a re-entrant walk. The frame drains up to four
+   rounds of listener-emits before it stops, so a cycle cannot hang it.
+
+**Keys are a typed event too.** `KeyEvent` is `'static` and `Clone`, so `subscribe::<KeyEvent>()` is
+the same call, and the typed walk runs *before* the handler chain: a listener on an ancestor can
+claim a key before any `on_key_handled` reaches it. That is also why a scroller no longer swallows
+keys — see §8.
+
+`ElementRef::emit` on an unbound handle returns `false` and drops the event; an emission whose origin
+unmounted before the drain is dropped too. An event is a fact about a live tree, not a message to
+remember.
+
 There is no `<input>` tag, but text entry is not missing: an **editable `<text>`**
 run takes typing, Enter, Backspace/Delete, IME composition and paste, and reports
 every change through `on_input`. §9.1 is the whole story.

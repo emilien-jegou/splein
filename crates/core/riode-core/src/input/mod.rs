@@ -75,6 +75,8 @@ pub mod text_input;
 mod imports {
     #[cfg(test)]
     pub(super) use crate::dsl::axis::{AxisBits, FOCUSED};
+    #[cfg(test)]
+    pub(super) use crate::event::TypedListeners;
     pub(super) use crate::dsl::element_ref::ElementRef;
     #[cfg(test)]
     pub(super) use crate::foundation::{ClipAxes, IntrinsicSize, Point, ResolvedRect, Transform};

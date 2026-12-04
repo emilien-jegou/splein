@@ -107,6 +107,16 @@ impl FrameScheduler {
         let mut frame_flags = self.check_constraint_change(window_constraints);
         let (react_flags, drain_passes) = self.drain_reactive_mutations();
         frame_flags |= react_flags;
+        // Typed events emitted by handlers deliver here, once the arena is free, and the reactive
+        // drain that follows picks up whatever the listeners wrote: an emission is a write, not a
+        // frame of its own. The loop is bounded because a listener may emit — four rounds is far
+        // past any honest chain, and the cap keeps a cycle from becoming a hang.
+        for _ in 0..4 {
+            if !crate::event::drain(&self.arena) {
+                break;
+            }
+            frame_flags |= self.drain_reactive_mutations().0;
+        }
         // Portals reconcile after the reactive drain: builders and signal
         // writes have settled, so each portal's content list is final. A
         // mount's builders may write signals, so the reactive drain re-runs

@@ -12,7 +12,7 @@ pub fn Measured() -> impl IntoElement {
 }`
 
 <SectionShell
-  description="A ref reads a mounted box's resolved rect: measuring what layout actually did."
+  description="A ref reads a mounted box's resolved rect, and it is the event surface: subscribe to, intercept and emit events of any type you declare."
   code={code}
 >
 
@@ -79,4 +79,60 @@ view! {
 For components, the handle rides the position-props bundle: `<Panel
 props={GroupPositionProps { .. }} bind_ref={r}>` — the bundle forwards it to
 the box it wraps.
+
+## Events, typed
+
+The same handle is the event surface: a ref can listen for, intercept and emit
+events of **any type you declare**. There is no string name and no registry to
+register in — the type is the channel.
+
+```rust
+#[derive(Clone)]
+struct TaskDone {
+    id: u32,
+}
+
+#[component]
+pub fn Board() -> impl IntoElement {
+    let board = use_ref();
+    let done = board.subscribe::<TaskDone>();   // EventStream<TaskDone>
+
+    let label = done.count();                   // a signal: how many arrived
+    let last = done.latest();                   // a signal: the last payload
+
+    view! {
+        <col bind_ref={board}>
+            <TaskCard id={1} />
+            <text fs={13}>{format!("{label} done")}</text>
+        </col>
+    }
+}
+```
+
+| Call | Does |
+| :--- | :--- |
+| `subscribe::<T>()` | returns an `EventStream<T>`: `count()`, `latest()`, `epoch()` (the count as a signal) and `on(f)` |
+| `on::<T>(f)` | intercepts; `f` returns `Propagation`, and `Stop` claims the event |
+| `emit(event)` | sends an event **up** from this element; returns whether it was queued |
+
+Three rules, all of them consequences of the tree:
+
+1. **Up means the parent chain.** An event emitted on this element, or on any
+   descendant, reaches this listener; a sibling's never does. A subscription is a
+   statement about a subtree, not a global hook.
+2. **`subscribe` observes, `on` intercepts.** A stream always answers `Bubble`,
+   so it cannot swallow an event another part of the page needs. `Stop` from an
+   `on` listener ends the walk — and, for the built-in events, the element's own
+   handler does not run either.
+3. **`emit` is queued.** It is delivered by the frame, after the dispatch that
+   queued it, so an emit from inside a handler or a listener is an "after this",
+   never a re-entrant walk.
+
+Keyboard events travel the same channel, with no special case: `KeyEvent` is
+`'static`, so `subscribe::<KeyEvent>()` on an ancestor is exactly the call above
+— and `emit(key)` works too, when a widget has to re-state a key it consumed.
+
+The stream is signals, not a callback you must cancel: it lives as long as the
+scope that made it, like every other signal here. Depend on `epoch()` from an
+effect or a `Computed`; depend on `latest()` when only a new payload matters.
 </SectionShell>

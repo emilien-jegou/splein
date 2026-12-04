@@ -88,9 +88,13 @@ impl HasCoreProps for GroupDef {
 
 impl GroupDef {
     /// Attaches the element and portal handles to the node, once its id exists.
-    fn bind_handles(&self, id: NodeId) {
+    ///
+    /// The element handle also hands its typed listener registry to the node: a subscription is a
+    /// statement about where an element is, so it travels with the bind that says where that is.
+    fn bind_handles(&self, arena: &mut TreeArena, id: NodeId) {
         if let Some(handle) = &self.element_ref {
             handle.bind(id);
+            arena.get_mut(id).state.input.typed = handle.listeners().clone();
         }
         if let Some(handle) = &self.portal_ref {
             handle.bind(id);
@@ -226,7 +230,7 @@ impl GroupDef {
 
         self.apply_style(node);
 
-        self.bind_handles(id);
+        self.bind_handles(arena, id);
 
         arena.mark_dirty(
             id,

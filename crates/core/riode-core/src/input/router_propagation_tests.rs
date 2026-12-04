@@ -142,3 +142,43 @@ fn a_key_that_is_consumed_ends_the_walk() {
     assert_eq!(*root_hits.borrow(), 0, "a scrolled key does not also reach the app layer");
     assert!(handled);
 }
+
+#[test]
+fn a_typed_listener_claims_a_key_before_the_handler_chain() {
+    // The typed walk runs first, which is what makes a subscription an interceptor rather than an
+    // eavesdropper: an ancestor can take a key before any `on_key_handled` on the focus path sees it.
+    let (mut arena, root, inner) = nested_boxes();
+    let inner_hits = Rc::new(RefCell::new(0));
+    install_key(&mut arena, inner, Propagation::Stop, Rc::clone(&inner_hits));
+    let listeners = TypedListeners::default();
+    listeners.on::<KeyEvent>(|_| Propagation::Stop);
+    arena.get_mut(root).state.input.typed = listeners;
+
+    let mut router = PointerRouter::new();
+    router.set_focus(&mut arena, Some(inner));
+    let handled = router.dispatch_key(&mut arena, root, &press(KeyCode::Down));
+
+    assert!(handled, "a claimed key is handled");
+    assert_eq!(
+        *inner_hits.borrow(),
+        0,
+        "the typed listener on the ancestor ran first and claimed it"
+    );
+}
+
+#[test]
+fn a_bubbling_typed_listener_leaves_the_key_to_the_handler() {
+    let (mut arena, root, inner) = nested_boxes();
+    let inner_hits = Rc::new(RefCell::new(0));
+    install_key(&mut arena, inner, Propagation::Stop, Rc::clone(&inner_hits));
+    let listeners = TypedListeners::default();
+    listeners.on::<KeyEvent>(|_| Propagation::Bubble);
+    arena.get_mut(root).state.input.typed = listeners;
+
+    let mut router = PointerRouter::new();
+    router.set_focus(&mut arena, Some(inner));
+    let handled = router.dispatch_key(&mut arena, root, &press(KeyCode::Down));
+
+    assert!(handled);
+    assert_eq!(*inner_hits.borrow(), 1, "observing is not claiming");
+}

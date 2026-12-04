@@ -12,6 +12,7 @@ pub use crate::dsl::{
 };
 pub use crate::dsl::prop::clamp;
 pub use crate::dsl::{use_motion_config, use_observer, MotionConfig, MOTION_CONFIG};
+pub use crate::event::EventStream;
 pub use crate::foundation::content::ImageFit;
 pub use crate::foundation::*;
 pub use crate::hot_reload::*;

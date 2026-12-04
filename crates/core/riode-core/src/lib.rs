@@ -5,6 +5,7 @@ pub mod anim;
 pub mod app;
 pub mod dev;
 pub mod dsl;
+pub mod event;
 pub mod foundation;
 pub mod hot_reload;
 pub mod input;

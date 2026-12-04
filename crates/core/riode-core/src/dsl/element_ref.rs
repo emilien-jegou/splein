@@ -3,8 +3,10 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use crate::event::{EventStream, TypedListeners};
 use crate::foundation::snapshot::GeometrySnapshot;
 use crate::foundation::{Point, ResolvedRect};
+use crate::input::handlers::Propagation;
 use crate::reactive::ReactiveRuntime;
 use crate::tree::NodeId;
 
@@ -37,6 +39,11 @@ pub struct ElementRef {
     /// Kept so the handle can register its interest at bind time, which it can only do through
     /// the runtime that owns the table.
     runtime: Rc<RefCell<ReactiveRuntime>>,
+    /// The typed events this element listens for, shared with its node at bind time.
+    ///
+    /// Created with the handle rather than at bind, so a subscription made before the element exists
+    /// (the normal case — a body runs once, before reconciliation) is waiting for it.
+    listeners: TypedListeners,
 }
 
 impl ElementRef {
@@ -48,6 +55,7 @@ impl ElementRef {
             node: Rc::new(Cell::new(None)),
             snapshot,
             runtime,
+            listeners: TypedListeners::default(),
         }
     }
 
@@ -114,4 +122,62 @@ impl ElementRef {
             .with_children(node.packed(), |children| children.to_vec())
             .unwrap_or_default()
     }
+
+    /// The typed listeners this element carries. Read by reconciliation, not by client code.
+    pub(crate) fn listeners(&self) -> &TypedListeners {
+        &self.listeners
+    }
+
+    /// Subscribes to `T` events bubbling through this element, as a stream.
+    ///
+    /// "Through" is the tree's parent chain: an event emitted on this element or on any descendant
+    /// reaches this listener, and one emitted on a sibling never does. The stream observes — it
+    /// always bubbles — so a subscriber cannot swallow an event another part of the page needs;
+    /// [`ElementRef::on`] is the interceptor.
+    ///
+    /// ```ignore
+    /// let tasks = use_ref();
+    /// let stream = tasks.subscribe::<TaskEvent>();
+    /// // read it like any other signal pair:
+    /// let count = stream.count();
+    /// let last = stream.latest();
+    /// ```
+    pub fn subscribe<T: Clone + 'static>(&self) -> EventStream<T> {
+        let stream = EventStream::new(Rc::clone(&self.runtime));
+        let sink = stream.clone();
+        self.listeners.on(move |event: &T| {
+            sink.push(event);
+            Propagation::Bubble
+        });
+        stream
+    }
+
+    /// Intercepts `T` events bubbling through this element.
+    ///
+    /// Returning [`Propagation::Stop`] claims the event: no further ancestor sees it, and — for the
+    /// built-in events — the element's own handler does not run either. That is the same contract the
+    /// `on_*_handled` attributes keep, one layer up.
+    pub fn on<T: 'static>(&self, listener: impl Fn(&T) -> Propagation + 'static) {
+        self.listeners.on(listener);
+    }
+
+    /// Emits `event` from this element, upward.
+    ///
+    /// Queued, not delivered on the spot: an emit usually happens inside a handler, while the arena is
+    /// borrowed for the length of that dispatch. The frame drains the queue once the arena is free, so
+    /// an emit from inside a listener is an "after this", never a re-entrant walk.
+    ///
+    /// Returns whether it was queued: an unbound handle has nowhere to emit from, and dropping the
+    /// event is more honest than replaying it against wherever the handle lands later.
+    pub fn emit<T: 'static>(&self, event: T) -> bool {
+        let Some(node) = self.node.get() else {
+            return false;
+        };
+        crate::event::emit_from(node, event);
+        true
+    }
 }
+
+#[cfg(test)]
+#[path = "element_ref_tests.rs"]
+mod element_ref_tests;

@@ -259,6 +259,7 @@ impl ElementNode for SurfaceElement {
         }
         if let Some(element_ref) = &p.element_ref {
             element_ref.bind(id);
+            arena.get_mut(id).state.input.typed = element_ref.listeners().clone();
         }
         if let Some(portal_ref) = &p.portal_ref {
             portal_ref.bind(id);

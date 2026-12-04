@@ -96,6 +96,11 @@ pub struct InputState {
     /// The axes handle this node's element declared, with the resolved bits
     /// the router writes. `None` for nodes whose element declares no axes.
     pub axes: Option<crate::dsl::axis::AxisBits>,
+    /// Typed event listeners this node carries, shared with the handle that declared them.
+    ///
+    /// Filled from an `ElementRef` at bind time and left alone by reconciliation: the `Rc` inside is
+    /// the ref's, so re-installing it per rebuild re-installs the *same* listeners rather than a copy.
+    pub typed: crate::event::TypedListeners,
 }
 
 /// Retained paint output: owned by the scene domain.
