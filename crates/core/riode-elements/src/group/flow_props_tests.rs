@@ -2,7 +2,7 @@
 // in authored order against a spread, and it leaves the tag's own axis alone.
 
 use super::{flow_props, row};
-use riode_core::foundation::{Alignment, Direction, Distribution};
+use riode_core::foundation::{Alignment, Direction, Distribution, FlowWrap, Gap, GridCols};
 use riode_elements_macros::view;
 
 /// The bundle's whole job: the words a `<g>` refuses are here, applied in write order.
@@ -51,4 +51,42 @@ fn the_literal_form_matches_the_builder_form() {
     let b = built.apply_to(row::build()).into_def();
     assert_eq!(a.layout.gap.main_px(), b.layout.gap.main_px());
     assert_eq!(a.layout.alignment, b.layout.alignment);
+}
+
+/// The flow vocabulary's **string** spellings, each written once.
+///
+/// The schema flags these props `LITERAL`, which means a string value is routed to
+/// `group::syntax::<name>` at macro time. `cols` and `content` were flagged that way with no
+/// module behind them, so the documented spelling did not compile — this test is the compile
+/// that keeps the flag honest for the whole category.
+#[test]
+fn every_flow_prop_accepts_its_string_spelling() {
+    let layout = view! {
+        <row
+            gap="8 16"
+            gap_x="8"
+            gap_y="6"
+            justify="between"
+            items="center"
+            content="between"
+            cols="repeat(auto-fit, 180)"
+            flow_wrap="wrap"
+        >
+            "x"
+        </row>
+    }
+    .into_def()
+    .layout;
+    assert_eq!(layout.gap, Gap::Split { main: 8.0, cross: 16.0 }, "the documented pair");
+    assert_eq!(layout.cols, Some(GridCols::Fit { min: 180.0 }));
+    assert_eq!(layout.content, Some(Distribution::SpaceBetween));
+    assert_eq!(layout.distribution, Distribution::SpaceBetween);
+    assert_eq!(layout.alignment, Alignment::Center);
+    assert_eq!(layout.flow_wrap, FlowWrap::Wrap);
+
+    // `place` is the both-axes shorthand, so it gets its own box: written beside `justify` it
+    // would simply win, which is a different assertion.
+    let placed = view! { <row place="center">"x"</row> }.into_def().layout;
+    assert_eq!(placed.distribution, Distribution::Center);
+    assert_eq!(placed.alignment, Alignment::Center);
 }
