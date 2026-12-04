@@ -211,50 +211,55 @@ impl PointerRouter {
             }
             TrackerChange::Moved => {
                 handled |= self.update_hover(arena, event.position);
-                for hit in &self.chain {
-                    let (fired, stopped) = fire(&*arena, hit.id, |h| h.fire_pointer_move(event));
-                    handled |= fired;
-                    if stopped {
-                        break;
+                let origin = self.chain.first().map(|hit| hit.id);
+                if self.typed_claims(&*arena, origin, event) {
+                    handled = true;
+                } else {
+                    for hit in &self.chain {
+                        let (fired, stopped) = fire(&*arena, hit.id, |h| h.fire_pointer_move(event));
+                        handled |= fired;
+                        if stopped {
+                            break;
+                        }
                     }
                 }
                 if self.tracker.is_dragging() {
-                    handled |= self.deliver_to(
+                    handled |= self.drag_event(
                         &*arena,
                         captured,
-                        |h, info| h.drag_step.as_ref().map(|f| f(info)),
                         DeliverState {
                             position: event.position,
                             held: true,
                         },
+                        |h, info| h.drag_step.as_ref().map(|f| f(info)),
                     );
                     self.extend_active_selection(arena, event.position);
                 }
             }
             TrackerChange::DragStarted => {
                 self.start_selection_drag(arena);
-                handled |= self.deliver_to(
+                handled |= self.drag_event(
                     &*arena,
                     captured,
-                    |h, info| h.drag_start.as_ref().map(|f| f(info)),
                     DeliverState {
                         position: event.position,
                         held: true,
                     },
+                    |h, drag| h.drag_start.as_ref().map(|f| f(drag)),
                 );
                 // A selected editable band becomes a text drag only after the tracker
                 // crosses its threshold; a plain click leaves collapse pending for release.
                 self.extend_active_selection(arena, event.position);
             }
             TrackerChange::Dragged => {
-                handled |= self.deliver_to(
+                handled |= self.drag_event(
                     &*arena,
                     captured,
-                    |h, info| h.drag_step.as_ref().map(|f| f(info)),
                     DeliverState {
                         position: event.position,
                         held: true,
                     },
+                    |h, drag| h.drag_step.as_ref().map(|f| f(drag)),
                 );
                 self.extend_active_selection(arena, event.position);
             }
@@ -263,14 +268,14 @@ impl PointerRouter {
             }
             TrackerChange::DragEnded => {
                 let position = event.position;
-                handled |= self.deliver_to(
+                handled |= self.drag_event(
                     &*arena,
                     captured,
-                    |h, info| h.drag_end.as_ref().map(|f| f(info)),
                     DeliverState {
                         position,
                         held: false,
                     },
+                    |h, drag| h.drag_end.as_ref().map(|f| f(drag)),
                 );
                 self.press_chain.clear();
                 self.pending_collapse = None;
@@ -307,6 +312,9 @@ impl PointerRouter {
         info: &WheelInfo,
     ) -> bool {
         let chain = hit_chain(&*arena, root, info.position);
+        if self.typed_claims(&*arena, chain.first().map(|hit| hit.id), info) {
+            return true;
+        }
         for hit in &chain {
             if !arena.is_valid(hit.id) {
                 continue;
@@ -357,6 +365,44 @@ impl PointerRouter {
             id = arena.parent(n);
         }
         false
+    }
+
+    /// Runs the typed walk for one event before any handler slot sees it.
+    ///
+    /// One walk, from the event's own origin. The typed channel rides the same parent chain the slots
+    /// walk, so firing typed listeners per node would deliver an ancestor's event once per descendant
+    /// that happened to be in the chain; one walk is the same bubble, said once. `true` means a
+    /// listener claimed it: the event is handled and no slot runs.
+    fn typed_claims<T: 'static>(
+        &self,
+        arena: &TreeArena,
+        origin: Option<NodeId>,
+        event: &T,
+    ) -> bool {
+        let Some(origin) = origin else {
+            return false;
+        };
+        crate::event::dispatch_up(arena, origin, event) == Propagation::Stop
+    }
+
+    /// Offers one drag event on the typed channel, then to its handler slot.
+    ///
+    /// All four drag dispatches are the same shape — build the info, let a typed listener claim it,
+    /// otherwise hand it to the slot the phase names — so the shape is written once and the caller
+    /// picks the slot. `held` is the one thing the info itself has to know: an ended drag reports no
+    /// buttons, which is what tells a listener the gesture is over.
+    fn drag_event(
+        &mut self,
+        arena: &TreeArena,
+        captured: Option<NodeId>,
+        state: DeliverState,
+        invoke: fn(&crate::input::handlers::HandlerSet, &crate::input::event::DragInfo) -> Option<Propagation>,
+    ) -> bool {
+        let info = self.tracker.drag_info(state.position, state.held);
+        if self.typed_claims(arena, captured, &info) {
+            return true;
+        }
+        self.deliver_to(arena, captured, invoke, state)
     }
 
     fn handle_press(&mut self, arena: &mut TreeArena, event: &PointerEvent) -> bool {
@@ -414,7 +460,11 @@ impl PointerRouter {
                 .get()
                 .is_some_and(|handlers| handlers.pointer_down.is_some())
         });
-        if has_pointer_down {
+        if self.typed_claims(&*arena, Some(target), event) {
+            // A listener claimed the press: no `on_pointer_down` runs, but focus and the selection
+            // ladder still do — a prevented-down widget is still clickable, as in the DOM.
+            handled = true;
+        } else if has_pointer_down {
             for &id in &self.press_chain {
                 let (fired, stopped) = fire(&*arena, id, |h| h.fire_pointer_down(event));
                 handled |= fired;
@@ -431,13 +481,26 @@ impl PointerRouter {
 
     fn handle_release(&mut self, arena: &mut TreeArena, event: &PointerEvent, click: u32) -> bool {
         let mut handled = false;
+        let origin = self.press_chain.first().copied();
+        let released = self.typed_claims(&*arena, origin, event);
+        handled |= released;
+        let click_info = ClickInfo {
+            position: event.position,
+            click_count: click,
+        };
+        let clicked = click > 0 && self.typed_claims(&*arena, origin, &click_info);
+        handled |= clicked;
         for &id in self.press_chain.iter() {
-            let (fired_up, stopped_up) = fire(&*arena, id, |h| h.fire_pointer_up(event));
+            let (fired_up, stopped_up) = if released {
+                (false, true)
+            } else {
+                fire(&*arena, id, |h| h.fire_pointer_up(event))
+            };
             handled |= fired_up;
             if stopped_up {
                 break;
             }
-            if click > 0 && self.chain.iter().any(|hit| hit.id == id) {
+            if click > 0 && self.chain.iter().any(|hit| hit.id == id) && !clicked {
                 let info = ClickInfo {
                     position: event.position,
                     click_count: click,
@@ -525,6 +588,10 @@ impl PointerRouter {
         }
         if let Some(entering) = next {
             let info = HoverInfo { position };
+            // Hover rides the typed channel too, so a tooltip or a hover-driven animation can listen
+            // without declaring an `on_pointer_enter` slot it does not otherwise want.
+            handled |= super::super::event::dispatch_up(arena, entering, &info)
+                == Propagation::Stop;
             handled |= fire(arena, entering, |h| h.fire_pointer_enter(&info)).0;
             handled |= write_axis_bit(arena, entering, AxisTarget::Hovered, true);
         }
@@ -684,6 +751,11 @@ fn hovers(arena: &TreeArena, id: NodeId) -> bool {
 
 fn absorbs(arena: &TreeArena, id: NodeId) -> bool {
     !arena.get(id).state.input.handlers.is_empty()
+        // A typed listener is a listener: `ref.subscribe::<ClickInfo>()` names this node as the
+        // place its events belong, so the node is a target even with no handler slot filled. The
+        // alternative — subscribers only hearing events something else made the node a target for
+        // — is why a ref on a plain leaf felt dead.
+        || !arena.get(id).state.input.typed.is_empty()
         || arena.get(id).style.hit_test == HitTest::Opaque
         || selectable(arena, id)
         || arena

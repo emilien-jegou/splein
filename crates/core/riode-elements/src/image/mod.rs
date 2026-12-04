@@ -123,6 +123,11 @@ impl ImageElement {
         self.source = Some(source);
         self
     }
+    /// Binds a `ref={...}` handle to this image leaf: its rect, and its typed event channel.
+    pub fn bind_ref(mut self, handle: impl Into<riode_core::dsl::RefTarget>) -> Self {
+        self.props.set_ref(handle);
+        self
+    }
 
     pub fn into_leaf(mut self) -> riode_core::dsl::leaf_def::LeafDef {
         if let Some(source) = &self.source {

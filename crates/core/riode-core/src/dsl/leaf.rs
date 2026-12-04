@@ -37,6 +37,13 @@ pub struct LeafProps {
     /// Closures this leaf's node responds to (`<text on:click>`), installed
     /// at reconcile the way a group's handler set is.
     pub handlers: crate::input::HandlerSet,
+    /// The geometry handle `ref={...}` binds to this leaf.
+    ///
+    /// A leaf is a node like any other, so a ref bound here reads its rect and
+    /// — through the same `bind` call a group makes — subscribes to the typed
+    /// events routed to it. Without this field a leaf ref bound happily and
+    /// then received nothing, because nothing installed its listener table.
+    pub element_ref: Option<super::element_ref::ElementRef>,
 }
 
 impl Default for LeafProps {
@@ -61,6 +68,20 @@ impl Default for LeafProps {
             clip: false,
             paint: LayerPaint::default(),
             handlers: Default::default(),
+            element_ref: None,
+        }
+    }
+}
+
+impl LeafProps {
+    /// Binds a `ref={...}` handle to this leaf.
+    ///
+    /// A portal anchor is ignored: a leaf mounts no children, so there is nothing for one to land
+    /// in. Every leaf builder — `<text>`, `<img>`, `<svg>`, `<vec>` — routes here, so the rule is
+    /// stated once rather than four times.
+    pub fn set_ref(&mut self, handle: impl Into<super::ref_target::RefTarget>) {
+        if let super::ref_target::RefTarget::Element(handle) = handle.into() {
+            self.element_ref = Some(handle);
         }
     }
 }
@@ -180,6 +201,16 @@ pub trait LeafBuilder: HasCoreProps + Sized {
         let leaf = self.leaf();
         leaf.has_layer |= !paint.is_empty();
         leaf.paint = paint;
+        self
+    }
+
+    /// Binds a geometry handle to this leaf, the way `ref={...}` binds one to a group.
+    ///
+    /// Both halves of the handle need the node id: the rect read, and the typed
+    /// listener table that `ref.subscribe::<T>()` registers into. A portal anchor
+    /// has no meaning on a leaf — a leaf mounts no children — so it is ignored.
+    fn bind_ref(mut self, handle: impl Into<super::ref_target::RefTarget>) -> Self {
+        self.leaf().set_ref(handle);
         self
     }
 }

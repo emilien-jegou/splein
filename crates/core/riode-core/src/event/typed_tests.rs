@@ -125,6 +125,23 @@ fn a_sibling_branch_does_not_hear_it() {
 }
 
 #[test]
+fn the_payload_arrives_intact() {
+    let (mut arena, _, _, leaf, _) = chain();
+    let seen = Rc::new(std::cell::RefCell::new(String::new()));
+    install(&mut arena, leaf).on::<TaskEvent>({
+        let seen = Rc::clone(&seen);
+        move |e| {
+            *seen.borrow_mut() = e.name.to_owned();
+            Propagation::Bubble
+        }
+    });
+
+    dispatch_up(&arena, leaf, &TaskEvent { name: "build" });
+
+    assert_eq!(*seen.borrow(), "build", "the listener reads the event, not a copy of its type");
+}
+
+#[test]
 fn a_listener_on_the_origin_hears_it_first() {
     let (mut arena, _, _, leaf, _) = chain();
     let order = Rc::new(std::cell::RefCell::new(Vec::new()));

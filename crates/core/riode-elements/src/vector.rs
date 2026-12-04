@@ -175,6 +175,12 @@ impl VectorElement {
             stroke: self.stroke,
         }
     }
+
+    /// Binds a `ref={...}` handle to this path leaf: its rect, and its typed event channel.
+    pub fn bind_ref(mut self, handle: impl Into<riode_core::dsl::RefTarget>) -> Self {
+        self.props.set_ref(handle);
+        self
+    }
 }
 
 #[cfg(test)]

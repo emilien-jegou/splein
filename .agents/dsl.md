@@ -878,6 +878,30 @@ the same call, and the typed walk runs *before* the handler chain: a listener on
 claim a key before any `on_key_handled` reaches it. That is also why a scroller no longer swallows
 keys — see §8.
 
+**Every event rides the channel, not just keys and customs.** The typed walk runs first on each
+dispatch, and only what it leaves unconsumed reaches the handler slots:
+
+| Dispatch | Typed event offered | Slot it pre-empts with `Stop` |
+| :--- | :--- | :--- |
+| press | `PointerEvent` (`PointerPhase::Down`) | `on:pointer_down` |
+| release | `PointerEvent` (`Up`), then `ClickInfo` | `on:pointer_up`, `on:click` |
+| move | `PointerEvent` (`Move`) | `on:pointer_move` |
+| drag | `DragInfo` — started / step / ended | `on:drag_start`, `on:drag_step`, `on:drag_end` |
+| wheel | `WheelInfo` (with `ScrollPhase`) | the viewport's wheel handling |
+| hover | `HoverInfo` on the node entered | `on:pointer_enter` / `on:pointer_leave` |
+| key | `KeyEvent` | `on_key_handled` |
+
+There is no separate `MouseDown`/`MouseUp` type: mousedown *is* `PointerEvent` with phase `Down`,
+which is why `subscribe::<PointerEvent>()` sees the whole press-drag-release run and a listener filters
+on `phase`. A press is `pointer_down` + `pointer_up` + `pointer_move` in one type, the way the platform
+reports it.
+
+**A subscription is enough to be a target.** A node with typed listeners installed absorbs the pointer
+even with no handler slot filled, so `ref.subscribe::<ClickInfo>()` works on any box — including a
+leaf. `ref=` binds leaves and containers alike: `bind_ref` installs the node id *and* the listener
+table, and `<text ref={r}>`, `<img ref={r}>`, `<svg ref={r}>` and `<vec ref={r}>` all take the same
+attribute as `<g>`.
+
 `ElementRef::emit` on an unbound handle returns `false` and drops the event; an emission whose origin
 unmounted before the drain is dropped too. An event is a fact about a live tree, not a message to
 remember.

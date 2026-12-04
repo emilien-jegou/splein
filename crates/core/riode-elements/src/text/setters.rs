@@ -207,3 +207,11 @@ impl TextElement {
         self
     }
 }
+
+impl TextElement {
+    /// Binds a `ref={...}` handle to this text node: its rect, and its typed event channel.
+    pub fn bind_ref(mut self, handle: impl Into<riode_core::dsl::RefTarget>) -> Self {
+        self.props.set_ref(handle);
+        self
+    }
+}

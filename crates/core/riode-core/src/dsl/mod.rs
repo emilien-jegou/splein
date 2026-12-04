@@ -108,5 +108,9 @@ mod axis_tests;
 mod observer_tests;
 
 #[cfg(test)]
+#[path = "leaf_ref_tests.rs"]
+mod leaf_ref_tests;
+
+#[cfg(test)]
 #[path = "portal_ref_tests.rs"]
 mod portal_ref_tests;

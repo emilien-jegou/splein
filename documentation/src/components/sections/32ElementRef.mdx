@@ -76,6 +76,17 @@ view! {
 }
 ```
 
+Both spellings work on every element that has a node, leaves included — a ref on
+a `<text>`, `<img>`, `<svg>` or `<vec>` reads that leaf's rect, and subscribes to
+the events routed to it, exactly as one on a `<g>` does:
+
+```rust
+view! {
+    <text ref={label} fs={14}>"click me"</text>
+    <img ref={avatar} src={avatar_source.clone()} />
+}
+```
+
 For components, the handle rides the position-props bundle: `<Panel
 props={GroupPositionProps { .. }} bind_ref={r}>` — the bundle forwards it to
 the box it wraps.
@@ -131,6 +142,31 @@ Three rules, all of them consequences of the tree:
 Keyboard events travel the same channel, with no special case: `KeyEvent` is
 `'static`, so `subscribe::<KeyEvent>()` on an ancestor is exactly the call above
 — and `emit(key)` works too, when a widget has to re-state a key it consumed.
+
+**In fact every event rides it, not just keys and customs.** The typed walk runs
+first on each dispatch; whatever it leaves unconsumed then reaches the handler
+slots written next to it:
+
+| Dispatch | Typed event offered | Slot `Stop` pre-empts |
+| :--- | :--- | :--- |
+| press | `PointerEvent` with `PointerPhase::Down` | `on:pointer_down` |
+| release | `PointerEvent` with `Up`, then `ClickInfo` | `on:pointer_up`, `on:click` |
+| move | `PointerEvent` with `Move` | `on:pointer_move` |
+| drag | `DragInfo` — started, step, ended | `on:drag_start`, `on:drag_step`, `on:drag_end` |
+| wheel | `WheelInfo`, carrying its `ScrollPhase` | the viewport's own wheel handling |
+| hover | `HoverInfo` on the node entered | `on:pointer_enter` / `on:pointer_leave` |
+| key | `KeyEvent` | `on_key_handled` |
+
+There is no separate `MouseDown`/`MouseUp` event: mousedown is a `PointerEvent`
+whose phase is `Down`. One type covers the whole press-drag-release run, so
+`subscribe::<PointerEvent>()` gets all of it and the listener filters on `phase`.
+
+A subscription also makes the node a **target**. A box that has typed listeners
+absorbs the pointer even with no handler slot filled, so
+`ref.subscribe::<ClickInfo>()` fires on any box — a `<g>`, and equally a leaf.
+`ref=` is accepted everywhere `bind_ref` is: `<text ref={r}>`, `<img ref={r}>`,
+`<svg ref={r}>` and `<vec ref={r}>` bind exactly like `<g ref={r}>`, installing
+both the node id and the listener table.
 
 The stream is signals, not a callback you must cancel: it lives as long as the
 scope that made it, like every other signal here. Depend on `epoch()` from an

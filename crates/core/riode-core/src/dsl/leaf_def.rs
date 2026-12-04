@@ -157,6 +157,13 @@ impl ElementNode for LeafDef {
                 }
             }
         }
+        // A leaf is a node, so a ref bound to it binds here exactly as it does on a group: the
+        // handle learns its id, and its listener table becomes the node's typed channel. Skipping
+        // the second half is what made a `<text ref={r}>` subscribe into a void.
+        if let Some(handle) = &self.props.element_ref {
+            handle.bind(id);
+            arena.get_mut(id).state.input.typed = handle.listeners().clone();
+        }
         id
     }
 }
