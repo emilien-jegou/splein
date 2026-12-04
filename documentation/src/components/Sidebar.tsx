@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { SizeProvider, useSize } from "@/lib/size-context";
 import {
@@ -8,6 +8,7 @@ import {
 } from "@/hooks/use-fluid-hover";
 import { FluidHoverHighlight } from "@/components/fluid-hover-highlight";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import CommandPalette from "./CommandPalette";
 import { SECTIONS, TOPICS } from "../sections";
 import {
   ArrowDown01Icon,
@@ -30,18 +31,6 @@ const GROUP_ICONS: Record<string, typeof NotebookIcon> = {
   Libraries: SourceCodeIcon,
 };
 
-const ALL_TOPICS = TOPICS.flatMap(({ group, topics }) =>
-  topics.map(({ slug, section, blurb }) => ({
-    group,
-    slug,
-    section,
-    blurb,
-    title: SECTIONS[section]?.title ?? section,
-  }))
-);
-
-type Topic = (typeof ALL_TOPICS)[number];
-
 export default function Sidebar({ pathname }: { pathname: string }) {
   return (
     <SizeProvider size="compact">
@@ -53,61 +42,7 @@ export default function Sidebar({ pathname }: { pathname: string }) {
 function SidebarContent({ pathname }: { pathname: string }) {
   const { type } = useSize();
   const [closed, setClosed] = useState<Set<string>>(new Set());
-  const [query, setQuery] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchRef = useRef<HTMLDivElement>(null);
-  const searchHover = useFluidHover(searchRef);
-  const active = searchHover.activeIndex ?? 0;
-  const setActive = searchHover.setActiveIndex;
-  const inputRef = useRef<HTMLInputElement>(null);
-  const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    return ALL_TOPICS.filter(
-      (t) =>
-        t.title.toLowerCase().includes(q) ||
-        t.blurb.toLowerCase().includes(q) ||
-        t.group.toLowerCase().includes(q)
-    ).slice(0, 8);
-  }, [query]);
-
-  useEffect(() => setActive(0), [query]);
-
-  const closeSearch = () => {
-    setSearchOpen(false);
-    setQuery("");
-  };
-
-  const onSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") {
-      closeSearch();
-      inputRef.current?.blur();
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActive((i) => Math.min((i ?? -1) + 1, results.length - 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActive((i) => Math.max((i ?? 1) - 1, 0));
-    } else if (e.key === "Enter" && results[active]) {
-      window.location.assign(`/docs/${results[active].slug}`);
-      closeSearch();
-      inputRef.current?.blur();
-    }
-  };
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   const toggle = (group: string) => {
     setClosed((prev) => {
@@ -129,55 +64,21 @@ function SidebarContent({ pathname }: { pathname: string }) {
         </a>
       </div>
       <div className="relative shrink-0 mb-2.5 mr-2">
-        <div className="items-center h-[34px] flex text-center pr-2 pl-2.5 rounded-[999px] gap-2 bg-[#EBEAE60F] focus-within:[box-shadow:#333335_0px_0px_0px_1px_inset]">
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          className="items-center h-[34px] w-full flex text-center pr-2 pl-2.5 rounded-[999px] gap-2 bg-[#EBEAE60F] transition-colors duration-100 ease-[var(--ease-out)] hover:[box-shadow:#333335_0px_0px_0px_1px_inset]"
+        >
           <Search01Icon size={16} className="shrink-0 text-[#878684]" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSearchOpen(true);
-            }}
-            onFocus={() => {
-              clearTimeout(blurTimer.current);
-              setSearchOpen(true);
-            }}
-            onBlur={() => {
-              blurTimer.current = setTimeout(() => setSearchOpen(false), 120);
-            }}
-            onKeyDown={onSearchKeyDown}
-            placeholder="Search"
-            className={cn("basis-[0%] grow min-w-0 text-left text-[#EBEAE6] placeholder:text-[#878684] bg-transparent outline-none", type.body)}
-          />
-          <div className="py-px px-1.5 rounded-md [box-shadow:#333335_0px_0px_0px_1px_inset]">
-            <div className={cn("text-center text-[#878684]", type.micro)}>
-              Ctrl K
-            </div>
-          </div>
-        </div>
-        {searchOpen && query.trim() && (
-          <div
-            ref={searchRef}
-            {...searchHover.handlers}
-            className="search-pop absolute z-20 top-[38px] left-0 right-0 rounded-xl bg-[#131314] shadow-[#333335_0px_0px_0px_1px_inset] overflow-hidden py-1"
-          >
-            <FluidHoverHighlight hover={searchHover} className="rounded-lg bg-[#EBEAE60F] mx-1" />
-            {results.length === 0 ? (
-              <div className={cn("px-3 py-2 text-[#57575A]", type.caption)}>
-                No results
-              </div>
-            ) : (
-              results.map((t: Topic, i: number) => (
-                <SearchRow key={t.slug} hover={searchHover} index={i} topic={t} onPick={() => {
-                  closeSearch();
-                  inputRef.current?.blur();
-                }} />
-              ))
-            )}
-          </div>
-        )}
+          <span className={cn("basis-[0%] grow min-w-0 text-left text-[#878684]", type.body)}>
+            Search
+          </span>
+          <span className="py-px px-1.5 rounded-md [box-shadow:#333335_0px_0px_0px_1px_inset]">
+            <span className={cn("text-center text-[#878684]", type.micro)}>Ctrl K</span>
+          </span>
+        </button>
       </div>
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
       <ScrollArea className="basis-[0%] grow min-h-0 pr-2 [mask-image:linear-gradient(rgb(0,0,0)_calc(100%-28px),rgba(0,0,0,0))] [overscroll-behavior:contain]">
         <div className="pb-7">
           {TOPICS.map(({ group, topics }, gi) => {
@@ -295,35 +196,6 @@ function NavRow({
         <span className={cn(type.subtitle)}><WeightLabel label={label} active={active} /></span>
       </a>
     </li>
-  );
-}
-
-/** Search result row registered into the popup's fluid hover scope. */
-function SearchRow({
-  hover,
-  index,
-  topic,
-  onPick,
-}: {
-  hover: UseFluidHoverReturn;
-  index: number;
-  topic: Topic;
-  onPick: () => void;
-}) {
-  const { type } = useSize();
-  const ref = useRef<HTMLAnchorElement>(null);
-  useRegisterFluidHoverItem(hover.registerItem, index, ref);
-  return (
-    <a
-      ref={ref}
-      href={`/docs/${topic.slug}`}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onPick}
-      className="flex items-baseline h-8 px-2.5 rounded-lg gap-2.25 relative z-1"
-    >
-      <span className={cn(type.subtitle)}><WeightLabel label={topic.title} /></span>
-      <span className={cn("text-[#57575A] line-clamp-1", type.caption)}>{topic.group}</span>
-    </a>
   );
 }
 
