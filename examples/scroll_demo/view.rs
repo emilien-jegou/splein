@@ -31,7 +31,7 @@ pub fn Page() -> impl IntoElement {
     {
         let sc = sc.clone();
         use_interval(1.0 / AUTO_SCROLL_HZ as f32, move || {
-            let (cur, max) = (sc.offset.get(), sc.max.get());
+            let (cur, max) = (sc.offset().get(), sc.max().get());
             if cur >= max {
                 dir.set(-1.0);
             } else if cur <= 0.0 {
@@ -54,7 +54,7 @@ pub fn Page() -> impl IntoElement {
         keymap.bind("Primary+Home", "reveal-top", move || top.scroll_to(0.0));
         let bottom = rsc.clone();
         keymap.bind("Primary+K Primary+C", "reveal-end", move || {
-            bottom.scroll_to(bottom.max.get())
+            bottom.scroll_to(bottom.max().get())
         });
     }
     let virtual_rows = VIRTUAL_ROW_COUNT;

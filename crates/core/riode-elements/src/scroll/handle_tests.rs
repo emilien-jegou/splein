@@ -1,17 +1,28 @@
 // Single responsibility: The reveal arithmetic and the handle's own intent-vs-state contract.
 
 use super::*;
+use super::super::motion::ScrollMotion;
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use std::cell::RefCell;
 
 /// A handle at offset 0 with `max` 400, on a runtime the caller keeps alive — a `Signal` is a copy
 /// handle and does not hold its engine.
-fn setup(runtime: &Rc<RefCell<ReactiveRuntime>>) -> ScrollHandle {
-    ScrollHandle {
+fn channel(runtime: &Rc<RefCell<ReactiveRuntime>>, direction: Direction) -> ScrollAxisChannel {
+    ScrollAxisChannel {
+        direction,
         offset: Signal::new(Rc::clone(runtime), 0.0),
         max: Signal::new(Rc::clone(runtime), 400.0),
         velocity: Signal::new(Rc::clone(runtime), 0.0),
         motion: Rc::new(RefCell::new(ScrollMotion::new(0.0))),
+    }
+}
+
+/// A vertical viewport at offset 0 with `max` 400: both channels exist, the leading one is `y`.
+fn setup(runtime: &Rc<RefCell<ReactiveRuntime>>) -> ScrollHandle {
+    ScrollHandle {
+        x: channel(runtime, Direction::Horizontal),
+        y: channel(runtime, Direction::Vertical),
+        axes: Rc::new(Cell::new(ScrollAxes::Y)),
         viewport: Rc::new(RefCell::new(None)),
     }
 }
@@ -34,7 +45,7 @@ fn reveal_without_a_published_viewport_is_a_no_op() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let handle = setup(&runtime);
     assert!(!handle.reveal(row(900.0, 20.0), 8.0, true));
-    assert_eq!(handle.offset.get(), 0.0);
+    assert_eq!(handle.offset().get(), 0.0);
     assert!(!handle.is_animating());
 }
 
@@ -105,7 +116,7 @@ fn animate_to_clamps_and_stop_cancels() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let handle = setup(&runtime);
     handle.animate_to(2_000.0);
-    assert_eq!(handle.motion.borrow().target, 400.0);
+    assert_eq!(handle.y.motion().borrow().target, 400.0);
     assert!(handle.is_animating());
     handle.stop();
     assert!(!handle.is_animating());
@@ -118,12 +129,12 @@ fn scroll_to_places_immediately_and_publishes() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let handle = setup(&runtime);
     handle.scroll_to(150.0);
-    assert_eq!(handle.offset.get(), 150.0);
-    assert_eq!(handle.motion.borrow().x, 150.0);
+    assert_eq!(handle.offset().get(), 150.0);
+    assert_eq!(handle.y.motion().borrow().x, 150.0);
     assert!(!handle.is_animating());
     // Out of range is clamped against the handle's max, not stored as asked.
     handle.scroll_to(9_000.0);
-    assert_eq!(handle.offset.get(), 400.0);
+    assert_eq!(handle.offset().get(), 400.0);
 }
 
 /// A stop with momentum in flight brakes instead of freezing: freezing a 3000 px/s fling reads as a
@@ -132,9 +143,10 @@ fn scroll_to_places_immediately_and_publishes() {
 fn stop_brakes_a_moving_view() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let handle = setup(&runtime);
-    handle.motion.borrow_mut().fling(3_000.0);
+    handle.y.motion().borrow_mut().fling(3_000.0);
     handle.stop();
-    let motion = handle.motion.borrow();
+    let steered = handle.y.motion();
+    let motion = steered.borrow();
     assert_eq!(motion.v, 3_000.0, "the brake must keep the velocity");
     assert!(motion.v_target == 0.0);
     assert!(motion.lambda > super::super::motion::LAMBDA_FLING);

@@ -75,3 +75,18 @@ pub fn finalize_scroll(mut def: GroupElement) -> GroupElement {
 
     def
 }
+
+impl From<ScrollAxes> for ScrollAxis {
+    /// The word that states a set, for the `<scroll axis=…>` tag the view assembles.
+    ///
+    /// A set is exactly the four corners the word has, so this loses nothing — which is the test
+    /// that the two types are the same vocabulary seen from two sides.
+    fn from(axes: ScrollAxes) -> Self {
+        match (axes.x, axes.y) {
+            (true, true) => Self::Both,
+            (true, false) => Self::Horizontal,
+            (false, true) => Self::Vertical,
+            (false, false) => Self::None,
+        }
+    }
+}

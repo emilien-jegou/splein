@@ -174,7 +174,7 @@ fn virtual_scroll_rows_and_thumb() {
     ] {
         // Jump straight to the offset (thumb-handles do this: grab far / drag).
         let target = s;
-        let delta = target - handle.offset.get();
+        let delta = target - handle.offset().get();
         handle.scroll_by(delta);
         // Frame 1: tracker sees the new offset post-layout; frame 2: drain
         // reconciles the rebuilt window in and compile emits it.
@@ -204,13 +204,13 @@ fn virtual_scroll_rows_and_thumb() {
             engine.scene().chunks.len(),
             band_rows(target, &probe.mats.iter().map(|(y, _)| *y).collect::<Vec<_>>()).len(),
             band_rows(target, &probe.glyphs).len(),
-            handle.offset.get(),
-            handle.max.get(),
+            handle.offset().get(),
+            handle.max().get(),
         );
         assert!(
-            handle.offset.get() == target,
+            handle.offset().get() == target,
             "the offset did not land: {} ≠ {target}",
-            handle.offset.get()
+            handle.offset().get()
         );
         assert!(
             band_rows(target, &probe.glyphs).len() >= 2,
@@ -307,7 +307,7 @@ fn virtual_scroll_sweep_stability() {
         engine.advance(1.0 / 60.0);
         engine.frame();
         let probe = lower_scene(&engine);
-        let offset = handle.offset.get();
+        let offset = handle.offset().get();
         let rows: Vec<(usize, f32)> = probe
             .glyphs
             .iter()
@@ -389,7 +389,7 @@ fn virtual_scroll_thumb_drag_lands_every_frame() {
         engine.advance(1.0 / 60.0);
         engine.frame();
         let probe = lower_scene(&engine);
-        let offset = handle.offset.get();
+        let offset = handle.offset().get();
         let rows: Vec<usize> = probe
             .glyphs
             .iter()
@@ -473,7 +473,7 @@ fn virtual_scroll_wheel_damage_dissection() {
         let report = engine.frame();
         let d = &report.diagnostics;
         let probe = lower_scene(&engine);
-        let offset = handle.offset.get();
+        let offset = handle.offset().get();
         let rows: Vec<usize> = probe
             .glyphs
             .iter()
@@ -614,7 +614,7 @@ fn virtual_wheel_damage_coverage() {
         let _rows: Vec<usize> = {
             let mut r = Vec::new();
             for chunk in &engine.scene().chunks {
-                let step_off = handle.offset.get();
+                let step_off = handle.offset().get();
                 let _ = chunk;
                 r.push(step_off as usize % 100);
             }
@@ -623,7 +623,7 @@ fn virtual_wheel_damage_coverage() {
         };
         println!(
             "step={step:>2} off={:>6.0} laid={} chunks={} shifts={shifts:?} | {}",
-            handle.offset.get(),
+            handle.offset().get(),
             d.layout.laid_out,
             chunk_bounds.len(),
             verdicts.join(" ")

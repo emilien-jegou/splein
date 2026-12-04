@@ -46,7 +46,7 @@ pub fn drag_autoscroll(handles: &[ScrollHandle], pointer: Point, dt: f32) -> boo
         };
         let (pointer, start, extent) = along(handle.axis(), pointer, view);
         let speed = velocity(overshoot(pointer, start, extent), extent);
-        if can_move(handle.offset.get(), handle.max.get(), speed) && area(view) < smallest {
+        if can_move(handle.offset().get(), handle.max().get(), speed) && area(view) < smallest {
             smallest = area(view);
             chosen = Some((index, speed));
         }

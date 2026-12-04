@@ -1,6 +1,7 @@
 // Responsibility: Proof that an axis word becomes the right channel set and the right flow.
 
 use super::*;
+use riode_core::foundation::Direction;
 
 #[test]
 fn the_word_picks_the_channels() {
@@ -28,16 +29,16 @@ fn none_moves_nothing_but_is_still_a_set() {
 
 #[test]
 fn the_flow_follows_the_enabled_axis() {
-    assert_eq!(ScrollAxes::Y.main(), riode_core::foundation::Direction::Vertical);
-    assert_eq!(ScrollAxes::X.main(), riode_core::foundation::Direction::Horizontal);
+    assert_eq!(ScrollAxes::Y.main(), Direction::Vertical);
+    assert_eq!(ScrollAxes::X.main(), Direction::Horizontal);
     assert_eq!(
         ScrollAxes::BOTH.main(),
-        riode_core::foundation::Direction::Vertical,
+        Direction::Vertical,
         "a page flows down and pans sideways"
     );
     assert_eq!(
         ScrollAxes::NONE.main(),
-        riode_core::foundation::Direction::Horizontal,
+        Direction::Horizontal,
         "a clipped box keeps `<g>`'s own default flow"
     );
 }

@@ -8,10 +8,33 @@ use riode_core::reactive::{Readable, Signal, Ticker};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
+/// Where a gesture started, one offset per channel, so a two-axis drag records both.
+///
+/// The old shape also carried a `locked_out` flag: the cross-axis veto that abandoned the whole
+/// gesture once the other axis won a sample. It is gone — a page scrolls by `delta.y` however much
+/// sideways slip a finger has.
 #[derive(Clone)]
 pub(crate) struct ScrollGesture {
-    pub start: Cell<f32>,
-    pub locked_out: Cell<bool>,
+    start_x: Cell<f32>,
+    start_y: Cell<f32>,
+}
+
+impl ScrollGesture {
+    pub(crate) fn new() -> Self {
+        Self {
+            start_x: Cell::new(0.0),
+            start_y: Cell::new(0.0),
+        }
+    }
+
+    /// The start offset cell for one axis. A drag and its thumb write the same cell.
+    pub(crate) fn start(&self, horizontal: bool) -> &Cell<f32> {
+        if horizontal {
+            &self.start_x
+        } else {
+            &self.start_y
+        }
+    }
 }
 
 pub(crate) struct ScrollPump {

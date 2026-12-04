@@ -1,0 +1,153 @@
+// Responsibility: Proof that one gesture steers both channels — dual-delta wheels, diagonal drags,
+// per-axis arrows — and that the axis set, not a direction, decides what answers.
+
+use super::*;
+use riode_core::dsl::element_ref::ElementRef;
+use riode_core::foundation::{Direction, Point};
+use riode_core::input::{DragInfo, KeyCode, KeyEvent, WheelInfo};
+use riode_core::reactive::{ReactiveRuntime, Signal};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+fn runtime() -> Rc<RefCell<ReactiveRuntime>> {
+    Rc::new(RefCell::new(ReactiveRuntime::new()))
+}
+
+/// A channel at offset 0 with `max` 400 and a live motion that knows its bound.
+fn channel(rt: &Rc<RefCell<ReactiveRuntime>>, direction: Direction) -> ScrollAxisChannel {
+    let motion = Rc::new(RefCell::new(ScrollMotion::new(100.0)));
+    motion.borrow_mut().max = 400.0;
+    ScrollAxisChannel {
+        direction,
+        offset: Signal::new(Rc::clone(rt), 0.0),
+        max: Signal::new(Rc::clone(rt), 400.0),
+        velocity: Signal::new(Rc::clone(rt), 0.0),
+        motion,
+    }
+}
+
+fn bindings(axes: ScrollAxes) -> (ScrollBindings, ScrollAxisChannel, ScrollAxisChannel) {
+    let rt = runtime();
+    let x = channel(&rt, Direction::Horizontal);
+    let y = channel(&rt, Direction::Vertical);
+    let b = ScrollBindings {
+        axes,
+        x: x.clone(),
+        y: y.clone(),
+        bounce: false,
+        gesture: Rc::new(ScrollGesture::new()),
+        hovered: Rc::new(Cell::new(false)),
+        key_view: ElementRef::new(Rc::clone(&rt)),
+        content: ElementRef::new(Rc::clone(&rt)),
+        snap: ScrollSnap::None,
+        snap_offset: 0.0,
+        thumb_pos: Signal::new(Rc::clone(&rt), 0.0),
+        thumb_size: Signal::new(Rc::clone(&rt), 0.0),
+    };
+    (b, x, y)
+}
+
+fn drag(dx: f32, dy: f32) -> DragInfo {
+    DragInfo {
+        position: Point::new(0.0, 0.0),
+        delta: Point::new(dx, dy),
+        velocity: Point::new(0.0, 0.0),
+        held: true,
+    }
+}
+
+fn wheel(dx: f32, dy: f32) -> WheelInfo {
+    WheelInfo {
+        position: Point::new(10.0, 10.0),
+        delta_x: dx,
+        delta_y: dy,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+    }
+}
+
+fn press(code: KeyCode) -> KeyEvent {
+    KeyEvent {
+        code,
+        shift: false,
+        alt: false,
+        ctrl: false,
+        meta: false,
+        repeat: false,
+    }
+}
+
+#[test]
+fn a_diagonal_drag_pans_both_channels() {
+    // A trackpad pans both ways in one gesture. The old viewport had one direction, and on a
+    // cross-axis-dominant sample it set a sticky `locked_out` that abandoned the gesture entirely.
+    let (b, x, y) = bindings(ScrollAxes::BOTH);
+    b.drag_start(&drag(0.0, 0.0));
+    b.drag_step(&drag(-10.0, -40.0));
+    assert_eq!(y.offset.get(), 40.0, "the finger moved 40px down");
+    assert_eq!(x.offset.get(), 10.0, "and 10px left, in the same gesture");
+}
+
+#[test]
+fn a_diagonal_drag_on_a_page_still_scrolls_it() {
+    // The regression: `cross > main` used to veto the whole gesture, so a page stopped scrolling
+    // the moment a finger slipped sideways more than it moved down.
+    let (b, _, y) = bindings(ScrollAxes::Y);
+    b.drag_start(&drag(0.0, 0.0));
+    b.drag_step(&drag(-80.0, -20.0));
+    assert_eq!(y.offset.get(), 20.0, "the projection onto the axis it owns");
+}
+
+#[test]
+fn a_two_axis_wheel_uses_both_deltas() {
+    // `delta_x` was documented "reserved (v1 viewports ignore it)" and dropped outright on a
+    // vertical viewport: a two-finger pan could only ever move one axis.
+    let (b, x, y) = bindings(ScrollAxes::BOTH);
+    assert_eq!(b.wheel(&wheel(-30.0, -60.0)), Propagation::Stop);
+    assert!(x.motion.borrow().target > 0.0, "the horizontal component lands");
+    assert!(y.motion.borrow().target > 0.0, "and the vertical one");
+}
+
+#[test]
+fn a_pinned_channel_lets_the_wheel_through() {
+    let (b, x, _) = bindings(ScrollAxes::BOTH);
+    // Nothing may move horizontally: the bound is zero.
+    x.motion.borrow_mut().max = 0.0;
+    assert_eq!(b.wheel(&wheel(-30.0, 0.0)), Propagation::Bubble);
+}
+
+#[test]
+fn a_vertical_wheel_turns_a_sideways_strip() {
+    let (b, x, _) = bindings(ScrollAxes::X);
+    assert_eq!(b.wheel(&wheel(0.0, -40.0)), Propagation::Stop);
+    assert!(
+        x.motion.borrow().target > 0.0,
+        "a wheel-only mouse cannot express delta_x, so delta_y drives the strip"
+    );
+}
+
+#[test]
+fn the_arrows_are_per_channel() {
+    let (b, x, y) = bindings(ScrollAxes::BOTH);
+    assert_eq!(b.key(&press(KeyCode::Down)), Propagation::Stop);
+    assert!(y.motion.borrow().target > 0.0);
+    assert_eq!(b.key(&press(KeyCode::Right)), Propagation::Stop);
+    assert!(x.motion.borrow().target > 0.0, "Right moves the horizontal channel");
+}
+
+#[test]
+fn an_arrow_with_no_channel_bubbles() {
+    // A page does not own Left/Right, so an app may bind them.
+    let (b, _, _) = bindings(ScrollAxes::Y);
+    assert_eq!(b.key(&press(KeyCode::Left)), Propagation::Bubble);
+    assert_eq!(b.key(&press(KeyCode::Char('c'))), Propagation::Bubble);
+}
+
+#[test]
+fn page_keys_move_the_leading_channel() {
+    let (b, _, y) = bindings(ScrollAxes::BOTH);
+    assert_eq!(b.key(&press(KeyCode::PageDown)), Propagation::Stop);
+    assert!(y.motion.borrow().target > 0.0, "a page key acts on the page axis");
+}

@@ -1,59 +1,58 @@
-// Single responsibility: Assembly of the scroll viewport group - one group carrying the interaction closures onto the content.
+// Responsibility: Assembly of the scroll viewport group — one group carrying the interaction closures onto the content.
 
 #![allow(clippy::too_many_arguments)] // Scroll helper receives the complete interaction configuration.
 
-use super::clamp::ScrollGesture;
+use super::axes::ScrollAxes;
+use super::axis::ScrollAxis;
 use super::bindings::ScrollBindings;
+use super::channel::ScrollAxisChannel;
+use super::clamp::ScrollGesture;
 use super::*;
 use crate::view;
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::dsl::IntoElement;
-use riode_core::foundation::{Direction, Size};
+use riode_core::foundation::Size;
 use riode_core::input::{
     ClickInfo, DragInfo, HoverInfo, KeyEvent, PointerEvent, WheelInfo,
 };
 use riode_core::reactive::Signal;
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
 pub(crate) fn scroll_viewport_group(
     width: Size,
     height: Size,
-    direction: Direction,
+    axes: ScrollAxes,
     overscroll: f32,
     viewport_ref: ElementRef,
-    motion: &Rc<RefCell<ScrollMotion>>,
+    x: &ScrollAxisChannel,
+    y: &ScrollAxisChannel,
     gesture: &Rc<ScrollGesture>,
-    offset_sig: &Signal<f32>,
     hovered: &Rc<Cell<bool>>,
     key_view_ref: &ElementRef,
-    thumb_pos_sig: &Signal<f32>,
-    thumb_size_sig: &Signal<f32>,
+    thumb_pos: Signal<f32>,
+    thumb_size: Signal<f32>,
     bounce: bool,
     content_ref: &ElementRef,
     snap: ScrollSnap,
     snap_offset: f32,
     children: Vec<Element>,
 ) -> Element {
-    // The axis the viewport scrolls is the axis its content flows: `<scroll axis=…>` states both.
-    let axis = match direction {
-        Direction::Vertical => ScrollAxis::Vertical,
-        Direction::Horizontal => ScrollAxis::Horizontal,
-    };
+    let axis = ScrollAxis::from(axes);
     let bindings = Rc::new(ScrollBindings {
-        direction,
+        axes,
+        x: x.clone(),
+        y: y.clone(),
         bounce,
-        motion: Rc::clone(motion),
         gesture: Rc::clone(gesture),
-        offset: *offset_sig,
         hovered: Rc::clone(hovered),
         key_view: key_view_ref.clone(),
-        thumb_pos: *thumb_pos_sig,
-        thumb_size: *thumb_size_sig,
         content: content_ref.clone(),
         snap,
         snap_offset,
+        thumb_pos,
+        thumb_size,
     });
     let hover_enter = Rc::clone(&bindings);
     let hover_move = Rc::clone(&bindings);

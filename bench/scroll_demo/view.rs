@@ -16,7 +16,7 @@ pub fn Page() -> impl IntoElement {
         let scrollview = scrollview.clone();
         let direction = scrollview_direction;
         use_interval(1.0 / AUTO_SCROLL_HZ as f32, move || {
-            let (offset, max) = (scrollview.offset.get(), scrollview.max.get());
+            let (offset, max) = (scrollview.offset().get(), scrollview.max().get());
             if offset >= max {
                 direction.set(-1.0);
             } else if offset <= 0.0 {
@@ -30,7 +30,7 @@ pub fn Page() -> impl IntoElement {
     if virtual_scroll_mode {
         let virtual_list = virtual_list.clone();
         use_interval(1.0 / AUTO_SCROLL_HZ as f32, move || {
-            let (offset, max) = (virtual_list.offset.get(), virtual_list.max.get());
+            let (offset, max) = (virtual_list.offset().get(), virtual_list.max().get());
             let next = if offset >= max {
                 0.0
             } else {

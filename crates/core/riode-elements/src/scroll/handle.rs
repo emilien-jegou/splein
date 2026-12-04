@@ -1,13 +1,13 @@
-// Responsibility: Scroll signal state, programmatic and smooth scroll handles, viewport publication, and configuration enums.
+// Responsibility: Scroll state, the client's handle on two axis channels, viewport publication, and configuration enums.
 #![allow(clippy::too_many_arguments)] // The reveal helper takes the complete reveal configuration.
 
-use super::motion::{ScrollMotion, LAMBDA_KEYS};
+use super::axes::ScrollAxes;
+use super::channel::{use_scroll_channel, ScrollAxisChannel};
 use riode_core::dsl::element::Element;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::{Direction, ResolvedRect};
-use riode_core::reactive::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
-use riode_core::reactive::{use_signal, Signal};
-use std::cell::RefCell;
+use riode_core::reactive::Signal;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -21,57 +21,102 @@ pub enum Scrollbar {
 /// Where a scroll view's viewport actually is, published once the view mounts.
 ///
 /// A `ScrollHandle` outlives the question "is this target on screen": the view owns its viewport
-/// ref and hands it here, so a client that only holds the handle can still measure. `axis` rides
-/// along because the offset is a scalar and the caller must know which way it points.
+/// ref and hands it here, so a client that only holds the handle can still measure. The axes ride
+/// along because an offset is a scalar and the caller must know which way it points — and whether
+/// it may point two ways at once.
 #[derive(Clone)]
 pub struct ScrollViewport {
     /// The clipping viewport, in window coordinates.
     pub viewport: ElementRef,
-    /// Which axis [`ScrollHandle::offset`] moves along.
-    pub axis: Direction,
+    /// Which channels this viewport moves along.
+    pub axes: ScrollAxes,
 }
 
-/// The client's grip on one scroll axis.
+/// The client's grip on a scroll viewport: two axis channels and the viewport they move.
 ///
-/// The *state* is the shared [`ScrollMotion`], not these signals: the signals are published mirrors,
-/// so a caller can read the offset and the speed without being able to desynchronise the physics.
-/// Every mutator here speaks in intent — place, aim, brake — and the same motion object answers.
+/// The *state* is the shared [`ScrollMotion`](super::ScrollMotion) inside each channel, not these
+/// signals: the signals are published mirrors, so a caller can read the offset and the speed without
+/// being able to desynchronise the physics.
+///
+/// `offset()`, `max()` and `velocity()` speak for the **leading** channel — vertical when the
+/// viewport moves vertically, horizontal when it does not — so the one-axis code that reads them
+/// keeps meaning what it meant. A two-axis viewport steers both through [`ScrollHandle::x`] and
+/// [`ScrollHandle::y`].
 #[derive(Clone)]
 pub struct ScrollHandle {
-    pub offset: Signal<f32>,
-    pub max: Signal<f32>,
-    /// Current speed, logical px/s: what a fling or an autoscroll is doing right now.
-    pub velocity: Signal<f32>,
-    motion: Rc<RefCell<ScrollMotion>>,
+    /// The horizontal channel.
+    pub x: ScrollAxisChannel,
+    /// The vertical channel.
+    pub y: ScrollAxisChannel,
+    axes: Rc<Cell<ScrollAxes>>,
     viewport: Rc<RefCell<Option<ScrollViewport>>>,
 }
 
 impl ScrollHandle {
-    /// Scrolls immediately, cancelling any smooth scroll in flight.
+    /// Which channels this viewport moves along.
+    pub fn axes(&self) -> ScrollAxes {
+        self.axes.get()
+    }
+
+    /// Which way the leading channel points.
+    pub fn axis(&self) -> Direction {
+        self.axes.get().main()
+    }
+
+    /// The channel `offset()`, `max()` and `velocity()` report.
+    fn lead(&self) -> &ScrollAxisChannel {
+        if self.axes.get().y {
+            &self.y
+        } else {
+            &self.x
+        }
+    }
+
+    /// The enabled channels, each with whether it is horizontal.
+    pub fn channels(&self) -> impl Iterator<Item = (bool, &ScrollAxisChannel)> {
+        let axes = self.axes.get();
+        let x = axes.x.then_some((true, &self.x));
+        let y = axes.y.then_some((false, &self.y));
+        x.into_iter().chain(y)
+    }
+
+    /// The offset the leading channel is showing.
+    pub fn offset(&self) -> Signal<f32> {
+        self.lead().offset
+    }
+
+    /// The largest legal offset along the leading channel.
+    pub fn max(&self) -> Signal<f32> {
+        self.lead().max
+    }
+
+    /// The speed along the leading channel, logical px/s.
+    pub fn velocity(&self) -> Signal<f32> {
+        self.lead().velocity
+    }
+
+    /// Scrolls the leading channel immediately, cancelling any smooth scroll in flight.
     pub fn scroll_to(&self, offset: f32) {
-        let _span = riode_core::runtime::frame_profile::enabled()
-            .then(|| tracing::info_span!("ScrollHandle::scroll_to").entered());
-        let next = offset.clamp(0.0, self.max.get().max(0.0));
-        self.motion.borrow_mut().place(next);
-        self.offset.set(next);
+        self.lead().scroll_to(offset);
     }
 
     pub fn scroll_by(&self, delta: f32) {
-        let _span = riode_core::runtime::frame_profile::enabled()
-            .then(|| tracing::info_span!("ScrollHandle::scroll_by").entered());
-        self.scroll_to(self.offset.get() + delta);
+        self.lead().scroll_by(delta);
+    }
+
+    /// Places both channels at once: `scroll_to` for a viewport that moves two ways.
+    pub fn scroll_to_xy(&self, x: f32, y: f32) {
+        self.x.scroll_to(x);
+        self.y.scroll_to(y);
     }
 
     pub fn scroll_to_index(&self, index: usize, row_size: f32) {
-        let _span = riode_core::runtime::frame_profile::enabled()
-            .then(|| tracing::info_span!("ScrollHandle::scroll_to_index").entered());
-        self.scroll_to(index as f32 * row_size.max(1.0));
+        self.lead().scroll_to(index as f32 * row_size.max(1.0));
     }
 
     pub fn scroll_into_view(&self, rect_pos: f32, rect_size: f32, view_size: f32) {
-        let _span = riode_core::runtime::frame_profile::enabled()
-            .then(|| tracing::info_span!("ScrollHandle::scroll_into_view").entered());
-        let cur = self.offset.get();
+        let lead = self.lead();
+        let cur = lead.offset.get();
         let next = if rect_pos < cur {
             rect_pos
         } else if rect_pos + rect_size > cur + view_size {
@@ -79,71 +124,50 @@ impl ScrollHandle {
         } else {
             return;
         };
-        self.scroll_to(next.clamp(0.0, self.max.get().max(0.0)));
+        lead.scroll_to(next.clamp(0.0, lead.max.get().max(0.0)));
     }
 
-    /// Glides to an offset, retargeting if one is already in flight.
+    /// Glides the leading channel to an offset, retargeting if one is already in flight.
     ///
     /// The curve lives in the scroll view's own clamp rather than here: that is the only place that
     /// knows `dt`, the live `max`, and whether the user has grabbed the view since. Aiming keeps the
     /// current velocity, so a reveal that interrupts a fling does not restart from a standstill.
     pub fn animate_to(&self, offset: f32) {
-        let target = offset.clamp(0.0, self.max.get().max(0.0));
-        self.motion.borrow_mut().aim(target, LAMBDA_KEYS);
+        self.lead().animate_to(offset);
     }
 
-    /// Whether a smooth scroll is still in flight.
+    /// Whether a smooth scroll is still in flight, on either channel.
     pub fn is_animating(&self) -> bool {
-        self.motion.borrow().is_active()
+        self.x.is_animating() || self.y.is_animating()
     }
 
-    /// Feeds a drag-autoscroll speed, or releases it.
-    ///
-    /// One call per frame per candidate scroller: a non-zero speed ramps the motion up at `λ_accel`,
-    /// and `0` brakes it, so leaving the band decelerates over ~100 ms rather than stopping dead.
+    /// Feeds a drag-autoscroll speed to the leading channel, or releases it.
     pub fn crawl(&self, speed: f32) {
-        let mut motion = self.motion.borrow_mut();
-        if speed == 0.0 {
-            motion.brake();
-        } else {
-            let cap = motion.gesture_cap();
-            motion.crawl(speed.clamp(-cap, cap));
-        }
+        self.lead().crawl(speed);
     }
 
-    /// Stops where it is: a smooth scroll is cancelled, a fling is braked.
+    /// Stops both channels where they are.
     pub fn stop(&self) {
-        let mut motion = self.motion.borrow_mut();
-        if motion.v == 0.0 {
-            let x = motion.x;
-            motion.place(x);
-        } else {
-            motion.brake();
-        }
+        self.x.stop();
+        self.y.stop();
     }
 
-    /// Brings `rect` (window coordinates) into the viewport, if it is outside it.
+    /// Brings `rect` (window coordinates) into the viewport on every enabled channel.
     ///
     /// `margin` insets the visible band so a target does not land flush against the edge; it is
-    /// clamped to half the viewport so a small viewport cannot invert the band. Returns whether
-    /// the offset was changed — a client retrying a nested chain uses that to know when to stop.
+    /// clamped to half the viewport so a small viewport cannot invert the band. Returns whether any
+    /// channel moved — a client retrying a nested chain uses that to know when to stop.
     ///
     /// `smooth: false` jumps instead, which is what a reduced-motion preference asks for.
     pub fn reveal(&self, rect: ResolvedRect, margin: f32, smooth: bool) -> bool {
         let Some(view) = self.viewport_rect() else {
             return false;
         };
-        let axis = self.axis();
-        let next = reveal_goal(rect, view, axis, self.offset.get(), self.max.get(), margin);
-        let Some(next) = next else {
-            return false;
-        };
-        if smooth {
-            self.animate_to(next);
-        } else {
-            self.scroll_to(next);
+        let mut moved = false;
+        for (_, channel) in self.channels() {
+            moved |= channel.reveal_in(rect, view, margin, smooth);
         }
-        true
+        moved
     }
 
     /// The window rect of the viewport, once the view has published and laid out.
@@ -151,23 +175,10 @@ impl ScrollHandle {
         self.viewport.borrow().as_ref()?.viewport.rect()
     }
 
-    /// Which axis this handle scrolls along.
-    pub fn axis(&self) -> Direction {
-        self.viewport
-            .borrow()
-            .as_ref()
-            .map(|view| view.axis)
-            .unwrap_or(Direction::Vertical)
-    }
-
     /// Publishes the viewport geometry. Called by the scroll view once it owns its refs.
-    pub(crate) fn publish_viewport(&self, viewport: ElementRef, axis: Direction) {
-        *self.viewport.borrow_mut() = Some(ScrollViewport { viewport, axis });
-    }
-
-    /// The motion this axis is steering. The view and its input handlers share it.
-    pub(crate) fn motion(&self) -> Rc<RefCell<ScrollMotion>> {
-        Rc::clone(&self.motion)
+    pub(crate) fn publish_viewport(&self, viewport: ElementRef, axes: ScrollAxes) {
+        self.axes.set(axes);
+        *self.viewport.borrow_mut() = Some(ScrollViewport { viewport, axes });
     }
 }
 
@@ -177,7 +188,7 @@ impl ScrollHandle {
 /// Pure, so the arithmetic that decides where a reveal goes can be tested without a layout pass:
 /// the band insets at both ends, the clamp against `max`, and the sub-pixel floor are all policy,
 /// and every one of them has a way of being wrong that a scroll view would hide.
-fn reveal_goal(
+pub(crate) fn reveal_goal(
     rect: ResolvedRect,
     viewport: ResolvedRect,
     axis: Direction,
@@ -205,34 +216,18 @@ fn reveal_goal(
     ((next - offset).abs() >= 0.5).then_some(next)
 }
 
-/// One handle per scroll axis, with its motion filed under this scope so a rebuild keeps it.
+/// One handle per scroll viewport, holding both axis channels so a rebuild keeps their motion.
 pub fn use_scroll(initial: f32) -> ScrollHandle {
-    let Some(scope) = current_scope() else {
-        no_scope()
-    };
-    let motion = {
-        let slot = next_slot(&scope);
-        let existing = scope
-            .is_stable()
-            .then(|| recall_value::<Rc<RefCell<ScrollMotion>>>(&scope, slot))
-            .flatten();
-        existing.unwrap_or_else(|| {
-            let fresh = Rc::new(RefCell::new(ScrollMotion::new(0.0)));
-            if scope.is_stable() {
-                remember_value(&scope, slot, &fresh);
-            }
-            fresh
-        })
-    };
     ScrollHandle {
-        offset: use_signal(initial),
-        max: use_signal(0.0),
-        velocity: use_signal(0.0),
-        motion,
+        // Fixed order, horizontal first: the slots are taken whatever the axis set turns out to be.
+        x: use_scroll_channel(Direction::Horizontal, initial),
+        y: use_scroll_channel(Direction::Vertical, initial),
+        axes: Rc::new(Cell::new(ScrollAxes::Y)),
         viewport: Rc::new(RefCell::new(None)),
     }
 }
 
+#[derive(Clone)]
 pub struct OnScroll(pub Rc<dyn Fn(f32)>);
 
 impl<F: Fn(f32) + 'static> From<F> for OnScroll {

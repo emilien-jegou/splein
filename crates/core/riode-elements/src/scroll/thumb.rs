@@ -28,6 +28,11 @@ struct ThumbDrag {
 }
 
 impl ThumbDrag {
+    /// Whether this thumb maps the horizontal channel.
+    fn horizontal(&self) -> bool {
+        self.direction == Direction::Horizontal
+    }
+
     /// Offset of the cursor along this axis, in window px.
     fn along(&self, info: &DragInfo) -> f32 {
         match self.direction {
@@ -38,8 +43,7 @@ impl ThumbDrag {
 
     fn start(&self, _info: &DragInfo) -> Propagation {
         let mut motion = self.motion.borrow_mut();
-        self.gesture.start.set(motion.x);
-        self.gesture.locked_out.set(false);
+        self.gesture.start(self.horizontal()).set(motion.x);
         motion.held = true;
         let x = motion.x;
         motion.place(x);
@@ -52,7 +56,7 @@ impl ThumbDrag {
         if travel <= 0.0 || max <= 0.0 {
             return Propagation::Stop;
         }
-        let raw = self.gesture.start.get() + self.along(info) / travel * max;
+        let raw = self.gesture.start(self.horizontal()).get() + self.along(info) / travel * max;
         let mut motion = self.motion.borrow_mut();
         motion.x = raw;
         motion.target = raw;

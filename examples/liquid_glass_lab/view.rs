@@ -38,7 +38,7 @@ pub fn Page() -> impl IntoElement {
     let sc = use_scroll(0.0);
 
     let ox = orb.map(|p| p.x - ORB_DIAMETER / 2.0);
-    let oy = orb.combine(sc.offset, |p, offset| p.y + offset - ORB_DIAMETER / 2.0);
+    let oy = orb.combine(sc.offset(), |p, offset| p.y + offset - ORB_DIAMETER / 2.0);
 
     view! {
         <g
