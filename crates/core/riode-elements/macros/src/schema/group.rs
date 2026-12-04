@@ -39,7 +39,6 @@ macro_rules! property {
 pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("absolute", BUILTIN | LITERAL | CONDITIONAL),
     property!("after_children", BUILTIN | LITERAL),
-    property!("align", BUILTIN | LITERAL | CONDITIONAL),
     property!("justify", BUILTIN | LITERAL | CONDITIONAL | FLOW),
     property!("items", BUILTIN | LITERAL | CONDITIONAL | FLOW),
     property!("place", BUILTIN | LITERAL | CONDITIONAL | FLOW),
@@ -251,29 +250,5 @@ pub(crate) fn conditional_group_property(name: &str) -> Option<ConditionalGroupP
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn layer_is_a_literal_property_t2_3() {
-        assert!(group_literal_property("layer"), "layer=\"overlay\" lowers through the group syntax");
-    }
-
-    /// The split that makes `<g>` a content box: the child-flow vocabulary is a separate
-    /// category, and the axis is separate from it because a viewport may choose one at runtime.
-    #[test]
-    fn the_flow_vocabulary_is_its_own_category() {
-        for name in ["gap", "gap_x", "gap_y", "justify", "items", "place", "cols", "content", "flow_wrap"] {
-            assert!(flow_property(name), "`{name}` states a flow");
-            assert!(!axis_property(name), "`{name}` is not the axis");
-        }
-        for name in ["col", "row"] {
-            assert!(axis_property(name), "`{name}` selects the axis");
-            assert!(!flow_property(name), "the axis is not flow vocabulary");
-        }
-        // Layout, paint and interaction stay on every container, `<g>` included.
-        for name in ["w", "h", "p", "m", "z", "fill", "on_click", "text_fs"] {
-            assert!(!flow_property(name) && !axis_property(name), "`{name}` is not flow");
-        }
-    }
-}
+#[path = "group_tests.rs"]
+mod tests;

@@ -47,6 +47,11 @@ pub(super) fn removed_longhand(target: &str, name: &str) -> Option<&'static str>
         "height" if sized => Some("h"),
         "direction" if group => Some("col or row"),
         "alignment" if group => Some("items"),
+        // T2.1 replaced the one-enum `align` with `place`, and the container's own text
+        // alignment is `text:align`: the bare name means nothing on a container now.
+        "align" if group => Some("place"),
+        "align_h" if group => Some("justify"),
+        "align_v" if group => Some("items"),
         "distribution" if group => Some("justify"),
         "margin" if group => Some("m"),
         "padding" if group => Some("p"),
