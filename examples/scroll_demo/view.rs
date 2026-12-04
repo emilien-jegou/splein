@@ -67,7 +67,7 @@ pub fn Page() -> impl IntoElement {
                 title="Scroll channel drift, scrollbar thumb paint, live text selection."
                 copy={copy}
             >
-                <g col w="fill" h="fill" gap=16>
+                <col w="fill" h="fill" gap=16>
                     <DriftRows x={x} y={y} xy={xy} />
                     <FocusRow input={input.clone()} />
                     <DialogRow input={input.clone()} />
@@ -76,7 +76,7 @@ pub fn Page() -> impl IntoElement {
                     <VirtualScrollRow label="VIRTUAL LIST" handle={vsc} logical_rows={virtual_rows} />
                     <SelectionRow label="SELECTION" input={input.clone()} />
                     <DragScrollRow label="DRAG SCROLL" />
-                </g>
+                </col>
             </Shell>
         </g>
     }

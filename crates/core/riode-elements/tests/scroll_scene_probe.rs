@@ -42,7 +42,7 @@ fn row(index: usize) -> Element {
         .surface(Chain::empty())
         .child(
             text(format!("row {index:02} — pack my box"))
-                .s(14.0)
+                .fs(14.0)
                 .color(ink())
                 .into_element(),
         )

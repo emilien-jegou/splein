@@ -8,10 +8,9 @@ pub fn Page() -> impl IntoElement {
     let birth_date = use_signal("00-00-1990");
     let toggle_birth_date = birth_date;
     view! {
-        <g
+        <col
             w="fill"
             h="fill"
-            col
             items="center"
             justify="center"
         >
@@ -29,6 +28,6 @@ pub fn Page() -> impl IntoElement {
             }}>
                 <hello name="John" birth_date={birth_date} />
             </g>
-        </g>
+        </col>
     }
 }

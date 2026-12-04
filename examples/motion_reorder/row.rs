@@ -14,8 +14,7 @@ use super::{PAD, SETTLE};
 
 fn row_content(index: usize, label: String) -> Element {
     view! {
-            <g
-                row
+            <row
                 w="fill"
                 h="fill"
                 rounded=14
@@ -26,14 +25,14 @@ fn row_content(index: usize, label: String) -> Element {
                 mx=2
             >
                 <g ml=16>
-                    <text s=13 weight=700 color={Color::white_alpha(0.70)}>{index + 1}</text>
+                    <text fs=13 fw=700 color={Color::white_alpha(0.70)}>{index + 1}</text>
                 </g>
-                <text s=14 weight=600 color={Color::WHITE}>{label}</text>
+                <text fs=14 fw=600 color={Color::WHITE}>{label}</text>
                 <g w="fill" />
                 <g mr=16>
-                    <text s=12 color={Color::white_alpha(0.6)}>"drag me"</text>
+                    <text fs=12 color={Color::white_alpha(0.6)}>"drag me"</text>
                 </g>
-            </g>
+            </row>
     }
     .into_element()
 }
@@ -179,10 +178,9 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
     });
 
     view! {
-        <g
+        <col
             key={format!("row-{label}")}
             ref={row_ref}
-            col
             w="fill"
             h="fill"
             py={PAD}
@@ -200,6 +198,6 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
             on:pointer-up={pointer_up_handler(drag.clone(), flip_handle)}
         >
             {row_content(index, label.clone())}
-        </g>
+        </col>
     }
 }

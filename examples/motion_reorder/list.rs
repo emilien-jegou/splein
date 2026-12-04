@@ -25,10 +25,10 @@ pub(super) fn list(drag: Rc<Drag>) -> impl IntoElement {
     let list_ref = drag.list.clone();
 
     view! {
-        <g key="list" col w="fill" h="fill" ref={list_ref}>
+        <col key="list" w="fill" h="fill" ref={list_ref}>
             <for (i, spec) in items key={.label.clone()}>
                 <Row index={i} spec={spec} />
             </for>
-        </g>
+        </col>
     }
 }

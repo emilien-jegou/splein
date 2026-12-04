@@ -19,7 +19,7 @@ pub fn LiveAppendLine() -> impl IntoElement {
     );
     view! {
         <text
-            s=14
+            fs=14
             lh=20.0
             color={INK}
             w="fill"
@@ -46,10 +46,10 @@ pub fn RemountLine() -> impl IntoElement {
         Vec::new()
     };
     view! {
-        <g col w="fill" h=20.0>
+        <col w="fill" h=20.0>
             <for row in rows key=_>
                 <text
-                    s=14
+                    fs=14
                     lh=20.0
                     color={INK}
                     w="fill"
@@ -58,6 +58,6 @@ pub fn RemountLine() -> impl IntoElement {
                     caret_fill={caret_ink()}
                 >{row}</text>
             </for>
-        </g>
+        </col>
     }
 }

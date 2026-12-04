@@ -11,17 +11,17 @@ mod snippets {
         let count = use_signal(0);
 
         view! {
-            <g col gap={8}>
+            <col gap={8}>
                 <text>"{count} items"</text>
-                <g row gap={8}>
+                <row gap={8}>
                     <g on:click={count.increment}>
                         <text>"+1"</text>
                     </g>
                     <g on:click={count.decrement}>
                         <text>"-1"</text>
                     </g>
-                </g>
-            </g>
+                </row>
+            </col>
         }
     }
 
@@ -31,9 +31,9 @@ mod snippets {
         let limit = use_signal(10);
 
         view! {
-            <g col gap={4}>
+            <col gap={4}>
                 <text>"{count} of {limit}"</text>
-            </g>
+            </col>
         }
     }
 
@@ -44,7 +44,7 @@ mod snippets {
         let open = use_signal(false);
 
         view! {
-            <g col gap={8}>
+            <col gap={8}>
                 <g on:click={move |_| count.set(0)}>
                     <text>"reset"</text>
                 </g>
@@ -57,7 +57,7 @@ mod snippets {
                 <g on:click={open.toggle}>
                     <text>"{open}"</text>
                 </g>
-            </g>
+            </col>
         }
     }
 
@@ -71,12 +71,12 @@ mod snippets {
         });
 
         view! {
-            <g col gap={8}>
+            <col gap={8}>
                 <text>"{label}"</text>
                 <g on:click={count.increment}>
                     <text>"add"</text>
                 </g>
-            </g>
+            </col>
         }
     }
 
@@ -89,17 +89,17 @@ mod snippets {
         let count = use_signal(0);
 
         view! {
-            <g col gap={8}>
+            <col gap={8}>
                 <text>"{count}"</text>
-                <g row gap={8}>
+                <row gap={8}>
                     <g on:click={move |_| bump(1, count)}>
                         <text>"+1"</text>
                     </g>
                     <g on:click={move |_| bump(10, count)}>
                         <text>"+10"</text>
                     </g>
-                </g>
-            </g>
+                </row>
+            </col>
         }
     }
 
@@ -108,17 +108,17 @@ mod snippets {
         let size = use_signal(48.0);
 
         view! {
-            <g col gap={8}>
+            <col gap={8}>
                 <g w={size} h={size} />
-                <g row gap={8}>
+                <row gap={8}>
                     <g on:click={size.increment}>
                         <text>"bigger"</text>
                     </g>
                     <g on:click={size.decrement}>
                         <text>"smaller"</text>
                     </g>
-                </g>
-            </g>
+                </row>
+            </col>
         }
     }
 
@@ -127,14 +127,14 @@ mod snippets {
         let open = use_signal(false);
 
         view! {
-            <g col gap={8}>
+            <col gap={8}>
                 <g on:click={open.toggle}>
                     <text>"toggle"</text>
                 </g>
                 <if open.get()>
                     <text>"visible now"</text>
                 </if>
-            </g>
+            </col>
         }
     }
 
@@ -145,12 +145,12 @@ mod snippets {
         let area = width.combine(height, |w, h| w * h);
 
         view! {
-            <g col gap={8}>
+            <col gap={8}>
                 <text>"{width} by {height} is {area}"</text>
                 <g on:click={width.increment}>
                     <text>"wider"</text>
                 </g>
-            </g>
+            </col>
         }
     }
 
@@ -172,12 +172,12 @@ mod snippets {
         });
 
         view! {
-            <g col gap={8}>
+            <col gap={8}>
                 <text>"{count} doubled is {doubled}"</text>
                 <g on:click={count.increment}>
                     <text>"+1"</text>
                 </g>
-            </g>
+            </col>
         }
     }
 
@@ -187,12 +187,12 @@ mod snippets {
         let glide = use_transition(Transition::spring(Spring::snappy()), x);
 
         view! {
-            <g col gap={8}>
+            <col gap={8}>
                 <g transform={Transform::from_translation(glide.get(), 0.0)} />
                 <g on:click={x.increment}>
                     <text>"nudge"</text>
                 </g>
-            </g>
+            </col>
         }
     }
 
@@ -203,13 +203,13 @@ mod snippets {
         let snapshot = format!("{} items", count.get());
 
         view! {
-            <g col gap={8}>
+            <col gap={8}>
                 <text>"{count}"</text>
                 <text>{snapshot}</text>
                 <g on:click={count.increment}>
                     <text>"+1"</text>
                 </g>
-            </g>
+            </col>
         }
     }
 
@@ -225,9 +225,9 @@ mod snippets {
         });
 
         view! {
-            <g col gap={8}>
+            <col gap={8}>
                 <text>"{label}"</text>
-                <g row gap={8}>
+                <row gap={8}>
                     <g on:click={apples.increment}>
                         <text>"apple"</text>
                     </g>
@@ -240,8 +240,8 @@ mod snippets {
                     }}>
                         <text>"clear"</text>
                     </g>
-                </g>
-            </g>
+                </row>
+            </col>
         }
     }
 
@@ -251,14 +251,14 @@ mod snippets {
         let selected = use_signal!("selected", 0);
 
         view! {
-            <g col gap={8}>
+            <col gap={8}>
                 <g on:click={open.toggle}>
                     <text>"{selected}"</text>
                 </g>
                 <g on:click={selected.increment}>
                     <text>"next"</text>
                 </g>
-            </g>
+            </col>
         }
     }
 }

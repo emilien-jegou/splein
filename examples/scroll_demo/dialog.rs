@@ -28,7 +28,7 @@ fn DialogChip(
             on_activate={on_activate}
         >
             <g w=120 h=40 fill={SURFACE} place="center">
-                <text s=13 color={INK}>{label}</text>
+                <text fs=13 color={INK}>{label}</text>
             </g>
         </Focusable>
     }
@@ -48,13 +48,13 @@ fn DialogBody(input: Rc<InputController>, hits: Signal<u32>, close: Rc<dyn Fn()>
             opaque={true}
             on_dismiss={dismiss}
         >
-            <g row w="fill" gap=10 items="center" fill={SURFACE} p=10>
+            <row w="fill" gap=10 items="center" fill={SURFACE} p=10>
                 <DialogChip input={input.clone()} name="dialog-a" label="Inside A" hits={hits.clone()} />
                 <DialogChip input={input.clone()} name="dialog-b" label="Inside B" hits={hits.clone()} />
-                <text s=12 color={BODY}>
+                <text fs=12 color={BODY}>
                     {"Tab stays here · Escape closes · focus returns to the opener"}
                 </text>
-            </g>
+            </row>
         </FocusScope>
     }
 }
@@ -63,7 +63,7 @@ fn DialogBody(input: Rc<InputController>, hits: Signal<u32>, close: Rc<dyn Fn()>
 fn DialogClosed(open: Signal<bool>) -> impl IntoElement {
     view! {
         <g on_pointer_down={move |_: &PointerEvent| open.set(true)}>
-            <text s=12 color={MUTED}>
+            <text fs=12 color={MUTED}>
                 {"closed — Enter on the opener, or click this line, to open a trapped scope"}
             </text>
         </g>
@@ -93,12 +93,12 @@ pub fn DialogRow(input: Rc<InputController>) -> impl IntoElement {
     let hits = use_signal(0u32);
     let on_activate = { Rc::new(move || open.set(true)) as Rc<dyn Fn()> };
     view! {
-        <g row w="fill" h=132 place="center" gap=16>
+        <row w="fill" h=132 place="center" gap=16>
             <g w=96 h="fill" place="center">
                 <Eyebrow label="SCOPE" />
             </g>
-            <g col w="fill" h="fill" p=14 gap=8 fill={SURFACE}>
-                <g row gap=12 items="center">
+            <col w="fill" h="fill" p=14 gap=8 fill={SURFACE}>
+                <row gap=12 items="center">
                     <Focusable
                         input={input.clone()}
                         name="dialog-open"
@@ -106,13 +106,13 @@ pub fn DialogRow(input: Rc<InputController>) -> impl IntoElement {
                         on_activate={on_activate}
                     >
                         <g w=132 h=44 fill={SURFACE} place="center">
-                            <text s=13 color={INK}>{"Open scope"}</text>
+                            <text fs=13 color={INK}>{"Open scope"}</text>
                         </g>
                     </Focusable>
-                    <text s=12 color={INK}>{format!("activations: {}", hits.get())}</text>
-                </g>
+                    <text fs=12 color={INK}>{format!("activations: {}", hits.get())}</text>
+                </row>
                 <DialogSlot input={input} open={open} hits={hits} />
-            </g>
-        </g>
+            </col>
+        </row>
     }
 }

@@ -53,8 +53,8 @@ pub fn Page() -> impl IntoElement {
     };
 
     view! {
-        <g col w="fill" h="fill">
+        <col w="fill" h="fill">
             {workload}
-        </g>
+        </col>
     }
 }

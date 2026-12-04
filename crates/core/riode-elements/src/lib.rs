@@ -32,7 +32,7 @@ pub mod text;
 pub use gesture::{use_gesture, Drag};
 pub use group as g;
 pub use __riode_g_props as g_props;
-pub use group::{group, GroupElement};
+pub use group::{col, group, row, GroupElement};
 pub use image as img;
 pub use vector as vec;
 pub use text::text;

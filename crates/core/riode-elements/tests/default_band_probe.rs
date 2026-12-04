@@ -64,7 +64,7 @@ fn selected_document_raw(selectable: bool) -> Engine {
             .child(
                 {
                     let mut leaf = text("selectable text with no material of its own")
-                        .s(14)
+                        .fs(14)
                         .lh(20.0)
                         .selectable(selectable);
                     // A leaf with no width measures to nothing and shapes no glyphs, so the band

@@ -18,21 +18,21 @@ pub const AUTO_SCROLL_STEP_PX: f32 = 2.0;
 #[component]
 pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
     view! {
-        <g row w="fill" h=110 place="center" gap=16>
+        <row w="fill" h=110 place="center" gap=16>
             <g w=96 h="fill" place="center">
                 <Eyebrow label={label} />
             </g>
             <g w="fill" h="fill" fill={SURFACE} clip>
                 {children}
             </g>
-        </g>
+        </row>
     }
 }
 
 #[component]
 pub fn ScrollViewRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
     view! {
-        <g row w="fill" h=110 place="center" gap=16>
+        <row w="fill" h=110 place="center" gap=16>
             <g w=96 h="fill" place="center">
                 <Eyebrow label={label} />
             </g>
@@ -46,7 +46,7 @@ pub fn ScrollViewRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
                     <ScrollContent axis="view" />
                 </ScrollView>
             </g>
-        </g>
+        </row>
     }
 }
 
@@ -57,7 +57,7 @@ pub fn VirtualScrollRow(
     logical_rows: usize,
 ) -> GroupElement {
     view! {
-        <g row w="fill" h=110 place="center" gap=16>
+        <row w="fill" h=110 place="center" gap=16>
             <g w=96 h="fill" place="center">
                 <Eyebrow label={label} />
             </g>
@@ -72,7 +72,7 @@ pub fn VirtualScrollRow(
                     row={|i| view! { <VRow index={i} /> }}
                 />
             </g>
-        </g>
+        </row>
     }
 }
 
@@ -87,7 +87,7 @@ pub fn FocusChip(
     view! {
         <Focusable input={input} name={name} on_activate={on_activate}>
             <g w=132 h=44 fill={SURFACE} place="center">
-                <text s=13 color={INK}>{label}</text>
+                <text fs=13 color={INK}>{label}</text>
             </g>
         </Focusable>
     }
@@ -98,22 +98,22 @@ pub fn FocusChip(
 pub fn FocusRow(input: Rc<riode::riode_input::InputController>) -> impl IntoElement {
     let hits = use_signal(0u32);
     view! {
-        <g row w="fill" h=132 place="center" gap=16>
+        <row w="fill" h=132 place="center" gap=16>
             <g w=96 h="fill" place="center">
                 <Eyebrow label="KEYBOARD" />
             </g>
-            <g col w="fill" h="fill" p=18 gap=10 fill={SURFACE}>
-                <g row gap=12 items="center">
+            <col w="fill" h="fill" p=18 gap=10 fill={SURFACE}>
+                <row gap=12 items="center">
                     <FocusChip input={input.clone()} name="chip-a" label="Tab 1" hits={hits.clone()} />
                     <FocusChip input={input.clone()} name="chip-b" label="Tab 2" hits={hits.clone()} />
                     <FocusChip input={input.clone()} name="chip-c" label="Tab 3" hits={hits.clone()} />
-                </g>
-                <text s=12 lh=16.0 color={BODY} selectable>
+                </row>
+                <text fs=12 lh=16.0 color={BODY} selectable>
                     "Tab / Shift+Tab move the wash; Enter or Space fires the focused chip."
                 </text>
-                <text s=12 lh=16.0 color={INK}>{format!("activations: {}", hits.get())}</text>
-            </g>
-        </g>
+                <text fs=12 lh=16.0 color={INK}>{format!("activations: {}", hits.get())}</text>
+            </col>
+        </row>
     }
 }
 
@@ -127,7 +127,7 @@ pub fn VRow(index: usize) -> impl IntoElement {
     let row_label = format!("vrow {index:05} — pack my box with five dozen liquor jugs");
     view! {
         <g w="fill" h=36.0 fill={bg}>
-            <text s=14 color={INK}>{row_label}</text>
+            <text fs=14 color={INK}>{row_label}</text>
         </g>
     }
 }
@@ -135,26 +135,26 @@ pub fn VRow(index: usize) -> impl IntoElement {
 #[component]
 pub fn ScrollContent(axis: &'static str) -> impl IntoElement {
     view! {
-        <g col w=1200.0 h={SCROLL_VIEW_ROW_COUNT as f32 * SCROLL_VIEW_ROW_HEIGHT}>
+        <col w=1200.0 h={SCROLL_VIEW_ROW_COUNT as f32 * SCROLL_VIEW_ROW_HEIGHT}>
             <for i in 0..SCROLL_VIEW_ROW_COUNT>
                 <g
                     w=1200.0
                     h={SCROLL_VIEW_ROW_HEIGHT}
                     fill={if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC }}
                 >
-                    <text s=14 color={INK}>
+                    <text fs=14 color={INK}>
                         {format!("{axis} · row {i:02} — pack my box with five dozen liquor jugs")}
                     </text>
                 </g>
             </for>
-        </g>
+        </col>
     }
 }
 
 #[component]
 pub fn DriftRows(x: Computed<f32>, y: Computed<f32>, xy: Computed<Transform>) -> impl IntoElement {
     view! {
-        <g col w="fill" gap=16>
+        <col w="fill" gap=16>
             <ScrollRow label="X SCROLL">
                 <g absolute scroll_offset_x={x}>
                     <ScrollContent axis="x" />
@@ -170,6 +170,6 @@ pub fn DriftRows(x: Computed<f32>, y: Computed<f32>, xy: Computed<Transform>) ->
                     <ScrollContent axis="xy" />
                 </g>
             </ScrollRow>
-        </g>
+        </col>
     }
 }

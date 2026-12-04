@@ -12,13 +12,15 @@ impl TextElement {
         self
     }
 
+    /// The type size, in logical pixels: `fs=14`. A length, never a multiplier.
     #[inline(always)]
-    pub fn s(mut self, size: impl riode_core::dsl::prop::Px) -> Self {
+    pub fn fs(mut self, size: impl riode_core::dsl::prop::Px) -> Self {
         self.size = size.px();
         self
     }
 
-    pub fn weight(mut self, w: u16) -> Self {
+    /// The type weight, in the OpenType `wght` range (`100`-`900` where the family ships axes).
+    pub fn fw(mut self, w: u16) -> Self {
         self.weight = w;
         self
     }

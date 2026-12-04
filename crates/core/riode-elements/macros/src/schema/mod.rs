@@ -7,7 +7,7 @@ mod group;
 mod sizes;
 
 pub(super) use group::{
-    conditional_group_property, group_builtin, group_literal_property,
+    conditional_group_property, group_builtin, group_literal_property, text_literal_prop,
 };
 pub(super) use sizes::SizeProperty;
 
@@ -25,24 +25,39 @@ pub(super) fn size_property(name: &str) -> Option<SizeProperty> {
 /// above `0xFFFFFF` cannot mean what it looks like — `Color::from` reads 24 bits and forces
 /// `a = 1.0` — so the macro refuses it and names the string form instead.
 pub(super) fn color_property(name: &str) -> bool {
+    let name = name.strip_prefix("text:").unwrap_or(name);
     matches!(
         name,
         "fill" | "color" | "text_color" | "caret_fill" | "selection_fill" | "tint"
     )
 }
 
+/// Whether a tag is one of the container tags: `<g>`, its long spelling, and the two flow
+/// presets. Mirrors the engine's predicate; the property table owns its own vocabulary.
+pub(super) fn is_group_tag(target: &str) -> bool {
+    matches!(target, "g" | "group" | "col" | "row")
+}
+
 pub(super) fn removed_longhand(target: &str, name: &str) -> Option<&'static str> {
-    match (target, name) {
-        ("g" | "group" | "text" | "img" | "image" | "svg", "width") => Some("w"),
-        ("g" | "group" | "text" | "img" | "image" | "svg", "height") => Some("h"),
-        ("g" | "group", "direction") => Some("col or row"),
-        ("g" | "group", "alignment") => Some("items"),
-        ("g" | "group", "distribution") => Some("justify"),
-        ("g" | "group", "margin") => Some("m"),
-        ("g" | "group", "padding") => Some("p"),
-        ("g" | "group", "z_index") => Some("z"),
-        ("text", "size") => Some("s"),
-        ("text", "line_height") => Some("lh"),
+    let group = is_group_tag(target);
+    let sized = group || matches!(target, "text" | "img" | "image" | "svg");
+    match name {
+        "width" if sized => Some("w"),
+        "height" if sized => Some("h"),
+        "direction" if group => Some("col or row"),
+        "alignment" if group => Some("items"),
+        "distribution" if group => Some("justify"),
+        "margin" if group => Some("m"),
+        "padding" if group => Some("p"),
+        "z_index" if group => Some("z"),
+        // A container's type lives behind the `text:` namespace, so the bare text spellings
+        // are refused here rather than silently becoming a paint prop.
+        "s" if group => Some("text:fs"),
+        "weight" if group => Some("text:fw"),
+        "color" if group => Some("text:color"),
+        "size" if target == "text" => Some("fs"),
+        "weight" if target == "text" => Some("fw"),
+        "line_height" if target == "text" => Some("lh"),
         _ => None,
     }
 }

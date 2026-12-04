@@ -15,8 +15,7 @@ pub fn Page() -> impl IntoElement {
 
 fn hello_text(active: Signal<bool>) -> impl IntoElement {
     view! {
-                    <g
-                        col
+                    <col
                         w={127.0}
                         h={96.0}
                         squircle=999.0
@@ -27,14 +26,14 @@ fn hello_text(active: Signal<bool>) -> impl IntoElement {
                         <text
                             @active={active.clone()}
                             selectable={true}
-                            s={16.0}
+                            fs={16.0}
                             lh={20.0}
                             text_color=Color::WHITE
                             if @active {
                                 text_color=Color::BLACK
                             }
                         >"Hello you"</text>
-                    </g>
+                    </col>
     }
 }
 
@@ -45,14 +44,13 @@ fn compile_only_probes(active: Signal<bool>) {
     if false {
         let _ = view! { <g scroll="horizontal" /> };
         let _ = view! {
-            <g
+            <col
                 w="50%"
                 aspect_ratio="16:9"
                 my="4px"
                 mx="8px"
                 p="2px"
                 z="3"
-                col
                 items="stretch"
                 justify="space-between"
                 flow_wrap="wrap"
@@ -80,7 +78,7 @@ fn compile_only_probes(active: Signal<bool>) {
                 lh="120%"
                 color="#336699"
                 selection_fill={[Fill::solid(Color::WHITE)]}
-                weight="700"
+                fw="700"
                 max_lines="2"
             >"compile probe"</text>
         };
@@ -111,16 +109,14 @@ pub fn build_ui() -> GroupElement {
     compile_only_probes(active);
 
     view! {
-        <g
-            col
+        <col
             w="fill"
             h="fill"
             fill=0xFFFFFF
             items="center"
             justify="center"
         >
-            <g
-                col
+            <col
                 w={500.0}
                 h="fill"
                 my={41.0}
@@ -128,8 +124,7 @@ pub fn build_ui() -> GroupElement {
                 items="center"
                 justify="center"
             >
-                <g
-                    col
+                <col
                     w={460.0}
                     h={204.0}
                     fill=0x336133
@@ -141,14 +136,13 @@ pub fn build_ui() -> GroupElement {
                     <g w={116.0} h={45.0} fill=0xFFFFFF>
                         <text
                             selectable={true}
-                            s={12.0}
+                            fs={12.0}
                             lh={16.0}
                             color={Color::BLACK}
                             anchor={Anchor::BottomRight}
                         >"bottom-right"</text>
                     </g>
-                    <g
-                        col
+                    <col
                         w={140.0}
                         h={144.0}
                         fill=0xFF00FF
@@ -156,13 +150,13 @@ pub fn build_ui() -> GroupElement {
                         justify="center"
                     >
                         <text
-                            s={12.0}
+                            fs={12.0}
                             selectable={true}
                             lh={16.0}
                             color={Color::WHITE}
                         >"with radius"</text>
-                    </g>
-                </g>
+                    </col>
+                </col>
                 <g
                     w={460.0}
                     h={58.0}
@@ -181,14 +175,14 @@ pub fn build_ui() -> GroupElement {
                     }
                 >
                     <text
-                        s={14.0}
+                        fs={14.0}
                         lh={18.0}
                         color={Color::WHITE}
                         anchor={Anchor::Center}
                     >"Click to toggle nested conditional props"</text>
                 </g>
-            </g>
-        </g>
+            </col>
+        </col>
     }
 }
 

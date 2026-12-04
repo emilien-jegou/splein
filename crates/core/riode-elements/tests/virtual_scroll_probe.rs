@@ -118,7 +118,7 @@ fn virtual_scroll_rows_and_thumb() {
                 .surface(Chain::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
-                        .s(14.0)
+                        .fs(14.0)
                         .color(Color::hex(0x0A0A0A))
                         .into_element(),
                 )
@@ -262,7 +262,7 @@ fn virtual_scroll_sweep_stability() {
                 .surface(Chain::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
-                        .s(14.0)
+                        .fs(14.0)
                         .color(Color::hex(0x0A0A0A))
                         .into_element(),
                 )
@@ -342,7 +342,7 @@ fn virtual_scroll_thumb_drag_lands_every_frame() {
                 .surface(Chain::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
-                        .s(14.0)
+                        .fs(14.0)
                         .color(Color::hex(0x0A0A0A))
                         .into_element(),
                 )
@@ -427,7 +427,7 @@ fn virtual_scroll_wheel_damage_dissection() {
                 .surface(Chain::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
-                        .s(14.0)
+                        .fs(14.0)
                         .color(Color::hex(0x0A0A0A))
                         .into_element(),
                 )
@@ -549,7 +549,7 @@ fn virtual_wheel_damage_coverage() {
                 .surface(Chain::empty())
                 .child(
                     text(format!("vrow {i:05} — pack my box"))
-                        .s(14.0)
+                        .fs(14.0)
                         .color(Color::hex(0x0A0A0A))
                         .into_element(),
                 )

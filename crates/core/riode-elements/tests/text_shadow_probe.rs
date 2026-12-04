@@ -65,7 +65,7 @@ fn compiled(paragraph: Element) -> ShadowProbe {
 #[test]
 fn the_literal_grammar_reaches_the_draw_call() {
     let probe = compiled(IntoElement::into_element(view! {
-        <text s=48.0 text_shadow="0 2 12 0 #00000080"> "Riode" </text>
+        <text fs=48.0 text_shadow="0 2 12 0 #00000080"> "Riode" </text>
     }));
     assert!(!probe.shadows.is_empty(), "the run painted");
     for shadow in &probe.shadows {
@@ -84,7 +84,7 @@ fn the_literal_grammar_reaches_the_draw_call() {
 fn a_run_without_the_prop_carries_no_payload() {
     let probe = compiled(
         build()
-            .s(14.0)
+            .fs(14.0)
             .append("no shadow here")
             .into_element(),
     );
@@ -98,7 +98,7 @@ fn a_run_without_the_prop_carries_no_payload() {
 #[test]
 fn the_none_spelling_is_no_payload() {
     let probe = compiled(IntoElement::into_element(view! {
-        <text s=14.0 text_shadow="none"> "Riode" </text>
+        <text fs=14.0 text_shadow="none"> "Riode" </text>
     }));
     assert!(!probe.shadows.is_empty());
     assert!(

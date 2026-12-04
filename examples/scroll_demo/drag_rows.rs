@@ -14,7 +14,7 @@ const LINES: usize = 40;
 fn DragLine(index: usize) -> impl IntoElement {
     view! {
         <text
-            s=14
+            fs=14
             lh=20.0
             color={INK}
             w="fill"
@@ -34,7 +34,7 @@ pub fn DragScrollRow(label: &'static str) -> GroupElement {
     let handle = use_scroll(0.0);
     register("drag-scroll", handle.clone());
     view! {
-        <g row w="fill" h=110 place="center" gap=16>
+        <row w="fill" h=110 place="center" gap=16>
             <g w=96 h="fill" place="center">
                 <Eyebrow label={label} />
             </g>
@@ -45,13 +45,13 @@ pub fn DragScrollRow(label: &'static str) -> GroupElement {
                     handle={handle.clone()}
                     thumb_fill={thumb_ink()}
                 >
-                    <g col w="fill">
+                    <col w="fill">
                         <for i in 0..LINES>
                             <DragLine index={i} />
                         </for>
-                    </g>
+                    </col>
                 </ScrollView>
             </g>
-        </g>
+        </row>
     }
 }

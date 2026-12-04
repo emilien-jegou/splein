@@ -25,14 +25,14 @@ Every `view!` block evaluates to an **`Element`** enum variant (`Element::Group`
 ```rust
 let custom_header = view! {
     <Group padding={Padding::all(8.0)}>
-        <Text>"Header Title"</Text>
+        <g>"Header Title"</g>
     </Group>
 };
 
 view! {
     <Group direction="vertical">
         {custom_header}
-        <Text>"Body Content"</Text>
+        <g>"Body Content"</g>
     </Group>
 }
 ```
@@ -65,7 +65,7 @@ Components are ordinary Rust functions annotated with `#[component]`. They gener
 pub fn Card(title: String, children: Vec<Element>) -> impl IntoElement {
     view! {
 <Group shape={Shape::rounded(12.0)} surface={Fill::solid(0x313244)}>
-            <Text>{title}</Text>
+            <g>{title}</g>
             {children}
         </Group>
     }
@@ -80,9 +80,9 @@ Control nodes splice directly into parent layouts with zero carrier wrapper node
 view! {
     <Group direction="vertical">
         <if {*is_active.get()}>
-            <Text>"Active"</Text>
+            <g>"Active"</g>
         <else>
-            <Text>"Inactive"</Text>
+            <g>"Inactive"</g>
         </if>
     </Group>
 }
@@ -95,7 +95,7 @@ view! {
         <for each={items.get()} key={|item| item.id}>
             {|index, item| view! {
                 <Group width="fill" height={40.0}>
-                    <Text>{item.title}</Text>
+                    <g>{item.title}</g>
                 </Group>
             }}
         </for>
@@ -110,10 +110,10 @@ view! {
     <Group direction="vertical">
         <match {*auth_state.get()}>
             <case pat={AuthState::LoggedOut}>
-                <Text>"Please sign in"</Text>
+                <g>"Please sign in"</g>
             </case>
             <case pat={AuthState::LoggedIn(id)}>
-                <Text>{format!("User #{id}")}</Text>
+                <g>{format!("User #{id}")}</g>
             </case>
         </match>
     </Group>
@@ -144,7 +144,7 @@ Every layout container (`<Group>`) exposes paint by when it runs in the layer cy
         BlendMode::Screen,
     ]}
 >
-    <Text>"Content"</Text>
+    <g>"Content"</g>
 </Group>
 ```
 
@@ -179,7 +179,7 @@ Blending is computed in WGSL shaders, enabling non-linear modes (Overlay, SoftLi
    ```
 3. **Leaf Element Blending**: Text, Images, and SVGs accept a `blend` property.
    ```rust
-   <Text blend={BlendMode::Additive}>"120 FPS"</Text>
+   <g blend={BlendMode::Additive}>"120 FPS"</g>
    <Svg graphic={icon} blend={BlendMode::Overlay} />
    ```
 
@@ -187,7 +187,8 @@ Blending is computed in WGSL shaders, enabling non-linear modes (Overlay, SoftLi
 
 ## 7. Leaf Elements & Event Handlers
 
-- **`<Text>`**: Typography run with wrapping, selection, and decoration. Supports `.blend(BlendMode::...)`.
+- **`<g>`** with a string child: a typography run with wrapping, selection, and decoration,
+  styled by the tag's `text:` attributes (see §7.5).
 - **`<Image>`**: Raster bitmap asset.
 - **`<Svg>`**: Scalable vector graphic. Supports `.blend(BlendMode::...)`.
 
@@ -199,7 +200,7 @@ Blending is computed in WGSL shaders, enabling non-linear modes (Overlay, SoftLi
     on:drag-start={|info| ...}
     on:wheel={|info| ...}
 >
-    <Text>"Interactive"</Text>
+    <g>"Interactive"</g>
 </Group>
 ```
 *Method reference sugar*: `on:click={state.increment}` expands to `move |_| (state).increment()`.
@@ -208,6 +209,64 @@ Blending is computed in WGSL shaders, enabling non-linear modes (Overlay, SoftLi
 
 
 Here is the rewritten and expanded **Section 8** for `dsl.md`. It explicitly covers custom **`Material`** stage authoring alongside `Overlay` and `EffectStage`, and details exactly how `Geo` is used to pack runtime measurements into GPU uniform buffers.
+
+---
+
+## 7.5. Containers Own Their Text
+
+A container's text is **content**, not a child element you have to wrap, and not a style it
+passes down. Every raw run a container holds becomes an anonymous text leaf laid out beside
+its other children, carrying *that container's* `text:` typography:
+
+```rust
+<row gap=8 on:click={count.increment}>
+    <g text:fs=14 text:color="#ffffff" text:fw=700>"+1"</g>
+    "plain run, default type"          // 14 px, the text element's defaults
+    {icon}                             // element children keep their own order
+</row>
+```
+
+Three rules, all of them checkable:
+
+1. **`text:` namespaces the typography.** `text:fs`, `text:fw`, `text:color`, `text:lh`,
+   `text:ls`, `text:align`, `text:wrap`, `text:overflow`, `text:decoration`,
+   `text:font_family`, `text:variations`, `text:features`, `text:italic`, `text:selectable`,
+   `text:editable`, `text:single_line`, `text:max_chars`, `text:max_lines`,
+   `text:selection_fill`, `text:caret_fill`, `text:caret_theme`, `text:split`, `text:mask`,
+   `text:inline`, `text:blend`, `text:text_shadow`, `text:on_input`. Each one lowers to the
+   text element's own parser and setter, so `<g text:color="#fff">` and `<text color="#fff">`
+   cannot drift. A bare `color=`, `s=`, or `weight=` on a container is a compile error that
+   names the namespaced spelling.
+2. **Nothing is inherited.** `<g text:fs=9><g>"Hello"</g></g>` leaves `"Hello"` at the default
+   size: the outer container has no run of its own, and the inner one resolves its own
+   typography from its own defaults.
+3. **Runs keep source order.** Text children and element children interleave in the order they
+   are written, so `"Hello" <g>"Why"</g> "World"` lays out as three siblings.
+
+### `<col>` and `<row>`: the flow tags
+
+`<col>` and `<row>` are `<g>` with a declared main axis — same element, same props, same
+`text:` payload. State the flow instead of inheriting it:
+
+```rust
+<col gap=12>                       // vertical main axis
+    <row gap=6 items="center">     // horizontal
+        <img src={icon} w=16 h=16 />
+        <g text:fs=14>"Label"</g>
+    </row>
+</col>
+```
+
+`<g>` keeps its flex props (`gap`, `justify`, `items`, `place`, `cols`, `flow_wrap`) while the
+corpus migrates; prefer `<col>`/`<row>` in new code so a box's axis is never inferred.
+
+### The text element
+
+`<text>` still exists for what a container's runs cannot express: a dynamic `{expr}` body, the
+styled paragraph grammar (`append`/`<span fw=600>`), and a leaf that is *only* text. Its
+typography props are the bare names — `fs` (size), `fw` (weight), `color`, `lh`, `ls`,
+`align`, `wrap`, `overflow`, `decoration`, `font_family`, `variations`, `features`,
+`italic`, `selectable`, `editable`, `max_lines`, `text_shadow`, `blend`.
 
 ---
 
@@ -353,7 +412,7 @@ view! {
         transform={transform_sig}
         bind_ref={target_ref}
     >
-        <Text>"Movable Row"</Text>
+        <g>"Movable Row"</g>
     </Group>
 }
 ```
@@ -371,7 +430,7 @@ view! {
             .step(|info| println!("Dragging delta: {:?}", info.delta))
             .end(|info| println!("Released with velocity: {:?}", info.velocity))}
     >
-        <Text>"Drag Me"</Text>
+        <g>"Drag Me"</g>
     </Group>
 }
 ```

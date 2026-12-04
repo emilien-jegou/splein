@@ -7,8 +7,7 @@ use riode_primitives::Stroke;
 
 pub fn render_floating_hud() -> Element {
     view! {
-        <g
-            row
+        <row
             w="fit"
             h={48.0}
             rounded=999
@@ -28,8 +27,7 @@ pub fn render_floating_hud() -> Element {
             items="center"
             gap={10.0}
         >
-            <g
-                row
+            <row
                 w={280.0}
                 h={36.0}
                 rounded=999
@@ -37,14 +35,13 @@ pub fn render_floating_hud() -> Element {
                 items="center"
                 mx=6
             >
-                <g ml={10.0}><text s={13.0} color={Color::WHITE}>
+                <g ml={10.0}><text fs={13.0} color={Color::WHITE}>
                     "The King asks the Queen to Risk a foxy Gift."
                 </text></g>
                 <g w="fill" />
-                <g mr={10.0}><text s={11.0} color={0x9B9B9B}>"Reset"</text></g>
-            </g>
-            <g
-                row
+                <g mr={10.0}><text fs={11.0} color={0x9B9B9B}>"Reset"</text></g>
+            </row>
+            <row
                 w={180.0}
                 h={36.0}
                 rounded=999
@@ -52,27 +49,26 @@ pub fn render_floating_hud() -> Element {
                 items="center"
                 gap={8.0}
             >
-                <g ml={8.0}><text s={10.0} weight={700u16} color={0x999999}>"W"</text></g>
+                <g ml={8.0}><text fs={10.0} fw={700u16} color={0x999999}>"W"</text></g>
                 <g w="fill" h={6.0} rounded={3.0} fill={Color::white_alpha(0.20)} />
-                <g mr={8.0}><text s={11.0} color={Color::WHITE}>"400"</text></g>
-            </g>
+                <g mr={8.0}><text fs={11.0} color={Color::WHITE}>"400"</text></g>
+            </row>
             {hud_stepper("A/A", "1.2")}
             {hud_stepper("VA", "0px")}
             <g w={1.0} h={16.0} fill={Color::white_alpha(0.15)} />
-            <g row items="center" gap={4.0}>
+            <row items="center" gap={4.0}>
                 {hud_button("I")}
                 {hud_button("AA")}
                 {hud_button("U")}
-            </g>
-        </g>
+            </row>
+        </row>
     }
     .into_element()
 }
 
 fn hud_stepper(label: &'static str, val: &'static str) -> Element {
     view! {
-        <g
-            row
+        <row
             h={36.0}
             rounded=999
             fill={Color::white_alpha(0.10)}
@@ -80,11 +76,11 @@ fn hud_stepper(label: &'static str, val: &'static str) -> Element {
             gap={4.0}
             mx={8.0}
         >
-            <text s={10.0} weight={700u16} color={0x999999}>{label}</text>
-            <text s={12.0} color={Color::WHITE}>"-"</text>
-            <text s={11.0} color={Color::WHITE}>{val}</text>
-            <text s={12.0} color={Color::WHITE}>"+"</text>
-        </g>
+            <text fs={10.0} fw={700u16} color={0x999999}>{label}</text>
+            <text fs={12.0} color={Color::WHITE}>"-"</text>
+            <text fs={11.0} color={Color::WHITE}>{val}</text>
+            <text fs={12.0} color={Color::WHITE}>"+"</text>
+        </row>
     }
     .into_element()
 }
@@ -92,7 +88,7 @@ fn hud_stepper(label: &'static str, val: &'static str) -> Element {
 fn hud_button(label: &'static str) -> Element {
     view! {
         <g w={28.0} h={28.0} rounded=999 items="center" justify="center">
-            <text s={12.0} color={Color::white_alpha(0.70)}>{label}</text>
+            <text fs={12.0} color={Color::white_alpha(0.70)}>{label}</text>
         </g>
     }
     .into_element()

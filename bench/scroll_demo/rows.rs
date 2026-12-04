@@ -50,11 +50,11 @@ pub(crate) fn virtual_row_count() -> usize {
 pub fn LinearScrollWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoElement {
     view! {
         <ScrollView w="fill" h="fill" handle={handle}>
-            <g col w=1200.0 h={row_count as f32 * SCROLL_VIEW_ROW_HEIGHT}>
+            <col w=1200.0 h={row_count as f32 * SCROLL_VIEW_ROW_HEIGHT}>
                 <for index in 0..row_count>
                     <LinearScrollRow index={index} />
                 </for>
-            </g>
+            </col>
         </ScrollView>
     }
 }
@@ -83,11 +83,11 @@ pub fn LinearScrollRow(index: usize) -> impl IntoElement {
         0xE2E5EC
     };
     view! {
-        <g row w=1200.0 h={SCROLL_VIEW_ROW_HEIGHT} fill={color}>
-            <text s=14 color={0x0A0A0A}>
+        <row w=1200.0 h={SCROLL_VIEW_ROW_HEIGHT} fill={color}>
+            <text fs=14 color={0x0A0A0A}>
                 {format!("row {index:05} — pack my box with five dozen liquor jugs")}
             </text>
-        </g>
+        </row>
     }
 }
 
@@ -99,10 +99,10 @@ pub fn VirtualScrollRow(index: usize) -> impl IntoElement {
         0xE2E5EC
     };
     view! {
-        <g row w="fill" h={VIRTUAL_ROW_HEIGHT} fill={color}>
-            <text s=14 color={0x0A0A0A}>
+        <row w="fill" h={VIRTUAL_ROW_HEIGHT} fill={color}>
+            <text fs=14 color={0x0A0A0A}>
                 {format!("row {index:05} — pack my box with five dozen liquor jugs")}
             </text>
-        </g>
+        </row>
     }
 }

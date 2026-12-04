@@ -169,13 +169,13 @@ pub(crate) fn editable_run(spec: &FieldSpec, relay: &TextInput) -> TextElement {
                 .unwrap_or_else(|| Chain::from(Solid::new(ACCENT.with_alpha(0.30)))),
         );
     if let Some(s) = spec.s {
-        run = run.s(s);
+        run = run.fs(s);
     }
     if let Some(lh) = spec.lh {
         run = run.lh(lh);
     }
     if let Some(w) = spec.weight {
-        run = run.weight(w);
+        run = run.fw(w);
     }
     if let Some(c) = spec.color {
         run = run.color(c);
@@ -194,13 +194,13 @@ pub(crate) fn placeholder_run(spec: &FieldSpec) -> TextElement {
         .key("field-placeholder")
         .color(PLACEHOLDER_MUTED);
     if let Some(s) = spec.s {
-        run = run.s(s);
+        run = run.fs(s);
     }
     if let Some(lh) = spec.lh {
         run = run.lh(lh);
     }
     if let Some(w) = spec.weight {
-        run = run.weight(w);
+        run = run.fw(w);
     }
     run
 }

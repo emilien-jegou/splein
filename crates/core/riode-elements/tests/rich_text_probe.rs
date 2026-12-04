@@ -70,9 +70,9 @@ fn compiled(paragraph: Element) -> GlyphProbe {
 fn terms_paragraph() -> Element {
     IntoElement::into_element({
         view! {
-            <text s=14.0 color=0xE4E4E7>
+            <text fs=14.0 color=0xE4E4E7>
                 "By continuing you agree to the "
-                <span weight=600> "Terms" </span>
+                <span fw=600> "Terms" </span>
                 " and the "
                 <span color=0x6366F1> "Privacy Policy" </span>
                 "."
@@ -95,7 +95,7 @@ fn a_styled_paragraph_paints_one_command_per_colour() {
 fn a_plain_paragraph_paints_one_command() {
     let probe = compiled(
         build()
-            .s(14.0)
+            .fs(14.0)
             .color(riode_core::foundation::Color::from(0xE4E4E7))
             .append("just one style")
             .into_element(),
@@ -107,7 +107,7 @@ fn a_plain_paragraph_paints_one_command() {
 fn the_builder_path_splits_two_colours_the_same_way() {
     let probe = compiled(
         build()
-            .s(14.0)
+            .fs(14.0)
             .color(riode_core::foundation::Color::from(0xE4E4E7))
             .append("By continuing you agree to the ")
             .append_span("Terms", riode_elements::text::config::TextSpan::default().weight(600))
@@ -164,14 +164,14 @@ fn spanned_paragraph(log: &Log, handled_first: bool) -> Element {
     let b = Rc::clone(log);
     IntoElement::into_element(match handled_first {
         true => view! {
-            <text s=14.0 color=0xE4E4E7>
+            <text fs=14.0 color=0xE4E4E7>
                 <span on:click={move |_| a.borrow_mut().push("a")}> "Abc" </span>
                 <span on:click={move |_| b.borrow_mut().push("b")}> "Xyz" </span>
             </text>
         },
         false => view! {
-            <text s=14.0 color=0xE4E4E7>
-                <span weight=600> "Abc" </span>
+            <text fs=14.0 color=0xE4E4E7>
+                <span fw=600> "Abc" </span>
                 <span on:click={move |_| b.borrow_mut().push("b")}> "Xyz" </span>
             </text>
         },
@@ -239,7 +239,7 @@ fn a_span_click_fires_innermost_first_then_the_text_handler() {
     let span = Rc::clone(&log);
     let text = Rc::clone(&log);
     let paragraph = IntoElement::into_element(view! {
-        <text s=14.0 color=0xE4E4E7 on:click={move |_| text.borrow_mut().push("text")}>
+        <text fs=14.0 color=0xE4E4E7 on:click={move |_| text.borrow_mut().push("text")}>
             <span on:click={move |_| span.borrow_mut().push("span")}> "Abc" </span>
             " def"
         </text>

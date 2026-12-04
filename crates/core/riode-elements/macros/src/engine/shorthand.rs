@@ -37,7 +37,7 @@ pub(super) fn rewrite(tokens: TokenStream2) -> syn::Result<TokenStream2> {
 
 fn is_tag_open(tokens: &[TokenTree], index: usize) -> bool {
     matches!(tokens.get(index), Some(TokenTree::Punct(p)) if p.as_char() == '<')
-        && matches!(tokens.get(index + 1), Some(TokenTree::Ident(tag)) if tag == "g" || tag == "group")
+        && matches!(tokens.get(index + 1), Some(TokenTree::Ident(tag)) if super::generic::is_group_tag(&tag.to_string()))
         && !matches!(tokens.get(index + 2), Some(TokenTree::Punct(p)) if p.as_char() == '/')
 }
 

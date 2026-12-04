@@ -7,8 +7,7 @@ use riode_primitives::props::{fill, squircle};
 #[component(name = "images_demo::Page")]
 pub fn Page() -> GroupElement {
     view! {
-        <g
-            col
+        <col
             w="fill"
             h="fill"
             items="center"
@@ -22,8 +21,7 @@ pub fn Page() -> GroupElement {
             />
 
             // SVGs have their natural viewBox dimensions inferred automatically:
-            <g
-                row
+            <row
                 z=1
                 mt=24.0
                 gap=8.0
@@ -39,7 +37,7 @@ pub fn Page() -> GroupElement {
                 <svg src="assets/HugeiconsAbacus.svg" />
                 <svg src="assets/HugeiconsAiImage.svg" />
                 <svg src="assets/HugeiconsAirplaneTakeOff02.svg" />
-            </g>
-        </g>
+            </row>
+        </col>
     }
 }

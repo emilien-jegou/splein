@@ -132,7 +132,68 @@ pub(super) const GROUP_PROPERTIES: &[GroupProperty] = &[
     property!("x", BUILTIN | LITERAL | CONDITIONAL),
     property!("y", BUILTIN | LITERAL | CONDITIONAL),
     property!("z", BUILTIN | LITERAL | CONDITIONAL),
+    // The `text:` namespace: the typography a container's own runs are built from. One entry
+    // per attribute after the colon, so `<g text:fs=14>` lowers to `.text_fs(14)`.
+    property!("text_align", BUILTIN | LITERAL),
+    property!("text_blend", BUILTIN),
+    property!("text_caret_fill", BUILTIN | LITERAL),
+    property!("text_caret_theme", BUILTIN),
+    property!("text_color", BUILTIN | LITERAL),
+    property!("text_decoration", BUILTIN | LITERAL),
+    property!("text_editable", BUILTIN | LITERAL),
+    property!("text_features", BUILTIN | LITERAL),
+    property!("text_font_family", BUILTIN | LITERAL),
+    property!("text_fs", BUILTIN | LITERAL),
+    property!("text_fw", BUILTIN | LITERAL),
+    property!("text_inline", BUILTIN),
+    property!("text_italic", BUILTIN | LITERAL),
+    property!("text_lh", BUILTIN | LITERAL),
+    property!("text_ls", BUILTIN | LITERAL),
+    property!("text_mask", BUILTIN),
+    property!("text_max_chars", BUILTIN | LITERAL),
+    property!("text_max_lines", BUILTIN | LITERAL),
+    property!("text_on_input", BUILTIN),
+    property!("text_overflow", BUILTIN | LITERAL),
+    property!("text_selectable", BUILTIN | LITERAL),
+    property!("text_selection_fill", BUILTIN | LITERAL),
+    property!("text_single_line", BUILTIN | LITERAL),
+    property!("text_split", BUILTIN),
+    property!("text_text_shadow", BUILTIN | LITERAL),
+    property!("text_variations", BUILTIN | LITERAL),
+    property!("text_wrap", BUILTIN | LITERAL),
 ];
+
+/// Whether a `text:` attribute carries a string grammar, so `text:color="#fff"` parses through
+/// the text element's own parser instead of handing the container a bare `&str`.
+///
+/// The names are the text element's property paths verbatim: one grammar, two tags.
+pub(crate) fn text_literal_prop(name: &str) -> bool {
+    matches!(
+        name,
+        "align"
+            | "blend"
+            | "caret_fill"
+            | "color"
+            | "decoration"
+            | "editable"
+            | "features"
+            | "font_family"
+            | "fs"
+            | "fw"
+            | "italic"
+            | "lh"
+            | "ls"
+            | "max_chars"
+            | "max_lines"
+            | "overflow"
+            | "selectable"
+            | "selection_fill"
+            | "single_line"
+            | "text_shadow"
+            | "variations"
+            | "wrap"
+    )
+}
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ConditionalGroupProperty {

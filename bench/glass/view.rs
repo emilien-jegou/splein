@@ -123,13 +123,13 @@ pub fn Page() -> impl IntoElement {
                 // An absolute child is placed by its *margin* against the parent's box
                 // (`resolve_absolute_child`), not by `x`/`y`: those are a pose translate, meant for
                 // animation. Twelve cards given only `x`/`y` all resolve to the origin.
-                <g col absolute ml={slot.x} mt={slot.y} w={slot.w} h={slot.h}
+                <col absolute ml={slot.x} mt={slot.y} w={slot.w} h={slot.h}
                    glass={{ backend: Baseline, angle: -45, sheen: 0.8, refraction: 60,
                             depth: 48, dispersion: 60, frost: 20, splay: 40 }}
                    p={14.0} gap={4.0}>
-                    <text s={13.0} weight={700} color={INK}>{slot.title}</text>
-                    <text s={10.0} color={INK}>{slot.subtitle}</text>
-                </g>
+                    <text fs={13.0} fw={700} color={INK}>{slot.title}</text>
+                    <text fs={10.0} color={INK}>{slot.subtitle}</text>
+                </col>
             </for>
         </g>
     }

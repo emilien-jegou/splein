@@ -72,7 +72,7 @@ crate::__riode_define_prop_macro!(
     }
 );
 
-crate::__riode_define_prop_macro!(__riode_text_s_prop, px { "s", });
+crate::__riode_define_prop_macro!(__riode_text_fs_prop, px { "fs", });
 crate::__riode_define_prop_macro!(
     __riode_text_margin_prop,
     box_spacing { "margin", ::riode::foundation::Margin, }
@@ -86,8 +86,8 @@ crate::__riode_define_prop_macro!(
     integer { "max_chars", "u32", 0, 1_000_000, }
 );
 crate::__riode_define_prop_macro!(
-    __riode_text_weight_prop,
-    integer { "weight", "u16", 0, 65535, }
+    __riode_text_fw_prop,
+    integer { "fw", "u16", 0, 65535, }
 );
 crate::__riode_define_prop_macro!(
     __riode_text_max_lines_prop,

@@ -26,12 +26,19 @@ pub(crate) fn is_group_builtin(key: &str) -> bool {
     super::super::schema::group_builtin(key)
 }
 
+/// Whether a tag is one of the container tags: `<g>`, its long spelling, and the two flow
+/// presets. They share one element, one prop table and one lowering — only the main axis
+/// baked into `<col>`/`<row>` differs.
+pub(crate) fn is_group_tag(tag: &str) -> bool {
+    matches!(tag, "g" | "group" | "col" | "row")
+}
+
 fn is_text_named_prop(key: &str) -> bool {
     key.starts_with("text_")
 }
 
 fn is_builtin_element(tag: &str) -> bool {
-    matches!(tag, "g" | "group" | "text" | "img" | "image" | "svg" | "vec")
+    matches!(tag, "g" | "group" | "col" | "row" | "text" | "img" | "image" | "svg" | "vec")
 }
 
 fn reject_longhand(target: &str, name: &str, span: impl quote::ToTokens) -> syn::Result<()> {
@@ -98,9 +105,9 @@ fn lower_conditional_attributes(
                         "view!: exposed attributes cannot be declared inside a conditional",
                     ));
                 }
-                let is_conditional_layout = matches!(target, "g" | "group")
+                let is_conditional_layout = is_group_tag(target)
                     && super::super::schema::conditional_group_property(&key).is_some();
-                if (matches!(target, "g" | "group")
+                if (is_group_tag(target)
                     && is_group_builtin(&key)
                     && !is_conditional_layout)
                     || (target == "text" && !is_text_named_prop(&key))
@@ -117,14 +124,14 @@ fn lower_conditional_attributes(
                     ));
                 }
                 let prop = format_ident!("{}", key);
-                if matches!(target, "g" | "group") && !is_conditional_layout {
+                if is_group_tag(target) && !is_conditional_layout {
                     prop_checks.push(prop_name_check(&prop));
                 }
                 let value = lower_prop_value(target, &key, attr)?;
                 let condition = parent_condition.as_ref().ok_or_else(|| {
                     syn::Error::new_spanned(attr, "view!: missing conditional predicate")
                 })?;
-                if matches!(target, "g" | "group") {
+                if is_group_tag(target) {
                     if let Some(property) = super::super::schema::conditional_group_property(&key)
                     {
                         let method = format_ident!("{}_when", property.setter);
@@ -195,7 +202,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         };
         let key = node_name_string(&attr.key);
         reject_longhand(tag, &key, &attr.key)?;
-        if key == "when" && matches!(tag, "g" | "group") {
+        if key == "when" && is_group_tag(tag) {
             if scan.when_binding.is_some() {
                 return Err(syn::Error::new_spanned(
                     &attr.key,
@@ -205,7 +212,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
             scan.when_binding = Some(attr_value("when", attr));
             continue;
         }
-        if key == "axes" && matches!(tag, "g" | "group") {
+        if key == "axes" && is_group_tag(tag) {
             if scan.axes_binding.is_some() {
                 return Err(syn::Error::new_spanned(
                     &attr.key,
@@ -216,7 +223,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
             continue;
         }
         if let Some(name) = key.strip_prefix('@') {
-            if !matches!(tag, "g" | "group" | "text") {
+            if !(is_group_tag(tag) || tag == "text") {
                 return Err(syn::Error::new_spanned(
                     &attr.key,
                     "view!: exposed attributes are unsupported on this element",
@@ -242,7 +249,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
         }
         let method_name = attr_method(&key);
         let is_builtin = is_group_builtin(&key) || is_group_builtin(&method_name);
-        let is_named_prop = (matches!(tag, "g" | "group") && !is_builtin)
+        let is_named_prop = (is_group_tag(tag) && !is_builtin)
             || (tag == "text" && is_text_named_prop(&key));
         if is_named_prop {
             if !is_prop_name(&key) {
@@ -257,7 +264,7 @@ fn scan_attributes(tag: &str, el: &Element) -> syn::Result<AttributeScan> {
                     format!("view!: prop `{key}` is assigned more than once in this scope"),
                 ));
             }
-            if matches!(tag, "g" | "group") {
+            if is_group_tag(tag) {
                 scan.prop_types.push(format_ident!("{}", key));
             }
         }
@@ -279,7 +286,7 @@ fn collect_axis_conditions(
     exposed: &HashMap<String, TokenStream2>,
     out: &mut Vec<String>,
 ) {
-    if !matches!(tag, "g" | "group") {
+    if !is_group_tag(tag) {
         return;
     }
     fn walk(
@@ -381,7 +388,7 @@ fn apply_attributes(
             continue;
         }
         if let NodeAttribute::Conditional(conditional) = a {
-            if !matches!(tag, "g" | "group" | "text") {
+            if !(is_group_tag(tag) || tag == "text") {
                 return Err(syn::Error::new_spanned(
                     conditional,
                     "view!: conditional declarations are unsupported on this element",
@@ -419,7 +426,7 @@ fn apply_attributes(
         }
         let method_name = attr_method(&key);
         let is_builtin = is_group_builtin(&key) || is_group_builtin(&method_name);
-        if matches!(tag, "g" | "group") && !is_builtin {
+        if is_group_tag(tag) && !is_builtin {
             if !is_prop_name(&key) {
                 return Err(syn::Error::new_spanned(
                     &attr.key,
@@ -534,6 +541,25 @@ fn append_children(
         })
     {
         return append_paragraph(out, el);
+    }
+    // A container tag owns the text it contains: every raw run becomes an anonymous text
+    // child carrying the tag's `text:` typography, interleaved with the element children in
+    // source order. Nothing is inherited — a nested element styles its own runs.
+    if is_group_tag(tag) {
+        let mut chain = out;
+        for child in &el.children {
+            match child {
+                Node::Text(t) => {
+                    let content = super::interpolate::text_child(&t.value_string());
+                    chain = quote! { #chain.text(#content) };
+                }
+                other => {
+                    let segment = super::children::child_segment(other, flow)?;
+                    chain = quote! { #chain.push_segment(#segment) };
+                }
+            }
+        }
+        return Ok(chain);
     }
     let has_control = el.children.iter().any(super::children::is_control_child);
     let all_text = el
@@ -657,7 +683,7 @@ fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2
     let elements = crate::runtime_paths::elements_path();
     // `on:click` is the interactive half of T5.3: the handler rides the span
     // (never the shaping cache key) and fires when a click lands on its bytes.
-    const SPAN_ATTRS: &[&str] = &["weight", "s", "color", "italic", "on:click", "selection"];
+    const SPAN_ATTRS: &[&str] = &["fw", "fs", "color", "italic", "on:click", "selection"];
     let mut chain = out;
     for child in &el.children {
         match child {
@@ -690,13 +716,13 @@ fn append_paragraph(out: TokenStream2, el: &Element) -> syn::Result<TokenStream2
                     if !SPAN_ATTRS.contains(&key.as_str()) {
                         return Err(syn::Error::new_spanned(
                             &attr.key,
-                            "view!: a <span> takes `weight`, `s`, `color`, or `italic`",
+                            "view!: a <span> takes `fw`, `fs`, `color`, or `italic`",
                         ));
                     }
                     let value = attr_value(&key, attr);
                     style = match key.as_str() {
-                        "weight" => quote! { #style.weight(#value as u16) },
-                        "s" => quote! { #style.size(#value as f32) },
+                        "fw" => quote! { #style.weight(#value as u16) },
+                        "fs" => quote! { #style.size(#value as f32) },
                         "color" => quote! { #style.color(::riode::foundation::Color::from(#value)) },
                         "italic" => quote! {
                             #style.style(#elements::text::fonts::FontStyle::Italic)

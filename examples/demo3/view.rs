@@ -16,10 +16,10 @@ pub const HOT_BG: u32 = 0xFFFFFF;
 pub fn Page() -> impl IntoElement {
     let icons = AppIcons::load();
     view! {
-        <g row w="fill" h="fill" fill=0xFFFFFF>
+        <row w="fill" h="fill" fill=0xFFFFFF>
             {super::sidebar::render_sidebar(&icons)}
             {super::canvas::render_canvas(&icons)}
             {super::inspector::render_inspector(&icons)}
-        </g>
+        </row>
     }
 }

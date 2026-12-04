@@ -477,11 +477,11 @@ fn build_virtual_viewport(args: VirtualViewport<'_>) -> Vec<Element> {
     } = args;
     let content_group = match direction {
         Direction::Vertical => view! {
-            <g absolute=true isolate_children=true col scroll_offset_y={offset}
+            <col absolute=true isolate_children=true scroll_offset_y={offset}
                 w={Size::Percent(1.0)} h={total_extent} bind_ref={content_ref.clone()} />
         },
         Direction::Horizontal => view! {
-            <g absolute=true isolate_children=true row scroll_offset_x={offset}
+            <row absolute=true isolate_children=true scroll_offset_x={offset}
                 h={Size::Percent(1.0)} w={total_extent} bind_ref={content_ref.clone()} />
         },
     };

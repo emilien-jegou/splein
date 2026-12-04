@@ -31,7 +31,7 @@ pub fn Page() -> impl IntoElement {
                 size
             };
             view! {
-                <text s={font_size} lh={font_size * 1.5} color={Color::BLACK}>
+                <text fs={font_size} lh={font_size * 1.5} color={Color::BLACK}>
                     {paragraph}
                 </text>
             }
@@ -39,8 +39,8 @@ pub fn Page() -> impl IntoElement {
         })
         .collect::<Vec<_>>();
     view! {
-        <g col w="fill" h="fill" gap={12.0} p={24.0}>
+        <col w="fill" h="fill" gap={12.0} p={24.0}>
             {children}
-        </g>
+        </col>
     }
 }

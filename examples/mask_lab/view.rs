@@ -48,7 +48,7 @@ fn intersect_band_mask() -> Mask {
 #[component]
 fn MaskCard(label: &'static str, note: &'static str, tint: u32, coverage: Mask) -> impl IntoElement {
     view! {
-        <g col gap=14 items="center">
+        <col gap=14 items="center">
             <g
                 w={CARD}
                 h={HEIGHT}
@@ -56,32 +56,32 @@ fn MaskCard(label: &'static str, note: &'static str, tint: u32, coverage: Mask) 
                 fill={tint}
                 mask={coverage}
             />
-            <text s=15.0 weight=600 color={INK}>{label}</text>
-            <text s=13.0 weight=400 color={MUTED}>{note}</text>
-        </g>
+            <text fs=15.0 fw=600 color={INK}>{label}</text>
+            <text fs=13.0 fw=400 color={MUTED}>{note}</text>
+        </col>
     }
 }
 
 #[component(name = "mask_lab::Page")]
 pub fn Page() -> impl IntoElement {
     view! {
-        <g col w="fill" h="fill" fill={HOT_BG} items="center" justify="center" gap=40>
-            <g col gap=6 justify="center">
-                <text s=30.0 weight=700 color={INK}>{"Masks"}</text>
-                <text s=15.0 weight=400 color={MUTED}>
+        <col w="fill" h="fill" fill={HOT_BG} items="center" justify="center" gap=40>
+            <col gap=6 justify="center">
+                <text fs=30.0 fw=700 color={INK}>{"Masks"}</text>
+                <text fs=15.0 fw=400 color={MUTED}>
                     {"One tile, five coverages: a mask multiplies alpha, so it cuts a node instead of tinting it."}
                 </text>
-            </g>
-            <g row gap=34 items="start" justify="center">
+            </col>
+            <row gap=34 items="start" justify="center">
                 <MaskCard label="ellipse" note="inscribed, hard edge" tint={0xE8543F} coverage={ellipse_mask()} />
                 <MaskCard label="feathered" note="18 px ramp" tint={0xF0A03C} coverage={feathered_mask()} />
                 <MaskCard label="subtract" note="a band cut out" tint={0x4E9E6B} coverage={cut_band_mask()} />
                 <MaskCard label="union" note="box plus band" tint={0x3D7BD6} coverage={union_band_mask()} />
                 <MaskCard label="intersect" note="only where both" tint={0x8A5BD6} coverage={intersect_band_mask()} />
-            </g>
-            <text s=13.0 weight=400 color={MUTED}>
+            </row>
+            <text fs=13.0 fw=400 color={MUTED}>
                 {"Fields: MaskEllipse / MaskBox / MaskBand, combined with union · intersect · subtract"}
             </text>
-        </g>
+        </col>
     }
 }

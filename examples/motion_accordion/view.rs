@@ -70,7 +70,7 @@ pub fn Page() -> impl IntoElement {
 #[component]
 fn List(open: Signal<Option<usize>>) -> impl IntoElement {
     view! {
-        <g col w="fill" h="fill" gap=12>
+        <col w="fill" h="fill" gap=12>
             <Item
                 index={0usize}
                 title="What is Aurora?"
@@ -95,7 +95,7 @@ fn List(open: Signal<Option<usize>>) -> impl IntoElement {
                 copy="A damped spring integrates toward its target and reports settled once position and velocity are both inside tolerance."
                 open={open}
             />
-        </g>
+        </col>
     }
 }
 
@@ -122,9 +122,8 @@ fn Item(
     );
 
     view! {
-        <g
+        <col
             key={format!("panel-{index}")}
-            col
             w="fill"
             h={height}
             rounded=12
@@ -134,7 +133,7 @@ fn Item(
         >
             <Header index={index} title={title} is_open={is_open.clone()} open={open} />
             <PanelBody index={index} copy={copy} is_open={is_open} />
-        </g>
+        </col>
     }
 }
 
@@ -151,9 +150,8 @@ fn Header(
     let degrees = is_open.map(move |open| if open { 180.0 } else { 0.0 });
 
     view! {
-        <g
+        <row
             key={format!("item-{index}")}
-            row
             w="fill"
             h={HEADER}
             items="center"
@@ -171,10 +169,10 @@ fn Header(
                 }
             }}
         >
-            <text s=14 weight=600 color={INK}>{title}</text>
+            <text fs=14 fw=600 color={INK}>{title}</text>
             <g w="fill" />
             <Chevron degrees={degrees} />
-        </g>
+        </row>
     }
 }
 
@@ -194,8 +192,7 @@ fn PanelBody(index: usize, copy: &'static str, is_open: Computed<bool>) -> impl 
         is_open.map(move |open| if open { 1.0 } else { 0.0 }),
     );
     view! {
-        <g
-            col
+        <col
             w="fill"
             h="fill"
             // Centre on the main axis, which for a column is vertical. This is what gives the
@@ -209,12 +206,12 @@ fn PanelBody(index: usize, copy: &'static str, is_open: Computed<bool>) -> impl 
             <text
                 key={format!("copy-{index}")}
                 selectable
-                s=13
+                fs=13
                 lh={COPY_LINE}
                 color={BODY}
                 w="fill"
             >{copy}</text>
-        </g>
+        </col>
     }
 }
 
@@ -228,7 +225,7 @@ fn Chevron(degrees: Computed<f32>) -> impl IntoElement {
     });
     view! {
         <g w=18 h=18 items="center" justify="center" transform={rotation}>
-            <text s=13 weight=700 color={MUTED}>"^"</text>
+            <text fs=13 fw=700 color={MUTED}>"^"</text>
         </g>
     }
 }

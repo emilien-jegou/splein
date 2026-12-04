@@ -140,9 +140,16 @@ pub struct GroupElement {
     pub handlers: HandlerSet,
     pub hit_test: HitTest,
     pub child_segments: Vec<ChildSegment>,
+    /// The typography this element's own text runs are built from, or `None` while it has
+    /// none. `text:` attributes fill it; a raw text child spends it on one run.
+    pub text: Option<crate::text::TextElement>,
     prop_entries: Vec<GroupPropEntry>,
     exposed_attributes: Vec<ExposedAttribute>,
 }
+
+pub mod col;
+pub mod row;
+pub mod text_props;
 
 pub mod props;
 pub use props::GroupProps;
@@ -167,8 +174,13 @@ mod position_props_tests;
 mod imports {
     pub use crate::__riode_g_props as props;
     pub(super) use crate::scroll::ScrollAxis;
+    pub(super) use crate::text;
+    pub(super) use crate::text::{
+        CaretTheme, LetterSpacing, LineHeight, SplitGranularity, TextAlign, TextDecoration,
+        TextElement, TextOverflow, TextWrap, Variations,
+    };
     #[cfg(test)]
-    pub(super) use crate::{g, text};
+    pub(super) use crate::g;
 }
 pub use imports::props;
 
@@ -897,6 +909,14 @@ impl GroupElement {
     }
     pub fn child<C: IntoChildList>(self, c: C) -> Self {
         self.children(c)
+    }
+    /// Appends one child segment at the current position.
+    ///
+    /// `child_segments` replaces the whole list, which would strand a text run authored
+    /// before it. This is the append the `view!` macro uses when children interleave.
+    pub fn push_segment(mut self, segment: ChildSegment) -> Self {
+        self.child_segments.push(segment);
+        self
     }
     pub fn children_of(mut self, build: impl Fn() -> Vec<Element> + 'static) -> Self {
         self.child_segments

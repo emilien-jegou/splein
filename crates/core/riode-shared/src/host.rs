@@ -36,7 +36,7 @@ fn read_boot_chrome(runner: &dyn BuildRunner) -> (HotWindowInfo, String) {
 fn placeholder() -> impl IntoElement {
     view! {
         <g w={400.0} h={300.0}>
-            <text s={16.0}>"building hot-ui…"</text>
+            <text fs={16.0}>"building hot-ui…"</text>
         </g>
     }
 }

@@ -142,12 +142,12 @@ pub(super) fn build_viewport(args: ViewportArgs<'_>) -> Vec<Element> {
     let offset = signals.offset;
     let content_group = match direction {
         Direction::Vertical => view! {
-            <g absolute=true isolate_children=true col scroll_offset_y={offset}
-                w={Size::Percent(1.0)} bind_ref={content_ref.clone()}>{children}</g>
+            <col absolute=true isolate_children=true scroll_offset_y={offset}
+                w={Size::Percent(1.0)} bind_ref={content_ref.clone()}>{children}</col>
         },
         Direction::Horizontal => view! {
-            <g absolute=true isolate_children=true row scroll_offset_x={offset}
-                h={Size::Percent(1.0)} bind_ref={content_ref.clone()}>{children}</g>
+            <row absolute=true isolate_children=true scroll_offset_x={offset}
+                h={Size::Percent(1.0)} bind_ref={content_ref.clone()}>{children}</row>
         },
     };
     viewport_frame(content_group.into_element(), sticky, thumb)

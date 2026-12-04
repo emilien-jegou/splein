@@ -32,7 +32,7 @@ pub(super) fn hairline() -> Color {
 #[component]
 pub fn Eyebrow(label: &'static str) -> impl IntoElement {
     view! {
-        <text s=11 weight=700 color={MUTED}>{label}</text>
+        <text fs=11 fw=700 color={MUTED}>{label}</text>
     }
 }
 
@@ -43,7 +43,7 @@ pub fn Eyebrow(label: &'static str) -> impl IntoElement {
 #[component]
 pub fn Heading(title: &'static str) -> impl IntoElement {
     view! {
-        <text s=24 weight=700 color={INK} selectable>{title}</text>
+        <text fs=24 fw=700 color={INK} selectable>{title}</text>
     }
 }
 
@@ -51,7 +51,7 @@ pub fn Heading(title: &'static str) -> impl IntoElement {
 #[component]
 pub fn Blurb(copy: &'static str) -> impl IntoElement {
     view! {
-        <text s=13 lh=20.0 color={BODY} w="fill" selectable>{copy}</text>
+        <text fs=13 lh=20.0 color={BODY} w="fill" selectable>{copy}</text>
     }
 }
 
@@ -59,10 +59,10 @@ pub fn Blurb(copy: &'static str) -> impl IntoElement {
 #[component]
 pub fn Stat(label: &'static str, value: &'static str) -> impl IntoElement {
     view! {
-        <g col gap=2>
+        <col gap=2>
             <Eyebrow label={label} />
-            <text s=13 weight=500 color={INK}>{value}</text>
-        </g>
+            <text fs=13 fw=500 color={INK}>{value}</text>
+        </col>
     }
 }
 
@@ -70,11 +70,11 @@ pub fn Stat(label: &'static str, value: &'static str) -> impl IntoElement {
 #[component]
 pub fn Strip(left: Element, right: Element) -> impl IntoElement {
     view! {
-        <g row w="fill" h=52 items="center" mx=20>
+        <row w="fill" h=52 items="center" mx=20>
             {left}
             <g w="fill" />
             {right}
-        </g>
+        </row>
     }
 }
 
@@ -82,8 +82,7 @@ pub fn Strip(left: Element, right: Element) -> impl IntoElement {
 #[component]
 pub fn Arena(children: Vec<Element>) -> impl IntoElement {
     view! {
-        <g
-            col
+        <col
             w="fill"
             h="fill"
             rounded=12
@@ -91,10 +90,10 @@ pub fn Arena(children: Vec<Element>) -> impl IntoElement {
             fill={CHIP}
             after_children={Stroke::new(1.0, Color::white_alpha(0.08))}
         >
-            <g col w="fill" h="fill" m=16 items="center">
+            <col w="fill" h="fill" m=16 items="center">
                 {children}
-            </g>
-        </g>
+            </col>
+        </col>
     }
 }
 
@@ -102,8 +101,7 @@ pub fn Arena(children: Vec<Element>) -> impl IntoElement {
 #[component]
 pub fn StatusChip(children: Vec<Element>) -> impl IntoElement {
     view! {
-        <g
-            row
+        <row
             w="fit"
             h=26
             rounded=999
@@ -112,7 +110,7 @@ pub fn StatusChip(children: Vec<Element>) -> impl IntoElement {
             items="center"
         >
             <g h="fill" items="center" mx=12>{children}</g>
-        </g>
+        </row>
     }
 }
 
@@ -120,8 +118,7 @@ pub fn StatusChip(children: Vec<Element>) -> impl IntoElement {
 #[component]
 pub fn Panel(head: Element, children: Vec<Element>) -> impl IntoElement {
     view! {
-        <g
-            col
+        <col
             w="fill"
             h="fill"
             rounded=16
@@ -133,7 +130,7 @@ pub fn Panel(head: Element, children: Vec<Element>) -> impl IntoElement {
             <g w="fill" h="fill" m=20>
                 <Arena>{children}</Arena>
             </g>
-        </g>
+        </col>
     }
 }
 
@@ -141,9 +138,9 @@ pub fn Panel(head: Element, children: Vec<Element>) -> impl IntoElement {
 #[component]
 pub fn Content(children: Vec<Element>) -> impl IntoElement {
     view! {
-        <g col w="fill" h="fill" clip m=24>
+        <col w="fill" h="fill" clip m=24>
             {children}
-        </g>
+        </col>
     }
 }
 
@@ -156,14 +153,14 @@ pub fn Shell(
     children: Vec<Element>,
 ) -> impl IntoElement {
     view! {
-        <g col w="fill" h="fill" fill={PAGE}>
-            <g col w="fill" gap=8 mx=28 mt=28 mb=20>
+        <col w="fill" h="fill" fill={PAGE}>
+            <col w="fill" gap=8 mx=28 mt=28 mb=20>
                 <Eyebrow label={eyebrow_label} />
                 <Heading title={title} />
                 <Blurb copy={copy} />
-            </g>
+            </col>
             <g w="fill" h=1 fill={hairline()} />
             <Content>{children}</Content>
-        </g>
+        </col>
     }
 }

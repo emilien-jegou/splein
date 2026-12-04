@@ -49,8 +49,7 @@ fn refuse_alpha_digit_color(key: &str, attr: &KeyedAttribute) -> syn::Result<()>
 
 pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Result<TokenStream2> {
     refuse_alpha_digit_color(key, attr)?;
-    if matches!(target, "g" | "group") {
-        let has_group_syntax = super::super::schema::group_literal_property(key);
+    if super::super::schema::is_group_tag(target) {
         let is_string_literal = matches!(
             crate::primitives::attr::attr_expr(attr),
             Some(syn::Expr::Lit(syn::ExprLit {
@@ -58,6 +57,20 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
                 ..
             }))
         );
+        // `text:` carries the text element's grammar: `text:color="#fff"` parses through
+        // `text::syntax::color`, the same parser `<text color="#fff">` uses. One grammar,
+        // two tags — a container cannot drift from its own text element.
+        if let Some(name) = key.strip_prefix("text:") {
+            if is_string_literal && super::super::schema::text_literal_prop(name) {
+                let property = format_ident!("{}", attr_method(name));
+                let value = attr_value(key, attr);
+                let elements = elements_path();
+                return Ok(quote! { #elements::text::syntax::#property::__prop!(#value) });
+            }
+        }
+        let method_name = attr_method(key);
+        let has_group_syntax = super::super::schema::group_literal_property(key)
+            || super::super::schema::group_literal_property(&method_name);
         let is_stage_array = matches!(key, "material" | "overlay" | "effect")
             && matches!(
                 crate::primitives::attr::attr_expr(attr),
@@ -69,11 +82,10 @@ pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Resu
                 Some(syn::Expr::Closure(_))
             );
         if has_group_syntax && (is_string_literal || is_stage_array || is_material_closure) {
-            let target = format_ident!("{target}");
             let value = attr_value(key, attr);
             let elements = elements_path();
             return Ok(property_call(
-                quote! { #elements::#target::syntax },
+                quote! { #elements::group::syntax },
                 key,
                 value,
             ));

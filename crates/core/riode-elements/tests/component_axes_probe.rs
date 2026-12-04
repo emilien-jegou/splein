@@ -30,9 +30,9 @@ mod probe {
         label: String,
     ) -> impl IntoElement {
         view! {
-            <g axes={axes} when={props_when} row w=120.0 h=40.0 if @hovered { fill=0x27272A }>
-                <text s=13>{label}</text>
-            </g>
+            <row axes={axes} when={props_when} w=120.0 h=40.0 if @hovered { fill=0x27272A }>
+                <text fs=13>{label}</text>
+            </row>
         }
     }
 

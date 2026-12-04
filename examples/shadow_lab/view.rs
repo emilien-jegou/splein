@@ -13,29 +13,29 @@ const LABEL: f32 = 16.0;
 #[component]
 fn ShadowCard(label: &'static str, shadow: Shadow) -> impl IntoElement {
     view! {
-        <g col gap=24 items="center">
-            <text s={LABEL} weight=500 color={INK}>{label}</text>
+        <col gap=24 items="center">
+            <text fs={LABEL} fw=500 color={INK}>{label}</text>
             <g w=150 h=150 rounded=8 fill=0xFFFFFF underlay={shadow} />
-        </g>
+        </col>
     }
 }
 
 #[component]
 fn CircleCard(label: &'static str, shadow: Shadow) -> impl IntoElement {
     view! {
-        <g col gap=24 items="center">
-            <text s={LABEL} weight=500 color={INK}>{label}</text>
+        <col gap=24 items="center">
+            <text fs={LABEL} fw=500 color={INK}>{label}</text>
             <g w=150 h=150 rounded=75 fill=0xFFFFFF underlay={shadow} />
-        </g>
+        </col>
     }
 }
 
 #[component(name = "shadow_lab::Page")]
 pub fn Page() -> impl IntoElement {
     view! {
-        <g col w="fill" h="fill" fill={HOT_BG} items="center" justify="center">
-            <g col w="fill" gap=24 items="center" justify="center">
-                <g row w="fill" gap=48 px=48 items="center" justify="center">
+        <col w="fill" h="fill" fill={HOT_BG} items="center" justify="center">
+            <col w="fill" gap=24 items="center" justify="center">
+                <row w="fill" gap=48 px=48 items="center" justify="center">
                 <ShadowCard
                     label="Typical Shadow"
                     shadow={Shadow::web_like(3.0, 6.0, 6.0, 0.0, Color::rgba(0.0, 0.0, 0.0, 0.35))}
@@ -57,8 +57,8 @@ pub fn Page() -> impl IntoElement {
                     label="Rounded Shape"
                     shadow={Shadow::web_like(0.0, 8.0, 16.0, 0.0, Color::rgba(0.0, 0.0, 0.0, 0.4))}
                 />
-                </g>
-            </g>
-        </g>
+                </row>
+            </col>
+        </col>
     }
 }

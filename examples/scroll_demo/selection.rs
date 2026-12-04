@@ -14,11 +14,11 @@ pub fn SelectionRow(label: &'static str, input: Rc<InputController>) -> impl Int
     // the receded band instead of leaving a focused-looking selection in a background window.
     let active = input.window_active();
     view! {
-        <g row w="fill" h=240 place="center" gap=16>
+        <row w="fill" h=240 place="center" gap=16>
             <g w=96 h="fill" place="center">
                 <Eyebrow label={label} />
             </g>
-            <g col w="fill" h="fill" p=18 gap=6 fill={SURFACE}>
+            <col w="fill" h="fill" p=18 gap=6 fill={SURFACE}>
                 <SelectionLine text="Drag across these lines — one highlight band per line, behind the glyphs." band={active} />
                 <SelectionLine text="Double-click a word for a whole-word grab; hold and sweep across nodes." band={active} />
                 <SelectionLine text="Release keeps the band; Ctrl+C reaches the OS clipboard; one click clears." band={active} />
@@ -28,8 +28,8 @@ pub fn SelectionRow(label: &'static str, input: Rc<InputController>) -> impl Int
                 <LiveAppendLine />
                 <RemountLine />
                 <InlineParagraph band={active} />
-            </g>
-        </g>
+            </col>
+        </row>
     }
 }
 
@@ -42,7 +42,7 @@ pub fn SelectionRow(label: &'static str, input: Rc<InputController>) -> impl Int
 pub fn InlineParagraph(band: bool) -> impl IntoElement {
     let run = |content: &'static str, ink: u32| {
         text(content)
-            .s(14)
+            .fs(14)
             .lh(20.0)
             .color(ink)
             .inline(true)
@@ -51,11 +51,11 @@ pub fn InlineParagraph(band: bool) -> impl IntoElement {
             .into_element()
     };
     view! {
-        <g row w="fill" h=20.0 place="center">
+        <row w="fill" h=20.0 place="center">
             {run("inline runs ", INK)}
             {run("copy as one ", MUTED)}
             {run("line, not three.", INK)}
-        </g>
+        </row>
     }
 }
 
@@ -68,7 +68,7 @@ pub fn EditableLine() -> impl IntoElement {
     let on_input = move |next: &str| sink.set(next.to_string());
     view! {
         <text
-            s=14
+            fs=14
             lh=20.0
             color={INK}
             w="fill"
@@ -87,10 +87,10 @@ pub fn CappedField() -> impl IntoElement {
     let on_input = move |next: &str| sink.set(next.to_string());
     let used = value.get().chars().count();
     view! {
-        <g row h=44 place="center" gap=10>
+        <row h=44 place="center" gap=10>
             <g w="fill" h=30 fill={SURFACE} place="center" p=6>
                 <text
-                    s=14
+                    fs=14
                     lh=20.0
                     color={INK}
                     w="fill"
@@ -101,8 +101,8 @@ pub fn CappedField() -> impl IntoElement {
                     on_input={on_input}
                 >{value.get()}</text>
             </g>
-            <text s=12 color={INK}>{format!("{used}/24")}</text>
-        </g>
+            <text fs=12 color={INK}>{format!("{used}/24")}</text>
+        </row>
     }
 }
 
@@ -110,7 +110,7 @@ pub fn CappedField() -> impl IntoElement {
 pub fn SelectionLine(text: &'static str, band: bool) -> impl IntoElement {
     view! {
         <text
-            s=14
+            fs=14
             lh=20.0
             color={INK}
             w="fill"
@@ -129,7 +129,7 @@ pub fn SelectionLine(text: &'static str, band: bool) -> impl IntoElement {
 #[component]
 pub fn DefaultBandLine() -> impl IntoElement {
     view! {
-        <text s=14 lh=20.0 color={INK} w="fill" selectable>
+        <text fs=14 lh=20.0 color={INK} w="fill" selectable>
             "No selection_fill anywhere: the engine's default band, which is why this line highlights at all."
         </text>
     }
