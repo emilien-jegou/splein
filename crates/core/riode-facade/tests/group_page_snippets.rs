@@ -149,6 +149,28 @@ mod snippets {
         }
     }
 
+    /// A page that pans both ways: `both` is two channels, not a third direction.
+    #[component]
+    pub fn TwoAxisViewport() -> impl IntoElement {
+        view! {
+            <scroll axis="both" w="fill" h={300} overscroll="24px">
+                <col gap={8}>
+                    <text fs={13}>"a page that also pans sideways"</text>
+                </col>
+            </scroll>
+        }
+    }
+
+    /// `axis="none"` is `overflow: hidden`: it clips, and nothing may drive an offset it does not own.
+    #[component]
+    pub fn ClippedBox() -> impl IntoElement {
+        view! {
+            <scroll axis="none" w={200} h={120}>
+                "clipped, not scrolled"
+            </scroll>
+        }
+    }
+
     /// The `Auto grid` page: `cols` is a flow prop, so it is stated on the tag that flows.
     #[component]
     pub fn AutoGrid() -> impl IntoElement {

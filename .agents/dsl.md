@@ -864,7 +864,7 @@ The viewport words, and what each one does **not** do:
 
 | Attribute | What it actually does |
 | :--- | :--- |
-| `axis` | **required** on `<scroll>` — `"vertical"`, `"horizontal"` or `"both"`. It is the scroll axis *and* the content's main axis, so one word decides clip, viewport mode, band default and flow |
+| `axis` | **required** on `<scroll>` — `"vertical"`, `"horizontal"`, `"both"` or `"none"`. It is the scroll axis *and* the content's main axis, so one word decides clip, viewport mode, band default and flow. `both` flows vertically (a page pans sideways); `none` clips like `overflow: hidden` and is not scrollable |
 | `overscroll={px}` | the preload band kept encoded beyond each edge, so scrolling replays retained chunks instead of re-encoding entering rows. Explicit pixels; `0` means viewport-only |
 | `scroll_offset_x={sig}` / `scroll_offset_y={sig}` | the live translation itself, and **not** a viewport word: it is `Transform::from_translation(-x, -y)` composed into the paint transform, so any box may use it. Put it on the content child of the viewport |
 
@@ -892,7 +892,8 @@ view! {
 | `width`, `height` | viewport size (explicit, not `fit`) |
 | `direction` | `{Direction::Vertical}` (default) or `{Direction::Horizontal}` |
 | `handle` | your `ScrollHandle`; omit and it makes its own |
-| `offset` | drive the offset yourself |
+| `axis` | `ScrollAxes::Y` (default), `X`, `BOTH`, `NONE` — one settling clamp and one thumb per enabled channel |
+| `offset` | drive the leading channel's offset yourself |
 | `on_scroll` | callback with the new offset |
 | `sticky` | one element pinned above the content |
 | `scrollbar` | `Auto` / `Visible` / `Hidden` |
@@ -900,9 +901,19 @@ view! {
 | `bounce` | rubber band on/off (default on) |
 | `overscroll` | preload band in px (default 512) |
 
-`ScrollHandle`: `scroll_to`, `scroll_by`, `scroll_to_index`, `scroll_into_view`,
-`animate_to` (glides, retargetable), `reveal(rect, margin, smooth)`, `stop`,
-`is_animating`, `viewport_rect`, `axis`, plus live `offset` and `max` signals.
+`ScrollHandle`: two channels, `x` and `y` (`ScrollAxisChannel`), each with its own
+`offset`/`max`/`velocity` signals and motion. The handle's own `scroll_to`, `scroll_by`,
+`scroll_to_index`, `scroll_into_view`, `animate_to` (glides, retargetable), `crawl`,
+`stop`, `is_animating`, `viewport_rect`, `offset()`, `max()`, `velocity()` and `axis()`
+speak for the **leading** channel — vertical when the viewport moves vertically — so
+one-axis code keeps its meaning; `scroll_to_xy(x, y)` and `reveal` move both.
+
+Input is two-channel end to end: a wheel uses `delta_x` **and** `delta_y`, a drag pans
+both offsets in one gesture (no cross-axis veto), and the keys are Chrome's map —
+↑/↓ for y, ←/→ for x when that axis moves, Page/Space/Home/End for the leading channel.
+A channel that is pinned, empty, or absent bubbles the event instead of eating it, and a
+key the viewport does not scroll with bubbles too, so typing and app shortcuts work
+inside a scroller.
 
 ### 8.1 Scroll into view
 

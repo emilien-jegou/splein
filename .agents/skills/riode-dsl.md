@@ -282,9 +282,15 @@ first thing it says:
 </scroll>
 ```
 
-`axis=` is **required** (`"vertical"`, `"horizontal"`, `"both"`) and it is the content's main
-axis too: `axis="vertical"` is a column that scrolls. One word, four facts — the clip, the
+`axis=` is **required** (`"vertical"`, `"horizontal"`, `"both"`, `"none"`) and it is the content's
+main axis too: `axis="vertical"` is a column that scrolls. One word, four facts — the clip, the
 scrollable flag, the rubber band, the flow — which is why it cannot live on a content box.
+
+The four words are the four corners of one grid: `both` pans two ways (and flows as a page,
+vertically), `none` clips without scrolling (`overflow: hidden`). A two-axis viewport is two
+`ScrollAxisChannel`s — the physics was already per-axis — so a wheel uses both deltas, a drag
+pans both offsets at once, and ↑/↓ vs ←/→ each name their own channel. A channel with nothing
+to give bubbles its event instead of consuming it.
 
 The viewport vocabulary is refused elsewhere: `axis`, `overscroll` and `scrollable` are compile
 errors on `<g>`/`<col>`/`<row>`, and `scroll=` is gone (`use axis= on <scroll>`). That retires

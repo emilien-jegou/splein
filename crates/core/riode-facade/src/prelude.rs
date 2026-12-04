@@ -10,7 +10,8 @@ pub use crate::GroupPaintProps;
 pub use riode_core::dsl::PropsWhen;
 pub use riode_elements::group::{GroupHandlers, GroupShorthands};
 pub use riode_elements::scroll::{
-    use_scroll, OnScroll, RowFn, ScrollAxis, ScrollHandle, ScrollView, ScrollViewProps, Scrollbar,
+    use_scroll, OnScroll, RowFn, ScrollAxes, ScrollAxis, ScrollHandle, ScrollView, ScrollViewProps,
+    Scrollbar,
     VirtualScrollView, VirtualScrollViewProps,
 };
 // The component attribute dispatches (T6.2): one `*_attr` macro per

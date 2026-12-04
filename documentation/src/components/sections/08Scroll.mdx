@@ -35,9 +35,22 @@ are one fact, decided once, by the tag that has to know it.
 
 | Prop | Meaning |
 | :--- | :--- |
-| `axis` | **required** — `"vertical"`, `"horizontal"` or `"both"`; sets the axis, the clip and the viewport mode |
+| `axis` | **required** — `"vertical"`, `"horizontal"`, `"both"` or `"none"`; which channels may move, the clip, and the flow |
 | `overscroll` | preload band in px, kept encoded beyond each edge; `0` is viewport-only |
 | `scroll_offset_x` / `scroll_offset_y` | the live translation, bound to a signal on the **content child** — this is what actually moves |
+
+The four words are the four corners of one grid, and each is a real state:
+
+| `axis=` | Moves | Content flows | For |
+| :--- | :--- | :--- | :--- |
+| `"vertical"` | y | column | a list, a page |
+| `"horizontal"` | x | row | a strip, a carousel |
+| `"both"` | x and y | column | a page that also pans sideways — one gesture may steer both |
+| `"none"` | nothing | row | `overflow: hidden`: it clips, it is not a viewport |
+
+`axis="both"` flows **vertically**: a viewport that moves both ways is a page, and a page
+flows down, with the sideways pan as the exception. A `"none"` box keeps `<g>`'s own
+default flow and is not scrollable, so nothing can drive an offset it does not own.
 
 Everything else is the container vocabulary it shares with `<col>`/`<row>`: `gap`,
 `justify`, `items`, `p`, `fill`, `bind_ref`, the handlers.
@@ -76,7 +89,7 @@ view! {
 | Prop (both widgets) | Meaning |
 | :--- | :--- |
 | `width`, `height` | the viewport's size — a `Size`, so `"fill"` and `clamp(...)` work |
-| `direction` | `horizontal` or `vertical`; defaults to vertical |
+| `axis` | `ScrollAxes::Y` (the default), `X`, `BOTH` or `NONE`: one settling clamp and one thumb per enabled channel |
 | `offset` | a `Signal<f32>` to bind instead of letting the view own its scroll position |
 | `handle` | a `ScrollHandle` from `use_scroll(initial)` to drive it imperatively |
 | `on_scroll` | an `OnScroll` — anything `Fn(f32)` converts |
@@ -91,14 +104,39 @@ because the scrollbar's geometry is computed from `len * row_height` before a
 single row exists — variable heights are `ScrollView`'s job, where every child
 is measured.
 
+## One gesture, every axis it touches
+
+A viewport with both channels enabled is steered on both offsets at once, which is what
+a trackpad does:
+
+- **Wheel and touchpad.** `delta_x` and `delta_y` are both used. A wheel-only mouse
+  cannot produce `delta_x`, so a sideways strip answers `delta_y` instead. A channel
+  pinned at its edge — or with no range at all — lets the event through to whatever
+  encloses the viewport, so a caption box at its end does not freeze the page behind it.
+- **Drag.** Both channels pan in the same drag, and there is no cross-axis veto: a
+  diagonal drag on a vertical page scrolls it by `delta.y` instead of abandoning the
+  gesture the moment the sideways component wins.
+- **Keys, Chrome's map.** ↑/↓ move y and ←/→ move x *when that axis moves*; Page
+  Up/Down and Space move the leading channel by 90 % of the viewport; Home/End jump to
+  the ends. An arrow naming an axis this viewport does not move bubbles, so an app is
+  free to bind it.
+
+Only a key the viewport actually scrolls with is consumed. Everything else bubbles, so
+Ctrl+C, typing and app shortcuts keep working inside a scroller.
+
 ## Driving it
 
 `ScrollHandle` (from `use_scroll(initial)`, or from the view's `handle` prop)
-is a `Copy`-shaped grip on one axis:
+is a `Copy`-shaped grip on the viewport: two channels, `x` and `y`, and the geometry
+they move. `offset()`, `max()`, `velocity()`, `scroll_to`, `scroll_by` and `animate_to`
+speak for the **leading** channel — vertical when the viewport moves vertically — so
+one-axis code reads them exactly as before; `x` and `y` reach the channels directly and
+`scroll_to_xy` moves both.
 
 | Method | Does |
 | :--- | :--- |
 | `scroll_to(offset)` / `scroll_by(delta)` | jump, clamped to the content |
+| `scroll_to_xy(x, y)` | place both channels at once |
 | `animate_to(offset)` | glide there through the scroll motion's physics |
 | `scroll_to_index(i, row_size)` | jump to a virtual row |
 | `scroll_into_view(pos, size, view_size)` | the arithmetic of a reveal, in axis coordinates |
