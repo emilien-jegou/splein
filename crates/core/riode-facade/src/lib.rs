@@ -16,6 +16,8 @@ pub use riode_elements::group::GroupPositionProps;
 // T5.7: the paint-marker passthrough bundle a component takes and spreads onto
 // its own box.
 pub use riode_elements::group::GroupMarkerProps;
+// The child-flow passthrough bundle a component spreads onto its own `<col>`/`<row>`.
+pub use riode_elements::group::GroupFlowProps;
 
 /// Hidden runtime-contract re-export used by generated element macro paths.
 #[doc(hidden)]

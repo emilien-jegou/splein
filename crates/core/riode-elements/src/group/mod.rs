@@ -148,8 +148,11 @@ pub struct GroupElement {
 }
 
 pub mod col;
+pub mod flow_props;
 pub mod row;
 pub mod text_props;
+
+pub use flow_props::GroupFlowProps;
 
 pub mod props;
 pub use props::GroupProps;
@@ -172,6 +175,7 @@ mod position_props_tests;
 // The literal form, spelled `g::props! { x: 100.0 }` — the macro namespace
 // alongside the module namespace, both named `props`.
 mod imports {
+    pub use crate::__riode_flow_props as flow_props;
     pub use crate::__riode_g_props as props;
     pub(super) use crate::scroll::ScrollAxis;
     pub(super) use crate::text;
@@ -182,11 +186,15 @@ mod imports {
     #[cfg(test)]
     pub(super) use crate::g;
 }
-pub use imports::props;
+pub use imports::{flow_props, props};
 
 #[cfg(test)]
 #[path = "props_tests.rs"]
 mod props_tests;
+
+#[cfg(test)]
+#[path = "flow_props_tests.rs"]
+mod flow_props_tests;
 
 #[cfg(test)]
 #[path = "gate_tests.rs"]
@@ -197,8 +205,19 @@ mod gate_tests;
 mod a11y_props_tests;
 
 /// The typed props value for a `<g>`: build a bundle, spread it (`{..p}`).
+///
+/// This bundle carries everything a content box is: sizing, spacing, placement, paint
+/// hooks and interaction. It deliberately carries no child-flow prop — a `<g>` does not
+/// arrange its children beyond sitting them side by side, so `gap`/`justify`/`items`/
+/// `place`/`cols`/`content`/`flow_wrap` live in [`flow_props`] and are spread onto
+/// `<col>`/`<row>`, exactly as the attributes are.
 pub fn props() -> GroupProps {
     GroupProps::new()
+}
+
+/// The typed child-flow value for a `<col>`/`<row>`: build a bundle, spread it (`{..f}`).
+pub fn flow_props() -> GroupFlowProps {
+    GroupFlowProps::new()
 }
 
 /// The literal form of [`props`]: `g::props! { x: 100.0, opacity: 0.5 }` is
@@ -207,6 +226,16 @@ pub fn props() -> GroupProps {
 macro_rules! __riode_g_props {
     ($($name:ident : $value:expr),* $(,)?) => {
         $crate::g::props() $(.$name($value))*
+    };
+}
+
+/// The literal form of [`flow_props`]: `g::flow_props! { gap: 12.0 }` is the builder chain
+/// spelled as pairs. A name the flow bundle does not carry is a "no method" error here, which
+/// is the same refusal the attribute form gives.
+#[macro_export]
+macro_rules! __riode_flow_props {
+    ($($name:ident : $value:expr),* $(,)?) => {
+        $crate::g::flow_props() $(.$name($value))*
     };
 }
 

@@ -4,7 +4,7 @@ use riode_core::dsl::element::IntoElement;
 use riode_core::dsl::prop::{IntoProp, Prop};
 use riode_core::dsl::Element;
 use riode_core::dsl::ElementRef;
-use riode_core::foundation::{Alignment, Anchor, Distribution, Key, Place, Sizing, Transform};
+use riode_core::foundation::{Anchor, Key, Sizing, Transform};
 use super::imports::ScrollAxis;
 use riode_core::input::CursorIcon;
 use std::rc::Rc;
@@ -16,7 +16,12 @@ use super::GroupElement;
 /// The type is the contract: only a `GroupElement` can receive it, so a
 /// `GroupProps` cannot land on a `<text>` and cannot hold a prop a group
 /// does not have. Built through the same fluent names as the element's own
-/// attributes, so one error surface covers both:
+/// attributes, so one error surface covers both.
+///
+/// Child flow is not here. `gap`, `gap_x`, `gap_y`, `justify`, `items`, `place`, `cols`,
+/// `content` and `flow_wrap` belong to `<col>`/`<row>`, which is why they live in
+/// [`GroupFlowProps`](super::GroupFlowProps): a bundle spread onto a `<g>` cannot re-arrange
+/// the inside of the box any more than an attribute can.
 ///
 /// ```ignore
 /// let p = g::props().x(100.0).opacity(0.5);          // builder form
@@ -141,12 +146,6 @@ group_props_methods! {
         absolute : bool => |b: GroupElement, v| b.absolute(v);
         aspect_ratio : Option<f32> => |b: GroupElement, v| b.aspect_ratio(v);
         anchor : Anchor => |b: GroupElement, v| b.anchor(v);
-        justify : Distribution => |b: GroupElement, v| b.justify(v);
-        items : Alignment => |b: GroupElement, v| b.items(v);
-        place : Place => |b: GroupElement, v| b.place(v);
-        gap : f32 => |b: GroupElement, v| b.gap(v);
-        gap_x : f32 => |b: GroupElement, v| b.gap_x(v);
-        gap_y : f32 => |b: GroupElement, v| b.gap_y(v);
         p : f32 => |b: GroupElement, v| b.p(v);
         m : f32 => |b: GroupElement, v| b.m(v);
         px : f32 => |b: GroupElement, v| b.px(v);
