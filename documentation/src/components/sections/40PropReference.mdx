@@ -65,6 +65,21 @@ hand-built element spells them `.grow(1.0)`, `.shrink(0.0)`, `.min_w(320.0)`,
 that is the one to reach for, because it keeps a single size story per axis.
 There is no `AutoGrid` element; auto-grid is the `cols` prop above.
 
+## Viewport props (`<scroll>` only)
+
+A viewport is a mode with machinery behind it — a clip, a preload band, the scroll damage
+rule, an offset, a rubber band — so it is a tag, and the words that only mean something
+there are refused everywhere else.
+
+| Prop | Takes | Default | Page |
+| :--- | :--- | :--- | :--- |
+| `axis` | `"vertical"`, `"horizontal"`, `"both"` — **required**, and it is the content's main axis too | — | Scroll |
+| `overscroll` | px of preload band kept encoded beyond each edge | the scroll default | Scroll |
+
+`scroll` is no longer a property: the axis is the tag's. `scroll_offset_x`/`scroll_offset_y`
+stay general — they are the paint translation (`-x`, `-y`) a viewport's content wrapper
+uses, and `transform` is the same thing in its general form.
+
 ## Text props (on `<text>`, and on any container behind `text:`)
 
 | Prop | Takes | Default |

@@ -3,41 +3,57 @@ import SectionShell from "../layout/SectionShell"
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <col w={280} h={400}>
-            <g w="fill" h="fill" scrollable={true}>
-                <col gap={8} p={12}>
-                    {(0..40).map(|i| {
-                        view! { <text fs={13}>{format!("row {i}")}</text> }
-                    })}
-                </col>
-            </g>
-        </col>
+        <scroll axis="vertical" w={280} h={400}>
+            <col gap={8} p={12}>
+                <for i in 0..40>
+                    <text fs={13}>{format!("row {i}")}</text>
+                </for>
+            </col>
+        </scroll>
     }
 }
 `
 
 <SectionShell
-  description="A scrollable region clips its content and scrolls it. Scroll policy (limits, overscroll, velocity) is declared on the box."
+  description="<scroll> is the viewport: it states its axis, clips, keeps a preload band, and owns the offset. The content inside it flows like any other container."
   code={code}
 >
 
-## What the props do
+## The viewport is a tag
 
-`scrollable` marks a box as a viewport: it implies `clip` on both axes and
-gives `overscroll` its default preload band. It does **not** move anything —
-the offset lives on a child binding, so a `scrollable` box with no
-`scroll_offset_y` on its content is a clipped box that never scrolls.
+A scroll viewport is a mode, not a tuning knob: it clips, it keeps a preload band
+either side of the edge, it applies the scroll damage rule, it owns an offset and a
+rubber band. All of that follows from one word — so it is a tag.
+
+```rust
+<scroll axis="vertical" w="fill" h={400}>…</scroll>
+```
+
+`axis=` is required, and it is also the content's main axis: `axis="vertical"` is a
+column that scrolls, `axis="horizontal"` a row that scrolls. The flow and the viewport
+are one fact, decided once, by the tag that has to know it.
 
 | Prop | Meaning |
 | :--- | :--- |
-| `scrollable` | viewport hint: clip + the default `overscroll` band |
-| `scroll` | `"vertical"`, `"horizontal"` or `"both"` — sets the axis and the clip in one prop |
+| `axis` | **required** — `"vertical"`, `"horizontal"` or `"both"`; sets the axis, the clip and the viewport mode |
 | `overscroll` | preload band in px, kept encoded beyond each edge; `0` is viewport-only |
-| `scroll_offset_x` / `scroll_offset_y` | the live translation, bound to a signal on the **content child** |
+| `scroll_offset_x` / `scroll_offset_y` | the live translation, bound to a signal on the **content child** — this is what actually moves |
 
-For the full widget — viewport, clamping, fling, thumb — `ScrollView` owns all
-of it and takes a `ScrollHandle` you can drive (`scroll_to`, `animate_to`,
-`scroll_into_view`).
+Everything else is the container vocabulary it shares with `<col>`/`<row>`: `gap`,
+`justify`, `items`, `p`, `fill`, `bind_ref`, the handlers.
+
+**`<g>`/`<col>`/`<row>` refuse the viewport words.** `axis`, `overscroll` and
+`scrollable` are a compile error outside `<scroll>`, which retires the two ways a box
+used to look like it scrolled without being one:
+
+```rust
+<g scrollable>            // error: state it on <scroll axis=…>
+<g scroll="vertical">     // error: `scroll` is `<scroll axis=…>` now
+```
+
+`scroll_offset_*` is *not* in that set: it is a paint translation (`-x`, `-y`) that the
+viewport's content wrapper uses, and any box may use it — `transform` is the general
+form of the same thing.
 
 ## The two widgets
 
@@ -99,12 +115,13 @@ recomputing the arithmetic, and never resets when a wheel retargets mid-fling.
 
 | riode | web |
 | :--- | :--- |
-| `scrollable` | `overflow: auto` on the box |
+| `<scroll>` | `overflow: auto` on the box |
 | the scroll policy props | `overscroll-behavior`, custom scrollbar styling |
 | scroll-into-view | `scrollIntoView({ block: 'nearest' })` |
 | nested scrollers | the same, but the chain is explicit in the tree |
 
-The one that bites: **scrolling is a property of the box, not of the content.** A
-scrollable region clips and scrolls whatever is inside it — there is no separate
-"scroll container" element and no portal escaping it.
+The one that bites: **the viewport is the box, not the content.** A `<scroll>` clips and
+scrolls whatever is inside it — there is no separate scroll-container element, and the
+`ScrollView` widget below is that same tag plus the clamping, fling, thumb and snap
+machinery.
 </SectionShell>

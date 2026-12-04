@@ -266,9 +266,33 @@ spacing (`p`/`m` and their sides), placement (`absolute`/`position`/`anchor`/`x`
 `transform`), paint (`fill`/`shape`/`rounded`/`stroke`/`outline`/`shadow`/`mask`/`opacity`/
 `blend`/`filter`), `clip`, `scroll`, events, a11y, transitions — and the `text:` payload.
 
-The one exception is the axis *chosen at runtime*: `if @vertical == "vertical" { col }` is
-still accepted on a `<g>`, because a scroll viewport genuinely picks its axis from a signal.
-The condition has to name it; a bare `col` on a `<g>` remains an error.
+The one exception is the axis *chosen at runtime*: `if @dense == "dense" { col }` is still
+accepted on a `<g>`, because the condition names the axis. A bare `col` on a `<g>` remains an
+error.
+
+### `<scroll>`: the viewport tag
+
+A scroll viewport is a *mode*, not a tune: it clips, keeps a preload band either side, applies
+the scroll damage rule, owns an offset and a rubber band. So it is a tag, and the axis is the
+first thing it says:
+
+```rust
+<scroll axis="vertical" w="fill" h={400} gap={8}>
+    <for i in 0..40><text fs={13}>{…}</text></for>
+</scroll>
+```
+
+`axis=` is **required** (`"vertical"`, `"horizontal"`, `"both"`) and it is the content's main
+axis too: `axis="vertical"` is a column that scrolls. One word, four facts — the clip, the
+scrollable flag, the rubber band, the flow — which is why it cannot live on a content box.
+
+The viewport vocabulary is refused elsewhere: `axis`, `overscroll` and `scrollable` are compile
+errors on `<g>`/`<col>`/`<row>`, and `scroll=` is gone (`use axis= on <scroll>`). That retires
+T0.9's trap in the only way that works — `<g scrollable>` was a box that looked like it scrolled
+and did not, and a *static* `scroll=` never finalized anything at all.
+
+`scroll_offset_x`/`scroll_offset_y` stay general: they are a paint translation (`-x`, `-y`) that
+the viewport's content wrapper uses, and `transform` is the general form.
 
 ### The text element
 

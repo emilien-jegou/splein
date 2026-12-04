@@ -136,7 +136,7 @@ at the window, and never shows up in your numbers.
 | `<for>` | nothing | list with keys, adds no box, re-evaluates |
 | `<match>` / `<case>` | nothing | Rust `match`, adds no box, re-evaluates |
 | `<Focusable>` | `<button tabindex>` | a tab stop (see §7) |
-| `<ScrollView>` | `overflow-y-auto` + JS | a scroll viewport (see §8) |
+| `<scroll>` / `<ScrollView>` | `overflow-y-auto` (+ JS) | a scroll viewport (see §8) |
 | `<AutoGrid>` | `grid-template-columns:repeat(auto-fit,…)` | columns from a width (see §4) |
 
 `"text"` or `{expr}` inside a box adds a child. `<if>`, `<for>` and `<match>`
@@ -380,7 +380,7 @@ and delivering neither; it is gone, and the two props above are what replaced it
 | `position: fixed` | none; use `is_overlay` inside a root-sized box |
 | `display: contents` | not needed: `<if>`/`<for>`/`<match>` already add no box |
 | `vw` / `vh` / container queries | `use_window_size()` gives the viewport as a live size; there is no `vw` unit and no container query |
-| `overflow-x` / `overflow-y` separately | `clip` is both, `clip_x` / `clip_y` are one at a time; `scroll` picks an axis and implies clipping it |
+| `overflow-x` / `overflow-y` separately | `clip` is both, `clip_x` / `clip_y` are one at a time; `<scroll axis=…>` picks the scroll axis and implies clipping it |
 | margin collapsing | does not happen (a feature) |
 | `box-sizing` | no box model to get wrong: `w` is the outer box, `p` is inside it |
 | RTL, writing modes, vertical text | none; left-to-right, top-to-bottom |
@@ -849,24 +849,34 @@ every change through `on_input`. §9.1 is the whole story.
 
 ## 8. Scrolling
 
-`<ScrollView>` owns the viewport, the clamping, the fling, the rubber band and the
-thumb. The `<g scroll="vertical">` path is the low-level version: it clips, marks
-the box as a viewport with a preload band, and hands you the offset signal to
-drive.
+The viewport is a tag. `<scroll axis="vertical">` states the axis, and `into_def`
+finalizes everything that follows from it: `clip` on both axes, the scrollable flag,
+the default preload band, and the content's main direction. `<ScrollView>` is that same
+element plus the clamping, the fling, the rubber band and the thumb.
 
-The low-level pieces, and what each one does **not** do:
+```rust
+<scroll axis="vertical" w="fill" h={400}>
+    <col gap={8} scroll_offset_y={offset}>{rows}</col>
+</scroll>
+```
 
-| Prop | What it actually does |
+The viewport words, and what each one does **not** do:
+
+| Attribute | What it actually does |
 | :--- | :--- |
-| `scroll="vertical"` / `"horizontal"` / `"both"` | sets `clip`, marks the box a viewport, sets `direction` to match, and gives `overscroll` its default band if unset. This is the whole thing in one prop |
-| `scrollable={true}` | the viewport hint without choosing an axis: it implies `clip` on both axes and, when `overscroll` is unset, gives it the default band. It still does not move anything — the offset lives on a child binding, so a `scrollable` box with no offset binding is a clipped box that never scrolls |
+| `axis` | **required** on `<scroll>` — `"vertical"`, `"horizontal"` or `"both"`. It is the scroll axis *and* the content's main axis, so one word decides clip, viewport mode, band default and flow |
 | `overscroll={px}` | the preload band kept encoded beyond each edge, so scrolling replays retained chunks instead of re-encoding entering rows. Explicit pixels; `0` means viewport-only |
-| `scroll_offset_x={sig}` / `scroll_offset_y={sig}` | the live translation itself. Put these on the **content child** of the viewport — the offset lives on a child binding, not on the viewport node |
+| `scroll_offset_x={sig}` / `scroll_offset_y={sig}` | the live translation itself, and **not** a viewport word: it is `Transform::from_translation(-x, -y)` composed into the paint transform, so any box may use it. Put it on the content child of the viewport |
 
-So the hand-rolled form is: a `clip` viewport (`scrollable` if you want the
-damage rule), plus a content child whose `scroll_offset_y` binding is a signal you
-move. `scroll="vertical"` sets up most of that; reach for the individual props when
-you need the axis, the band and the clipping to differ.
+`axis`, `overscroll` and `scrollable` are refused on `<g>`/`<col>`/`<row>`, and `scroll=`
+is gone (`use axis= on <scroll>`). That is T0.9 closed by construction: the old
+`scrollable` hint implied its neighbours from a setter, and a *static* `scroll=` never
+ran `finalize_scroll` at all — it was inert, which is why the viewport builder had to
+spell `col`/`row` conditionally.
+
+So the hand-rolled form is a `<scroll>` plus a content child whose `scroll_offset_y`
+binding is a signal you move. Reach for `<ScrollView>` when you want the clamp, the
+fling and the thumb as well.
 
 ```rust
 let sc = use_scroll(0.0);
@@ -1204,7 +1214,7 @@ through `NodeQuery` and plain Rust tests over view-builder output.
 | `{sig.get()}` froze in one place and worked in another | spliced children freeze, `<text>` content is a prop | §6 |
 | `wx={0}` zeroed nothing | it used to: `0` meant "unset"; now it is a value that wins on its axis | §3.7 |
 | padding did not keep content off the clip edge | padding is inside; the clip is at the border box | §3.7 |
-| `scrollable={true}` scrolls nothing | it implies the clip and the band, not motion; the offset lives on a child binding | §8 |
+| `<g scrollable>` will not compile | the viewport is a tag: `<scroll axis="vertical">` states the axis, the clip and the band in one word | §8 |
 | an icon looks soft when enlarged | a literal `src` was baked at its declared size | §10 |
 | an icon silently vanished | a missing asset is a warning plus a magenta block (transparent in release) | §10 |
 | no cursor appeared in my text field | `caret_fill` is required, and the run must be `selectable`/`editable` | §9.1 |

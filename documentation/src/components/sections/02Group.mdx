@@ -23,20 +23,23 @@ pub fn Page() -> impl IntoElement {
   code={code}
 >
 
-## One element, three tags
+## One element, four tags
 
-`<col>`, `<row>` and `<g>` build the same box. What separates them is what they say
-about the children:
+`<col>`, `<row>`, `<scroll>` and `<g>` build the same box. What separates them is what
+they say about the children:
 
 | Tag | Main axis | For |
 | :--- | :--- | :--- |
 | `<col>` | vertical | a stack: forms, lists, page sections |
 | `<row>` | horizontal | a line: toolbars, icon + label |
-| `<g>` | — | a content box: a shape, a surface, a child of a `<col>`/`<row>` |
+| `<scroll>` | from `axis=` | a viewport: clips, keeps a preload band, scrolls |
+| `<g>` | — | a content box: a shape, a surface, a child of any container |
 
 `<g>` is not a flex container you configure — it is a box that holds things. That is
 why the flow vocabulary (spacing, distribution, wrapping) is refused on it: the axis
-belongs to the tag, not to an attribute.
+belongs to the tag, not to an attribute. The same logic gives `<scroll> axis="vertical"`
+its axis: a viewport that cannot say which way it scrolls is a box that only looks like
+one.
 
 ```rust
 <row gap={8} items="center">…</row>      // ok
@@ -44,11 +47,11 @@ belongs to the tag, not to an attribute.
 <g col>…</g>                             // error: `<g>` has no axis; use <col>
 ```
 
-The one exception is an axis chosen at runtime, because a scroll viewport genuinely
-picks its own:
+The one exception is an axis chosen at runtime — a box whose flow follows a signal still
+states it, because the condition names the axis:
 
 ```rust
-<g if @vertical == "vertical" { col }>…</g>   // accepted: the condition names the axis
+<g if @dense == "dense" { col }>…</g>   // accepted: the condition names the axis
 ```
 
 ## The props that shape a box
