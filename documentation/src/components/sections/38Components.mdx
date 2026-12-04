@@ -4,7 +4,7 @@ export const code = `#[component]
 pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement {
     view! {
         <g p={10} rounded={8} fill="#2563eb" on:click={move |_| on_press()}>
-            <text s={13} color="#FFFFFF">{label}</text>
+            <text fs={13} color="#FFFFFF">{label}</text>
         </g>
     }
 }
@@ -24,7 +24,7 @@ pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement 
 pub fn Button(label: String, on_press: impl Fn() + 'static) -> impl IntoElement {
     view! {
         <g p={10} rounded={8} fill="#2563eb" on:click={move |_| on_press()}>
-            <text s={13} color="#FFFFFF">{label}</text>
+            <text fs={13} color="#FFFFFF">{label}</text>
         </g>
     }
 }
@@ -42,9 +42,9 @@ Arguments are props; the body is the tree; the call site writes the tag:
 #[component]
 pub fn Card(children: Vec<Element>) -> impl IntoElement {
     view! {
-        <g col gap={8} p={16} rounded={12} fill="#1C1C22">
+        <col gap={8} p={16} rounded={12} fill="#1C1C22">
             {children}
-        </g>
+        </col>
     }
 }
 
@@ -60,10 +60,10 @@ A component's local state rides `use_signal` (once per mount) and keyed identity
 pub fn Row(id: u32, title: String) -> impl IntoElement {
     let done = use_signal(false);       // fresh per mounted row
     view! {
-        <g row gap={8} on:click={done.toggle}>
+        <row gap={8} on:click={done.toggle}>
             <text>{done.map(|d| if d { "☑" } else { "☐" })}</text>
             <text>{title}</text>
-        </g>
+        </row>
     }
 }
 ```

@@ -25,7 +25,7 @@ pub fn Dialog(on_close: Rc<dyn Fn()>) -> impl IntoElement {
             <FocusScope input={input.clone()} scope={DIALOG}
                         trap={true} restore={true} on_dismiss={Rc::clone(&on_close)}>
                 <Focusable input={input.clone()} name="ok" scope={DIALOG} on_activate={on_ok}>
-                    <text s={13}>"OK"</text>
+                    <text fs={13}>"OK"</text>
                 </Focusable>
             </FocusScope>
         </g>

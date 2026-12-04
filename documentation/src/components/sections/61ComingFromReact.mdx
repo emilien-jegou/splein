@@ -5,12 +5,12 @@ pub fn Counter() -> impl IntoElement {
     let count = use_signal(0);
 
     view! {
-        <g row gap={8} items="center">
+        <row gap={8} items="center">
             <g p={10} rounded={8} fill="#1C1C22" on:click={count.increment}>
-                <text s={13} color="#FFFFFF">"Click me"</text>
+                <text fs={13} color="#FFFFFF">"Click me"</text>
             </g>
-            <text s={13} color="#9CA3AF">{count.map(|n| format!("{n} clicks"))}</text>
-        </g>
+            <text fs={13} color="#9CA3AF">{count.map(|n| format!("{n} clicks"))}</text>
+        </row>
     }
 }`
 
@@ -29,8 +29,8 @@ re-render to wait for and none to avoid.
 
 | React | riode |
 | :--- | :--- |
-| `<div>` | `<g>` (a flex container; `col` to stack) |
-| `<span>` / text | `<text>` — **text is always an element**, never a raw string child |
+| `<div>` | `<g>` (a box) — `<col>`/`<row>` when it flows its children |
+| `<span>` / text | a raw string child of a container, or `<text>` when the run is an element |
 | `{cond && <X/>}` | `<if cond>…</if>` |
 | `.map(x => <Row/>)` | `<for x in xs key={...}>` |
 | `<img>` / svg icon | `<img>` / `<svg>` |
@@ -39,14 +39,14 @@ re-render to wait for and none to avoid.
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <g col gap={8}>
+        <col gap={8}>
             <if open.get()>
-                <text s={13}>"open"</text>
+                <text fs={13}>"open"</text>
             </if>
             <for item in items key={|i| i.id}>
                 <Row item={item} />
             </for>
-        </g>
+        </col>
     }
 }
 ```

@@ -12,12 +12,12 @@ pub fn Page() -> impl IntoElement {
     let clock = use_frame_clock();              // Signal<f64>, monotonic seconds
 
     view! {
-        <g w="fill" h="fill" col gap={12} p={24} fill="#101014">
-            <text s={13} color="#FFFFFF">{count.map(|n| format!("{n} clicks"))}</text>
+        <col w="fill" h="fill" gap={12} p={24} fill="#101014">
+            <text fs={13} color="#FFFFFF">{count.map(|n| format!("{n} clicks"))}</text>
             <g rounded={8} p={10} fill="#1C1C22" on:click={count.increment}>
-                <text s={13} color="#E4E4E7">"Increment"</text>
+                <text fs={13} color="#E4E4E7">"Increment"</text>
             </g>
-        </g>
+        </col>
     }
 }`
 

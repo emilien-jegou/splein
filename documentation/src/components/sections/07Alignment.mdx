@@ -4,19 +4,19 @@ export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     view! {
         // main-axis distribution + cross-axis alignment
-        <g col gap={8}>
-            <g row justify="between" items="center" h={48}>
+        <col gap={8}>
+            <row justify="between" items="center" h={48}>
                 <text>"left"</text>
                 <text>"right"</text>
-            </g>
-            <g row justify="center" items="center" w="fill">
+            </row>
+            <row justify="center" items="center" w="fill">
                 <text>"centered both ways"</text>
-            </g>
+            </row>
             // a one-box placement shorthand
-            <g place="center" w="fill" h={80}>
+            <row place="center" w="fill" h={80}>
                 <text>"the only child, centered"</text>
-            </g>
-        </g>
+            </row>
+        </col>
     }
 }
 `
@@ -31,6 +31,9 @@ pub fn Page() -> impl IntoElement {
 `justify` distributes on the **main** axis, `items` aligns on the **cross**
 axis. Their vocabularies are separate enums, and a word that belongs to the
 other axis is a compile error, not a silent fallback:
+
+Both live on the tags that *name* an axis — `<col>` and `<row>`. A `<g>` is a content box
+and refuses them (`<g justify="center">` is a compile error naming the two flow tags).
 
 | Prop | Values | CSS |
 | :--- | :--- | :--- |

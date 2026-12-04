@@ -9,7 +9,7 @@ pub fn Battery() -> impl IntoElement {
     let power = use_power(runtime);
 
     view! {
-        <text s={13}>{power.percentage().get().to_string()}</text>
+        <text fs={13}>{power.percentage().get().to_string()}</text>
     }
 }`
 

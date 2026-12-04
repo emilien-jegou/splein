@@ -6,7 +6,7 @@ pub fn Page() -> impl IntoElement {
     load_font_file("assets/inter-var.ttf").unwrap();
 
     view! {
-        <text s={15} font_family="Inter">"Variable weight, any axis."</text>
+        <text fs={15} font_family="Inter">"Variable weight, any axis."</text>
     }
 }`
 
@@ -32,15 +32,15 @@ load_font(bytes);              // load_font_file(path)? reads from disk
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <text s={15} font_family="Commit Mono">"Loaded face."</text>
-        <text s={15} weight={640}>"Inter, at a variable weight."</text>
+        <text fs={15} font_family="Commit Mono">"Loaded face."</text>
+        <text fs={15} fw={640}>"Inter, at a variable weight."</text>
     }
 }
 ```
 
 ## The attribute is `font_family`
 
-There is no `family` short form — short names exist for `s` and `lh`, but the
+There is no `family` short form — short names exist for `fs` and `lh`, but the
 face is always spelled `font_family`, and it resolves against the registered
 family name. A face that ships a true italic is picked with `italic={true}`
 (that selects the italic the font provides, it is not a synthetic slant).
@@ -49,12 +49,13 @@ family name. A face that ships a true italic is picked with `italic={true}`
 
 | Prop | Takes |
 | :--- | :--- |
-| `weight` | integer; the CSS weight scale (400 regular, 700 bold) |
+| `fw` | integer; the CSS weight scale (400 regular, 700 bold) |
 | `ls` | letter spacing: px, or `em` to scale with the type size |
 | `variations` | the variable-font axis list, e.g. `"opsz 32, wght 320"` |
 | `features` | OpenType feature tags, e.g. `"ss01"` |
 
-The one that bites: **text has no inheritance** — `font_family` is per `<text>`,
-like `s` and `color`. Wrap a `<text>` in a component if a face should be the
-default; there is no cascade to set it once.
+The one that bites: **text has no inheritance** — `font_family` is per run,
+like `fs` and `color`. Set it once on a container as `text:font_family` and it
+styles the runs that container owns; a nested box still starts from the
+defaults. Wrap a `<text>` in a component if a face should be the default.
 </SectionShell>

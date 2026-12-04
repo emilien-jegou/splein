@@ -6,11 +6,11 @@ pub fn Page() -> impl IntoElement {
         <g w="fill" h="fill">
             // an absolute box anchors inside its parent
             <g absolute anchor="center" w={120} h={40} rounded={8} fill="#2563eb">
-                <text s={12} color="#FFFFFF">"centered"</text>
+                <text fs={12} color="#FFFFFF">"centered"</text>
             </g>
             // a fixed box anchors against the WINDOW
             <g fixed anchor="bottom-right" m={16} rounded={8} fill="#1C1C22">
-                <text s={12} color="#E4E4E7">"toast"</text>
+                <text fs={12} color="#E4E4E7">"toast"</text>
             </g>
         </g>
     }

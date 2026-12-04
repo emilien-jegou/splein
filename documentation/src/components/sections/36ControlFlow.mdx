@@ -7,7 +7,7 @@ pub fn Page() -> impl IntoElement {
     let open = use_signal(true);
 
     view! {
-        <g col gap={12} fill="#101014">
+        <col gap={12} fill="#101014">
             // if is a real branch: the branch's children mount and unmount with it
             <if {*open}>
                 <g p={12} rounded={8} fill="#1C1C22">
@@ -15,9 +15,9 @@ pub fn Page() -> impl IntoElement {
                 </g>
             </if>
             <else>
-                <text s={13} color="#9CA3AF">"hidden"</text>
+                <text fs={13} color="#9CA3AF">"hidden"</text>
             </else>
-        </g>
+        </col>
     }
 }`
 
@@ -49,7 +49,7 @@ pub fn Page() -> impl IntoElement {
         // `key` is a stable identity: a reorder keeps each row's state,
         // and a removed row drops its subscriptions.
         <for (index, row) in rows key={|row| row.id}>
-            <text s={13}>{format!("{index}: {}", row.title)}</text>
+            <text fs={13}>{format!("{index}: {}", row.title)}</text>
         </for>
     }
 }

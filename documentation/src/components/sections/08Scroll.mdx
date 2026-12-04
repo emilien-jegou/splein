@@ -3,15 +3,15 @@ import SectionShell from "../layout/SectionShell"
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <g w={280} h={400} col>
+        <col w={280} h={400}>
             <g w="fill" h="fill" scrollable={true}>
-                <g col gap={8} p={12}>
+                <col gap={8} p={12}>
                     {(0..40).map(|i| {
-                        view! { <text s={13}>{format!("row {i}")}</text> }
+                        view! { <text fs={13}>{format!("row {i}")}</text> }
                     })}
-                </g>
+                </col>
             </g>
-        </g>
+        </col>
     }
 }
 `
@@ -52,7 +52,7 @@ view! {
         width="fill" height="fill"
         len={100_000} row_height={36.0}
         handle={handle}
-        row={|i| view! { <text s={13}>{format!("row {i}")}</text> }}
+        row={|i| view! { <text fs={13}>{format!("row {i}")}</text> }}
     />
 }
 ```

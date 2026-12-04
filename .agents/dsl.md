@@ -7,8 +7,8 @@
 > `justify`, `items`, `place`, `cols`, `content`, `flow_wrap`, and the static `col`/`row` flags)
 > belongs to `<col>`/`<row>` — a `<g>` is a content box and refuses it. §7.5 of
 > `.agents/skills/riode-dsl.md` is the reference; this document describes the solver, which the
-> rename did not change. Snippets below that still spell `<Text s=… weight=…>` are historical:
-> read `<g text:fs=… text:fw=…>`.
+> rename did not change. Every snippet below is written in the current surface: `<text fs=…
+> fw=…>`, `<g text:fs=…>`, and `<col>`/`<row>` for anything that flows.
 
 
 Riode is a retained tree of boxes, solved by its own layout engine and painted by
@@ -57,17 +57,17 @@ use riode_primitives::props::{fill, rounded};
 pub fn Page() -> impl IntoElement {
     let count = use_signal(0);
     view! {
-        <g w="fill" h="fill" col gap={12} p={24} fill="#101014">
-            <text s={20} weight={700} color="#ffffff">"Riode"</text>
+        <col w="fill" h="fill" gap={12} p={24} fill="#101014">
+            <text fs={20} fw={700} color="#ffffff">"Riode"</text>
 
-            <g row gap={8} align_v="center">
+            <row gap={8} items="center">
                 <g rounded={10} p={10} fill="#1C1C22"
                    on:click={count.increment}>
-                    <text s={13} color="#E4E4E7">"Click me"</text>
+                    <text fs={13} color="#E4E4E7">"Click me"</text>
                 </g>
-                <text s={13} color="#9CA3AF">{count.map(|n| format!("{n} clicks"))}</text>
-            </g>
-        </g>
+                <text fs={13} color="#9CA3AF">{count.map(|n| format!("{n} clicks"))}</text>
+            </row>
+        </col>
     }
 }
 
@@ -115,7 +115,7 @@ A `<g>` is a **flex container**. Five rules describe almost everything:
    the three control-flow tags. Everything else is captured at build time.
 
 ```
-<g w="fill" h="fill" col>…</g>
+<col w="fill" h="fill">…</col>
 <div class="flex h-screen w-screen flex-col">…</div>
 ```
 
@@ -164,26 +164,30 @@ One pass does:
 ### 3.1 Direction, gap, alignment
 
 ```
-<g col gap={8} align_v="center" align_h="between">…</g>
+<col gap={8} items="center" justify="between">…</col>
 <div class="flex flex-col gap-2 items-center justify-between">…</div>
 ```
 
+The axis is the *tag*: `<col>` is the vertical main axis, `<row>` the horizontal one.
+`<g>` states no axis, so this whole vocabulary is refused on it (see §7.5).
+
 | Prop | Values | Flex equivalent |
 | :--- | :--- | :--- |
-| `col` / `row` | bare | `flex-direction: column` / `row` (default) |
-| `gap` | px | `gap` |
-| `gap_x` | px | **main-axis** gap → `column-gap` in a row, `row-gap` in a col |
-| `gap_y` | px | **cross-axis** gap |
-| `align_h` | `start` `center` `end` `between` `stretch` | **main** distribution = `justify-content` |
-| `align_v` | same | **cross** alignment = `align-items` |
-| `align` | same | both |
+| `<col>` / `<row>` | the tag itself | `flex-direction: column` / `row` |
+| `gap` | px | `gap`, on both axes |
+| `gap_x` | px | **physical horizontal** gap → `column-gap`, whatever the flow |
+| `gap_y` | px | **physical vertical** gap → `row-gap`, whatever the flow |
+| `justify` | `start` `center` `end` `between` `around` `evenly` | **main** distribution = `justify-content` |
+| `items` | `start` `center` `end` `stretch` | **cross** alignment = `align-items` |
+| `place` | either vocabulary, one or two words | `place-content` over both axes |
 | `flow_wrap` | `"wrap"` `"nowrap"` | `flex-wrap` |
 
-`align_h`/`align_v` **follow the children's direction, not the screen**. In a
-`col`, `align_h="end"` pushes children *down* and `align_v="center"` centres them
-*across*. Whether that is a mistake or a feature, it is what the solver does —
-read them as `justify-*` and `items-*` and you will never be surprised. For
-centring, `align="center"` is direction-proof.
+`justify`/`items` are **flow-relative, not screen-relative** — in a `col`,
+`justify="end"` pushes children *down* and `items="center"` centres them *across*.
+That is exactly `justify-content`/`align-items`, so the mental model transfers;
+`gap_x`/`gap_y` are the opposite and are physical. For centring both ways,
+`place="center"` is direction-proof. The removed spellings (`align`, `align_h`,
+`align_v`) are refused with a hint naming the replacement.
 
 `between` is main-axis only and `stretch` is cross-axis only; each degrades to
 `start` on the other axis. `between` with one child, or in a box with no leftover
@@ -242,7 +246,7 @@ Consequences worth internalising:
 ### 3.4 Cross axis and stretch
 
 Cross sizing is `fill` → parent's cross size; otherwise the child's own size. The
-cross *placement* is `align_v`. `stretch` grows a child to the parent's cross size
+cross *placement* is `items`. `stretch` grows a child to the parent's cross size
 **only when the child's cross size is not fixed** — the same exception as CSS
 `align-items: stretch` versus `height: 20px`.
 
@@ -595,8 +599,10 @@ re-lays-out. Changing paint (`fill`, `transform`, `z`, `surface`) only
 re-encodes. This split is why animating a colour never causes a reflow.
 
 Rust-side conditionals exist for the layout props: `w_when`, `h_when`, `gap_when`,
-`align_v_when`, `p_when`, `visible_when`, `z_when`, `transform_when` … They chain
-like setters, and the last active condition wins.
+`justify_when`, `items_when`, `p_when`, `visible_when`, `z_when`, `transform_when` …
+They chain like setters, and the last active condition wins. In `view!` the same thing
+is a conditional attribute — `if @vertical == "vertical" { col }` — or a `_when` call
+through the builder.
 
 ### 6.2 Control flow
 
@@ -633,10 +639,10 @@ The closure receives `(index, item)`.
 a **prop switch on an existing node**, not a branch — the node stays mounted.
 
 ```
-<g @hovered={hovered.clone()}
-   fill={0xFFFFFF}
-   if @hovered { fill={0xEEEEEE} }
-   if @mode == 3 && !@disabled { col gap={8} }>
+<col @hovered={hovered.clone()}
+ fill={0xFFFFFF}
+ if @hovered { fill={0xEEEEEE} }
+ if @mode == 3 && !@disabled { gap={8} }>
 ```
 
 Comparators: `==`, `!=`, `<`, `<=`, `>`, `>=`, combinable with `&&` and `||`.
@@ -681,9 +687,9 @@ fn App_() -> impl IntoElement {
     });
     view! {
         <Provider grant={TOKENS.provide(tokens)}>
-            <g col gap={GAP} fill={TOKENS.get().map(|t| t.accent)}>
-                <text s={14} text_color={TOKENS.get().map(|t| t.ink)}>"themed"</text>
-            </g>
+            <col gap={GAP} fill={TOKENS.get().map(|t| t.accent)}>
+                <text fs={14} text_color={TOKENS.get().map(|t| t.ink)}>"themed"</text>
+            </col>
         </Provider>
     }
 }
@@ -924,10 +930,10 @@ There is **no scroll snapping**. `animate_to` and the reveal spring are the smoo
 ## 9. Text
 
 ```
-<text s={16} weight={700} color="#ffffff">"Title"</text>
+<text fs={16} fw={700} color="#ffffff">"Title"</text>
 <span class="text-base font-bold text-white">Title</span>
 
-<text s={14} lh="1.4" align="center" wrap="balance">…</text>
+<text fs={14} lh="1.4" align="center" wrap="balance">…</text>
 <p class="text-sm leading-snug text-center text-balance">…</p>
 
 <text max_lines={2} overflow="ellipsis">…</text>
@@ -962,7 +968,7 @@ leaf owns the caret and the text; you mirror the result through `on_input`.
 let value = use_signal(String::from("click and type"));
 let sink = value.clone();
 view! {
-    <text s={14} lh={20.0} w="fill"
+    <text fs={14} lh={20.0} w="fill"
           editable caret_fill={caret_ink()}
           on_input={move |next: &str| sink.set(next.to_string())}>
         {value.get()}
@@ -995,7 +1001,7 @@ empty, and whatever `on_input` writes back to.
 Note this is a **leaf capability**, not a widget: there is no `Input` component
 with validation, masking, or a form protocol. Those are yours to compose.
 
-`color={expr}` and `weight={expr}` take a runtime value, so a live colour needs no
+`color={expr}` and `fw={expr}` take a runtime value, so a live colour needs no
 extra machinery; the named form is `text_color` (a `TextViewProp`, exported from the
 prelude) when you want to route the colour through `prop::<text_color>` the way a
 library would.
@@ -1170,7 +1176,8 @@ through `NodeQuery` and plain Rust tests over view-builder output.
 | children stack vertically in HTML, not here | default is `row` | §1 |
 | my box is tiny / hugs its text | default size is `fit` | §1, §3.2 |
 | child paints outside the rounded card | nothing clips by default | §5.3 |
-| `align_h="end"` moved things down | main axis, not screen axis | §3.1 |
+| `justify="end"` moved things down | main axis, not screen axis | §3.1 |
+| `<g gap={8}>` will not compile | the flow vocabulary belongs to `<col>`/`<row>`; `<g>` is a content box | §7.5 |
 | `gap_x` spaced vertically | main axis again | §3.1 |
 | `w={320}` shrank to nothing | fixed size is a desire; the floor is min-content, and `clip` floors at 0 | §3.3 |
 | aspect ratio did nothing | height must be `fit`, width must be bounded | §3.6 |
@@ -1250,7 +1257,7 @@ changes, so sample it from a ticker, a gesture, or `use_effect_post_layout`.
 no `slot` attribute, no render props.
 
 **How do I avoid repeating text styling with no inheritance?**
-Wrap it: a `#[component] Label` that renders `<text s={13} color={INK}>`, or a
+Wrap it: a `#[component] Label` that renders `<text fs={13} color={INK}>`, or a
 `fn label(text: &str) -> impl IntoElement` helper. There is no style bundle and no
 CSS variable to hang one on.
 

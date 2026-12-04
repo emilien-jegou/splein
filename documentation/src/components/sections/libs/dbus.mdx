@@ -37,8 +37,8 @@ pub fn Battery(runtime: Rc<RefCell<ReactiveRuntime>>) -> impl IntoElement {
     let bluez = ObjectManager::subscribe(runtime, BusKind::System, "org.bluez", "/");
 
     view! {
-        <text s={13}>{format!("{:.0}%", percent.unwrap_or(0.0))}</text>
-        <text s={13}>{bluez.objects().get().len().to_string()}</text>
+        <text fs={13}>{format!("{:.0}%", percent.unwrap_or(0.0))}</text>
+        <text fs={13}>{bluez.objects().get().len().to_string()}</text>
     }
 }
 ```

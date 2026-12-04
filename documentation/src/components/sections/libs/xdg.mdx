@@ -31,7 +31,7 @@ pub fn Page() -> impl IntoElement {
     let trashed = Trash::home().list();
 
     view! {
-        <text s={15}>{format!("{scheme:?}, {} items trashed", trashed.len())}</text>
+        <text fs={15}>{format!("{scheme:?}, {} items trashed", trashed.len())}</text>
     }
 }
 ```

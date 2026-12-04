@@ -9,13 +9,13 @@ pub fn Page() -> impl IntoElement {
     let tray = use_tray(runtime);
 
     view! {
-        <g col gap={4}>
+        <col gap={4}>
             {move || tray.items()
                 .get()
                 .iter()
                 .map(|item| item.title().get())
                 .collect::<Vec<String>>()}
-        </g>
+        </col>
     }
 }`
 
@@ -47,13 +47,13 @@ pub fn Page() -> impl IntoElement {
     let tray = use_tray(runtime);
 
     view! {
-        <g col gap={4}>
+        <col gap={4}>
             {move || tray.items()
                 .get()
                 .iter()
                 .map(|notify_item| notify_item.title().get())
                 .collect::<Vec<String>>()}
-        </g>
+        </col>
     }
 }
 ```

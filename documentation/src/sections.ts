@@ -114,11 +114,11 @@ export const TOPICS: { group: string; topics: { slug: string; section: string; b
   {
     group: "API",
     topics: [
-      { slug: "group", section: "group", blurb: "col, row, gap, w/h, fit & fill." },
+      { slug: "group", section: "group", blurb: "<col>, <row>, <g> — and the text a box owns." },
       { slug: "margin-padding", section: "margin-padding", blurb: "The box shorthand family." },
-      { slug: "alignment", section: "alignment", blurb: "justify, items, place." },
+      { slug: "alignment", section: "alignment", blurb: "justify, items, place — on <col>/<row>." },
       { slug: "anchors", section: "anchors", blurb: "absolute and fixed positioning." },
-      { slug: "text", section: "text", blurb: "Runs: size, weight, colour." },
+      { slug: "text", section: "text", blurb: "Runs: fs, fw, colour — and when to skip <text>." },
       { slug: "text-layout", section: "text-layout", blurb: "Line height, spacing, clamping." },
       { slug: "text-wrap", section: "text-wrap", blurb: "wrap, nowrap, balance." },
       { slug: "selectable-text", section: "selectable-text", blurb: "Ranges, selection, clipboard." },

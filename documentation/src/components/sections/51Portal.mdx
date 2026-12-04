@@ -44,21 +44,21 @@ fn SaveButton(label: Signal<String>) -> impl IntoElement {
     let hovered = use_signal(false);
 
     view! {
-        <g
-            col
-            w="fill"
-            h=40
-            place="center"
-            on_pointer_enter={move |_: &HoverInfo| hovered.set(true)}
-            on_pointer_leave={move |_: &HoverInfo| hovered.set(false)}
-        >
-            <text s=14 lh=18 color={INK}>{label}</text>
+        <col
+ 
+ w="fill"
+ h=40
+ place="center"
+ on_pointer_enter={move |_: &HoverInfo| hovered.set(true)}
+ on_pointer_leave={move |_: &HoverInfo| hovered.set(false)}
+>
+            <text fs=14 lh=18 color={INK}>{label}</text>
             <if hovered.get()>
                 <portal on={tip}>
-                    <text s=12 lh=16 color={MUTED} y=26.0>"Click to save"</text>
+                    <text fs=12 lh=16 color={MUTED} y=26.0>"Click to save"</text>
                 </portal>
             </if>
-        </g>
+        </col>
     }
 }
 ```
@@ -100,10 +100,10 @@ fn ToastProvider() -> impl IntoElement {
 
     view! {
         <Provider grant={TOASTS.provide(channel)}>
-            <g col w="fill" h="fill">
+            <col w="fill" h="fill">
                 {children}
                 <ToastHost toasts={TOASTS.get()} />
-            </g>
+            </col>
         </Provider>
     }
 }
@@ -111,16 +111,16 @@ fn ToastProvider() -> impl IntoElement {
 #[component]
 fn ToastHost(toasts: PortalRef) -> impl IntoElement {
     view! {
-        <g ref={toasts} col x={24.0} y={900.0} gap={8} />
+        <col ref={toasts} x={24.0} y={900.0} gap={8} />
     }
 }
 
 // Anywhere under the provider — no prop threading through intermediates:
 fn push_toast(toasts: &PortalRef, message: String) {
     toasts.mount(view! {
-        <g col w={280.0} h={48.0} p={10.0} fill={SURFACE} exit="opacity 0 ease 0.15">
-            <text s={13.0} color={INK}>{message}</text>
-        </g>
+        <col w={280.0} h={48.0} p={10.0} fill={SURFACE} exit="opacity 0 ease 0.15">
+            <text fs={13.0} color={INK}>{message}</text>
+        </col>
     });
 }
 ```
@@ -151,11 +151,11 @@ pub fn Page() -> impl IntoElement {
     let layer = use_portal();
 
     view! {
-        <g col w="fill" gap={8}>
+        <col w="fill" gap={8}>
             <text>"Card title"</text>
             <rows/>
             <g ref={layer} w="fill" h={120.0} />
-        </g>
+        </col>
     }
 }
 ```

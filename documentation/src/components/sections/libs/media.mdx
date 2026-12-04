@@ -12,11 +12,11 @@ pub fn Page() -> impl IntoElement {
     let media = use_media_players(runtime.clone());
 
     view! {
-        <g col gap={8}>
+        <col gap={8}>
             <for player in media.players()>
                 <text>"{player.name()}"</text>
             </for>
-        </g>
+        </col>
     }
 }
 ```

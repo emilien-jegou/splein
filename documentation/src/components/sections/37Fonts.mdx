@@ -48,8 +48,8 @@ run that does not ask for a family gets the embedded default.
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <text s={15} font_family="Inter">"body text"</text>
-        <text s={13} font_family="Commit Mono">"let x = 42;"</text>
+        <text fs={15} font_family="Inter">"body text"</text>
+        <text fs={13} font_family="Commit Mono">"let x = 42;"</text>
     }
 }
 ```
@@ -82,8 +82,8 @@ the common case — and it is a real interpolation, not a synthesized bold.
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        <text s={15} variations="wght 650">"medium-bold"</text>
-        <text s={15} variations="wght 300">"light"</text>
+        <text fs={15} variations="wght 650">"medium-bold"</text>
+        <text fs={15} variations="wght 300">"light"</text>
     }
 }
 ```

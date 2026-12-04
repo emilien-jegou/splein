@@ -69,12 +69,12 @@ pub fn Page() -> impl IntoElement {
     let count = use_signal(0);
 
     view! {
-        <g col justify="center" items="center" w="fill" h="fill" gap={12}>
-            <text s={28} weight={600}>{count.map(|n| n.to_string())}</text>
+        <col justify="center" items="center" w="fill" h="fill" gap={12}>
+            <text fs={28} fw={600}>{count.map(|n| n.to_string())}</text>
             <g p={12} rounded={8} fill="#2563eb" on:click={count.increment}>
-                <text s={14} color="#FFFFFF">"increment"</text>
+                <text fs={14} color="#FFFFFF">"increment"</text>
             </g>
-        </g>
+        </col>
     }
 }
 ```

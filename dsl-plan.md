@@ -5,6 +5,12 @@ changes that impose nothing (fix a silent wrong answer) to changes that impose
 everything (a different authoring model). Read the top third as cleanup, the middle
 as additions, the bottom as decisions that need agreement before anyone writes code.
 
+> **Design record, not the current surface.** The snippets below were written against the DSL of their day
+> and are kept as the record of each decision. The surface that ships today is: `<text fs=… fw=…>`, a
+> container's own runs styled `text:fs`/`text:color` (no inheritance into nested containers), and
+> `<col>`/`<row>` for anything that flows its children — `<g>` is a content box and refuses the flow
+> vocabulary. See `.agents/skills/riode-dsl.md` §7.5.
+
 Every item shows what a component looks like with it. An example settles in five
 seconds what a paragraph of description argues for two minutes.
 
@@ -1280,6 +1286,54 @@ spelling for the second one. Keeping `fold` working costs nothing. **Breaking** 
 Note what is *not* here: no `fill_min={}` prop. A size is already a one-slot grammar;
 adding a second prop name for a variant of that slot is the mistake T0.5 and T5.1 exist to
 undo.
+
+#### T2.5 A container owns its text — and the axis belongs to the tag — LANDED
+
+```rust
+#[component]
+fn Counter() -> impl IntoElement {
+    view! {
+        // today: a text element per run, and the flow stated as an attribute
+        <g col gap={8}>
+            <text s={14} weight={700} color="#ffffff">"+1"</text>
+        </g>
+        // now: the container's own runs, styled by the namespaced text: props
+        <col gap={8} text:fs={14} text:fw={700} text:color="#ffffff">"+1"</col>
+    }
+}
+```
+
+Two changes, one idea: a container is where content lives, so it should not need a child
+element to hold a string, and it should not need an attribute to say which way it flows.
+
+**Text runs.** A raw string child of `<g>`/`<col>`/`<row>` lowers to an anonymous text
+leaf — an ordinary child of that container, built from the container's typography
+template. The template is addressed through the `text:` namespace (`text:fs`, `text:fw`,
+`text:color`, … 27 attributes) because `color` and `fill` already mean paint on a box,
+and because a namespace is what makes "this styles *my* runs, not my descendants"
+sayable. The text element's own props lose their short-of-a-word spellings: `s` → `fs`,
+`weight` → `fw`.
+
+**Nothing is inherited.** `<g text:fs={9}><g>"Hello"</g></g>` leaves `"Hello"` at 14 px:
+the outer box has no run of its own, and the inner one resolves from its own defaults.
+That is the point of the template living on the container rather than in a cascade —
+there is no cascade to design, and none to debug.
+
+**The axis is the tag.** The flow vocabulary (`gap`, `gap_x`, `gap_y`, `justify`, `items`,
+`place`, `cols`, `content`, `flow_wrap`, and the static `col`/`row` flags) moves off
+`<g>` and onto `<col>` and `<row>`, which are `<g>` with a main axis baked in — same
+element, same props, one preset line each. `<g>` becomes a content box and *refuses* the
+vocabulary at the gate, naming the two tags: an axis you cannot state is an axis you
+cannot be wrong about. The one exception is an axis chosen at runtime —
+`if @vertical == "vertical" { col }` stays legal on a `<g>` — because a scroll viewport
+genuinely picks its axis from a signal.
+
+**Cost** one arena node per run, exactly what the `<text>` it replaces cost — the snippet
+above is one line shorter, not one node lighter. Plus a 27-row `text:` table that delegates to
+the existing text setters so the two tags cannot drift, and a `FLOW` flag on the property
+table. No engine change: `NodeKind` is `Group | Leaf`, and the run is a leaf.
+**Breaking** yes, deliberately: `s=`, `weight=`, `<g col>`, `<g gap={8}>` are compile
+errors with a hint. 85 corpus files migrated in one pass. Reference: `.agents/skills/riode-dsl.md` §7.5.
 
 ---
 

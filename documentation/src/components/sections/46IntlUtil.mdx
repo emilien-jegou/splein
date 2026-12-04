@@ -10,7 +10,7 @@ pub fn Greeting() -> impl IntoElement {
         // a translated message with arguments
         <text>{intl.t("greeting.hello").arg("name", "Ada").get()}</text>
         // a relative time, pluralized per locale
-        <text s={13} color="#9CA3AF">{intl.relative_at(last_seen)}</text>
+        <text fs={13} color="#9CA3AF">{intl.relative_at(last_seen)}</text>
     }
 }`
 
@@ -46,8 +46,8 @@ Each `t(key)` returns a `Text`; `.arg(name, value)` adds an argument and
 the toolkit's job, not a format string of yours:
 
 ```rust
-<text s={13}>{intl.relative_at(timestamp)}</text>   // once
-<text s={13}>{intl.relative(last_seen_signal)}</text> // keeps itself current
+<text fs={13}>{intl.relative_at(timestamp)}</text>   // once
+<text fs={13}>{intl.relative(last_seen_signal)}</text> // keeps itself current
 ```
 
 ## Time zones

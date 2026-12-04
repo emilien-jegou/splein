@@ -13,11 +13,11 @@ pub fn Page() -> impl IntoElement {
     let sound = use_sound(runtime.clone());
 
     view! {
-        <g col gap={8}>
+        <col gap={8}>
             <for node in sound.nodes()>
                 <text>"{node.name}"</text>
             </for>
-        </g>
+        </col>
     }
 }
 ```

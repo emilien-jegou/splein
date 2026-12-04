@@ -4,11 +4,11 @@ export const code = `#[component]
 pub fn Page() -> impl IntoElement {
     view! {
         // auto-fit columns of a fixed width; the count follows the box
-        <g cols="repeat(auto-fit, 180)" gap={12} w="fill">
+        <row cols="repeat(auto-fit, 180)" gap={12} w="fill">
             {(0..12).map(|i| {
                 view! { <g h={80} rounded={8} fill="#1C1C22" /> }
             })}
-        </g>
+        </row>
     }
 }
 `
@@ -20,7 +20,7 @@ pub fn Page() -> impl IntoElement {
 
 ## One prop, no measurement code
 
-`cols` on a `<g>` switches the row into a grid of equal-width cells:
+`cols` on a `<row>` switches it into a grid of equal-width cells:
 
 | Written | Meaning |
 | :--- | :--- |

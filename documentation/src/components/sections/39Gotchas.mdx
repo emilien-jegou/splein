@@ -5,17 +5,17 @@ export const code = `use riode::prelude::*;
 #[component]
 pub fn Page() -> impl IntoElement {
     view! {
-        // The trap: children stack in a ROW by default, and boxes are fit-sized.
-        // WRONG: one 400px row, boxes hug their text
+        // The trap: a box hugs its content, and only <col> stacks its children.
+        // WRONG: a 400px box with the two runs side by side
         <g w={400}>
             <text>"row one"</text>
             <text>"row two"</text>
         </g>
         // RIGHT: col stacks them
-        <g w={400} col gap={4}>
+        <col w={400} gap={4}>
             <text>"row one"</text>
             <text>"row two"</text>
-        </g>
+        </col>
     }
 }`
 
@@ -28,7 +28,9 @@ pub fn Page() -> impl IntoElement {
 
 | Symptom | Cause |
 | :--- | :--- |
-| children stack vertically in HTML, not here | default is `row` |
+| my two children sit side by side | a `<g>` lays them out in a row — wrap them in a `<col>` |
+| `<g gap={8}>` will not compile | the flow vocabulary belongs to `<col>`/`<row>`; a `<g>` is a content box |
+| a run on a nested `<g>` kept the parent's size | `text:` props style the runs a container *owns*, never the boxes inside it |
 | my box is tiny / hugs its text | default size is `fit` — state `w="fill"` to take space |
 | `w={320}` shrank to nothing | a fixed size is a *desire*; the floor is min-content, and `clip` floors at 0 |
 | `w="50%"` became 0 | the parent had no finite size on that axis — percentages die in unbounded parents |

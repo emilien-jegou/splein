@@ -28,7 +28,7 @@ The one degrade rule: no system bus or no logind, and the head is inert —
 pub fn Page() -> impl IntoElement {
     let logind = use_logind(runtime);
     view! {
-        <text s={13}>{logind.sleeping().map(|s| if s { "suspending" } else { "awake" })}</text>
+        <text fs={13}>{logind.sleeping().map(|s| if s { "suspending" } else { "awake" })}</text>
     }
 }
 ```

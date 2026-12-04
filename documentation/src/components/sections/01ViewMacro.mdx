@@ -7,12 +7,12 @@ pub fn Page() -> impl IntoElement {
     let count = use_signal(0);
 
     view! {
-        <g col gap={8}>
+        <col gap={8}>
             <text>"{count} clicks"</text>
             <g on:click={count.increment}>
                 <text>"Click me"</text>
             </g>
-        </g>
+        </col>
     }
 }`
 

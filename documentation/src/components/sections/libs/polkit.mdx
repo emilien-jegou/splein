@@ -8,10 +8,10 @@ pub fn Page() -> impl IntoElement {
     let flow = &polkit.flow;
 
     view! {
-        <g row gap={8}>
-            <text s={14}>{flow.prompt().get()}</text>
-            <text s={12}>{flow.response_required().get()}</text>
-        </g>
+        <row gap={8}>
+            <text fs={14}>{flow.prompt().get()}</text>
+            <text fs={12}>{flow.response_required().get()}</text>
+        </row>
     }
 }`
 
