@@ -5,6 +5,7 @@ mod composite;
 mod expand;
 mod filter;
 mod gradient;
+mod grid;
 mod geometry;
 mod mask_expr;
 mod grammar;

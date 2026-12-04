@@ -22,6 +22,7 @@ impl Parse for Grammar {
             "integer" => parse_integer(&content)?,
             "color" => parse_color(&content)?,
             "ratio" => parse_ratio(&content)?,
+            "grid" => parse_grid(&content)?,
             "place" => enums::parse_place(&content)?,
             "numeric_unit" => parse_numeric_unit(&content)?,
             "flags" => enums::parse_flags(&content)?,
@@ -155,6 +156,15 @@ fn parse_ratio(content: ParseStream<'_>) -> syn::Result<Grammar> {
     content.parse::<Token![;]>()?;
     let value = content.parse()?;
     Ok(Grammar::Ratio { prop, value })
+}
+
+fn parse_grid(content: ParseStream<'_>) -> syn::Result<Grammar> {
+    let prop_ident: Ident = content.parse()?;
+    let prop = LitStr::new(&prop_ident.to_string(), prop_ident.span());
+    content.parse::<Token![,]>()?;
+    content.parse::<Token![;]>()?;
+    let value = content.parse()?;
+    Ok(Grammar::Grid { prop, value })
 }
 
 fn parse_numeric_unit(content: ParseStream<'_>) -> syn::Result<Grammar> {

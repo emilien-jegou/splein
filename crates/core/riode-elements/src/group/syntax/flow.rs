@@ -18,6 +18,20 @@ enum_prop!(
     }
 );
 
+// `cols` takes a shape the enum grammars cannot express — `"3"` or
+// `repeat(auto-fit, 180)` — so it has its own literal grammar (`grid`), parsed at macro time.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __riode_group_cols_prop {
+    ($value:literal) => {
+        $crate::__private::parse_prop! {
+            grid { cols, ; $value }
+        }
+    };
+}
+
+crate::__riode_define_prop_module!(cols, __riode_group_cols_prop);
+
 enum_prop!(
     flow_wrap,
     __riode_group_flow_wrap_prop,

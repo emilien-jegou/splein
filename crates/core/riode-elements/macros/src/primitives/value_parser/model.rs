@@ -47,6 +47,14 @@ pub(super) enum Grammar {
         prop: LitStr,
         value: LitStr,
     },
+    /// The `cols=` vocabulary: a count, or `repeat(auto-fit|auto-fill, <min>)`.
+    ///
+    /// Lowered to `foundation::GridCols` here rather than through `From<&str>`, so a wrong
+    /// spelling is a compile error and not a panic at startup.
+    Grid {
+        prop: LitStr,
+        value: LitStr,
+    },
     Flags {
         syntax: FlagsSyntax,
         value: LitStr,
