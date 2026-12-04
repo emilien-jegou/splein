@@ -1,0 +1,139 @@
+// Responsibility: compile-only pins for the code on the Group, Text, Alignment and Auto grid pages.
+
+#![allow(dead_code)]
+
+mod snippets {
+    use riode::prelude::*;
+    use riode_primitives::props::{fill, rounded};
+
+    /// The `Group` page's opening example: the three tags, one element.
+    #[component]
+    pub fn Page() -> impl IntoElement {
+        view! {
+            <col w="fill" h="fill" gap={16} p={24} fill="#101014">
+                // a <col> lays its children out vertically; <row> horizontally
+                <row gap={8} items="center" text:fs={13} text:color="#FFFFFF">
+                    "Sidebar"                       // a raw run belongs to this row
+                </row>
+                <g w="fill" h="fill" rounded={16} fill="#1C1C22">
+                    // a content box: a shape with children, no flow vocabulary of its own
+                </g>
+            </col>
+        }
+    }
+
+    /// "The axis belongs to the tag, not to an attribute" — the accepted spelling.
+    #[component]
+    pub fn FlowTag() -> impl IntoElement {
+        view! {
+            <row gap={8} items="center">
+                "ok"
+            </row>
+        }
+    }
+
+    /// The one exception: an axis chosen at runtime stays legal on a `<g>`.
+    #[component]
+    pub fn RuntimeAxis(vertical: String) -> impl IntoElement {
+        view! {
+            <g
+                @vertical={vertical.clone()}
+                if @vertical == "vertical" { col }
+                w="fill"
+                h="fill"
+            >
+                "inside"
+            </g>
+        }
+    }
+
+    /// "A container owns its text": the namespace styles exactly the runs written next to it,
+    /// and source order survives a mix of runs and elements.
+    #[component]
+    pub fn OwnsItsText() -> impl IntoElement {
+        let count = use_signal(0);
+
+        view! {
+            <row gap={8} on:click={count.increment} text:fs={14} text:fw={700} text:color="#ffffff">
+                "+1"
+                <g w={16} h={16} />
+                "again"
+            </row>
+        }
+    }
+
+    /// "Nothing is inherited": the outer box has no run of its own.
+    #[component]
+    pub fn NoInheritance() -> impl IntoElement {
+        view! {
+            <g text:fs={9}>
+                <g>"Hello"</g>
+            </g>
+        }
+    }
+
+    /// The `Text` page's opening example: container typography plus the runs that need an element.
+    #[component]
+    pub fn TextPage() -> impl IntoElement {
+        view! {
+            <col gap={12} text:fs={15} text:color="#9CA3AF">
+                <text fs={28} fw={700} color="#FFFFFF">"Display"</text>
+                "A raw run belongs to the <col> it is written in."
+                <text fs={12} italic color="#6B7280">
+                    "Italic, tracked, any OpenType variation you ask for."
+                </text>
+            </col>
+        }
+    }
+
+    /// "When you do not need a `<text>` at all."
+    #[component]
+    pub fn RunWithoutTextElement() -> impl IntoElement {
+        view! {
+            <row gap={8} text:fs={13} text:color="#FFFFFF">"Sidebar"</row>
+        }
+    }
+
+    /// The two ways to write a colour.
+    #[component]
+    pub fn TwoSpellings() -> impl IntoElement {
+        view! {
+            <col>
+                <text fs={15} color="#9CA3AF">"a static run"</text>
+                <text fs={15} color={Color::hex(0x9CA3AF)}>"the same colour, spelled as a value"</text>
+                <text fs={15} color={Color::hex_alpha(0x9CA3AF, 0.6)}>"with an explicit alpha"</text>
+            </col>
+        }
+    }
+
+    /// The `Alignment` page: justify on the main axis, items on the cross axis, place for both.
+    #[component]
+    pub fn Alignment() -> impl IntoElement {
+        view! {
+            <col gap={8}>
+                <row justify="between" items="center" h={48}>
+                    <text>"left"</text>
+                    <text>"right"</text>
+                </row>
+                <row justify="center" items="center" w="fill">
+                    <text>"centered both ways"</text>
+                </row>
+                <row place="center" w="fill" h={80}>
+                    <text>"the only child, centered"</text>
+                </row>
+            </col>
+        }
+    }
+
+    /// The `Auto grid` page: `cols` is a flow prop, so it is stated on the tag that flows.
+    #[component]
+    pub fn AutoGrid() -> impl IntoElement {
+        view! {
+            <row cols="repeat(auto-fit, 180)" gap={12} w="fill">
+                <for i in 0..12>
+                    <g h={80} rounded={8} fill={if i % 2 == 0 { 0x1C1C22 } else { 0x24242C }} />
+                </for>
+            </row>
+        }
+    }
+}

@@ -1,6 +1,8 @@
 import SectionShell from "../layout/SectionShell"
 
-export const code = `#[component]
+export const code = `use riode_primitives::props::{fill, rounded};
+
+#[component]
 pub fn Page() -> impl IntoElement {
     view! {
         <col w="fill" h="fill" gap={16} p={24} fill="#101014">
@@ -8,7 +10,7 @@ pub fn Page() -> impl IntoElement {
             <row gap={8} items="center" text:fs={13} text:color="#FFFFFF">
                 "Sidebar"                       // a raw run belongs to this row
             </row>
-            <g w="fill" grow={1} rounded={16} fill="#1C1C22">
+            <g w="fill" h="fill" rounded={16} fill="#1C1C22">
                 // a content box: a shape with children, no flow vocabulary of its own
             </g>
         </col>
@@ -72,8 +74,12 @@ And these are on `<col>` / `<row>` only:
 | `cols`, `content`, `flow_wrap` | the wrapping grid: cell count, band distribution, wrap mode |
 
 **Boxes are `fit` by default** — a container is exactly as big as its content, so a
-page root states `w="fill" h="fill"` to take the window. `"fill"` splits the parent's
-free space by weight; `grow={2}` doubles a box's share beside a `fill`.
+page root states `w="fill" h="fill"` to take the window. `"fill"` claims a share of the
+parent's free space; the flex weights behind it (`.grow(2.0)`, `.shrink(0.0)`) are
+builder methods, not props — `view!` has no `grow=`.
+
+Paint props are imported, not built in: `use riode_primitives::props::{fill, rounded};`
+is why the snippet above can say `fill="#101014"`.
 
 ## A container owns its text
 
