@@ -1,15 +1,64 @@
-// Single responsibility: Direct scroll axis flags and GroupElement wire-up.
+// Responsibility: The stated scroll axis — what the word decides, and the group wire-up it implies.
 
+use super::axes::ScrollAxes;
 use super::DEFAULT_OVERSCROLL;
 use crate::group::GroupElement;
+use riode_core::foundation::ClipAxes;
 use riode_core::foundation::Direction;
 
-/// Scroll channel enabled directly on `<g>`.
+/// The axis a viewport states: which way it moves, or that it does not.
+///
+/// Four words rather than two, because the grid has four corners: one axis (either), both, and
+/// neither. `None` is not a degenerate case — it is `overflow: hidden`, a box that clips its
+/// content without being a viewport, and it used to be unexpressible: `clip` alone still let a
+/// wheel or a key drive an offset that no viewport owned.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ScrollAxis {
     Vertical,
     Horizontal,
     Both,
+    None,
+}
+
+/// Everything a stated axis decides about the box.
+///
+/// The four facts travel together because every caller must set them the same way: `finalize_scroll`
+/// for the static tag and `scroll_when` for a conditional one. Two hand-written copies of this was
+/// how `Both` came to mean nothing — one of them had an empty arm.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct AxisSettlement {
+    /// A viewport cuts both ways, whatever it may move along.
+    pub clip: ClipAxes,
+    /// Whether this box owns an offset, a damage rule and a rubber band.
+    pub scrollable: bool,
+    /// The preload band kept encoded beyond each edge.
+    pub overscroll: f32,
+    /// The content's main axis.
+    pub direction: Direction,
+}
+
+impl ScrollAxis {
+    /// Whether this axis moves at all. `None` is the only word that does not.
+    pub fn moves(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    /// The box this word implies, given the band already on it.
+    ///
+    /// `overscroll` is left alone when the caller stated one, so an explicit `overscroll={0}` — "keep
+    /// no band, viewport only" — survives; only the unstated zero takes the default.
+    pub fn settle(self, overscroll: f32) -> AxisSettlement {
+        AxisSettlement {
+            clip: ClipAxes::BOTH,
+            scrollable: self.moves(),
+            overscroll: if overscroll == 0.0 {
+                DEFAULT_OVERSCROLL
+            } else {
+                overscroll
+            },
+            direction: ScrollAxes::from(self).main(),
+        }
+    }
 }
 
 /// Finalizes scroll viewport settings onto the group builder at Element build time.
@@ -18,21 +67,11 @@ pub fn finalize_scroll(mut def: GroupElement) -> GroupElement {
         return def;
     };
 
-    def.clip = riode_core::foundation::ClipAxes::BOTH;
-    def.scrollable = true;
-    if def.overscroll == 0.0 {
-        def.overscroll = DEFAULT_OVERSCROLL;
-    }
-
-    match axis {
-        ScrollAxis::Vertical => {
-            def.layout.direction = Direction::Vertical;
-        }
-        ScrollAxis::Horizontal => {
-            def.layout.direction = Direction::Horizontal;
-        }
-        ScrollAxis::Both => {}
-    }
+    let settled = axis.settle(def.overscroll);
+    def.clip = settled.clip;
+    def.scrollable = settled.scrollable;
+    def.overscroll = settled.overscroll;
+    def.layout.direction = settled.direction;
 
     def
 }

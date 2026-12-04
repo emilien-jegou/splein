@@ -761,28 +761,19 @@ impl GroupElement {
         axis: crate::scroll::ScrollAxis,
     ) -> Self {
         self.push_conditional_layout(condition, move |layout| {
-            layout.clip = ClipAxes::BOTH;
-            layout.scrollable = true;
-            if layout.overscroll == 0.0 {
-                layout.overscroll = crate::scroll::DEFAULT_OVERSCROLL;
-            }
-            match axis {
-                crate::scroll::ScrollAxis::Vertical => {
-                    layout.layout.direction = Direction::Vertical;
-                }
-                crate::scroll::ScrollAxis::Horizontal => {
-                    layout.layout.direction = Direction::Horizontal;
-                }
-                crate::scroll::ScrollAxis::Both => {}
-            }
+            let settled = axis.settle(layout.overscroll);
+            layout.clip = settled.clip;
+            layout.scrollable = settled.scrollable;
+            layout.overscroll = settled.overscroll;
+            layout.layout.direction = settled.direction;
         });
         self
     }
     /// Marks this box as a scroll viewport.
     ///
     /// Implies `clip`: `scrollable` alone is a damage and preload hint, and a hint with nothing to
-    /// hint at is a box that "looks like it scrolls" and does not. The direction comes from
-    /// `scroll=`, which also sets this.
+    /// hint at is a box that "looks like it scrolls" and does not. No attribute writes this: the
+    /// `<scroll axis=…>` tag does, and its axis also states the content's direction.
     pub fn scrollable(mut self, s: bool) -> Self {
         self.scrollable = s;
         if s {

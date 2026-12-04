@@ -9,7 +9,7 @@ enum_prop!(
     axis,
     __riode_group_axis_prop,
     "axis",
-    "Use `vertical`, `horizontal`, or `both`.",
+    "Use `vertical`, `horizontal`, `both`, or `none` (clip without scrolling).",
     {
         "vertical" => ::riode_elements::scroll::ScrollAxis::Vertical,
         "y" => ::riode_elements::scroll::ScrollAxis::Vertical,
@@ -17,6 +17,8 @@ enum_prop!(
         "x" => ::riode_elements::scroll::ScrollAxis::Horizontal,
         "both" => ::riode_elements::scroll::ScrollAxis::Both,
         "xy" => ::riode_elements::scroll::ScrollAxis::Both,
+        "none" => ::riode_elements::scroll::ScrollAxis::None,
+        "hidden" => ::riode_elements::scroll::ScrollAxis::None,
     }
 );
 

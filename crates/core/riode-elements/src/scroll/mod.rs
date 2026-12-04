@@ -26,6 +26,7 @@ mod imports {
     pub(super) use crate::view;
 }
 
+pub mod axes;
 pub mod axis;
 pub mod autoscroll;
 pub mod bindings;
@@ -39,7 +40,8 @@ pub mod thumb;
 pub mod view;
 pub mod virtual_view;
 
-pub use axis::{finalize_scroll, ScrollAxis};
+pub use axes::ScrollAxes;
+pub use axis::{finalize_scroll, AxisSettlement, ScrollAxis};
 pub use handle::{use_scroll, OnScroll, RowFn, ScrollHandle, ScrollViewport, Scrollbar};
 pub use info::{use_scroll_info, ScrollInfo};
 pub use motion::{Regime, ScrollMotion};

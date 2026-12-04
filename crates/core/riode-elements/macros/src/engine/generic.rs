@@ -686,8 +686,8 @@ pub(crate) fn expand(cx: EngineContext) -> syn::Result<TokenStream2> {
     if tag == "scroll" && !states_axis {
         return Err(syn::Error::new(
             cx.el.name().span(),
-            "view!: `<scroll>` needs `axis=` — `\"vertical\"`, `\"horizontal\"` or `\"both\"`. \
-             A viewport that cannot say which way it scrolls is the shape this tag removes.",
+            "view!: `<scroll>` needs `axis=` — `\"vertical\"`, `\"horizontal\"`, `\"both\"` or \
+             `\"none\"`. A viewport that cannot say which way it scrolls is the shape this tag removes.",
         ));
     }
     let mut prop_checks: Vec<TokenStream2> = scan.prop_types.iter().map(prop_name_check).collect();
