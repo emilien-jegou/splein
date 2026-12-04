@@ -92,10 +92,10 @@ view! {
 | `axis` | `ScrollAxes::Y` (the default), `X`, `BOTH` or `NONE`: one settling clamp and one thumb per enabled channel |
 | `offset` | a `Signal<f32>` to bind instead of letting the view own its scroll position |
 | `handle` | a `ScrollHandle` from `use_scroll(initial)` to drive it imperatively |
-| `on_scroll` | an `OnScroll` — anything `Fn(f32)` converts |
+| `on_scroll` | an `OnScroll` over `ScrollOffsets { x, y }` — anything `Fn(ScrollOffsets)` converts. One callback carries the pair, so a two-axis viewport does not need two |
 | `scrollbar` | `Scrollbar::Auto` (default, fades), `Visible`, `Hidden` |
 | `thumb_fill`, `overscroll`, `bounce`, `sticky` | the thumb's paint, the preload band, whether the release coasts past the end, and an `Element` pinned over the content |
-| `snap`, `snap_offset` | `ScrollSnap::{None, Start, End, Center}` — `ScrollView` only |
+| `snap`, `snap_offset` | `ScrollSnap::{None, Start, End, Center}` — `ScrollView` only, and applied per channel: a two-axis viewport settles both |
 | `len`, `row_height`, `row` | the row count, its fixed height, and an `Fn(usize) -> Element` — `VirtualScrollView` only |
 
 `ScrollView` takes `children: Vec<Element>` instead of rows. The choice between
@@ -109,7 +109,10 @@ is measured.
 A viewport with both channels enabled is steered on both offsets at once, which is what
 a trackpad does:
 
-- **Wheel and touchpad.** `delta_x` and `delta_y` are both used. A wheel-only mouse
+- **Wheel and touchpad.** `delta_x` and `delta_y` are both used, and the gesture's
+  *phase* (`Started` / `Moved` / `Ended` / `Cancelled`) rides along: a fresh streak
+  rebases the aim on the live offset, and the lift carries no intent — it is not a
+  notch of zero. A wheel-only mouse
   cannot produce `delta_x`, so a sideways strip answers `delta_y` instead. A channel
   pinned at its edge — or with no range at all — lets the event through to whatever
   encloses the viewport, so a caption box at its end does not freeze the page behind it.

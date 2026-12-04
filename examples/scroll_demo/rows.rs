@@ -18,6 +18,8 @@ pub const WIDE_COLS: usize = 14;
 pub const WIDE_ROWS: usize = 24;
 pub const WIDE_CELL_W: f32 = 160.0;
 pub const WIDE_CELL_H: f32 = 64.0;
+pub const WIDE_ROW_W: f32 = 1440.0;
+pub const WIDE_ROW_COLS: usize = 8;
 
 #[component]
 pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
@@ -94,6 +96,50 @@ pub fn FocusChip(
                 <text fs=13 color={INK}>{label}</text>
             </row>
         </Focusable>
+    }
+}
+
+/// A windowed list of wide rows: rows window vertically, columns pan horizontally. This is the
+/// two-axis virtual list — `index * row_size` stays one-dimensional, so only the rows window.
+#[component]
+pub fn VirtualTableRow(label: &'static str, handle: ScrollHandle, logical_rows: usize) -> GroupElement {
+    view! {
+        <row w="fill" h=110 place="center" gap=16>
+            <row w=96 h="fill" place="center">
+                <Eyebrow label={label} />
+            </row>
+            <g w="fill" h="fill" clip>
+                <VirtualScrollView
+                    width="fill"
+                    height="fill"
+                    axis={ScrollAxes::BOTH}
+                    len={logical_rows}
+                    row_height={VIRTUAL_ROW_HEIGHT}
+                    handle={handle}
+                    thumb_fill={thumb_ink()}
+                    row={|i| view! { <VTableRow index={i} /> }}
+                />
+            </g>
+        </row>
+    }
+}
+
+/// One wide row: eight fixed cells, so the content is wider than any pane it is put in.
+#[component]
+pub fn VTableRow(index: usize) -> impl IntoElement {
+    let bg = if index.is_multiple_of(2) {
+        0xEDEFF3
+    } else {
+        0xE2E5EC
+    };
+    view! {
+        <row w={WIDE_ROW_W} h={VIRTUAL_ROW_HEIGHT} fill={bg}>
+            <for c in 0..WIDE_ROW_COLS>
+                <col w={WIDE_ROW_W / WIDE_ROW_COLS as f32} place="center">
+                    <text fs=12 color={INK}>{format!("row {index:05} · col {c}")}</text>
+                </col>
+            </for>
+        </row>
     }
 }
 

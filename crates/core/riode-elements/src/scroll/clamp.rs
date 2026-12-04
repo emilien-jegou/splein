@@ -1,6 +1,7 @@
 // Single responsibility: Post-layout scroll settlement, motion publication, and scrollbar thumb animation.
 
 use super::motion::{Regime, ScrollMotion};
+use super::report::ScrollReport;
 use super::*;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::Direction;
@@ -100,7 +101,8 @@ pub(crate) struct ScrollClamp {
     pub idle: Cell<f32>,
     pub hovered: Rc<Cell<bool>>,
     pub thumbs: bool,
-    pub on_scroll: Option<OnScroll>,
+    /// The pair reporter, shared with the viewport's other channel.
+    pub report: Rc<ScrollReport>,
     pub last_emitted: Cell<f32>,
     pub primed: Cell<bool>,
     pub(super) ticker_generation: Cell<Option<u64>>,
@@ -174,9 +176,10 @@ impl ScrollClamp {
         } else if current != self.last_emitted.get() {
             self.last_emitted.set(current);
             self.idle.set(0.0);
-            if let Some(cb) = &self.on_scroll {
-                (cb.0)(current);
-            }
+            // The channel reports its own axis; the shared reporter decides when the *pair* changed, so
+            // a two-axis viewport fires one callback carrying both offsets instead of two carrying one.
+            self.report
+                .note(self.direction == Direction::Horizontal, current);
         } else {
             self.idle.set(self.idle.get() + dt);
         }

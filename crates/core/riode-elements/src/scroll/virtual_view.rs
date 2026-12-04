@@ -4,11 +4,13 @@
 
 use super::clamp::ScrollGesture;
 use super::gesture::scroll_viewport_group;
-use super::handle::{use_scroll, OnScroll, ScrollHandle, Scrollbar};
+use super::handle::{use_scroll, ScrollHandle, Scrollbar};
+use super::report::OnScroll;
+use super::frame::{thumb_args, ThumbSpec};
 use super::thumb::ThumbArgs;
 use super::axes::ScrollAxes;
 use super::channel::ScrollAxisChannel;
-use super::clamp_install::{install_clamp, ChannelSignals, ClampArgs};
+use super::clamp_install::{install_channel_clamps, ChannelClamps, ChannelSignals};
 use super::frame::viewport_frame;
 use super::*;
 use crate::group::ChildSegment;
@@ -195,45 +197,63 @@ fn initial_window(
 }
 
 struct ScrollState {
-    signals: ChannelSignals,
+    /// Thumb signals, one set per channel. Both are allocated whatever the axis set is, so the hook
+    /// order never depends on a prop.
+    x: ChannelSignals,
+    y: ChannelSignals,
     viewport: ElementRef,
     content: ElementRef,
-    /// The channel this list scrolls along: a virtual list has one axis by construction, because its
-    /// row placement is `index * row_size` on that axis alone.
-    channel: ScrollAxisChannel,
     axes: ScrollAxes,
     handle: ScrollHandle,
+}
+
+impl ScrollState {
+    /// The channel the rows window along: the axis set's main axis.
+    ///
+    /// A virtual list windows *rows* on one axis whatever else it does — `index * row_size` is a
+    /// one-dimensional statement — so a two-axis list is "rows windowed, columns panned", which is
+    /// exactly a wide table.
+    fn rows(&self) -> &ScrollAxisChannel {
+        if self.axes.y {
+            &self.handle.y
+        } else {
+            &self.handle.x
+        }
+    }
+
+    fn row_signals(&self) -> &ChannelSignals {
+        if self.axes.y {
+            &self.y
+        } else {
+            &self.x
+        }
+    }
 }
 
 fn scroll_state(
     offset_in: Option<Signal<f32>>,
     handle: Option<ScrollHandle>,
-    direction: Direction,
+    axes: ScrollAxes,
 ) -> ScrollState {
     let owned = use_scroll(0.0);
-    // One handle carries both channels; a virtual list drives only the one it names.
+    // One handle carries both channels; a virtual list drives both when it is asked to.
     let mut handle = handle.unwrap_or(owned);
-    let axes = ScrollAxes::from(direction);
     if let Some(supplied) = offset_in {
-        if axes.x {
-            handle.x.offset = supplied;
-        } else {
+        if axes.y {
             handle.y.offset = supplied;
+        } else {
+            handle.x.offset = supplied;
         }
     }
-    let signals = ChannelSignals::use_signals();
+    let x = ChannelSignals::use_signals();
+    let y = ChannelSignals::use_signals();
     let viewport = use_ref();
     handle.publish_viewport(viewport.clone(), axes);
-    let channel = if axes.x {
-        handle.x.clone()
-    } else {
-        handle.y.clone()
-    };
     ScrollState {
-        signals,
+        x,
+        y,
         viewport,
         content: use_ref(),
-        channel,
         axes,
         handle,
     }
@@ -251,18 +271,19 @@ struct ScrollConfig {
     on_scroll: Option<OnScroll>,
 }
 
-fn install_view_clamp(
+fn install_view_clamps(
     scope: &HookScope,
     state: &ScrollState,
     cells: &GestureCells,
     config: ScrollConfig,
 ) {
-    install_clamp(
+    install_channel_clamps(
         scope,
-        ClampArgs {
-            channel: &state.channel,
-            motion: state.channel.motion(),
-            signals: &state.signals,
+        ChannelClamps {
+            axes: state.axes,
+            handle: &state.handle,
+            x: &state.x,
+            y: &state.y,
             bounce: config.bounce,
             viewport: &state.viewport,
             content: &state.content,
@@ -280,7 +301,7 @@ pub fn VirtualScrollView(
     len: usize,
     row_height: f32,
     row: RowFn,
-    direction: Option<Direction>,
+    axis: Option<ScrollAxes>,
     overscroll: Option<f32>,
     offset: Option<Signal<f32>>,
     handle: Option<ScrollHandle>,
@@ -290,12 +311,14 @@ pub fn VirtualScrollView(
     thumb_fill: Option<Chain>,
     bounce: Option<bool>,
 ) -> impl IntoElement {
-    let direction = direction.unwrap_or(Direction::Vertical);
+    let axes = axis.unwrap_or(ScrollAxes::Y);
+    // Rows window along the main axis whatever else moves: `index * row_size` is one-dimensional.
+    let direction = axes.main();
     let overscroll = overscroll.unwrap_or(DEFAULT_OVERSCROLL);
     let scrollbar = scrollbar.unwrap_or(Scrollbar::Auto);
     let bounce = bounce.unwrap_or(true);
     let row_size = row_height.max(1.0);
-    let state = scroll_state(offset, handle, direction);
+    let state = scroll_state(offset, handle, axes);
     let (window, overscan) = initial_window(direction, (width, height), overscroll, row_size, len);
     let Some(scope) = current_scope() else {
         no_scope()
@@ -308,7 +331,7 @@ pub fn VirtualScrollView(
         ),
         hovered: memo_cell!(scope, Rc<Cell<bool>>, Rc::new(Cell::new(false))),
     };
-    install_view_clamp(
+    install_view_clamps(
         &scope,
         &state,
         &cells,
@@ -322,7 +345,7 @@ pub fn VirtualScrollView(
         &scope,
         TrackerArgs {
             direction,
-            offset: state.channel.offset,
+            offset: state.rows().offset,
             viewport: &state.viewport,
             window,
             len,
@@ -335,34 +358,22 @@ pub fn VirtualScrollView(
     // inside the subscriber that read the window, in the commit that drained the window's write, so
     // a jump renders the rows it jumped to in the frame that jumped. Built eagerly in this body the
     // rows would be one frame behind the offset and the viewport would be blank for that frame.
+    // A single-axis list fills its cross axis per row; a two-axis one lets each row keep its intrinsic
+    // width, which is what gives the horizontal channel something to pan.
+    let full_span = !axes.is_both();
     let rows = ChildSegment::Dynamic(Rc::new({
         let row = row.clone();
         move || {
             let (start, end) = window.get();
-            build_rows(start, end, direction, row_size, &row)
+            build_rows(start, end, direction, row_size, &row, full_span)
         }
     }));
     let total_extent = len as f32 * row_size;
-    let thumbs = if scrollbar == Scrollbar::Hidden {
-        Vec::new()
-    } else {
-        vec![ThumbArgs {
-            direction,
-            motion: &state.channel.motion,
-            gesture: &cells.gesture,
-            thumb_fill,
-            pos: &state.signals.thumb_pos,
-            size: &state.signals.thumb_size,
-            travel: &state.signals.thumb_travel,
-            op: &state.signals.thumb_op,
-            bounce,
-            offset: state.channel.offset,
-            hovered: &cells.hovered,
-        }]
-    };
+    let thumbs = table_thumbs(state.axes, &state, &cells, thumb_fill, bounce, scrollbar);
     let viewport_children = build_virtual_viewport(VirtualViewport {
-        direction,
-        offset: state.channel.offset,
+        axes,
+        x: &state.handle.x,
+        y: &state.handle.y,
         content_ref: &state.content,
         rows,
         total_extent,
@@ -380,8 +391,8 @@ pub fn VirtualScrollView(
         &cells.gesture,
         &cells.hovered,
         &state.viewport,
-        state.signals.thumb_pos,
-        state.signals.thumb_size,
+        state.row_signals().thumb_pos,
+        state.row_signals().thumb_size,
         bounce,
         &state.content,
         ScrollSnap::None,
@@ -449,19 +460,32 @@ fn build_rows(
     direction: Direction,
     row_size: f32,
     row: &RowFn,
+    full_span: bool,
 ) -> Vec<Element> {
     (start..end)
         .map(|i| {
             let build = || {
                 let child = (row.0)(i);
-                match direction {
-                    Direction::Vertical => view! {
+                match (direction, full_span) {
+                    (Direction::Vertical, true) => view! {
                         <g key={format!("vrow-{i}")} absolute=true w={Size::Percent(1.0)}
                             h={row_size} mt={i as f32 * row_size}>{child}</g>
                     }
                     .into_element(),
-                    Direction::Horizontal => view! {
+                    // Two-axis: the row states no width, so its intrinsic width is what the horizontal
+                    // channel pans across. A wide table is exactly this.
+                    (Direction::Vertical, false) => view! {
+                        <g key={format!("vrow-{i}")} absolute=true
+                            h={row_size} mt={i as f32 * row_size}>{child}</g>
+                    }
+                    .into_element(),
+                    (Direction::Horizontal, true) => view! {
                         <g key={format!("vrow-{i}")} absolute=true h={Size::Percent(1.0)}
+                            w={row_size} ml={i as f32 * row_size}>{child}</g>
+                    }
+                    .into_element(),
+                    (Direction::Horizontal, false) => view! {
+                        <g key={format!("vrow-{i}")} absolute=true
                             w={row_size} ml={i as f32 * row_size}>{child}</g>
                     }
                     .into_element(),
@@ -476,8 +500,9 @@ fn build_rows(
 }
 
 struct VirtualViewport<'a> {
-    direction: Direction,
-    offset: Signal<f32>,
+    axes: ScrollAxes,
+    x: &'a ScrollAxisChannel,
+    y: &'a ScrollAxisChannel,
     content_ref: &'a ElementRef,
     rows: ChildSegment,
     total_extent: f32,
@@ -487,22 +512,33 @@ struct VirtualViewport<'a> {
 
 fn build_virtual_viewport(args: VirtualViewport<'_>) -> Vec<Element> {
     let VirtualViewport {
-        direction,
-        offset,
+        axes,
+        x,
+        y,
         content_ref,
         rows,
         total_extent,
         sticky,
         thumbs,
     } = args;
-    let content_group = match direction {
-        Direction::Vertical => view! {
-            <col absolute=true isolate_children=true scroll_offset_y={offset}
+    let (ox, oy) = (x.offset, y.offset);
+    let content_group = match (axes.x, axes.y) {
+        (false, true) => view! {
+            <col absolute=true isolate_children=true scroll_offset_y={oy}
                 w={Size::Percent(1.0)} h={total_extent} bind_ref={content_ref.clone()} />
         },
-        Direction::Horizontal => view! {
-            <row absolute=true isolate_children=true scroll_offset_x={offset}
+        (true, false) => view! {
+            <row absolute=true isolate_children=true scroll_offset_x={ox}
                 h={Size::Percent(1.0)} w={total_extent} bind_ref={content_ref.clone()} />
+        },
+        // Two-axis: the windowed extent is the rows' total, and the cross extent comes from the rows
+        // themselves — so the content group states only the axis it knows.
+        (true, true) => view! {
+            <col absolute=true isolate_children=true scroll_offset_x={ox} scroll_offset_y={oy}
+                h={total_extent} bind_ref={content_ref.clone()} />
+        },
+        (false, false) => view! {
+            <col absolute=true isolate_children=true h={total_extent} bind_ref={content_ref.clone()} />
         },
     };
     viewport_frame(
@@ -510,4 +546,40 @@ fn build_virtual_viewport(args: VirtualViewport<'_>) -> Vec<Element> {
         sticky,
         thumbs,
     )
+}
+
+/// One thumb per enabled channel, wired to that channel's motion and published geometry.
+fn table_thumbs<'a>(
+    axes: ScrollAxes,
+    state: &'a ScrollState,
+    cells: &'a GestureCells,
+    thumb_fill: Option<Chain>,
+    bounce: bool,
+    scrollbar: Scrollbar,
+) -> Vec<ThumbArgs<'a>> {
+    if scrollbar == Scrollbar::Hidden {
+        return Vec::new();
+    }
+    let mut thumbs = Vec::new();
+    if axes.x {
+        thumbs.push(thumb_args(ThumbSpec {
+            channel: &state.handle.x,
+            signals: &state.x,
+            gesture: &cells.gesture,
+            hovered: &cells.hovered,
+            thumb_fill: thumb_fill.clone(),
+            bounce,
+        }));
+    }
+    if axes.y {
+        thumbs.push(thumb_args(ThumbSpec {
+            channel: &state.handle.y,
+            signals: &state.y,
+            gesture: &cells.gesture,
+            hovered: &cells.hovered,
+            thumb_fill,
+            bounce,
+        }));
+    }
+    thumbs
 }

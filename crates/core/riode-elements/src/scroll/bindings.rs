@@ -3,12 +3,12 @@
 use super::axes::ScrollAxes;
 use super::channel::ScrollAxisChannel;
 use super::clamp::ScrollGesture;
-use super::motion::{ScrollMotion, LAMBDA_KEYS, LAMBDA_WHEEL};
+use super::motion::{Regime, ScrollMotion, LAMBDA_KEYS, LAMBDA_WHEEL};
 use super::snap::ScrollSnap;
 use super::*;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::input::KeyCode;
-use riode_core::input::{ClickInfo, KeyEvent, Propagation, WheelInfo};
+use riode_core::input::{ClickInfo, KeyEvent, Propagation, ScrollPhase, WheelInfo};
 use riode_core::reactive::Signal;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -79,12 +79,21 @@ impl ScrollBindings {
 
     /// One wheel event. Both deltas are used when both axes move, which is a trackpad's two-finger
     /// pan and is why a 2D viewport exists at all.
+    ///
+    /// The gesture's phase decides *whether* there is intent, not how much: an ended streak carries no
+    /// delta, and treating its empty payload as a notch is what made a touchpad's last event either
+    /// invisible (dropped by the bridge) or a nudge of zero.
     pub(super) fn wheel(&self, wheel: &WheelInfo) -> Propagation {
+        if wheel.phase.is_end() {
+            // The fingers lifted. Nothing more belongs to this gesture, so the wheel goes to whatever
+            // encloses this viewport rather than being swallowed by it.
+            return Propagation::Bubble;
+        }
         let mut moved = false;
         match (self.axes.x, self.axes.y) {
             (true, true) => {
-                moved |= self.nudge(&self.x, wheel.delta_x);
-                moved |= self.nudge(&self.y, wheel.delta_y);
+                moved |= self.nudge(&self.x, wheel.delta_x, wheel.phase);
+                moved |= self.nudge(&self.y, wheel.delta_y, wheel.phase);
             }
             (true, false) => {
                 // A sideways strip answers a plain vertical wheel too: a wheel-only mouse cannot
@@ -94,9 +103,9 @@ impl ScrollBindings {
                 } else {
                     wheel.delta_y
                 };
-                moved |= self.nudge(&self.x, delta);
+                moved |= self.nudge(&self.x, delta, wheel.phase);
             }
-            (false, true) => moved |= self.nudge(&self.y, wheel.delta_y),
+            (false, true) => moved |= self.nudge(&self.y, wheel.delta_y, wheel.phase),
             (false, false) => {}
         }
         if moved {
@@ -108,7 +117,12 @@ impl ScrollBindings {
         }
     }
 
-    pub(super) fn nudge(&self, channel: &ScrollAxisChannel, delta: f32) -> bool {
+    pub(super) fn nudge(
+        &self,
+        channel: &ScrollAxisChannel,
+        delta: f32,
+        phase: ScrollPhase,
+    ) -> bool {
         if !delta.is_finite() || delta == 0.0 {
             return false;
         }
@@ -122,7 +136,13 @@ impl ScrollBindings {
             return false;
         }
         let span = AIM_SPAN * self.extent(channel.is_horizontal());
-        channel.motion.borrow_mut().nudge(-delta, LAMBDA_WHEEL, span);
+        let mut motion = channel.motion.borrow_mut();
+        if phase == ScrollPhase::Started && motion.regime == Regime::Smooth {
+            // A fresh streak is a fresh intent: rebase the aim on the live offset, so a target left
+            // over from the previous streak cannot swallow this gesture's first notch.
+            motion.target = motion.x;
+        }
+        motion.nudge(-delta, LAMBDA_WHEEL, span);
         true
     }
 

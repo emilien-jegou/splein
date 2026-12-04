@@ -228,15 +228,6 @@ pub fn use_scroll(initial: f32) -> ScrollHandle {
 }
 
 #[derive(Clone)]
-pub struct OnScroll(pub Rc<dyn Fn(f32)>);
-
-impl<F: Fn(f32) + 'static> From<F> for OnScroll {
-    fn from(f: F) -> Self {
-        Self(Rc::new(f))
-    }
-}
-
-#[derive(Clone)]
 pub struct RowFn(pub Rc<dyn Fn(usize) -> Element>);
 
 impl<F: Fn(usize) -> Element + 'static> From<F> for RowFn {

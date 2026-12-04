@@ -4,6 +4,7 @@
 use super::event::WheelInfo;
 use super::handlers::{HandlerSet, NodeHandlers, Propagation};
 use super::imports::*;
+use super::event::ScrollPhase;
 use super::keyboard::{KeyCode, KeyEvent};
 use super::router::PointerRouter;
 use std::cell::RefCell;
@@ -51,6 +52,7 @@ fn wheel_at(x: f32, y: f32) -> WheelInfo {
         position: Point::new(x, y),
         delta_x: 0.0,
         delta_y: -40.0,
+        phase: ScrollPhase::Moved,
         shift: false,
         alt: false,
         ctrl: false,

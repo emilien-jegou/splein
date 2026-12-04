@@ -3,7 +3,8 @@
 use super::axes::ScrollAxes;
 use super::channel::ScrollAxisChannel;
 use super::clamp::ScrollClamp;
-use super::handle::{OnScroll, ScrollHandle, Scrollbar};
+use super::handle::{ScrollHandle, Scrollbar};
+use super::report::{OnScroll, ScrollReport};
 use super::motion::ScrollMotion;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::reactive::hooks::{
@@ -45,7 +46,7 @@ pub(super) struct ClampArgs<'a> {
     pub(super) viewport: &'a ElementRef,
     pub(super) content: &'a ElementRef,
     pub(super) scrollbar: Scrollbar,
-    pub(super) on_scroll: Option<OnScroll>,
+    pub(super) report: Rc<ScrollReport>,
     pub(super) hovered: &'a Rc<Cell<bool>>,
 }
 
@@ -58,7 +59,7 @@ pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
         viewport,
         content,
         scrollbar,
-        on_scroll,
+        report,
         hovered,
     } = args;
     let slot = next_slot(scope);
@@ -85,7 +86,7 @@ pub(super) fn install_clamp(scope: &HookScope, args: ClampArgs<'_>) {
         thumb_op: signals.thumb_op,
         idle: Cell::new(f32::INFINITY),
         thumbs: scrollbar != Scrollbar::Hidden,
-        on_scroll,
+        report,
         last_emitted: Cell::new(f32::NAN),
         last_max: Cell::new(0.0),
         last_op: Cell::new(0.0),
@@ -132,9 +133,9 @@ pub(super) fn install_channel_clamps(scope: &HookScope, args: ChannelClamps<'_>)
         on_scroll,
         hovered,
     } = args;
-    // One callback: the leading channel reports, or a two-axis view would fire twice per frame with
-    // no way to tell the two apart.
-    let lead_horizontal = !axes.y;
+    // One report for the viewport, so both channels land in the same pair and the callback is written
+    // once. A one-axis viewport still builds it: the disabled channel simply never notes.
+    let report = Rc::new(ScrollReport::new(on_scroll));
     if axes.x {
         install_clamp(
             scope,
@@ -146,7 +147,7 @@ pub(super) fn install_channel_clamps(scope: &HookScope, args: ChannelClamps<'_>)
                 viewport,
                 content,
                 scrollbar,
-                on_scroll: lead_horizontal.then(|| on_scroll.clone()).flatten(),
+                report: Rc::clone(&report),
                 hovered,
             },
         );
@@ -162,7 +163,7 @@ pub(super) fn install_channel_clamps(scope: &HookScope, args: ChannelClamps<'_>)
                 viewport,
                 content,
                 scrollbar,
-                on_scroll: (!lead_horizontal).then(|| on_scroll.clone()).flatten(),
+                report: Rc::clone(&report),
                 hovered,
             },
         );

@@ -73,6 +73,36 @@ pub struct HoverInfo {
     pub position: Point,
 }
 
+/// Where a wheel or touchpad scroll gesture is in its life.
+///
+/// The platform knows this and the engine used to throw it away, which left a viewport unable to tell
+/// a fresh two-finger streak from the tail of the last one — every notch was just "some intent". The
+/// four phases are the platform's own: `Started` on the first delta of a streak, `Moved` for the rest,
+/// `Ended` when the fingers lift, `Cancelled` when the gesture is taken away.
+///
+/// Momentum is *not* a phase here. A platform that keeps sending deltas after the release reports them
+/// as `Moved`, so the engine still leaves the gliding to its own settle; what `Ended` buys is the
+/// knowledge that no more intent is coming.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum ScrollPhase {
+    /// The first delta of a streak.
+    Started,
+    /// A continuing streak: the ordinary case, and the default for a plain wheel notch.
+    #[default]
+    Moved,
+    /// The fingers lifted: no more deltas belong to this gesture.
+    Ended,
+    /// The gesture was taken away: treat it as ended, without the release's intent.
+    Cancelled,
+}
+
+impl ScrollPhase {
+    /// Whether this phase closes a gesture.
+    pub fn is_end(self) -> bool {
+        matches!(self, Self::Ended | Self::Cancelled)
+    }
+}
+
 /// Data handed to a wheel callback.
 ///
 /// Deltas are in engine (window) pixels, already normalized from the
@@ -83,10 +113,12 @@ pub struct HoverInfo {
 pub struct WheelInfo {
     /// Pointer position in absolute window coordinates.
     pub position: Point,
-    /// Horizontal wheel component; reserved (v1 viewports ignore it).
+    /// Horizontal wheel component, in window pixels. A two-axis viewport moves its x channel with it.
     pub delta_x: f32,
     /// Vertical wheel component, in window pixels.
     pub delta_y: f32,
+    /// Where this gesture is in its life. `Moved` for a wheel notch, which has no phases.
+    pub phase: ScrollPhase,
     /// Whether the platform reported modifiers at the time of the event.
     pub shift: bool,
     pub alt: bool,

@@ -935,12 +935,23 @@ view! {
 | `handle` | your `ScrollHandle`; omit and it makes its own |
 | `axis` | `ScrollAxes::Y` (default), `X`, `BOTH`, `NONE` — one settling clamp and one thumb per enabled channel |
 | `offset` | drive the leading channel's offset yourself |
-| `on_scroll` | callback with the new offset |
+| `on_scroll` | callback with `ScrollOffsets { x, y }` — one call carries both channels |
 | `sticky` | one element pinned above the content |
 | `scrollbar` | `Auto` / `Visible` / `Hidden` |
 | `thumb_fill` | the thumb's paint chain |
 | `bounce` | rubber band on/off (default on) |
 | `overscroll` | preload band in px (default 512) |
+
+`VirtualScrollView` takes the same `axis`: rows window along the main axis whatever else moves
+(`index * row_size` is one-dimensional), so an `axis="both"` list is **rows windowed, columns panned**
+— a wide table. Each row then states no cross extent, and its intrinsic width is what the horizontal
+channel pans across. `snap` settles every enabled channel, and `on_scroll` reports the pair.
+
+Wheel gestures carry a phase (`Started`, `Moved`, `Ended`, `Cancelled`): the bridge no longer drops
+either the phase or a zero-delta `Ended`, so a viewport can tell a fresh two-finger streak from the
+tail of the last one. `Started` rebases the aim on the live offset; `Ended` carries no intent and
+bubbles. Momentum stays the platform's — it arrives as further `Moved` deltas, so the engine does not
+synthesize a second one.
 
 `ScrollHandle`: two channels, `x` and `y` (`ScrollAxisChannel`), each with its own
 `offset`/`max`/`velocity` signals and motion. The handle's own `scroll_to`, `scroll_by`,

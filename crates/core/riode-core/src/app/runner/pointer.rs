@@ -7,7 +7,8 @@ use winit::keyboard::{Key, NamedKey};
 
 use crate::foundation::Point;
 use crate::input::{
-    Composition, KeyCode, KeyEvent, PointerButton, PointerEvent, PointerPhase, WheelInfo,
+    Composition, KeyCode, KeyEvent, PointerButton, PointerEvent, PointerPhase, ScrollPhase,
+    WheelInfo,
 };
 use crate::app::runner::clipboard::{clipboard_chord, ClipboardEdit};
 use crate::runtime::Engine;
@@ -80,7 +81,9 @@ impl PointerBridge {
                 self.modifiers = *state;
                 false
             }
-            WindowEvent::MouseWheel { delta, .. } => self.on_wheel(*delta, scale, engine),
+            WindowEvent::MouseWheel { delta, phase, .. } => {
+                self.on_wheel(*delta, *phase, scale, engine)
+            }
             WindowEvent::KeyboardInput { event, .. } => self.on_keyboard(event, engine),
             WindowEvent::Ime(ime) => self.on_ime(ime, engine),
             WindowEvent::CursorLeft { .. } => self.on_cursor_left(engine),
@@ -161,7 +164,13 @@ impl PointerBridge {
         true
     }
 
-    fn on_wheel(&mut self, delta: MouseScrollDelta, scale: f64, engine: &mut Engine) -> bool {
+    fn on_wheel(
+        &mut self,
+        delta: MouseScrollDelta,
+        phase: winit::event::TouchPhase,
+        scale: f64,
+        engine: &mut Engine,
+    ) -> bool {
         let Some(p) = self.position else {
             return false;
         };
@@ -169,7 +178,11 @@ impl PointerBridge {
             MouseScrollDelta::LineDelta(x, y) => (x * 48.0, y * 48.0),
             MouseScrollDelta::PixelDelta(pos) => ((pos.x / scale) as f32, (pos.y / scale) as f32),
         };
-        if dx == 0.0 && dy == 0.0 {
+        let phase = scroll_phase(phase);
+        // A zero-delta event is normally noise, but an ended gesture carries no delta and is the only
+        // word the viewport gets that the fingers have lifted. Dropping it here is what made a
+        // touchpad streak indistinguishable from a wheel notch.
+        if dx == 0.0 && dy == 0.0 && !phase.is_end() {
             return false;
         }
         let (shift, alt, ctrl, meta) = self.modifier_flags();
@@ -177,6 +190,7 @@ impl PointerBridge {
             position: p,
             delta_x: dx,
             delta_y: dy,
+            phase,
             shift,
             alt,
             ctrl,
@@ -298,4 +312,17 @@ pub fn map_logical_key(key: &Key) -> Option<KeyCode> {
 /// pointer positions in physical pixels, so they are divided here to match.
 fn to_logical(position: winit::dpi::PhysicalPosition<f64>, scale: f64) -> Point {
     Point::new((position.x / scale) as f32, (position.y / scale) as f32)
+}
+
+/// The platform's touch phase, in engine words.
+///
+/// Kept here rather than on [`ScrollPhase`] so the input vocabulary stays backend-neutral: this file is
+/// the only place that is allowed to know winit exists.
+fn scroll_phase(phase: winit::event::TouchPhase) -> ScrollPhase {
+    match phase {
+        winit::event::TouchPhase::Started => ScrollPhase::Started,
+        winit::event::TouchPhase::Moved => ScrollPhase::Moved,
+        winit::event::TouchPhase::Ended => ScrollPhase::Ended,
+        winit::event::TouchPhase::Cancelled => ScrollPhase::Cancelled,
+    }
 }

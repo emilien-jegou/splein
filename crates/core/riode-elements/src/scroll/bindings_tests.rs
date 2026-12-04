@@ -4,7 +4,7 @@
 use super::*;
 use riode_core::dsl::element_ref::ElementRef;
 use riode_core::foundation::{Direction, Point};
-use riode_core::input::{DragInfo, KeyCode, KeyEvent, WheelInfo};
+use riode_core::input::{DragInfo, KeyCode, KeyEvent, ScrollPhase, WheelInfo};
 use riode_core::reactive::{ReactiveRuntime, Signal};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -61,10 +61,18 @@ fn wheel(dx: f32, dy: f32) -> WheelInfo {
         position: Point::new(10.0, 10.0),
         delta_x: dx,
         delta_y: dy,
+        phase: ScrollPhase::Moved,
         shift: false,
         alt: false,
         ctrl: false,
         meta: false,
+    }
+}
+
+fn wheel_with(dx: f32, dy: f32, phase: ScrollPhase) -> WheelInfo {
+    WheelInfo {
+        phase,
+        ..wheel(dx, dy)
     }
 }
 
@@ -150,4 +158,38 @@ fn page_keys_move_the_leading_channel() {
     let (b, _, y) = bindings(ScrollAxes::BOTH);
     assert_eq!(b.key(&press(KeyCode::PageDown)), Propagation::Stop);
     assert!(y.motion.borrow().target > 0.0, "a page key acts on the page axis");
+}
+
+#[test]
+fn an_ended_gesture_carries_no_intent() {
+    // The lift is the only word that says a touchpad streak is over. It arrives with no delta, so
+    // treating it as a notch would either do nothing (delta 0) or, worse, keep aiming; it must move
+    // nothing and let the wheel go to whatever encloses this viewport.
+    let (b, x, y) = bindings(ScrollAxes::BOTH);
+    let before = (x.motion.borrow().target, y.motion.borrow().target);
+    assert_eq!(
+        b.wheel(&wheel_with(0.0, 0.0, ScrollPhase::Ended)),
+        Propagation::Bubble
+    );
+    assert_eq!((x.motion.borrow().target, y.motion.borrow().target), before);
+}
+
+#[test]
+fn a_new_streak_rebases_the_aim() {
+    // A stale target from the previous streak must not swallow the first notch of the next one.
+    let (b, _, y) = bindings(ScrollAxes::Y);
+    {
+        let mut motion = y.motion.borrow_mut();
+        motion.target = 5_000.0;
+        motion.regime = Regime::Smooth;
+    }
+    assert_eq!(
+        b.wheel(&wheel_with(0.0, -5.0, ScrollPhase::Started)),
+        Propagation::Stop
+    );
+    assert_eq!(
+        y.motion.borrow().target,
+        5.0,
+        "a started streak aims from the live offset, not from the old target"
+    );
 }

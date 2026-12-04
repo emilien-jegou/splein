@@ -63,7 +63,11 @@ impl ScrollBindings {
                 motion.fling(v);
             }
         }
-        self.snap_release(self.lead());
+        // One release, one settle per moving axis: a two-axis viewport snaps both channels, since a
+        // sideways carousel and a vertical page can each have snap points.
+        for channel in self.enabled() {
+            self.snap_release(channel);
+        }
         Propagation::Stop
     }
 
@@ -71,8 +75,8 @@ impl ScrollBindings {
     /// land on its own (T4.5) — a fling's landing is its asymptote, a stopped drag lands where it
     /// stopped. Off it glides at the brake rate: a deliberate stop, inside the release budget.
     ///
-    /// Snap geometry is one axis of child positions, so it belongs to the leading channel; a
-    /// two-axis viewport snaps its page, not its sideways pan.
+    /// Snap geometry is one axis of child positions, so each channel reads its own axis of the same
+    /// child rects: `snap` on a two-axis viewport settles both channels, not just the page.
     fn snap_release(&self, channel: &ScrollAxisChannel) {
         if self.snap == ScrollSnap::None {
             return;
