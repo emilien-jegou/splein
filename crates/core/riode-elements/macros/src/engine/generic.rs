@@ -240,11 +240,11 @@ struct AttributeScan {
     /// Axis names an `if @name` condition tests that no `@name=` exposure
     /// backs: they read the tag's own axes handle (T5.8 step 3).
     axis_conditions: Vec<String>,
-    /// An explicit `axes={handle}` attribute: the handle this tag's axis
+    /// An explicit `axes=handle` attribute: the handle this tag's axis
     /// conditions read instead of a minted one — how a component shares its
     /// mask with its box (T5.8 step 4).
     axes_binding: Option<TokenStream2>,
-    /// An explicit `when={bag}` attribute: a call-site conditional bag the
+    /// An explicit `when=bag` attribute: a call-site conditional bag the
     /// body's box applies (T5.9).
     when_binding: Option<TokenStream2>,
 }
@@ -543,6 +543,7 @@ fn attribute_value(
 ) -> syn::Result<TokenStream2> {
     let key = node_name_string(&attr.key);
     let key = key.as_str();
+    crate::primitives::attr::refuse_unbraced_struct_literal(key, attr)?;
     if matches!(attr.possible_value, KeyedAttributeValue::None) {
         return Ok(match key {
             "col" | "row" => quote! {},

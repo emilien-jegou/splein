@@ -7,7 +7,7 @@ pub use crate::app::{App, AppConfig, AppExtension, FpsLimit, OverlayCaps, Overla
 pub use crate::computed;
 pub use crate::dsl::{
     ApplyGroupProp, Component, Element, ExposedAttribute, FlipHandle, GroupViewProp, IntoElement,
-    LeafBuilder, LeafProps, PortalRef, Provider, ProviderProps, use_flip, use_layout, use_portal,
+    LeafBuilder, LeafProps, PortalRef, Provider, ProviderProps, use_layout, use_portal,
     use_ref, portal,
 };
 // The channel a `<Provider grant={…}>` carries is declared with
@@ -25,8 +25,8 @@ pub use crate::input::{
 };
 pub use crate::reactive::{
     ambient_guard, batch, computed, pump_tasks, spawn_task, use_async, use_effect,
-    use_effect_post_layout, use_frame_clock, use_interval, use_interval_toggle, use_playback,
-    use_signal, use_signal_keyed, use_timeout, use_viewport_progress, AmbientGuard, AsyncValue,
+    use_effect_post_layout, use_frame_clock, use_interval, use_interval_toggle,
+    use_signal, use_signal_keyed, use_timeout, AmbientGuard, AsyncValue,
     Computed, Context, Ctx,
     Cx, Effect, IntoPropValue, PostLayoutId, Prop, PropDefault, Provided, Signal, SignalRead,
     TaskHandle,

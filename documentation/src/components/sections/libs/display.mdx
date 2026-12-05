@@ -8,8 +8,8 @@ pub fn Page() -> impl IntoElement {
     let backlights = display.backlights();
 
     view! {
-        <for each={backlights.get()} key={|b| b.name.clone()}>
-            {|_, b| <text fs={13}>{b.name.clone()}</text>}
+        <for b in backlights.get() key={|b| b.name.clone()}>
+            <text fs={13}>{b.name.clone()}</text>
         </for>
         <text fs={13} on:click={move |_| set_brightness("intel_backlight", 0.5)}>
             "Dim"

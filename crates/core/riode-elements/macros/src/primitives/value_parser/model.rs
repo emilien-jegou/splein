@@ -125,6 +125,26 @@ pub(super) enum Grammar {
         named: Vec<(LitStr, Expr)>,
         value: LitStr,
     },
+    /// The `exit=`/`enter=` phase grammar. Checked while compiling and passed
+    /// through as the literal: the phase's transition is the element's own
+    /// `transition=`, which does not exist until the element is built.
+    Phases {
+        prop: LitStr,
+        value: LitStr,
+    },
+    /// The `transition=` grammar: `spring:snappy`, `spring:bounce=0.4`,
+    /// `timed:300ms:ease-out`. Lowered to a `Transition` expression while
+    /// expanding, through the same parser `transition!(…)` uses — so the
+    /// attribute and the call site cannot disagree, and a misspelling is a
+    /// build error instead of a startup panic.
+    ///
+    /// The prop is registered `BUILTIN | LITERAL`: a non-literal value
+    /// (`transition=t`) still reaches the setter, which is what keeps the
+    /// `Props` bundle and the conditional path working.
+    Transition {
+        prop: LitStr,
+        value: LitStr,
+    },
     Passthrough(TokenStream2),
     /// The `place=` pair: `<cross>` or `<cross> <main>`, CSS `place-content`.
     Place {
@@ -133,13 +153,15 @@ pub(super) enum Grammar {
     },
 }
 
+/// The `size` grammar's declaration: the prop name and the type it lowers to.
+///
+/// One type path rather than one path per variant: the grammar owns the
+/// *vocabulary* (`fill`, `fit`, `fold`, px, `%`, `vw`/`vh`/`vmin`/`vmax`), and
+/// the variant each word means is part of that vocabulary, not something the
+/// caller should restate five times.
 pub(super) struct SizeSyntax {
     pub(super) prop: LitStr,
-    pub(super) fill: Path,
-    pub(super) fit: Path,
-    pub(super) fold: Path,
-    pub(super) fixed: Path,
-    pub(super) percent: Path,
+    pub(super) ty: Path,
 }
 
 pub(super) struct IntegerSyntax {

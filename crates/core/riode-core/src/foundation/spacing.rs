@@ -255,30 +255,29 @@ impl Default for Gap {
 crate::impl_value_from_number!(Gap, Gap::Fixed);
 
 impl From<&str> for Gap {
+    /// The run-time twin of `gap="…"`, parsed by the same function the attribute
+    /// uses — `riode_grammar::gap::parse` — so the two cannot accept different
+    /// inputs.
+    ///
+    /// It does not panic. This is the path for a string that only exists at run
+    /// time (a config value, a stored preference), and a gap is not worth
+    /// taking the process down for: an unparseable value logs once and becomes
+    /// the closed gap, which is what the old implementation answered for
+    /// everything it could not read anyway.
     fn from(s: &str) -> Self {
-        let s = s.trim();
-        // The positional pair: `gap="8 16"` is main 8, cross 16 — the same
-        // order `p="10 20"` uses (T2.2). One value is both axes.
-        if let Some((main, cross)) = s.split_once(' ') {
-            let main: f32 = main
-                .trim()
-                .parse()
-                .unwrap_or_else(|_| panic!("invalid gap pair `{s}`; the main value must be a number"));
-            let cross: f32 = cross
-                .trim()
-                .parse()
-                .unwrap_or_else(|_| panic!("invalid gap pair `{s}`; the cross value must be a number"));
-            return Gap::Split { main, cross };
-        }
-        if let Ok(v) = s.parse::<f32>() {
-            return Gap::Fixed(v);
-        }
-        if s.ends_with("px") {
-            if let Ok(v) = s.trim_end_matches("px").trim().parse::<f32>() {
-                return Gap::Fixed(v);
+        match riode_grammar::gap::parse(s) {
+            Ok(spec) => match spec.cross {
+                None => Gap::Fixed(spec.main),
+                Some(cross) => Gap::Split {
+                    main: spec.main,
+                    cross,
+                },
+            },
+            Err(error) => {
+                crate::foundation::conversions::warn_refused("gap", s, &error);
+                Gap::Fixed(0.0)
             }
         }
-        Gap::Fixed(0.0)
     }
 }
 
@@ -304,10 +303,58 @@ crate::impl_value_from_number!(Margin, Margin::all);
 crate::impl_from_string_via_str!(Margin);
 
 #[cfg(test)]
+mod gap_grammar_tests {
+    use super::*;
+
+    /// The inputs both entry points must read the same way. `"8px 16px"` is the
+    /// one that used to compile and then panic: the compiler path stripped the
+    /// suffix off both tokens, this one only off the single value. There is one
+    /// parser now, so the fixture is short — but it is the fixture that proves
+    /// the divergence is gone.
+    #[test]
+    fn the_run_time_twin_reads_what_the_attribute_reads() {
+        assert_eq!(Gap::from("8"), Gap::Fixed(8.0));
+        assert_eq!(Gap::from("8px"), Gap::Fixed(8.0));
+        assert_eq!(
+            Gap::from("8 16"),
+            Gap::Split {
+                main: 8.0,
+                cross: 16.0
+            }
+        );
+        assert_eq!(
+            Gap::from("8px 16px"),
+            Gap::Split {
+                main: 8.0,
+                cross: 16.0
+            }
+        );
+        assert_eq!(
+            Gap::from("8 16px"),
+            Gap::Split {
+                main: 8.0,
+                cross: 16.0
+            }
+        );
+    }
+
+    /// A value that arrives at run time degrades instead of taking the process
+    /// down — that is the whole difference between this path and the attribute,
+    /// which cannot receive a bad value at all.
+    #[test]
+    fn an_unreadable_value_degrades_instead_of_panicking() {
+        assert_eq!(Gap::from("wide"), Gap::Fixed(0.0));
+        assert_eq!(Gap::from("8 16 24"), Gap::Fixed(0.0));
+        assert_eq!(Gap::from(""), Gap::Fixed(0.0));
+    }
+}
+
+#[cfg(test)]
 mod precedence_tests {
     use super::*;
 
-    /// The gate from `dsl-plan.md` T0.4: `p=16 px=0` is a box with no horizontal padding.
+    /// The gate for declared zero beating a wider declaration: `p=16 px=0` is a box with no
+    /// horizontal padding.
     #[test]
     fn a_declared_zero_beats_a_wider_declaration() {
         let padding = Padding::ZERO.merged(Padding::all(16.0)).merged(Padding::x(0.0));

@@ -39,6 +39,13 @@ pub fn Page() -> impl IntoElement {
 | `display` | `"flow"`, `"none"` | `flow` | Visible |
 | `role`, `label`, `tab_index`, `selected`, `disabled` | a11y attributes; `selected` and `disabled` are latched state | — | Accessibility |
 
+Those five are what the screen reader sees. The engine publishes them over the AT-SPI bridge: a
+labelled box answers `GetItems` with its role and label, and an app whose session has no accessibility
+bus degrades to serving nothing rather than failing. That wire protocol is verified headless
+(`a11y/src/socket.rs`: the serving path and the no-bus degrade); what has not been checked on this
+machine is a real desktop reader announcing a box — that needs a session with Orca or a browser-
+attached reader, so treat the published tree as the contract and the announcement as unverified.
+
 ## Flow props (`<col>` and `<row>` only)
 
 The axis belongs to the tag, so this vocabulary is refused on a `<g>` — `<g gap={8}>` is

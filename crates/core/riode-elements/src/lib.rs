@@ -10,6 +10,7 @@ pub mod __private {
 }
 
 pub mod config;
+pub mod drag_spec;
 pub mod drag_value;
 pub mod gesture;
 // Before `group`: the shared prop macros (`enum_prop!`) that group's syntax
@@ -29,6 +30,8 @@ pub mod vector_anim;
 mod vector_anim_tests;
 pub mod text;
 
+pub use drag_spec::DragSpec;
+pub use drag_value::{DragAxis, DragValue};
 pub use gesture::{use_gesture, Drag};
 pub use group as g;
 pub use __riode_g_props as g_props;

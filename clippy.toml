@@ -1,5 +1,5 @@
 # Workspace-wide Clippy thresholds enforced through riode-lint. They encode the standards in
-# .agents/coding-style.md and the module/SLAP audit in architectural-research.md.
+# .agents/coding-style.md and the module/SLAP audit in `roadmap/architecture.md`.
 #
 # Functions with 5+ parameters must take a `bon` builder instead.
 too-many-arguments-threshold = 5

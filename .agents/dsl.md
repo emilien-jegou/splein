@@ -42,8 +42,8 @@ Start with §0 for a working skeleton, then §1 for the model everything is hung
 
 Feature-parity gaps (things the web has and Riode does not) live in
 [`html-gap.md`](../docs/research/html-gap.md); the plan for closing them in
-[`dsl-plan.md`](../dsl-plan.md); the string spelling every concept should have in
-[`dsl-shorthands.md`](../dsl-shorthands.md).
+[`roadmap/dsl.md`](../roadmap/dsl.md); the string spelling every concept should have in
+[`roadmap/dsl.md`](../roadmap/dsl.md).
 
 ---
 
@@ -125,6 +125,41 @@ A `<g>` is a **flex container**. Five rules describe almost everything:
 
 Sizes are logical pixels everywhere; the platform scale factor is applied once,
 at the window, and never shows up in your numbers.
+
+### 1.1 How an attribute is written
+
+A prop value is written **bare**, and there are exactly two shapes that keep
+their braces:
+
+```rust
+<col gap=8 p=24 text:fs=14 fill="#101014">          // a literal, a path, a call
+<g w={ if wide { 320.0 } else { 180.0 } } />         // a block needs its braces
+<g ratio={ let half = 0.375; half } />               // several statements: braces
+<g x={Point { a: 1.0 }} />                           // a struct literal: braces
+```
+
+`={8}` and `=8` reach the setter as the same tokens (`strip_braces` unwraps a
+block of one expression), so nothing fails when the rule is broken — it holds
+because it is written here and because `riode-lint`'s `redundant-braces` rule
+reports the braced form.
+
+A **struct literal** is the exception the compiler refuses: the value parser
+allows an eager brace (`syn`'s `AllowStruct(true)`), so `x=Foo { a: 1 }` parses —
+and that eagerness is why it cannot be allowed. A bare value is meant to end
+before the next brace, because the next brace is how a *block attribute* is
+written; `fill=tone {..paint}` is read as the struct literal `tone { ..paint }`
+and the attribute that was meant to follow disappears into it.
+`refuse_unbraced_struct_literal` refuses the shape at expansion and names
+`x={Foo { a: 1 }}`. `crates/core/riode-elements/tests/attr_value_probe.rs` is
+the inventory: one prop per shape, with its braced twin.
+
+The one hyphenated name in the whole DSL is the event namespace: write
+`on:pointer-down`, not `on:pointer_down`. `attr_method` maps `-` and `:` to `_`
+before it resolves the setter, so all three spellings work, and the kebab form is
+the canonical one because an event name is not a Rust name — the vocabulary it
+belongs to (ARIA, CSS, DOM events) is hyphenated. Every other prop stays
+`snake_case`, because its value is a Rust expression and `align_self=Align::End`
+should read as Rust on both sides of the `=`.
 
 ---
 
@@ -282,7 +317,15 @@ nothing".
 <g my={16} />         top + bottom       .my
 <g mt={8} mb={12} />  one side each      .mt .mb .ml .mr
 <g p={16} px={24} />  same set with `p`  .p .px .py .pt .pr .pb .pl
+<g p="10 20" />       vertical 10, horizontal 20  (margin has the same forms)
+<g p="8 16 24 32" />  top right bottom left        (one to four values)
 ```
+
+`p` and `m` take a *box*: one number, or the CSS one-to-four shorthand. Each arity
+lowers to the constructor that is that declaration — `Padding::all`,
+`Padding::symmetric`, `Padding::sides` — so the precedence rank follows the arity:
+`p="10 20"` is an axis declaration and a later `px=` still wins over it, while
+`p="8 16 24 32"` states each side and does not.
 
 Both sets exist on `<g>` and on every leaf, and they **merge by precedence, not by
 write order**. Each declaration carries how specific it is — `p`/`m` are the broadest,
@@ -454,7 +497,7 @@ Use `fill` for one flat colour, `surface` when you need more than one stage
 
 > **Naming.** This document describes the vocabulary as it is today, so it says
 > `surface`, `underlay`, `after_children`, `composite` — engine phase names.
-> [`dsl-shorthands.md`](../dsl-shorthands.md) §5 proposes that `fill` absorbs the
+> [`roadmap/dsl.md`](../roadmap/dsl.md) §5 proposes that `fill` absorbs the
 > surface slot (one prop per visual concept, and `material` is explicitly *not* the
 > name), with `shadow=`, `stroke=`, `outline=`, `blur=` and `opacity=` as named props
 > that declare their own phase. When you read a proposal table and see `shadow=`, it
@@ -611,20 +654,22 @@ through the builder.
 ### 6.2 Control flow
 
 ```
-<if {*on}>…</if> <else>…</else>
-<if score.get() >= 90>…</if> <else if score.get() >= 50>…</else> <else>…</else>
+<if {*on}>… <else>…</else> </if>
+<if score.get() >= 90>… <else if score.get() >= 50>…</else> <else>…</else> </if>
 ```
 
 The header is one Rust expression; `{*on}` is whatever you need to turn a handle
 into a `bool`.
 
 ```
-<for each={items.get()} key={|i| i.id}>{|index, item| … }</for>
+<for item in items.get() key={.id}>…</for>
+<for (index, item) in items.get() key={|i| i.id}>…</for>
 ```
 
+The header is `<for PATTERN in ITEMS key={…}>` — there is no `each=` — and the
+pattern is a plain Rust pattern, so `(index, item)` is how the index arrives.
 `key` is a stable identity: with it, a reorder keeps each row's state; without it
 the diff falls back to position, so state follows the slot instead of the item.
-The closure receives `(index, item)`.
 
 ```
 <match {*state.get()}>
@@ -713,8 +758,9 @@ Three things to notice, and the third is the limit of the recipe:
   (`w={width}` — `IntoProp<Sizing>` is implemented for `Signal<f32>`,
   `Computed<f32>`, `f32` and `Sizing`) or a conditional setter
   (`gap_when(move || dense.get(), 8.0)`). Do not expect
-  `gap={TOKENS.get().map(|t| t.gap)}` to compile: `gap`/`p`/`s`/`lh` take a `Px`,
-  which is a number, not a prop.
+  `gap={TOKENS.get().map(|t| t.gap)}` to compile: `gap`/`s`/`lh` take a `Px` and
+  `p`/`m` take `impl Into<Padding>`/`Into<Margin>`, all of which are numbers, not
+  props.
 
 ### 6.5 Effects
 
@@ -1121,7 +1167,7 @@ px, `em`-relative, or `normal`), `italic=`, `variations={Variations::new().weigh
 (the variable-font axes, which is how weight/optical size/slant are really asked for),
 `features="smcp, tabular-nums"` (OpenType feature tags), and `tint` for a baked icon.
 There is no `text-shadow` yet — legibility over a busy image means a blurred copy of
-the run painted by you (`dsl-plan.md` T1.18 is the missing glyph stage).
+the run painted by you (`text_shadow=` landed with `GlyphShadow`; see the Text page).
 
 Fonts: an Inter variable face is embedded and always available;
 `font_family("…")` picks another once you load it with `load_font(bytes)` or
@@ -1151,7 +1197,7 @@ With neither `w` nor `h`, a picture takes its intrinsic pixel size; with only `w
 its height follows its proportions. An `<svg>` is a picture of an icon — you cannot
 recolour a single path, and there is no inline vector mode: the markup must live in a
 file and be named by `src=` (writing `<svg><path …/></svg>` in a view does not
-compile yet; `dsl-plan.md` T4.1 designs it). A baked icon is recoloured as a whole
+compile yet; `roadmap/dsl.md` T4.1 designs it). A baked icon is recoloured as a whole
 with `tint=`, which multiplies the bitmap it was baked into.
 
 **A literal `src=` is baked at compile time, at the size you declared.** `view!`
@@ -1568,7 +1614,7 @@ When a stage deserves its own attribute, `#[derive(ViewProps)]` with
 `#[prop(name = glow, order = 850, ctor = new, args = f32)]` plus `ApplyGroupProp` (or
 `impl_chain_group_prop!` for the common "append to this slot" case) gives you
 `glow={8}`, sorted into the paint order the same way the built-ins are. Adding a
-string form for it is the grammar work in `dsl-shorthands.md` §1.
+string form for it is the grammar work in `roadmap/dsl.md` §1.
 
 ### 15.4 Where a prop belongs
 

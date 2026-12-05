@@ -46,7 +46,7 @@ pub fn thumb_ink() -> Chain {
 #[component]
 pub fn Eyebrow(label: &'static str) -> impl IntoElement {
     view! {
-        <text fs=11 w=700 color={MUTED}>{label}</text>
+        <text fs=11 w=700 color=MUTED>{label}</text>
     }
 }
 
@@ -56,7 +56,7 @@ pub fn Heading(title: &'static str) -> impl IntoElement {
         <text
             fs=24
             w=700
-            color={INK}
+            color=INK
             selectable
             selection_fill={selection_ink()}
         >{title}</text>
@@ -69,7 +69,7 @@ pub fn Blurb(copy: &'static str) -> impl IntoElement {
         <text
             fs=13
             lh=20.0
-            color={BODY}
+            color=BODY
             w="fill"
             selectable
             selection_fill={selection_ink()}
@@ -94,11 +94,11 @@ pub fn Shell(
     children: Vec<Element>,
 ) -> impl IntoElement {
     view! {
-        <col w="fill" h="fill" fill={PAGE}>
+        <col w="fill" h="fill" fill=PAGE>
             <col w="fill" gap=8 mx=28 mt=28 mb=20>
-                <Eyebrow label={eyebrow_label} />
-                <Heading title={title} />
-                <Blurb copy={copy} />
+                <Eyebrow label=eyebrow_label />
+                <Heading title=title />
+                <Blurb copy=copy />
             </col>
             {hairline()}
             <Content>{children}</Content>

@@ -67,7 +67,7 @@ impl Ticker for VelocityTicker {
 /// The rate `source` changes at, in units per second — the same channel a
 /// gesture's release hand-off carries, read per frame. A still value reads
 /// exactly `0.0`; a value animated per frame reads its per-frame slope.
-pub fn use_velocity(source: impl Readable<f32> + 'static) -> Signal<f32> {
+pub(crate) fn velocity_hook(source: impl Readable<f32> + 'static) -> Signal<f32> {
     let out = use_signal(0.0);
     let shared = Rc::new(SharedSource(Rc::new(Box::new(source))));
     shared.attach(Box::new(VelocityTicker {
@@ -77,6 +77,24 @@ pub fn use_velocity(source: impl Readable<f32> + 'static) -> Signal<f32> {
         out,
     }));
     out
+}
+
+/// `.velocity()` on any readable `f32` — the rate it changes at, in units per second.
+///
+/// This is [`velocity_hook`] said at the call site where it reads better: the value is the subject,
+/// so the value is the receiver. A gesture's release hand-off and an animated value's per-frame
+/// slope are the same channel; `drag_value.value.velocity()` is that in five words.
+///
+/// The hook slot is claimed inside, so a rebuilt row finds its own ticker exactly as before.
+pub trait VelocityExt {
+    /// The rate this value changes at.
+    fn velocity(&self) -> Signal<f32>;
+}
+
+impl<S: Readable<f32> + Clone + 'static> VelocityExt for S {
+    fn velocity(&self) -> Signal<f32> {
+        velocity_hook(self.clone())
+    }
 }
 
 #[cfg(test)]
@@ -100,7 +118,7 @@ mod velocity_tests {
         let _guard = ambient_guard(&rt);
         let (x, vx) = cx.enter_keyed("v", || {
             let x = use_signal(0.0);
-            let vx = use_velocity(x.clone());
+            let vx = x.clone().velocity();
             (x, vx)
         });
         // First sighting has no previous frame: zero, not nonsense.

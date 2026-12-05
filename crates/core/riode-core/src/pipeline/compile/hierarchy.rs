@@ -197,9 +197,13 @@ pub fn compile_node_hierarchy(
     };
     {
         let node_mut = arena.get_mut(id);
-        let paint = node_mut.rect_settle.observe(node_mut.resolved_rect);
-        let dx = paint.x - node_mut.resolved_rect.x;
-        let dy = paint.y - node_mut.resolved_rect.y;
+        // The subpixel settle observes the drawn box: a gliding box is *moving*,
+        // so the settle follows it exactly (`dx`/`dy` stay zero) and resumes
+        // snapping to the device grid once the glide lands.
+        let drawn = node_mut.painted_rect();
+        let paint = node_mut.rect_settle.observe(drawn);
+        let dx = paint.x - drawn.x;
+        let dy = paint.y - drawn.y;
         enter_node_frame(
             node_mut,
             chunk,

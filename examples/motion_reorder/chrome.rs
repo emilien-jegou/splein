@@ -27,7 +27,7 @@ pub(super) fn hairline_dark() -> Color {
 #[component]
 pub fn WhiteHeading(title: &'static str) -> impl IntoElement {
     view! {
-        <text fs=24 fw=700 color={Color::WHITE} selectable>{title}</text>
+        <text fs=24 fw=700 color=Color::WHITE selectable>{title}</text>
     }
 }
 
@@ -35,7 +35,7 @@ pub fn WhiteHeading(title: &'static str) -> impl IntoElement {
 #[component]
 pub fn GrayBlurb(copy: &'static str) -> impl IntoElement {
     view! {
-        <text fs=13 lh=20.0 color={VERCEL_GRAY} w="fill" selectable>{copy}</text>
+        <text fs=13 lh=20.0 color=VERCEL_GRAY w="fill" selectable>{copy}</text>
     }
 }
 
@@ -44,8 +44,8 @@ pub fn GrayBlurb(copy: &'static str) -> impl IntoElement {
 pub fn VercelStat(label: &'static str, value: &'static str) -> impl IntoElement {
     view! {
         <col gap=2>
-            <Eyebrow label={label} />
-            <text fs=13 fw=500 color={Color::WHITE}>{value}</text>
+            <Eyebrow label=label />
+            <text fs=13 fw=500 color=Color::WHITE>{value}</text>
         </col>
     }
 }
@@ -70,7 +70,7 @@ pub fn VercelPanel(head: Element, children: Vec<Element>) -> impl IntoElement {
             w="fill"
             h="fill"
             rounded=16
-            fill={VERCEL_SURFACE}
+            fill=VERCEL_SURFACE
             after_children={Stroke::new(1.0, hairline_dark())}
         >
             {head}
@@ -89,11 +89,11 @@ pub fn VercelShell(
     children: Vec<Element>,
 ) -> impl IntoElement {
     view! {
-        <col w="fill" h="fill" fill={VERCEL_BG}>
+        <col w="fill" h="fill" fill=VERCEL_BG>
             <col w="fill" gap=8 mx=28 mt=28 mb=20>
-                <Eyebrow label={eyebrow_label} />
-                <WhiteHeading title={title} />
-                <GrayBlurb copy={copy} />
+                <Eyebrow label=eyebrow_label />
+                <WhiteHeading title=title />
+                <GrayBlurb copy=copy />
             </col>
             <g w="fill" h=1 fill={hairline_dark()} />
             <col w="fill" h="fill" clip m=24>{children}</col>

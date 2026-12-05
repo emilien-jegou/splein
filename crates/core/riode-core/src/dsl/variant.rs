@@ -21,7 +21,7 @@ use super::imports::*;
 /// `entries` are `(name, factory)` pairs; a factory builds the timeline one
 /// activation plays. Returns the machine for imperative control
 /// (`activate`); the signal binding is owned by this build.
-pub fn use_variants<K>(
+pub(crate) fn use_variants<K>(
     state: impl Readable<K> + Clone + 'static,
     entries: impl IntoIterator<Item = (K, impl Fn() -> TimelineBuilder + 'static)>,
 ) -> Rc<VariantMachine<K>>
@@ -55,4 +55,29 @@ where
         bind_variants(runtime, &machine, state);
     }
     machine
+}
+
+/// `.variants(entries)` on a readable state — [`use_variants`] with the state as the receiver.
+///
+/// The state signal is the subject of the sentence ("this machine follows that state"), so it is
+/// the receiver: `mode.variants([("open", || timeline().to(…))])`.
+pub trait VariantsExt<K: Eq + Clone + 'static> {
+    /// Builds the variant machine bound to this state.
+    fn variants(
+        self,
+        entries: impl IntoIterator<Item = (K, impl Fn() -> TimelineBuilder + 'static)>,
+    ) -> Rc<VariantMachine<K>>;
+}
+
+impl<K, S> VariantsExt<K> for S
+where
+    K: Eq + Clone + 'static,
+    S: Readable<K> + Clone + 'static,
+{
+    fn variants(
+        self,
+        entries: impl IntoIterator<Item = (K, impl Fn() -> TimelineBuilder + 'static)>,
+    ) -> Rc<VariantMachine<K>> {
+        use_variants(self, entries)
+    }
 }

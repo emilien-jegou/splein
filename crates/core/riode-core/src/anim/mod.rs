@@ -26,11 +26,9 @@
 //! #[component]
 //! fn SlidingPanel(open: Signal<bool>) -> impl IntoElement {
 //!     // One target, two personalities: the panel eases open on a deadline…
-//!     let ease = Transition::ease(0.35, Ease::OutCubic);
-//!     let x_ease = ease.on(open.map(|o| if o { 0.0 } else { -320.0 }));
+//!     let x_ease = Transition::ease(0.35).out_cubic().bind(open.map(|o| if o { 0.0 } else { -320.0 }));
 //!     // …while the handle follows the pointer with spring physics.
-//!     let spring = Transition::spring(Spring::snappy());
-//!     let x_spring = spring.on(open.map(|o| if o { 0.0 } else { -320.0 }));
+//!     let x_spring = Spring::snappy().bind(open.map(|o| if o { 0.0 } else { -320.0 }));
 //!     group().width(320.0).height(480.0).x(x_ease).children([
 //!         group().width(24.0).height(480.0).x(x_spring),
 //!     ])
@@ -52,13 +50,13 @@
 //!
 //! - A tween replays from its start on every retarget; a spring continues from where it
 //!   is. If your animation "jumps" when the target changes mid-flight, you wanted a spring.
-//! - [`ControllerHandle`] (pause/resume/restart/seek) only exists for playbacks created
-//!   with [`Transition::playback`] / [`crate::reactive::use_playback`] — plain `.on()`
-//!   transitions are fully driven by their target signal and need no handle.
+//! - [`ControllerHandle`] (pause/resume/restart/seek) only exists for playbacks created with
+//!   [`Transition::playback`] — a `.drive()` or `.bind()` transition is fully driven by its
+//!   target signal and needs no handle.
 
 mod imports {
     pub(super) use crate::reactive::{
-        Computed, Effect, Prop, Readable, ReactiveRuntime, Signal, Ticker, use_transition,
+        Animated, Computed, Effect, IntoProp, Prop, Readable, ReactiveRuntime, Signal, Ticker,
     };
     pub(super) use crate::reactive::hooks::current_scope;
     #[cfg(test)]

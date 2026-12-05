@@ -45,7 +45,7 @@ use crate::reactive::{Effect, Readable, Signal};
 /// State lives in hook memory, so a rebuilt component finds its own. This is the reason it is a
 /// hook and not a free function: a reactive list re-runs its builder on every reorder, and a fresh
 /// spring per rebuild would sit on the new position and animate nothing.
-pub fn use_flip(
+pub(crate) fn flip_hook(
     target: ElementRef,
     trigger: impl Readable<Trigger> + 'static,
     spring: Spring,
@@ -127,11 +127,11 @@ pub fn use_flip(
 
 /// `use_layout` — the `<g layout>` hook: any relayout of this box animates.
 ///
-/// [`use_flip`] needs a trigger because "position changed" is not always an
+/// [`flip_hook`] needs a trigger because "position changed" is not always an
 /// arrangement change; `layout` IS that sentence — the box's move is its own
 /// trigger, every post-layout sample that reports a delta plays a spring back
 /// to rest. Recalls the same cell across rebuilds (position and velocity
-/// survive), the same honesty [`use_flip`] shows.
+/// survive), the same honesty [`flip_hook`] shows.
 pub fn use_layout(target: ElementRef, spring: Spring) -> (Signal<Transform>, FlipHandle) {
     let Some(scope) = current_scope() else {
         no_scope()
@@ -274,7 +274,7 @@ struct FlipCell {
     /// observation outlive the call that created it.
     effect: RefCell<Option<Effect>>,
     /// The `layout` mode: every rect move is its own trigger, no external
-    /// effect needed. `false` for `use_flip` (trigger-armed).
+    /// effect needed. `false` for `flip_hook` (trigger-armed).
     any_move: Cell<bool>,
     /// Whether this cell's post-layout callback has been registered.
     registered: Cell<bool>,
@@ -556,6 +556,29 @@ pub fn use_ref() -> ElementRef {
     fresh
 }
 
+impl ElementRef {
+    /// The layout-shift animation for this box — [`flip_hook`], as a method on the ref it is about.
+    ///
+    /// `r.flip(trigger, Spring::snappy())` reads as one sentence: the ref, then what it does. The
+    /// hook slot is claimed inside, so a rebuilt row finds its own state exactly as before.
+    pub fn flip(
+        &self,
+        trigger: impl Readable<Trigger> + 'static,
+        spring: Spring,
+    ) -> (Signal<Transform>, FlipHandle) {
+        flip_hook(self.clone(), trigger, spring)
+    }
+
+    /// The pointer-following offset for this box — [`follow_hook`], as a method on the ref.
+    pub fn follow(
+        &self,
+        want_centre: impl Readable<Option<f32>> + 'static,
+        grab_dy: impl Readable<f32> + 'static,
+    ) -> (Signal<Transform>, FollowHandle) {
+        follow_hook(self.clone(), want_centre, grab_dy)
+    }
+}
+
 /// A pointer-driven offset for an element, measured rather than accumulated.
 ///
 /// The offset is "where the pointer wants this element's centre, minus the centre its box
@@ -564,9 +587,9 @@ pub fn use_ref() -> ElementRef {
 /// is the failure this replaces, where a distance accumulated from the grab stayed put while the
 /// slot underneath it moved.
 ///
-/// Recomputed in the post-layout phase for the same reason [`use_flip`] samples there: the box it
+/// Recomputed in the post-layout phase for the same reason [`flip_hook`] samples there: the box it
 /// reads is the one layout has just produced.
-pub fn use_follow(
+pub(crate) fn follow_hook(
     target: ElementRef,
     want_centre: impl Readable<Option<f32>> + 'static,
     grab_dy: impl Readable<f32> + 'static,

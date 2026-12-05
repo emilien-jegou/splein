@@ -16,18 +16,18 @@ pub fn SelectionRow(label: &'static str, input: Rc<InputController>) -> impl Int
     view! {
         <row w="fill" h=240 place="center" gap=16>
             <row w=96 h="fill" place="center">
-                <Eyebrow label={label} />
+                <Eyebrow label=label />
             </row>
-            <col w="fill" h="fill" p=18 gap=6 fill={SURFACE}>
-                <SelectionLine text="Drag across these lines — one highlight band per line, behind the glyphs." band={active} />
-                <SelectionLine text="Double-click a word for a whole-word grab; hold and sweep across nodes." band={active} />
-                <SelectionLine text="Release keeps the band; Ctrl+C reaches the OS clipboard; one click clears." band={active} />
+            <col w="fill" h="fill" p=18 gap=6 fill=SURFACE>
+                <SelectionLine text="Drag across these lines — one highlight band per line, behind the glyphs." band=active />
+                <SelectionLine text="Double-click a word for a whole-word grab; hold and sweep across nodes." band=active />
+                <SelectionLine text="Release keeps the band; Ctrl+C reaches the OS clipboard; one click clears." band=active />
                 <DefaultBandLine />
                 <EditableLine />
                 <CappedField />
                 <LiveAppendLine />
                 <RemountLine />
-                <InlineParagraph band={active} />
+                <InlineParagraph band=active />
             </col>
         </row>
     }
@@ -70,11 +70,11 @@ pub fn EditableLine() -> impl IntoElement {
         <text
             fs=14
             lh=20.0
-            color={INK}
+            color=INK
             w="fill"
             editable
             caret_fill={caret_ink()}
-            on_input={on_input}
+            on_input=on_input
         >{value.get()}</text>
     }
 }
@@ -88,20 +88,20 @@ pub fn CappedField() -> impl IntoElement {
     let used = value.get().chars().count();
     view! {
         <row h=44 place="center" gap=10>
-            <row w="fill" h=30 fill={SURFACE} place="center" p=6>
+            <row w="fill" h=30 fill=SURFACE place="center" p=6>
                 <text
                     fs=14
                     lh=20.0
-                    color={INK}
+                    color=INK
                     w="fill"
                     editable
                     single_line
                     max_chars=24
                     caret_fill={caret_ink()}
-                    on_input={on_input}
+                    on_input=on_input
                 >{value.get()}</text>
             </row>
-            <text fs=12 color={INK}>{format!("{used}/24")}</text>
+            <text fs=12 color=INK>{format!("{used}/24")}</text>
         </row>
     }
 }
@@ -112,7 +112,7 @@ pub fn SelectionLine(text: &'static str, band: bool) -> impl IntoElement {
         <text
             fs=14
             lh=20.0
-            color={INK}
+            color=INK
             w="fill"
             selectable
             selection_fill={selection_ink_active(band)}
@@ -129,7 +129,7 @@ pub fn SelectionLine(text: &'static str, band: bool) -> impl IntoElement {
 #[component]
 pub fn DefaultBandLine() -> impl IntoElement {
     view! {
-        <text fs=14 lh=20.0 color={INK} w="fill" selectable>
+        <text fs=14 lh=20.0 color=INK w="fill" selectable>
             "No selection_fill anywhere: the engine's default band, which is why this line highlights at all."
         </text>
     }

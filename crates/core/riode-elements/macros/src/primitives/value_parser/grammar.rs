@@ -37,6 +37,9 @@ impl Parse for Grammar {
                 super::geometry::parse_two_literal(&grammar, &content)?
             }
             "paint" => super::paint_syntax::parse_paint(&content)?,
+            "transition" => super::paint_syntax::parse_transition(&content)?,
+            // One grammar, two props: `exit=` and `enter=` read the same words.
+            "phases" | "enter" | "exit" => super::paint_syntax::parse_phases(&content)?,
             "passthrough" => Grammar::Passthrough(content.parse()?),
             _ => return Err(syn::Error::new(grammar.span(), "unknown literal grammar")),
         };
@@ -51,27 +54,12 @@ fn parse_size(content: ParseStream<'_>) -> syn::Result<Grammar> {
     let prop_ident: Ident = content.parse()?;
     let prop = LitStr::new(&prop_ident.to_string(), prop_ident.span());
     content.parse::<Token![,]>()?;
-    let fill = content.parse()?;
-    content.parse::<Token![,]>()?;
-    let fit = content.parse()?;
-    content.parse::<Token![,]>()?;
-    let fold = content.parse()?;
-    content.parse::<Token![,]>()?;
-    let fixed = content.parse()?;
-    content.parse::<Token![,]>()?;
-    let percent = content.parse()?;
+    let ty = content.parse()?;
     content.parse::<Token![,]>()?;
     content.parse::<Token![;]>()?;
     let value = content.parse()?;
     Ok(Grammar::Size {
-        syntax: SizeSyntax {
-            prop,
-            fill,
-            fit,
-            fold,
-            fixed,
-            percent,
-        },
+        syntax: SizeSyntax { prop, ty },
         value,
     })
 }

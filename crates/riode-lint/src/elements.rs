@@ -1,0 +1,324 @@
+// Responsibility: Element-tree shapes in `view!` — the blocks, the opening tags and which element
+// is whose child.
+
+/// Every `view! { … }` block in `lines`, as `(first line, text)`.
+///
+/// Braces are what delimit a view: unlike a call, an element tree has no
+/// parentheses to follow, and its whole reason for being joined is that the
+/// nesting — which element is whose child — is only readable across lines.
+/// Newlines are preserved rather than collapsed, so a match's byte offset still
+/// maps back to the line a human has to edit.
+pub(crate) fn view_blocks(lines: &[String]) -> Vec<(usize, String)> {
+    const WIDEST_BLOCK: usize = 200;
+    let mut out = Vec::new();
+    let mut index = 0;
+    while index < lines.len() {
+        let Some(at) = lines[index].find("view!") else {
+            index += 1;
+            continue;
+        };
+        let start = index + 1;
+        let mut text = String::new();
+        // Everything before the macro on its own line is not part of the tree.
+        text.push_str(&lines[index][at..]);
+        text.push('\n');
+        let mut taken = 0;
+        index += 1;
+        while index < lines.len() && taken < WIDEST_BLOCK {
+            // A commented-out tree is documentation, not a tree: the line keeps
+            // its place in the text so offsets still map to the right line, but
+            // its content never reaches a matcher.
+            if lines[index].trim_start().starts_with("//") {
+                text.push('\n');
+            } else {
+                text.push_str(&lines[index]);
+                text.push('\n');
+            }
+            taken += 1;
+            index += 1;
+            if braces_balanced(&text) {
+                out.push((start, text));
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Whether every brace in `text` is closed, ignoring braces inside strings.
+fn braces_balanced(text: &str) -> bool {
+    let mut depth = 0i32;
+    let mut in_string = false;
+    let mut previous = ' ';
+    for ch in text.chars() {
+        match ch {
+            '"' if previous != '\\' => in_string = !in_string,
+            '{' if !in_string => depth += 1,
+            '}' if !in_string => depth -= 1,
+            _ => {}
+        }
+        previous = ch;
+    }
+    depth <= 0
+}
+
+/// Byte offsets of `<g>`, `<col>` and `<row>` whose **only** child is a `<text>`
+/// element.
+///
+/// The preferred spelling is the parent's own string child — `<col>"123"</col>`
+/// — which the container lowers as its own text run
+/// (`IntoSplice::splice_into(…, &text::run)`): the `<text>` wrapper adds an
+/// element and a layout box that say nothing the string did not.
+///
+/// Sole **direct** child. A `<text>` behind `<if>`, `<for>` or `<match>` is that
+/// element's child, not the container's — the container cannot take a string it
+/// does not directly hold — and a container that *is* the direct parent is a site
+/// whatever wraps it.
+///
+/// Sole child, not first child, and that is the rule's whole precision. A
+/// `<text>` with siblings is one run among several, and one parent run cannot
+/// carry three sets of typography — `riode-facade`'s incident panel is a `<col>`
+/// of three differently styled `<text>` rows, and flagging it would be asking
+/// for a rewrite the shorthand cannot express.
+pub(crate) fn text_child_sites(text: &str) -> Vec<usize> {
+    const PARENTS: [&str; 3] = ["g", "col", "row"];
+    let mut out = Vec::new();
+    let bytes = text.as_bytes();
+    let mut at = 0;
+    while let Some(offset) = text[at..].find('<') {
+        let open = at + offset;
+        at = open + 1;
+        let parent = PARENTS.iter().find(|parent| {
+            text[open + 1..].starts_with(**parent)
+                && tag_boundary(bytes, open + 1 + parent.len())
+        });
+        let Some(parent) = parent else {
+            continue;
+        };
+        let after_name = open + 1 + parent.len();
+        let Some(tag_end) = opening_tag_end(bytes, after_name) else {
+            continue;
+        };
+        let children = text[tag_end + 1..].trim_start();
+        if children.starts_with("<text") && is_sole_child(text, children, parent) {
+            out.push(open);
+        }
+    }
+    out
+}
+
+/// Whether the `<text>` at the start of `children` is the parent's only child.
+///
+/// `parent` is the container's tag name: the run has to close with `</text>`
+/// and be followed by the container's own `</parent>`, whitespace aside. A
+/// self-closing `<text />` has no `</text>` and is not a site — it is not a
+/// string child at all.
+fn is_sole_child(text: &str, children: &str, parent: &str) -> bool {
+    let boundary = bytes_of(text, children);
+    if !tag_boundary(boundary, 5) {
+        return false;
+    }
+    let Some(tag_end) = opening_tag_end(boundary, 5) else {
+        return false;
+    };
+    let Some(close) = children[tag_end..].find("</text>") else {
+        return false;
+    };
+    let after = children[tag_end + close + "</text>".len()..].trim_start();
+    after.starts_with(&format!("</{parent}"))
+}
+
+/// The byte offset of `slice` inside its parent `text` — the child text is a
+/// suffix of it, so the offset is the difference in lengths.
+fn bytes_of<'a>(text: &'a str, slice: &str) -> &'a [u8] {
+    let offset = text.len() - slice.len();
+    &text.as_bytes()[offset..]
+}
+
+/// Whether the byte at `index` ends a tag name (`>`, whitespace, `/`, or the end
+/// of the line), so `<group` is not read as `<g`.
+fn tag_boundary(bytes: &[u8], index: usize) -> bool {
+    match bytes.get(index) {
+        None => true,
+        Some(byte) => byte.is_ascii_whitespace() || *byte == b'>' || *byte == b'/',
+    }
+}
+
+/// The index of the `>` that closes the opening tag whose name ends at `from`.
+///
+/// Attributes may carry a braced expression (`w={a > b}`) or a quoted literal,
+/// so both are skipped: the first `>` after the name is not always the tag's.
+fn opening_tag_end(bytes: &[u8], from: usize) -> Option<usize> {
+    let mut braces = 0i32;
+    let mut in_string = false;
+    for (offset, byte) in bytes[from..].iter().enumerate() {
+        match byte {
+            b'"' => in_string = !in_string,
+            b'{' if !in_string => braces += 1,
+            b'}' if !in_string => braces -= 1,
+            b'>' if !in_string && braces == 0 => return Some(from + offset),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Byte offsets of `={…}` attributes whose braces say nothing: the value inside
+/// is one literal or one path, so the bare spelling is the same value.
+///
+/// The two spellings reach the setter as the same tokens (`strip_braces` unwraps
+/// a block of one expression), which is exactly why nothing fails when the rule
+/// is broken — the braces only make a value look like a block. The rule is
+/// narrow on purpose: a block of several statements, a struct literal and an
+/// `if` expression all keep their braces, and only attributes inside an opening
+/// tag are read (a braced *text child* and a braced child block are not props).
+pub(crate) fn redundant_brace_sites(text: &str) -> Vec<usize> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(offset) = text[at..].find('<') {
+        let open = at + offset;
+        at = open + 1;
+        let Some(name_end) = text[open + 1..].find(|c: char| c.is_whitespace() || c == '>' || c == '/')
+            .map(|end| open + 1 + end)
+        else {
+            continue;
+        };
+        let Some(tag_end) = opening_tag_end(bytes, name_end) else {
+            continue;
+        };
+        out.extend(attribute_braces(text, name_end, tag_end));
+    }
+    out
+}
+
+/// The `={…}` offsets inside one opening tag (`from..to`), braces that hold a
+/// single literal or a single path.
+fn attribute_braces(text: &str, from: usize, to: usize) -> Vec<usize> {
+    let tag = &text[from..to];
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(offset) = tag[at..].find('=') {
+        let equal = from + at + offset;
+        at += offset + 1;
+        let rest = &text[equal + 1..to];
+        let Some(after) = rest.strip_prefix('{') else {
+            continue;
+        };
+        let Some(body) = braced_body(after) else {
+            continue;
+        };
+        if !is_lone_value(body.trim()) {
+            continue;
+        }
+        // A path followed by another `{` is ambiguous: the value parser allows an
+        // eager brace, so `fill=tone {..paint}` reads as the struct literal
+        // `tone { ..paint }` and the next attribute disappears into it. The
+        // braces are what say "the value ends here", so this site keeps them.
+        if is_path(body.trim()) && followed_by_a_block(after, body) {
+            continue;
+        }
+        out.push(equal);
+    }
+    out
+}
+
+/// The text inside the brace that opens `text`, up to its matching `}`.
+fn braced_body(text: &str) -> Option<&str> {
+    let mut depth = 1i32;
+    let mut in_string = false;
+    let mut previous = ' ';
+    for (index, ch) in text.char_indices() {
+        match ch {
+            '"' if previous != '\\' => in_string = !in_string,
+            '{' if !in_string => depth += 1,
+            '}' if !in_string => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(&text[..index]);
+                }
+            }
+            _ => {}
+        }
+        previous = ch;
+    }
+    None
+}
+
+/// Whether the attribute after the value opens a brace: the shape whose bare
+/// spelling would swallow it as a struct body.
+fn followed_by_a_block(after: &str, body: &str) -> bool {
+    let rest = &after[body.len()..];
+    let rest = rest.strip_prefix('}').unwrap_or(rest);
+    rest.trim_start().starts_with('{')
+}
+
+/// Whether `value` is a path — the one lone shape an eager brace can extend.
+fn is_path(value: &str) -> bool {
+    !value.starts_with('"')
+        && !value.starts_with('\'')
+        && !matches!(value, "true" | "false")
+        && !value.chars().next().is_some_and(|c| c.is_ascii_digit())
+        && value.split("::").all(|segment| {
+            !segment.is_empty() && segment.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
+        })
+}
+
+/// Whether `value` is one literal or one path — the shapes whose braces can go.
+fn is_lone_value(value: &str) -> bool {
+    if value.is_empty() {
+        return false;
+    }
+    if matches!(value, "true" | "false") {
+        return true;
+    }
+    if value.starts_with('"') || value.starts_with("r\"") || value.starts_with("r#") {
+        // A string literal, and nothing after it.
+        return value.ends_with('"') && value.len() > 1;
+    }
+    if value.starts_with('\'') {
+        // A char literal, not a lifetime: `'a'` closes.
+        return value.len() >= 3 && value.ends_with('\'');
+    }
+    if value.chars().next().is_some_and(|first| first.is_ascii_digit() || first == '-' || first == '+')
+    {
+        return value
+            .chars()
+            .all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | '-' | '+' | '_' | 'e' | 'x'));
+    }
+    // A path: `Oops::End`, `Color::RED`. A call, an index, a field access or a
+    // struct literal carries a character a path cannot.
+    value.split("::").all(|segment| {
+        !segment.is_empty()
+            && segment
+                .chars()
+                .all(|ch| ch.is_alphanumeric() || ch == '_')
+    })
+}
+
+/// Byte offsets of `on:` props written with underscores: `on:pointer_down`.
+///
+/// The macro maps `-` and `:` to `_` before it resolves the setter, so both
+/// spellings work and only the convention chooses between them — and the
+/// convention is kebab, because an event name is not a Rust name: the vocabulary
+/// it belongs to (ARIA, CSS, DOM events) is hyphenated.
+pub(crate) fn underscore_event_sites(text: &str) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(offset) = text[at..].find("on:") {
+        let start = at + offset;
+        at = start + 3;
+        let name: String = text[start + 3..]
+            .chars()
+            .take_while(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '-' | ':'))
+            .collect();
+        if name.contains('_') {
+            out.push(start);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+#[path = "elements_tests.rs"]
+mod tests;

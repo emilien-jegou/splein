@@ -27,9 +27,9 @@ pub fn ScrollRow(label: &'static str, children: Vec<Element>) -> GroupElement {
     view! {
         <row key="virtual-band" w="fill" h=110 place="center" gap=16>
             <row w=96 h="fill" place="center">
-                <Eyebrow label={label} />
+                <Eyebrow label=label />
             </row>
-            <g w="fill" h="fill" fill={SURFACE} clip>
+            <g w="fill" h="fill" fill=SURFACE clip>
                 {children}
             </g>
         </row>
@@ -41,13 +41,13 @@ pub fn ScrollViewRow(label: &'static str, handle: ScrollHandle) -> GroupElement 
     view! {
         <row w="fill" h=110 place="center" gap=16>
             <row w=96 h="fill" place="center">
-                <Eyebrow label={label} />
+                <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip cursor="grab">
                 <ScrollView
                     width="fill"
                     height="fill"
-                    handle={handle}
+                    handle=handle
                     thumb_fill={thumb_ink()}
                 >
                     <ScrollContent axis="view" />
@@ -66,14 +66,14 @@ pub fn VirtualScrollRow(
     view! {
         <row w="fill" h=110 place="center" gap=16>
             <row w=96 h="fill" place="center">
-                <Eyebrow label={label} />
+                <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip>
-                <ScrollView width="fill" height="fill" handle={handle} thumb_fill={thumb_ink()}>
+                <ScrollView width="fill" height="fill" handle=handle thumb_fill={thumb_ink()}>
                     <VirtualList
-                        len={logical_rows}
+                        len=logical_rows
                         track={ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)}
-                        cell={|i, _| view! { <VRow index={i} /> }}
+                        cell={|i, _| view! { <VRow index=i /> }}
                     />
                 </ScrollView>
             </g>
@@ -90,9 +90,9 @@ pub fn FocusChip(
 ) -> impl IntoElement {
     let on_activate = { Rc::new(move || hits.set(hits.get() + 1)) as Rc<dyn Fn()> };
     view! {
-        <Focusable input={input} name={name} on_activate={on_activate}>
-            <row w=132 h=44 fill={SURFACE} place="center">
-                <text fs=13 color={INK}>{label}</text>
+        <Focusable input=input name=name on_activate=on_activate>
+            <row w=132 h=44 fill=SURFACE place="center">
+                <text fs=13 color=INK>{label}</text>
             </row>
         </Focusable>
     }
@@ -105,22 +105,22 @@ pub fn VirtualTableRow(label: &'static str, handle: ScrollHandle, logical_rows: 
     view! {
         <row w="fill" h=110 place="center" gap=16>
             <row w=96 h="fill" place="center">
-                <Eyebrow label={label} />
+                <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip>
                 <ScrollView
                     width="fill"
                     height="fill"
-                    axis={ScrollAxes::BOTH}
-                    handle={handle}
+                    axis=ScrollAxes::BOTH
+                    handle=handle
                     thumb_fill={thumb_ink()}
                 >
                     <VirtualTable
-                        len_rows={logical_rows}
-                        len_cols={WIDE_ROW_COLS}
+                        len_rows=logical_rows
+                        len_cols=WIDE_ROW_COLS
                         rows={ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)}
                         cols={ScrollTrack::uniform(WIDE_ROW_W / WIDE_ROW_COLS as f32)}
-                        cell={|r, c| view! { <VTableCell row={r} col={c} /> }}
+                        cell={|r, c| view! { <VTableCell row=r col=c /> }}
                     />
                 </ScrollView>
             </g>
@@ -137,8 +137,8 @@ pub fn VTableCell(row: usize, col: usize) -> impl IntoElement {
         0xE2E5EC
     };
     view! {
-        <col w="fill" h="fill" fill={bg} place="center">
-            <text fs=12 color={INK}>{format!("row {row:05} · col {col}")}</text>
+        <col w="fill" h="fill" fill=bg place="center">
+            <text fs=12 color=INK>{format!("row {row:05} · col {col}")}</text>
         </col>
     }
 }
@@ -150,14 +150,14 @@ pub fn TwoAxisRow(label: &'static str, handle: ScrollHandle) -> GroupElement {
     view! {
         <row w="fill" h=110 place="center" gap=16>
             <row w=96 h="fill" place="center">
-                <Eyebrow label={label} />
+                <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip cursor="grab">
                 <ScrollView
                     width="fill"
                     height="fill"
-                    axis={ScrollAxes::BOTH}
-                    handle={handle}
+                    axis=ScrollAxes::BOTH
+                    handle=handle
                     thumb_fill={thumb_ink()}
                 >
                     <WideContent />
@@ -174,12 +174,12 @@ pub fn WideContent() -> impl IntoElement {
         <col w={WIDE_COLS as f32 * WIDE_CELL_W} cols="14" gap=0>
             <for i in 0..(WIDE_COLS * WIDE_ROWS)>
                 <col
-                    w={WIDE_CELL_W}
-                    h={WIDE_CELL_H}
+                    w=WIDE_CELL_W
+                    h=WIDE_CELL_H
                     fill={if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC }}
                     place="center"
                 >
-                    <text fs=11 color={BODY}>{format!("{}·{}", i / WIDE_COLS, i % WIDE_COLS)}</text>
+                    <text fs=11 color=BODY>{format!("{}·{}", i / WIDE_COLS, i % WIDE_COLS)}</text>
                 </col>
             </for>
         </col>
@@ -195,16 +195,16 @@ pub fn FocusRow(input: Rc<riode::riode_input::InputController>) -> impl IntoElem
             <row w=96 h="fill" place="center">
                 <Eyebrow label="KEYBOARD" />
             </row>
-            <col w="fill" h="fill" p=18 gap=10 fill={SURFACE}>
+            <col w="fill" h="fill" p=18 gap=10 fill=SURFACE>
                 <row gap=12 items="center">
                     <FocusChip input={input.clone()} name="chip-a" label="Tab 1" hits={hits.clone()} />
                     <FocusChip input={input.clone()} name="chip-b" label="Tab 2" hits={hits.clone()} />
                     <FocusChip input={input.clone()} name="chip-c" label="Tab 3" hits={hits.clone()} />
                 </row>
-                <text fs=12 lh=16.0 color={BODY} selectable>
+                <text fs=12 lh=16.0 color=BODY selectable>
                     "Tab / Shift+Tab move the wash; Enter or Space fires the focused chip."
                 </text>
-                <text fs=12 lh=16.0 color={INK}>{format!("activations: {}", hits.get())}</text>
+                <text fs=12 lh=16.0 color=INK>{format!("activations: {}", hits.get())}</text>
             </col>
         </row>
     }
@@ -219,8 +219,8 @@ pub fn VRow(index: usize) -> impl IntoElement {
     };
     let row_label = format!("vrow {index:05} — pack my box with five dozen liquor jugs");
     view! {
-        <g w="fill" h=36.0 fill={bg}>
-            <text fs=14 color={INK}>{row_label}</text>
+        <g w="fill" h=36.0 fill=bg>
+            <text fs=14 color=INK>{row_label}</text>
         </g>
     }
 }
@@ -232,10 +232,10 @@ pub fn ScrollContent(axis: &'static str) -> impl IntoElement {
             <for i in 0..SCROLL_VIEW_ROW_COUNT>
                 <g
                     w=1200.0
-                    h={SCROLL_VIEW_ROW_HEIGHT}
+                    h=SCROLL_VIEW_ROW_HEIGHT
                     fill={if i % 2 == 0 { 0xEDEFF3 } else { 0xE2E5EC }}
                 >
-                    <text fs=14 color={INK}>
+                    <text fs=14 color=INK>
                         {format!("{axis} · row {i:02} — pack my box with five dozen liquor jugs")}
                     </text>
                 </g>
@@ -249,17 +249,17 @@ pub fn DriftRows(x: Computed<f32>, y: Computed<f32>, xy: Computed<Transform>) ->
     view! {
         <col w="fill" gap=16>
             <ScrollRow label="X SCROLL">
-                <g absolute scroll_offset_x={x}>
+                <g absolute scroll_offset_x=x>
                     <ScrollContent axis="x" />
                 </g>
             </ScrollRow>
             <ScrollRow label="Y SCROLL">
-                <g absolute scroll_offset_y={y}>
+                <g absolute scroll_offset_y=y>
                     <ScrollContent axis="y" />
                 </g>
             </ScrollRow>
             <ScrollRow label="X+Y PAINT">
-                <g absolute transform={xy}>
+                <g absolute transform=xy>
                     <ScrollContent axis="xy" />
                 </g>
             </ScrollRow>

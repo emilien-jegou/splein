@@ -59,7 +59,7 @@ Findings that shape the API, each traced to a decision below.
 ## 1. `riode-toolkit-settings` — the runtime half
 
 New crate under `crates/toolkit/`, in the application-toolkit family
-(`more-toolkit-roadmap.md` constraints apply verbatim: no engine dep, no async
+(`roadmap/toolkit.md` constraints apply verbatim: no engine dep, no async
 runtime, blocking backend thread + `Bridge` + reactive head, per-crate tests).
 
 The manifest struct itself lives in `riode-manifest` (§5) and is re-exported;

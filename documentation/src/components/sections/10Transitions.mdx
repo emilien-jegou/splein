@@ -31,6 +31,115 @@ The value is either a spring (`Transition::spring(...)`) or a timed ease
 `gap` — but each frame re-measures and re-lays-out, so prefer the paint channel
 (`x`, `y`, `transform`, `opacity`) when resizing is not the point.
 
+### The same transition as a word
+
+A transition is also a grammar, and it reads shorter than the constructor:
+
+```rust
+let snappy = transition!("spring:snappy");                       // a named spring
+let soft   = transition!("spring:bounce=0.4:duration=0.6");      // design terms
+let timed  = transition!("ease-out 250ms");                      // curve + duration
+let curve  = transition!("cubic-bezier(0.4, 0, 0.2, 1) 250ms");  // a custom curve
+```
+
+`bounce` is the overshoot the spring is allowed — `0` is critically damped, `1` is
+undamped — and `duration` is its natural period. Together they say what
+`stiffness=400:damping=34` says, so the argument you have is the argument you
+write.
+
+The literal is parsed **while compiling**, and the `transition="…"` attribute is
+parsed by that same parser at the same moment — one grammar, one answer:
+
+```rust
+<g transition="spring:snappy" />                       // checked while compiling
+<g transition={transition!("ease-out 250ms")} />        // the same value, built first
+```
+
+A typo is a build error at whichever spelling you wrote, naming the byte it
+failed at: `transition="spring:bonce"` reports `` `bonce` is not a spring
+parameter `` and points at the literal. When the string only exists at run time —
+a config file, a stored preference — use `Transition::from_str(…)`, which is
+allowed to degrade instead of failing to build.
+
+## The phase grammar: `enter=` and `exit=`
+
+A box under a presence container can declare what its *arrival* and *departure*
+look like, in the same `name value` shorthand:
+
+```rust
+<g enter="opacity 0 y 20" exit="opacity 0 y -20 ease 0.15 out" />
+```
+
+- `opacity <0..1>`, `x <px>`, `y <px>` — one axis each, the value it lands on.
+- `ease <secs> [curve]` — this phase's own timing, overriding the element's
+  `transition=`; the curve is `linear`, `in`, `out` or `inout`.
+- `stagger <secs>` — a per-child delay the engine applies by child index.
+
+The vocabulary is checked **while compiling**: `exit="opacity oops"` and
+`enter="ease 0.2"` (a declaration that targets nothing) are errors at the
+literal. The string is the value that reaches the element, because a phase's
+transition is the element's own `transition=` — that is the one thing the
+grammar cannot decide on its own.
+
+```rust
+<g transition="spring:snappy" exit="opacity 0" />        // rides the spring
+<g transition="spring:snappy" exit="opacity 0 ease 0.15" /> // a timed leave
+```
+
+## Layout motion: a box that moved glides into place
+
+A prop change animates the box's *own* values. A **relayout** is a different
+event: a sibling's width grew, a row collapsed, the list reordered, and every box
+below the change was given a new slot. Turning that into an animation is FLIP —
+measure where the box came from, draw it there, and spring it to where layout put
+it — and the engine does it for you:
+
+```rust
+// Once, in setup: every box in the app glides when layout moves it.
+anim::config::set_layout_motion(true);
+```
+
+```rust
+view! {
+    <col gap={6}>
+        <g> "a row that glides when the list reflows" </g>
+        <g layout_motion="none"> "this one must jump" </g>
+    </col>
+}
+```
+
+The engine already knows both ends of the move — it is the same pair of rects the
+damage pass compares — so there is no ref, no hook and no transform binding at the
+call site. The displacement is measured in layout space before the device-pixel
+snap, integrated rather than computed from absolute positions, and it lands on
+exactly zero, so a settled box is placed by its layout rect bit for bit and an
+idle frame costs nothing.
+
+What it deliberately does **not** do:
+
+- **A viewport resize is not an arrangement change.** Resizing the window moves
+  every box at once; gliding through it would smear the layout across the screen,
+  so motion settles instantly for the duration of the resize.
+- **A scroll is not a move.** Scrolling translates content through a viewport;
+  the boxes did not change slots, and they do not animate.
+- **A box that must jump says so.** `layout_motion="none"` is the opt-out: a
+  resize grip under the pointer, a scrubber mid-drag, a row being dragged.
+- The spring is the engine-wide one (`anim::config::set_layout_spring`,
+  snappy by default), not the container's `transition=`.
+
+The hooks `use_flip` and `use_layout` remain as the escape hatch for a bespoke
+case: an explicit trigger, or a shared-element hand-off across an unmount and a
+mount (`use_layout_id`), where there is no rect delta to diff.
+
+Each claim above is pinned by a test rather than by an eye:
+`pipeline/layout_motion_tests.rs` asserts the exact-zero landing at 1× **and at
+1.25×** (the fractional case is where a "close enough" threshold leaves a
+residue), the still-box placement performing no addition, the retirement that
+stops the frame being requested, the resize landing everything, and seeding being
+off by default — which is what keeps a build without the builtin byte-identical.
+What nobody has looked at yet is the feel: whether the snappy default reads as a
+glide or a slide at your frame rate, on your window, with your list.
+
 ## Retargeting, not restarting
 
 Changing the target mid-flight **retargets** the follower from its current value

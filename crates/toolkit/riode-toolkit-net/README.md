@@ -18,7 +18,7 @@ here, so `https` reports that honestly instead of failing obscurely.
 - [`use_online`]: connectivity as a signal, for `refetch_on_reconnect`.
 
 Deferred: `on_status` retry hooks, multipart bodies, cookie jars, compression
-and HTTP/2 — each is listed in `desired-more-toolkit-api.md` §3.9.
+and HTTP/2 — each is listed in `docs/research/desired-more-toolkit-api.md` §3.9.
 
 ```rust,no_run
 # use std::cell::RefCell;

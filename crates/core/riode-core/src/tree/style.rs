@@ -56,7 +56,7 @@ pub struct NodeStyle {
     ///
     /// A *paint* fact, deliberately: the box keeps its slot, its layout and its state, and the
     /// compiler skips its subtree the same way it skips an offscreen one. That is what makes
-    /// `visible={false}` mean "not drawn" rather than "gone" — the axes are separate props because
+    /// `visible=false` mean "not drawn" rather than "gone" — the axes are separate props because
     /// they are separate questions (T1.9).
     pub visible: bool,
     /// Width-to-height ratio (`width / height`). When set and exactly one axis
@@ -77,6 +77,13 @@ pub struct NodeStyle {
     /// absolute rect is recorded under this id, so the next holder of the id
     /// can spring from where it sat.
     pub layout_id: Option<String>,
+    /// Whether a relayout of this box glides into place (`layout="none"` opts
+    /// out, and is the only way to name it: the builtin needs no attribute).
+    ///
+    /// Read by the layout pass at the moment it overwrites the box, not by a
+    /// later pass: the move is only knowable there, and a box that opts out
+    /// must be told before the delta is turned into an offset.
+    pub layout_motion: bool,
     /// The exit declaration presence honours when this node is removed.
     /// `None` — the default — purges the node immediately.
     pub exit: Option<crate::dsl::presence::ExitDeclaration>,
@@ -115,6 +122,7 @@ impl Default for NodeStyle {
             hit_test: HitTest::Auto,
             cursor: None,
             layout_id: None,
+            layout_motion: true,
             enter: None,
             exit: None,
             accessibility: crate::a11y::Accessibility::default(),
@@ -133,6 +141,40 @@ impl NodeStyle {
             max_width: self.max_width,
             min_height: self.min_height,
             max_height: self.max_height,
+        }
+    }
+}
+
+/// Parses the `layout_motion=` vocabulary.
+///
+/// Two words, and the interesting one is the default: a box glides unless it
+/// says otherwise, so `"animate"` exists only to say out loud what an absent
+/// attribute already means — worth having on a box inside a subtree that opted
+/// out, and worth having for a reader who did not know the builtin was there.
+///
+/// `"none"` (and its two synonyms a gesture author is likely to reach for)
+/// makes the box jump: a resize grip, a scrolled row, a scrubber mid-drag. The
+/// engine cannot tell those from a reorder by geometry alone, which is why this
+/// is the one thing about layout motion that must be stated.
+///
+/// An unknown word **panics in debug builds** and falls back to the default in
+/// release, the contract every authoring grammar in a prop follows
+/// (`Transition::from_str`): a typo should stop the developer, not the app.
+pub fn parse_layout_motion(word: &str) -> bool {
+    match word.trim().to_lowercase().as_str() {
+        "none" | "jump" | "instant" => false,
+        "animate" | "glide" | "flip" => true,
+        other => {
+            let message = format!(
+                "riode: invalid layout_motion {other:?}; expected `none` or `animate`; gliding"
+            );
+            #[cfg(debug_assertions)]
+            panic!("{message}");
+            #[cfg(not(debug_assertions))]
+            {
+                tracing::error!("{message}");
+                true
+            }
         }
     }
 }

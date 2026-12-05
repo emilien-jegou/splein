@@ -36,9 +36,10 @@ shorthand — clockwise from the top:
 | `m="8 16 24"` | 8 | 16 | 24 | 16 |
 | `m="8 16 24 32"` | 8 | 16 | 24 | 32 |
 
-A trailing `px` is accepted and ignored (`m="16 px"` is `16`). Anything else —
-negative counts, five values, a bare word — is a compile error that quotes the
-form the prop accepts.
+A `px` suffix on a value is accepted and ignored, per value: `m="16px 8px"` is
+`m="8 16"`'s shape read the long way. Five values or a bare word is a compile
+error that quotes the form the prop accepts — the grammar is read while
+compiling, so `m="8 x 24"` never reaches the app.
 
 ## The side form
 
@@ -73,12 +74,18 @@ once, by specificity.
 The box string lowers to the same struct the long form writes:
 
 ```rust
-<g m="8 16 24 32" />
-<g m={Margin { top: 8.0, right: 16.0, bottom: 24.0, left: 32.0 }} />
+<g m="8 16 24 32" />                            // top right bottom left
+<g m={Margin::sides(8.0, 16.0, 24.0, 32.0)} />   // the same box, in Rust
+<g m="8 16" />                                 // vertical, horizontal
+<g m={Margin::symmetric(8.0, 16.0)} />           // the same pair
 ```
 
 Strings are for statics a designer pastes; the Rust value is for boxes whose
 sides come from signals or computation. There is no interpolation in the
 string — a live side is a value, not a hole.
+
+The two forms are one value with one precedence rank, so they compose: a pair
+written as `m="8 16"` is an *axis* declaration, and a later `mt={4}` still
+wins over its top side, exactly as `Margin::symmetric` would.
 
 </SectionShell>

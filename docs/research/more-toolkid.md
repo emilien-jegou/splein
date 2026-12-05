@@ -1,6 +1,6 @@
 # more-toolkid.md — the *other* toolkits: what the web ecosystem has that we don't
 
-`toolkit-roadmap.md` / `desired-toolkit-api.md` cover **quickshell parity**: sound,
+`roadmap/toolkit.md` / `desired-toolkit-api.md` cover **quickshell parity**: sound,
 power, network, bluetooth, media, tray, auth, xdg, wayland, compositor. All of
 that is *system integration* — hooks that talk to a daemon.
 
@@ -15,7 +15,7 @@ written at all.
 > **Status (2026-11-30):** six of these were selected for implementation —
 > `util`, `store` (persistent + session), `net`, `query`, `intl`, `router`.
 > Their API is specced in `desired-more-toolkit-api.md` and their build order in
-> `more-toolkit-roadmap.md`. Everything else below stays **research**.
+> `roadmap/toolkit.md`. Everything else below stays **research**.
 
 The inspirations are named per section: **TanStack** (Query, Table, Virtual,
 Router, Form), **SWR**, **axios**, **Zustand / Jotai / Redux**, **IndexedDB /
@@ -48,7 +48,7 @@ The one new rule this document adds:
 ## 0. Audit — what actually exists today
 
 Only three toolkit crates exist (`crates/toolkit/`): `common`, `dbus`, `io`.
-Everything else in `toolkit-roadmap.md` is unbuilt. On the core side the
+Everything else in `roadmap/toolkit.md` is unbuilt. On the core side the
 reactive layer is in better shape than the toolkit list suggests.
 
 ### 0.1 Present and load-bearing
@@ -108,7 +108,7 @@ Concretely, none of the following exist anywhere in the workspace:
   lands later", i.e. no timezone story either.
 - **No state machines.** Every multi-step flow (wifi connect, PAM conversation,
   bluetooth pairing) is hand-written flags — exactly the shape XState removes,
-  and `toolkit-roadmap.md` §1.5 calls NetworkManager's state mapping "the
+  and `roadmap/toolkit.md` §1.5 calls NetworkManager's state mapping "the
   research goldmine" without having a place to put it.
 - **No fuzzy search.** A launcher ranks by `contains`, so it ranks badly.
 - **No observe/measure hooks.** `ElementRef` exists with a geometry snapshot
@@ -123,7 +123,7 @@ Concretely, none of the following exist anywhere in the workspace:
 These are not toolkits; they are the contracts the toolkit family shares. Three
 of the four are additions to `riode-toolkit-common` (no core change); §1.1 is
 the one proposed core change, and it is proposed, not made — per the
-coordination rule in `toolkit-roadmap.md`.
+coordination rule in `roadmap/toolkit.md`.
 
 ### 1.1 Runtime-owned singletons (`Shared`) — *needs a core slot*
 
@@ -146,7 +146,7 @@ every hook already holds. `ReactiveRuntime` has no extension slot today, so this
 is a small core change: `extensions: RefCell<HashMap<TypeId, Box<dyn Any>>>`
 with typed access. Without it, every one of the toolkits below either (a) makes
 its cache a `thread_local!` (wrong: two runtimes on one thread share it, which
-breaks the test story in `toolkit-roadmap.md` §Testing), or (b) forces user code
+breaks the test story in `roadmap/toolkit.md` §Testing), or (b) forces user code
 to thread a handle through every prop (wrong: that is the prop drilling
 `Context` exists to remove).
 
@@ -404,7 +404,7 @@ In scope, because a shell hitting an API needs all of it:
   once after refreshing`, and it belongs in `query`'s retry policy rather than
   in a transport hack.
 - **Blocking only.** No async runtime is allowed in any toolkit
-  (`toolkit-roadmap.md` opening constraints), so the transport is `ureq`-shaped
+  (`roadmap/toolkit.md` opening constraints), so the transport is `ureq`-shaped
   and callers are backend threads. This is a feature: it makes `query`'s
   threading model trivially correct.
 - `use_online()` — connectivity as a signal, the browser's `navigator.onLine`.
@@ -868,7 +868,7 @@ counter.dispatch("inc");         // by name, for a keymap/CLI route
 
 Every multi-step flow in the shell is hand-rolled flags today: wifi connect,
 PAM conversation, bluetooth pairing, the polkit retry loop.
-`toolkit-roadmap.md` §1.5 says the NetworkManager state mapping is the research
+`roadmap/toolkit.md` §1.5 says the NetworkManager state mapping is the research
 goldmine and §1.8 warns that pairing cancellation paths are "notoriously subtle".
 Both statements are asking for this crate.
 
@@ -1417,16 +1417,16 @@ Value is "how many shells need it"; cost is "policy to get right", not lines.
 Two lanes make sense: **data lane** (`util` → `query` → `net` → `store`/`db` →
 `devtools`) and **widget lane** (`observe` → `virtual` → `table` → `form` →
 `shortcut` → `focus` → `drag`). They share only §1, the same way
-`toolkit-roadmap.md` splits DBus-heavy from native.
+`roadmap/toolkit.md` splits DBus-heavy from native.
 
-Definition of done per crate — same four lines as `toolkit-roadmap.md`, plus one:
+Definition of done per crate — same four lines as `roadmap/toolkit.md`, plus one:
 
 - facade exposing exactly the §2 hooks, `Availability` where a backend exists;
 - unit + mock-integration tests green via `cargo test -p riode-toolkit-<name>`;
 - every external call instrumented `skip_all` with named fields;
 - `cargo lint` exit 0, 250-line budget respected by *planned* file splits (§3.3);
 - **a doc-test per hook carrying the snippet from this document**, so this file
-  and the code cannot drift (the rule `toolkit-roadmap.md` §Testing.4 already
+  and the code cannot drift (the rule `roadmap/toolkit.md` §Testing.4 already
   states).
 
 ---
@@ -1449,7 +1449,7 @@ Definition of done per crate — same four lines as `toolkit-roadmap.md`, plus o
   should not host two.
 - **A second async runtime.** `tokio` never enters the graph. If a backend
   *forces* an executor (zbus already does), it stays inside that crate's thread,
-  as `toolkit-roadmap.md` §0.2 establishes.
+  as `roadmap/toolkit.md` §0.2 establishes.
 - **Message catalogs at compile time** (`t!("key")` with codegen). Attractive
   later; it bakes locale into the binary and blocks a runtime locale switch,
   which is exactly what §2.9 must support.

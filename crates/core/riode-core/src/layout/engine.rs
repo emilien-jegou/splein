@@ -58,6 +58,10 @@ fn place_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRect) {
         // derive from this box. O(1) epoch bump, not a walk.
         arena.get_mut(child).resolved_rect = rect;
         arena.bump_tx_frame();
+        // The move is only knowable here, before the old origin is gone: hand
+        // it to the builtin FLIP, which seeds the offset the box is drawn at
+        // while layout catches up (`roadmap/animation-triggers.md`).
+        arena.seed_layout_offset(child, prev.x - rect.x, prev.y - rect.y);
     }
 }
 

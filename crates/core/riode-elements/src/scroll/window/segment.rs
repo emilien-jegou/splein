@@ -67,12 +67,12 @@ fn place(slot: Slot, build: &impl Fn(usize, usize) -> Element) -> Element {
     let element = match (slot.x, slot.w) {
         // Two axes: the slot is the column's width, positioned in content space.
         (Some(x), Some(w)) => view! {
-            <g key={key.clone()} absolute=true ml={x as f32} mt={ty} w={w} h={slot.h} clip>{child}</g>
+            <g key={key.clone()} absolute=true ml={x as f32} mt=ty w=w h={slot.h} clip>{child}</g>
         }
         .into_element(),
         // One axis: the row fills the viewport's width.
         _ => view! {
-            <g key={key.clone()} absolute=true mt={ty} w={Size::Percent(1.0)} h={slot.h}>{child}</g>
+            <g key={key.clone()} absolute=true mt=ty w={Size::Percent(1.0)} h={slot.h}>{child}</g>
         }
         .into_element(),
     };

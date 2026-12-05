@@ -88,12 +88,32 @@ println!("{}", total); // "$98.00"
 
 ## 2. Disallow Long Argument Chains
 
-❌ **NEVER: have a function taking 5 or more arguments**
+❌ **NEVER: have a public function taking more than three unnamed arguments**
 ```rust
-deep_function_call(arg1, arg2, arg3, arg4, arg5, arg6)
+deep_function_call(arg1, arg2, arg3, arg4)
+let track = use_gated_transition(spring, None, vec![(hovered, lift)], 0.0);   // what is `None`?
 ```
 
-✅ **ALWAYS: use the `bon` builder pattern on a structure or method for functions with 5+ arguments**
+Three is the limit because it is where a call site stops being readable without the signature open
+beside it. Past three, the argument is not a parameter — it is an undocumented convention.
+
+❌ **NEVER: take an unnamed `bool`, `Option` or slice whose meaning is not in the type**
+```rust
+scope.set(trap = true, restore = false, autofocus = true, opaque = false);   // four silent flags
+row.absolute(true);                                                          // true means what?
+```
+A `bool` at a call site is a comment nobody wrote, and `None` means something different in every slot.
+Where a flag is unavoidable, spell it as the value it is (`Position::Absolute`, `Sizing::Fill`), and
+where it is a builder setting, make it a marker method (`.trap()`, `.once()`).
+
+✅ **ALWAYS: a chain off the returned value beats a longer argument list**
+```rust
+let shown = use_viewport_progress(&r).map(|v| v >= 0.3).once();   // not use_viewport_progress(&r, 0.3, true)
+```
+
+✅ **ALWAYS: use the `bon` builder pattern on a structure or method for anything past three
+unnamed arguments, or for any call that would otherwise carry a bare flag.** A `#[component]` fn
+gets its builder generated (`{Component}PropsBuilder`, one setter per field); elsewhere it is `bon`.
 ```rust
 use bon::builder;
 
@@ -181,3 +201,27 @@ impl_id!(OutputId);
 impl_id!(SeatId);
 ```
 
+---
+
+## 4. Writing a `view!` attribute
+
+A prop value is written **bare**, and exactly two shapes keep their braces:
+
+```rust
+<col gap=8 p=24 text:fs=14>                     // ✅ a literal, a path, a call
+<g w={ if wide { 320.0 } else { 180.0 } } />    // ✅ a block needs braces
+<g x={Point { a: 1.0 }} />                      // ✅ a struct literal needs them too
+<col gap={8} p={24}>                            // ❌ the braces say nothing
+```
+
+`={8}` and `=8` are the same tokens (`strip_braces`), so nothing breaks — the
+rule is held by this file and by `riode-lint`'s `redundant-braces` rule. A
+struct literal is the shape the compiler *refuses* bare: an eager brace is
+allowed in a value, which is how `fill=tone {..paint}` reads as the struct
+literal `tone { ..paint }` and loses the attribute after it, so
+`refuse_unbraced_struct_literal` errors and names `x={Foo { a: 1 }}`.
+
+The one hyphenated name is the event namespace: `on:pointer-down`, never
+`on:pointer_down`. An event name is not a Rust name, and the platform vocabulary
+is hyphenated. Every other prop stays `snake_case`, so a prop whose value is Rust
+reads as Rust on both sides of the `=`.

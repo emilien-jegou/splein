@@ -40,7 +40,7 @@ pub(crate) fn text_child(content: &str) -> TokenStream2 {
         args.push(quote! { (&#ident).fmt_read() });
     }
     quote! {
-        ::riode::reactive::fmt::use_format_computed(move || {
+        ::riode::computed!(move || {
             use ::riode::reactive::fmt::FmtRead as _;
             ::std::format!(#literal, #(#args),*)
         })

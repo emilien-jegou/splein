@@ -28,6 +28,7 @@ mod portal_ref_tests {
             enter: None,
             exit: None,
             layout_id: None,
+            layout_motion: None,
             isolate_children: false,
             reserve: false,
             disabled: false,

@@ -105,19 +105,19 @@ pub fn Page() -> impl IntoElement {
     let plan = slots();
 
     view! {
-        <g w="fill" h="fill" fill={BG}>
+        <g w="fill" h="fill" fill=BG>
             // The backdrop: three large discs crossing the window on different periods. They are
             // what a card's snapshot contains, so the colour under a card changes every frame and
             // every capture is a fresh one.
             <g absolute x={sweep(300.0, 1.0, 0.0).map(|dx| 140.0 + dx)}
                y={sweep(210.0, 1.3, 1.1).map(|dy| 260.0 + dy)}
-               w={ORB} h={ORB} rounded={ORB / 2.0} fill={0xFF8C00} />
+               w=ORB h=ORB rounded={ORB / 2.0} fill={0xFF8C00} />
             <g absolute x={sweep(320.0, 0.8, 2.2).map(|dx| 460.0 + dx)}
                y={sweep(240.0, 1.1, 0.4).map(|dy| 140.0 + dy)}
-               w={ORB} h={ORB} rounded={ORB / 2.0} fill={0x2FB6C9} />
+               w=ORB h=ORB rounded={ORB / 2.0} fill={0x2FB6C9} />
             <g absolute x={sweep(280.0, 1.4, 3.4).map(|dx| 240.0 + dx)}
                y={sweep(200.0, 0.9, 2.8).map(|dy| 440.0 + dy)}
-               w={ORB} h={ORB} rounded={ORB / 2.0} fill={0xC93FA0} />
+               w=ORB h=ORB rounded={ORB / 2.0} fill={0xC93FA0} />
 
             <for (_index, slot) in plan key={.title.clone()}>
                 // An absolute child is placed by its *margin* against the parent's box
@@ -126,9 +126,9 @@ pub fn Page() -> impl IntoElement {
                 <col absolute ml={slot.x} mt={slot.y} w={slot.w} h={slot.h}
                    glass={{ backend: Baseline, angle: -45, sheen: 0.8, refraction: 60,
                             depth: 48, dispersion: 60, frost: 20, splay: 40 }}
-                   p={14.0} gap={4.0}>
-                    <text fs={13.0} fw={700} color={INK}>{slot.title}</text>
-                    <text fs={10.0} color={INK}>{slot.subtitle}</text>
+                   p=14.0 gap=4.0>
+                    <text fs=13.0 fw=700 color=INK>{slot.title}</text>
+                    <text fs=10.0 color=INK>{slot.subtitle}</text>
                 </col>
             </for>
         </g>

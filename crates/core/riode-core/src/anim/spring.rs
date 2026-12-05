@@ -1,5 +1,8 @@
 // Single responsibility: Spring parameters and the stateful simulation that settles them.
 
+use super::transition::Transition;
+use super::imports::{Animated, Readable, Signal};
+
 /// Longest frame delta simulated, so a stalled frame cannot teleport a spring.
 pub(super) const MAX_DELTA_SECS: f32 = 0.1;
 /// Radians of oscillation per substep, well inside the integrator's stability bound of 2.
@@ -63,6 +66,30 @@ impl Spring {
             mass,
             velocity: 0.0,
         }
+    }
+
+    /// This spring as a transition — the one conversion every animation verb below goes
+    /// through, so "a spring is a transition" is stated once rather than per method.
+    pub fn transition(self) -> Transition {
+        Transition::spring(self)
+    }
+
+    /// Drives `target` with this spring and **claims no hook slot** — see
+    /// [`Transition::drive`].
+    pub fn drive(self, target: impl Readable<f32> + 'static) -> Signal<f32> {
+        self.transition().drive(target)
+    }
+
+    /// The spring hook: drives `target` and recalls its cell across rebuilds — see
+    /// [`Transition::bind`]. `Spring::snappy().bind(y)` is what `use_spring(y)` was.
+    pub fn bind(self, target: impl Readable<f32> + 'static) -> Signal<f32> {
+        self.transition().bind(target)
+    }
+
+    /// A value you write whose writes settle on this spring — `Spring::snappy().animate(0.0)`,
+    /// the spelling `use_spring(0.0)` used to be.
+    pub fn animate(self, initial: f32) -> Animated {
+        self.transition().animate(initial)
     }
 
     /// Returns a copy launching with the given velocity, for gesture handoff.
@@ -151,8 +178,12 @@ impl SpringState {
 }
 
 impl Spring {
-    /// Parses a preset (`snappy` (default), `bouncy`, `smooth`) or explicit
-    /// `stiffness damping [mass]`, e.g. `"400 34"` / `"400 34 1"`.
+    /// Parses the spring vocabulary — `snappy` (the default), `bouncy`,
+    /// `smooth`, `stiffness damping [mass]`, and the design pair
+    /// `bounce=…:duration=…`. Case-insensitive.
+    ///
+    /// The vocabulary lives in `riode_grammar::transition::spring`, the same
+    /// parser `transition!("spring:…")` runs at expansion.
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_lowercase().as_str() {
             "" | "default" | "snappy" => Some(Self::snappy()),

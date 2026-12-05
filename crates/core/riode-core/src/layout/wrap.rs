@@ -63,6 +63,7 @@ fn place_wrapped_child(arena: &mut TreeArena, child: NodeId, rect: ResolvedRect)
     if previous != rect {
         arena.get_mut(child).resolved_rect = rect;
         arena.bump_tx_frame();
+        arena.seed_layout_offset(child, previous.x - rect.x, previous.y - rect.y);
     }
 }
 

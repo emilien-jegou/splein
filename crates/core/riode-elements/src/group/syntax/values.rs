@@ -9,6 +9,22 @@ crate::__riode_define_literal_prop!(
 // `gap` takes one value or a main/cross pair, which the px grammar cannot express.
 crate::__riode_define_literal_prop!(gap, __riode_group_gap_prop, gap { gap, });
 
+// `exit="opacity 0 y -20"` and `enter="…"` read one grammar between them. The
+// literal is checked while compiling and then handed on unchanged: a phase's
+// transition is the element's own `transition=`, which does not exist until the
+// element is built, so there is nothing to lower here — only to refuse early.
+crate::__riode_define_literal_prop!(exit, __riode_group_exit_prop, phases { "exit", });
+crate::__riode_define_literal_prop!(enter, __riode_group_enter_prop, phases { "enter", });
+
+// `transition="spring:snappy"` is checked while compiling, through the same
+// grammar crate `transition!` uses. The prop stays `BUILTIN` as well, so a
+// non-literal value (`transition=t`) still lowers through the setter.
+crate::__riode_define_literal_prop!(
+    transition,
+    __riode_group_transition_prop,
+    transition { "transition", }
+);
+
 px_props!(
     x => __riode_group_x_prop: "x",
     y => __riode_group_y_prop: "y",

@@ -49,6 +49,10 @@ pub struct GroupDef {
     pub enter: Option<crate::dsl::presence::ExitDeclaration>,
     /// The shared-element identity (§5.2).
     pub layout_id: Option<String>,
+    /// Whether a relayout of this box glides into place. `None` — the default —
+    /// keeps the box's own default (it glides); `layout_motion="none"` states
+    /// the opt-out.
+    pub layout_motion: Option<bool>,
     /// Children compile as their own chunks (the virtual-list split).
     pub isolate_children: bool,
     /// Measured with the flow while placed by anchor (`position="absolute reserve"`).
@@ -143,6 +147,9 @@ impl GroupDef {
         node.style.exit = self.exit.clone();
         node.style.enter = self.enter.clone();
         node.style.layout_id = self.layout_id.clone();
+        if let Some(motion) = self.layout_motion {
+            node.style.layout_motion = motion;
+        }
         node.style.paint = self.paint.clone();
         self.core.apply_to_node(node);
         // A `clamp(...)` bound is the more specific of the two statements, so it lands last:
@@ -413,6 +420,7 @@ mod tests {
                 exit: None,
             enter: None,
             layout_id: None,
+            layout_motion: None,
                 core: Default::default(),
                 providers: Vec::new(),
                 width: None,
@@ -496,6 +504,7 @@ mod tests {
                 exit: None,
             enter: None,
             layout_id: None,
+            layout_motion: None,
                 core: Default::default(),
                 providers: Vec::new(),
                 width: None,
@@ -570,6 +579,7 @@ mod tests {
                 exit: None,
             enter: None,
             layout_id: None,
+            layout_motion: None,
                 core: Default::default(),
                 providers: Vec::new(),
                 width: None,

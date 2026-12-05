@@ -69,11 +69,11 @@ pub(crate) fn scroll_viewport_group(
     let click = Rc::clone(&bindings);
     let viewport = view! {
         <scroll
-            axis={axis}
-            w={width}
-            h={height}
-            overscroll={overscroll}
-            bind_ref={viewport_ref}
+            axis=axis
+            w=width
+            h=height
+            overscroll=overscroll
+            bind_ref=viewport_ref
             on_pointer_enter={move |_: &HoverInfo| hover_enter.hovered.set(true)}
             on_pointer_move={move |_: &PointerEvent| hover_move.hovered.set(true)}
             on_pointer_leave={move |_: &HoverInfo| leave.hovered.set(false)}

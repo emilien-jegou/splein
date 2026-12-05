@@ -149,35 +149,36 @@ impl Ease {
 }
 
 impl Ease {
-    /// Parses `linear`, `in-cubic`/`ease-in`, `out-cubic`/`ease-out` (default),
-    /// `in-out-cubic`/`ease-in-out`, `out-quint`, `in-out-quint`, `out-expo`.
-    /// Case-insensitive; underscores and PascalCase accepted too.
+    /// Parses the curve vocabulary — `linear`, `in-cubic`/`ease-in`,
+    /// `out-cubic`/`ease-out` (the default), `in-out-cubic`/`ease-in-out`,
+    /// `out-quint`, `in-out-quint`, `out-expo`, and `cubic-bezier(x1, y1, x2, y2)`.
+    /// Case-insensitive; underscores read as hyphens.
+    ///
+    /// The vocabulary lives in `riode_grammar::transition::Ease` and is shared
+    /// with the `transition!` macro, so a curve a `view!` attribute accepts is a
+    /// curve this function accepts — the drift between those two paths is what
+    /// `roadmap/grammars.md` exists to end.
     pub fn parse(s: &str) -> Option<Self> {
-        match s.trim().to_lowercase().replace('_', "-").as_str() {
-            "linear" => Some(Self::Linear),
-            "in-cubic" | "ease-in" | "incubic" | "in" => Some(Self::InCubic),
-            "out-cubic" | "ease-out" | "outcubic" | "out" | "" => Some(Self::OutCubic),
-            "in-out-cubic" | "ease-in-out" | "inoutcubic" | "in-out" => Some(Self::InOutCubic),
-            "out-quint" | "outquint" => Some(Self::OutQuint),
-            "in-out-quint" | "inoutquint" => Some(Self::InOutQuint),
-            "out-expo" | "outexpo" | "expo" => Some(Self::OutExpo),
-            other => Self::parse_curve(other),
-        }
+        riode_grammar::transition::Ease::parse(s).map(Self::from)
     }
+}
 
-    /// Parses `cubic-bezier(x1, y1, x2, y2)` — four comma-separated numbers
-    /// in parentheses. `x` is clamped to `[0, 1]` as the spec requires; `y`
-    /// is free.
-    fn parse_curve(s: &str) -> Option<Self> {
-        let rest = s.strip_prefix("cubic-bezier(")?.strip_suffix(')')?;
-        let mut nums = rest.split(',');
-        let (x1, y1, x2, y2) = (
-            nums.next()?.trim().parse().ok()?,
-            nums.next()?.trim().parse().ok()?,
-            nums.next()?.trim().parse().ok()?,
-            nums.next()?.trim().parse().ok()?,
-        );
-        nums.next().is_none().then(|| Self::curve(x1, y1, x2, y2))
+/// Renders a parsed curve. The custom one goes through [`Ease::curve`] so the
+/// `x ∈ [0, 1]` clamp stays the value's contract: the grammar reports what the
+/// author wrote, the type decides what that is allowed to mean.
+impl From<riode_grammar::transition::Ease> for Ease {
+    fn from(ease: riode_grammar::transition::Ease) -> Self {
+        use riode_grammar::transition::Ease as Parsed;
+        match ease {
+            Parsed::Linear => Self::Linear,
+            Parsed::InCubic => Self::InCubic,
+            Parsed::OutCubic => Self::OutCubic,
+            Parsed::InOutCubic => Self::InOutCubic,
+            Parsed::OutQuint => Self::OutQuint,
+            Parsed::InOutQuint => Self::InOutQuint,
+            Parsed::OutExpo => Self::OutExpo,
+            Parsed::Curve { x1, y1, x2, y2 } => Self::curve(x1, y1, x2, y2),
+        }
     }
 }
 

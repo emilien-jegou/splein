@@ -183,55 +183,61 @@ pub struct ExitDeclaration {
 }
 
 impl ExitDeclaration {
-    /// Parses the phase grammar: whitespace-separated `name value` pairs —
-    /// `opacity 0`, `y -20` — plus the timing words `ease <secs> <name?>`
-    /// and `stagger <secs>`.
+    /// Parses the phase grammar — one implementation, in `riode-grammar`.
+    ///
+    /// The two consumers are this function and the proc macro that expands
+    /// `exit="…"`/`enter="…"`: same parser, same vocabulary, so a declaration
+    /// that compiles cannot fail here. The parameter is the element's own
+    /// `transition=`, which is why this stays a run-time call — the phase
+    /// transition is a fact of the element, not of the string.
+    ///
+    /// A failure answers `None` (the node does nothing) and says so once per
+    /// process: silence was the old failure mode, and a declaration that is
+    /// simply ignored is the hardest kind of bug to see.
     pub fn parse(s: &str, transition: Transition) -> Option<Self> {
-        let mut targets = ExitTargets::default();
-        let mut stagger = None;
-        let mut phase_transition = transition;
-        let mut words = s.split_whitespace();
-        while let Some(name) = words.next() {
-            match name {
-                "ease" => {
-                    let secs: f32 = words.next()?.parse().ok()?;
-                    let curve = match words.next() {
-                        None => Ease::Linear,
-                        Some("out") => Ease::OutCubic,
-                        Some("in") => Ease::InCubic,
-                        Some("inout") => Ease::InOutCubic,
-                        Some("linear") => Ease::Linear,
-                        Some(_) => return None,
-                    };
-                    phase_transition = Transition::ease(secs.max(f32::EPSILON), curve);
-                }
-                "stagger" => {
-                    let secs: f32 = words.next()?.parse().ok()?;
-                    if secs < 0.0 {
-                        return None;
-                    }
-                    stagger = Some(secs);
-                }
-                _ => {
-                    let value: f32 = words.next()?.parse().ok()?;
-                    match name {
-                        "opacity" => targets.opacity = Some(value.clamp(0.0, 1.0)),
-                        "x" => targets.x = Some(value),
-                        "y" => targets.y = Some(value),
-                        _ => return None,
-                    }
-                }
+        match riode_grammar::phases::parse(s) {
+            Ok(spec) => Some(Self::from_spec(&spec, transition)),
+            Err(error) => {
+                warn_invalid(s, &error);
+                None
             }
         }
-        if targets == ExitTargets::default() {
-            return None;
-        }
-        Some(Self {
-            transition: phase_transition,
-            targets,
-            stagger,
-        })
     }
+
+    /// The declaration a parsed [`Spec`](riode_grammar::phases::Spec) means,
+    /// with the element's transition as the phase's own.
+    ///
+    /// `ease <secs> [curve]` overrides it; nothing else touches the timing.
+    fn from_spec(spec: &riode_grammar::phases::Spec, transition: Transition) -> Self {
+        let transition = match spec.ease {
+            Some((seconds, curve)) => Transition::ease(seconds, Ease::from(curve.ease())),
+            None => transition,
+        };
+        Self {
+            transition,
+            targets: ExitTargets {
+                opacity: spec.targets.opacity,
+                x: spec.targets.x,
+                y: spec.targets.y,
+            },
+            stagger: spec.stagger,
+        }
+    }
+}
+
+/// Says once that a phase declaration was refused, naming the offset.
+///
+/// Once per process, not once per build: `build_into` runs on every rebuild, and
+/// a repeated warning is a warning nobody reads.
+fn warn_invalid(declaration: &str, error: &riode_grammar::Error) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if SAID.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    tracing::warn!(
+        "riode: `{declaration}` is not a phase declaration: {error} — the node will not animate"
+    );
 }
 
 /// One segment of a running exit: a timed glide from the value the node sat

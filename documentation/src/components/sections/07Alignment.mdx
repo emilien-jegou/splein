@@ -60,4 +60,23 @@ let the content be smaller than the box.
 The one that bites: **`place` is a prop, not a shorthand grammar** — it takes the
 single-child placement spellings, and it wins over the individual axes when both are
 written.
+
+## The words as values
+
+A one-word vocabulary does not earn a macro: `cursor!("grab")` for
+`CursorIcon::Grab` would add a name and remove nothing, so those props are spelled
+as the value they are, and a component takes the same value a view would:
+
+```rust
+let hand: CursorIcon = CursorIcon::Grab;
+let column: ScrollAxis = ScrollAxis::Vertical;
+let centered: Alignment = Alignment::Center;
+let wide: Size = sizing!("50%");        // a unit grammar: worth a macro
+```
+
+`sizing!` is the exception in this family because a size is a *unit* grammar, not a
+word — it reads the whole `w`/`h` vocabulary: `fill` (`stretch`), `fit`, `fold`
+(`fill-min`), a pixel value, a percentage, and the viewport units `vw`, `vh`,
+`vmin`, `vmax`. The literal grammar and `Size::from` accept the same list, so
+`w="100vw"` compiles and resolves against the window at layout time.
 </SectionShell>

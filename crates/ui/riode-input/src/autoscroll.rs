@@ -6,7 +6,7 @@
 //! pointer is (`Engine::pointer_position`) and which scrollers exist (`ScrollHandle`) — and one
 //! policy that belongs to the client: how fast, and which scroller.
 //!
-//! The policy is §15.9 of `ui-ux-roadmap.md`: **saturation, not a ramp**, and it hands over a
+//! The policy is **saturation, not a ramp**, and it hands over a
 //! *velocity* rather than a per-frame step, so the scroller's own motion object owns the smoothing.
 //! Deliberately engine-free — the caller passes the pointer, the handles and a frame duration, so the
 //! whole policy is testable with no window, no clock and no layout pass. The engine re-extending the

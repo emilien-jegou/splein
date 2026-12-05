@@ -38,7 +38,7 @@ impl ClipAxes {
         self.x && self.y
     }
 
-    /// The same value with one axis set. `clip_x={on}` is this, and so is `clip` (both axes).
+    /// The same value with one axis set. `clip_x=on` is this, and so is `clip` (both axes).
     pub fn with_axis(mut self, horizontal: bool, on: bool) -> Self {
         if horizontal {
             self.x = on;

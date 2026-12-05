@@ -1,0 +1,32 @@
+// Responsibility: The text layer of the build-time grammars — each grammar parsed once into a
+// `Spec` that a proc macro renders as tokens and core renders as a value.
+
+//! The one implementation of every grammar both a `view!` attribute and a Rust
+//! call site need.
+//!
+//! A grammar is written once, here, and has two consumers:
+//!
+//! - `riode-elements-macros` renders a [`Spec`] as tokens during expansion, so
+//!   `transition!("spring:bouncy")` is checked while the caller compiles.
+//! - `riode-core` renders the same [`Spec`] as a value, so
+//!   `Transition::from_str("spring:bouncy")` is the same answer for data that
+//!   only exists at run time.
+//!
+//! Neither consumer can own the parser: core cannot emit tokens (it does not
+//! link `syn`), and the macro crate cannot depend on core. This crate names no
+//! type of either, which is what keeps the dependency graph acyclic.
+//!
+//! The kit is [`text`]: tokens with their byte offsets, numbers, durations,
+//! `key=value` pairs, comma lists and keyword normalization. A grammar adds its
+//! vocabulary and its resolution rules; it never re-does the splitting.
+//!
+//! [`Spec`]: transition::Spec
+
+pub mod drag;
+pub mod error;
+pub mod gap;
+pub mod phases;
+pub mod text;
+pub mod transition;
+
+pub use error::{Error, Result};

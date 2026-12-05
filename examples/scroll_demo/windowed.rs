@@ -40,7 +40,7 @@ pub fn VirtualList(
         let cell = cell.clone();
         move |row, _col| (cell.0)(row, 0)
     });
-    view! { <g w="fill" h={height} /> }.child_segments(vec![cells])
+    view! { <g w="fill" h=height /> }.child_segments(vec![cells])
 }
 
 /// The two-axis virtual sheet: rows and columns windowed independently, so the columns are never
@@ -63,5 +63,5 @@ pub fn VirtualTable(
     );
     let (height, width) = (window.height(), window.width());
     let cells = window.segment(move |row, col| (cell.0)(row, col));
-    view! { <g w={width} h={height} /> }.child_segments(vec![cells])
+    view! { <g w=width h=height /> }.child_segments(vec![cells])
 }

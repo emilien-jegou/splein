@@ -2,7 +2,7 @@
 
 A parity list with a proposal per row: what the web has, what Riode does instead
 today, and the spelling it should get. Sequencing and rationale live in
-`dsl-plan.md`; behaviour today lives in `.agents/dsl.md`.
+`roadmap/dsl.md`; behaviour today lives in `.agents/dsl.md`.
 
 Status: **absent** = no API · **partial** = an API covers part of it · **different**
 = deliberate model change, listed so nobody "fixes" it.
@@ -117,9 +117,9 @@ Status: **absent** = no API · **partial** = an API covers part of it · **diffe
 | `srcset`, DPI variants | absent | pick one asset, scale with `w`/`h` | a `srcset` list keyed on scale factor |
 | Animated images | absent | first frame as a still | frame ticker + atlas |
 | `alt` / accessible names | absent | — | covered by accessibility work (§8) |
-| SVG as live vector, per-path recolour | absent | `<svg>` is build-time pixels | not planned: paint here is SDF-shaped, so a live vector would be a second geometry pipeline (`dsl-plan.md` §4.6). `tint=` below covers the icon case |
-| Inline SVG markup | absent | `<svg>` is an `<img>` alias, so `<svg><path …/></svg>` does not compile — the icon must be a file | author the markup inline: `dsl-plan.md` T4.1 (raw-text children + build-time raster). Per-path recolour stays absent; `currentColor` has no inheritance to resolve against |
-| Icon tinting | absent | the image shader's vertex-colour slot is already `s.rgb * tint.rgb, s.a * tint.a`, but `DrawImage` carries no colour | `tint={color}` on `<img>`/`<svg>`: `dsl-plan.md` T1.6 |
+| SVG as live vector, per-path recolour | absent | `<svg>` is build-time pixels | not planned: paint here is SDF-shaped, so a live vector would be a second geometry pipeline (`roadmap/dsl.md` §4.6). `tint=` below covers the icon case |
+| Inline SVG markup | absent | `<svg>` is an `<img>` alias, so `<svg><path …/></svg>` does not compile — the icon must be a file | author the markup inline: `roadmap/dsl.md` T4.1 (raw-text children + build-time raster). Per-path recolour stays absent; `currentColor` has no inheritance to resolve against |
+| Icon tinting | absent | the image shader's vertex-colour slot is already `s.rgb * tint.rgb, s.a * tint.a`, but `DrawImage` carries no colour | `tint={color}` on `<img>`/`<svg>`: `roadmap/dsl.md` T1.6 |
 | Rounded/clipped images | absent | clip a parent `<g>` | T1.7 in the plan: `shape` + `clip` on leaves |
 | `<video>`, `<audio>`, `<canvas>` | absent | the `Primitive` + `tag::build()` contract is the door | `video` is the natural next leaf; `canvas` is a paint escape hatch |
 
@@ -178,4 +178,4 @@ These are not missing features; the current code does something surprising.
 No margin collapsing; `fill` splitting equally; main/cross naming
 (`align_h`/`align_v`); `x`/`y` as translate; absolute against the direct parent;
 margins as insets; `fit` by default; nothing clipping. Each is coherent once the
-model is known — see `.agents/dsl.md` §3–§4, and `dsl-plan.md` §2 for why they stay.
+model is known — see `.agents/dsl.md` §3–§4, and `roadmap/dsl.md` §2 for why they stay.

@@ -3,6 +3,10 @@
 //! After [`crate::layout`] places boxes, each frame funnels through three passes, in this
 //! order — the order is load-bearing, each pass consumes the previous one's output:
 //!
+//! 0. **Layout motion** ([`run_layout_motion`](layout_motion::run_layout_motion)): decay the
+//!    per-box offset a moved box is drawn at — the builtin FLIP. It sits between layout and
+//!    damage because the offset is measured against the boxes layout just produced, and the
+//!    damage pass below has to cover where a box is *drawn*, not where its slot is.
 //! 1. **Damage** ([`DamagePlan::compute`](damage::DamagePlan::compute)): which screen regions
 //!    against last frame's committed bounds. New paint is clipped to the active clip;
 //!    old bounds stay unclipped so vacated pixels always clear. On resize, the preserved
@@ -43,8 +47,23 @@
 //!   box is not broken — the other 4 are chunk push/pop framing, deliberately excluded.
 //!   still reaches the viewport is a bug the culler specifically refuses to have.
 
+/// Outside dependencies, gathered for the pass modules beside this one — the
+/// module-boundary rule: a pass reaches its crate-level imports through here,
+/// never through `crate::` from inside the folder.
+mod imports {
+    pub(super) use crate::anim::config::layout_spring;
+    pub(super) use crate::anim::track::ScalarTrack;
+    pub(super) use crate::foundation::Point;
+    pub(super) use crate::tree::{DirtyFlags, TreeArena};
+}
+
 pub mod compile;
 pub mod damage;
+pub mod layout_motion;
+
+#[path = "layout_motion_tests.rs"]
+mod layout_motion_tests;
 
 pub use compile::{compile_scene_instrumented, CompileResult};
 pub use damage::{DamageOptions, DamagePlan};
+pub use layout_motion::{run_layout_motion, LayoutOffset};

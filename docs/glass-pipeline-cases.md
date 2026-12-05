@@ -161,3 +161,21 @@ AGENTS.md: code-derived motion theories burn sessions):
   transparent).
 - Plugin reload: `nu scripts/toolbox.nu load-plugin` — **restart the
   demo afterwards** (unload invalidates its item bindings).
+
+## What the Hyprland stage stack has been verified against
+
+The `riode-item-v1` shader channel is complete and gated, and it is worth writing down *what* the
+gates cover, because the last one is not a test:
+
+| Claim | Verified by |
+| :-- | :-- |
+| Protocol v4's `set_stage`/`clear_stages` match the server protocol | the protocol-sync gate (`protocols/riode-item-v1.xml` against `item-helper/riode-item-v1-server-protocol.h`) |
+| One lane definition, not two | `ElementGeoFrame::lanes()`, with the lane-defaults gate |
+| The plugin builds, links and reflects the engine's layout | the plugin's own build gate + `ShaderGlue`'s derived vertex stage |
+| The derived vertex stage is a valid GLSL link | `glslangValidator -l --validate-io` against the generated source |
+| One stage per fusion group, composite chain only | `crates/platforms/riode-platform-wayland/src/stage.rs`, with its producer test |
+
+What none of those cover is the composite itself: whether Hyprland draws the stack over its capture
+correctly on a real session. That needs a compositing session with the plugin loaded, which no
+headless gate can stand in for — it is a job for the next time the plugin is loaded, not a task.
+

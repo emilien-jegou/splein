@@ -160,6 +160,7 @@ group_props_methods! {
         transition : riode_core::anim::Transition => |b: GroupElement, v| b.transition(v);
         exit : String => |b: GroupElement, v| b.exit(v);
         layout_id : String => |b: GroupElement, v| b.layout_id(v);
+        layout_motion : String => |b: GroupElement, v| b.layout_motion(v);
         enter : String => |b: GroupElement, v| b.enter(v);
         key : Key => |b: GroupElement, v| b.key(v);
         bind_ref : ElementRef => |b: GroupElement, v| b.bind_ref(v);

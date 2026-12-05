@@ -19,7 +19,7 @@ pub(crate) struct ForNode {
 pub(crate) enum ForKey {
     /// Omitted key= (warns if not a range)
     Default,
-    /// Explicit positional index: `key=_` or `key={_}` (never warns)
+    /// Explicit positional index: `key=_` or `key=_` (never warns)
     Index,
     DotChain(TokenStream2),
     Closure(syn::Expr),
@@ -76,7 +76,7 @@ pub(crate) fn extract(tokens: TokenStream2, out_nodes: &mut Vec<ForNode>) -> Tok
     out.into_iter().collect()
 }
 
-/// Parses header tokens `<for PAT in ITEMS [key={KEY}]>`.
+/// Parses header tokens `<for PAT in ITEMS [key=KEY]>`.
 fn parse_header(
     header: &[proc_macro2::TokenTree],
 ) -> syn::Result<(Option<syn::Ident>, syn::Ident, syn::Expr, ForKey)> {
@@ -206,7 +206,7 @@ fn parse_key(val_ts: TokenStream2) -> syn::Result<ForKey> {
     let inner = flow_util::unbrace(&val_ts);
     let itoks: Vec<proc_macro2::TokenTree> = inner.clone().into_iter().collect();
 
-    // Explicit index opt-in: `key={_}`
+    // Explicit index opt-in: `key=_`
     if itoks.len() == 1 {
         if let Some(proc_macro2::TokenTree::Ident(id)) = itoks.first() {
             if id == "_" {

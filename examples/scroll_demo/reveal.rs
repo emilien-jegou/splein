@@ -20,10 +20,10 @@ fn RevealSlot(index: usize, handle: ScrollHandle, input: Rc<InputController>) ->
     let bg = if index.is_multiple_of(2) { 0xEDEFF3 } else { 0xE2E5EC };
     let row: Element = if index.is_multiple_of(4) {
         view! {
-            <row w="fill" h={SCROLL_VIEW_ROW_HEIGHT} fill={bg} items="center">
-                <Focusable input={input} name={STOPS[index / 4]} scrollers={vec![handle]}>
-                    <row w="fill" h={SCROLL_VIEW_ROW_HEIGHT - 8.0} fill={SURFACE} items="center">
-                        <text fs=14 color={INK}>
+            <row w="fill" h=SCROLL_VIEW_ROW_HEIGHT fill=bg items="center">
+                <Focusable input=input name={STOPS[index / 4]} scrollers={vec![handle]}>
+                    <row w="fill" h={SCROLL_VIEW_ROW_HEIGHT - 8.0} fill=SURFACE items="center">
+                        <text fs=14 color=INK>
                             {format!("stop {} — Tab reached row {index:02}", index / 4 + 1)}
                         </text>
                     </row>
@@ -33,8 +33,8 @@ fn RevealSlot(index: usize, handle: ScrollHandle, input: Rc<InputController>) ->
         .into_element()
     } else {
         view! {
-            <g w="fill" h={SCROLL_VIEW_ROW_HEIGHT} fill={bg}>
-                <text fs=14 color={INK}>
+            <g w="fill" h=SCROLL_VIEW_ROW_HEIGHT fill=bg>
+                <text fs=14 color=INK>
                     {format!("row {index:02} — pack my box with five dozen liquor jugs")}
                 </text>
             </g>
@@ -49,7 +49,7 @@ fn RevealContent(handle: ScrollHandle, input: Rc<InputController>) -> impl IntoE
     view! {
         <col w="fill" h={SCROLL_VIEW_ROW_COUNT as f32 * SCROLL_VIEW_ROW_HEIGHT}>
             <for i in 0..SCROLL_VIEW_ROW_COUNT>
-                <RevealSlot index={i} handle={handle.clone()} input={input.clone()} />
+                <RevealSlot index=i handle={handle.clone()} input={input.clone()} />
             </for>
         </col>
     }
@@ -66,7 +66,7 @@ pub fn RevealRow(
     view! {
         <row w="fill" h=110 place="center" gap=16>
             <row w=96 h="fill" place="center">
-                <Eyebrow label={label} />
+                <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip>
                 <ScrollView
@@ -75,7 +75,7 @@ pub fn RevealRow(
                     handle={handle.clone()}
                     thumb_fill={thumb_ink()}
                 >
-                    <RevealContent handle={handle} input={input} />
+                    <RevealContent handle=handle input=input />
                 </ScrollView>
             </g>
         </row>

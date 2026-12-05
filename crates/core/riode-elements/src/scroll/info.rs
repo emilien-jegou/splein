@@ -30,7 +30,7 @@ pub struct ScrollInfo {
 /// The offset signal is consumed, not created: pass the handle's
 /// `offset`/`max` or the `scroll_offset_y` binding the content child carries.
 /// The hook recalls across rebuilds so the direction watch is armed once.
-pub fn use_scroll_info(offset: Signal<f32>, max: impl Readable<f32> + 'static) -> ScrollInfo {
+pub(crate) fn use_scroll_info(offset: Signal<f32>, max: impl Readable<f32> + 'static) -> ScrollInfo {
     let Some(scope) = current_scope() else {
         no_scope()
     };
@@ -76,3 +76,19 @@ pub fn use_scroll_info(offset: Signal<f32>, max: impl Readable<f32> + 'static) -
 #[cfg(test)]
 #[path = "info_tests.rs"]
 mod info_tests;
+
+/// `.scroll_info(max)` on an offset signal — [`use_scroll_info`] with the offset as the receiver.
+///
+/// The offset is what the reader has ("how far this axis has moved"), and the max is what it needs
+/// saying about it, so the offset is the subject: `offset.scroll_info(content_h)`. Direction and
+/// progress are fields of what comes back.
+pub trait ScrollInfoExt {
+    /// Wraps this offset (and its max) in a [`ScrollInfo`].
+    fn scroll_info(&self, max: impl Readable<f32> + 'static) -> ScrollInfo;
+}
+
+impl ScrollInfoExt for Signal<f32> {
+    fn scroll_info(&self, max: impl Readable<f32> + 'static) -> ScrollInfo {
+        use_scroll_info(*self, max)
+    }
+}

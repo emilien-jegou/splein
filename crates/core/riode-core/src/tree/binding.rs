@@ -169,7 +169,7 @@ impl NodeBindings {
     /// Writes the dynamic size bindings into a node's style, bounds included.
     ///
     /// Takes the style rather than two size slots because a `Sizing` carries its bounds: a
-    /// `w={sig}` bound to a `clamp(...)` has to land its `min_w`/`max_w` too, or a bound would
+    /// `w=sig` bound to a `clamp(...)` has to land its `min_w`/`max_w` too, or a bound would
     /// track the signal while its bounds stayed frozen at whatever the first frame computed.
     pub fn update_layout(&self, style: &mut NodeStyle) -> bool {
         let b = match &self.inner {

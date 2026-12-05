@@ -8,16 +8,11 @@
 !CHANGELOG.md
 !optimization_plan.md
 !benchmark.md
+!dsl-change.md
 !bugs.md
 !benchmark.ron
 !plan_wgpu.md
-!technical-roadmap.md
-!roadmap.md
 !html-gap.md
-!dsl-plan.md
-!scroll-plan.md
-!never-crash.md
-!dsl-shorthands.md
 !research-hyprland-plugin.md
 !.gitignore
 !Cargo.lock
@@ -29,6 +24,10 @@
 !AGENTS.md
 !.agents
 !.agents/**/*
+
+# The roadmap: one file per feature, plus the status ledger.
+!roadmap/
+!roadmap/**/*
 
 !.githooks
 !.githooks/**/*

@@ -14,14 +14,14 @@ pub trait GroupShorthands: Sized {
     fn gap(self, g: impl Into<Gap>) -> Self;
     fn gap_x(self, px: impl riode_core::dsl::prop::Px) -> Self;
     fn gap_y(self, px: impl riode_core::dsl::prop::Px) -> Self;
-    fn p(self, v: impl riode_core::dsl::prop::Px) -> Self;
+    fn p(self, v: impl Into<Padding>) -> Self;
     fn px(self, v: impl riode_core::dsl::prop::Px) -> Self;
     fn py(self, v: impl riode_core::dsl::prop::Px) -> Self;
     fn pt(self, v: impl riode_core::dsl::prop::Px) -> Self;
     fn pb(self, v: impl riode_core::dsl::prop::Px) -> Self;
     fn pl(self, v: impl riode_core::dsl::prop::Px) -> Self;
     fn pr(self, v: impl riode_core::dsl::prop::Px) -> Self;
-    fn m(self, v: impl riode_core::dsl::prop::Px) -> Self;
+    fn m(self, v: impl Into<Margin>) -> Self;
     fn mx(self, v: impl riode_core::dsl::prop::Px) -> Self;
     fn my(self, v: impl riode_core::dsl::prop::Px) -> Self;
     fn mt(self, v: impl riode_core::dsl::prop::Px) -> Self;
@@ -298,8 +298,15 @@ impl GroupElement {
         self.layout.gap_y = Some(px.px());
         self
     }
-    pub fn p(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.padding = self.padding.merged(Padding::all(v.px()));
+    /// Padding on all four sides — `p=12`, or the whole box when the value
+    /// is one: `p={Padding::symmetric(10.0, 20.0)}`.
+    ///
+    /// The box form is what makes `p="10 20"` a spelling at all: the literal
+    /// grammar lowers each arity to the constructor that *is* that declaration
+    /// (`all`, `symmetric`, `sides`), and each carries its own precedence rank,
+    /// so a later `px=` still wins over `p="10 20"` exactly as it does in Rust.
+    pub fn p(mut self, v: impl Into<Padding>) -> Self {
+        self.padding = self.padding.merged(v.into());
         self
     }
     pub fn px(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
@@ -353,8 +360,9 @@ impl GroupElement {
         self.flex.max_height = Some(px.px());
         self
     }
-    pub fn m(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
-        self.margin = self.margin.merged(Margin::all(v.px()));
+    /// Margin on all four sides, or a whole box — the outer twin of [`p`](Self::p).
+    pub fn m(mut self, v: impl Into<Margin>) -> Self {
+        self.margin = self.margin.merged(v.into());
         self
     }
     pub fn mx(mut self, v: impl riode_core::dsl::prop::Px) -> Self {
@@ -408,7 +416,7 @@ impl GroupShorthands for GroupElement {
     fn gap_y(self, px: impl riode_core::dsl::prop::Px) -> Self {
         self.gap_y(px)
     }
-    fn p(self, v: impl riode_core::dsl::prop::Px) -> Self {
+    fn p(self, v: impl Into<Padding>) -> Self {
         self.p(v)
     }
     fn px(self, v: impl riode_core::dsl::prop::Px) -> Self {
@@ -429,7 +437,7 @@ impl GroupShorthands for GroupElement {
     fn pr(self, v: impl riode_core::dsl::prop::Px) -> Self {
         self.pr(v)
     }
-    fn m(self, v: impl riode_core::dsl::prop::Px) -> Self {
+    fn m(self, v: impl Into<Margin>) -> Self {
         self.m(v)
     }
     fn mx(self, v: impl riode_core::dsl::prop::Px) -> Self {

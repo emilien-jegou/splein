@@ -11,10 +11,10 @@ pub fn Page() -> impl IntoElement {
             // if is a real branch: the branch's children mount and unmount with it
             <if {*open}>
                 <g p={12} rounded={8} fill="#1C1C22">"now you see me"</g>
+                <else>
+                    <text fs={13} color="#9CA3AF">"hidden"</text>
+                </else>
             </if>
-            <else>
-                <text fs={13} color="#9CA3AF">"hidden"</text>
-            </else>
         </col>
     }
 }`
@@ -66,7 +66,7 @@ children once at mount. Splicing that Vec later adds nothing. If the list can ch
 | :--- | :--- |
 | `<if {*on}>` | `cond && <...>` / a ternary in JSX |
 | `<match {*state}>` | a switch expression returning JSX |
-| `<for each key>` | `items.map(...)` + the `key` prop |
+| `<for x in xs key>` | `items.map(...)` + the `key` prop |
 | the keyed diff | React's reconciler, same rules |
 | no `useEffect` dependencies | the signal reads are the dependency array, automatically |
 

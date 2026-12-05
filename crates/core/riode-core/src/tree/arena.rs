@@ -1,6 +1,7 @@
 // Single responsibility: Generational arena managing node allocation, hierarchy, and invalidation.
 
 use crate::foundation::{Key, MeasuredElement, Point, ResolvedRect, Transform};
+use crate::pipeline::layout_motion::LayoutOffset;
 use crate::tree::flags::DirtyFlags;
 use crate::tree::id::NodeId;
 use crate::tree::invalidation::mark_node_dirty;
@@ -53,6 +54,14 @@ pub struct TreeArena {
     pub leavers: Vec<NodeId>,
     /// Nodes running an enter declaration (first-mount animation).
     pub enterers: Vec<NodeId>,
+    /// Nodes being drawn away from their slot while layout catches up: the
+    /// layout-motion step advances these and retires the ones that arrive.
+    ///
+    /// A list rather than a tree walk, like `leavers`: an idle tree costs one
+    /// emptiness check, and the frame loop asks
+    /// [`Engine::has_active_motion`](crate::runtime::Engine::has_active_motion)
+    /// whether another frame is worth drawing from exactly these entries.
+    pub layout_movers: Vec<NodeId>,
     /// Stable key index used to reach retained nodes across frames.
     keys: KeyRegistry,
     /// Every node marked dirty since the last frame commit, with its flags.
@@ -97,6 +106,7 @@ impl TreeArena {
             removed_damage: Vec::new(),
             leavers: Vec::new(),
             enterers: Vec::new(),
+            layout_movers: Vec::new(),
             keys: KeyRegistry::new(),
             dirty_outbox: SmallVec::new(),
             tx_frame: 1,
@@ -328,6 +338,63 @@ impl TreeArena {
     /// worse than no cache — queries simply re-walk once per chain per epoch.
     pub fn bump_tx_frame(&mut self) {
         self.tx_frame = self.tx_frame.wrapping_add(1).max(1);
+    }
+
+    /// Seeds a layout offset for a box layout just moved, and puts it on the
+    /// step list.
+    ///
+    /// Called from the two places that place a child — the flow allocator
+    /// (`layout::engine::place_child`) and the wrap allocator
+    /// (`layout::wrap::place_wrapped_child`) — with the origin the box had
+    /// before the write. Doing it there rather than in a later walk is what
+    /// makes the builtin costless when nothing moves, and the delta is
+    /// parent-space, which is the whole point: a subtree that moved rigidly
+    /// seeds exactly one offset, at its root, and its children — whose own
+    /// origins did not change — seed none. Closing one row of a long list
+    /// therefore animates one spring per row that shifted, not one per row that
+    /// exists.
+    ///
+    /// Seeding accumulates, so a layout pass that places the same child twice
+    /// in one frame telescopes to the total delta instead of compounding it.
+    pub fn seed_layout_offset(&mut self, id: NodeId, dx: f32, dy: f32) {
+        if dx == 0.0 && dy == 0.0 {
+            return;
+        }
+        if !crate::anim::config::layout_motion() {
+            return;
+        }
+        // A viewport resize moves every box at once and is not an arrangement
+        // change; gliding through it would smear the layout across the window.
+        // Refused here rather than cleared later so a resize cannot leave a
+        // stale offset for the first frame after it ends.
+        if self.resize_window_active() {
+            return;
+        }
+        let node = self.get_mut(id);
+        // A box that is not drawn, or opted out with `layout="none"`, jumps.
+        if !node.style.layout_motion || !node.contributes_paint() {
+            return;
+        }
+        match node.layout_offset.as_mut() {
+            Some(offset) => offset.seed(dx, dy),
+            None => node.layout_offset = Some(LayoutOffset::new(dx, dy)),
+        }
+        self.layout_movers.push(id);
+        self.bump_tx_frame();
+    }
+
+    /// Drops every layout offset in flight, landing each box on its slot.
+    ///
+    /// A viewport resize moves every box at once, so gliding through it would
+    /// smear the layout across the window; the motion step calls this for the
+    /// duration of the resize window.
+    pub fn clear_layout_offsets(&mut self) {
+        for id in std::mem::take(&mut self.layout_movers) {
+            if self.is_valid(id) {
+                self.get_mut(id).layout_offset = None;
+            }
+        }
+        self.bump_tx_frame();
     }
 
     /// Records a node's reconciliation key and indexes it for stable lookup.

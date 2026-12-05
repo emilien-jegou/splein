@@ -49,6 +49,7 @@ fn refuse_alpha_digit_color(key: &str, attr: &KeyedAttribute) -> syn::Result<()>
 
 pub(super) fn lower(target: &str, key: &str, attr: &KeyedAttribute) -> syn::Result<TokenStream2> {
     refuse_alpha_digit_color(key, attr)?;
+    crate::primitives::attr::refuse_unbraced_struct_literal(key, attr)?;
     if super::super::schema::is_group_tag(target) {
         let is_string_literal = matches!(
             crate::primitives::attr::attr_expr(attr),

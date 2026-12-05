@@ -154,12 +154,12 @@ pub(crate) fn scroll_thumb(args: ThumbArgs<'_>) -> Element {
     view! {
         <g
             absolute=true
-            anchor={anchor}
-            w={width}
-            h={height}
-            x={x}
-            y={y}
-            surface_opt={thumb_fill}
+            anchor=anchor
+            w=width
+            h=height
+            x=x
+            y=y
+            surface_opt=thumb_fill
             visible={move || span.get() > 0.0 && opacity.get() > 0.0}
             on_click_handled={move |_| Propagation::Stop}
             on_pointer_enter={move |_: &HoverInfo| enter.hovered.set(true)}

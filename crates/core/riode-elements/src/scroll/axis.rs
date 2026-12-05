@@ -45,7 +45,7 @@ impl ScrollAxis {
 
     /// The box this word implies, given the band already on it.
     ///
-    /// `overscroll` is left alone when the caller stated one, so an explicit `overscroll={0}` — "keep
+    /// `overscroll` is left alone when the caller stated one, so an explicit `overscroll=0` — "keep
     /// no band, viewport only" — survives; only the unstated zero takes the default.
     pub fn settle(self, overscroll: f32) -> AxisSettlement {
         AxisSettlement {

@@ -136,88 +136,88 @@ pub fn build_ui() -> impl IntoElement {
             w="fill"
             h="fill"
             fill=0x11111B
-            p={28.0}
-            gap={24.0}
+            p=28.0
+            gap=24.0
             items="center"
             justify="center"
         >
             // Header
-            <col items="center" gap={6.0}>
-                <text fs={24.0} fw={700} color={Color::WHITE}>
+            <col items="center" gap=6.0>
+                <text fs=24.0 fw=700 color=Color::WHITE>
                     "Shader-Level Post-Processing & Blending"
                 </text>
-                <text fs={13.0} color={0xA6ADC8}>
+                <text fs=13.0 color={0xA6ADC8}>
                     "Live subtrees distorted by post-composite shaders and non-linear blend modes"
                 </text>
             </col>
 
             // Row of Cards
-            <row gap={28.0} items="center" justify="center">
+            <row gap=28.0 items="center" justify="center">
 
                 // Card 1: Subtree Chain applied directly to the container
                 // Declared: Blue background + White text
                 // Expected with Chain: Bright Yellow background + Black text
                 <col
-                    w={210.0}
-                    h={240.0}
+                    w=210.0
+                    h=240.0
                     rounded=24.0
                     fill=0x0000FF // Pure Blue
                     invert_glow=()                   // Inverts to Pure Yellow
-                    p={20.0}
+                    p=20.0
                     items="center"
                     justify="space_between"
                 >
-                    <text fs={12.0} fw={600} color={Color::WHITE}>
+                    <text fs=12.0 fw=600 color=Color::WHITE>
                         "POST-EFFECT"
                     </text>
-                    <text fs={20.0} fw={700} color={Color::WHITE}>
+                    <text fs=20.0 fw=700 color=Color::WHITE>
                         "Inverted Card"
                     </text>
-                    <text fs={12.0} color={Color::WHITE}>
+                    <text fs=12.0 color=Color::WHITE>
                         "Turned yellow by Chain"
                     </text>
                 </col>
 
                 // Card 2: after-children phase, clipped to the squircle
                 <col
-                    w={210.0}
-                    h={240.0}
+                    w=210.0
+                    h=240.0
                     squircle=32.0
                     fill=0x831843 // Berry pink surface
                     gold_border=() // 4px Gold inner border contouring squircle
-                    p={20.0}
+                    p=20.0
                     items="center"
                     justify="space_between"
                 >
-                    <text fs={12.0} fw={600} color={0xCDD6F4}>
+                    <text fs=12.0 fw=600 color={0xCDD6F4}>
                         "SURFACE + OVERLAY"
                     </text>
-                    <text fs={20.0} fw={700} color={Color::WHITE}>
+                    <text fs=20.0 fw=700 color=Color::WHITE>
                         "Squircle Card"
                     </text>
-                    <text fs={12.0} color={0xF5C2E7}>
+                    <text fs=12.0 color={0xF5C2E7}>
                         "Gold border overlay"
                     </text>
                 </col>
 
                 // Card 3: Subtree Screen Blend & Leaf Additive Glow
                 <col
-                    w={210.0}
-                    h={240.0}
+                    w=210.0
+                    h=240.0
                     rounded=24.0
                     fill=0x064E3B // Emerald green
-                    blend={BlendMode::Screen}
-                    p={20.0}
+                    blend=BlendMode::Screen
+                    p=20.0
                     items="center"
                     justify="space_between"
                 >
-                    <text fs={12.0} fw={600} color={0xA6E3A1}>
+                    <text fs=12.0 fw=600 color={0xA6E3A1}>
                         "SUBTREE BLEND"
                     </text>
-                    <text fs={20.0} fw={700} color={Color::WHITE}>
+                    <text fs=20.0 fw=700 color=Color::WHITE>
                         "Screen Composite"
                     </text>
-                    <text fs={14.0} fw={700} color={0x94E2D5} blend={BlendMode::Additive}>
+                    <text fs=14.0 fw=700 color={0x94E2D5} blend=BlendMode::Additive>
                         "Additive Glow Text"
                     </text>
                 </col>
@@ -228,10 +228,10 @@ pub fn build_ui() -> impl IntoElement {
             <g
                 rounded=12.0
                 fill=0x1E1E2E
-                py={10.0}
-                px={20.0}
+                py=10.0
+                px=20.0
             >
-                <text fs={12.0} color={0x9399B2}>
+                <text fs=12.0 color={0x9399B2}>
                     "Zero fixed-function GPU blend state permutations — 100% shader-evaluated"
                 </text>
             </g>

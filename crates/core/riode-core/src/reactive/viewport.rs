@@ -18,10 +18,10 @@ use super::computed::Computed;
 /// The threshold boolean is derived, never a second hook:
 ///
 /// ```ignore
-/// let p = use_viewport_progress(ref);
+/// let p = card.viewport_progress();
 /// let in_view = p.map(|v| v >= 0.5);
 /// ```
-pub fn use_viewport_progress(ref_handle: &ElementRef) -> Signal<f32> {
+pub(crate) fn viewport_progress_hook(ref_handle: &ElementRef) -> Signal<f32> {
     let handle = ref_handle.clone();
     let viewport = use_window_size();
     let progress = use_signal(0.0);
@@ -38,14 +38,32 @@ pub fn use_viewport_progress(ref_handle: &ElementRef) -> Signal<f32> {
 
 /// Motion's `whileInView` half: whether the box has crossed `threshold` of
 /// the viewport. One primitive, no second API — this is
-/// `use_viewport_progress(ref).map(|v| v >= threshold)` given a name.
-pub fn use_in_view(ref_handle: &ElementRef, threshold: f32) -> Computed<bool> {
-    use_viewport_progress(ref_handle).map(move |v| v >= threshold)
+/// `card.viewport_progress().map(|v| v >= threshold)` given a name.
+pub(crate) fn in_view_hook(ref_handle: &ElementRef, threshold: f32) -> Computed<bool> {
+    viewport_progress_hook(ref_handle).map(move |v| v >= threshold)
+}
+
+impl ElementRef {
+    /// How far this box has crossed the viewport, `0.0→1.0` — see
+    /// [`viewport_progress_hook`], whose only caller this is.
+    ///
+    /// A ref is already a query object (`rect`, `center`, `size`, `child_rects`), and the question
+    /// is about the ref, not about a free function: `card.viewport_progress()` puts the subject
+    /// first. The hook slot is claimed exactly once, here, so `.once()` and a rebuilt row behave as
+    /// they did when the subject was an argument.
+    pub fn viewport_progress(&self) -> Signal<f32> {
+        viewport_progress_hook(self)
+    }
+
+    /// Whether this box has crossed `threshold` of the viewport — the derived boolean, named.
+    pub fn in_view(&self, threshold: f32) -> Computed<bool> {
+        in_view_hook(self, threshold)
+    }
 }
 
 #[cfg(test)]
 mod viewport_tests {
-    use super::use_viewport_progress;
+    use super::viewport_progress_hook;
     use super::super::imports::ElementRef;
     use super::super::imports::{ChildSegment, Element};
     use super::super::imports::{Key, Position, Sizing, Size, Transform};
@@ -66,7 +84,7 @@ mod viewport_tests {
             let cx = crate::reactive::Cx::expect_current();
             let box_ref_for_hook = box_ref_for_body.clone();
             cx.enter_keyed("viewport", move || {
-                let progress = use_viewport_progress(&box_ref_for_hook);
+                let progress = viewport_progress_hook(&box_ref_for_hook);
                 let box_ref = box_ref_for_hook.clone();
                 progress.watch(move |v| read_mirror.set(*v));
                 vec![Element::new(crate::dsl::GroupDef {
@@ -105,6 +123,7 @@ mod viewport_tests {
                 exposed_attributes: Vec::new(),
                 axes: None,
                 layout_id: None,
+                layout_motion: None,
                 })]
             })
         }))];
@@ -148,6 +167,7 @@ mod viewport_tests {
             exposed_attributes: Vec::new(),
             axes: None,
             layout_id: None,
+            layout_motion: None,
         });
         engine.mount(root);
         let FrameReport { .. } = engine.frame();

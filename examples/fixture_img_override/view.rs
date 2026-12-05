@@ -26,11 +26,11 @@ pub fn build_ui() -> impl IntoElement {
             justify="center"
             gap=12.0
         >
-            <text fs={15.0} color={Color::WHITE}>"overridden <img> — letterboxed (contain), not cropped (cover)"</text>
+            <text fs=15.0 color=Color::WHITE>"overridden <img> — letterboxed (contain), not cropped (cover)"</text>
             <img
                 src={include_image!("../images-demo/assets/pexels-valentin-ivantsov-2154772556-39599882.jpg", 640, 427)}
-                w={400.0}
-                h={200.0}
+                w=400.0
+                h=200.0
             />
         </col>
     }

@@ -32,7 +32,7 @@ pub(super) fn hairline() -> Color {
 #[component]
 pub fn Eyebrow(label: &'static str) -> impl IntoElement {
     view! {
-        <text fs=11 fw=700 color={MUTED}>{label}</text>
+        <text fs=11 fw=700 color=MUTED>{label}</text>
     }
 }
 
@@ -43,7 +43,7 @@ pub fn Eyebrow(label: &'static str) -> impl IntoElement {
 #[component]
 pub fn Heading(title: &'static str) -> impl IntoElement {
     view! {
-        <text fs=24 fw=700 color={INK} selectable>{title}</text>
+        <text fs=24 fw=700 color=INK selectable>{title}</text>
     }
 }
 
@@ -51,7 +51,7 @@ pub fn Heading(title: &'static str) -> impl IntoElement {
 #[component]
 pub fn Blurb(copy: &'static str) -> impl IntoElement {
     view! {
-        <text fs=13 lh=20.0 color={BODY} w="fill" selectable>{copy}</text>
+        <text fs=13 lh=20.0 color=BODY w="fill" selectable>{copy}</text>
     }
 }
 
@@ -60,8 +60,8 @@ pub fn Blurb(copy: &'static str) -> impl IntoElement {
 pub fn Stat(label: &'static str, value: &'static str) -> impl IntoElement {
     view! {
         <col gap=2>
-            <Eyebrow label={label} />
-            <text fs=13 fw=500 color={INK}>{value}</text>
+            <Eyebrow label=label />
+            <text fs=13 fw=500 color=INK>{value}</text>
         </col>
     }
 }
@@ -87,7 +87,7 @@ pub fn Arena(children: Vec<Element>) -> impl IntoElement {
             h="fill"
             rounded=12
             clip
-            fill={CHIP}
+            fill=CHIP
             after_children={Stroke::new(1.0, Color::white_alpha(0.08))}
         >
             <col w="fill" h="fill" m=16 items="center">
@@ -105,7 +105,7 @@ pub fn StatusChip(children: Vec<Element>) -> impl IntoElement {
             w="fit"
             h=26
             rounded=999
-            fill={CHIP}
+            fill=CHIP
             after_children={Stroke::new(1.0, Color::white_alpha(0.15))}
             items="center"
         >
@@ -122,7 +122,7 @@ pub fn Panel(head: Element, children: Vec<Element>) -> impl IntoElement {
             w="fill"
             h="fill"
             rounded=16
-            fill={SURFACE}
+            fill=SURFACE
             after_children={Stroke::new(1.0, hairline())}
         >
             {head}
@@ -153,11 +153,11 @@ pub fn Shell(
     children: Vec<Element>,
 ) -> impl IntoElement {
     view! {
-        <col w="fill" h="fill" fill={PAGE}>
+        <col w="fill" h="fill" fill=PAGE>
             <col w="fill" gap=8 mx=28 mt=28 mb=20>
-                <Eyebrow label={eyebrow_label} />
-                <Heading title={title} />
-                <Blurb copy={copy} />
+                <Eyebrow label=eyebrow_label />
+                <Heading title=title />
+                <Blurb copy=copy />
             </col>
             <g w="fill" h=1 fill={hairline()} />
             <Content>{children}</Content>

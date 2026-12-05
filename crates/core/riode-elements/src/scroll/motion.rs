@@ -1,6 +1,6 @@
 // Single responsibility: Frame-rate independent scroll motion — closed forms, regimes, and the exact per-frame step.
 
-//! `ui-ux-roadmap.md` §15 in code. Nothing here touches a signal, a layout pass or a clock: `step` is
+//! The autoscroll policy in code. Nothing here touches a signal, a layout pass or a clock: `step` is
 //! a pure function of `(state, dt)`, which is why every acceptance value in §15.13 is a unit test.
 //!
 //! Two rules carry most of the quality:

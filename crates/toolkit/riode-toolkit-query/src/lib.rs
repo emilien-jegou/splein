@@ -22,7 +22,8 @@
 //! Deferred, named so it is not quietly assumed: `gc_after` (unobserved entries
 //! live until the process ends), `use_infinite_query`, `use_queries`, the
 //! persistence adapter, and refetch-on-focus/reconnect/interval policies. Each
-//! is specced in `desired-more-toolkit-api.md` §4.
+//! is specced in `docs/research/desired-more-toolkit-api.md` §4, and its remaining work is
+//! `roadmap/toolkit.md`.
 //!
 //! ```rust,no_run
 //! # use std::cell::RefCell;

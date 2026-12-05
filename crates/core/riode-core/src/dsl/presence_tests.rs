@@ -139,6 +139,7 @@ fn leaver_element() -> Element {
         scrollable: false,
         enter: None,
         layout_id: None,
+        layout_motion: None,
         exit: EXIT_TEST.with(|e| e.get()).then(|| {
             ExitDeclaration::parse("opacity 0 y -20", Transition::ease(0.2, Ease::OutCubic))
                 .unwrap()
@@ -197,6 +198,7 @@ fn leaver_engine() -> (Engine, Signal<bool>) {
         enter: None,
         exit: None,
         layout_id: None,
+        layout_motion: None,
         isolate_children: false,
         reserve: false,
         disabled: false,

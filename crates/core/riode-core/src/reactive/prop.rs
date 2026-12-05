@@ -386,7 +386,7 @@ macro_rules! impl_integer_f32_prop {
 impl_integer_f32_prop!(i32, u32);
 
 /// Numbers and bools convert for the content element's string prop.
-/// via `view_child`, `label={true}` on a `Prop<String>` component arg.
+/// via `view_child`, `label=true` on a `Prop<String>` component arg.
 macro_rules! impl_display_prop {
     ($($t:ty),*) => {
         $(
@@ -406,7 +406,7 @@ macro_rules! impl_display_prop {
 
 impl_display_prop!(f32, i32, u32, usize, isize, bool);
 
-/// Integer literals into integer props (`count={7}` on a `Prop<usize>`): an
+/// Integer literals into integer props (`count=7` on a `Prop<usize>`): an
 /// unsuffixed literal defaults to `i32`, and `IntoPropValue` is a *local* trait
 /// so the cast is legal here (unlike `From<i32> for usize`, which the orphan
 /// rule forbids). Mirrors `impl_num_prop!`'s i32/u32 sources.

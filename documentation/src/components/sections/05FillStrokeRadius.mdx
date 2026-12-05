@@ -65,4 +65,29 @@ built by hand. Corners: `rounded 4 8 16 8` is `tl tr br bl`, and
 `RoundedRect::corners` takes the same order. A squircle's exponent is the
 string's optional second number.
 
+## The grammar as a value, not an attribute
+
+The attribute spelling is one of two entry points to the same grammar. When the
+literal is written in Rust — a theme, a default on a component, a test fixture —
+the macro is:
+
+```rust
+let surface: Color = fill!("#1C1C22");
+let sky: Gradient = fill!("linear-gradient(90deg, #ff0000, #0000ff)");
+let edge: (f32, Color) = stroke!("1 #FFFFFF11");
+let ring: (f32, Color, f32) = outline!("2 #00000066");
+let radius: f32 = rounded!("8");
+let cut = shape!("squircle 12 2.4");
+```
+
+Each of these is parsed **while compiling**, so a typo is an error at the literal
+— the same vocabulary the attribute reads at startup, checked one step earlier.
+`fill!` is the macro's name because `fill` is the attribute's; inside
+`riode::grammar` the same macro is `paint`, the grammar's own name.
+
+The hex forms are the four every stylesheet takes — `#RGB`, `#RGBA`, `#RRGGBB`
+and `#RRGGBBAA` — because the literal grammar and `Color::from` are one list:
+`<g fill="#f80" />` and `Color::from("#f80")` are the same colour, and
+`fill!("#f808")` is `#FF880088`.
+
 </SectionShell>

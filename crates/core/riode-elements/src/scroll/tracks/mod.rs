@@ -16,7 +16,6 @@ mod hook;
 
 use geometry::Geometry;
 use imports::*;
-pub use hook::use_scroll_tracks;
 
 /// One structural change to a track axis, kept until a container replays it.
 ///
@@ -51,7 +50,7 @@ pub enum TrackEdit {
 ///
 /// Cloning is cheap (one `Rc`), which is what lets an app own the geometry, a handler write it, and a
 /// window read it without a borrow dance. Writes bump [`ScrollTrack::epoch`] when the tracks were created
-/// by [`use_scroll_tracks`], which is how a consumer learns to re-place its slots.
+/// by [`ScrollTrack::bind`], which is how a consumer learns to re-place its slots.
 #[derive(Clone)]
 pub struct ScrollTrack {
     geometry: Rc<RefCell<Geometry>>,

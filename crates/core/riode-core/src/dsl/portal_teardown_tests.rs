@@ -25,6 +25,7 @@ pub(super) fn group(key: &'static str, w: f32, h: f32) -> GroupDef {
         enter: None,
         exit: None,
         layout_id: None,
+        layout_motion: None,
         isolate_children: false,
         reserve: false,
         disabled: false,

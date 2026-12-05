@@ -1,0 +1,247 @@
+# glass-renderer.md — the engine work the glass/effect model still owes: graph rewrites, memory, pass count
+
+> `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · there is no `[~]` — see `.agents/roadmap-process.md`
+
+What this file is not: a history. The contract (`Pass`, `Chain`, `Needs`, `Reach`, `Space`), the one
+composer, the `blur_lod` pyramid, the fusion scheduler and chain runner, linear 16-bit intermediates,
+region-sized class-pooled captures, retention of composited layers, shared captures and the five
+equivalence probes are in the tree, documented where they live.
+
+A render pass costs ~10 µs in release and ~100 µs in debug whatever its size, so the pass count is what
+to spend effort on: a 12-card frame is 17 passes on an elements layout and 65 on a panel, and on the
+heavy release scene `encode_submit` is 82 % of a 2.36 ms frame against 24.75 % GPU utilization. What does
+not remove passes, copies or layers optimizes a phase already under 3 %.
+
+## The plan is still a description, not a driver
+
+- [ ] 🧱 **Make the frame execute what the plan says.** `plan_chain` now decides a phase's groups and their
+  targets and the executor draws `ChainPlan::groups()`/`targets()` from it (`scene_pass/chain.rs:121-139`), but
+  `ensure_scratch`/`ensure_layer_slot`, `Batch::plan` and `DamagePlan::compute` still decide first and the plan
+  only mirrors what they chose.
+  - Why: while those three decide before it, every rewrite below computes a smaller graph and the frame is
+    still encoded from the ops. This inversion unblocks them.
+  - Where: `renderer/graph/plan.rs` (`plan_chain`, `declare`), `scene_pass/chain.rs`, `layer_ops/end.rs`,
+    `renderer/layers/ensure.rs`, `command/batch/plan.rs`.
+  - Gate: the rewrite-off and -on arms draw the same pixels (`frame_verify`) and the census' pass count
+    drops by what the rewrite predicted.
+
+## The rewrites the graph unblocks
+
+- [ ] ⚡ **`dead` — a capture nothing samples should not pay for its copy.** The chain depth is now the deepest
+  per-phase read (`capture_mips`, `layer_ops/spec.rs:260`, pinned by `the_level_a_read_names_is_the_one_the_chain_is_sized_with`
+  and `the_chain_reaches_the_level_an_underlay_read_names`), so no level is built below a read; what is left is the snapshot itself, copied and given level 0 even when `levels_live` reports `read: None`.
+  - Why: a capture whose every phase states a sigma of zero still costs a copy plus one level, and the census
+    can already name it — the executor never asks.
+  - Where: `renderer/graph/{liveness,plan}.rs`, `layer_ops/snapshot.rs`, `layers/ensure.rs`,
+    `layer_ops/spec/{level,lod_tests}.rs`.
+  - Gate: no capture whose `LevelLive.read` is `None` is declared or copied on the workload fixture, frame pixel-identical.
+
+- [ ] ⚡ **`region` — required input region per node, and the damage that follows.** The one rewrite with a
+  number that moves a frame: `required_input(output_region)` / `affected_output(input_region)`, and the
+  repaint unit. The footprint rule is stated and already applied as a *widening* rule inside the chunk-level
+  rebuild; the narrowing half is missing.
+  - Why: it is the last lever on executing fewer things. Panel-idle costs 5461 µs where elements-idle
+    costs 641 for the same nothing, and reference mode ("damage narrowed nothing") is 8732 µs there.
+  - Where: `renderer/scene_build/damage.rs`, `pipeline/damage.rs` (`DamagePlan::compute`),
+    `renderer/graph/node.rs` (`Read`/`Write` regions). Gate: R1's checker (`FrameCoverage`) green in debug,
+    `a_complete_damage_region_matches_a_full_redraw` (`tests/frame_verify.rs`), `reference_optimized_equivalence` green, `draw_count` unchanged.
+  - Needs: the unmeasured question this has been gated on since the reversal — does avoiding a repaint
+    buy anything measurable at 1024x760 on this GPU? Answer it before narrowing.
+
+## Memory
+
+- [ ] ⚡ **II.4.1 — the packing allocator.** `Census::packed_bytes` walks each transient's live span, hands
+  each allocation the first free bin of its `CAPTURE_CLASS` size class and sums the bins, so
+  `bytes − packed_bytes` is the number an allocator must beat. Nothing aliases: the pools are one per role,
+  each keyed on an exact extent (16 content slots, 8 capture shapes, a scratch pair per depth). The
+  size-class table is the prerequisite, and it exists.
+  - Why: the last unspent memory claim, and genuinely small — after the region-sized capture fix the
+    whole transient budget is a few MB, a 300x200 card's snapshot 0.78 MiB rather than 6.2 — which is
+    exactly why it is last.
+  - Where: `renderer/graph/{alias,resource}.rs` (`Role`, `ResourceSpec::bytes`), `layers/ensure.rs`.
+  - Gate: the allocator's peak equals `peak_bytes` on the workload fixture, `capture_probe` still holds
+    its radius, and a steady frame rebuilds zero slots.
+
+## Passes are the cost
+
+- [ ] ⚡ **A restored layer should not need a render pass.** `restore_retained_composite` opens one per
+  restored layer to put back a copy that draws nothing.
+  - Why: panel-idle spends 12 restore passes and 12 layer opens restoring unchanged pixels; layer open plus
+    composite was 6.9 ms of a 10.7 ms panel frame while the chain and the copy are 0.43 ms and 0.04 ms.
+  - Where: `scene_pass/layer_ops/end.rs`; the census already counts the pass (`encode_census`).
+  - Gate: passes/frame on the panel-idle arm drop one per restored layer, `retained_composite` and
+    `retained_nested` green.
+
+- [ ] ⚡ **II.24.1 — parallel command encoding of independent layer islands.** One `CommandEncoder` per
+  independent island, recorded concurrently, all submitted in one `queue.submit` in dependency order —
+  wgpu has no secondary buffers, so this is the supported equivalent.
+  - Why: the only item here that attacks the measured 2.5 ms. A card's capture plus chain is a closed island
+    once its inputs are ready, but the op stream interleaves content and composite passes, so "independent
+    island" is not yet a query the code can ask.
+  - Where: `renderer/scene.rs` (`encode_scene`), `scene_pass/mod.rs` (`ScenePassExecutor`), the graph's
+    edges as the constraint set.
+  - Gate: `workload_baseline`'s encode+submit at N threads against one, `frame_verify` green throughout.
+
+- [ ] ⚡ **The chunk is still the selection unit.** `repaint_clips` replays a chunk under `chunk ∩ damage`,
+  and the executor skips a leaf draw whose padded `op_bounds` miss their scissor (`culled_draws`) and a
+  whole layer pair whose box misses its clip (`culled_layers`) — but the chunk is replayed whole, and
+  once per clip, even when one of its layers is skipped.
+  - Why: it bounds how far both skip rules reach; a panel is one chunk, so damage can select all of it.
+  - Where: `command/batch/plan.rs` (`op_bounds`, merging), `scene_pass/mod.rs` (`culled`), the compile
+    pass's chunk selection.
+  - Gate: a partial frame that skips a layer also stops replaying the ops that layer owned —
+    `repaint_layers` plus a draw count on a chunk holding two cards.
+
+- [ ] ⚡ **Two cheap non-pass wins in the vertex path.** (a) *Indexed quads*: six full vertices per
+  rect/glyph/image quad (`RectVertex` 24 B, `GlyphVertex` 32 B) and no index buffer anywhere; four
+  vertices plus six `u16` indices is a third of the vertex traffic at the same draw and pass counts, and
+  because `write_dirty_bytes` diffs and re-uploads changed spans, both the upload and its scan shrink
+  proportionally. (b) *A downsampled text-shadow blur*: `shaders/text_shadow.wgsl`'s `fs_filter` is an
+  O(radius) separable loop (up to 64 taps per axis at `half_width` 32) and the spread dilate is the same
+  O(r) with `max`.
+  - Why: the frame-time win is modest, since the encode is pass-dominated — but paired taps are free and
+    the dirty-region saving is proportional, and the shadow loop is the one remaining O(radius) work in
+    the tree.
+  - Where: `pipeline/vertex.rs`, `renderer/upload.rs`, `shaders/text_shadow.wgsl`, `text_shadow/`. Gate:
+    vertex tests green with `write_dirty_bytes`' counts down by the expected ratio; paired taps
+    pixel-identical; the downsample threshold set by an equality probe (quality is the developer's call).
+
+- [ ] 🐛⚡ **wgpu 30, the three rows still open.** The upgrade is in. Left: (a)
+  `Device::generate_allocator_report`, the driver's own per-heap counts — the second source that makes the alias peak provable; (b) the naga gates still
+  validate against `naga::valid::Capabilities::all()` (`composition/test_support.rs:133`,
+  `primitives/downsample/mod.rs:59`), so a shader can pass tests and fail pipeline creation on the
+  device — derive capabilities from the granted features; (c) `Features::CLEAR_TEXTURE`, which clears a
+  subresource with no pass at all, against one pass per opened layer today.
+  - Why: (b) is a hole in the gate every item here trusts; (a) and (c) are a second opinion on memory and on
+    a pass count.
+  - Where: `context.rs` (device request, granted-feature log), `pipeline/create.rs`, the test-support
+    sites. Gate: a feature-dependent module must now fail validation; the allocator report totals at least
+    our own layer-slot bytes for a known scene; (c) lands with a pass delta and an equality probe, or not.
+
+## Sampling and node shapes still missing
+
+- [ ] ⚡ **A coarse capture cannot be rendered small.** `LayerPaint::resolution` is honoured for a node's own
+  layer (up to 8×, refused with the reason in the trace for a composite chain, a backdrop reader and a
+  layer holding another layer), but the *capture* space is still one texel per device pixel, so a broad
+  frost cannot render its backdrop small.
+  - Why: the one remaining resolution asymmetry — the node that wants the saving reads a capture.
+  - Where: `layer_ops/spec.rs` (`layer_target`, `capture_target`), `layer_ops/backdrop/window.rs`,
+    `composition/sampling.rs`.
+  - Gate: a half-resolution frost whose radius and seam position match the 1:1 arm, with
+    `a_coarse_capture_reaches_the_same_radius_in_fewer_levels` extended to the composite path.
+
+- [ ] 🧱 **A filter should be a node.** The level kernel belongs to `primitives/downsample` (its WGSL and its
+  tap spacing; the engine keeps the schedule), but a node that materialises and declares a resolution, a
+  footprint and a boundary behaviour cannot yet *be* a blur, a box, a Kawase chain or a dilation —
+  `NodeKind` is only `Raster`, `Copy`, `Downsample`.
+  - Why: a second kernel is a change to the engine's schedule rather than a new implementation of a contract.
+  - Where / Gate: `renderer/graph/node.rs`, `primitives/downsample`; a box kernel added as a primitive
+    alone, no engine diff, with an equality probe against the Gaussian at one level.
+
+- [ ] 🧱 **A mask that reads a sibling's rendered output.** `Mask` is an ordered list of `MaskStage`s
+  multiplied into the node's alpha, placed in one phase, `hash_mask` in the composition signature.
+  Missing is the one notion the section named — a node reading another node's *version*.
+  - Why: a mask reads geometry today, so there is nothing to version; a sibling's pixels need the
+    accumulated-slot machinery and a version edge in the IR, not inferred from a lifetime.
+  - Where / Gate: `foundation/mask.rs`, `composition.rs` (`hash_mask`), the scene pass's accumulated slots.
+    Two tiles whose masks read each other's output share no composition, and the edge shows in the dump.
+
+## Under load
+
+- [ ] ⚡ **The governor has no controller.** Everything it needs exists — damage-driven redraw, `Mailbox`
+  preferred, `compute_jit_wake` leading the deadline by an EMA, `render_scale` plumbed end to end, an
+  area-weighted box resample at fractional ratio, `avg_compute` fed every frame — and every knob is static:
+  `render_scale` comes from `RIODE_RENDER_SCALE` once, at startup.
+  - Why: a scene that overruns has no reaction. The rungs, in order: (1) effect LOD — a large blur, shadow
+    chain or the pyramid updating at half rate or reduced chain depth while interactive layers keep full
+    rate; (2) render scale, stepping 1.0 → 0.85 → 0.7 after N overrunning frames and recovering after M
+    clean ones; (3) predicted present-time animation sampling, feeding `last_present + interval` into
+    `animation_steps` instead of wall clock; (4) the policy ordering all three with a minimum dwell per
+    rung, so a boundary scene does not oscillate.
+  - Where / Gate: `app/runner/pacing.rs`, `app/runner/mod.rs` (`avg_compute`), `context.rs`
+    (`render_scale`), `scheduler.clock.animation_steps`. `workload_baseline` with an artificially low budget
+    pins frame time by stepping with the dwell respected; a scale-1.0 frame is pixel-identical to today's;
+    the amortized effect's pass count halves while its region reads unchanged (the developer judges); each
+    change appears in the trace; the animation clock advances one interval per frame, never into the past.
+
+## The Hyprland stage stack
+
+## Entry points a view cannot reach
+
+- [ ] 🧭 **`input.reveal(&ref)`.** `InputController::reveal(&ElementRef, &[ScrollHandle])` exists and is
+  documented — policy is the controller's (8 px band, one scroller per frame, instant under reduced
+  motion, cancelled by the next wheel) — but nothing calls it, nothing gates it, and a view holds
+  neither the `ElementRef` nor the scrollers enclosing its row.
+  - Why: an entry point without a caller is a feature nobody can use; the closure where a click target and
+    an enclosing viewport meet is the remaining work.
+  - Where: `crates/ui/riode-input/src/{controller,reveal}.rs`.
+  - Gate: a probe revealing a row from a synthetic click lands it at the offset a Tab reveal reaches,
+    with the reduced-motion arm instant.
+
+  ```rust
+  // before — nothing: a click handler holds the row's `use_ref()` or the viewport's handle,
+  // never both, so it reveals through the nearest one and owns band, pacing and cancel
+  let row = use_ref();
+  if let Some(rect) = row.rect() { list.reveal(rect, 8.0, true); }
+
+  // after — the row and the views that enclose it reach the controller (`use_input()`) together
+  input.reveal(&row, &[list, outer]);
+  ```
+
+## Instruments
+
+- [ ] 📊 **`capture_probe` fails at the widest sigma.** `the_pyramid_blurs_by_a_gaussian_width` holds a 5 %
+  tolerance and delivers 3.95 / 8.33 / 16.56 / 33.44 for 4 / 8 / 16 / 32, so sigma 32 is 4.5 % high and
+  the level mapping is honest at three of the four radii it asserts. It is the probe standing between the
+  effect model and "a pass states a radius and gets it".
+  - Where / Gate: `examples/liquid_glass_lab/tests/capture_probe.rs` and the derived `CAPTURE_SIGMA` in
+    `primitives/foundation/composition/capture.rs`; all four sigmas inside tolerance, with the derivation
+    and the probe agreeing at 32 rather than the tolerance loosened.
+
+- [ ] 📊 **A whole run can report no GPU spans at all.** The per-phase timestamps are a two-slot ping-pong of
+  mapped buffers read opportunistically, so `gpu marked passes / frame  -` is a real observation — and an
+  absent span must never be read as "the GPU was free". Every number in the last measured table is
+  CPU-side for that reason, which makes this a condition on the load-adaptation rows.
+  - Where / Gate: `renderer/gpu_time.rs`, `RendererCounters::gpu_ns`, `riode-bench`'s `frame.gpu_*_ns`; a
+    run reports spans for every phase or reports why it did not, and the bench row says which.
+
+## Deferred, with the reason they are not items
+
+- [!] ⚡ **Instancing**: a card frame is 17 draws against 17 passes, a 24-card frame 13.55 against 13.12, so
+  one draw per pass leaves it nothing to merge; the ceiling is also the uniform ABI, since `ElementGeo` is
+  a dynamic-offset bind referenced by name in every primitive's WGSL.
+- [!] ⚡ **Bindless page lanes**: eight distinct images collapse 8 draws to 1 and a glass frame reports zero;
+  seven draws against ~29-50 µs of effect draws is under a percent, for two features, a raised limit and a
+  fallback that contradict `Limits::downlevel_defaults()`. `texture_blocked` stays wired.
+- [!] ⚡ **The backdrop chain as one compute pass**: refused by wgpu, not by taste — `blur_lod` needs the
+  chain in one texture, and a compute pass may not read and write one texture, tracked whole rather than
+  per mip, so the only validating shape trades render passes for copies.
+- [!] 🧱 **`Node::Compute` and precompiled shaders**: no kernel here has a reason, and precompiled modules are
+  incompatible with a composer that generates each module per composition at run time.
+- [!] ⚡ **A persistent mapped uniform ring**: the gate was a per-draw cost worth a ring, and the counter
+  reads zero (`bind groups created / frame 0`, `texture_blocked 0`) on a frame whose effect draws are
+  ~29 µs.
+
+## Decisions that bind
+
+- No item lands without its probe in `cargo test`, and none is "landed" because it compiles: a number
+  without an equality test is how an optimizer becomes a rendering bug.
+- R2: no optimization before an instrument that fails when it is wrong — the damage reversal is the
+  instance (right rule, wrong unit, on by default, saving never measured).
+- R4: damage is coarse work avoidance, never a correctness precondition; the capture box comes from the
+  passes' declared reach, not from the damage rect.
+- A lower layer may not assume the upper layer's approximation is exact. The classes are stale source, torn
+  sampling, accumulation, footprint/grid mismatch and wrong-level sampling; only footprint has a checker
+  (`FrameCoverage`).
+- Fusion and retention are orthogonal: fusion changes what a rebuild costs, retention decides whether there
+  is one, and retention is keyed on the layer, not on its group count.
+- Sharing is keyed on pixels and on the slot that holds them, never on depth or parameters: `depth` is a
+  place in the stack, the slot is the thing that holds pixels.
+- `cse` is a guard, not a saving: the healthy `Census.cse` is zero, and a pair means the sharing rules did
+  not converge before the node was recorded.
+- Diagnostics never answer `0` for "unknown" — absent features and unsupported adapters answer
+  `None`/`Unsupported`, because a zero is indistinguishable from "fast".
+- A declaration is data (reach, sigma, parameters) and is load-bearing once R1 is checkable, which is why
+  the ports' declarations are a correctness item rather than hygiene.
+- Reference mode must disable retention, the chunk cache, pool reuse and non-native resolution, or a probe
+  compares two optimized paths and calls it equality.

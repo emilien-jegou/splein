@@ -415,7 +415,7 @@ pub(crate) fn expand_props(
 
             /// Attaches the call-site conditional bag (T5.9): the arms a
             /// caller wrote as `if @axis { prop=value }` on this component
-            /// tag. The body applies it to its box with `when={props_when}`.
+            /// tag. The body applies it to its box with `when=props_when`.
             pub fn props_when(mut self, bag: #runtime::dsl::PropsWhen) -> Self {
                 self.props_when = bag;
                 self

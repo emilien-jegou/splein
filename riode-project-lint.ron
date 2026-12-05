@@ -1,10 +1,10 @@
 // The Riode workspace preset is built in. Override only what differs.
 //
-// The `panic-site` rule (see `never-crash.md`): no `panic!` / `unreachable!` /
+// The `panic-site` rule (see `roadmap/never-crash.md`): no `panic!` / `unreachable!` /
 // `todo!` / `unimplemented!` in shipped code unless the file is listed here with
 // a reason. Tests, benches and examples are out of scope by convention, and the
 // rule ignores comments and `#[cfg(test)]` modules. A file joins this list only
-// for one of the classes `never-crash.md` §2 already argues for.
+// for one of the classes `roadmap/never-crash.md` §2 already argues for.
 (
     panic_allow: [
         // Authoring grammars: a debug build names the typo, a release build logs
@@ -13,6 +13,7 @@
         "crates/core/riode-core/src/foundation/spacing.rs",
         "crates/core/riode-core/src/foundation/alignment.rs",
         "crates/core/riode-core/src/anim/transition.rs",
+        "crates/core/riode-core/src/tree/style.rs",
         "crates/core/riode-core/src/anim/position.rs",
         "crates/ui/riode-input/src/keymap.rs",
         "crates/core/riode-elements/src/text/mod.rs",

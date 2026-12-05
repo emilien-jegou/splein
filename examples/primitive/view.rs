@@ -26,7 +26,7 @@ pub fn Page() -> impl IntoElement {
                 };
                 toggle_birth_date.set(next);
             }}>
-                <hello name="John" birth_date={birth_date} />
+                <hello name="John" birth_date=birth_date />
             </g>
         </col>
     }

@@ -1,0 +1,195 @@
+# documentation.md — the site's own backlog, and the queue features feed into it
+
+> `[ ]` open · `[!]` deferred, with the reason · `[?]` unverified · there is no `[~]` — see `.agents/roadmap-process.md`
+>
+> **This file is the only place a page is written from.** A feature file does not carry a docs item:
+> when a feature lands, or when it is planned far enough that its spelling is settled, the page work
+> is added to *Queued from features* below and the feature file keeps only its code. One edit here
+> then serves every feature at once, instead of every feature scheduling its own sweep of overlapping
+> pages. The queue item names the feature file it came from so the reasoning is one hop away. Which
+> queue item is written first is not decided here: it follows the feature priority in `status.md`, and
+> an item whose feature has landed outranks one whose spelling is still only planned.
+
+The site covers the page map bar two pages, and the reference group is written. Pages are
+`documentation/src/components/sections/*.mdx`; a new page exists only once it is registered in
+three places: the `.mdx` file, `documentation/src/content-map.ts` (slug → path), and
+`documentation/src/sections.ts` (`SECTIONS` entry plus a `TOPICS` row).
+
+## Queued from features
+
+- [ ] 🧭 **The hooks page teaches one spelling too many, and the motion pages teach a hook that is
+  about to move.** *(from `roadmap/hooks.md`)* `63Hooks.mdx` lists all 36 hooks as free functions;
+  it needs a **spelling column** (`t.bind(x)`, `r.viewport_progress()`, `use_signal(…)`) and one
+  paragraph saying why: a hook whose subject is a value is a method on that value, and `use_` marks
+  a hook that claims a slot. `10Transitions.mdx`, `48Effects.mdx` and
+  `crates/core/riode-core/docs/transitions.md` still show `use_transition(t, target)`.
+  - Why: the roadmap item for the sweep leaves the file when the code lands, and the page is what a
+    new author reads — if it still shows the old call, the sweep comes back one file at a time.
+  - Where: `63Hooks.mdx` (the table and the paragraph), `10Transitions.mdx`, `48Effects.mdx`,
+    `crates/core/riode-core/docs/transitions.md`, the `motion_accordion` example, and the
+    `roadmap/*.md` samples that quote a hook form.
+  - Gate: `grep -rn "use_transition\|use_animated\|use_spring\|use_velocity\|use_viewport_progress"
+    documentation/src docs examples` is empty except where a page teaches the old spelling as
+    history; the hooks table has a spelling column with no blank cells; the site builds.
+
+- [ ] 🧭 **A prop value is written bare, and an `on:` event takes its kebab name.** *(from
+  `roadmap/props.md`)* `01ViewMacro.mdx` currently says props are "plain Rust expressions — so a
+  `{…}` block can hold anything", and 150 sites across the pages copy `={8}`. The page states the
+  real rule — *write the value bare; braces only when the value is a block* — and carries the shape
+  table (one row per shape, with the two shapes that keep their braces and why: a multi-statement
+  block, and a struct literal — which the compiler *refuses* bare, because an eager brace is what
+  makes `fill=tone {..paint}` read as the struct literal `tone { ..paint }`). The event pages then write `on:pointer-down`, not `on:pointer_down`.
+  - Why: braces that carry nothing bury the one that carries meaning, and the compiler cannot warn
+    about a spelling it treats as identical — the page is the only place the rule can live.
+  - Where: `01ViewMacro.mdx` (the rule and the table), then every page with `={<literal>}`;
+    `09Signals.mdx`, `15PressFeedback.mdx`, `16DragReorder.mdx` for the event names; the shape table
+    cites `crates/core/riode-elements/tests/attr_value_probe.rs` as the shapes it may promise, and
+    `crates/core/riode-elements/tests/event_name_probe.rs` for the two event spellings.
+  - Gate: the pages contain no `={number}` or `={"string"}`; `grep -rn "on:[a-z]*_[a-z]"
+    documentation/src` is empty; every shape in the table appears in the probe test, so the page
+    cannot promise a spelling the compiler refuses.
+
+- [ ] 🧭 **A component child that is a run keeps the defaults.** *(from `roadmap/seams.md`)* A
+  component owns no typography, so `<Card>{label}</Card>` paints at 14 px, and `03Text` says where
+  *containers* stop without saying this case. One sentence beside the container rule, with the
+  `Focusable` case as the example.
+  - Why: it is the one seam where the reader's intuition from `<col>{label}</col>` is wrong, and the
+    page is the only place that can say so.
+  - Where: `documentation/src/components/sections/03Text.mdx`.
+  - Gate: the sentence sits beside the container rule and names `Focusable` as the worked example.
+
+## Pages that do not exist
+
+- [ ] 🧭 **The editable text run** (plan page C4) — `editable` on a text run: the basic form, caret
+  appearance via `text_caret_fill` / `text_caret_theme`
+  (`riode-elements/src/group/text_props.rs:102–107`, `CaretTheme`/`CaretBlink` in
+  `text/caret.rs`), then the gotchas.
+  - Why: it is the one authoring surface with no page. `22SelectableText.mdx:59–63` ends on
+    "if the run should take input, skip `selectable` and write `editable`; the input element
+    itself is the `riode-input` crate" — and there is nowhere to link. `riode-input` is the focus,
+    keymap and tab-order crate (`controller.rs`, `keymap.rs`); it holds no text controller.
+  - Where: new section in `documentation/src/components/sections/` + `content-map.ts` +
+    `sections.ts` (API group, beside `22SelectableText`).
+  - Gate: the page's first code block compiles against `crates/core` as it exists, and
+    `22SelectableText.mdx` links to it where it currently points nowhere.
+  - Needs: only the placeholder rung is still missing — no `placeholder` spelling exists in
+    `riode-elements` or `riode-input`. The change handler and IME landed: `text_on_input`
+    (`group/text_props.rs:116` → `TextInput` in `text/config.rs:324`), and composition steps are
+    applied by `compose` in `text/leaf.rs`, already shown on `38Components.mdx:107–118` through the
+    `riode-widgets` `Input`/`TextArea` fields. So the page is writable now: `editable`, caret,
+    `on_input`, with the placeholder named as absent rather than promised.
+
+- [ ] 🧭 **The paint model** (plan page D1) — the five slots (`shape`, `underlay`, `surface`,
+  `after_children`, `composite`), what paints into each, the stage order, and when a backdrop read
+  is legal.
+  - Why: the model is named only in passing (`18Shadows.mdx:35` on the underlay slot,
+    `62FrameworkComparison.mdx:35,67` on the five slots). No page defines `underlay`, `surface` or
+    `composite`, so `18Shadows`, `48Effects` and `64Primitives` each describe a slot nobody has
+    named — every paint page links to a definition that does not exist.
+  - Where: new `.mdx` + `content-map.ts` + `sections.ts`; link in from `18Shadows`, `48Effects`,
+    `64Primitives`, `62FrameworkComparison`.
+  - Gate: those four pages link instead of re-describing, and the new page's first example shows
+    two slots filled on one box.
+
+## Depth passes
+
+- [ ] 🧭 **The layout ladder is thin** (plan pages B2–B6) — the pages exist as sections; the middle
+  rungs and the gotcha notes are missing, which is the part that answers "what do I write instead".
+  Missing rungs per the plan: the shorthand spellings and one named failure mode with its fix, plus
+  edge notes where a user actually hits them (empty input, zero, retargeting).
+  - Why: a page that lists knobs but no shorthand sends the reader to the prop reference for forms
+    the tag already accepts, and a page with no failure mode is the one they read after it breaks.
+  - Where: `04MarginPadding.mdx` (84 lines), `06Anchors.mdx` (61), `07Alignment.mdx` (63),
+    `34Visible.mdx` (58), `18Shadows.mdx` (70), and the sizing/`w`/`h` rungs in `02Group.mdx`.
+  - Gate: each named page carries at least the shorthand rung for its own feature and one gotcha
+    with symptom and fix; page order still follows showcase → ladder → edge notes.
+
+- [ ] 🧭 **The web-parallel block is missing on 41 pages** — the plan says every page ends with
+  "In React terms"; 43 of the 83 `.mdx` files have none, and two of those are the exceptions
+  (`61ComingFromReact.mdx` *is* the mapping, `libs-index.mdx` is a directory page). The 29 sections:
+  `00Setup`, `01ViewMacro`, `05FillStrokeRadius`, `09Signals`, `11Transform`, `19TextLayout`,
+  `20TextWrap`, `23VectorGraphic`, `27LightEnvironment`, `28AppExtension`, `29HeadlessEngine`,
+  `35FontFamily`, `37Fonts`, `38Components`, `39Gotchas`, `40PropReference`, `41Testing`,
+  `42AppEnv`, `43Toolkits`, `44QueryStore`, `45Router`, `46IntlUtil`, `47SystemToolkits`,
+  `51Portal`, `52PanicBoundaries`, `60WhyRioe`, `62FrameworkComparison`, `63Hooks`, `64Primitives`;
+  and the twelve `libs/*` pages with none: `color`, `dbus`, `desktop`, `display`, `intl`, `media`,
+  `monitor`, `router`, `sound`, `system`, `util`, `xdg`.
+  - Why: the block is the translation layer the plan promises on every page; a reader who arrives
+    from React gets the mapping on some pages and not others, which is worse than nowhere — it
+    reads as an oversight each time.
+  - Where: the files listed above, at the end of each `SectionShell`, using the standing mappings
+    below verbatim.
+  - Gate: every file in the list ends with a table plus the one-sentence "the one that bites" note;
+    `grep -L "In React terms" *.mdx libs/*.mdx` returns only the two exceptions.
+  - Needs: a decision, if any listed page is to stay exempt — record it, do not leave the list
+    half-done.
+
+## Reference integrity
+
+- [ ] 🧱 **The prop reference is hand-maintained** — `40PropReference.mdx` (169 lines) is a
+  hand-written table; the plan requires it "generated from the schema, never hand-maintained", and
+  no generator exists in `scripts/`.
+  - Why: a hand table drifts on the first new prop and then teaches a prop that does not exist —
+    the failure the plan calls worse than a missing page.
+  - Where: `documentation/src/components/sections/40PropReference.mdx`; generator under
+    `scripts/`, run at build time.
+  - Gate: regenerating the page from source produces no diff, and a removed prop disappears from it
+    without an edit.
+
+- [ ] 🐛 **The `ScrollArea` declaration on the scroll page is stale** — `08Scroll.mdx:98–106` shows
+  `reveal: Rc<dyn Fn(ResolvedRect, f32) -> bool>`; `scroll/area.rs` declares
+  `reveal: Rc<dyn Fn(ResolvedRect, f32, bool) -> bool>` (the `smooth` argument), and documents that
+  the old signature pinned a child's reveal to a jump.
+  - Why: the snippet is the page's definition of the type; a reader who copies it writes a closure
+    that does not compile.
+  - Where: `documentation/src/components/sections/08Scroll.mdx`.
+  - Gate: the snippet matches `area.rs` field for field.
+
+  ```rust
+  // before — what `08Scroll.mdx:98-106` tells the author to write: two arguments, and no binding
+  //            accepts it, because `ScrollArea::reveal` is declared with three
+  let reveal: Rc<dyn Fn(ResolvedRect, f32) -> bool> = Rc::new(|rect, margin| true);
+
+  // after — the page matches `area.rs`, and the third argument is the one that stops a jump
+  let reveal: Rc<dyn Fn(ResolvedRect, f32, bool) -> bool> = Rc::new(|rect, margin, smooth| true);
+  ```
+
+## Decisions that bind
+
+- Page structure, every page: one complete runnable example first (no preamble longer than a
+  sentence), then the ladder (basic → shorthand → escape hatches → gotchas, one sentence of prose
+  per rung), then only the edge notes a user will hit. A page never teaches a second feature; it
+  links.
+- One concept, one page: the conditional prop spellings are documented once (prop reference); B/C/D
+  pages link rather than repeat.
+- Current grammar only: `view!` with lowercase tags, every example compiling against `crates/core`
+  as it exists. A stale example is worse than a missing page.
+- A feature without a page is a documentation bug — which is why the two missing pages are tasks
+  and not ideas.
+- **A feature file carries no site item.** Its page work is queued here, in *Queued from features*,
+  with the feature's name in the item; the feature file keeps its code and its gate. Deciding the
+  spelling and writing the page are different jobs, and the page is written once for every feature
+  that touched it.
+- Every page carries the web-parallel block, and the standing mappings are used verbatim so the
+  reader builds the model once:
+
+  | riode | web |
+  | :--- | :--- |
+  | `<g>` | `<div>` with the flex vocabulary |
+  | `view!` | JSX (a component's render) |
+  | `#[component]` | a function component |
+  | `use_signal` | `useState` |
+  | `Context<T>` + `<Provider>` | React Context + Provider |
+  | `*_when` / `if @` | a conditional className / style switch |
+  | `<for each key>` | `items.map(...)` + `key` |
+  | `visible={false}` | `visibility: hidden` (slot kept) |
+  | `layout_presence` removal | unmounting the element |
+  | transitions | CSS transitions / framer-motion's `animate` |
+  | `on:click` | `onClick` |
+  | paint props | CSS (fill/shadow/rounded) |
+  | the headless engine | a test renderer |
+  | `scrollable` | `overflow: auto` |
+
+- The web term is the hook, not the definition: riode's semantics win, and where they differ
+  (margin rank precedence, no cascade, signal identity) the page says so in one sentence. A page
+  never teaches React.

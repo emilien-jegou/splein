@@ -299,6 +299,29 @@ pub fn run_frame_passes(pass: FramePass<'_>) -> (crate::runtime::FrameStats, Fra
     // until their first advance, so a toggle out of idle correctly discards.
     let post_dt = advance_clock(scheduler);
 
+    // Boxes whose slot moved glide into it instead of jumping: the builtin FLIP.
+    //
+    // Advanced *before* layout, and that order is the technique. This frame's
+    // decay lands on the offset the last frame left behind, and then layout
+    // measures the move it is about to make and seeds the inverse on top — so
+    // the first frame after a move draws the box exactly where it was (FLIP's
+    // "invert" step) rather than a frame of decay into the glide. Running here
+    // also puts the dirty mark in before `commit_frame` drains the outbox, so
+    // a still-gliding box reaches this frame's damage list; a mark written
+    // after the commit would only be seen next frame.
+    {
+        let _span = tracing::info_span!("Pass::LayoutMotion").entered();
+        let in_flight = crate::pipeline::layout_motion::run_layout_motion(
+            &mut scheduler.arena,
+            post_dt,
+            scale_factor,
+        );
+        crate::runtime::frame_trace::event(
+            "layout_motion",
+            format_args!("in_flight={in_flight}"),
+        );
+    }
+
     let t0 = std::time::Instant::now();
     let mut layout_res = LayoutResult::default();
 

@@ -51,6 +51,37 @@ pub(crate) fn attr_value(key: &str, attr: &KeyedAttribute) -> TokenStream2 {
     attr_value_tokens(attr)
 }
 
+/// Refuses a struct literal written bare in prop position: `x=Foo { a: 1 }`.
+///
+/// The value parser allows an eager brace (`syn`'s `AllowStruct(true)`), so the bare form parses —
+/// and that same eagerness is why it cannot be allowed. A prop value is written bare by convention,
+/// so the next brace a reader sees after a value is meant to be a *block attribute*; when the value
+/// happens to be a path, `fill=tone {..paint}` is read as the struct literal `tone { ..paint }` and
+/// the attribute that was meant to follow disappears into it. Neither spelling says which it meant,
+/// so the rule removes the ambiguity instead of explaining it: a struct literal takes braces.
+///
+/// The braced form is `Expr::Block` holding one `Expr::Struct`, which `strip_braces` unwraps — so
+/// `x={Foo { a: 1 }}` is the same value, and the brace after it can only be a block attribute.
+///
+/// Only the *top-level* unbraced shape is refused: a struct literal nested in a call or an array
+/// (`items=[Foo { a: 1 }]`) is unaffected, because no following brace can extend it.
+pub(crate) fn refuse_unbraced_struct_literal(key: &str, attr: &KeyedAttribute) -> syn::Result<()> {
+    let KeyedAttributeValue::Value(v) = &attr.possible_value else {
+        return Ok(());
+    };
+    let KVAttributeValue::Expr(syn::Expr::Struct(body)) = &v.value else {
+        return Ok(());
+    };
+    Err(syn::Error::new_spanned(
+        body,
+        format!(
+            "`{key}=… {{ … }}` is a struct literal, so it takes braces here: `{key}={{…}}`. A brace \
+             written bare is read as a struct body, which is how `{key}=value {{ … }}` loses the \
+             attribute that follows."
+        ),
+    ))
+}
+
 pub(crate) fn attr_expr(attr: &KeyedAttribute) -> Option<syn::Expr> {
     match &attr.possible_value {
         KeyedAttributeValue::Value(v) => match &v.value {
@@ -68,5 +99,69 @@ pub(crate) fn attr_expr(attr: &KeyedAttribute) -> Option<syn::Expr> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod unbraced_struct_literal_tests {
+    use super::refuse_unbraced_struct_literal;
+    use quote::quote;
+    use rstml::node::{KeyedAttribute, Node, NodeAttribute};
+
+    /// The value of the first attribute of `<g …>`, as the lowering sees it.
+    fn value(source: proc_macro2::TokenStream) -> KeyedAttribute {
+        let (nodes, errors) = rstml::Parser::new(rstml::ParserConfig::default())
+            .parse_recoverable(source)
+            .split_vec();
+        assert!(errors.is_empty(), "{errors:#?}");
+        let [Node::Element(element)] = nodes.as_slice() else {
+            panic!("expected one element");
+        };
+        let [NodeAttribute::Attribute(attribute)] = element.attributes() else {
+            panic!("expected one attribute");
+        };
+        attribute.clone()
+    }
+
+    /// The bare form parses — an eager brace is allowed — and the rule refuses it anyway, because
+    /// the brace after a value is how a block attribute is written.
+    #[test]
+    fn a_bare_struct_literal_is_refused_and_the_message_names_the_braces() {
+        let attribute = value(quote! { <g point=Point { x: 1.0 } /> });
+
+        let error = refuse_unbraced_struct_literal("point", &attribute)
+            .expect_err("a bare struct literal is refused");
+
+        assert!(error.to_string().contains("`point={…}`"), "{error}");
+        assert!(error.to_string().contains("takes braces"), "{error}");
+    }
+
+    /// The braced form is the fix, and it is the shape that compiles.
+    #[test]
+    fn the_braced_form_is_accepted() {
+        let attribute = value(quote! { <g point={Point { x: 1.0 }} /> });
+
+        refuse_unbraced_struct_literal("point", &attribute).expect("braced is the spelling");
+    }
+
+    /// A value whose brace is *after* it is the same shape, and the same refusal: `tone {..paint}`
+    /// parses as a struct literal with a functional update, so the attribute that was meant to
+    /// follow is inside it.
+    #[test]
+    fn a_value_that_swallowed_the_next_attribute_is_refused() {
+        let attribute = value(quote! { <g fill=tone {..paint} /> });
+
+        let error = refuse_unbraced_struct_literal("fill", &attribute)
+            .expect_err("the spread body is read as a struct body");
+
+        assert!(error.to_string().contains("`fill={…}`"), "{error}");
+    }
+
+    /// Nested is not top-level: nothing can extend `[Foo { a: 1 }]`, so it stays a value.
+    #[test]
+    fn a_nested_struct_literal_is_not_a_site() {
+        let attribute = value(quote! { <g items=[Foo { a: 1 }] /> });
+
+        refuse_unbraced_struct_literal("items", &attribute).expect("nested is unaffected");
     }
 }

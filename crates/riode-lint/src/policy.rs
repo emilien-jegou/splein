@@ -5,14 +5,27 @@ use std::path::Path;
 
 use crate::baseline::{self, Violations};
 use crate::files;
+use crate::practices::{self, PRACTICES};
 use crate::Config;
 
 pub(crate) fn check(root: &Path, config: &Config) -> u8 {
     let violations = collect(root, config);
+    let practice_findings = practices::inspect(root, config);
+    print_practices(&practice_findings);
     let baseline = baseline::read(&config.baseline_path(root));
-    let new: Vec<_> = violations.difference(&baseline).cloned().collect();
+    let mut new: Vec<_> = violations.difference(&baseline).cloned().collect();
     let fixed: Vec<_> = baseline.difference(&violations).cloned().collect();
     print_counts("riode-lint", &violations);
+    // Practices warn; a crate that finished migrating can make them block.
+    let denied: Vec<_> = practice_findings
+        .iter()
+        .filter(|(_, file)| config.denies_practice(file))
+        .cloned()
+        .collect();
+    if !denied.is_empty() {
+        println!("denied practices: {}", denied.len());
+        new.extend(denied);
+    }
     if !fixed.is_empty() {
         println!("baseline entries now clean: {} (remove them)", fixed.len());
     }
@@ -29,6 +42,9 @@ pub(crate) fn check(root: &Path, config: &Config) -> u8 {
 
 pub(crate) fn update(root: &Path, config: &Config) -> u8 {
     let violations = collect(root, config);
+    // Practices are not baselined: their count is the progress number, and an
+    // accepted-then-recorded practice debt would read as solved.
+    print_practices(&practices::inspect(root, config));
     if let Err(message) = baseline::write(&config.baseline_path(root), &violations) {
         eprintln!("riode-lint: {message}");
         return 2;
@@ -39,7 +55,49 @@ pub(crate) fn update(root: &Path, config: &Config) -> u8 {
 
 pub(crate) fn report(root: &Path, config: &Config) -> u8 {
     print_counts("riode-lint", &collect(root, config));
+    for (check, file) in practices::inspect(root, config) {
+        let hint = hint(&check).unwrap_or_else(|| "preferred spelling".into());
+        println!("  {file}: {hint}");
+    }
     0
+}
+
+/// Prints one line per practice rule and how many sites it found.
+///
+/// Counts rather than sites: the gate's output has to stay short enough to
+/// read, and the number is what a migration is measured by. `--report` lists
+/// the sites with their hint.
+fn print_practices(findings: &Violations) {
+    if findings.is_empty() {
+        return;
+    }
+    let counts = counts(findings);
+    let parts: Vec<String> = counts
+        .iter()
+        .map(|(check, count)| {
+            format!(
+                "{count} {}",
+                check.strip_prefix("practice:").unwrap_or(check.as_str())
+            )
+        })
+        .collect();
+    println!("riode-lint practices: {} (warnings)", parts.join(" · "));
+}
+
+/// The one-line hint a finding prints: what to write, and why.
+pub(crate) fn hint(check: &str) -> Option<String> {
+    let id = check.strip_prefix("practice:")?;
+    let practice = PRACTICES.iter().find(|practice| practice.id == id)?;
+    Some(format!("use {} — {}", practice.preferred, practice.why))
+}
+
+/// Rule id → how many sites it found, in id order.
+pub(crate) fn counts(violations: &Violations) -> BTreeMap<String, usize> {
+    let mut counts = BTreeMap::new();
+    for (check, _) in violations {
+        *counts.entry(check.clone()).or_insert(0) += 1;
+    }
+    counts
 }
 
 fn print_counts(label: &str, violations: &Violations) {

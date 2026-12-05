@@ -38,9 +38,9 @@ pub fn Page() -> impl IntoElement {
 
     view! {
         <Provider grant={TOASTS.provide(channel)}>
-            <col w="fill" h="fill" fill={PAGE} p=24 gap=16>
-                <text fs=20 fw=700 color={INK}>"Content that lives somewhere else."</text>
-                <text fs=13 color={BODY}>
+            <col w="fill" h="fill" fill=PAGE p=24 gap=16>
+                <text fs=20 fw=700 color=INK>"Content that lives somewhere else."</text>
+                <text fs=13 color=BODY>
                     "Each card owns its state. The thing it shows is declared in the card and lands on a \
                      shell anchor, so no clip between them can cut it."
                 </text>
@@ -52,10 +52,10 @@ pub fn Page() -> impl IntoElement {
 
                 // The anchors. Empty, absolutely placed, and outside every
                 // card's clip: this is the whole reason the layers escape.
-                <g absolute x={260.0} y={196.0} ref={tip} />
-                <g absolute x={620.0} y={196.0} ref={menu} />
-                <g absolute w="fill" h="fill" ref={modal} />
-                <col absolute x={24.0} y={560.0} gap=8 ref={toasts} />
+                <g absolute x=260.0 y=196.0 ref=tip />
+                <g absolute x=620.0 y=196.0 ref=menu />
+                <g absolute w="fill" h="fill" ref=modal />
+                <col absolute x=24.0 y=560.0 gap=8 ref=toasts />
             </col>
         </Provider>
     }
@@ -69,13 +69,13 @@ pub fn Page() -> impl IntoElement {
 #[component]
 fn TooltipCard(tip: PortalRef) -> impl IntoElement {
     view! {
-        <col w=400.0 gap=8 p=16 fill={SURFACE} rounded=12>
+        <col w=400.0 gap=8 p=16 fill=SURFACE rounded=12>
             <Eyebrow label="1 — TOOLTIP" />
-            <text fs=14 color={INK}>"A trigger inside a clipped row"</text>
+            <text fs=14 color=INK>"A trigger inside a clipped row"</text>
             <g w="fill" h=36 clip>
-                <TipTrigger tip={tip} />
+                <TipTrigger tip=tip />
             </g>
-            <text fs=12 color={MUTED}>"The tip below is the anchor's child, not the row's."</text>
+            <text fs=12 color=MUTED>"The tip below is the anchor's child, not the row's."</text>
         </col>
     }
 }
@@ -88,7 +88,7 @@ fn TipTrigger(tip: PortalRef) -> impl IntoElement {
             w=180.0
             h=32.0
             place="center"
-            fill={CHIP}
+            fill=CHIP
             rounded=6
             on_pointer_enter={move |_: &HoverInfo| hovered.set(true)}
             on_pointer_leave={move |_: &HoverInfo| hovered.set(false)}
@@ -96,7 +96,7 @@ fn TipTrigger(tip: PortalRef) -> impl IntoElement {
             <text fs=12 color="#FFFFFF">"hover me"</text>
             <if hovered.get()>
                 <portal on={tip.clone()}>
-                    <col w=210.0 h=34.0 place="center" fill={ACCENT} rounded=6>
+                    <col w=210.0 h=34.0 place="center" fill=ACCENT rounded=6>
                         <text fs=12 color="#FFFFFF">"declared here, painted there"</text>
                     </col>
                 </portal>
@@ -112,26 +112,26 @@ fn MenuCard(menu: PortalRef) -> impl IntoElement {
     let value = use_signal(String::from("Choose one"));
 
     view! {
-        <col w=400.0 gap=8 p=16 fill={SURFACE} rounded=12>
+        <col w=400.0 gap=8 p=16 fill=SURFACE rounded=12>
             <Eyebrow label="2 — MENU" />
-            <text fs=14 color={INK}>"A field that does not resize"</text>
+            <text fs=14 color=INK>"A field that does not resize"</text>
             <row
                 w=200.0
                 h=36.0
-                p={10}
+                p=10
                 place="center"
-                fill={PAGE}
+                fill=PAGE
                 rounded=6
                 on_click={move |_| open.set(!open.get())}
             >
-                <text fs=13 color={INK}>"{value}"</text>
+                <text fs=13 color=INK>"{value}"</text>
             </row>
             <if open.get()>
                 <portal on={menu.clone()}>
                     <col w=200.0 gap=2>
-                        <MenuItem label="First option" value={value} open={open} />
-                        <MenuItem label="Second option" value={value} open={open} />
-                        <MenuItem label="Third option" value={value} open={open} />
+                        <MenuItem label="First option" value=value open=open />
+                        <MenuItem label="Second option" value=value open=open />
+                        <MenuItem label="Third option" value=value open=open />
                     </col>
                 </portal>
             </if>
@@ -145,16 +145,16 @@ fn MenuItem(label: &'static str, value: Signal<String>, open: Signal<bool>) -> i
         <row
             w="fill"
             h=32.0
-            p={10}
+            p=10
             place="center"
-            fill={SURFACE}
+            fill=SURFACE
             rounded=6
             on_click={move |_| {
                 value.set(label.to_string());
                 open.set(false);
             }}
         >
-            <text fs=13 color={INK}>{label}</text>
+            <text fs=13 color=INK>{label}</text>
         </row>
     }
 }
@@ -166,19 +166,19 @@ fn DangerCard(modal: PortalRef, toasts: Prop<PortalRef>) -> impl IntoElement {
     let stack = toasts.evaluate();
 
     view! {
-        <col w="fill" gap=12 p=16 fill={SURFACE} rounded=12>
+        <col w="fill" gap=12 p=16 fill=SURFACE rounded=12>
             <Eyebrow label="3 — TOASTS AND A MODAL" />
-            <text fs=14 color={INK}>"Nothing between here and the shell knows."</text>
+            <text fs=14 color=INK>"Nothing between here and the shell knows."</text>
             <row gap=12>
                 <row
                     w=200.0
                     h=36.0
                     place="center"
-                    fill={DANGER}
+                    fill=DANGER
                     rounded=6
                     on_click={move |_| {
                         stack.mount(view! {
-                            <row w=360.0 h=44.0 p={12} place="center" fill={CHIP} rounded=8>
+                            <row w=360.0 h=44.0 p=12 place="center" fill=CHIP rounded=8>
                                 <text fs=13 color="#FFFFFF">"Account deleted"</text>
                             </row>
                         });
@@ -190,7 +190,7 @@ fn DangerCard(modal: PortalRef, toasts: Prop<PortalRef>) -> impl IntoElement {
                     w=200.0
                     h=36.0
                     place="center"
-                    fill={ACCENT}
+                    fill=ACCENT
                     rounded=6
                     on_click={move |_| confirming.set(true)}
                 >
@@ -202,24 +202,24 @@ fn DangerCard(modal: PortalRef, toasts: Prop<PortalRef>) -> impl IntoElement {
                     <g w="fill" h="fill" fill={Color::rgba(0.04, 0.04, 0.05, 0.45)} hit_test="opaque" on_click={move |_| confirming.set(false)}>
                         <col
                             absolute
-                            x={280.0}
-                            y={260.0}
+                            x=280.0
+                            y=260.0
                             w=340.0
                             h=160.0
                             p=20
                             gap=12
                             place="center"
-                            fill={SURFACE}
+                            fill=SURFACE
                             rounded=12
                             hit_test="opaque"
                         >
-                            <text fs=16 fw=700 color={INK}>"Really delete it?"</text>
-                            <text fs=12 color={MUTED}>"This modal lives above the whole page."</text>
+                            <text fs=16 fw=700 color=INK>"Really delete it?"</text>
+                            <text fs=12 color=MUTED>"This modal lives above the whole page."</text>
                             <row
                                 w=140.0
                                 h=34.0
                                 place="center"
-                                fill={DANGER}
+                                fill=DANGER
                                 rounded=6
                                 on_click={move |_| confirming.set(false)}
                             >

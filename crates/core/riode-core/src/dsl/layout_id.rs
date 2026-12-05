@@ -43,7 +43,7 @@ pub fn take(id: &str) -> Option<ResolvedRect> {
 /// animates its ordinary moves:
 ///
 /// ```ignore
-/// let (transform, handle) = use_flip(target.clone(), trigger, Spring::snappy());
+/// let (transform, handle) = target.flip(trigger, Spring::snappy());
 /// use_layout_id("hero", &target, &handle, Spring::snappy());
 /// ```
 ///

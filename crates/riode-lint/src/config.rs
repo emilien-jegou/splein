@@ -29,7 +29,7 @@ pub struct Config {
     ///
     /// This is the repository's panic policy as configuration: a file appears
     /// here only with a reason, and every other scanned file must not panic.
-    /// See `never-crash.md`.
+    /// See `roadmap/never-crash.md`.
     #[serde(default)]
     pub panic_allow: Vec<String>,
     /// Paths (or directory prefixes) the panic rule does not scan at all.
@@ -40,6 +40,14 @@ pub struct Config {
     /// is the right default for a project whose `roots` already say so.
     #[serde(default)]
     pub panic_skip: Vec<String>,
+    /// Paths (or directory prefixes) where a best-practice finding blocks.
+    ///
+    /// Practices warn by default and never fail the gate: a rule over a large
+    /// tree either drowns or blocks, and a brand-new rule has no baseline to
+    /// start from. A crate that has been migrated names itself here to keep it
+    /// that way — the same ratchet, one crate at a time.
+    #[serde(default)]
+    pub practice_deny: Vec<String>,
 }
 
 /// A direct dependency that must not appear in a package's normal dependencies.
@@ -64,7 +72,25 @@ impl Default for Config {
             forbidden_manifest_dependencies: Vec::new(),
             panic_allow: Vec::new(),
             panic_skip: Vec::new(),
+            practice_deny: Vec::new(),
         }
+    }
+}
+
+impl Config {
+    /// Whether a best-practice finding in `relative` blocks the gate.
+    ///
+    /// Prefix-matched on path components, like `panic_skip`: `practice_deny:
+    /// ["crates/ui"]` covers the crate and does not cover
+    /// `crates/ui-extras`.
+    pub fn denies_practice(&self, relative: &str) -> bool {
+        self.practice_deny.iter().any(|prefix| {
+            let prefix = prefix.trim_end_matches('/');
+            relative == prefix
+                || relative
+                    .strip_prefix(prefix)
+                    .is_some_and(|rest| rest.starts_with('/'))
+        })
     }
 }
 
@@ -93,6 +119,8 @@ struct Patch {
     panic_allow: Option<Vec<String>>,
     #[serde(default, deserialize_with = "some")]
     panic_skip: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "some")]
+    practice_deny: Option<Vec<String>>,
 }
 
 /// Accept a plain RON value for an optional field (`max_code_lines: 300`),
@@ -149,6 +177,9 @@ impl Config {
         }
         if let Some(skip) = patch.panic_skip {
             base.panic_skip = skip;
+        }
+        if let Some(deny) = patch.practice_deny {
+            base.practice_deny = deny;
         }
         Ok(base)
     }

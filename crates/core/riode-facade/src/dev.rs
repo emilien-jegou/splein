@@ -54,17 +54,17 @@ fn rows(incident: &Incident) -> (String, String, String) {
 /// The box itself: a plate owning three rows.
 ///
 /// A row is a `<text>` element rather than the ghost-text shorthand
-/// (`<col text:fs={12}>{row}</col>`) because the shorthand carries one typography per
+/// (`<col text:fs=12>{row}</col>`) because the shorthand carries one typography per
 /// *container*, and these three rows differ in size, weight and ink. It does take a computed
 /// child — an owned `String`, a signal, or a holed literal all lower to the container's own run
 /// (`riode-elements`' `group::splice_tests` proves it) — so a single-style box is four lines.
 fn build(incident: &Incident) -> Element {
     let (title, message, location) = rows(incident);
     view! {
-        <col gap={4} p={10} fill="#2A0F12">
-            <text fs={13} fw={600} color="#FF7A70">{title}</text>
-            <text fs={12} color="#FFD9D6">{message}</text>
-            <text fs={11} color="#C9938E">{location}</text>
+        <col gap=4 p=10 fill="#2A0F12">
+            <text fs=13 fw=600 color="#FF7A70">{title}</text>
+            <text fs=12 color="#FFD9D6">{message}</text>
+            <text fs=11 color="#C9938E">{location}</text>
         </col>
     }
     .into_element()

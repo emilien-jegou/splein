@@ -4,14 +4,13 @@
 
 mod snippets {
     use riode::prelude::*;
-    use riode::reactive::use_transition;
 
     #[component]
     pub fn Counter() -> impl IntoElement {
         let count = use_signal(0);
 
         view! {
-            <col gap={8}>
+            <col gap=8>
                 "{count} items"
                 <row gap={8}>
                     <g on:click={count.increment}>"+1"</g>
@@ -40,7 +39,7 @@ mod snippets {
         let open = use_signal(false);
 
         view! {
-            <col gap={8}>
+            <col gap=8>
                 <g on:click={move |_| count.set(0)}>"reset"</g>
                 <g on:click={move |_| count.update(|n| *n += 10)}>"+10"</g>
                 <g on:click={move |_| name.set(name.get().to_uppercase())}>{name.map(|n| n.to_uppercase())}</g>
@@ -59,7 +58,7 @@ mod snippets {
         });
 
         view! {
-            <col gap={8}>
+            <col gap=8>
                 "{label}"
                 <g on:click={count.increment}>"add"</g>
             </col>
@@ -75,7 +74,7 @@ mod snippets {
         let count = use_signal(0);
 
         view! {
-            <col gap={8}>
+            <col gap=8>
                 "{count}"
                 <row gap={8}>
                     <g on:click={move |_| bump(1, count)}>"+1"</g>
@@ -90,7 +89,7 @@ mod snippets {
         let size = use_signal(48.0);
 
         view! {
-            <col gap={8}>
+            <col gap=8>
                 <g w={size} h={size} />
                 <row gap={8}>
                     <g on:click={size.increment}>"bigger"</g>
@@ -105,7 +104,7 @@ mod snippets {
         let open = use_signal(false);
 
         view! {
-            <col gap={8}>
+            <col gap=8>
                 <g on:click={open.toggle}>"toggle"</g>
                 <if open.get()>
                     "visible now"
@@ -121,7 +120,7 @@ mod snippets {
         let area = width.combine(height, |w, h| w * h);
 
         view! {
-            <col gap={8}>
+            <col gap=8>
                 "{width} by {height} is {area}"
                 <g on:click={width.increment}>"wider"</g>
             </col>
@@ -146,7 +145,7 @@ mod snippets {
         });
 
         view! {
-            <col gap={8}>
+            <col gap=8>
                 "{count} doubled is {doubled}"
                 <g on:click={count.increment}>"+1"</g>
             </col>
@@ -156,10 +155,10 @@ mod snippets {
     #[component]
     pub fn Gliding() -> impl IntoElement {
         let x = use_signal(0.0);
-        let glide = use_transition(Transition::spring(Spring::snappy()), x);
+        let glide = Spring::snappy().bind(x);
 
         view! {
-            <col gap={8}>
+            <col gap=8>
                 <g transform={Transform::from_translation(glide.get(), 0.0)} />
                 <g on:click={x.increment}>"nudge"</g>
             </col>
@@ -173,7 +172,7 @@ mod snippets {
         let snapshot = format!("{} items", count.get());
 
         view! {
-            <col gap={8}>
+            <col gap=8>
                 "{count}"
                 {snapshot}
                 <g on:click={count.increment}>"+1"</g>
@@ -193,7 +192,7 @@ mod snippets {
         });
 
         view! {
-            <col gap={8}>
+            <col gap=8>
                 "{label}"
                 <row gap={8}>
                     <g on:click={apples.increment}>"apple"</g>
@@ -215,7 +214,7 @@ mod snippets {
         let selected = use_signal!("selected", 0);
 
         view! {
-            <col gap={8}>
+            <col gap=8>
                 <g on:click={open.toggle}>"{selected}"</g>
                 <g on:click={selected.increment}>"next"</g>
             </col>

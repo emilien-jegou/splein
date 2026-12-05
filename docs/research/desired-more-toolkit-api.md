@@ -35,13 +35,13 @@ The whole document rests on three decisions, stated once:
    exactly as `riode-toolkit-io` does today. `tokio` never enters the graph.
 
 Code is the document; prose is one line where a spelling needs a decision.
-Examples follow `dsl-plan.md` conventions: a literal takes no braces (`w=240`), a
+Examples follow `roadmap/dsl.md` conventions: a literal takes no braces (`w=240`), a
 value with a grammar is a string, and a Rust constructor appears only where the
 DSL has no spelling for the thing.
 
 Companion documents: `more-toolkid.md` (the research these six were chosen
 from), `desired-toolkit-api.md` (§0 availability, §10 io, §20 conventions),
-`more-toolkit-roadmap.md` (order, files, tests, gates).
+`roadmap/toolkit.md` (order, files, tests, gates).
 
 ---
 
@@ -73,7 +73,7 @@ let again  = Shared::with(&runtime, || unreachable!());        // same Rc
 
 `ReactiveRuntime` has no extension slot today, so this is the one core change
 the plan needs: a type-keyed slot with typed access. It is *proposed* to the core
-owner, not made here (the coordination rule in `toolkit-roadmap.md`).
+owner, not made here (the coordination rule in `roadmap/toolkit.md`).
 
 Two consequences that must be designed in from the first line, because they
 cannot be retrofitted:
@@ -1215,7 +1215,7 @@ opens on the default. That distinction is the whole reason both scopes exist.
 | :--- | :--- |
 | String paths + `useParams` | the enum is the contract; a string lookup is unchecked |
 | File-based route codegen | no file system router in a compiled binary |
-| Transition ownership | routes say *what*; `animation-desired.md`'s presence layer says *how it appears* |
+| Transition ownership | routes say *what*; `roadmap/animation.md`'s presence layer says *how it appears* |
 | A separate modal stack | overlays are routes (§6.7), or they disagree with history |
 | Nested outlets that remount everything | layouts are projections (§6.3) |
 
@@ -1336,7 +1336,7 @@ crates are new code, not ports:
 - **The host pumps** (§0.6). A hook never needs its own driver; a test drives the
   same `pump_all` the engine drives.
 - **Doc-tests carry the snippets in this document** — the rule
-  `toolkit-roadmap.md` §Testing.4 already states, applied per hook so this file
+  `roadmap/toolkit.md` §Testing.4 already states, applied per hook so this file
   and the code cannot drift.
 - **No engine dependency, ever**: these crates depend on `riode-core` reactivity
   and `riode-toolkit-common`, never on the engine, a renderer, or a platform
@@ -1347,7 +1347,7 @@ crates are new code, not ports:
 ## 9. Build order
 
 Priority drives the sequence; the dependency drives what cannot move. The order
-below is the one `more-toolkit-roadmap.md` executes.
+below is the one `roadmap/toolkit.md` executes.
 
 | # | Item | Prio | Blocks | Why here |
 | :-- | :--- | :--- | :--- | :--- |

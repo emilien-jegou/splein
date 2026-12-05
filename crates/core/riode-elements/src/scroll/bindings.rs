@@ -226,7 +226,7 @@ impl ScrollBindings {
     /// A click in the thumb track pages toward the pointer, which is the browser's behaviour and the
     /// only gesture the track has.
     pub(super) fn click(&self, info: &ClickInfo) {
-        // No track, no pager: with `scrollbar={Scrollbar::Hidden}` there is no thumb
+        // No track, no pager: with `scrollbar=Scrollbar::Hidden` there is no thumb
         // to aim at, and `thumb_size` stays 0 — which made every click in the
         // (invisible) track band page forward, right where an app puts its buttons.
         if !self.track {

@@ -83,7 +83,7 @@ impl Blend {
         Self::new(BlendMode::Luminosity)
     }
 
-    // Associated constants so <Group composite={Blend::Multiply}> works directly
+    // Associated constants so <Group composite=Blend::Multiply> works directly
     pub const Normal: Self = Self::normal();
     pub const Multiply: Self = Self::multiply();
     pub const Screen: Self = Self::screen();

@@ -4,45 +4,26 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::LitStr;
 
-/// `gap="8"` sets both axes; `gap="8 16"` is the positional pair, main first then cross — the
-/// same order `p="10 20"` uses (T2.2).
+/// `gap="8"` sets both axes; `gap="8 16"` is the positional pair, main first.
 ///
-/// Parsed here rather than left to `Gap::from(&str)` so a wrong value is a compile error that
-/// names the prop, and so `gap` keeps the string spelling the DSL documents instead of the
-/// single-value one the px grammar happens to accept.
+/// Parsed in `riode-grammar`, by the *same* function `Gap::from` calls. The two
+/// paths used to disagree — the compiler stripped a `px` suffix off both tokens
+/// and the run-time parser only off the first, so `gap="8px 16px"` compiled and
+/// then panicked at startup. One spec, two renderers: tokens here, a value
+/// there.
 pub(super) fn parse_gap(prop: &LitStr, input: &LitStr) -> syn::Result<TokenStream2> {
     let raw = input.value();
-    let invalid = |why: &str| {
+    let spec = riode_grammar::gap::parse(&raw).map_err(|error| {
         syn::Error::new(
             input.span(),
-            format!("invalid value for `{}`: `{}`. {why}", prop.value(), raw),
+            format!("invalid value for `{}`: `{raw}`: {error}", prop.value()),
         )
-    };
-    // A `px` suffix is what the px grammar accepted before `gap` had its own, so it stays.
-    let strip = |value: &str| value.strip_suffix("px").unwrap_or(value).to_string();
-    let values: Vec<String> = raw.split_whitespace().map(strip).collect();
-    let mut values = values.iter();
-    let first = values
-        .next()
-        .ok_or_else(|| invalid("Use a number, or a pair: `gap=\"8 16\"`."))?;
-    let main: f32 = first
-        .parse()
-        .map_err(|_| invalid("Both values must be numbers of pixels."))?;
-    match values.next() {
-        None => Ok(quote! { ::riode::foundation::Gap::Fixed(#main) }),
-        Some(second) => {
-            let cross: f32 = second
-                .parse()
-                .map_err(|_| invalid("Both values must be numbers of pixels."))?;
-            if values.next().is_some() {
-                return Err(invalid("Use one value, or two: main first, then cross."));
-            }
-            if !main.is_finite() || !cross.is_finite() {
-                return Err(invalid("Both values must be finite."));
-            }
-            Ok(quote! { ::riode::foundation::Gap::Split { main: #main, cross: #cross } })
-        }
-    }
+    })?;
+    let main = spec.main;
+    Ok(match spec.cross {
+        None => quote! { ::riode::foundation::Gap::Fixed(#main) },
+        Some(cross) => quote! { ::riode::foundation::Gap::Split { main: #main, cross: #cross } },
+    })
 }
 
 #[cfg(test)]
@@ -58,40 +39,23 @@ mod gap_tests {
     }
 
     #[test]
-    fn one_value_is_both_axes() {
-        assert_eq!(gap("8").expect("one value parses"), "::riode::foundation::Gap::Fixed(8f32)");
-    }
-
-    #[test]
-    fn two_values_are_main_then_cross() {
+    fn the_lowering_is_the_value_type_the_grammar_means() {
         assert_eq!(
             gap("8 16").expect("a pair parses"),
             "::riode::foundation::Gap::Split{main:8f32,cross:16f32}"
         );
-    }
-
-    #[test]
-    fn a_px_suffix_is_accepted_on_each_value() {
-        assert_eq!(gap("8px").expect("one value parses"), "::riode::foundation::Gap::Fixed(8f32)");
         assert_eq!(
             gap("8px 16px").expect("a pair parses"),
             "::riode::foundation::Gap::Split{main:8f32,cross:16f32}"
         );
     }
 
+    /// The vocabulary lives in `riode-grammar`, which tests it exhaustively; what
+    /// this module owes is that a failure names the *prop* the author wrote.
     #[test]
-    fn a_wrong_value_names_the_grammar() {
-        for (value, expected) in [
-            ("", "Use a number"),
-            ("wide", "must be numbers"),
-            ("8 wide", "must be numbers"),
-            ("8 16 24", "main first, then cross"),
-        ] {
-            let error = gap(value).expect_err(&format!("`{value}` is refused"));
-            assert!(
-                error.to_string().contains(expected),
-                "`{value}`: got `{error}`"
-            );
-        }
+    fn a_refusal_names_the_prop() {
+        let error = gap("8 16 24").expect_err("three values are refused");
+        assert!(error.to_string().contains("`gap`"), "{error}");
+        assert!(error.to_string().contains("one value or two"), "{error}");
     }
 }

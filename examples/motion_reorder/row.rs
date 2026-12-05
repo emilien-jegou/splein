@@ -1,6 +1,6 @@
 // Responsibility: One draggable row.
 
-use riode::dsl::flip::{use_flip, use_follow, use_ref, FlipHandle, FollowHandle, Trigger};
+use riode::dsl::flip::{use_ref, FlipHandle, FollowHandle, Trigger};
 use riode::foundation::Transform;
 use riode::prelude::*;
 use riode_primitives::props::{fill, rounded};
@@ -18,7 +18,7 @@ fn row_content(index: usize, label: String) -> Element {
                 w="fill"
                 h="fill"
                 rounded=14
-                fill={VERCEL_PILL}
+                fill=VERCEL_PILL
                 after_children={Stroke::new(1.0, hairline_dark())}
                 items="center"
                 gap=24
@@ -27,7 +27,7 @@ fn row_content(index: usize, label: String) -> Element {
                 <g ml=16>
                     <text fs=13 fw=700 color={Color::white_alpha(0.70)}>{index + 1}</text>
                 </g>
-                <text fs=14 fw=600 color={Color::WHITE}>{label}</text>
+                <text fs=14 fw=600 color=Color::WHITE>{label}</text>
                 <g w="fill" />
                 <g mr=16>
                     <text fs=12 color={Color::white_alpha(0.6)}>"drag me"</text>
@@ -121,10 +121,9 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
     // A handle to this row's own box, recalled across rebuilds.
     let row_ref = use_ref();
 
-    let (flip_sig, flip_handle) =
-        use_flip(row_ref.clone(), drag.revision.map(Trigger::from), SETTLE);
+    let (flip_sig, flip_handle) = row_ref.flip(drag.revision.map(Trigger::from), SETTLE);
 
-    let (follow_sig, follow_handle) = use_follow(row_ref.clone(), drag.want_centre, drag.grab_dy);
+    let (follow_sig, follow_handle) = row_ref.follow(drag.want_centre, drag.grab_dy);
 
     // Only a held row follows the pointer.
     let is_held = computed!({
@@ -180,12 +179,12 @@ pub fn Row(index: usize, spec: RowSpec) -> impl IntoElement {
     view! {
         <col
             key={format!("row-{label}")}
-            ref={row_ref}
+            ref=row_ref
             w="fill"
             h="fill"
-            py={PAD}
-            transform={displayed_sig}
-            z={elevation}
+            py=PAD
+            transform=displayed_sig
+            z=elevation
             attach={drag_attach(DragAttach {
                 drag: drag.clone(),
                 label: label.clone(),

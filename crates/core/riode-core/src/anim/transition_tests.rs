@@ -10,7 +10,7 @@ fn completed_once_playback_can_restart_and_seek() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = ambient_guard(&runtime);
     let (_, handle) =
-        Transition::ease(0.1, Ease::Linear).playback(&runtime, 0.0, 1.0);
+        Transition::ease(0.1, Ease::Linear).playback_on(&runtime, 0.0, 1.0);
     for _ in 0..10 {
         tick(&runtime, 0.02);
     }
@@ -36,7 +36,7 @@ fn seeking_a_paused_playback_keeps_it_paused_at_the_requested_value() {
     let runtime = Rc::new(RefCell::new(ReactiveRuntime::new()));
     let _ambient = ambient_guard(&runtime);
     let (_, handle) =
-        Transition::ease(1.0, Ease::Linear).playback(&runtime, 0.0, 1.0);
+        Transition::ease(1.0, Ease::Linear).playback_on(&runtime, 0.0, 1.0);
     tick(&runtime, 0.2);
     handle.pause();
     handle.seek(0.5);
@@ -52,7 +52,7 @@ fn skip_animations_lands_self_driven_playback_immediately() {
     let _ambient = ambient_guard(&runtime);
     crate::anim::config::set_skip_animations(true);
     let (_, handle) =
-        Transition::ease(1.0, Ease::Linear).playback(&runtime, 0.0, 1.0);
+        Transition::ease(1.0, Ease::Linear).playback_on(&runtime, 0.0, 1.0);
     crate::anim::config::set_skip_animations(false);
 
     assert_eq!(handle.output().get(), 1.0);

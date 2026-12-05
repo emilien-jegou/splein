@@ -30,6 +30,11 @@ arboard = { version = "3", default-features = false, features = ["wayland-data-c
 # Attribute macros (#[component])
 riode-macros = { path = "./macros", version = "0.2.0" }
 
+# The text layer of the build-time grammars: the same parser the proc macros
+# run at expansion, so `transition!("…")` and `Transition::from_str("…")`
+# cannot disagree.
+riode-grammar = { path = "../riode-grammar", version = "0.2.0" }
+
 # Tracing
 parking_lot = { workspace = true }
 tracing = "0.1"

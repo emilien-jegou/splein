@@ -6,7 +6,7 @@
 //! axes mask does not exist yet — so the arm is packed into a `PropsWhen` bag:
 //! one entry per attribute, each holding the prop's order/name/exclusive
 //! identity, the condition closure, and an apply closure. The component's
-//! body passes the bag to its box with `<g when={props_when}>`, and the box
+//! body passes the bag to its box with `<g when=props_when>`, and the box
 //! applies the entries in `(ORDER, NAME)` order exactly like its own
 //! conditional props.
 

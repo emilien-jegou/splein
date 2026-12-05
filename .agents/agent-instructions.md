@@ -9,6 +9,13 @@ Whenever you need to write RSX views, custom shader stages (`Stage`, `EffectStag
 - `.agents/skills/riode-dsl.md` (Declarative DSL, Props, Components, Container Properties, Custom Stages)
 - `.agents/skills/riode-architecture.md` (Workspace topography, 4-phase execution lifecycle)
 
+## Mandatory Reading Before Planning or Closing Work
+Planned work lives in `roadmap/`, one file per feature, and `roadmap/status.md` is the ledger of what
+stands. Read `.agents/roadmap-process.md` before adding a roadmap file, editing one, or claiming a
+feature is done: it fixes the item format, the flags, the rule that landed work leaves the file for
+`documentation/`, and the check that a completion claim has behind it.
+- `.agents/roadmap-process.md` (roadmap convention and the status ledger)
+
 ## Mandatory Reading Before Measuring
 Any claim that something got faster, cheaper, or smaller MUST be measured with the tools that
 already exist — do not invent a harness first.

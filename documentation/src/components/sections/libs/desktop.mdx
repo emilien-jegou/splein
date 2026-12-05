@@ -13,8 +13,8 @@ pub fn Page() -> impl IntoElement {
     let icons = use_icon_theme("breeze-dark");
 
     view! {
-        <for each=apps.all() key=|e| e.id.clone()>
-            |entry| view! { <img src={icons.path(&entry.id)} /> }
+        <for entry in apps.all() key={|e| e.id.clone()}>
+            <img src={icons.path(&entry.id)} />
         </for>
     }
 }`

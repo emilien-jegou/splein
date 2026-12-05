@@ -16,8 +16,8 @@ pub fn Page() -> impl IntoElement {
 fn hello_text(active: Signal<bool>) -> impl IntoElement {
     view! {
                     <col
-                        w={127.0}
-                        h={96.0}
+                        w=127.0
+                        h=96.0
                         squircle=999.0
                         fill=0x0000FF
                         items="center"
@@ -25,9 +25,9 @@ fn hello_text(active: Signal<bool>) -> impl IntoElement {
                     >
                         <text
                             @active={active.clone()}
-                            selectable={true}
-                            fs={16.0}
-                            lh={20.0}
+                            selectable=true
+                            fs=16.0
+                            lh=20.0
                             text_color=Color::WHITE
                             if @active {
                                 text_color=Color::BLACK
@@ -117,49 +117,49 @@ pub fn build_ui() -> GroupElement {
             justify="center"
         >
             <col
-                w={500.0}
+                w=500.0
                 h="fill"
-                my={41.0}
+                my=41.0
                 fill=0xCA6D60
                 items="center"
                 justify="center"
             >
                 <col
-                    w={460.0}
-                    h={204.0}
+                    w=460.0
+                    h=204.0
                     fill=0x336133
-                    gap={16.0}
+                    gap=16.0
                     items="center"
                     justify="center"
                 >
                     {hello_text(active)}
-                    <g w={116.0} h={45.0} fill=0xFFFFFF>
+                    <g w=116.0 h=45.0 fill=0xFFFFFF>
                         <text
-                            selectable={true}
-                            fs={12.0}
-                            lh={16.0}
-                            color={Color::BLACK}
-                            anchor={Anchor::BottomRight}
+                            selectable=true
+                            fs=12.0
+                            lh=16.0
+                            color=Color::BLACK
+                            anchor=Anchor::BottomRight
                         >"bottom-right"</text>
                     </g>
                     <col
-                        w={140.0}
-                        h={144.0}
+                        w=140.0
+                        h=144.0
                         fill=0xFF00FF
                         items="center"
                         justify="center"
                     >
                         <text
-                            fs={12.0}
-                            selectable={true}
-                            lh={16.0}
-                            color={Color::WHITE}
+                            fs=12.0
+                            selectable=true
+                            lh=16.0
+                            color=Color::WHITE
                         >"with radius"</text>
                     </col>
                 </col>
                 <g
-                    w={460.0}
-                    h={58.0}
+                    w=460.0
+                    h=58.0
                     on_click={move |_| click_active.set(!click_active.get())}
                     @active={active.clone()}
                     rounded=12.0
@@ -175,10 +175,10 @@ pub fn build_ui() -> GroupElement {
                     }
                 >
                     <text
-                        fs={14.0}
-                        lh={18.0}
-                        color={Color::WHITE}
-                        anchor={Anchor::Center}
+                        fs=14.0
+                        lh=18.0
+                        color=Color::WHITE
+                        anchor=Anchor::Center
                     >"Click to toggle nested conditional props"</text>
                 </g>
             </col>
@@ -197,11 +197,11 @@ fn component_conditional_forwarding_compile_probe() {
     let active = use_signal(false);
     let _ = view! {
         <ForwardingProbe
-            tone={Color::WHITE}
-            alternate={Color::BLACK}
+            tone=Color::WHITE
+            alternate=Color::BLACK
             @active={active.clone()}
             if @active {
-                fill={Color::WHITE}
+                fill=Color::WHITE
             }
         />
     };
@@ -217,44 +217,44 @@ fn conditional_visibility_compile_probe() {
         // still replace a layout, paint or flow property, but not the direction itself.
         <col
             @active={active.clone()}
-            @enabled={enabled}
-            @level={level}
+            @enabled=enabled
+            @level=level
             visible=true
-            w={120.0}
-            h={40.0}
-            z={0}
+            w=120.0
+            h=40.0
+            z=0
             opacity=1.0
             if @active {
                 visible=false
-                w={200.0}
-                h={60.0}
-                z={1}
+                w=200.0
+                h=60.0
+                z=1
                 opacity=0.5
             }
             if @active && @enabled {
-                w={240.0}
+                w=240.0
             }
             if @active == true || @enabled == false {
-                h={80.0}
+                h=80.0
             }
-            if @level != 0 { w={250.0} }
-            if @level < 4 { h={70.0} }
-            if @level <= 3 { z={2} }
-            if @level > 2 { z={3} }
+            if @level != 0 { w=250.0 }
+            if @level < 4 { h=70.0 }
+            if @level <= 3 { z=2 }
+            if @level > 2 { z=3 }
             if @level >= 3 { opacity=0.75 }
-            if @level == 3 { x={12.0} }
-            if @level != 0 { y={8.0} }
+            if @level == 3 { x=12.0 }
+            if @level != 0 { y=8.0 }
             if @level > 2 { transform={Transform::from_translation(1.0, 2.0)} }
-            if @level == 3 { scroll_offset_x={2.0} }
-            if @level != 0 { scroll_offset_y={4.0} }
+            if @level == 3 { scroll_offset_x=2.0 }
+            if @level != 0 { scroll_offset_y=4.0 }
             if @level == 999 {
                 fill="#112233"
                 py="4px"
                 px="8px"
             }
             if @level == 3 {
-                m={5.0}
-                p={6.0}
+                m=5.0
+                p=6.0
                 items="center"
                 justify="center"
                 clip=true
@@ -281,7 +281,7 @@ fn conditional_visibility_compile_probe() {
     let _ = view! {
         <row
             @active={active.clone()}
-            @level={level}
+            @level=level
             if @active { gap=4.0 }
             if @level > 1 { items="center" justify="end" }
         />

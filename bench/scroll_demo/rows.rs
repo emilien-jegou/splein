@@ -49,10 +49,10 @@ pub(crate) fn virtual_row_count() -> usize {
 #[component]
 pub fn LinearScrollWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoElement {
     view! {
-        <ScrollView w="fill" h="fill" handle={handle}>
+        <ScrollView w="fill" h="fill" handle=handle>
             <col w=1200.0 h={row_count as f32 * SCROLL_VIEW_ROW_HEIGHT}>
                 <for index in 0..row_count>
-                    <LinearScrollRow index={index} />
+                    <LinearScrollRow index=index />
                 </for>
             </col>
         </ScrollView>
@@ -62,8 +62,8 @@ pub fn LinearScrollWorkload(handle: ScrollHandle, row_count: usize) -> impl Into
 #[component]
 pub fn VirtualListWorkload(handle: ScrollHandle, row_count: usize) -> impl IntoElement {
     view! {
-        <ScrollView w="fill" h="fill" handle={handle}>
-            <WindowedRows row_count={row_count} />
+        <ScrollView w="fill" h="fill" handle=handle>
+            <WindowedRows row_count=row_count />
         </ScrollView>
     }
 }
@@ -74,8 +74,8 @@ fn WindowedRows(row_count: usize) -> impl IntoElement {
     let area = scroll_area().evaluate();
     let window = ScrollWindow::rows(area, ScrollTrack::uniform(VIRTUAL_ROW_HEIGHT)).span(0..row_count);
     let height = window.height();
-    let cells = window.segment(|index, _| view! { <VirtualScrollRow index={index} /> }.into_element());
-    view! { <g w="fill" h={height} /> }.child_segments(vec![cells])
+    let cells = window.segment(|index, _| view! { <VirtualScrollRow index=index /> }.into_element());
+    view! { <g w="fill" h=height /> }.child_segments(vec![cells])
 }
 
 #[component(name = "scroll_bench::LinearScrollRow")]
@@ -86,7 +86,7 @@ pub fn LinearScrollRow(index: usize) -> impl IntoElement {
         0xE2E5EC
     };
     view! {
-        <row w=1200.0 h={SCROLL_VIEW_ROW_HEIGHT} fill={color}>
+        <row w=1200.0 h=SCROLL_VIEW_ROW_HEIGHT fill=color>
             <text fs=14 color={0x0A0A0A}>
                 {format!("row {index:05} — pack my box with five dozen liquor jugs")}
             </text>
@@ -102,7 +102,7 @@ pub fn VirtualScrollRow(index: usize) -> impl IntoElement {
         0xE2E5EC
     };
     view! {
-        <row w="fill" h={VIRTUAL_ROW_HEIGHT} fill={color}>
+        <row w="fill" h=VIRTUAL_ROW_HEIGHT fill=color>
             <text fs=14 color={0x0A0A0A}>
                 {format!("row {index:05} — pack my box with five dozen liquor jugs")}
             </text>

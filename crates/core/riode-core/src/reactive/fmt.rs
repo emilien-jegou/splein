@@ -1,10 +1,9 @@
-// Responsibility: Tracked display reads (`FmtRead`) and the computed template behind `use_format!`.
+// Responsibility: Tracked display reads (`FmtRead`) — the per-hole read a `use_format!` template
+// lowers to, so a `Signal`, a `Computed` and a plain value spell one hole.
 
 use super::Computed;
-use super::hooks::current_scope;
 use super::Signal;
 use std::fmt::Display;
-use std::rc::Rc;
 
 /// Reads a value for formatting, tracking reactive sources.
 ///
@@ -51,19 +50,4 @@ impl<T: Display + ?Sized> FmtRead for &T {
     fn fmt_read(&self) -> &T {
         self
     }
-}
-
-/// Allocates the computed string a `use_format!` invocation evaluates.
-///
-/// A hook-shaped free function rather than a hook: the template owns no
-/// state worth recalling across rebuilds, so it claims no slot. Each build
-/// that evaluates the interpolation allocates a fresh [`Computed`], which
-/// drops with the props that held it — the same lifecycle `signal.map(…)`
-/// already has.
-pub fn use_format_computed(template: impl Fn() -> String + 'static) -> Computed<String> {
-    let Some(scope) = current_scope() else {
-        crate::reactive::hooks::no_scope()
-    };
-    let runtime = Rc::clone(&scope.inner.borrow().runtime);
-    Computed::new(runtime, template)
 }

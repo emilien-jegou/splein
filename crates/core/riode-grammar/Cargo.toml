@@ -1,0 +1,16 @@
+[package]
+name = "riode-grammar"
+version = "0.2.0"
+edition = "2021"
+publish = true
+description = "The text layer of the build-time grammars: one parser, two consumers (a proc macro and core)"
+license = "OSL-3.0"
+readme = "README.md"
+
+# Deliberately dependency-free. The proc-macro crate cannot depend on core and
+# core cannot emit tokens, so this crate is the only home both can link: it
+# names no value type of either, which is what keeps the graph acyclic.
+[dependencies]
+
+[lints]
+workspace = true

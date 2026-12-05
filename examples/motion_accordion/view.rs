@@ -4,7 +4,6 @@
 mod motion_ui;
 
 use riode::prelude::*;
-use riode::reactive::use_transition;
 use riode_primitives::props::{fill, opacity, rounded};
 use riode_primitives::Stroke;
 
@@ -55,7 +54,7 @@ pub fn Page() -> impl IntoElement {
                         right={<Stat label="MOTION" value="spring signal" />}
                     />}
                 >
-                    <List open={open} />
+                    <List open=open />
                 </Panel>
             </Content>
         </Shell>
@@ -75,25 +74,25 @@ fn List(open: Signal<Option<usize>>) -> impl IntoElement {
                 index={0usize}
                 title="What is Aurora?"
                 copy="A retained layout and compositor engine for Wayland overlays, with a reactive DSL on top."
-                open={open}
+                open=open
             />
             <Item
                 index={1usize}
                 title="Why does motion not reflow?"
                 copy="Transforms and opacity are compositor overrides, so they invalidate paint only and never reach the layout pass."
-                open={open}
+                open=open
             />
             <Item
                 index={2usize}
                 title="Where does the motion live?"
                 copy="In the component. A spring drives a signal, layout reads that signal, and the engine only lays out and paints what it is given."
-                open={open}
+                open=open
             />
             <Item
                 index={3usize}
                 title="How do springs settle?"
                 copy="A damped spring integrates toward its target and reports settled once position and velocity are both inside tolerance."
-                open={open}
+                open=open
             />
         </col>
     }
@@ -114,8 +113,7 @@ fn Item(
     // The height is animated here rather than by the engine, so it is a real layout value at
     // every frame. The copy below is laid out against it and clipped by it in the same pass,
     // which is why nothing needs a separate reveal.
-    let height = use_transition(
-        Transition::smooth(),
+    let height = Transition::smooth().bind(
         is_open
             .clone()
             .map(move |open| if open { OPEN } else { HEADER }),
@@ -125,14 +123,14 @@ fn Item(
         <col
             key={format!("panel-{index}")}
             w="fill"
-            h={height}
+            h=height
             rounded=12
             clip
-            fill={SURFACE}
+            fill=SURFACE
             after_children={Stroke::new(1.0, hairline())}
         >
-            <Header index={index} title={title} is_open={is_open.clone()} open={open} />
-            <PanelBody index={index} copy={copy} is_open={is_open} />
+            <Header index=index title=title is_open={is_open.clone()} open=open />
+            <PanelBody index=index copy=copy is_open=is_open />
         </col>
     }
 }
@@ -153,7 +151,7 @@ fn Header(
         <row
             key={format!("item-{index}")}
             w="fill"
-            h={HEADER}
+            h=HEADER
             items="center"
             mx=20
             gap=12
@@ -169,9 +167,9 @@ fn Header(
                 }
             }}
         >
-            <text fs=14 fw=600 color={INK}>{title}</text>
+            <text fs=14 fw=600 color=INK>{title}</text>
             <g w="fill" />
-            <Chevron degrees={degrees} />
+            <Chevron degrees=degrees />
         </row>
     }
 }
@@ -187,10 +185,8 @@ fn Header(
 #[component]
 fn PanelBody(index: usize, copy: &'static str, is_open: Computed<bool>) -> impl IntoElement {
     // The copy fades on the same clock as the box, so it never appears before the reveal.
-    let reveal = use_transition(
-        Transition::ease(180.0, Ease::OutCubic),
-        is_open.map(move |open| if open { 1.0 } else { 0.0 }),
-    );
+    let reveal = Transition::ease(180.0, Ease::OutCubic)
+        .bind(is_open.map(move |open| if open { 1.0 } else { 0.0 }));
     view! {
         <col
             w="fill"
@@ -200,15 +196,15 @@ fn PanelBody(index: usize, copy: &'static str, is_open: Computed<bool>) -> impl 
             // instead of sitting under the header with the whole lower half of the panel to fill.
             justify="center"
             mx=20
-            mb={BODY_PAD}
-            opacity={reveal}
+            mb=BODY_PAD
+            opacity=reveal
         >
             <text
                 key={format!("copy-{index}")}
                 selectable
                 fs=13
-                lh={COPY_LINE}
-                color={BODY}
+                lh=COPY_LINE
+                color=BODY
                 w="fill"
             >{copy}</text>
         </col>
@@ -224,8 +220,8 @@ fn Chevron(degrees: Computed<f32>) -> impl IntoElement {
             .multiply(&Transform::from_translation(-9.0, -9.0))
     });
     view! {
-        <row w=18 h=18 items="center" justify="center" transform={rotation}>
-            <text fs=13 fw=700 color={MUTED}>"^"</text>
+        <row w=18 h=18 items="center" justify="center" transform=rotation>
+            <text fs=13 fw=700 color=MUTED>"^"</text>
         </row>
     }
 }

@@ -201,7 +201,7 @@ impl ElementNode for SurfaceElement {
             .cloned()
             .unwrap_or_default();
         let mut pose = store.pose.clone().unwrap_or_default();
-        // A `Sizing` binding keeps its bounds: `w={sig}` where the signal carries a `clamp(...)`
+        // A `Sizing` binding keeps its bounds: `w=sig` where the signal carries a `clamp(...)`
         // has to move its `min_w`/`max_w` with it, not just the size.
         if let Some(c) = p.width.as_ref().and_then(Prop::dynamic_closure) {
             store.width = Some(c);

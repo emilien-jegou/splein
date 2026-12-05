@@ -13,7 +13,7 @@ fn progress_tracks_offset_over_max_and_dir_records_the_last_move() {
     let (offset, max, info) = cx.enter_keyed("view", || {
         let offset = use_signal(0.0);
         let max = use_signal(0.0);
-        let info = use_scroll_info(offset, max);
+        let info = offset.scroll_info(max);
         (offset, max, info)
     });
     assert_eq!(info.progress.get(), 0.0, "unknown max reads as no progress");
@@ -35,7 +35,7 @@ fn the_info_recalls_across_rebuilds_so_dir_survives() {
     let body = || {
         let offset = use_signal(0.0);
         let max = use_signal(100.0);
-        use_scroll_info(offset, max)
+        offset.scroll_info(max)
     };
     let first = cx.enter_keyed("view", body);
     first.offset.set(40.0);

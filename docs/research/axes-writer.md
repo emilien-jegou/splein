@@ -1,7 +1,7 @@
 # The axes writer — making `if @hovered` real
 
 Status: proposal, awaiting a decision on §3 before implementation.
-Related: dsl-plan.md T5.8 (PARTIAL), `dsl/axis.rs` (vocabulary), the research
+Related: roadmap/dsl.md T5.8 (PARTIAL), `dsl/axis.rs` (vocabulary), the research
 report on primitive/component unification.
 
 ## 1. What exists

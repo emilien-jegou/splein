@@ -10,7 +10,7 @@ pub use core_props::{CoreElement, CoreProps, HasCoreProps};
 pub use diff::ChildOp;
 pub use element::{Element, ElementNode, IntoElement};
 pub use element_ref::ElementRef;
-pub use flip::{use_flip, use_layout, use_ref, FlipHandle};
+pub use flip::{use_layout, use_ref, FlipHandle};
 pub use group_def::GroupDef;
 pub use leaf::{LeafBuilder, LeafProps};
 pub use leaf_def::LeafDef;
@@ -114,6 +114,8 @@ pub mod splice;
 mod splice_tests;
 pub mod surface;
 pub mod variant;
+
+pub use variant::VariantsExt;
 pub mod view_prop;
 pub use props_when::{PropsWhen, WhenEntry};
 pub use view_prop::{ApplyGroupProp, ExposedAttribute, GroupViewProp};

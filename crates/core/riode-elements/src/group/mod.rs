@@ -123,6 +123,9 @@ pub struct GroupElement {
     /// The shared-element identity (§5.2): the id this holder records its
     /// rect under, so a later holder of the same id springs from here.
     layout_id: Option<String>,
+    /// The `layout_motion=` opt-out: `None` keeps the builtin (a box whose slot
+    /// moved glides), `Some(false)` makes the box jump.
+    layout_motion: Option<bool>,
     pub scroll: Option<crate::scroll::ScrollAxis>,
     pub scrollable: bool,
     pub overscroll: f32,
@@ -596,7 +599,7 @@ impl GroupElement {
         self.cursor = Some(cursor);
         self
     }
-    /// The column mode on a horizontal flow: a count (`cols={3}`) or an auto
+    /// The column mode on a horizontal flow: a count (`cols=3`) or an auto
     /// count with a per-cell minimum (`cols="repeat(auto-fit, 180)"`). The
     /// count recomputes from the content width every layout pass — the
     /// container sizes itself, so a fill parent of unknown width works and
@@ -622,7 +625,7 @@ impl GroupElement {
 
     /// Latched selection (T5.8): latches the `@selected` axis bit so
     /// `if @selected` arms resolve. Exclusion among siblings is the
-    /// owner's job — set `selected={false}` on the previous choice.
+    /// owner's job — set `selected=false` on the previous choice.
     pub fn selected(mut self, on: bool) -> Self {
         self.selected = on;
         self
@@ -844,10 +847,14 @@ impl GroupElement {
         self.y = Some(v.into_prop());
         self
     }
-    /// Adds a conditional x-position assignment. Later active assignments win;
-    /// when none are active, the ordinary x-position (or zero) is retained.
-    /// Sets how gated changes animate. A string reads as the transition
-    /// literal (`transition="spring snappy"`, `"ease-out 300ms"`).
+    /// Sets how gated changes animate.
+    ///
+    /// As an attribute the value is the transition grammar, parsed while
+    /// compiling: `transition="spring:snappy"`, `"ease-out 300ms"`. A
+    /// misspelling never reaches this setter. As a call it takes the value
+    /// itself — `b.transition(Transition::snappy())` — and a `&str` still
+    /// works for a spelling that only exists at run time, through
+    /// `Transition::from_str`, which is the degrading path.
     pub fn transition(mut self, t: impl Into<riode_core::anim::Transition>) -> Self {
         self.transition = Some(t.into());
         self
@@ -867,6 +874,21 @@ impl GroupElement {
         self.layout_id = Some(id.into());
         self
     }
+    /// Whether a relayout of this box glides into place.
+    ///
+    /// The builtin needs no attribute: with layout motion enabled
+    /// ([`riode_core::anim::config::set_layout_motion`]), a box whose slot
+    /// moved is drawn where it was and springs home. `layout_motion="none"` is
+    /// the opt-out — the only thing that has to be *stated*, because a box that
+    /// must jump (a resize grip, a scrolled row, a scrubber mid-drag) cannot be
+    /// told from its geometry.
+    ///
+    /// Debug builds panic on an unknown word; release falls back to the
+    /// default, the same contract every other grammar in a prop follows.
+    pub fn layout_motion(mut self, mode: impl Into<String>) -> Self {
+        self.layout_motion = Some(riode_core::tree::style::parse_layout_motion(&mode.into()));
+        self
+    }
     /// How this group animates IN on first mount — the enter grammar
     /// (`enter="opacity 0 y 20"`), the inverse of the exit: the axes glide
     /// from the declared values to where the element sits. Timing words:
@@ -876,6 +898,8 @@ impl GroupElement {
         self.enter = Some(s.into());
         self
     }
+    /// Adds a conditional x-position assignment. Later active assignments win;
+    /// when none are active, the ordinary x-position (or zero) is retained.
     pub fn x_when(mut self, condition: impl Fn() -> bool + 'static, x: impl IntoProp<f32>) -> Self {
         self.conditional_x.push((Rc::new(condition), x.into_prop()));
         self
@@ -991,22 +1015,18 @@ impl GroupElement {
         // follower prop resolves through the animated layer instead of
         // snapping. x and y are the surface the follower supports today
         // (`ScalarTrack` is scalar); width/transform followers are future work.
+        // The chain is the same one an author writes by hand; the `x_when` list is
+        // handed over as data because that is how this builder holds it.
         if let Some(transition) = declared_transition {
             if !self.conditional_x.is_empty() {
-                self.x = Some(riode_core::anim::gate::use_gated_transition(
-                    transition,
-                    self.x.take(),
-                    std::mem::take(&mut self.conditional_x),
-                    0.0,
-                ));
+                let fallback = self.x.take().unwrap_or(Prop::Static(0.0));
+                let gates = std::mem::take(&mut self.conditional_x);
+                self.x = Some(transition.gates(fallback).gate_all(gates).bind());
             }
             if !self.conditional_y.is_empty() {
-                self.y = Some(riode_core::anim::gate::use_gated_transition(
-                    transition,
-                    self.y.take(),
-                    std::mem::take(&mut self.conditional_y),
-                    0.0,
-                ));
+                let fallback = self.y.take().unwrap_or(Prop::Static(0.0));
+                let gates = std::mem::take(&mut self.conditional_y);
+                self.y = Some(transition.gates(fallback).gate_all(gates).bind());
             }
         }
         let has_dyn_kids = self.has_dynamic_segments();
@@ -1066,6 +1086,7 @@ impl GroupElement {
                 )
             }),
             layout_id: self.layout_id.take(),
+            layout_motion: self.layout_motion,
             enter: self.enter.take().and_then(|s| {
                 riode_core::dsl::presence::ExitDeclaration::parse(
                     &s,

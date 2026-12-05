@@ -16,7 +16,7 @@ fn DragLine(index: usize) -> impl IntoElement {
         <text
             fs=14
             lh=20.0
-            color={INK}
+            color=INK
             w="fill"
             selectable
             selection_fill={selection_ink()}
@@ -36,7 +36,7 @@ pub fn DragScrollRow(label: &'static str) -> GroupElement {
     view! {
         <row w="fill" h=110 place="center" gap=16>
             <row w=96 h="fill" place="center">
-                <Eyebrow label={label} />
+                <Eyebrow label=label />
             </row>
             <g w="fill" h="fill" clip>
                 <ScrollView
@@ -47,7 +47,7 @@ pub fn DragScrollRow(label: &'static str) -> GroupElement {
                 >
                     <col w="fill">
                         <for i in 0..LINES>
-                            <DragLine index={i} />
+                            <DragLine index=i />
                         </for>
                     </col>
                 </ScrollView>

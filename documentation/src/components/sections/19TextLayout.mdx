@@ -61,4 +61,21 @@ and the row around it overflows instead.
 `max_lines` + `overflow="ellipsis"` is the clamp. `max_chars` also exists: it
 caps the content itself rather than the line count.
 
+## Splitting a run into pieces
+
+Two props turn one run into staged pieces, and they take the same granularity:
+
+```rust
+<text split="word">"each word arrives on its own"</text>
+<text mask="glyph">"revealed glyph by glyph"</text>
+```
+
+`split` cuts the run into pieces the scene draws independently — the machinery behind a per-word
+entrance — and `mask` does the same cut but carries the reveal, so a piece can be drawn or withheld
+without re-shaping the line. The granularities are `glyph`, `word` and `line`; the pieces are
+contiguous by construction (each piece's rect starts where the previous one ends), which is what
+keeps a staged reveal from leaving a seam between two neighbours. The unit tests assert exactly
+that: `riode-elements/src/text/split_tests.rs` builds a three-word run and checks the three ranges
+and their adjoining rects, then does the same for lines and for a clustered (shaped) run.
+
 </SectionShell>

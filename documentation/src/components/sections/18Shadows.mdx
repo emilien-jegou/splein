@@ -67,4 +67,44 @@ Stacks and tokens have both forms too: `shadow="0 2 4 #0002, 0 8 16 #0003"` is
 `shadow="8"` — the bare-number elevation — is `Shadow::elevation(8.0)`.
 `inset` is a flag on the same shadow, not a different pass.
 
+There is a third: the grammar as a value, for a shadow that lives in Rust —
+
+```rust
+let toast: Shadow = shadow!("0 8 24 #00000066");
+let stacked: Shadow = shadow!("0 2 4 #00000033, 0 8 24");
+let lifted: Shadow = shadow!("8");
+```
+
+`shadow!` is parsed while compiling, so `shadow!("0 8 24 #00000")` is an error at
+that literal naming the offset — not a shadow that silently differs at startup.
+Layered shadows keep their layering, which the constructor form restates by hand.
+
+## The same grammar on text
+
+A shadow under a glyph run is a different pass — the box stage cannot blur
+letterforms — so it is its own prop, `text_shadow`, and its own value,
+`GlyphShadow`. The string grammar is the box one:
+
+```rust
+<col text:text_shadow="0 2 4 #00000066" text:fs={14}>"legible over anything"</col>
+<col text:text_shadow={text_shadow!("0 2 4 #00000066")}>"the same value"</col>
+```
+
+On the `<text>` element itself the prop is `text_shadow`, and it takes the **value** — the string
+grammar reaches it only through a container's `text:` prefix:
+
+```rust
+<text text_shadow={text_shadow!("0 2 4 #00000066")}>"legible"</text>
+```
+
+One colour for the whole shadow and layers of falloff, bottom first, so a soft
+halo plus a tight core is one literal:
+
+```rust
+let halo = text_shadow!("0 0 12 #00000055, 0 1 2 #00000099");
+```
+
+`text_shadow!("none")` is the identity — an unshadowed run, as a value, so a
+disabled state does not need a second code path.
+
 </SectionShell>

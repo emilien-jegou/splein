@@ -458,7 +458,7 @@ impl Engine {
     /// Queues a state-preserving full rebuild for the start of the next frame.
     ///
     /// The root factory re-runs under the same stable `"root"` hook scope, so every
-    /// `use_signal`, `use_transition`, and ticker survives. The reconciler then patches
+    /// `use_signal`, `Transition::bind`, and ticker survives. The reconciler then patches
     /// only what changed. No-op without a factory (recorded in stats as a failure).
     pub fn queue_full_reload(&mut self) {
         self.hot_reload.queue_full_reload();
@@ -1306,6 +1306,7 @@ impl Engine {
         self.scheduler.runtime.borrow().has_active_tickers()
             || !self.scheduler.arena.leavers.is_empty()
             || !self.scheduler.arena.enterers.is_empty()
+            || !self.scheduler.arena.layout_movers.is_empty()
     }
 
     /// A consistent snapshot of every internal counter, for tests and debug tooling.

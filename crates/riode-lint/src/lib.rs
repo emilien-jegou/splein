@@ -3,13 +3,17 @@
 #![allow(clippy::redundant_pub_crate)] // modules are intentionally private; items are crate-internal
 
 mod baseline;
+mod calls;
 mod dependency;
+mod elements;
 pub mod cli;
 mod clippy;
 mod config;
 mod files;
 mod panics;
 mod policy;
+mod practices;
+mod practices_table;
 
 use std::path::Path;
 

@@ -49,7 +49,7 @@
 //! # Hooks for time
 //!
 //! [`hooks::use_frame_clock`], [`hooks::use_interval`] / [`hooks::use_timeout`],
-//! [`hooks::use_interval_toggle`], and [`hooks::use_playback`] / [`hooks::use_transition`]
+//! [`hooks::use_interval_toggle`], and [`Transition::playback`] / [`Transition::bind`]
 //! allocate clocks, timers, and animation adapters in component scope. See
 //! [`crate::anim`] for which motion flavor to pick.
 //!
@@ -97,7 +97,7 @@ pub mod watch;
 
 mod imports {
     pub(super) use crate::runtime::panic::boundary;
-    pub(super) use crate::anim::{Spring, transition::Transition};
+    pub(super) use crate::anim::transition::Transition;
     pub(super) use crate::dsl::element_ref::ElementRef;
     #[cfg(test)]
     pub(super) use crate::dsl::{ChildSegment, Element};
@@ -120,15 +120,15 @@ mod watch_tests;
 mod runtime_tests;
 
 pub use ambient::{guard as ambient_guard, AmbientGuard};
-pub use animated::{use_animated, use_spring, Animated, AnimatedExt};
+pub use animated::{Animated, AnimatedExt};
 pub use batch::batch;
 pub use computed::Computed;
 pub use context::{Context, Ctx, Provided};
 pub use effect::Effect;
 pub use hooks::{
     use_async, use_clipboard, use_effect, use_effect_post_layout, use_frame_clock, use_interval,
-    use_interval_toggle, use_playback, use_signal, use_signal_keyed, use_timeout, use_transition,
-    use_window_size, Clipboard, Cx, Teardown,
+    use_interval_toggle, use_signal, use_signal_keyed, use_timeout, use_window_size,
+    Clipboard, Cx, Teardown,
 };
 pub use id::{SignalId, SubscriberId};
 pub use observer::Observer;
@@ -138,5 +138,4 @@ pub use runtime::{run_post_layout, tick, PostLayoutId, ReactiveRuntime};
 pub use signal::Signal;
 pub use task::{pump_tasks, spawn_task, spawn_task_with, AsyncValue, TaskHandle, TaskId};
 pub use ticker::Ticker;
-pub use velocity::use_velocity;
-pub use viewport::{use_in_view, use_viewport_progress};
+pub use velocity::VelocityExt;

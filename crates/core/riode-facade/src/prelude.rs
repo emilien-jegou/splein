@@ -10,7 +10,7 @@ pub use crate::GroupPaintProps;
 pub use riode_core::dsl::PropsWhen;
 pub use riode_elements::group::{GroupHandlers, GroupShorthands};
 pub use riode_elements::scroll::{
-    scroll_area, use_scroll, use_scroll_tracks, Coord, CoordRange, Edge, Grow, OnScroll, Reach,
+    scroll_area, use_scroll, Coord, CoordRange, Edge, Grow, OnScroll, Reach,
     ScrollArea, ScrollAxes, ScrollAxis, ScrollHandle, ScrollTrack, ScrollView, ScrollViewProps,
     ScrollWindow, Span, TrackEdit, Scrollbar,
 };
@@ -22,5 +22,15 @@ pub use riode_input::{Focusable_attr, FocusScope_attr};
 pub use riode_elements::text::props::{text_color, TextViewProp};
 pub use riode_elements::{g, group, img, svg, text, vec};
 pub use riode_elements::{group::GroupElement, image::ImageElement, text::TextElement, vector::VectorElement};
-pub use riode_elements::{use_gesture, Drag};
+pub use riode_elements::{use_gesture, Drag, DragAxis, DragSpec, DragValue};
+// The grammar macros ride the prelude so a demo spells `drag!("…")` without a
+// second import: the literal is parsed while compiling, by the parser the
+// `view!` attribute path also uses.
+// `drag!("…")` parses the spec while compiling and `.bind()` claims the node's
+// slots for it, so the sugar is the whole spelling — there is no `use_drag!`.
+pub use crate::{drag, transition};
+// The paint-side grammar macros, so a theme and a view spell one vocabulary.
+// They share their names with `riode::grammar` modules and with props of the
+// same name; a macro lives in its own namespace, so all of them coexist.
+pub use crate::{fill, filter, mask, outline, shadow, shape, sizing, stroke, text_shadow, transform};
 pub use riode_elements_macros::{include_image, include_svg, view, LeafElement, ViewProps};

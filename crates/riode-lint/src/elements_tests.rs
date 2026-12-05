@@ -1,0 +1,207 @@
+// Responsibility: Regression tests for the element-tree analysis — view blocks, opening tags, and
+// the `<text>`-wrapped string the shorthand replaces.
+
+use super::{redundant_brace_sites, text_child_sites, underscore_event_sites, view_blocks};
+
+fn lines(source: &str) -> Vec<String> {
+    source.lines().map(str::to_owned).collect()
+}
+
+/// A tree nested over several lines is one block, and the block keeps its line
+/// breaks so a match still names the line to edit.
+#[test]
+fn a_multi_line_tree_is_one_block_with_its_line_breaks() {
+    let source = "fn page() {\n    view! {\n        <col>\n            <text>\"hi\"</text>\n        </col>\n    }\n}\n";
+
+    let blocks = view_blocks(&lines(source));
+
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0].0, 2);
+    assert!(blocks[0].1.matches('\n').count() > 3);
+}
+
+/// A braced attribute is ordinary Rust: its braces must not end the block.
+#[test]
+fn a_braced_attribute_does_not_end_the_block() {
+    let source = "view! {\n    <g w={if big { 2.0 } else { 1.0 }}>\n        <text>\"x\"</text>\n    </g>\n}\n";
+
+    let blocks = view_blocks(&lines(source));
+
+    assert_eq!(blocks.len(), 1);
+    assert!(blocks[0].1.contains("</g>"));
+}
+
+#[test]
+fn a_text_child_of_a_container_is_a_site() {
+    for parent in ["g", "col", "row"] {
+        let tree = format!("<{parent}><text>\"123\"</text></{parent}>");
+        assert_eq!(
+            text_child_sites(&tree).len(),
+            1,
+            "{parent} should be a site"
+        );
+    }
+}
+
+/// The parent may carry attributes, and `<group` is not `<g`.
+#[test]
+fn attributes_and_longer_names_do_not_confuse_the_match() {
+    assert_eq!(text_child_sites(r##"<col gap={6} p={10}><text fs={12}>"x"</text></col>"##).len(), 1);
+    assert!(text_child_sites(r##"<group><text>"x"</text></group>"##).is_empty());
+}
+
+/// The preferred spelling, and a `<text>` that carries typography of its own but
+/// is not the first child: neither is a site.
+#[test]
+fn a_string_child_and_a_later_text_are_not_sites() {
+    assert!(text_child_sites(r##"<col>"123"</col>"##).is_empty());
+    assert!(text_child_sites(r##"<col><g /><text>"123"</text></col>"##).is_empty());
+}
+
+/// A `>` inside an attribute expression is not the end of the tag.
+#[test]
+fn a_comparison_inside_an_attribute_does_not_close_the_tag() {
+    let tree = r##"<g visible={count > 0}><text>"x"</text></g>"##;
+
+    assert_eq!(text_child_sites(tree).len(), 1);
+}
+
+/// Siblings mean the wrapper is one run among several, and one parent run
+/// cannot carry several sets of typography: not a site.
+#[test]
+fn a_text_among_siblings_is_not_a_site() {
+    let tree = r##"<col><text fs={13} color="#f00">"a"</text><text fs={12}>"b"</text></col>"##;
+
+    assert!(text_child_sites(tree).is_empty());
+}
+
+/// A self-closing `<text />` is not a string child at all.
+#[test]
+fn a_self_closing_text_is_not_a_site() {
+    assert!(text_child_sites("<col><text /></col>").is_empty());
+}
+
+/// Control flow between the container and the run means the `<text>` is not the
+/// container's child at all: it belongs to the `<if>`/`<for>`/`<match>`, and the
+/// container cannot take a string it does not directly hold.
+#[test]
+fn a_text_behind_control_flow_is_not_a_site() {
+    for tree in [
+        r##"<g><if {show}><text>"123"</text></if></g>"##,
+        r##"<col><if {show}><text>"123"</text></if></col>"##,
+        r##"<row><if {a}>{b}</if><text>"x"</text></row>"##,
+        r##"<col><for row in rows key={|r| r.id}><text>"123"</text></for></col>"##,
+        r##"<col><match {k}>{_ => <text>"x"</text>}</match></col>"##,
+        r##"<col>{label}<text>"x"</text></col>"##,
+    ] {
+        assert!(text_child_sites(tree).is_empty(), "should not be a site: {tree}");
+    }
+}
+
+/// The other side of the same rule: a container that *is* the direct parent
+/// stays a site, whatever wraps it.
+#[test]
+fn a_container_directly_inside_control_flow_is_still_a_site() {
+    assert_eq!(
+        text_child_sites(r##"<if {show}><g><text>"123"</text></g></if>"##).len(),
+        1
+    );
+    assert_eq!(text_child_sites(r##"<g><g><text>"x"</text></g></g>"##).len(), 1);
+}
+
+
+/// A literal or a path in braces is the same value as the bare spelling, so the
+/// braces only make it look like a block.
+#[test]
+fn a_braced_literal_or_path_is_a_site() {
+    for tree in [
+        r##"<col gap={6} />"##,
+        r##"<g w={400} />"##,
+        r##"<g h={300.0} />"##,
+        r##"<g m={-4} />"##,
+        r##"<g absolute={true} />"##,
+        r##"<g fill={"#101014"} />"##,
+        r##"<g items={Align::Center} />"##,
+        r##"<text letter={'a'} />"##,
+    ] {
+        assert_eq!(redundant_brace_sites(tree).len(), 1, "should be a site: {tree}");
+    }
+}
+
+/// A struct literal keeps its braces — the compiler refuses it bare, because an
+/// eager brace is what makes a following block attribute disappear into it.
+#[test]
+fn a_braced_struct_literal_is_not_a_site() {
+    assert!(
+        redundant_brace_sites(r##"<g x={Point { a: 1.0 }} />"##).is_empty(),
+        "a struct literal is the one value the compiler refuses bare"
+    );
+}
+
+/// The shapes whose braces carry meaning keep them: a block, a struct literal,
+/// an `if`, a call, a field access, and everything that is not a prop.
+#[test]
+fn a_block_a_struct_literal_and_a_call_are_not_sites() {
+    for tree in [
+        r##"<g ratio={ let half = 0.375; half } />"##,
+        r##"<g x={Point { a: 1.0 }} />"##,
+        r##"<g w={ if wide { 320.0 } else { 180.0 }} />"##,
+        r##"<g fill={red()} />"##,
+        r##"<g fill={count.get()} />"##,
+        r##"<col>{"123"}</col>"##,
+        r##"<g>{ if a { 1 } else { 2 } }</g>"##,
+        r##"<g on:click={move |_: &ClickInfo| press()} />"##,
+    ] {
+        assert!(redundant_brace_sites(tree).is_empty(), "should not be a site: {tree}");
+    }
+}
+
+/// Two attributes on one line are two sites, so each finding names its own.
+#[test]
+fn each_braced_attribute_is_its_own_site() {
+    assert_eq!(redundant_brace_sites(r##"<g gap={6} p={10} />"##).len(), 2);
+}
+
+/// The event name is not a Rust name: the platform vocabulary is hyphenated.
+#[test]
+fn an_underscored_event_name_is_a_site() {
+    for tree in [
+        r##"<g on:pointer_down={press} />"##,
+        r##"<g on:key_down={press} on:drag_step={step} />"##,
+    ] {
+        assert!(!underscore_event_sites(tree).is_empty(), "should be a site: {tree}");
+    }
+    assert_eq!(underscore_event_sites(r##"<g on:key_down={press} />"##).len(), 1);
+}
+
+/// The preferred spelling.
+#[test]
+fn a_kebab_event_name_is_not_a_site() {
+    assert!(underscore_event_sites(r##"<g on:pointer-down={press} />"##).is_empty());
+    assert!(underscore_event_sites(r##"<g on:drag-start={press} />"##).is_empty());
+}
+
+/// A path followed by another brace keeps its own: `fill=tone {..paint}` would
+/// read as the struct literal `tone { ..paint }` and lose the next attribute.
+#[test]
+fn a_path_before_a_block_attribute_keeps_its_braces() {
+    for tree in [
+        r##"<g fill={tone} {..paint} />"##,
+        r##"<g fill={Color::RED} {computed_key()} />"##,
+    ] {
+        assert!(
+            redundant_brace_sites(tree).is_empty(),
+            "should not be a site: {tree}"
+        );
+    }
+}
+
+/// A literal before a block attribute is not ambiguous — a brace cannot extend a
+/// number or a string — so those braces still go.
+#[test]
+fn a_literal_before_a_block_attribute_loses_its_braces() {
+    assert_eq!(
+        redundant_brace_sites(r##"<g w={4} {computed_key()} />"##).len(),
+        1
+    );
+}

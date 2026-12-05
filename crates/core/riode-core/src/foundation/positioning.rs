@@ -92,7 +92,10 @@ pub enum Position {
     /// Placed by its anchor against the parent, excluded from the flow.
     Absolute,
     /// Like `Absolute`, but anchored against the WINDOW surface rather than
-    /// the parent, and exempt from ancestor clips (T3.2).
+    /// the parent. The clip exemption T3.2 designs is not implemented:
+    /// `pipeline/compile/context.rs` inherits clips unconditionally, so a
+    /// fixed box lands at the window edge and is painted as if it did not
+    /// (tracked in `roadmap/dsl.md`).
     Fixed,
 }
 

@@ -118,7 +118,7 @@ fn expand_component(input: ItemFn, args: ScopeArgs) -> syn::Result<proc_macro2::
     // T5.8 step 4 + T5.9: the wrapper threads the implicit trailing
     // parameters every body receives — the call-site conditional bag
     // (`props_when`), then the axes mask handle (`axes`) — so the body can
-    // hand both to its box (`<g when={props_when} axes={axes}>`) and a
+    // hand both to its box (`<g when=props_when axes=axes>`) and a
     // caller's `if @axis { prop=value }` re-resolves at runtime on the
     // shared mask.
     let threads_when = args.path.is_none();

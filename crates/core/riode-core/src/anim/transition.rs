@@ -62,7 +62,7 @@ impl Mode {
 
 /// A declared animation, reusable across any number of signals.
 ///
-/// `on` adapts a target signal into an animated signal: the target says where to go, the
+/// `bind` adapts a target signal into an animated signal: the target says where to go, the
 /// transition decides how, and the frame loop supplies the time. Nothing about the
 /// transition reaches into the UI tree, so the same value drives layout, paint, or
 /// anything else the caller binds it to.
@@ -134,7 +134,7 @@ impl Transition {
     }
 
     /// Parses a transition literal, so motion reads like any other prop:
-    /// `Transition::from_str("spring")`, `.x(Transition::from_str("ease-out 300ms").on(target))`.
+    /// `Transition::from_str("spring")`, `.x(Transition::from_str("ease-out 300ms").drive(target))`.
     ///
     /// Grammar (case-insensitive):
     /// - `"spring"` / `"spring:<preset>"` / `"spring <preset>"` — physics
@@ -170,68 +170,39 @@ impl Transition {
         }
     }
 
+    /// The parsed form, or `None` when the string is not this grammar — the one
+    /// place the run-time answer is chosen, so [`Self::from_str`] and the
+    /// `FromStr` impl below cannot disagree.
     pub fn parse(s: &str) -> Option<Self> {
-        let s = s.trim();
-        if s.is_empty() {
-            return None;
-        }
-        let lower = s.to_lowercase();
-        if lower == "spring" {
-            return Some(Self::spring(Spring::snappy()));
-        }
-        if let Some(rest) = lower
-            .strip_prefix("spring:")
-            .or_else(|| lower.strip_prefix("spring "))
-        {
-            return Spring::parse(rest.trim()).map(Self::spring);
-        }
-        // A cubic-bezier carries commas and spaces inside its parens — it is
-        // one token, whatever the whitespace inside says. Extracted first, so
-        // the whitespace split below only ever sees the trailing duration.
-        if let Some(after) = lower.strip_prefix("cubic-bezier(") {
-            let close = after.find(')')?;
-            let curve = &lower[..close + "cubic-bezier(".len() + 1];
-            let trailing = after[close + 1..].trim();
-            let ease = Ease::parse(curve)?;
-            return match dur_of(trailing) {
-                Some(d) => Some(Self::ease(d, ease)),
-                None if trailing.is_empty() => Some(Self::ease(0.3, ease)),
-                None => None,
-            };
-        }
-        // Timed: split ease and duration in either order.
-        let parts: Vec<&str> = lower.split_whitespace().collect();
-        fn dur_of(p: &str) -> Option<f32> {
-            if let Some(ms) = p.strip_suffix("ms") {
-                ms.trim().parse::<f32>().ok().map(|v| v / 1000.0)
-            } else if let Some(sec) = p.strip_suffix('s') {
-                sec.trim().parse::<f32>().ok()
-            } else {
-                p.parse::<f32>().ok()
-            }
-        }
-        let dur = dur_of;
-        match parts.as_slice() {
-            [single] => {
-                if let Some(d) = dur(single) {
-                    return Some(Self::ease(d, Ease::default()));
-                }
-                // A bare ease name with an implicit 300ms.
-                if let Some(e) = Ease::parse(single) {
-                    return Some(Self::ease(0.3, e));
-                }
-                None
-            }
-            [a, b] => {
-                if let (Some(d), Some(e)) = (dur(a), Ease::parse(b)) {
-                    return Some(Self::ease(d, e));
-                }
-                if let (Some(e), Some(d)) = (Ease::parse(a), dur(b)) {
-                    return Some(Self::ease(d, e));
-                }
-                None
-            }
-            _ => None,
+        riode_grammar::transition::parse(s).ok().map(Self::from_spec)
+    }
+
+    /// Renders a parsed transition.
+    ///
+    /// This is the run-time half of the two-consumer rule: the grammar crate
+    /// produces one `Spec` (see `roadmap/grammars.md`), the proc macro renders it
+    /// as tokens and this function renders it as a value. A preset deliberately
+    /// stays a preset — collapsing `spring:snappy` to numbers here would freeze
+    /// today's spring constants into every caller while the typed `snappy()` kept
+    /// moving.
+    ///
+    /// Named rather than reached through `From` alone because the inherent
+    /// [`Transition::from`] playback builder takes that name: `Transition::from`
+    /// at a call site means the builder, always.
+    pub fn from_spec(spec: riode_grammar::transition::Spec) -> Self {
+        use riode_grammar::transition::{Mode as Parsed, Preset, Spring as ParsedSpring};
+        match spec.mode {
+            Parsed::Spring(ParsedSpring::Preset(preset)) => match preset {
+                Preset::Snappy => Self::snappy(),
+                Preset::Bouncy => Self::bouncy(),
+                Preset::Smooth => Self::smooth(),
+            },
+            Parsed::Spring(ParsedSpring::Physics(physics)) => Self::spring(Spring::new(
+                physics.stiffness,
+                physics.damping,
+                physics.mass,
+            )),
+            Parsed::Timed { duration, ease } => Self::ease(duration, Ease::from(ease)),
         }
     }
 
@@ -243,27 +214,50 @@ impl Transition {
         }
     }
 
-    /// Animates a numeric signal, returning a signal holding the current value.
+    /// Drives a numeric signal, returning a signal holding the current value.
     ///
     /// The output starts at the target, so only later changes animate. A spring keeps its
     /// live velocity across target changes, which is what makes interruption seamless.
     ///
-    /// Prefer [`use_transition`](crate::reactive::use_transition) inside components,
-    /// especially rows in reactive lists: it recalls the cell across rebuilds so a
-    /// retarget keeps position *and* velocity, and it registers the frame ticker once
-    /// per hook slot instead of once per rebuild. Use `on` only for one-shot,
-    /// non-component bindings where no rebuild can re-run the call.
-    pub fn on(self, target: impl Readable<f32> + 'static) -> Signal<f32> {
+    /// `drive` claims **no hook slot**: nothing is recalled, so a rebuilt row gets a fresh
+    /// follower sitting on its new target. That is the right shape for a one-shot binding and
+    /// the wrong one for a row in a reactive list — use [`bind`](Self::bind), which is the
+    /// same operation plus the slot, and the difference is the whole reason the two verbs
+    /// exist. `on` is reserved for callbacks that fire.
+    pub fn drive(self, target: impl Readable<f32> + 'static) -> Signal<f32> {
         let reader: Rc<dyn Readable<f32>> = Rc::from(Box::new(target) as Box<dyn Readable<f32>>);
         let cell = Rc::new(TransitionCell::new(self.mode, Rc::clone(&reader)));
         reader.attach(Box::new(TargetTicker(Rc::clone(&cell))));
         cell.out()
     }
 
+    /// The transition hook: drives `target`, and **recalls its cell across rebuilds**.
+    ///
+    /// A rebuilt row keeps its position *and* its velocity and simply retargets, and the
+    /// frame ticker is registered once per hook slot rather than once per rebuild — a
+    /// per-rebuild registration is never retired, because a target may move again at any
+    /// time. Outside a component body there is no slot to claim, so this panics the way
+    /// every other hook does.
+    ///
+    /// The verb is `bind`, not `use`: `use` is a Rust keyword, and `bind` already means
+    /// "tie a value to a live thing" in `bind_ref=`, in the keymap and in the drag region.
+    pub fn bind(self, target: impl Readable<f32> + 'static) -> Signal<f32> {
+        crate::reactive::hooks::bind_transition(self, target)
+    }
+
+    /// The writable half: a value you write, whose writes this transition glides.
+    ///
+    /// `Spring::snappy().animate(0.0)` is the short spelling the old `use_spring` existed
+    /// for; `Transition::ease(0.3).out_cubic().animate(0.0)` is the same shape with a curve.
+    /// Recall semantics are `bind`'s — this claims a hook slot too.
+    pub fn animate(self, initial: f32) -> crate::reactive::Animated {
+        crate::reactive::animated::animate_value(initial, self)
+    }
+
     /// Builds the state a recalled transition would keep across a rebuild.
     ///
     /// Pair with [`TransitionCell::retarget_source`]. Used by
-    /// [`use_transition`](crate::reactive::use_transition); exposed because a cell cannot be
+    /// [`Transition::bind`]; exposed because a cell cannot be
     /// assembled outside this module and the hook needs to make one.
     pub fn cell(self, target: impl Readable<f32> + 'static) -> Rc<TransitionCell> {
         let reader: Rc<dyn Readable<f32>> = Rc::from(Box::new(target) as Box<dyn Readable<f32>>);
@@ -272,9 +266,21 @@ impl Transition {
 
     /// Animates a self-driving playback between two values, with a control handle.
     ///
-    /// This is the one shape `on` cannot express: there is no target signal to watch,
-    /// because the animation is its own source of truth.
-    pub fn playback(
+    /// This is the one shape [`drive`](Self::drive) cannot express: there is no target
+    /// signal to watch, because the animation is its own source of truth. The run starts in
+    /// the ambient component context, so a playback claims a hook slot like every other
+    /// per-node value.
+    pub fn playback(self, from: f32, to: f32) -> (Signal<f32>, ControllerHandle) {
+        crate::reactive::hooks::Cx::expect_current().playback(self, from, to)
+    }
+
+    /// The runtime-taking half of [`playback`](Self::playback), for a caller that already
+    /// holds one — a test, or a driver outside any component.
+    ///
+    /// An app author never needs this: `playback` reads the ambient runtime. It is public
+    /// because it is the body the ambient form delegates to, and a delegating body may not
+    /// carry the public name.
+    pub fn playback_on(
         self,
         runtime: &Rc<RefCell<ReactiveRuntime>>,
         from: f32,
@@ -320,6 +326,12 @@ impl Transition {
                 }));
         }
         (handle.output(), handle)
+    }
+}
+
+impl From<riode_grammar::transition::Spec> for Transition {
+    fn from(spec: riode_grammar::transition::Spec) -> Self {
+        Self::from_spec(spec)
     }
 }
 

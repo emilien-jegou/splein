@@ -158,7 +158,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
     let core = crate::runtime_paths::facade_path();
     let attr_macro = format_ident!("{}_attr", tag);
     // T5.9: call-site arms pack into a `PropsWhen` bag. The component's
-    // body applies it to its box (`<g when={props_when}>`), where the
+    // body applies it to its box (`<g when=props_when>`), where the
     // conditions re-evaluate at runtime against the shared mask.
     // T6.3: string literals in arms parse through the key's grammar — the
     // element syntax base resolved HERE, for this crate context.
@@ -188,6 +188,7 @@ pub(crate) fn element_expr(el: &Element, flow: &FlowTables) -> syn::Result<Token
                         "view!: pass children as nested RSX, not `children=`",
                     ));
                 }
+                crate::primitives::attr::refuse_unbraced_struct_literal(&key, attr)?;
                 let val = crate::primitives::attr::attr_value(&key, attr);
                 let key_ident = ::proc_macro2::Ident::new(&key, ::proc_macro2::Span::call_site());
                 chain = quote! { #chain.__attr(#attr_macro!(#key_ident = #val, syntax = #syntax_base, core = #core)) };

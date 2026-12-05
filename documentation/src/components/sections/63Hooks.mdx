@@ -6,8 +6,7 @@ export const code = `use riode::prelude::*;
 pub fn Page() -> impl IntoElement {
     let count = use_signal(0);                  // Copy handle, once per mount
     let t = use_transition(Transition::spring(Spring::snappy()), count);
-    let dv = use_drag_value(Transition::spring(Spring::snappy()), DragAxis::X,
-                            vec![0.0, 50.0, 100.0], Some((0.0, 100.0)), true);
+    let dv = use_drag(drag!("x snap=0,50,100 bounds=0..100 momentum"));
     let ref_ = use_ref();                       // ElementRef for imperative access
     let clock = use_frame_clock();              // Signal<f64>, monotonic seconds
 
@@ -41,7 +40,7 @@ by key instead of by position.
 | :--- | :--- | :--- |
 | `use_signal(initial)` | `Signal<T>` — a `Copy` handle with `.get`, `.set`, `.increment`, `.decrement`, `.toggle`, `.update(\|n\| …)`; derive with `.map(\|n\| …)` | `useState` + `useMemo` |
 | `use_transition(transition, target)` | a `Signal<f32>` that follows a `Readable<f32>` through a `Transition` | `requestAnimationFrame` + easing |
-| `use_drag_value(transition, axis, snap, bounds, momentum)` | a `DragValue` with `.raw` and `.value` signals, snapping points, clamping and coasting | a pointer-drag `useRef` rig |
+| `use_drag(spec)` | a `DragValue` with `.raw` and `.value` signals — one axis, snap points, bounds, elasticity and coasting, all named by the spec (`drag!("x snap=0,110,220 elastic=0.15 momentum")`, or the `DragSpec` chain) | a pointer-drag `useRef` rig |
 | `use_ref()` | an `ElementRef` for imperative access to one node | `useRef` on a DOM node |
 | `use_frame_clock()` | a `Signal<f64>` of monotonic seconds, driven by the frame clock | `requestAnimationFrame` timestamps |
 | `use_input()` | an `Rc<InputController>` — focus routing, the root key handler, `keymap_mut().bind(…)` | a keyboard-manager singleton |
@@ -49,7 +48,7 @@ by key instead of by position.
 | `use_query(key).fetch(fetcher)` | a keyed, cached read with status to branch on | TanStack-style `useQuery` |
 | `use_mutation().run(work)` | a `Mutation<I, O>` you trigger with its handle | `useMutation` |
 | `Context<T>` / `initContext!()` | static context read with `.get()` against the nearest `<Provider grant={…}>` | `createContext` + `useContext` |
-| `use_flip(target, trigger, spring)` | a `Signal<Transform>` plus a `FlipHandle`, animating a layout shift | FLIP animation utilities |
+| `use_flip(target, trigger, spring)` | a `Signal<Transform>` plus a `FlipHandle`, animating a layout shift | the escape hatch: layout motion is builtin (`layout_motion="none"` opts out) |
 
 There is no `use_computed` in `riode::prelude`: derive with `.map()` when a
 value is reused, or build a one-off prop with `computed(move || …)`. The
@@ -73,7 +72,7 @@ body, state filed in the hook scope, recalled by call order:
 | `use_in_view(&ref, threshold)` / `use_viewport_progress(&ref)` | a `Computed<bool>` "is it on screen", and how far through the viewport it is |
 | `use_window_size()` | a `Signal<Viewport>` of the window, live through resizes |
 | `use_clipboard()` | a handle whose `.write(text)` queues to the system clipboard |
-| `use_layout(target, spring)` / `use_layout_id("hero", &target, &handle, spring)` | the FLIP follower alone, and its shared-id companion for list reorders |
+| `use_layout(target, spring)` / `use_layout_id("hero", &target, &handle, spring)` | the FLIP follower alone, and its shared-id companion for list reorders | `use_layout` predates the builtin; `use_layout_id` is the one case the engine cannot diff — a hand-off across an unmount |
 | `use_observer(\|o\| o.on_down(…).on_up(…).tolerance(10.0))` | one wheel/pointer detector for the app; dropping the handle unregisters it |
 | `use_motion_config()` / `use_reduced_motion()` | the app's motion policy, and whether the platform asked for less motion |
 | `use_scroll(initial)` / `use_scroll_info(offset, max)` | a `ScrollHandle` you can drive, and the clamped geometry of a viewport |

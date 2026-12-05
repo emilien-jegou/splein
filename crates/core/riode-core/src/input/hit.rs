@@ -87,7 +87,9 @@ fn node_bounds(
     active_clip: Option<ResolvedRect>,
 ) -> (Transform, ResolvedRect, Option<ResolvedRect>) {
     let node = arena.get(id);
-    let painted = node.resolved_rect;
+    // Where the box is drawn: a gliding node must be clickable where the user
+    // sees it, not where layout already put its slot.
+    let painted = node.painted_rect();
     let child_tx = parent_tx
         .multiply(&Transform::from_translation(painted.x, painted.y))
         .multiply(&node.effective_transform());

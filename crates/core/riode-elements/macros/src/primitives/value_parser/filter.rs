@@ -19,10 +19,13 @@ pub(super) fn parse_filter(prop: &LitStr, input: &LitStr) -> syn::Result<TokenSt
         .expect("the ColorMatrix path is valid");
     let raw = input.value();
     let trimmed = raw.trim();
+    // `none` is the identity *matrix*, not a `FilterProp`: every other branch
+    // of this function returns the value the prop's constructor takes, and a
+    // branch that returned the prop itself would make `filter="none"` a type
+    // error at the setter — and `filter!("none")` a different type from
+    // `filter!("saturate 0.5")`.
     if trimmed == "none" {
-        return Ok(quote! {
-            ::riode_primitives::props::FilterProp::new(#matrix::identity())
-        });
+        return Ok(quote! { #matrix::identity() });
     }
 
     let number = |arg: &str| -> syn::Result<TokenStream2> {

@@ -83,6 +83,58 @@ pub(crate) fn lines(path: &Path) -> Vec<String> {
         .collect()
 }
 
+/// The line range of every `#[cfg(test)] mod … { }`, brace-matched.
+pub(crate) fn cfg_test_regions(lines: &[String]) -> Vec<(usize, usize)> {
+    let mut regions = Vec::new();
+    let mut index = 0;
+    while index < lines.len() {
+        if !lines[index].trim_start().starts_with("#[cfg(test)]") {
+            index += 1;
+            continue;
+        }
+        let start = index + 1;
+        // The module may open on the attribute's own line or the next one.
+        let mut depth = 0;
+        let mut cursor = index;
+        let mut opened = false;
+        while cursor < lines.len() {
+            depth += lines[cursor].matches('{').count() as i32;
+            depth -= lines[cursor].matches('}').count() as i32;
+            if depth > 0 {
+                opened = true;
+            }
+            if opened && depth <= 0 {
+                regions.push((start, cursor + 1));
+                index = cursor;
+                break;
+            }
+            cursor += 1;
+        }
+        if !opened {
+            // A `#[cfg(test)]` that guides an item rather than opening a module.
+            index += 1;
+        } else if cursor >= lines.len() {
+            regions.push((start, lines.len()));
+            break;
+        }
+        index += 1;
+    }
+    regions
+}
+
+/// Test, bench and example sources: a rule about shipped code does not scan them.
+///
+/// A panic in a test is a failed test, and a best-practice warning in a fixture
+/// is noise — both are the developer's own code, not the framework's contract.
+pub(crate) fn is_test_path(relative: &str) -> bool {
+    relative.contains("/tests/")
+        || relative.contains("/benches/")
+        || relative.contains("/examples/")
+        || relative.ends_with("_tests.rs")
+        || relative.ends_with("_probe.rs")
+        || relative.ends_with("/tests.rs")
+}
+
 /// Code lines only: blank lines, `//` comments, and `///`/`//!` docs excluded.
 pub(crate) fn code_lines(path: &Path) -> usize {
     let mut count = 0;

@@ -21,6 +21,17 @@ pub(super) fn parse_color(syntax: ColorSyntax, input: &LitStr) -> syn::Result<To
     };
     let hex_constructor = &syntax.hex;
     let rgba_constructor = &syntax.rgba;
+    // `#abc` is `#aabbcc` — the shorthand every stylesheet accepts and the first
+    // spelling anyone writes. `Color::from` learned it and this path did not, so
+    // the same value was a compile error here and a fine colour there; the
+    // literal grammar is the authority, so it learns the runtime's spelling
+    // rather than the runtime losing it.
+    let expanded = if matches!(hex.len(), 3 | 4) {
+        hex.chars().flat_map(|c| [c, c]).collect::<String>()
+    } else {
+        hex.to_string()
+    };
+    let hex = expanded.as_str();
     let parsed = u32::from_str_radix(hex, 16)
         .ok()
         .filter(|_| matches!(hex.len(), 6 | 8))

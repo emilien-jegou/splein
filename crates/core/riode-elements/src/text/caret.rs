@@ -1,6 +1,6 @@
 // Responsibility: The caret's blink contract — its period, its phase, and when it is drawn at all.
 
-//! §13.5 of `ui-ux-roadmap.md` is the contract. Four rules, each one there because the naive version
+//! The caret contract is four rules, each one there because the naive version
 //! is visibly wrong:
 //!
 //! - `on = 530 ms`, `off = 530 ms`. Chrome and Firefox hardcode ~500 ms each way; macOS exposes the

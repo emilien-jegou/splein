@@ -54,8 +54,8 @@ fn watch_root(root: &Path, name: &str) -> PathBuf {
 
 fn placeholder() -> impl IntoElement {
     view! {
-        <g w={400.0} h={300.0}>
-            <text fs={16.0}>"building hot-ui…"</text>
+        <g w=400.0 h=300.0>
+            <text fs=16.0>"building hot-ui…"</text>
         </g>
     }
 }

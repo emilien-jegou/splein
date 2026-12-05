@@ -509,7 +509,10 @@ fn resolve_spatial_and_damage(
     } = context;
     let (node_tx, is_clip, is_scroll_viewport, painted) = {
         let node = arena.get(id);
-        let painted = node.resolved_rect;
+        // The *drawn* box, not the slot: a box gliding towards its new position
+        // must damage where it is painted, or every intermediate frame of the
+        // glide leaves a smear behind it.
+        let painted = node.painted_rect();
         let mut tx = parent_tx.multiply(&Transform::from_translation(painted.x, painted.y));
         let local_tx = node.effective_transform();
         if local_tx != Transform::IDENTITY {

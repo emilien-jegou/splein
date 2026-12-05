@@ -101,7 +101,7 @@ pub(crate) struct ScrollClamp {
     pub idle: Cell<f32>,
     pub hovered: Rc<Cell<bool>>,
     pub thumbs: bool,
-    /// `scrollbar={Scrollbar::Visible}`: the thumb keeps its full opacity instead of
+    /// `scrollbar=Scrollbar::Visible`: the thumb keeps its full opacity instead of
     /// fading when the viewport goes idle. The variant used to be indistinguishable
     /// from `Auto`, so asking to *force* the bar visible changed nothing.
     pub always_visible: bool,

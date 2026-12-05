@@ -32,16 +32,16 @@ file from `keep_dont_delete/archive/` before investigating.
 | `desired-toolkit-api.md` | `docs/research/` | API spec implemented by `crates/toolkit/` system crates |
 | `desired-more-toolkit-api.md` | `docs/research/` | API spec implemented by the six app toolkit crates |
 | `more-toolkid.md` | `docs/research/` | Research catalog of 20+ further toolkit ideas |
-| `html-gap.md` | `docs/research/` | HTML/CSS parity gap inventory feeding `dsl-plan.md` |
+| `html-gap.md` | `docs/research/` | HTML/CSS parity gap inventory feeding `roadmap/dsl.md` |
 | `quickshell-research.md` | `docs/research/` | Quickshell feature inventory; its hook-library sketch is unstarted |
 | `ui-ux-parity.md` | `docs/research/` | Parity audit; its open findings feed `bugs.md` |
 
 ## Active trackers (kept in place)
 
-`dsl-plan.md`, `bugs.md`, `animation-roadmap.md`, `toolkit-roadmap.md`,
-`more-toolkit-roadmap.md`, `roadmap.md`, `agent-roadmap/05-prop-value-syntax.md`,
+`roadmap/dsl.md`, `bugs.md`, `animation-roadmap.md`, `roadmap/toolkit.md`,
+`roadmap/toolkit.md`, `roadmap.md`, `agent-roadmap/05-prop-value-syntax.md`,
 `docs/domain-separation-roadmap.md`.
 
-Unstarted but current plans: `technical-roadmap.md` (GPU text phases 0–7),
+Unstarted but current plans: `roadmap/architecture.md` (GPU text phases 0–7),
 `docs/instant-reload-plan.md` (Tier 1 machinery not started),
 `docs/embedded-renderer/plan.md` (phase 1 measurement done, phases 2+ pending).

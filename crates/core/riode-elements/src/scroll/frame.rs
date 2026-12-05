@@ -42,15 +42,15 @@ pub(super) fn build_viewport(args: ViewportArgs<'_>) -> Vec<Element> {
     let (ox, oy) = (x.offset, y.offset);
     let content_group = match (axes.x, axes.y) {
         (false, true) => view! {
-            <col absolute=true isolate_children=true scroll_offset_y={oy}
+            <col absolute=true isolate_children=true scroll_offset_y=oy
                 w={Size::Percent(1.0)} bind_ref={content_ref.clone()}>{children}</col>
         },
         (true, false) => view! {
-            <row absolute=true isolate_children=true scroll_offset_x={ox}
+            <row absolute=true isolate_children=true scroll_offset_x=ox
                 h={Size::Percent(1.0)} bind_ref={content_ref.clone()}>{children}</row>
         },
         (true, true) => view! {
-            <col absolute=true isolate_children=true scroll_offset_x={ox} scroll_offset_y={oy}
+            <col absolute=true isolate_children=true scroll_offset_x=ox scroll_offset_y=oy
                 bind_ref={content_ref.clone()}>{children}</col>
         },
         (false, false) => view! {

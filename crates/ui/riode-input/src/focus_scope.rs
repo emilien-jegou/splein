@@ -18,8 +18,8 @@ use std::rc::Rc;
 /// component body builds before its parent and therefore has no ambient scope to inherit.
 ///
 /// ```ignore
-/// <FocusScope scope={DIALOG} trap restore autofocus on_dismiss={close}>
-///     <Focusable input={input} name="ok" scope={Some(DIALOG)}>…</Focusable>
+/// <FocusScope scope=DIALOG trap restore autofocus on_dismiss=close>
+///     <Focusable input=input name="ok" scope={Some(DIALOG)}>…</Focusable>
 /// </FocusScope>
 /// ```
 #[component]

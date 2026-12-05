@@ -42,7 +42,33 @@ cargo lint --update   # rewrite both baselines; requires explicit user approval
   shipped code whose file is not allow-listed. The allow-list lives in
   `riode-project-lint.ron` (`panic_allow`), one line per file with the reason;
   tests, benches, examples, comments and `#[cfg(test)]` modules are out of scope.
-  Policy rationale: `never-crash.md`.
+  Policy rationale: `roadmap/never-crash.md`.
 - Clippy ratchet — a lint code got noisier than `scripts/riode-project-lint-clippy-baseline.json`.
+- **practices** — a preferred spelling that the code does not use yet. Two
+  families in one table (`crates/riode-lint/src/practices.rs`): a **shorthand**
+  grammar written as a string at a call site (`shorthand-transition`,
+  `shorthand-sizing`, …); an **unnamed argument** (`shorthand-arity` at a
+  definition, `hook-arity` on a `use_*` loop, `flag-argument` when one call
+  carries two or more of `true`/`false`/`None`/`vec![]`/`""`); and one
+  element-level rule, `text-child-shorthand` (`<col><text>"x"</text></col>` →
+  `<col>"x"</col>` — the container lowers a bare string child as its own run, so
+  the wrapper is an element that says nothing); and one **call-shape** rule,
+  `manual-layout-motion` (`use_layout(…)` where the engine already glides the
+  moved box — the escape hatches `use_flip`, `use_layout_id` and `use_follow`
+  stay silent). There is **no attribute rule and no attribute matcher any more**:
+  every attribute grammar (`fill`, `shadow`, `stroke`, `outline`, `transition`,
+  `enter`, `exit`) is parsed during expansion now, so a typo is a build error
+  there and a rule would only ask for a longer spelling. These are
+  **warnings and never fail the gate**: `cargo lint` prints
+  `riode-lint practices: <count> <rule> · …` and exits 0. `--report` lists each
+  site with its one-line migration hint. They are not baselined — the count is
+  the progress number. A crate that finished migrating blocks by naming itself
+  in `practice_deny`. The rule table and its rationale: `docs/riode-lint.md`
+  R17, `roadmap/lint.md`.
+
+  When a shorthand rule fires, the fix is the spelling in the hint (a
+  build-time macro where a literal was parsed at run time), not a
+  `#[allow]`. Do not add a practice id to `practice_deny` to silence a site —
+  that list is for crates, and it is a ratchet.
 
 See `.agents/coding-style.md` for the underlying engineering rules.

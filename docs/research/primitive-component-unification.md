@@ -2,7 +2,7 @@
 
 *2026-12-01. Basis: full audit of the component path (`#[component]`, `engine/props.rs`,
 `engine/ast.rs`) and the primitive path (builders, `__prop!` grammars, `GroupViewProp`
-markers, `HasAxes`). Companion to `dsl-plan.md` T5.6–T5.8.*
+markers, `HasAxes`). Companion to `roadmap/dsl.md` T5.6–T5.8.*
 
 ## Current state
 
@@ -44,7 +44,7 @@ stamps a **fixed `SurfaceProps` table** (w/h/margins/x/y/z/handlers/element_ref,
    (`dsl/axis.rs:36-63`) and every `HasAxes` impl are manual; only their consumption is
    macro-generated. No `axes!` generator exists.
 
-## Unification path (now T5.6–T5.8 in dsl-plan.md)
+## Unification path (now T5.6–T5.8 in roadmap/dsl.md)
 
 - **T5.6 Explicit passthrough**: `props: GroupPositionProps` component argument,
   strictly **positional** — facts about where the box sits in its parent: `w`/`h`,

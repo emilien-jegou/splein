@@ -218,7 +218,7 @@ thread_local! {
     ///
     /// It holds the handles *strongly*, and that is load-bearing: an `Element`
     /// tree is dropped once it has been reconciled into the arena, so a
-    /// `<portal on={handle}>` is not a place a handle can live. If the registry
+    /// `<portal on=handle>` is not a place a handle can live. If the registry
     /// were weak, a handle its portal element alone referred to would die
     /// between the reconcile that claimed it and the drain that mounts it, and
     /// the portal would mount nothing — silently. The entry is released when

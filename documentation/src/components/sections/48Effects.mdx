@@ -42,8 +42,16 @@ The functions are `saturate n`, `grayscale` (no argument, implies 1),
 accepted too); `filter="none"` is the identity. The chain composes left to right
 into one colour matrix at macro time, matching CSS `filter: a b`.
 
-For programmatic use — animating a filter, building one from data — filters are
-values too, and compose with `compose`:
+The same list is a value, which is what a theme, a test fixture or a default
+needs:
+
+```rust
+let muted = filter!("grayscale, saturate 0.5");    // one composed ColorMatrix
+<g filter={muted} />
+```
+
+`filter!` is the attribute's own parser, so the two spellings cannot disagree,
+and it expands to `ColorMatrix` — the type the prop takes:
 
 ```rust
 #[component]
@@ -51,6 +59,10 @@ pub fn Page() -> impl IntoElement {
     view! { <g filter={ColorMatrix::saturate(0.5)} /> }
 }
 ```
+
+For a single function the constructor is shorter; for a chain, the grammar is.
+Both produce the same matrix, and a chain built by hand composes the same way
+(`saturate(0.5).compose(&grayscale())`).
 
 ## Backdrop blur is `blur=`
 

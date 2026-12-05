@@ -2,67 +2,85 @@ import SectionShell from "../layout/SectionShell"
 
 export const code = `#[component]
 pub fn Page() -> impl IntoElement {
+    // The drag grammar is parsed while compiling: a typo is a build error here
+    // rather than a surprise the first time someone grabs the box.
+    let drag = use_drag(drag!("x snap=0,110,220 elastic=0.15 momentum"));
     view! {
-        // Drag: the value follows the pointer 1:1 and coasts on release.
-        let drag = use_drag_value(Transition::spring(Spring::snappy()), DragAxis::X, vec![], None, true);
-        view! {
-            <g attach={drag} w={220} h={36} rounded={8} fill="#1C1C22">
-                {format!("{:.1}", drag.value.get())}
-            </g>
-    }
+        <g attach={drag} w={220} h={36} rounded={8} fill="#1C1C22">
+            {format!("{:.1}", drag.value.get())}
+        </g>
     }
 }
 `
 
 <SectionShell
   description="1:1 drags with a hand-off release coast; lists reorder under the pointer with rows following by FLIP."
-  code={code}
->
+  code={code}>
 
-## Dragging one value: `use_drag_value`
+## Dragging one value: `use_drag`
 
-`Drag::start(signal)` tracks the pointer by hand; `use_drag_value` is the
-composed primitive — a value dragged 1:1, released with inertia:
+`Drag::start(signal)` tracks the pointer by hand. `use_drag` is the composed
+primitive — a value dragged 1:1, released with inertia — and it takes one
+argument: a spec.
 
 ```rust
-let drag = use_drag_value(Transition::spring(Spring::snappy()),
-                          DragAxis::X, snap_points, Some((0.0, 300.0)), true);
-<g attach={drag.clone()} w={80} h={36}>{format!("{:.1}", drag.value.get())}</g>
+let drag = use_drag(drag!("x snap=0,110,220 bounds=0..220 elastic=0.15 momentum"));
+<g attach={drag} w={80} h={36}>{format!("{:.1}", drag.value.get())}</g>
 ```
 
-During the drag, `value` tracks the pointer exactly. On release the gesture
-hands its velocity to the transition in one write, so the spring **coasts from
-wherever the pointer left off**: to the nearest snap point when `snap` is
-non-empty, otherwise along the velocity projection, clamped to `bounds`.
+The spec is a plain value, so the same drag can be built, stored and handed
+around without a string in the middle:
+
+```rust
+let spec = DragSpec::default()
+    .axis(DragAxis::Y)
+    .snap([0.0, 110.0, 220.0])
+    .bounds(0.0, 220.0)
+    .momentum();
+let drag = use_drag(spec);
+```
+
+`drag!("…")` and `DragSpec::from_str("…")` read the same grammar, so a spec kept
+in a config file behaves exactly like one written in the code.
+
+| word | means |
+| :--- | :--- |
+| `x` / `y` (or `axis=x`) | which axis is read. Defaults to `x` |
+| `snap=0,110,220` | the points a release glides to, in value coordinates |
+| `bounds=0..120` | the range the value is held inside (`0,120` also works) |
+| `elastic=0.15` | how much give past a bound, as a fraction of the range — `0` clamps hard, which is the default |
+| `momentum` | a release coasts with the gesture's velocity |
+| `transition=spring:smooth` | the transition the release coasts through; the snappy spring by default |
+
+During the drag, `value` tracks the pointer exactly. Past `bounds` it holds the
+line, unless `elastic` gives it a rubber band: the value keeps following
+one-for-one at the bound and then falls off, approaching `elastic × the range`
+of visible overshoot and never reaching it. The release always lands inside the
+bounds — the give is a pointer affordance, not a place to stop.
+
+On release the gesture hands its velocity to the transition in one write, so the
+spring **coasts from wherever the pointer left off**: to the nearest snap point
+when `snap` is non-empty, otherwise along the velocity projection, clamped to
+`bounds`.
 
 ## Reordering lists
 
 `ReorderState` owns the slot geometry: `grab`, `drag`, `release` move a row
 through the slots, `on_reorder` hands you the move so your handler updates the
-array, and the tree reconciles. Rows follow by FLIP — `use_flip` animates the
-layout shift — so there is no separate animation state to keep in sync.
+array, and the tree reconciles. Rows follow by FLIP — the layout pass seeds the
+motion — so there is no separate animation state to keep in sync.
 
 ## In React terms
 
 | riode | web |
 | :--- | :--- |
-| `use_drag_value` | dnd-kit's drag, without the library |
-| `snap` points | a `snap` config on the drag |
-| `on_reorder` + FLIP follow | framer-motion's `Reorder` with `layout` |
-
-The one that bites: **read `drag.value`, not `drag.raw`** — `raw` is the
-gesture's live target; `value` is the transitioned signal your props should
-show.
-## In React terms
-
-| riode | web |
-| :--- | :--- |
-| `drag_value` | a pointer-drag hook (dnd-kit's drag, without the library) |
-| the snap lattice | a `snap` config on the drag |
+| `drag!("x snap=0,110,220")` | a `snap` config object on a drag library |
+| `use_drag(spec)` | dnd-kit's `useDraggable`, without the library |
 | `<on:reorder>` / `ReorderState` | `framer-motion`'s `Reorder` component |
 | the FLIP follow | `layout` animations, built in |
 
-The one that bites: **reordering mutates your data through one callback** — the
-engine computes the follow animation; your handler updates the array and the tree
-reconciles. There is no separate animation state to keep in sync.
+Two that bite: **read `drag.value`, not `drag.raw`** — `raw` is the gesture's
+live target; `value` is the transitioned signal your props should show. And
+**reordering mutates your data through one callback** — the engine computes the
+follow animation; your handler updates the array and the tree reconciles.
 </SectionShell>

@@ -93,6 +93,9 @@ fn riode_preset() -> Config {
         // Demos and dev tools: a panic there is the developer's own terminal.
         // The rule's scope, expressed where the layout is — not inside riode-lint.
         panic_skip: vec!["examples".into(), "bench".into(), "plugins".into()],
+        // Empty here too: a crate names itself in the RON file once it has
+        // finished migrating, which makes the ratchet a project decision.
+        practice_deny: Vec::new(),
     }
 }
 

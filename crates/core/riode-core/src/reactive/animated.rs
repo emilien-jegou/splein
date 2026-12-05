@@ -1,10 +1,9 @@
-// Responsibility: The `use_animated` hook — a value whose writes are animated, plus the
-// `.animated(transition)` follower sugar.
+// Responsibility: The `Animated` value — a value whose writes are animated — and the
+// `.drive(transition)` follower sugar on any readable.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use super::imports::Spring;
 use super::imports::Transition;
 use super::hooks::{current_scope, next_slot, no_scope, recall_value, remember_value};
 use super::Readable;
@@ -54,12 +53,13 @@ impl Readable<f32> for Animated {
     }
 }
 
-/// `use_animated` — a value whose writes are animated by `transition`.
+/// The body of [`Transition::animate`](crate::anim::Transition::animate) — a value whose
+/// writes are animated by `transition`.
 ///
 /// Inside a hook scope the follower recalls across rebuilds, keeping position
 /// and velocity through a list change; outside one it degrades to a fresh
-/// follower, the same honesty `use_transition` shows an anonymous scope.
-pub fn use_animated(initial: f32, transition: Transition) -> Animated {
+/// follower, the same honesty `bind` shows an anonymous scope.
+pub(crate) fn animate_value(initial: f32, transition: Transition) -> Animated {
     let Some(scope) = current_scope() else {
         no_scope()
     };
@@ -72,7 +72,7 @@ pub fn use_animated(initial: f32, transition: Transition) -> Animated {
     }
 
     let target = Signal::new(scope.runtime(), initial);
-    let out = transition.on(target);
+    let out = transition.drive(target);
     let animated = Animated { target, out };
     if scope.stable {
         remember_value(&scope, slot, &animated);
@@ -80,25 +80,21 @@ pub fn use_animated(initial: f32, transition: Transition) -> Animated {
     animated
 }
 
-/// `use_spring` — the common spelling: a value whose writes settle on physics.
-pub fn use_spring(initial: f32) -> Animated {
-    use_animated(initial, Transition::spring(Spring::snappy()))
-}
-
-/// `.animated(transition)` — a follower over any readable `f32` value.
+/// `.drive(transition)` — a follower over any readable `f32` value.
 ///
 /// The signal you keep writing stays the truth; the returned signal is its
-/// animated present. This is `transition.on(value)` spelled at the call site
+/// animated present. This is `transition.drive(value)` spelled at the call site
 /// where the sentence reads better. Not a hook — call it where the follower
-/// lives for as long as you hold its signal.
+/// lives for as long as you hold its signal, and use `Transition::bind` when a
+/// rebuild has to keep the cell.
 pub trait AnimatedExt {
     /// Follows `self` through `transition`.
-    fn animated(&self, transition: Transition) -> Signal<f32>;
+    fn drive(&self, transition: Transition) -> Signal<f32>;
 }
 
 impl<S: Readable<f32> + Clone + 'static> AnimatedExt for S {
-    fn animated(&self, transition: Transition) -> Signal<f32> {
-        transition.on(self.clone())
+    fn drive(&self, transition: Transition) -> Signal<f32> {
+        transition.drive(self.clone())
     }
 }
 
@@ -115,7 +111,7 @@ mod tests {
         let rt = Rc::new(RefCell::new(ReactiveRuntime::default()));
         let cx = Cx::new(Rc::clone(&rt));
         let _ambient = ambient_guard(&rt);
-        let x = cx.enter_keyed("row", || use_spring(0.0));
+        let x = cx.enter_keyed("row", || crate::anim::Spring::snappy().animate(0.0));
         x.set(100.0);
         assert_eq!(x.get(), 0.0, "the write retargets, it does not jump");
         for _ in 0..600 {
@@ -133,11 +129,11 @@ mod tests {
         let rt = Rc::new(RefCell::new(ReactiveRuntime::default()));
         let cx = Cx::new(Rc::clone(&rt));
         let _ambient = ambient_guard(&rt);
-        let first = cx.enter_keyed("row", || use_spring(0.0));
+        let first = cx.enter_keyed("row", || crate::anim::Spring::snappy().animate(0.0));
         first.set(50.0);
         tick(&rt, 1.0 / 60.0);
         let mid = first.get();
-        let second = cx.enter_keyed("row", || use_spring(0.0));
+        let second = cx.enter_keyed("row", || crate::anim::Spring::snappy().animate(0.0));
         assert_eq!(second.get(), mid, "the recalled follower keeps its position");
     }
 }

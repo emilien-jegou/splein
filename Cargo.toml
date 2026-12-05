@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "crates/core/riode-core",
+  "crates/core/riode-grammar",
   "crates/core/riode-devtools",
   "crates/core/riode-a11y",
   "crates/core/rstml",
@@ -52,6 +53,7 @@ default-members = [
   # The facade re-exports core + macros under the one name demos use.
   "crates/core/riode-primitives",
   "crates/core/riode-core",
+  "crates/core/riode-grammar",
   "crates/core/riode-facade",
   "crates/core/riode-core/macros",
   "crates/core/riode-shared",
@@ -69,7 +71,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 # Synchronisation: mutex/rwlock that cannot poison, so a caught panic never
-# freezes every later frame (never-crash.md §3.1).
+# freezes every later frame (`roadmap/never-crash.md` §2, poison-sensitive locks).
 parking_lot = "0.12"
 
 # Toolkit plumbing (crates/toolkit/*)

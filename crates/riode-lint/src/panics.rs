@@ -29,7 +29,7 @@ pub(crate) fn inspect(root: &Path, config: &Config) -> Violations {
     let mut violations = Violations::new();
     for path in files::rust_files(root, config) {
         let relative = files::relative(root, &path);
-        if is_skipped(&relative, config) || is_test_path(&relative) {
+        if is_skipped(&relative, config) || files::is_test_path(&relative) {
             continue;
         }
         if config
@@ -60,21 +60,10 @@ fn is_skipped(relative: &str, config: &Config) -> bool {
     })
 }
 
-/// Test, bench and example sources: a panic there is a failed test, which is
-/// how a test reports.
-fn is_test_path(relative: &str) -> bool {
-    relative.contains("/tests/")
-        || relative.contains("/benches/")
-        || relative.contains("/examples/")
-        || relative.ends_with("_tests.rs")
-        || relative.ends_with("_probe.rs")
-        || relative.ends_with("/tests.rs")
-}
-
 /// Line numbers (1-based) of panic macros outside comments and `#[cfg(test)]` modules.
 fn offending_lines(path: &Path) -> Vec<usize> {
     let lines = files::lines(path);
-    let test_regions = cfg_test_regions(&lines);
+    let test_regions = files::cfg_test_regions(&lines);
     let mut out = Vec::new();
     let mut in_block_comment = false;
     for (index, line) in lines.iter().enumerate() {
@@ -111,45 +100,6 @@ fn has_site(line: &str) -> bool {
         line.match_indices(name)
             .any(|(index, _)| line[index + name.len()..].starts_with('!'))
     })
-}
-
-/// The line range of every `#[cfg(test)] mod … { }`, brace-matched.
-fn cfg_test_regions(lines: &[String]) -> Vec<(usize, usize)> {
-    let mut regions = Vec::new();
-    let mut index = 0;
-    while index < lines.len() {
-        if !lines[index].trim_start().starts_with("#[cfg(test)]") {
-            index += 1;
-            continue;
-        }
-        let start = index + 1;
-        // The module may open on the attribute's own line or the next one.
-        let mut depth = 0;
-        let mut cursor = index;
-        let mut opened = false;
-        while cursor < lines.len() {
-            depth += lines[cursor].matches('{').count() as i32;
-            depth -= lines[cursor].matches('}').count() as i32;
-            if depth > 0 {
-                opened = true;
-            }
-            if opened && depth <= 0 {
-                regions.push((start, cursor + 1));
-                index = cursor;
-                break;
-            }
-            cursor += 1;
-        }
-        if !opened {
-            // A `#[cfg(test)]` that guides an item rather than opening a module.
-            index += 1;
-        } else if cursor >= lines.len() {
-            regions.push((start, lines.len()));
-            break;
-        }
-        index += 1;
-    }
-    regions
 }
 
 #[cfg(test)]

@@ -44,68 +44,68 @@ pub fn Page() -> impl IntoElement {
         <g
             w="fill"
             h="fill"
-            fill={HOT_BG}
+            fill=HOT_BG
             on_pointer_move={move |e| {
                 orb_move.set(e.position);
             }}
         >
-            <ScrollView width="fill" height="fill" handle={sc} thumb_fill={thumb_ink()}>
-                <g w="fill" h={CONTENT_HEIGHT}>
+            <ScrollView width="fill" height="fill" handle=sc thumb_fill={thumb_ink()}>
+                <g w="fill" h=CONTENT_HEIGHT>
                     // Painted first, so it sits behind every card and in front of the page:
                     // exactly what a card's backdrop snapshot holds.
-                    <g absolute x={ox} y={oy} w={ORB_DIAMETER} h={ORB_DIAMETER} rounded={ORB_DIAMETER / 2.0} fill={ORB_FILL} />
+                    <g absolute x=ox y=oy w=ORB_DIAMETER h=ORB_DIAMETER rounded={ORB_DIAMETER / 2.0} fill=ORB_FILL />
 
-                    <col absolute x={0.0} y={0.0} w="fill" p={28.0} gap={GAP}>
-                        <col w="fill" gap={6.0}>
-                            <text fs={22.0} fw={700} color={INK}>
+                    <col absolute x=0.0 y=0.0 w="fill" p=28.0 gap=GAP>
+                        <col w="fill" gap=6.0>
+                            <text fs=22.0 fw=700 color=INK>
                                 "Four upstream liquid glasses, one page"
                             </text>
-                            <text fs={11.0} fw={700} color={MUTED}>
+                            <text fs=11.0 fw=700 color=MUTED>
                                 "SCROLL: THE ORB STAYS UNDER THE CURSOR, THE CARDS MOVE OVER IT"
                             </text>
                         </col>
 
-                        <row w="fill" gap={GAP}>
-                            <col w={320.0} h={200.0} rounded={28.0} lab_android=()>
+                        <row w="fill" gap=GAP>
+                            <col w=320.0 h=200.0 rounded=28.0 lab_android=()>
                                 <CardText title="ANDROIDLIQUIDGLASS" note="AGSL lens, 7-tap dispersion, additive rim" />
                             </col>
-                            <col w={260.0} h={200.0} rounded={22.0} lab_kit=()>
+                            <col w=260.0 h=200.0 rounded=22.0 lab_kit=()>
                                 <CardText title="LIQUIDGLASSKIT" note="Metal Snell lens, LCH Fresnel and glare" />
                             </col>
                         </row>
 
-                        <row w="fill" gap={GAP}>
-                            <col w={240.0} h={170.0} rounded={18.0} lab_mac26=()>
+                        <row w="fill" gap=GAP>
+                            <col w=240.0 h=170.0 rounded=18.0 lab_mac26=()>
                                 <CardText title="REACT NATIVE 26" note="two refraction lobes, mip blur, edge bleed" />
                             </col>
-                            <col w={340.0} h={170.0} rounded={34.0} lab_mac27=()>
+                            <col w=340.0 h=170.0 rounded=34.0 lab_mac27=()>
                                 <CardText title="REACT NATIVE 27" note="shadow first, ring, key fill, blur fill" />
                             </col>
                         </row>
 
-                        <row w="fill" gap={GAP}>
-                            <col w={200.0} h={150.0} rounded={24.0} lab_android=()>
+                        <row w="fill" gap=GAP>
+                            <col w=200.0 h=150.0 rounded=24.0 lab_android=()>
                                 <CardText title="ANDROIDLIQUIDGLASS" note="small" />
                             </col>
-                            <col w={200.0} h={150.0} rounded={24.0} lab_kit=()>
+                            <col w=200.0 h=150.0 rounded=24.0 lab_kit=()>
                                 <CardText title="LIQUIDGLASSKIT" note="small" />
                             </col>
-                            <col w={200.0} h={150.0} rounded={24.0} lab_mac26=()>
+                            <col w=200.0 h=150.0 rounded=24.0 lab_mac26=()>
                                 <CardText title="REACT NATIVE 26" note="small" />
                             </col>
-                            <col w={200.0} h={150.0} rounded={24.0} lab_mac27=()>
+                            <col w=200.0 h=150.0 rounded=24.0 lab_mac27=()>
                                 <CardText title="REACT NATIVE 27" note="small" />
                             </col>
                         </row>
 
-                        <row w="fill" gap={GAP}>
-                            <col w={300.0} h={180.0} rounded={40.0} lab_mac27=()>
+                        <row w="fill" gap=GAP>
+                            <col w=300.0 h=180.0 rounded=40.0 lab_mac27=()>
                                 <CardText title="REACT NATIVE 27" note="roundest corner" />
                             </col>
-                            <col w={180.0} h={180.0} rounded={90.0} lab_android=()>
+                            <col w=180.0 h=180.0 rounded=90.0 lab_android=()>
                                 <CardText title="ANDROID" note="pill" />
                             </col>
-                            <col w={220.0} h={180.0} rounded={16.0} lab_kit=()>
+                            <col w=220.0 h=180.0 rounded=16.0 lab_kit=()>
                                 <CardText title="LIQUIDGLASSKIT" note="shallow radius" />
                             </col>
                         </row>

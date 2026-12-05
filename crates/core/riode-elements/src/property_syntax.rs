@@ -23,14 +23,12 @@ pub mod sizes {
     #[macro_export]
     macro_rules! __riode_size_prop {
         ($property:ident, $value:literal) => {
+            // One type path, not one per variant: the grammar owns the
+            // vocabulary and therefore which variant each word means.
             $crate::__private::parse_prop! {
                 size {
                     $property,
-                    ::riode::foundation::Size::Fill,
-                    ::riode::foundation::Size::Fit,
-                    ::riode::foundation::Size::Fold,
-                    ::riode::foundation::Size::Fixed,
-                    ::riode::foundation::Size::Percent,
+                    ::riode::foundation::Size,
                     ; $value
                 }
             }
@@ -45,6 +43,22 @@ pub mod sizes {
                 }
             )+
         };
+    }
+
+    /// The size grammar on its own — `sizing!("100vw")` — for a size built in
+    /// Rust rather than written on a `w`/`h` attribute. The property name only
+    /// shapes the error text, so it reads `size`.
+    #[doc(hidden)]
+    #[macro_export]
+    macro_rules! __riode_size_grammar {
+        ($value:literal) => {
+            $crate::__riode_size_prop!(size, $value)
+        };
+    }
+
+    /// The grammar path the facade re-exports as `sizing!`.
+    pub mod sizing {
+        pub use crate::__riode_size_grammar as __prop;
     }
 
     // The element size vocabulary, spelled here: `w`/`h`, both supporting

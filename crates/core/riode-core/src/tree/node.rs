@@ -1,6 +1,7 @@
 // Responsibility: Retained arena node aggregating style, geometry, and runtime state.
 
 use crate::foundation::{Geo, Key, Point, ResolvedRect, Size, Transform, ZIndex};
+use crate::pipeline::layout_motion::LayoutOffset;
 use crate::scene::RectSettle;
 use crate::tree::kind::NodeKind;
 use crate::tree::state::NodeState;
@@ -47,6 +48,15 @@ pub struct LayoutNode {
     pub abs_tx_frame: Cell<u64>,
     pub state: NodeState,
     pub rect_settle: RectSettle,
+    /// The displacement this box is drawn at while layout catches up on it.
+    ///
+    /// Seeded by the layout pass the moment it overwrites a box whose origin
+    /// changed, decayed by the engine's layout-motion step, and read through
+    /// [`Self::painted_rect`] by every consumer of "where is this box on
+    /// screen". `None` — a box that is not moving — costs one discriminant and
+    /// keeps the placement arithmetic bit-identical to a build without the
+    /// feature.
+    pub layout_offset: Option<LayoutOffset>,
 }
 
 impl LayoutNode {
@@ -63,6 +73,7 @@ impl LayoutNode {
             abs_tx_frame: Cell::new(0),
             state: NodeState::default(),
             rect_settle: RectSettle::default(),
+            layout_offset: None,
         }
     }
 
@@ -118,6 +129,25 @@ impl LayoutNode {
             ty: combined.ty + cy - (combined.b * cx + combined.d * cy),
             ..combined
         }
+    }
+
+    /// The box this node is drawn at: its layout rect, displaced by any
+    /// layout-motion offset still in flight.
+    ///
+    /// The one accessor every geometry consumer reads — damage, compile, the
+    /// stacking walk, hit testing, the absolute-transform chain — so a box that
+    /// is gliding can never be painted in one place, damaged in another and
+    /// clicked in a third. `resolved_rect` stays layout's answer: it is what
+    /// the layout pass writes and what a client measures against
+    /// (`ElementRef::rect`), because a client sampling its own animated
+    /// position would chase its own tail.
+    ///
+    /// With nothing in flight this returns `resolved_rect` untouched — no
+    /// addition is performed — so a still tree compiles, damages and hit-tests
+    /// bit-identically to a build without the builtin.
+    #[inline(always)]
+    pub fn painted_rect(&self) -> ResolvedRect {
+        crate::pipeline::layout_motion::painted_rect(self)
     }
 
     /// Whether this node draws anything at all: the one predicate the paint walk, the hit chain and

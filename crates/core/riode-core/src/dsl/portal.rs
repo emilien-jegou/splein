@@ -51,7 +51,7 @@ pub struct PortalBuilder {
 }
 
 impl PortalBuilder {
-    /// The anchor this portal writes into (`on={anchor}`).
+    /// The anchor this portal writes into (`on=anchor`).
     pub fn on(mut self, on: PortalRef) -> Self {
         self.on = Some(on);
         self

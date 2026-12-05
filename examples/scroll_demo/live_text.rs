@@ -21,7 +21,7 @@ pub fn LiveAppendLine() -> impl IntoElement {
         <text
             fs=14
             lh=20.0
-            color={INK}
+            color=INK
             w="fill"
             selectable
             selection_fill={selection_ink()}
@@ -51,7 +51,7 @@ pub fn RemountLine() -> impl IntoElement {
                 <text
                     fs=14
                     lh=20.0
-                    color={INK}
+                    color=INK
                     w="fill"
                     selectable
                     selection_fill={selection_ink()}

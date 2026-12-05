@@ -1,6 +1,6 @@
 // Responsibility: What a copy puts on the clipboard and what a cut must do, in order.
 
-//! The two rules §13.5 of `ui-ux-roadmap.md` pins, kept out of the router so they can be tested
+//! The two clipboard rules, kept out of the router so they can be tested
 //! without a tree: how a selection spanning several runs is joined, and the ordered steps of a cut.
 //!
 //! The separator rule is the one that is easy to get subtly wrong and impossible to notice. A copy

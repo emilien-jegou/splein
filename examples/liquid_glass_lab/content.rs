@@ -10,9 +10,9 @@ const MUTED: u32 = 0x5C6472;
 #[component]
 pub fn CardText(title: &'static str, note: &'static str) -> impl IntoElement {
     view! {
-        <col w="fill" h="fill" p={16.0} gap={3.0}>
-            <text fs={12.0} fw={700} color={INK}>{title}</text>
-            <text fs={10.0} color={MUTED}>{note}</text>
+        <col w="fill" h="fill" p=16.0 gap=3.0>
+            <text fs=12.0 fw=700 color=INK>{title}</text>
+            <text fs=10.0 color=MUTED>{note}</text>
         </col>
     }
 }

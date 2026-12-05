@@ -320,7 +320,7 @@ impl Cx {
         to: f32,
     ) -> (Signal<f32>, ControllerHandle) {
         let runtime = self.0.borrow().runtime.clone();
-        transition.playback(&runtime, from, to)
+        transition.playback_on(&runtime, from, to)
     }
 }
 
@@ -746,14 +746,11 @@ macro_rules! computed {
     };
 }
 
-/// Starts a self-driving playback in the ambient component context.
-pub fn use_playback(transition: Transition, from: f32, to: f32) -> (Signal<f32>, ControllerHandle) {
-    Cx::expect_current().playback(transition, from, to)
-}
-
-/// A transition whose animated value survives being rebuilt.
+/// The body of [`Transition::bind`](crate::anim::Transition::bind) — a transition whose
+/// animated value survives being rebuilt.
 ///
-/// [`Transition::on`] seeds its output at the target's current value. That is right for a
+/// [`Transition::drive`](crate::anim::Transition::drive) seeds its output at the target's
+/// current value. That is right for a
 /// one-shot and wrong for a row in a reactive list: the list re-runs its builder whenever its
 /// order changes, so a plain `on` hands the rebuilt row a brand-new spring already sitting on its
 /// new slot. `animated - current` is then zero on the frame the move lands, and an animation that
@@ -763,9 +760,12 @@ pub fn use_playback(transition: Transition, from: f32, to: f32) -> (Signal<f32>,
 /// velocity across the rebuild and simply retargets. The source is swapped every build, because
 /// the derived handed in is itself a new object each time.
 ///
-/// Outside a keyed scope there is nothing to recall, so this behaves exactly like `on` rather
-/// than panicking — an anonymous component's state was never going to survive anyway.
-pub fn use_transition(transition: Transition, target: impl Readable<f32> + 'static) -> Signal<f32> {
+/// Outside a keyed scope there is nothing to recall, so this behaves exactly like `drive`
+/// rather than panicking — an anonymous component's state was never going to survive anyway.
+pub(crate) fn bind_transition(
+    transition: Transition,
+    target: impl Readable<f32> + 'static,
+) -> Signal<f32> {
     let Some(scope) = current_scope() else {
         no_scope()
     };

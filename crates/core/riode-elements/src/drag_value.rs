@@ -20,21 +20,28 @@
 //   (`position + velocity * COAST`), an exponential-decay approximation of
 //   the same coasting feel, clamped to bounds.
 //
-// Bounds clamp during the drag; rubber-band elasticity is not modeled here.
+// Bounds are held during the drag: hard-clamped unless the spec asks for
+// elasticity, in which case the value gives past the bound the way a rubber band
+// does (see `resist`). The release always lands inside the bounds — the give is a
+// pointer-following affordance, not a place to stop.
 
+use crate::drag_spec::DragSpec;
 use crate::group::handlers::Behavior;
 use crate::group::GroupElement;
 use riode_core::anim::Transition;
 use riode_core::foundation::Point;
 use riode_core::input::DragInfo;
-use riode_core::reactive::{use_signal, use_transition, Signal};
+use riode_core::reactive::{use_signal, Signal};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 /// The drag axis.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum DragAxis {
+    /// Horizontal — the default, because sideways is what a sheet and a carousel do.
+    #[default]
     X,
+    /// Vertical.
     Y,
 }
 
@@ -98,28 +105,87 @@ pub struct DragValue {
     snap: Rc<Vec<f32>>,
     bounds: Option<(f32, f32)>,
     momentum: bool,
+    elastic: f32,
 }
 
-/// Builds a drag-value behavior, recalled across rebuilds inside a hook
-/// scope. `snap` are the points (in value coordinates) a release glides to;
-/// `momentum` decides whether a release coasts or stops where the pointer
-/// left it.
-pub fn use_drag_value(
-    transition: Transition,
-    axis: DragAxis,
-    snap: Vec<f32>,
-    bounds: Option<(f32, f32)>,
-    momentum: bool,
-) -> DragValue {
-    let raw = use_signal(0.0);
-    let value = use_transition(transition, raw);
-    DragValue {
-        raw,
-        value,
-        axis,
-        snap: Rc::new(snap),
-        bounds,
-        momentum,
+impl DragSpec {
+    /// Binds this spec to the node being built: the drag's two signals, recalled across
+    /// rebuilds.
+    ///
+    /// The subject is the spec, so the verb is a method on it — `drag!("x snap=0,110,220
+    /// elastic=0.15 momentum").bind()`. The grammar form is checked while compiling;
+    /// `DragSpec`'s fields and chain are the spelling for a spec assembled from live data,
+    /// and the two reach the same `bind`:
+    ///
+    /// ```ignore
+    /// let drag = drag!("x snap=0,50,100 momentum").bind();
+    /// let drag = DragSpec::default().axis(DragAxis::X).momentum().bind();
+    /// ```
+    ///
+    /// The raw target is allocated first and the transitioned value follows it, so the slot
+    /// order is fixed whichever spelling built the spec.
+    pub fn bind(self) -> DragValue {
+        let raw = use_signal(0.0);
+        let value = self
+            .transition
+            .unwrap_or_else(Transition::snappy)
+            .bind(raw);
+        DragValue {
+            raw,
+            value,
+            axis: self.axis,
+            snap: Rc::new(self.snap),
+            bounds: self.bounds,
+            momentum: self.momentum,
+            elastic: self.elastic,
+        }
+    }
+}
+
+/// What the value shows for a pointer position outside the bounds.
+///
+/// With no elasticity this is the hard clamp it has always been. With
+/// `elastic`, the value follows the pointer one-for-one *at* the bound and then
+/// falls off hyperbolically, so the visible overshoot approaches
+/// `elastic × (high - low)` and never reaches it:
+///
+/// ```text
+/// shown = limit · (1 - 1 / (1 + excess / limit)),  limit = elastic · (high - low)
+/// ```
+///
+/// The derivative at `excess = 0` is exactly `1`: no seam where the drag enters
+/// the rubber band, which is the whole reason for the formula. Normalizing by the
+/// bounded range rather than by an absolute pixel count is what makes the same
+/// `elastic=0.15` feel the same on a 40 px toggle and a 900 px sheet.
+fn resist(value: f32, bounds: Option<(f32, f32)>, elastic: f32) -> f32 {
+    let Some((low, high)) = bounds else {
+        return value;
+    };
+    let (low, high) = if low <= high { (low, high) } else { (high, low) };
+    if !(low.is_finite() && high.is_finite() && value.is_finite()) {
+        return value;
+    }
+    // A give of zero is the hard clamp, and a non-finite one is a spec that
+    // never meant anything: both fall back rather than propagate into the frame.
+    if !elastic.is_finite() {
+        return value.clamp(low, high);
+    }
+    let limit = elastic * (high - low);
+    if limit <= 0.0 {
+        return value.clamp(low, high);
+    }
+    let (bound, excess) = if value < low {
+        (low, low - value)
+    } else if value > high {
+        (high, value - high)
+    } else {
+        return value;
+    };
+    let shown = limit * (1.0 - 1.0 / (1.0 + excess / limit));
+    if value < low {
+        bound - shown
+    } else {
+        bound + shown
     }
 }
 
@@ -131,6 +197,7 @@ impl Behavior for DragValue {
         let snap = self.snap.clone();
         let bounds = self.bounds;
         let momentum = self.momentum;
+        let elastic = self.elastic;
 
         // Grab memory lives across the two callbacks; the start records it.
         let grab_cell = Rc::new(RefCell::new((0.0_f32, 0.0_f32)));
@@ -144,10 +211,7 @@ impl Behavior for DragValue {
             move |info: &DragInfo| {
                 let (pointer, base) = *grab_cell.borrow();
                 let v = base + (axis_of(axis, info.position) - pointer);
-                let v = match bounds {
-                    Some((lo, hi)) => clamp(v, lo, hi),
-                    None => v,
-                };
+                let v = resist(v, bounds, elastic);
                 raw.set(v);
                 value.set(v);
             }
@@ -191,6 +255,36 @@ mod drag_value_tests {
     fn a_release_clamps_to_the_bounds() {
         let target = release_target(100.0, 400.0, &[], Some((0.0, 120.0)));
         assert_eq!(target, 120.0);
+    }
+
+    #[test]
+    fn a_zero_elasticity_holds_the_bound_hard() {
+        assert_eq!(resist(130.0, Some((0.0, 100.0)), 0.0), 100.0);
+        assert_eq!(resist(-20.0, Some((0.0, 100.0)), 0.0), 0.0);
+        assert_eq!(resist(-20.0, None, 0.5), -20.0, "no bounds, nothing to resist");
+    }
+
+    #[test]
+    fn elasticity_gives_past_the_bound_without_a_seam() {
+        let bounds = Some((0.0, 100.0));
+        // limit = 0.2 * 100 = 20 px of visible give, asymptotically.
+        let just_past = resist(105.0, bounds, 0.2);
+        assert!(
+            (just_past - 104.0).abs() < 0.2,
+            "one-for-one at the bound, got {just_past}"
+        );
+        let far = resist(1000.0, bounds, 0.2);
+        assert!(far > 100.0 && far < 120.0, "asymptote is the limit, got {far}");
+        assert!(
+            resist(200.0, bounds, 0.2) > just_past,
+            "the give stays monotone"
+        );
+    }
+
+    #[test]
+    fn elasticity_never_shrinks_the_range_it_is_given() {
+        assert_eq!(resist(50.0, Some((0.0, 100.0)), 0.2), 50.0, "inside is untouched");
+        assert_eq!(resist(50.0, Some((100.0, 0.0)), 0.2), 50.0, "inverted bounds");
     }
 
     #[test]

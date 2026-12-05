@@ -197,7 +197,7 @@ pub trait Pass: 'static {
 }
 
 /// A blend mode is a pass with no body: it contributes nothing to the colour and everything
-/// to how the chain lands, which is what makes `composite={Blend::Multiply}` expressible in
+/// to how the chain lands, which is what makes `composite=Blend::Multiply` expressible in
 /// the same container as a shader.
 impl Pass for BlendMode {
     fn wgsl(&self) -> &'static str {

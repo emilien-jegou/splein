@@ -25,6 +25,26 @@ pub(super) fn parse_glyph_shadow(content: ParseStream<'_>) -> syn::Result<Gramma
     Ok(Grammar::GlyphShadow { prop, value })
 }
 
+/// `transition { <prop> ; <value> }` — the timing grammar, same shape as
+/// shadow: a prop name, then the literal the author wrote.
+pub(super) fn parse_transition(content: ParseStream<'_>) -> syn::Result<Grammar> {
+    let prop: LitStr = content.parse()?;
+    content.parse::<Token![,]>()?;
+    content.parse::<Token![;]>()?;
+    let value: LitStr = content.parse()?;
+    Ok(Grammar::Transition { prop, value })
+}
+
+/// `phases { <prop> ; <value> }` — the `exit=`/`enter=` grammar, same shape as
+/// shadow.
+pub(super) fn parse_phases(content: ParseStream<'_>) -> syn::Result<Grammar> {
+    let prop: LitStr = content.parse()?;
+    content.parse::<Token![,]>()?;
+    content.parse::<Token![;]>()?;
+    let value: LitStr = content.parse()?;
+    Ok(Grammar::Phases { prop, value })
+}
+
 /// `filter { <prop> ; <value> }` — same shape as shadow.
 pub(super) fn parse_filter(content: ParseStream<'_>) -> syn::Result<Grammar> {
     parse_shadow(content).map(|grammar| match grammar {

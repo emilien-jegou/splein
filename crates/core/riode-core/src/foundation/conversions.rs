@@ -40,6 +40,24 @@ macro_rules! parse_string_enum {
     };
 }
 
+/// Says once that a literal could not be read at run time, naming the grammar and
+/// what it expected.
+///
+/// Once per process, not once per call: `from` runs on every element rebuild that
+/// reads the value, and a repeated warning is a warning nobody reads. Silence was
+/// the old policy, and it hid a real divergence — `gap="8px 16px"` compiled and
+/// then produced a different value from the same words in Rust.
+pub(crate) fn warn_refused(grammar: &str, input: &str, error: &riode_grammar::Error) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if SAID.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    tracing::warn!(
+        "riode: `{input}` is not a {grammar} value: {error} — the default was used instead"
+    );
+}
+
 /// Implements the numeric-literal conversions every single-value domain type accepts.
 ///
 /// `f32` is the value itself; the integer impls exist because an unsuffixed Rust literal

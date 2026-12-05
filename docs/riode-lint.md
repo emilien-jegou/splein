@@ -170,6 +170,112 @@ it without a review note. This covers the enabled lints in R3/R4/R7/R8 and the
 default `clippy::all` set, and ignores warnings whose primary span is inside a
 `skip_dirs` tree.
 
+### R17 — best practices: preferred spellings, warned not failed
+
+A *practice* is a spelling that is not wrong but is not what the framework now
+prefers. Practices never fail the gate: `check` prints
+`riode-lint practices: <count> <rule> · …` and exits 0, `--report` lists each
+site with its one-line migration hint, and `--update` does not baseline them
+(the count is the progress number, and recording the debt would read as solved).
+
+Every rule is an entry in one table in `crates/riode-lint/src/practices.rs`:
+an **id** (part of the config contract — renaming one breaks every consuming
+project's policy file), the callee spellings it looks for, the **preferred**
+spelling that replaces them, and one sentence of **why**. A rule that cannot
+name its replacement is a rule that gets muted.
+
+| id | finds | preferred |
+|---|---|---|
+| `shorthand-transition` | `Transition::from("…")`, `Transition::from_str("…")` | `transition!("…")` |
+| `shorthand-shadow` | `Shadow::from_str("…")`, `Shadow::parse("…")` | `shadow!("…")` |
+| `shorthand-stroke` | `Stroke::from_str("…")`, `Stroke::parse("…")` | `stroke!("…")` |
+| `shorthand-fill` | `Fill::from_str("…")`, `Fill::parse("…")` | `fill!("…")` |
+| `shorthand-drag` | `DragSpec::from_str("…")`, `DragSpec::parse("…")` | `drag!("x snap=0,110,220 elastic=0.15")` |
+| `shorthand-sizing` | `Size::from_str("…")`, `Size::from("…")` | `sizing!("50%")` |
+
+**No attribute grammar is a site, and that is the point.** The seven
+`attribute-*` rules this family started with existed because an attribute
+literal reached a setter and a run-time parser. That premise died one prop at a
+time: `fill`, `shadow`, `stroke`, `outline`, `transition`, `enter` and `exit` are
+all `LITERAL` now, so a misspelling in any of them fails the build — verified by
+compiling `shadow="nonsense"` and `exit="opacity oops"`. A rule that warned on
+those spellings was asking for the longer form of an already-checked value, so
+all seven were deleted, and `Matcher::Attribute` with them. What is left in the
+table are the call-site rules, which name something the compiler cannot see.
+
+`enter=`/`exit=` are the one pair whose expansion is a *check* rather than a
+lowering: a phase's transition is the element's own `transition=`, which does not
+exist until the element is built, so the literal stays a string and only its
+vocabulary is verified while compiling.
+| `shorthand-arity` | a `pub fn` with more than three positional parameters | a record argument, or `.chain()` |
+| `text-child-shorthand` | a `<g>`/`<col>`/`<row>` whose **only** child is a `<text>` | `<col>"123"</col>`, typography in `text:` props |
+| `flag-argument` | a call with two or more opaque arguments (`true`, `false`, `None`, `vec![]`, `Vec::new()`, `Default::default()`, `""`, `&[]`) | a marker method or a value type |
+| `hook-arity` | a `use_*` hook taking more than three positional arguments | the chain form, or one spec value |
+| `manual-layout-motion` | a `use_layout(…)` call site | nothing: the engine glides a moved box by itself (`layout_motion="none"` is the opt-out) |
+| `redundant-braces` | an attribute written `={…}` whose braces hold one literal or one path | the bare value — `gap=8`, not `gap={8}` |
+| `prop-separator` | an `on:` attribute whose event name is written with underscores | `on:pointer-down` — an event name is not a Rust name |
+| `hook-subject` | a hook whose first argument is the thing it is about (`use_transition(t, x)`, `use_flip(r, …)`) | the method on that value — `t.bind(x)`, `r.flip(…)`, `card.viewport_progress()` |
+
+`text-child-shorthand` is the one element-level rule, and its precision is the
+point: `sole` **direct** child, not `first` child. A `<text>` behind an `<if>`,
+`<for>` or `<match>` belongs to that element, not to the container, so
+`<g><if {show}><text>"123"</text></if></g>` is not a site. A `<text>` with siblings is one run among
+several, and one parent run cannot carry three sets of typography — flagging
+`<col><text fs={13}>…</text><text fs={12}>…</text></col>` would ask for a rewrite
+the shorthand cannot express. A `<g><text fs={16}>"…"</text></g>` becomes
+`<g text:fs={16}>"…"</g>`: the container lowers a bare string child as its own
+text run (`IntoSplice::splice_into(…, &text::run)`), so the wrapper was an
+element and a layout box that said nothing the string did not.
+
+`redundant-braces` and `prop-separator` are the two rules that hold a *spelling* the compiler
+cannot see, because it accepts both forms: `={8}` and `=8` reach the setter as the same tokens
+(`strip_braces` unwraps a block of one expression), and `attr_method` maps `-` and `:` to `_`
+before it resolves the setter. The rule is narrow on purpose — a block of several statements, a
+struct literal and an `if` expression keep their braces. A struct literal keeps them because the
+compiler insists: an eager brace is allowed in a value, so `fill=tone {..paint}` reads as the struct
+literal `tone { ..paint }` and loses the attribute after it, and `x=Foo { a: 1 }` is refused at
+expansion (`refuse_unbraced_struct_literal`) with the message naming `x={Foo { a: 1 }}`.
+
+`hook-subject` is the naming half of the same idea: a hook whose first argument is its subject is
+a method on that subject, so `use_transition(t, x)` is `t.bind(x)`, `use_viewport_progress(&card)`
+is `card.viewport_progress()`, and `use_flip(r, trigger, spring)` is `r.flip(trigger, spring)`.
+The nineteen hooks that claim a slot and take no subject (`use_signal`, `use_effect`,
+`use_window_size`, …) keep the `use_` prefix: there is no value to hang the method on, and the
+prefix is what says "this line claims a hook slot".
+
+`manual-layout-motion` is a **call-shape** rule rather than a string rule: the
+engine's layout motion is builtin, so `use_layout(…)` is doing by hand what the
+box already does — and it samples a frame late. The three deliberate escape
+hatches stay silent: `use_flip` with a bespoke trigger, `use_layout_id` for a
+shared-element hand-off, and `use_follow`.
+
+Two families, one problem. A **shorthand** is a grammar written as a string where
+the compiler could read it — at a call site or as a `view!` attribute. An
+**unnamed argument** is a value the reader cannot name: `commit(None, None)`,
+`shows(true, FocusMode::Keyboard, true)`, `use_gated_transition(spring, None,
+vec![(hovered, lift)], 0.0)`.
+
+Only a **string literal** argument is a site: a variable, a constant or a config
+value is not knowable while compiling, so the run-time parse is the only
+spelling there is.
+
+The shorthand macros are being written one grammar at a time
+(`roadmap/grammars.md`); the rules land first so the migration is a lint fix
+rather than a review comment. A rule naming a macro that does not exist yet is
+still pointing at the right answer — the *runtime* spelling is the degrading one
+(`Transition::from_str` panics in debug and substitutes in release).
+
+A crate that has finished migrating can make its practices block:
+
+```ron
+// riode-project-lint.ron
+practice_deny: ["crates/ui/riode-ui-shell"],
+```
+
+Prefix-matched on path components. Warnings for everyone else stay warnings:
+a brand-new rule over a large tree either drowns or blocks, and neither gets it
+adopted.
+
 ## Review rules (not yet mechanically enforceable)
 
 ### R11 — declarative, immutable pipelines
@@ -200,7 +306,7 @@ use `semantic_probe`/`frame_trace` instead.
   adapter (target: `riode-engine-wgpu`).
 - `riode-engine-wgpu` owns GPU resources/caches but does not decide layout or
   paint semantics.
-See `architectural-research.md` Part II for the current exceptions.
+See `roadmap/architecture.md` Part II for the current exceptions.
 
 ### R15 — no residue
 

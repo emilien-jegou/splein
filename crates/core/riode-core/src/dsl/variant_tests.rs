@@ -3,7 +3,7 @@
 
 #[cfg(test)]
 mod variant_tests {
-    use super::super::variant::use_variants;
+    use super::super::variant::VariantsExt;
     use super::super::imports::*;
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -18,15 +18,14 @@ mod variant_tests {
         let (state, _machine) = cx.enter_keyed("chip", || {
             let state = use_signal("rest");
             let x = Rc::clone(&x);
-            let machine = use_variants(state.clone(), [(
+            let machine = state.clone().variants([(
                 "go",
                 move || {
-                    timeline()
-                        .then(0.0, 12.0, Transition::ease(0.1, Ease::Linear), {
-                            let x = Rc::clone(&x);
-                            move |v| *x.borrow_mut() = v
-                        })
-                        }
+                    timeline().then(0.0, 12.0, Transition::ease(0.1, Ease::Linear), {
+                        let x = Rc::clone(&x);
+                        move |v| *x.borrow_mut() = v
+                    })
+                },
             )]);
             (state, machine)
         });
